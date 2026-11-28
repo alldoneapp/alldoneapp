@@ -11,22 +11,54 @@ jest.mock('../../UIComponents/FloatModals/SelectProjectModal/SelectProjectModal'
 import ProjectPicker from './ProjectPicker'
 
 describe('task project-field move progress', () => {
-    it('shows and disables the project-field progress state while a move is pending', () => {
+    it('shows the destination at once, without a spinner, while the background move runs (AT-3188)', () => {
         const project = { name: 'Inbox', color: '#123456' }
         const tree = renderer.create(
             <ProjectPicker
                 project={project}
                 disabled
                 taskProjectMovePending
-                taskProjectMoveHandoff={{ targetProject: { name: 'Product' } }}
+                taskProjectMoveHandoff={{ status: 'pending', targetProject: { name: 'Product', color: '#654321' } }}
             />
         )
         const button = tree.root.findByType('Button')
 
-        expect(button.props.processing).toBe(true)
-        expect(button.props.processingTitle).toBeTruthy()
+        expect(button.props.title).toBe('Product')
+        expect(button.props.color).toBe('#654321')
+        expect(button.props.processing).toBe(false)
+        // A second move stays blocked until the first one settles.
         expect(button.props.disabled).toBe(true)
         expect(button.props.accessibilityLabel).toContain('Product')
+    })
+
+    it('keeps the destination after the slow-move notice and returns to the current project when the move ends', () => {
+        const project = { name: 'Inbox', color: '#123456' }
+        const tree = renderer.create(
+            <ProjectPicker
+                project={project}
+                disabled
+                taskProjectMoveHandoff={{ status: 'timed_out', targetProject: { name: 'Product' } }}
+            />
+        )
+        expect(tree.root.findByType('Button').props.title).toBe('Product')
+
+        // A failed (or rolled back) move clears the handoff: the row names the current project again.
+        act(() => tree.update(<ProjectPicker project={project} taskProjectMoveHandoff={null} />))
+        const button = tree.root.findByType('Button')
+        expect(button.props.title).toBe('Inbox')
+        expect(button.props.color).toBe('#123456')
+        expect(button.props.processing).toBe(false)
+    })
+
+    it('falls back to the current project when the destination name is not known yet', () => {
+        const tree = renderer.create(
+            <ProjectPicker
+                project={{ name: 'Inbox' }}
+                disabled
+                taskProjectMoveHandoff={{ status: 'pending', targetProject: { id: 'project-b' } }}
+            />
+        )
+        expect(tree.root.findByType('Button').props.title).toBe('Inbox')
     })
 
     it('keeps the note project name visible with a spinner until the move finishes', () => {

@@ -378,3 +378,34 @@ What the client does now (`utils/backends/Tasks/optimisticTaskProjectMove.js`,
 
 Not covered: workstream boards (`watchStreamAndUserOpenTasksInBatches`) and other lists that do not
 subscribe to the optimistic bus still update when the server's documents change.
+
+## The project row answers like the goal row: postpone and move show their result first (AT-3188)
+
+Karsten (2026-11-28): postponing or moving tasks through the project row must look like doing it
+through the goal row. The result shows at once and the write runs in the background.
+
+- **Postpone from the project header (All Projects).** `DueDateSinglePopup` runs the cloud postpone
+  through `postponeProjectWithMotion` (`projectPostponeMotionRegistry.js`). When the preview
+  (`buildProjectPostponePreview`, the same rows `postponeProjectTasks` will preview) leaves nothing on
+  the card's Today list (`countTodayItemsLeftAfterProjectPostpone`), the whole card plays the
+  goal-row exit (`sectionPostponeExitMotion.js`, extracted unchanged from `goalPostponeMotion.js`),
+  then the write starts and the card stays `display: none` while the preview is live. A failure clears
+  the preview, so the card returns and `DueDateModal` shows its alert. A task that arrives meanwhile
+  also brings the card back, and the live data drops the card on success. A goal reminder,
+  suggestions, tasks to review, observed/workstream rows, a selected project, filters or OKRs keep the
+  old row-level preview. Rows to review stay out of the row preview (AT-2635), so they also keep the
+  card.
+- `ParentGoalSection` returns null when the project preview hides all of its rows. A goal postpone
+  already did this (AT-2160). Before, an empty goal header stayed until the callable answered.
+- The saving spinner on the project header and the milestone row is gone. The goal row never had
+  one, and it read as "still waiting".
+- **Move through the task DV's Project row.** `ProjectPicker` shows the destination
+  (`handoff.targetProject`) at once, without the "working on it" spinner. The 90s "taking longer"
+  notice keeps the destination. A failed move clears the handoff, so the row names the current
+  project again, and `useTaskProjectMoveHandoff` shows "Task move failed". The DV still switches
+  projects only when the destination document exists (AT-3156).
+
+The goal row's own postpone (`goalPostponeMotion`) and the DV Goal row are unchanged. The tests that
+pin this: `projectPostponeMotion.test.js` (including a goal-row regression case),
+`__tests__/TaskListView/ProjectPostponeGoalSectionHide.test.js`, `ProjectPickerPending.test.js`,
+`DueDateSinglePopup.test.js` and `UpcomingMilestoneRow.test.js`.

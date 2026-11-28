@@ -1,16 +1,15 @@
 import React, { useEffect, useRef } from 'react'
-import { View, StyleSheet, ActivityIndicator } from 'react-native'
+import { View, StyleSheet } from 'react-native'
 import Swipeable from 'react-native-gesture-handler/Swipeable'
 
 import store from '../../../redux/store'
 import { showSwipeDueDatePopup, setSwipeDueDatePopupData } from '../../../redux/actions'
 import GoalsSwipeBackground from '../../GoalsView/GoalsSwipeBackground'
 import { createSwipeCloseGuard } from '../../../hooks/useSwipeCloseGuard'
-import useProjectPostponePreview from '../../../hooks/useProjectPostponePreview'
-import { translate } from '../../../i18n/TranslationService'
 
+// AT-3188: no saving spinner here any more. Like a goal-row postpone, the result shows at once and
+// the cloud write runs silently in the background; only a failure is reported (DueDateModal).
 export default function ProjectPostponeSwipe({ projectId, children }) {
-    const postponeEntry = useProjectPostponePreview(projectId)
     const swipe = useRef(null)
     const blocked = useRef(false)
     const guard = useRef(null)
@@ -62,21 +61,10 @@ export default function ProjectPostponeSwipe({ projectId, children }) {
             >
                 {children}
             </Swipeable>
-            {postponeEntry?.saving && (
-                <View
-                    style={styles.pending}
-                    pointerEvents="none"
-                    accessibilityRole="status"
-                    accessibilityLabel={translate('Saving')}
-                >
-                    <ActivityIndicator size="small" />
-                </View>
-            )}
         </div>
     )
 }
 
 const styles = StyleSheet.create({
     action: { width: 150 },
-    pending: { position: 'absolute', right: 8, top: 8 },
 })

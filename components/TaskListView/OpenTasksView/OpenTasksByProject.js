@@ -29,6 +29,7 @@ import AssistantScheduleDateSection from './OpenTaskViewForAssistants/AssistantS
 import { buildAssistantProfileTimelineDates } from '../../../utils/assistantSchedule'
 import TaskListSkeleton from '../TaskListSkeleton'
 import ProjectSection, { ProjectSectionBody } from '../ProjectSection'
+import useProjectPostponeMotion from './projectPostponeMotion'
 import useTaskCompletionProjectExit from './useTaskCompletionProjectExit'
 import NewTaskSection from './NewTaskSection'
 import SharedHelper from '../../../utils/SharedHelper'
@@ -109,6 +110,13 @@ function OpenTasksByProject({
         lineWouldLeave: baseHideProjectData,
     })
     const hideProjectData = baseHideProjectData && !holdProjectLine
+    // AT-3188: a project-row postpone that empties this card's Today list plays the goal-row exit
+    // on the whole card and keeps it out of layout while the cloud write runs.
+    const { sectionStyle: projectPostponeStyle } = useProjectPostponeMotion({
+        enabled: taskCompletionProjectExitEnabled && allowProjectPostpone && visibleOkrsInAllProjects.length === 0,
+        projectId,
+        instanceKey,
+    })
 
     // AT-2430: which assistant this project's line speaks as — the project's own, the default
     // project's, or one the user picked with the line's switch — plus the switch's own options.
@@ -191,7 +199,11 @@ function OpenTasksByProject({
                     projectColor={projectColor}
                     embedded={assistantProfileMode}
                     selected={inSelectedProject}
-                    style={{ marginBottom: inSelectedProject ? 32 : 28 }}
+                    style={
+                        projectPostponeStyle
+                            ? [{ marginBottom: inSelectedProject ? 32 : 28 }, projectPostponeStyle]
+                            : { marginBottom: inSelectedProject ? 32 : 28 }
+                    }
                     completedDisintegrationRunId={exitRunId}
                     completedDisintegrationLineWillLeave={baseHideProjectData}
                 >

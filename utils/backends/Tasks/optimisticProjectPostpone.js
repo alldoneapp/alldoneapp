@@ -26,7 +26,16 @@ const unchanged = (task, before) =>
         field => task[field] === before[field]
     )
 
-export const beginProjectPostpone = ({ projectId, userId, requestId, date, mode, tasks, now = Date.now() }) => {
+// The project's loaded open tasks and subtasks: the rows a project postpone can preview.
+export const loadedProjectTasks = (state, projectId) =>
+    Object.values({
+        ...state?.openTasksMap?.[projectId],
+        ...state?.openSubtasksMap?.[projectId],
+    })
+
+// The preview a project postpone would show, without registering it. AT-3188 uses this before the
+// write starts, to decide whether the whole All Projects card leaves like a postponed goal section.
+export const buildProjectPostponePreview = ({ userId, date, mode, tasks, now = Date.now() }) => {
     const endOfToday = moment(now).endOf('day').valueOf()
     const eligible = tasks.filter(task => isProjectPostponeEligible(task, userId, endOfToday))
     const previews = {}
@@ -36,6 +45,11 @@ export const beginProjectPostpone = ({ projectId, userId, requestId, date, mode,
             previews[task.id] = { before: { ...task }, date: mode === 'auto' ? null : date }
         })
     }
+    return { endOfToday, previews }
+}
+
+export const beginProjectPostpone = ({ projectId, userId, requestId, date, mode, tasks, now = Date.now() }) => {
+    const { endOfToday, previews } = buildProjectPostponePreview({ userId, date, mode, tasks, now })
     entries.set(projectPostponeKey(projectId, userId), { requestId, endOfToday, previews, saving: true })
     notify()
 }
@@ -82,3 +96,15 @@ export const projectTaskPreview = (task, entry) => {
     if (preview.date === null || preview.date > entry.endOfToday) return { task, hidden: true }
     return { task: { ...task, dueDate: preview.date }, hidden: false }
 }
+
+// A row the preview hides, unless one of its subtasks stays (a mixed family keeps its parent mounted).
+export const isHiddenByProjectPostpone = (task, entry, subtasks = []) =>
+    projectTaskPreview(task, entry).hidden && !subtasks.some(child => !projectTaskPreview(child, entry).hidden)
+
+// AT-3188: a goal section whose every row the preview hides leaves with them, as it does after a
+// goal postpone, instead of keeping an empty goal header until the cloud write lands.
+export const allTasksHiddenByProjectPostpone = (taskList, entry, subtaskByTask = {}) =>
+    !!entry &&
+    Array.isArray(taskList) &&
+    taskList.length > 0 &&
+    taskList.every(task => isHiddenByProjectPostpone(task, entry, subtaskByTask[task.id]))

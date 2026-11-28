@@ -14,6 +14,8 @@ import GoalIndicator from '../GoalIndicator'
 import useOptimisticGoalPostponeHidden from '../../GoalsView/useOptimisticGoalPostponeHidden'
 import useGoalSectionExitMotion from './goalSectionExitMotion'
 import useGoalPostponeMotion from './goalPostponeMotion'
+import useProjectPostponePreview from '../../../hooks/useProjectPostponePreview'
+import { allTasksHiddenByProjectPostpone } from '../../../utils/backends/Tasks/optimisticProjectPostpone'
 import {
     useTaskHierarchy,
     useProjectSectionBorder,
@@ -64,6 +66,14 @@ export default function ParentGoalSection({
     const dismissibleRef = useRef(null)
     // AT-2160: keep this above the early return — hooks must run on every render.
     const hiddenByOptimisticPostpone = useOptimisticGoalPostponeHidden(projectId, goalId)
+    // AT-3188: a project-row postpone that hides every row of this goal hides its header too, the
+    // way a goal-row postpone does, instead of leaving an empty goal until the cloud write lands.
+    const projectPostponeEntry = useProjectPostponePreview(projectId)
+    const hiddenByProjectPostpone =
+        !isObservedTask &&
+        !isToReviewTask &&
+        !isSuggested &&
+        allTasksHiddenByProjectPostpone(taskList, projectPostponeEntry, subtaskByTask)
     /**
      * AT-2507 — the graceful departure this block plays when its goal leaves today's list because
      * everything under it is done. `exitRunId` is 0 for every ordinary section, so an ordinary
@@ -121,7 +131,7 @@ export default function ParentGoalSection({
 
     // AT-2160: hides the goal row *and* the tasks under it, which is what the cascade will do
     // once the server transaction lands.
-    if (hiddenByOptimisticPostpone) return null
+    if (hiddenByOptimisticPostpone || hiddenByProjectPostpone) return null
 
     return (
         <Animated.View

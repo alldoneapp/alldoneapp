@@ -222,9 +222,10 @@ export default function useTaskProjectMoveHandoff({
         const timer = setTimeout(() => {
             const active = handoffRef.current
             if (!active || active.status !== 'pending') return
-            // Stop the spinner and restore the source project label, but retain
-            // the handoff guard/listener: Cloud Tasks may still be retrying and
-            // a late source deletion must not become a privacy error.
+            // Tell the user it takes longer, but retain the handoff guard/listener
+            // (and with it the destination shown in the project row, AT-3188):
+            // Cloud Tasks may still be retrying and a late source deletion must
+            // not become a privacy error.
             setHandoff({ ...active, status: 'timed_out' })
             showMoveFeedback(
                 'Task move is taking longer than expected',

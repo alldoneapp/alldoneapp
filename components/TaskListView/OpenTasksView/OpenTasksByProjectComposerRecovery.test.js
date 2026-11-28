@@ -43,6 +43,10 @@ jest.mock('./useTaskCompletionProjectExit', () => ({
     __esModule: true,
     default: () => ({ exitRunId: 0, holdProjectLine: false }),
 }))
+jest.mock('./projectPostponeMotion', () => ({
+    __esModule: true,
+    default: () => ({ sectionStyle: undefined }),
+}))
 jest.mock('../ProjectSection', () => ({
     __esModule: true,
     default: 'ProjectSection',

@@ -55,6 +55,10 @@ jest.mock('../TaskListView/TaskItem/TaskPresentation/taskPostponeMotion', () => 
 jest.mock('../TaskListView/OpenTasksView/goalPostponeMotion', () => ({
     postponeGoalWithMotion: (context, write) => write(),
 }))
+const mockPostponeProjectWithMotion = jest.fn((context, write) => write())
+jest.mock('../TaskListView/OpenTasksView/projectPostponeMotionRegistry', () => ({
+    postponeProjectWithMotion: (...args) => mockPostponeProjectWithMotion(...args),
+}))
 jest.mock('../MyDayView/MyDayTasks/MyDayOpenTasks/myDayOpenTasksHelper', () => ({
     checkIfInMyDayOpenTab: jest.fn(() => false),
 }))
@@ -108,6 +112,15 @@ it('opens a project picker without a representative task and delegates dates/aut
     modal.props.postponeProject(undefined, 'auto')
     expect(mockPostponeProjectTasks).toHaveBeenCalledWith('p1', 123, 'date')
     expect(mockPostponeProjectTasks).toHaveBeenCalledWith('p1', undefined, 'auto')
+    // AT-3188: both run through the project-row exit motion, like a goal-row postpone.
+    expect(mockPostponeProjectWithMotion).toHaveBeenCalledWith(
+        { projectId: 'p1', date: 123, mode: 'date' },
+        expect.any(Function)
+    )
+    expect(mockPostponeProjectWithMotion).toHaveBeenCalledWith(
+        { projectId: 'p1', date: undefined, mode: 'auto' },
+        expect.any(Function)
+    )
     expect(modal.props.task.id).toBeUndefined()
     tree.unmount()
     mockState.showSwipeDueDatePopup.data = { projectId: 'project-1', task: { id: 'task-1' } }

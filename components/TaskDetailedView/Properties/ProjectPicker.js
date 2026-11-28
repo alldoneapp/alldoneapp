@@ -20,8 +20,13 @@ export default function ProjectPicker({
 }) {
     const mobile = useSelector(state => state.smallScreenNavigation)
     const buttonRef = useRef()
-    const name = project?.name ? project.name : translate('Project')
-    const color = project?.color ? project.color : '#06EEC1'
+    // AT-3188: like the goal row, the project row shows the user's choice at once. While the
+    // background move runs (and after its 90s notice) the row names the destination; a failed
+    // move ends the handoff, so the row falls back to the current project and the DV reports it.
+    const movingTo = taskProjectMoveHandoff?.targetProject
+    const shownProject = movingTo?.name ? movingTo : project
+    const name = shownProject?.name ? shownProject.name : translate('Project')
+    const color = shownProject?.color ? shownProject.color : '#06EEC1'
 
     const [showPopup, setShowPopup] = useState(false)
     const [noteMoveTarget, setNoteMoveTarget] = useState(null)
@@ -67,8 +72,8 @@ export default function ProjectPicker({
                 onPress={openPopover}
                 buttonStyle={{ maxWidth: 240 }}
                 disabled={disabled || noteMovePending}
-                processing={taskProjectMovePending || noteMovePending}
-                processingTitle={noteMovePending ? shrinkTagText(name) : translate('working_on_it')}
+                processing={noteMovePending}
+                processingTitle={shrinkTagText(name)}
                 accessibilityLabel={
                     noteMovePending
                         ? translate('Moving to projectName', { projectName: noteMoveTarget.name || '' })

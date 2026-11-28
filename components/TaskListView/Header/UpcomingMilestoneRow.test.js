@@ -141,9 +141,9 @@ describe('upcoming milestone project postpone (AT-2726)', () => {
         expect(store.dispatch).not.toHaveBeenCalled()
     })
 
-    it('shows the same saving feedback as the project header', () => {
+    it('shows no saving spinner while the postpone persists, like the project header and goal rows (AT-3188)', () => {
         useProjectPostponePreview.mockReturnValue({ saving: true })
         mount()
-        expect(tree.root.findAllByProps({ accessibilityRole: 'status' }).length).toBeGreaterThan(0)
+        expect(tree.root.findAllByProps({ accessibilityRole: 'status' })).toHaveLength(0)
     })
 })

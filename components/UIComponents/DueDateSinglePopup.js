@@ -12,6 +12,7 @@ import { checkIfInMyDayOpenTab } from '../MyDayView/MyDayTasks/MyDayOpenTasks/my
 import { popoverToCenter, popoverToTopContainerStyle } from '../../utils/HelperFunctions'
 import { postponeTaskWithMotion } from '../TaskListView/TaskItem/TaskPresentation/taskPostponeMotion'
 import { postponeProjectTasks } from '../../utils/backends/Tasks/projectPostpone'
+import { postponeProjectWithMotion } from '../TaskListView/OpenTasksView/projectPostponeMotionRegistry'
 import moment from 'moment'
 
 // This popup is mounted from inside a swipe RELEASE handler (Swipeable's
@@ -209,7 +210,10 @@ export default function DueDateSinglePopup() {
                                 animateGoalPostpone={!!goal}
                                 postponeProject={
                                     isProjectPostpone
-                                        ? (date, mode) => postponeProjectTasks(projectId, date, mode)
+                                        ? (date, mode) =>
+                                              postponeProjectWithMotion({ projectId, date, mode }, () =>
+                                                  postponeProjectTasks(projectId, date, mode)
+                                              )
                                         : undefined
                                 }
                             />

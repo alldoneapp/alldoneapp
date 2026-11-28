@@ -28,6 +28,10 @@ jest.mock('./OpenTasksByDate', () => {
     return props => React.createElement('OpenTasksByDate', { ...props, taskHierarchy: useTaskHierarchy() })
 })
 jest.mock('./OpenTasksByProjectHandler', () => 'OpenTasksByProjectHandler')
+jest.mock('./projectPostponeMotion', () => ({
+    __esModule: true,
+    default: () => ({ sectionStyle: undefined }),
+}))
 jest.mock('./NewTaskSection', () => 'NewTaskSection')
 jest.mock('../../../utils/SharedHelper', () => ({
     __esModule: true,
