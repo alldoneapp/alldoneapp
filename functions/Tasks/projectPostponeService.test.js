@@ -20,11 +20,27 @@ const task = (id, fields = {}) => ({
     ...fields,
 })
 
-function buildDb(tasks = [], { member = true, existingAction = null, user = {} } = {}) {
+const goal = (id, fields = {}) => ({
+    id,
+    ownerId: 'ALL_USERS',
+    assigneesIds: ['u1', 'u2'],
+    assigneesReminderDate: { u1: NOW, u2: NOW },
+    timesPostponed: 0,
+    progress: 0,
+    isPublicFor: [0],
+    completionMilestoneDate: NOW + 30 * 86400000,
+    startingMilestoneDate: NOW - 30 * 86400000,
+    ...fields,
+})
+
+function buildDb(tasks = [], { member = true, existingAction = null, user = {}, goals = [], projectFields = {} } = {}) {
     const writes = []
-    const project = { name: 'Product', userIds: member ? ['u1'] : ['u2'] }
+    const project = { name: 'Product', userIds: member ? ['u1'] : ['u2'], ...projectFields }
     const snapshot = value => ({ exists: !!value, data: () => value })
     const query = { where: jest.fn(() => query) }
+    const goalQuery = { where: jest.fn(() => goalQuery) }
+    const docsOf = (list, collection) =>
+        list.map(o => ({ id: o.id, ref: { path: `${collection}/${o.id}` }, data: () => o }))
     const db = {
         doc: path => ({ path }),
         collection: path =>
@@ -34,28 +50,27 @@ function buildDb(tasks = [], { member = true, existingAction = null, user = {} }
                           get: async () => snapshot(path === 'users' ? { projectIds: ['p1'], ...user } : project),
                       }),
                   }
-                : query,
+                : path.startsWith('goals/')
+                  ? goalQuery
+                  : query,
         runTransaction: async callback =>
             callback({
                 get: async ref =>
                     ref === query
-                        ? {
-                              docs: tasks.map(t => ({
-                                  id: t.id,
-                                  ref: { path: `items/p1/tasks/${t.id}` },
-                                  data: () => t,
-                              })),
-                          }
-                        : snapshot(ref.path.startsWith('projects/') ? project : existingAction),
+                        ? { docs: docsOf(tasks, 'items/p1/tasks') }
+                        : ref === goalQuery
+                          ? { docs: docsOf(goals, 'goals/p1/items') }
+                          : snapshot(ref.path.startsWith('projects/') ? project : existingAction),
                 update: (ref, data) => writes.push({ path: ref.path, data }),
                 set: (ref, data) => writes.push({ path: ref.path, data }),
             }),
     }
-    return { db, writes, query }
+    return { db, writes, query, goalQuery }
 }
 const execute = (fixture, data = request) =>
     executeProjectPostpone({ actorUserId: 'u1', data, db: fixture.db, now: NOW })
 const updates = fixture => fixture.writes.filter(w => w.path.startsWith('items/'))
+const goalUpdates = fixture => fixture.writes.filter(w => w.path.startsWith('goals/'))
 const action = fixture => fixture.writes.find(w => w.path.startsWith('users/')).data
 
 it('selects only the authenticated planning user’s readable open tasks due today or earlier, including goals/subtasks', async () => {
@@ -194,4 +209,131 @@ it('does not change focus for a Today date and does not report a committed postp
     await expect(execute(fixture)).resolves.toMatchObject({ success: true, updatedTaskCount: 1 })
     expect(refresh).toHaveBeenCalledTimes(1)
     warn.mockRestore()
+})
+
+describe('AT-3188 follow-up: goals on the actor’s Today move with the project postpone', () => {
+    const REMINDER = 'assigneesReminderDate.u1'
+
+    it('moves only the actor’s own Today reminder of in-scope goals, with the goal row’s count rule', async () => {
+        const fixture = buildDb([task('t1', { parentGoalId: 'with-task' })], {
+            goals: [
+                goal('with-task'),
+                goal('empty-today', { timesPostponed: 2 }),
+                goal('overdue', { assigneesReminderDate: { u1: NOW - 5 * 86400000 } }),
+            ],
+        })
+        const result = await execute(fixture)
+        expect(result).toMatchObject({ updatedTaskCount: 1, updatedGoalCount: 3 })
+        expect(fixture.goalQuery.where).toHaveBeenCalledWith('assigneesIds', 'array-contains', 'u1')
+        expect(goalUpdates(fixture)).toEqual([
+            { path: 'goals/p1/items/with-task', data: { [REMINDER]: request.date, timesPostponed: 1 } },
+            { path: 'goals/p1/items/empty-today', data: { [REMINDER]: request.date, timesPostponed: 3 } },
+            { path: 'goals/p1/items/overdue', data: { [REMINDER]: request.date, timesPostponed: 1 } },
+        ])
+        // Only the reminder (and the counter) is written: milestones and other assignees stay as they are.
+        goalUpdates(fixture).forEach(w => {
+            expect(Object.keys(w.data).sort()).toEqual([REMINDER, 'timesPostponed'].sort())
+        })
+        // The task is moved once, by the task selection, never by a goal cascade.
+        expect(updates(fixture)).toHaveLength(1)
+        expect(updates(fixture)[0].data.dueDate).toBe(request.date)
+    })
+
+    it('records the goals in the same undo action, restorable to their exact previous state', async () => {
+        const noCount = goal('no-count')
+        delete noCount.timesPostponed
+        const fixture = buildDb([task('t1')], { goals: [goal('g1', { timesPostponed: 4 }), noCount] })
+        await execute(fixture)
+        const goalOps = action(fixture).operations.filter(op => op.objectType === 'goal')
+        expect(action(fixture).operations).toHaveLength(3)
+        expect(goalOps[0]).toMatchObject({
+            projectId: 'p1',
+            objectId: 'g1',
+            kind: 'update',
+            before: { [REMINDER]: NOW, timesPostponed: 4 },
+            after: { [REMINDER]: request.date, timesPostponed: 5 },
+            skipIfMissing: true,
+        })
+        expect(goalOps[1]).toMatchObject({
+            before: { [REMINDER]: NOW },
+            beforeMissingFields: ['timesPostponed'],
+            after: { [REMINDER]: request.date, timesPostponed: 1 },
+        })
+    })
+
+    it('leaves out-of-scope goals untouched', async () => {
+        const fixture = buildDb([task('t1', { parentGoalId: 'future' })], {
+            goals: [
+                goal('future', { assigneesReminderDate: { u1: TODAY_END + 1 } }),
+                goal('someday', { assigneesReminderDate: { u1: Number.MAX_SAFE_INTEGER } }),
+                goal('other-users-reminder', { assigneesReminderDate: { u2: NOW } }),
+                goal('not-assigned', { assigneesIds: ['u2'] }),
+                goal('done', { progress: 100 }),
+                goal('dynamic-done', { progress: 'DYNAMIC_PERCENT', dynamicProgress: 100 }),
+                goal('private', { isPublicFor: ['u2'] }),
+                goal('other-owner', { ownerId: 'u2' }),
+                goal('no-reminder', { assigneesReminderDate: {} }),
+            ],
+        })
+        const result = await execute(fixture)
+        expect(result).toMatchObject({ updatedTaskCount: 1, updatedGoalCount: 0 })
+        expect(goalUpdates(fixture)).toEqual([])
+        expect(action(fixture).operations.map(op => op.objectType)).toEqual(['task'])
+    })
+
+    it('in a guide only takes the actor’s own goal copies, as the guide board does', async () => {
+        const fixture = buildDb([], {
+            projectFields: { parentTemplateId: 'template' },
+            goals: [goal('mine', { ownerId: 'u1' }), goal('shared', { ownerId: 'ALL_USERS' })],
+        })
+        await execute(fixture)
+        expect(goalUpdates(fixture).map(w => w.path)).toEqual(['goals/p1/items/mine'])
+    })
+
+    it('postpones a project holding only a Today goal (no task) with one undo record', async () => {
+        const fixture = buildDb([task('future', { dueDate: TODAY_END + 1 })], { goals: [goal('g1')] })
+        expect(await execute(fixture)).toMatchObject({ actionId: 'r1', updatedTaskCount: 0, updatedGoalCount: 1 })
+        expect(goalUpdates(fixture)).toHaveLength(1)
+        expect(action(fixture).operations).toHaveLength(1)
+    })
+
+    it('uses the goal’s own auto ladder and Someday without counting a Someday move', async () => {
+        const fixture = buildDb([], {
+            goals: [
+                goal('first'),
+                goal('second', { timesPostponed: 1 }),
+                goal('fourth', { timesPostponed: 3 }),
+                goal('last', { timesPostponed: 6 }),
+            ],
+        })
+        await execute(fixture, { ...request, mode: 'auto' })
+        expect(goalUpdates(fixture).map(w => w.data)).toEqual([
+            { [REMINDER]: NOW + 3 * 86400000, timesPostponed: 1 },
+            { [REMINDER]: NOW + 7 * 86400000, timesPostponed: 2 },
+            { [REMINDER]: Date.UTC(2027, 0, 5, 10), timesPostponed: 4 },
+            { [REMINDER]: Number.MAX_SAFE_INTEGER },
+        ])
+
+        const someday = buildDb([], { goals: [goal('g1')] })
+        await execute(someday, { ...request, date: Number.MAX_SAFE_INTEGER })
+        expect(goalUpdates(someday)[0].data).toEqual({ [REMINDER]: Number.MAX_SAFE_INTEGER })
+    })
+
+    it('counts goals against the shared undo limit before any write', async () => {
+        const fixture = buildDb(
+            Array.from({ length: 449 }, (_, i) => task(`t${i}`)),
+            { goals: [goal('g1'), goal('g2')] }
+        )
+        await expect(execute(fixture)).rejects.toMatchObject({ code: 'failed-precondition' })
+        expect(fixture.writes).toEqual([])
+    })
+
+    it('reports task and goal counts separately for a deduplicated retry', async () => {
+        const fixture = buildDb([task('t1')], {
+            goals: [goal('g1')],
+            existingAction: { operations: [{ objectType: 'task' }, { objectType: 'goal' }] },
+        })
+        expect(await execute(fixture)).toMatchObject({ duplicate: true, updatedTaskCount: 1, updatedGoalCount: 1 })
+        expect(fixture.writes).toEqual([])
+    })
 })

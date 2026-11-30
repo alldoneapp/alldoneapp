@@ -5,6 +5,7 @@ const { assertProjectAccess, canAccessObject } = require('../shared/privacyAcces
 const { createUndoActionRecord, MAX_OPERATIONS_PER_ACTION } = require('../shared/UndoActionService')
 const { getDateToMoveTaskInAutoPostpone } = require('./autoPostponeTasksCloud')
 const { FocusTaskService } = require('../shared/FocusTaskService')
+const { ALL_USERS, DYNAMIC_PERCENT } = require('../Utils/HelperFunctionsCloud')
 
 const BACKLOG_DATE = Number.MAX_SAFE_INTEGER
 
@@ -35,6 +36,62 @@ function normalizeRequest(data = {}) {
     return { ...data, projectId: data.projectId.trim(), requestId: data.requestId.trim() }
 }
 
+// AT-3188 follow-up: the goals the actor's own Today list shows in this project because of the actor's
+// OWN reminder (`assigneesReminderDate[actor]` today or overdue, not Someday), with the same gates as
+// the board's goal watcher (`processEmptyGoalChanges`): readable, not completed, the board's owner.
+// Other assignees' reminders and the goal's milestones are never touched.
+function isGoalOnActorsToday(goal, actorUserId, endOfToday, isGuide) {
+    const reminder = goal.assigneesReminderDate?.[actorUserId]
+    const completed = goal.progress === 100 || (goal.progress === DYNAMIC_PERCENT && goal.dynamicProgress === 100)
+    return (
+        Array.isArray(goal.assigneesIds) &&
+        goal.assigneesIds.includes(actorUserId) &&
+        Number.isFinite(reminder) &&
+        reminder !== BACKLOG_DATE &&
+        reminder <= endOfToday &&
+        !completed &&
+        goal.ownerId === (isGuide ? actorUserId : ALL_USERS) &&
+        canAccessObject(goal, actorUserId)
+    )
+}
+
+// The goal row's own postpone semantics (`postponeGoalWithUndoSecondGen`, `autoPostponeGoal`): only
+// the actor's reminder moves, `timesPostponed` grows when it moves later (not to Someday), and Auto
+// follows the goal's own ladder (3 days … 1 year, then Someday), which has the same steps as the
+// task ladder. The goal's tasks are NOT cascaded here: this transaction already moves exactly the
+// tasks in scope, so a cascade would shift them twice.
+function buildGoalOperation({ doc, actorUserId, mode, date, timezoneOffset, now, projectId }) {
+    const goal = doc.data()
+    const reminderField = `assigneesReminderDate.${actorUserId}`
+    const oldReminder = goal.assigneesReminderDate[actorUserId]
+    const goalDate =
+        mode === 'auto'
+            ? getDateToMoveTaskInAutoPostpone(goal.timesPostponed, false, { offsetMinutes: timezoneOffset }, now)
+            : date
+    const after = { [reminderField]: goalDate }
+    const before = { [reminderField]: oldReminder }
+    const beforeMissingFields = []
+    if (goalDate > oldReminder && goalDate !== BACKLOG_DATE) {
+        after.timesPostponed = (goal.timesPostponed || 0) + 1
+        if (Object.prototype.hasOwnProperty.call(goal, 'timesPostponed')) before.timesPostponed = goal.timesPostponed
+        else beforeMissingFields.push('timesPostponed')
+    }
+    return {
+        ref: doc.ref,
+        after,
+        operation: {
+            objectType: 'goal',
+            projectId,
+            objectId: doc.id,
+            kind: 'update',
+            before,
+            after,
+            ...(beforeMissingFields.length ? { beforeMissingFields } : {}),
+            skipIfMissing: true,
+        },
+    }
+}
+
 // Select on the server, so collapsed goals, pagination and browser filters cannot leave tasks behind.
 // The actor is ALWAYS the planning user; caller-supplied targetUserId/task ids have no authority.
 async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(), now = Date.now() }) {
@@ -54,14 +111,19 @@ async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(
         .collection(`items/${projectId}/tasks`)
         .where('currentReviewerId', '==', actorUserId)
         .where('inDone', '==', false)
+    // A single-field array filter: no composite index. The date and board gates run in the transaction.
+    const goalQuery = db.collection(`goals/${projectId}/items`).where('assigneesIds', 'array-contains', actorUserId)
 
     const result = await db.runTransaction(async transaction => {
         const existing = await transaction.get(actionRef)
         if (existing.exists) {
+            const existingOperations = existing.data().operations || []
+            const updatedGoalCount = existingOperations.filter(operation => operation.objectType === 'goal').length
             return {
                 success: true,
                 actionId: requestId,
-                updatedTaskCount: existing.data().operations.length,
+                updatedTaskCount: existingOperations.length - updatedGoalCount,
+                updatedGoalCount,
                 duplicate: true,
             }
         }
@@ -70,6 +132,9 @@ async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(
             throw new ProjectPostponeError('permission-denied', 'No access to project')
         }
         const taskSnapshot = await transaction.get(query)
+        const goalSnapshot = await transaction.get(goalQuery)
+        const isGuide = !!projectSnapshot.data().parentTemplateId
+        const goals = goalSnapshot.docs.filter(doc => isGoalOnActorsToday(doc.data(), actorUserId, endOfToday, isGuide))
         const tasks = taskSnapshot.docs.filter(doc => {
             const task = doc.data()
             return (
@@ -81,10 +146,12 @@ async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(
                 task.dueDate <= endOfToday
             )
         })
-        if (tasks.length > MAX_OPERATIONS_PER_ACTION) {
+        if (tasks.length + goals.length > MAX_OPERATIONS_PER_ACTION) {
             throw new ProjectPostponeError('failed-precondition', 'Too many tasks to postpone as one undoable action')
         }
-        if (!tasks.length) return { success: true, actionId: null, updatedTaskCount: 0, duplicate: false }
+        if (!tasks.length && !goals.length) {
+            return { success: true, actionId: null, updatedTaskCount: 0, updatedGoalCount: 0, duplicate: false }
+        }
 
         const operations = tasks.map((doc, index) => {
             const task = doc.data()
@@ -129,13 +196,17 @@ async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(
                 },
             }
         })
+        const goalUpdates = goals.map(doc =>
+            buildGoalOperation({ doc, actorUserId, mode, date, timezoneOffset, now, projectId })
+        )
+        goalUpdates.forEach(({ ref, after }) => transaction.update(ref, after))
         transaction.set(
             actionRef,
             createUndoActionRecord({
                 actionId: requestId,
                 initiatorId: actorUserId,
                 label: `Postponed project tasks “${projectSnapshot.data().name || 'project'}”`,
-                operations,
+                operations: [...operations, ...goalUpdates.map(({ operation }) => operation)],
                 createdAt: now,
             })
         )
@@ -150,6 +221,7 @@ async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(
             success: true,
             actionId: requestId,
             updatedTaskCount: operations.length,
+            updatedGoalCount: goalUpdates.length,
             duplicate: false,
             postponedFocusTask,
         }

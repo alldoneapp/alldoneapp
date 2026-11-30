@@ -391,8 +391,8 @@ through the goal row. The result shows at once and the write runs in the backgro
   goal-row exit (`sectionPostponeExitMotion.js`, extracted unchanged from `goalPostponeMotion.js`),
   then the write starts and the card stays `display: none` while the preview is live. A failure clears
   the preview, so the card returns and `DueDateModal` shows its alert. A task that arrives meanwhile
-  also brings the card back, and the live data drops the card on success. A goal reminder,
-  suggestions, tasks to review, observed/workstream rows, a selected project, filters or OKRs keep the
+  also brings the card back, and the live data drops the card on success. A goal reminder the
+  postpone does not move (see the follow-up below), suggestions, tasks to review, observed/workstream rows, a selected project, filters or OKRs keep the
   old row-level preview. Rows to review stay out of the row preview (AT-2635), so they also keep the
   card.
 - `ParentGoalSection` returns null when the project preview hides all of its rows. A goal postpone
@@ -409,3 +409,49 @@ The goal row's own postpone (`goalPostponeMotion`) and the DV Goal row are uncha
 pin this: `projectPostponeMotion.test.js` (including a goal-row regression case),
 `__tests__/TaskListView/ProjectPostponeGoalSectionHide.test.js`, `ProjectPickerPending.test.js`,
 `DueDateSinglePopup.test.js` and `UpcomingMilestoneRow.test.js`.
+
+### Follow-up: the project postpone also moves the user's Today goals (AT-3188, 2026-11-30)
+
+Karsten: postponing through the project row must move the goals too. Before, a goal on Today through
+its own reminder vanished with its rows and came back as an empty Today goal after the write.
+Decided with him: **every** goal the actor's Today shows in that project through the actor's own
+reminder moves, with or without tasks today. Auto uses the goal's own ladder.
+
+- **Scope (cloud, `isGoalOnActorsToday` in `functions/Tasks/projectPostponeService.js`):** the actor is
+  in `assigneesIds`, `assigneesReminderDate[actor]` is today or overdue (not Someday), the goal is not
+  completed (100 % or dynamic 100 %), readable, and has the board's owner (`ALL_USERS`; the actor in a
+  guide). The query is `assigneesIds array-contains actor`, a single-field index. Other assignees'
+  reminders, `startingMilestoneDate`/`completionMilestoneDate` and goals with a later or Someday
+  reminder are never written.
+- **Semantics = goal row:** only `assigneesReminderDate.<actor>` is set (date, Someday or Auto via
+  the goal ladder, which has the task ladder's steps, so `getDateToMoveTaskInAutoPostpone` with
+  `isObservedTask=false` computes it in the user's timezone). `timesPostponed` grows when the reminder
+  moves later and not to Someday. **No cascade to the goal's tasks:** the same transaction already
+  moves exactly the tasks in scope. A cascade would move them twice and would also take tasks the
+  project postpone leaves (other reviewers).
+- **One transaction, one undo record** with `objectType: 'goal'` operations (dotted reminder field,
+  `beforeMissingFields` for an absent `timesPostponed`, `skipIfMissing`). The 450 limit counts tasks
+  and goals together. The response has `updatedGoalCount`. A deduplicated retry splits its stored
+  operations into task and goal counts. A project with only a Today goal is not a no-op any more.
+- **Client overlay:** `beginProjectPostpone` also previews the eligible goals that the project's own
+  board holds (`loadedProjectGoals`: `openTasksStore[projectId + uid]`, `ACTIVE_GOALS_INDEX`, passed
+  in by the caller so the light undo module never imports `openTasks.js`).
+  `isGoalHiddenByProjectPostpone` hides `EmptyGoal` while the goal still has the reminder it had at
+  selection time and the target leaves today. So the task echo, which lands first and turns the
+  section into an empty goal, no longer shows it again. Any reminder change (the cloud echo, undo,
+  another edit) or the goal leaving the board retires that goal's preview. A failure clears the
+  whole overlay, so the goals return and `DueDateModal` shows its alert. The success path keeps the
+  overlay for the echo window also when only goals were moved.
+- `ParentGoalSection` still hides when the preview hides all its rows, unless its goal stays on Today
+  through its own reminder (`goalStaysTodayThroughProjectPostpone`: out of scope, or a same-day date).
+  Such a goal keeps its header instead of vanishing and coming back.
+- `countTodayItemsLeftAfterProjectPostpone` counts each Today goal once (empty goals are a subset of
+  the active ones) and skips goals the preview hides. So a card whose only other entry is the user's
+  own Today goal now plays the whole-card exit.
+- The dialog text says "tasks and goals" (new key in all three languages).
+
+Tests: `functions/Tasks/projectPostponeService.test.js` (scope, out-of-scope goals, guide owner,
+auto ladder, Someday, undo record, shared limit, retry counts, goal-only project),
+`__tests__/TaskListView/ProjectPostponeGoalReminder.test.js` (real overlay + `EmptyGoal`: pending,
+task echo, success without reappearance, failure rollback, Auto/Someday, same-day, out-of-scope,
+undo, live edit, limit), `ProjectPostponeGoalSectionHide.test.js` and `projectPostponeMotion.test.js`.

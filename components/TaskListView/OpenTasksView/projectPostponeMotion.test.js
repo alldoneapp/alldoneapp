@@ -75,7 +75,15 @@ const task = (id, extra = {}) => ({
 })
 
 // One Today section, shaped like `filteredOpenTasksStore[instanceKey][0]`.
-const today = ({ main = [], calendar = [], messages = [], workflow = [], suggested = [], emptyGoals = [] } = {}) => {
+const today = ({
+    main = [],
+    calendar = [],
+    messages = [],
+    workflow = [],
+    suggested = [],
+    emptyGoals = [],
+    activeGoals = emptyGoals,
+} = {}) => {
     const day = []
     day[0] = '0'
     day[3] = main
@@ -84,15 +92,19 @@ const today = ({ main = [], calendar = [], messages = [], workflow = [], suggest
     day[6] = workflow
     day[7] = []
     day[8] = []
-    day[9] = []
+    day[9] = activeGoals
     day[10] = calendar
     day[11] = emptyGoals
     day[12] = messages
     return day
 }
 
-const previewFor = (tasks, date = TOMORROW, mode = 'date') =>
-    buildProjectPostponePreview({ userId: USER, date, mode, tasks, now: NOW })
+const previewFor = (tasks, date = TOMORROW, mode = 'date', goals = []) =>
+    buildProjectPostponePreview({ userId: USER, date, mode, tasks, goals, now: NOW })
+
+// AT-3188 follow-up: a goal on Today through the user's own reminder, and one outside the scope.
+const todayGoal = { id: 'today-goal', assigneesIds: [USER], assigneesReminderDate: { [USER]: NOW - 1000 } }
+const notAssignedGoal = { id: 'not-assigned', assigneesIds: ['someone-else'], assigneesReminderDate: { [USER]: NOW } }
 
 // The board's Today section plus the loaded tasks a project postpone previews.
 const setBoard = (day, tasks) => {
@@ -101,6 +113,7 @@ const setBoard = (day, tasks) => {
         openTasksMap: { [PROJECT]: Object.fromEntries(tasks.map(item => [item.id, item])) },
         openSubtasksMap: {},
         filteredOpenTasksStore: { [INSTANCE]: day ? [day] : [] },
+        openTasksStore: { [INSTANCE]: day ? [day] : [] },
         subtaskByTaskStore: { [INSTANCE]: {} },
     }
 }
@@ -142,6 +155,21 @@ describe('countTodayItemsLeftAfterProjectPostpone (AT-3188)', () => {
                 entry
             )
         ).toBe(1)
+    })
+
+    it('AT-3188 follow-up: no longer counts Today goals whose own reminder the postpone moves', () => {
+        const day = today({ main: [['today-goal', [own]]], activeGoals: [todayGoal], emptyGoals: [] })
+        expect(countTodayItemsLeftAfterProjectPostpone(day, previewFor([own], TOMORROW, 'date', [todayGoal]))).toBe(0)
+        const empty = today({ main: [['0', [own]]], emptyGoals: [todayGoal] })
+        expect(countTodayItemsLeftAfterProjectPostpone(empty, previewFor([own], TOMORROW, 'auto', [todayGoal]))).toBe(0)
+        // Out of scope, or a same-day date: the goal stays on Today and keeps the card.
+        const outOfScope = today({ main: [['0', [own]]], emptyGoals: [notAssignedGoal] })
+        expect(
+            countTodayItemsLeftAfterProjectPostpone(outOfScope, previewFor([own], TOMORROW, 'date', [notAssignedGoal]))
+        ).toBe(1)
+        expect(
+            countTodayItemsLeftAfterProjectPostpone(empty, previewFor([own], NOW + 60 * 1000, 'date', [todayGoal]))
+        ).toBeGreaterThan(0)
     })
 
     it('never empties a section that is not Today, and has nothing left without a section', () => {
@@ -321,6 +349,38 @@ describe('project-row postpone looks like a goal-row postpone (AT-3188)', () => 
             await postponeProjectWithMotion({ projectId: PROJECT, date: NOW + 60 * 1000, mode: 'date' }, sameDay)
         })
         expect(sameDay).toHaveBeenCalledTimes(1)
+        expect(motion.sectionStyle).toBeUndefined()
+        tree.unmount()
+    })
+
+    it('AT-3188 follow-up: plays the card exit when the only other thing on Today is the user’s own Today goal', async () => {
+        const own = task('own')
+        setBoard(today({ main: [['0', [own]]], emptyGoals: [todayGoal] }), [own])
+        const tree = await mount(true)
+        const write = jest.fn(() => {
+            mockSetEntry({ requestId: 'r1', saving: true, ...previewFor([own], TOMORROW, 'date', [todayGoal]) })
+            return new Promise(() => {})
+        })
+        postpone(write)
+        expect(motion.sectionStyle).toEqual(expect.objectContaining({ opacity: expect.anything() }))
+        await finishExit()
+        expect(write).toHaveBeenCalledTimes(1)
+        expect(motion.sectionStyle).toEqual({ display: 'none' })
+        tree.unmount()
+    })
+
+    it('AT-3188 follow-up: keeps the card for a Today goal outside the postpone', async () => {
+        const own = task('own')
+        setBoard(today({ main: [['0', [own]]], emptyGoals: [notAssignedGoal] }), [own])
+        const tree = await mount(true)
+        const write = jest.fn(() => {
+            mockSetEntry({ requestId: 'r1', saving: true, ...previewFor([own], TOMORROW, 'date', [notAssignedGoal]) })
+            return Promise.resolve({ updatedTaskCount: 1, updatedGoalCount: 0 })
+        })
+        await act(async () => {
+            await postponeProjectWithMotion({ projectId: PROJECT, date: TOMORROW, mode: 'date' }, write)
+        })
+        expect(write).toHaveBeenCalledTimes(1)
         expect(motion.sectionStyle).toBeUndefined()
         tree.unmount()
     })

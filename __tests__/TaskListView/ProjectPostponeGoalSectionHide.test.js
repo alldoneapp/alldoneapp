@@ -7,7 +7,15 @@ import renderer, { act } from 'react-test-renderer'
 import { useSelector } from 'react-redux'
 
 const mockWatchGoal = jest.fn()
-const GOAL = { id: 'goal-1', ownerId: 'user-1', lockKey: '', assigneesReminderDate: { 'user-1': 1 } }
+// A goal on Today only through its tasks: its own reminder is later (AT-3188 follow-up cases below).
+const GOAL = {
+    id: 'goal-1',
+    ownerId: 'user-1',
+    lockKey: '',
+    assigneesIds: ['user-1'],
+    assigneesReminderDate: { 'user-1': new Date(2026, 11, 15).valueOf() },
+}
+let mockGoal = GOAL
 
 jest.mock('react-redux', () => ({
     useDispatch: () => jest.fn(),
@@ -71,8 +79,8 @@ const task = (id, extra = {}) => ({
 })
 const own = task('task-1')
 const later = task('task-2', { dueDate: TOMORROW + 1000 })
-const preview = (tasks, date = TOMORROW) =>
-    buildProjectPostponePreview({ userId: 'user-1', date, mode: 'date', tasks, now: NOW })
+const preview = (tasks, date = TOMORROW, goals = []) =>
+    buildProjectPostponePreview({ userId: 'user-1', date, mode: 'date', tasks, goals, now: NOW })
 
 const setState = (subtaskByTask = {}) =>
     useSelector.mockImplementation(selector =>
@@ -107,7 +115,8 @@ describe('AT-3188 a project-row postpone hides goal sections it empties, like a 
     beforeEach(() => {
         jest.clearAllMocks()
         mockProjectPostponeEntry = null
-        mockWatchGoal.mockImplementation((projectId, goalId, watcherKey, callback) => callback(GOAL))
+        mockGoal = GOAL
+        mockWatchGoal.mockImplementation((projectId, goalId, watcherKey, callback) => callback(mockGoal))
         setState()
     })
 
@@ -145,5 +154,38 @@ describe('AT-3188 a project-row postpone hides goal sections it empties, like a 
         expect(render(element([own], { isObservedTask: true })).toJSON()).not.toBeNull()
         expect(render(element([own], { isSuggested: true })).toJSON()).not.toBeNull()
         expect(render(element([own], { isToReviewTask: true })).toJSON()).not.toBeNull()
+    })
+
+    describe('AT-3188 follow-up: the goal’s own Today reminder', () => {
+        const todayGoal = { ...GOAL, assigneesReminderDate: { 'user-1': NOW - 86400000, 'user-2': NOW } }
+
+        it('hides an in-scope Today goal with its rows, as the postpone moves its reminder too', () => {
+            mockGoal = todayGoal
+            mockProjectPostponeEntry = { requestId: 'r1', saving: true, ...preview([own], TOMORROW, [todayGoal]) }
+            expect(render(element([own])).toJSON()).toBeNull()
+        })
+
+        it('keeps the header of an out-of-scope Today goal, which stays on Today after persistence', () => {
+            // Not an assignee: the cloud leaves its reminder alone, so it must not vanish and come back.
+            const notAssigned = { ...todayGoal, assigneesIds: ['user-2'] }
+            mockGoal = notAssigned
+            mockProjectPostponeEntry = {
+                requestId: 'r1',
+                saving: true,
+                ...preview([own], TOMORROW, [notAssigned]),
+            }
+            expect(mockProjectPostponeEntry.goalPreviews).toEqual({})
+            expect(JSON.stringify(render(element([own])).toJSON())).toContain('GoalItem')
+        })
+
+        it('keeps a Today goal when the chosen date is still today', () => {
+            mockGoal = todayGoal
+            mockProjectPostponeEntry = {
+                requestId: 'r1',
+                saving: true,
+                ...preview([own], NOW + 60 * 1000, [todayGoal]),
+            }
+            expect(render(element([own])).toJSON()).not.toBeNull()
+        })
     })
 })

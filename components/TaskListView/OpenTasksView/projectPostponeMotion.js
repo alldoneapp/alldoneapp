@@ -19,7 +19,9 @@ import {
 } from '../../../utils/backends/openTasks'
 import {
     buildProjectPostponePreview,
+    isGoalHiddenByProjectPostpone,
     isHiddenByProjectPostpone,
+    loadedProjectGoals,
     loadedProjectTasks,
 } from '../../../utils/backends/Tasks/optimisticProjectPostpone'
 import useSectionPostponeExitMotion, { NO_POSTPONE_MOTION } from './sectionPostponeExitMotion'
@@ -38,8 +40,9 @@ import {
  * minute). When the postpone empties the card's Today list in All Projects, the card now plays the
  * same exit and stays out of layout while the callable runs. A failure restores it (the overlay is
  * cleared) and the picker reports the error. Anything that keeps the card on Today (a task the
- * postpone does not cover, a goal reminder, a suggestion, an unloaded or filtered view) keeps the
- * previous row-level preview.
+ * postpone does not cover, a goal reminder outside its scope, a suggestion, an unloaded or filtered
+ * view) keeps the previous row-level preview. Since the follow-up the postpone also moves the user's
+ * own Today goal reminders, so such a goal no longer keeps the card.
  */
 
 const countGroups = (groups, entry, subtaskByTask, hideable) => {
@@ -59,15 +62,25 @@ const countNestedGroups = (groups, entry, subtaskByTask) =>
         0
     )
 
+// Empty goals are a subset of the active (Today) goals; count each goal once.
+const countGoals = (day, entry) => {
+    const goals = {}
+    ;[...(day[ACTIVE_GOALS_INDEX] || []), ...(day[EMPTY_SECTION_INDEX] || [])].forEach(goal => {
+        if (goal) goals[goal.id] = goal
+    })
+    return Object.values(goals).filter(goal => !isGoalHiddenByProjectPostpone(goal, entry)).length
+}
+
 /**
  * How many entries would stay on a project's Today section with this preview applied. Lists the
  * row preview never hides (tasks to review, suggestions, mentions, observed and workstream tasks)
- * and goals with their own reminder always count. A missing section has nothing left.
+ * always count, and so do goals with their own reminder unless the postpone moves that reminder.
+ * A missing section has nothing left.
  */
 export const countTodayItemsLeftAfterProjectPostpone = (day, entry, subtaskByTask = {}) => {
     if (!day) return 0
     if (day[DATE_TASK_INDEX] !== TODAY_DATE) return Infinity
-    const goalsLeft = (day[EMPTY_SECTION_INDEX] || []).length + (day[ACTIVE_GOALS_INDEX] || []).length
+    const goalsLeft = countGoals(day, entry)
     return (
         goalsLeft +
         countGroups(day[MAIN_TASK_INDEX], entry, subtaskByTask, true) +
@@ -102,11 +115,13 @@ export default function useProjectPostponeMotion({ enabled = false, projectId, i
             const today = readToday(state, instanceKey)
             if (!today) return NO_POSTPONE_MOTION
             // What `postponeProjectTasks` is about to preview, from the same loaded tasks.
+            const userId = state.loggedUser?.uid
             const preview = buildProjectPostponePreview({
-                userId: state.loggedUser?.uid,
+                userId,
                 date,
                 mode,
                 tasks: loadedProjectTasks(state, projectId),
+                goals: loadedProjectGoals(state, projectId, userId, ACTIVE_GOALS_INDEX),
             })
             const left = countTodayItemsLeftAfterProjectPostpone(
                 today,

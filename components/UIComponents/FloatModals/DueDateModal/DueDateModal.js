@@ -122,7 +122,7 @@ function DueDateModal({
             ? translate('Goal tasks reminder')
             : translate('Select reminder')
     const description = postponeProject
-        ? translate('Postpone your open project tasks due today or earlier')
+        ? translate('Postpone your open project tasks and goals due today or earlier')
         : inParentGoal
           ? translate('Select a date to postpone this goal and its tasks')
           : `${translate('Select the date to postpone the')} ${translate(updateParentGoalReminderDate ? 'goal' : 'task')}`

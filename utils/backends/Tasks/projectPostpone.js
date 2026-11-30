@@ -2,12 +2,14 @@ import moment from 'moment'
 import v4 from 'uuid/v4'
 
 import { runHttpsCallableFunction } from '../firestore'
+import { ACTIVE_GOALS_INDEX } from '../openTasks'
 import store from '../../../redux/store'
 import {
     beginProjectPostpone,
     clearProjectPostpone,
     reconcileProjectPostpone,
     finishProjectPostpone,
+    loadedProjectGoals,
     projectPostponeKey,
     PROJECT_POSTPONE_ECHO_TIMEOUT_MS,
 } from './optimisticProjectPostpone'
@@ -17,6 +19,8 @@ const loadedTasks = (state, projectId) => ({
     ...state.openTasksMap?.[projectId],
     ...state.openSubtasksMap?.[projectId],
 })
+const loadedGoals = (state, projectId, userId) =>
+    Object.fromEntries(loadedProjectGoals(state, projectId, userId, ACTIVE_GOALS_INDEX).map(goal => [goal.id, goal]))
 
 export const postponeProjectTasks = (projectId, date, mode = 'date') => {
     const userId = store.getState().loggedUser?.uid
@@ -30,10 +34,19 @@ export const postponeProjectTasks = (projectId, date, mode = 'date') => {
         date,
         mode,
         tasks: Object.values(loadedTasks(store.getState(), projectId)),
+        // AT-3188 follow-up: the Today goals the cloud moves with the tasks (the actor's own reminder).
+        goals: Object.values(loadedGoals(store.getState(), projectId, userId)),
     })
-    const unsubscribe = store.subscribe(() =>
-        reconcileProjectPostpone(projectId, userId, requestId, loadedTasks(store.getState(), projectId))
-    )
+    const unsubscribe = store.subscribe(() => {
+        const state = store.getState()
+        reconcileProjectPostpone(
+            projectId,
+            userId,
+            requestId,
+            loadedTasks(state, projectId),
+            loadedGoals(state, projectId, userId)
+        )
+    })
     let echoTimer
     const cleanup = () => {
         clearTimeout(echoTimer)
@@ -54,7 +67,7 @@ export const postponeProjectTasks = (projectId, date, mode = 'date') => {
         )
         .then(result => {
             finishProjectPostpone(projectId, userId, requestId)
-            if (!result?.updatedTaskCount) cleanup()
+            if (!result?.updatedTaskCount && !result?.updatedGoalCount) cleanup()
             else echoTimer = setTimeout(cleanup, PROJECT_POSTPONE_ECHO_TIMEOUT_MS)
             return result
         })

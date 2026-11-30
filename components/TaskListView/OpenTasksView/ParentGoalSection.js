@@ -15,7 +15,10 @@ import useOptimisticGoalPostponeHidden from '../../GoalsView/useOptimisticGoalPo
 import useGoalSectionExitMotion from './goalSectionExitMotion'
 import useGoalPostponeMotion from './goalPostponeMotion'
 import useProjectPostponePreview from '../../../hooks/useProjectPostponePreview'
-import { allTasksHiddenByProjectPostpone } from '../../../utils/backends/Tasks/optimisticProjectPostpone'
+import {
+    allTasksHiddenByProjectPostpone,
+    goalStaysTodayThroughProjectPostpone,
+} from '../../../utils/backends/Tasks/optimisticProjectPostpone'
 import {
     useTaskHierarchy,
     useProjectSectionBorder,
@@ -68,12 +71,15 @@ export default function ParentGoalSection({
     const hiddenByOptimisticPostpone = useOptimisticGoalPostponeHidden(projectId, goalId)
     // AT-3188: a project-row postpone that hides every row of this goal hides its header too, the
     // way a goal-row postpone does, instead of leaving an empty goal until the cloud write lands.
+    // The follow-up moves the goal's own Today reminder with it. A goal that stays on Today through
+    // its own reminder (out of the postpone's scope) keeps its header, as it will after persistence.
     const projectPostponeEntry = useProjectPostponePreview(projectId)
     const hiddenByProjectPostpone =
         !isObservedTask &&
         !isToReviewTask &&
         !isSuggested &&
-        allTasksHiddenByProjectPostpone(taskList, projectPostponeEntry, subtaskByTask)
+        allTasksHiddenByProjectPostpone(taskList, projectPostponeEntry, subtaskByTask) &&
+        !goalStaysTodayThroughProjectPostpone(goal, projectPostponeEntry)
     /**
      * AT-2507 — the graceful departure this block plays when its goal leaves today's list because
      * everything under it is done. `exitRunId` is 0 for every ordinary section, so an ordinary

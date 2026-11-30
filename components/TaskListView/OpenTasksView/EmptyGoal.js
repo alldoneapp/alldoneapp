@@ -14,6 +14,8 @@ import GoalIndicator from '../GoalIndicator'
 import useOptimisticGoalPostponeHidden from '../../GoalsView/useOptimisticGoalPostponeHidden'
 import useGoalSectionExitMotion from './goalSectionExitMotion'
 import useGoalPostponeMotion from './goalPostponeMotion'
+import useProjectPostponePreview from '../../../hooks/useProjectPostponePreview'
+import { isGoalHiddenByProjectPostpone } from '../../../utils/backends/Tasks/optimisticProjectPostpone'
 import {
     useTaskHierarchy,
     useProjectSectionBorder,
@@ -45,6 +47,12 @@ export default function EmptyGoal({
     const dismissibleRef = useRef(null)
     // AT-2160: keep this above the early return — hooks must run on every render.
     const hiddenByOptimisticPostpone = useOptimisticGoalPostponeHidden(projectId, goal?.id)
+    // AT-3188 follow-up: a project-row postpone moves this goal's own Today reminder too, so the goal
+    // leaves with the project's tasks instead of staying (or coming back) as an empty Today goal.
+    const projectPostponeEntry = useProjectPostponePreview(projectId)
+    // Only on the user's own board: the overlay describes the logged-in user's reminders.
+    const hiddenByProjectPostpone =
+        currentUserId === loggedUserId && isGoalHiddenByProjectPostpone(goal, projectPostponeEntry)
     /**
      * AT-2521 — the same graceful departure `ParentGoalSection` plays, because this is the row that
      * is actually on screen when a goal leaves today's list: the tasks snapshot lands first and
@@ -98,7 +106,7 @@ export default function EmptyGoal({
     }
 
     // AT-2160: the goal is on its way out of today — drop it now instead of after the round trip.
-    if (hiddenByOptimisticPostpone) return null
+    if (hiddenByOptimisticPostpone || hiddenByProjectPostpone) return null
 
     return (
         <Animated.View
