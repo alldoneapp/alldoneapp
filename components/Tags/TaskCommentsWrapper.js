@@ -34,6 +34,7 @@ export default function TaskCommentsWrapper({
     object,
     assistantId,
     compact,
+    unreadDot,
 }) {
     const openModals = useSelector(state => state.openModals)
     const assistantEnabled = useSelector(state => state.assistantEnabled)
@@ -179,6 +180,7 @@ export default function TaskCommentsWrapper({
                 style={tagStyle}
                 outline={outline}
                 compact={compact}
+                unreadDot={unreadDot}
             />
         </AppPopover>
     ) : (
@@ -194,6 +196,7 @@ export default function TaskCommentsWrapper({
             style={tagStyle}
             outline={outline}
             compact={compact}
+            unreadDot={unreadDot}
         />
     )
 }

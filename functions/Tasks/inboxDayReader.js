@@ -88,8 +88,6 @@ function mapDay(key, data, { level, events = null }) {
         counts: closed ? data.counts || null : null,
         addedCounts: closed ? data.addedCounts || null : null,
         postponeEventCount: closed && isFiniteNumber(data.postponeEventCount) ? data.postponeEventCount : null,
-        predictionDays: isFiniteNumber(data.predictionDays) ? data.predictionDays : null,
-        predictionScore: closed ? data.predictionScore || null : null,
     }
     if (level !== DETAIL_SUMMARY) {
         day.tasks = Array.isArray(data.tasks) ? data.tasks : []
@@ -156,7 +154,6 @@ async function getInboxDays({ db, userId, userData = {}, startDate, endDate, det
             'A day lists the tasks that were on Today at its start (tasks) with what happened to each by the end of the day (outcome.result: done, postponed, left or gone). Today has no outcomes until the next day closes it.',
             'Schema 1 days (before 2026-12-02) have no people, project-order or milestone features, and their waitingForOther is always false.',
             'Tasks created and finished on the same day never appear; count real completions for capacity.',
-            'From schema 3 (2026-12-02 on) every task has a silent prediction (rec keep/postpone/someday, conf, pDone, pTriage, basis, hardLimits) and a closed day has predictionScore (triage precision and recall, done misses, calibration, by origin and by postpone count).',
         ],
     }
 }

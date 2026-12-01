@@ -94,8 +94,6 @@ describe('mapDay', () => {
             counts: closedDay.counts,
             addedCounts: closedDay.addedCounts,
             postponeEventCount: 1,
-            predictionDays: null,
-            predictionScore: null,
         })
         expect(mapDay('2026-12-01', openDay, { level: 'summary' })).toMatchObject({
             closed: false,
@@ -206,18 +204,5 @@ describe('getInboxDays', () => {
 
     test('needs a user', async () => {
         await expect(getInboxDays({ db: buildDb({}), userId: null, now: NOW })).rejects.toThrow('signed-in user')
-    })
-})
-
-describe('mapDay with predictions', () => {
-    test('shows how many days the predictions learned from and, once closed, their score', () => {
-        const score = { scored: 90, triagePrecision: 0.8 }
-        expect(
-            mapDay('2026-12-02', { ...closedDay, predictionDays: 5, predictionScore: score }, { level: 'summary' })
-        ).toMatchObject({ predictionDays: 5, predictionScore: score })
-        expect(mapDay('2026-12-03', { ...openDay, predictionDays: 6 }, { level: 'summary' })).toMatchObject({
-            predictionDays: 6,
-            predictionScore: null,
-        })
     })
 })
