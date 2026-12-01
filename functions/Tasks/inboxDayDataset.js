@@ -28,10 +28,13 @@ const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Ut
  * milestone. The project and milestone features need the snapshot's project and goal reads, so a
  * postpone event's task (written by the trigger) carries them as unknown (`projectRank: null`,
  * `milestoneStatus: 'unknown'`).
+ *
+ * Schema 3 (AT-3168/AT-3169) adds each entry's silent `prediction` and, when the day is closed, the
+ * day's `predictionScore` (inboxDayPrediction.js).
  */
 
 const INBOX_DAYS_COLLECTION = 'inboxDays'
-const INBOX_DAY_SCHEMA_VERSION = 2
+const INBOX_DAY_SCHEMA_VERSION = 3
 const MAX_INBOX_DAY_TASKS = 500
 const MAX_TASK_NAME_LENGTH = 200
 
@@ -62,6 +65,7 @@ const dayPath = (userId, localDateKey) => `users/${userId}/${INBOX_DAYS_COLLECTI
 
 // Lazy: autoPostponeTasksCloud requires this module for the nightly run.
 const autoPostpone = () => require('./autoPostponeTasksCloud')
+const prediction = () => require('./inboxDayPrediction')
 
 function getLocalDayBounds(localDateKey, timezoneContext) {
     const start = timezoneContext?.zoneName
@@ -537,6 +541,8 @@ async function closeInboxDay({ db, userId, localDateKey, timezoneContext, todayE
             addedTasks,
             counts: countOutcomes(tasks),
             addedCounts: countOutcomes(addedTasks),
+            // Phase 1 silent test run: how the snapshot's predictions held up (AT-3169).
+            predictionScore: prediction().scorePredictions(tasks, { timezoneOffset: day.timezoneOffset }),
             postponeEventCount: events.length,
             postponeEventsBeforeSnapshot: allEvents.length - events.length,
         },
@@ -585,6 +591,22 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
             console.warn('[inboxDayDataset] Could not close the previous day', { userId, error: error.message })
         }
 
+        // After the close, so yesterday's outcomes are learned from too. Never blocks the snapshot.
+        let predictedEntries = todayEntries
+        let predictionDays = 0
+        try {
+            const { loadHistoryDays, buildPredictionModel, predictEntry } = prediction()
+            const history = await loadHistoryDays({ db, userId, localDateKey, collection: INBOX_DAYS_COLLECTION })
+            const model = buildPredictionModel(history, { now })
+            predictionDays = model.days
+            predictedEntries = todayEntries.map(entry => ({
+                ...entry,
+                prediction: predictEntry(model, entry, { now }),
+            }))
+        } catch (error) {
+            console.warn('[inboxDayDataset] Could not predict the day', { userId, error: error.message })
+        }
+
         await ref.set(
             {
                 schemaVersion: INBOX_DAY_SCHEMA_VERSION,
@@ -598,7 +620,9 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
                 projectCount,
                 taskCount: todayEntries.length,
                 truncated: todayEntries.length > MAX_INBOX_DAY_TASKS,
-                tasks: todayEntries.slice(0, MAX_INBOX_DAY_TASKS),
+                // Closed days the predictions learned from (0: no prediction has a basis yet).
+                predictionDays,
+                tasks: predictedEntries.slice(0, MAX_INBOX_DAY_TASKS),
             },
             { merge: true }
         )
