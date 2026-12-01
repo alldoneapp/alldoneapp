@@ -163,6 +163,26 @@ describe('task comment tag unread dot', () => {
         expect(dotsOf(tree)).toHaveLength(0)
     })
 
+    // The comment popover captures its anchor DOM node when it opens, and opening it is what
+    // clears the dot. The anchor must survive that change.
+    it('keeps the same anchor and pill mounted when the dot clears', () => {
+        const store = makeStore()
+        act(() => {
+            store.dispatch(setChatNotificationsInProject(PROJECT_ID, [notification('task-a', 'c1', true)]))
+        })
+        const tree = renderRows(store, ['task-a'])
+        const pillBefore = tree.root.findByType(TouchableOpacity)
+        const anchorBefore = pillBefore.parent
+
+        act(() => {
+            store.dispatch(setChatNotificationsInProject(PROJECT_ID, []))
+        })
+        const pillAfter = tree.root.findByType(TouchableOpacity)
+        expect(dotsOf(tree)).toHaveLength(0)
+        expect(pillAfter.instance).toBe(pillBefore.instance)
+        expect(pillAfter.parent.instance).toBe(anchorBefore.instance)
+    })
+
     it('keeps the preview, count and pill style identical with and without the dot', () => {
         const store = makeStore()
         act(() => {

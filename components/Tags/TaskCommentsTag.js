@@ -113,23 +113,29 @@ export default function TaskCommentsTag({
         </TouchableOpacity>
     )
 
-    if (!unreadDot) return pill
+    // `unreadDot` undefined: this placement never shows a dot (feeds, mentions), render as before.
+    // null: a task row with nothing unread. The anchor stays mounted then, because the comment
+    // popover captures this DOM node once when it opens, and opening it is what marks the comments
+    // read; swapping the node as the dot clears would leave the popover holding a detached target.
+    if (unreadDot === undefined) return pill
 
     return (
         <View style={localStyles.unreadDotAnchor}>
             {pill}
-            <View
-                testID="task-comments-unread-dot"
-                dataSet={{ unreadDot }}
-                pointerEvents="none"
-                style={[
-                    localStyles.unreadDot,
-                    getUnreadDotOffsets(pillStyle),
-                    {
-                        backgroundColor: unreadDot === UNREAD_DOT_FOLLOWED ? colors.UtilityRed200 : colors.Gray500,
-                    },
-                ]}
-            />
+            {!!unreadDot && (
+                <View
+                    testID="task-comments-unread-dot"
+                    dataSet={{ unreadDot }}
+                    pointerEvents="none"
+                    style={[
+                        localStyles.unreadDot,
+                        getUnreadDotOffsets(pillStyle),
+                        {
+                            backgroundColor: unreadDot === UNREAD_DOT_FOLLOWED ? colors.UtilityRed200 : colors.Gray500,
+                        },
+                    ]}
+                />
+            )}
         </View>
     )
 }
