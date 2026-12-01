@@ -19,6 +19,7 @@ jest.mock('../Utils/HelperFunctionsCloud', () => ({
     DEFAULT_WORKSTREAM_ID: 'ws@default',
     FEED_PUBLIC_FOR_ALL: 0,
     OPEN_STEP: -1,
+    WORKSTREAM_ID_PREFIX: 'ws@',
     generateSortIndex: jest.fn(() => 1),
 }))
 
@@ -27,9 +28,12 @@ const {
     closeInboxDay,
     detectDueDateMovesLater,
     getLocalDayBounds,
+    getPeopleFeatures,
+    getProjectRanks,
     isMoveOffToday,
     recordInboxDay,
     recordInboxPostponesIfChanged,
+    resolveMilestone,
     resolveOutcome,
 } = require('./inboxDayDataset')
 
@@ -40,6 +44,9 @@ const HOUR = 60 * 60 * 1000
 const DAY_26 = Date.UTC(2026, 10, 25, 23)
 const DAY_27 = DAY_26 + 24 * HOUR
 const DAY_28 = DAY_27 + 24 * HOUR
+const DAY = 24 * HOUR
+const THU_26_9AM = DAY_26 + 9 * HOUR
+const MON_30_NOON = DAY_26 + 4 * DAY + 12 * HOUR
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))
 
@@ -198,6 +205,19 @@ describe('buildTaskEntry', () => {
             origin: 'email',
             creatorId: 'assistant-1',
             waitingForOther: false,
+            reviewForOther: false,
+            observerCount: 0,
+            hasOtherObservers: false,
+            othersWaiting: false,
+            lastEditionDate: null,
+            lastEditorId: null,
+            // Not given by the caller (a postpone event): unknown, not "none".
+            projectRank: null,
+            milestoneStatus: 'unknown',
+            milestoneKind: null,
+            milestoneDate: null,
+            milestoneWorkdaysLeft: null,
+            milestoneAtRisk: false,
         })
     })
 
@@ -221,8 +241,151 @@ describe('buildTaskEntry', () => {
             overdueDays: 0,
             estimateMinutes: 20,
             origin: 'other',
-            waitingForOther: false,
+            // The owner has the next step: the user waits for them.
+            waitingForOther: true,
+            othersWaiting: false,
         })
+    })
+
+    test('records the last edit, the sidebar rank and an at-risk milestone given by the snapshot', () => {
+        const goalContext = {
+            goalsById: { g1: { completionMilestoneDate: MON_30_NOON, scheduleMode: 'fixed' } },
+            openMilestones: [{ date: MON_30_NOON, done: false }],
+        }
+        const entry = buildTaskEntry(
+            openTask({ id: 't1', parentGoalId: 'g1', lastEditionDate: 42, lastEditorId: 'u2', dueDate: DAY_26 }),
+            { projectId: 'p1', userId: 'u1', timezoneContext: BERLIN, now: THU_26_9AM, projectRank: 3, goalContext }
+        )
+        expect(entry).toMatchObject({
+            lastEditionDate: 42,
+            lastEditorId: 'u2',
+            projectRank: 3,
+            milestoneStatus: 'upcoming',
+            milestoneKind: 'dated',
+            milestoneDate: MON_30_NOON,
+            milestoneWorkdaysLeft: 3,
+            milestoneAtRisk: true,
+        })
+    })
+})
+
+describe('getPeopleFeatures', () => {
+    test('a task of the user, no one else involved', () => {
+        expect(getPeopleFeatures(openTask({}), 'u1', false)).toEqual({
+            waitingForOther: false,
+            reviewForOther: false,
+            observerCount: 0,
+            hasOtherObservers: false,
+            othersWaiting: false,
+        })
+    })
+
+    test('reviewing another person task that others follow: others wait on the user', () => {
+        const task = openTask({ userId: 'owner', currentReviewerId: 'u1', observersIds: ['u1', 'o1', 'o2', 'ws@x'] })
+        expect(getPeopleFeatures(task, 'u1', false)).toEqual({
+            waitingForOther: false,
+            reviewForOther: true,
+            observerCount: 2,
+            hasOtherObservers: true,
+            othersWaiting: true,
+        })
+    })
+
+    test('an observed task someone else is on: the user waits', () => {
+        const byPerson = openTask({ userId: 'owner', currentReviewerId: 'owner', observersIds: ['u1'] })
+        expect(getPeopleFeatures(byPerson, 'u1', true)).toMatchObject({ waitingForOther: true, othersWaiting: false })
+        const byTeam = openTask({ userId: 'ws@team', currentReviewerId: 'ws@team', observersIds: ['u1'] })
+        expect(getPeopleFeatures(byTeam, 'u1', true)).toMatchObject({ waitingForOther: true, reviewForOther: false })
+    })
+
+    test('a task of the user own workstream: no one is waiting', () => {
+        const task = openTask({ userId: 'ws@default', currentReviewerId: 'ws@default' })
+        expect(getPeopleFeatures(task, 'u1', false)).toMatchObject({
+            waitingForOther: false,
+            reviewForOther: false,
+            othersWaiting: false,
+        })
+    })
+})
+
+describe('resolveMilestone', () => {
+    const resolve = (goal, { openMilestones = [{ date: goal?.completionMilestoneDate }] } = {}) =>
+        resolveMilestone({
+            goalId: 'g1',
+            goalContext: { goalsById: { g1: goal }, openMilestones },
+            timezoneContext: BERLIN,
+            now: THU_26_9AM,
+        })
+
+    test('none without a goal; unknown when the goal was not read', () => {
+        expect(resolveMilestone({ goalId: null, timezoneContext: BERLIN, now: THU_26_9AM })).toEqual({
+            status: 'none',
+        })
+        expect(resolveMilestone({ goalId: 'g1', timezoneContext: BERLIN, now: THU_26_9AM })).toEqual({
+            status: 'unknown',
+        })
+        expect(
+            resolveMilestone({
+                goalId: 'g1',
+                goalContext: { goalsById: {}, openMilestones: [] },
+                timezoneContext: BERLIN,
+                now: THU_26_9AM,
+            })
+        ).toEqual({ status: 'unknown' })
+    })
+
+    test('counts workdays in the user time zone: Thu → Mon is 3, Thu → Tue is 4', () => {
+        expect(resolve({ completionMilestoneDate: MON_30_NOON })).toEqual({
+            status: 'upcoming',
+            kind: 'dated',
+            date: MON_30_NOON,
+            overdueDays: 0,
+            workdaysLeft: 3,
+        })
+        expect(resolve({ completionMilestoneDate: MON_30_NOON + DAY })).toMatchObject({ workdaysLeft: 4 })
+        expect(resolve({ completionMilestoneDate: MON_30_NOON, scheduleMode: 'dynamic' })).toMatchObject({
+            kind: 'period',
+        })
+    })
+
+    test('overdue within 14 days, stale after', () => {
+        expect(resolve({ completionMilestoneDate: THU_26_9AM - 3 * DAY })).toMatchObject({
+            status: 'overdue',
+            overdueDays: 3,
+            workdaysLeft: 1,
+        })
+        expect(resolve({ completionMilestoneDate: THU_26_9AM - 20 * DAY })).toMatchObject({ status: 'stale' })
+    })
+
+    test('no milestone: deleted, complete or Backlog goal, or a closed milestone', () => {
+        expect(resolve(null, { openMilestones: [] })).toEqual({ status: 'none' })
+        expect(resolve({ completionMilestoneDate: MON_30_NOON, progress: 100 })).toEqual({ status: 'none' })
+        expect(
+            resolve({ completionMilestoneDate: MON_30_NOON, progress: 'DYNAMIC_PERCENT', dynamicProgress: 100 })
+        ).toEqual({ status: 'none' })
+        expect(resolve({ completionMilestoneDate: BACKLOG })).toEqual({ status: 'none' })
+        expect(resolve({ completionMilestoneDate: MON_30_NOON }, { openMilestones: [] })).toEqual({ status: 'none' })
+        expect(
+            resolve(
+                { completionMilestoneDate: MON_30_NOON, ownerId: 'u1' },
+                { openMilestones: [{ date: MON_30_NOON, ownerId: 'someone-else' }] }
+            )
+        ).toEqual({ status: 'none' })
+    })
+})
+
+describe('getProjectRanks', () => {
+    test('the sidebar order: higher sort index first, then by name', () => {
+        const ranks = getProjectRanks(
+            [
+                { id: 'low', name: 'Zulu', sortIndexByUser: { u1: 10 } },
+                { id: 'tie-b', name: 'beta', sortIndexByUser: { u1: 50 } },
+                { id: 'tie-a', name: 'Alpha', sortIndexByUser: { u1: 50 } },
+                { id: 'none', name: 'No index', sortIndexByUser: { u2: 99 } },
+            ],
+            'u1'
+        )
+        expect(Object.fromEntries(ranks)).toEqual({ 'tie-a': 0, 'tie-b': 1, low: 2, none: 3 })
     })
 })
 
@@ -246,6 +409,7 @@ describe('recordInboxPostponesIfChanged', () => {
         expect(recorded).toBe(1)
         const event = db.store.get('users/u1/inboxDays/2026-11-26/events/evt-1')
         expect(event).toMatchObject({
+            schemaVersion: 2,
             at: DAY_27 - HOUR / 2,
             key: 'p1:t1',
             isObservedTask: false,
@@ -254,7 +418,14 @@ describe('recordInboxPostponesIfChanged', () => {
             toSomeday: false,
             editorId: 'u1',
             editionDate: 77,
-            task: { key: 'p1:t1', priority: 'could_do', timesPostponed: 1, overdueDays: 0 },
+            task: {
+                key: 'p1:t1',
+                priority: 'could_do',
+                timesPostponed: 1,
+                overdueDays: 0,
+                projectRank: null,
+                milestoneStatus: 'none',
+            },
         })
     })
 
@@ -376,7 +547,13 @@ describe('recordInboxDay', () => {
         expect(result).toMatchObject({ recorded: true, localDateKey: '2026-11-26', taskCount: 6 })
 
         const day = db.store.get('users/u1/inboxDays/2026-11-26')
-        expect(day).toMatchObject({ schemaVersion: 1, snapshotAt: firstRun, snapshotLocalTime: '00:10', taskCount: 6 })
+        expect(day).toMatchObject({
+            schemaVersion: 2,
+            snapshotAt: firstRun,
+            snapshotLocalTime: '00:10',
+            projectCount: 1,
+            taskCount: 6,
+        })
         expect(keysOf(day.tasks)).toEqual(['doneLater', 'focus', 'observed', 'overdue', 'swiped', 'today'])
         expect(day.tasks.find(entry => entry.taskId === 'focus').isFocus).toBe(true)
         expect(day.tasks.find(entry => entry.taskId === 'observed')).toMatchObject({
@@ -466,6 +643,60 @@ describe('recordInboxDay', () => {
             closed: false,
             reason: 'missing',
         })
+    })
+
+    test('the snapshot reads the sidebar order and each goal milestone', async () => {
+        const twoProjects = { ...userData, projectIds: ['p1', 'p2'] }
+        const db = buildDb({
+            'users/u1': twoProjects,
+            'projects/p1': { active: true, name: 'Work', sortIndexByUser: { u1: 5 } },
+            'projects/p2': { active: true, name: 'Home', sortIndexByUser: { u1: 9 } },
+            'items/p1/tasks/goalTask': openTask({ dueDate: DAY_26 + 8 * HOUR, parentGoalId: 'g1' }),
+            'items/p1/tasks/deletedGoal': openTask({ dueDate: DAY_26 + 8 * HOUR, parentGoalId: 'gone' }),
+            'items/p2/tasks/plain': openTask({ dueDate: DAY_26 + 8 * HOUR }),
+            'goals/p1/items/g1': {
+                completionMilestoneDate: MON_30_NOON,
+                scheduleMode: 'fixed',
+                progress: 'DYNAMIC_PERCENT',
+                dynamicProgress: 20,
+                ownerId: 'ALL_USERS',
+            },
+            'goalsMilestones/p1/milestonesItems/m1': { date: MON_30_NOON, done: false, ownerId: 'ALL_USERS' },
+            'goalsMilestones/p1/milestonesItems/old': { date: DAY_26 - 7 * DAY, done: true, ownerId: 'ALL_USERS' },
+        })
+        await recordInboxDay({ db, userId: 'u1', userData: twoProjects, now: THU_26_9AM, clock: () => 0 })
+
+        const day = db.store.get('users/u1/inboxDays/2026-11-26')
+        const entryOf = taskId => day.tasks.find(entry => entry.taskId === taskId)
+        expect(day).toMatchObject({ schemaVersion: 2, projectCount: 2, taskCount: 3 })
+        expect(entryOf('plain')).toMatchObject({ projectRank: 0, milestoneStatus: 'none', milestoneAtRisk: false })
+        expect(entryOf('goalTask')).toMatchObject({
+            projectRank: 1,
+            milestoneStatus: 'upcoming',
+            milestoneKind: 'dated',
+            milestoneWorkdaysLeft: 3,
+            milestoneAtRisk: true,
+        })
+        expect(entryOf('deletedGoal')).toMatchObject({ milestoneStatus: 'none' })
+    })
+
+    test('unreadable goals leave the milestone unknown and do not fail the snapshot', async () => {
+        const db = buildDb({
+            ...baseDocs(),
+            'items/p1/tasks/goalTask': openTask({ dueDate: DAY_26 + 8 * HOUR, parentGoalId: 'g1' }),
+        })
+        const collection = db.collection
+        db.collection = path => {
+            if (path.startsWith('goalsMilestones/')) throw new Error('unavailable')
+            return collection(path)
+        }
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        await recordInboxDay({ db, userId: 'u1', userData, now: THU_26_9AM, clock: () => 0 })
+        warn.mockRestore()
+
+        const day = db.store.get('users/u1/inboxDays/2026-11-26')
+        expect(day.tasks.find(entry => entry.taskId === 'goalTask')).toMatchObject({ milestoneStatus: 'unknown' })
+        expect(day.taskCount).toBe(7)
     })
 
     test('the snapshot time is when the list was read, after the nightly moves of the same run', async () => {

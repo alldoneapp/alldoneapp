@@ -3,7 +3,7 @@
 const admin = require('firebase-admin')
 const moment = require('moment-timezone')
 
-const { BACKLOG_DATE_NUMERIC, OPEN_STEP } = require('../Utils/HelperFunctionsCloud')
+const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Utils/HelperFunctionsCloud')
 
 /**
  * Daily inbox dataset (AT-3167): what was on a user's Today, what they moved off it during the day and what
@@ -22,12 +22,32 @@ const { BACKLOG_DATE_NUMERIC, OPEN_STEP } = require('../Utils/HelperFunctionsClo
  * Both are server-owned and owner-readable (`isServerOwnedUserCollection` in firestore.rules).
  * Task keys are `${projectId}:${taskId}`, the same keys as `users/{uid}/dailyPlans/{YYYY-MM-DD}`,
  * so a day's plan (Anna's proposal and the user's choice) joins its inbox day directly.
+ *
+ * Schema 2 (AT-3185) adds who else is involved (`observerCount`, `othersWaiting`, a corrected
+ * `waitingForOther`), the last edit, the project's place in the user's sidebar and the goal's
+ * milestone. The project and milestone features need the snapshot's project and goal reads, so a
+ * postpone event's task (written by the trigger) carries them as unknown (`projectRank: null`,
+ * `milestoneStatus: 'unknown'`).
  */
 
 const INBOX_DAYS_COLLECTION = 'inboxDays'
-const INBOX_DAY_SCHEMA_VERSION = 1
+const INBOX_DAY_SCHEMA_VERSION = 2
 const MAX_INBOX_DAY_TASKS = 500
 const MAX_TASK_NAME_LENGTH = 200
+
+// Milestone urgency, the same rules as "Plan my day" (utils/dailyPlan/dailyPlanModel.js).
+const MILESTONE_AT_RISK_WORKDAYS = 3 // today + the next 2 workdays (Mon–Fri)
+const MILESTONE_OVERDUE_GRACE_DAYS = 14 // older open milestones are stale
+const GOAL_SCHEDULE_MODE_DYNAMIC = 'dynamic'
+const DYNAMIC_PERCENT = 'DYNAMIC_PERCENT'
+
+const MILESTONE_NONE = 'none' // no goal, goal in Backlog or complete, milestone closed, goal deleted
+const MILESTONE_UNKNOWN = 'unknown' // goal data not read (postpone events) or not readable
+const MILESTONE_UPCOMING = 'upcoming'
+const MILESTONE_OVERDUE = 'overdue'
+const MILESTONE_STALE = 'stale'
+const MILESTONE_KIND_DATED = 'dated' // fixed schedule
+const MILESTONE_KIND_PERIOD = 'period' // dynamic schedule: a rolling period milestone
 
 const OUTCOME_DONE = 'done'
 const OUTCOME_POSTPONED = 'postponed'
@@ -70,15 +90,116 @@ function getTaskOrigin(task, userId) {
 const getEffectiveDueDate = (task, userId, isObservedTask) =>
     isObservedTask ? task?.dueDateByObserversIds?.[userId] : task?.dueDate
 
+const isPersonId = id => typeof id === 'string' && !!id && !id.startsWith(WORKSTREAM_ID_PREFIX)
+
+/**
+ * Pure: who else is involved, from the user's side. Today holds the tasks the user reviews
+ * (`currentReviewerId`), the tasks of their workstreams and the tasks they observe.
+ *   - `waitingForOther`: the next step is another person's or another team's (an observed task
+ *     someone else is on). A task of the user's own workstream does not count.
+ *   - `reviewForOther`: the user has the next step of a task that belongs to another person, who
+ *     is waiting for it.
+ *   - `observerCount`: people other than the user who follow the task.
+ *   - `othersWaiting`: someone else is waiting on the user (other observers or a review for its
+ *     owner): the "someone is waiting" hard limit of the planned automation.
+ */
+function getPeopleFeatures(task, userId, isObservedTask) {
+    const observers = Array.isArray(task.observersIds) ? task.observersIds : []
+    const observerCount = new Set(observers.filter(id => isPersonId(id) && id !== userId)).size
+    const ownedByOther = isPersonId(task.userId) && task.userId !== userId
+    const reviewer = typeof task.currentReviewerId === 'string' ? task.currentReviewerId : ''
+    const reviewForOther = !isObservedTask && ownedByOther && reviewer === userId
+    const waitingForOther = !!reviewer && reviewer !== userId && (isObservedTask || isPersonId(reviewer))
+    return {
+        waitingForOther,
+        reviewForOther,
+        observerCount,
+        hasOtherObservers: observerCount > 0,
+        othersWaiting: observerCount > 0 || reviewForOther,
+    }
+}
+
+/** Workdays (Mon–Fri) from today through the milestone's day; today always counts as 1. */
+function countWorkdaysLeft(today, target) {
+    let workdays = 1
+    const day = today.clone().add(1, 'day')
+    while (!day.isAfter(target)) {
+        if (day.isoWeekday() <= 5) workdays++
+        day.add(1, 'day')
+    }
+    return workdays
+}
+
+const isGoalComplete = goal =>
+    goal.progress === 100 || (goal.progress === DYNAMIC_PERCENT && Number(goal.dynamicProgress) === 100)
+
+/**
+ * Pure: the milestone a goal-linked task works towards, by the rules of "Plan my day"
+ * (`resolveTaskMilestone` in utils/dailyPlan/dailyPlanModel.js), counted in the user's time zone.
+ * `goalContext` is `{ goalsById, openMilestones }` for the task's project (a goal id mapped to
+ * null was not found); without it the milestone is unknown.
+ */
+function resolveMilestone({ goalId, goalContext, timezoneContext, now }) {
+    const none = { status: MILESTONE_NONE }
+    if (!goalId) return none
+    if (!goalContext || !goalContext.goalsById || !(goalId in goalContext.goalsById)) {
+        return { status: MILESTONE_UNKNOWN }
+    }
+    const goal = goalContext.goalsById[goalId]
+    if (!goal) return none
+    const date = Number(goal.completionMilestoneDate)
+    if (!Number.isFinite(date) || date <= 0 || date >= BACKLOG_DATE_NUMERIC || isGoalComplete(goal)) return none
+    const openMilestones = goalContext.openMilestones
+    if (
+        Array.isArray(openMilestones) &&
+        !openMilestones.some(
+            milestone =>
+                Number(milestone.date) === date &&
+                (!milestone.ownerId || !goal.ownerId || milestone.ownerId === goal.ownerId)
+        )
+    ) {
+        return none
+    }
+
+    const kind = goal.scheduleMode === GOAL_SCHEDULE_MODE_DYNAMIC ? MILESTONE_KIND_PERIOD : MILESTONE_KIND_DATED
+    const { getMomentInTimezone } = autoPostpone()
+    const today = getMomentInTimezone(now, timezoneContext).startOf('day')
+    const target = getMomentInTimezone(date, timezoneContext).startOf('day')
+    const overdueDays = today.diff(target, 'days')
+    if (overdueDays > MILESTONE_OVERDUE_GRACE_DAYS) return { status: MILESTONE_STALE, kind, date, overdueDays }
+    if (overdueDays > 0) return { status: MILESTONE_OVERDUE, kind, date, overdueDays, workdaysLeft: 1 }
+    return { status: MILESTONE_UPCOMING, kind, date, overdueDays: 0, workdaysLeft: countWorkdaysLeft(today, target) }
+}
+
+/** Dated milestone today … in 2 more workdays, or up to 14 days overdue (the "at risk" of Plan my day). */
+const isMilestoneAtRisk = milestone =>
+    milestone.kind === MILESTONE_KIND_DATED &&
+    (milestone.status === MILESTONE_OVERDUE ||
+        (milestone.status === MILESTONE_UPCOMING && milestone.workdaysLeft <= MILESTONE_AT_RISK_WORKDAYS))
+
 /**
  * The features of one task as it stands on the user's Today. `task` must carry `id`. The name is
  * kept (trimmed) because what a task is about is the strongest signal of whether it gets done today;
- * the entry is only ever readable by the user whose Today it was.
+ * the entry is only ever readable by the user whose Today it was. `projectRank` (0 = the top of the
+ * user's sidebar) and `goalContext` come from the snapshot; without them those features are unknown.
  */
-function buildTaskEntry(task, { projectId, userId, isObservedTask = false, focusKey = null, timezoneContext, now }) {
+function buildTaskEntry(
+    task,
+    {
+        projectId,
+        userId,
+        isObservedTask = false,
+        focusKey = null,
+        timezoneContext,
+        now,
+        projectRank = null,
+        goalContext = null,
+    }
+) {
     const key = taskKey(projectId, task.id)
     const dueDate = getEffectiveDueDate(task, userId, isObservedTask)
     const { getOverdueDays } = autoPostpone()
+    const milestone = resolveMilestone({ goalId: task.parentGoalId, goalContext, timezoneContext, now })
     return {
         key,
         projectId,
@@ -97,7 +218,15 @@ function buildTaskEntry(task, { projectId, userId, isObservedTask = false, focus
         subtaskCount: Array.isArray(task.subtaskIds) ? task.subtaskIds.length : 0,
         origin: getTaskOrigin(task, userId),
         creatorId: task.creatorId || null,
-        waitingForOther: !isObservedTask && !!task.currentReviewerId && task.currentReviewerId !== userId,
+        ...getPeopleFeatures(task, userId, isObservedTask),
+        lastEditionDate: isFiniteNumber(task.lastEditionDate) ? task.lastEditionDate : null,
+        lastEditorId: task.lastEditorId || null,
+        projectRank: isFiniteNumber(projectRank) ? projectRank : null,
+        milestoneStatus: milestone.status,
+        milestoneKind: milestone.kind || null,
+        milestoneDate: milestone.date || null,
+        milestoneWorkdaysLeft: isFiniteNumber(milestone.workdaysLeft) ? milestone.workdaysLeft : null,
+        milestoneAtRisk: isMilestoneAtRisk(milestone),
     }
 }
 
@@ -177,6 +306,7 @@ async function recordInboxPostponesIfChanged(event, { db = admin.firestore() } =
 
             const localDateKey = getMomentInTimezone(now, timezoneContext).format('YYYY-MM-DD')
             await db.doc(`${dayPath(move.userId, localDateKey)}/events/${toEventDocId(event.id, move)}`).set({
+                schemaVersion: INBOX_DAY_SCHEMA_VERSION,
                 at: now,
                 key: taskKey(projectId, taskId),
                 projectId,
@@ -215,10 +345,49 @@ async function recordInboxPostponesIfChanged(event, { db = admin.firestore() } =
 
 // ------------------------------------------------------------------ the day record (hourly schedule)
 
+/**
+ * Pure: each project's place in the user's sidebar, 0 at the top. The sidebar sorts by
+ * `sortIndexByUser[userId]` descending, then by name (as `getOpenTasksForAllProjects` in assistantHelper.js).
+ */
+function getProjectRanks(projects, userId) {
+    const sortIndex = project => Number(project.sortIndexByUser?.[userId]) || 0
+    const ordered = [...projects].sort(
+        (a, b) =>
+            sortIndex(b) - sortIndex(a) ||
+            String(a.name || '')
+                .toLowerCase()
+                .localeCompare(String(b.name || '').toLowerCase())
+    )
+    return new Map(ordered.map((project, index) => [project.id, index]))
+}
+
+/**
+ * The goals of a project's Today tasks and the project's open milestones. Returns null when they
+ * cannot be read, so the milestone features say "unknown" instead of failing the snapshot.
+ */
+async function loadGoalContext({ db, projectId, goalIds }) {
+    if (goalIds.length === 0) return { goalsById: {}, openMilestones: [] }
+    try {
+        const [goalDocs, milestonesSnapshot] = await Promise.all([
+            Promise.all(goalIds.map(goalId => db.doc(`goals/${projectId}/items/${goalId}`).get())),
+            db.collection(`goalsMilestones/${projectId}/milestonesItems`).where('done', '==', false).get(),
+        ])
+        const goalsById = {}
+        goalDocs.forEach((doc, index) => {
+            goalsById[goalIds[index]] = doc.exists ? doc.data() || {} : null
+        })
+        return { goalsById, openMilestones: milestonesSnapshot.docs.map(doc => doc.data() || {}) }
+    } catch (error) {
+        console.warn('[inboxDayDataset] Could not read goals and milestones', { projectId, error: error.message })
+        return null
+    }
+}
+
 /** The user's Today as the nightly auto-postpone sees it: open, top-level, due today or earlier. */
 async function collectTodayList({ db, userId, userData, timezoneContext, now }) {
     const { getEligibleActiveProjectsForUser, collectEligibleTasksForProject } = autoPostpone()
     const projects = await getEligibleActiveProjectsForUser(userData, db)
+    const projectRanks = getProjectRanks(projects, userId)
     const focusKey = getFocusKey(userData)
     const entries = []
     for (const project of projects) {
@@ -231,6 +400,8 @@ async function collectTodayList({ db, userId, userData, timezoneContext, now }) 
             db,
             now,
         })
+        const goalIds = [...new Set(candidates.map(candidate => candidate.task.parentGoalId).filter(Boolean))]
+        const goalContext = await loadGoalContext({ db, projectId: project.id, goalIds })
         candidates.forEach(candidate => {
             entries.push(
                 buildTaskEntry(candidate.task, {
@@ -240,11 +411,13 @@ async function collectTodayList({ db, userId, userData, timezoneContext, now }) 
                     focusKey,
                     timezoneContext,
                     now,
+                    projectRank: projectRanks.get(project.id),
+                    goalContext,
                 })
             )
         })
     }
-    return entries
+    return { entries, projectCount: projects.length }
 }
 
 /**
@@ -389,7 +562,13 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
             return { recorded: false, reason: 'already-recorded', localDateKey }
         }
 
-        const todayEntries = await collectTodayList({ db, userId, userData, timezoneContext, now })
+        const { entries: todayEntries, projectCount } = await collectTodayList({
+            db,
+            userId,
+            userData,
+            timezoneContext,
+            now,
+        })
         const snapshotAt = Math.max(now, clock())
 
         let closeResult = { closed: false, reason: 'not-run' }
@@ -415,6 +594,8 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
                 // auto-postpone writes (and their move events) land in between.
                 snapshotAt,
                 snapshotLocalTime: localNow.format('HH:mm'),
+                // The scale of `projectRank`: the user's active projects, sidebar order.
+                projectCount,
                 taskCount: todayEntries.length,
                 truncated: todayEntries.length > MAX_INBOX_DAY_TASKS,
                 tasks: todayEntries.slice(0, MAX_INBOX_DAY_TASKS),
@@ -438,6 +619,9 @@ module.exports = {
     OUTCOME_GONE,
     taskKey,
     getLocalDayBounds,
+    getPeopleFeatures,
+    resolveMilestone,
+    getProjectRanks,
     buildTaskEntry,
     detectDueDateMovesLater,
     isMoveOffToday,

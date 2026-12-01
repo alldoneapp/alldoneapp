@@ -160,7 +160,27 @@ it only records, never changes a task.
   `thresholdDays: 0`: open, top level, visible, due today or earlier, observed tasks by the observer's
   date). Each entry: key, name (≤ 200 chars), due date, overdue days, created, timesPostponed,
   priority, estimate, goal, recurrence, focus, subtask count, origin (`calendar` / `email` / `other`
-  creator / `self`), creatorId, `waitingForOther`. Capped at 500 (`truncated`).
+  creator / `self`), creatorId, and from schema 2 (AT-3185, 2026-12-01) the features below. Capped
+  at 500 (`truncated`). The day also stores `projectCount`, the scale of `projectRank`.
+    - **People** (`getPeopleFeatures`): `waitingForOther` = the next step is another person's or
+      team's (an observed task someone else is on; a task of the user's own `ws@` workstream does not
+      count). Schema 1 computed it only for non-observed tasks whose reviewer was someone else, which
+      the Today queries never return, so it was always false: ignore it in schema-1 days.
+      `reviewForOther` = the user reviews a task owned by another person. `observerCount` /
+      `hasOtherObservers` = people other than the user following it. `othersWaiting` = other observers
+      or a review for its owner: the "someone is waiting" hard limit of the planned automation.
+    - **Last edit**: `lastEditionDate`, `lastEditorId` (as stored; a postpone is an edit too).
+    - **Project order**: `projectRank`, 0 = top of the user's sidebar (`sortIndexByUser[uid]`
+      descending, then name, as `getOpenTasksForAllProjects`).
+    - **Milestone** of the task's goal, by the rules of "Plan my day" (`resolveTaskMilestone`,
+      counted in the user's time zone): `milestoneStatus` (`none` / `unknown` / `upcoming` / `overdue`
+      / `stale`), `milestoneKind` (`dated` = fixed, `period` = dynamic), `milestoneDate`,
+      `milestoneWorkdaysLeft`, `milestoneAtRisk` (dated and ≤ 3 workdays left or ≤ 14 days overdue).
+      The snapshot reads the goals of each project's Today tasks and the project's open milestones
+      (`goalsMilestones/{pid}/milestonesItems`, `done == false`); if that read fails the status is
+      `unknown` and the snapshot still completes.
+    - An event's task (below) has no project or goal reads: `projectRank: null` and
+      `milestoneStatus: 'unknown'` for a goal-linked task. Events carry `schemaVersion` from 2 on.
 - **`…/events/{eventId}`** — one per move off Today, from any path, written by
   `onUpdateTaskSecondGen` (`recordInboxPostponesIfChanged`): the primary due date (for
   `currentReviewerId`, else `userId`) or an observer's date moved later, from today-or-earlier to a
@@ -189,3 +209,5 @@ it only records, never changes a task.
   only in the per-task feed archive (`oldFeeds/{projectId}/{DDMMYYYY}/…`, server-only, never
   trimmed), which has every swipe and auto-postpone but no project-line, goal or plan postpone.
   There is no read tool yet: the data is read with the Admin SDK or as the owner in the app.
+  Capacity cannot come from `inboxDays` alone: tasks created and finished on the same day never
+  appear in it, so count real completions for that.

@@ -69,6 +69,7 @@ jest.mock('../Utils/HelperFunctionsCloud', () => ({
     BACKLOG_DATE_NUMERIC: Number.MAX_SAFE_INTEGER,
     DEFAULT_WORKSTREAM_ID: 'ws@default',
     FEED_PUBLIC_FOR_ALL: 0,
+    WORKSTREAM_ID_PREFIX: 'ws@',
     generateSortIndex: jest.fn(() => 123456789),
 }))
 
