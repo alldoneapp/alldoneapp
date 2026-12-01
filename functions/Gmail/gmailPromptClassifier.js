@@ -145,13 +145,6 @@ function coerceClassifierResult(result, labelDefinitions = [], confidenceThresho
     const needsReply = result?.needsReply === true
     const emailKind = normalizeEmailKind(result?.emailKind)
     const usage = result?.usage || null
-    // AT-3193, outgoing mail only: does the user's email clearly ask for a reply, decision or
-    // confirmation? Only an explicit true with a stated ask counts; anything else is "no".
-    const outstandingAsk =
-        typeof result?.outstandingAsk === 'string'
-            ? result.outstandingAsk.trim().replace(/\s+/g, ' ').slice(0, 240)
-            : ''
-    const expectsReply = result?.expectsReply === true && !!outstandingAsk
 
     // rawLabelKey/rawMatched preserve the model's pre-coercion decision so demotions are
     // diagnosable from logs and can trigger the consistency audit.
@@ -166,8 +159,6 @@ function coerceClassifierResult(result, labelDefinitions = [], confidenceThresho
             followUpType,
             needsReply,
             emailKind,
-            expectsReply,
-            outstandingAsk: expectsReply ? outstandingAsk : '',
             usage,
         }
     }
@@ -182,8 +173,6 @@ function coerceClassifierResult(result, labelDefinitions = [], confidenceThresho
         followUpType,
         needsReply,
         emailKind,
-        expectsReply,
-        outstandingAsk: expectsReply ? outstandingAsk : '',
         usage,
     }
 }
@@ -593,9 +582,6 @@ async function classifyGmailMessage({ config, message }) {
 
         return {
             ...verified,
-            // The auditor re-judges the label, not whether the user's own email waits for a reply.
-            expectsReply: firstResult.expectsReply,
-            outstandingAsk: firstResult.outstandingAsk,
             usage: combineUsage(firstResult.usage, verifyUsage),
             consistencyCheck: {
                 ran: true,
@@ -636,7 +622,6 @@ module.exports = {
     extractJsonFromText,
     isGpt5ReasoningModel,
     mapAssistantModelToOpenAIModel,
-    runClassifierCompletion,
     GMAIL_CLASSIFIER_SYSTEM_PROMPT,
     GMAIL_CONSISTENCY_SYSTEM_PROMPT,
 }

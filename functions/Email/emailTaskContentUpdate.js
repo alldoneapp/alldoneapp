@@ -25,6 +25,32 @@ function buildUpgradedReplyMessageData(task, plan, gmailData) {
     }
 }
 
+// The end of the mailbox owner's current day in their timezone (UTC when none is known), for
+// pullEmailTaskToToday. Null when it cannot be worked out; then no task is moved.
+function getEmailOwnerTodayEnd(userData, now = Date.now()) {
+    try {
+        const { getUserLocalDayBounds } = require('../Assistant/contextTimestampHelper')
+        const { endOfDay } = getUserLocalDayBounds(userData || {}, now)
+        return Number.isFinite(endOfDay) ? endOfDay : null
+    } catch (error) {
+        return null
+    }
+}
+
+// AT-3194, decided with Karsten 2026-12-01: a newer email that asks something of the owner brings their
+// task back to today when it is planned for a later day or for Someday (Number.MAX_SAFE_INTEGER),
+// even when the owner postponed it by hand. Reopening alone did not cover this: an open task the
+// owner had postponed to Saturday took the Kita's new proposal as a comment and stayed on Saturday.
+// Only the owner's own task (the day is the owner's, and a task handed to someone else is theirs to
+// plan); a task already due today or overdue is left as it is, its time of day included.
+function pullEmailTaskToToday(task, { todayEndsAt, ownerId, now }) {
+    if (!Number.isFinite(todayEndsAt) || !ownerId || task.userId !== ownerId) return null
+    const dueDate = Number(task.dueDate)
+    // Math.max: a day end computed just before midnight must not move a task due later tonight.
+    if (!Number.isFinite(dueDate) || dueDate <= Math.max(todayEndsAt, now)) return null
+    return { dueDate: now, sortIndex: now }
+}
+
 // Only fields proven unchanged since email automation last wrote them may be
 // replaced. Legacy/user-edited tasks receive additive actionable context instead.
 function buildEmailTaskUpdate(task, plan, gmailData, actorId, now) {
@@ -73,6 +99,19 @@ function buildEmailTaskUpdate(task, plan, gmailData, actorId, now) {
             currentReviewerId: task.userId || 'Open',
         })
     }
+    // A deadline the email itself names (plan.dueDate, applied above) wins over "today".
+    if (newer && mayReopen && !rejectedSuggestion && !Object.hasOwn(update, 'dueDate')) {
+        const pulled = pullEmailTaskToToday(task, {
+            todayEndsAt: plan.todayEndsAt,
+            ownerId: gmailData.accountUserId,
+            now,
+        })
+        if (pulled) {
+            Object.assign(update, pulled)
+            // Still the automation's date: keep it so, so a later email may name a deadline.
+            if (Object.hasOwn(baseline, 'dueDate') && task.dueDate === baseline.dueDate) nextBaseline.dueDate = now
+        }
+    }
     // A reply task (UNIFIED_INBOX_PLAN.md) tracks its conversation: every newer message moves
     // lastMessageAt, and a message that asks something again puts it back in the Messages section.
     if (task.messageData && newer) {
@@ -101,4 +140,4 @@ function buildEmailTaskUpdate(task, plan, gmailData, actorId, now) {
     }
 }
 
-module.exports = { buildEmailTaskUpdate }
+module.exports = { buildEmailTaskUpdate, getEmailOwnerTodayEnd, pullEmailTaskToToday }

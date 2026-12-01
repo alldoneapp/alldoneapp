@@ -2455,57 +2455,6 @@ async function applyGmailThreadLabelCorrection(
     }
 }
 
-// AT-3193 (Gmail/sentEmailFollowUp): a sent email the classifier says clearly asks for a reply starts
-// waiting for one; an incoming email in a thread that waits is checked on the next tick. Best effort:
-// it never fails or delays the labeling of the email itself.
-async function trackSentEmailFollowUp({
-    userId,
-    userData,
-    gmailEmail,
-    connectionKey,
-    connectionProjectId,
-    selectedDefinition,
-    normalizedMessage,
-    direction,
-    classifierResult = {},
-}) {
-    try {
-        const followUps = require('./sentEmailFollowUp/sentEmailFollowUps')
-        if (direction === GMAIL_DIRECTION_SCOPE_OUTGOING) {
-            if (classifierResult.expectsReply !== true) return null
-            const sourceProjectId =
-                typeof selectedDefinition?.sourceProjectId === 'string' ? selectedDefinition.sourceProjectId.trim() : ''
-            return await followUps.registerSentEmailFollowUp({
-                db: admin.firestore(),
-                userId,
-                userData,
-                gmailEmail,
-                connectionKey,
-                connectionProjectId,
-                preferredProjectId: sourceProjectId,
-                normalizedMessage,
-                outstandingAsk: classifierResult.outstandingAsk || '',
-                source: 'classifier',
-            })
-        }
-        return await followUps.noteIncomingThreadMessage({
-            db: admin.firestore(),
-            userId,
-            gmailEmail,
-            threadId: normalizedMessage.threadId,
-            messageId: normalizedMessage.messageId,
-        })
-    } catch (error) {
-        console.warn('[gmailLabeling] Sent email follow-up tracking failed', {
-            userId,
-            messageId: normalizedMessage?.messageId,
-            direction,
-            error: error.message,
-        })
-        return null
-    }
-}
-
 async function processSingleMessage({
     gmail,
     labelMap,
@@ -2716,17 +2665,6 @@ async function processSingleMessage({
     })
 
     const selectedDefinition = eligibleLabelDefinitions.find(label => label.key === classifierResult.labelKey)
-    await trackSentEmailFollowUp({
-        userId,
-        userData,
-        gmailEmail,
-        connectionKey: projectId,
-        connectionProjectId: goldProjectId,
-        selectedDefinition: classifierResult.matched ? selectedDefinition : null,
-        normalizedMessage,
-        direction,
-        classifierResult,
-    })
     if (!classifierResult.matched || !selectedDefinition) {
         // Every email gets a label (AT-3102): no match, a below-threshold pick or an unknown label
         // key gets the fallback label. The classifier's own decision stays on the audit record.
@@ -3482,22 +3420,6 @@ async function runStarImportOnPollTick(userId, connectionKey, config = {}) {
     }
 }
 
-// AT-3193: sent emails waiting for a reply (Gmail/sentEmailFollowUp). Rides on the same tick as the star
-// import: per-follow-up leases, never fails the tick, costs no Gold unless a person's reply has to be judged.
-async function runSentEmailFollowUpsOnPollTick(userId, connectionKey, config = {}) {
-    try {
-        const { runSentEmailFollowUps } = require('./sentEmailFollowUp/sentEmailFollowUps')
-        return await runSentEmailFollowUps({ userId, gmailEmail: config.gmailEmail || '' })
-    } catch (error) {
-        console.warn('[gmailLabeling] Sent email follow-ups failed on poll tick', {
-            userId,
-            projectId: connectionKey,
-            error: error.message,
-        })
-        return null
-    }
-}
-
 async function processEnabledGmailLabelingConfigs(limit = 100) {
     const snapshot = await admin
         .firestore()
@@ -3539,17 +3461,12 @@ async function processEnabledGmailLabelingConfigs(limit = 100) {
                     syncIntervalMinutes: getConfiguredSyncIntervalMinutes(data),
                     emailCommentReadSync,
                     starImport: await runStarImportOnPollTick(userId, syncKey, data),
-                    sentEmailFollowUps: await runSentEmailFollowUpsOnPollTick(userId, syncKey, data),
                 })
                 continue
             }
 
             const result = await syncGmailLabeling(userId, syncKey)
-            results.push({
-                ...result,
-                starImport: await runStarImportOnPollTick(userId, syncKey, data),
-                sentEmailFollowUps: await runSentEmailFollowUpsOnPollTick(userId, syncKey, data),
-            })
+            results.push({ ...result, starImport: await runStarImportOnPollTick(userId, syncKey, data) })
         } catch (error) {
             if (error?.code === 'premium-required') {
                 console.log('[gmailLabeling] Scheduled sync skipped because premium is required', {
@@ -3573,7 +3490,6 @@ async function processEnabledGmailLabelingConfigs(limit = 100) {
                     projectId: data.projectId,
                     // The star import has its own lease; a running labeling sync does not block it.
                     starImport: await runStarImportOnPollTick(userId, syncKey, data),
-                    sentEmailFollowUps: await runSentEmailFollowUpsOnPollTick(userId, syncKey, data),
                 })
                 continue
             }
@@ -3624,8 +3540,6 @@ module.exports = {
     processEnabledGmailLabelingConfigs,
     reconcileEmailCommentReadStateOnPollTick,
     runStarImportOnPollTick,
-    runSentEmailFollowUpsOnPollTick,
-    trackSentEmailFollowUp,
     processSingleMessage,
     recordMessageProcessingError,
     resolveEffectiveGmailLabelingConfig,

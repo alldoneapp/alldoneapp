@@ -4,6 +4,7 @@ const { getEmailIdentity } = require('./emailThreadIdentity')
 const { resolveEmailThreadTask } = require('./emailThreadTaskStore')
 const { getAccessibleProjectIdsFromUserData } = require('../shared/privacyAccess')
 const { TaskCommentService } = require('../shared/TaskCommentService')
+const { getEmailOwnerTodayEnd } = require('./emailTaskContentUpdate')
 
 // Mail the owner sent is their own message on the task: no summary model, no Gold, and never a
 // content update or reopening, which only the other side's mail may cause.
@@ -142,6 +143,7 @@ async function continueEmailBundleThread({
         actionable,
         actor: actor ? { ...actor, fromAssistant: actor.fromAssistant ?? fromAssistant } : actor,
         fromAssistant,
+        userData,
     })
     if (appended.updated) {
         const { calculateGoldCostFromTokens } = require('../Assistant/assistantModelRuntime')
@@ -259,6 +261,8 @@ async function continueEmailThread({
                 needsReply: needsReply === true,
                 // Who asks for the answer, for a task that becomes a reply task now (AT-3131).
                 ...(needsReply === true ? { replySender: getReplySender(context.from) } : {}),
+                // A task planned for a later day or Someday comes back to today (AT-3194).
+                todayEndsAt: getEmailOwnerTodayEnd(userData),
                 expected: {
                     name: selected.task.name,
                     dueDate: selected.task.dueDate,

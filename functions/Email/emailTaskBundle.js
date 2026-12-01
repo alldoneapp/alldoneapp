@@ -24,6 +24,7 @@
 
 const { hashParts, matchesEmailAccount } = require('./emailThreadIdentity')
 const { canAccessObject } = require('../shared/privacyAccess')
+const { getEmailOwnerTodayEnd, pullEmailTaskToToday } = require('./emailTaskContentUpdate')
 
 const EMAIL_BUNDLE_KEY_MAX_LENGTH = 60
 const EMAIL_BUNDLE_LABEL_MAX_LENGTH = 60
@@ -200,6 +201,16 @@ function buildEmailBundleTaskUpdate(task, plan, gmailData, actorId, now) {
             currentReviewerId: task.userId || 'Open',
         })
     }
+    // Like a thread task: newer actionable mail brings a to-do planned for later or Someday back
+    // to today (emailTaskContentUpdate.js, AT-3194).
+    if (actionable && newer && !rejectedSuggestion) {
+        const pulled = pullEmailTaskToToday(task, {
+            todayEndsAt: plan.todayEndsAt,
+            ownerId: gmailData.accountUserId,
+            now,
+        })
+        if (pulled) Object.assign(update, pulled)
+    }
     const threadIds = [
         ...new Set(
             [...(taskGmailData.threadIds || []), taskGmailData.threadId, gmailData.threadId].filter(
@@ -250,6 +261,8 @@ async function appendEmailToBundleTask({
     actionable = true,
     actor,
     fromAssistant = false,
+    // The mailbox owner's user document: its timezone says when "today" ends.
+    userData = null,
 }) {
     const { TaskCommentService } = require('../shared/TaskCommentService')
     const { getEmailIdentity } = require('./emailThreadIdentity')
@@ -277,7 +290,12 @@ async function appendEmailToBundleTask({
             id: bundleId,
             via,
             projectIds,
-            plan: { actionable: actionable === true, itemText, state },
+            plan: {
+                actionable: actionable === true,
+                itemText,
+                state,
+                todayEndsAt: userData ? getEmailOwnerTodayEnd(userData) : null,
+            },
         },
     })
     return {

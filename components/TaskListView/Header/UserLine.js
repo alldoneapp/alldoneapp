@@ -157,7 +157,6 @@ function UserLine({ projectIndex, projectId, user, openPopover, closePopover, is
                         subheaderText={translate('Select user to switch to')}
                         onSelectSameUser={onSelectUser}
                         showAssistants={selectedSidebarTab === DV_TAB_ROOT_TASKS}
-                        showMemberTabs
                     />
                 </div>
             }

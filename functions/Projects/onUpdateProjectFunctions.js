@@ -2,8 +2,7 @@ const admin = require('firebase-admin')
 const { difference } = require('lodash')
 
 const { generateProjectWarnings } = require('../Payment/QuotaWarnings')
-const { removeUserDataFromProject, revokeMemberAccessFromProject } = require('../Users/onKickUserFromProject')
-const { resolveMemberRemoval } = require('../Users/memberRemovalRequest')
+const { removeUserDataFromProject } = require('../Users/onKickUserFromProject')
 const { getTemplateGuideIds } = require('../Firestore/generalFirestoreCloud')
 const { deleteTasksFromAssignee } = require('../Tasks/tasksFirestoreCloud')
 const { removeObjectFromBacklinks } = require('../Backlinks/backlinksHelper')
@@ -102,27 +101,6 @@ const updateProjectAssistantToTemplateGuides = async (guideIds, assistantId, isG
     await Promise.all(promises)
 }
 
-// AT-3189: a removed member keeps their contributions unless the removal carried an explicit,
-// authorized request to delete them (memberRemovalRequest.js); account deletion sends one. A
-// removal made by removeProjectMemberSecondGen cleans up itself (Projects/projectMemberRemoval.js).
-const handleRemovedMember = async (projectId, removedUserId, oldProject, newProject) => {
-    const removal = resolveMemberRemoval(oldProject, newProject, removedUserId)
-    if (removal.serverOperation) {
-        console.log(`[onUpdateProject] Member removal ${removedUserId}: handled by its server operation`)
-        return null
-    }
-    console.log(
-        `[onUpdateProject] Member removal ${removedUserId}: ${removal.deleteContent ? 'delete content' : 'keep content'} (${removal.reason})`
-    )
-    if (removal.deleteContent) return removeUserDataFromProject(projectId, removedUserId, admin, admin)
-    return revokeMemberAccessFromProject(
-        projectId,
-        removedUserId,
-        { actorId: removal.actorId, project: { ...newProject, id: projectId } },
-        admin
-    )
-}
-
 const onUpdateProject = async (projectId, oldProject, newProject) => {
     const startTime = Date.now()
 
@@ -208,7 +186,7 @@ const onUpdateProject = async (projectId, oldProject, newProject) => {
     if (removedUserId) {
         console.log(`[onUpdateProject] User removed from project: ${removedUserId}`)
         executionReasons.push(`user_removed:${removedUserId}`)
-        promises.push(handleRemovedMember(projectId, removedUserId, oldProject, newProject))
+        promises.push(removeUserDataFromProject(projectId, removedUserId, admin, admin))
     }
 
     const removedGlobalAssistantIds = difference(oldProject.globalAssistantIds, newProject.globalAssistantIds)
@@ -268,4 +246,4 @@ const onUpdateProject = async (projectId, oldProject, newProject) => {
     console.log(`[onUpdateProject] Completed for projectId: ${projectId} in ${executionTime}ms`)
 }
 
-module.exports = { onUpdateProject, handleRemovedMember }
+module.exports = { onUpdateProject }

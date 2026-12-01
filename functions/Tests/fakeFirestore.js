@@ -1,16 +1,9 @@
 'use strict'
 
 // A small in-memory Firestore for unit tests of server services that take `db` as a parameter:
-// doc/collection reads and writes, equality, `in` and range `where` filters, `orderBy`/`limit`, dotted-path updates,
-// deletes, batches, `getAll`, auto ids and `fakeFieldValue` sentinels in updates. `onSnapshot` delivers the current state once (no live updates),
+// doc/collection reads and writes, equality and range `where` filters, `orderBy`/`limit`, dotted-path updates,
+// deletes, batches, `getAll` and auto ids. `onSnapshot` delivers the current state once (no live updates),
 // so web code that listens can be fed the same data. Not a test file itself (no `.test.js`), shared by suites.
-
-// Stand-in for firebase-admin's FieldValue in `update` calls (arrayRemove, arrayUnion, delete).
-const fakeFieldValue = {
-    arrayRemove: (...values) => ({ __fakeFieldValue: 'arrayRemove', values }),
-    arrayUnion: (...values) => ({ __fakeFieldValue: 'arrayUnion', values }),
-    delete: () => ({ __fakeFieldValue: 'delete' }),
-}
 
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))
 
@@ -29,22 +22,7 @@ function createFakeFirestore(initial = {}) {
                 node[part] = node[part] && typeof node[part] === 'object' ? node[part] : {}
                 node = node[part]
             }
-            const leaf = parts[parts.length - 1]
-            const op = value && typeof value === 'object' ? value.__fakeFieldValue : undefined
-            if (op === 'delete') delete node[leaf]
-            else if (op === 'arrayRemove') {
-                node[leaf] = (Array.isArray(node[leaf]) ? node[leaf] : []).filter(
-                    item => !value.values.some(removed => JSON.stringify(removed) === JSON.stringify(item))
-                )
-            } else if (op === 'arrayUnion') {
-                const current = Array.isArray(node[leaf]) ? node[leaf] : []
-                node[leaf] = [
-                    ...current,
-                    ...value.values.filter(
-                        added => !current.some(item => JSON.stringify(item) === JSON.stringify(added))
-                    ),
-                ]
-            } else node[leaf] = clone(value)
+            node[parts[parts.length - 1]] = clone(value)
         }
     }
 
@@ -97,8 +75,6 @@ function createFakeFirestore(initial = {}) {
                 return value < expected
             case 'array-contains':
                 return Array.isArray(value) && value.includes(expected)
-            case 'in':
-                return Array.isArray(expected) && expected.includes(value)
             default:
                 throw new Error(`Unsupported operator ${op}`)
         }
@@ -192,4 +168,4 @@ function createFakeFirestore(initial = {}) {
     return db
 }
 
-module.exports = { createFakeFirestore, fakeFieldValue }
+module.exports = { createFakeFirestore }

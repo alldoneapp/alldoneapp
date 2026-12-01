@@ -6246,6 +6246,7 @@ async function executeToolNativelyImpl(
                         actionable: true,
                         actor: { uid: assistantId || creatorId, displayName: feedUser.displayName || 'Assistant' },
                         fromAssistant: !!assistantId,
+                        userData,
                     })
                     return {
                         success: true,

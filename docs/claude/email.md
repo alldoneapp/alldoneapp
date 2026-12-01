@@ -471,7 +471,8 @@ Karsten:
   own private to-do in one of their projects (`isOwnerPrivateTask`); shared, reassigned or deleted, the
   next email starts a new one (threads already in it keep continuing there, like AT-2709).
 - **Done**: the next actionable email of the context, or of a collected thread, reopens it.
-  Informational mail of a collected thread is a silent comment and leaves it done.
+  Informational mail of a collected thread is a silent comment and leaves it done. Planned for a
+  later day or Someday, the same email brings it back to today (AT-3194 below).
 - **Content**: each email is one line at the end of the description (`- <state> <Gmail link>`) and
   one comment in the task chat (`email_<messageKey>`, so a retry never duplicates it). The title is
   `<label>: <current state>` ("Kleinanzeigen: Layla möchte ein Foto der Wickelkommode"). It moves with
@@ -557,6 +558,42 @@ with Karsten:
 - `DueDate.js` (detail view) now returns its write promise so the archive waits for it.
 
 Pinned by `DueDateModal/emailPostponeArchive.test.js` and `DueDateModal/DueDateModalEmailArchive.test.js`.
+
+## A newer email brings a task planned for later back to today (AT-3194, 2026-12-01)
+
+Karsten's Kita task was open, but he had postponed it by hand to Saturday. On Tuesday the Kita
+proposed new dates in the same thread: the email became a comment in the task chat and the task
+stayed on Saturday. Reopening only covered **done** tasks, and the date only moved when the email
+named a deadline **and** the date was still the one the automation had set (a user's date is never
+overwritten, see `buildEmailTaskUpdate`). Decided with Karsten:
+
+- A newer incoming email that asks something of the owner (`plan.reopen !== false`: actionable or
+  needs a reply; for a collection to-do `plan.actionable`) moves the task to **now** (`dueDate` and
+  `sortIndex`, like the server postpone) when its date is after the end of today in the owner's
+  timezone. **Someday included** (`Number.MAX_SAFE_INTEGER`). This holds even when the owner
+  postponed the task by hand: new mail outranks the planned day. A done task that is reopened is
+  put on today the same way.
+- Unchanged: a task due today (its time of day included) or overdue; informational mail; mail the
+  owner sent; an email older than the task's last one; a task that belongs to someone other than
+  the mailbox owner (`task.userId !== gmailData.accountUserId`: the day is the owner's, and a task
+  handed on is the assignee's to plan); a rejected assistant suggestion.
+- A deadline the email itself names (`plan.dueDate`, applied under the baseline rule) wins over
+  today. If the date was still the automation's, the baseline moves with it, so a later email may
+  still name a deadline.
+- "Today" is `getEmailOwnerTodayEnd(userData)` (`getUserLocalDayBounds`, UTC without a timezone),
+  computed by the caller and carried in the plan as `todayEndsAt`; without it nothing moves. The
+  check uses `max(todayEndsAt, now)`, so a day end computed before midnight never moves a task to a
+  later time. Callers: `continueEmailThread` (thread tasks and collected threads) and
+  `appendEmailToBundleTask` (its `userData`, from `create_task` and the bundle continuation).
+- Effects worth knowing: a task with `alertEnabled` gets its reminder at the next alert tick (the
+  reminder time is `dueDate`); subtasks keep their own dates (the server postpone does not move
+  them either).
+
+Pinned by the AT-3194 blocks of `emailTaskContentUpdate.test.js` (unit),
+`emailThreadContinuation.test.js` (through the real comment transaction) and
+`emailTaskBundle.test.js`. Test note: `getEmailOwnerTodayEnd` loads moment-timezone, and the root
+`__mocks__/moment.js` pins `Date.now` to 2019 once moment is loaded; a suite that compares with the
+real clock after a continuation needs `jest.mock('moment', () => jest.requireActual('moment'))`.
 
 ## An open email task stars its Gmail message; "Create email task" in Chats > Unread (AT-3165, 2026-11-26)
 
@@ -911,58 +948,3 @@ removed. Email handling is unchanged: labeling, Chats > Unread, the email label 
 standalone Email line (`EMAIL_LINE_ENABLED`, still off) remain. Do not re-add email counts to the
 headers; `AllProjectsLineAddTask.test.js` and `ProjectAndUserData.test.js` pin that neither header
 renders an `EmailLabelChip` or loads `useEmailLabelGroups`.
-
-## Sent emails that wait for a reply (AT-3193, decided with Karsten 2026-12-01)
-
-Code: `functions/Gmail/sentEmailFollowUp/` (`followUpSchedule.js`, `replyAssessment.js`,
-`sentEmailFollowUps.js`, `emailFollowUpService.js`); client `utils/Gmail/emailFollowUp.js`, the
-setting `SentEmailFollowUpSetting.js` (Gmail labeling settings) and the task property
-`TaskDetailedView/Properties/EmailFollowUp.js`. No silent pilot: on for every labeling-enabled Gmail
-connection. Nothing in it sends, drafts or modifies email.
-
-- **Detection rides on the classifier, no extra call.** Only for outgoing mail, the per-email part of
-  the first-pass prompt (`GMAIL_EXPECTS_REPLY_GUIDANCE`) asks for `expectsReply` + `outstandingAsk`;
-  the cached system/config parts stay identical for all mail. Only an explicit `true` WITH an ask
-  counts; FYIs, thank-yous, courtesy questions and anything ambiguous are `false`. The consistency
-  auditor never overrides it. `trackSentEmailFollowUp` in the labeling sync registers it (best
-  effort, never fails labeling); incoming mail in a waiting thread only sets `replyHintAt` so the
-  next tick checks early.
-- **State is private and server-owned:** `users/{uid}/emailFollowUps/{threadKey}` (the
-  `emailThreadIdentity` thread key, one per thread, so one reminder per thread). Rules: in
-  `isServerOwnedUserCollection`. The task carries only `emailFollowUp: { id, ownerId, status }`.
-- **The email task is the reminder (Karsten: "use email tasks as the reminder").** The thread's task
-  is reused when it is assigned to the owner (reopened if done); otherwise one private task is created
-  in the thread's project (label project, else connection project, membership checked) with a
-  deterministic id `emailFollowUp_<key>`, registered as the thread task only if the thread had none.
-  Its reminder date (`dueDate`) is the follow-up date, which is what keeps it out of Today until then.
-  An existing task already due earlier is never postponed.
-- **Delay:** `users/{uid}.emailFollowUpSettings.delayBusinessDays`, default 3, 1-20, written only by
-  `emailFollowUpSecondGen` (`update_settings`; a server field in `ownerUpdateKeepsServerFields`). Mon-Fri
-  in the user's timezone (`users/{uid}.timezone`, same resolution as auto-postpone), the send day does
-  not count, due at 00:00 local. No public holidays.
-- **Changing the delay re-plans pending follow-ups (Karsten, 2026-12-01):** every `waiting` one is
-  recomputed from its send date and its task moved at once; kept as they are: threads with a
-  user-set date (`manualDueAt`) and follow-ups already `surfaced`/finished.
-- **Per-thread date override = changing the task's reminder date.** `onUpdateTaskSecondGen` ->
-  `syncFollowUpOnTaskUpdate` stores it as `manualDueAt` (the doc must name that task; the marker is
-  member-writable); the runner also detects it. Completing or deleting the task stops the waiting.
-  "Expect reply" / "Stop waiting" are the callable's `expect_reply` (newest SENT message of the
-  task's thread, caller's own connected mailbox) and `stop_waiting`.
-- **Runner:** a step of the 5-minute `pollGmailLabelingSecondGen` tick per connection
-  (`runSentEmailFollowUpsOnPollTick`), query `nextCheckAt <= now` (single-field index), per-doc lease
-  in a transaction, outcome written only while the lease is held. When due (or hinted) it reads the
-  Gmail thread: messages after the relevant sent email from someone else. Header/subject/sender rules
-  mark out-of-office and automated mail (no model, no Gold); a person's message gets one small model
-  verdict (`answer` | `next_step` clear; `acknowledgment` | `unrelated` do not), cached per message,
-  charged as Gold source `email_follow_up_check`. Gmail errors, an unusable model answer or no Gold
-  are UNKNOWN: retried with backoff (5m..6h), never read as silence. Still waiting when due ->
-  `surfaced` with one comment (deterministic id) naming recipient, ask and email link; then watched
-  for late replies every 6 h for 21 days.
-- **Clearing never closes unrelated work** (`releaseFollowUpTask`): a task created for the follow-up
-  (or reopened by it) is completed only if its date is still ours and no answer is owed
-  (`messageData.needsReply`); a reused task only loses the marker and gets its old date back if the
-  date is still ours.
-
-Pinned by `functions/Gmail/sentEmailFollowUp/*.test.js` (shared doubles in
-`functions/Tests/sentEmailFollowUpHarness.js`), the AT-3193 block of `gmailPromptClassifier.test.js`,
-`utils/Gmail/emailFollowUp.test.js`, `EmailFollowUp.test.js` and `SentEmailFollowUpSetting.test.js`.

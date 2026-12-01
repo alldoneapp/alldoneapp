@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import { findIndex } from 'lodash'
+import { findIndex, sortBy } from 'lodash'
 import { useSelector } from 'react-redux'
 import Hotkeys from 'react-hot-keys'
 
@@ -18,9 +18,6 @@ import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 import useProjectData from '../../../../hooks/useProjectData'
 import { getSafeAreaModalMaxHeight } from '../../../../utils/modalSafeArea'
 import { themed } from '../../../../Themes/colorMode'
-import TabsHeader from '../GoalAssigneesModal/TabsHeader'
-import EmptyResults from '../EmptyResults'
-import { OTHER_CONTACTS_TAB, PROJECT_MEMBERS_TAB, partitionSwitcherUsers, sortPickerUsers } from './userSwitcherTabs'
 
 // AT-2386: shared identity so a not-yet-loaded slice does not hand `useSelector` a fresh
 // array on every render.
@@ -36,7 +33,6 @@ export default function AssigneePickerModal({
     headerText,
     subheaderText,
     showAssistants,
-    showMemberTabs,
 }) {
     const project = ProjectHelper.getProjectByIndex(projectIndex)
 
@@ -54,49 +50,29 @@ export default function AssigneePickerModal({
     )
     const [selectedUserId, setSelectedUserId] = useState(task.userId)
     const [hoverUserId, setHoverUserId] = useState(task.userId)
-    // AT-3190: the "Switch user" popup always opens on Project members.
-    const [activeTab, setActiveTab] = useState(PROJECT_MEMBERS_TAB)
 
     const [width, height] = useWindowSize()
 
     const isGuide = !!parentTemplateId
 
-    // Who is eligible is unchanged; with `showMemberTabs` the same entries are only regrouped.
-    const projectEntries = users.concat(workstreams)
-    // Assistants and "All goals" come after the contacts in the single list (its original order).
-    const extraEntries = []
+    const usersList = users.concat(workstreams).concat(contacts)
 
     if (showAssistants) {
         const assistantsToShow = [
             ...globalAssistants.filter(assistant => project.globalAssistantIds.includes(assistant.uid)),
             ...(assistants[project.id] || EMPTY_LIST),
         ]
-        extraEntries.push(...assistantsToShow)
+        usersList.push(...assistantsToShow)
     }
 
     if (selectedSidebarTab === DV_TAB_ROOT_GOALS && !isGuide) {
-        extraEntries.push(allGoals)
+        usersList.push(allGoals)
     }
 
-    const tabLists = showMemberTabs
-        ? partitionSwitcherUsers({ members: projectEntries.concat(extraEntries), contacts, selectedUserId })
-        : null
-    const allUsersCount = tabLists
-        ? tabLists[PROJECT_MEMBERS_TAB].length + tabLists[OTHER_CONTACTS_TAB].length
-        : projectEntries.length + contacts.length + extraEntries.length
-    // The list the rows, arrow keys and Enter work on: the active tab, or everyone without tabs.
-    const sortedUsers = tabLists
-        ? tabLists[activeTab]
-        : sortPickerUsers(projectEntries.concat(contacts, extraEntries), selectedUserId)
+    let sortedUsers = sortBy(usersList, [item => item.displayName.toLowerCase()])
 
-    const changeTab = tab => {
-        if (tab === activeTab) return
-        setActiveTab(tab)
-        const tabUsers = tabLists[tab]
-        // Keep the keyboard cursor on a row of the visible tab.
-        const keepsSelection = tabUsers.some(user => user.uid === selectedUserId)
-        setHoverUserId(keepsSelection ? selectedUserId : tabUsers[0]?.uid)
-    }
+    const selectedUser = sortedUsers.find(user => user.uid === selectedUserId)
+    if (selectedUser) sortedUsers = [selectedUser, ...sortedUsers.filter(user => user.uid !== selectedUserId)]
 
     const header = headerText || translate('Choose a user')
     const subheader = subheaderText || translate('Select the user this task will assign to')
@@ -122,7 +98,6 @@ export default function AssigneePickerModal({
     }
 
     const getNextUserId = () => {
-        if (sortedUsers.length === 0) return hoverUserId
         const index = findIndex(sortedUsers, ['uid', hoverUserId])
         if (index + 1 === sortedUsers.length) {
             return sortedUsers[0].uid
@@ -132,9 +107,8 @@ export default function AssigneePickerModal({
     }
 
     const getPreviousUserId = () => {
-        if (sortedUsers.length === 0) return hoverUserId
         const index = findIndex(sortedUsers, ['uid', hoverUserId])
-        if (index <= 0) {
+        if (index === 0) {
             return sortedUsers[sortedUsers.length - 1].uid
         } else {
             return sortedUsers[index - 1].uid
@@ -143,7 +117,6 @@ export default function AssigneePickerModal({
 
     const onPressEnter = e => {
         const index = findIndex(sortedUsers, ['uid', hoverUserId])
-        if (index === -1) return
         onClickUser(e, sortedUsers[index])
     }
 
@@ -178,7 +151,7 @@ export default function AssigneePickerModal({
     }, [])
 
     return (
-        allUsersCount > 0 && (
+        sortedUsers.length > 0 && (
             <View
                 style={[localStyles.container, applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]}
             >
@@ -189,28 +162,6 @@ export default function AssigneePickerModal({
                             <Text style={[styles.body2, { color: colors.Text03 }]}>{subheader}</Text>
                         </View>
                     </Hotkeys>
-
-                    {tabLists && (
-                        <TabsHeader
-                            activeTab={activeTab}
-                            setActiveTab={changeTab}
-                            usersAmount={0}
-                            contactsAmount={0}
-                            membersText="Project members"
-                            style={localStyles.tabs}
-                        />
-                    )}
-
-                    {tabLists && sortedUsers.length === 0 && (
-                        <EmptyResults
-                            text={translate(
-                                activeTab === PROJECT_MEMBERS_TAB
-                                    ? 'No project members to switch to'
-                                    : 'No other contacts in this project'
-                            )}
-                            style={localStyles.emptyTab}
-                        />
-                    )}
 
                     {sortedUsers.map((user, i) => {
                         return (
@@ -247,13 +198,6 @@ const localStyles = StyleSheet.create({
         paddingLeft: 16,
         paddingRight: 16,
         paddingBottom: 8,
-    },
-    tabs: {
-        marginTop: -12,
-    },
-    emptyTab: {
-        paddingTop: 16,
-        paddingBottom: 16,
     },
     closeContainer: {
         position: 'absolute',

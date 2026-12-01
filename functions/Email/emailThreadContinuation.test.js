@@ -5,6 +5,9 @@ jest.mock('../Assistant/assistantModelRuntime', () => jest.requireMock('../Assis
 jest.mock('../Gold/goldHelper', () => ({ deductGold: jest.fn(async () => ({ success: true })) }))
 jest.mock('../Firestore/generalFirestoreCloud', () => ({ getId: () => 'unused' }))
 jest.mock('../Utils/HelperFunctionsCloud', () => ({ FEED_PUBLIC_FOR_ALL: 0, STAYWARD_COMMENT: 2 }))
+// The root __mocks__/moment.js pins Date.now to 2019 once moment is loaded. The owner's day end
+// (getEmailOwnerTodayEnd) loads moment-timezone, and later cases here compare with the real clock.
+jest.mock('moment', () => jest.requireActual('moment'))
 
 const { continueEmailThread } = require('./emailThreadContinuation')
 const { summarizeEmailContinuation } = require('./emailLine/taskSummarizer')
@@ -348,6 +351,53 @@ describe('a later email that needs a reply', () => {
         expect(task.messageData).toEqual({ ...messageData, lastMessageAt: 500, needsReply: true })
         expect(task.isPrivate).toBe(true)
         expect(task.isPublicFor).toEqual(['u'])
+    })
+})
+
+// AT-3194, decided with Karsten 2026-12-01 (the Kita task: open, postponed by hand to Saturday, and a new
+// proposal from the Kita on Tuesday left it on Saturday).
+describe('a newer email brings a task planned for later back to today', () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const plannedTask = dueDate => ({
+        ...initialTask,
+        dueDate,
+        inDone: false,
+        done: false,
+        completed: null,
+        currentReviewerId: 'u',
+    })
+    beforeEach(() => {
+        summarizeEmailContinuation.mockResolvedValue({
+            totalTokens: 50,
+            modelKey: 'MODEL_GPT5_4_NANO',
+            plan: { summary: 'Die Kita schlägt ein Telefonat am Donnerstag um 10:00 Uhr vor.' },
+        })
+    })
+
+    test.each([
+        ['a later day', () => Date.now() + 4 * DAY],
+        ['Someday', () => Number.MAX_SAFE_INTEGER],
+    ])('an open task the owner postponed to %s is due now', async (_, dueDate) => {
+        database = createEmailDatabase({ 'items/original/tasks/t1': plannedTask(dueDate()) })
+        const before = Date.now()
+        const result = await continueEmailThread({
+            ...args,
+            database,
+            userData: { ...args.userData, timezone: 'Europe/Berlin' },
+        })
+        const task = database.docs.get('items/original/tasks/t1')
+        expect(result).toMatchObject({ taskId: 't1', updated: true })
+        expect(task.dueDate).toBeGreaterThanOrEqual(before)
+        expect(task.dueDate).toBeLessThanOrEqual(Date.now())
+        expect(task.sortIndex).toBe(task.dueDate)
+        expect(task).toMatchObject({ done: false, inDone: false, currentReviewerId: 'u' })
+    })
+
+    test('an email that asks nothing leaves it on the day the owner chose', async () => {
+        const saturday = Date.now() + 4 * DAY
+        database = createEmailDatabase({ 'items/original/tasks/t1': plannedTask(saturday) })
+        await continueEmailThread({ ...args, database, reopenOnNewEmail: false })
+        expect(database.docs.get('items/original/tasks/t1').dueDate).toBe(saturday)
     })
 })
 

@@ -100,6 +100,7 @@ async function createFromEmail({
             itemText: name,
             state: name,
             actor: { uid: 'assistant', displayName: 'Anna', fromAssistant: true },
+            userData: { timezone: 'Europe/Berlin' },
         })
     }
     return result
@@ -362,6 +363,44 @@ describe('lifecycle once the collection to-do is done', () => {
         expect(task.gmailData.messageIds).toContain('m3')
         expect(task.gmailData.bundle.itemCount).toBe(2)
         expect(TaskCommentService.prototype.notifyFollowers).toHaveBeenCalledTimes(1) // only m2's line
+    })
+})
+
+// Like a thread task (emailTaskContentUpdate.js, AT-3194).
+describe('a collection to-do planned for later', () => {
+    const plan = (taskId, dueDate) => {
+        const path = `items/privat/tasks/${taskId}`
+        database.docs.set(path, { ...database.docs.get(path), dueDate })
+    }
+
+    test('is due now again when the next actionable email arrives', async () => {
+        const first = await createFromEmail({ messageId: 'm1', threadId: 'T1', name: 'Layla möchte ein Foto' })
+        plan(first.taskId, Number.MAX_SAFE_INTEGER)
+        const before = Date.now()
+        await createFromEmail({ messageId: 'm2', threadId: 'T2', name: 'Neue Anfrage zum Regal' })
+        expect(onlyTask().dueDate).toBeGreaterThanOrEqual(before)
+        expect(onlyTask().dueDate).toBeLessThanOrEqual(Date.now())
+    })
+
+    test('stays on its day when an email of a collected thread asks nothing', async () => {
+        const first = await createFromEmail({ messageId: 'm1', threadId: 'T1', name: 'Layla möchte ein Foto' })
+        const saturday = Date.now() + 4 * 24 * 60 * 60 * 1000
+        plan(first.taskId, saturday)
+        summarizeEmailContinuation.mockResolvedValue({
+            totalTokens: 10,
+            modelKey: 'MODEL_GPT5_4_NANO',
+            plan: { summary: 'Layla bedankt sich.', state: 'Layla hat sich bedankt' },
+        })
+        await continueEmailThread({
+            database,
+            userId: 'u',
+            userData: { projectIds: PROJECTS, timezone: 'Europe/Berlin' },
+            gmailData: mail('m3', 'T1'),
+            context: context(),
+            actor: { uid: 'assistant', fromAssistant: true },
+            reopenOnNewEmail: false,
+        })
+        expect(onlyTask().dueDate).toBe(saturday)
     })
 })
 

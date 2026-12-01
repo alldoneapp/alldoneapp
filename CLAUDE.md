@@ -156,7 +156,7 @@ features on the same code; a write over MCP also writes its Updates entry. Full 
 | `vm.md`                          | `execute_task_in_vm`, approval policy, agents and models, OpenRouter, sessions and queue, repos, GCP access, golden templates                                                    |
 | `testing.md`                     | Jest config, transform allowlist, functions suites, firebase-admin pin                                                                                                           |
 | `ci-cd.md`                       | Pipelines, staging/production deploys, deploy guards and markers, credentials, Functions selection, CI images, Firestore indexes                                                 |
-| `rules-and-access.md`            | Firestore/Storage rules, link-shared projects, safe URLs, joining and removing project members, OAuth callback rewrites                                                          |
+| `rules-and-access.md`            | Firestore/Storage rules, link-shared projects, safe URLs, joining projects, OAuth callback rewrites                                                                              |
 | `cloud-cost.md`                  | Cloud cost review and decisions                                                                                                                                                  |
 
 Older plans and audits also live in the repo root (`*_PLAN.md`, `TYPESENSE_MIGRATION.md`) and in

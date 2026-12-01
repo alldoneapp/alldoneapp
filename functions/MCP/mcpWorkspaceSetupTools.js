@@ -1474,8 +1474,6 @@ module.exports = {
     executeWorkspaceSetupTool,
     buildSchedule,
     normalizeContactStatuses,
-    // joinProjectSecondGen builds a template's new guide from the same defaults; removing a member
-    // from their last active project (Projects/projectMemberRemoval.js) builds their new defaults.
+    // joinProjectSecondGen builds a template's new guide from the same defaults.
     buildProjectDocument,
-    buildMainWorkstream,
 }

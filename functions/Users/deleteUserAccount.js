@@ -1,7 +1,5 @@
 'use strict'
 
-const { MEMBER_REMOVAL_FIELD, buildMemberRemovalRequest } = require('./memberRemovalRequest')
-
 const PROJECT_ARRAY_FIELDS = [
     'projectIds',
     'archivedProjectIds',
@@ -238,12 +236,9 @@ async function leaveSharedProject({ db, FieldValue, projectDoc, userId }) {
     })
     await commitMutations(db, cleanup)
 
-    // AT-3189: leaving a project keeps the member's content unless they ask for deletion; deleting
-    // the account still deletes it, so this removal carries that request for onUpdateProject.
     await projectDoc.ref.update({
         userIds: FieldValue.arrayRemove(userId),
         [`usersData.${userId}`]: FieldValue.delete(),
-        [MEMBER_REMOVAL_FIELD]: buildMemberRemovalRequest({ userId, actorId: userId, deleteContent: true }),
     })
     return { deletedProjects: 0, leftProjects: 1 }
 }
@@ -302,5 +297,4 @@ module.exports = {
     getUserProjectCleanupUpdate,
     getWorkflowCleanupUpdate,
     isLastProjectUser,
-    leaveSharedProject,
 }

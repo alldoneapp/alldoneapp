@@ -1558,7 +1558,7 @@ export async function createDefaultProject(user) {
     await uploadNewProject(workProject, user, [user.uid], false, false)
 }
 
-export const reloadApp = () => {
+const reloadApp = () => {
     URLTrigger.processUrl(NavigationService, '/projects/tasks/open')
     setTimeout(() => {
         window.location.reload()
@@ -3879,10 +3879,6 @@ export function mapTaskData(taskId, task) {
         // rules refuse any client update that changes messageData, and turning "absent" into
         // null through a full-document write would count as a change.
         ...(task.messageData ? { messageData: task.messageData } : {}),
-        // AT-3193: { id, ownerId, status } while this email task is the reminder for a sent email that
-        // waits for a reply. The details stay in the owner's users/{uid}/emailFollowUps/{id}. Spread
-        // like messageData, so a full-document write never adds or drops it by accident.
-        ...(task.emailFollowUp ? { emailFollowUp: task.emailFollowUp } : {}),
         timesPostponed: task.timesPostponed ?? 0,
         timesFollowed: task.timesFollowed ?? 0,
         timesDoneInExpectedDay: task.timesDoneInExpectedDay ?? 0,
@@ -3982,12 +3978,6 @@ export function mapUserData(userId, user) {
         // (components/ChatsView/UnreadTriage/unreadEmailSettings.js). Absent means show both.
         unreadEmailSettings:
             user.unreadEmailSettings && typeof user.unreadEmailSettings === 'object' ? user.unreadEmailSettings : {},
-        // AT-3193: { delayBusinessDays } for sent emails that wait for a reply. Server-written
-        // (emailFollowUpSecondGen); absent means the default of 3 business days.
-        emailFollowUpSettings:
-            user.emailFollowUpSettings && typeof user.emailFollowUpSettings === 'object'
-                ? user.emailFollowUpSettings
-                : {},
         lastLogin: user.lastLogin ? user.lastLogin : new Date().getTime(),
         photoURL: user.photoURL ? user.photoURL : '',
         projectIds: user.projectIds || [],

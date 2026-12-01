@@ -1,33 +1,10 @@
 import React from 'react'
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, Text, TouchableOpacity } from 'react-native'
 
 import Icon from '../Icon'
 import styles, { colors, windowTagStyle } from '../styles/global'
 import { dismissAllPopups, getCustomStyle } from '../../utils/HelperFunctions'
 import { getCommentTagColors, getCommentTagParsed } from '../Feeds/Utils/HelperFunctions'
-import { UNREAD_DOT_FOLLOWED } from './taskCommentUnreadDot'
-
-const UNREAD_DOT_SIZE = 8
-// How far the dot pokes out past the pill's top and right edges.
-const UNREAD_DOT_OVERHANG = 2
-
-const numericMargin = (...values) => {
-    const value = values.find(v => v !== undefined && v !== null)
-    return typeof value === 'number' ? value : 0
-}
-
-/**
- * The pill keeps `overflow: hidden` (it truncates the preview), so the dot cannot live inside it.
- * It sits in an unstyled anchor around the pill instead; the anchor's box includes the pill's
- * margins, so the dot is offset by them to land on the pill's own top-right corner.
- */
-export const getUnreadDotOffsets = pillStyle => {
-    const flat = StyleSheet.flatten(pillStyle) || {}
-    return {
-        top: numericMargin(flat.marginTop, flat.marginVertical, flat.margin) - UNREAD_DOT_OVERHANG,
-        right: numericMargin(flat.marginRight, flat.marginHorizontal, flat.margin) - UNREAD_DOT_OVERHANG,
-    }
-}
 
 export default function TaskCommentsTag({
     commentsData,
@@ -42,7 +19,6 @@ export default function TaskCommentsTag({
     inDetailView,
     outline,
     compact,
-    unreadDot,
 }) {
     const { lastComment, lastCommentType, amount } = commentsData
     const { backgroundColor, fontColor } = getCommentTagColors(lastCommentType)
@@ -75,19 +51,17 @@ export default function TaskCommentsTag({
               : fontColor
     }
 
-    const pillStyle = [
-        inTextInput ? localStyles.inTextInput : (outline ? otl : localStyles).container,
-        { backgroundColor: outline ? 'transparent' : backgroundColor },
-        outline && outlineStyle(),
-        getCustomStyle(inDetailView, null, false),
-        compact && !outline && !inTextInput && compactStyles.container,
-        style,
-    ]
-
-    const pill = (
+    return (
         <TouchableOpacity
             accessibilityLabel={accessibilityLabel}
-            style={pillStyle}
+            style={[
+                inTextInput ? localStyles.inTextInput : (outline ? otl : localStyles).container,
+                { backgroundColor: outline ? 'transparent' : backgroundColor },
+                outline && outlineStyle(),
+                getCustomStyle(inDetailView, null, false),
+                compact && !outline && !inTextInput && compactStyles.container,
+                style,
+            ]}
             onPress={onPress}
             disabled={disabled}
         >
@@ -111,32 +85,6 @@ export default function TaskCommentsTag({
                 {parsedComment}
             </Text>
         </TouchableOpacity>
-    )
-
-    // `unreadDot` undefined: this placement never shows a dot (feeds, mentions), render as before.
-    // null: a task row with nothing unread. The anchor stays mounted then, because the comment
-    // popover captures this DOM node once when it opens, and opening it is what marks the comments
-    // read; swapping the node as the dot clears would leave the popover holding a detached target.
-    if (unreadDot === undefined) return pill
-
-    return (
-        <View style={localStyles.unreadDotAnchor}>
-            {pill}
-            {!!unreadDot && (
-                <View
-                    testID="task-comments-unread-dot"
-                    dataSet={{ unreadDot }}
-                    pointerEvents="none"
-                    style={[
-                        localStyles.unreadDot,
-                        getUnreadDotOffsets(pillStyle),
-                        {
-                            backgroundColor: unreadDot === UNREAD_DOT_FOLLOWED ? colors.UtilityRed200 : colors.Gray500,
-                        },
-                    ]}
-                />
-            )}
-        </View>
     )
 }
 
@@ -164,17 +112,6 @@ const localStyles = StyleSheet.create({
     text: {
         ...styles.subtitle2,
         marginLeft: 5.33,
-    },
-    unreadDotAnchor: {
-        position: 'relative',
-    },
-    unreadDot: {
-        position: 'absolute',
-        width: UNREAD_DOT_SIZE,
-        height: UNREAD_DOT_SIZE,
-        borderRadius: UNREAD_DOT_SIZE / 2,
-        borderWidth: 1,
-        borderColor: colors.Surface,
     },
 })
 
