@@ -47,6 +47,7 @@ function getTransactionLabel(source) {
         guide_comment: 'Comment in a guide',
         gmail_labeling: 'Gmail labeling',
         gmail_label_follow_up: 'Gmail label follow-up',
+        email_follow_up_check: 'Email reply check',
         calendar_project_routing: 'Calendar project routing',
         task_project_routing: 'Automatic project selection',
         task_goal_routing: 'Automatic goal assignment',

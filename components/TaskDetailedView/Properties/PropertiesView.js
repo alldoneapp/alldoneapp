@@ -8,6 +8,7 @@ import Recurring from './Recurring'
 import Privacy from './Privacy'
 import CreatedBy from './CreatedBy'
 import Highlight from './Highlight'
+import EmailFollowUp from './EmailFollowUp'
 import Workflow from './Workflow'
 import DeleteTask from './DeleteTask'
 import Backend from '../../../utils/BackendBridge'
@@ -154,6 +155,14 @@ export default function PropertiesView({
                             projectId={projectId}
                             disabled={!accessGranted || !loggedUserCanUpdateObject}
                         />
+                        {!task.isSubtask && (
+                            <EmailFollowUp
+                                projectId={projectId}
+                                task={task}
+                                loggedUserId={loggedUserId}
+                                disabled={!accessGranted}
+                            />
+                        )}
                         <Workflow
                             projectId={projectId}
                             task={task}

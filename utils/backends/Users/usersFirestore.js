@@ -12,7 +12,6 @@ import {
     addFollowerWithoutFeeds,
     addWorkflowStepFeedChain,
     createDefaultProject,
-    forceUsersToReloadApp,
     getDb,
     getId,
     getObjectFollowersIds,
@@ -45,7 +44,6 @@ import {
     createUserPrivacyChangedFeed,
     createUserRoleChangedFeed,
 } from './userUpdates'
-import { getUserWorkstreams, removeWorkstreamMember } from '../Workstreams/workstreamsFirestore'
 import {
     setProjectInitialData,
     setUserInfoModalWhenUserJoinsToGuide,
@@ -1496,90 +1494,8 @@ export const updateShowAllProjectsByTime = (userId, showAllProjectsByTime) => {
 
 //OTHERS FUNCTIONS
 
-function updateProjectDataWhenKickUserFromProject(userId, project, batch) {
-    const { administratorUser } = store.getState()
-    const { templateCreatorId } = project
-    const projectUpdate = {
-        userIds: firebase.firestore.FieldValue.arrayRemove(userId),
-        [`usersData.${userId}`]: firebase.firestore.FieldValue.delete(),
-    }
-    if (templateCreatorId === userId) projectUpdate.templateCreatorId = administratorUser.uid
-    batch.update(getDb().doc(`projects/${project.id}`), projectUpdate)
-}
-
-function updateWorkstreamsDataWhenKickUserFromProject(projectId, userId, workstreams, batch) {
-    workstreams.forEach(ws => {
-        removeWorkstreamMember(projectId, ws.uid, userId, batch)
-    })
-}
-
-function updateKickedUserDataWhenKickUserFromProject(projectId, userId, batch) {
-    const { loggedUser } = store.getState()
-    batch.update(getDb().doc(`users/${userId}`), {
-        projectIds: firebase.firestore.FieldValue.arrayRemove(projectId),
-        archivedProjectIds: firebase.firestore.FieldValue.arrayRemove(projectId),
-        templateProjectIds: firebase.firestore.FieldValue.arrayRemove(projectId),
-        guideProjectIds: firebase.firestore.FieldValue.arrayRemove(projectId),
-        copyProjectIds: firebase.firestore.FieldValue.arrayRemove(projectId),
-        [`lastVisitBoard.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        [`lastVisitBoardInGoals.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        [`workstreams.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        [`quotaWarnings.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        [`apisConnected.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        [`statisticsSelectedUsersIds.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        [`workflow.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        [`unlockedKeysByGuides.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        [`commentsData.${projectId}`]: firebase.firestore.FieldValue.delete(),
-        projectMembershipMutation: {
-            projectId,
-            action: 'remove',
-            actorId: loggedUser.uid,
-            updatedAt: Date.now(),
-        },
-    })
-}
-
-function updateUsersDataWhenKickUserFromProject(projectId, userId, users, batch) {
-    users.forEach(user => {
-        const { workflow, uid } = user
-        if (uid !== userId && workflow && workflow[projectId]) {
-            const projectWorkflow = { ...workflow[projectId] }
-
-            const stepIds = Object.keys(projectWorkflow).filter(stepId => {
-                return projectWorkflow[stepId].reviewerUid === userId
-            })
-            stepIds.forEach(stepId => {
-                delete projectWorkflow[stepId]
-            })
-
-            if (Object.keys(projectWorkflow).length === 0) {
-                updateUserDataDirectly(
-                    uid,
-                    { [`workflow.${projectId}`]: firebase.firestore.FieldValue.delete() },
-                    batch,
-                    projectId
-                )
-            } else {
-                stepIds.forEach(stepId => {
-                    updateUserDataDirectly(
-                        uid,
-                        { [`workflow.${projectId}.${stepId}`]: firebase.firestore.FieldValue.delete() },
-                        batch,
-                        projectId
-                    )
-                })
-            }
-
-            const stepIdsToUpdateAddedProperty = Object.keys(projectWorkflow).filter(stepId => {
-                return projectWorkflow[stepId].addedById === userId
-            })
-
-            stepIdsToUpdateAddedProperty.forEach(stepId => {
-                updateUserDataDirectly(uid, { [`workflow.${projectId}.${stepId}.addedById`]: '' }, batch, projectId)
-            })
-        }
-    })
-}
+// Removing a project member (kick, "Leave project") is the server operation
+// removeProjectMemberSecondGen; see utils/backends/Projects/projectMemberRemoval.js.
 
 export async function updateDefaultProjectIfNeeded(projectId, user) {
     promises = []
@@ -1590,26 +1506,4 @@ export async function updateDefaultProjectIfNeeded(projectId, user) {
         promises.push(selectAndSetNewDefaultProject(user))
     }
     await Promise.all(promises)
-}
-
-export async function kickUserFromProject(projectId, userId) {
-    let promises = []
-    promises.push(getProjectData(projectId))
-    promises.push(getUserData(userId, false))
-    promises.push(getUserWorkstreams(projectId, userId))
-    promises.push(getProjectUsers(projectId, false))
-    const [project, user, workstreams, users] = await Promise.all(promises)
-
-    const batch = new BatchWrapper(getDb())
-
-    updateProjectDataWhenKickUserFromProject(userId, project, batch)
-    updateWorkstreamsDataWhenKickUserFromProject(projectId, userId, workstreams, batch)
-    updateKickedUserDataWhenKickUserFromProject(projectId, userId, batch)
-    updateUsersDataWhenKickUserFromProject(projectId, userId, users, batch)
-
-    await updateDefaultProjectIfNeeded(projectId, user)
-
-    forceUsersToReloadApp(project.userIds, batch, projectId)
-
-    await batch.commit()
 }

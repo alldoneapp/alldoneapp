@@ -683,6 +683,8 @@ const processProjectInvitations = async (projectId, userId, admin) => {
     await Promise.all(promises)
 }
 
+// Destructive: deletes everything the member created in the project. Runs only for an explicit,
+// authorized "delete content" request or an account deletion (AT-3189, memberRemovalRequest.js).
 const removeUserDataFromProject = async (projectId, userId, admin, superAdmin) => {
     const promises = []
     promises.push(processChats(projectId, userId, admin, superAdmin))
@@ -708,4 +710,21 @@ const removeUserDataFromProject = async (projectId, userId, admin, superAdmin) =
     await Promise.all(promises)
 }
 
-module.exports = { removeUserDataFromProject, processFollowers }
+// AT-3189: the default removal. Revokes what membership granted and keeps the member's
+// contributions (see revokeProjectMemberAccess.js); per-user notification state goes, their
+// statistics, karma and invoice data stay. Only an explicit, authorized request
+// (memberRemovalRequest.js) runs removeUserDataFromProject above instead.
+const revokeMemberAccessFromProject = async (projectId, userId, { actorId = null, project = {} } = {}, admin) => {
+    const { revokeProjectMemberAccess } = require('./revokeProjectMemberAccess')
+    const promises = []
+    promises.push(revokeProjectMemberAccess({ db: admin.firestore(), FieldValue, projectId, userId, actorId, project }))
+    promises.push(processFollowers(projectId, userId, admin))
+    promises.push(processUsers(projectId, userId, admin))
+    promises.push(processSkillsDefaultPrivacy(projectId, userId, admin))
+    promises.push(recursiveDeleteHelper(`feedsCount/${projectId}/${userId}`))
+    promises.push(recursiveDeleteHelper(`chatNotifications/${projectId}/${userId}`))
+    const [summary] = await Promise.all(promises)
+    return summary
+}
+
+module.exports = { removeUserDataFromProject, revokeMemberAccessFromProject, processFollowers }

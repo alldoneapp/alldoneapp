@@ -325,3 +325,24 @@ every cash style must fade in from 0 and out before `life` ends — `coinFlight.
 cash, and it never throws into the completion path. Both overlays load through
 `loadGoldCoinsOverlay` so tests can replace the dynamic `import()`, which Jest's Babel does not
 transform.
+
+## Unread dot on a task row's comment tag (AT-3191)
+
+Task rows (also under an expanded goal) show a dot on the comment tag's top-right corner while the
+viewer has unread comments on that task. Decided with the product owner: **red for followed unread,
+grey for unfollowed-only**, the same as the chat list badge (`ChatItem`). No new data: `Tags.js`
+selects `projectChatNotifications[projectId][task.id]` through `useTaskCommentUnreadDot`
+(`components/Tags/taskCommentUnreadDot.js`), which returns a string so a row re-renders only on its
+own change. It clears through the existing read path: opening the comment popup or the task chat
+runs `markChatMessagesAsRead`, the watcher delivers the shorter list, the entry disappears. The goal
+header tag (`GoalCommentsWrapper`) and every non-row use of `TaskCommentsTag` pass no `unreadDot`
+and render exactly as before.
+
+Two layout rules in `TaskCommentsTag`. The pill keeps `overflow: hidden` (it truncates the
+preview, and dropping it changes a flex item's `min-width`), so the dot lives in an anchor `View`
+around the pill, offset by the pill's own margins (`getUnreadDotOffsets`) to land on its corner.
+And the anchor stays mounted whenever `unreadDot` is not `undefined`, dot or no dot:
+react-tiny-popover captures its target with `findDOMNode` once when the comment popup opens, and
+opening it is what clears the dot; swapping the node then would leave the popover a detached
+target and turn a click on the tag into an outside click. Pinned by
+`components/Tags/taskCommentUnreadDot.test.js`.

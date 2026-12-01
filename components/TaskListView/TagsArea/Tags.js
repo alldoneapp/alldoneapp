@@ -12,6 +12,7 @@ import TaskSummation from '../../Tags/TaskSummation'
 import TaskRecurrence from '../../Tags/TaskRecurrence'
 import TasksHelper, { OPEN_STEP, RECURRENCE_NEVER } from '../Utils/TasksHelper'
 import TaskCommentsWrapper from '../../Tags/TaskCommentsWrapper'
+import { useTaskCommentUnreadDot } from '../../Tags/taskCommentUnreadDot'
 import DateTagButton from '../../UIControls/DateTagButton'
 import BacklinksTag from '../../Tags/BacklinksTag'
 import PrivacyTag from '../../Tags/PrivacyTag'
@@ -141,6 +142,7 @@ export default function Tags({
     const isToday = moment(task.dueDateByObserversIds[currentUserId]).isSame(moment(), 'day')
 
     const { commentsData } = task
+    const commentsUnreadDot = useTaskCommentUnreadDot(projectId, task.id)
 
     const backlinksCount = backlinksTasksCount + backlinksNotesCount
 
@@ -259,6 +261,7 @@ export default function Tags({
                     object={task}
                     assistantId={task.assistantId}
                     compact={true}
+                    unreadDot={commentsUnreadDot}
                 />
             )}
             {inMyDayAndNotSubtask && task.alertEnabled && (

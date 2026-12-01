@@ -93,8 +93,11 @@ service cloud.firestore {
     // unlockedKeysByGuides is written by unlockGuideGoalSecondGen in the same transaction as the
     // 80 Gold charge (AT-2978); a client that could add a key unlocked a goal without paying.
     function ownerUpdateKeepsServerFields() {
+      // emailFollowUpSettings (AT-3193): validated and applied by the emailFollowUpSecondGen callable,
+      // which also re-plans the follow-ups already waiting; a direct write would skip both.
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-        'gold', 'dailyGold', 'premium', 'stripeCustomerId', 'customerId', 'unlockedKeysByGuides'
+        'gold', 'dailyGold', 'premium', 'stripeCustomerId', 'customerId', 'unlockedKeysByGuides',
+        'emailFollowUpSettings'
       ]);
     }
 
@@ -133,8 +136,10 @@ service cloud.firestore {
       // forged cursor could replay old stars into tasks.
       // inboxDays (daily inbox dataset, functions/Tasks/inboxDayDataset.js): the Today snapshot, its
       // outcomes and the postpone events below it are recorded by the server; owner-readable.
+      // emailFollowUps (AT-3193): sent emails waiting for a reply, with the ask, recipients, verdicts and
+      // the lease of the reply check; owner-readable, written only by the server.
       return collectionName in ['goldTransactions', 'goldRewardClaims', 'goldChangeClaims', 'dailyPlans',
-        'gmailTaskStars', 'gmailStarImports', 'inboxDays'];
+        'gmailTaskStars', 'gmailStarImports', 'inboxDays', 'emailFollowUps'];
     }
 
     function ownerUpdatePreservesProjectMembership() {
@@ -253,6 +258,9 @@ service cloud.firestore {
             projectId in request.resource.data.get('projectIds', [])
           ) ||
           (
+            // A client can no longer drop a member from projects/{pid}.userIds
+            // (projectMembersNotRemovedByClient), so this branch can no longer be met; removals
+            // update the removed user's document on the server (removeProjectMemberSecondGen).
             action == 'remove' &&
             request.auth.uid in projectBefore &&
             userId in projectBefore &&
@@ -693,11 +701,17 @@ service cloud.firestore {
         );
     }
 
-    // Kicking a template's creator hands the template to the administrator
-    // (updateProjectDataWhenKickUserFromProject); nothing else may change it.
-    function templateCreatorUnchangedOrAdministrator() {
-      return request.resource.data.get('templateCreatorId', '') == resource.data.get('templateCreatorId', '') ||
-        request.resource.data.get('templateCreatorId', '') == administratorUserId();
+    // AT-3189 follow-up: removing a member (kick, "Leave project") is a server operation
+    // (removeProjectMemberSecondGen, functions/Projects/projectMemberRemoval.js) that authorizes the
+    // caller, revokes membership and runs the whole cleanup with tracked completion. A client may no
+    // longer drop anybody from `userIds`, and may not write `memberRemoval`, the request
+    // onUpdateProject reads: only the server (that operation, account deletion) writes it, so the
+    // trigger can trust it. Handing a template to the administrator when its creator is removed was
+    // the only client change of `templateCreatorId`; the operation does that now, so it is
+    // server-only too. Adding members is governed by projectMembersAddedOnlyToGuide.
+    function projectMembersNotRemovedByClient() {
+      return resource.data.get('userIds', []).toSet()
+        .difference(request.resource.data.get('userIds', []).toSet()).size() == 0;
     }
 
     match /projects/{projectId} {
@@ -723,10 +737,10 @@ service cloud.firestore {
           'vmGolden',
           'githubRepoUrl', 'githubBaseBranch', 'githubHost', 'githubApiBase', 'githubConnectedAt',
           'gitlabRepoUrl', 'gitlabBaseBranch', 'gitlabHost', 'gitlabConnectedAt',
-          'creatorId', 'isTemplate', 'parentTemplateId'
+          'creatorId', 'isTemplate', 'parentTemplateId', 'memberRemoval', 'templateCreatorId'
         ]) &&
         projectMembersAddedOnlyToGuide() &&
-        templateCreatorUnchangedOrAdministrator();
+        projectMembersNotRemovedByClient();
       allow delete: if signedIn() &&
         request.auth.uid in resource.data.get('userIds', []);
     }

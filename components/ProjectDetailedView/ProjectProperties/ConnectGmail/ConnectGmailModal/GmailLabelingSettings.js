@@ -33,6 +33,7 @@ import {
     isAdsArchived,
     setUnreadEmailSetting,
 } from '../../../../ChatsView/UnreadTriage/unreadEmailSettings'
+import SentEmailFollowUpSetting from './SentEmailFollowUpSetting'
 
 const DIRECTION_OPTIONS = [
     { key: 'incoming', label: 'Incoming' },
@@ -735,6 +736,8 @@ export default function GmailLabelingSettings({
                                     onChange={model => updateConfig({ model })}
                                 />
                             </View>
+
+                            <SentEmailFollowUpSetting disabled={!canManage} sharedStyles={localStyles} />
 
                             {isDefaultPromptMode ? (
                                 <>

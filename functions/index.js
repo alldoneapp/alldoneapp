@@ -2950,6 +2950,69 @@ exports.joinProjectSecondGen = onCall(
     }
 )
 
+// AT-3189 follow-up: removing a member (kick or "Leave project"), optionally deleting their content,
+// runs entirely here with a tracked operation (Projects/projectMemberRemoval.js). The client keeps
+// its dialog in a progress state until the operation reports `completed`.
+function toProjectMemberRemovalHttpsError(error) {
+    const { ProjectMemberRemovalError } = require('./Projects/projectMemberRemoval')
+    if (error instanceof ProjectMemberRemovalError) {
+        return new HttpsError(error.code, error.message, { reason: error.reason })
+    }
+    return error
+}
+
+exports.removeProjectMemberSecondGen = onCall(
+    {
+        timeoutSeconds: 540,
+        memory: '512MiB',
+        region: 'europe-west1',
+        cors: true,
+    },
+    async request => {
+        if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
+        const { removeProjectMember } = require('./Projects/projectMemberRemoval')
+        try {
+            return await removeProjectMember(admin.firestore(), request.auth.uid, request.data || {})
+        } catch (error) {
+            throw toProjectMemberRemovalHttpsError(error)
+        }
+    }
+)
+
+exports.getProjectMemberRemovalStatusSecondGen = onCall(
+    {
+        timeoutSeconds: 30,
+        memory: '256MiB',
+        region: 'europe-west1',
+        cors: true,
+    },
+    async request => {
+        if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
+        const { getProjectMemberRemovalStatus } = require('./Projects/projectMemberRemoval')
+        try {
+            return await getProjectMemberRemovalStatus(admin.firestore(), request.auth.uid, request.data || {})
+        } catch (error) {
+            throw toProjectMemberRemovalHttpsError(error)
+        }
+    }
+)
+
+// Finishes member removals whose attempt crashed or failed, also when nobody is waiting any more.
+exports.resumeProjectMemberRemovalsSecondGen = onSchedule(
+    {
+        schedule: 'every 5 minutes',
+        timeZone: 'UTC',
+        timeoutSeconds: 540,
+        memory: '512MiB',
+        region: 'europe-west1',
+    },
+    async () => {
+        const { resumeStalledOperations } = require('./Projects/projectMemberRemoval')
+        const result = await resumeStalledOperations(admin.firestore())
+        if (result.resumed.length > 0) console.log('[projectMemberRemoval] resumed', result)
+    }
+)
+
 exports.sendUserJoinsToGuideEmailSecondGen = onCall(
     {
         timeoutSeconds: 540,
@@ -4718,8 +4781,10 @@ exports.onUpdateProjectSecondGen = onDocumentUpdated(
         const { mapProjectData } = require('./Utils/MapDataFuncions')
 
         const projectId = event.params.projectId
-        const oldProject = mapProjectData(projectId, event.data.before.data())
-        const newProject = mapProjectData(projectId, event.data.after.data())
+        const { attachMemberRemoval } = require('./Users/memberRemovalRequest')
+        const withMemberRemoval = data => attachMemberRemoval(mapProjectData(projectId, data), data)
+        const oldProject = withMemberRemoval(event.data.before.data())
+        const newProject = withMemberRemoval(event.data.after.data())
         const work = [onUpdateProject(projectId, oldProject, newProject)]
         const { projectBecamePrivate, rotateServeSecretsForProject } = require('./Artifacts/artifactStore')
         if (projectBecamePrivate(event.data.before.data(), event.data.after.data())) {
@@ -5192,6 +5257,27 @@ async function syncGmailTaskStarIfDoneChanged(event) {
     })
 }
 
+// AT-3193: the reminder task of a sent email that waits for a reply. The user changing its reminder
+// date is the per-thread follow-up date; completing it stops the waiting. Returns before any read
+// unless the task carries the follow-up marker and its dueDate or done state changed.
+async function syncSentEmailFollowUpIfChanged(event) {
+    const before = event.data.before.data() || {}
+    const after = event.data.after.data() || {}
+    if (!before.emailFollowUp && !after.emailFollowUp) return
+    try {
+        const { syncFollowUpOnTaskUpdate } = require('./Gmail/sentEmailFollowUp/sentEmailFollowUps')
+        await syncFollowUpOnTaskUpdate({
+            db: admin.firestore(),
+            projectId: event.params.projectId,
+            taskId: event.params.taskId,
+            before,
+            after,
+        })
+    } catch (error) {
+        console.warn('[onUpdateTask] sent email follow-up sync failed', { error: error?.message || error })
+    }
+}
+
 exports.onUpdateTaskSecondGen = onDocumentUpdated(
     {
         document: 'items/{projectId}/tasks/{taskId}',
@@ -5210,6 +5296,7 @@ exports.onUpdateTaskSecondGen = onDocumentUpdated(
             awardTaskProgressGoldIfChanged(event),
             syncVmSessionTaskDoneIfChanged(event),
             syncGmailTaskStarIfDoneChanged(event),
+            syncSentEmailFollowUpIfChanged(event),
             reconcileFeedPrivacy(event, 'tasks'),
             invalidateKnowledgeSourcesOnUpdate(event, 'tasks'),
             require('./Tasks/inboxDayDataset').recordInboxPostponesIfChanged(event),
@@ -6880,6 +6967,31 @@ exports.applyDailyPlanSecondGen = onCall(
             const code = supportedCodes.has(error.code) ? error.code : 'internal'
             console.error('[applyDailyPlanSecondGen] Failed', { userId: request.auth.uid, code, error: error.message })
             throw new HttpsError(code, code === 'internal' ? 'Failed to apply the plan' : error.message)
+        }
+    }
+)
+
+// AT-3193: sent-email follow-up settings and the manual "Expect reply" / "Stop waiting" overrides
+// (Gmail/sentEmailFollowUp/emailFollowUpService.js). Acts only as request.auth.uid.
+exports.emailFollowUpSecondGen = onCall(
+    { timeoutSeconds: 120, memory: '512MiB', region: 'europe-west1', cors: true },
+    async request => {
+        if (!request.auth) throw new HttpsError('permission-denied', 'Authentication required')
+        try {
+            const { executeEmailFollowUpAction } = require('./Gmail/sentEmailFollowUp/emailFollowUpService')
+            return await executeEmailFollowUpAction({ actorUserId: request.auth.uid, data: request.data || {} })
+        } catch (error) {
+            const supportedCodes = new Set([
+                'invalid-argument',
+                'permission-denied',
+                'failed-precondition',
+                'not-found',
+                'unavailable',
+                'aborted',
+            ])
+            const code = supportedCodes.has(error.code) ? error.code : 'internal'
+            console.error('[emailFollowUpSecondGen] Failed', { userId: request.auth.uid, code, error: error.message })
+            throw new HttpsError(code, code === 'internal' ? 'Email follow-up action failed' : error.message)
         }
     }
 )
