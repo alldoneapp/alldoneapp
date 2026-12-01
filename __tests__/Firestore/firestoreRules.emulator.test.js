@@ -3621,7 +3621,18 @@ describe('security audit 2026-11: rules package (NV-10, NV-11, NV-12, NV-13, NV-
                 remove(MEMBER_ID, TEAMMATE_ID, { ...request(MEMBER_ID, TEAMMATE_ID, false), creatorOverride: true })
             )
             await assertFails(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, 'true')))
+        })
+
+        it('keeps an earlier request: it cannot be deleted, and other edits leave it alone', async () => {
+            // Deleting a field that does not exist changes nothing, so seed an earlier request first.
+            await testEnv.withSecurityRulesDisabled(async context => {
+                await updateDoc(doc(context.firestore(), `projects/${REMOVAL_PROJECT_ID}`), {
+                    memberRemoval: request(CREATOR_ID, OUTSIDER_ID, false),
+                })
+            })
             await assertFails(updateDoc(projectRef(MEMBER_ID), { memberRemoval: deleteField() }))
+            await assertSucceeds(updateDoc(projectRef(MEMBER_ID), { name: 'Renamed' }))
+            await assertSucceeds(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, false)))
         })
     })
 
