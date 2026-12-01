@@ -512,6 +512,7 @@ describe('AT-3193 the user decides: reminder date and done', () => {
         await h.process()
         const record = h.read().task
         const before = JSON.parse(JSON.stringify(h.db.docs.get(h.taskPath(record.projectId, record.taskId))))
+        await h.db.doc(h.taskPath(record.projectId, record.taskId)).update({ done: true, inDone: true })
         const outcome = await followUps.syncFollowUpOnTaskUpdate({
             db: h.db,
             projectId: record.projectId,
@@ -587,5 +588,57 @@ describe('AT-3193 the user decides: reminder date and done', () => {
         await h.process()
         expect(h.read()).toEqual(expect.objectContaining({ status: 'waiting', nextCheckAt: DUE_AT, replyHintAt: null }))
         expect(h.comments()).toHaveLength(0)
+    })
+})
+
+describe('AT-3193 robustness', () => {
+    test('a late trigger event for the runner’s own reopen is not read as a user date change', async () => {
+        const h = createHarness({
+            initialDocs: {
+                [`items/${PROJECT}/tasks/thread-task`]: {
+                    userId: USER,
+                    isPublicFor: [USER],
+                    done: true,
+                    inDone: true,
+                    dueDate: berlin('2026-11-01 00:00'),
+                    gmailData: { threadId: THREAD },
+                },
+            },
+        })
+        await h.register()
+        await h.process()
+        // The reopen event arrives after the run finished, with the reopen-time date in its snapshot.
+        const outcome = await followUps.syncFollowUpOnTaskUpdate({
+            db: h.db,
+            projectId: PROJECT,
+            taskId: 'thread-task',
+            before: { emailFollowUp: { id: h.followUpId, ownerId: USER }, done: true, dueDate: 1 },
+            after: { emailFollowUp: { id: h.followUpId, ownerId: USER }, done: false, dueDate: 2 },
+            now: h.deps.now(),
+        })
+        expect(outcome).toBeNull()
+        expect(h.read().manualDueAt).toBeNull()
+    })
+
+    test('a follow-up task that cannot be completed stays open and the waiting still ends', async () => {
+        const h = createHarness({
+            thread: [
+                sentMessage(),
+                gmailMessage({ id: 'r1', from: 'anna@client.com', at: berlin('2026-12-01 09:00') }),
+            ],
+            verdicts: { r1: 'answer' },
+        })
+        await h.register()
+        await h.process()
+        h.deps.completeTask.mockRejectedValueOnce(new Error('workflow'))
+        h.setNow(DUE_AT + 60 * 1000)
+        await h.process()
+        expect(h.read()).toEqual(
+            expect.objectContaining({
+                status: 'cleared',
+                clearedBy: expect.objectContaining({ taskAction: 'complete_failed' }),
+            })
+        )
+        expect(h.taskOf().done).toBe(false)
     })
 })

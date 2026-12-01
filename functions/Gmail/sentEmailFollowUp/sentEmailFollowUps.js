@@ -608,8 +608,14 @@ async function releaseFollowUpTask({ deps, userId, userData, data, comment = '' 
         })
     }
     if ((mode === 'created' || mode === 'reopened') && untouched && task.messageData?.needsReply !== true) {
-        await deps.completeTask({ userId, userData, projectId, task })
-        return { action: 'completed' }
+        try {
+            await deps.completeTask({ userId, userData, projectId, task })
+            return { action: 'completed' }
+        } catch (error) {
+            // The waiting still ends; an open task is the safe side (the user completes it).
+            console.warn('[emailFollowUp] Could not complete the follow-up task', { taskId, error: error?.message })
+            return { action: 'complete_failed' }
+        }
     }
     if (mode === 'reused' && untouched && previousDueDate && previousDueDate !== Number(task.dueDate)) {
         await deps.updateTaskDueDate({ userId, userData, projectId, task, dueDate: previousDueDate })
@@ -925,7 +931,12 @@ async function syncFollowUpOnTaskUpdate({
         if (!ACTIVE_STATUSES.has(data.status)) return null
         // The runner changes the task itself while it holds the lease and stores the outcome.
         if (Number(data.leaseUntil) > now) return null
-        if (doneChanged && isTaskDone(after)) {
+        // Trigger events can arrive late and out of order (e.g. the runner's own reopen of a done
+        // task): decide on the task as it is now, not on the event's snapshot.
+        const taskSnapshot = await transaction.get(db.doc(`items/${projectId}/tasks/${taskId}`))
+        const current = taskSnapshot.exists ? taskSnapshot.data() || {} : null
+        if (!current) return null
+        if (isTaskDone(current)) {
             transaction.update(ref, {
                 status: STATUS_STOPPED,
                 stoppedReason: 'task_done',
@@ -934,10 +945,15 @@ async function syncFollowUpOnTaskUpdate({
             })
             return 'stopped'
         }
-        const newDue = Number(after.dueDate) || 0
-        if (dueChanged && newDue && newDue !== Number(data.appliedDueAt) && newDue !== Number(data.manualDueAt)) {
+        const currentDue = Number(current.dueDate) || 0
+        if (
+            dueChanged &&
+            currentDue &&
+            currentDue !== Number(data.appliedDueAt) &&
+            currentDue !== Number(data.manualDueAt)
+        ) {
             // The runner re-plans the check for the new day on its next tick.
-            transaction.update(ref, { manualDueAt: newDue, nextCheckAt: now, updatedAt: now })
+            transaction.update(ref, { manualDueAt: currentDue, nextCheckAt: now, updatedAt: now })
             return 'manual_due'
         }
         return null
