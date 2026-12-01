@@ -7,7 +7,15 @@ import { translate } from '../../../../i18n/TranslationService'
 export const TEAM_MEMBERS_TAB = 0
 export const OTHER_CONTACTS_TAB = 1
 
-export default function TabsHeader({ setActiveTab, activeTab, usersAmount, contactsAmount }) {
+// AT-3190: the "Switch user" popup reuses this header with its own first-tab label.
+export default function TabsHeader({
+    setActiveTab,
+    activeTab,
+    usersAmount,
+    contactsAmount,
+    membersText = 'Team members',
+    style,
+}) {
     useEffect(() => {
         document.addEventListener('keydown', onKeyDown)
         return () => document.removeEventListener('keydown', onKeyDown)
@@ -29,9 +37,9 @@ export default function TabsHeader({ setActiveTab, activeTab, usersAmount, conta
     }
 
     return (
-        <View style={localStyles.container}>
+        <View style={[localStyles.container, style]}>
             <HeaderTab
-                text={translate('Team members')}
+                text={translate(membersText)}
                 onPress={activeTeamMembersTab}
                 isActive={activeTab === TEAM_MEMBERS_TAB}
                 isNextShortcutTab={activeTab === OTHER_CONTACTS_TAB}

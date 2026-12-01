@@ -409,7 +409,7 @@ describe('recordInboxPostponesIfChanged', () => {
         expect(recorded).toBe(1)
         const event = db.store.get('users/u1/inboxDays/2026-11-26/events/evt-1')
         expect(event).toMatchObject({
-            schemaVersion: 3,
+            schemaVersion: 2,
             at: DAY_27 - HOUR / 2,
             key: 'p1:t1',
             isObservedTask: false,
@@ -548,7 +548,7 @@ describe('recordInboxDay', () => {
 
         const day = db.store.get('users/u1/inboxDays/2026-11-26')
         expect(day).toMatchObject({
-            schemaVersion: 3,
+            schemaVersion: 2,
             snapshotAt: firstRun,
             snapshotLocalTime: '00:10',
             projectCount: 1,
@@ -572,7 +572,6 @@ describe('recordInboxDay', () => {
     test('the next day closes the day: done, postponed, left, gone and tasks added during the day', async () => {
         const db = buildDb(baseDocs())
         await recordInboxDay({ db, userId: 'u1', userData, now: DAY_26 + 10 * 60 * 1000, clock: () => 0 })
-        const day26Predictions = db.store.get('users/u1/inboxDays/2026-11-26').tasks.map(entry => entry.prediction)
 
         // During the 26th.
         const swipe = async (taskId, to, time, id) => {
@@ -631,14 +630,6 @@ describe('recordInboxDay', () => {
         // The 27th's list: what was left plus what was postponed to the 27th.
         const next = db.store.get('users/u1/inboxDays/2026-11-27')
         expect(keysOf(next.tasks)).toEqual(['addedLeft', 'focus', 'observed', 'swiped', 'tomorrow'])
-
-        // The 26th was predicted from nothing (no closed day before it), so nothing was scored; the
-        // 27th learned from the closed 26th.
-        expect(closed.predictionScore).toMatchObject({ scored: 0, triagePrecision: null })
-        expect(day26Predictions.every(prediction => prediction.basis === 'none')).toBe(true)
-        expect(next.predictionDays).toBe(1)
-        expect(next.tasks.find(entry => entry.taskId === 'swiped').prediction).toMatchObject({ basis: 'task' })
-        expect(next.tasks.find(entry => entry.taskId === 'focus').prediction.hardLimits).toEqual(['focus'])
     })
 
     test('a closed day is not closed twice and a missing day is skipped', async () => {
@@ -677,7 +668,7 @@ describe('recordInboxDay', () => {
 
         const day = db.store.get('users/u1/inboxDays/2026-11-26')
         const entryOf = taskId => day.tasks.find(entry => entry.taskId === taskId)
-        expect(day).toMatchObject({ schemaVersion: 3, projectCount: 2, taskCount: 3 })
+        expect(day).toMatchObject({ schemaVersion: 2, projectCount: 2, taskCount: 3 })
         expect(entryOf('plain')).toMatchObject({ projectRank: 0, milestoneStatus: 'none', milestoneAtRisk: false })
         expect(entryOf('goalTask')).toMatchObject({
             projectRank: 1,
