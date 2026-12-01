@@ -210,6 +210,23 @@ it only records, never changes a task.
   trimmed), which has every swipe and auto-postpone but no project-line, goal or plan postpone.
   Capacity cannot come from `inboxDays` alone: tasks created and finished on the same day never
   appear in it, so count real completions for that.
+- **Silent prediction and hit rate (Phase 1, AT-3168/AT-3169, schema 3, 2026-12-01)** —
+  `functions/Tasks/inboxDayPrediction.js`. At the snapshot, after yesterday is closed, the last 28
+  closed days (`loadHistoryDays`, 28 doc reads per user and day) feed weighted counts (half-life 14
+  days) per task key, per `project|origin|postpone bucket`, per `origin|postpone bucket` and overall.
+  Each level is shrunk towards the next broader one (20 pseudo-cases; a task's own history 3), so a
+  small group leans on the broad rate. Every entry gets `prediction`: `rec` (`keep` / `postpone` /
+  `someday`), `conf`, `pDone`, `pTriage` (moved off Today by the user before 11:00 local time),
+  `pSomeday`, `basis` (`task` / `segment` / `group` / `all` / `none`), `n` and `hardLimits` (Must,
+  focus, calendar, milestone at risk, someone waiting, new: < 48 h and never postponed). A hard
+  limit always gives `keep`, the probabilities stay for analysis. No closed day yet: `basis:
+'none'`, nothing predicted. The day stores `predictionDays`. Closing the day adds
+  `predictionScore` (`scorePredictions`): triage precision/recall (a predicted postpone vs a morning
+  move; evening moves are "no time left", not triage), done misses (predicted postpone but done:
+  the automation risk, per prediction and per done task), Brier score of `pDone`, someday hits,
+  calibration by confidence decile, and the same tallies by origin and by postpone bucket.
+  Predictions only use earlier days, so every score is out of sample; nothing is shown or changed
+  for the user. Stage 2 (learned rules) and stage 3 (model call for unclear cases) build on this.
 - **Reading it: `get_inbox_days`** (AT-3170, assistants and MCP on the same code,
   `functions/Tasks/inboxDayReader.js`, Tools Access key `get_inbox_days`, allowed by default as a
   read of the user's own data). Always `users/{creatorId}/inboxDays`, never another user's. Range
