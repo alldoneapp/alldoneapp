@@ -3935,5 +3935,22 @@
     "memberRemoval error delete not allowed": "Nur der Projekt-Ersteller oder das Mitglied selbst darf die Inhalte löschen. Es wurde nichts geändert; du kannst das Mitglied ohne Löschen entfernen.",
     "memberRemoval error not allowed": "Das darfst du nicht, weil du kein Mitglied dieses Projekts bist. Es wurde nichts geändert.",
     "memberRemoval error generic": "Der Server war nicht erreichbar oder hat einen Fehler gemeldet. Versuche es gleich noch einmal.",
-    "memberRemoval retry button": "Erneut versuchen"
+    "memberRemoval retry button": "Erneut versuchen",
+    "EmailFollowUpDelayLabel": "Bei unbeantworteten gesendeten E-Mails erinnern nach",
+    "business days": "Werktagen",
+    "EmailFollowUpDelayDescription": "Wenn eine von dir gesendete E-Mail klar um eine Antwort, Entscheidung oder Bestätigung bittet, wartet ihre E-Mail-Aufgabe privat mit diesem Erinnerungsdatum (ohne Wochenenden, in deiner Zeitzone). Ist bis dahin keine echte Antwort da, erscheint sie in Heute. Alldone sendet nie selbst eine Nachfass-E-Mail. Eine Änderung plant noch wartende E-Mails neu, außer Threads, deren Erinnerungsdatum du selbst geändert hast.",
+    "EmailFollowUpDelayInvalid": "Gib eine ganze Zahl von %{min} bis %{max} ein.",
+    "EmailFollowUpDelaySaved": "Gespeichert. %{count} wartende E-Mails wurden neu geplant.",
+    "EmailFollowUpDelaySaveFailed": "Die Erinnerungsfrist konnte nicht gespeichert werden. Bitte versuche es erneut.",
+    "EmailFollowUpDelayOffline": "Du bist offline. Die Erinnerungsfrist kann geändert werden, sobald du wieder online bist.",
+    "Reply": "Antwort",
+    "Waiting for reply": "Wartet auf Antwort",
+    "Waiting for reply until": "Wartet auf Antwort bis %{date}",
+    "No reply yet": "Noch keine Antwort",
+    "Reply received": "Antwort erhalten",
+    "Expect reply": "Antwort erwarten",
+    "Stop waiting": "Nicht mehr warten",
+    "EmailFollowUpOffline": "Du bist offline. Versuche es erneut, sobald du wieder online bist.",
+    "EmailFollowUpActionFailed": "Das hat nicht geklappt. Bitte versuche es erneut.",
+    "Email reply check": "Prüfung auf E-Mail-Antwort"
 }

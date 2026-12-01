@@ -761,3 +761,82 @@ describe('emailKind verdict (unread list tags and the newsletter/ads setting)', 
         expect(result.emailKind).toBeNull()
     })
 })
+
+describe('AT-3193: whether a sent email waits for a reply', () => {
+    const getMessageText = content =>
+        Array.isArray(content) ? content.map(part => part?.text || '').join('\n') : String(content || '')
+    const mockCompletion = content => ({
+        choices: [{ message: { content: JSON.stringify(content) } }],
+        usage: { total_tokens: 100, prompt_tokens: 80, completion_tokens: 20 },
+    })
+    beforeEach(() => {
+        jest.clearAllMocks()
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+    afterEach(() => {
+        jest.restoreAllMocks()
+    })
+    const config = {
+        prompt: 'Classify by active project.',
+        model: 'MODEL_GPT5_4_NANO',
+        confidenceThreshold: 0.7,
+        labelDefinitions: [{ key: 'project_jtl', gmailLabelName: 'JTL Software - Project Juno' }],
+    }
+    const lastUserMessage = () => {
+        const messages = mockCreateCompletion.mock.calls[0][0].messages
+        return getMessageText(messages[messages.length - 1].content)
+    }
+
+    test('asks only for outgoing mail, in the per-email part of the prompt', async () => {
+        mockCreateCompletion.mockResolvedValueOnce(
+            mockCompletion({ matched: true, labelKey: 'project_jtl', confidence: 0.9, reasoning: 'JTL' })
+        )
+        await classifyGmailMessage({ config, message: { subject: 'Juno', direction: 'incoming' } })
+        expect(lastUserMessage()).not.toContain('expectsReply')
+        expect(mockCreateCompletion.mock.calls[0][0].messages[0].content).not.toContain('expectsReply')
+
+        mockCreateCompletion.mockClear()
+        mockCreateCompletion.mockResolvedValueOnce(
+            mockCompletion({ matched: true, labelKey: 'project_jtl', confidence: 0.9, reasoning: 'JTL' })
+        )
+        await classifyGmailMessage({ config, message: { subject: 'Juno', direction: 'outgoing' } })
+        expect(lastUserMessage()).toContain('expectsReply')
+        expect(lastUserMessage()).toContain('FYI')
+        expect(mockCreateCompletion.mock.calls[0][0].messages[0].content).toBe(GMAIL_CLASSIFIER_SYSTEM_PROMPT)
+    })
+
+    test('returns the ask only for an explicit true with a stated ask', async () => {
+        mockCreateCompletion.mockResolvedValueOnce(
+            mockCompletion({
+                matched: true,
+                labelKey: 'project_jtl',
+                confidence: 0.9,
+                reasoning: 'JTL',
+                expectsReply: true,
+                outstandingAsk: '  Confirm the   go-live date ',
+            })
+        )
+        const asking = await classifyGmailMessage({ config, message: { subject: 'Juno', direction: 'outgoing' } })
+        expect(asking).toEqual(
+            expect.objectContaining({ expectsReply: true, outstandingAsk: 'Confirm the go-live date' })
+        )
+
+        mockCreateCompletion.mockResolvedValueOnce(
+            mockCompletion({
+                matched: true,
+                labelKey: 'project_jtl',
+                confidence: 0.9,
+                reasoning: 'JTL',
+                expectsReply: true,
+            })
+        )
+        const noAsk = await classifyGmailMessage({ config, message: { subject: 'Juno', direction: 'outgoing' } })
+        expect(noAsk).toEqual(expect.objectContaining({ expectsReply: false, outstandingAsk: '' }))
+
+        mockCreateCompletion.mockResolvedValueOnce(
+            mockCompletion({ matched: true, labelKey: 'project_jtl', confidence: 0.9, reasoning: 'Thanks note' })
+        )
+        const fyi = await classifyGmailMessage({ config, message: { subject: 'Thanks', direction: 'outgoing' } })
+        expect(fyi.expectsReply).toBe(false)
+    })
+})

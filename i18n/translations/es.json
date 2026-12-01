@@ -4323,5 +4323,22 @@
     "memberRemoval error delete not allowed": "Solo el creador del proyecto o el propio miembro pueden eliminar el contenido. No se ha cambiado nada; puedes eliminar al miembro sin borrar el contenido.",
     "memberRemoval error not allowed": "No puedes hacer esto porque no eres miembro de este proyecto. No se ha cambiado nada.",
     "memberRemoval error generic": "No se pudo contactar con el servidor o este informó de un error. Inténtalo de nuevo en un momento.",
-    "memberRemoval retry button": "Reintentar"
+    "memberRemoval retry button": "Reintentar",
+    "EmailFollowUpDelayLabel": "Recordarme correos enviados sin respuesta después de",
+    "business days": "días hábiles",
+    "EmailFollowUpDelayDescription": "Cuando un correo que envías pide claramente una respuesta, decisión o confirmación, su tarea de correo espera en privado con esta fecha de recordatorio (sin fines de semana, en tu zona horaria). Si para entonces no ha llegado una respuesta real, aparece en Hoy. Alldone nunca envía un correo de seguimiento por ti. Cambiar el número vuelve a planificar los correos que siguen esperando, salvo los hilos cuya fecha de recordatorio cambiaste tú.",
+    "EmailFollowUpDelayInvalid": "Introduce un número entero de %{min} a %{max}.",
+    "EmailFollowUpDelaySaved": "Guardado. Se volvieron a planificar %{count} correos en espera.",
+    "EmailFollowUpDelaySaveFailed": "No se pudo guardar el plazo del recordatorio. Inténtalo de nuevo.",
+    "EmailFollowUpDelayOffline": "Estás sin conexión. Podrás cambiar el plazo cuando vuelvas a estar en línea.",
+    "Reply": "Respuesta",
+    "Waiting for reply": "Esperando respuesta",
+    "Waiting for reply until": "Esperando respuesta hasta el %{date}",
+    "No reply yet": "Aún sin respuesta",
+    "Reply received": "Respuesta recibida",
+    "Expect reply": "Esperar respuesta",
+    "Stop waiting": "Dejar de esperar",
+    "EmailFollowUpOffline": "Estás sin conexión. Inténtalo de nuevo cuando vuelvas a estar en línea.",
+    "EmailFollowUpActionFailed": "No funcionó. Inténtalo de nuevo.",
+    "Email reply check": "Comprobación de respuesta de correo"
 }

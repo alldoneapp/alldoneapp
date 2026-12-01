@@ -4375,5 +4375,22 @@
     "memberRemoval error delete not allowed": "Only the project creator or the member themselves can delete the content. Nothing was changed; you can remove the member without deleting content.",
     "memberRemoval error not allowed": "You are not allowed to do this, because you are not a member of this project. Nothing was changed.",
     "memberRemoval error generic": "The server could not be reached or reported an error. Try again in a moment.",
-    "memberRemoval retry button": "Try again"
+    "memberRemoval retry button": "Try again",
+    "EmailFollowUpDelayLabel": "Remind me about unanswered sent emails after",
+    "business days": "business days",
+    "EmailFollowUpDelayDescription": "When an email you send clearly asks for a reply, decision or confirmation, its email task waits privately with this reminder date (weekends excluded, your timezone). If no real answer has arrived by then, it shows in Today. Alldone never sends a follow-up email for you. Changing the number re-plans emails that are still waiting, except threads whose reminder date you changed yourself.",
+    "EmailFollowUpDelayInvalid": "Enter a whole number from %{min} to %{max}.",
+    "EmailFollowUpDelaySaved": "Saved. %{count} waiting emails were re-planned.",
+    "EmailFollowUpDelaySaveFailed": "The reminder delay could not be saved. Please try again.",
+    "EmailFollowUpDelayOffline": "You are offline. The reminder delay can be changed once you are back online.",
+    "Reply": "Reply",
+    "Waiting for reply": "Waiting for reply",
+    "Waiting for reply until": "Waiting for reply until %{date}",
+    "No reply yet": "No reply yet",
+    "Reply received": "Reply received",
+    "Expect reply": "Expect reply",
+    "Stop waiting": "Stop waiting",
+    "EmailFollowUpOffline": "You are offline. Try again once you are back online.",
+    "EmailFollowUpActionFailed": "That did not work. Please try again.",
+    "Email reply check": "Email reply check"
 }

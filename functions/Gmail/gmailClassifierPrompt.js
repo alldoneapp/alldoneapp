@@ -96,6 +96,18 @@ function buildNoMatchResponseGuidance(config = {}) {
     return 'Use matched:false only when the prompt and configured labels do not provide a suitable label.'
 }
 
+// AT-3193: only an outgoing email is asked this, and only in the per-email (uncached) part of the
+// prompt, so the system prompt and the cached configuration part stay identical for all mail.
+const GMAIL_EXPECTS_REPLY_GUIDANCE =
+    'This email is OUTGOING: the user sent it. Also decide expectsReply (true or false) and outstandingAsk. ' +
+    'expectsReply is true only when the email clearly asks a recipient for a written reply, a decision or a confirmation ' +
+    '(a direct question to them, "please confirm", "let me know by", "can you send", a request to choose or approve). ' +
+    'It is false for FYI and status updates, thank-you notes, answers that ask nothing back, forwarded information, ' +
+    'automatic or bulk mail, a rhetorical or courtesy question ("let me know if you have questions"), and whenever it is ambiguous. ' +
+    'When uncertain, choose false. When true, outstandingAsk is one short sentence (at most 20 words, in the language of the email) ' +
+    'naming what the recipient should answer, decide or confirm; otherwise an empty string. ' +
+    'Add both keys to the JSON, e.g. "expectsReply":true,"outstandingAsk":"Confirm the delivery date for the March order".'
+
 function buildFirstPassClassifierPromptSections({ config = {}, message = {}, confidenceThreshold }) {
     const classifierLabelDefinitions = buildClassifierLabelDefinitions(config.labelDefinitions)
     const classifierMessage = buildClassifierMessage(message)
@@ -109,7 +121,8 @@ function buildFirstPassClassifierPromptSections({ config = {}, message = {}, con
         'Return JSON exactly like {"matched":true,"labelKey":"newsletter","followUpType":"informational","needsReply":false,"emailKind":"newsletter","confidence":0.92,"reasoning":"..."}. ' +
         `${buildNoMatchResponseGuidance(
             config
-        )} If returning no match, use JSON like {"matched":false,"labelKey":null,"followUpType":"informational","needsReply":false,"emailKind":"notification","confidence":0.2,"reasoning":"..."}.`
+        )} If returning no match, use JSON like {"matched":false,"labelKey":null,"followUpType":"informational","needsReply":false,"emailKind":"notification","confidence":0.2,"reasoning":"..."}.` +
+        (classifierMessage.direction === 'outgoing' ? ` ${GMAIL_EXPECTS_REPLY_GUIDANCE}` : '')
 
     return {
         systemPrompt: GMAIL_CLASSIFIER_SYSTEM_PROMPT,
@@ -124,6 +137,7 @@ module.exports = {
     GMAIL_ACTIONABILITY_GUIDANCE,
     GMAIL_EMAIL_KIND_GUIDANCE,
     GMAIL_EMAIL_KINDS,
+    GMAIL_EXPECTS_REPLY_GUIDANCE,
     GMAIL_NEEDS_REPLY_GUIDANCE,
     GMAIL_CLASSIFIER_SYSTEM_PROMPT,
     buildClassifierLabelDefinitions,
