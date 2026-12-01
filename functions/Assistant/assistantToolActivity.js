@@ -118,6 +118,7 @@ const TOOL_ACTIVITY_RULES = {
     get_user_projects: { plainKey: 'assistant_activity_read_projects' },
     get_project_okrs: { plainKey: 'assistant_activity_read_okrs' },
     get_project_happiness: { plainKey: 'assistant_activity_read_happiness' },
+    get_inbox_days: { plainKey: 'assistant_activity_read_inbox_days' },
 
     // --- Changing things -------------------------------------------------------
     create_task: {

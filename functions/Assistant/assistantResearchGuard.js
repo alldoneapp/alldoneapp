@@ -19,6 +19,7 @@ const RESEARCH_TOOLS = new Set([
     'get_focus_task',
     'get_project_okrs',
     'get_project_happiness',
+    'get_inbox_days',
     'search_gmail',
     'search_calendar_events',
     'web_search',

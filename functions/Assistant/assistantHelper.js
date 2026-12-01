@@ -7326,6 +7326,24 @@ async function executeToolNativelyImpl(
             }
         }
 
+        case 'get_inbox_days': {
+            // AT-3170: only the requesting user's own days (users/{creatorId}/inboxDays).
+            const { getInboxDays } = require('../Tasks/inboxDayReader')
+            const db = admin.firestore()
+            const userDoc = await db.collection('users').doc(creatorId).get()
+            if (!userDoc.exists) {
+                throw new Error('User not found')
+            }
+            return await getInboxDays({
+                db,
+                userId: creatorId,
+                userData: userDoc.data() || {},
+                startDate: toolArgs.startDate,
+                endDate: toolArgs.endDate,
+                detail: toolArgs.detail,
+            })
+        }
+
         case 'get_project_happiness': {
             const { TaskRetrievalService } = require('../shared/TaskRetrievalService')
             const { ProjectService } = require('../shared/ProjectService')

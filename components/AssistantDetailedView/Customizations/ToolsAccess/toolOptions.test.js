@@ -27,6 +27,12 @@ describe('assistant tool options', () => {
         expect(TOOL_LABEL_BY_KEY.get_project_happiness).toBe('Get project happiness')
     })
 
+    test('includes the inbox days read tool, allowed by default', () => {
+        expect(TOOL_OPTIONS).toEqual(expect.arrayContaining([{ key: 'get_inbox_days', labelKey: 'Get inbox days' }]))
+        expect(TOOL_LABEL_BY_KEY.get_inbox_days).toBe('Get inbox days')
+        expect(DEFAULT_ALLOWED_TOOLS).toContain('get_inbox_days')
+    })
+
     test('includes privacy-safe Calendar availability in selectable permissions', () => {
         expect(TOOL_OPTIONS).toEqual(
             expect.arrayContaining([{ key: 'find_calendar_availability', labelKey: 'Find free Calendar times' }])

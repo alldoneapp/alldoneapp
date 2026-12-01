@@ -59,6 +59,7 @@ const MCP_TOOL_KEYS = [
     'create_okr',
     'update_okr',
     'get_project_happiness',
+    'get_inbox_days',
     'update_user_memory',
     'web_search',
     'fetch_url',

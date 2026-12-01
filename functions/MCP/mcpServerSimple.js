@@ -83,6 +83,7 @@ const MCP_DELEGATED_ASSISTANT_TOOLS = [
     'create_okr',
     'update_okr',
     'get_project_happiness',
+    'get_inbox_days',
     // User memory
     'update_user_memory',
     // Web / maps

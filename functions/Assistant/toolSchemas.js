@@ -700,6 +700,36 @@ const toolSchemas = {
         },
     },
 
+    get_inbox_days: {
+        type: 'function',
+        function: {
+            name: 'get_inbox_days',
+            description:
+                'Reads the current user\'s daily inbox record: for each day, the tasks that were on their Today list at the start of the day (with features such as project, priority, times postponed, goal milestone, who is waiting), what became of each by the end of the day (done, postponed, left or gone), the tasks added during the day and, with detail "all", every move off Today with its time. Use it to analyse how the user cleans up Today, what they postpone and what they finish, or to answer questions about their past days. Only the user\'s own days; newest first.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    startDate: {
+                        type: 'string',
+                        description:
+                            'Optional first day as YYYY-MM-DD in the user time zone. Default: 7 days ending on endDate.',
+                    },
+                    endDate: {
+                        type: 'string',
+                        description: 'Optional last day as YYYY-MM-DD. Default: today (still open, no outcomes yet).',
+                    },
+                    detail: {
+                        type: 'string',
+                        enum: ['summary', 'tasks', 'all'],
+                        description:
+                            'summary (default): one line per day with counts, up to 62 days. tasks: adds every task with its features and outcome, up to 7 days. all: also adds the moves off Today, up to 7 days.',
+                    },
+                },
+                required: [],
+            },
+        },
+    },
+
     get_chats: {
         type: 'function',
         function: {

@@ -208,6 +208,13 @@ it only records, never changes a task.
 - Known gaps: a move made while the trigger fails is lost (no retry); history before 2026-11-26 is
   only in the per-task feed archive (`oldFeeds/{projectId}/{DDMMYYYY}/…`, server-only, never
   trimmed), which has every swipe and auto-postpone but no project-line, goal or plan postpone.
-  There is no read tool yet: the data is read with the Admin SDK or as the owner in the app.
   Capacity cannot come from `inboxDays` alone: tasks created and finished on the same day never
   appear in it, so count real completions for that.
+- **Reading it: `get_inbox_days`** (AT-3170, assistants and MCP on the same code,
+  `functions/Tasks/inboxDayReader.js`, Tools Access key `get_inbox_days`, allowed by default as a
+  read of the user's own data). Always `users/{creatorId}/inboxDays`, never another user's. Range
+  `startDate`/`endDate` (YYYY-MM-DD, user time zone, default the last 7 days through today, newest
+  first). `detail`: `summary` (default, one line per day with counts, ≤ 62 days), `tasks` (every
+  entry with its features and outcome, ≤ 7 days: a day has 100+ entries), `all` (also the events,
+  ≤ 7 days). A day document without a `tasks` array (only events, before its snapshot) is reported
+  in `missingDates`; today has no outcomes until the next run closes it.

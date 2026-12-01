@@ -556,6 +556,21 @@ describe('Project happiness assistant tool schema', () => {
     })
 })
 
+describe('Inbox days assistant tool schema', () => {
+    test('exposes the inbox days read tool when allowed', () => {
+        expect(getToolSchemas(['get_inbox_days']).map(schema => schema.function.name)).toEqual(['get_inbox_days'])
+    })
+
+    test('documents the range and the detail levels', () => {
+        const { description, parameters } = toolSchemas.get_inbox_days.function
+        expect(description).toContain('Today list at the start of the day')
+        expect(parameters.properties.startDate.type).toBe('string')
+        expect(parameters.properties.endDate.type).toBe('string')
+        expect(parameters.properties.detail.enum).toEqual(['summary', 'tasks', 'all'])
+        expect(parameters.required).toEqual([])
+    })
+})
+
 describe('Get tasks assistant tool schema', () => {
     test('documents personal task scope as the default', () => {
         const properties = toolSchemas.get_tasks.function.parameters.properties

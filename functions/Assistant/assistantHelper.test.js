@@ -79,6 +79,7 @@ const mockFetchNoteContentAsMarkdown = jest.fn(async (projectId, noteId) => ({
     url: `https://my.alldone.app/projects/${projectId}/notes/${noteId}/editor`,
 }))
 
+jest.mock('../Tasks/inboxDayReader', () => ({ getInboxDays: jest.fn() }))
 jest.mock('../shared/ProjectService', () => ({
     ProjectService: jest.fn().mockImplementation(() => ({
         initialize: jest.fn().mockResolvedValue(undefined),
@@ -7129,6 +7130,47 @@ describe('assistant get contacts tool', () => {
                 limit: 25,
             },
         })
+    })
+})
+
+describe('assistant get inbox days tool', () => {
+    const { getInboxDays } = require('../Tasks/inboxDayReader')
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+    })
+
+    test("reads only the requesting user's own days, with the tool arguments", async () => {
+        mockDocGet.mockResolvedValueOnce({ exists: true, data: () => ({ timezone: 'Europe/Berlin' }) })
+        getInboxDays.mockResolvedValueOnce({ detail: 'tasks', days: [{ date: '2026-11-30' }] })
+
+        const result = await executeToolNatively(
+            'get_inbox_days',
+            { startDate: '2026-11-30', endDate: '2026-11-30', detail: 'tasks', userId: 'someone-else' },
+            'project-1',
+            'assistant-1',
+            'user-1',
+            null
+        )
+
+        expect(getInboxDays).toHaveBeenCalledWith(
+            expect.objectContaining({
+                userId: 'user-1',
+                userData: { timezone: 'Europe/Berlin' },
+                startDate: '2026-11-30',
+                endDate: '2026-11-30',
+                detail: 'tasks',
+            })
+        )
+        expect(result).toEqual({ detail: 'tasks', days: [{ date: '2026-11-30' }] })
+    })
+
+    test('fails without a user document', async () => {
+        mockDocGet.mockResolvedValueOnce({ exists: false, data: () => null })
+        await expect(
+            executeToolNatively('get_inbox_days', {}, 'project-1', 'assistant-1', 'user-1', null)
+        ).rejects.toThrow('User not found')
+        expect(getInboxDays).not.toHaveBeenCalled()
     })
 })
 
