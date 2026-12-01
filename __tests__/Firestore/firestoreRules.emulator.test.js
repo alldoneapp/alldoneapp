@@ -3575,6 +3575,56 @@ describe('security audit 2026-11: rules package (NV-10, NV-11, NV-12, NV-13, NV-
         })
     })
 
+    // AT-3189: onUpdateProject keeps a removed member's content unless the removal carries an
+    // explicit `memberRemoval.deleteContent: true`. The trigger has no request.auth, so the request
+    // must name its writer, ride on the very write that removes that member, and ask for deletion
+    // only when the writer is the member leaving or the project creator.
+    describe('AT-3189: member removal request is bound to its writer', () => {
+        const REMOVAL_PROJECT_ID = 'removal-project'
+        const CREATOR_ID = 'removal-creator'
+        const seedRemovalProject = () =>
+            testEnv.withSecurityRulesDisabled(async context => {
+                await setDoc(doc(context.firestore(), `projects/${REMOVAL_PROJECT_ID}`), {
+                    creatorId: CREATOR_ID,
+                    isShared: 2,
+                    templateCreatorId: '',
+                    userIds: [CREATOR_ID, MEMBER_ID, TEAMMATE_ID],
+                })
+            })
+        const projectRef = uid => doc(testEnv.authenticatedContext(uid).firestore(), `projects/${REMOVAL_PROJECT_ID}`)
+        const remove = (uid, removedId, memberRemoval) =>
+            updateDoc(projectRef(uid), {
+                userIds: [CREATOR_ID, MEMBER_ID, TEAMMATE_ID].filter(id => id !== removedId),
+                memberRemoval,
+            })
+        const request = (actorId, userId, deleteContent) => ({ userId, actorId, deleteContent, requestedAt: 1 })
+
+        beforeEach(seedRemovalProject)
+
+        it('lets any member remove another member while keeping content', async () => {
+            await assertSucceeds(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, false)))
+        })
+
+        it('lets only the project creator or the member leaving ask to delete content', async () => {
+            await assertFails(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, true)))
+            await assertSucceeds(remove(CREATOR_ID, TEAMMATE_ID, request(CREATOR_ID, TEAMMATE_ID, true)))
+            await seedRemovalProject()
+            await assertSucceeds(remove(TEAMMATE_ID, TEAMMATE_ID, request(TEAMMATE_ID, TEAMMATE_ID, true)))
+        })
+
+        it("refuses a request in someone else's name, for a member who stays, or with extra fields", async () => {
+            await assertFails(remove(MEMBER_ID, TEAMMATE_ID, request(CREATOR_ID, TEAMMATE_ID, true)))
+            await assertFails(
+                updateDoc(projectRef(MEMBER_ID), { memberRemoval: request(MEMBER_ID, TEAMMATE_ID, false) })
+            )
+            await assertFails(
+                remove(MEMBER_ID, TEAMMATE_ID, { ...request(MEMBER_ID, TEAMMATE_ID, false), creatorOverride: true })
+            )
+            await assertFails(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, 'true')))
+            await assertFails(updateDoc(projectRef(MEMBER_ID), { memberRemoval: deleteField() }))
+        })
+    })
+
     describe('NV-11: an invitation touches only the invitation', () => {
         it("does not let an inviter rewrite the invitee's assistant or editor fields", async () => {
             const proof = { projectId: PROJECT_ID, action: 'invitation-add', actorId: MEMBER_ID, updatedAt: 5 }

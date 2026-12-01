@@ -4,12 +4,21 @@ import { StyleSheet, View } from 'react-native'
 import Button from '../../../UIControls/Button'
 import { translate } from '../../../../i18n/TranslationService'
 
-export default function ButtonsArea({ executeTrigger, inProgress, hidePopup, disabled }) {
+export default function ButtonsArea({
+    executeTrigger,
+    inProgress,
+    hidePopup,
+    onBack,
+    proceedTitle = 'Proceed',
+    submitOnEnter = true,
+    disabled,
+}) {
     const onKeyDown = e => {
         if (inProgress) return
         if (e.key === 'Escape') {
-            hidePopup(e)
-        } else if (e.key === 'Enter') {
+            if (onBack) onBack()
+            else hidePopup(e)
+        } else if (e.key === 'Enter' && submitOnEnter && !disabled) {
             executeTrigger()
         }
     }
@@ -24,18 +33,18 @@ export default function ButtonsArea({ executeTrigger, inProgress, hidePopup, dis
     return (
         <View style={localStyles.footer}>
             <Button
-                title={translate('Cancel')}
+                title={translate(onBack ? 'Back' : 'Cancel')}
                 type={'secondary'}
-                onPress={hidePopup}
+                onPress={onBack || hidePopup}
                 buttonStyle={{ marginRight: 16 }}
                 disabled={inProgress}
             />
             <Button
-                title={translate('Proceed')}
+                title={translate(proceedTitle)}
                 onPress={executeTrigger}
                 type={'danger'}
                 processing={inProgress}
-                processingTitle={`${translate('Kicking')}...`}
+                processingTitle={`${translate('memberRemoval removing')}...`}
                 disabled={inProgress || disabled}
             />
         </View>

@@ -6,6 +6,7 @@ const {
     getUserProjectCleanupUpdate,
     getWorkflowCleanupUpdate,
     isLastProjectUser,
+    leaveSharedProject,
 } = require('./deleteUserAccount')
 
 const FieldValue = {
@@ -208,5 +209,28 @@ describe('account deletion cleanup projections', () => {
                 'administrator'
             )
         ).toBe(true)
+    })
+})
+
+describe('account deletion keeps deleting content in shared projects (AT-3189)', () => {
+    it('removes the member with an explicit self-request that onUpdateProject treats as delete', async () => {
+        const { createFakeFirestore, fakeFieldValue } = require('../Tests/fakeFirestore')
+        const { resolveMemberRemoval } = require('./memberRemovalRequest')
+        const before = { creatorId: 'owner', userIds: ['owner', 'user-1'], usersData: { 'user-1': {} } }
+        const db = createFakeFirestore({ 'projects/shared': before })
+
+        await expect(
+            leaveSharedProject({
+                db,
+                FieldValue: fakeFieldValue,
+                projectDoc: { id: 'shared', ref: db.doc('projects/shared') },
+                userId: 'user-1',
+            })
+        ).resolves.toEqual({ deletedProjects: 0, leftProjects: 1 })
+
+        const afterRemoval = db.docs.get('projects/shared')
+        expect(afterRemoval.userIds).toEqual(['owner'])
+        expect(afterRemoval.memberRemoval).toMatchObject({ userId: 'user-1', actorId: 'user-1', deleteContent: true })
+        expect(resolveMemberRemoval(before, afterRemoval, 'user-1')).toMatchObject({ deleteContent: true })
     })
 })

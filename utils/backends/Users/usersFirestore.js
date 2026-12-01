@@ -1496,12 +1496,30 @@ export const updateShowAllProjectsByTime = (userId, showAllProjectsByTime) => {
 
 //OTHERS FUNCTIONS
 
-function updateProjectDataWhenKickUserFromProject(userId, project, batch) {
-    const { administratorUser } = store.getState()
+// AT-3189: removing a member keeps their content. Only the member themselves or the project's
+// creator may also delete it, and only when asked explicitly; firestore.rules
+// (memberRemovalBoundToWriter) and functions/Users/memberRemovalRequest.js enforce the same.
+export function canDeleteMemberContent(project, actorId, removedUserId) {
+    if (!project || !actorId || !removedUserId) return false
+    return actorId === removedUserId || (!!project.creatorId && actorId === project.creatorId)
+}
+
+export function buildMemberRemovalRequest(project, actorId, removedUserId, deleteContent) {
+    return {
+        userId: removedUserId,
+        actorId,
+        deleteContent: deleteContent === true && canDeleteMemberContent(project, actorId, removedUserId),
+        requestedAt: Date.now(),
+    }
+}
+
+function updateProjectDataWhenKickUserFromProject(userId, project, batch, deleteContent) {
+    const { administratorUser, loggedUser } = store.getState()
     const { templateCreatorId } = project
     const projectUpdate = {
         userIds: firebase.firestore.FieldValue.arrayRemove(userId),
         [`usersData.${userId}`]: firebase.firestore.FieldValue.delete(),
+        memberRemoval: buildMemberRemovalRequest(project, loggedUser.uid, userId, deleteContent),
     }
     if (templateCreatorId === userId) projectUpdate.templateCreatorId = administratorUser.uid
     batch.update(getDb().doc(`projects/${project.id}`), projectUpdate)
@@ -1592,7 +1610,7 @@ export async function updateDefaultProjectIfNeeded(projectId, user) {
     await Promise.all(promises)
 }
 
-export async function kickUserFromProject(projectId, userId) {
+export async function kickUserFromProject(projectId, userId, { deleteContent = false } = {}) {
     let promises = []
     promises.push(getProjectData(projectId))
     promises.push(getUserData(userId, false))
@@ -1602,7 +1620,7 @@ export async function kickUserFromProject(projectId, userId) {
 
     const batch = new BatchWrapper(getDb())
 
-    updateProjectDataWhenKickUserFromProject(userId, project, batch)
+    updateProjectDataWhenKickUserFromProject(userId, project, batch, deleteContent)
     updateWorkstreamsDataWhenKickUserFromProject(projectId, userId, workstreams, batch)
     updateKickedUserDataWhenKickUserFromProject(projectId, userId, batch)
     updateUsersDataWhenKickUserFromProject(projectId, userId, users, batch)

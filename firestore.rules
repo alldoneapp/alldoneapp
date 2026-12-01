@@ -700,6 +700,30 @@ service cloud.firestore {
         request.resource.data.get('templateCreatorId', '') == administratorUserId();
     }
 
+    // AT-3189: `memberRemoval` tells onUpdateProject how a member was removed. The trigger has no
+    // request.auth, so the request is bound here: written only by its actor, in the same write that
+    // drops that member from userIds, and the destructive `deleteContent: true` only by the member
+    // leaving or by the project's creator. Removing a member without it (or with
+    // deleteContent false) keeps their content. functions/Users/memberRemovalRequest.js checks
+    // the same conditions again before it deletes anything.
+    function memberRemovalBoundToWriter() {
+      let removal = request.resource.data.get('memberRemoval', null);
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRemoval']) || (
+        removal is map &&
+        removal.keys().hasOnly(['userId', 'actorId', 'deleteContent', 'requestedAt']) &&
+        removal.get('actorId', '') == request.auth.uid &&
+        removal.get('userId', '') is string &&
+        removal.get('userId', '') in resource.data.get('userIds', []) &&
+        !(removal.get('userId', '') in request.resource.data.get('userIds', [])) &&
+        removal.get('deleteContent', false) is bool &&
+        (
+          removal.get('deleteContent', false) == false ||
+          request.auth.uid == removal.get('userId', '') ||
+          request.auth.uid == resource.data.get('creatorId', '')
+        )
+      );
+    }
+
     match /projects/{projectId} {
       // Project-list queries filter `userIds` with array-contains. Express membership against the
       // candidate resource so the rules engine can prove that query; routing through
@@ -726,7 +750,8 @@ service cloud.firestore {
           'creatorId', 'isTemplate', 'parentTemplateId'
         ]) &&
         projectMembersAddedOnlyToGuide() &&
-        templateCreatorUnchangedOrAdministrator();
+        templateCreatorUnchangedOrAdministrator() &&
+        memberRemovalBoundToWriter();
       allow delete: if signedIn() &&
         request.auth.uid in resource.data.get('userIds', []);
     }

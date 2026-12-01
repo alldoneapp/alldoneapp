@@ -136,6 +136,36 @@ is no longer written: the joiner is not a template member. Never reintroduce a c
 another project's membership; `__tests__/Projects/JoinProjectClientGuardrails.test.js` ratchets it.
 Pinned by `functions/Projects/joinProject.test.js` and `utils/backends/Projects/guidesJoin.test.js`.
 
+## Removing a member keeps their content; deleting it is an explicit, authorized opt-in (AT-3189)
+
+Until AT-3189 every drop from `projects/{pid}.userIds` (kick, "Leave project", account deletion)
+ran `removeUserDataFromProject` in `onUpdateProject`, which deleted every task, goal, note, chat,
+contact, skill and assistant the member had created and blanked attribution (`lastEditorId`,
+workstream `creatorId`, `inviterId`). The dialog's "Delete user content also" row could not be
+unchecked (its press set the same value) and its state never reached the backend.
+
+Now the client writes `memberRemoval: { userId, actorId, deleteContent, requestedAt }` in the same
+project update that removes the member (`kickUserFromProject`). `memberRemovalBoundToWriter` in
+`firestore.rules` binds it: `actorId` is the writer, `userId` leaves `userIds` in that very write,
+only those four keys, and `deleteContent: true` only from the member leaving or the project creator.
+`functions/Users/memberRemovalRequest.js` re-checks the same in the trigger and ignores a request
+left over from an earlier write. Without a valid request (older clients, other paths) the removal
+is non-destructive. Account deletion (`leaveSharedProject`) sends a self-request, so it still
+deletes.
+
+The default path, `revokeProjectMemberAccess.js`, keeps creator/editor attribution, done tasks and
+completed goals as they are, reassigns open tasks and goals assigned to the member to the remover
+(when the member left on their own: the project creator) **only if that person can already see
+the item**, drops their open workflow steps, observer, follower and chat-member entries, and
+deletes items that no remaining member and no public marker can see (product decision). It never
+adds anyone to `isPublicFor`. Access itself is revoked by `userIds` (rules and the access
+projection). The destructive `removeUserDataFromProject` is unchanged and still widens some items
+to their creator; it only runs on an explicit request. Any member may still remove any other
+member (no project roles yet). Pinned by `functions/Users/revokeProjectMemberAccess.test.js`,
+`memberRemovalRequest.test.js`, `functions/Projects/onUpdateProjectMemberRemoval.test.js`,
+`utils/backends/Users/kickUserFromProject.test.js`, `KickUserConfirmPopup.test.js` and the AT-3189
+block of the rules emulator suite.
+
 ## Every `<origin>/<name>Callback` a function builds needs a hosting rewrite
 
 OAuth redirect URIs are built on the app origin (`https://my.alldone.app/googleOAuthCallback`,
