@@ -144,14 +144,42 @@ contact, skill and assistant the member had created and blanked attribution (`la
 workstream `creatorId`, `inviterId`). The dialog's "Delete user content also" row could not be
 unchecked (its press set the same value) and its state never reached the backend.
 
-Now the client writes `memberRemoval: { userId, actorId, deleteContent, requestedAt }` in the same
-project update that removes the member (`kickUserFromProject`). `memberRemovalBoundToWriter` in
-`firestore.rules` binds it: `actorId` is the writer, `userId` leaves `userIds` in that very write,
-only those four keys, and `deleteContent: true` only from the member leaving or the project creator.
-`functions/Users/memberRemovalRequest.js` re-checks the same in the trigger and ignores a request
-left over from an earlier write. Without a valid request (older clients, other paths) the removal
-is non-destructive. Account deletion (`leaveSharedProject`) sends a self-request, so it still
-deletes.
+**Removing a member is a server operation (AT-3189 follow-up).** `removeProjectMemberSecondGen`
+(`functions/Projects/projectMemberRemoval.js`) is the only way to remove a member (kick and
+"Leave project"). One transaction authorizes the caller (current member; `deleteContent: true` only
+for the member themselves or the project creator, and only with `confirmDeletion: true`), refuses an
+already-removed or last member, drops them from `userIds`, hands a template whose creator leaves to
+the administrator, writes `memberRemoval {userId, actorId, deleteContent, requestedAt, operationId}`
+and creates `projectMemberRemovals/{operationId}`. Then fixed, idempotent steps run: the removed
+user's document (membership arrays, per-project maps, default project: their oldest own active
+project, or new "Private life"/"Work" projects when this was their only active one, ids reserved on
+the operation first so a retry never creates a second pair), workstreams, other members' workflow
+steps, content (`revokeMemberAccessFromProject` or, on request, `removeUserDataFromProject`), force
+reloads (everyone but the caller). The operation is `completed` only after all of them; a lease
+(10 min, above the 540 s timeout) keeps one worker per operation, a crashed attempt is resumed by the
+next call with the same operationId or by `resumeProjectMemberRemovalsSecondGen` (every 5 min, up to
+5 attempts), and a step error makes it `failed` (retryable; membership is already gone). Clients poll
+`getProjectMemberRemovalStatusSecondGen` (caller only). The dialog (`KickUserConfirmPopup` +
+`RemovalStatus`, logic in `utils/backends/Projects/projectMemberRemoval.js`) shows progress
+(`role="status"`), "still finishing" after 20 s or when a call timed out/dropped (pending, never an
+error; the same operationId is asked again), success only on `completed`, and failures with their
+reason (`role="alert"`, retry only when retrying can help). The old client kick could not remove
+someone whose default or only active project this was: it tried to change their default project or
+create projects in their name, which the rules refuse.
+
+`firestore.rules` no longer lets any client drop a uid from `userIds`
+(`projectMembersNotRemovedByClient`) or write `memberRemoval` or `templateCreatorId`, so
+onUpdateProject can trust the request and skips its cleanup when it carries an `operationId`
+(`reason: 'server_operation'`). Old open tabs get a permission error on "Remove" until they reload
+(product decision). The users rule's `action == 'remove'` branch can no longer be met. Account
+deletion (`leaveSharedProject`) is separate: no operation, it writes a content-deleting self-request
+and onUpdateProject cleans up as before.
+
+**`mapProjectData` drops unknown fields.** `onUpdateProjectSecondGen` maps both snapshots through
+it, and until `attachMemberRemoval` the request never reached `resolveMemberRemoval`: from !972 until
+this fix every removal took "keep content, actor unknown" (open assignments went to the creator
+instead of the remover) and account deletion kept the user's content. Production logs showed no
+removal in that window.
 
 The default path, `revokeProjectMemberAccess.js`, keeps creator/editor attribution, done tasks and
 completed goals as they are, reassigns open tasks and goals assigned to the member to the remover
@@ -163,8 +191,8 @@ projection). The destructive `removeUserDataFromProject` is unchanged and still 
 to their creator; it only runs on an explicit request. Any member may still remove any other
 member (no project roles yet). Pinned by `functions/Users/revokeProjectMemberAccess.test.js`,
 `memberRemovalRequest.test.js`, `functions/Projects/onUpdateProjectMemberRemoval.test.js`,
-`utils/backends/Users/kickUserFromProject.test.js`, `KickUserConfirmPopup.test.js` and the AT-3189
-block of the rules emulator suite.
+`functions/Projects/projectMemberRemoval.test.js`, `utils/backends/Projects/projectMemberRemoval.test.js`,
+`KickUserConfirmPopup.test.js` and the AT-3189 blocks of the rules emulator suite.
 
 ## Every `<origin>/<name>Callback` a function builds needs a hosting rewrite
 

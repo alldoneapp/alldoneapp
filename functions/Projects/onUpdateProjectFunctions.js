@@ -103,9 +103,14 @@ const updateProjectAssistantToTemplateGuides = async (guideIds, assistantId, isG
 }
 
 // AT-3189: a removed member keeps their contributions unless the removal carried an explicit,
-// authorized request to delete them (memberRemovalRequest.js); account deletion sends one.
+// authorized request to delete them (memberRemovalRequest.js); account deletion sends one. A
+// removal made by removeProjectMemberSecondGen cleans up itself (Projects/projectMemberRemoval.js).
 const handleRemovedMember = async (projectId, removedUserId, oldProject, newProject) => {
     const removal = resolveMemberRemoval(oldProject, newProject, removedUserId)
+    if (removal.serverOperation) {
+        console.log(`[onUpdateProject] Member removal ${removedUserId}: handled by its server operation`)
+        return null
+    }
     console.log(
         `[onUpdateProject] Member removal ${removedUserId}: ${removal.deleteContent ? 'delete content' : 'keep content'} (${removal.reason})`
     )

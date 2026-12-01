@@ -253,6 +253,9 @@ service cloud.firestore {
             projectId in request.resource.data.get('projectIds', [])
           ) ||
           (
+            // A client can no longer drop a member from projects/{pid}.userIds
+            // (projectMembersNotRemovedByClient), so this branch can no longer be met; removals
+            // update the removed user's document on the server (removeProjectMemberSecondGen).
             action == 'remove' &&
             request.auth.uid in projectBefore &&
             userId in projectBefore &&
@@ -693,35 +696,17 @@ service cloud.firestore {
         );
     }
 
-    // Kicking a template's creator hands the template to the administrator
-    // (updateProjectDataWhenKickUserFromProject); nothing else may change it.
-    function templateCreatorUnchangedOrAdministrator() {
-      return request.resource.data.get('templateCreatorId', '') == resource.data.get('templateCreatorId', '') ||
-        request.resource.data.get('templateCreatorId', '') == administratorUserId();
-    }
-
-    // AT-3189: `memberRemoval` tells onUpdateProject how a member was removed. The trigger has no
-    // request.auth, so the request is bound here: written only by its actor, in the same write that
-    // drops that member from userIds, and the destructive `deleteContent: true` only by the member
-    // leaving or by the project's creator. Removing a member without it (or with
-    // deleteContent false) keeps their content. functions/Users/memberRemovalRequest.js checks
-    // the same conditions again before it deletes anything.
-    function memberRemovalBoundToWriter() {
-      let removal = request.resource.data.get('memberRemoval', null);
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRemoval']) || (
-        removal is map &&
-        removal.keys().hasOnly(['userId', 'actorId', 'deleteContent', 'requestedAt']) &&
-        removal.get('actorId', '') == request.auth.uid &&
-        removal.get('userId', '') is string &&
-        removal.get('userId', '') in resource.data.get('userIds', []) &&
-        !(removal.get('userId', '') in request.resource.data.get('userIds', [])) &&
-        removal.get('deleteContent', false) is bool &&
-        (
-          removal.get('deleteContent', false) == false ||
-          request.auth.uid == removal.get('userId', '') ||
-          request.auth.uid == resource.data.get('creatorId', '')
-        )
-      );
+    // AT-3189 follow-up: removing a member (kick, "Leave project") is a server operation
+    // (removeProjectMemberSecondGen, functions/Projects/projectMemberRemoval.js) that authorizes the
+    // caller, revokes membership and runs the whole cleanup with tracked completion. A client may no
+    // longer drop anybody from `userIds`, and may not write `memberRemoval`, the request
+    // onUpdateProject reads: only the server (that operation, account deletion) writes it, so the
+    // trigger can trust it. Handing a template to the administrator when its creator is removed was
+    // the only client change of `templateCreatorId`; the operation does that now, so it is
+    // server-only too. Adding members is governed by projectMembersAddedOnlyToGuide.
+    function projectMembersNotRemovedByClient() {
+      return resource.data.get('userIds', []).toSet()
+        .difference(request.resource.data.get('userIds', []).toSet()).size() == 0;
     }
 
     match /projects/{projectId} {
@@ -747,11 +732,10 @@ service cloud.firestore {
           'vmGolden',
           'githubRepoUrl', 'githubBaseBranch', 'githubHost', 'githubApiBase', 'githubConnectedAt',
           'gitlabRepoUrl', 'gitlabBaseBranch', 'gitlabHost', 'gitlabConnectedAt',
-          'creatorId', 'isTemplate', 'parentTemplateId'
+          'creatorId', 'isTemplate', 'parentTemplateId', 'memberRemoval', 'templateCreatorId'
         ]) &&
         projectMembersAddedOnlyToGuide() &&
-        templateCreatorUnchangedOrAdministrator() &&
-        memberRemovalBoundToWriter();
+        projectMembersNotRemovedByClient();
       allow delete: if signedIn() &&
         request.auth.uid in resource.data.get('userIds', []);
     }

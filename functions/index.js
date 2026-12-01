@@ -2950,6 +2950,69 @@ exports.joinProjectSecondGen = onCall(
     }
 )
 
+// AT-3189 follow-up: removing a member (kick or "Leave project"), optionally deleting their content,
+// runs entirely here with a tracked operation (Projects/projectMemberRemoval.js). The client keeps
+// its dialog in a progress state until the operation reports `completed`.
+function toProjectMemberRemovalHttpsError(error) {
+    const { ProjectMemberRemovalError } = require('./Projects/projectMemberRemoval')
+    if (error instanceof ProjectMemberRemovalError) {
+        return new HttpsError(error.code, error.message, { reason: error.reason })
+    }
+    return error
+}
+
+exports.removeProjectMemberSecondGen = onCall(
+    {
+        timeoutSeconds: 540,
+        memory: '512MiB',
+        region: 'europe-west1',
+        cors: true,
+    },
+    async request => {
+        if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
+        const { removeProjectMember } = require('./Projects/projectMemberRemoval')
+        try {
+            return await removeProjectMember(admin.firestore(), request.auth.uid, request.data || {})
+        } catch (error) {
+            throw toProjectMemberRemovalHttpsError(error)
+        }
+    }
+)
+
+exports.getProjectMemberRemovalStatusSecondGen = onCall(
+    {
+        timeoutSeconds: 30,
+        memory: '256MiB',
+        region: 'europe-west1',
+        cors: true,
+    },
+    async request => {
+        if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
+        const { getProjectMemberRemovalStatus } = require('./Projects/projectMemberRemoval')
+        try {
+            return await getProjectMemberRemovalStatus(admin.firestore(), request.auth.uid, request.data || {})
+        } catch (error) {
+            throw toProjectMemberRemovalHttpsError(error)
+        }
+    }
+)
+
+// Finishes member removals whose attempt crashed or failed, also when nobody is waiting any more.
+exports.resumeProjectMemberRemovalsSecondGen = onSchedule(
+    {
+        schedule: 'every 5 minutes',
+        timeZone: 'UTC',
+        timeoutSeconds: 540,
+        memory: '512MiB',
+        region: 'europe-west1',
+    },
+    async () => {
+        const { resumeStalledOperations } = require('./Projects/projectMemberRemoval')
+        const result = await resumeStalledOperations(admin.firestore())
+        if (result.resumed.length > 0) console.log('[projectMemberRemoval] resumed', result)
+    }
+)
+
 exports.sendUserJoinsToGuideEmailSecondGen = onCall(
     {
         timeoutSeconds: 540,
@@ -4718,8 +4781,10 @@ exports.onUpdateProjectSecondGen = onDocumentUpdated(
         const { mapProjectData } = require('./Utils/MapDataFuncions')
 
         const projectId = event.params.projectId
-        const oldProject = mapProjectData(projectId, event.data.before.data())
-        const newProject = mapProjectData(projectId, event.data.after.data())
+        const { attachMemberRemoval } = require('./Users/memberRemovalRequest')
+        const withMemberRemoval = data => attachMemberRemoval(mapProjectData(projectId, data), data)
+        const oldProject = withMemberRemoval(event.data.before.data())
+        const newProject = withMemberRemoval(event.data.after.data())
         const work = [onUpdateProject(projectId, oldProject, newProject)]
         const { projectBecamePrivate, rotateServeSecretsForProject } = require('./Artifacts/artifactStore')
         if (projectBecamePrivate(event.data.before.data(), event.data.after.data())) {

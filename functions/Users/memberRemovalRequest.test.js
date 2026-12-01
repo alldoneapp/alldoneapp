@@ -3,7 +3,13 @@
 // AT-3189: only an explicit request, written with the removal by the member themselves or the
 // project creator, deletes a removed member's content. Everything else keeps it.
 
-const { buildMemberRemovalRequest, canDeleteMemberContent, resolveMemberRemoval } = require('./memberRemovalRequest')
+const {
+    attachMemberRemoval,
+    buildMemberRemovalRequest,
+    canDeleteMemberContent,
+    resolveMemberRemoval,
+} = require('./memberRemovalRequest')
+const { mapProjectData } = require('../Utils/MapDataFuncions')
 
 const oldProject = { creatorId: 'creator', userIds: ['creator', 'actor', 'removed'] }
 const after = memberRemoval => ({ ...oldProject, userIds: ['creator', 'actor'], memberRemoval })
@@ -100,5 +106,30 @@ describe('canDeleteMemberContent / buildMemberRemovalRequest', () => {
         expect(
             buildMemberRemovalRequest({ userId: 'u', actorId: 'u', deleteContent: true, requestedAt: 1 })
         ).toMatchObject({ deleteContent: true })
+    })
+})
+
+describe('attachMemberRemoval (onUpdateProjectSecondGen mapping)', () => {
+    it('keeps the request that mapProjectData drops, so a destructive request reaches the trigger', () => {
+        const raw = { creatorId: 'creator', userIds: ['creator', 'actor'], memberRemoval: request('creator', true) }
+        expect(mapProjectData('p', raw).memberRemoval).toBeUndefined()
+        const mapped = attachMemberRemoval(mapProjectData('p', raw), raw)
+        expect(mapped.memberRemoval).toEqual(request('creator', true))
+        expect(
+            resolveMemberRemoval(attachMemberRemoval(mapProjectData('p', oldProject), oldProject), mapped, 'removed')
+        ).toMatchObject({ deleteContent: true, actorId: 'creator', reason: 'delete_requested' })
+    })
+
+    it('adds nothing when there is no request', () => {
+        const mapped = mapProjectData('p', oldProject)
+        expect(attachMemberRemoval(mapped, oldProject)).toBe(mapped)
+    })
+})
+
+describe('server operation marker', () => {
+    it('hands a removal with an operationId to its server operation instead of cleaning up', () => {
+        expect(
+            resolveMemberRemoval(oldProject, after(request('creator', true, { operationId: 'op-12345678' })), 'removed')
+        ).toEqual({ deleteContent: false, actorId: null, reason: 'server_operation', serverOperation: true })
     })
 })

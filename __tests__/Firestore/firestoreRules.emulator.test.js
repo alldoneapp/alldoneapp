@@ -7,6 +7,7 @@ const path = require('path')
 const { assertFails, assertSucceeds, initializeTestEnvironment } = require('@firebase/rules-unit-testing')
 const {
     FieldPath,
+    arrayRemove,
     arrayUnion,
     collection,
     deleteDoc,
@@ -3556,9 +3557,9 @@ describe('security audit 2026-11: rules package (NV-10, NV-11, NV-12, NV-13, NV-
             })
             await assertFails(batch.commit())
 
-            // Ordinary edits and removing a member keep working.
+            // Ordinary edits keep working; removing a member is a server operation (AT-3189).
             await assertSucceeds(updateDoc(projectRef, { name: 'Renamed' }))
-            await assertSucceeds(updateDoc(projectRef, { userIds: [MEMBER_ID] }))
+            await assertFails(updateDoc(projectRef, { userIds: [MEMBER_ID] }))
 
             const guideRef = doc(memberDb(), `projects/${GUIDE_ID}`)
             await assertSucceeds(updateDoc(guideRef, { userIds: arrayUnion('admin') }))
@@ -3567,72 +3568,70 @@ describe('security audit 2026-11: rules package (NV-10, NV-11, NV-12, NV-13, NV-
             await assertSucceeds(updateDoc(guideRef, { parentTemplateId: TEMPLATE_ID }))
         })
 
-        it('lets a kick hand a template to the administrator, and nobody else', async () => {
+        it('leaves handing a template to the administrator to the server (AT-3189 member removal)', async () => {
             await seedGuide()
             const authorDb = testEnv.authenticatedContext(TEMPLATE_AUTHOR_ID).firestore()
             await assertFails(updateDoc(doc(authorDb, `projects/${TEMPLATE_ID}`), { templateCreatorId: MEMBER_ID }))
-            await assertSucceeds(updateDoc(doc(authorDb, `projects/${TEMPLATE_ID}`), { templateCreatorId: 'admin' }))
+            await assertFails(updateDoc(doc(authorDb, `projects/${TEMPLATE_ID}`), { templateCreatorId: 'admin' }))
+            await assertSucceeds(updateDoc(doc(authorDb, `projects/${TEMPLATE_ID}`), { name: 'Template renamed' }))
         })
     })
 
-    // AT-3189: onUpdateProject keeps a removed member's content unless the removal carries an
-    // explicit `memberRemoval.deleteContent: true`. The trigger has no request.auth, so the request
-    // must name its writer, ride on the very write that removes that member, and ask for deletion
-    // only when the writer is the member leaving or the project creator.
-    describe('AT-3189: member removal request is bound to its writer', () => {
+    // AT-3189 follow-up: removing a member, with or without deleting their content, is the server
+    // operation removeProjectMemberSecondGen. onUpdateProject trusts `memberRemoval` because only the
+    // server writes it, so no client (member, creator or the member leaving) may drop anybody from
+    // `userIds` or write that request, whatever it contains.
+    describe('AT-3189: removing a member is server-only', () => {
         const REMOVAL_PROJECT_ID = 'removal-project'
         const CREATOR_ID = 'removal-creator'
+        const MEMBERS = [CREATOR_ID, MEMBER_ID, TEAMMATE_ID]
         const seedRemovalProject = () =>
             testEnv.withSecurityRulesDisabled(async context => {
                 await setDoc(doc(context.firestore(), `projects/${REMOVAL_PROJECT_ID}`), {
                     creatorId: CREATOR_ID,
                     isShared: 2,
                     templateCreatorId: '',
-                    userIds: [CREATOR_ID, MEMBER_ID, TEAMMATE_ID],
+                    userIds: MEMBERS,
                 })
             })
         const projectRef = uid => doc(testEnv.authenticatedContext(uid).firestore(), `projects/${REMOVAL_PROJECT_ID}`)
-        const remove = (uid, removedId, memberRemoval) =>
-            updateDoc(projectRef(uid), {
-                userIds: [CREATOR_ID, MEMBER_ID, TEAMMATE_ID].filter(id => id !== removedId),
-                memberRemoval,
-            })
+        const remove = (uid, removedId, extra = {}) =>
+            updateDoc(projectRef(uid), { userIds: MEMBERS.filter(id => id !== removedId), ...extra })
         const request = (actorId, userId, deleteContent) => ({ userId, actorId, deleteContent, requestedAt: 1 })
 
         beforeEach(seedRemovalProject)
 
-        it('lets any member remove another member while keeping content', async () => {
-            await assertSucceeds(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, false)))
+        it('refuses a client removal by a member, the creator or the member leaving', async () => {
+            await assertFails(remove(MEMBER_ID, TEAMMATE_ID))
+            await assertFails(remove(CREATOR_ID, TEAMMATE_ID))
+            await assertFails(remove(TEAMMATE_ID, TEAMMATE_ID))
+            await assertFails(updateDoc(projectRef(MEMBER_ID), { userIds: arrayRemove(TEAMMATE_ID) }))
         })
 
-        it('lets only the project creator or the member leaving ask to delete content', async () => {
-            await assertFails(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, true)))
-            await assertSucceeds(remove(CREATOR_ID, TEAMMATE_ID, request(CREATOR_ID, TEAMMATE_ID, true)))
-            await seedRemovalProject()
-            await assertSucceeds(remove(TEAMMATE_ID, TEAMMATE_ID, request(TEAMMATE_ID, TEAMMATE_ID, true)))
-        })
-
-        it("refuses a request in someone else's name, for a member who stays, or with extra fields", async () => {
-            await assertFails(remove(MEMBER_ID, TEAMMATE_ID, request(CREATOR_ID, TEAMMATE_ID, true)))
+        it('refuses the removal request in any form, including the one older clients sent', async () => {
+            await assertFails(remove(MEMBER_ID, TEAMMATE_ID, { memberRemoval: request(MEMBER_ID, TEAMMATE_ID, false) }))
             await assertFails(
-                updateDoc(projectRef(MEMBER_ID), { memberRemoval: request(MEMBER_ID, TEAMMATE_ID, false) })
+                remove(CREATOR_ID, TEAMMATE_ID, { memberRemoval: request(CREATOR_ID, TEAMMATE_ID, true) })
             )
             await assertFails(
-                remove(MEMBER_ID, TEAMMATE_ID, { ...request(MEMBER_ID, TEAMMATE_ID, false), creatorOverride: true })
+                remove(TEAMMATE_ID, TEAMMATE_ID, { memberRemoval: request(TEAMMATE_ID, TEAMMATE_ID, true) })
             )
-            await assertFails(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, 'true')))
+            await assertFails(
+                updateDoc(projectRef(MEMBER_ID), {
+                    memberRemoval: { ...request(MEMBER_ID, TEAMMATE_ID, false), operationId: 'op-12345678' },
+                })
+            )
         })
 
-        it('keeps an earlier request: it cannot be deleted, and other edits leave it alone', async () => {
-            // Deleting a field that does not exist changes nothing, so seed an earlier request first.
+        it('keeps a server request: it cannot be changed or deleted, and other edits leave it alone', async () => {
             await testEnv.withSecurityRulesDisabled(async context => {
                 await updateDoc(doc(context.firestore(), `projects/${REMOVAL_PROJECT_ID}`), {
-                    memberRemoval: request(CREATOR_ID, OUTSIDER_ID, false),
+                    memberRemoval: { ...request(CREATOR_ID, OUTSIDER_ID, false), operationId: 'op-12345678' },
                 })
             })
             await assertFails(updateDoc(projectRef(MEMBER_ID), { memberRemoval: deleteField() }))
+            await assertFails(updateDoc(projectRef(CREATOR_ID), { 'memberRemoval.deleteContent': true }))
             await assertSucceeds(updateDoc(projectRef(MEMBER_ID), { name: 'Renamed' }))
-            await assertSucceeds(remove(MEMBER_ID, TEAMMATE_ID, request(MEMBER_ID, TEAMMATE_ID, false)))
         })
     })
 
@@ -3747,11 +3746,13 @@ describe('security audit 2026-11: rules package (NV-10, NV-11, NV-12, NV-13, NV-
             await assertSucceeds(setDoc(doc(outsiderDb(), `userForceReloads/${OUTSIDER_ID}`), { reload: true }))
         })
 
-        it('still reloads the member a kick removes', async () => {
+        // AT-3189 follow-up: a kick is removeProjectMemberSecondGen, which also reloads the removed
+        // member; the browser's old kick batch is refused as a whole.
+        it('refuses the old client kick batch, reload included', async () => {
             const batch = writeBatch(memberDb())
             batch.update(doc(memberDb(), `projects/${PROJECT_ID}`), { userIds: [MEMBER_ID] })
             batch.set(doc(memberDb(), `userForceReloads/${TEAMMATE_ID}`), { reload: true, projectId: PROJECT_ID })
-            await assertSucceeds(batch.commit())
+            await assertFails(batch.commit())
         })
     })
 

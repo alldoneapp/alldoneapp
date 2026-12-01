@@ -88,4 +88,41 @@ describe('onUpdateProject member removal', () => {
         expect(removeUserDataFromProject).not.toHaveBeenCalled()
         expect(revokeMemberAccessFromProject).toHaveBeenCalled()
     })
+
+    it('leaves a removal made by removeProjectMemberSecondGen to its server operation', async () => {
+        await onUpdateProject(
+            'p',
+            before,
+            removal({
+                userId: 'removed',
+                actorId: 'creator',
+                deleteContent: true,
+                requestedAt: 1,
+                operationId: 'op-12345678',
+            })
+        )
+        expect(removeUserDataFromProject).not.toHaveBeenCalled()
+        expect(revokeMemberAccessFromProject).not.toHaveBeenCalled()
+    })
+
+    it('still cleans up a later legacy removal when an old server request is left on the project', async () => {
+        const serverRequest = {
+            userId: 'gone',
+            actorId: 'creator',
+            deleteContent: false,
+            requestedAt: 1,
+            operationId: 'op-1',
+        }
+        await onUpdateProject(
+            'p',
+            { ...before, memberRemoval: serverRequest },
+            { ...before, userIds: ['creator', 'actor'], memberRemoval: serverRequest }
+        )
+        expect(revokeMemberAccessFromProject).toHaveBeenCalledWith(
+            'p',
+            'removed',
+            expect.objectContaining({ actorId: null }),
+            expect.anything()
+        )
+    })
 })

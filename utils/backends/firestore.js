@@ -1558,7 +1558,7 @@ export async function createDefaultProject(user) {
     await uploadNewProject(workProject, user, [user.uid], false, false)
 }
 
-const reloadApp = () => {
+export const reloadApp = () => {
     URLTrigger.processUrl(NavigationService, '/projects/tasks/open')
     setTimeout(() => {
         window.location.reload()

@@ -25,7 +25,7 @@ function canDeleteMemberContent(project = {}, actorId, removedUserId) {
 
 /**
  * Decides how onUpdateProject treats a removed member.
- * @returns {{ deleteContent: boolean, actorId: string|null, reason: string }}
+ * @returns {{ deleteContent: boolean, actorId: string|null, reason: string, serverOperation?: boolean }}
  */
 function resolveMemberRemoval(oldProject = {}, newProject = {}, removedUserId) {
     const request = newProject[MEMBER_REMOVAL_FIELD]
@@ -37,6 +37,12 @@ function resolveMemberRemoval(oldProject = {}, newProject = {}, removedUserId) {
         return { deleteContent: false, actorId: null, reason: 'stale_request' }
     }
     if (request.userId !== removedUserId) return { deleteContent: false, actorId: null, reason: 'other_user' }
+    // Written by removeProjectMemberSecondGen (Projects/projectMemberRemoval.js), which runs and
+    // tracks the whole cleanup itself. Clients cannot write memberRemoval at all (firestore.rules),
+    // so the marker is trustworthy; the trigger must not clean up a second time.
+    if (typeof request.operationId === 'string' && request.operationId) {
+        return { deleteContent: false, actorId: null, reason: 'server_operation', serverOperation: true }
+    }
 
     const actorId =
         typeof request.actorId === 'string' && formerMembers.includes(request.actorId) ? request.actorId : null
@@ -48,8 +54,17 @@ function resolveMemberRemoval(oldProject = {}, newProject = {}, removedUserId) {
     return { deleteContent: true, actorId, reason: 'delete_requested' }
 }
 
+// onUpdateProjectSecondGen maps the project through mapProjectData, which drops every field it
+// does not know. Until this was added the request never reached resolveMemberRemoval, so every
+// removal (and account deletion) took the "keep content, actor unknown" path.
+function attachMemberRemoval(mappedProject, rawProject) {
+    const request = rawProject?.[MEMBER_REMOVAL_FIELD]
+    return request ? { ...mappedProject, [MEMBER_REMOVAL_FIELD]: request } : mappedProject
+}
+
 module.exports = {
     MEMBER_REMOVAL_FIELD,
+    attachMemberRemoval,
     buildMemberRemovalRequest,
     canDeleteMemberContent,
     resolveMemberRemoval,
