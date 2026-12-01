@@ -57,6 +57,7 @@ export const ACTION_EMOJI = {
     assistant_activity_read_projects: '🗂️',
     assistant_activity_read_okrs: '🎯',
     assistant_activity_read_happiness: '😊',
+    assistant_activity_read_inbox_days: '📥',
     assistant_activity_create_task: '✅',
     assistant_activity_create_task_plain: '✅',
     assistant_activity_update_task: '✏️',
