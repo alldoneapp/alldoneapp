@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
 import AppPopover from '../../../UIComponents/ModalShell/AppPopover'
 import { useSelector } from 'react-redux'
-import moment from 'moment'
 
 import Icon from '../../../Icon'
 import styles, { colors } from '../../../styles/global'
@@ -16,12 +15,11 @@ import {
     DEFAULT_DAY_RATE_TARGET_MINUTES,
     DEFAULT_DAY_RATE_TRIGGER_TASKS,
     normalizeDayRateTimeLogConfig,
-    reconcileProjectDayRateTimeLogsBackfill,
+    resetDayRateDays,
 } from '../../../../utils/DayRateTimeLogHelper'
 import { themed } from '../../../../Themes/colorMode'
 
 function DayRateLoggingModal({ projectId, dayRateTimeLog, closePopover }) {
-    const loggedUserId = useSelector(state => state.loggedUser.uid)
     const config = normalizeDayRateTimeLogConfig(dayRateTimeLog)
     const [enabled, setEnabled] = useState(config.enabled)
     const [hours, setHours] = useState(String(config.targetMinutes / 60))
@@ -41,8 +39,6 @@ function DayRateLoggingModal({ projectId, dayRateTimeLog, closePopover }) {
                 Number.isFinite(parsedTriggerTasks) && parsedTriggerTasks > 0
                     ? parsedTriggerTasks
                     : DEFAULT_DAY_RATE_TRIGGER_TASKS,
-            backfilledUntilByUser: dayRateTimeLog?.backfilledUntilByUser || {},
-            backfillVersionByUser: dayRateTimeLog?.backfillVersionByUser || {},
         }
 
         setProjectDayRateTimeLog(projectId, nextConfig)
@@ -55,13 +51,7 @@ function DayRateLoggingModal({ projectId, dayRateTimeLog, closePopover }) {
 
         setBackfilling(true)
         try {
-            await reconcileProjectDayRateTimeLogsBackfill(
-                project,
-                loggedUserId,
-                project.projectStartDate || project.created,
-                moment().subtract(1, 'day').endOf('day').valueOf(),
-                { forceFromProjectStart: true, source: 'day-rate-popup-reset-backfill' }
-            )
+            await resetDayRateDays(projectId)
             closePopover()
         } catch (error) {
             console.log(error)

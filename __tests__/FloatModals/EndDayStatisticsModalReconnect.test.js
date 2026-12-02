@@ -66,11 +66,11 @@ jest.mock('../../utils/UserDataCache', () => ({
     setCachedUserData: jest.fn(),
 }))
 
-// The day-rate backfill is a write path of its own with its own coverage; here
-// it would only add Firestore edges to a test about the reconnect decision.
+// The day-rate catch-up is a server request with its own coverage
+// (functions/Tasks/dayRateCatchUp.test.js); here only its timing matters.
 jest.mock('../../utils/DayRateTimeLogHelper', () => ({
     normalizeDayRateTimeLogConfig: config => ({ enabled: config?.enabled === true }),
-    reconcileProjectDayRateTimeLogsBackfill: jest.fn(() => Promise.resolve()),
+    catchUpDayRateDays: jest.fn(() => Promise.resolve()),
 }))
 
 // Only `reconnectNow` is replaced; the state constants keep their real values
@@ -98,7 +98,7 @@ import Backend from '../../utils/BackendBridge'
 import { reconnectNow } from '../../utils/connectionHealth'
 import { setUserStatisticsModalDate } from '../../utils/backends/Users/usersFirestore'
 import { reportNewDayStatisticsError } from '../../utils/backends/Users/reportNewDayStatisticsError'
-import { reconcileProjectDayRateTimeLogsBackfill } from '../../utils/DayRateTimeLogHelper'
+import { catchUpDayRateDays } from '../../utils/DayRateTimeLogHelper'
 
 const YESTERDAY = moment().subtract(1, 'day').startOf('day').add(9, 'hours').valueOf()
 
@@ -179,7 +179,7 @@ const pressReconnect = async tree => {
 describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', () => {
     beforeEach(() => {
         jest.clearAllMocks()
-        reconcileProjectDayRateTimeLogsBackfill.mockResolvedValue([])
+        catchUpDayRateDays.mockResolvedValue({ status: 'complete', days: 0 })
         setUserStatisticsModalDate.mockResolvedValue(undefined)
         reconnectNow.mockResolvedValue('live')
         readsOffline()
@@ -232,7 +232,7 @@ describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', 
         const project = { ...PROJECT, dayRateTimeLog: { enabled: true } }
         renderer.act(() => store.dispatch(setProjectsInitialData([project], { p1: project }, {}, {}, {}, {})))
         let completeMaintenance
-        reconcileProjectDayRateTimeLogsBackfill.mockImplementation(
+        catchUpDayRateDays.mockImplementation(
             () =>
                 new Promise(resolve => {
                     completeMaintenance = resolve
@@ -248,9 +248,10 @@ describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', 
         expect(text(tree)).not.toContain('Your summary could not be loaded')
         expect(text(tree)).toContain('Day-rate figures could not be updated')
         await pressReconnect(tree)
-        expect(reconcileProjectDayRateTimeLogsBackfill).toHaveBeenCalledTimes(1)
+        expect(catchUpDayRateDays).toHaveBeenCalledTimes(1)
+        expect(catchUpDayRateDays).toHaveBeenCalledWith('p1')
         readsStatistics({ doneTasks: 24, gold: 40 })
-        await renderer.act(async () => completeMaintenance([]))
+        await renderer.act(async () => completeMaintenance({ status: 'complete', days: 1 }))
         await flush()
         expect(text(tree)).toContain('"40"')
         expect(has(tree, 'newDayDayRateStatus')).toBe(false)

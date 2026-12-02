@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import { View, StyleSheet } from 'react-native'
-import moment from 'moment'
 
 import StatisticItem from './StatisticItem'
 import { getDateRangesTimestamps, parseNumberToUseThousand } from '../statisticsHelper'
@@ -38,7 +37,7 @@ import Button from '../../UIControls/Button'
 import {
     markDayRateDayWorked,
     normalizeDayRateTimeLogConfig,
-    reconcileProjectDayRateTimeLogsBackfill,
+    resetDayRateDays,
 } from '../../../utils/DayRateTimeLogHelper'
 
 export default function StatisticsSection({
@@ -71,9 +70,7 @@ export default function StatisticsSection({
     const canMarkDayWorked = dayRateTimeLog.enabled && timestamp1.isSame(timestamp2, 'day')
 
     const markWorkedDay = () => {
-        markDayRateDayWorked(projectId, loggedUserId, timestamp1.valueOf(), {
-            source: 'statistics-mark-day-worked',
-        }).catch(error => {
+        markDayRateDayWorked(projectId, timestamp1.valueOf()).catch(error => {
             console.log(error)
         })
     }
@@ -83,13 +80,7 @@ export default function StatisticsSection({
 
         setBackfillingDayRate(true)
         try {
-            await reconcileProjectDayRateTimeLogsBackfill(
-                project,
-                loggedUserId,
-                project.projectStartDate || project.created,
-                moment().subtract(1, 'day').endOf('day').valueOf(),
-                { forceFromProjectStart: true, source: 'statistics-reset-backfill' }
-            )
+            await resetDayRateDays(projectId)
         } catch (error) {
             console.log(error)
         } finally {

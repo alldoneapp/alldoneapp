@@ -43,7 +43,7 @@ export const readNewDayAcknowledgement = () => Promise.resolve(null)
 export const reportNewDayStatisticsError = () => Promise.resolve()
 export const subscribePageVisible = () => noop
 export const normalizeDayRateTimeLogConfig = () => ({ enabled: false })
-export const reconcileProjectDayRateTimeLogsBackfill = () => Promise.resolve()
+export const catchUpDayRateDays = () => Promise.resolve({ status: 'complete', days: 0 })
 export const getEstimationTypeByProjectId = () => 'points'
 export const ESTIMATION_TYPE_POINTS = 'points'
 export const ESTIMATION_TYPE_TIME = 'time'

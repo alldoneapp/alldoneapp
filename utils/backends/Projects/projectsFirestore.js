@@ -159,9 +159,13 @@ export async function setProjectGoalMilestonesConfig(projectId, config) {
     }
 }
 
-export function setProjectDayRateTimeLog(projectId, dayRateTimeLog) {
+// Writes only the settings. The per-user catch-up cursors in the same map belong to the server
+// (functions/Tasks/dayRateCatchUp.js); a stale copy from the popup must not set them back.
+export function setProjectDayRateTimeLog(projectId, { enabled, targetMinutes, triggerTasks }) {
     getDb().doc(`/projects/${projectId}`).update({
-        dayRateTimeLog,
+        'dayRateTimeLog.enabled': enabled,
+        'dayRateTimeLog.targetMinutes': targetMinutes,
+        'dayRateTimeLog.triggerTasks': triggerTasks,
     })
 }
 

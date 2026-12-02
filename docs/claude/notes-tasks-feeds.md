@@ -182,29 +182,56 @@ leaking a stale visibility projection into the new document. A legacy linked tas
 visibility projection resolves it from the Goal before the follow-up is written; a failed optional
 read preserves the Goal id and does not block creation. Pinned by `followUpTaskBuilder.test.js`.
 
-## Day-rate logging: the target is a ceiling as well as a floor — for calendar time
+## Day-rate logging: the server is the only writer; the target is a ceiling as well as a floor
 
-A project with day-rate logging on (`project.dayRateTimeLog`, `utils/DayRateTimeLogHelper.js`) bills
-the day, not the minutes, so its `targetMinutes` is a cap too: a day whose real tasks add up to more
-than the day's ceiling has its `statistics/{projectId}/{userId}/{DDMMYYYY}.doneTime` trimmed back to
-it. **The ceiling is the target, or the hand-logged non-calendar minutes when those are higher**
-(`dayCeilingMinutes`). Overlapping and long calendar events (a workshop, travel, a dinner) are what
-inflate a day past the target, so calendar time can only ever fill a day up to it; time typed onto a
-non-calendar task is the user's explicit record and is always kept — ten hours logged by hand stay
-ten hours, and a 3h event on top of them is trimmed, not the hours. The top-up and the cap are gated
-differently on purpose. The top-up waits for the task trigger or a manual "worked day" and stands
-down when a non-calendar task carries hand-logged time; the cap waits for neither (`shouldCapDay` in
-`calculateDayRateTimeLogAdjustment`). Both are one mechanism: a **pinned** day (`shouldPinDay`) ends
-at its ceiling through the same statistics repair delta, and the generated "Time log for day rate"
-task is the anchor — it holds the top-up as its estimation (0 on a capped day) and the trimmed
-minutes as `genericData.cappedMinutes`. That field is what makes the cap reversible: when a day later
-drops under its ceiling without qualifying for a top-up, the reconcile gives exactly those minutes
-back so the statistics return to the task total. It is derived from the excess, not from the repair
-delta, so re-reconciling an already-capped day (delta 0) does not forget them.
-`reconcileExistingDayRateTimeLog`, the path every ordinary task change takes, used to do nothing for
-a day with no anchor; it now creates one when the day is over its ceiling, because a calendar sync
-or an estimation change is precisely how a day goes over. Pinned by the `day cap` block in
-`utils/DayRateTimeLogHelper.test.js`.
+A project with day-rate logging on (`project.dayRateTimeLog`) bills the day, not the minutes. The
+rules live in `functions/shared/dayRateTimeLogCalculation.js`; the writes in
+`functions/Tasks/dayRateStatistics.js` (one day) and `dayRateCatchUp.js` (many days).
+
+**Who writes (since December 2026).** Only the server. The app used to reconcile after
+every task change and to top up past days in the new-day popup; a popup closed early aborted the
+catch-up, and 1 December 2026 stayed at 6.67 h instead of 8 h. Now:
+
+- `reconcileDayRateStatisticsSecondGen` (statistics trigger, on `doneTime` changes) reconciles that
+  day at once. On a running day it applies only the cap.
+- `catchUpDayRateDaysSecondGen` (hourly, `:07`) visits every member of every project with
+  `dayRateTimeLog.enabled == true` and reconciles each ended day after their cursor
+  (`dayRateTimeLog.backfilledUntilByUser.{uid}`, `backfillVersionByUser.{uid}` = 2). A day ends at
+  midnight in the user's stored timezone (`resolveUserZone`; no stored zone: the user is skipped), so
+  yesterday is topped up within the hour after their midnight. Only days with done tasks in the
+  project are visited; it stops between days at its deadline and the cursor only moves forward.
+- `reconcileDayRateDaysSecondGen` (callable, guard `dayRateAccess.js`, acts as `request.auth.uid` on
+  their own days only) serves the new-day popup (`catchUp`), "Mark day worked" (`markWorked`, the
+  day as `YYYY-MM-DD`; not a future day) and the two reset buttons (`reset`, from the project start).
+  The app wrappers are in `utils/DayRateTimeLogHelper.js`.
+- The settings popup writes only `enabled`, `targetMinutes`, `triggerTasks` with dotted fields, never
+  the whole map, so it cannot set the server's cursors back.
+
+A day without its statistics document is left alone (creating one could count minutes twice when
+they were saved under a neighbouring day), and so is a day before the project start that has no
+generated task yet.
+
+**The rules.** The target is a cap too: a day whose real tasks add up to more than the day's ceiling
+has its `statistics/{projectId}/{userId}/{DDMMYYYY}.doneTime` trimmed back to it. **The ceiling is the
+target, or the hand-logged non-calendar minutes when those are higher** (`dayCeilingMinutes`).
+Overlapping and long calendar events (a workshop, travel, a dinner) are what inflate a day past the
+target, so calendar time can only ever fill a day up to it; time typed onto a non-calendar task is the
+user's explicit record and is always kept — ten hours logged by hand stay ten hours, and a 3h event on
+top of them is trimmed, not the hours. The top-up and the cap are gated differently on purpose. The
+top-up waits for the task trigger or a manual "worked day", stands down when a non-calendar task
+carries hand-logged time, and waits for the end of the day (`allowTopUp`) unless the day was marked
+worked; the cap waits for none of these (`shouldCapDay`). Both are one mechanism: a **pinned** day
+(`shouldPinDay`) ends at its ceiling through the same statistics repair delta, and the generated
+"Time log for day rate" task (`dayRateTimeLog_{uid}_{YYYYMMDD}`, built by `buildDayRateTimeLogTask`)
+is the anchor — it holds the top-up as its estimation (0 on a capped day) and the trimmed minutes as
+`genericData.cappedMinutes`. That field is what makes the cap reversible: when a day later drops under
+its ceiling, the reconcile gives exactly those minutes back. It is derived from the excess, not from
+the repair delta, so re-reconciling an already-capped day (delta 0) does not forget them. The server
+creates the anchor the first time a day is pinned. Pinned by `functions/Tasks/dayRateStatistics.test.js`,
+`dayRateCatchUp.test.js`, `dayRateAccess.test.js` and `functions/shared/dayRateTimeLogCalculation.test.js`.
+
+Tests: the root `__mocks__/moment.js` pins `Date.now` to April 2019 for every suite that loads
+moment (functions suites too), so day-rate code takes `now` as a parameter and its tests pass it.
 
 ## Happiness ratings — what a rating popup knows before you rate
 

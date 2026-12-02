@@ -41,10 +41,7 @@ import { subscribePageVisible } from '../../../utils/appResume'
 import { isBrowserOffline } from '../../../utils/connectionState'
 import { dayReloadCoordinator, markDailyReload } from '../../../utils/dayReloadCoordinator'
 import { recordNewDayEvent, flushNewDayDiagnostics } from '../../../utils/newDayDiagnostics'
-import {
-    normalizeDayRateTimeLogConfig,
-    reconcileProjectDayRateTimeLogsBackfill,
-} from '../../../utils/DayRateTimeLogHelper'
+import { catchUpDayRateDays, normalizeDayRateTimeLogConfig } from '../../../utils/DayRateTimeLogHelper'
 import ProjectDayActivity from '../../ProjectHappiness/ProjectDayActivity'
 import ProjectHappinessRatingList from '../../ProjectHappiness/ProjectHappinessRatingList'
 import useProjectHappinessEditor from '../../ProjectHappiness/useProjectHappinessEditor'
@@ -551,7 +548,6 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
 
         projects.forEach(project => {
             if (!projectLoadersRef.current.has(project.id)) {
-                const end = moment().subtract(1, 'day').endOf('day').valueOf()
                 const loader = createNewDayProjectLoader({
                     isCurrent,
                     timeoutMs: RECONNECT_STATISTICS_TIMEOUT_MS,
@@ -564,12 +560,10 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
                             onError,
                             { preferDirect: true, ...(refresh ? { allowCached: false } : {}) }
                         ),
+                    // The server tops up the ended days (it also does so hourly on its own); the
+                    // popup only asks for it now so the summary shows the final figures.
                     reconcile: normalizeDayRateTimeLogConfig(project.dayRateTimeLog).enabled
-                        ? signal =>
-                              reconcileProjectDayRateTimeLogsBackfill(project, loggedUser.uid, acknowledgedDate, end, {
-                                  source: 'new-day-modal',
-                                  signal,
-                              })
+                        ? () => catchUpDayRateDays(project.id)
                         : null,
                     onStatistics: statistics => updateStatistics(project.id, statistics),
                     onReadStart: () => {

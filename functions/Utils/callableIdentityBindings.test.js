@@ -24,6 +24,7 @@ const GUARDED_CALLABLES = [
     ['createApiEmailTasksSecondGen', 'resolveApiEmailTaskRequest('],
     ['generateAssistantDelegationDescriptionSecondGen', '{ forWrite: true }'],
     ['addContactToBrevoMarketingList', 'resolveMarketingSubscriptionRequest(request)'],
+    ['reconcileDayRateDaysSecondGen', 'resolveDayRateRequest(db, request)'],
 ]
 
 describe('callables bind their request to request.auth.uid', () => {

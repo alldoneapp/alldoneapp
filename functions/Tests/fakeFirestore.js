@@ -1,8 +1,9 @@
 'use strict'
 
 // A small in-memory Firestore for unit tests of server services that take `db` as a parameter:
-// doc/collection reads and writes, equality, `in` and range `where` filters, `orderBy`/`limit`, dotted-path updates,
-// deletes, batches, `getAll`, auto ids and `fakeFieldValue` sentinels in updates. `onSnapshot` delivers the current state once (no live updates),
+// doc/collection reads and writes, collection-group queries, equality, `in` and range `where` filters
+// (dotted paths reach nested fields), `orderBy`/`limit`/`select`, query reads inside transactions,
+// `ref.parent`, dotted-path updates, deletes, batches, `getAll`, auto ids and `fakeFieldValue` sentinels in updates. `onSnapshot` delivers the current state once (no live updates),
 // so web code that listens can be fed the same data. Not a test file itself (no `.test.js`), shared by suites.
 
 // Stand-in for firebase-admin's FieldValue in `update` calls (arrayRemove, arrayUnion, delete).
@@ -63,6 +64,7 @@ function createFakeFirestore(initial = {}) {
     const docRef = path => ({
         path,
         id: path.split('/').pop(),
+        parent: { path: path.split('/').slice(0, -1).join('/'), id: path.split('/').slice(-2, -1)[0] },
         get firestore() {
             return db
         },
@@ -117,30 +119,50 @@ function createFakeFirestore(initial = {}) {
         }
     }
 
-    // `orderBy` keeps only documents that have the field, as Firestore does.
-    const query = (path, filters = [], order = null, max = null) => ({
-        where: (field, op, value) => query(path, [...filters, { field, op, value }], order, max),
-        orderBy: (field, direction = 'asc') => query(path, filters, { field, direction }, max),
-        limit: count => query(path, filters, order, count),
-        onSnapshot: (next, error) => deliverOnce(() => query(path, filters, order, max).get(), next, error),
+    // A dotted field path reaches into maps, as in Firestore ('dayRateTimeLog.enabled').
+    const fieldOf = (data, field) =>
+        field in data
+            ? data[field]
+            : field.split('.').reduce((node, part) => (node == null ? undefined : node[part]), data)
+
+    // `orderBy` keeps only documents that have the field, as Firestore does. `inScope` decides which
+    // stored paths the query covers: one collection, or every collection of an id (collection group).
+    // `select` returns only the named fields, so a reader that needs another one fails visibly.
+    const query = (inScope, filters = [], order = null, max = null, fields = null) => ({
+        where: (field, op, value) => query(inScope, [...filters, { field, op, value }], order, max, fields),
+        orderBy: (field, direction = 'asc') => query(inScope, filters, { field, direction }, max, fields),
+        limit: count => query(inScope, filters, order, count, fields),
+        select: (...selected) => query(inScope, filters, order, max, selected),
+        onSnapshot: (next, error) => deliverOnce(() => query(inScope, filters, order, max, fields).get(), next, error),
         get: async () => {
-            const prefix = `${path}/`
             let matching = [...docs.keys()].filter(key => {
-                if (!key.startsWith(prefix) || key.slice(prefix.length).includes('/')) return false
+                if (!inScope(key)) return false
                 const data = docs.get(key)
-                if (order && data[order.field] === undefined) return false
-                return filters.every(filter => compare(data[filter.field], filter.op, filter.value))
+                if (order && fieldOf(data, order.field) === undefined) return false
+                return filters.every(filter => compare(fieldOf(data, filter.field), filter.op, filter.value))
             })
             if (order) {
                 const sign = order.direction === 'desc' ? -1 : 1
                 matching.sort((a, b) => {
-                    const left = docs.get(a)[order.field]
-                    const right = docs.get(b)[order.field]
+                    const left = fieldOf(docs.get(a), order.field)
+                    const right = fieldOf(docs.get(b), order.field)
                     return left === right ? 0 : left < right ? -sign : sign
                 })
             }
             if (max !== null) matching = matching.slice(0, max)
-            const snapshots = matching.map(snapshotOf)
+            const snapshots = matching.map(snapshotOf).map(snapshot =>
+                fields
+                    ? {
+                          ...snapshot,
+                          data: () => {
+                              const data = snapshot.data()
+                              return Object.fromEntries(
+                                  fields.filter(field => field in data).map(field => [field, data[field]])
+                              )
+                          },
+                      }
+                    : snapshot
+            )
             return {
                 size: snapshots.length,
                 empty: snapshots.length === 0,
@@ -149,6 +171,12 @@ function createFakeFirestore(initial = {}) {
             }
         },
     })
+
+    const inCollection = path => key => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/')
+    const inCollectionGroup = id => key => {
+        const parts = key.split('/')
+        return parts.length % 2 === 0 && parts[parts.length - 2] === id
+    }
 
     // Firestore accepts a leading slash ('/statistics/...'); stored keys have none.
     const cleanPath = path => String(path).replace(/^\/+/, '')
@@ -161,10 +189,11 @@ function createFakeFirestore(initial = {}) {
         collection: rawPath => {
             const path = cleanPath(rawPath)
             return {
-                ...query(path),
+                ...query(inCollection(path)),
                 doc: id => docRef(`${path}/${id || `auto${++autoId}`}`),
             }
         },
+        collectionGroup: id => query(inCollectionGroup(id)),
         batch: () => {
             const ops = []
             return {
@@ -180,7 +209,7 @@ function createFakeFirestore(initial = {}) {
         runTransaction: async fn => {
             const ops = []
             const result = await fn({
-                get: async ref => snapshotOf(ref.path),
+                get: async ref => (typeof ref.path === 'string' ? snapshotOf(ref.path) : ref.get()),
                 set: (ref, data, options) => ops.push(() => ref.set(data, options)),
                 update: (ref, data) => ops.push(() => ref.update(data)),
                 delete: ref => ops.push(() => ref.delete()),

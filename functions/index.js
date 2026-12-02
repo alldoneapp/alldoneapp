@@ -4826,6 +4826,43 @@ exports.reconcileDayRateStatisticsSecondGen = onDocumentWritten(
     }
 )
 
+// Day-rate days (docs/claude/notes-tasks-feeds.md): the server is their only writer. The trigger
+// above applies the cap as statistics change; this callable serves the app's new-day popup and the
+// statistics and project settings buttons, acting only on the signed-in member's own days.
+exports.reconcileDayRateDaysSecondGen = onCall(
+    {
+        timeoutSeconds: 540,
+        memory: '512MiB',
+        region: 'europe-west1',
+        cors: true,
+    },
+    async request => {
+        const { resolveDayRateRequest } = require('./Tasks/dayRateAccess')
+        const { runDayRateRequest } = require('./Tasks/dayRateCatchUp')
+        const db = admin.firestore()
+        const { userId, projectId, action, dateKey } = await resolveDayRateRequest(db, request)
+        // Stops between days well before the timeout; the next call or hourly run continues.
+        return runDayRateRequest({ db, projectId, userId, action, dateKey, deadline: Date.now() + 480 * 1000 })
+    }
+)
+
+// Hourly, so every member's finished day gets its top-up within the hour after their local midnight,
+// whether or not they open the app. Each run continues from the per-user cursor.
+exports.catchUpDayRateDaysSecondGen = onSchedule(
+    {
+        schedule: '7 * * * *',
+        timeZone: 'UTC',
+        timeoutSeconds: 540,
+        memory: '512MiB',
+        region: 'europe-west1',
+    },
+    async () => {
+        const { runDayRateCatchUp } = require('./Tasks/dayRateCatchUp')
+        const summary = await runDayRateCatchUp({ db: admin.firestore(), deadline: Date.now() + 420 * 1000 })
+        console.log('[dayRate] hourly catch-up', summary)
+    }
+)
+
 // Unread badges: mirror each user's per-project counters into one document the client watches
 // (functions/Feeds/activityUnreadSummary.js). Small and idempotent, so no retries and a short timeout.
 exports.mirrorFeedsCountToUnreadSummarySecondGen = onDocumentWritten(

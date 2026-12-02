@@ -130,7 +130,7 @@ import { getUserWorkflow } from '../../../components/ContactsView/Utils/Contacts
 import { updateXpByDoneForAllReviewers, updateXpByDoneTask } from '../../Levels'
 import { FEED_PUBLIC_FOR_ALL } from '../../../components/Feeds/Utils/FeedsConstants'
 import ProjectHelper from '../../../components/SettingsView/ProjectsSettings/ProjectHelper'
-import { isDayRateTimeLogTask, reconcileExistingDayRateTimeLog } from '../../DayRateTimeLogHelper'
+import { isDayRateTimeLogTask } from '../../DayRateTimeLogHelper'
 import { TASK_PRIORITY_NONE, getTaskPriorityRank, normalizeTaskPriority } from '../../TaskPriority'
 import { compareTasksByCalendarPlacement } from '../../CalendarTaskOrder'
 import {
@@ -1248,13 +1248,6 @@ export async function updateTask(projectId, task, oldTask, oldAssignee, comment,
     // optimistic focus, so the UI was left mid-swap until reconnect (AT-2340).
     await awaitWriteAck(batch.commit(), 'updateTask batch')
 
-    if (task.done && !isDayRateTimeLogTask(task)) {
-        await awaitWriteAck(
-            reconcileExistingDayRateTimeLog(projectId, task.userId, task.completed),
-            'updateTask day-rate time log'
-        )
-    }
-
     if (focusHandoffId !== null) {
         await awaitWriteAck(
             runFocusHandoff(focusHandoffId, projectId, task.userId, oldTask.parentGoalId, taskId),
@@ -1518,10 +1511,6 @@ export async function setTaskEstimations(projectId, taskId, task, stepId, estima
     updateTaskData(projectId, task.id, { [`estimations.${stepId}`]: estimation }, batch)
 
     await batch.commit()
-
-    if (task.done && stepId === OPEN_STEP && !isDayRateTimeLogTask(task)) {
-        await reconcileExistingDayRateTimeLog(projectId, task.userId, task.completed)
-    }
 
     setFutureEstimationsFeedChain(projectId, taskId, task, stepId, estimation, oldEstimation)
 }
@@ -3199,17 +3188,6 @@ export async function moveTasksFromMiddleOfWorkflow(
     // chain after it) must still run (AT-2340).
     await awaitWriteAck(batch.commit(), 'moveTasksInWorkflow batch')
 
-    if (
-        stepToMoveId === DONE_STEP &&
-        shouldClientWriteTaskTransitionStatistics(userId, loggedUser.uid) &&
-        !isDayRateTimeLogTask(task)
-    ) {
-        await awaitWriteAck(
-            reconcileExistingDayRateTimeLog(projectId, userId, updateData.completed),
-            'moveTasksInWorkflow day-rate time log'
-        )
-    }
-
     await finishWorkflowFocusHandoff(projectId, task, focusHandoff)
 
     persistClientOwnedWorkflowFeed(projectId, task, stepToMoveId, workflow, estimations, undoAction?.actionId)
@@ -3472,18 +3450,6 @@ export async function moveTasksFromOpen(
     await awaitWriteAck(batch.commit(), 'moveTasksToDone batch')
     moveToTomorrowGoalReminderDateIfThereAreNotMoreTasks(projectId, task)
 
-    if (
-        stepToMoveId === DONE_STEP &&
-        ownerIsTeamMeber &&
-        shouldClientWriteTaskTransitionStatistics(newUserId, loggedUser.uid) &&
-        !isDayRateTimeLogTask(task)
-    ) {
-        await awaitWriteAck(
-            reconcileExistingDayRateTimeLog(projectId, newUserId, completionDate),
-            'moveTasksToDone day-rate time log'
-        )
-    }
-
     await awaitWriteAck(
         updateLinkedContactsEditionData(projectId, task, completionDate),
         'moveTasksToDone linked contacts edition data'
@@ -3602,17 +3568,6 @@ export async function moveTasksFromDone(projectId, task, stepToMoveId) {
     const focusHandoff = beginWorkflowFocusHandoff(projectId, task, updateData.currentReviewerId)
 
     await awaitWriteAck(batch.commit(), 'moveTasksFromDone batch')
-
-    if (
-        ownerIsTeamMeber &&
-        shouldClientWriteTaskTransitionStatistics(userId, store.getState().loggedUser.uid) &&
-        !isDayRateTimeLogTask(task)
-    ) {
-        await awaitWriteAck(
-            reconcileExistingDayRateTimeLog(projectId, userId, task.completed),
-            'moveTasksFromDone day-rate time log'
-        )
-    }
 
     await finishWorkflowFocusHandoff(projectId, task, focusHandoff)
 
@@ -3764,16 +3719,6 @@ export async function setTaskStatus(
     // are durable in the persisted mutation queue, so offline we issue them and
     // keep going (AT-2340).
     await awaitWriteAck(taskBatch.commit(), 'setTaskStatus task batch')
-
-    if (
-        shouldClientWriteTaskTransitionStatistics(statisticUserUid, store.getState().loggedUser.uid) &&
-        !isDayRateTimeLogTask(task)
-    ) {
-        await awaitWriteAck(
-            reconcileExistingDayRateTimeLog(projectId, statisticUserUid, isDone ? completedDate : task.completed),
-            'setTaskStatus day-rate time log'
-        )
-    }
 
     if (isDone && completedDate) {
         await awaitWriteAck(

@@ -3,59 +3,100 @@ const {
     normalizeDayRateTimeLogConfig,
     calculateDayRateTimeLogAdjustment,
     getDayRateTaskEstimation,
+    getDayRateTimeLogTaskId,
+    buildDayRateTimeLogTask,
+    isDayRateTimeLogTask,
 } = require('../shared/dayRateTimeLogCalculation')
+const { isProjectMemberData } = require('../shared/privacyAccess')
 const { getEstimationPointsValue } = require('../Utils/statisticsHelper')
 
-function getStatisticsDay(dateKey, user = {}) {
-    const timezoneName = user.timezoneName || user.preferredTimezone || user.timeZone
-    if (timezoneName && moment.tz.zone(timezoneName)) {
-        return moment.tz(dateKey, 'DDMMYYYY', true, timezoneName).startOf('day')
-    }
-    // Match the client's legacy numeric timezone: small values mean hours, larger ones minutes.
-    const rawOffset = user.timezone ?? user.timezoneOffset ?? user.timezoneMinutes
-    const offset = rawOffset === null || rawOffset === undefined || rawOffset === '' ? NaN : Number(rawOffset)
-    if (!Number.isFinite(offset)) return null
-    return moment.utc(dateKey, 'DDMMYYYY', true).utcOffset(Math.abs(offset) <= 16 ? offset * 60 : offset, true)
+// The user's day boundaries. A named zone wins (it follows DST); otherwise the legacy numeric
+// offset the app stores, where small values mean hours and larger ones minutes. `users/{uid}.timezone`
+// holds either form, so a zone name found there counts as a name. No zone at all: null, and the
+// day-rate code leaves that user's days alone rather than guessing.
+function resolveUserZone(user = {}) {
+    const names = [user?.timezoneName, user?.preferredTimezone, user?.timeZone, user?.timezone]
+    const name = names.find(candidate => typeof candidate === 'string' && moment.tz.zone(candidate.trim()))
+    if (name) return { name: name.trim() }
+
+    const offset = [user?.timezone, user?.timezoneOffset, user?.timezoneMinutes]
+        .filter(candidate => candidate !== null && candidate !== undefined && candidate !== '')
+        .map(Number)
+        .find(Number.isFinite)
+    if (offset === undefined) return null
+    return { offsetMinutes: Math.abs(offset) <= 16 ? offset * 60 : offset }
 }
 
-// Maintain days already stamped by Tagessatz. This does not create worked days or change the
-// five-task trigger. A statistics write is the common path for calendar syncs, assistants,
-// browser actions and late historical corrections, including those after the backfill cursor.
-async function reconcileDayRateStatistics({ db, projectId, userId, dateKey }) {
-    if (!/^\d{8}$/.test(dateKey || '')) return { updated: false }
-    const statsRef = db.doc(`statistics/${projectId}/${userId}/${dateKey}`)
-    const dayKey = `${dateKey.slice(4)}${dateKey.slice(2, 4)}${dateKey.slice(0, 2)}`
-    const anchorRef = db.doc(`items/${projectId}/tasks/dayRateTimeLog_${userId.replace(/\//g, '_')}_${dayKey}`)
+function getUserMoment(timestamp, zone) {
+    return zone.name ? moment.tz(timestamp, zone.name) : moment.utc(timestamp).utcOffset(zone.offsetMinutes)
+}
 
-    // Read current documents rather than trusting an event snapshot. Transactions serialize
-    // overlapping repairs with client writes; duplicate/out-of-order deliveries converge to a no-op.
+function getZoneDay(dateKey, zone) {
+    if (!zone) return null
+    if (zone.name) return moment.tz(dateKey, 'DDMMYYYY', true, zone.name).startOf('day')
+    return moment.utc(dateKey, 'DDMMYYYY', true).utcOffset(zone.offsetMinutes, true)
+}
+
+function getStatisticsDay(dateKey, user = {}) {
+    return getZoneDay(dateKey, resolveUserZone(user))
+}
+
+const toDayKey = dateKey => `${dateKey.slice(4)}${dateKey.slice(2, 4)}${dateKey.slice(0, 2)}`
+
+/**
+ * Brings one user's day in a day-rate project to what the day-rate rules say, as the only writer of
+ * day-rate days: the statistics trigger, the hourly catch-up and the app's callable all end here.
+ *
+ * - The cap applies at once, on any day: calendar time above the day's ceiling is trimmed.
+ * - The top-up fills a qualifying day up to the target only once the day has ended in the user's
+ *   timezone, or when the user marked the day worked (`markWorked`).
+ * - The generated "Time log for day rate" task is created the first time a day is pinned and
+ *   remembers the top-up (its estimation) and the trimmed minutes (`genericData.cappedMinutes`),
+ *   which makes the cap reversible when the day later drops under its ceiling.
+ *
+ * Reads current documents rather than an event snapshot. The transaction serializes overlapping
+ * runs with app writes, and every value it writes is absolute, so duplicate or out-of-order
+ * deliveries converge to a no-op.
+ */
+async function reconcileDayRateStatistics({ db, projectId, userId, dateKey, markWorked = false, now = Date.now() }) {
+    if (!/^\d{8}$/.test(dateKey || '')) return { updated: false }
+    const dayKey = toDayKey(dateKey)
+    const statsRef = db.doc(`statistics/${projectId}/${userId}/${dateKey}`)
+    const anchorRef = db.doc(`items/${projectId}/tasks/${getDayRateTimeLogTaskId(userId, dayKey)}`)
+
     return db.runTransaction(async transaction => {
         const projectSnapshot = await transaction.get(db.doc(`projects/${projectId}`))
         const project = projectSnapshot.data() || {}
         const config = normalizeDayRateTimeLogConfig(project.dayRateTimeLog)
-        if (!config.enabled || !(project.userIds || []).includes(userId)) return { updated: false }
+        if (!config.enabled || !isProjectMemberData(project, userId)) return { updated: false }
 
         const anchorSnapshot = await transaction.get(anchorRef)
-        const anchor = anchorSnapshot.data()
+        const anchor = anchorSnapshot.exists ? anchorSnapshot.data() : null
+        // An anchor that is not a well-formed generated task of this user and day (or one the user
+        // reopened) is left alone; the day is not maintained around it.
         if (
-            anchor?.genericData?.type !== 'dayRateTimeLog' ||
-            anchor.userId !== userId ||
-            anchor.genericData.day !== dayKey ||
-            !anchor.done ||
-            !anchor.inDone
+            anchor &&
+            (!isDayRateTimeLogTask(anchor) ||
+                anchor.userId !== userId ||
+                anchor.genericData.day !== dayKey ||
+                !anchor.done ||
+                !anchor.inDone)
         ) {
             return { updated: false }
         }
         const statisticsSnapshot = await transaction.get(statsRef)
+        // A day without its statistics document has nothing to correct. Creating one could count
+        // the same minutes twice when they were saved under a neighbouring day.
         if (!statisticsSnapshot.exists) return { updated: false }
-        const statistics = statisticsSnapshot.data()
+        const statistics = statisticsSnapshot.data() || {}
         const userSnapshot = await transaction.get(db.doc(`users/${userId}`))
         const day = getStatisticsDay(dateKey, userSnapshot.data())
         if (!day?.isValid()) return { updated: false }
         const start = day.valueOf()
         const end = day.clone().endOf('day').valueOf()
+        if (markWorked && start > now) return { updated: false }
         // Do not repair a document using a timezone that no longer matches its generated anchor.
-        if (!Number.isFinite(anchor.completed) || anchor.completed < start || anchor.completed > end) {
+        if (anchor && (!Number.isFinite(anchor.completed) || anchor.completed < start || anchor.completed > end)) {
             return { updated: false }
         }
 
@@ -74,20 +115,35 @@ async function reconcileDayRateStatistics({ db, projectId, userId, dateKey }) {
             .filter(doc => doc.ref.parent.path === `items/${projectId}/tasks`)
             .map(doc => doc.data())
             .filter(task => task.done === true)
-        const adjustment = calculateDayRateTimeLogAdjustment(tasks, config, anchor.genericData.manual === true)
+
+        const manual = markWorked || anchor?.genericData?.manual === true
+        const adjustment = calculateDayRateTimeLogAdjustment(tasks, config, manual, -1, { allowTopUp: end < now })
         const { adjustmentMinutes, excessMinutes, shouldPinDay, dayCeilingMinutes, realLoggedMinutes } = adjustment
         const doneTime = shouldPinDay ? dayCeilingMinutes : realLoggedMinutes
         const cappedMinutes = shouldPinDay ? excessMinutes : 0
-        const oldEstimation = getDayRateTaskEstimation(anchor)
-        const oldCappedMinutes = Number(anchor.genericData.cappedMinutes || 0)
         const statisticsDoneTime = Number(statistics.doneTime || 0)
+
+        if (!anchor) {
+            // Nothing to pin, nothing to remember: the day keeps the minutes its tasks add up to.
+            if (!shouldPinDay) return { updated: false, doneTime: statisticsDoneTime }
+            // Days before the project started are outside day-rate billing, as in the catch-up.
+            const projectStart = Number(project.projectStartDate || project.created)
+            if (Number.isFinite(projectStart) && end < projectStart) return { updated: false }
+        }
+
+        const oldEstimation = anchor ? getDayRateTaskEstimation(anchor) : 0
+        const oldCappedMinutes = anchor ? Number(anchor.genericData.cappedMinutes || 0) : 0
         const timeChanged = statisticsDoneTime !== doneTime
-        const anchorChanged = oldEstimation !== adjustmentMinutes || oldCappedMinutes !== cappedMinutes
+        const anchorChanged =
+            !anchor ||
+            oldEstimation !== adjustmentMinutes ||
+            oldCappedMinutes !== cappedMinutes ||
+            (markWorked && anchor.genericData.manual !== true)
         if (!timeChanged && !anchorChanged) return { updated: false, doneTime }
 
         if (timeChanged || oldEstimation !== adjustmentMinutes) {
-            // Keep the client's points accounting: replace the generated estimation, then apply
-            // the remaining repair delta. Task counts, XP, gold and chart dates stay untouched.
+            // Keep the app's points accounting: replace the generated estimation, then apply the
+            // remaining repair delta. Task counts, XP, gold and chart dates stay untouched.
             const repairDelta = doneTime - (statisticsDoneTime - oldEstimation + adjustmentMinutes)
             const donePoints =
                 Number(statistics.donePoints || 0) -
@@ -96,20 +152,42 @@ async function reconcileDayRateStatistics({ db, projectId, userId, dateKey }) {
                 Math.sign(repairDelta) * getEstimationPointsValue(Math.abs(repairDelta))
             transaction.update(statsRef, { doneTime, donePoints })
         }
-        if (anchorChanged) {
+        if (!anchor) {
+            transaction.set(
+                anchorRef,
+                buildDayRateTimeLogTask({
+                    projectId,
+                    userId,
+                    dayKey,
+                    completed: start,
+                    adjustmentMinutes,
+                    cappedMinutes,
+                    manual,
+                    now,
+                })
+            )
+        } else if (anchorChanged) {
             transaction.update(anchorRef, {
                 'estimations.-1': adjustmentMinutes,
                 'genericData.cappedMinutes': cappedMinutes,
-                lastEditionDate: Date.now(),
+                ...(markWorked ? { 'genericData.manual': true } : {}),
+                lastEditionDate: now,
             })
         }
-        return { updated: true, doneTime, previousDoneTime: statisticsDoneTime }
+        return { updated: true, created: !anchor, doneTime, previousDoneTime: statisticsDoneTime }
     })
 }
 
-async function reconcileDayRateStatisticsOnWrite({ db, projectId, userId, dateKey, before, after }) {
+async function reconcileDayRateStatisticsOnWrite({ db, projectId, userId, dateKey, before, after, now = Date.now() }) {
     if (!after || Number(before?.doneTime || 0) === Number(after.doneTime || 0)) return { updated: false }
-    return reconcileDayRateStatistics({ db, projectId, userId, dateKey })
+    return reconcileDayRateStatistics({ db, projectId, userId, dateKey, now })
 }
 
-module.exports = { getStatisticsDay, reconcileDayRateStatistics, reconcileDayRateStatisticsOnWrite }
+module.exports = {
+    resolveUserZone,
+    getUserMoment,
+    getZoneDay,
+    getStatisticsDay,
+    reconcileDayRateStatistics,
+    reconcileDayRateStatisticsOnWrite,
+}
