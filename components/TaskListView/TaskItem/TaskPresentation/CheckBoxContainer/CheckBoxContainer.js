@@ -21,6 +21,7 @@ export default function CheckBoxContainer({
     pending,
     showWorkflowIndicator,
     showEmailCompletionIndicator,
+    showMeetingReviewIndicator,
     isNextStepAi,
     aiStepRunning,
     onCheckboxPress,
@@ -36,7 +37,9 @@ export default function CheckBoxContainer({
             isSuggested ||
             isObservedTask ||
             showWorkflowIndicator ||
-            showEmailCompletionIndicator)
+            showEmailCompletionIndicator ||
+            // AT-3204 — a calendar task whose checkbox opens the meeting rating popup.
+            !!showMeetingReviewIndicator)
 
     const showsPlainCheckBox = !pending && !(isNextStepAi && (!checked || aiStepRunning))
     // AT-2404 — the celebration draws a green check over the checkbox, so it may only run when the

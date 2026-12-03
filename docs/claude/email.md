@@ -8,7 +8,7 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
 - Since AT-3151 every email task, these included, is listed under Messages on the open-tasks board (see "All email tasks under Messages" below). The old rule "follow-ups stay in the normal list" no longer holds.
 - Do not rewrite or sanitize the task title text for Gmail follow-up tasks. If the assistant-created title contains a Gmail link, leave it as-is.
 - In the task list row, the Gmail affordance should be rendered as an inline left tag/chip using `SocialText`'s `leftCustomElement`, not as an absolutely-positioned icon. This keeps wrapping correct so continuation lines align under the chip instead of under the first text token after it.
-- Opening a Gmail follow-up task from the chip should target the specific Gmail message and should prefer an account-aware URL flow. Current helpers live in `utils/Gmail/gmailTaskUtils.js` and `functions/Gmail/serverSideGmailLabelingSync.js`.
+- Opening a Gmail follow-up task from the chip should target the specific Gmail message (the newest linked one, `gmailData.latestMessage`, since AT-3200) and should prefer an account-aware URL flow. Current helpers live in `utils/Gmail/gmailTaskUtils.js` and `functions/Gmail/serverSideGmailLabelingSync.js`.
 
 ## The email line summary is reused while the mailbox is unchanged (AT-2913)
 
@@ -594,6 +594,35 @@ Pinned by the AT-3194 blocks of `emailTaskContentUpdate.test.js` (unit),
 `emailTaskBundle.test.js`. Test note: `getEmailOwnerTodayEnd` loads moment-timezone, and the root
 `__mocks__/moment.js` pins `Date.now` to 2019 once moment is loaded; a suite that compares with the
 real clock after a continuation needs `jest.mock('moment', () => jest.requireActual('moment'))`.
+
+## The Email badge opens the newest email of the task (AT-3200, 2026-12-03)
+
+Karsten's "Hacker News Digest" task in Alldone Consulting (Messages) showed the newest digest, but its
+Email badge still opened the previous one. Cause: every badge (`GmailTag` →
+`getGmailTaskWebUrl`) built its link from `gmailData.messageId`, the email the task was created from,
+and a newer email (thread continuation or collection to-do) was only appended to
+`gmailData.messageIds`.
+
+- **`messageId` is never rewritten.** It is the task's identity: thread registry and
+  `matchesEmailThread` without a thread id, `gmailData.messageId` queries of the email line, the
+  AT-3165 star, duplicate checks. The badge target is `gmailData.latestMessage`
+  (`{ messageId, threadId, receivedAt, webUrl }`), written by `TaskCommentService.addComment` for every
+  `linkEmail` comment, in the same transaction that appends to `messageIds`
+  (`functions/Email/emailTaskLatestMessage.js`). The client prefers it
+  (`getEmailTaskLinkMessage` in `utils/Gmail/gmailTaskUtils.js`; Outlook uses its `webUrl`, which goes
+  through `getSafeNavigationUrl`) and falls back to `messageId`/`webUrl`.
+- **It only moves forward**, by `receivedAt` (Gmail `internalDate`, the order `lastEmailReceivedAt`
+  uses), compared with the current target (`latestMessage`, else the origin's `receivedAt`). A late
+  older email is linked and commented but not opened; an email without a received time never moves
+  it; the same time is ordered by message id, so the result does not depend on processing order.
+  The comparison uses the task read inside the transaction, so concurrent emails cannot roll it back.
+- Only incoming mail moves it: the owner's sent mail (`appendSentMessageToTask`) is not `linkEmail`.
+- Not done: no backfill. A task continued before this change keeps opening its origin email until
+  its next newer email arrives (`messageIds` carries no order).
+
+Pinned by `functions/Email/emailTaskLatestMessage.test.js` (A → B → replay/late A, concurrency, and a
+click on the real `GmailTag`, for thread tasks and collection to-dos) and the AT-3200 block of
+`utils/Gmail/gmailTaskUtils.test.js`.
 
 ## An open email task stars its Gmail message; "Create email task" in Chats > Unread (AT-3165, 2026-11-26)
 

@@ -1,5 +1,6 @@
 import {
     getEmailTaskArchiveData,
+    getEmailTaskLinkMessage,
     getGmailTaskWebUrl,
     getGmailThreadLinkData,
     isEmailLinkedTask,
@@ -84,6 +85,52 @@ describe('Gmail task links', () => {
                 { platform: 'ios' }
             )
         ).toBe('https://mail.google.com/mail/u/0/?authuser=person%40example.com#inbox')
+    })
+})
+
+describe('the newest linked email (AT-3200)', () => {
+    const task = {
+        gmailData: {
+            gmailEmail: 'person@example.com',
+            messageId: 'message-a',
+            webUrl: 'https://mail.google.com/mail/u/0/#all/message-a',
+            latestMessage: { messageId: 'message-b', webUrl: 'https://mail.google.com/mail/u/0/#all/message-b' },
+        },
+    }
+
+    test('the badge opens the newest email, not the one the task was created from', () => {
+        expect(getEmailTaskLinkMessage(task)).toEqual({
+            messageId: 'message-b',
+            webUrl: 'https://mail.google.com/mail/u/0/#all/message-b',
+        })
+        expect(getGmailTaskWebUrl(task, { platform: 'ios' })).toBe(
+            'https://mail.google.com/mail/u/0/?authuser=person%40example.com#all/message-b'
+        )
+        expect(getGmailTaskWebUrl(task, { platform: 'web', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })).toContain(
+            '%23all%2Fmessage-b'
+        )
+    })
+
+    test('without a newer email the origin email stays the target', () => {
+        const { latestMessage, ...origin } = task.gmailData
+        expect(getGmailTaskWebUrl(origin, { platform: 'ios' })).toMatch(/#all\/message-a$/)
+        expect(getGmailTaskWebUrl({ ...origin, latestMessage: { messageId: ' ' } }, { platform: 'ios' })).toMatch(
+            /#all\/message-a$/
+        )
+    })
+
+    test('Outlook opens the newest email’s link, and never an unsafe one', () => {
+        const outlook = {
+            provider: 'microsoft',
+            email: 'me@example.com',
+            messageId: 'm-a',
+            webUrl: 'https://outlook.office.com/mail/a',
+            latestMessage: { messageId: 'm-b', webUrl: 'https://outlook.office.com/mail/b' },
+        }
+        expect(getGmailTaskWebUrl(outlook)).toBe('https://outlook.office.com/mail/b')
+        expect(
+            getGmailTaskWebUrl({ ...outlook, latestMessage: { messageId: 'm-b', webUrl: 'javascript:alert(1)' } })
+        ).toBe('https://outlook.office.com/mail/a')
     })
 })
 
