@@ -11,7 +11,6 @@ const { buildAttachmentToken, buildImageToken, buildVideoToken, sanitizeTokenTex
 const { v4: uuidv4 } = require('uuid')
 const { FieldValue } = require('firebase-admin/firestore')
 const { resolveWhatsAppReplyContext } = require('./whatsAppReplyContext')
-const { resolveInboundChatCardReply } = require('./whatsAppChatCardReplies')
 
 const RATE_LIMIT_MAX_MESSAGES = 30
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000 // 1 hour
@@ -305,32 +304,6 @@ async function handleIncomingWhatsAppMessage(req, res) {
                 'Sorry, there was a configuration issue. Please set a default project in the Alldone app.'
             )
             return res.status(200).send('OK')
-        }
-
-        // Chat cards (AT-3209, whatsAppChatCardReplies.js): a tap on a card's button or list row, or a
-        // bare number answering its numbered list, is queued as the option's label, read from the
-        // stored card. A tap on a card that is no longer open gets a short notice instead of a run.
-        if (!isVoice) {
-            const cardReplyStart = Date.now()
-            const cardReply = await resolveInboundChatCardReply({
-                db: admin.firestore(),
-                body: req.body,
-                userId,
-                user,
-                messageText: trimmedBody,
-                hasMedia: mediaItems.length > 0,
-            })
-            markStage('resolveInboundChatCardReply', cardReplyStart, {
-                userId,
-                cardReply: cardReply ? cardReply.source || cardReply.reason : null,
-            })
-            if (cardReply?.ok) {
-                messageText = cardReply.label
-                storedMessageText = cardReply.label
-            } else if (cardReply?.notice) {
-                await service.sendWhatsAppMessage(fromNumber, cardReply.notice)
-                return res.status(200).send('OK')
-            }
         }
 
         // Get the user's default assistant

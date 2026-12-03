@@ -284,24 +284,6 @@ side re-mints a credential whose stored endpoint fails the check even when the u
 which is what used to let a planted endpoint survive. Native changes ship only with a new iOS shell
 release (TestFlight/App Store), not over the air. Pinned by `utils/iosShareExtensionCredential.test.js`.
 
-## MCP Apps views run outside the app's origin, each server apart (AT-3209)
-
-A view is a remote server's HTML and script. Until AT-3209 it ran as an opaque `srcdoc` frame inside
-the app page: no storage or session access, but in the app's renderer process, next to the Firebase
-session. With the sandbox proxy switched on (`mcpAppSandbox.js`; off until the Hosting sites exist,
-`hosting/mcp-sandbox/README.md`) it runs on a sandbox site that is never under alldone.app: a
-subdomain there could set cookies for the app (cookie tossing), so `isAcceptableSandboxOrigin`
-refuses it. The host accepts a message only from the proxy frame's window AND the proxy's origin and
-posts only to that origin; the proxy accepts its parent's messages (the parent's origin is limited
-by the site's `frame-ancestors`) and its nested frame's, nothing else, and drops the reserved
-`sandbox-*` methods from the view. Neither creates requests or holds a token: `tools/call` still
-goes through `mcpAppSecondGen`. Servers stay apart: on the shared origin every view is opaque (no
-storage at all); per-server origins (`{hash}.<sandbox domain>`) give each server its own storage,
-which is only sound once the sandbox domain is on the Public Suffix List. Before that, views of
-different servers would share cookies (`Domain=`) and a renderer process. In the iOS shell the frames
-are never the main frame, so the NV-33 filter keeps them from the native bridge. Pinned by
-`mcpAppSandbox.test.js`, `mcpAppHost.test.js` and `browser-tests/mcp-sandbox/run.js`.
-
 ## A server-side fetch of a URL somebody else chose goes through `shared/outboundUrlGuard.js`
 
 Functions run inside the Google network with the Admin service account, so a fetched URL that a

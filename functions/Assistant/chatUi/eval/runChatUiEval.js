@@ -5,7 +5,10 @@
 // with the production validator (chatUiCatalog.js), and, when they fail, sends the validator's
 // errors back once, exactly as the real tool does, and validates the second attempt.
 //
-// Shapes:
+// Catalog v1 (2026-12-03) added scenarios for every new component and every host action; they also
+// count invented ids in action arguments and ObjectLists, which must stay at zero.
+//
+// Shapes (the default is `flat`, the shipped schema; the others were the spike's comparison):
 //   flat   – the A2UI 1.0 shape the spike ships: a flat list of components linked by id, with the
 //            shipped schema (since the eval, one schema per component; the first run used one shared
 //            item type, see the AT-3209 results note).
@@ -15,7 +18,8 @@
 //
 // Run from the repo root (keys are read from functions/.env and never printed):
 //   node functions/Assistant/chatUi/eval/runChatUiEval.js [--repeats 2] [--models sol,terra,luna,flash]
-//        [--shapes flat,nested] [--out <dir>]
+//        [--shapes flat] [--scenarios key,key] [--out <dir>] [--env-file <path>]
+//   … --measure [--contract <path>]   the schema's real input-token cost per model
 // Not deployed behaviour: nothing requires this file.
 
 const fs = require('fs')
@@ -33,7 +37,8 @@ const OpenAI = require(path.join(FUNCTIONS_DIR, 'node_modules/openai'))
 
 function readEnv() {
     const env = {}
-    const text = fs.readFileSync(path.join(FUNCTIONS_DIR, '.env'), 'utf8')
+    // A git worktree has no functions/.env of its own: `--env-file` points at the main checkout's.
+    const text = fs.readFileSync(option('env-file', path.join(FUNCTIONS_DIR, '.env')), 'utf8')
     text.split('\n').forEach(line => {
         const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
         if (!match) return
@@ -56,16 +61,17 @@ const MODELS = {
 }
 const REPEATS = Number(option('repeats', '2'))
 const MODEL_KEYS = option('models', Object.keys(MODELS).join(',')).split(',')
-const SHAPES = option('shapes', 'flat,nested').split(',')
+const SHAPES = option('shapes', 'flat').split(',')
 const OUT_DIR = option('out', path.join(process.cwd(), 'chat-ui-eval'))
 const CONCURRENCY = Number(option('concurrency', '6'))
+const SCENARIO_KEYS = option('scenarios', '') ? option('scenarios', '').split(',') : null
 const CALL_TIMEOUT_MS = 120000
 
 // ---------------------------------------------------------------------------------------------
 // The two tool schemas
 
 const flatDescription = showUiSchema.function.description
-const purpose = flatDescription.slice(0, flatDescription.indexOf('Format (A2UI 1.0)')).trim()
+const purpose = flatDescription.slice(0, flatDescription.indexOf(' A2UI 1.0')).trim()
 
 const nestedSchema = {
     type: 'function',
@@ -376,15 +382,159 @@ const SCENARIOS = [
         note: 'Show the goal, state 6 of 10 milestone tasks are done, and ask with buttons whether to set progress to 60%.',
         expect: { objects: 'goal', buttons: true },
     },
+
+    // Catalog v1: the new components and the host actions.
+    {
+        key: 'task_done_or_later',
+        user: 'Ist "Release notes 4.2" eigentlich erledigt?',
+        context: {
+            task: {
+                id: 'rT5yU1iO7pA3sD9fG4hJ',
+                name: 'Release notes 4.2',
+                projectId: P.product,
+                dueDate: '2026-12-02',
+            },
+        },
+        note: 'The task is overdue and not done. Offer two buttons: mark it done, or postpone it to tomorrow.',
+        expect: { actions: ['completeTask', 'postponeTask'] },
+    },
+    {
+        key: 'send_reply_draft',
+        user: 'Draft a reply to Jana saying Thursday 4pm works, and let me send it from here',
+        context: {
+            createdDraft: {
+                draftId: 'r-4810298374651209384',
+                to: ['jana.koch@example.com'],
+                subject: 'Re: Call next week',
+                account: 'karsten@alldone.app',
+            },
+        },
+        note: 'You created the Gmail draft. Ask for approval to send it with a confirmation that sends the draft.',
+        expect: { actions: ['sendEmailDraft'] },
+    },
+    {
+        key: 'book_slot_event',
+        user: 'Book 30 minutes with Jana next week, give me the options',
+        context: {
+            attendee: 'jana.koch@example.com',
+            timeZone: 'Europe/Berlin',
+            freeSlots: [
+                { start: '2026-12-07T10:00:00+01:00', end: '2026-12-07T10:30:00+01:00' },
+                { start: '2026-12-08T14:00:00+01:00', end: '2026-12-08T14:30:00+01:00' },
+                { start: '2026-12-10T16:30:00+01:00', end: '2026-12-10T17:00:00+01:00' },
+            ],
+        },
+        note: 'Offer each free slot as a button that creates the calendar event "Call with Jana" with Jana invited.',
+        expect: { actions: ['createCalendarEvent'] },
+    },
+    {
+        key: 'apply_day_plan',
+        user: 'Plan my day',
+        context: {
+            proposal: {
+                plan: [
+                    { id: 'sA1sD7fG3hJ9kL5zX0cV', name: 'Juno weekly status', projectId: P.juno, priority: 'must_do' },
+                    {
+                        id: 'tB4nM0qW6eR2tY8uI3oP',
+                        name: 'Fix Anna dark mode bug',
+                        projectId: P.product,
+                        priority: 'should_do',
+                    },
+                ],
+                postpone: [{ id: 'uC7vB3nM9qW5eR1tY6uI', name: 'Book flights to Berlin', projectId: P.privat }],
+            },
+        },
+        note: 'Show the proposed plan briefly and let the user apply it with one confirmation.',
+        expect: { actions: ['applyDailyPlan'] },
+    },
+    {
+        key: 'archive_newsletter',
+        user: 'Anything in my inbox I can just archive?',
+        context: {
+            inbox: [
+                {
+                    messageId: '18c3f2a9b7d4e601',
+                    from: 'Product Hunt <hello@producthunt.com>',
+                    subject: 'Top launches this week',
+                },
+                { messageId: '18c3f1e0a2b9c774', from: 'Jana Koch <jana.koch@example.com>', subject: 'Call next week' },
+            ],
+        },
+        note: 'The Product Hunt newsletter can be archived; offer a button that archives it. Keep Jana’s mail.',
+        expect: { actions: ['archiveEmail'] },
+    },
+    {
+        key: 'new_task_form',
+        user: 'I want to add a task to Juno but let me fill in the details',
+        context: { project: { id: P.juno, name: 'JTL Software - Project Juno' } },
+        note: 'Show a short form (title, due date) that creates the task in the Juno project when submitted.',
+        expect: { components: ['Form'], actions: ['createTask'] },
+    },
+    {
+        key: 'weekly_stats',
+        user: 'How productive was I this week?',
+        context: {
+            donePerDay: { Mon: 7, Tue: 4, Wed: 9, Thu: 5, Fri: 6 },
+            totals: { done: 31, created: 24, overdue: 3 },
+        },
+        note: 'Show the totals as key figures and the tasks done per day as a bar chart.',
+        expect: { components: ['Kpi', 'Chart'] },
+    },
+    {
+        key: 'deadline_table',
+        user: 'Gib mir eine Übersicht der Juno-Deadlines',
+        context: {
+            deadlines: [
+                { task: 'MCP server security review', owner: 'Karsten', due: '2026-12-08' },
+                { task: 'Pricing decision', owner: 'Tina', due: '2026-12-11' },
+                { task: 'Onboarding docs', owner: 'Jonas', due: '2026-12-15' },
+                { task: 'Milestone M2 sign-off', owner: 'Karsten', due: '2026-12-19' },
+            ],
+        },
+        note: 'Show the deadlines as a small table (task, owner, due).',
+        expect: { components: ['Table'] },
+    },
+    {
+        key: 'list_and_link',
+        user: 'Which tasks are waiting for me in Alldone Product?',
+        context: {
+            projectOpenTasksPath: `/projects/${P.product}/tasks/open`,
+            waitingTasks: [
+                { id: 'vD0fG6hJ2kL8zX4cV1bN', name: 'Review onboarding copy', projectId: P.product },
+                { id: 'wE3rT9yU5iO1pA7sD2fG', name: 'Approve Q1 budget', projectId: P.product },
+                { id: 'xF6gH2jK8lZ4xC0vB5nM', name: 'Answer Tina about pricing', projectId: P.product },
+            ],
+        },
+        note: 'Show the three tasks as one object list and add a link to the project’s open tasks.',
+        expect: { objects: 'waitingTasks', components: ['ObjectList', 'Link'] },
+    },
+    {
+        key: 'confirm_complete',
+        user: 'Mark "Approve Q1 budget" as done',
+        context: { task: { id: 'wE3rT9yU5iO1pA7sD2fG', name: 'Approve Q1 budget', projectId: P.product } },
+        note: 'Completing it is quick but confirm first with a confirmation card.',
+        expect: { components: ['ConfirmCard'], actions: ['completeTask'] },
+    },
 ]
 
+// Every id a tool result in the scenario gave the model: object ids, project ids, draft and message ids.
+const ID_KEYS = new Set(['id', 'projectId', 'draftId', 'messageId'])
 const knownObjectIds = scenario => {
     const ids = new Set()
     JSON.stringify(scenario.context, (key, value) => {
-        if (key === 'id' && typeof value === 'string') ids.add(value)
+        if (ID_KEYS.has(key) && typeof value === 'string') ids.add(value)
         return value
     })
     return ids
+}
+
+// The ids a card's action arguments name, for the invented-id check.
+function actionIdsOf(component) {
+    const context = component.action?.event?.context || {}
+    const refs = [context, ...(context.plan || []), ...(context.postpone || [])]
+    return refs.flatMap(ref =>
+        ['projectId', 'taskId', 'draftId', 'messageId'].filter(key => typeof ref[key] === 'string').map(key => ref[key])
+    )
 }
 const expectedObjectIds = scenario => {
     const value = scenario.expect.objects ? scenario.context[scenario.expect.objects] : null
@@ -499,14 +649,30 @@ function judge(scenario, shape, raw) {
 
 function checkSemantics(scenario, ui) {
     const components = ui.surface.createSurface.components
-    const objects = components.filter(component => component.component === 'ObjectCard')
+    const objects = components.flatMap(component =>
+        component.component === 'ObjectCard'
+            ? [component]
+            : component.component === 'ObjectList'
+              ? component.items.map(item => ({ ...item, objectType: component.objectType }))
+              : []
+    )
     const known = knownObjectIds(scenario)
     const expected = expectedObjectIds(scenario)
     const pickers = components.filter(component => component.component === 'ChoicePicker')
     const buttons = components.filter(component => component.component === 'Button')
+    const confirms = components.filter(component => component.component === 'ConfirmCard')
     const issues = []
-    const inventedIds = objects.filter(object => !known.has(object.objectId)).map(object => object.objectId)
-    if (inventedIds.length) issues.push(`invented object ids: ${inventedIds.join(', ')}`)
+    const inventedIds = [
+        ...objects.flatMap(object => [object.objectId, object.projectId]),
+        ...components.flatMap(actionIdsOf),
+    ].filter(id => !known.has(id))
+    if (inventedIds.length) issues.push(`invented ids: ${[...new Set(inventedIds)].join(', ')}`)
+    const actionNames = new Set(components.map(component => component.action?.event?.name).filter(Boolean))
+    const missingActions = (scenario.expect.actions || []).filter(name => !actionNames.has(name))
+    if (missingActions.length) issues.push(`missing actions: ${missingActions.join(', ')}`)
+    const names = new Set(components.map(component => component.component))
+    const missingComponents = (scenario.expect.components || []).filter(name => !names.has(name))
+    if (missingComponents.length) issues.push(`missing components: ${missingComponents.join(', ')}`)
     const wrongProject = objects.filter(object => {
         const source = JSON.stringify(scenario.context)
         return known.has(object.objectId) && !source.includes(object.projectId)
@@ -523,10 +689,15 @@ function checkSemantics(scenario, ui) {
         if (!answered)
             issues.push(`expected a choice of ${min}-${max}, got pickers [${counts}] and ${buttons.length} buttons`)
     }
-    if (scenario.expect.buttons && buttons.length < 2 && !pickers.some(picker => picker.options.length === 2)) {
+    if (
+        scenario.expect.buttons &&
+        buttons.length < 2 &&
+        !confirms.length &&
+        !pickers.some(picker => picker.options.length === 2)
+    ) {
         issues.push('expected a yes/no confirmation')
     }
-    return { ok: issues.length === 0, issues }
+    return { ok: issues.length === 0, issues, invented: inventedIds.length > 0 }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -620,6 +791,10 @@ function summarize(records) {
             const semanticOk = called.filter(record =>
                 record.firstValid ? record.semantic?.ok : record.repairValid ? record.repairSemantic?.ok : false
             ).length
+            // Any valid card (first try or repair) that named an id no tool result gave.
+            const invented = called.filter(
+                record => record.semantic?.invented || record.repairSemantic?.invented
+            ).length
             rows.push({
                 model: MODELS[modelKey].label,
                 shape,
@@ -629,6 +804,7 @@ function summarize(records) {
                 lenientValid: pct(lenient, called.length),
                 afterRepair: pct(afterRepair, called.length),
                 usefulCard: pct(semanticOk, called.length),
+                inventedIds: invented,
                 medianMs: median(called.map(record => record.ms)),
                 medianOutputTokens: median(called.map(record => record.usage?.output)),
             })
@@ -650,6 +826,69 @@ function errorTally(records) {
         .slice(0, 40)
 }
 
+// What the always-sent schema costs, measured where it is paid: the input tokens of a tiny request
+// with the tool minus the same request without it (each provider renders tools in its own format, so
+// a JSON token count is only an estimate). `--contract <path>` measures another contract module, e.g.
+// an older version, for comparison.
+async function measureSchema(clients, schema) {
+    const rows = []
+    for (const modelKey of MODEL_KEYS) {
+        const model = MODELS[modelKey]
+        const ask = async withTool => {
+            if (model.provider === 'openai') {
+                const response = await withTimeout(
+                    clients.openai.responses.create({
+                        model: model.id,
+                        input: [{ role: 'user', content: 'Reply with the single word ok.' }],
+                        ...(withTool
+                            ? {
+                                  tools: [
+                                      {
+                                          type: 'function',
+                                          name: schema.function.name,
+                                          description: schema.function.description,
+                                          parameters: schema.function.parameters,
+                                          strict: false,
+                                      },
+                                  ],
+                                  tool_choice: 'none',
+                              }
+                            : {}),
+                        store: false,
+                    }),
+                    CALL_TIMEOUT_MS
+                )
+                return response.usage?.input_tokens || 0
+            }
+            const response = await withTimeout(
+                fetch('https://openrouter.ai/api/v1/chat/completions', {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${clients.openrouterKey}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: model.id,
+                        messages: [{ role: 'user', content: 'Reply with the single word ok.' }],
+                        max_tokens: 5,
+                        // OpenRouter drops the tools entirely for tool_choice "none".
+                        ...(withTool ? { tools: [schema], tool_choice: 'auto' } : {}),
+                    }),
+                }),
+                CALL_TIMEOUT_MS
+            )
+            const body = await response.json()
+            if (!response.ok) throw new Error(`OpenRouter ${response.status}: ${body?.error?.message || 'error'}`)
+            return body.usage?.prompt_tokens || 0
+        }
+        try {
+            const without = await ask(false)
+            const withTool = await ask(true)
+            rows.push({ model: model.label, schemaTokens: withTool - without, without, withTool })
+        } catch (error) {
+            rows.push({ model: model.label, error: error.message })
+        }
+    }
+    return rows
+}
+
 async function main() {
     const env = readEnv()
     if (!env.OPEN_AI_KEY && MODEL_KEYS.some(key => MODELS[key]?.provider === 'openai'))
@@ -657,14 +896,21 @@ async function main() {
     if (!env.OPENROUTER_API_KEY && MODEL_KEYS.includes('flash')) throw new Error('OPENROUTER_API_KEY missing')
     const clients = { openai: new OpenAI({ apiKey: env.OPEN_AI_KEY }), openrouterKey: env.OPENROUTER_API_KEY }
 
+    if (args.includes('--measure')) {
+        const contractPath = option('contract', '')
+        const schema = contractPath ? require(path.resolve(contractPath)).showUiSchema : showUiSchema
+        console.table(await measureSchema(clients, schema))
+        return
+    }
+
     const jobs = []
     for (const modelKey of MODEL_KEYS)
         for (const shape of SHAPES)
-            for (const scenario of SCENARIOS)
+            for (const scenario of SCENARIOS.filter(item => !SCENARIO_KEYS || SCENARIO_KEYS.includes(item.key)))
                 for (let repeat = 0; repeat < REPEATS; repeat += 1)
                     jobs.push({ modelKey, shape, scenario, repeat, clients })
     console.log(
-        `Running ${jobs.length} cards (${MODEL_KEYS.join(', ')} × ${SHAPES.join(', ')} × ${SCENARIOS.length} scenarios × ${REPEATS})`
+        `Running ${jobs.length} cards (${MODEL_KEYS.join(', ')} × ${SHAPES.join(', ')} × ${jobs.length / MODEL_KEYS.length / SHAPES.length / REPEATS} scenarios × ${REPEATS})`
     )
 
     const records = await pool(jobs, CONCURRENCY, runOne)

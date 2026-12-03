@@ -14,8 +14,7 @@ import ArtifactRow from './ArtifactRow'
 import ArtifactDetail from './ArtifactDetail'
 import ArtifactFileViewer from './ArtifactFileViewer'
 import { ArtifactDropZone, ArtifactFileInput, ArtifactUploadStatus, useArtifactUploader } from './ArtifactUpload'
-import { useArtifactsActiveTab, useArtifactsFromChatsOnly, useSelectedArtifactId } from './artifactsNavigationState'
-import ArtifactsFromChatsChip from './ArtifactsFromChatsChip'
+import { useArtifactsActiveTab, useSelectedArtifactId } from './artifactsNavigationState'
 import { openUploadSource } from './uploadSourceLinks'
 import { getArtifactContextSources } from './artifactContext'
 import { openProjectArtifacts } from './artifactLinks'
@@ -23,9 +22,7 @@ import { useProjectArtifacts } from './useArtifacts'
 import {
     ALL_PROJECTS_ARTIFACTS_PREVIEW,
     PROJECT_ARTIFACTS_PREVIEW,
-    countArtifactsFromChats,
     filterArtifactsByKindGroup,
-    filterArtifactsFromChats,
     getNewestArtifactDate,
     getPresentArtifactKindGroups,
     limitArtifacts,
@@ -59,19 +56,14 @@ function KindFilter({ groups, active, onChange }) {
     )
 }
 
-function EmptyArtifacts({ followedOnly, fromChats = false }) {
-    const titleKey = fromChats
-        ? 'No artifacts from chats yet'
-        : followedOnly
-          ? 'No followed artifacts yet'
-          : 'No artifacts yet'
+function EmptyArtifacts({ followedOnly }) {
     return (
-        <View testID={fromChats ? 'artifacts-from-chats-empty' : 'artifacts-empty'} style={localStyles.emptyState}>
+        <View testID="artifacts-empty" style={localStyles.emptyState}>
             <Icon name="package" size={32} color={colors.Text03} />
-            <Text style={localStyles.emptyTitle}>{translate(titleKey)}</Text>
-            <Text style={localStyles.emptyText}>
-                {translate(fromChats ? 'Artifacts from chats explanation' : 'Artifacts explanation')}
+            <Text style={localStyles.emptyTitle}>
+                {translate(followedOnly ? 'No followed artifacts yet' : 'No artifacts yet')}
             </Text>
+            <Text style={localStyles.emptyText}>{translate('Artifacts explanation')}</Text>
         </View>
     )
 }
@@ -88,18 +80,11 @@ export default function ProjectArtifacts({ project, inAllProjects = false, onLoa
     const [selectedArtifactId, setSelectedArtifactId] = useSelectedArtifactId(project.id)
     const openArtifactId = inAllProjects ? null : selectedArtifactId
     const fileInput = useRef(null)
-    // "From chats" (AT-3209) narrows the list first; the kind chips then offer what is left.
-    const [fromChatsOnly, setFromChatsOnly] = useArtifactsFromChatsOnly()
-    const fromChatsCount = countArtifactsFromChats(artifacts)
-    const listedArtifacts = filterArtifactsFromChats(artifacts, fromChatsOnly)
-    // Offered while it is a choice (some, not all, come from chats), and always while it is on.
-    const offerFromChats =
-        !inAllProjects && (fromChatsOnly || (fromChatsCount > 0 && fromChatsCount < artifacts.length))
     const [kindGroup, setKindGroup] = useState(null)
-    const kindGroups = inAllProjects ? [] : getPresentArtifactKindGroups(listedArtifacts)
+    const kindGroups = inAllProjects ? [] : getPresentArtifactKindGroups(artifacts)
     // A filter whose kind is gone (the last such artifact was deleted) is no filter.
     const activeKindGroup = kindGroups.some(group => group.key === kindGroup) ? kindGroup : null
-    const shownArtifacts = filterArtifactsByKindGroup(listedArtifacts, activeKindGroup)
+    const shownArtifacts = filterArtifactsByKindGroup(artifacts, activeKindGroup)
     const [expanded, setExpanded] = useState(false)
     const { visible: visibleArtifacts, hasMore } = limitArtifacts(
         shownArtifacts,
@@ -120,13 +105,12 @@ export default function ProjectArtifacts({ project, inAllProjects = false, onLoa
     )
     const { uploading, error, uploadFiles } = useArtifactUploader({ projectId: project.id, onUploaded })
 
-    // The count decides All projects' empty state, the newest date its project order (like Notes),
-    // both over what is listed ("From chats" may narrow it); the last says whether All projects offers
-    // "From chats" at all. All primitives, so the parent only re-renders when one actually changes.
-    const newestArtifactDate = getNewestArtifactDate(listedArtifacts)
+    // The count decides All projects' empty state, the newest date its project order (like Notes).
+    // Both are primitives, so the parent only re-renders when one of them actually changes.
+    const newestArtifactDate = getNewestArtifactDate(artifacts)
     useEffect(() => {
-        if (loaded && onLoaded) onLoaded(project.id, listedArtifacts.length, newestArtifactDate, fromChatsCount)
-    }, [loaded, listedArtifacts.length, newestArtifactDate, fromChatsCount])
+        if (loaded && onLoaded) onLoaded(project.id, artifacts.length, newestArtifactDate)
+    }, [loaded, artifacts.length, newestArtifactDate])
 
     // Where the artifact was made: the source a file was uploaded into, or the thread an assistant
     // created the artifact in.
@@ -153,7 +137,7 @@ export default function ProjectArtifacts({ project, inAllProjects = false, onLoa
         URLsArtifacts.push(URL_PROJECT_ARTIFACTS, null, project.id)
     }
 
-    if (inAllProjects && (!loaded || listedArtifacts.length === 0)) return null
+    if (inAllProjects && (!loaded || artifacts.length === 0)) return null
 
     // An open artifact is a detail view like a note's: it starts at its own back-arrow row, with no
     // project line and no section navigation above it (AT-2882). Back returns to the list, which
@@ -196,13 +180,7 @@ export default function ProjectArtifacts({ project, inAllProjects = false, onLoa
                         <EmptyArtifacts followedOnly={followedOnly} />
                     ) : (
                         <View testID={`artifacts-list-${project.id}`} style={localStyles.list}>
-                            <View style={localStyles.filters}>
-                                <KindFilter groups={kindGroups} active={activeKindGroup} onChange={setKindGroup} />
-                                {offerFromChats && (
-                                    <ArtifactsFromChatsChip active={fromChatsOnly} onChange={setFromChatsOnly} />
-                                )}
-                            </View>
-                            {listedArtifacts.length === 0 && <EmptyArtifacts fromChats />}
+                            <KindFilter groups={kindGroups} active={activeKindGroup} onChange={setKindGroup} />
                             {visibleArtifacts.map(artifact => (
                                 <ArtifactRow
                                     key={artifact.id}
@@ -270,11 +248,6 @@ const localStyles = StyleSheet.create({
     },
     showMore: {
         marginTop: 4,
-    },
-    filters: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'flex-start',
     },
     chips: {
         flexDirection: 'row',

@@ -67,7 +67,6 @@ import './anna.css'
 import { ANNA_THEME_VARIABLES } from './annaThemeVariables'
 import AnnaAppPaneContext from './AnnaAppPaneContext'
 import { McpAppFrame, mcpAppKey } from '../ChatsView/ChatDV/EditorView/McpAppViews'
-import { showMcpAppInline } from '../ChatsView/ChatDV/EditorView/mcpAppPlacement'
 import EmbeddedAppFrame from '../UIComponents/FloatModals/IframeModal/EmbeddedAppFrame'
 import { openEmbeddedAppInNewTab } from '../UIComponents/FloatModals/IframeModal/embeddedAppLocation'
 import { openToolHandoff } from '../UIComponents/FloatModals/IframeModal/embeddedToolHandoff'
@@ -537,17 +536,9 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         closeAppView(viewId)
         setAppViews(current => current.filter(item => item.viewId !== viewId))
     }
-    // AT-3209: a view that asks to go back to the chat and can show inline leaves the pane and shows
-    // under its answer (McpAppViews); the pane's copy goes, so it never runs twice.
-    const showAppViewInline = viewId => {
-        removeTransferredAppView(viewId)
-        showMcpAppInline(viewId, { stayInline: true })
-    }
-    // The views mounted here (shown or not): their answer shows a card, never a second frame.
-    const hostedViewIds = useMemo(() => new Set(appViews.map(view => view.viewId)), [appViews])
     const appPane = useMemo(
-        () => ({ open: openAppView, selectedViewId: selectedAppViewId, hostedViewIds }),
-        [openAppView, selectedAppViewId, hostedViewIds]
+        () => ({ open: openAppView, selectedViewId: selectedAppViewId }),
+        [openAppView, selectedAppViewId]
     )
     // The app-wide embed windows (IframeModal, McpAppModal) live outside this tree: they open their
     // app here through the bridge, both from their header's assistant-mode button and whenever an app
@@ -1784,7 +1775,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                             view={view}
                                             language={user.language}
                                             onClose={() => closeAppView(view.viewId)}
-                                            onShowInline={() => showAppViewInline(view.viewId)}
                                         />
                                     )}
                                 </div>

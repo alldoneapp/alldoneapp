@@ -5,17 +5,13 @@ const showWorkspaceSchema = {
     function: {
         name: TOOL_NAME,
         description:
-            "Show a real alldone task, note, goal, artifact, project list, or the conversation in the user's Anna workspace. Prefer tasks, notes or goals list views when showing created or updated items. New tasks are automatically scrolled into view and highlighted in their task list; do not open task details to confirm creation, even if the list is still loading. Open an individual detail view when the user asks for details or needs its content. Successful mutations already reveal the saved item; do not repeat that confirmation. Does not mutate the displayed work. Use verified IDs; projectId is required for individual objects and optional for cross-project lists. A successful result only queues presentation; the user may keep their current view open.",
+            "Show a real alldone task, note, goal, project list, or the conversation in the user's Anna workspace. Prefer tasks, notes or goals list views when showing created or updated items. New tasks are automatically scrolled into view and highlighted in their task list; do not open task details to confirm creation, even if the list is still loading. Open an individual detail view when the user asks for details or needs its content. Successful mutations already reveal the saved item; do not repeat that confirmation. Does not mutate the displayed work. Use verified IDs; projectId is required for individual objects and optional for cross-project lists. A successful result only queues presentation; the user may keep their current view open.",
         parameters: {
             type: 'object',
             properties: {
-                view: { type: 'string', enum: ['anna', 'tasks', 'notes', 'goals', 'task', 'note', 'goal', 'artifact'] },
+                view: { type: 'string', enum: ['anna', 'tasks', 'notes', 'goals', 'task', 'note', 'goal'] },
                 projectId: { type: 'string', description: 'Exact project ID. Omit for all-project lists.' },
-                objectId: {
-                    type: 'string',
-                    description:
-                        'Exact ID for a single task, note, goal or artifact. An artifact opens at its current version.',
-                },
+                objectId: { type: 'string', description: 'Exact ID for a single task, note or goal.' },
                 assigneeId: {
                     type: 'string',
                     description: 'For a project task list, filter to this exact user or assistant ID.',
@@ -42,9 +38,7 @@ function isAnnaWorkspacePath(path) {
             ) ||
             /^\/projects\/[a-zA-Z0-9_-]+\/(tasks\/[a-zA-Z0-9_-]+\/(properties|chat)|notes\/[a-zA-Z0-9_-]+\/editor|goals\/[a-zA-Z0-9_-]+\/(properties|chat)|contacts\/[a-zA-Z0-9_-]+\/properties)$/.test(
                 path
-            ) ||
-            // One artifact (AT-3209): `show_workspace` and an artifact card in the chat open it here.
-            /^\/projects\/[a-zA-Z0-9_-]+\/artifacts\/[a-zA-Z0-9_-]+$/.test(path))
+            ))
     )
 }
 const highlightWorkspaceSchema = {

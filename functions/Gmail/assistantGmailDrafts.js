@@ -484,6 +484,63 @@ async function resolveDraftTarget({ userId, draftId }) {
     })
 }
 
+/**
+ * Sends a stored Gmail draft as it is (chat cards, AT-3209: "Send" on a card the mailbox owner
+ * pressed; never an assistant tool). `target` is what `resolveDraftTarget` returned for the owner, so
+ * the draft is sent from the account it lives in. Gmail deletes the draft once it is sent, so a
+ * second call for the same draft fails instead of sending twice.
+ */
+async function sendGmailDraftForUser({ target, draftId }) {
+    const normalizedDraftId = typeof draftId === 'string' ? draftId.trim() : ''
+    if (!target?.gmail || !normalizedDraftId) {
+        return { success: false, message: 'A resolved Gmail draft is required before sending.' }
+    }
+    const response = await target.gmail.users.drafts.send({
+        userId: 'me',
+        requestBody: { id: normalizedDraftId },
+    })
+    const sent = response?.data || {}
+    return {
+        success: true,
+        projectId: target.account?.projectId || '',
+        gmailEmail: target.account?.gmailEmail || null,
+        messageId: sent.id || '',
+        threadId: sent.threadId || target.normalizedDraft?.threadId || '',
+    }
+}
+
+/**
+ * Subject, sender and thread of one message in the user's connected Gmail accounts, or null. Reads
+ * headers only (format `metadata`), for the wording of a chat card's "Archive" action.
+ */
+async function findGmailMessageSummary({ userId, messageId }) {
+    const normalizedMessageId = typeof messageId === 'string' ? messageId.trim() : ''
+    if (!userId || !normalizedMessageId) return null
+    return resolveMessageAcrossAccounts(userId, async ({ gmail, account }) => {
+        try {
+            const response = await gmail.users.messages.get({
+                userId: 'me',
+                id: normalizedMessageId,
+                format: 'metadata',
+                metadataHeaders: ['Subject', 'From'],
+            })
+            const message = response?.data
+            if (!message) return null
+            const normalized = normalizeGmailMessage(message, 0)
+            return {
+                messageId: message.id || normalizedMessageId,
+                threadId: message.threadId || '',
+                subject: decodeMimeWord(normalized.subject || ''),
+                from: normalized.from || '',
+                account: account.gmailEmail || '',
+                inInbox: Array.isArray(message.labelIds) && message.labelIds.includes('INBOX'),
+            }
+        } catch (error) {
+            return null
+        }
+    })
+}
+
 async function updateDraftInAccount({ gmail, draftId, mimeMessage, threadId = '' }) {
     const response = await gmail.users.drafts.update({
         userId: 'me',
@@ -812,11 +869,14 @@ module.exports = {
     createGmailReplyDraftForAssistantRequest,
     fetchDraftById,
     fetchDraftAttachments,
+    findGmailMessageSummary,
     normalizeAttachmentList,
     normalizeFileNameList,
     normalizeRecipientList,
     normalizeDraftData,
     pickLatestResult,
+    resolveDraftTarget,
     selectDefaultAccount,
+    sendGmailDraftForUser,
     updateGmailDraftForAssistantRequest,
 }

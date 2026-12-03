@@ -1,0 +1,682 @@
+'use strict'
+
+// Host actions on chat cards (AT-3209, catalog v1): the closed allowlist of things a Button,
+// ConfirmCard or Form may do when a person presses it (Karsten approved all four groups,
+// 2026-12-03): tasks (complete, postpone, create from a draft), the daily plan (apply, undo),
+// calendar (create an event in a suggested slot) and Gmail (send a drafted reply, archive a mail).
+//
+// Two halves, both server-side:
+//
+// - `prepareChatCardActions` runs when `show_ui` stores the card (chatUiTool.js). It checks that every
+//   object an action names exists and fits the action, and writes the HOST WORDING: what will happen,
+//   in words the server derives from the real object (the draft's recipients and subject, the event's
+//   title and time, how many tasks the plan moves), never from the model's label. A run steered by an
+//   email can put "Yes" on a button; it cannot make the card say anything but what the button does.
+//   The result is stored on the card as `ui.actions[componentId]` (server-written, so trusted).
+//
+// - `runHostAction` runs when somebody presses it (chatUiActionCallable.js). It acts as that person,
+//   re-checks that the object still matches what the card promised (e.g. the draft is unchanged) and
+//   runs the action through the SAME code the assistant tools and MCP use (`executeToolNatively` with
+//   no assistant, the daily plan service, the undo service), which also writes the Updates entry that
+//   code writes.
+//
+// Personal resources: an action in somebody's own mailbox, calendar or daily plan (`personal: true`)
+// runs only for the person the run acted for (`ownerUserId`); everybody else sees it disabled with
+// "Only <name> can do this". Shared objects (tasks) follow object access, checked for the presser.
+
+const crypto = require('crypto')
+const moment = require('moment-timezone')
+
+const ACTION_DEFINITIONS = {
+    completeTask: { personal: false },
+    postponeTask: { personal: false },
+    createTask: { personal: false },
+    applyDailyPlan: { personal: true, undoable: true },
+    undoDailyPlan: { personal: true },
+    createCalendarEvent: { personal: true },
+    sendEmailDraft: { personal: true },
+    archiveEmail: { personal: true },
+}
+
+const MAX_NAMES_IN_WORDING = 3
+const CALENDAR_MAX_DURATION_MS = 24 * 60 * 60 * 1000
+const CALENDAR_PAST_GRACE_MS = 5 * 60 * 1000
+
+class ChatCardActionError extends Error {
+    constructor(code, message) {
+        super(message)
+        this.code = code
+    }
+}
+
+const fail = (code, message) => {
+    throw new ChatCardActionError(code, message)
+}
+
+// Lazy, so the validator and the eval stay free of Firestore and the assistant core.
+const defaultDeps = () => ({
+    executeTool: (...args) => require('../assistantHelper').executeToolNatively(...args),
+    assertObjectAccess: (...args) => require('../../shared/privacyAccess').assertObjectAccess(...args),
+    assertProjectAccess: (...args) => require('../../shared/privacyAccess').assertProjectAccess(...args),
+    resolveDraftTarget: (...args) => require('../../Gmail/assistantGmailDrafts').resolveDraftTarget(...args),
+    sendDraft: (...args) => require('../../Gmail/assistantGmailDrafts').sendGmailDraftForUser(...args),
+    findGmailMessage: (...args) => require('../../Gmail/assistantGmailDrafts').findGmailMessageSummary(...args),
+    recordIntegrationToolActivity: (...args) =>
+        require('../../Feeds/integrationToolFeeds').recordIntegrationToolActivity(...args),
+    executeApplyDailyPlan: (...args) => require('../../Tasks/dailyPlanService').executeApplyDailyPlan(...args),
+    reverseAction: (...args) => require('../../shared/UndoActionService').reverseAction(...args),
+    now: () => Date.now(),
+})
+
+const withDeps = deps => ({ ...defaultDeps(), ...(deps || {}) })
+
+const cleanText = (value, max = 120) =>
+    String(value ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, max)
+const quote = value => `"${cleanText(value, 80)}"`
+const listNames = (names, total = names.length) => {
+    const shown = names.slice(0, MAX_NAMES_IN_WORDING).map(quote)
+    const more = total - shown.length
+    return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ')
+}
+const taskName = task => cleanText(task?.extendedName || task?.name || '', 120) || 'Untitled task'
+
+async function readUserData(db, userId) {
+    if (!userId) return {}
+    const snapshot = await db.doc(`users/${userId}`).get()
+    return snapshot.exists ? snapshot.data() || {} : {}
+}
+
+const userDisplayName = (userData, fallback = 'Someone') =>
+    cleanText(userData?.displayName || userData?.name || '', 60) || fallback
+
+// The user's zone: an IANA name when the profile has one, else a fixed offset in minutes.
+function userZone(userData = {}) {
+    const iana = [userData.timezone, userData.preferredTimezone].find(
+        value => typeof value === 'string' && value.trim() && moment.tz.zone(value.trim())
+    )
+    if (iana) return { timeZone: iana.trim(), offset: null }
+    const { TaskRetrievalService } = require('../../shared/TaskRetrievalService')
+    const raw =
+        (userData.timezone !== undefined ? userData.timezone : null) ??
+        (userData.timezoneOffset !== undefined ? userData.timezoneOffset : null) ??
+        (userData.timezoneMinutes !== undefined ? userData.timezoneMinutes : null) ??
+        (userData.preferredTimezone !== undefined ? userData.preferredTimezone : null)
+    const offset = TaskRetrievalService.normalizeTimezoneOffset(raw)
+    return { timeZone: '', offset: Number.isFinite(offset) ? offset : 0 }
+}
+
+const localMoment = (ms, zone) => (zone.timeZone ? moment(ms).tz(zone.timeZone) : moment(ms).utcOffset(zone.offset))
+const zoneOffsetMinutes = (ms, zone) => localMoment(ms, zone).utcOffset()
+
+/** The YYYY-MM-DD a postpone target names, in the presser's own day. */
+function resolvePostponeDate(to, now, zone) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(to)) return to
+    const today = localMoment(now, zone).startOf('day')
+    if (to === 'tomorrow') return today.clone().add(1, 'day').format('YYYY-MM-DD')
+    // Next week = the coming Monday (ISO weeks start on Monday).
+    return today.clone().add(1, 'week').startOf('isoWeek').format('YYYY-MM-DD')
+}
+
+const postponeWording = to =>
+    to === 'tomorrow' ? 'tomorrow' : to === 'nextWeek' ? 'next week' : moment(to, 'YYYY-MM-DD').format('ddd D MMM YYYY')
+
+async function readTaskForUser({ db, deps, userId, projectId, taskId }) {
+    try {
+        await deps.assertObjectAccess(db, userId, projectId, 'tasks', taskId)
+    } catch (error) {
+        fail(
+            'not-found',
+            `task "${taskId}" in project "${projectId}" cannot be used (${error?.message || 'no access'})`
+        )
+    }
+    const snapshot = await db.doc(`items/${projectId}/tasks/${taskId}`).get()
+    if (!snapshot.exists) fail('not-found', `task "${taskId}" does not exist`)
+    return snapshot.data() || {}
+}
+
+async function readProjectForUser({ db, deps, userId, projectId }) {
+    try {
+        await deps.assertProjectAccess(db, userId, projectId)
+    } catch (error) {
+        fail('permission-denied', `project "${projectId}" cannot be used (${error?.message || 'no access'})`)
+    }
+    const snapshot = await db.doc(`projects/${projectId}`).get()
+    return snapshot.exists ? snapshot.data() || {} : {}
+}
+
+function parseEventTime(value, zone) {
+    const hasOffset = /(Z|[+-]\d{2}:\d{2})$/.test(value)
+    const parsed = hasOffset
+        ? moment.parseZone(value, moment.ISO_8601, true)
+        : zone.timeZone
+          ? moment.tz(value, moment.ISO_8601, true, zone.timeZone)
+          : moment.utc(value, moment.ISO_8601, true).subtract(zone.offset, 'minutes')
+    return parsed.isValid() ? parsed.valueOf() : NaN
+}
+
+function formatEventWindow(startMs, endMs, zone) {
+    const start = localMoment(startMs, zone)
+    const end = localMoment(endMs, zone)
+    const sameDay = start.format('YYYY-MM-DD') === end.format('YYYY-MM-DD')
+    const zoneLabel = zone.timeZone || `UTC${start.format('Z')}`
+    return `${start.format('ddd D MMM YYYY, HH:mm')}–${end.format(sameDay ? 'HH:mm' : 'ddd D MMM, HH:mm')} (${zoneLabel})`
+}
+
+const draftDigest = draft =>
+    crypto
+        .createHash('sha256')
+        .update(
+            JSON.stringify([
+                draft.to || [],
+                draft.cc || [],
+                draft.bcc || [],
+                draft.subject || '',
+                draft.body || '',
+                draft.threadId || '',
+            ])
+        )
+        .digest('hex')
+
+// ---------------------------------------------------------------------------------------------
+// Preparing: existence checks and host wording, when the card is stored.
+
+const PREPARE = {
+    async completeTask({ db, deps, ownerUserId, context }) {
+        const task = await readTaskForUser({ db, deps, userId: ownerUserId, ...context })
+        if (task.done || task.inDone) fail('failed-precondition', `task ${quote(taskName(task))} is already done`)
+        const name = taskName(task)
+        return { host: { kind: 'completeTask', taskName: name, text: `Complete ${quote(name)}` } }
+    },
+
+    async postponeTask({ db, deps, ownerUserId, context }) {
+        const task = await readTaskForUser({ db, deps, userId: ownerUserId, ...context })
+        if (task.done || task.inDone) fail('failed-precondition', `task ${quote(taskName(task))} is already done`)
+        const name = taskName(task)
+        return {
+            host: {
+                kind: 'postponeTask',
+                taskName: name,
+                to: context.to,
+                text: `Postpone ${quote(name)} to ${postponeWording(context.to)}`,
+            },
+        }
+    },
+
+    async createTask({ db, deps, ownerUserId, context }) {
+        const project = await readProjectForUser({ db, deps, userId: ownerUserId, projectId: context.projectId })
+        const projectName = cleanText(project.name, 80) || 'the project'
+        // On a Form the name may come from what the presser types (catalog: a required `name` field).
+        const name = cleanText(context.name, 200) || null
+        return {
+            host: {
+                kind: 'createTask',
+                name,
+                projectName,
+                dueDate: context.dueDate || null,
+                text: `${name ? `Create the task ${quote(name)}` : 'Create a task'} in ${projectName}${
+                    context.dueDate ? `, due ${moment(context.dueDate, 'YYYY-MM-DD').format('ddd D MMM YYYY')}` : ''
+                }`,
+            },
+        }
+    },
+
+    async applyDailyPlan({ db, deps, ownerUserId, context }) {
+        const read = async ref => taskName(await readTaskForUser({ db, deps, userId: ownerUserId, ...ref }))
+        const seen = new Set()
+        for (const ref of [...context.plan, ...context.postpone]) {
+            const key = `${ref.projectId}:${ref.taskId}`
+            if (seen.has(key)) fail('invalid-argument', `task "${ref.taskId}" is listed twice`)
+            seen.add(key)
+        }
+        const planned = await Promise.all(context.plan.map(read))
+        const postponed = await Promise.all(context.postpone.map(read))
+        const parts = []
+        if (planned.length)
+            parts.push(
+                `plan ${planned.length} task${planned.length === 1 ? '' : 's'} for today (${listNames(planned)})`
+            )
+        if (postponed.length)
+            parts.push(
+                `postpone ${postponed.length} task${postponed.length === 1 ? '' : 's'} (${listNames(postponed)})`
+            )
+        const text = parts.join(' and ')
+        return {
+            host: {
+                kind: 'applyDailyPlan',
+                plannedCount: planned.length,
+                postponedCount: postponed.length,
+                plannedNames: planned.slice(0, MAX_NAMES_IN_WORDING),
+                postponedNames: postponed.slice(0, MAX_NAMES_IN_WORDING),
+                text: text.charAt(0).toUpperCase() + text.slice(1),
+            },
+        }
+    },
+
+    async undoDailyPlan({ db, ownerUserId, deps }) {
+        const plan = await latestDailyPlan(db, ownerUserId)
+        if (!plan) fail('failed-precondition', 'there is no applied daily plan to undo')
+        const userData = await readUserData(db, ownerUserId)
+        const zone = userZone(userData)
+        if (plan.localDateKey !== localMoment(deps.now(), zone).format('YYYY-MM-DD')) {
+            fail('failed-precondition', 'the latest applied daily plan is not from today')
+        }
+        const plannedCount = Array.isArray(plan.planned) ? plan.planned.length : 0
+        const postponedCount = Array.isArray(plan.postponedTaskKeys) ? plan.postponedTaskKeys.length : 0
+        return {
+            host: {
+                kind: 'undoDailyPlan',
+                plannedCount,
+                postponedCount,
+                text: `Undo today’s plan (${plannedCount} planned, ${postponedCount} postponed)`,
+            },
+            check: { actionId: plan.actionId || plan.requestId, localDateKey: plan.localDateKey },
+        }
+    },
+
+    async createCalendarEvent({ db, ownerUserId, context, deps }) {
+        const userData = await readUserData(db, ownerUserId)
+        const zone =
+            context.timeZone && moment.tz.zone(context.timeZone)
+                ? { timeZone: context.timeZone, offset: null }
+                : userZone(userData)
+        const start = parseEventTime(context.start, zone)
+        const end = parseEventTime(context.end, zone)
+        if (!Number.isFinite(start) || !Number.isFinite(end))
+            fail('invalid-argument', 'start and end must be valid times')
+        if (end <= start) fail('invalid-argument', 'end must be after start')
+        if (end - start > CALENDAR_MAX_DURATION_MS)
+            fail('invalid-argument', 'an event from a card lasts at most 24 hours')
+        if (start < deps.now() - CALENDAR_PAST_GRACE_MS) fail('invalid-argument', 'the event starts in the past')
+        const shownZone = userZone(userData).timeZone ? userZone(userData) : zone
+        const attendees = (context.attendees || []).map(email => email.toLowerCase())
+        const when = formatEventWindow(start, end, shownZone)
+        return {
+            host: {
+                kind: 'createCalendarEvent',
+                summary: cleanText(context.summary, 200),
+                start,
+                end,
+                timeZone: shownZone.timeZone || null,
+                attendees,
+                text: `Create the calendar event ${quote(context.summary)} on ${when}${
+                    attendees.length
+                        ? ` with ${attendees.slice(0, 5).join(', ')}${attendees.length > 5 ? ` and ${attendees.length - 5} more` : ''}`
+                        : ''
+                }`,
+            },
+        }
+    },
+
+    async sendEmailDraft({ ownerUserId, context, deps }) {
+        const target = await deps.resolveDraftTarget({ userId: ownerUserId, draftId: context.draftId })
+        if (!target || target.error || !target.normalizedDraft) {
+            fail('not-found', `Gmail draft "${context.draftId}" was not found in the connected mailbox`)
+        }
+        const draft = target.normalizedDraft
+        if (!draft.to.length && !draft.cc.length && !draft.bcc.length)
+            fail('failed-precondition', 'the draft has no recipients')
+        const account = cleanText(target.account?.gmailEmail, 120)
+        // Bcc addresses are not written into the card, which every reader of the chat can read; the
+        // owner sees how many there are, and the digest refuses a send if they changed.
+        const bccCount = draft.bcc.length
+        const recipients = draft.to.concat(draft.cc.map(address => `${address} (cc)`))
+        return {
+            host: {
+                kind: 'sendEmailDraft',
+                subject: cleanText(draft.subject, 200),
+                to: draft.to,
+                cc: draft.cc,
+                bccCount,
+                account: account || null,
+                text: `Send the email ${quote(draft.subject || '(no subject)')} to ${recipients.join(', ') || 'Bcc only'}${
+                    bccCount ? ` and ${bccCount} Bcc recipient${bccCount === 1 ? '' : 's'}` : ''
+                }${account ? ` from ${account}` : ''}`,
+            },
+            check: { draftMessageId: draft.messageId || '', digest: draftDigest(draft) },
+        }
+    },
+
+    async archiveEmail({ ownerUserId, context, deps }) {
+        const message = await deps.findGmailMessage({ userId: ownerUserId, messageId: context.messageId })
+        if (!message) fail('not-found', `email "${context.messageId}" was not found in the connected mailbox`)
+        const subject = cleanText(message.subject, 200)
+        const from = cleanText(message.from, 120)
+        return {
+            host: {
+                kind: 'archiveEmail',
+                subject,
+                from,
+                account: cleanText(message.account, 120) || null,
+                text: `Archive the email ${quote(subject || '(no subject)')}${from ? ` from ${from}` : ''}`,
+            },
+            check: { threadId: message.threadId || '' },
+        }
+    },
+}
+
+async function latestDailyPlan(db, userId) {
+    const snapshot = await db.collection(`users/${userId}/dailyPlans`).orderBy('appliedAt', 'desc').limit(1).get()
+    const doc = snapshot.docs[0]
+    return doc ? doc.data() || null : null
+}
+
+/**
+ * Checks every host action of a validated card and writes its host wording. Returns
+ * `{ ok: true, actions }` (`actions` keyed by component id, stored as `ui.actions`) or
+ * `{ ok: false, errors }` with messages the model can act on. Never throws for a bad card.
+ */
+async function prepareChatCardActions({ db, ui, runtime, deps }) {
+    const resolved = withDeps(deps)
+    const { actionReferencesOf } = require('./chatUiCatalog')
+    const references = actionReferencesOf(ui).filter(reference => reference.host)
+    if (!references.length) return { ok: true, actions: {} }
+    const ownerUserId = runtime?.requestUserId
+    if (!ownerUserId) return { ok: false, errors: ['Actions need the person this run acts for.'] }
+
+    const ownerName = userDisplayName(await readUserData(db, ownerUserId).catch(() => ({})))
+    const actions = {}
+    const errors = []
+    for (const reference of references) {
+        const definition = ACTION_DEFINITIONS[reference.name]
+        try {
+            const prepared = await PREPARE[reference.name]({
+                db,
+                deps: resolved,
+                ownerUserId,
+                context: reference.context,
+                runtime,
+            })
+            actions[reference.componentId] = {
+                name: reference.name,
+                personal: definition.personal,
+                ownerUserId,
+                ownerName,
+                host: prepared.host,
+                ...(prepared.check ? { check: prepared.check } : {}),
+            }
+        } catch (error) {
+            errors.push(
+                `${reference.componentId}: ${reference.name} ${error instanceof ChatCardActionError ? error.message : 'could not be checked'}.`
+            )
+            if (!(error instanceof ChatCardActionError)) {
+                console.warn('[chat ui] action check failed', { action: reference.name, error: error?.message })
+            }
+        }
+    }
+    return errors.length ? { ok: false, errors } : { ok: true, actions }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Running: when somebody presses it.
+
+// The daily plan and undo services throw errors with a code and a message written for the person.
+async function asCardError(work, fallback) {
+    try {
+        return await work()
+    } catch (error) {
+        if (error instanceof ChatCardActionError) throw error
+        if (error && typeof error.code === 'string' && typeof error.message === 'string') {
+            fail('failed-precondition', cleanText(error.message, 240) || fallback)
+        }
+        throw error
+    }
+}
+
+const toolSucceeded = result => !!result && result.success !== false && !result.error
+
+const toolError = (result, fallback) => cleanText(result?.error || result?.message || fallback, 240) || fallback
+
+function runtimeFor({ projectId, zone, language }) {
+    return {
+        // Not 'mcp': the presser acts in the app, so feeds are theirs, without an agent marker.
+        sourceChannel: 'chat_card',
+        userTimezoneOffset: zone.offset ?? null,
+        language: language || '',
+        projectId,
+        objectType: null,
+        objectId: null,
+    }
+}
+
+const RUN = {
+    async completeTask({ db, deps, uid, context, presser }) {
+        const task = await readTaskForUser({ db, deps, userId: uid, ...context })
+        const name = taskName(task)
+        if (task.done || task.inDone) return { text: `${quote(name)} was already done`, ...taskRef(context) }
+        const result = await deps.executeTool(
+            'update_task',
+            { taskId: context.taskId, projectId: context.projectId, completed: true },
+            context.projectId,
+            null,
+            uid,
+            {},
+            runtimeFor({ projectId: context.projectId, ...presser })
+        )
+        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The task could not be completed.'))
+        return { text: `Completed ${quote(name)}`, ...taskRef(context) }
+    },
+
+    async postponeTask({ db, deps, uid, context, presser }) {
+        const task = await readTaskForUser({ db, deps, userId: uid, ...context })
+        const name = taskName(task)
+        if (task.done || task.inDone) fail('failed-precondition', `${quote(name)} is already done.`)
+        const dueDate = resolvePostponeDate(context.to, deps.now(), presser.zone)
+        const result = await deps.executeTool(
+            'update_task',
+            { taskId: context.taskId, projectId: context.projectId, dueDate },
+            context.projectId,
+            null,
+            uid,
+            {},
+            runtimeFor({ projectId: context.projectId, ...presser })
+        )
+        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The task could not be postponed.'))
+        return {
+            text: `Postponed ${quote(name)} to ${moment(dueDate, 'YYYY-MM-DD').format('ddd D MMM YYYY')}`,
+            dueDate,
+            ...taskRef(context),
+        }
+    },
+
+    async createTask({ db, deps, uid, context, presser }) {
+        if (!cleanText(context.name, 200)) fail('invalid-argument', 'Give the task a name.')
+        const project = await readProjectForUser({ db, deps, userId: uid, projectId: context.projectId })
+        const result = await deps.executeTool(
+            'create_task',
+            {
+                name: context.name,
+                projectId: context.projectId,
+                ...(context.dueDate ? { dueDate: context.dueDate } : {}),
+                ...(context.description ? { description: context.description } : {}),
+                // The person pressed the button: it is their own request.
+                taskOrigin: 'user_request',
+            },
+            context.projectId,
+            null,
+            uid,
+            {},
+            runtimeFor({ projectId: context.projectId, ...presser })
+        )
+        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The task could not be created.'))
+        const taskId = result.taskId || result.task?.id || result.id || null
+        const projectId = result.projectId || context.projectId
+        return {
+            text: `Created ${quote(context.name)} in ${cleanText(project.name, 80) || 'the project'}`,
+            ...(taskId ? { objectType: 'task', projectId, objectId: taskId } : {}),
+        }
+    },
+
+    async applyDailyPlan({ db, deps, uid, context, presser, requestKey }) {
+        const now = deps.now()
+        const offset = zoneOffsetMinutes(now, presser.zone)
+        const tasks = []
+        for (const ref of context.plan) tasks.push({ ...ref, decision: 'plan', priority: ref.priority || 'should_do' })
+        for (const ref of context.postpone) tasks.push({ ...ref, decision: 'postpone' })
+        const decisions = await Promise.all(
+            tasks.map(async item => {
+                const snapshot = await db.doc(`items/${item.projectId}/tasks/${item.taskId}`).get()
+                const task = snapshot.exists ? snapshot.data() || {} : {}
+                const observed =
+                    task.userId !== uid && Array.isArray(task.observersIds) && task.observersIds.includes(uid)
+                return {
+                    projectId: item.projectId,
+                    taskId: item.taskId,
+                    decision: item.decision,
+                    isObservedTask: observed,
+                    ...(item.decision === 'plan' ? { priority: item.priority } : {}),
+                }
+            })
+        )
+        const result = await asCardError(
+            () =>
+                deps.executeApplyDailyPlan({
+                    actorUserId: uid,
+                    data: {
+                        // One request per card: a retried press is the same plan, which the service applies once.
+                        requestId: `chatcard_${requestKey}`,
+                        timezoneOffset: offset,
+                        localDateKey: localMoment(now, presser.zone).format('YYYY-MM-DD'),
+                        tasks: decisions,
+                    },
+                    db,
+                }),
+            'The plan could not be applied.'
+        )
+        const skipped = Array.isArray(result.skipped) ? result.skipped.length : 0
+        return {
+            text: `Planned ${result.plannedCount ?? 0}, postponed ${result.postponedCount ?? 0}${
+                skipped ? `, ${skipped} skipped (no longer due today, done or changed)` : ''
+            }`,
+            undo: result.actionId ? { actionId: result.actionId } : null,
+        }
+    },
+
+    async undoDailyPlan({ db, deps, uid, spec }) {
+        const actionId = spec.check?.actionId
+        if (!actionId) fail('failed-precondition', 'This card does not name a plan to undo.')
+        await asCardError(
+            () => deps.reverseAction({ db, userId: uid, actionId, direction: 'undo' }),
+            'The plan could not be undone.'
+        )
+        return { text: 'Undid today’s plan' }
+    },
+
+    async createCalendarEvent({ deps, uid, context, presser, spec, projectId }) {
+        if (Number(spec.host?.start) < deps.now() - CALENDAR_PAST_GRACE_MS) {
+            fail('failed-precondition', 'This time has passed. Ask for a new slot.')
+        }
+        const args = {
+            summary: context.summary,
+            start: context.start,
+            end: context.end,
+            ...(context.timeZone ? { timeZone: context.timeZone } : {}),
+            ...(context.attendees?.length ? { attendees: context.attendees } : {}),
+        }
+        const result = await deps.executeTool(
+            'create_calendar_event',
+            args,
+            projectId,
+            null,
+            uid,
+            {},
+            runtimeFor({ projectId, ...presser })
+        )
+        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The event could not be created.'))
+        return {
+            text: `Created the calendar event ${quote(context.summary)}`,
+            ...(typeof result.joinUrl === 'string' && /^https:\/\//.test(result.joinUrl)
+                ? { url: result.joinUrl }
+                : {}),
+        }
+    },
+
+    async sendEmailDraft({ db, deps, uid, context, spec }) {
+        const target = await deps.resolveDraftTarget({ userId: uid, draftId: context.draftId })
+        if (!target || target.error || !target.normalizedDraft) {
+            fail('failed-precondition', 'The draft no longer exists. It may have been sent or deleted.')
+        }
+        const draft = target.normalizedDraft
+        const unchanged =
+            (draft.messageId || '') === (spec.check?.draftMessageId || '') && draftDigest(draft) === spec.check?.digest
+        if (!unchanged) {
+            fail(
+                'failed-precondition',
+                'The draft changed after this card was made, so it was not sent. Check it in Gmail and send it there.'
+            )
+        }
+        const result = await deps.sendDraft({ target, draftId: context.draftId })
+        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The email could not be sent.'))
+        await deps.recordIntegrationToolActivity({
+            db,
+            toolName: 'send_gmail_draft',
+            toolArgs: {},
+            result: { ...result, success: true, subject: draft.subject, to: draft.to },
+            userId: uid,
+            getFeedUser: () => require('../../shared/UserHelper').UserHelper.getFeedUserData(db, uid),
+        })
+        return { text: `Sent ${quote(draft.subject || '(no subject)')}` }
+    },
+
+    async archiveEmail({ deps, uid, context, presser, projectId, spec }) {
+        const result = await deps.executeTool(
+            'update_gmail_email',
+            { messageId: context.messageId, removeLabelIds: ['INBOX'] },
+            projectId,
+            null,
+            uid,
+            {},
+            runtimeFor({ projectId, ...presser })
+        )
+        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The email could not be archived.'))
+        return { text: `Archived ${quote(spec.host?.subject || result.subject || 'the email')}` }
+    },
+}
+
+const taskRef = context => ({ objectType: 'task', projectId: context.projectId, objectId: context.taskId })
+
+/**
+ * Runs one host action for the person who pressed it. `spec` is the stored `ui.actions[componentId]`
+ * (server-written), `context` the stored, validated arguments (never the client's). Throws
+ * `ChatCardActionError` with a message for the person; returns `{ text, ...result }`.
+ */
+async function runHostAction({ db, uid, name, context, spec, projectId, requestKey, deps }) {
+    const resolved = withDeps(deps)
+    const definition = ACTION_DEFINITIONS[name]
+    if (!definition || !RUN[name]) fail('invalid-argument', 'This card carries an action the app does not know.')
+    if (definition.personal && spec?.ownerUserId !== uid) {
+        fail('permission-denied', `Only ${spec?.ownerName || 'the person this card was made for'} can do this.`)
+    }
+    const userData = await readUserData(db, uid)
+    const presser = { zone: userZone(userData), language: userData.language || '' }
+    return RUN[name]({ db, deps: resolved, uid, context, spec, presser, projectId, requestKey })
+}
+
+/** The follow-up undo of an applied daily plan, offered on the card that applied it. */
+async function undoHostAction({ db, uid, state, spec, deps }) {
+    const resolved = withDeps(deps)
+    if (spec?.ownerUserId !== uid) {
+        fail('permission-denied', `Only ${spec?.ownerName || 'the person this card was made for'} can do this.`)
+    }
+    if (!state?.undo?.actionId) fail('failed-precondition', 'There is nothing to undo.')
+    await asCardError(
+        () => resolved.reverseAction({ db, userId: uid, actionId: state.undo.actionId, direction: 'undo' }),
+        'This could not be undone.'
+    )
+    return { text: 'Undone' }
+}
+
+module.exports = {
+    ACTION_DEFINITIONS,
+    ChatCardActionError,
+    draftDigest,
+    formatEventWindow,
+    prepareChatCardActions,
+    resolvePostponeDate,
+    runHostAction,
+    undoHostAction,
+    userDisplayName,
+    userZone,
+}

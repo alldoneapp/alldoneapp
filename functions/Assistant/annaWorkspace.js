@@ -421,7 +421,7 @@ async function requestAnnaPresentation({ db, runtime, args }) {
     const { view, projectId, objectId, assigneeId, tab } = args || {}
     if (!showWorkspaceSchema.function.parameters.properties.view.enum.includes(view))
         fail('invalid-argument', 'Unknown workspace view.')
-    const single = ['task', 'note', 'goal', 'artifact'].includes(view)
+    const single = ['task', 'note', 'goal'].includes(view)
     if (assigneeId && (!validId(assigneeId) || view !== 'tasks' || !projectId))
         fail('invalid-argument', 'A task assignee filter needs a project.')
     if (tab && !['properties', 'chat'].includes(tab)) fail('invalid-argument', 'Unknown object tab.')
@@ -437,7 +437,6 @@ async function requestAnnaPresentation({ db, runtime, args }) {
                 task: `items/${projectId}/tasks`,
                 note: `noteItems/${projectId}/notes`,
                 goal: `goals/${projectId}/items`,
-                artifact: `artifactItems/${projectId}/artifacts`,
             }
             const object = await db.doc(`${paths[view]}/${objectId}`).get()
             if (!object.exists) fail('not-found', 'That object no longer exists.')
@@ -451,10 +450,7 @@ async function requestAnnaPresentation({ db, runtime, args }) {
         }
     }
     let path = null
-    // An artifact opens at its own address, which has no tab (AT-3209).
-    if (view === 'artifact') path = `/projects/${projectId}/artifacts/${objectId}`
-    else if (single)
-        path = `/projects/${projectId}/${view}s/${objectId}/${view === 'note' ? 'editor' : tab || 'properties'}`
+    if (single) path = `/projects/${projectId}/${view}s/${objectId}/${view === 'note' ? 'editor' : tab || 'properties'}`
     else if (view !== 'anna') {
         const suffix = view === 'notes' ? 'all' : 'open'
         path = projectId

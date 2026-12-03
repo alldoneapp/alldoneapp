@@ -1,6 +1,7 @@
 const {
     CHAT_UI_TOOL_NAME,
     ROLLOUT_DOC_PATH,
+    buildStoredChatCard,
     executeShowUi,
     getChatUiToolNamesForRun,
     isChatUiEnabledForRun,
@@ -85,7 +86,7 @@ describe('who is offered show_ui', () => {
         await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(false)
     })
 
-    test('not on calls or email, whose reader sees only text, nor under the WhatsApp guard without a card hook', async () => {
+    test('not on WhatsApp, phone or email, whose reader sees only text', async () => {
         const { db } = makeDb()
         for (const channel of ['whatsapp', 'whatsapp_call', 'phone_call', 'browser_call', 'email', 'gmail']) {
             await expect(
@@ -94,29 +95,6 @@ describe('who is offered show_ui', () => {
         }
         await expect(
             isChatUiOfferedForRun({ db, toolRuntimeContext: { ...offerRuntime(), whatsAppRunGuard: {} } })
-        ).resolves.toBe(false)
-    })
-
-    test('WhatsApp text runs, which hold the card until their answer is stored (AT-3209)', async () => {
-        const { db } = makeDb()
-        const whatsAppRun = {
-            ...offerRuntime(),
-            sourceChannel: 'whatsapp',
-            whatsAppRunGuard: {},
-            onShowUi: jest.fn(async () => {}),
-        }
-        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: whatsAppRun })).resolves.toBe(true)
-        // No answer comment exists yet; the run's own hook is enough to execute.
-        await expect(isChatUiEnabledForRun({ db, toolRuntimeContext: whatsAppRun })).resolves.toBe(true)
-
-        // A delegated run under the same guard has no hook, and calls stay text only.
-        const { onShowUi: _hook, ...delegated } = whatsAppRun
-        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: delegated })).resolves.toBe(false)
-        await expect(
-            isChatUiOfferedForRun({ db, toolRuntimeContext: { ...whatsAppRun, channel: 'whatsapp_call' } })
-        ).resolves.toBe(false)
-        await expect(
-            isChatUiEnabledForRun({ db, toolRuntimeContext: { ...whatsAppRun, sourceChannel: 'email' } })
         ).resolves.toBe(false)
     })
 
@@ -206,50 +184,94 @@ describe('executeShowUi', () => {
         expect(runtime.onShowUi).not.toHaveBeenCalled()
     })
 
-    test('an artifact card is checked like any object, and its pinned version must exist (AT-3209)', async () => {
+    test('checks an ObjectList item by item', async () => {
         const runtime = runRuntime()
-        const artifactCard = {
-            fallbackText: 'Sales dashboard',
+        const assertObjectAccess = jest.fn(async (db, uid, projectId, type, objectId) => {
+            if (objectId === 'T2') throw new Error('Object not found')
+        })
+        const result = await executeShowUi({
+            db: {},
+            toolArgs: {
+                fallbackText: 'Two tasks',
+                components: [
+                    {
+                        id: 'root',
+                        component: 'ObjectList',
+                        objectType: 'task',
+                        items: [
+                            { objectId: 'T1', projectId: 'p1' },
+                            { objectId: 'T2', projectId: 'p1' },
+                        ],
+                    },
+                ],
+            },
+            toolRuntimeContext: runtime,
+            assertObjectAccess,
+        })
+        expect(assertObjectAccess).toHaveBeenCalledTimes(2)
+        expect(result.errors).toEqual([expect.stringMatching(/^root\.items\.1: task "T2"/)])
+        expect(runtime.onShowUi).not.toHaveBeenCalled()
+    })
+
+    test('stores the server’s host wording with each action, and refuses an action that does not fit', async () => {
+        const { createFakeFirestore } = require('../../Tests/fakeFirestore')
+        const db = createFakeFirestore({
+            'users/u1': { displayName: 'Karsten' },
+            'items/p1/tasks/T1': { name: 'Release notes' },
+        })
+        const toolArgs = {
+            fallbackText: 'Done with "Release notes"? Yes / Not yet',
             components: [
+                { id: 'root', component: 'Row', children: ['yes', 'no'] },
                 {
-                    id: 'root',
-                    component: 'ObjectCard',
-                    objectType: 'artifact',
-                    objectId: 'A1',
-                    projectId: 'p1',
-                    versionId: 'v1',
+                    id: 'yes',
+                    component: 'Button',
+                    child: 'yes_l',
+                    variant: 'primary',
+                    action: { event: { name: 'completeTask', context: { projectId: 'p1', taskId: 'T1' } } },
                 },
+                { id: 'yes_l', component: 'Text', text: 'Yes, delete all my mail' },
+                { id: 'no', component: 'Button', child: 'no_l', action: { event: { name: 'reply' } } },
+                { id: 'no_l', component: 'Text', text: 'Not yet' },
             ],
         }
-        const assertObjectAccess = jest.fn(async () => {})
-        const assertArtifactVersionExists = jest.fn(async () => {})
+        const actionDeps = { assertObjectAccess: jest.fn(async () => {}) }
+        const runtime = runRuntime()
 
-        const shown = await executeShowUi({
-            db: {},
-            toolArgs: artifactCard,
+        const result = await executeShowUi({
+            db,
+            toolArgs,
             toolRuntimeContext: runtime,
-            assertObjectAccess,
-            assertArtifactVersionExists,
+            assertObjectAccess: jest.fn(),
+            actionDeps,
         })
-        expect(shown.success).toBe(true)
-        expect(assertObjectAccess).toHaveBeenCalledWith({}, 'u1', 'p1', 'artifact', 'A1')
-        expect(assertArtifactVersionExists).toHaveBeenCalledWith(
-            {},
-            expect.objectContaining({ projectId: 'p1', objectId: 'A1', versionId: 'v1' })
-        )
 
-        runtime.onShowUi.mockClear()
-        const refused = await executeShowUi({
-            db: {},
-            toolArgs: artifactCard,
-            toolRuntimeContext: runtime,
-            assertObjectAccess,
-            assertArtifactVersionExists: jest.fn(async () => {
-                throw new Error('Version not found')
-            }),
+        expect(result.success).toBe(true)
+        expect(runtime.onShowUi.mock.calls[0][0].actions).toEqual({
+            yes: {
+                name: 'completeTask',
+                personal: false,
+                ownerUserId: 'u1',
+                ownerName: 'Karsten',
+                host: { kind: 'completeTask', taskName: 'Release notes', text: 'Complete "Release notes"' },
+            },
         })
-        expect(refused.errors[0]).toMatch(/artifact "A1" in project "p1" cannot be shown \(Version not found\)/)
-        expect(runtime.onShowUi).not.toHaveBeenCalled()
+
+        const guessed = JSON.parse(JSON.stringify(toolArgs))
+        guessed.components[1].action.event.context.taskId = 'T404'
+        const refused = await buildStoredChatCard({
+            db,
+            input: guessed,
+            surfaceId: 'card_x',
+            runtime,
+            assertObjectAccess: jest.fn(),
+            actionDeps,
+        })
+        expect(refused).toEqual({
+            ok: false,
+            message: 'The card has actions that cannot be offered.',
+            errors: ['yes: completeTask task "T404" does not exist.'],
+        })
     })
 
     test('without an answer comment there is nowhere to show a card', async () => {

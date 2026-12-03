@@ -102,6 +102,15 @@ describe('buildIntegrationActivity: what an entry says', () => {
         expect(activity.entryText).not.toContain('hidden')
     })
 
+    test('a draft sent from a chat card names subject and recipients', () => {
+        const activity = buildIntegrationActivity(
+            'send_gmail_draft',
+            {},
+            { success: true, subject: 'Re: Offer', to: ['anna@example.com'], gmailEmail: 'k@example.com' }
+        )
+        expect(activity.entryText).toBe("sent the email 'Re: Offer' to anna@example.com")
+    })
+
     test('an Outlook draft and a reply draft say so', () => {
         expect(
             buildIntegrationActivity(
