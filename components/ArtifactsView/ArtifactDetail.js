@@ -529,7 +529,7 @@ export default function ArtifactDetail({ projectId, artifactId, onBack }) {
                 )}
                 <HeaderAction
                     testID="artifact-open-full-screen"
-                    icon="maximize-2"
+                    icon="external-link"
                     label={translate('Open full screen')}
                     onPress={openFullScreen}
                 />
