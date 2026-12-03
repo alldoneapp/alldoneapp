@@ -380,5 +380,70 @@ it('reports its count and its newest artifact date, so All projects can order th
         { id: 'newest', title: 'Deck', kind: 'pdf', lastEditionDate: newest },
     ]
     await render({ inAllProjects: true, onLoaded })
-    expect(onLoaded).toHaveBeenLastCalledWith('project-a', 3, newest)
+    // The last number is how many came from chats (AT-3209): none of these.
+    expect(onLoaded).toHaveBeenLastCalledWith('project-a', 3, newest, 0)
+})
+
+describe('From chats (AT-3209)', () => {
+    const chat = { type: 'topics', id: 'chat-1', projectId: 'project-a' }
+    const T = Date.UTC(2026, 10, 1)
+    const rowIds = tree =>
+        tree.root
+            .findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('artifact-row-'), {
+                deep: false,
+            })
+            .map(row => row.props.testID)
+
+    beforeEach(() => {
+        mockArtifacts = [
+            { id: 'made', title: 'Dashboard', kind: 'web', lastEditionDate: T - 1000, parentObject: chat },
+            { id: 'uploaded', title: 'Report', kind: 'pdf', lastEditionDate: T },
+            { id: 'made-too', title: 'Notes', kind: 'markdown', lastEditionDate: T - 2000, parentObject: chat },
+        ]
+    })
+
+    afterEach(() => {
+        const { setArtifactsFromChatsOnly } = require('./artifactsNavigationState')
+        act(() => setArtifactsFromChatsOnly(false))
+    })
+
+    it('narrows the list to what assistants made in chats, and back', async () => {
+        const tree = await render()
+        expect(rowIds(tree)).toEqual(['artifact-row-made', 'artifact-row-uploaded', 'artifact-row-made-too'])
+
+        await act(async () => pressable(tree, 'artifacts-from-chats').props.onPress())
+        expect(rowIds(tree)).toEqual(['artifact-row-made', 'artifact-row-made-too'])
+        // The kind chips offer what is left.
+        expect(tree.root.findAllByProps({ testID: 'artifacts-kind-documents' }).length).toBeGreaterThan(0)
+
+        await act(async () => pressable(tree, 'artifacts-from-chats').props.onPress())
+        expect(rowIds(tree)).toHaveLength(3)
+    })
+
+    it('is offered only while it is a choice, and stays while it is on', async () => {
+        mockArtifacts = [{ id: 'uploaded', title: 'Report', kind: 'pdf', lastEditionDate: 2 }]
+        const none = await render()
+        expect(none.root.findAllByProps({ testID: 'artifacts-from-chats' })).toHaveLength(0)
+
+        const { setArtifactsFromChatsOnly } = require('./artifactsNavigationState')
+        await act(async () => setArtifactsFromChatsOnly(true))
+        expect(none.root.findAllByProps({ testID: 'artifacts-from-chats' }).length).toBeGreaterThan(0)
+        expect(none.root.findAllByProps({ testID: 'artifacts-from-chats-empty' }).length).toBeGreaterThan(0)
+        expect(rowIds(none)).toEqual([])
+    })
+
+    it('reports to All projects what it lists, and how many came from chats', async () => {
+        const onLoaded = jest.fn()
+        const { setArtifactsFromChatsOnly } = require('./artifactsNavigationState')
+        await render({ inAllProjects: true, onLoaded })
+        expect(onLoaded).toHaveBeenLastCalledWith('project-a', 3, T, 2)
+
+        // Narrowed, the project is ordered by its newest artifact from a chat.
+        await act(async () => setArtifactsFromChatsOnly(true))
+        expect(onLoaded).toHaveBeenLastCalledWith('project-a', 2, T - 1000, 2)
+
+        mockArtifacts = [{ id: 'uploaded', title: 'Report', kind: 'pdf', lastEditionDate: 2 }]
+        const hidden = await render({ inAllProjects: true, onLoaded })
+        expect(hidden.toJSON()).toBeNull()
+    })
 })

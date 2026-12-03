@@ -85,7 +85,7 @@ describe('who is offered show_ui', () => {
         await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(false)
     })
 
-    test('not on WhatsApp, phone or email, whose reader sees only text', async () => {
+    test('not on calls or email, whose reader sees only text, nor under the WhatsApp guard without a card hook', async () => {
         const { db } = makeDb()
         for (const channel of ['whatsapp', 'whatsapp_call', 'phone_call', 'browser_call', 'email', 'gmail']) {
             await expect(
@@ -94,6 +94,29 @@ describe('who is offered show_ui', () => {
         }
         await expect(
             isChatUiOfferedForRun({ db, toolRuntimeContext: { ...offerRuntime(), whatsAppRunGuard: {} } })
+        ).resolves.toBe(false)
+    })
+
+    test('WhatsApp text runs, which hold the card until their answer is stored (AT-3209)', async () => {
+        const { db } = makeDb()
+        const whatsAppRun = {
+            ...offerRuntime(),
+            sourceChannel: 'whatsapp',
+            whatsAppRunGuard: {},
+            onShowUi: jest.fn(async () => {}),
+        }
+        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: whatsAppRun })).resolves.toBe(true)
+        // No answer comment exists yet; the run's own hook is enough to execute.
+        await expect(isChatUiEnabledForRun({ db, toolRuntimeContext: whatsAppRun })).resolves.toBe(true)
+
+        // A delegated run under the same guard has no hook, and calls stay text only.
+        const { onShowUi: _hook, ...delegated } = whatsAppRun
+        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: delegated })).resolves.toBe(false)
+        await expect(
+            isChatUiOfferedForRun({ db, toolRuntimeContext: { ...whatsAppRun, channel: 'whatsapp_call' } })
+        ).resolves.toBe(false)
+        await expect(
+            isChatUiEnabledForRun({ db, toolRuntimeContext: { ...whatsAppRun, sourceChannel: 'email' } })
         ).resolves.toBe(false)
     })
 
@@ -180,6 +203,52 @@ describe('executeShowUi', () => {
 
         expect(result.success).toBe(false)
         expect(result.errors[0]).toMatch(/obj: task "T1" in project "p1" cannot be shown \(Object not found\)/)
+        expect(runtime.onShowUi).not.toHaveBeenCalled()
+    })
+
+    test('an artifact card is checked like any object, and its pinned version must exist (AT-3209)', async () => {
+        const runtime = runRuntime()
+        const artifactCard = {
+            fallbackText: 'Sales dashboard',
+            components: [
+                {
+                    id: 'root',
+                    component: 'ObjectCard',
+                    objectType: 'artifact',
+                    objectId: 'A1',
+                    projectId: 'p1',
+                    versionId: 'v1',
+                },
+            ],
+        }
+        const assertObjectAccess = jest.fn(async () => {})
+        const assertArtifactVersionExists = jest.fn(async () => {})
+
+        const shown = await executeShowUi({
+            db: {},
+            toolArgs: artifactCard,
+            toolRuntimeContext: runtime,
+            assertObjectAccess,
+            assertArtifactVersionExists,
+        })
+        expect(shown.success).toBe(true)
+        expect(assertObjectAccess).toHaveBeenCalledWith({}, 'u1', 'p1', 'artifact', 'A1')
+        expect(assertArtifactVersionExists).toHaveBeenCalledWith(
+            {},
+            expect.objectContaining({ projectId: 'p1', objectId: 'A1', versionId: 'v1' })
+        )
+
+        runtime.onShowUi.mockClear()
+        const refused = await executeShowUi({
+            db: {},
+            toolArgs: artifactCard,
+            toolRuntimeContext: runtime,
+            assertObjectAccess,
+            assertArtifactVersionExists: jest.fn(async () => {
+                throw new Error('Version not found')
+            }),
+        })
+        expect(refused.errors[0]).toMatch(/artifact "A1" in project "p1" cannot be shown \(Version not found\)/)
         expect(runtime.onShowUi).not.toHaveBeenCalled()
     })
 

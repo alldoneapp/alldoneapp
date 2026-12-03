@@ -430,7 +430,9 @@ person's own message (Anna's view sends it through its queue via `ChatUiReplyCon
   `interactWithChatStream` (which builds the tool list) _before_ `storeBotAnswerStream` creates the
   answer comment and sets `onShowUi`. `getChatUiToolNamesForRun` therefore cannot require the hook;
   `isChatUiEnabledForRun` (execution, in `isToolAllowedForExecution`) does. Neither is offered on
-  WhatsApp, phone, email or to an unverified caller.
+  phone, WhatsApp call or email runs or to an unverified caller. WhatsApp text runs are offered it:
+  their choices go out as WhatsApp buttons or a list (`calendar-reminders-whatsapp.md`, "Chat cards
+  on WhatsApp").
 - **Never deferred behind tool search** (`NEVER_DEFERRED_TOOL_NAMES`). In the first local run it was
   deferred and the model answered with a numbered list; nobody searches for a UI tool. The price: the
   schema (about 1,250 tokens) rides along on every app chat request. Trim its description before

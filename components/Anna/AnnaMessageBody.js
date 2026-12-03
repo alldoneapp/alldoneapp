@@ -2,6 +2,7 @@ import React, { memo } from 'react'
 import MessageItemBody from '../ChatsView/ChatDV/EditorView/MessageItemBody'
 import useAnnaStreamingText from './useAnnaStreamingText'
 import { sameChatUi } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiModel'
+import { sameToolCards, sameUiState } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiToolCards'
 
 // Give an open fenced block its final layout as it grows, rather than rendering
 // it as a paragraph until the closing fence arrives. The source stays untouched.
@@ -33,16 +34,21 @@ const sameFields = (a, b) =>
     (!!a && !!b && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => a[key] === b[key]))
 
 // The timeline constructs presentation objects on each snapshot. Compare those shallowly
-// so a token in the last answer does not reparse every older message's markdown.
+// so a token in the last answer does not reparse every older message's markdown. Chat cards are
+// immutable once stored (sameChatUi), and the server's card state is a small map (AT-3209).
+const sameIdentity = (a, b) => a === b
+const SAME_PROP = new Map([
+    ['ui', sameChatUi],
+    ['toolCards', sameToolCards],
+    ['uiState', sameUiState],
+    ['chat', sameFields],
+    ['creatorData', sameFields],
+    ['containerStyle', sameFields],
+])
+
 export default memo(
     AnnaMessageBody,
     (a, b) =>
         Object.keys(a).length === Object.keys(b).length &&
-        Object.keys(a).every(key =>
-            key === 'ui'
-                ? sameChatUi(a.ui, b.ui)
-                : ['chat', 'creatorData', 'containerStyle'].includes(key)
-                  ? sameFields(a[key], b[key])
-                  : a[key] === b[key]
-        )
+        Object.keys(a).every(key => (SAME_PROP.get(key) || sameIdentity)(a[key], b[key]))
 )

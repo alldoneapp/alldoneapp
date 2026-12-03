@@ -367,3 +367,83 @@ full result and its 600-char origin note. Deliberately **out of scope**: `pushNo
 `sendWhatsAppForNotifications`, which mirrors FCM pushes as templated `project / object / update`
 summaries with a link. Those are notification summaries of arbitrary threads, not an assistant
 delivering its result, and folding them in would fill the daily topic with truncated noise.
+
+## Chat cards on WhatsApp (AT-3209)
+
+A WhatsApp text run may attach a chat card (`show_ui`, see "Chat cards" in
+`assistant-models-and-tools.md`) like an app chat. On WhatsApp a ChoicePicker or up to three Buttons
+arrive as WhatsApp's own tappable choices, and a tap answers exactly as a tap in the app does: the
+option's label is posted as the person's own message, and the next run reads it.
+
+**Who is offered the tool.** `isWhatsAppTextRun` in `chatUiTool.js`: `sourceChannel: 'whatsapp'`
+plus the run's own `onShowUi` hook. WhatsApp and phone calls (`channel`), email and delegated runs
+(the guard without the hook) stay text only. The kill switch applies as everywhere. The bridge
+answers out of a comment it writes only when the run is done, so `whatsAppAssistantBridge.js` sets
+the hook before the request, keeps the card (a second call replaces it), drops it when the run ends
+in a canned error (`discardChatUi`), and stores it as `ui` on the answer through
+`storeAssistantMessageInTopic(…, { ui })`, the same field the app's chat stream writes. A card with
+no answer text makes its fallbackText the answer. The model learns the WhatsApp rules from one line
+in the bridge's "WhatsApp formatting rules" system message, not from the shared tool description.
+
+**Delivery** (`whatsAppChatCards.js`, called by `processBatchForUser`). The order is: answer text,
+queue items deleted, one second of pause (Twilio does not promise order), then the choices. Only an
+answer that was sent (`success: true`) gets its choices. `deliverWhatsAppChatCard` never throws and the
+processor catches anyway, so a card can neither lose nor repeat the answer.
+
+| Card                                            | WhatsApp gets                                     |
+| ----------------------------------------------- | ------------------------------------------------- |
+| 1-3 options, every label ≤ 20 characters        | quick-reply buttons (`twilio/quick-reply`)        |
+| ≤ 10 options, every label ≤ 24 characters       | a list (`twilio/list-picker`), button "Auswählen" |
+| more options or a longer label                  | the numbered text list                            |
+| no single choice (ObjectCards, picker + button) | the card's fallbackText                           |
+| any Twilio failure on the interactive message   | the numbered text list, once                      |
+
+Options are one ChoicePicker, or one to three Buttons with nothing else that answers, in the order
+the app draws them. A label is never cut: a 21-24 character label in a 2-3 option card makes a list
+(two taps) rather than a cut button. The interactive message's text is the card's Text components
+(not button labels), else a short localized "Tap your answer:". The numbered list ends with "Reply
+with the number or your answer." (en/de/es, inline like `getWhatsAppTimeoutMessage`).
+
+**Twilio content.** Session content (inside the 24-hour window, which a card always is, since it
+follows the person's own message) needs no WhatsApp approval. Every text of a shape is a variable
+(`{{1}}` body, then title/id pairs; the list button is `{{2}}`), so one content resource per kind and
+option count serves every card: at most 3 quick-reply and 10 list shapes per environment, named
+`alldone_chat_card_v1_quick_reply_<n>` / `…_list_picker_<n>`. `TwilioWhatsAppService.getSessionContentSid`
+creates a shape on first use (`client.content.v1.contents.create`, the Content API body in snake
+case) and caches its SID in memory and in `whatsAppSessionContent/{key}` (server-only, no rule needed:
+the catch-all denies clients). Parallel first uses: `create()` on the cache doc decides, the loser's
+content is removed again. Twilio error 21655 ("The ContentSid is Invalid": deleted in the console or
+another account) forgets the cached SID, so the next card creates it again. Change a definition only
+together with `CONTENT_SHAPE_VERSION`.
+
+**Inbound** (`whatsAppChatCardReplies.js`, called by `whatsAppIncomingHandler.js` after the user and
+default project are known). Each button or row carries `ac1:<chatId>:<commentId>:<surfaceId>:<index>`
+(≤ 200 characters, else the numbered list is sent). It is read from `ButtonPayload` (documented for
+quick replies), `ListId`, or found in `InteractiveData`. Tamper-safe: the chat must be
+`BotChat<YYYYMMDD><uid>` of the sender's own account, the path is built from their own
+`defaultProjectId`, and the label comes from the card stored on that comment, never from the payload
+or `Body`. The label replaces `messageText` and `storedMessageText` and the message is queued as
+usual. A tap on a card that is not open gets a localized notice and no run: `outdated` (a later
+comment in the thread has a card, the card was replaced, or the payload does not resolve) or
+`answered` (a later message in the thread equals one of its labels). A message that only clarifies
+leaves the card open. A bare number ("2", "2.") becomes option 2 only when the card is the newest
+comment of today's topic, the number is in range and is not itself one of the labels.
+
+**Merge point for `uiState` (phase 1).** `resolveWhatsAppCardTap({ commentPath, surfaceId,
+optionIndex, uid })` is the one function the inbound path calls; it records nothing yet. The answer
+is recorded there, after its checks and before it returns `ok: true`, with the rule the action
+callable uses; the `answered` heuristic can then give way to `uiState`. Until then two quick taps on
+the same card can both pass and arrive merged into one run.
+
+**The app.** The card stays on the daily topic's answer comment, so app viewers see it and can answer
+it; such an answer runs in the app and is not sent to WhatsApp. Results mirrored into the daily topic
+(`whatsAppResultMirror.js`) carry no card.
+
+**Twilio console: nothing to configure.** The inbound webhook is the existing one. To verify on
+staging: (1) ask the assistant on WhatsApp something with a yes/no or 4+ option answer; (2) the
+contents appear under Messaging > Content Template Builder as `alldone_chat_card_v1_*`; do not submit
+them for approval, and deleting them is safe; (3) tap a list row and check the function log
+`resolveInboundChatCardReply` (`cardReply: 'tap'`). That Twilio sends a list row's id as `ListId` is
+not in its docs; if a row tap is queued as plain text, the log `interactive reply without a card
+payload` names the fields that arrived (names only): add the one that carries the `ac1:` payload to
+`readChatCardPayloadFromWebhook`.

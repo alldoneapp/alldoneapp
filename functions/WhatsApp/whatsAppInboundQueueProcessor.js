@@ -10,6 +10,7 @@ const {
     WHATSAPP_FUNCTION_TIMEOUT_SECONDS,
 } = require('../Assistant/assistantRunLimits')
 const { createWhatsAppRunGuard, WHATSAPP_TIMEOUT_CODE, getWhatsAppTimeoutMessage } = require('./whatsAppRunGuard')
+const { deliverWhatsAppChatCard } = require('./whatsAppChatCards')
 
 const QUEUE_STATUS_PENDING = 'pending'
 const QUEUE_STATUS_PROCESSING = 'processing'
@@ -97,6 +98,8 @@ async function processBatchForUser(userId, batch, options = {}) {
         messageSids,
     })
     const runGuard = createWhatsAppRunGuard(options.deadlineAt)
+    // The stored answer's id and chat card (AT-3209), reported by the bridge once the answer is stored.
+    let storedAnswer = null
 
     try {
         const { chatId, aiResponse } = await runGuard.run(async () => {
@@ -152,6 +155,9 @@ async function processBatchForUser(userId, batch, options = {}) {
                     messageSids,
                     whatsappFromNumber: fromNumber,
                     runGuard,
+                    onAnswerStored: answer => {
+                        storedAnswer = answer
+                    },
                 }
             )
             markBatchStage('processWhatsAppAssistantMessage', aiStart, {
@@ -171,7 +177,7 @@ async function processBatchForUser(userId, batch, options = {}) {
 
         const service = new TwilioWhatsAppService()
         const sendStart = Date.now()
-        await service.sendWhatsAppMessage(fromNumber, finalResponse, {
+        const answerSent = await service.sendWhatsAppMessage(fromNumber, finalResponse, {
             projectId,
             objectId: chatId,
             objectType: 'topics',
@@ -181,6 +187,28 @@ async function processBatchForUser(userId, batch, options = {}) {
         const deleteStart = Date.now()
         await deleteQueueItems(sortedBatch)
         markBatchStage('deleteQueueItems', deleteStart)
+
+        // Chat cards (AT-3209): the choices follow the answer, only once it is out and the queue is
+        // done with it, so a slow or failing card can neither lose nor repeat the answer.
+        // deliverWhatsAppChatCard falls back to a numbered text list and does not throw; the catch only
+        // keeps this batch out of the failure path below, whose items are already deleted.
+        if (storedAnswer?.ui && storedAnswer.commentId && fromNumber && answerSent?.success === true) {
+            const cardStart = Date.now()
+            try {
+                const delivery = await deliverWhatsAppChatCard({
+                    service,
+                    to: fromNumber,
+                    ui: storedAnswer.ui,
+                    projectId,
+                    chatId,
+                    commentId: storedAnswer.commentId,
+                    language: first.language,
+                })
+                markBatchStage('deliverWhatsAppChatCard', cardStart, { ...(delivery || {}) })
+            } catch (error) {
+                console.error('WhatsApp Queue: Chat card delivery failed', { userId, error: error?.message })
+            }
+        }
         markBatchStage('batchComplete', batchStart, { totalDurationMs: Date.now() - batchStart })
         console.log('WhatsApp Queue: Batch processed successfully', {
             userId,
@@ -287,6 +315,7 @@ async function processWhatsAppAssistantMessageWithRetry(
                     messageId: triggeringMessageId,
                     whatsappFromNumber: logContext.whatsappFromNumber || logContext.fromNumber || '',
                     ...(logContext.runGuard ? { runGuard: logContext.runGuard } : {}),
+                    ...(logContext.onAnswerStored ? { onAnswerStored: logContext.onAnswerStored } : {}),
                 }
             )
         } catch (error) {

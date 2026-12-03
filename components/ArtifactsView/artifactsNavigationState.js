@@ -104,3 +104,31 @@ export function useArtifactsActiveTab() {
 
     return [tab, setArtifactsActiveTab]
 }
+
+// "From chats" (AT-3209): only the artifacts assistants made in chats. One switch for every project,
+// like the Followed/All tab, so it stays on while moving between projects and All projects.
+let fromChatsOnly = false
+const fromChatsListeners = new Set()
+
+export function getArtifactsFromChatsOnly() {
+    return fromChatsOnly
+}
+
+export function setArtifactsFromChatsOnly(next) {
+    const value = next === true
+    if (value === fromChatsOnly) return
+    fromChatsOnly = value
+    fromChatsListeners.forEach(listener => listener(value))
+}
+
+export function useArtifactsFromChatsOnly() {
+    const [value, setValue] = useState(fromChatsOnly)
+
+    useEffect(() => {
+        setValue(fromChatsOnly)
+        fromChatsListeners.add(setValue)
+        return () => fromChatsListeners.delete(setValue)
+    }, [])
+
+    return [value, setArtifactsFromChatsOnly]
+}

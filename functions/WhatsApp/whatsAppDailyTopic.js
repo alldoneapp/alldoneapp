@@ -269,19 +269,23 @@ async function updateLastAssistantCommentData(projectId, chatId, assistantId, us
  * @param {string} assistantId
  * @param {string} responseText
  * @param {string} userId - The user who owns the topic (for updating AssistantLine)
+ * @param {Object} [options]
+ * @param {Object} [options.ui] - A chat card (`show_ui`, AT-3209) stored on the answer as in the app,
+ *        so app viewers see and can answer it; its choices go to WhatsApp separately.
  * @returns {Promise<string>} commentId
  */
-async function storeAssistantMessageInTopic(projectId, chatId, assistantId, responseText, userId) {
+async function storeAssistantMessageInTopic(projectId, chatId, assistantId, responseText, userId, options = {}) {
     console.log('WhatsApp DailyTopic: Storing assistant message', {
         projectId,
         chatId,
         assistantId,
         responseLength: responseText.length,
+        hasChatCard: !!options?.ui,
     })
     const commentId = uuidv4()
     const now = Date.now()
 
-    const comment = buildAssistantTopicComment(assistantId, responseText, now)
+    const comment = buildAssistantTopicComment(assistantId, responseText, now, options?.ui ? { ui: options.ui } : null)
 
     const commentRef = admin.firestore().doc(`chatComments/${projectId}/topics/${chatId}/comments/${commentId}`)
 

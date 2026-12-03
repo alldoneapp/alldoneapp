@@ -12032,9 +12032,15 @@ async function storeChunks(
         // this answer through the same write chain as the text, so the card can never land before
         // the comment exists (silent mode defers it) or be overwritten by a later text update, which
         // only ever writes the fields it names. Runs without an answer comment have no hook and so
-        // no tool; `isChatUiEnabledForRun` also refuses WhatsApp, phone and email runs, whose reader
-        // would see the text alone.
+        // no tool; `isChatUiEnabledForRun` also refuses phone, WhatsApp call and email runs, whose
+        // reader would see the text alone. WhatsApp text runs hold their card themselves and send its
+        // choices as WhatsApp buttons or a list (WhatsApp/whatsAppChatCards.js).
         runtimeContextForTools.onShowUi = ui => queueCommentUpdate({ ui })
+        // Cards the server attaches from tool results (`toolCards`, e.g. an artifact's preview) go
+        // the same way, in call order and bounded; `attachToolCard` (chatUi/chatUiToolCards.js) applies
+        // the rules of show_ui before it calls this.
+        const { createToolCardCollector } = require('./chatUi/chatUiToolCards')
+        runtimeContextForTools.onToolCard = createToolCardCollector(update => queueCommentUpdate(update))
         // MCP Apps views that show the arguments the model is still writing (AT-3209).
         runtimeContextForTools.mcpAppPartialInputs = createMcpAppPartialInputsForRun(runtimeContextForTools)
 
@@ -12551,8 +12557,11 @@ async function storeChunks(
                                     // get_vm_job: a job that never settles in this turn would
                                     // otherwise discard the reply as a handoff acknowledgement.
                                     if (!VM_HANDOFF_WAIT_TOOLS.has(toolName)) await openVmFollowup()
-                                    // The call an MCP App view is recorded under (AT-3209). Parallel
-                                    // calls share the context, so only a call that runs alone sets it.
+                                    // The call a card (show_ui's `toolCallId`, a tool card's
+                                    // `source.toolCallId`) or an MCP App view is recorded under
+                                    // (AT-3209). Parallel calls share the context, so only a call that
+                                    // runs alone sets it; a parallel one clears it so it never
+                                    // inherits the previous call's id.
                                     runtimeContextForTools.currentToolCallId = canRunToolInParallel(toolCall)
                                         ? null
                                         : toolCall?.id || null
@@ -14390,7 +14399,7 @@ async function addBaseInstructions(
     if (Array.isArray(allowedTools) && allowedTools.includes(ARTIFACT_TOOL_KEY)) {
         messages.push([
             'system',
-            'ARTIFACTS: When the user asks for a dashboard, an HTML page, a report, a visual or another deliverable to look at or share, build it as an artifact with create_artifact instead of pasting long code into the chat. To change an existing artifact, find it with get_artifacts, read it with read_artifact and save a new version with update_artifact; never create a second copy. After create_artifact or update_artifact succeeds, include the exact url from the result in your answer.',
+            'ARTIFACTS: When the user asks for a dashboard, an HTML page, a report, a visual or another deliverable to look at or share, build it as an artifact with create_artifact instead of pasting long code into the chat. To change an existing artifact, find it with get_artifacts, read it with read_artifact and save a new version with update_artifact; never create a second copy. After create_artifact or update_artifact succeeds, include the exact url from the result in your answer, unless the result says a preview is already shown under your answer.',
         ])
     }
     if (Array.isArray(allowedTools) && allowedTools.includes('get_goals')) {
