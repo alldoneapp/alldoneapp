@@ -5,7 +5,8 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 
 let mockViews = []
-let mockProjectId = 'alldonestaging'
+// A project without a sandbox entry (the emulator's): views run in the app's own srcdoc frame.
+let mockProjectId = 'demo-emulator'
 const mockWatchers = {}
 const mockLoadResource = jest.fn(() => new Promise(() => {}))
 const mockReconnect = jest.fn()
@@ -94,7 +95,7 @@ beforeEach(() => {
     mockLoadResource.mockReset()
     mockLoadResource.mockImplementation(() => new Promise(() => {}))
     mockReconnect.mockReset()
-    mockProjectId = 'alldonestaging'
+    mockProjectId = 'demo-emulator'
 })
 afterEach(() => {
     act(() => root.unmount())
@@ -386,6 +387,14 @@ describe('the frame a view runs in', () => {
         const SANDBOX = 'https://alldonestaging-mcp-sandbox.web.app'
         const enableProxy = settings =>
             window.localStorage.setItem('alldone.mcpSandbox', JSON.stringify({ enabled: true, ...settings }))
+
+        test('on staging the proxy is on without any override (since 2026-12-03)', async () => {
+            const { McpAppFrame } = require('./McpAppViews')
+            mockProjectId = 'alldonestaging'
+            mockLoadResource.mockImplementation(async () => resource())
+            await act(async () => root.render(<McpAppFrame view={view('v1', 0)} language="de" />))
+            expect(container.querySelector('iframe').getAttribute('src')).toBe(`${SANDBOX}/`)
+        })
 
         test('loads the proxy on its own origin and hands it the view only when it is ready', async () => {
             const { McpAppFrame } = require('./McpAppViews')

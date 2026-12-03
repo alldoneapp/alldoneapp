@@ -23,11 +23,20 @@ const HASH = '0123456789abcdef0123456789abcdef'
 const storageWith = value => ({ getItem: () => (value === undefined ? null : JSON.stringify(value)) })
 
 describe('which origin a view runs on', () => {
-    test('both deployments keep the app’s own frame until the sites exist', () => {
+    test('production keeps the app’s own frame until its site serves; staging uses the proxy', () => {
         expect(MCP_SANDBOX_SETTINGS.alldonealeph.enabled).toBe(false)
-        expect(MCP_SANDBOX_SETTINGS.alldonestaging.enabled).toBe(false)
         const config = resolveMcpSandboxConfig({ projectId: 'alldonealeph', storage: storageWith() })
         expect(mcpSandboxTarget(config, { originHash: HASH })).toBeNull()
+
+        // Since 2026-12-03: alldonestaging-mcp-sandbox.web.app serves the proxy.
+        expect(MCP_SANDBOX_SETTINGS.alldonestaging.enabled).toBe(true)
+        const staging = resolveMcpSandboxConfig({ projectId: 'alldonestaging', storage: storageWith() })
+        expect(
+            mcpSandboxTarget(staging, { originHash: HASH }, { appHostname: 'alldonestaging.web.app' })
+        ).toMatchObject({
+            origin: 'https://alldonestaging-mcp-sandbox.web.app',
+            perServer: false,
+        })
     })
 
     test('a browser may switch the proxy on for itself outside production only', () => {
@@ -224,6 +233,13 @@ describe('the sandbox proxy (hosting/mcp-sandbox)', () => {
             'https://alldonealeph.firebaseapp.com',
         ])
         expect(ancestors(staging)).not.toContain('https://my.alldone.app')
+        // The local app runs as alldonestaging, over HTTPS (npm run dev) or plain HTTP (in-app browser).
+        expect(ancestors(staging)).toEqual([
+            'https://alldonestaging.web.app',
+            'https://alldonestaging.firebaseapp.com',
+            'https://localhost:19006',
+            'http://localhost:19006',
+        ])
         for (const site of [production, staging]) {
             const policy = header(site, 'Content-Security-Policy')
             expect(policy).toContain("object-src 'none'")

@@ -12,15 +12,17 @@
  *   own storage, apart from every other server. A server's `_meta.ui.domain` is honoured only when it
  *   names exactly that host: a server cannot pick another server's origin, or any other.
  *
- * Both are off until the sites exist (hosting/mcp-sandbox/README.md). Outside production a browser
+ * Each deployment is off until its site serves (hosting/mcp-sandbox/README.md). Outside production a browser
  * can switch the proxy on for itself: `localStorage['alldone.mcpSandbox'] =
  * '{"enabled":true,"sharedOrigin":"https://…"}'`.
  */
 
 export const MCP_SANDBOX_SETTINGS = {
     alldonealeph: { enabled: false, sharedOrigin: 'https://alldone-mcp-sandbox.web.app', perServerOrigin: null },
+    // Staging since 2026-12-03 (its site serves); production stays on its srcdoc frame until its
+    // own site is deployed (hosting/mcp-sandbox/README.md, steps 3 and 6).
     alldonestaging: {
-        enabled: false,
+        enabled: true,
         sharedOrigin: 'https://alldonestaging-mcp-sandbox.web.app',
         perServerOrigin: null,
     },
