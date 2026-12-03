@@ -240,6 +240,19 @@ export function watchArtifact(projectId, artifactId, onChange, onError) {
     )
 }
 
+// One version, read once (versions are immutable). `null` when it does not exist or cannot be read.
+// A chat card pinned to a version reads it for its number and entry file (AT-3209).
+export async function getArtifactVersion(projectId, artifactId, versionId) {
+    const db = getDb()
+    if (!db || !projectId || !artifactId || !versionId) return null
+    try {
+        const snapshot = await db.doc(`${getArtifactVersionsCollectionPath(projectId, artifactId)}/${versionId}`).get()
+        return snapshot.exists ? mapArtifactVersionData(snapshot.id, snapshot.data()) : null
+    } catch (_) {
+        return null
+    }
+}
+
 export function watchArtifactVersions(projectId, artifactId, onChange, onError) {
     const db = getDb()
     if (!db || !projectId || !artifactId) return () => {}

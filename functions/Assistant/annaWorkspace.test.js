@@ -281,6 +281,40 @@ describe('Anna conversation and presentation boundary', () => {
         expect(data.get('chatObjects/p1/chats/anna_u1').annaPresentation.id).toBe(result.presentationId)
         expect(isAnnaWorkspacePath(result.path)).toBe(true)
     })
+    it('opens an artifact at its own address, and refuses one the user cannot read (AT-3209)', async () => {
+        const { db, writes } = database({
+            'chatObjects/p1/chats/anna_u1': ownedChat,
+            'artifactItems/p1/artifacts/a1': { title: 'Sales dashboard', isPublicFor: [0, 'teammate'] },
+            'artifactItems/p1/artifacts/a2': { title: 'Private draft', isPublicFor: ['teammate'] },
+        })
+        const result = await requestAnnaPresentation({
+            db,
+            runtime,
+            args: { view: 'artifact', projectId: 'p1', objectId: 'a1', tab: 'chat' },
+        })
+        expect(result).toMatchObject({ status: 'queued', title: 'Sales dashboard', path: '/projects/p1/artifacts/a1' })
+        expect(isAnnaWorkspacePath(result.path)).toBe(true)
+        expect(writes).toHaveLength(1)
+
+        await expect(
+            requestAnnaPresentation({ db, runtime, args: { view: 'artifact', projectId: 'p1', objectId: 'a2' } })
+        ).rejects.toMatchObject({ code: 'permission-denied' })
+        expect(writes).toHaveLength(1)
+    })
+    it('offers artifacts in show_workspace and accepts exactly one artifact as a workspace path', () => {
+        const { showWorkspaceSchema } = require('./annaWorkspaceContract')
+        expect(showWorkspaceSchema.function.parameters.properties.view.enum).toContain('artifact')
+        expect(showWorkspaceSchema.function.description).toContain('artifact')
+        expect(isAnnaWorkspacePath('/projects/p1/artifacts/a1')).toBe(true)
+        for (const path of [
+            '/projects/p1/artifacts',
+            '/projects/p1/artifacts/a1/chat',
+            '/projects/p1/artifacts/a1/../../x',
+            '/projects/p1/artifacts/a1?x=1',
+            'https://evil.test/projects/p1/artifacts/a1',
+        ])
+            expect(isAnnaWorkspacePath(path)).toBe(false)
+    })
     it.each([
         ['private', { isPublicFor: ['teammate'] }, 'permission-denied'],
         ['missing', undefined, 'not-found'],

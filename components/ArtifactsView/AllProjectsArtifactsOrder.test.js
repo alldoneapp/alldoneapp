@@ -15,8 +15,8 @@ jest.mock('./ProjectArtifacts', () => {
         }, [])
         const report = mockReports[project.id]
         useEffect(() => {
-            if (report) onLoaded(project.id, report.count, report.newest)
-        }, [report?.count, report?.newest])
+            if (report) onLoaded(project.id, report.count, report.newest, report.fromChats)
+        }, [report?.count, report?.newest, report?.fromChats])
         return <View testID={`project-${project.id}`} />
     }
 })
@@ -83,6 +83,58 @@ it('keeps the base order for projects whose newest date is unknown or still load
     })
     expect(order(tree)).toEqual(['team', 'privat', 'product', 'business'])
     act(() => tree.unmount())
+})
+
+describe('From chats over all projects (AT-3209)', () => {
+    const { setArtifactsFromChatsOnly } = require('./artifactsNavigationState')
+    const chip = tree => tree.root.findAll(node => node.props.testID === 'artifacts-from-chats' && node.props.onPress)
+
+    afterEach(() => act(() => setArtifactsFromChatsOnly(false)))
+
+    it('offers the chip only while some projects hold artifacts from chats, and switches every project', async () => {
+        Object.assign(mockReports, {
+            privat: { count: 2, newest: T, fromChats: 1 },
+            product: { count: 1, newest: T - 1, fromChats: 0 },
+        })
+        let tree
+        await act(async () => {
+            tree = renderer.create(<AllProjectsArtifacts projects={PROJECTS} />)
+        })
+        expect(chip(tree).length).toBeGreaterThan(0)
+        await act(async () => chip(tree)[0].props.onPress())
+        const { getArtifactsFromChatsOnly } = require('./artifactsNavigationState')
+        expect(getArtifactsFromChatsOnly()).toBe(true)
+        act(() => tree.unmount())
+
+        Object.keys(mockReports).forEach(key => delete mockReports[key])
+        act(() => setArtifactsFromChatsOnly(false))
+        Object.assign(mockReports, { privat: { count: 2, newest: T, fromChats: 0 } })
+        let plain
+        await act(async () => {
+            plain = renderer.create(<AllProjectsArtifacts projects={PROJECTS} />)
+        })
+        expect(chip(plain)).toHaveLength(0)
+        act(() => plain.unmount())
+    })
+
+    it('says so when no project has an artifact from a chat', async () => {
+        act(() => setArtifactsFromChatsOnly(true))
+        PROJECTS.forEach(project => (mockReports[project.id] = { count: 0, newest: 0, fromChats: 0 }))
+        let tree
+        await act(async () => {
+            tree = renderer.create(<AllProjectsArtifacts projects={PROJECTS} />)
+        })
+        const empty = tree.root.findByProps({ testID: 'artifacts-all-projects-empty' })
+        const { Text } = require('react-native')
+        const text = empty
+            .findAllByType(Text)
+            .map(node => node.props.children)
+            .join(' ')
+        expect(text).toMatch(/No artifacts from chats yet/)
+        // Still offered, so it can be switched off again.
+        expect(chip(tree).length).toBeGreaterThan(0)
+        act(() => tree.unmount())
+    })
 })
 
 describe('ordering helpers', () => {

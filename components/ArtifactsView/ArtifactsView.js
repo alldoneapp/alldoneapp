@@ -19,7 +19,13 @@ import URLsArtifacts, {
 } from '../../URLSystem/Artifacts/URLsArtifacts'
 import { ALL_TAB } from '../Feeds/Utils/FeedsConstants'
 import ProjectArtifacts from './ProjectArtifacts'
-import { getArtifactSection, getSelectedArtifactId, useArtifactsActiveTab } from './artifactsNavigationState'
+import ArtifactsFromChatsChip from './ArtifactsFromChatsChip'
+import {
+    getArtifactSection,
+    getSelectedArtifactId,
+    useArtifactsActiveTab,
+    useArtifactsFromChatsOnly,
+} from './artifactsNavigationState'
 import { sortProjectsByNewestArtifact } from './artifactPresentation'
 
 // Each project section reports how many artifacts it has and when its newest one was edited. The
@@ -28,27 +34,44 @@ import { sortProjectsByNewestArtifact } from './artifactPresentation'
 export function AllProjectsArtifacts({ projects }) {
     const [counts, setCounts] = useState({})
     const [newestDates, setNewestDates] = useState({})
-    const onLoaded = useCallback((projectId, count, newestDate = 0) => {
+    const [fromChatsCounts, setFromChatsCounts] = useState({})
+    const onLoaded = useCallback((projectId, count, newestDate = 0, fromChatsCount = 0) => {
         setCounts(current => (current[projectId] === count ? current : { ...current, [projectId]: count }))
         setNewestDates(current =>
             current[projectId] === newestDate ? current : { ...current, [projectId]: newestDate }
         )
+        setFromChatsCounts(current =>
+            current[projectId] === fromChatsCount ? current : { ...current, [projectId]: fromChatsCount }
+        )
     }, [])
+    const [fromChatsOnly, setFromChatsOnly] = useArtifactsFromChatsOnly()
 
     const allLoaded = projects.every(project => counts[project.id] !== undefined)
     const total = projects.reduce((sum, project) => sum + (counts[project.id] || 0), 0)
+    const fromChatsTotal = projects.reduce((sum, project) => sum + (fromChatsCounts[project.id] || 0), 0)
+    // "From chats" (AT-3209) over all projects: offered while it is a choice, and always while it is on.
+    const offerFromChats = fromChatsOnly || (fromChatsTotal > 0 && fromChatsTotal < total)
     const orderedProjects = useMemo(() => sortProjectsByNewestArtifact(projects, newestDates), [projects, newestDates])
 
     return (
         <View>
+            {offerFromChats && (
+                <View style={localStyles.filters}>
+                    <ArtifactsFromChatsChip active={fromChatsOnly} onChange={setFromChatsOnly} />
+                </View>
+            )}
             {orderedProjects.map(project => (
                 <ProjectArtifacts key={project.id} project={project} inAllProjects onLoaded={onLoaded} />
             ))}
             {allLoaded && total === 0 && (
                 <View testID="artifacts-all-projects-empty" style={localStyles.emptyState}>
                     <Icon name="package" size={32} color={colors.Text03} />
-                    <Text style={localStyles.emptyTitle}>{translate('No artifacts in your projects yet')}</Text>
-                    <Text style={localStyles.emptyText}>{translate('Artifacts explanation')}</Text>
+                    <Text style={localStyles.emptyTitle}>
+                        {translate(fromChatsOnly ? 'No artifacts from chats yet' : 'No artifacts in your projects yet')}
+                    </Text>
+                    <Text style={localStyles.emptyText}>
+                        {translate(fromChatsOnly ? 'Artifacts from chats explanation' : 'Artifacts explanation')}
+                    </Text>
                 </View>
             )}
         </View>
@@ -127,6 +150,10 @@ const localStyles = StyleSheet.create({
     },
     containerAllProjects: {
         marginTop: 16,
+    },
+    filters: {
+        flexDirection: 'row',
+        marginBottom: 12,
     },
     emptyState: {
         alignItems: 'center',

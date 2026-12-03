@@ -143,3 +143,28 @@ describe('row thumbnails and the file viewer', () => {
         expect(limitArtifacts(undefined, 3, false)).toEqual({ visible: [], hasMore: false })
     })
 })
+
+describe('artifacts from chats (AT-3209)', () => {
+    const { countArtifactsFromChats, filterArtifactsFromChats, isArtifactFromChat } = require('./artifactPresentation')
+
+    const fromChat = { id: 'a', parentObject: { type: 'topics', id: 'c1', projectId: 'p1' } }
+    const fromTask = { id: 'b', parentObject: { type: 'tasks', id: 't1', projectId: 'p1' } }
+    const upload = { id: 'c', parentObject: null }
+    const linkedUpload = { id: 'd', linkedUpload: true, parentObject: { type: 'topics', id: 'c1' } }
+
+    it('counts what an assistant made in a thread, never an upload', () => {
+        expect(isArtifactFromChat(fromChat)).toBe(true)
+        expect(isArtifactFromChat(fromTask)).toBe(true)
+        expect(isArtifactFromChat(upload)).toBe(false)
+        expect(isArtifactFromChat(linkedUpload)).toBe(false)
+        expect(isArtifactFromChat({ parentObject: { type: 'topics' } })).toBe(false)
+        expect(isArtifactFromChat(null)).toBe(false)
+        expect(countArtifactsFromChats([fromChat, fromTask, upload, linkedUpload])).toBe(2)
+    })
+
+    it('filters only when asked', () => {
+        const all = [fromChat, upload, fromTask, linkedUpload]
+        expect(filterArtifactsFromChats(all, false)).toBe(all)
+        expect(filterArtifactsFromChats(all, true)).toEqual([fromChat, fromTask])
+    })
+})
