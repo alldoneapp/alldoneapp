@@ -31,6 +31,7 @@ jest.mock('./taskPriorityFilterHelper', () => ({
     collectTaskTypeCounts: (...args) => mockCollectTaskTypeCounts(...args),
     TASK_TYPE_FILTER_CALENDAR: 'calendar',
     TASK_TYPE_FILTER_MESSAGES: 'messages',
+    TASK_TYPE_FILTER_REGULAR: 'regular',
 }))
 jest.mock('../../../utils/backends/Assistants/vmSessionStatus', () => ({
     VM_BADGE_STATE_IN_PROGRESS: 'in_progress',
@@ -463,6 +464,168 @@ describe('TaskFiltersLine', () => {
             setState({ taskTypeFilters: ['calendar'], selectedProjectIndex: 2 })
             act(() => component.update(<TaskFiltersLine projectId="project-1" />))
             expect(typeDispatches()).toEqual([{ type: 'Clear task type filters' }])
+        })
+    })
+
+    // AT-3208 follow-up - "Regular tasks" chip.
+    describe('regular task type chip', () => {
+        const render = (props = { projectId: 'project-1' }) => {
+            let component
+            act(() => {
+                component = renderer.create(<TaskFiltersLine {...props} />)
+            })
+            return component
+        }
+        const typeChipIds = component =>
+            component.root
+                .findAll(
+                    node => typeof node.props.testID === 'string' && node.props.testID.startsWith('task-type-filter-')
+                )
+                .filter(node => typeof node.type !== 'string' && node.props.onPress)
+                .map(node => node.props.testID)
+                .filter((id, index, all) => all.indexOf(id) === index)
+        const typeDispatches = () =>
+            dispatch.mock.calls.map(([action]) => action).filter(action => /task type filters/.test(action.type))
+        const chipTexts = (component, testID) =>
+            component.root
+                .findByProps({ testID })
+                .findAllByType(Text)
+                .map(node => node.props.children)
+
+        test('a day with only regular tasks and no priorities still renders no filter line', () => {
+            mockCollectTaskPriorityCounts.mockReturnValue({ counts: { none: 3 }, total: 3, prioritized: 0 })
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { regular: 3 }, available: 0 })
+            setState()
+            expect(render().toJSON()).toBeNull()
+        })
+
+        test('a day with only regular tasks and priorities shows no type group (unchanged)', () => {
+            mockCollectTaskPriorityCounts.mockReturnValue({ counts: { must_do: 1, none: 2 }, total: 3, prioritized: 1 })
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { regular: 3 }, available: 0 })
+            setState()
+            const component = render()
+            expect(component.root.findAllByProps({ testID: 'task-filter-priority-group' }).length).toBeGreaterThan(0)
+            expect(component.root.findAllByProps({ testID: 'task-filter-type-group' })).toHaveLength(0)
+            expect(typeChipIds(component)).toEqual([])
+        })
+
+        test('shows Regular tasks after Calendar and Messages with its unfiltered count', () => {
+            mockCollectTaskTypeCounts.mockReturnValue({
+                counts: { calendar: 2, messages: 1, regular: 5 },
+                available: 3,
+            })
+            setState()
+            const component = render()
+            expect(typeChipIds(component)).toEqual([
+                'task-type-filter-calendar',
+                'task-type-filter-messages',
+                'task-type-filter-regular',
+            ])
+            const texts = chipTexts(component, 'task-type-filter-regular')
+            expect(texts).toContain('Regular tasks')
+            expect(texts).toContain(5)
+        })
+
+        test('a day without regular tasks offers no Regular chip', () => {
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { calendar: 2, messages: 1 }, available: 3 })
+            setState()
+            expect(typeChipIds(render())).toEqual(['task-type-filter-calendar', 'task-type-filter-messages'])
+        })
+
+        test('a day with calendar but no message tasks offers Calendar and Regular', () => {
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { calendar: 1, regular: 4 }, available: 1 })
+            setState()
+            expect(typeChipIds(render())).toEqual(['task-type-filter-calendar', 'task-type-filter-regular'])
+        })
+
+        test('toggles Regular alone, combines it with Calendar (OR) and switches it off again', () => {
+            mockCollectTaskTypeCounts.mockReturnValue({
+                counts: { calendar: 2, messages: 1, regular: 5 },
+                available: 3,
+            })
+            setState()
+            const component = render()
+            act(() => component.root.findByProps({ testID: 'task-type-filter-regular' }).props.onPress())
+            expect(dispatch).toHaveBeenLastCalledWith({ type: 'Set task type filters', taskTypes: ['regular'] })
+
+            setState({ taskTypeFilters: ['regular'] })
+            act(() => component.update(<TaskFiltersLine projectId="project-1" />))
+            expect(component.root.findByProps({ testID: 'task-type-filter-regular' }).props.selected).toBe(true)
+            expect(component.root.findByProps({ testID: 'task-filter-all' }).props.selected).toBe(false)
+            // The selected type keeps all chips: counts come from the unfiltered list.
+            expect(typeChipIds(component)).toHaveLength(3)
+            expect(chipTexts(component, 'task-type-filter-calendar')).toContain(2)
+
+            act(() => component.root.findByProps({ testID: 'task-type-filter-calendar' }).props.onPress())
+            expect(dispatch).toHaveBeenLastCalledWith({
+                type: 'Set task type filters',
+                taskTypes: ['regular', 'calendar'],
+            })
+
+            setState({ taskTypeFilters: ['regular', 'calendar'] })
+            act(() => component.update(<TaskFiltersLine projectId="project-1" />))
+            act(() => component.root.findByProps({ testID: 'task-type-filter-regular' }).props.onPress())
+            expect(dispatch).toHaveBeenLastCalledWith({ type: 'Set task type filters', taskTypes: ['calendar'] })
+        })
+
+        test('Regular combines with a selected priority and All clears both', () => {
+            mockCollectTaskPriorityCounts.mockReturnValue({ counts: { must_do: 2 }, total: 8, prioritized: 2 })
+            mockCollectTaskTypeCounts.mockReturnValue({
+                counts: { calendar: 2, messages: 1, regular: 5 },
+                available: 3,
+            })
+            setState({ taskTypeFilters: ['regular'], taskPriorityFilters: ['must_do'] })
+            const component = render()
+            expect(component.root.findByProps({ testID: 'task-type-filter-regular' }).props.selected).toBe(true)
+            expect(component.root.findByProps({ testID: 'task-priority-filter-must_do' }).props.selected).toBe(true)
+            dispatch.mockClear()
+            act(() => component.root.findByProps({ testID: 'task-filter-all' }).props.onPress())
+            expect(dispatch).toHaveBeenCalledWith({ type: 'Clear task priority filters' })
+            expect(dispatch).toHaveBeenCalledWith({ type: 'Clear task VM state filters' })
+            expect(dispatch).toHaveBeenCalledWith({ type: 'Clear task type filters' })
+        })
+
+        test('on a new day without regular tasks the Regular selection is dropped, Calendar stays', () => {
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { calendar: 2, regular: 3 }, available: 2 })
+            setState({ taskTypeFilters: ['regular', 'calendar'] })
+            const component = render()
+            dispatch.mockClear()
+
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { calendar: 1 }, available: 1 })
+            setState({ taskTypeFilters: ['regular', 'calendar'], openTasksStore: { nextDay: true } })
+            act(() => component.update(<TaskFiltersLine projectId="project-1" />))
+            expect(typeDispatches()).toEqual([{ type: 'Set task type filters', taskTypes: ['calendar'] }])
+            expect(typeChipIds(component)).toEqual(['task-type-filter-calendar'])
+        })
+
+        test('on a new day with only regular tasks the Regular selection is cleared with the type group', () => {
+            mockCollectTaskPriorityCounts.mockReturnValue({ counts: { must_do: 1 }, total: 4, prioritized: 1 })
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { messages: 1, regular: 3 }, available: 1 })
+            setState({ taskTypeFilters: ['regular'] })
+            const component = render()
+            dispatch.mockClear()
+
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { regular: 4 }, available: 0 })
+            setState({ taskTypeFilters: ['regular'], openTasksStore: { nextDay: true } })
+            act(() => component.update(<TaskFiltersLine projectId="project-1" />))
+            expect(typeDispatches()).toEqual([{ type: 'Clear task type filters' }])
+            expect(component.root.findAllByProps({ testID: 'task-filter-type-group' })).toHaveLength(0)
+        })
+
+        test('in All projects the counts are collected over every project of the user', () => {
+            mockCollectTaskTypeCounts.mockReturnValue({ counts: { messages: 1, regular: 6 }, available: 1 })
+            const openTasksStore = { 'project-1user-1': [['p1-day']], 'project-2user-1': [['p2-day']] }
+            setState({
+                openTasksStore,
+                loggedUser: { projectIds: ['project-1', 'project-2'] },
+                selectedProjectIndex: -1,
+            })
+            const component = render({})
+            expect(mockCollectTaskTypeCounts).toHaveBeenCalledWith([
+                { projectId: 'project-1', sections: [['p1-day']], subtasksByParentId: undefined },
+                { projectId: 'project-2', sections: [['p2-day']], subtasksByParentId: undefined },
+            ])
+            expect(typeChipIds(component)).toEqual(['task-type-filter-messages', 'task-type-filter-regular'])
         })
     })
 })

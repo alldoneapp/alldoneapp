@@ -737,7 +737,7 @@ consistent payload and switches Today to the plan filter, Undo restores, the ove
 missing-calendar states, and no horizontal overflow at 390 px. `--screenshots` writes PNGs to
 `at3142/.build/screenshots/`.
 
-### `at3208/` — Calendar and Messages chips in the task filters
+### `at3208/` — Calendar, Messages and Regular tasks chips in the task filters
 
 The real `TaskFiltersLine` and `taskPriorityFilterHelper` with real (German) translations against
 synthetic days; the list under the chips runs the same type → priority chain as `filterOpTasks`.
@@ -746,8 +746,10 @@ and the project helper are faked, and every request leaving 127.0.0.1 fails the 
 a type chip appears only when the displayed day has that type, each type and both types switch on
 and back off, priority and type chips combine with AND while the type chips keep their unfiltered
 counts, "Alle" clears both, a day switch drops a selected type the new day does not have (and keeps
-one it has), days with one or neither type, and no page overflow at 390 px. `--screenshots` writes
-PNGs to `at3208/.build/screenshots/`.
+one it has), days with one or neither type, and no page overflow at 390 px. The follow-up adds the
+"Normale Aufgaben" chip: alone, in OR combinations with the other types, AND with priorities, days
+without regular tasks or with only regular tasks, the "All projects" view (`?allProjects`, two
+projects) and the English labels. `--screenshots` writes PNGs to `at3208/.build/screenshots/`.
 
 ```bash
 node browser-tests/at3208/run.js --screenshots
