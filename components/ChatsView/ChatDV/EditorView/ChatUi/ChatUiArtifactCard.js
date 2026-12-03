@@ -244,7 +244,7 @@ export default function ChatUiArtifactCard({ projectId, artifactId, versionId = 
     const title = artifact.title || translate('Artifact')
     const open = (
         <OpenLink path={path} label={title} testID="chat-ui-artifact-open">
-            <Text style={styles.action}>{translate('Open')}</Text>
+            <Text style={styles.action}>{translate('chat_ui_open_object')}</Text>
         </OpenLink>
     )
 

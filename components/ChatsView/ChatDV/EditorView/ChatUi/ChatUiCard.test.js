@@ -603,7 +603,7 @@ describe('ChatUiCard: data and objects', () => {
         expect(mockWatchTask).toEqual(expect.objectContaining({ projectId: 'p2', taskId: 'T1' }))
 
         act(() => mockWatchTask.callback({ name: 'Release notes', done: false }))
-        expect(texts(tree)).toEqual(['Release notes', 'Open'])
+        expect(texts(tree)).toEqual(['Release notes', 'chat_ui_open_object'])
 
         act(() => mockWatchTask.callback({ name: 'Release notes', done: true }))
         expect(tree.root.findAll(node => node.type === 'Icon').map(node => node.props.name)).toEqual(['check-circle'])

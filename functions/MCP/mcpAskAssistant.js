@@ -100,8 +100,10 @@ function threadUrl(baseUrl, projectId, objectType, objectId) {
         : `${baseUrl}/projects/${projectId}/chats/${objectId}/chat`
 }
 
-async function readAnswer(db, { projectId, objectType, objectId, afterCreated }) {
+async function readAnswer(db, { projectId, objectType, objectId, afterCreated, readerId }) {
     // Everything the assistant wrote in the thread since the question (a run can post more than once).
+    // An answer that is a chat card reads as the card's plain text (AT-3209, chatUi/chatUiText.js).
+    const { chatCommentTextForReaders } = require('../Assistant/chatUi/chatUiText')
     const snapshot = await db
         .collection(`chatComments/${projectId}/${objectType}/${objectId}/comments`)
         .where('created', '>=', afterCreated)
@@ -110,7 +112,7 @@ async function readAnswer(db, { projectId, objectType, objectId, afterCreated })
         .map(doc => doc.data() || {})
         .filter(comment => comment.fromAssistant === true)
         .sort((a, b) => Number(a.created) - Number(b.created))
-        .map(comment => comment.commentText || '')
+        .map(comment => chatCommentTextForReaders(comment, readerId ? [readerId] : []))
         .filter(Boolean)
         .join('\n\n')
 }
@@ -126,7 +128,10 @@ const notStarted = reason => ({
  * will not start it (`assistantRunSkipped` on the question), or the time is up. A lock always wins:
  * whatever recorded a skip, a run that holds the lock is the real state.
  */
-async function waitForAnswer(db, { projectId, objectType, objectId, commentId, afterCreated, waitSeconds, deps }) {
+async function waitForAnswer(
+    db,
+    { projectId, objectType, objectId, commentId, afterCreated, waitSeconds, readerId, deps }
+) {
     const { buildAssistantRunLockId } = require('../Assistant/assistantRunIdempotency')
     const sleep = deps.sleep || defaultSleep
     const now = deps.now || Date.now
@@ -139,7 +144,7 @@ async function waitForAnswer(db, { projectId, objectType, objectId, commentId, a
         const lock = await lockRef.get()
         const status = lock.exists ? (lock.data() || {}).status : null
         if (status && SETTLED_STATUSES.has(status)) {
-            const answer = await readAnswer(db, { projectId, objectType, objectId, afterCreated })
+            const answer = await readAnswer(db, { projectId, objectType, objectId, afterCreated, readerId })
             return status === 'completed'
                 ? { status: 'answered', answer }
                 : { status, answer, error: (lock.data() || {}).error || null }
@@ -273,6 +278,7 @@ async function askAssistant(userId, args = {}, context = {}, deps = {}) {
             commentId: waitForCommentId,
             afterCreated: Number((comment.data() || {}).created) || 0,
             waitSeconds,
+            readerId: userId,
             deps,
         })
         return {
@@ -383,6 +389,7 @@ async function askAssistant(userId, args = {}, context = {}, deps = {}) {
                   commentId,
                   afterCreated: created,
                   waitSeconds,
+                  readerId: userId,
                   deps,
               })
     return {

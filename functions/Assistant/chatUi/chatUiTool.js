@@ -15,7 +15,7 @@
 // how its answer looks, like the wiki tools and `load_skill`), and no MCP tool: an MCP client writes
 // no assistant answer to attach a card to (docs/claude/assistant-models-and-tools.md).
 
-const { CHAT_UI_CATALOG_ID, objectReferencesOf, validateChatUi } = require('./chatUiCatalog')
+const { objectReferencesOf, validateChatUi } = require('./chatUiCatalog')
 const { CHAT_UI_TOOL_NAME, showUiSchema } = require('./chatUiContract')
 
 const ROLLOUT_DOC_PATH = 'chatUiSettings/rollout'
@@ -114,19 +114,14 @@ const toolError = (message, errors) => ({
  * `runtime.requestUserId` is the person the run acts for: objects must be readable by them, and a
  * personal action (mailbox, calendar, daily plan) is theirs alone. `assertObjectAccess` and the
  * action deps are injectable for tests.
- *
- * `checkObjects: false` skips the object check and nothing else: a server-attached tool card shows
- * only what its own call just wrote for `requestUserId` (chatUiToolCards.js). Its actions are still
- * prepared here, so the callable finds their host wording exactly as on a `show_ui` card.
  */
 async function buildStoredChatCard({
     db,
     input,
     surfaceId,
     runtime = {},
-    checkObjects = true,
-    assertObjectAccess,
-    assertArtifactVersionExists,
+    assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
+    assertArtifactVersionExists = require('../../Artifacts/artifactChatCards').assertArtifactVersionExists,
     actionDeps,
 }) {
     const result = validateChatUi(input, { surfaceId })
@@ -136,17 +131,17 @@ async function buildStoredChatCard({
     // guessed id fails here (and the model can fix it) instead of rendering an empty card. The
     // viewer's own access is checked again when the card is drawn.
     const objectErrors = []
-    const references = checkObjects ? objectReferencesOf(result.ui) : []
-    const assertAccess =
-        references.length && (assertObjectAccess || require('../../shared/privacyAccess').assertObjectAccess)
-    const assertVersion =
-        references.length &&
-        (assertArtifactVersionExists || require('../../Artifacts/artifactChatCards').assertArtifactVersionExists)
-    for (const reference of references) {
+    for (const reference of objectReferencesOf(result.ui)) {
         try {
-            await assertAccess(db, runtime.requestUserId, reference.projectId, reference.objectType, reference.objectId)
+            await assertObjectAccess(
+                db,
+                runtime.requestUserId,
+                reference.projectId,
+                reference.objectType,
+                reference.objectId
+            )
             // A pinned artifact version (AT-3209 artifacts in chats) must exist too.
-            if (reference.versionId) await assertVersion(db, reference)
+            if (reference.versionId) await assertArtifactVersionExists(db, reference)
         } catch (error) {
             objectErrors.push(
                 `${reference.id}: ${reference.objectType} "${reference.objectId}" in project "${reference.projectId}" ` +
@@ -175,7 +170,7 @@ async function executeShowUi({
     db,
     toolArgs,
     toolRuntimeContext,
-    assertObjectAccess,
+    assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
     assertArtifactVersionExists,
     actionDeps,
 }) {
@@ -192,7 +187,7 @@ async function executeShowUi({
         surfaceId,
         runtime,
         assertObjectAccess,
-        assertArtifactVersionExists,
+        ...(assertArtifactVersionExists ? { assertArtifactVersionExists } : {}),
         actionDeps,
     })
     if (!built.ok) return toolError(built.message, built.errors)
@@ -204,10 +199,11 @@ async function executeShowUi({
         createdAt: Date.now(),
     }
     await runtime.onShowUi(ui)
+    // No catalog id here: it is a URL, and a model that sees a URL in a tool result tends to paste
+    // it into its answer (seen 2026-12-03: the answer ended with the catalog link as a link chip).
     return {
         success: true,
         shown: true,
-        catalogId: CHAT_UI_CATALOG_ID,
         message:
             'The card is shown under your answer. Still write your text answer; do not repeat the options as a list ' +
             'unless they matter for reading without the card.',

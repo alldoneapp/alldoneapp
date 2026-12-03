@@ -158,7 +158,9 @@ describe('executeShowUi', () => {
 
         const result = await executeShowUi({ db: {}, toolArgs: card, toolRuntimeContext: runtime, assertObjectAccess })
 
-        expect(result).toEqual(expect.objectContaining({ success: true, shown: true, catalogId: CHAT_UI_CATALOG_ID }))
+        expect(result).toEqual(expect.objectContaining({ success: true, shown: true }))
+        // The model never sees the catalog URL: it would paste it into its answer.
+        expect(JSON.stringify(result)).not.toMatch(/https?:/)
         expect(assertObjectAccess).toHaveBeenCalledWith({}, 'u1', 'p1', 'task', 'T1')
         const stored = runtime.onShowUi.mock.calls[0][0]
         expect(stored).toEqual(
