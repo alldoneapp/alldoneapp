@@ -11,16 +11,24 @@ import store from './store'
 
 // Synthetic data only. Each "day" is what the board shows for the displayed day: one date section
 // laid out like utils/backends/openTasks.js builds it (main = 3, workflow = 6, calendar = 10,
-// messages = 12). ?mobile for the phone width.
+// messages = 12). ?mobile for the phone width; ?allProjects renders the "All projects" view (no
+// projectId, two projects, the filter line counting across both — as in the real app).
 const params = new URLSearchParams(window.location.search)
 const mobile = params.has('mobile')
-const INSTANCE = 'productuser-1'
+const allProjects = params.has('allProjects')
+const PROJECTS = allProjects
+    ? [
+          { id: 'product', name: 'Alldone Product' },
+          { id: 'team', name: 'Alldone Team' },
+      ]
+    : [{ id: 'product', name: 'Alldone Product' }]
+const instanceKey = projectId => `${projectId}user-1`
 
-const task = (id, name, priority = 'none', minutes = 30) => ({
+const task = (id, name, priority = 'none', minutes = 30, projectId = 'product') => ({
     id,
     name,
     priority,
-    projectId: 'product',
+    projectId,
     stepHistory: [-1],
     estimations: { [-1]: minutes },
 })
@@ -94,6 +102,16 @@ const DAYS = {
             }),
         ],
     },
+    // AT-3208 follow-up: a day without regular tasks — only meetings and mails.
+    noRegular: {
+        label: 'Mon 7 Dec — calendar + messages, no regular tasks',
+        sections: [
+            section({
+                calendar: [['0', [task('rc1', '09:00 Juno planning', 'must_do', 60)]]],
+                messages: [['0', [task('rm1', 'Re: Hy Consulting offer', 'should_do', 10)]]],
+            }),
+        ],
+    },
     calendarOnly: {
         label: 'Sat 5 Dec — calendar only, no priorities',
         sections: [
@@ -121,13 +139,37 @@ const DAYS = {
     },
 }
 
+// Second project for the "All projects" view (synthetic, projectId 'team').
+const TEAM_DAYS = {
+    mixed: [
+        section({
+            main: [['0', [task('tt1', 'Meeting-cost counter prototype', 'must_do', 60, 'team')]]],
+            calendar: [['0', [task('tc1', '14:00 Roadmap sync', 'none', 30, 'team')]]],
+        }),
+    ],
+    messagesOnly: [section({ messages: [['0', [task('tm1', 'Re: Scoreboard numbers', 'none', 10, 'team')]]] })],
+    noRegular: [],
+    calendarOnly: [],
+    neither: [section({ main: [['0', [task('tn1', 'Growth scoreboard update', 'none', 20, 'team')]]] })],
+}
+
 const showDay = key => {
     window.__day = key
-    store.dispatch({ type: 'harness/merge', state: { openTasksStore: { [INSTANCE]: DAYS[key].sections } } })
+    const openTasksStore = { [instanceKey('product')]: DAYS[key].sections }
+    if (allProjects) openTasksStore[instanceKey('team')] = TEAM_DAYS[key]
+    store.dispatch({ type: 'harness/merge', state: { openTasksStore } })
 }
 window.__showDay = showDay
 window.__store = store
-store.dispatch({ type: 'harness/merge', state: { smallScreenNavigation: mobile } })
+store.dispatch({
+    type: 'harness/merge',
+    state: {
+        smallScreenNavigation: mobile,
+        ...(allProjects
+            ? { selectedProjectIndex: -1, loggedUser: { uid: 'user-1', projectIds: PROJECTS.map(p => p.id) } }
+            : {}),
+    },
+})
 showDay(params.get('day') || 'mixed')
 
 const SECTION_VIEW = [
@@ -139,8 +181,8 @@ const SECTION_VIEW = [
 const PRIORITY_DOT = { must_do: '#e03131', should_do: '#f08c00', could_do: '#1c7ed6', do_later: '#868e96' }
 
 // Same chain as utils/backends/openTasks.js#filterOpTasks: type → priority (→ VM), AND across groups.
-const useFilteredSections = () => {
-    const sections = useSelector(state => state.openTasksStore[INSTANCE] || [])
+const useFilteredSections = projectId => {
+    const sections = useSelector(state => state.openTasksStore[instanceKey(projectId)] || [])
     const types = useSelector(state => state.taskTypeFilters)
     const priorities = useSelector(state => state.taskPriorityFilters)
     let filtered = sections
@@ -149,11 +191,23 @@ const useFilteredSections = () => {
     return filtered
 }
 
-const TaskRows = () => {
-    const filtered = useFilteredSections()
+const TaskRows = () => (
+    <div data-testid="task-list">
+        {PROJECTS.map(project => (
+            <ProjectRows key={project.id} project={project} />
+        ))}
+    </div>
+)
+
+// Like OpenTasksByProject: in "All projects" a project without matching rows is hidden while a filter
+// is active (the selected-project view keeps its today section).
+const ProjectRows = ({ project }) => {
+    const filtered = useFilteredSections(project.id)
     const dayKey = useSelector(() => window.__day)
+    if (allProjects && filtered.length === 0) return null
     return (
-        <div data-testid="task-list">
+        <div data-testid={`project-${project.id}`}>
+            {allProjects && <div style={styles.projectTitle}>{project.name}</div>}
             {filtered.map(day => (
                 <div key={day[0]}>
                     <div data-testid="day-header" style={styles.dayHeader}>
@@ -187,6 +241,7 @@ const TaskRows = () => {
 }
 
 const styles = {
+    projectTitle: { font: '500 16px Roboto-Medium', color: '#04142f', marginTop: 12 },
     dayHeader: { font: '500 14px Roboto-Medium', color: '#04142f', margin: '8px 0 4px' },
     section: { marginTop: 8 },
     sectionTitle: { font: '12px Roboto-Regular', color: '#8a94a6', margin: '4px 0' },
@@ -224,10 +279,12 @@ const DaySwitch = () => {
 
 const App = () => (
     <Provider store={store}>
-        <div style={{ maxWidth: mobile ? 390 : 760, padding: 16, boxSizing: 'border-box' }}>
+        <div style={{ maxWidth: mobile ? 390 : 1000, padding: 16, boxSizing: 'border-box' }}>
             <DaySwitch />
-            <div style={{ font: '500 18px Roboto-Medium', color: '#04142f' }}>Alldone Product</div>
-            <TaskFiltersLine projectId="product" />
+            <div style={{ font: '500 18px Roboto-Medium', color: '#04142f' }}>
+                {allProjects ? 'All projects' : 'Alldone Product'}
+            </div>
+            <TaskFiltersLine projectId={allProjects ? undefined : 'product'} />
             <TaskRows />
         </div>
     </Provider>

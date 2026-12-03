@@ -38,6 +38,7 @@ import {
     collectTaskVmStateCounts,
     TASK_TYPE_FILTER_CALENDAR,
     TASK_TYPE_FILTER_MESSAGES,
+    TASK_TYPE_FILTER_REGULAR,
 } from './taskPriorityFilterHelper'
 import AutoPostponeTasksModal from '../AutoPostpone/AutoPostponeTasksModal'
 import { AUTO_POSTPONE_TASKS_MODAL_ID, removeModal, storeModal } from '../../ModalsManager/modalsManager'
@@ -53,11 +54,13 @@ const FILTER_PRIORITY_KEYS = [
     TASK_PRIORITY_NONE,
 ]
 const NO_TASK_TYPE_FILTERS = []
-// AT-3208: icons and labels of the board's Calendar and Messages sections.
-const FILTER_TASK_TYPES = [TASK_TYPE_FILTER_CALENDAR, TASK_TYPE_FILTER_MESSAGES]
+// AT-3208: icons and labels of the board's Calendar and Messages sections, plus "Regular tasks" for
+// every row that is in neither of them.
+const FILTER_TASK_TYPES = [TASK_TYPE_FILTER_CALENDAR, TASK_TYPE_FILTER_MESSAGES, TASK_TYPE_FILTER_REGULAR]
 const TASK_TYPE_PRESENTATION = {
     [TASK_TYPE_FILTER_CALENDAR]: { label: 'Calendar task filter', icon: 'calendar' },
     [TASK_TYPE_FILTER_MESSAGES]: { label: 'Messages', icon: 'message-circle' },
+    [TASK_TYPE_FILTER_REGULAR]: { label: 'Regular tasks', icon: 'check-square' },
 }
 const FILTER_VM_STATES = [VM_BADGE_STATE_IN_PROGRESS, VM_BADGE_STATE_PAUSED, VM_BADGE_STATE_FAILED]
 const VM_STATE_PRESENTATION = {
@@ -171,14 +174,18 @@ export default function TaskFiltersLine({ projectId }) {
     // AT-3208: a type chip only exists while the displayed (unfiltered) list has tasks of that type.
     // When the last one leaves (completed, postponed, a new day) its selection is dropped with it, so
     // the list never stays narrowed to a type whose chip can no longer be switched off.
-    const calendarTypeCount = taskTypeData.counts[TASK_TYPE_FILTER_CALENDAR] || 0
-    const messagesTypeCount = taskTypeData.counts[TASK_TYPE_FILTER_MESSAGES] || 0
+    // The whole type group (and with it the Regular chip) only shows while calendar or message tasks
+    // exist, so without them every type counts as unavailable.
+    const getVisibleTypeCount = typeKey => (taskTypeData.available > 0 ? taskTypeData.counts[typeKey] || 0 : 0)
+    const calendarTypeCount = getVisibleTypeCount(TASK_TYPE_FILTER_CALENDAR)
+    const messagesTypeCount = getVisibleTypeCount(TASK_TYPE_FILTER_MESSAGES)
+    const regularTypeCount = getVisibleTypeCount(TASK_TYPE_FILTER_REGULAR)
     useEffect(() => {
         if (taskTypeFilters.length === 0) return
-        const next = taskTypeFilters.filter(typeKey => (taskTypeData.counts[typeKey] || 0) > 0)
+        const next = taskTypeFilters.filter(typeKey => getVisibleTypeCount(typeKey) > 0)
         if (next.length === taskTypeFilters.length) return
         dispatch(next.length > 0 ? setTaskTypeFilters(next) : clearTaskTypeFilters())
-    }, [calendarTypeCount, messagesTypeCount])
+    }, [calendarTypeCount, messagesTypeCount, regularTypeCount])
 
     useEffect(() => {
         return () => {
@@ -293,7 +300,7 @@ export default function TaskFiltersLine({ projectId }) {
                 {taskTypeData.available > 0 && (
                     <FilterGroup testID="task-filter-type-group">
                         {FILTER_TASK_TYPES.map(typeKey => {
-                            const count = taskTypeData.counts[typeKey] || 0
+                            const count = getVisibleTypeCount(typeKey)
                             if (count === 0) return null
                             return (
                                 <FilterChip
