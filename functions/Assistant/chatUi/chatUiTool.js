@@ -114,14 +114,19 @@ const toolError = (message, errors) => ({
  * `runtime.requestUserId` is the person the run acts for: objects must be readable by them, and a
  * personal action (mailbox, calendar, daily plan) is theirs alone. `assertObjectAccess` and the
  * action deps are injectable for tests.
+ *
+ * `checkObjects: false` skips the object check and nothing else: a server-attached tool card shows
+ * only what its own call just wrote for `requestUserId` (chatUiToolCards.js). Its actions are still
+ * prepared here, so the callable finds their host wording exactly as on a `show_ui` card.
  */
 async function buildStoredChatCard({
     db,
     input,
     surfaceId,
     runtime = {},
-    assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
-    assertArtifactVersionExists = require('../../Artifacts/artifactChatCards').assertArtifactVersionExists,
+    checkObjects = true,
+    assertObjectAccess,
+    assertArtifactVersionExists,
     actionDeps,
 }) {
     const result = validateChatUi(input, { surfaceId })
@@ -131,17 +136,17 @@ async function buildStoredChatCard({
     // guessed id fails here (and the model can fix it) instead of rendering an empty card. The
     // viewer's own access is checked again when the card is drawn.
     const objectErrors = []
-    for (const reference of objectReferencesOf(result.ui)) {
+    const references = checkObjects ? objectReferencesOf(result.ui) : []
+    const assertAccess =
+        references.length && (assertObjectAccess || require('../../shared/privacyAccess').assertObjectAccess)
+    const assertVersion =
+        references.length &&
+        (assertArtifactVersionExists || require('../../Artifacts/artifactChatCards').assertArtifactVersionExists)
+    for (const reference of references) {
         try {
-            await assertObjectAccess(
-                db,
-                runtime.requestUserId,
-                reference.projectId,
-                reference.objectType,
-                reference.objectId
-            )
+            await assertAccess(db, runtime.requestUserId, reference.projectId, reference.objectType, reference.objectId)
             // A pinned artifact version (AT-3209 artifacts in chats) must exist too.
-            if (reference.versionId) await assertArtifactVersionExists(db, reference)
+            if (reference.versionId) await assertVersion(db, reference)
         } catch (error) {
             objectErrors.push(
                 `${reference.id}: ${reference.objectType} "${reference.objectId}" in project "${reference.projectId}" ` +
@@ -170,7 +175,7 @@ async function executeShowUi({
     db,
     toolArgs,
     toolRuntimeContext,
-    assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
+    assertObjectAccess,
     assertArtifactVersionExists,
     actionDeps,
 }) {
@@ -187,7 +192,7 @@ async function executeShowUi({
         surfaceId,
         runtime,
         assertObjectAccess,
-        ...(assertArtifactVersionExists ? { assertArtifactVersionExists } : {}),
+        assertArtifactVersionExists,
         actionDeps,
     })
     if (!built.ok) return toolError(built.message, built.errors)

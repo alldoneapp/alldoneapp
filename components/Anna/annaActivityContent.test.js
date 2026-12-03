@@ -62,30 +62,6 @@ it('gives content to previously generic goal and project changes', async () => {
     expect(getAnnaActivityLabel({ ...feed, content: project })).toContain('Verschoben nach Projekt Familie')
 })
 
-const CHAT_UI_CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
-const chatCard = (surfaceId, fallbackText, extra = {}) => ({
-    catalogId: CHAT_UI_CATALOG,
-    fallbackText,
-    surface: {
-        createSurface: { surfaceId, catalogId: CHAT_UI_CATALOG, components: [{ id: 'root', component: 'Text' }] },
-    },
-    ...extra,
-})
-
-it('previews an answer that is a chat card with the card’s text (AT-3209)', async () => {
-    mockDocs['chatObjects/p1/chats/chat1'] = { title: 'Planung', type: 'topics' }
-    mockDocs['chatComments/p1/topics/chat1/comments/message1'] = {
-        creatorId: 'anna',
-        fromAssistant: true,
-        commentText: '',
-        assistantRun: { requestUserId: 'someone-else' },
-        ui: chatCard('card_1', 'Welcher Tag? Montag oder Dienstag'),
-        toolCards: [chatCard('tool_a', 'Privater Plan', { source: { tool: 'create_artifact' } })],
-    }
-    const content = await loadAnnaActivityContent({ id: 'chat/p1/chat1/message1', kind: 'chat' }, 'u1')
-    expect(content.preview).toBe('Welcher Tag? Montag oder Dienstag')
-})
-
 it('reads the notified comment, not the newest comment, and resolves cross-project assistant authors', async () => {
     mockDocs['chatObjects/p1/chats/chat1'] = { title: 'Sprintplanung', type: 'tasks' }
     mockDocs['chatComments/p1/tasks/chat1/comments/message1'] = {

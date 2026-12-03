@@ -127,46 +127,18 @@ async function readDisplayName(db, uid) {
 // ---------------------------------------------------------------------------------------------
 // What the model reads in its history.
 
-// What a personal action (somebody's own mailbox, calendar or daily plan) is called for a reader who
-// is not its owner (chatUiText.js): the host wording and the result name the real draft, event or
-// plan, so they stay with the owner.
-const PERSONAL_ACTION_WORDING = {
-    sendEmailDraft: 'send an email',
-    archiveEmail: 'archive an email',
-    createCalendarEvent: 'create a calendar event',
-    applyDailyPlan: 'apply today’s plan',
-    undoDailyPlan: 'undo today’s plan',
-}
-
-/**
- * One outcome in words, without brackets: "Tina chose: Alldone", "Tina ran: <host wording> →
- * <result>". `personalDetails: false` words a personal action generically ("Tina ran: send an
- * email → done"), for readers other than the card's owner.
- */
-function outcomeText(state, actionSpec, { personalDetails = true } = {}) {
+function outcomeLine(state, actionSpec) {
     if (!state) return ''
     const name = cleanText(state.by?.name, 60) || 'Someone'
     const label = cleanText(state.label, 200)
-    const generic =
-        !personalDetails && actionSpec?.personal
-            ? PERSONAL_ACTION_WORDING[actionSpec.name || state.action] || 'an action in their own account'
-            : null
-    if (state.kind === 'reply') return `${name} chose: ${label}`
-    if (state.kind === 'reject') return `${name} rejected: ${generic || label}`
-    const action = generic || cleanText(actionSpec?.host?.text || label || state.action, 200)
-    if (state.status === 'running') return `${name} started: ${action}`
-    if (state.status === 'failed')
-        return generic
-            ? `${name} ran: ${action} → failed`
-            : `${name} ran: ${action} → failed: ${cleanText(state.error, 200)}`
-    const result = generic ? 'done' : cleanText(state.result?.text || 'done', 200)
+    if (state.kind === 'reply') return `[${name} chose: ${label}]`
+    if (state.kind === 'reject') return `[${name} rejected: ${label}]`
+    const action = cleanText(actionSpec?.host?.text || label || state.action, 200)
+    if (state.status === 'running') return `[${name} started: ${action}]`
+    if (state.status === 'failed') return `[${name} ran: ${action} → failed: ${cleanText(state.error, 200)}]`
+    const result = cleanText(state.result?.text || 'done', 200)
     const undone = state.undone ? ` (${cleanText(state.undone.by?.name, 60) || 'someone'} undid it)` : ''
-    return `${name} ran: ${action} → ${result}${undone}`
-}
-
-function outcomeLine(state, actionSpec) {
-    const text = outcomeText(state, actionSpec)
-    return text ? `[${text}]` : ''
+    return `[${name} ran: ${action} → ${result}${undone}]`
 }
 
 /**
@@ -202,7 +174,6 @@ module.exports = {
     chatCardHistoryText,
     findChatCard,
     isClaimable,
-    outcomeText,
     readDisplayName,
     recordChatCardAnswer,
     stateOf,

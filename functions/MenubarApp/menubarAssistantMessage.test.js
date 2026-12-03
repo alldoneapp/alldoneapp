@@ -194,34 +194,6 @@ describe('menubar assistant thread responses', () => {
         ])
     })
 
-    test('an answer that is a chat card shows its plain text; a tool card only to its owner (AT-3209)', () => {
-        const CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
-        const card = (surfaceId, fallbackText, extra = {}) => ({
-            catalogId: CATALOG,
-            fallbackText,
-            surface: {
-                createSurface: { surfaceId, catalogId: CATALOG, components: [{ id: 'root', component: 'Text' }] },
-            },
-            ...extra,
-        })
-        const answer = requestUserId => ({
-            commentText: '',
-            creatorId: 'assistant-1',
-            fromAssistant: true,
-            created: 10,
-            assistantRun: { requestUserId },
-            toolCards: [card('tool_a', 'Offer for Quokka', { source: { tool: 'create_artifact' } })],
-        })
-        const normalize = data =>
-            normalizeAssistantThreadMessage('comment-3', data, 'assistant-1', 'Anna', 'user-1', 'Karsten')
-
-        expect(normalize(answer('user-1'))).toMatchObject({ text: 'Offer for Quokka', richText: 'Offer for Quokka' })
-        expect(normalize(answer('someone-else'))).toMatchObject({ text: 'Sent a card', richText: 'Sent a card' })
-        expect(
-            normalize({ ...answer('someone-else'), commentText: 'Here:', ui: card('card_1', 'Pick one: A or B') })
-        ).toMatchObject({ text: 'Here:\n\nPick one: A or B' })
-    })
-
     test('keeps user comments distinct from assistant comments', () => {
         const message = normalizeAssistantThreadMessage(
             'comment-2',

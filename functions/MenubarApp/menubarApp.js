@@ -1964,13 +1964,9 @@ function normalizeAssistantThreadMessage(
         extractMediaContextFromText,
         removeFormatTagsFromText,
     } = require('../Utils/parseTextUtils')
-    const commentText = typeof data.commentText === 'string' ? data.commentText : ''
-    // An answer that is a chat card reads as the card's plain text, as far as this user may read it
-    // (AT-3209, Assistant/chatUi/chatUiText.js).
-    const { CARD_PLACEHOLDER_TEXT, chatCommentTextForReaders } = require('../Assistant/chatUi/chatUiText')
-    const rawText = chatCommentTextForReaders(data, [userId], { placeholder: CARD_PLACEHOLDER_TEXT })
+    const rawText = typeof data.commentText === 'string' ? data.commentText : ''
     const text = cleanTextMetaData(removeFormatTagsFromText(rawText), false).trim()
-    const attachments = Array.isArray(data.mediaContext) ? data.mediaContext : extractMediaContextFromText(commentText)
+    const attachments = Array.isArray(data.mediaContext) ? data.mediaContext : extractMediaContextFromText(rawText)
     const assistantRunStatus = typeof data.assistantRun?.status === 'string' ? data.assistantRun.status : ''
     const pending =
         data.isLoading === true ||

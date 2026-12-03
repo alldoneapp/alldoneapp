@@ -1,6 +1,5 @@
 import React from 'react'
 import { StyleSheet, TouchableOpacity } from 'react-native'
-import { useSelector } from 'react-redux'
 
 import MessageItemHeader from './ChatDV/EditorView/MessageItemHeader'
 import MessageItemBody from './ChatDV/EditorView/MessageItemBody'
@@ -8,7 +7,6 @@ import useGetUserPresentationData from '../ContactsView/Utils/useGetUserPresenta
 import { getTimestampInMilliseconds } from './Utils/ChatHelper'
 import { resolveEffectiveMessageLoading } from './ChatDV/EditorView/messageLoadingState'
 import { getLinkedEmailFromMessage } from './ChatDV/linkedEmailActions'
-import { commentTextWithCards } from './ChatDV/EditorView/ChatUi/chatUiText'
 import { translate } from '../../i18n/TranslationService'
 
 /**
@@ -29,9 +27,6 @@ import { translate } from '../../i18n/TranslationService'
  * successful task creation leave the mailbox read/unread state alone, but mark the matching
  * Alldone chat comment as read (AT-2298, AT-2310). Those nested controls keep handling their own
  * presses; pressing the preview itself opens the thread (AT-2303).
- *
- * An assistant answer's chat cards are not drawn here (interactive cards and artifact frames do not
- * belong in a list row); their plain text follows the answer text instead (AT-3209, chatUiText.js).
  */
 export default function ChatItemUnreadMessage({
     projectId,
@@ -48,7 +43,6 @@ export default function ChatItemUnreadMessage({
     compact = false,
 }) {
     const creatorData = useGetUserPresentationData(message.creatorId, { fromAssistant: message.fromAssistant })
-    const viewerId = useSelector(state => state.loggedUser.uid)
 
     // Same staleness rule as the thread, so a preview never shows a spinner the thread has
     // already given up on.
@@ -78,7 +72,7 @@ export default function ChatItemUnreadMessage({
             <MessageItemBody
                 messageId={message.id}
                 projectId={projectId}
-                commentText={commentTextWithCards(message, viewerId)}
+                commentText={message.commentText}
                 chat={chat}
                 creatorData={creatorData}
                 objectType={objectType}

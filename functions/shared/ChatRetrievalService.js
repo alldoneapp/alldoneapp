@@ -219,14 +219,7 @@ class ChatRetrievalService {
         }
     }
 
-    /**
-     * The newest messages of a thread, oldest first. An assistant answer with chat cards (AT-3209)
-     * also carries `cards`: each card's plain-text version and its outcome, as far as `readerId` may
-     * read them (Assistant/chatUi/chatUiText.js): a tool card's content only for the person the run
-     * worked for, a personal action of somebody else in generic words.
-     */
-    async getRecentChatMessages(projectId, chatType, chatId, limit = CHAT_MESSAGE_LIMIT, { readerId = null } = {}) {
-        const { chatAnswerOwnerId, chatCardAudience, chatCardsForReader } = require('../Assistant/chatUi/chatUiText')
+    async getRecentChatMessages(projectId, chatType, chatId, limit = CHAT_MESSAGE_LIMIT) {
         const snapshot = await this.options.database
             .collection(`chatComments/${projectId}/${chatType}/${chatId}/comments`)
             .orderBy('created', 'desc')
@@ -236,20 +229,13 @@ class ChatRetrievalService {
         const messages = []
         snapshot.forEach(doc => {
             const data = doc.data() || {}
-            const message = {
+            messages.push({
                 messageId: doc.id,
                 role: data.fromAssistant ? 'assistant' : 'user',
                 text: typeof data.commentText === 'string' ? data.commentText : '',
                 createdAt: Number(data.created || data.lastChangeDate) || 0,
                 fromAssistant: !!data.fromAssistant,
-            }
-            const audience = chatCardAudience({
-                ownerId: chatAnswerOwnerId(data),
-                readerIds: readerId ? [readerId] : [],
             })
-            const cards = chatCardsForReader(data, { audience })
-            if (cards.length > 0) message.cards = cards
-            messages.push(message)
         })
 
         return messages.reverse()
@@ -328,13 +314,7 @@ class ChatRetrievalService {
         const chats = await Promise.all(
             mergedChats.map(async chat => ({
                 ...chat,
-                messages: await this.getRecentChatMessages(
-                    chat.projectId,
-                    chat.type,
-                    chat.documentId,
-                    CHAT_MESSAGE_LIMIT,
-                    { readerId: userId }
-                ),
+                messages: await this.getRecentChatMessages(chat.projectId, chat.type, chat.documentId),
             }))
         )
 

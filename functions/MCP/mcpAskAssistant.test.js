@@ -98,57 +98,6 @@ describe('ask_assistant over MCP', () => {
     beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}))
     afterEach(() => jest.restoreAllMocks())
 
-    test('an answer that is a chat card returns its plain text; a tool card only to its owner (AT-3209)', async () => {
-        const CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
-        const card = (surfaceId, fallbackText, extra = {}) => ({
-            catalogId: CATALOG,
-            fallbackText,
-            surface: {
-                createSurface: { surfaceId, catalogId: CATALOG, components: [{ id: 'root', component: 'Text' }] },
-            },
-            ...extra,
-        })
-        const run = (requestUserId, db) =>
-            jest.fn(async () => {
-                await db.doc(`chatComments/${P}/topics/${CHAT}/comments/a1`).set({
-                    creatorId: 'growth-lead',
-                    fromAssistant: true,
-                    commentText: '',
-                    created: 2000,
-                    assistantRun: { requestUserId },
-                    ui: card('card_1', 'Which list? Leads or Partners'),
-                    toolCards: [card('tool_a', 'Prospects 2027', { source: { tool: 'create_artifact' } })],
-                })
-                await db.doc(lockPath('c1')).set({ status: 'completed' })
-            })
-        const ask = async requestUserId => {
-            const db = seeded()
-            let clock = 0
-            return askAssistant(
-                USER,
-                { projectId: P, message: 'Which list should I use?' },
-                {},
-                {
-                    db,
-                    enqueue: run(requestUserId, db),
-                    postTopicComment: topicPoster(db),
-                    sleep: async () => (clock += 2000),
-                    now: () => clock,
-                }
-            )
-        }
-
-        await expect(ask(USER)).resolves.toMatchObject({
-            status: 'answered',
-            answer: 'Which list? Leads or Partners\n\nProspects 2027',
-        })
-        // A run that worked for somebody else: their tool card stays with them.
-        await expect(ask('colleague')).resolves.toMatchObject({
-            status: 'answered',
-            answer: 'Which list? Leads or Partners',
-        })
-    })
-
     test("posts the question as the user's comment, starts the run at once and returns the answer", async () => {
         const db = seeded()
         let clock = 0

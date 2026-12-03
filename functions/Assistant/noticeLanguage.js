@@ -11,6 +11,9 @@
  *
  * Only the fixed words are translated. Task names, step names, VM questions and Anna's summaries are
  * inserted as they are (a summary is already written in the user's language by vmResultSummary).
+ *
+ * The `card.*` keys are the fixed words of the cards the server attaches to an answer from a tool's
+ * result (chat cards, AT-3209, Assistant/chatUi/chatUiResultCards.js).
  */
 
 const admin = require('firebase-admin')
@@ -70,6 +73,22 @@ const NOTICE_STRINGS = {
 
         'taskLink.follow': 'Follow it here:',
         'taskLink.followId': 'Follow {id} here:',
+
+        'card.task': 'Task {task}',
+        'card.tasks': 'Tasks: {tasks}',
+        'card.task.done': 'Done',
+        'card.task.postpone': 'Postpone',
+        'card.event.with': 'With {people}',
+        'card.event.open': 'Open in calendar',
+        'card.event.untitled': '(no title)',
+        'card.draft': 'Email draft {subject} to {people}',
+        'card.draft.to': 'To: {people}',
+        'card.draft.cc': 'Cc: {people}',
+        'card.draft.bcc': '{count} Bcc',
+        'card.draft.noSubject': '(no subject)',
+        'card.draft.send': 'Send',
+        'card.draft.openGmail': 'Open in Gmail',
+        'card.draft.openOutlook': 'Open in Outlook',
     },
     de: {
         'quote.open': '„',
@@ -123,6 +142,22 @@ const NOTICE_STRINGS = {
 
         'taskLink.follow': 'Hier geht es weiter:',
         'taskLink.followId': 'Hier geht es mit {id} weiter:',
+
+        'card.task': 'Task {task}',
+        'card.tasks': 'Tasks: {tasks}',
+        'card.task.done': 'Erledigt',
+        'card.task.postpone': 'Verschieben',
+        'card.event.with': 'Mit {people}',
+        'card.event.open': 'Im Kalender öffnen',
+        'card.event.untitled': '(ohne Titel)',
+        'card.draft': 'E-Mail-Entwurf {subject} an {people}',
+        'card.draft.to': 'An: {people}',
+        'card.draft.cc': 'Cc: {people}',
+        'card.draft.bcc': '{count} Bcc',
+        'card.draft.noSubject': '(kein Betreff)',
+        'card.draft.send': 'Senden',
+        'card.draft.openGmail': 'In Gmail öffnen',
+        'card.draft.openOutlook': 'In Outlook öffnen',
     },
     es: {
         'quote.open': '“',
@@ -176,6 +211,22 @@ const NOTICE_STRINGS = {
 
         'taskLink.follow': 'Síguelo aquí:',
         'taskLink.followId': 'Sigue {id} aquí:',
+
+        'card.task': 'Tarea {task}',
+        'card.tasks': 'Tareas: {tasks}',
+        'card.task.done': 'Hecho',
+        'card.task.postpone': 'Posponer',
+        'card.event.with': 'Con {people}',
+        'card.event.open': 'Abrir en el calendario',
+        'card.event.untitled': '(sin título)',
+        'card.draft': 'Borrador de correo {subject} para {people}',
+        'card.draft.to': 'Para: {people}',
+        'card.draft.cc': 'Cc: {people}',
+        'card.draft.bcc': '{count} Cco',
+        'card.draft.noSubject': '(sin asunto)',
+        'card.draft.send': 'Enviar',
+        'card.draft.openGmail': 'Abrir en Gmail',
+        'card.draft.openOutlook': 'Abrir en Outlook',
     },
 }
 

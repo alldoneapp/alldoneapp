@@ -737,7 +737,7 @@ const toolSchemas = {
         function: {
             name: 'get_chats',
             description:
-                'Retrieves recent chat threads across accessible projects. Use this when the user asks to list, show, or review chats/topics by timeframe, project, or chat type without relying on keyword search. Defaults to topic chats only and returns each matched thread with recent message history. An assistant message that showed cards lists them in `cards`: the plain text of each card and what was chosen or done.',
+                'Retrieves recent chat threads across accessible projects. Use this when the user asks to list, show, or review chats/topics by timeframe, project, or chat type without relying on keyword search. Defaults to topic chats only and returns each matched thread with recent message history.',
             parameters: {
                 type: 'object',
                 properties: {
