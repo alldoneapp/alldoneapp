@@ -1,10 +1,9 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
-let mockReduxState = { smallScreenNavigation: false }
 jest.mock('react-redux', () => ({
     useDispatch: () => jest.fn(),
-    useSelector: selector => selector(mockReduxState),
+    useSelector: selector => selector({ smallScreenNavigation: false }),
 }))
 jest.mock('react-tiny-popover', () => {
     const React = require('react')
@@ -56,14 +55,6 @@ jest.mock('../../../../../i18n/TranslationService', () => ({ translate: text => 
 jest.mock('../../../../../utils/meetingReview/offerMeetingReview', () => ({
     offerMeetingReviewAfterCompletion: jest.fn(),
 }))
-jest.mock('../../../../MeetingReview/MeetingReviewCompletionPopup', () => ({
-    __esModule: true,
-    default: 'MeetingReviewCompletionPopup',
-}))
-jest.mock('../../../../../utils/meetingReview/meetingReviewCompletionPopup', () => ({
-    ...jest.requireActual('../../../../../utils/meetingReview/meetingReviewCompletionPopup'),
-    applyMeetingReviewDecision: jest.fn().mockResolvedValue(null),
-}))
 
 import { moveTasksFromOpen, setTaskStatus } from '../../../../../utils/backends/Tasks/tasksFirestore'
 import { COMPLETION_HOLD_MS, RETAINED_HOLD_MS } from '../taskCompletionMotion'
@@ -71,11 +62,6 @@ import { performEmailLineAction } from '../../../../../utils/backends/EmailLine/
 import { getUserWorkflow } from '../../../../ContactsView/Utils/ContactsHelper'
 import CheckBoxWrapper from './CheckBoxWrapper'
 import { offerMeetingReviewAfterCompletion } from '../../../../../utils/meetingReview/offerMeetingReview'
-import { applyMeetingReviewDecision } from '../../../../../utils/meetingReview/meetingReviewCompletionPopup'
-import {
-    resetMeetingReviewStoreForTests,
-    setMeetingReviewState,
-} from '../../../../../utils/meetingReview/meetingReviewStore'
 
 const baseTask = {
     id: 'task-1',
@@ -633,157 +619,5 @@ describe('CheckBoxWrapper task completion', () => {
 
             expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
         })
-    })
-})
-
-describe('AT-3204: calendar tasks use the standard completion popup for the meeting rating', () => {
-    const START = Date.UTC(2026, 11, 3, 9, 30)
-    const meetingTask = {
-        ...baseTask,
-        id: 'meeting-1',
-        userId: 'logged-user',
-        userIds: ['logged-user'],
-        genericData: false,
-        calendarData: { eventId: 'event-1', startMs: START, endMs: START + 30 * 60 * 1000 },
-    }
-    let consoleErrorSpy
-
-    const flushCompletion = async () => {
-        await act(async () => {
-            jest.runAllTimers()
-            await Promise.resolve()
-            await Promise.resolve()
-        })
-    }
-    const render = (task, extraProps) => {
-        let tree
-        act(() => {
-            tree = renderWrapper(task, extraProps)
-        })
-        return tree
-    }
-    const container = tree => tree.root.findByType('CheckBoxContainer')
-    const popups = tree => tree.root.findAllByType('MeetingReviewCompletionPopup')
-
-    beforeEach(() => {
-        jest.useFakeTimers()
-        mockReduxState = { smallScreenNavigation: false, loggedUser: { uid: 'logged-user' } }
-        resetMeetingReviewStoreForTests()
-        moveTasksFromOpen.mockReset()
-        moveTasksFromOpen.mockResolvedValue(undefined)
-        offerMeetingReviewAfterCompletion.mockClear()
-        applyMeetingReviewDecision.mockClear()
-        consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
-    })
-
-    afterEach(() => {
-        consoleErrorSpy.mockRestore()
-        jest.useRealTimers()
-        mockReduxState = { smallScreenNavigation: false }
-        act(() => resetMeetingReviewStoreForTests())
-    })
-
-    test('shows the popup dot on a ratable calendar task and nowhere else', () => {
-        const regular = render(baseTask)
-        const othersMeeting = render({ ...meetingTask, userId: 'colleague', userIds: ['colleague'] })
-        const allDay = render({ ...meetingTask, calendarData: { ...meetingTask.calendarData, isAllDay: true } })
-        const meeting = render(meetingTask)
-
-        expect(container(regular).props.showMeetingReviewIndicator).toBe(false)
-        expect(container(othersMeeting).props.showMeetingReviewIndicator).toBe(false)
-        expect(container(allDay).props.showMeetingReviewIndicator).toBe(false)
-        expect(container(meeting).props.showMeetingReviewIndicator).toBe(true)
-    })
-
-    test('ticking opens the popup at the checkbox before anything is written', () => {
-        const tree = render(meetingTask)
-
-        act(() => container(tree).props.onCheckboxPress(true))
-
-        expect(popups(tree)).toHaveLength(1)
-        expect(popups(tree)[0].props).toEqual(
-            expect.objectContaining({ task: meetingTask, projectId: 'project-1', uid: 'logged-user' })
-        )
-        expect(container(tree).props.checked).toBe(true)
-        expect(moveTasksFromOpen).not.toHaveBeenCalled()
-    })
-
-    test('a rating completes the task on the unchanged calendar path and is saved only afterwards', async () => {
-        const tree = render(meetingTask)
-        act(() => container(tree).props.onCheckboxPress(true))
-
-        const decision = {
-            type: 'action',
-            action: { type: 'rate', usefulness: 'worthwhile' },
-            scope: null,
-            duration: null,
-        }
-        act(() => popups(tree)[0].props.onDecide(decision))
-        expect(popups(tree)).toHaveLength(0)
-        expect(applyMeetingReviewDecision).not.toHaveBeenCalled()
-
-        await flushCompletion()
-        expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
-        expect(moveTasksFromOpen).toHaveBeenCalledWith(
-            'project-1',
-            meetingTask,
-            'done',
-            null,
-            null,
-            { open: 15 },
-            'checkbox-1',
-            undefined
-        )
-        expect(applyMeetingReviewDecision).toHaveBeenCalledWith({
-            uid: 'logged-user',
-            task: { ...meetingTask, projectId: 'project-1', done: true },
-            decision,
-        })
-        expect(offerMeetingReviewAfterCompletion).not.toHaveBeenCalled()
-    })
-
-    test('a click outside still completes the task (stored as skipped), once even if dismissed twice', async () => {
-        const tree = render(meetingTask)
-        act(() => container(tree).props.onCheckboxPress(true))
-
-        const appPopover = tree.root.find(node => node.props && node.props.onClickOutside && node.props.isOpen)
-        act(() => {
-            appPopover.props.onClickOutside()
-            appPopover.props.onClickOutside()
-        })
-        // The checkbox click that caused the outside click must not open the popup again.
-        act(() => container(tree).props.onCheckboxPress(true))
-
-        await flushCompletion()
-        expect(popups(tree)).toHaveLength(0)
-        expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
-        expect(applyMeetingReviewDecision).toHaveBeenCalledTimes(1)
-        expect(applyMeetingReviewDecision.mock.calls[0][0].decision).toEqual({ type: 'skip' })
-    })
-
-    test('a failed completion stores no rating and puts the row back', async () => {
-        moveTasksFromOpen.mockRejectedValueOnce(new Error('offline'))
-        const cancelCompletionMotion = jest.fn()
-        const tree = render(meetingTask, { cancelCompletionMotion })
-        act(() => container(tree).props.onCheckboxPress(true))
-        act(() => popups(tree)[0].props.onDecide({ type: 'skip' }))
-
-        await flushCompletion()
-        await flushCompletion()
-        expect(applyMeetingReviewDecision).not.toHaveBeenCalled()
-        expect(cancelCompletionMotion).toHaveBeenCalled()
-    })
-
-    test('an already rated or skipped appointment completes directly, without dot or popup (as before)', async () => {
-        act(() => setMeetingReviewState({ reviews: { 'meeting-1': { reviewStatus: 'skipped' } } }))
-        const tree = render(meetingTask)
-
-        expect(container(tree).props.showMeetingReviewIndicator).toBe(false)
-        act(() => container(tree).props.onCheckboxPress(false))
-        expect(popups(tree)).toHaveLength(0)
-
-        await flushCompletion()
-        expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
-        expect(applyMeetingReviewDecision).not.toHaveBeenCalled()
     })
 })

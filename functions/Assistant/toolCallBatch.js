@@ -1,7 +1,5 @@
 // Only audited, stateless reads may overlap. Unknown tools, browser sessions,
 // delegation, voice controls, writes and attachment handoffs are ordering barriers.
-// The same audit decides which native tools a VM run may inherit from its assistant
-// (vmNativeTools.js, AT-3186): add a tool here only if it really is a stateless read.
 const PARALLEL_READ_TOOLS = new Set([
     'web_search',
     'fetch_url',
@@ -96,4 +94,4 @@ async function executeToolCallBatch(
     return results
 }
 
-module.exports = { executeToolCallBatch, canRunToolInParallel, MAX_PARALLEL_TOOL_CALLS, PARALLEL_READ_TOOLS }
+module.exports = { executeToolCallBatch, canRunToolInParallel, MAX_PARALLEL_TOOL_CALLS }

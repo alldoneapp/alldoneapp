@@ -7,25 +7,30 @@ const {
 } = require('./emailSenderAuthentication')
 
 const verdict = (dkim = [], spf = null) => ({ version: 1, dkim, spf })
+const rsa = (domain, result = 'pass', keyBits = 2048) => ({ domain, algorithm: 'rsa-sha256', result, keyBits })
+const ed25519 = (domain, result = 'pass') => ({ domain, algorithm: 'ed25519-sha256', result })
 
 describe('evaluateSenderAuthentication (NV-06)', () => {
     test('accepts a verified DKIM signature aligned with the envelope sender', () => {
         expect(
             evaluateSenderAuthentication({
                 fromEmail: 'karsten@mail.example.com',
-                senderAuthentication: verdict([
-                    { domain: 'attacker.test', result: 'pass' },
-                    { domain: 'example.com', result: 'pass' },
-                ]),
+                senderAuthentication: verdict([rsa('attacker.test'), rsa('example.com')]),
             })
-        ).toMatchObject({ authenticated: true, method: 'dkim', domain: 'example.com' })
+        ).toMatchObject({
+            authenticated: true,
+            method: 'dkim',
+            domain: 'example.com',
+            algorithm: 'rsa-sha256',
+            keyBits: 2048,
+        })
     })
 
     test('refuses a valid signature from an unrelated domain', () => {
         expect(
             evaluateSenderAuthentication({
                 fromEmail: 'victim@example.com',
-                senderAuthentication: verdict([{ domain: 'attacker.test', result: 'pass' }]),
+                senderAuthentication: verdict([rsa('attacker.test')]),
             })
         ).toMatchObject({ authenticated: false, reason: 'dkim_pass_not_aligned' })
     })
@@ -35,13 +40,60 @@ describe('evaluateSenderAuthentication (NV-06)', () => {
             expect(
                 evaluateSenderAuthentication({
                     fromEmail: 'victim@example.com',
-                    senderAuthentication: verdict([{ domain: 'example.com', result }]),
+                    senderAuthentication: verdict([rsa('example.com', result)]),
                 }).authenticated
             ).toBe(false)
         }
         expect(
             evaluateSenderAuthentication({ fromEmail: 'victim@example.com', senderAuthentication: verdict() })
         ).toMatchObject({ authenticated: false, reason: 'no_dkim_signature' })
+    })
+
+    // AT-3205: after the NSA advisory of 2026-12-01 a 256-bit curve is no longer enough on its own.
+    test('an aligned Ed25519 pass alone does not prove the sender', () => {
+        const result = evaluateSenderAuthentication({
+            fromEmail: 'victim@example.com',
+            senderAuthentication: verdict([ed25519('example.com')]),
+        })
+        expect(result).toMatchObject({ authenticated: false, reason: 'dkim_algorithm_not_accepted' })
+        expect(result.dkim).toEqual([
+            { domain: 'example.com', algorithm: 'ed25519-sha256', result: 'pass', keyBits: null },
+        ])
+    })
+
+    test('a dual-signed message is proven by its RSA signature', () => {
+        expect(
+            evaluateSenderAuthentication({
+                fromEmail: 'karsten@example.com',
+                senderAuthentication: verdict([ed25519('example.com'), rsa('example.com')]),
+            })
+        ).toMatchObject({ authenticated: true, algorithm: 'rsa-sha256' })
+    })
+
+    test('a pass that names no algorithm, or one other than rsa-sha256, proves nothing', () => {
+        for (const algorithm of [undefined, '', 'rsa-sha1', 'ed25519-sha256']) {
+            expect(
+                evaluateSenderAuthentication({
+                    fromEmail: 'victim@example.com',
+                    senderAuthentication: verdict([{ domain: 'example.com', algorithm, result: 'pass' }]),
+                }).authenticated
+            ).toBe(false)
+        }
+    })
+
+    test('reports the strongest aligned RSA key, and no size from a worker that does not send one', () => {
+        expect(
+            evaluateSenderAuthentication({
+                fromEmail: 'karsten@example.com',
+                senderAuthentication: verdict([rsa('example.com', 'pass', 1024), rsa('example.com', 'pass', 2048)]),
+            }).keyBits
+        ).toBe(2048)
+        expect(
+            evaluateSenderAuthentication({
+                fromEmail: 'karsten@example.com',
+                senderAuthentication: verdict([{ domain: 'example.com', algorithm: 'RSA-SHA256', result: 'pass' }]),
+            })
+        ).toMatchObject({ authenticated: true, keyBits: null })
     })
 
     test('accepts a forwarded SPF pass only for exactly the sender domain', () => {
@@ -66,7 +118,7 @@ describe('evaluateSenderAuthentication (NV-06)', () => {
         expect(
             evaluateSenderAuthentication({
                 fromEmail: 'a@example.com',
-                senderAuthentication: { version: 2, dkim: [{ domain: 'example.com', result: 'pass' }] },
+                senderAuthentication: { version: 2, dkim: [rsa('example.com')] },
             }).authenticated
         ).toBe(false)
     })

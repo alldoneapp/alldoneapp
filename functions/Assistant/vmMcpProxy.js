@@ -20,13 +20,6 @@
 //
 // Calls go through mcpClient with resolveMcpSecret, exactly like an assistant's own run, as the
 // user who started the job. The sandbox only ever holds the per-job token.
-//
-// Native Alldone tools (AT-3186): the run also inherits the invoking assistant's own Alldone tools,
-// granted exactly as in the chat and limited to those the VM adapter can run faithfully (stateless
-// reads; see vmNativeTools.js). They run through executeToolNatively, the code the chat and
-// Alldone's MCP server use, as the job's user from `pendingWebhooks/{cid}`, after a fresh grant
-// check; no argument of the model can name another user. Before this, a run whose assistant had no
-// MCP server configured got no project tools at all, so get_inbox_days never reached the VM.
 
 const admin = require('firebase-admin')
 const { getEnvFunctions } = require('../envFunctionsHelper')
@@ -175,91 +168,6 @@ async function loadVmMcpServers({ db, projectId, assistantId }) {
     const snap = await db.collection(`assistants/${projectId}/items`).get()
     const docs = snap.docs.map(doc => ({ id: doc.id, data: doc.data() || {} }))
     return selectVmMcpServers(docs, assistantId)
-}
-
-// ----- Native Alldone tools (AT-3186) -----
-
-const NATIVE_SERVER = Object.freeze({ id: 'alldone', label: 'Alldone' })
-const NATIVE_APP = Object.freeze({
-    name: 'Alldone (read-only)',
-    summary:
-        "the invoking assistant's own Alldone read tools, as the user who started this task. " +
-        'A large result may be saved to a file by your MCP client; process that file with a script.',
-})
-// An answer is never cut. One bigger than this (the HTTP response limit is 32 MiB, and the JSON-RPC
-// envelope escapes the text again) comes back as an error that says so, to retry with a smaller range.
-const MAX_NATIVE_RESULT_CHARS = 16 * 1024 * 1024
-
-const vmNativeTools = () => require('./vmNativeTools')
-
-/** Targets for the native tools the invoking assistant may use in a VM, with the chat's schemas. */
-async function loadNativeTargets({ job, correlationId, deps = {} }) {
-    const { listVmNativeTools, buildVmToolRuntimeContext } = vmNativeTools()
-    const runtimeContext = buildVmToolRuntimeContext({ job, correlationId })
-    const { tools, excluded } = await listVmNativeTools({ job, runtimeContext, deps })
-    if (excluded.length) {
-        console.log('🔌 VM MCP: native tools not offered in the VM', {
-            correlationId: correlationId || null,
-            excluded: excluded.map(({ name, reason }) => `${name}:${reason}`),
-        })
-    }
-    return tools.map(({ name, schema }) => ({
-        name,
-        remoteName: name,
-        firstParty: true,
-        server: NATIVE_SERVER,
-        ownerAssistantId: null,
-        appName: NATIVE_APP.name,
-        appSummary: NATIVE_APP.summary,
-        definition: {
-            name,
-            description: String(schema.description || ''),
-            inputSchema: normalizeInputSchema(schema.parameters),
-            annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-        },
-    }))
-}
-
-/**
- * Pure: native targets first, under their own names; a remote tool whose name is taken gets its
- * server's label in front (as two remote servers sharing a name do). At most MAX_MCP_TOOLS.
- */
-function mergeVmTargets(firstParty, remote) {
-    const seen = new Set()
-    const merged = []
-    for (const target of [...firstParty, ...remote]) {
-        let entry = target
-        if (seen.has(entry.name) && !entry.firstParty) {
-            const name = `${slug(entry.server.label || entry.server.id).slice(0, 20)}__${entry.remoteName}`.slice(0, 64)
-            entry = { ...entry, name, definition: { ...entry.definition, name } }
-        }
-        if (seen.has(entry.name)) continue
-        seen.add(entry.name)
-        merged.push(entry)
-        if (merged.length >= MAX_MCP_TOOLS) break
-    }
-    return merged
-}
-
-/**
- * Every tool a run gets: the invoking assistant's native tools the VM can run, and the selected
- * servers' tools. `job` is { projectId, assistantId, userId }. A failure on one side leaves the other.
- */
-async function loadVmTargets({ db, job, correlationId = null, deps = {} }) {
-    const [servers, native] = await Promise.all([
-        loadVmMcpServers({ db, projectId: job.projectId, assistantId: job.assistantId }),
-        loadNativeTargets({ job, correlationId, deps }).catch(error => {
-            console.warn('🔌 VM MCP: could not list native tools', {
-                correlationId,
-                error: error && error.message ? error.message : String(error),
-            })
-            return []
-        }),
-    ])
-    const remote = servers.length
-        ? await listVmMcpTools({ servers, projectId: job.projectId, requestUserId: job.userId, deps })
-        : []
-    return mergeVmTargets(native, remote)
 }
 
 // ----- Tools -----
@@ -425,11 +333,9 @@ function findSharedBrowserTools(targets, origins) {
 async function describeVmProjectTools({ projectId, assistantId, requestUserId, db = admin.firestore(), deps = {} }) {
     try {
         if (!projectId || !requestUserId) return null
-        const targets = await loadVmTargets({
-            db,
-            job: { projectId, assistantId: assistantId || null, userId: requestUserId },
-            deps,
-        })
+        const servers = await loadVmMcpServers({ db, projectId, assistantId })
+        if (!servers.length) return null
+        const targets = await listVmMcpTools({ servers, projectId, requestUserId, deps })
         if (!targets.length) return null
         let sharedBrowser = null
         try {
@@ -491,7 +397,10 @@ async function loadActiveJob({ db, correlationId, userId }) {
 async function getJobTargets({ db, correlationId, job, nowMs, deps }) {
     const cached = readCachedTargets(correlationId, nowMs)
     if (cached) return cached
-    const targets = await loadVmTargets({ db, job, correlationId, deps })
+    const servers = await loadVmMcpServers({ db, projectId: job.projectId, assistantId: job.assistantId })
+    const targets = servers.length
+        ? await listVmMcpTools({ servers, projectId: job.projectId, requestUserId: job.userId, deps })
+        : []
     writeCachedTargets(correlationId, targets, nowMs)
     return targets
 }
@@ -500,78 +409,7 @@ const rpcResult = (id, result) => ({ jsonrpc: '2.0', id, result })
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id === undefined ? null : id, error: { code, message } })
 const toolError = text => ({ content: [{ type: 'text', text }], isError: true })
 
-/** Pure: only the arguments the tool's schema declares; anything else the model sends is dropped. */
-function pickDeclaredArgs(definition, args) {
-    const properties = definition?.inputSchema?.properties
-    if (!isObject(args) || !isObject(properties)) return {}
-    return Object.fromEntries(
-        Object.keys(properties)
-            .filter(key => Object.prototype.hasOwnProperty.call(args, key))
-            .map(key => [key, args[key]])
-    )
-}
-
-/**
- * A native tool, run as the job's user. The user, project and assistant come from the job document
- * the token was checked against, never from the arguments, and the grant is read again right before
- * the call, so a tool switched off since the listing is refused.
- */
-async function callNativeTarget({ db, target, args, job, correlationId, deps }) {
-    const { isVmNativeToolGrantedNow, buildVmToolRuntimeContext, resolveHelper } = vmNativeTools()
-    const startedAt = Date.now()
-    const name = target.remoteName
-    try {
-        if (!job.userId || !job.assistantId) return toolError(`Unknown tool: ${target.name}`)
-        const userSnap = await db.doc(`users/${job.userId}`).get()
-        const runtimeContext = buildVmToolRuntimeContext({
-            job,
-            correlationId,
-            userData: userSnap.exists ? userSnap.data() || {} : null,
-        })
-        if (!(await isVmNativeToolGrantedNow({ job, name, runtimeContext, deps }))) {
-            console.warn('🔌 VM MCP: native tool no longer granted', { correlationId, tool: name })
-            return toolError(
-                `${name} is not available to this task: the assistant that started it may not use it (anymore).`
-            )
-        }
-        const { executeToolNatively } = resolveHelper(deps)
-        const result = await executeToolNatively(
-            name,
-            pickDeclaredArgs(target.definition, args),
-            job.projectId,
-            job.assistantId,
-            job.userId,
-            {},
-            runtimeContext
-        )
-        const text = JSON.stringify(result === undefined ? null : result)
-        console.log('🔌 VM MCP: native tool call', {
-            correlationId,
-            tool: name,
-            resultChars: text.length,
-            durationMs: Date.now() - startedAt,
-        })
-        if (text.length > MAX_NATIVE_RESULT_CHARS) {
-            return toolError(
-                `${name} returned ${text.length} characters, more than this server can send in one answer ` +
-                    `(${MAX_NATIVE_RESULT_CHARS}). Nothing was cut; call it again for a smaller range.`
-            )
-        }
-        return { content: [{ type: 'text', text }] }
-    } catch (error) {
-        const message = String(error && error.message ? error.message : error).slice(0, 300)
-        console.warn('🔌 VM MCP: native tool call failed', {
-            correlationId,
-            tool: name,
-            error: message,
-            durationMs: Date.now() - startedAt,
-        })
-        return toolError(`Alldone → ${name} failed: ${message}`)
-    }
-}
-
-async function callTarget({ db, target, args, job, correlationId, deps }) {
-    if (target.firstParty) return callNativeTarget({ db, target, args, job, correlationId, deps })
+async function callTarget({ target, args, job, correlationId, deps }) {
     const mcpClient = deps.mcpClient || require('./mcpClient')
     const resolveMcpSecret = deps.resolveMcpSecret || require('../MCP/mcpAssistantConnect').resolveMcpSecret
     const startedAt = Date.now()
@@ -611,8 +449,7 @@ async function callTarget({ db, target, args, job, correlationId, deps }) {
 }
 
 const SERVER_INSTRUCTIONS =
-    "Tools of this Alldone project's assistants (for example an alldone.team specialist's app) and " +
-    "the invoking assistant's own read-only Alldone tools. " +
+    "Tools of this Alldone project's assistants (for example an alldone.team specialist's app). " +
     'Every call runs as the user who started this task, with their own accounts, permissions and Gold.'
 
 /** One JSON-RPC message. Returns the response, or null for a notification. */
@@ -713,7 +550,7 @@ async function handleVmMcpRequest(
                 targetsPromise ||= getJobTargets({ db, correlationId, job: access.job, nowMs, deps })
                 return targetsPromise
             },
-            callTarget: (target, args) => callTarget({ db, target, args, job: access.job, correlationId, deps }),
+            callTarget: (target, args) => callTarget({ target, args, job: access.job, correlationId, deps }),
         }
 
         const messages = Array.isArray(body) ? body : [body]
@@ -740,9 +577,6 @@ module.exports = {
     describeVmProjectTools,
     selectVmMcpServers,
     listVmMcpTools,
-    mergeVmTargets,
-    pickDeclaredArgs,
-    MAX_NATIVE_RESULT_CHARS,
     summarizeVmMcpTools,
     findSharedBrowserTools,
     isAlldoneMcpServerUrl,

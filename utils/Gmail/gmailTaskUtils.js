@@ -4,7 +4,6 @@ import {
     PROVIDER_GOOGLE,
     PROVIDER_MICROSOFT,
 } from '../IntegrationProviders'
-import { getSafeNavigationUrl } from '../safeUrl'
 
 export function getGmailTaskData(taskOrGmailData) {
     if (!taskOrGmailData) return null
@@ -101,36 +100,21 @@ function getDirectGmailUrl(url, gmailEmail) {
     }
 }
 
-// AT-3200: a task updated by a newer email links that email. The server keeps the newest linked
-// email in `gmailData.latestMessage` (functions/Email/emailTaskLatestMessage.js) and never moves it
-// back to an older one; `messageId` stays the email the task was created from.
-export function getEmailTaskLinkMessage(taskOrGmailData) {
-    const gmailData = getGmailTaskData(taskOrGmailData)
-    if (!gmailData) return null
-    const latest = gmailData.latestMessage
-    const latestId = typeof latest?.messageId === 'string' ? latest.messageId.trim() : ''
-    if (latestId) {
-        return { messageId: latestId, webUrl: getSafeNavigationUrl(latest.webUrl) }
-    }
-    return { messageId: gmailData.messageId, webUrl: gmailData.webUrl }
-}
-
 export function getGmailTaskWebUrl(taskOrGmailData, runtime = {}) {
     const gmailData = getGmailTaskData(taskOrGmailData)
-    const linkMessage = getEmailTaskLinkMessage(gmailData)
     if (gmailData?.provider === 'microsoft') {
-        return linkMessage?.webUrl || gmailData.webUrl || 'https://outlook.office.com/mail/'
+        return gmailData.webUrl || 'https://outlook.office.com/mail/'
     }
     const gmailEmail = gmailData?.gmailEmail || gmailData?.email
-    const messageId = linkMessage?.messageId
+    const messageId = gmailData?.messageId
     let continueUrl = null
 
     if (gmailEmail && messageId) {
         continueUrl = `https://mail.google.com/mail/u/0/?authuser=${encodeURIComponent(
             gmailEmail
         )}#all/${encodeURIComponent(messageId)}`
-    } else if (linkMessage?.webUrl || gmailData?.webUrl) {
-        continueUrl = linkMessage?.webUrl || gmailData.webUrl
+    } else if (gmailData?.webUrl) {
+        continueUrl = gmailData.webUrl
     } else if (gmailEmail) {
         continueUrl = `https://mail.google.com/mail/u/0/?authuser=${encodeURIComponent(gmailEmail)}`
     }

@@ -36,7 +36,6 @@ import TaskTagsContainer from './TaskTagsContainer'
 import TaskPriorityTagButton from '../../TaskPriorityTagButton'
 import TaskExecutionStatusTag from '../../../Tags/TaskExecutionStatusTag'
 import { doTrailingTagsCrowdTaskTitle } from '../../TagsArea/taskTagSummaryHelper'
-import { getOverflowBadgeLineHeight } from './TitleContainer/titleBadgeLayout'
 import { shouldShowAiStepControl } from './taskAiStepControl'
 import { shouldShowWorkflowIndicator } from './taskWorkflowIndicator'
 import CommentPopupWorkflowControls from '../../../UIComponents/FloatModals/RichCommentModal/CommentPopupWorkflowControls'
@@ -99,13 +98,6 @@ function TaskPresentation(
     const [taskItemWidth, setTaskItemWidth] = useState(0)
     const [taskTagsWidth, setTaskTagsWidth] = useState(0)
     const [taskTitleIsMultiline, setTaskTitleIsMultiline] = useState(false)
-    // AT-3206 — live width of the trailing badges as rendered (onLayout, so it follows the window
-    // width, the language and the summary chip), and whether the title text alone needs more than
-    // its three-line box. Together they place the badges beside or under the title, never over it.
-    // `taskTagsWidth` above stays a once-per-task measurement on purpose: it feeds the summarize
-    // decision, and re-measuring that on every layout would let the summary chip flip-flop.
-    const [trailingTagsWidth, setTrailingTagsWidth] = useState(0)
-    const [titleTextOverflows, setTitleTextOverflows] = useState(false)
     // AT-2449 — not a plain `useState(false)` toggled by the two Swipeable
     // callbacks: `_animateRow` can deliver them the wrong way round and leave the
     // row permanently unopenable. See the hook.
@@ -327,9 +319,10 @@ function TaskPresentation(
               `social_text_container_${projectId}_${task.id}_${isObservedTask}`,
               taskItemWidth
           )
-        : // AT-3206 — the badges reserve their own place in the title now (see
-          // `titleBadgeLayout.js`), so the title can only be cut by its line limit, never by them.
-          titleTextOverflows
+        : TasksHelper.showWrappedTaskEllipsis(
+              `social_tags_${projectId}_${task.id}`,
+              `social_text_${projectId}_${task.id}_${isObservedTask}`
+          )
 
     const loggedUserIsTaskOwner = loggedUserId === task.userId
     const loggedUserCanUpdateObject =
@@ -514,15 +507,7 @@ function TaskPresentation(
                                     pointerEvents={isActiveOrganizeMode || isLocked ? 'none' : 'auto'}
                                     style={[
                                         taskPresentationLayout.leadingContent,
-                                        !inMyDayAndNotSubtask && {
-                                            paddingBottom:
-                                                tagsExpandedHeight +
-                                                getOverflowBadgeLineHeight({
-                                                    titleTextOverflows,
-                                                    inMyDayAndNotSubtask,
-                                                    isSubtask: task.isSubtask,
-                                                }),
-                                        },
+                                        !inMyDayAndNotSubtask && { paddingBottom: tagsExpandedHeight },
                                     ]}
                                 >
                                     <CheckBoxWrapper
@@ -569,9 +554,6 @@ function TaskPresentation(
                                         useCommentPopupTextColor={inCommentPopup}
                                         setTaskTitleIsMultiline={setTaskTitleIsMultiline}
                                         completionProgress={completionProgress}
-                                        trailingTagsWidth={trailingTagsWidth}
-                                        titleTextOverflows={titleTextOverflows}
-                                        setTitleTextOverflows={setTitleTextOverflows}
                                     />
                                 </View>
                                 {inMyDayAndNotSubtask && (
@@ -623,7 +605,6 @@ function TaskPresentation(
                                         setTagsExpandedHeight={setTagsExpandedHeight}
                                         trailingRoutingTag={trailingRoutingTag}
                                         inCommentPopup={inCommentPopup}
-                                        onTrailingTagsLayout={setTrailingTagsWidth}
                                     />
                                 )}
                             </Animated.View>

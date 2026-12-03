@@ -29,8 +29,6 @@ export default function Content({
     textSection,
     wordList,
     onTextLayout,
-    trailingSpacerWidth,
-    trailingSpacerHeight,
 }) {
     return (
         <View
@@ -75,24 +73,9 @@ export default function Content({
                 wordList={wordList}
             />
             {/* End of the title text, and an end-of-text position probe in its own right:
-                `TasksHelper.showWrappedTaskEllipsis` (feed headers) and the task row's
-                `measureEndMarkerOffsetTop` read its position to decide whether the title
-                overflowed, so it must stay the last TEXT element and stay zero-size. */}
+                `TasksHelper.showWrappedTaskEllipsis` reads this element's `bottom`/`left` to decide
+                whether the title overflowed, so it must stay LAST and stay zero-size. */}
             {elementId && <View style={{ visibility: 'hidden' }} nativeID={elementId} />}
-            {/* AT-3206 — reserves the trailing badges' place at the end of the title, so the title
-                wraps around them instead of running underneath them. AFTER the end marker on
-                purpose: the marker (and the completion sweep's text range) must describe the text
-                alone. See `TitleContainer/titleBadgeLayout.js`. */}
-            {trailingSpacerWidth > 0 && (
-                <View
-                    pointerEvents="none"
-                    dataSet={{ titleBadgeSpacer: 'true' }}
-                    style={[
-                        localStyles.trailingSpacer,
-                        { width: trailingSpacerWidth, height: trailingSpacerHeight || undefined },
-                    ]}
-                />
-            )}
         </View>
     )
 }
@@ -105,9 +88,5 @@ const localStyles = StyleSheet.create({
     wrapContent: {
         flex: 1,
         flexWrap: 'wrap',
-    },
-    trailingSpacer: {
-        flexShrink: 0,
-        maxWidth: '100%',
     },
 })

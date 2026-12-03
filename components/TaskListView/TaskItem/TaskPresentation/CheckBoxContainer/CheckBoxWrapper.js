@@ -27,19 +27,6 @@ import EmailTaskCompletionModal from './EmailTaskCompletionModal'
 import { completeEmailLinkedTask } from './emailTaskCompletion'
 import { translate } from '../../../../../i18n/TranslationService'
 import { offerMeetingReviewAfterCompletion } from '../../../../../utils/meetingReview/offerMeetingReview'
-import { useMeetingReviewSelector } from '../../../../../utils/meetingReview/meetingReviewStore'
-import { getStoredReview } from '../../../../../utils/meetingReview/meetingReviewSelectors'
-import {
-    applyMeetingReviewDecision,
-    shouldOpenMeetingReviewPopup,
-} from '../../../../../utils/meetingReview/meetingReviewCompletionPopup'
-
-/**
- * Required when the popup first opens, not at import: the sheet's standard header and the time
- * format helper pull in BackendBridge/Firestore, which task rows (and every TaskPresentation test)
- * must not load (see docs/claude/meeting-review.md, "Flow").
- */
-const loadMeetingReviewCompletionPopup = () => require('../../../../MeetingReview/MeetingReviewCompletionPopup').default
 
 function CheckBoxWrapper(
     {
@@ -65,14 +52,6 @@ function CheckBoxWrapper(
     // console.log('CheckBoxWrapper render - task:', task.id)
     const dispatch = useDispatch()
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
-    const loggedUserId = useSelector(state => state.loggedUser?.uid)
-    // Only this task's own review status, so a rating elsewhere re-renders only this row.
-    const storedMeetingReviewStatus = useMeetingReviewSelector(state =>
-        task.calendarData ? getStoredReview(task, state)?.reviewStatus || null : null
-    )
-    const [meetingReviewPopupIsOpen, setMeetingReviewPopupIsOpen] = useState(false)
-    const meetingReviewDecidedRef = useRef(false)
-    const pendingAfterCompletionRef = useRef(null)
     const [checked, setChecked] = useState(task.done)
     const [isOpen, setIsOpen] = useState(false)
     const [emailCompletionModalIsOpen, setEmailCompletionModalIsOpen] = useState(false)
@@ -169,13 +148,6 @@ function CheckBoxWrapper(
     const isLockedGmailTask = isInboxSummaryGmailTask(task)
     const emailArchiveData = !done && !isSubtask ? getEmailTaskArchiveData(task) : null
     const hasUnresolvedSuggestion = !!task.suggestedBy
-    // AT-3204 — a calendar task whose completion opens the meeting rating popup (same conditions
-    // under which AT-3137 offered the rating after completion). Email and suggestion flows keep
-    // their own popups, which onCheckboxPress handles first.
-    const opensMeetingReviewPopup =
-        !emailArchiveData && !hasUnresolvedSuggestion
-            ? shouldOpenMeetingReviewPopup(task, loggedUserId, storedMeetingReviewStatus)
-            : false
 
     const scheduleSetTaskStatus = recurrenceBaseDateOverride => {
         if (taskTransitionPendingRef.current) return
@@ -208,12 +180,7 @@ function CheckBoxWrapper(
         timeoutsRef.current.push(t)
     }
 
-    /**
-     * @param {Function} [afterCompletion] runs once the DONE write resolved (never on failure);
-     *   defaults to AT-3137's offer of the meeting rating. The AT-3204 popup passes the stored
-     *   decision of its rating instead.
-     */
-    const scheduleMoveTasksFromOpen = (stepToMoveId, recurrenceBaseDateOverride, afterCompletion) => {
+    const scheduleMoveTasksFromOpen = (stepToMoveId, recurrenceBaseDateOverride) => {
         if (taskTransitionPendingRef.current) return
         taskTransitionPendingRef.current = true
         setTaskTransitionPending(true)
@@ -233,10 +200,7 @@ function CheckBoxWrapper(
                     checkBoxIdRef.current,
                     recurrenceBaseDateOverride
                 )
-                if (stepToMoveId === DONE_STEP) {
-                    if (afterCompletion) afterCompletion()
-                    else offerMeetingReviewAfterCompletion(task, projectId)
-                }
+                if (stepToMoveId === DONE_STEP) offerMeetingReviewAfterCompletion(task, projectId)
             } catch (error) {
                 await rollbackOptimisticCheck(error)
             } finally {
@@ -250,7 +214,6 @@ function CheckBoxWrapper(
     const closeRecurrenceDateBasisModal = () => {
         setRecurrenceDateBasisModalIsOpen(false)
         setPendingEmailArchiveChoice(null)
-        pendingAfterCompletionRef.current = null
         safeSetChecked(false)
     }
 
@@ -262,42 +225,9 @@ function CheckBoxWrapper(
             setEmailCompletionModalIsOpen(true)
             persistEmailTaskCompletion(archiveEmail, recurrenceBaseDateOverride)
         } else {
-            const afterCompletion = pendingAfterCompletionRef.current
-            pendingAfterCompletionRef.current = null
-            scheduleMoveTasksFromOpen(DONE_STEP, recurrenceBaseDateOverride, afterCompletion || undefined)
+            scheduleMoveTasksFromOpen(DONE_STEP, recurrenceBaseDateOverride)
         }
     }
-
-    const openMeetingReviewPopup = () => {
-        meetingReviewDecidedRef.current = false
-        safeSetChecked(true)
-        setMeetingReviewPopupIsOpen(true)
-    }
-
-    /**
-     * AT-3204 — every way out of the meeting rating popup completes the task (rating, "Later", ×,
-     * Esc, a tap outside or on the backdrop, the statistics link); the rating is never a gate. The
-     * completion itself is the unchanged calendar path (`scheduleMoveTasksFromOpen(DONE_STEP)`), and
-     * the chosen rating is stored only after that write resolved, as before.
-     */
-    const completeFromMeetingReviewPopup = decision => {
-        // Escape, the backdrop and the outside click can all fire for one dismissal.
-        if (meetingReviewDecidedRef.current) return
-        meetingReviewDecidedRef.current = true
-        setMeetingReviewPopupIsOpen(false)
-        safeSetChecked(true)
-        const uid = loggedUserId
-        const doneTask = { ...task, projectId: task.projectId || projectId, done: true }
-        const afterCompletion = () => applyMeetingReviewDecision({ uid, task: doneTask, decision })
-        if (shouldAskForRecurrenceDateBasis(DONE_STEP)) {
-            pendingAfterCompletionRef.current = afterCompletion
-            setRecurrenceDateBasisModalIsOpen(true)
-        } else {
-            scheduleMoveTasksFromOpen(DONE_STEP, undefined, afterCompletion)
-        }
-    }
-
-    const dismissMeetingReviewPopup = () => completeFromMeetingReviewPopup({ type: 'skip' })
 
     const shouldAskForRecurrenceDateBasis = stepToMoveId => {
         return stepToMoveId === DONE_STEP && shouldShowRecurringTaskDateBasisModal(task)
@@ -412,10 +342,6 @@ function CheckBoxWrapper(
                 setEmailCompletionModalIsOpen(true)
                 return
             }
-            if (opensMeetingReviewPopup) {
-                if (!meetingReviewPopupIsOpen) openMeetingReviewPopup()
-                return
-            }
             const isAssistant = assigneeType === TASK_ASSIGNEE_ASSISTANT_TYPE
             setChecked(!checked)
             toggleCheckAction(isLongPress && !isAssistant)
@@ -466,7 +392,6 @@ function CheckBoxWrapper(
         pending,
         showWorkflowIndicator,
         showEmailCompletionIndicator: !!emailArchiveData,
-        showMeetingReviewIndicator: opensMeetingReviewPopup,
         isNextStepAi,
         aiStepRunning: isNextStepAi && taskTransitionPending,
         onCheckboxPress,
@@ -475,8 +400,6 @@ function CheckBoxWrapper(
         completionCelebration,
         loggedUserCanUpdateObject: loggedUserCanUpdateObject && !taskTransitionPending,
     }
-
-    const MeetingReviewCompletionPopupComponent = meetingReviewPopupIsOpen ? loadMeetingReviewCompletionPopup() : null
 
     return (
         <>
@@ -523,26 +446,6 @@ function CheckBoxWrapper(
                             loggedUserCanUpdateObject && !emailCompletionSubmitting && !taskTransitionPending
                         }
                     />
-                </AppPopover>
-            ) : meetingReviewPopupIsOpen ? (
-                <AppPopover
-                    content={
-                        <MeetingReviewCompletionPopupComponent
-                            task={task}
-                            projectId={projectId}
-                            uid={loggedUserId}
-                            onDecide={completeFromMeetingReviewPopup}
-                        />
-                    }
-                    onClickOutside={dismissMeetingReviewPopup}
-                    isOpen={meetingReviewPopupIsOpen}
-                    padding={4}
-                    position={['top']}
-                    align={'center'}
-                    contentLocation={args => popoverToSafePosition(args, smallScreenNavigation)}
-                    disableReposition
-                >
-                    <CheckBoxContainer {...checkBoxProps} />
                 </AppPopover>
             ) : isOpen ? (
                 <AppPopover

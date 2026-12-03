@@ -1,4 +1,4 @@
-# Task rows: swipe, completion animation, gold coins, title vs. badges
+# Task rows: swipe, completion animation, gold coins
 
 Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to read this file.
 
@@ -346,34 +346,3 @@ react-tiny-popover captures its target with `findDOMNode` once when the comment 
 opening it is what clears the dot; swapping the node then would leave the popover a detached
 target and turn a click on the tag into an outside click. Pinned by
 `components/Tags/taskCommentUnreadDot.test.js`.
-
-## Title wraps before the trailing badges cover it (AT-3206)
-
-The trailing badges (`TaskTagsContainer`: recurrence, task ID, counters, routing badge, summary
-chip) are absolutely positioned over the row's bottom-right corner; the title (`TitleContainer` →
-`SocialText` → `Content`, a `flexWrap` row of words) runs underneath them. Before AT-3206 the title
-only wrapped when it exceeded the WHOLE row, so medium titles ("Check Linear and check QA Staging")
-stayed on one line with their tail (and links) hidden behind "Jeden Arbeitstag (Mo-Fr)" + "JO-3735";
-the "..." was an overlay, not a truncation.
-
-Now `Content` ends with an invisible spacer exactly as wide as the badges as rendered (`onLayout` on
-the `social_tags_…` node → `trailingTagsWidth`). The browser's own line breaking decides: one line
-when title + badges fit; otherwise badges beside the last title line when it has room, else on a
-line of their own. Rules in `TitleContainer/titleBadgeLayout.js`:
-
-- The spacer sits AFTER the end-of-text marker. The marker and the completion sweep's text range
-  must describe the text alone; the overflow decision reads the marker.
-- The title keeps its 3-line box (90px); with a spacer the box grows by one badge line. A title
-  whose TEXT needs more than 3 lines ("overflow", marker below 90px) drops the spacer and the row
-  gets a badge line under the title (`getOverflowBadgeLineHeight`); "..." then means "cut".
-- `taskTitleIsMultiline` (it switches the badge summary threshold 0.7 → 1.0 in
-  `doTrailingTagsCrowdTaskTitle`) is read from the end marker, not the box height. Counting the
-  badge line there made a short recurring title flip between full badges and the summary chip
-  forever (two-phase loop through the one-render lag of `onLayout`).
-- `taskTagsWidth` (the summarize input) stays a once-per-task measurement for the same reason;
-  only the spacer follows the live width.
-- The by-time (My Day) layout has its own tags column and gets no spacer.
-
-Pinned by `titleBadgeLayout.test.js`, `TitleContainer.test.js`, `SocialText/Content.test.js`, and in
-real Chromium by `browser-tests/at3206/run.js` (360/560/1000px, de/en, links, several badges, an
-over-long title, live resize, stability).

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import styles, { colors } from '../../../../styles/global'
@@ -6,14 +6,6 @@ import SocialText from '../../../../UIControls/SocialText/SocialText'
 import { isGmailLabelFollowUpTask } from '../../../../../utils/Gmail/gmailTaskUtils'
 import GmailTag from '../../../../Tags/GmailTag'
 import TaskCompletionProgress from './TaskCompletionProgress'
-import {
-    doesTitleTextOverflow,
-    getTitleLinePitch,
-    getTitleMaxHeight,
-    getTrailingBadgeSpacerWidth,
-    isTitleTextMultiline,
-    measureEndMarkerOffsetTop,
-} from './titleBadgeLayout'
 
 export default function TitleContainer({
     task,
@@ -33,9 +25,6 @@ export default function TitleContainer({
     useCommentPopupTextColor,
     setTaskTitleIsMultiline,
     completionProgress,
-    trailingTagsWidth,
-    titleTextOverflows,
-    setTitleTextOverflows,
 }) {
     const gmailTag = isGmailLabelFollowUpTask(task) ? (
         <GmailTag gmailData={task.gmailData} propStyles={localStyles.gmailTag} showLabel iconSize={12} />
@@ -56,41 +45,12 @@ export default function TitleContainer({
     // it in state instead would re-render every title on every reflow to serve a 700ms effect.
     const titleHeightRef = useRef(0)
 
-    const elementId = `social_text_${projectId}_${task.id}_${isObservedTask}`
-
-    // AT-3206 — both flags come from where the title TEXT ends (its end marker), not from the box
-    // height, which also holds the badge line: whether the text wraps (feeds the badge summary) and
-    // whether it needs more than its three-line box (badges beside the title vs. on their own
-    // line). Re-read on every reflow and whenever the title changes, because an edit can move the
-    // text to another line without changing the box size. See `titleBadgeLayout.js`.
-    const measureTitleText = boxHeight => {
-        const endMarkerOffsetTop = measureEndMarkerOffsetTop(elementId)
-        setTaskTitleIsMultiline(isTitleTextMultiline({ endMarkerOffsetTop, boxHeight, isSubtask: task.isSubtask }))
-        setTitleTextOverflows?.(!inMyDayAndNotSubtask && doesTitleTextOverflow(endMarkerOffsetTop))
-    }
-
     const onTaskTitleLayout = ({ nativeEvent: { layout } }) => {
+        const lineHeight = task.isSubtask ? styles.body2.lineHeight : styles.body1.lineHeight
+        const wrappedTextVerticalMargins = 6
         titleHeightRef.current = layout.height
-        measureTitleText(layout.height)
+        setTaskTitleIsMultiline(layout.height > lineHeight + wrappedTextVerticalMargins)
     }
-
-    const titleText =
-        task !== undefined && task.name != null && task.extendedName != null
-            ? task.extendedName !== ''
-                ? task.extendedName
-                : task.name
-            : ''
-
-    useEffect(() => {
-        if (titleHeightRef.current > 0) measureTitleText(titleHeightRef.current)
-    }, [titleText, inMyDayAndNotSubtask])
-
-    // AT-3206 — the trailing badges' place at the end of the title (0 when they are elsewhere).
-    const trailingSpacerWidth = getTrailingBadgeSpacerWidth({
-        trailingTagsWidth,
-        titleTextOverflows,
-        inMyDayAndNotSubtask,
-    })
 
     return (
         <View
@@ -100,7 +60,7 @@ export default function TitleContainer({
             ]}
         >
             <SocialText
-                elementId={elementId}
+                elementId={`social_text_${projectId}_${task.id}_${isObservedTask}`}
                 onTextLayout={onTaskTitleLayout}
                 style={[
                     task.isSubtask ? styles.body2 : styles.body1,
@@ -108,7 +68,6 @@ export default function TitleContainer({
                     task.isSubtask ? localStyles.descriptionTextSubtask : undefined,
                     task.isSubtask && task.done ? { color: colors.Text03 } : undefined,
                     useCommentPopupTextColor ? { color: colors.UtilityBlue100 } : undefined,
-                    { maxHeight: getTitleMaxHeight({ spacerWidth: trailingSpacerWidth, isSubtask: task.isSubtask }) },
                 ]}
                 onPress={toggleModal}
                 numberOfLines={3}
@@ -128,10 +87,12 @@ export default function TitleContainer({
                 showVerticalEllipsisInByTime={showVerticalEllipsisInByTime}
                 dotsStyle={inMyDayAndNotSubtask && { paddingLeft: 6, bottom: 12 }}
                 allowPressInsidePopover={useCommentPopupTextColor}
-                trailingSpacerWidth={trailingSpacerWidth}
-                trailingSpacerHeight={getTitleLinePitch(task.isSubtask)}
             >
-                {titleText}
+                {task !== undefined && task.name != null && task.extendedName != null
+                    ? task.extendedName !== ''
+                        ? task.extendedName
+                        : task.name
+                    : ''}
             </SocialText>
             {completionProgress && (
                 <TaskCompletionProgress
@@ -142,7 +103,7 @@ export default function TitleContainer({
                     isSubtask={task.isSubtask}
                     // Same DOM id `TasksHelper.showWrappedTaskEllipsis` already measures this title
                     // by, so the sweep can size itself to the text instead of to the flex column.
-                    elementId={elementId}
+                    elementId={`social_text_${projectId}_${task.id}_${isObservedTask}`}
                 />
             )}
         </View>
@@ -163,10 +124,12 @@ const localStyles = StyleSheet.create({
         marginTop: 5,
         marginBottom: 5,
         alignItems: 'flex-start',
+        maxHeight: 90,
     },
     descriptionTextSubtask: {
         marginTop: 6,
         marginBottom: 6,
+        maxHeight: 90,
     },
     gmailTag: {
         marginRight: 8,

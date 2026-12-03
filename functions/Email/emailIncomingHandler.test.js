@@ -35,7 +35,11 @@ const { tryHandleGuestMeetingReply } = require('./emailGuestMeetingGrant')
 const { handleIncomingAnnaEmail } = require('./emailIncomingHandler')
 
 // NV-06: the worker's verdict for a message signed by the sender's own domain.
-const DKIM_PASS = { version: 1, dkim: [{ domain: 'example.com', selector: 's1', result: 'pass' }], spf: null }
+const DKIM_PASS = {
+    version: 1,
+    dkim: [{ domain: 'example.com', selector: 's1', algorithm: 'rsa-sha256', result: 'pass', keyBits: 2048 }],
+    spf: null,
+}
 
 describe('emailIncomingHandler authorization', () => {
     beforeEach(() => {
@@ -198,7 +202,11 @@ describe('emailIncomingHandler authorization', () => {
         ['no DKIM signature at all', { version: 1, dkim: [], spf: null }],
         [
             "a valid signature from the attacker's own domain",
-            { version: 1, dkim: [{ domain: 'attacker.test', result: 'pass' }], spf: null },
+            { version: 1, dkim: [{ domain: 'attacker.test', algorithm: 'rsa-sha256', result: 'pass' }], spf: null },
+        ],
+        [
+            'an Ed25519 signature as the only proof from the sender domain (AT-3205)',
+            { version: 1, dkim: [{ domain: 'example.com', algorithm: 'ed25519-sha256', result: 'pass' }], spf: null },
         ],
         [
             'a failed signature from the sender domain',
@@ -240,6 +248,32 @@ describe('emailIncomingHandler authorization', () => {
             expect.objectContaining({ status: 'unauthenticated_sender', fromEmail: 'victim@example.com' }),
             { merge: true }
         )
+    })
+
+    // AT-3205: the sender learns that Ed25519 alone is the problem, not that DKIM is missing.
+    test('an Ed25519-only sender is told to add an RSA signature', async () => {
+        const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis(), send: jest.fn() }
+        await handleIncomingAnnaEmail(
+            {
+                method: 'POST',
+                headers: { authorization: 'Bearer secret' },
+                body: {
+                    messageId: 'msg-ed25519',
+                    fromEmail: 'karsten@example.com',
+                    textBody: 'Hi',
+                    senderAuthentication: {
+                        version: 1,
+                        dkim: [{ domain: 'example.com', algorithm: 'ed25519-sha256', result: 'pass' }],
+                        spf: null,
+                    },
+                },
+            },
+            res
+        )
+
+        expect(res.json).toHaveBeenCalledWith({ ok: true, status: 'unauthenticated_sender' })
+        expect(sendAnnaEmailReply.mock.calls[0][0].replyText).toContain('Ed25519')
+        expect(sendAnnaEmailReply.mock.calls[0][0].replyText).toContain('RSA key')
     })
 
     test('a worker that sends no verdict is refused once the rollout grace period is over', async () => {

@@ -5,8 +5,6 @@ jest.mock('../../i18n/TranslationService', () => ({
     translate: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
 }))
 jest.mock('../../hooks/useEscapeKey', () => jest.fn())
-jest.mock('../UIComponents/FloatModals/DueDateModal/Header', () => 'Header')
-jest.mock('../../utils/HelperFunctions', () => ({ applyPopoverWidth: () => ({ width: 320 }) }))
 
 import useEscapeKey from '../../hooks/useEscapeKey'
 import MeetingReviewSheet from './MeetingReviewSheet'
@@ -110,9 +108,9 @@ describe('MeetingReviewSheet', () => {
     })
 
     it('"Later", ×, and Escape leave it unrated', () => {
-        const { tree, byId, onLater } = render()
+        const { byId, onLater } = render()
         act(() => byId('meeting-review-later').props.onPress())
-        act(() => tree.root.findByType('Header').props.delayClosePopover())
+        act(() => byId('meeting-review-close').props.onPress())
         const escapeHandler = useEscapeKey.mock.calls[useEscapeKey.mock.calls.length - 1][0]
         act(() => escapeHandler())
         expect(onLater).toHaveBeenCalledTimes(3)
@@ -202,33 +200,5 @@ describe('MeetingReviewSheet', () => {
             const { byId } = render({ task: t, review, isEdit: true })
             expect(textOf(byId('meeting-category-selected'))).toContain('Meeting category status')
         })
-    })
-
-    it('AT-3204: uses the standard completion popup header and frame', () => {
-        const floating = render()
-        const header = floating.tree.root.findByType('Header')
-        expect(header.props.title).toBe('Meeting review')
-        expect(header.props.description).toContain('Weekly Sync Produkt')
-        expect(header.props.showTabs).toBe(false)
-        const floatingStyle = [].concat(floating.byId('meeting-review-sheet').props.style)
-        expect(floatingStyle.some(style => style && style.boxShadow)).toBe(true)
-
-        let popover
-        act(() => {
-            popover = renderer.create(
-                <MeetingReviewSheet
-                    task={task()}
-                    review={null}
-                    resolved={resolveMeetingCategory({ task: task(), review: null })}
-                    presentation={'popover'}
-                    nowMs={START + 2 * 3600000}
-                    onAction={jest.fn()}
-                    onLater={jest.fn()}
-                />
-            )
-        })
-        const popoverStyle = [].concat(popover.root.findByProps({ testID: 'meeting-review-sheet' }).props.style)
-        expect(popoverStyle).toContainEqual({ width: 320 })
-        expect(popoverStyle.some(style => style && style.boxShadow)).toBe(false)
     })
 })

@@ -64,7 +64,9 @@ async function handleIncomingAnnaEmail(req, res) {
         if (!senderAuthentication.authenticated) {
             await replySafely(
                 payload,
-                `I couldn't verify that this email really comes from ${payload.fromEmail}, so I didn't act on it. Anna only accepts mail that carries a valid DKIM signature from the sender's own domain; ask your email administrator to enable DKIM signing for it.`
+                senderAuthentication.reason === 'dkim_algorithm_not_accepted'
+                    ? `I couldn't verify that this email really comes from ${payload.fromEmail}, so I didn't act on it. Its only DKIM signature from the sender's own domain uses Ed25519, which Anna does not accept on its own; ask your email administrator to also sign with an RSA key of 2048 bits or more.`
+                    : `I couldn't verify that this email really comes from ${payload.fromEmail}, so I didn't act on it. Anna only accepts mail that carries a valid DKIM signature from the sender's own domain; ask your email administrator to enable DKIM signing for it.`
             )
             await upsertAuditRecord(null, payload.messageId, {
                 status: 'unauthenticated_sender',
@@ -74,6 +76,16 @@ async function handleIncomingAnnaEmail(req, res) {
                 updatedAt: Date.now(),
             })
             return res.status(200).json({ ok: true, status: 'unauthenticated_sender' })
+        }
+        // AT-3205: measures how many senders still prove themselves only with a 1024-bit RSA key
+        // before the minimum is raised (query the logs for this line with keyBits below 2048).
+        if (senderAuthentication.method === 'dkim') {
+            console.log('Email Channel: sender proven by DKIM', {
+                messageId: payload.messageId,
+                domain: senderAuthentication.domain,
+                algorithm: senderAuthentication.algorithm,
+                keyBits: senderAuthentication.keyBits,
+            })
         }
 
         // A sender that cannot be routed used to leave no trace at all: no audit record,

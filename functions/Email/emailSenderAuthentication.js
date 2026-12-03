@@ -15,6 +15,13 @@
 // A valid signature from some OTHER domain proves nothing about the sender: anybody can sign mail
 // with their own domain's key and put a victim's address in MAIL FROM.
 //
+// Only an rsa-sha256 signature counts as proof (AT-3205). The worker still verifies ed25519-sha256
+// (RFC 8463), but after the NSA advisory of 2026-12-01 a 256-bit elliptic curve may be weaker than
+// assumed, and a forged Ed25519 signature for a domain would let anybody act as its users. Domains
+// that sign with Ed25519 sign with RSA as well in practice, because many receivers do not check
+// Ed25519. A pass without a named algorithm does not count either: every worker that sends a verdict
+// names it.
+//
 // Rollout: a worker deployed before this change sends no `senderAuthentication` at all. Until
 // LEGACY_WORKER_GRACE_UNTIL_MS such a payload keeps the old behaviour (with a warning), so merging
 // the functions before `wrangler deploy` cannot lock every user out of Anna email. After that date
@@ -22,6 +29,7 @@
 // bearer token, so only our worker can claim a verdict.
 const SENDER_AUTHENTICATION_VERSION = 1
 const LEGACY_WORKER_GRACE_UNTIL_MS = Date.UTC(2026, 10, 23)
+const PROOF_DKIM_ALGORITHMS = new Set(['rsa-sha256'])
 
 function domainOf(email) {
     const value = String(email || '')
@@ -45,6 +53,18 @@ function isAlignedDomain(signingDomain, senderDomain) {
     return signer === sender || sender.endsWith(`.${signer}`) || signer.endsWith(`.${sender}`)
 }
 
+function normalizeAlgorithm(algorithm) {
+    return String(algorithm || '')
+        .trim()
+        .toLowerCase()
+}
+
+// The RSA modulus size the worker measured (AT-3205); absent from a worker deployed before it did.
+function keyBitsOf(signature) {
+    const bits = Number(signature && signature.keyBits)
+    return Number.isFinite(bits) && bits > 0 ? bits : null
+}
+
 function evaluateSenderAuthentication(payload = {}, { now = Date.now() } = {}) {
     const senderDomain = domainOf(payload.fromEmail)
     const verdict = payload.senderAuthentication
@@ -60,16 +80,23 @@ function evaluateSenderAuthentication(payload = {}, { now = Date.now() } = {}) {
         return { authenticated: false, reason: 'unsupported_verdict_version' }
     }
 
-    const signatures = Array.isArray(verdict.dkim) ? verdict.dkim : []
-    const alignedPass = signatures.find(
-        signature => signature && signature.result === 'pass' && isAlignedDomain(signature.domain, senderDomain)
+    const signatures = Array.isArray(verdict.dkim) ? verdict.dkim.filter(Boolean) : []
+    const alignedPasses = signatures.filter(
+        signature => signature.result === 'pass' && isAlignedDomain(signature.domain, senderDomain)
     )
-    if (alignedPass) {
+    // The strongest key wins, so the logged key size says whether the sender would still pass if
+    // the RSA minimum were raised.
+    const proof = alignedPasses
+        .filter(signature => PROOF_DKIM_ALGORITHMS.has(normalizeAlgorithm(signature.algorithm)))
+        .sort((a, b) => (keyBitsOf(b) || 0) - (keyBitsOf(a) || 0))[0]
+    if (proof) {
         return {
             authenticated: true,
             reason: 'dkim_aligned_pass',
             method: 'dkim',
-            domain: normalizeDomain(alignedPass.domain),
+            domain: normalizeDomain(proof.domain),
+            algorithm: normalizeAlgorithm(proof.algorithm),
+            keyBits: keyBitsOf(proof),
         }
     }
 
@@ -80,14 +107,18 @@ function evaluateSenderAuthentication(payload = {}, { now = Date.now() } = {}) {
 
     return {
         authenticated: false,
-        reason: signatures.some(signature => signature && signature.result === 'pass')
-            ? 'dkim_pass_not_aligned'
-            : signatures.length
-              ? 'dkim_not_passed'
-              : 'no_dkim_signature',
+        reason: alignedPasses.length
+            ? 'dkim_algorithm_not_accepted'
+            : signatures.some(signature => signature.result === 'pass')
+              ? 'dkim_pass_not_aligned'
+              : signatures.length
+                ? 'dkim_not_passed'
+                : 'no_dkim_signature',
         dkim: signatures.slice(0, 5).map(signature => ({
-            domain: normalizeDomain(signature && signature.domain),
-            result: String((signature && signature.result) || ''),
+            domain: normalizeDomain(signature.domain),
+            algorithm: normalizeAlgorithm(signature.algorithm),
+            result: String(signature.result || ''),
+            keyBits: keyBitsOf(signature),
         })),
     }
 }
@@ -95,6 +126,7 @@ function evaluateSenderAuthentication(payload = {}, { now = Date.now() } = {}) {
 module.exports = {
     SENDER_AUTHENTICATION_VERSION,
     LEGACY_WORKER_GRACE_UNTIL_MS,
+    PROOF_DKIM_ALGORITHMS,
     isAlignedDomain,
     evaluateSenderAuthentication,
 }

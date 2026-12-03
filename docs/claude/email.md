@@ -8,7 +8,7 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
 - Since AT-3151 every email task, these included, is listed under Messages on the open-tasks board (see "All email tasks under Messages" below). The old rule "follow-ups stay in the normal list" no longer holds.
 - Do not rewrite or sanitize the task title text for Gmail follow-up tasks. If the assistant-created title contains a Gmail link, leave it as-is.
 - In the task list row, the Gmail affordance should be rendered as an inline left tag/chip using `SocialText`'s `leftCustomElement`, not as an absolutely-positioned icon. This keeps wrapping correct so continuation lines align under the chip instead of under the first text token after it.
-- Opening a Gmail follow-up task from the chip should target the specific Gmail message (the newest linked one, `gmailData.latestMessage`, since AT-3200) and should prefer an account-aware URL flow. Current helpers live in `utils/Gmail/gmailTaskUtils.js` and `functions/Gmail/serverSideGmailLabelingSync.js`.
+- Opening a Gmail follow-up task from the chip should target the specific Gmail message and should prefer an account-aware URL flow. Current helpers live in `utils/Gmail/gmailTaskUtils.js` and `functions/Gmail/serverSideGmailLabelingSync.js`.
 
 ## The email line summary is reused while the mailbox is unchanged (AT-2913)
 
@@ -595,35 +595,6 @@ Pinned by the AT-3194 blocks of `emailTaskContentUpdate.test.js` (unit),
 `__mocks__/moment.js` pins `Date.now` to 2019 once moment is loaded; a suite that compares with the
 real clock after a continuation needs `jest.mock('moment', () => jest.requireActual('moment'))`.
 
-## The Email badge opens the newest email of the task (AT-3200, 2026-12-03)
-
-Karsten's "Hacker News Digest" task in Alldone Consulting (Messages) showed the newest digest, but its
-Email badge still opened the previous one. Cause: every badge (`GmailTag` →
-`getGmailTaskWebUrl`) built its link from `gmailData.messageId`, the email the task was created from,
-and a newer email (thread continuation or collection to-do) was only appended to
-`gmailData.messageIds`.
-
-- **`messageId` is never rewritten.** It is the task's identity: thread registry and
-  `matchesEmailThread` without a thread id, `gmailData.messageId` queries of the email line, the
-  AT-3165 star, duplicate checks. The badge target is `gmailData.latestMessage`
-  (`{ messageId, threadId, receivedAt, webUrl }`), written by `TaskCommentService.addComment` for every
-  `linkEmail` comment, in the same transaction that appends to `messageIds`
-  (`functions/Email/emailTaskLatestMessage.js`). The client prefers it
-  (`getEmailTaskLinkMessage` in `utils/Gmail/gmailTaskUtils.js`; Outlook uses its `webUrl`, which goes
-  through `getSafeNavigationUrl`) and falls back to `messageId`/`webUrl`.
-- **It only moves forward**, by `receivedAt` (Gmail `internalDate`, the order `lastEmailReceivedAt`
-  uses), compared with the current target (`latestMessage`, else the origin's `receivedAt`). A late
-  older email is linked and commented but not opened; an email without a received time never moves
-  it; the same time is ordered by message id, so the result does not depend on processing order.
-  The comparison uses the task read inside the transaction, so concurrent emails cannot roll it back.
-- Only incoming mail moves it: the owner's sent mail (`appendSentMessageToTask`) is not `linkEmail`.
-- Not done: no backfill. A task continued before this change keeps opening its origin email until
-  its next newer email arrives (`messageIds` carries no order).
-
-Pinned by `functions/Email/emailTaskLatestMessage.test.js` (A → B → replay/late A, concurrency, and a
-click on the real `GmailTag`, for thread tasks and collection to-dos) and the AT-3200 block of
-`utils/Gmail/gmailTaskUtils.test.js`.
-
 ## An open email task stars its Gmail message; "Create email task" in Chats > Unread (AT-3165, 2026-11-26)
 
 Two parts, decided with Karsten:
@@ -862,10 +833,10 @@ to anything. Cloudflare does not give an Email Worker a dependable SPF/DKIM verd
 write such a header itself. So the worker verifies the DKIM signatures on `message.raw` itself
 (`cloudflare/email-worker/src/senderAuthentication.mjs`: rsa-sha256 and ed25519-sha256,
 simple/relaxed, keys over DNS-over-HTTPS, an `l=` that does not cover the whole body is a fail) and
-forwards `senderAuthentication: { version, dkim: [{ domain, result }], spf }`.
-`functions/Email/emailSenderAuthentication.js` accepts the sender only for a verified signature
-whose `d=` is aligned with the envelope domain (equal or parent/subdomain), or for an SPF pass for
-exactly that domain. Anything else is answered as `unauthenticated_sender` before
+forwards `senderAuthentication: { version, dkim: [{ domain, algorithm, result, keyBits? }], spf }`.
+`functions/Email/emailSenderAuthentication.js` accepts the sender only for a verified
+**rsa-sha256** signature whose `d=` is aligned with the envelope domain (equal or parent/subdomain),
+or for an SPF pass for exactly that domain. Anything else is answered as `unauthenticated_sender` before
 `resolveEmailSenderIdentity` runs, so it never reaches an account or an assistant. SPF needs the
 connecting IP, which a Worker does not get, so the worker forwards Cloudflare's own
 `Authentication-Results` SPF stamp only with `TRUST_CLOUDFLARE_AUTH_RESULTS=true`. Set that only
@@ -879,6 +850,18 @@ unchanged: it needs the exact Anna Message-ID as well. Replayed genuinely signed
 that is a limit of DKIM. Pinned by `cloudflare/email-worker/tests/senderAuthentication.test.mjs` (an
 independent signer), `emailSenderAuthentication.test.js` and the NV-06 cases in
 `emailIncomingHandler.test.js`.
+
+**Ed25519 is not proof on its own; RSA key sizes are measured (AT-3205, 2026-12-03).** After the NSA
+advisory of 2026-12-01 (and Filippo Valsorda's reading that 256-bit curves such as Ed25519 may be
+weaker than assumed), an aligned `ed25519-sha256` pass no longer authenticates a sender; the reason
+is `dkim_algorithm_not_accepted` and the reply asks the sender to add an RSA signature. Domains that
+use Ed25519 dual-sign with RSA in practice, so ordinary senders are unaffected. A pass without an
+`algorithm` does not count either (every worker that sends a verdict names it). The worker still
+accepts RSA keys from 1024 bits (`MIN_RSA_KEY_BITS`); it now forwards `keyBits` for RSA results, and
+the functions log `Email Channel: sender proven by DKIM` with the strongest aligned key's
+`keyBits`. Raise the minimum to 2048 only after those logs show how many senders would be cut off.
+`keyBits` needs the worker redeployed (`wrangler deploy`); the Ed25519 rule needs only the functions,
+since the worker has always sent `algorithm`.
 
 ## `users/{uid}.email` is not an identity another system may trust (AT-2908)
 

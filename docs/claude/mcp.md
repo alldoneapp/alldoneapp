@@ -472,7 +472,6 @@ When adding a new assistant tool, wire every layer, not just the backend schema:
 - Check channel-specific allowlists before assuming the tool is available everywhere. Gmail labeling follow-up only gets `GMAIL_POST_LABEL_SAFE_TOOLS` (`functions/Gmail/gmailPostLabelTools.js`); email replies and realtime/WhatsApp flows may have separate safe-tool filters or schema adapters.
 - If prompts mention the tool, ensure the responsible assistant can actually enable it in Tools Access; otherwise the prompt can ask for an action the runtime will block.
 - Offer it over MCP too (next section): add the name to `MCP_DELEGATED_ASSISTANT_TOOLS` in `functions/MCP/mcpServerSimple.js` and to `MCP_TOOL_KEYS` in `components/SettingsView/MCP/MCPSettings.js`, and make it work without an assistant. Leave it off MCP only with a reason in the list below.
-- VM runs inherit the invoking assistant's tools through `vmMcpProxy` (AT-3186, `functions/Assistant/vmNativeTools.js`). There is no VM list to add the tool to. A VM run gets it only when it is a stateless read in `PARALLEL_READ_TOOLS` (`toolCallBatch.js`) that is also served over MCP and not excluded there for a contract the VM cannot honour (a conversation, per-call billing, a server-side public-web fetch). Writes, approval flows and VM/delegation tools never reach a VM. Put a tool into `PARALLEL_READ_TOOLS` only after auditing it as a stateless read: that list now decides VM exposure too.
 
 ## MCP and assistant tools offer the same features, on the same code
 

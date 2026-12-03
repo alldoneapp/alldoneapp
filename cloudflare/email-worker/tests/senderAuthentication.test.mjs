@@ -104,6 +104,9 @@ async function run() {
         assert.equal(results.length, 1)
         assert.equal(results[0].result, 'pass', `${selector} ${canon}: ${results[0].reason}`)
         assert.equal(results[0].domain, 'example.com')
+        assert.equal(results[0].algorithm, algorithm)
+        // AT-3205: the RSA key size travels with the result so the minimum can be raised on data.
+        assert.equal(results[0].keyBits, algorithm === 'rsa-sha256' ? 2048 : undefined)
     }
 
     // A folded signature header still verifies.

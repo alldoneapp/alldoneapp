@@ -101,30 +101,6 @@ not use those fields.
   re-render only for their own review). Task rows import only `meetingReviewSelectors.js` and the
   store; the Firestore backend is required lazily, otherwise every TaskPresentation test loads
   `utils/backends/firestore.js`.
-- **Since AT-3204 (2026-12-03) the checkbox opens the rating FIRST, in the standard completion
-  popup.** Decided with the user: calendar tasks get the small popup dot on the checkbox
-  (`ActionPopupIndicator`, prop `showMeetingReviewIndicator`) and the rating shows in the same
-  `AppPopover` as every other completion popup (desktop: centred by `popoverToSafePosition`, like
-  "Congrats, you have done it!"; mobile: the standard `BottomSheet`), with the standard `Header`
-  (title "Meeting rating", task name and time as description, ×) and `applyPopoverWidth`. The dot and
-  the popup follow exactly the old offer conditions (`shouldOpenMeetingReviewPopup`: own, timed, not
-  cancelled/declined, not yet rated or skipped, not done, not a subtask); every other calendar task
-  still completes directly without dot. **Every way out completes the task** (rating, "Later", ×, Esc,
-  click outside, backdrop tap, statistics link: the user chose "outside = done", so the rating is
-  still never a gate). The popup only returns a decision; `CheckBoxWrapper` runs the unchanged
-  completion (`scheduleMoveTasksFromOpen(DONE_STEP)`, same animation and hold) and stores the
-  decision only after the write resolved (`applyMeetingReviewDecision` in
-  `utils/meetingReview/meetingReviewCompletionPopup.js`: rating → "Rated" toast with Undo through
-  the host, Later/×/Esc/outside → `skip`, statistics → nothing; a failed save shows in the toast).
-  "Attended after all" is the one action saved at once, the popup stays open. `CheckBoxWrapper`
-  requires `MeetingReviewCompletionPopup` lazily (its header and time-format helper load the
-  backend). `MeetingReviewHost` still shows the toast and the sheet for editing from the chip / detail
-  section / statistics (`presentation="floating"`). `offerMeetingReviewAfterCompletion` remains the
-  fallback after a direct completion and is normally a no-op now. Pinned by the AT-3204 block in
-  `CheckBoxWrapper.test.js`, `MeetingReviewCompletionPopup.test.js`,
-  `meetingReviewCompletionPopup.test.js`, the AT-3204 case in `MeetingReviewSheet.test.js` and
-  `browser-tests/at3204` (real Chromium, desktop and mobile, placement compared with the standard
-  "Congrats" popup).
 - Completion from other places (task detail, bulk, automations) shows no sheet; the chip on the
   done task and the detail section ("Rating (only visible to you)") rate later.
 - Statistics: Settings → Meeting time (`/settings/meeting-time`). Data comes from the callable

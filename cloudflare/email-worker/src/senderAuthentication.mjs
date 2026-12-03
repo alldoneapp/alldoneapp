@@ -6,7 +6,8 @@
 // in Worker headers (workerd#6740), and any such header could also have been written by the sender
 // itself. So the worker verifies DKIM signatures on the raw message itself (RFC 6376, rsa-sha256
 // and ed25519-sha256, keys fetched over DNS-over-HTTPS) and forwards the per-signature results.
-// Cloud Functions decide alignment with the envelope sender (functions/Email/emailSenderAuthentication.js).
+// Cloud Functions decide alignment with the envelope sender (functions/Email/emailSenderAuthentication.js),
+// and they accept only an rsa-sha256 pass as proof (AT-3205); an Ed25519 result is forwarded as data.
 //
 // SPF cannot be checked here: an Email Worker is not told the connecting IP. A Cloudflare-stamped
 // `Authentication-Results: mx.cloudflare.net; spf=...` header is forwarded only when the deployment
@@ -213,7 +214,10 @@ function rsaModulusBits(key) {
 
 // ---- verification ----
 
-function signatureResult(tags, result, reason) {
+// `keyBits` (RSA only, AT-3205) lets the functions measure how many senders still rely on a key
+// below 2048 bits before MIN_RSA_KEY_BITS is raised. Adding it keeps the verdict version: the
+// functions treat it as optional.
+function signatureResult(tags, result, reason, extra = {}) {
     return {
         domain: String(tags.d || '')
             .trim()
@@ -224,6 +228,7 @@ function signatureResult(tags, result, reason) {
             .toLowerCase(),
         result,
         reason,
+        ...extra,
     }
 }
 
@@ -306,9 +311,11 @@ async function verifyOneSignature({ field, fields, body, resolveTxt, now }) {
         if (algorithm === 'rsa-sha256') {
             if (keyType !== 'rsa') return fail('permerror', 'key type does not match algorithm')
             const key = await importRsaKey(base64ToBytes(publicKey))
-            if (rsaModulusBits(key) && rsaModulusBits(key) < MIN_RSA_KEY_BITS) return fail('fail', 'RSA key too short')
+            const keyBits = rsaModulusBits(key)
+            const extra = keyBits ? { keyBits } : {}
+            if (keyBits && keyBits < MIN_RSA_KEY_BITS) return signatureResult(tags, 'fail', 'RSA key too short', extra)
             const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, signature, binaryToBytes(headerData))
-            return ok ? signatureResult(tags, 'pass', '') : fail('fail', 'signature mismatch')
+            return signatureResult(tags, ok ? 'pass' : 'fail', ok ? '' : 'signature mismatch', extra)
         }
         if (keyType !== 'ed25519') return fail('permerror', 'key type does not match algorithm')
         const key = await crypto.subtle.importKey('raw', base64ToBytes(publicKey), { name: 'Ed25519' }, false, [
