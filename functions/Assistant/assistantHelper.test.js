@@ -11991,6 +11991,145 @@ test('a tool card goes onto the answer through its write chain, with the call it
     ).toBe(false)
 })
 
+describe('an answer with cards, outside the thread (AT-3209)', () => {
+    const CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
+    const card = (surfaceId, fallbackText, extra = {}) => ({
+        catalogId: CATALOG,
+        fallbackText,
+        surface: { createSurface: { surfaceId, catalogId: CATALOG, components: [{ id: 'root', component: 'Text' }] } },
+        ...extra,
+    })
+    const modelCard = card('card_1', 'Which project? Alldone or Privat')
+    const toolCard = card('tool_call_a', 'Salary plan 2027: https://app/projects/P/artifacts/A', {
+        source: { tool: 'create_artifact', toolCallId: 'call_a' },
+    })
+
+    test('a card-only answer: the push and the chat preview read the fallback; the tool card only goes to its owner', async () => {
+        const { storeChunks } = require('./assistantHelper')
+        // The turn after the card says nothing but a line break (an empty turn is retried, then fails).
+        mockResponsesCreate.mockReset().mockResolvedValue([
+            { type: 'response.output_text.delta', delta: '\n' },
+            { type: 'response.completed', response: { output: [] } },
+        ])
+        ProjectService.mockImplementation(() => ({
+            initialize: jest.fn().mockResolvedValue(undefined),
+            getUserProjects: jest.fn().mockResolvedValue([{ id: 'card-project', name: 'Card Project' }]),
+        }))
+        // The chat's stored privacy names Tina too, so its preview must not carry the tool card.
+        mockDocGet.mockResolvedValue({
+            exists: true,
+            data: () => ({
+                defaultProjectId: 'card-project',
+                projectIds: ['card-project'],
+                userIds: ['card-user'],
+                isPublicFor: ['card-user', 'tina'],
+            }),
+        })
+        mockFirestoreGetAll.mockResolvedValue([
+            { exists: true, id: 'card-assistant', data: () => ({ allowedTools: [] }) },
+            { exists: false },
+        ])
+        mockDocUpdate.mockClear()
+        mockBatchSet.mockClear()
+        mockChatUi.isChatUiEnabledForRun.mockResolvedValue(true)
+        mockChatUi.executeShowUi.mockImplementationOnce(async ({ toolRuntimeContext }) => {
+            await toolRuntimeContext.onToolCard(toolCard)
+            await toolRuntimeContext.onShowUi(modelCard)
+            return { success: true, shown: true }
+        })
+        try {
+            await storeChunks(
+                'card-project',
+                'topics',
+                'card-chat',
+                ['card-user'],
+                [
+                    {
+                        additional_kwargs: {
+                            tool_calls: [
+                                { id: 'call_card', type: 'function', function: { name: 'show_ui', arguments: '{}' } },
+                            ],
+                        },
+                    },
+                ],
+                null,
+                'card-assistant',
+                ['card-user'],
+                // Only the owner follows the chat, so the push may say everything.
+                ['card-user'],
+                'Chat',
+                'Anna',
+                'Project',
+                '',
+                'card-user',
+                null,
+                [['user', 'Make the salary plan']],
+                'MODEL_GPT6_SOL',
+                'TEMPERATURE_NORMAL',
+                [],
+                {
+                    projectId: 'card-project',
+                    assistantId: 'card-assistant',
+                    requestUserId: 'card-user',
+                    objectType: 'topics',
+                    objectId: 'card-chat',
+                }
+            )
+        } finally {
+            mockChatUi.isChatUiEnabledForRun.mockReset().mockResolvedValue(false)
+        }
+
+        const push = mockBatchSet.mock.calls.find(([ref]) => ref.path?.startsWith('pushNotifications/'))
+        expect(push[1].body).toContain(
+            'Anna commented: Which project? Alldone or Privat Salary plan 2027: https://app/projects/P/artifacts/A'
+        )
+        const preview = mockDocUpdate.mock.calls
+            .map(([update]) => update)
+            .find(update => typeof update?.['commentsData.lastComment'] === 'string')
+        expect(preview['commentsData.lastComment']).toBe('Which project? Alldone or Privat')
+    })
+
+    test('getAnswerTextsOutsideThread: without cards both texts are the answer; the stored chat privacy decides', async () => {
+        const { getAnswerTextsOutsideThread } = require('./assistantHelper')
+        const chatWith = isPublicFor => ({
+            doc: jest.fn(() => ({ get: jest.fn().mockResolvedValue({ data: () => ({ isPublicFor }) }) })),
+        })
+        const base = { projectId: 'P', objectId: 'C', requestUserId: 'karsten', followerIds: ['karsten', 'tina'] }
+
+        const plain = chatWith(['karsten'])
+        await expect(
+            getAnswerTextsOutsideThread({ ...base, db: plain, commentText: 'Hi', cards: { ui: null, toolCards: [] } })
+        ).resolves.toEqual({ notificationText: 'Hi', previewText: 'Hi' })
+        // No tool card, no read of the chat.
+        expect(plain.doc).not.toHaveBeenCalled()
+
+        const privateChat = chatWith(['karsten'])
+        await expect(
+            getAnswerTextsOutsideThread({ ...base, db: privateChat, commentText: '', cards: { toolCards: [toolCard] } })
+        ).resolves.toEqual({
+            // Tina follows too: the push keeps the artifact's title out.
+            notificationText: 'Sent a card',
+            previewText: 'Salary plan 2027: https://app/projects/P/artifacts/A',
+        })
+        expect(privateChat.doc).toHaveBeenCalledWith('chatObjects/P/chats/C')
+
+        const unreadable = { doc: () => ({ get: jest.fn().mockRejectedValue(new Error('boom')) }) }
+        await expect(
+            getAnswerTextsOutsideThread({
+                ...base,
+                db: unreadable,
+                followerIds: ['karsten'],
+                commentText: 'Done.',
+                cards: { ui: modelCard, toolCards: [toolCard] },
+            })
+        ).resolves.toEqual({
+            notificationText:
+                'Done.\nWhich project? Alldone or Privat\nSalary plan 2027: https://app/projects/P/artifacts/A',
+            previewText: 'Done.\nWhich project? Alldone or Privat',
+        })
+    })
+})
+
 test('passes the conversation identity into pending wiki draft recovery from the chat context builder', async () => {
     mockDocGet.mockResolvedValue({ exists: false, data: () => ({}) })
     mockCollectionGet.mockResolvedValue({ docs: [] })
@@ -13080,6 +13219,61 @@ describe('VM wait and artifact draft dispatch', () => {
     })
 })
 
+describe('cards from tool results (AT-3209, chatUi/chatUiResultCards.js)', () => {
+    const args = { to: ['anna@example.com'], subject: 'Offer', body: 'Hello' }
+
+    test('a run with the answer’s card hook hands a successful result over and returns what it adds', async () => {
+        const drafts = require('../Gmail/assistantGmailDrafts')
+        const cards = require('./chatUi/chatUiResultCards')
+        const draft = jest
+            .spyOn(drafts, 'createGmailDraftForAssistantRequest')
+            .mockResolvedValue({ success: true, draftId: 'draft-1' })
+        const attach = jest
+            .spyOn(cards, 'attachToolResultCard')
+            .mockImplementation(async ({ result }) => ({ ...result, cardShown: 'shown' }))
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        const onToolCard = jest.fn()
+        const runtime = { onToolCard, assistantCommentId: 'answer-1', currentToolCallId: 'call_1' }
+        try {
+            await expect(
+                executeToolNatively('create_gmail_draft', args, 'p', 'assistant', 'user', {}, runtime)
+            ).resolves.toEqual({ success: true, draftId: 'draft-1', cardShown: 'shown' })
+            expect(attach).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    toolName: 'create_gmail_draft',
+                    toolArgs: args,
+                    result: { success: true, draftId: 'draft-1' },
+                    runtime: expect.objectContaining({
+                        onToolCard,
+                        assistantCommentId: 'answer-1',
+                        currentToolCallId: 'call_1',
+                        projectId: 'p',
+                        requestUserId: 'user',
+                        assistantId: 'assistant',
+                    }),
+                })
+            )
+
+            // Without the hook (MCP, a press on a card, WhatsApp) nothing is handed over.
+            attach.mockClear()
+            await expect(
+                executeToolNatively('create_gmail_draft', args, 'p', 'assistant', 'user', {}, {})
+            ).resolves.toEqual({ success: true, draftId: 'draft-1' })
+            expect(attach).not.toHaveBeenCalled()
+
+            // A card that fails never fails the call.
+            attach.mockRejectedValueOnce(new Error('cards down'))
+            await expect(
+                executeToolNatively('create_gmail_draft', args, 'p', 'assistant', 'user', {}, runtime)
+            ).resolves.toEqual({ success: true, draftId: 'draft-1' })
+        } finally {
+            draft.mockRestore()
+            attach.mockRestore()
+            warn.mockRestore()
+        }
+    })
+})
+
 test('a settled VM wait restores notifications for the dependent final answer', async () => {
     const status = require('./vmJobStatus')
     const { startsVmJobInCurrentThread } = require('./vmHostTaskHelper')
@@ -13913,5 +14107,33 @@ describe('public booking link tools', () => {
         const without = []
         await addBaseInstructions(without, 'Anna', 'en', 'Be helpful.', ['get_tasks'])
         expect(without.some(([, text]) => text.includes('find_public_booking_times'))).toBe(false)
+    })
+})
+
+describe('a card-only answer (AT-3209)', () => {
+    const { endQuietlyWhenCardShown } = require('./assistantHelper')
+    const emptyError = () => Object.assign(new Error('empty'), { code: 'EMPTY_OPENAI_RESPONSE' })
+    async function* stream(chunks, error) {
+        for (const chunk of chunks) yield chunk
+        if (error) throw error
+    }
+    const read = async iterable => {
+        const out = []
+        for await (const chunk of iterable) out.push(chunk.content)
+        return out
+    }
+
+    test('an empty turn after a stored card ends the answer instead of failing the run', async () => {
+        await expect(read(endQuietlyWhenCardShown(stream([], emptyError()), () => true))).resolves.toEqual([])
+        await expect(
+            read(endQuietlyWhenCardShown(stream([{ content: 'Hi' }], emptyError()), () => true))
+        ).resolves.toEqual(['Hi'])
+    })
+
+    test('without a card, or for any other error, the failure stands', async () => {
+        await expect(read(endQuietlyWhenCardShown(stream([], emptyError()), () => false))).rejects.toThrow('empty')
+        await expect(read(endQuietlyWhenCardShown(stream([], new Error('rate limited')), () => true))).rejects.toThrow(
+            'rate limited'
+        )
     })
 })
