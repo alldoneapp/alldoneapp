@@ -176,29 +176,33 @@ function OpenLink({ path, label, testID, style, children }) {
     )
 }
 
-// A new browser tab with the artifact in the app. `data-anna-open-in-app` keeps Anna's shell from
-// turning it into a pane navigation; noopener so the new tab cannot reach this one. Inside an
-// installed desktop app the link goes through the out-of-scope bounce, or the app would open it
-// as another app window instead of a browser tab (utils/openInNewWindow.js, AT-2345).
-function NewTabLink({ path }) {
-    const appUrl = Platform.OS === 'web' ? getArtifactCardUrl(path) : ''
-    if (!appUrl) return null
-    const { getBrowserTabHref } = require('../../../../../utils/openInNewWindow')
-    const href = getBrowserTabHref(appUrl)
-    const label = translate('Open app in new tab')
+// The artifact on its own in a browser tab, exactly as the artifact view's "Open full screen"
+// (ArtifactDetail.js, AT-2888): its public link on artifacts.alldone.app, else serveArtifact's own
+// address. Both are other origins than the app's, so an installed app (PWA) hands them to the browser
+// and nothing brings them back into the app window. A link to the app's own address did open another
+// app window, even through the AT-2345 bounce, whose redirect lands back in the app's scope (Karsten,
+// 2026-12-03). Opened on press, never rendered as an href: the serve address carries the artifact's
+// serve secret, and a link would let it be copied.
+function FullScreenButton({ projectId, artifact }) {
+    if (Platform.OS !== 'web') return null
+    const label = translate('Open full screen')
+    const openFullScreen = () => {
+        const { getArtifactPublicUrl, getArtifactUrl } = artifactsBackend()
+        const url = getArtifactPublicUrl(artifact) || getArtifactUrl(projectId, artifact)
+        if (url) window.open(url, '_blank', 'noopener,noreferrer')
+    }
     return (
-        <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-anna-open-in-app="true"
-            aria-label={label}
-            title={label}
-            data-testid="chat-ui-artifact-new-tab"
-            style={webStyles.iconLink}
-        >
-            <Icon name="external-link" size={16} color={colors.Text03} />
-        </a>
+        <span title={label} style={webStyles.tooltip}>
+            <TouchableOpacity
+                onPress={openFullScreen}
+                style={styles.iconButton}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                testID="chat-ui-artifact-new-tab"
+            >
+                <Icon name="external-link" size={16} color={colors.Text03} />
+            </TouchableOpacity>
+        </span>
     )
 }
 
@@ -295,7 +299,7 @@ export default function ChatUiArtifactCard({ projectId, artifactId, versionId = 
                 >
                     <Icon name={expanded ? 'minimize-2' : 'maximize-2'} size={16} color={colors.Text03} />
                 </TouchableOpacity>
-                <NewTabLink path={path} />
+                <FullScreenButton projectId={projectId} artifact={artifact} />
                 {open}
             </View>
             <View
@@ -336,11 +340,9 @@ const webStyles = {
         textDecoration: 'none',
         cursor: 'pointer',
     },
-    iconLink: {
+    tooltip: {
         display: 'flex',
         alignItems: 'center',
-        marginLeft: 12,
-        textDecoration: 'none',
     },
 }
 

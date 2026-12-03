@@ -98,21 +98,6 @@ const currentHref = () => {
 }
 
 /**
- * The address for an `<a target="_blank">` that must land in a browser tab: the bounce inside an
- * installed desktop app window, the address itself everywhere else (and when no bounce can be
- * built). For links that need `rel="noopener"`, where `openViewInNewWindow` cannot be used:
- * `window.open` with noopener returns null, so its fallback would open a second tab.
- *
- * @param {string} targetUrl absolute Alldone URL to land on
- * @returns {string} the href to render
- */
-export const getBrowserTabHref = targetUrl => {
-    if (typeof targetUrl !== 'string' || targetUrl.length === 0) return targetUrl
-    if (!shouldRouteThroughBrowserBounce()) return targetUrl
-    return buildBrowserBounceUrl(targetUrl) || targetUrl
-}
-
-/**
  * Open a view in a new browser tab/window, escaping the installed app window when needed.
  *
  * @param {string} [targetUrl] defaults to the current location

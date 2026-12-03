@@ -299,15 +299,17 @@ from `ChatUi/chatUiToolCards.js`). An artifact card is `ChatUi/ChatUiArtifactCar
 - Open is a real `<a href>` to the in-app URL (`getAppLinkOrigin()` + `/projects/{p}/artifacts/{id}`,
   through `getSafeNavigationUrl`). Inside Anna's shell its `interceptLink` takes the click first and
   opens it in the right-hand pane (artifact paths are Anna navigation paths); elsewhere the card's
-  own click handler sends it through `URLTrigger`. The new-tab icon is an `<a target="_blank"
-rel="noopener noreferrer" data-anna-open-in-app>`: `openViewInNewWindow` cannot be used with
-  noopener (`window.open` then returns null and its fallback opens a second tab). Inside an installed
-  desktop app (PWA) its href is the out-of-scope bounce (`getBrowserTabHref`, `utils/openInNewWindow.js`,
-  AT-2345), or the app would open it as another app window instead of a browser tab (Karsten
-  2026-12-03: "sollte immer im Browser geöffnet werden"). The redirector admits anna.alldone.app too.
-  The artifact view's "Open full screen" uses the same `external-link` icon; its target
-  (artifacts.alldone.app or the serve URL) is another origin, so it already opens in the browser. `show_workspace`
-  can also present an artifact (`isAnnaWorkspacePath` accepts `/projects/{p}/artifacts/{id}`,
+  own click handler sends it through `URLTrigger`.
+- The `external-link` button is the artifact view's "Open full screen" (same icon, label and target):
+  on press, `window.open` of the public link on artifacts.alldone.app, else serveArtifact's own
+  address, with noopener. Never an href (the serve address carries the serve secret) and **never the
+  app's own address**: an installed desktop app (PWA) keeps every navigation in its scope (the whole
+  app origin) in an app window. Karsten, 2026-12-03: "sollte immer im Browser geöffnet werden". A
+  first fix sent the in-app URL through the AT-2345 bounce (`utils/openInNewWindow.js`); in
+  Karsten's installed app it still opened the app, presumably because the bounce's redirect lands
+  back in the app's scope. The artifact origins are outside it, and the artifact view's button
+  already opened in the browser there. (The redirector admits anna.alldone.app since then.)
+- `show_workspace` can also present an artifact (`isAnnaWorkspacePath` accepts `/projects/{p}/artifacts/{id}`,
   `annaWorkspace.js` builds it).
 - Previews are expensive, so a frame mounts only once its card comes near the screen
   (IntersectionObserver, sticky), and only the newest `MAX_LIVE_ARTIFACT_PREVIEWS` (3) cards by

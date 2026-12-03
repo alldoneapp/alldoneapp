@@ -23,6 +23,10 @@ jest.mock('../../../../../utils/backends/Artifacts/artifactsFirestore', () => ({
     },
     getArtifactData: (...args) => mockGetArtifactData(...args),
     getArtifactVersion: (...args) => mockGetArtifactVersion(...args),
+    getArtifactPublicUrl: artifact =>
+        artifact?.publicLink?.token ? `https://artifacts.alldone.app/${artifact.publicLink.token}/` : null,
+    getArtifactUrl: (projectId, artifact) =>
+        `https://europe-west1-alldonealeph.cloudfunctions.net/serveArtifact/a/${projectId}/${artifact.id}/${artifact.serveSecret}/${artifact.entryPath}`,
 }))
 jest.mock('../../../../ArtifactsView/ArtifactPreview', () => ({
     __esModule: true,
@@ -44,11 +48,6 @@ jest.mock('../../../../../i18n/TranslationService', () => ({
     translate: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
 }))
 jest.mock('../../../../Icon', () => () => null)
-jest.mock('../../../../../utils/BackendBridge', () => ({
-    __esModule: true,
-    default: { getFirebaseProjectId: () => 'alldonealeph', getFunctionsRegion: () => 'europe-west1' },
-}))
-jest.mock('../../../../../utils/firebaseEmulators', () => ({ shouldUseFirebaseEmulators: () => false }))
 
 const ChatUiCard = require('./ChatUiCard').default
 
@@ -165,31 +164,36 @@ describe('an artifact card in a chat answer', () => {
 
         const open = container.querySelector('a[data-testid="chat-ui-artifact-open"]')
         expect(open.getAttribute('href')).toBe('https://my.alldone.app/projects/p1/artifacts/A1')
-        const newTab = container.querySelector('a[data-testid="chat-ui-artifact-new-tab"]')
-        expect(newTab.getAttribute('href')).toBe('https://my.alldone.app/projects/p1/artifacts/A1')
-        expect(newTab.getAttribute('target')).toBe('_blank')
-        expect(newTab.getAttribute('rel')).toBe('noopener noreferrer')
-        // Anna's shell leaves this one to the browser instead of opening it in its pane.
-        expect(newTab.hasAttribute('data-anna-open-in-app')).toBe(true)
+        // Full screen is a button, not a link: its address may carry the serve secret.
+        expect(container.querySelector('a[data-testid="chat-ui-artifact-new-tab"]')).toBeNull()
+        expect(screen.getByTestId('chat-ui-artifact-new-tab')).toBeTruthy()
         expect(container.innerHTML).not.toMatch(/secret|\/a\/p1/)
     })
 
-    test('inside an installed desktop app the new tab goes through the bounce, so it opens in the browser', async () => {
-        const matchMedia = window.matchMedia
-        window.matchMedia = query => ({ matches: query === '(display-mode: standalone)', media: query })
+    test('full screen opens the artifact on its own origin, as the artifact view does, so a PWA hands it to the browser', async () => {
+        const open = jest.spyOn(window, 'open').mockImplementation(() => null)
         try {
-            const { container } = await show(artifactCard())
-            const newTab = container.querySelector('a[data-testid="chat-ui-artifact-new-tab"]')
-            expect(newTab.getAttribute('href')).toBe(
-                'https://europe-west1-alldonealeph.cloudfunctions.net/openInBrowserTab?u=' +
-                    encodeURIComponent('https://my.alldone.app/projects/p1/artifacts/A1')
+            await show(artifactCard())
+            fireEvent.click(screen.getByTestId('chat-ui-artifact-new-tab'))
+            // No public link: serveArtifact's own address, the current version.
+            expect(open).toHaveBeenLastCalledWith(
+                'https://europe-west1-alldonealeph.cloudfunctions.net/serveArtifact/a/p1/A1/secret/app/index.html',
+                '_blank',
+                'noopener,noreferrer'
             )
-            expect(newTab.getAttribute('target')).toBe('_blank')
-            // Open stays in the app.
-            const open = container.querySelector('a[data-testid="chat-ui-artifact-open"]')
-            expect(open.getAttribute('href')).toBe('https://my.alldone.app/projects/p1/artifacts/A1')
+
+            mockArtifacts.A1 = dashboard({ publicLink: { token: 'tok1' } })
+            act(() => mockWatchers[0].onChange(mockArtifacts.A1))
+            fireEvent.click(screen.getByTestId('chat-ui-artifact-new-tab'))
+            expect(open).toHaveBeenLastCalledWith(
+                'https://artifacts.alldone.app/tok1/',
+                '_blank',
+                'noopener,noreferrer'
+            )
+            // Never the app's own address, which an installed app keeps in its window.
+            expect(open.mock.calls.every(([url]) => !url.startsWith('https://my.alldone.app'))).toBe(true)
         } finally {
-            window.matchMedia = matchMedia
+            open.mockRestore()
         }
     })
 
