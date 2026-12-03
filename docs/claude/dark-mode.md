@@ -88,8 +88,7 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
 - Login / onboarding / public booking pages that import `Themes/Colors` directly still use
   light colors where they hardcode them.
 - Remaining hardcoded hex values that are not exact palette matches (e.g. one-off greys)
-  and HTML/email templates rendered into iframes. (MCP Apps views are themed: the host sends the
-  mode and resolved style variables, see `assistant-models-and-tools.md`, AT-3209.)
+  and HTML/email templates rendered into iframes.
 - Unstyled `<Text>` falls back to react-native-web's black. Give text a `colors.Text0x` color
   (the boot loading screens were black on the dark surface until this was fixed).
 

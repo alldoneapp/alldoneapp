@@ -31,6 +31,7 @@ import { markAlldoneChatsReadForLinkedEmails } from '../../../../utils/backends/
 import VmInteractionCard from './VmInteractionCard'
 import BrowserApprovalCard from './BrowserApprovalCard'
 import McpAppViews from './McpAppViews'
+import ChatUiCard from './ChatUi/ChatUiCard'
 import { isAwaitingVmInteraction as hasAwaitingVmInteraction, showsAssistantLiveActivity } from './messageLoadingState'
 import AssistantProgress from './AssistantProgress'
 import StopAssistantRunButton from './StopAssistantRunButton'
@@ -66,6 +67,10 @@ export default function MessageItemBody({
     objectType,
     isLoading,
     assistantRun,
+    // A chat card (AT-3209 spike) the assistant's show_ui call stored on this answer, and the
+    // assistant that answers it. Only the thread and Anna pass them; unread previews do not.
+    ui,
+    assistantId,
     linkedEmail,
     linkedEmailGmailData,
     // The mailbox owner's own reply in an email conversation: a link to Gmail, nothing to act on.
@@ -512,6 +517,17 @@ export default function MessageItemBody({
                         unlike a VM run, which parks and is still alive. */}
                     {creatorData?.isAssistant && (
                         <BrowserApprovalCard projectId={projectId} objectId={chat?.id} commentId={messageId} />
+                    )}
+                    {/* Shown once the answer is done, like its text: a half-written answer has no
+                        card yet, and the card's questions belong to the finished answer. */}
+                    {creatorData?.isAssistant && !!ui && (
+                        <ChatUiCard
+                            ui={ui}
+                            projectId={projectId}
+                            objectType={objectType}
+                            objectId={chat?.id}
+                            assistantId={assistantId}
+                        />
                     )}
                 </>
             )}

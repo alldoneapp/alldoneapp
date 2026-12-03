@@ -290,6 +290,7 @@ const {
     openMcpApp,
 } = require('./mcpAppGroups')
 const { readToolUi, recordMcpAppView } = require('../MCP/mcpAppViews')
+const { CHAT_UI_TOOL_NAME } = require('./chatUi/chatUiContract')
 const MAX_TALK_TO_ASSISTANT_TARGETS = 50
 // How many projects to scan in parallel when discovering delegation targets. The scan used to
 // be sequential (one project per round-trip), which made tool-schema builds take tens of seconds
@@ -308,7 +309,14 @@ const TOOL_SEARCH_NAMESPACE_MAX_FUNCTIONS = 8
 // or repository work, was never loaded, and the namespace it sat in only mentions "execution jobs".
 // A workflow approval ("merge it") reads like small talk, so the model would not search for the tool
 // that acts on it either (AT-2829).
-const NEVER_DEFERRED_TOOL_NAMES = new Set([VM_JOB_TOOL_NAME, 'get_vm_job', MOVE_TASK_WORKFLOW_STEP_TOOL_NAME])
+// `show_ui` (chat cards, AT-3209) too: a model only reaches for a card when it sees the tool; behind
+// tool search it never searches for one (found in the first local run, where the answer came as a list).
+const NEVER_DEFERRED_TOOL_NAMES = new Set([
+    VM_JOB_TOOL_NAME,
+    'get_vm_job',
+    MOVE_TASK_WORKFLOW_STEP_TOOL_NAME,
+    CHAT_UI_TOOL_NAME,
+])
 // Tools that only dispatch or wait on a VM (or manage context) keep a turn a plain VM handoff.
 // Any other tool after the handoff opens Anna's follow-up message.
 const VM_HANDOFF_WAIT_TOOLS = new Set([VM_JOB_TOOL_NAME, 'get_vm_job', COMPACT_THREAD_CONTEXT_TOOL_KEY])
@@ -2354,6 +2362,11 @@ async function isToolAllowedForExecution(assistantAllowedTools, toolName, toolRu
         const { isKnowledgeBaseToolAllowed } = require('../KnowledgeBase/knowledgeBaseAssistant')
         return isKnowledgeBaseToolAllowed({ db: admin.firestore(), toolName, toolRuntimeContext })
     }
+    // Chat cards (AT-3209 spike) have no per-assistant toggle: the rollout list and the run decide.
+    if (toolName === CHAT_UI_TOOL_NAME) {
+        const { isChatUiEnabledForRun } = require('./chatUi/chatUiTool')
+        return isChatUiEnabledForRun({ db: admin.firestore(), toolRuntimeContext })
+    }
     // Opening an app of a connected MCP server is part of the MCP servers toggle.
     if (toolName === OPEN_MCP_APP_TOOL_NAME) return assistantAllowedTools.includes(MCP_SERVERS_TOOL_KEY)
     // load_skill has no per-assistant toggle — it is allowed exactly when the
@@ -2885,6 +2898,19 @@ async function interactWithChatStream(
         wikiToolNames.forEach(toolName => !runtimeAllowedTools.includes(toolName) && runtimeAllowedTools.push(toolName))
     } catch (error) {
         console.warn('[knowledge base] Wiki tool availability check failed', { error: error.message })
+    }
+    // Chat cards (AT-3209 spike), offered to people on the rollout list. Decided here, before the answer
+    // comment exists; whether a call may run is checked again at execution, once its hook is set.
+    try {
+        const { getChatUiToolNamesForRun } = require('./chatUi/chatUiTool')
+        const chatUiToolNames = callerUnverified
+            ? []
+            : await getChatUiToolNamesForRun({ db: admin.firestore(), toolRuntimeContext })
+        chatUiToolNames.forEach(
+            toolName => !runtimeAllowedTools.includes(toolName) && runtimeAllowedTools.push(toolName)
+        )
+    } catch (error) {
+        console.warn('[chat ui] show_ui availability check failed', { error: error.message })
     }
     // Research that hit its limit ends with one more reply. It gets no lookup tools, but keeps the
     // tools that act, so a run asked to research and then save can still save (the 2026-11-11
@@ -5665,6 +5691,15 @@ async function executeToolNativelyImpl(
     // Keep the requesting user for access/search context, but use the assistant as actor
     // for tool-generated feeds so the feed reflects who performed the tool action.
     const creatorId = requestUserId || assistantId
+
+    if (toolName === CHAT_UI_TOOL_NAME) {
+        const { executeShowUi } = require('./chatUi/chatUiTool')
+        return executeShowUi({
+            db: admin.firestore(),
+            toolArgs,
+            toolRuntimeContext: { projectId, requestUserId, assistantId, ...(toolRuntimeContext || {}) },
+        })
+    }
 
     if (KNOWLEDGE_BASE_TOOL_NAMES.includes(toolName)) {
         const { executeKnowledgeBaseTool } = require('../KnowledgeBase/knowledgeBaseAssistant')
@@ -11922,6 +11957,14 @@ async function storeChunks(
             commentUpdateWriteChain = writePromise
             return writePromise
         }
+
+        // Chat cards (AT-3209 spike, chatUi/chatUiTool.js): `show_ui` stores its validated card on
+        // this answer through the same write chain as the text, so the card can never land before
+        // the comment exists (silent mode defers it) or be overwritten by a later text update, which
+        // only ever writes the fields it names. Runs without an answer comment have no hook and so
+        // no tool; `isChatUiEnabledForRun` also refuses WhatsApp, phone and email runs, whose reader
+        // would see the text alone.
+        runtimeContextForTools.onShowUi = ui => queueCommentUpdate({ ui })
 
         // In silent mode, decide whether the current state should still be hidden from
         // Firestore. We defer ANY write while:

@@ -30,8 +30,6 @@ import { fetchEmailLineSummary } from '../../../utils/backends/EmailLine/emailLi
 import { useIsUserEditing } from '../../../utils/editingGuard'
 import usePageVisibleRefreshGeneration from '../../../hooks/usePageVisibleRefreshGeneration'
 
-const NO_TASK_TYPE_FILTERS = []
-
 export default function OpenTasksByProjectHandler({
     projectIndex,
     firstProject,
@@ -64,7 +62,6 @@ export default function OpenTasksByProjectHandler({
     const [filters, filtersArray] = useSelectorHashtagFilters()
     const taskPriorityFilters = useSelector(state => state.taskPriorityFilters, shallowEqual)
     const taskVmStateFilters = useSelector(state => state.taskVmStateFilters, shallowEqual)
-    const taskTypeFilters = useSelector(state => state.taskTypeFilters || NO_TASK_TYPE_FILTERS, shallowEqual)
     const taskVmStatesByTask = useSelector(
         state => (taskVmStateFilters.length > 0 ? state.taskVmStatesByTask : null),
         shallowEqual
@@ -226,7 +223,6 @@ export default function OpenTasksByProjectHandler({
         JSON.stringify(filtersArray),
         JSON.stringify(taskPriorityFilters),
         JSON.stringify(taskVmStateFilters),
-        JSON.stringify(taskTypeFilters),
         taskVmStatesByTask,
     ])
 

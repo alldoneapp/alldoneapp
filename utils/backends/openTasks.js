@@ -39,7 +39,6 @@ import { ESTIMATION_0_MIN, getEstimationRealValue } from '../EstimationHelper'
 import { filterOpenTasks } from '../../components/HashtagFilters/FilterHelpers/FilterTasks'
 import {
     filterOpenTasksSectionsByPriority,
-    filterOpenTasksSectionsByType,
     filterOpenTasksSectionsByVmState,
 } from '../../components/TaskListView/PriorityFilters/taskPriorityFilterHelper'
 import { sortTasksByPriority } from '../TaskPriority'
@@ -2327,16 +2326,11 @@ export const filterOpTasks = (instanceKey, tasks, projectId) => {
         hashtagFilters,
         taskPriorityFilters,
         taskVmStateFilters = [],
-        taskTypeFilters = [],
         taskVmStatesByTask = {},
         subtaskByTaskStore,
     } = store.getState()
     const filtersArray = Array.from(hashtagFilters.keys())
     let filteredOpenTasks = filtersArray.length > 0 ? filterOpenTasks(tasks) : tasks
-    // AT-3208: type, priority and VM chips narrow one after the other, so the groups combine with AND.
-    if (taskTypeFilters.length > 0) {
-        filteredOpenTasks = filterOpenTasksSectionsByType(filteredOpenTasks, taskTypeFilters)
-    }
     if (taskPriorityFilters.length > 0) {
         filteredOpenTasks = filterOpenTasksSectionsByPriority(
             filteredOpenTasks,

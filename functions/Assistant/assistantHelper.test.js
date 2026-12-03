@@ -362,6 +362,14 @@ const mockKnowledgeBase = {
     executeKnowledgeBaseTool: jest.fn(async () => ({ success: true })),
 }
 jest.mock('../KnowledgeBase/knowledgeBaseAssistant', () => mockKnowledgeBase)
+// Chat cards (AT-3209 spike): their own rules live in chatUi/chatUiTool.test.js. By default nobody is
+// on the rollout list.
+const mockChatUi = {
+    getChatUiToolNamesForRun: jest.fn(async () => []),
+    isChatUiEnabledForRun: jest.fn(async () => false),
+    executeShowUi: jest.fn(async () => ({ success: true, shown: true })),
+}
+jest.mock('./chatUi/chatUiTool', () => mockChatUi)
 jest.mock('openai', () =>
     jest.fn().mockImplementation(() => ({
         responses: {
@@ -972,6 +980,96 @@ describe('project wiki wiring', () => {
         expect(actionInstruction).toContain('asks for information from their stored project knowledge')
         expect(actionInstruction).toContain('Follow the wiki-first instructions')
         expect(actionInstruction).not.toContain('Only use tools when the user clearly intends an action')
+    })
+})
+
+describe('chat card wiring (AT-3209 spike)', () => {
+    beforeEach(() => {
+        mockResponsesCreate.mockReset()
+        Object.values(mockChatUi).forEach(mock => mock.mockClear())
+    })
+
+    test('offers show_ui when the rollout says so, on top of the assistant’s own tools', async () => {
+        mockResponsesCreate.mockResolvedValue([])
+        mockChatUi.getChatUiToolNamesForRun.mockResolvedValueOnce(['show_ui'])
+        const runtime = { projectId: 'p1', requestUserId: 'u1', objectType: 'topics', objectId: 'c1' }
+
+        await interactWithChatStream(
+            [['user', 'Welches Projekt?']],
+            'MODEL_GPT6_SOL',
+            'TEMPERATURE_NORMAL',
+            ['get_tasks'],
+            {
+                ...runtime,
+                disableToolSearch: true,
+            }
+        )
+
+        expect(mockChatUi.getChatUiToolNamesForRun).toHaveBeenCalledWith(
+            expect.objectContaining({ toolRuntimeContext: expect.objectContaining(runtime) })
+        )
+        const toolNames = mockResponsesCreate.mock.calls[0][0].tools.map(tool => tool.name)
+        expect(toolNames).toEqual(expect.arrayContaining(['get_tasks', 'show_ui']))
+    })
+
+    test('does not offer it to an unverified caller, nor ask', async () => {
+        mockResponsesCreate.mockResolvedValue([])
+        mockChatUi.getChatUiToolNamesForRun.mockResolvedValue(['show_ui'])
+
+        await interactWithChatStream([['user', 'hi']], 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', ['web_search'], {
+            projectId: 'p1',
+            requestUserId: 'u1',
+            callerIdentityUnverified: true,
+            disableToolSearch: true,
+        })
+
+        const toolNames = mockResponsesCreate.mock.calls[0][0].tools.map(tool => tool.name || tool.type)
+        expect(toolNames).not.toContain('show_ui')
+        expect(mockChatUi.getChatUiToolNamesForRun).not.toHaveBeenCalled()
+        mockChatUi.getChatUiToolNamesForRun.mockReset().mockResolvedValue([])
+    })
+
+    test('lets the run decide whether a call executes, whatever the assistant’s toggles say', async () => {
+        const runtime = { projectId: 'p1', requestUserId: 'u1', onShowUi: jest.fn() }
+        mockChatUi.isChatUiEnabledForRun.mockResolvedValueOnce(true)
+
+        await expect(isToolAllowedForExecution([], 'show_ui', runtime)).resolves.toBe(true)
+        await expect(isToolAllowedForExecution(['show_ui'], 'show_ui', runtime)).resolves.toBe(false)
+        expect(mockChatUi.isChatUiEnabledForRun).toHaveBeenLastCalledWith(
+            expect.objectContaining({ toolRuntimeContext: runtime })
+        )
+    })
+
+    test('runs show_ui with the run’s project, person, assistant and hook', async () => {
+        const onShowUi = jest.fn()
+        const args = { fallbackText: 'x', components: [] }
+
+        await executeToolNatively(
+            'show_ui',
+            args,
+            'p1',
+            'anna',
+            'u1',
+            {},
+            {
+                objectType: 'topics',
+                objectId: 'c1',
+                onShowUi,
+            }
+        )
+
+        expect(mockChatUi.executeShowUi).toHaveBeenCalledWith(
+            expect.objectContaining({
+                toolArgs: args,
+                toolRuntimeContext: expect.objectContaining({
+                    projectId: 'p1',
+                    requestUserId: 'u1',
+                    assistantId: 'anna',
+                    objectId: 'c1',
+                    onShowUi,
+                }),
+            })
+        )
     })
 })
 
@@ -2428,6 +2526,13 @@ describe('Responses API compatibility helpers', () => {
 
             expect(directNamesOf(result)).toEqual(['execute_task_in_vm'])
             expect(result.alwaysDirectCount).toBe(1)
+        })
+
+        test('keeps a chat card tool in view too (AT-3209)', () => {
+            const result = buildResponsesTools(schemasFor([...reportedRequestTools, 'show_ui']), 'MODEL_GPT6_SOL')
+
+            expect(directNamesOf(result).sort()).toEqual(['execute_task_in_vm', 'show_ui'])
+            expect(deferredNamesOf(result)).not.toContain('show_ui')
         })
 
         test('accepts the prompt-referenced names as a Set or an array', () => {

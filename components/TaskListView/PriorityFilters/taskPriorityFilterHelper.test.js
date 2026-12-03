@@ -29,7 +29,6 @@ beforeAll(() => {
         ACTIVE_GOALS_INDEX: 9,
         CALENDAR_TASK_INDEX: 10,
         EMPTY_SECTION_INDEX: 11,
-        MESSAGE_TASK_INDEX: 12,
     })
 })
 
@@ -44,11 +43,9 @@ jest.mock('../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
 
 import {
     collectTaskPriorityCounts,
-    collectTaskTypeCounts,
     collectTaskVmSessionRefs,
     collectTaskVmStateCounts,
     filterOpenTasksSectionsByPriority,
-    filterOpenTasksSectionsByType,
     filterOpenTasksSectionsByVmState,
 } from './taskPriorityFilterHelper'
 
@@ -70,15 +67,7 @@ const makePersistedTask = (id, priority, estimation = 0) => {
 
 const makeSection = (
     date,
-    {
-        mainTasks = [],
-        observedTasks = [],
-        emptyGoals = [],
-        activeGoals = [],
-        calendarTasks = [],
-        messageTasks = [],
-        workflowTasks = [],
-    } = {}
+    { mainTasks = [], observedTasks = [], emptyGoals = [], activeGoals = [], calendarTasks = [] } = {}
 ) => {
     const section = []
     section[0] = date // DATE_TASK_INDEX
@@ -87,13 +76,12 @@ const makeSection = (
     section[3] = mainTasks // MAIN_TASK_INDEX
     section[4] = [] // MENTION_TASK_INDEX
     section[5] = [] // SUGGESTED_TASK_INDEX
-    section[6] = workflowTasks // WORKFLOW_TASK_INDEX
+    section[6] = [] // WORKFLOW_TASK_INDEX
     section[7] = observedTasks // OBSERVED_TASKS_INDEX
     section[8] = [] // STREAM_AND_USER_TASKS_INDEX
     section[9] = activeGoals // ACTIVE_GOALS_INDEX
     section[10] = calendarTasks // CALENDAR_TASK_INDEX
     section[11] = emptyGoals // EMPTY_SECTION_INDEX
-    section[12] = messageTasks // MESSAGE_TASK_INDEX
     return section
 }
 
@@ -429,273 +417,5 @@ describe('VM state task list filters', () => {
             { key: 'project-1__sub-2', projectId: 'project-1', taskId: 'sub-2' },
             { key: 'project-1__b', projectId: 'project-1', taskId: 'b' },
         ])
-    })
-})
-
-// AT-3208 - Calendar / Messages chips. A task's type is the board section it was sorted into.
-describe('task type filters', () => {
-    beforeEach(() => {
-        mockGetState.mockReturnValue({ currentUser: { uid: 'user-1' }, selectedProjectIndex: 0 })
-    })
-
-    const ids = (section, index) => (section[index] || []).flatMap(([, tasks]) => tasks.map(task => task.id))
-
-    const mixedDay = (date = '0') =>
-        makeSection(date, {
-            mainTasks: [['goal-1', [makeTask('main-must', 'must_do', 10), makeTask('main-none', undefined, 20)]]],
-            calendarTasks: [
-                ['goal-1', [makeTask('meeting-must', 'must_do', 30)]],
-                ['0', [makeTask('meeting-none', undefined, 45)]],
-            ],
-            messageTasks: [['0', [makeTask('mail-should', 'should_do', 5), makeTask('mail-none', undefined, 0)]]],
-            workflowTasks: [['user-2', [['0', [makeTask('workflow', 'must_do', 15)]]]]],
-        })
-
-    test('returns the input untouched when no type is selected (existing behaviour)', () => {
-        const sections = [mixedDay()]
-        expect(filterOpenTasksSectionsByType(sections, [])).toBe(sections)
-        expect(filterOpenTasksSectionsByType(sections, undefined)).toBe(sections)
-    })
-
-    test('Calendar keeps only the Calendar section and recalculates the day header', () => {
-        const [day] = filterOpenTasksSectionsByType([mixedDay()], ['calendar'])
-        expect(ids(day, 10)).toEqual(['meeting-must', 'meeting-none'])
-        expect(day[3]).toEqual([])
-        expect(day[12]).toEqual([])
-        expect(day[6]).toEqual([])
-        expect(day[1]).toBe(2)
-        expect(day[2]).toBe(75)
-    })
-
-    test('Messages keeps only the Messages section', () => {
-        const [day] = filterOpenTasksSectionsByType([mixedDay()], ['messages'])
-        expect(ids(day, 12)).toEqual(['mail-should', 'mail-none'])
-        expect(day[3]).toEqual([])
-        expect(day[10]).toEqual([])
-        expect(day[1]).toBe(2)
-    })
-
-    test('both types together combine with OR', () => {
-        const [day] = filterOpenTasksSectionsByType([mixedDay()], ['calendar', 'messages'])
-        expect(ids(day, 10)).toEqual(['meeting-must', 'meeting-none'])
-        expect(ids(day, 12)).toEqual(['mail-should', 'mail-none'])
-        expect(day[3]).toEqual([])
-        expect(day[1]).toBe(4)
-    })
-
-    test('combined with a priority filter the groups combine with AND, as filterOpTasks chains them', () => {
-        const byType = filterOpenTasksSectionsByType([mixedDay()], ['calendar', 'messages'])
-        const [day] = filterOpenTasksSectionsByPriority(byType, ['must_do'])
-        expect(ids(day, 10)).toEqual(['meeting-must'])
-        expect(day[12]).toEqual([])
-        expect(day[3]).toEqual([])
-        expect(day[6]).toEqual([])
-        expect(day[1]).toBe(1)
-    })
-
-    test('the priority filter alone still matches message tasks by priority', () => {
-        const [day] = filterOpenTasksSectionsByPriority([mixedDay()], ['should_do'])
-        expect(ids(day, 12)).toEqual(['mail-should'])
-        expect(day[1]).toBe(1)
-    })
-
-    test('does not mutate the unfiltered sections, so switching a type off again restores them', () => {
-        const sections = [mixedDay()]
-        const snapshot = JSON.stringify(sections)
-        filterOpenTasksSectionsByType(sections, ['calendar'])
-        expect(JSON.stringify(sections)).toBe(snapshot)
-    })
-
-    test('drops later days without the type but keeps today in the selected-project view', () => {
-        const sections = [
-            makeSection('0', { mainTasks: [['goal-1', [makeTask('a', 'must_do')]]] }),
-            makeSection('20261204', { calendarTasks: [['0', [makeTask('m', undefined)]]] }),
-            makeSection('20261205', { mainTasks: [['goal-1', [makeTask('b', 'must_do')]]] }),
-        ]
-        const filtered = filterOpenTasksSectionsByType(sections, ['calendar'])
-        expect(filtered.map(section => section[0])).toEqual(['0', '20261204'])
-        expect(filtered[0][1]).toBe(0)
-    })
-
-    test('counts calendar and message rows from the unfiltered sections of every instance', () => {
-        const result = collectTaskTypeCounts([
-            { sections: [mixedDay('0'), makeSection('20261204', { calendarTasks: [['0', [makeTask('x')]]] })] },
-            null,
-            { sections: [makeSection('0', { messageTasks: [['0', [makeTask('y')]]] })] },
-        ])
-        // mixedDay: 2 main + 1 workflow regular rows.
-        expect(result).toEqual({ counts: { calendar: 3, messages: 3, regular: 3 }, available: 6 })
-    })
-
-    test('a day with just one type offers only that type', () => {
-        const result = collectTaskTypeCounts([
-            {
-                sections: [
-                    makeSection('0', { mainTasks: [['0', [makeTask('a')]]], messageTasks: [['0', [makeTask('m')]]] }),
-                ],
-            },
-        ])
-        expect(result).toEqual({ counts: { messages: 1, regular: 1 }, available: 1 })
-    })
-
-    test('a day with neither type offers no type chip, regular rows alone do not make it available', () => {
-        const result = collectTaskTypeCounts([
-            { sections: [makeSection('0', { mainTasks: [['0', [makeTask('a', 'must_do')]]] })] },
-            { sections: undefined },
-        ])
-        expect(result).toEqual({ counts: { regular: 1 }, available: 0 })
-    })
-
-    test('subtasks are not counted as typed rows', () => {
-        const result = collectTaskTypeCounts([
-            {
-                sections: [makeSection('0', { calendarTasks: [['0', [makeTask('meeting')]]] })],
-                subtasksByParentId: { meeting: [makeTask('agenda')] },
-            },
-        ])
-        expect(result.counts.calendar).toBe(1)
-    })
-})
-
-// AT-3208 follow-up - "Regular tasks": every row that is neither a calendar nor a message task.
-describe('regular task type filter', () => {
-    beforeEach(() => {
-        mockGetState.mockReturnValue({ currentUser: { uid: 'user-1' }, selectedProjectIndex: 0 })
-    })
-
-    const ids = (section, index) => (section[index] || []).flatMap(([, tasks]) => tasks.map(task => task.id))
-    const userIds = (section, index) =>
-        (section[index] || []).flatMap(([, goals]) => goals.flatMap(([, tasks]) => tasks.map(task => task.id)))
-
-    const mixedDay = (date = '0') => {
-        const section = makeSection(date, {
-            mainTasks: [['goal-1', [makeTask('main-must', 'must_do', 10), makeTask('main-none', undefined, 20)]]],
-            calendarTasks: [['0', [makeTask('meeting-must', 'must_do', 30)]]],
-            messageTasks: [['0', [makeTask('mail-should', 'should_do', 5)]]],
-            workflowTasks: [['user-2', [['0', [makeTask('workflow', 'must_do', 15)]]]]],
-            observedTasks: [['user-3', [['0', [makeTask('observed', 'could_do')]]]]],
-        })
-        section[4] = [['0', [makeTask('mention', undefined, 1)]]] // MENTION_TASK_INDEX
-        section[5] = [['user-4', [['0', [makeTask('suggested', undefined, 2)]]]]] // SUGGESTED_TASK_INDEX
-        return section
-    }
-
-    test('alone it keeps every non-calendar, non-message row and drops calendar and message rows', () => {
-        const [day] = filterOpenTasksSectionsByType([mixedDay()], ['regular'])
-        expect(ids(day, 3)).toEqual(['main-must', 'main-none'])
-        expect(ids(day, 4)).toEqual(['mention'])
-        expect(userIds(day, 5)).toEqual(['suggested'])
-        expect(userIds(day, 6)).toEqual(['workflow'])
-        expect(userIds(day, 7)).toEqual(['observed'])
-        expect(day[10]).toEqual([])
-        expect(day[12]).toEqual([])
-        expect(day[1]).toBe(6)
-        expect(day[2]).toBe(10 + 20 + 1 + 2 + 15)
-    })
-
-    test('regular + calendar combine with OR and only drop the message rows', () => {
-        const [day] = filterOpenTasksSectionsByType([mixedDay()], ['regular', 'calendar'])
-        expect(ids(day, 3)).toEqual(['main-must', 'main-none'])
-        expect(ids(day, 10)).toEqual(['meeting-must'])
-        expect(day[12]).toEqual([])
-        expect(day[1]).toBe(7)
-    })
-
-    test('regular + messages combine with OR and only drop the calendar rows', () => {
-        const [day] = filterOpenTasksSectionsByType([mixedDay()], ['regular', 'messages'])
-        expect(ids(day, 12)).toEqual(['mail-should'])
-        expect(day[10]).toEqual([])
-        expect(day[1]).toBe(7)
-    })
-
-    test('all three types together keep the whole day', () => {
-        const [day] = filterOpenTasksSectionsByType([mixedDay()], ['calendar', 'messages', 'regular'])
-        expect(day[1]).toBe(8)
-        expect(ids(day, 10)).toEqual(['meeting-must'])
-        expect(ids(day, 12)).toEqual(['mail-should'])
-    })
-
-    test('combined with a priority filter the groups combine with AND', () => {
-        const byType = filterOpenTasksSectionsByType([mixedDay()], ['regular'])
-        const [day] = filterOpenTasksSectionsByPriority(byType, ['must_do'])
-        expect(ids(day, 3)).toEqual(['main-must'])
-        expect(userIds(day, 6)).toEqual(['workflow'])
-        expect(day[10]).toEqual([])
-        expect(day[4]).toEqual([])
-        expect(day[1]).toBe(2)
-    })
-
-    test('regular + priority on a day with only must-do meetings leaves no regular match', () => {
-        const sections = [
-            makeSection('0', {
-                mainTasks: [['goal-1', [makeTask('main-none', undefined)]]],
-                calendarTasks: [['0', [makeTask('meeting-must', 'must_do')]]],
-            }),
-        ]
-        const [day] = filterOpenTasksSectionsByPriority(filterOpenTasksSectionsByType(sections, ['regular']), [
-            'must_do',
-        ])
-        expect(day[1]).toBe(0)
-        expect(day[3]).toEqual([])
-        expect(day[10]).toEqual([])
-    })
-
-    test('a parent keeps its subtasks: subtasks follow their parent row, not their own type', () => {
-        const sections = [
-            makeSection('0', {
-                mainTasks: [['goal-1', [makeTask('parent')]]],
-                calendarTasks: [['0', [makeTask('meeting')]]],
-            }),
-        ]
-        const [day] = filterOpenTasksSectionsByType(sections, ['regular'])
-        expect(ids(day, 3)).toEqual(['parent'])
-        const result = collectTaskTypeCounts([{ sections, subtasksByParentId: { parent: [makeTask('sub')] } }])
-        expect(result.counts.regular).toBe(1)
-    })
-
-    test('drops later days without regular rows but keeps today in the selected-project view', () => {
-        const sections = [
-            makeSection('0', { calendarTasks: [['0', [makeTask('m')]]] }),
-            makeSection('20261204', { messageTasks: [['0', [makeTask('mail')]]] }),
-            makeSection('20261205', { mainTasks: [['goal-1', [makeTask('b')]]] }),
-        ]
-        const filtered = filterOpenTasksSectionsByType(sections, ['regular'])
-        expect(filtered.map(section => section[0])).toEqual(['0', '20261205'])
-        expect(filtered[0][1]).toBe(0)
-    })
-
-    test('in the all-projects view an emptied today section is dropped', () => {
-        mockGetState.mockReturnValue({ currentUser: { uid: 'user-1' }, selectedProjectIndex: -1 })
-        const sections = [makeSection('0', { calendarTasks: [['0', [makeTask('m')]]] })]
-        expect(filterOpenTasksSectionsByType(sections, ['regular'])).toEqual([])
-    })
-
-    test('counts regular rows of every section, across all project instances', () => {
-        const result = collectTaskTypeCounts([
-            { projectId: 'project-1', sections: [mixedDay()] },
-            { projectId: 'project-2', sections: [makeSection('0', { mainTasks: [['0', [makeTask('x')]]] })] },
-        ])
-        expect(result).toEqual({ counts: { calendar: 1, messages: 1, regular: 7 }, available: 2 })
-    })
-
-    test('a day with only calendar and message tasks has no regular count', () => {
-        const result = collectTaskTypeCounts([
-            {
-                sections: [
-                    makeSection('0', {
-                        calendarTasks: [['0', [makeTask('m')]]],
-                        messageTasks: [['0', [makeTask('mail')]]],
-                    }),
-                ],
-            },
-        ])
-        expect(result).toEqual({ counts: { calendar: 1, messages: 1 }, available: 2 })
-    })
-
-    test('the regular filter does not mutate the unfiltered sections', () => {
-        const sections = [mixedDay()]
-        const snapshot = JSON.stringify(sections)
-        filterOpenTasksSectionsByType(sections, ['regular'])
-        expect(JSON.stringify(sections)).toBe(snapshot)
     })
 })

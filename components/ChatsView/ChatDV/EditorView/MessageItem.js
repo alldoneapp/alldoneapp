@@ -190,6 +190,7 @@ export default function MessageItem({
                             setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
                             isLoading={effectiveIsLoading}
                             assistantRun={message.assistantRun}
+                            ui={message.ui}
                             linkedEmail={linkedEmail}
                             linkedEmailGmailData={message.gmailData}
                             linkedEmailSentByOwner={isOwnSentEmailComment(message)}

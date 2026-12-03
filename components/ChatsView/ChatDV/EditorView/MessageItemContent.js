@@ -20,6 +20,7 @@ export default function MessageItemContent({
     setAmountOfNewCommentsToHighligth,
     isLoading,
     assistantRun,
+    ui,
     linkedEmail,
     linkedEmailGmailData,
     linkedEmailSentByOwner,
@@ -56,6 +57,8 @@ export default function MessageItemContent({
                     objectType={objectType}
                     isLoading={isLoading}
                     assistantRun={assistantRun}
+                    ui={ui}
+                    assistantId={creatorId}
                     linkedEmail={linkedEmail}
                     linkedEmailGmailData={linkedEmailGmailData}
                     linkedEmailSentByOwner={linkedEmailSentByOwner}

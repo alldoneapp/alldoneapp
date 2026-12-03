@@ -102,8 +102,7 @@ export default function MainSection({
     // gate. `shallowEqual` because both are arrays the reducer replaces wholesale.
     const taskPriorityFilters = useSelector(state => state.taskPriorityFilters, shallowEqual)
     const taskVmStateFilters = useSelector(state => state.taskVmStateFilters, shallowEqual)
-    const taskTypeFilterCount = useSelector(state => state.taskTypeFilters?.length || 0)
-    const taskFiltersActive = taskPriorityFilters.length > 0 || taskVmStateFilters.length > 0 || taskTypeFilterCount > 0
+    const taskFiltersActive = taskPriorityFilters.length > 0 || taskVmStateFilters.length > 0
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
     const templateProjectIds = useSelector(state => state.loggedUser.templateProjectIds)
     const selectedGoalDataInTasksListWhenAddTask = useSelector(state => state.selectedGoalDataInTasksListWhenAddTask)

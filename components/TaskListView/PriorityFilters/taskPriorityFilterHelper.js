@@ -72,19 +72,19 @@ const getTaskEstimationValue = (task, isObservedTask, currentUserId) => {
     return task.estimations?.[currentStepId] || 0
 }
 
-const filterTasksByGoals = (tasksByGoal, taskMatches, typeIndex) => {
+const filterTasksByGoals = (tasksByGoal, taskMatches) => {
     const finalTasks = []
     for (let goalIndex in tasksByGoal) {
-        const tasks = tasksByGoal[goalIndex][1].filter(task => taskMatches(task, typeIndex))
+        const tasks = tasksByGoal[goalIndex][1].filter(taskMatches)
         if (tasks.length > 0) finalTasks.push([tasksByGoal[goalIndex][0], tasks])
     }
     return finalTasks
 }
 
-const filterTasksByUsers = (tasksByUser, taskMatches, typeIndex) => {
+const filterTasksByUsers = (tasksByUser, taskMatches) => {
     const finalTasks = []
     for (let userIndex in tasksByUser) {
-        const tasks = filterTasksByGoals(tasksByUser[userIndex][1], taskMatches, typeIndex)
+        const tasks = filterTasksByGoals(tasksByUser[userIndex][1], taskMatches)
         if (tasks.length > 0) finalTasks.push([tasksByUser[userIndex][0], tasks])
     }
     return finalTasks
@@ -94,35 +94,17 @@ const sumSectionTasks = (section, callback) => {
     getTasksByGoalIndexes().forEach(typeIndex => {
         const tasksByGoal = section[typeIndex] || []
         tasksByGoal.forEach(goalEntry => {
-            goalEntry[1].forEach(task => callback(task, false, typeIndex))
+            goalEntry[1].forEach(task => callback(task, false))
         })
     })
     getTasksByUserIndexes().forEach(typeIndex => {
         const tasksByUser = section[typeIndex] || []
         tasksByUser.forEach(userEntry => {
             userEntry[1].forEach(goalEntry => {
-                goalEntry[1].forEach(task => callback(task, typeIndex === OBSERVED_TASKS_INDEX, typeIndex))
+                goalEntry[1].forEach(task => callback(task, typeIndex === OBSERVED_TASKS_INDEX))
             })
         })
     })
-}
-
-// AT-3208: the task-type filters. A task's type is the board section the open-tasks watcher already
-// sorted it into (`getTaskTypeIndex` in openTasks.js): calendar-derived tasks live in
-// CALENDAR_TASK_INDEX, every email-origin task in MESSAGE_TASK_INDEX. Reusing the bucket keeps the
-// filter and the board in agreement — a task is "a calendar task" exactly when it renders in the
-// Calendar section. Resolved at call time for the same circular-import reason as above.
-// A "regular" task is every listed row that is neither a calendar nor a message task (main list,
-// mentions, suggestions, workflow, observed, stream/user sections), so the three types split every
-// row of the day exactly once.
-export const TASK_TYPE_FILTER_CALENDAR = 'calendar'
-export const TASK_TYPE_FILTER_MESSAGES = 'messages'
-export const TASK_TYPE_FILTER_REGULAR = 'regular'
-export const TASK_TYPE_FILTER_KEYS = [TASK_TYPE_FILTER_CALENDAR, TASK_TYPE_FILTER_MESSAGES, TASK_TYPE_FILTER_REGULAR]
-const getTaskTypeFilterKey = typeIndex => {
-    if (typeIndex === CALENDAR_TASK_INDEX) return TASK_TYPE_FILTER_CALENDAR
-    if (typeIndex === MESSAGE_TASK_INDEX) return TASK_TYPE_FILTER_MESSAGES
-    return TASK_TYPE_FILTER_REGULAR
 }
 
 /**
@@ -140,10 +122,10 @@ const filterOpenTasksSections = (openTasks, taskMatches) => {
     const filteredSections = []
     cloneDeep(openTasks).forEach(section => {
         getTasksByGoalIndexes().forEach(typeIndex => {
-            section[typeIndex] = filterTasksByGoals(section[typeIndex] || [], taskMatches, typeIndex)
+            section[typeIndex] = filterTasksByGoals(section[typeIndex] || [], taskMatches)
         })
         getTasksByUserIndexes().forEach(typeIndex => {
-            section[typeIndex] = filterTasksByUsers(section[typeIndex] || [], taskMatches, typeIndex)
+            section[typeIndex] = filterTasksByUsers(section[typeIndex] || [], taskMatches)
         })
 
         let amount = 0
@@ -171,19 +153,6 @@ export const filterOpenTasksSectionsByPriority = (openTasks, selectedPriorities,
     if (!selectedPriorities || selectedPriorities.length === 0) return openTasks
     return filterOpenTasksSections(openTasks, task =>
         taskOrSubtasksMatchPriorityFilters(task, selectedPriorities, subtasksByParentId)
-    )
-}
-
-/**
- * AT-3208: keeps only the tasks of the selected types (calendar, messages, regular), like a priority
- * chip keeps only its priority. Several selected types combine with OR; combined with the priority/VM filters (applied one after
- * the other in `filterOpTasks`) the groups combine with AND. Subtasks are not matched separately:
- * a subtask is only reachable through its parent row, which is in exactly one section.
- */
-export const filterOpenTasksSectionsByType = (openTasks, selectedTypes) => {
-    if (!selectedTypes || selectedTypes.length === 0) return openTasks
-    return filterOpenTasksSections(openTasks, (task, typeIndex) =>
-        selectedTypes.includes(getTaskTypeFilterKey(typeIndex))
     )
 }
 
@@ -228,31 +197,6 @@ export const collectTaskPriorityCounts = instances => {
     })
     const prioritized = total - (counts[TASK_PRIORITY_NONE] || 0)
     return { counts, total, prioritized }
-}
-
-/**
- * AT-3208: counts the calendar, message and regular task rows across a list of project instances.
- * Fed with the UNFILTERED sections (openTasksStore), like the priority counts, so a type chip stays
- * visible while its type is filtered — or filtered out by another chip — and can always be switched
- * back. `available` is the number of calendar + message rows only: the type chips show while it is
- * above zero. Regular rows alone do not make the group appear — on a day without calendar or message
- * tasks a "Regular tasks" chip would select every row, so the line stays as it was (decided with the
- * product owner for the AT-3208 follow-up).
- */
-export const collectTaskTypeCounts = instances => {
-    const counts = {}
-    let available = 0
-    instances.forEach(instance => {
-        if (!instance) return
-        ;(instance.sections || []).forEach(section => {
-            sumSectionTasks(section, (task, isObservedTask, typeIndex) => {
-                const typeKey = getTaskTypeFilterKey(typeIndex)
-                counts[typeKey] = (counts[typeKey] || 0) + 1
-                if (typeKey !== TASK_TYPE_FILTER_REGULAR) available++
-            })
-        })
-    })
-    return { counts, available }
 }
 
 export const collectTaskVmStateCounts = (instances, vmStatesByTask) => {

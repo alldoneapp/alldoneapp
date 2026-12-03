@@ -294,8 +294,6 @@ export const initialState = {
     contactStatusFilter: null,
     taskPriorityFilters: [],
     taskVmStateFilters: [],
-    // AT-3208: Calendar / Messages chips of TaskFiltersLine ('calendar' | 'messages').
-    taskTypeFilters: [],
     taskVmStatesByTask: {},
     noteOwnerFilters: [],
     goldEarnedData: { goldEarned: 0, checkBoxId: '' },
@@ -1668,21 +1666,6 @@ export const theReducer = (state = initialState, action) => {
             return {
                 ...state,
                 taskPriorityFilters: action.priorities,
-            }
-        }
-
-        case 'Clear task type filters': {
-            if (!state.taskTypeFilters || state.taskTypeFilters.length === 0) return state
-            return {
-                ...state,
-                taskTypeFilters: [],
-            }
-        }
-
-        case 'Set task type filters': {
-            return {
-                ...state,
-                taskTypeFilters: action.taskTypes,
             }
         }
 
