@@ -1,4 +1,4 @@
-import { getDb, runHttpsCallableFunction } from '../firestore'
+import { getDb, getFirebaseProjectId, runHttpsCallableFunction } from '../firestore'
 
 /**
  * The client half of MCP Apps views under an assistant answer (functions/MCP/mcpAppViews.js).
@@ -27,6 +27,24 @@ export function watchMcpAppViews(commentId, userId, callback) {
             }
         )
 }
+
+/**
+ * One view's document, live (AT-3209): a view recorded while the model still writes the tool call
+ * changes from `streaming` (partial arguments) to `running` to its result, or to `cancelled`.
+ */
+export function watchMcpAppView(viewId, callback) {
+    if (!viewId) return () => {}
+    return getDb()
+        .collection('mcpAppViews')
+        .doc(viewId)
+        .onSnapshot(
+            snapshot => callback(snapshot.exists ? { ...snapshot.data(), viewId: snapshot.id } : null),
+            error => console.warn('watchMcpAppView failed', error?.message)
+        )
+}
+
+/** The Firebase project this app talks to; it picks the MCP Apps sandbox settings (mcpAppSandbox.js). */
+export const getMcpSandboxProjectId = () => getFirebaseProjectId()
 
 export function loadMcpAppResource(viewId) {
     return runHttpsCallableFunction('mcpAppSecondGen', { viewId, action: 'resource' })

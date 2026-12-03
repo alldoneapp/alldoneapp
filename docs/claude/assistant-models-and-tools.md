@@ -220,40 +220,105 @@ next to the schemas (`mcpApps`); an entry without them is rebuilt. Pinned by
 
 **MCP Apps views appear under the assistant's answer (`MCP/mcpAppViews.js`, `McpAppViews.js`).**
 A tool may declare a view (`_meta.ui.resourceUri = 'ui://…'`, MCP Apps / SEP-1865); alldone.team's
-`judy_show` does. When a run calls such a tool, the executor records `mcpAppViews/{viewId}` (server-written,
-readable only by `userId`, the person the run acted for) under `assistantCommentId`. A view is NEVER
-shown inline in the chat: below that comment (`MessageItemBody`, `CommentsList`) there is only a
-one-line card, and the view opens in Anna's right pane or, outside the assistant shell, in a window
-that fills the screen apart from a slim header (`McpAppModal`, mounted with the global modals,
-`mcpAppModalStore`). The frame gets the server's HTML in
-`srcdoc` with `sandbox` WITHOUT `allow-same-origin`, so it runs on an opaque origin and can reach
-neither the app's storage nor its session; its own CSP from `_meta.ui.csp` is put first in `<head>`
-(`mcpAppHost.js`), and the app page's CSP applies on top. That is why no separate sandbox domain is
-needed, unlike artifacts, whose bytes are served from a URL. The frame never holds a token: its
+`judy_show` does. When a run calls such a tool, the run records `mcpAppViews/{viewId}` (server-written,
+readable only by `userId`, the person the run acted for) under `assistantCommentId`. The view id is
+derived from the tool call (`viewIdFor`, with `currentToolCallId`, which `storeChunks` sets for every
+call that runs alone; MCP tools never run in parallel), so the view written while the arguments
+stream and the one written with the result are the same document. The frame never holds a token: its
 `tools/call` and the resource itself go through `mcpAppSecondGen` with the view id, which re-checks
 the person, current project membership, that the server is still on the assistant, and that the tool
 lets the app call it (`visibility` includes `app`); the call uses the same `resolveMcpSecret` as the
 run, so a view can do no more than that person's own assistant. A tool whose `visibility` leaves out
-`model` (e.g. `judy_view_get`) is never offered to or run for the model. The view always runs in
-fullscreen display mode and fills its container. In Anna's assistant shell the view opens in the RIGHT PANE (`AnnaAppPaneContext`, surface `app:<viewId>` in `AnnaShell`, listed in the workspace picker),
-and the chat keeps a one-line card that reopens it. A view recorded in the last two minutes opens by
-itself once (on a phone without leaving the chat); an older one, met by scrolling back, only offers
-to; the same rule opens the embed window outside the shell. Pane views stay mounted while hidden, up
-to five, so switching panes keeps their state. Three rules came from one run on 2026-11-03 that left
-Judy closed with two cards under the answer. **The cards are watched while the answer is still
-being written** (`MessageItemBody` renders `McpAppViews` outside its loading branch, one element
-in both states): the freshness clock starts at the tool call, and the run kept working for five
-minutes, so cards that mounted only once the answer was done found every view stale. **One card and
-one pane per app** (`mcpAppKey`: same server, same `ui://` resource): `judy_show` ran twice in that
-run and each call records its own view; the newest supersedes the others. **An open app view is
-protected like a VM view**: the reveal of a saved object waits, `show_workspace` becomes the
-"would like to show you" notice, and the browser is not followed. In that run the assistant created
-a task to track its own work and showed it, which would have replaced Judy two minutes after it
-opened. A view's own "Show in chat" button sends `ui/request-display-mode` with `inline`; the host
-answers `fullscreen` and closes the pane (Alldone shows again) or the embed window. Pinned by
-`MCP/mcpAppViews.test.js`,
-`mcpAppHost.test.js`, the view-only case in `assistantHelper.test.js` and the `MCP Apps views` block
-of the rules emulator suite.
+`model` (e.g. `judy_view_get`) is never offered to or run for the model. A view recorded in the last
+two minutes shows by itself once (on a phone without leaving the chat); an older one, met by scrolling
+back, is a one-line card that shows it on a tap and opens nothing by itself. Pane views stay mounted
+while hidden, up to five, so switching panes keeps their state. Three rules came from one run on
+2026-11-03 that left Judy closed with two cards under the answer. **The views are watched while the
+answer is still being written** (`MessageItemBody` renders `McpAppViews` outside its loading branch,
+one element in both states): the freshness clock starts at the tool call, and the run kept working for
+five minutes, so cards that mounted only once the answer was done found every view stale. **One place
+per app** (`mcpAppKey`: same server, same `ui://` resource): `judy_show` ran twice in that run and each
+call records its own view; the newest supersedes the others. **An open app view is protected like a
+VM view**: the reveal of a saved object waits, `show_workspace` becomes the "would like to show you"
+notice, and the browser is not followed. In that run the assistant created a task to track its own
+work and showed it, which would have replaced Judy two minutes after it opened. Pinned by
+`MCP/mcpAppViews.test.js`, `mcpAppHost.test.js`, `McpAppViews.test.js`, the view-only case in
+`assistantHelper.test.js` and the `MCP Apps views` block of the rules emulator suite.
+
+**Inline or in the pane: decided by what the view declares and does (AT-3209,
+`mcpAppPlacement.js`).** Until 2026-12-03 a view was never inline. Now a view that declares `inline` in
+`appCapabilities.availableDisplayModes` (or declares nothing: inline is the spec's default) shows under
+its answer, as tall as it reports (`ui/notifications/size-changed`) up to 480 px, with Expand (to
+Anna's right pane, or the embed window `McpAppModal` outside the shell) and Hide (back to the card).
+It goes to the pane when it declares `fullscreen` but not `inline`, or when it asks for `fullscreen`
+within `START_PHASE_MS` (3 s) of its handshake: that is a stateful workspace that wants room from the
+start. Judy does exactly that (`JudyApp.tsx` asks once on start where the host offers fullscreen).
+This device then remembers the app (`localStorage['alldone.mcpApps.startsFullscreen']`, by
+`mcpAppKey`), so its next views open in the pane directly; the first Judy view on a new device shows
+inline for a moment. A later request for fullscreen, or Expand, moves any view to the pane without
+remembering. In the pane, a request for `inline` (Judy's "Show in chat") moves it back under its
+answer (`onShowInline`: the pane's copy is removed, `hostedViewIds` on the pane context keeps the
+chat from mounting a second frame); there it stays inline (`stayInline`: its start-phase request for
+fullscreen is answered `inline`) until the person expands it. A view in a container without a place
+in the chat still closes it and stays fullscreen, as before. A mode the view did not declare is never
+granted, and the response is always the resulting mode (spec). Every move sends
+`ui/resource-teardown` and waits up to 1 s for the answer before the frame goes; a plain close sends
+it best-effort from a layout cleanup, while the frame is still in the page. Moving reloads the frame
+(the resource is cached for 10 minutes, so its server is not asked again). Pinned by the AT-3209
+blocks of `McpAppViews.test.js` and `AnnaShell.test.js`.
+
+**Tool arguments stream to the view while the model writes them (`MCP/mcpAppPartialInput.js`).**
+The stream converters (`convertResponsesStream` for OpenAI Responses: `output_item.added`,
+`function_call_arguments.delta`, `.done`; `convertChatCompletionsStream` for OpenRouter, keyed per
+stream so a retried stream never continues another's call) report tool-call fragments to
+`usageContext.onToolCallEvent`, only in runs whose channel has a person in the app
+(`runChannelShowsViews`: no WhatsApp, phone, email or MCP run, no buffered run). The run's recorder
+creates the view document at the call's first fragment (`status: 'streaming'`) but only for an MCP
+tool that declares a view and the model may run, and only with an answer comment to hang it under.
+Partial arguments are parsed best-effort (open strings, arrays and objects closed, a key or literal
+still being written dropped; `parsePartialJson`) and written at most every 600 ms, never twice the
+same, at most 20 times per view, and not at all above the stored-arguments cap. Complete arguments
+make it `running`; the executor waits for every queued write (`finishPartialInputForCall`) before it
+writes the whole view with its result, so a late partial can never overwrite it. A call that failed,
+or never ran because the run ended, becomes `cancelled` (`cancelMcpAppView` changes only a view still
+waiting), so the view hears `ui/notifications/tool-cancelled`. The browser follows the document
+live (`watchMcpAppView`) and the host sends `tool-input-partial` (only before `tool-input`),
+`tool-input` once, `tool-result` once, or `tool-cancelled`, never before the view's `initialized`.
+The limit: a view only gets partials if it is mounted while the model writes, i.e. inline or already
+in the pane; one that is still loading its resource starts from the newest state. A parallel batch
+of tool calls shares the runtime context and gets random view ids (no partials), which only matters
+if an MCP view tool ever becomes parallel. Pinned by `MCP/mcpAppPartialInput.test.js`, the AT-3209
+converter cases in `assistantHelper.test.js` and `openRouterChatClient.test.js`, and the tool-data
+block of `mcpAppHost.test.js`.
+
+**The sandbox proxy: views leave the app's origin (AT-3209, `hosting/mcp-sandbox/`,
+`mcpAppSandbox.js`).** Until now the view ran in an `srcdoc` frame without `allow-same-origin`, on an
+opaque origin inside the app page, and the reasoning was that no sandbox domain was needed. That
+holds for storage and the session, but not for the spec (a web host MUST use a sandbox proxy on
+another origin) or for process isolation: an opaque srcdoc frame stays in the app's site process,
+next to the Firebase session, and every server's views share it. The proxy is a static page on a
+Firebase Hosting site of its own (`alldone-mcp-sandbox.web.app`; web.app is on the Public Suffix List,
+so the site is its own site, apart from my.alldone.app and from every other web.app site). It says
+`ui/notifications/sandbox-proxy-ready`, takes the view's HTML from the host's `sandbox-resource-ready`
+once, renders it in a nested srcdoc frame under the same CSP the app builds (`proxy.js#buildViewCsp`
+equals `buildMcpAppCsp`, pinned), and relays JSON-RPC between the app (its parent window only, origin
+fixed at the first message, `frame-ancestors` limits the parent to the app's origins) and the view
+(the nested frame's window only), dropping the reserved `ui/notifications/sandbox-*` methods. The
+host checks the frame's window AND the proxy's origin and posts only to that origin. **Isolation
+between servers:** on the shared origin the view stays opaque (the proxy refuses `allow-same-origin`
+on any host that is not a server label), so no view has storage and none can reach another. Per
+server, `perServerOrigin` (`https://{hash}.<sandbox domain>`, `{hash}` = first 32 hex of the SHA-256
+of the server URL's origin, `mcpSandboxOriginHash`, sent with the resource) gives each server's views
+their own origin and their own storage; a server's `_meta.ui.domain` is honoured only when it names
+exactly that host. That needs a wildcard domain Firebase Hosting cannot serve; see
+`hosting/mcp-sandbox/README.md` for both setups. The proxy is OFF (`MCP_SANDBOX_SETTINGS.*.enabled`)
+until the sites exist; production keeps the srcdoc path, and outside production a browser can switch
+it on for itself (`localStorage['alldone.mcpSandbox']`). An origin under alldone.app is refused
+outright (cookie tossing). Permissions: only `clipboardWrite` is granted (inner frame `allow`);
+camera, microphone and location would need a consent prompt per app. Pinned by
+`mcpAppSandbox.test.js` and, in real Chromium, `browser-tests/mcp-sandbox/run.js` (view on the
+sandbox origin, no access to the app's or another server's storage, foreign messages ignored by
+host and proxy, frame-ancestors).
 
 **A view follows the app's light/dark mode (AT-3209).** Until 2026-12-03 `hostContext.theme` was
 hard-coded `'light'` and no style variables went out, so Judy stayed light in dark mode. The host

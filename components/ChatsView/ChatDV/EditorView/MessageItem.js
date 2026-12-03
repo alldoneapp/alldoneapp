@@ -191,7 +191,6 @@ export default function MessageItem({
                             isLoading={effectiveIsLoading}
                             assistantRun={message.assistantRun}
                             ui={message.ui}
-                            uiState={message.uiState}
                             linkedEmail={linkedEmail}
                             linkedEmailGmailData={message.gmailData}
                             linkedEmailSentByOwner={isOwnSentEmailComment(message)}

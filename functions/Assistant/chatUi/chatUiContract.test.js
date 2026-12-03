@@ -1,8 +1,5 @@
 const { CHAT_UI_TOOL_NAME, showUiSchema } = require('./chatUiContract')
-const { ACTION_NAMES, COMPONENT_NAMES, LIMITS, OBJECT_TYPES, REPLY_ACTION } = require('./chatUiCatalog')
-
-// About 2,000 o200k tokens of JSON; the providers bill less for the GPT models (see chatUiContract.js).
-const SCHEMA_CHAR_BUDGET = 8000
+const { COMPONENT_NAMES, LIMITS, OBJECT_TYPES } = require('./chatUiCatalog')
 
 // The schema a model sees repeats the catalog's names and limits by hand (it must stay free of zod);
 // these keep the two from drifting apart.
@@ -42,26 +39,13 @@ describe('show_ui contract', () => {
         ).toBe(true)
     })
 
-    const schemaOf = name => item.anyOf.find(schema => schema.properties.component.enum[0] === name)
-    const actionNamesOf = name => schemaOf(name).properties.action.properties.event.properties.name.enum
-
     test('a Button has no hidden reply text: it posts its label', () => {
-        const event = schemaOf('Button').properties.action.properties.event
-        expect(Object.keys(event.properties)).toEqual(['name', 'context'])
+        const button = showUiSchema.function.parameters.properties.components.items.anyOf.find(
+            schema => schema.properties.component.enum[0] === 'Button'
+        )
+        expect(Object.keys(button.properties.action.properties.event.properties)).toEqual(['name'])
         expect(showUiSchema.function.description).toContain('posts its label')
         expect(showUiSchema.function.description).not.toContain('userMessage')
-    })
-
-    test('offers the catalog’s action allowlist, per component as the validator accepts it', () => {
-        expect(actionNamesOf('Button')).toEqual([REPLY_ACTION, ...ACTION_NAMES])
-        expect(actionNamesOf('ConfirmCard')).toEqual(ACTION_NAMES)
-        expect(actionNamesOf('Form')).toEqual([REPLY_ACTION, 'createTask'])
-        // Each action's arguments are described once, in the description.
-        for (const name of ACTION_NAMES) expect(showUiSchema.function.description).toContain(`${name} {`)
-    })
-
-    test('stays small: it is sent with every app chat request', () => {
-        expect(JSON.stringify(showUiSchema).length).toBeLessThanOrEqual(SCHEMA_CHAR_BUDGET)
     })
 
     test('states the catalog’s component limit', () => {

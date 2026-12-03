@@ -83,36 +83,3 @@ it('keeps complete records within the shared character budget and trims individu
             expect(message.text.length).toBeLessThanOrEqual(HISTORY_LIMITS.messageChars)
     }
 })
-
-it('adds an answer’s chat card and its outcome after the answer text (AT-3209)', async () => {
-    const catalogId = 'https://alldone.app/a2ui/catalogs/chat/v1'
-    const db = {
-        doc: jest.fn(() => ({ get: async () => ({ data: () => ({}) }) })),
-        collection: jest.fn(() => {
-            const query = {
-                orderBy: jest.fn(() => query),
-                limit: jest.fn(() => query),
-                get: async () => ({
-                    docs: [
-                        {
-                            data: () => ({
-                                fromAssistant: true,
-                                commentText: 'Done?',
-                                ui: {
-                                    catalogId,
-                                    fallbackText: 'Complete "Release notes"? Yes / No',
-                                    surface: { createSurface: { surfaceId: 'card_1', catalogId, components: [] } },
-                                },
-                            }),
-                        },
-                    ],
-                }),
-            }
-            return query
-        }),
-    }
-    const history = await loadDailyConversationHistory(db, [thread(11)], runtime, historyWindow)
-    expect(JSON.parse(history).messages).toEqual([
-        { role: 'assistant', text: 'Done?\n\n[Card: Complete "Release notes"? Yes / No]' },
-    ])
-})

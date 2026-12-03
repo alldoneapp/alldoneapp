@@ -362,12 +362,10 @@ export default function useAnnaMessageSends({
                 publish()
             })
     }
-    // `options.id`: a message id chosen elsewhere (a chat card's answer, AT-3209), so a retried
-    // post writes the same message once.
-    const submit = (text, context, continuation, options = {}) => {
+    const submit = (text, context, continuation) => {
         const job = {
             key: `local-${++sequence.current}`,
-            id: options.id || getId(),
+            id: getId(),
             userId,
             text,
             context,

@@ -2155,24 +2155,6 @@ exports.respondToBrowserApprovalSecondGen = onCall(
     }
 )
 
-// A press on a chat card (AT-3209): the request names only where it pressed; the action, its
-// arguments and its host wording come from the stored card (functions/Assistant/chatUi/).
-exports.chatUiActionSecondGen = onCall(
-    { timeoutSeconds: 120, memory: '512MiB', region: 'europe-west1', cors: true },
-    async request => {
-        if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required')
-        const { runChatCardAction } = require('./Assistant/chatUi/chatUiActionCallable')
-        const { ChatCardActionError } = require('./Assistant/chatUi/chatUiActions')
-        try {
-            return await runChatCardAction({ db: admin.firestore(), uid: request.auth.uid, data: request.data })
-        } catch (error) {
-            if (error instanceof ChatCardActionError) throw new HttpsError(error.code, error.message)
-            console.error('[chat ui] card press failed', { error: error?.message })
-            throw new HttpsError('internal', 'The card could not be answered. Try again.')
-        }
-    }
-)
-
 exports.listActiveVmJobsSecondGen = onCall(
     { timeoutSeconds: 30, memory: '256MiB', region: 'europe-west1', cors: true },
     async request => {

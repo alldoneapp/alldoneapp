@@ -1,9 +1,12 @@
 import {
+    approvedMcpAppCsp,
     buildMcpAppCsp,
     buildMcpAppDocument,
     createMcpAppHost,
+    grantedMcpAppPermissions,
     MCP_APP_FRAME_SANDBOX,
     mcpAppStyleVariables,
+    mcpAppToolData,
 } from './mcpAppHost'
 import { contrastRatio, DARK_PALETTE, LIGHT_PALETTE, setColorModePreference } from '../../../../Themes/colorMode'
 
@@ -75,6 +78,36 @@ describe('the frame the view runs in', () => {
         expect(csp).not.toContain('unsafe-eval')
         expect(csp).not.toContain('http://plain.example')
         expect(buildMcpAppCsp(null)).toContain("connect-src 'none'")
+    })
+
+    test('follows the spec’s defaults: no plugins, base URI only its own unless declared, wss only to connect', () => {
+        const defaults = buildMcpAppCsp(null)
+        expect(defaults).toContain("object-src 'none'")
+        expect(defaults).toContain("base-uri 'self'")
+        expect(defaults).toContain("frame-src 'none'")
+        const declared = buildMcpAppCsp({
+            connectDomains: ['wss://live.example.com'],
+            resourceDomains: ['wss://live.example.com'],
+            baseUriDomains: ['https://base.example.com'],
+            frameDomains: ['https://*.youtube.com'],
+        })
+        expect(declared).toContain('connect-src wss://live.example.com')
+        expect(declared).toContain("script-src 'unsafe-inline';")
+        expect(declared).toContain('base-uri https://base.example.com')
+        expect(declared).toContain('frame-src https://*.youtube.com')
+        expect(approvedMcpAppCsp({ connectDomains: ['https://a.example', 'data:'], frameDomains: 'x' })).toEqual({
+            connectDomains: ['https://a.example'],
+            resourceDomains: [],
+            frameDomains: [],
+            baseUriDomains: [],
+        })
+    })
+
+    test('grants of the requested permissions only writing to the clipboard', () => {
+        expect(grantedMcpAppPermissions({ camera: {}, microphone: {}, clipboardWrite: {} })).toEqual({
+            clipboardWrite: {},
+        })
+        expect(grantedMcpAppPermissions(null)).toEqual({})
     })
 
     test('puts the CSP first in the document', () => {
@@ -184,6 +217,190 @@ describe('the host protocol', () => {
     })
 })
 
+describe('the view’s tool data while the model writes the call (AT-3209)', () => {
+    const notifications = sent => sent().filter(message => message.method?.startsWith('ui/notifications/tool-'))
+    const ready = async fromFrame => {
+        fromFrame({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} })
+        await flush()
+        fromFrame({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+    }
+
+    test('streams the partial arguments, then the input once, then the result, never out of order', async () => {
+        const { host, fromFrame, sent } = setup({
+            toolData: mcpAppToolData({ status: 'streaming', partialArguments: {} }),
+        })
+        host.update(mcpAppToolData({ status: 'streaming', partialArguments: { view: 'mat' } }))
+        // Nothing reaches the view before it said it is ready.
+        expect(sent()).toEqual([])
+        await ready(fromFrame)
+        host.update(mcpAppToolData({ status: 'streaming', partialArguments: { view: 'mat' } }))
+        host.update(mcpAppToolData({ status: 'streaming', partialArguments: { view: 'matches' } }))
+        host.update(mcpAppToolData({ status: 'running', toolArguments: { view: 'matches' } }))
+        host.update(mcpAppToolData({ status: 'streaming', partialArguments: { view: 'late' } }))
+        host.update(mcpAppToolData({ toolArguments: { view: 'matches' }, toolResult: { content: [] } }))
+        host.update(mcpAppToolData({ toolArguments: { view: 'matches' }, toolResult: { content: [{ type: 'text' }] } }))
+        expect(notifications(sent).map(message => [message.method, message.params])).toEqual([
+            ['ui/notifications/tool-input-partial', { arguments: { view: 'mat' } }],
+            ['ui/notifications/tool-input-partial', { arguments: { view: 'matches' } }],
+            ['ui/notifications/tool-input', { arguments: { view: 'matches' } }],
+            ['ui/notifications/tool-result', { content: [] }],
+        ])
+    })
+
+    test('a call that never ran is cancelled without an input; one that ran gets its input first', async () => {
+        const streaming = setup({ toolData: mcpAppToolData({ status: 'streaming', partialArguments: { a: 1 } }) })
+        await ready(streaming.fromFrame)
+        streaming.host.update(mcpAppToolData({ status: 'cancelled', cancelReason: 'The assistant stopped.' }))
+        expect(notifications(streaming.sent).map(message => message.method)).toEqual([
+            'ui/notifications/tool-input-partial',
+            'ui/notifications/tool-cancelled',
+        ])
+        expect(notifications(streaming.sent)[1].params).toEqual({ reason: 'The assistant stopped.' })
+
+        const running = setup({ toolData: mcpAppToolData({ status: 'cancelled', toolArguments: { a: 1 } }) })
+        await ready(running.fromFrame)
+        expect(notifications(running.sent).map(message => message.method)).toEqual([
+            'ui/notifications/tool-input',
+            'ui/notifications/tool-cancelled',
+        ])
+
+        const done = setup()
+        await ready(done.fromFrame)
+        done.host.update(mcpAppToolData({ status: 'cancelled' }))
+        expect(notifications(done.sent).map(message => message.method)).toEqual([
+            'ui/notifications/tool-input',
+            'ui/notifications/tool-result',
+        ])
+    })
+})
+
+describe('display modes (AT-3209)', () => {
+    test('grants only a mode the host offers and the view declared, and answers the resulting mode', async () => {
+        const onAppCapabilities = jest.fn()
+        const { fromFrame, sent, options } = setup({ onAppCapabilities })
+        fromFrame({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'ui/initialize',
+            params: { appCapabilities: { availableDisplayModes: ['inline', 'bogus'] } },
+        })
+        await flush()
+        expect(onAppCapabilities).toHaveBeenCalledWith({ availableDisplayModes: ['inline'] })
+        fromFrame({ jsonrpc: '2.0', id: 2, method: 'ui/request-display-mode', params: { mode: 'fullscreen' } })
+        fromFrame({ jsonrpc: '2.0', id: 3, method: 'ui/request-display-mode', params: { mode: 'pip' } })
+        await flush()
+        expect(options.onDisplayMode).not.toHaveBeenCalled()
+        expect(sent().slice(1)).toEqual([
+            { jsonrpc: '2.0', id: 2, result: { mode: 'inline' } },
+            { jsonrpc: '2.0', id: 3, result: { mode: 'inline' } },
+        ])
+    })
+
+    test('tells the host how long after its start the view asked, and the container it has', async () => {
+        let clock = 1000
+        const onDisplayMode = jest.fn(async () => 'fullscreen')
+        const { host, fromFrame, sent } = setup({
+            onDisplayMode,
+            now: () => clock,
+            getContainerDimensions: () => ({ width: 640, maxHeight: 480 }),
+        })
+        fromFrame({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} })
+        await flush()
+        expect(sent()[0].result.hostContext.containerDimensions).toEqual({ width: 640, maxHeight: 480 })
+        fromFrame({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+        clock += 250
+        fromFrame({ jsonrpc: '2.0', id: 2, method: 'ui/request-display-mode', params: { mode: 'fullscreen' } })
+        await flush()
+        expect(onDisplayMode).toHaveBeenCalledWith('fullscreen', { sinceInitializedMs: 250 })
+        expect(sent()).toContainEqual({ jsonrpc: '2.0', id: 2, result: { mode: 'fullscreen' } })
+        host.contextChanged()
+        expect(sent()[sent().length - 1]).toEqual({
+            jsonrpc: '2.0',
+            method: 'ui/notifications/host-context-changed',
+            params: {
+                displayMode: 'inline',
+                availableDisplayModes: ['inline', 'fullscreen'],
+                containerDimensions: { width: 640, maxHeight: 480 },
+            },
+        })
+    })
+
+    test('asks the view before it is torn down, and waits for its answer at most a moment', async () => {
+        jest.useFakeTimers()
+        try {
+            const { host, fromFrame, sent } = setup()
+            await expect(host.teardown('closed')).resolves.toBeUndefined()
+            expect(sent()).toEqual([])
+            fromFrame({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} })
+            await Promise.resolve()
+            fromFrame({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+            let done = false
+            const answered = host.teardown('Moved to the pane').then(() => (done = true))
+            const request = sent().find(message => message.method === 'ui/resource-teardown')
+            expect(request).toMatchObject({ params: { reason: 'Moved to the pane' } })
+            await Promise.resolve()
+            expect(done).toBe(false)
+            fromFrame({ jsonrpc: '2.0', id: request.id, result: {} })
+            await answered
+            expect(done).toBe(true)
+
+            const silent = host.teardown('again')
+            jest.advanceTimersByTime(1000)
+            await expect(silent).resolves.toBeUndefined()
+        } finally {
+            jest.useRealTimers()
+        }
+    })
+})
+
+describe('through the sandbox proxy (AT-3209)', () => {
+    const ORIGIN = 'https://alldone-mcp-sandbox.web.app'
+    const sandboxResource = {
+        html: '<p>view</p>',
+        csp: { connectDomains: ['https://api.example.com', 'http://plain.example'] },
+        permissions: { clipboardWrite: {} },
+        sandbox: 'allow-scripts allow-forms',
+    }
+
+    test('hands the proxy the view when it is ready, and talks to the proxy’s origin only', async () => {
+        const { host, frame, sent, options } = setup({ frameOrigin: ORIGIN, sandboxResource })
+        const from = (data, origin = ORIGIN, source = frame) => host.onMessage({ source, origin, data })
+        from({ jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} })
+        expect(sent()).toEqual([
+            { jsonrpc: '2.0', method: 'ui/notifications/sandbox-resource-ready', params: sandboxResource },
+        ])
+        expect(frame.postMessage.mock.calls.every(([, target]) => target === ORIGIN)).toBe(true)
+
+        // The right window from another origin (the proxy navigated away) is not the view.
+        from({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'x' } }, 'https://evil.example')
+        // Nor is another window from the sandbox origin (another server's view).
+        from({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'x' } }, ORIGIN, {})
+        // A view cannot pose as its proxy.
+        from({ jsonrpc: '2.0', method: 'ui/notifications/sandbox-resource-ready', params: { html: 'x' } })
+        await flush()
+        expect(options.callTool).not.toHaveBeenCalled()
+        expect(sent()).toHaveLength(1)
+
+        from({ jsonrpc: '2.0', id: 3, method: 'ui/initialize', params: {} })
+        await flush()
+        expect(sent()[1].result.hostCapabilities.sandbox).toEqual({
+            permissions: { clipboardWrite: {} },
+            csp: {
+                connectDomains: ['https://api.example.com'],
+                resourceDomains: [],
+                frameDomains: [],
+                baseUriDomains: [],
+            },
+        })
+    })
+
+    test('without a proxy, a ready message from the frame does nothing', () => {
+        const { host, frame, sent } = setup()
+        host.onMessage({ source: frame, data: { jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready' } })
+        expect(sent()).toEqual([])
+    })
+})
+
 describe('the theme the view is told (AT-3209)', () => {
     // A switchable mode the host reads and subscribes to, like Themes/colorMode.
     function themeSource(initial) {
@@ -206,6 +423,7 @@ describe('the theme the view is told (AT-3209)', () => {
     const initialize = async fromFrame => {
         fromFrame({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} })
         await flush()
+        fromFrame({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
     }
 
     const contextChanges = sent => sent().filter(message => message.method === 'ui/notifications/host-context-changed')
@@ -302,6 +520,19 @@ describe('the theme the view is told (AT-3209)', () => {
         expect(source.listenerCount()).toBe(0)
         source.set('light')
         expect(contextChanges(sent)).toHaveLength(2)
+    })
+
+    test('a switch between ui/initialize and initialized is sent once the view is ready, not before', async () => {
+        const source = themeSource('light')
+        const { fromFrame, sent } = setup({ ...source, lightDark: false })
+        fromFrame({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} })
+        await flush()
+        source.set('dark')
+        expect(contextChanges(sent)).toEqual([])
+        fromFrame({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+        expect(contextChanges(sent)).toEqual([
+            expect.objectContaining({ params: expect.objectContaining({ theme: 'dark' }) }),
+        ])
     })
 
     test('follows the app’s Auto/Light/Dark preference by default', async () => {

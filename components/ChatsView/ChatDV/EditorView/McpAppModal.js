@@ -15,6 +15,7 @@ import {
 } from '../../../UIComponents/FloatModals/IframeModal/embedWindowLayout'
 import { McpAppFrame } from './McpAppViews'
 import { closeMcpAppView, getOpenMcpAppView, openMcpAppView, subscribeMcpAppView } from './mcpAppModalStore'
+import { showMcpAppInline } from './mcpAppPlacement'
 import OpenInAssistantPaneButton from '../../../Anna/OpenInAssistantPaneButton'
 import { openInAnnaAppPane, registerEmbedWindow, useAnnaAppPaneState } from '../../../Anna/annaAppPaneBridge'
 
@@ -75,7 +76,17 @@ export default function McpAppModal() {
                     </TouchableOpacity>
                 </View>
                 <View style={styles.content}>
-                    <McpAppFrame key={view.viewId} view={view} language={language} onClose={closeMcpAppView} />
+                    <McpAppFrame
+                        key={view.viewId}
+                        view={view}
+                        language={language}
+                        onClose={closeMcpAppView}
+                        onShowInline={() => {
+                            // AT-3209: back under its answer, where it stays inline until expanded.
+                            closeMcpAppView()
+                            showMcpAppInline(view.viewId, { stayInline: true })
+                        }}
+                    />
                 </View>
             </View>
         </View>

@@ -1,65 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import moment from 'moment'
 
 import { colors } from '../../../../styles/global'
 import { translate } from '../../../../../i18n/TranslationService'
 import ChatUiObjectCard from './ChatUiObjectCard'
-import ChatUiForm from './ChatUiForm'
-import ChatUiLink from './ChatUiLink'
-import { ChatUiKpi, ChatUiTable } from './ChatUiData'
 import { useChatUiReply } from './chatUiReply'
-import { pressChatCard } from './chatUiPress'
-import { actionLabel, describeHostAction } from './chatUiHost'
-import { loadChatUiChart } from './loadChatUiChart'
-import {
-    IRREVERSIBLE_ACTIONS,
-    MAX_RENDER_DEPTH,
-    REPLY_ACTION,
-    actionNameOf,
-    cardStateOf,
-    childIdsOf,
-    isFinalState,
-    isHostAction,
-    newerState,
-    readChatUiSurface,
-    resolveText,
-} from './chatUiModel'
-
-// A press that crashed mid-run leaves a `running` claim the server releases after this long
-// (RUNNING_STALE_MS in functions/Assistant/chatUi/chatUiState.js); then the card may be pressed again.
-const RUNNING_STALE_MS = 10 * 60 * 1000
-
-const currentUserId = () => {
-    try {
-        return require('../../../../../redux/store').default.getState().loggedUser?.uid || ''
-    } catch (_) {
-        return ''
-    }
-}
+import { childIdsOf, MAX_RENDER_DEPTH, readChatUiSurface, resolveText } from './chatUiModel'
 
 /**
- * A chat card (AT-3209): the A2UI surface an assistant's answer carries (`ui`, or one of the
- * `toolCards` the server attached), drawn from our own catalog with the app's own components.
+ * A chat card (AT-3209): the A2UI surface the assistant's `show_ui` call stored on its answer,
+ * drawn from our own small catalog with the app's own components.
  *
- * Every press goes to the server first (chatUiPress.js), which records it on the answer as this
- * card's entry of `uiState`, first answer wins. From then on the card is read-only for everyone and
- * after every reload: "Answered by <name>: <label>", or what an action did. A reply (a chip, a reply
- * button, a form) is then posted as the person's own message under the id the server chose, so it
- * appears once even when the post is retried. Actions (complete a task, send a draft, …) run on the
- * server as the person who pressed; the card shows the server's own wording of what they do, never
- * the model's, and an action in somebody's own mailbox, calendar or plan is theirs alone.
- *
- * Any member who can read the chat may answer. `uiState` is the whole map of the answer; the card
- * picks its own entry by surface id.
+ * Every answer a card offers is a `reply`: it posts the chosen text as the clicking person's own
+ * message, so the thread shows what was answered and the assistant reads it like a typed message.
+ * The card records only that it was answered on this screen; after a reload the thread itself shows
+ * the answer, and answering again is an ordinary second message.
  */
-export default function ChatUiCard({ ui, uiState, projectId, objectType, objectId, commentId, assistantId }) {
+export default function ChatUiCard({ ui, projectId, objectType, objectId, assistantId }) {
     const surface = useMemo(() => readChatUiSurface(ui), [ui])
     const reply = useChatUiReply({ projectId, objectType, objectId, assistantId })
-    // `busy`: the component being pressed; `state`: what the last press returned (the snapshot that
-    // carries it may come later); `last`: the last press, for "Try again".
-    const [local, setLocal] = useState({ busy: null, error: '', state: null, last: null })
-    const [Chart, setChart] = useState(null)
+    const [answer, setAnswer] = useState({ status: 'idle', key: null, error: '' })
     const mounted = useRef(true)
     useEffect(
         () => () => {
@@ -67,83 +27,21 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
         },
         []
     )
-    const hasChart = !!surface && [...surface.byId.values()].some(component => component.component === 'Chart')
-    useEffect(() => {
-        if (!hasChart || Chart) return
-        loadChatUiChart()
-            .then(module => mounted.current && setChart(() => module.default))
-            .catch(() => {})
-    }, [hasChart, Chart])
 
     if (!surface) return null
 
-    const actions = ui?.actions && typeof ui.actions === 'object' ? ui.actions : {}
-    const state = newerState(cardStateOf(uiState, surface.surfaceId), local.state)
-    const me = currentUserId()
-    const running = state?.status === 'running' && Date.now() - Number(state.at || 0) < RUNNING_STALE_MS
-    const locked = isFinalState(state) || running || !!local.busy
-    const update = values => mounted.current && setLocal(current => ({ ...current, ...values }))
-    const blockedBy = spec => (spec?.personal && spec.ownerUserId && spec.ownerUserId !== me ? spec : null)
-
-    // One press: record it on the server, then post the reply if it was one.
-    const press = async (componentId, values, { isReply = false, force = false } = {}) => {
-        if ((locked && !force) || local.busy) return
-        update({ busy: componentId, error: '', last: { componentId, values, isReply } })
+    const locked = answer.status === 'sending' || answer.status === 'sent'
+    const send = async (key, text) => {
+        if (locked) return
+        setAnswer({ status: 'sending', key, error: '' })
         try {
-            // Refuse before recording when the reply could not be posted (offline, no Gold, a call).
-            if (isReply) await reply(null, { checkOnly: true })
-            const response = await pressChatCard({
-                projectId,
-                objectType,
-                objectId,
-                commentId,
-                surfaceId: surface.surfaceId,
-                componentId,
-                values,
-            })
-            if (response?.state) update({ state: response.state })
-            if (response?.reply?.text) await reply(response.reply.text, { id: response.reply.messageId })
-            update({ busy: null, last: null })
+            await reply(text)
+            if (mounted.current) setAnswer({ status: 'sent', key, error: '' })
         } catch (error) {
-            update({ busy: null, error: error?.message || translate('chat_ui_send_failed') })
+            if (mounted.current) {
+                setAnswer({ status: 'error', key: null, error: error?.message || translate('chat_ui_send_failed') })
+            }
         }
-    }
-    const retry = () => local.last && press(local.last.componentId, local.last.values, { ...local.last, force: true })
-
-    const hostLine = (spec, name) => {
-        const blocked = blockedBy(spec)
-        return (
-            <>
-                <Text style={styles.host} testID="chat-ui-host">
-                    {describeHostAction(spec)}
-                </Text>
-                {IRREVERSIBLE_ACTIONS.has(name) && !isFinalState(state) && (
-                    <Text style={styles.caption}>{translate('chat_ui_cannot_undo')}</Text>
-                )}
-                {!!blocked && !isFinalState(state) && (
-                    <Text style={styles.caption} testID="chat-ui-only-owner">
-                        {translate('chat_ui_only_owner', { name: blocked.ownerName || '' })}
-                    </Text>
-                )}
-            </>
-        )
-    }
-
-    const actionButton = ({ id, label, variant = 'default', onPress, disabled, testID = 'chat-ui-button' }) => {
-        const chosen = state?.componentId === id || local.busy === id
-        return (
-            <TouchableOpacity
-                key={`${id}:${label}`}
-                style={[styles.button, styles[`button_${variant}`], disabled && !chosen && styles.disabled]}
-                onPress={onPress}
-                disabled={disabled}
-                accessibilityRole="button"
-                accessibilityState={{ disabled }}
-                testID={testID}
-            >
-                <Text style={[styles.buttonText, styles[`buttonText_${variant}`]]}>{label}</Text>
-            </TouchableOpacity>
-        )
     }
 
     const renderNode = (id, depth, path) => {
@@ -152,9 +50,9 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
         // might, and then that branch is simply not drawn.
         if (!component || depth > MAX_RENDER_DEPTH || path.has(id)) return null
         const nextPath = new Set(path).add(id)
-        const children = itemStyle =>
+        const children = () =>
             childIdsOf(component).map(childId => (
-                <View key={childId} style={itemStyle}>
+                <View key={childId} style={styles.stackItem}>
                     {renderNode(childId, depth + 1, nextPath)}
                 </View>
             ))
@@ -167,9 +65,7 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                     </View>
                 )
             case 'Column':
-                return <View style={styles.column}>{children(styles.stackItem)}</View>
-            case 'Row':
-                return <View style={styles.row}>{children(styles.rowItem)}</View>
+                return <View style={styles.column}>{children()}</View>
             case 'Text': {
                 const text = resolveText(component.text, surface.dataModel)
                 if (!text) return null
@@ -191,22 +87,6 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                         objectId={component.objectId}
                     />
                 )
-            case 'ObjectList': {
-                const items = Array.isArray(component.items) ? component.items : []
-                return (
-                    <View style={styles.column} testID="chat-ui-object-list">
-                        {items.map((item, index) => (
-                            <View key={`${item?.projectId}/${item?.objectId}/${index}`} style={styles.listItem}>
-                                <ChatUiObjectCard
-                                    objectType={component.objectType}
-                                    projectId={item?.projectId}
-                                    objectId={item?.objectId}
-                                />
-                            </View>
-                        ))}
-                    </View>
-                )
-            }
             case 'ChoicePicker': {
                 const options = Array.isArray(component.options) ? component.options : []
                 return (
@@ -214,19 +94,17 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                         {options.map((option, index) => {
                             const label = resolveText(option?.label, surface.dataModel)
                             if (!label) return null
-                            const chosen =
-                                (state?.componentId === id &&
-                                    (state.value === option.value || (!state.value && state.label === label))) ||
-                                (local.busy === id && local.last?.values?.value === option.value)
+                            const key = `${id}:${index}`
+                            const chosen = answer.key === key
                             return (
                                 <TouchableOpacity
-                                    key={`${id}:${index}`}
+                                    key={key}
                                     style={[
                                         styles.chip,
                                         chosen && styles.chipChosen,
                                         locked && !chosen && styles.disabled,
                                     ]}
-                                    onPress={() => press(id, { value: option.value }, { isReply: true })}
+                                    onPress={() => send(key, label)}
                                     disabled={locked}
                                     accessibilityRole="radio"
                                     accessibilityState={{ checked: chosen, disabled: locked }}
@@ -240,158 +118,41 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                 )
             }
             case 'Button': {
-                const name = actionNameOf(component)
-                if (isHostAction(name)) {
-                    // The server's wording of what it does and a fixed label; the model's label is
-                    // not shown, so a card cannot put "Yes" on a button that sends an email.
-                    const spec = actions[id]
-                    if (!spec || spec.name !== name) return null
-                    return (
-                        <View style={styles.action}>
-                            {hostLine(spec, name)}
-                            {actionButton({
-                                id,
-                                label: actionLabel(name),
-                                variant: component.variant || 'default',
-                                onPress: () => press(id),
-                                disabled: locked || !!blockedBy(spec),
-                            })}
-                        </View>
-                    )
-                }
-                if (name !== REPLY_ACTION) return null
                 const labelComponent = surface.byId.get(component.child)
                 const label =
                     labelComponent?.component === 'Text' ? resolveText(labelComponent.text, surface.dataModel) : ''
                 // A button posts its own label, never a hidden `userMessage` (cards stored before
                 // 2026-12-03 may still carry one): what the person tapped is what goes out in their name.
                 if (!label) return null
-                return actionButton({
-                    id,
-                    label,
-                    variant: component.variant || 'default',
-                    onPress: () => press(id, undefined, { isReply: true }),
-                    disabled: locked,
-                })
-            }
-            case 'ConfirmCard': {
-                const name = actionNameOf(component)
-                const spec = actions[id]
-                if (!isHostAction(name) || !spec || spec.name !== name) return null
-                const disabled = locked || !!blockedBy(spec)
+                const key = id
+                const chosen = answer.key === key
+                const variant = component.variant || 'default'
                 return (
-                    <View style={styles.confirm} testID="chat-ui-confirm">
-                        <Text style={[styles.text, styles.text_body]}>
-                            {resolveText(component.text, surface.dataModel)}
-                        </Text>
-                        <View style={styles.hostBox}>{hostLine(spec, name)}</View>
-                        <View style={styles.row}>
-                            {actionButton({
-                                id,
-                                label: translate('chat_ui_approve'),
-                                variant: 'primary',
-                                onPress: () => press(id, { decision: 'approve' }),
-                                disabled,
-                                testID: 'chat-ui-approve',
-                            })}
-                            <View style={styles.rowGap} />
-                            {actionButton({
-                                id: `${id}:reject`,
-                                label: translate('chat_ui_reject'),
-                                onPress: () => press(id, { decision: 'reject' }),
-                                disabled,
-                                testID: 'chat-ui-reject',
-                            })}
-                        </View>
-                    </View>
+                    <TouchableOpacity
+                        style={[styles.button, styles[`button_${variant}`], locked && !chosen && styles.disabled]}
+                        onPress={() => send(key, label)}
+                        disabled={locked}
+                        accessibilityRole="button"
+                        testID="chat-ui-button"
+                    >
+                        <Text style={[styles.buttonText, styles[`buttonText_${variant}`]]}>{label}</Text>
+                    </TouchableOpacity>
                 )
             }
-            case 'Form': {
-                const name = actionNameOf(component) || REPLY_ACTION
-                const spec = name === REPLY_ACTION ? null : actions[id]
-                if (name !== REPLY_ACTION && (!spec || spec.name !== name)) return null
-                return (
-                    <View>
-                        {!!spec && hostLine(spec, name)}
-                        <ChatUiForm
-                            component={component}
-                            dataModel={surface.dataModel}
-                            chatProjectId={projectId}
-                            submitLabel={spec ? actionLabel(name) : translate('chat_ui_submit')}
-                            disabled={locked || !!blockedBy(spec)}
-                            onSubmit={values => press(id, values, { isReply: !spec })}
-                        />
-                    </View>
-                )
-            }
-            case 'Chart':
-                return (
-                    <View>
-                        {Chart ? <Chart component={component} /> : <View style={styles.chartPlaceholder} />}
-                        {!!ui?.createdAt && (
-                            <Text style={styles.caption}>
-                                {translate('chat_ui_as_of', { time: moment(ui.createdAt).format('D MMM YYYY, HH:mm') })}
-                            </Text>
-                        )}
-                    </View>
-                )
-            case 'Kpi':
-                return <ChatUiKpi component={component} dataModel={surface.dataModel} />
-            case 'Table':
-                return <ChatUiTable component={component} dataModel={surface.dataModel} />
-            case 'Link':
-                return <ChatUiLink component={component} dataModel={surface.dataModel} />
             default:
                 // A component this app does not know (a newer catalog): skip it, keep the rest.
                 return null
         }
     }
 
-    const outcome = state ? outcomeText(state, actions) : ''
-    const undoSpec = state?.status === 'done' && state.undo && !state.undone ? actions[state.componentId] : null
-    const canUndo = !!undoSpec && undoSpec.ownerUserId === me
     return (
         <View style={styles.surface} testID="chat-ui-surface">
             {renderNode('root', 0, new Set())}
-            {!!local.busy && <Text style={styles.status}>{translate('chat_ui_sending')}</Text>}
-            {!local.busy && !!outcome && (
-                <Text style={[styles.status, state.status === 'failed' && styles.error]} testID="chat-ui-outcome">
-                    {outcome}
-                </Text>
-            )}
-            {canUndo && !local.busy && (
-                <TouchableOpacity
-                    style={styles.inlineButton}
-                    onPress={() => press(state.componentId, { undo: true }, { force: true })}
-                    accessibilityRole="button"
-                    testID="chat-ui-undo"
-                >
-                    <Text style={styles.inlineButtonText}>{translate('chat_ui_undo')}</Text>
-                </TouchableOpacity>
-            )}
-            {!!local.error && !local.busy && (
-                <View style={styles.errorRow}>
-                    <Text style={styles.error}>{local.error}</Text>
-                    {!!local.last && (
-                        <TouchableOpacity onPress={retry} accessibilityRole="button" testID="chat-ui-retry">
-                            <Text style={styles.inlineButtonText}>{translate('chat_ui_try_again')}</Text>
-                        </TouchableOpacity>
-                    )}
-                </View>
-            )}
+            {answer.status === 'sending' ? <Text style={styles.status}>{translate('chat_ui_sending')}</Text> : null}
+            {answer.status === 'sent' ? <Text style={styles.status}>{translate('chat_ui_sent')}</Text> : null}
+            {answer.status === 'error' ? <Text style={styles.error}>{answer.error}</Text> : null}
         </View>
     )
-}
-
-function outcomeText(state, actions) {
-    const name = state.by?.name || ''
-    if (state.status === 'running') return translate('chat_ui_running')
-    if (state.status === 'failed') return translate('chat_ui_failed', { error: state.error || '' })
-    if (state.kind === 'reply') return translate('chat_ui_answered_by', { name, label: state.label || '' })
-    if (state.kind === 'reject') return translate('chat_ui_rejected_by', { name })
-    const what = describeHostAction(actions[state.componentId]) || state.result?.text || state.label || ''
-    const done = `${translate('chat_ui_done_by', { name })}: ${what}`
-    return state.undone ? `${done} · ${translate('chat_ui_undone_by', { name: state.undone.by?.name || '' })}` : done
 }
 
 const styles = StyleSheet.create({
@@ -411,21 +172,6 @@ const styles = StyleSheet.create({
     },
     stackItem: {
         marginBottom: 8,
-    },
-    row: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'flex-start',
-    },
-    rowItem: {
-        marginRight: 8,
-        marginBottom: 8,
-    },
-    rowGap: {
-        width: 8,
-    },
-    listItem: {
-        marginBottom: 6,
     },
     text: {
         color: colors.Text01,
@@ -467,35 +213,6 @@ const styles = StyleSheet.create({
     chipTextChosen: {
         color: '#ffffff',
     },
-    action: {
-        flexDirection: 'column',
-        alignItems: 'flex-start',
-    },
-    host: {
-        marginBottom: 6,
-        fontSize: 13,
-        lineHeight: 18,
-        color: colors.Text02,
-    },
-    hostBox: {
-        marginVertical: 8,
-        paddingVertical: 6,
-        paddingHorizontal: 8,
-        borderLeftWidth: 3,
-        borderLeftColor: colors.Primary100,
-        backgroundColor: colors.Surface,
-    },
-    confirm: {
-        flexDirection: 'column',
-    },
-    caption: {
-        marginBottom: 6,
-        fontSize: 12,
-        color: colors.Text03,
-    },
-    chartPlaceholder: {
-        height: 200,
-    },
     button: {
         alignSelf: 'flex-start',
         paddingHorizontal: 14,
@@ -534,23 +251,9 @@ const styles = StyleSheet.create({
         fontSize: 12,
         color: colors.Text03,
     },
-    errorRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        marginTop: 6,
-    },
     error: {
-        marginRight: 8,
+        marginTop: 6,
         fontSize: 12,
         color: colors.UtilityRed200,
-    },
-    inlineButton: {
-        alignSelf: 'flex-start',
-        marginTop: 4,
-    },
-    inlineButtonText: {
-        fontSize: 12,
-        color: colors.Primary100,
     },
 })

@@ -375,26 +375,21 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     // and with the same guards as `send`, but it leaves the draft alone. A refusal is thrown, so
     // the card says it next to the answer that did not go out. Read through a ref so the context
     // value stays the same across renders and a streaming answer does not re-render every card.
-    // `checkOnly` runs the guards alone (the card asks before it records the answer); `id` is the
-    // message id the server chose for the answer, so a retried post is the same message.
     const sendCardReplyRef = useRef(null)
-    sendCardReplyRef.current = (text, { id, checkOnly } = {}) => {
+    sendCardReplyRef.current = text => {
         let refusal = ''
         if (offline || isBrowserOffline()) refusal = translate('chat_ui_offline')
         else if (voiceActive) refusal = translate('chat_ui_end_call')
         else if (switching) refusal = translate('Opening the chat…')
         else if (!(user.gold > 0))
             refusal = translate('You need Gold to talk with %{assistantName}.', { assistantName })
-        if (refusal) {
-            throw Object.assign(new Error(refusal), offline || isBrowserOffline() ? { code: 'offline' } : {})
-        }
-        if (checkOnly) return
+        if (refusal) throw new Error(refusal)
         setError('')
         follow.current = true
         scrollAnchor.current = null
-        submit(text, getAnnaWorkspaceContext() || { path: '/', title: assistantName }, undefined, { id })
+        submit(text, getAnnaWorkspaceContext() || { path: '/', title: assistantName })
     }
-    const sendCardReply = useCallback((text, options) => sendCardReplyRef.current(text, options), [])
+    const sendCardReply = useCallback(text => sendCardReplyRef.current(text), [])
     // AT-2929: holding the microphone and releasing sends the take at once. The mic decides
     // what a release means (a tap keeps the toggle and leaves the text for review, sliding
     // away or a too-short take discards) and calls this once per held take, right after
@@ -1163,7 +1158,6 @@ function AnnaThreadMessages({
                             )}
                             assistantRun={message.assistantRun}
                             ui={message.ui}
-                            uiState={message.uiState}
                             assistantId={message.creatorId}
                             containerStyle={{ margin: 0, padding: 0 }}
                         />
