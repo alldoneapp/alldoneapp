@@ -502,6 +502,42 @@ refused by the validator.
   Task actions follow object access, checked for the presser.
 - Sending an email shows "This cannot be undone."
 
+**Cards outside the thread** (2026-12-03). Only the app's thread draws cards; every other surface
+reads text, and an answer may be a card with little or no text. One rule set, in
+`functions/Assistant/chatUi/chatUiText.js` and its app twin
+`components/ChatsView/ChatDV/EditorView/ChatUi/chatUiText.js` (functions cannot import app code):
+the answer text first and whole, then each card's `fallbackText` it does not already contain (the
+model's card first, then the tool cards), and "Sent a card" (`chat_ui_preview_card`, localized in
+the app) when nothing else may be shown. Never the card JSON.
+
+- **Who may read a fallback.** The model's card: everyone who reads the thread (model-written like
+  the text, and the card shows the same). A tool card: only the person the run worked for
+  (`assistantRun.requestUserId`, or `requestUserId` while the answer is written), because its
+  fallback names an object read with their access (an artifact's title, later a task, an event, a
+  Gmail draft) and the thread shows other readers "Not available". A surface counts as the owner's
+  when every reader is the owner (`chatCardAudience`): a push to them alone, a chat whose STORED
+  `isPublicFor` names only them (the request's copy is not trusted), their own get_chats. Unknown
+  owner means other members.
+- **Outcomes** (get_chats only) use the history's words (`outcomeText` in `chatUiState.js`, the
+  same function as `[Tina chose: …]`). For a reader other than the owner a personal action
+  (mailbox, calendar, daily plan) is generic: "Karsten ran: send an email → done", without the
+  draft, event or plan and without the error. A tool card such a reader may not see is
+  `{ kind: 'toolCard', tool, hidden: true }` with no text and no outcome.
+- **Where.** Server: the push (`notificationText` from `getAnswerTextsOutsideThread` in
+  `storeChunks`, audience = followers) and WhatsApp's copy of it, `commentsData.lastComment` of the
+  chat and of the parent object (audience = the chat), the search digest `cleanComments` (both
+  builders, audience = the chat's `isPublicFor`), get_chats for MCP and assistants
+  (`ChatRetrievalService`, extra `cards` on a message; `text` stays the stored text), `ask_assistant`'s
+  `answer`, the menubar's last comment and thread. App: the unread previews in the chat list,
+  Chats > Unread, the last comment on My Day (`useLastCommentPreview`), Anna's activity rows.
+  Chat email notifications carry no comment text, so nothing changes there.
+- **The bulk search reindex dropped every chat's digest** until this change: `parseObject` mapped
+  the finished chat record a second time without `cleanComments` and `commentsData`, so a backfill
+  indexed chats with an empty `cleanComments` and `cleanLastComment`. It now keeps the record
+  (`functions/searchChatCards.test.js`).
+- Not covered: outcomes do not update `lastComment` (a reply posts its own message; an action
+  writes only `uiState`), and wiki/profile ingest reads `commentText` only.
+
 **Size and eval.**
 
 - **Never deferred behind tool search** (`NEVER_DEFERRED_TOOL_NAMES`). In the first local run it was

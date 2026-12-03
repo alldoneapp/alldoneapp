@@ -10,6 +10,7 @@ import {
 import { isBrowserOffline } from '../../../../utils/connectionState'
 import { isManualOfflineMode } from '../../../../utils/connectionHealth'
 import { readLastCommentCache, writeLastCommentCache, removeLastCommentCache } from '../assistantLineCache'
+import { commentTextWithCards } from '../../../ChatsView/ChatDV/EditorView/ChatUi/chatUiText'
 
 export const DEFERRED_LAST_COMMENT_REFRESH_MS = 1000
 export const LAST_COMMENT_LOAD_TIMEOUT_MS = 6000
@@ -32,6 +33,13 @@ const resolvePreviewComment = (selectComment, comments) => {
     const selected = (selectComment || newestComment)(comments)
     return typeof selected?.commentText === 'string' ? selected : newestComment(comments)
 }
+
+/**
+ * What the preview shows of a comment: its text, and for an assistant answer with chat cards their
+ * plain text as far as `userId` may read it (AT-3209, ChatUi/chatUiText.js). Not a string when the
+ * comment has no text field, which the preview reads as "not loaded".
+ */
+const previewTextOf = (comment, userId) => (comment ? commentTextWithCards(comment, userId) : undefined)
 
 export default function useLastCommentPreview(context, commentsToWatch, selectComment = null) {
     const { userId, projectId, objectType, objectId } = context
@@ -101,7 +109,7 @@ export default function useLastCommentPreview(context, commentsToWatch, selectCo
             if (!active || denied || ((metadata.fromCache || direct) && commentsAuthoritative)) return
             if (metadata.fromCache && (!comments.length || ready())) return
             if (!metadata.fromCache) commentsAuthoritative = true
-            const commentText = resolvePreviewComment(selectCommentRef.current, comments)?.commentText
+            const commentText = previewTextOf(resolvePreviewComment(selectCommentRef.current, comments), userId)
             if (typeof commentText !== 'string') removeLastCommentCache(context)
             publish({ comments, commentText, ...(typeof commentText !== 'string' ? { failed: true } : {}) })
         }
@@ -159,7 +167,7 @@ export default function useLastCommentPreview(context, commentsToWatch, selectCo
     const previewComment = ownPreview?.comments?.length
         ? resolvePreviewComment(selectComment, ownPreview.comments)
         : null
-    const commentText = previewComment ? previewComment.commentText : ownPreview?.commentText
+    const commentText = previewComment ? previewTextOf(previewComment, userId) : ownPreview?.commentText
 
     // Keep the first paint of the next load on the comment shown now; a cache holding a different
     // comment would swap on refresh and read as a new arrival (AT-2511).
