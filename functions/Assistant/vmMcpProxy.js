@@ -21,12 +21,12 @@
 // Calls go through mcpClient with resolveMcpSecret, exactly like an assistant's own run, as the
 // user who started the job. The sandbox only ever holds the per-job token.
 //
-// First-party Alldone tools (AT-3186): besides MCP servers, the proxy serves an explicit allowlist
-// of read-only native assistant tools (VM_FIRST_PARTY_TOOLS), each only when the invoking
-// assistant's Tools Access has it. They run through executeToolNatively, the code the chat and
-// Alldone's MCP server use, as the job's user from `pendingWebhooks/{cid}`; no argument of the
-// model can name another user. Before this, a run whose assistant had no MCP server configured got
-// no project tools at all, so get_inbox_days never reached the VM.
+// Native Alldone tools (AT-3186): the run also inherits the invoking assistant's own Alldone tools,
+// granted exactly as in the chat and limited to those the VM adapter can run faithfully (stateless
+// reads; see vmNativeTools.js). They run through executeToolNatively, the code the chat and
+// Alldone's MCP server use, as the job's user from `pendingWebhooks/{cid}`, after a fresh grant
+// check; no argument of the model can name another user. Before this, a run whose assistant had no
+// MCP server configured got no project tools at all, so get_inbox_days never reached the VM.
 
 const admin = require('firebase-admin')
 const { getEnvFunctions } = require('../envFunctionsHelper')
@@ -43,7 +43,6 @@ const TOKEN_AUDIENCE = 'vm_mcp'
 const VM_MCP_SERVER_NAME = 'project_tools'
 const MCP_SERVERS_TOOL_KEY = 'mcp_servers'
 const ALLDONE_APP_AUTH = 'alldone_app'
-const GLOBAL_PROJECT_ID = 'globalProject'
 const TERMINAL_JOB_STATUSES = ['completed', 'failed', 'cancelled', 'interrupted', 'cancel_requested']
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18'
@@ -178,64 +177,51 @@ async function loadVmMcpServers({ db, projectId, assistantId }) {
     return selectVmMcpServers(docs, assistantId)
 }
 
-// ----- First-party Alldone tools (AT-3186) -----
+// ----- Native Alldone tools (AT-3186) -----
 
-// Read-only native assistant tools a VM run may call through this proxy. Add a tool here only if it
-// reads nothing but the requesting user's own data (or data checked against their access) and
-// writes nothing: the VM has no conversation, approval UI or Updates line for a write.
-const VM_FIRST_PARTY_TOOLS = Object.freeze(['get_inbox_days'])
-const FIRST_PARTY_SERVER = Object.freeze({ id: 'alldone', label: 'Alldone' })
-const FIRST_PARTY_APP = Object.freeze({
+const NATIVE_SERVER = Object.freeze({ id: 'alldone', label: 'Alldone' })
+const NATIVE_APP = Object.freeze({
     name: 'Alldone (read-only)',
     summary:
-        'the Alldone data of the user who started this task, read-only. ' +
+        "the invoking assistant's own Alldone read tools, as the user who started this task. " +
         'A large result may be saved to a file by your MCP client; process that file with a script.',
 })
+// An answer is never cut. One bigger than this (the HTTP response limit is 32 MiB, and the JSON-RPC
+// envelope escapes the text again) comes back as an error that says so, to retry with a smaller range.
+const MAX_NATIVE_RESULT_CHARS = 16 * 1024 * 1024
 
-/**
- * The invoking assistant's document, the project's copy before the global one (as an assistant run
- * resolves it). Null when there is none: then the run gets no first-party tool (fail closed).
- */
-async function loadInvokingAssistantData({ db, projectId, assistantId }) {
-    if (!projectId || !assistantId) return null
-    const projectSnap = await db.doc(`assistants/${projectId}/items/${assistantId}`).get()
-    if (projectSnap.exists) return projectSnap.data() || {}
-    const globalSnap = await db.doc(`assistants/${GLOBAL_PROJECT_ID}/items/${assistantId}`).get()
-    return globalSnap.exists ? globalSnap.data() || {} : null
-}
+const vmNativeTools = () => require('./vmNativeTools')
 
-/** Pure: the allowlisted first-party tools the assistant's Tools Access has switched on. */
-function selectVmFirstPartyTools(assistantData) {
-    const allowed = Array.isArray(assistantData?.allowedTools) ? assistantData.allowedTools : []
-    return VM_FIRST_PARTY_TOOLS.filter(name => allowed.includes(name))
-}
-
-/** Targets for first-party tools, defined from the assistant tool schemas (same description and parameters). */
-function buildFirstPartyTargets(toolNames, deps = {}) {
-    if (!toolNames.length) return []
-    const getToolSchemas = deps.getToolSchemas || require('./toolSchemas').getToolSchemas
-    return getToolSchemas(toolNames)
-        .map(schema => schema && schema.function)
-        .filter(fn => fn && VM_FIRST_PARTY_TOOLS.includes(fn.name))
-        .map(fn => ({
-            name: fn.name,
-            remoteName: fn.name,
-            firstParty: true,
-            server: FIRST_PARTY_SERVER,
-            ownerAssistantId: null,
-            appName: FIRST_PARTY_APP.name,
-            appSummary: FIRST_PARTY_APP.summary,
-            definition: {
-                name: fn.name,
-                description: String(fn.description || ''),
-                inputSchema: normalizeInputSchema(fn.parameters),
-                annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-            },
-        }))
+/** Targets for the native tools the invoking assistant may use in a VM, with the chat's schemas. */
+async function loadNativeTargets({ job, correlationId, deps = {} }) {
+    const { listVmNativeTools, buildVmToolRuntimeContext } = vmNativeTools()
+    const runtimeContext = buildVmToolRuntimeContext({ job, correlationId })
+    const { tools, excluded } = await listVmNativeTools({ job, runtimeContext, deps })
+    if (excluded.length) {
+        console.log('🔌 VM MCP: native tools not offered in the VM', {
+            correlationId: correlationId || null,
+            excluded: excluded.map(({ name, reason }) => `${name}:${reason}`),
+        })
+    }
+    return tools.map(({ name, schema }) => ({
+        name,
+        remoteName: name,
+        firstParty: true,
+        server: NATIVE_SERVER,
+        ownerAssistantId: null,
+        appName: NATIVE_APP.name,
+        appSummary: NATIVE_APP.summary,
+        definition: {
+            name,
+            description: String(schema.description || ''),
+            inputSchema: normalizeInputSchema(schema.parameters),
+            annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        },
+    }))
 }
 
 /**
- * Pure: first-party targets first, under their own names; a remote tool whose name is taken gets its
+ * Pure: native targets first, under their own names; a remote tool whose name is taken gets its
  * server's label in front (as two remote servers sharing a name do). At most MAX_MCP_TOOLS.
  */
 function mergeVmTargets(firstParty, remote) {
@@ -255,15 +241,25 @@ function mergeVmTargets(firstParty, remote) {
     return merged
 }
 
-/** Every tool a run of `assistantId` gets: first-party tools and the selected servers' tools. */
-async function loadVmTargets({ db, projectId, assistantId, requestUserId, deps = {} }) {
-    const [servers, assistantData] = await Promise.all([
-        loadVmMcpServers({ db, projectId, assistantId }),
-        loadInvokingAssistantData({ db, projectId, assistantId }),
+/**
+ * Every tool a run gets: the invoking assistant's native tools the VM can run, and the selected
+ * servers' tools. `job` is { projectId, assistantId, userId }. A failure on one side leaves the other.
+ */
+async function loadVmTargets({ db, job, correlationId = null, deps = {} }) {
+    const [servers, native] = await Promise.all([
+        loadVmMcpServers({ db, projectId: job.projectId, assistantId: job.assistantId }),
+        loadNativeTargets({ job, correlationId, deps }).catch(error => {
+            console.warn('🔌 VM MCP: could not list native tools', {
+                correlationId,
+                error: error && error.message ? error.message : String(error),
+            })
+            return []
+        }),
     ])
-    const firstParty = buildFirstPartyTargets(selectVmFirstPartyTools(assistantData), deps)
-    const remote = servers.length ? await listVmMcpTools({ servers, projectId, requestUserId, deps }) : []
-    return mergeVmTargets(firstParty, remote)
+    const remote = servers.length
+        ? await listVmMcpTools({ servers, projectId: job.projectId, requestUserId: job.userId, deps })
+        : []
+    return mergeVmTargets(native, remote)
 }
 
 // ----- Tools -----
@@ -429,7 +425,11 @@ function findSharedBrowserTools(targets, origins) {
 async function describeVmProjectTools({ projectId, assistantId, requestUserId, db = admin.firestore(), deps = {} }) {
     try {
         if (!projectId || !requestUserId) return null
-        const targets = await loadVmTargets({ db, projectId, assistantId, requestUserId, deps })
+        const targets = await loadVmTargets({
+            db,
+            job: { projectId, assistantId: assistantId || null, userId: requestUserId },
+            deps,
+        })
         if (!targets.length) return null
         let sharedBrowser = null
         try {
@@ -491,13 +491,7 @@ async function loadActiveJob({ db, correlationId, userId }) {
 async function getJobTargets({ db, correlationId, job, nowMs, deps }) {
     const cached = readCachedTargets(correlationId, nowMs)
     if (cached) return cached
-    const targets = await loadVmTargets({
-        db,
-        projectId: job.projectId,
-        assistantId: job.assistantId,
-        requestUserId: job.userId,
-        deps,
-    })
+    const targets = await loadVmTargets({ db, job, correlationId, deps })
     writeCachedTargets(correlationId, targets, nowMs)
     return targets
 }
@@ -518,47 +512,66 @@ function pickDeclaredArgs(definition, args) {
 }
 
 /**
- * A first-party tool, run natively as the job's user. The user comes from the job document the token
- * was checked against, never from the arguments.
+ * A native tool, run as the job's user. The user, project and assistant come from the job document
+ * the token was checked against, never from the arguments, and the grant is read again right before
+ * the call, so a tool switched off since the listing is refused.
  */
-async function callFirstPartyTarget({ target, args, job, correlationId, deps }) {
-    const executeToolNatively = deps.executeToolNatively || require('./assistantHelper').executeToolNatively
+async function callNativeTarget({ db, target, args, job, correlationId, deps }) {
+    const { isVmNativeToolGrantedNow, buildVmToolRuntimeContext, resolveHelper } = vmNativeTools()
     const startedAt = Date.now()
+    const name = target.remoteName
     try {
-        if (!VM_FIRST_PARTY_TOOLS.includes(target.remoteName) || !job.userId) {
-            return toolError(`Unknown tool: ${target.name}`)
+        if (!job.userId || !job.assistantId) return toolError(`Unknown tool: ${target.name}`)
+        const userSnap = await db.doc(`users/${job.userId}`).get()
+        const runtimeContext = buildVmToolRuntimeContext({
+            job,
+            correlationId,
+            userData: userSnap.exists ? userSnap.data() || {} : null,
+        })
+        if (!(await isVmNativeToolGrantedNow({ job, name, runtimeContext, deps }))) {
+            console.warn('🔌 VM MCP: native tool no longer granted', { correlationId, tool: name })
+            return toolError(
+                `${name} is not available to this task: the assistant that started it may not use it (anymore).`
+            )
         }
+        const { executeToolNatively } = resolveHelper(deps)
         const result = await executeToolNatively(
-            target.remoteName,
+            name,
             pickDeclaredArgs(target.definition, args),
             job.projectId,
-            job.assistantId || null,
+            job.assistantId,
             job.userId,
             {},
-            null
+            runtimeContext
         )
         const text = JSON.stringify(result === undefined ? null : result)
-        console.log('🔌 VM MCP: first-party tool call', {
+        console.log('🔌 VM MCP: native tool call', {
             correlationId,
-            tool: target.remoteName,
+            tool: name,
             resultChars: text.length,
             durationMs: Date.now() - startedAt,
         })
+        if (text.length > MAX_NATIVE_RESULT_CHARS) {
+            return toolError(
+                `${name} returned ${text.length} characters, more than this server can send in one answer ` +
+                    `(${MAX_NATIVE_RESULT_CHARS}). Nothing was cut; call it again for a smaller range.`
+            )
+        }
         return { content: [{ type: 'text', text }] }
     } catch (error) {
         const message = String(error && error.message ? error.message : error).slice(0, 300)
-        console.warn('🔌 VM MCP: first-party tool call failed', {
+        console.warn('🔌 VM MCP: native tool call failed', {
             correlationId,
-            tool: target.remoteName,
+            tool: name,
             error: message,
             durationMs: Date.now() - startedAt,
         })
-        return toolError(`Alldone → ${target.remoteName} failed: ${message}`)
+        return toolError(`Alldone → ${name} failed: ${message}`)
     }
 }
 
-async function callTarget({ target, args, job, correlationId, deps }) {
-    if (target.firstParty) return callFirstPartyTarget({ target, args, job, correlationId, deps })
+async function callTarget({ db, target, args, job, correlationId, deps }) {
+    if (target.firstParty) return callNativeTarget({ db, target, args, job, correlationId, deps })
     const mcpClient = deps.mcpClient || require('./mcpClient')
     const resolveMcpSecret = deps.resolveMcpSecret || require('../MCP/mcpAssistantConnect').resolveMcpSecret
     const startedAt = Date.now()
@@ -599,7 +612,7 @@ async function callTarget({ target, args, job, correlationId, deps }) {
 
 const SERVER_INSTRUCTIONS =
     "Tools of this Alldone project's assistants (for example an alldone.team specialist's app) and " +
-    'read-only Alldone tools the invoking assistant may use. ' +
+    "the invoking assistant's own read-only Alldone tools. " +
     'Every call runs as the user who started this task, with their own accounts, permissions and Gold.'
 
 /** One JSON-RPC message. Returns the response, or null for a notification. */
@@ -700,7 +713,7 @@ async function handleVmMcpRequest(
                 targetsPromise ||= getJobTargets({ db, correlationId, job: access.job, nowMs, deps })
                 return targetsPromise
             },
-            callTarget: (target, args) => callTarget({ target, args, job: access.job, correlationId, deps }),
+            callTarget: (target, args) => callTarget({ db, target, args, job: access.job, correlationId, deps }),
         }
 
         const messages = Array.isArray(body) ? body : [body]
@@ -727,10 +740,9 @@ module.exports = {
     describeVmProjectTools,
     selectVmMcpServers,
     listVmMcpTools,
-    selectVmFirstPartyTools,
     mergeVmTargets,
     pickDeclaredArgs,
-    VM_FIRST_PARTY_TOOLS,
+    MAX_NATIVE_RESULT_CHARS,
     summarizeVmMcpTools,
     findSharedBrowserTools,
     isAlldoneMcpServerUrl,
