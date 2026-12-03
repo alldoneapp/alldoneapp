@@ -22,6 +22,8 @@ import { getDefaultSeriesScope } from '../../functions/shared/meetingReview/meet
 import { getCalendarEventBounds } from '../../functions/shared/meetingReview/calendarEventCounting'
 import { formatMeetingDuration, formatMeetingTime } from '../../utils/meetingReview/meetingReviewFormat'
 import { localizedMoment } from '../../i18n/localizedMoment'
+import Header from '../UIComponents/FloatModals/DueDateModal/Header'
+import { applyPopoverWidth } from '../../utils/HelperFunctions'
 
 const MIN = 60 * 1000
 
@@ -74,7 +76,11 @@ export default function MeetingReviewSheet({
     onLater,
     onStartQueue,
     onOpenStatistics,
+    // AT-3204: 'popover' = the standard completion popup at the checkbox (bottom sheet on mobile),
+    // 'floating' = the card MeetingReviewHost positions for editing from the chip / detail section.
+    presentation = 'floating',
 }) {
+    const isPopover = presentation === 'popover'
     const bounds = getCalendarEventBounds(task.calendarData) || { startMs: 0, endMs: 0 }
     const seriesId = task.calendarData?.recurringEventId || null
     const initialCategory = resolved?.confirmed || resolved?.preselected ? resolved.category : null
@@ -219,233 +225,239 @@ export default function MeetingReviewSheet({
     }
 
     return (
-        <View style={localStyles.card} dataSet={{ adPopup: 'true' }} testID="meeting-review-sheet">
-            <View style={localStyles.headerRow}>
-                <Text style={localStyles.title} numberOfLines={2}>
-                    {`✓ ${task.name || ''}`}
-                </Text>
-                <TouchableOpacity
-                    testID="meeting-review-close"
-                    accessibilityLabel={translate('Meeting review later')}
-                    onPress={later}
-                    style={localStyles.closeButton}
-                >
-                    <Text style={localStyles.closeText}>×</Text>
-                </TouchableOpacity>
-            </View>
-            <Text style={localStyles.subtitle}>
-                {`${dateLabel} · ${formatMeetingDuration(plannedEnd - plannedStart)}`}
-            </Text>
-            {endsLater && !isEdit && (
-                <Text style={localStyles.hint} testID="meeting-review-ends-later">
-                    {translate('Meeting review ends later hint', { time: formatMeetingTime(plannedEnd, timeFormat) })}
-                </Text>
-            )}
+        <View
+            style={[localStyles.card, isPopover ? applyPopoverWidth() : localStyles.cardFloating]}
+            dataSet={{ adPopup: 'true' }}
+            testID="meeting-review-sheet"
+        >
+            {/* AT-3204 — the standard completion popup header (title, description, ×), the same one
+                the email-task and recurring-task completion popups use. × = "Later". */}
+            <Header
+                delayClosePopover={later}
+                title={translate('Meeting review')}
+                description={`${task.name || ''}\n${dateLabel} · ${formatMeetingDuration(plannedEnd - plannedStart)}`}
+                showTabs={false}
+            />
+            <View style={localStyles.body}>
+                {endsLater && !isEdit && (
+                    <Text style={localStyles.hint} testID="meeting-review-ends-later">
+                        {translate('Meeting review ends later hint', {
+                            time: formatMeetingTime(plannedEnd, timeFormat),
+                        })}
+                    </Text>
+                )}
 
-            <View style={localStyles.section}>
-                <View style={localStyles.categoryHeader}>
-                    <Text style={localStyles.label}>{translate('Meeting category')}</Text>
-                    {selectedCategory && !showCategoryList ? (
-                        <TouchableOpacity
-                            testID="meeting-category-selected"
-                            onPress={() => setShowCategoryList(true)}
-                            style={[
-                                localStyles.categoryChip,
-                                { borderColor: MEETING_CATEGORY_COLORS[selectedCategory] },
-                            ]}
-                        >
-                            <View
+                <View style={localStyles.section}>
+                    <View style={localStyles.categoryHeader}>
+                        <Text style={localStyles.label}>{translate('Meeting category')}</Text>
+                        {selectedCategory && !showCategoryList ? (
+                            <TouchableOpacity
+                                testID="meeting-category-selected"
+                                onPress={() => setShowCategoryList(true)}
                                 style={[
-                                    localStyles.dot,
-                                    { backgroundColor: MEETING_CATEGORY_COLORS[selectedCategory] },
+                                    localStyles.categoryChip,
+                                    { borderColor: MEETING_CATEGORY_COLORS[selectedCategory] },
                                 ]}
-                            />
-                            <Text style={localStyles.categoryName}>{`${translate(
-                                MEETING_CATEGORY_LABEL_KEYS[selectedCategory]
-                            )} ▾`}</Text>
-                        </TouchableOpacity>
-                    ) : null}
-                    {!userPickedCategory && (
-                        <Text style={localStyles.suggestionLabel} testID="meeting-suggestion-label">
-                            {getSuggestionLabel(resolved)}
+                            >
+                                <View
+                                    style={[
+                                        localStyles.dot,
+                                        { backgroundColor: MEETING_CATEGORY_COLORS[selectedCategory] },
+                                    ]}
+                                />
+                                <Text style={localStyles.categoryName}>{`${translate(
+                                    MEETING_CATEGORY_LABEL_KEYS[selectedCategory]
+                                )} ▾`}</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                        {!userPickedCategory && (
+                            <Text style={localStyles.suggestionLabel} testID="meeting-suggestion-label">
+                                {getSuggestionLabel(resolved)}
+                            </Text>
+                        )}
+                        {resolved?.signals?.length > 0 && !resolved.confirmed && (
+                            <TouchableOpacity testID="meeting-why" onPress={() => setShowWhy(value => !value)}>
+                                <Text style={localStyles.link}>{translate('Meeting why')}</Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    {showWhy && (
+                        <Text style={localStyles.hint} testID="meeting-why-text">
+                            {resolved.signals.map(item => translate(item.key, item.params)).join(' · ')}
                         </Text>
                     )}
-                    {resolved?.signals?.length > 0 && !resolved.confirmed && (
-                        <TouchableOpacity testID="meeting-why" onPress={() => setShowWhy(value => !value)}>
-                            <Text style={localStyles.link}>{translate('Meeting why')}</Text>
-                        </TouchableOpacity>
+                    {showCategoryList && (
+                        <View testID="meeting-category-list">
+                            {candidates.length > 0 && !selectedCategory ? (
+                                <View style={localStyles.chipRow}>
+                                    {candidates.map(category =>
+                                        renderCategoryChip(category, { compact: true, highlighted: true })
+                                    )}
+                                </View>
+                            ) : null}
+                            {MEETING_CATEGORIES.filter(
+                                category => !(candidates.includes(category) && !selectedCategory)
+                            ).map(category => renderCategoryChip(category))}
+                        </View>
+                    )}
+                    {userPickedCategory && seriesId && (
+                        <View style={localStyles.scopeRow} testID="meeting-series-scope">
+                            <Text style={localStyles.hint}>{translate('Meeting applies to')}</Text>
+                            {['series', 'instance'].map(value => (
+                                <TouchableOpacity
+                                    key={value}
+                                    testID={`meeting-scope-${value}`}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ checked: scope === value }}
+                                    onPress={() => setScope(value)}
+                                    style={[
+                                        localStyles.scopeOption,
+                                        scope === value && localStyles.scopeOptionSelected,
+                                    ]}
+                                >
+                                    <Text style={localStyles.scopeText}>
+                                        {`${scope === value ? '◉' : '○'} ${translate(
+                                            value === 'series' ? 'Meeting scope series' : 'Meeting scope instance'
+                                        )}`}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
                     )}
                 </View>
-                {showWhy && (
-                    <Text style={localStyles.hint} testID="meeting-why-text">
-                        {resolved.signals.map(item => translate(item.key, item.params)).join(' · ')}
-                    </Text>
-                )}
-                {showCategoryList && (
-                    <View testID="meeting-category-list">
-                        {candidates.length > 0 && !selectedCategory ? (
-                            <View style={localStyles.chipRow}>
-                                {candidates.map(category =>
-                                    renderCategoryChip(category, { compact: true, highlighted: true })
-                                )}
-                            </View>
-                        ) : null}
-                        {MEETING_CATEGORIES.filter(
-                            category => !(candidates.includes(category) && !selectedCategory)
-                        ).map(category => renderCategoryChip(category))}
-                    </View>
-                )}
-                {userPickedCategory && seriesId && (
-                    <View style={localStyles.scopeRow} testID="meeting-series-scope">
-                        <Text style={localStyles.hint}>{translate('Meeting applies to')}</Text>
-                        {['series', 'instance'].map(value => (
-                            <TouchableOpacity
-                                key={value}
-                                testID={`meeting-scope-${value}`}
-                                accessibilityRole="radio"
-                                accessibilityState={{ checked: scope === value }}
-                                onPress={() => setScope(value)}
-                                style={[localStyles.scopeOption, scope === value && localStyles.scopeOptionSelected]}
-                            >
-                                <Text style={localStyles.scopeText}>
-                                    {`${scope === value ? '◉' : '○'} ${translate(
-                                        value === 'series' ? 'Meeting scope series' : 'Meeting scope instance'
-                                    )}`}
-                                </Text>
-                            </TouchableOpacity>
-                        ))}
-                    </View>
-                )}
-            </View>
 
-            {notAttended ? (
-                <View style={localStyles.section}>
-                    <Text style={localStyles.hint}>{translate('Meeting not attended info')}</Text>
-                    <TouchableOpacity
-                        testID="meeting-attended-again"
-                        onPress={() => onAction({ type: 'attended' }, {})}
-                    >
-                        <Text style={localStyles.link}>{translate('Meeting attended after all')}</Text>
-                    </TouchableOpacity>
-                </View>
-            ) : (
-                <View style={localStyles.section}>
-                    <Text style={localStyles.question}>{translate('Meeting usefulness question')}</Text>
-                    <View style={localStyles.usefulnessRow}>
-                        {MEETING_USEFULNESS_LEVELS.map((level, index) => {
-                            const isCurrent = review?.usefulness === level && isRated
-                            return (
+                {notAttended ? (
+                    <View style={localStyles.section}>
+                        <Text style={localStyles.hint}>{translate('Meeting not attended info')}</Text>
+                        <TouchableOpacity
+                            testID="meeting-attended-again"
+                            onPress={() => onAction({ type: 'attended' }, {})}
+                        >
+                            <Text style={localStyles.link}>{translate('Meeting attended after all')}</Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : (
+                    <View style={localStyles.section}>
+                        <Text style={localStyles.question}>{translate('Meeting usefulness question')}</Text>
+                        <View style={localStyles.usefulnessRow}>
+                            {MEETING_USEFULNESS_LEVELS.map((level, index) => {
+                                const isCurrent = review?.usefulness === level && isRated
+                                return (
+                                    <TouchableOpacity
+                                        key={level}
+                                        testID={`meeting-usefulness-${level}`}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={translate(MEETING_USEFULNESS_LABEL_KEYS[level])}
+                                        disabled={saving}
+                                        onPress={() => rate(level)}
+                                        style={[
+                                            localStyles.usefulnessButton,
+                                            isCurrent && localStyles.usefulnessCurrent,
+                                        ]}
+                                    >
+                                        <Text style={localStyles.emoji}>{MEETING_USEFULNESS_EMOJI[level]}</Text>
+                                        <Text style={localStyles.usefulnessText} numberOfLines={1}>
+                                            {translate(MEETING_USEFULNESS_LABEL_KEYS[level])}
+                                        </Text>
+                                        <Text style={localStyles.shortcut}>{index + 1}</Text>
+                                    </TouchableOpacity>
+                                )
+                            })}
+                        </View>
+                    </View>
+                )}
+
+                {showDuration && (
+                    <View style={localStyles.section} testID="meeting-duration-panel">
+                        <Text style={localStyles.hint}>
+                            {translate('Meeting duration planned', {
+                                duration: formatMeetingDuration(plannedEnd - plannedStart),
+                                from: formatMeetingTime(plannedStart, timeFormat),
+                                to: formatMeetingTime(plannedEnd, timeFormat),
+                            })}
+                        </Text>
+                        <Text style={localStyles.label} testID="meeting-duration-current">
+                            {`${formatMeetingTime(durationStart, timeFormat)} – ${formatMeetingTime(
+                                durationEnd,
+                                timeFormat
+                            )} · ${formatMeetingDuration(durationEnd - durationStart)}`}
+                        </Text>
+                        <View style={localStyles.chipRow}>
+                            {[
+                                ['start-15', translate('Meeting start'), -15, 0, '−15'],
+                                ['start+15', translate('Meeting start'), 15, 0, '+15'],
+                                ['end-30', translate('Meeting end'), 0, -30, '−30'],
+                                ['end-15', translate('Meeting end'), 0, -15, '−15'],
+                                ['end+15', translate('Meeting end'), 0, 15, '+15'],
+                            ].map(([id, label, startDelta, endDelta, text]) => (
                                 <TouchableOpacity
-                                    key={level}
-                                    testID={`meeting-usefulness-${level}`}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={translate(MEETING_USEFULNESS_LABEL_KEYS[level])}
-                                    disabled={saving}
-                                    onPress={() => rate(level)}
-                                    style={[localStyles.usefulnessButton, isCurrent && localStyles.usefulnessCurrent]}
+                                    key={id}
+                                    testID={`meeting-duration-${id}`}
+                                    onPress={() => shiftDuration(startDelta, endDelta)}
+                                    style={localStyles.smallButton}
                                 >
-                                    <Text style={localStyles.emoji}>{MEETING_USEFULNESS_EMOJI[level]}</Text>
-                                    <Text style={localStyles.usefulnessText} numberOfLines={1}>
-                                        {translate(MEETING_USEFULNESS_LABEL_KEYS[level])}
-                                    </Text>
-                                    <Text style={localStyles.shortcut}>{index + 1}</Text>
+                                    <Text style={localStyles.smallButtonText}>{`${label} ${text}`}</Text>
                                 </TouchableOpacity>
-                            )
-                        })}
-                    </View>
-                </View>
-            )}
-
-            {showDuration && (
-                <View style={localStyles.section} testID="meeting-duration-panel">
-                    <Text style={localStyles.hint}>
-                        {translate('Meeting duration planned', {
-                            duration: formatMeetingDuration(plannedEnd - plannedStart),
-                            from: formatMeetingTime(plannedStart, timeFormat),
-                            to: formatMeetingTime(plannedEnd, timeFormat),
-                        })}
-                    </Text>
-                    <Text style={localStyles.label} testID="meeting-duration-current">
-                        {`${formatMeetingTime(durationStart, timeFormat)} – ${formatMeetingTime(
-                            durationEnd,
-                            timeFormat
-                        )} · ${formatMeetingDuration(durationEnd - durationStart)}`}
-                    </Text>
-                    <View style={localStyles.chipRow}>
-                        {[
-                            ['start-15', translate('Meeting start'), -15, 0, '−15'],
-                            ['start+15', translate('Meeting start'), 15, 0, '+15'],
-                            ['end-30', translate('Meeting end'), 0, -30, '−30'],
-                            ['end-15', translate('Meeting end'), 0, -15, '−15'],
-                            ['end+15', translate('Meeting end'), 0, 15, '+15'],
-                        ].map(([id, label, startDelta, endDelta, text]) => (
+                            ))}
                             <TouchableOpacity
-                                key={id}
-                                testID={`meeting-duration-${id}`}
-                                onPress={() => shiftDuration(startDelta, endDelta)}
+                                testID="meeting-duration-reset"
+                                onPress={() => {
+                                    setDurationStart(plannedStart)
+                                    setDurationEnd(plannedEnd)
+                                }}
                                 style={localStyles.smallButton}
                             >
-                                <Text style={localStyles.smallButtonText}>{`${label} ${text}`}</Text>
+                                <Text style={localStyles.smallButtonText}>{translate('Meeting as planned')}</Text>
                             </TouchableOpacity>
-                        ))}
-                        <TouchableOpacity
-                            testID="meeting-duration-reset"
-                            onPress={() => {
-                                setDurationStart(plannedStart)
-                                setDurationEnd(plannedEnd)
-                            }}
-                            style={localStyles.smallButton}
-                        >
-                            <Text style={localStyles.smallButtonText}>{translate('Meeting as planned')}</Text>
+                        </View>
+                        {!notAttended && (
+                            <TouchableOpacity
+                                testID="meeting-not-attended"
+                                onPress={() => onAction({ type: 'not_attended' }, { close: true })}
+                            >
+                                <Text style={localStyles.link}>{translate('Meeting not attended')}</Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                )}
+
+                <View style={localStyles.footer}>
+                    <TouchableOpacity testID="meeting-duration-toggle" onPress={() => setShowDuration(value => !value)}>
+                        <Text style={localStyles.link}>
+                            {durationChanged || Number.isFinite(review?.actualStartMs)
+                                ? translate('Meeting duration adjusted', {
+                                      duration: formatMeetingDuration(durationEnd - durationStart),
+                                  })
+                                : translate('Meeting duration as planned change')}
+                        </Text>
+                    </TouchableOpacity>
+                    <View style={localStyles.footerRight}>
+                        {queueRemaining > 0 && onStartQueue && (
+                            <TouchableOpacity testID="meeting-review-queue" onPress={onStartQueue}>
+                                <Text style={localStyles.link}>
+                                    {translate('Meeting rate more', { count: queueRemaining })}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+                        {isEdit && isRated && (
+                            <TouchableOpacity
+                                testID="meeting-review-clear"
+                                onPress={() => onAction({ type: 'clear' }, { close: true })}
+                            >
+                                <Text style={localStyles.link}>{translate('Meeting remove rating')}</Text>
+                            </TouchableOpacity>
+                        )}
+                        {onOpenStatistics && (
+                            <TouchableOpacity testID="meeting-review-statistics" onPress={onOpenStatistics}>
+                                <Text style={localStyles.link}>{translate('Meeting time statistics')}</Text>
+                            </TouchableOpacity>
+                        )}
+                        <TouchableOpacity testID="meeting-review-later" onPress={later}>
+                            <Text
+                                style={localStyles.later}
+                            >{`${translate(isEdit ? 'Close' : 'Meeting review later')} ⎋`}</Text>
                         </TouchableOpacity>
                     </View>
-                    {!notAttended && (
-                        <TouchableOpacity
-                            testID="meeting-not-attended"
-                            onPress={() => onAction({ type: 'not_attended' }, { close: true })}
-                        >
-                            <Text style={localStyles.link}>{translate('Meeting not attended')}</Text>
-                        </TouchableOpacity>
-                    )}
-                </View>
-            )}
-
-            <View style={localStyles.footer}>
-                <TouchableOpacity testID="meeting-duration-toggle" onPress={() => setShowDuration(value => !value)}>
-                    <Text style={localStyles.link}>
-                        {durationChanged || Number.isFinite(review?.actualStartMs)
-                            ? translate('Meeting duration adjusted', {
-                                  duration: formatMeetingDuration(durationEnd - durationStart),
-                              })
-                            : translate('Meeting duration as planned change')}
-                    </Text>
-                </TouchableOpacity>
-                <View style={localStyles.footerRight}>
-                    {queueRemaining > 0 && onStartQueue && (
-                        <TouchableOpacity testID="meeting-review-queue" onPress={onStartQueue}>
-                            <Text style={localStyles.link}>
-                                {translate('Meeting rate more', { count: queueRemaining })}
-                            </Text>
-                        </TouchableOpacity>
-                    )}
-                    {isEdit && isRated && (
-                        <TouchableOpacity
-                            testID="meeting-review-clear"
-                            onPress={() => onAction({ type: 'clear' }, { close: true })}
-                        >
-                            <Text style={localStyles.link}>{translate('Meeting remove rating')}</Text>
-                        </TouchableOpacity>
-                    )}
-                    {onOpenStatistics && (
-                        <TouchableOpacity testID="meeting-review-statistics" onPress={onOpenStatistics}>
-                            <Text style={localStyles.link}>{translate('Meeting time statistics')}</Text>
-                        </TouchableOpacity>
-                    )}
-                    <TouchableOpacity testID="meeting-review-later" onPress={later}>
-                        <Text
-                            style={localStyles.later}
-                        >{`${translate(isEdit ? 'Close' : 'Meeting review later')} ⎋`}</Text>
-                    </TouchableOpacity>
                 </View>
             </View>
         </View>
@@ -455,31 +467,20 @@ export default function MeetingReviewSheet({
 const TEXT = '#ffffff'
 
 const localStyles = StyleSheet.create({
+    // Same frame as the other completion popups (EmailTaskCompletionModal, FollowUpModal).
     card: {
         backgroundColor: colors.Secondary400,
         borderRadius: 4,
-        padding: 16,
+        paddingTop: 16,
+        paddingBottom: 16,
+    },
+    // MeetingReviewHost (editing from the chip / detail section) floats the card itself.
+    cardFloating: {
         boxShadow: themed.PopupShadow,
     },
-    headerRow: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-    },
-    title: {
-        ...styles.subtitle1,
-        color: TEXT,
-        flex: 1,
-    },
-    closeButton: {
-        paddingHorizontal: 8,
-    },
-    closeText: {
-        ...styles.subtitle1,
-        color: colors.Grey400,
-    },
-    subtitle: {
-        ...styles.caption2,
-        color: colors.Grey400,
+    body: {
+        paddingHorizontal: 16,
+        marginTop: -8,
     },
     section: {
         marginTop: 12,
