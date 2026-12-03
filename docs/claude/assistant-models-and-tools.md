@@ -255,6 +255,23 @@ answers `fullscreen` and closes the pane (Alldone shows again) or the embed wind
 `mcpAppHost.test.js`, the view-only case in `assistantHelper.test.js` and the `MCP Apps views` block
 of the rules emulator suite.
 
+**A view follows the app's light/dark mode (AT-3209).** Until 2026-12-03 `hostContext.theme` was
+hard-coded `'light'` and no style variables went out, so Judy stayed light in dark mode. The host
+now sends the resolved mode (`getColorMode()`, so Auto follows the device) and the spec's standard
+`styles.variables` (`--color-background|text|border|ring-*`, `--font-sans`, `--font-mono`,
+`--border-radius-*`, `--border-width-regular`), mapped from the palette tokens in `mcpAppHost.js`.
+Colors go out as `light-dark(light, dark)`, as the spec recommends, never as `var(--ad-…)` (the
+frame cannot see the app's properties). Why not the plain colors of the current mode: a view that
+does not set `color-scheme` from `theme` gets an opaque white canvas from the browser inside the
+dark page, and plain dark values would put near-white text on it; with `light-dark()` its variables
+follow its own scheme and stay readable (checked in Chromium 2026-12-03). Where `light-dark()` is
+unsupported (`CSS.supports`, e.g. iOS before 17.5) the concrete colors of the current mode go out
+instead. A mode switch after the handshake sends `ui/notifications/host-context-changed` with
+`theme` and `styles`; nothing before it, nothing twice for the same mode. Status text has no token
+that reads on the dark surface, so danger/success/warning text use accents, each kept at 4.5:1 on
+the surface and on its own tint. The app's Roboto is not loadable inside the frame's CSP, so
+`--font-sans` falls back to the system font. Pinned by the AT-3209 block of `mcpAppHost.test.js`.
+
 **Both embed windows hand their app to that pane (AT-2951).** The windows (`IframeModal` for
 pre-configured iframe tasks such as the alldone.team tool pages, and `McpAppModal`) are mounted
 with the global modals in `AppContent`, outside `AnnaShell`'s tree, so no context reaches them:

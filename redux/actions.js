@@ -1833,6 +1833,19 @@ export const setTaskPriorityFilters = priorities => {
     return action
 }
 
+export const clearTaskTypeFilters = () => {
+    const action = { type: 'Clear task type filters' }
+    return action
+}
+
+export const setTaskTypeFilters = taskTypes => {
+    const action = {
+        type: 'Set task type filters',
+        taskTypes,
+    }
+    return action
+}
+
 export const clearTaskVmStateFilters = () => {
     const action = { type: 'Clear task VM state filters' }
     return action

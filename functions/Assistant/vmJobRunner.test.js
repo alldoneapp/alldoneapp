@@ -1459,7 +1459,8 @@ describe('GitHub API access for non-coding runs (AM-1304)', () => {
         })
     })
 
-    test('gives nothing for GitLab, a missing token, a mismatch or no repository', () => {
+    test('gives nothing for a missing token, an unbound GitLab context, a mismatch or no repository', () => {
+        // A GitLab context without the binding's API base and project path cannot be used.
         expect(__private__.buildRepoApiContext({ ...boundGithubContext, provider: 'gitlab' })).toBeNull()
         expect(__private__.buildRepoApiContext({ ...boundGithubContext, token: '' })).toBeNull()
         expect(__private__.buildRepoApiContext({ enabled: false, repoTokenMismatch: true })).toBeNull()
@@ -1523,6 +1524,99 @@ describe('GitHub API access for non-coding runs (AM-1304)', () => {
             { enabled: true, provider: 'gitlab', baseBranch: 'main' }
         )
         expect(prompt).not.toContain('## Reading CI / pipeline status')
+    })
+})
+
+// 2026-12-03: a non-coding run on a GitLab project got no token at all, the likely cause of a run
+// asked to merge MR !980 failing with "HTTP Basic: Access denied". Non-coding runs now get the
+// GitLab REST API too, bound to the validated repository, without push credentials.
+describe('GitLab API access for non-coding runs', () => {
+    const boundGitlabContext = {
+        enabled: true,
+        provider: 'gitlab',
+        repoUrl: 'https://gitlab.com/acme/group/app',
+        credentialOrigin: 'https://gitlab.com',
+        baseBranch: 'master',
+        token: 'gitlab-secret',
+        credentialUsername: 'oauth2',
+        identityName: 'Assistant',
+        identityEmail: 'assistant@alldone.app',
+        apiBase: 'https://gitlab.com/api/v4',
+        repoPath: 'acme/group/app',
+        vmGolden: { status: 'ready' },
+    }
+
+    test('keeps only the API fields of a bound GitLab context', () => {
+        expect(__private__.buildRepoApiContext(boundGitlabContext)).toEqual({
+            enabled: true,
+            provider: 'gitlab',
+            token: 'gitlab-secret',
+            apiBase: 'https://gitlab.com/api/v4',
+            repoPath: 'acme/group/app',
+            repoUrl: 'https://gitlab.com/acme/group/app',
+            baseBranch: 'master',
+        })
+        expect(__private__.buildRepoApiContext({ ...boundGitlabContext, apiBase: '' })).toBeNull()
+        expect(__private__.buildRepoApiContext({ ...boundGitlabContext, repoPath: '' })).toBeNull()
+        expect(__private__.buildRepoApiContext({ ...boundGitlabContext, token: '' })).toBeNull()
+    })
+
+    test('the API env carries the encoded project path and no git push credentials', () => {
+        const env = __private__.buildRepoApiEnv(__private__.buildRepoApiContext(boundGitlabContext))
+        expect(env).toEqual({
+            GITLAB_TOKEN: 'gitlab-secret',
+            GITLAB_API: 'https://gitlab.com/api/v4',
+            GITLAB_PROJECT: 'acme%2Fgroup%2Fapp',
+        })
+        expect(__private__.buildRepoApiEnv({ provider: 'github', token: 't', repoSlug: 'a/b' })).toEqual(
+            expect.objectContaining({ GH_TOKEN: 't', GH_REPO: 'a/b' })
+        )
+    })
+
+    test('the coding env carries the same GitLab API variables next to the git credentials', () => {
+        expect(__private__.buildGitEnv(boundGitlabContext)).toEqual(
+            expect.objectContaining({
+                GIT_TOKEN: 'gitlab-secret',
+                GITLAB_TOKEN: 'gitlab-secret',
+                GITLAB_API: 'https://gitlab.com/api/v4',
+                GITLAB_PROJECT: 'acme%2Fgroup%2Fapp',
+            })
+        )
+        expect(__private__.buildGitEnv({ ...boundGitlabContext, repoPath: '' }).GITLAB_TOKEN).toBeUndefined()
+    })
+
+    test('a research run can read CI and merge only when asked, without push credentials', () => {
+        const prompt = __private__.buildAgentPrompt(
+            { taskType: 'research', objective: 'Merge !980 and check the pipeline.' },
+            null,
+            null,
+            __private__.buildRepoApiContext(boundGitlabContext)
+        )
+
+        expect(prompt).toContain('# Connected GitLab repository (API access, no checkout)')
+        expect(prompt).toContain('acme/group/app')
+        expect(prompt).toContain('Do NOT change anything in the repository')
+        expect(prompt).toContain('unless the objective explicitly asks for that exact action')
+        expect(prompt).toContain('$GITLAB_API/projects/$GITLAB_PROJECT/pipelines?per_page=10')
+        expect(prompt).toContain('$GITLAB_API/projects/$GITLAB_PROJECT/merge_requests/<iid>/merge')
+        expect(prompt).toContain('sha=<the head sha you checked>')
+        expect(prompt).toContain('git fetch and git push are not authenticated in this run')
+        expect(prompt).not.toContain('# Connected GitHub repository')
+        expect(prompt).not.toContain('$GH_API')
+        expect(prompt).not.toContain('git push -u origin HEAD')
+        expect(prompt).not.toContain('gitlab-secret')
+    })
+
+    test('a GitLab coding run learns how to read CI, without the API-only section', () => {
+        const prompt = __private__.buildAgentPrompt(
+            { taskType: 'prototype', objective: 'Fix the failing build.' },
+            boundGitlabContext
+        )
+
+        expect(prompt).toContain('## Reading CI / pipeline status (GitLab)')
+        expect(prompt).toContain('git push -u origin HEAD -o merge_request.create')
+        expect(prompt).not.toContain('API access, no checkout')
+        expect(prompt).not.toContain('gitlab-secret')
     })
 })
 
@@ -1624,10 +1718,14 @@ describe('VM repo context binds the token to its validated repository (security 
             expect.objectContaining({ enabled: false, repoTokenMismatch: true, provider: 'gitlab' })
         )
 
-        mockRepoDocs({ project: { gitlabRepoUrl: 'https://gitlab.com/acme/group/app' }, gitlabToken: GITLAB_TOKEN_DOC })
+        mockRepoDocs({ project: { gitlabRepoUrl: 'https://gitlab.com/Acme/Group/App' }, gitlabToken: GITLAB_TOKEN_DOC })
         const ctx = await __private__.loadRepoContext({ projectId: 'p1', requestUserId: 'u1', correlationId: 'c1' })
         expect(ctx.enabled).toBe(true)
         expect(__private__.buildGitEnv(ctx).GIT_CRED_ORIGIN).toBe('https://gitlab.com')
+        // The API base and project path for non-coding runs come from the binding, not the project.
+        const env = __private__.buildRepoApiEnv(__private__.buildRepoApiContext(ctx))
+        expect(env.GITLAB_API).toBe('https://gitlab.com/api/v4')
+        expect(env.GITLAB_PROJECT).toBe('acme%2Fgroup%2Fapp')
     })
 
     test('falls back to main for a base branch that is not a plain branch name', async () => {

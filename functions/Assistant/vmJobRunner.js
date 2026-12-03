@@ -976,6 +976,9 @@ function buildProviderContext(provider, bound, project, tokenData) {
         credentialUsername: 'oauth2',
         identityName: tokenData.username || 'Alldone Assistant',
         identityEmail: tokenData.email || 'assistant@alldone.app',
+        // REST API v4 of the validated host, exactly as gitlabConnect calls it.
+        apiBase: `${bound.origin}/api/v4`,
+        repoPath: bound.repoPath,
     }
 }
 
@@ -1059,6 +1062,9 @@ function buildGitEnv(gitContext) {
         GIT_WORK_TREE: REPO_DIR,
     }
     if (gitContext.provider === 'github') Object.assign(env, buildGithubApiEnv(gitContext))
+    if (gitContext.provider === 'gitlab' && gitContext.apiBase && gitContext.repoPath) {
+        Object.assign(env, buildGitlabApiEnv(gitContext))
+    }
     return env
 }
 
@@ -1077,22 +1083,53 @@ function buildGithubApiEnv(context) {
     return env
 }
 
-// AM-1304: a VM run that is not a coding task (research, data, document) gets no checkout, but
-// when the project has a GitHub repository and the requesting user's token is bound to it, it may
-// read that repository through the REST API: pipeline status, pull requests, issues. Before, only
-// "prototype" runs received the token, so "check the pipeline" runs could not see anything.
-// GitLab is not covered yet. The context carries no push identity or git credential helper.
-function buildRepoApiContext(gitContext) {
-    if (!gitContext || !gitContext.enabled || gitContext.provider !== 'github' || !gitContext.token) return null
+// The GitLab REST API env. `apiBase` and `repoPath` come from the token's own binding
+// (vmRepoTokenBinding.js), never from the member-writable project doc. GITLAB_PROJECT is the
+// URL-encoded path, which the API accepts wherever it takes a project id.
+function buildGitlabApiEnv(context) {
     return {
-        enabled: true,
-        provider: 'github',
-        token: gitContext.token,
-        apiBase: gitContext.apiBase || 'https://api.github.com',
-        repoSlug: gitContext.repoSlug || '',
-        repoUrl: gitContext.repoUrl || '',
-        baseBranch: gitContext.baseBranch || 'main',
+        GITLAB_TOKEN: context.token,
+        GITLAB_API: context.apiBase,
+        GITLAB_PROJECT: encodeURIComponent(context.repoPath),
     }
+}
+
+function buildRepoApiEnv(context) {
+    return context.provider === 'gitlab' ? buildGitlabApiEnv(context) : buildGithubApiEnv(context)
+}
+
+// AM-1304: a VM run that is not a coding task (research, data, document) gets no checkout, but
+// when the project has a repository and the requesting user's token is bound to it, it may use
+// that repository through the provider's REST API: pipeline status, pull/merge requests, issues.
+// Before, only "prototype" runs received the token, so "check the pipeline" runs could not see
+// anything. GitLab came later (2026-12-03): a non-coding run on a GitLab project got no token at
+// all, the likely cause of a merge request run failing with "HTTP Basic: Access denied". The
+// context carries no push identity or git credential helper.
+function buildRepoApiContext(gitContext) {
+    if (!gitContext || !gitContext.enabled || !gitContext.token) return null
+    if (gitContext.provider === 'github') {
+        return {
+            enabled: true,
+            provider: 'github',
+            token: gitContext.token,
+            apiBase: gitContext.apiBase || 'https://api.github.com',
+            repoSlug: gitContext.repoSlug || '',
+            repoUrl: gitContext.repoUrl || '',
+            baseBranch: gitContext.baseBranch || 'main',
+        }
+    }
+    if (gitContext.provider === 'gitlab' && gitContext.apiBase && gitContext.repoPath) {
+        return {
+            enabled: true,
+            provider: 'gitlab',
+            token: gitContext.token,
+            apiBase: gitContext.apiBase,
+            repoPath: gitContext.repoPath,
+            repoUrl: gitContext.repoUrl || '',
+            baseBranch: gitContext.baseBranch || 'main',
+        }
+    }
+    return null
 }
 
 // How to read CI through the GitHub REST API. curl first: the gh CLI is not guaranteed in the
@@ -1112,6 +1149,67 @@ function buildGithubCiReadingLines() {
         'If GitHub answers 403 "Resource not accessible by personal access token" (or 404 for a run you can see on github.com), the token lacks a permission. ' +
             'Do not guess the result: say exactly which permission is missing (Actions: read for runs, jobs and logs; Commit statuses: read for statuses) ' +
             'and that the user can add it by editing the token on GitHub (Settings → Developer settings → Personal access tokens); the token value stays the same, so nothing needs reconnecting in Alldone.',
+    ]
+}
+
+// How to read CI and merge requests through the GitLab REST API v4, and how to merge one when the
+// objective asks for that exact action. curl only: glab is not guaranteed in the sandbox.
+function buildGitlabCiReadingLines() {
+    return [
+        '## Reading CI / pipeline status (GitLab)',
+        'You can read pipelines, jobs, job logs and merge requests of this repository with curl ' +
+            '(add -H "PRIVATE-TOKEN: $GITLAB_TOKEN" to every call). $GITLAB_API is the API base and $GITLAB_PROJECT the URL-encoded project path.',
+        '- Latest pipelines: curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/pipelines?per_page=10" (add &ref=<branch> or &sha=<sha> to narrow it).',
+        '- Jobs of one pipeline: curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/pipelines/<pipeline_id>/jobs".',
+        '- Log of one job: curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/jobs/<job_id>/trace" | tail -n 200.',
+        '- One merge request: curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/merge_requests/<iid>" (fields state, sha, detailed_merge_status, head_pipeline, merge_commit_sha).',
+        '- Merging, ONLY when the objective explicitly asks to merge that merge request: ' +
+            'curl -sS -X PUT "$GITLAB_API/projects/$GITLAB_PROJECT/merge_requests/<iid>/merge" -H "PRIVATE-TOKEN: $GITLAB_TOKEN" --data "sha=<the head sha you checked>" ' +
+            '(add --data "auto_merge=true" to merge once its pipeline succeeds; older GitLab versions call it merge_when_pipeline_succeeds). ' +
+            'The sha guard makes GitLab refuse the merge if the branch moved after you checked it. Never skip a failed pipeline.',
+        'If GitLab answers 401 or 403, the token lacks access: do not guess the result. Say that it needs the "api" scope (and at least the Developer role; merging into a protected branch needs a role that may merge there) ' +
+            'and that the user can create a new token with that scope and reconnect the repository in the project settings.',
+    ]
+}
+
+// The prompt section for a run that has API access to the connected repository but no checkout.
+function buildRepoApiPromptLines(repoApiContext) {
+    const leftoverCheckout =
+        `A checkout from an earlier run may still be at ${REPO_DIR}, but git fetch and git push are not authenticated in this run: ` +
+        'use the REST API instead, and do not try to read the token from git.'
+    if (repoApiContext.provider === 'gitlab') {
+        return [
+            '',
+            '# Connected GitLab repository (API access, no checkout)',
+            `The project is connected to the GitLab repository ${repoApiContext.repoPath || repoApiContext.repoUrl} ` +
+                `(base branch "${repoApiContext.baseBranch}"). This task type gets no checkout and no git push credentials, ` +
+                "but you can use the repository through the GitLab REST API v4 with the requesting user's token: " +
+                '$GITLAB_TOKEN, the API base $GITLAB_API and the URL-encoded project path $GITLAB_PROJECT are in the environment.',
+            'Use it to read what the objective needs: pipeline and deploy status, merge requests, issues, commits, files ' +
+                '(e.g. curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/repository/files/<url-encoded path>/raw?ref=<branch>" -H "PRIVATE-TOKEN: $GITLAB_TOKEN"). ' +
+                'Do NOT change anything in the repository (no pushes, comments, approvals, merges, pipeline retries or new pipelines) unless the objective explicitly asks for that exact action. ' +
+                'Code changes belong in a coding task, which works in a checkout and opens a Merge Request.',
+            leftoverCheckout,
+            'NEVER print, echo, log, or persist the token.',
+            '',
+            ...buildGitlabCiReadingLines(),
+        ]
+    }
+    return [
+        '',
+        '# Connected GitHub repository (API access, no checkout)',
+        `The project is connected to the GitHub repository ${repoApiContext.repoSlug || repoApiContext.repoUrl} ` +
+            `(base branch "${repoApiContext.baseBranch}"). This task type gets no checkout and no git push credentials, ` +
+            "but you can READ the repository through the GitHub REST API with the requesting user's token: " +
+            '$GITHUB_TOKEN (also $GH_TOKEN), the API base $GH_API and the repository $GH_REPO are in the environment.',
+        'Use it to read what the objective needs: pipeline and deploy status, pull requests, issues, commits, files ' +
+            '(e.g. curl -sS "$GH_API/repos/$GH_REPO/contents/<path>?ref=<branch>" -H "Accept: application/vnd.github.raw+json" -H "Authorization: Bearer $GITHUB_TOKEN"). ' +
+            'Do NOT change anything in the repository (no pushes, comments, reviews, merges, re-runs or workflow dispatches) unless the objective explicitly asks for that exact action. ' +
+            'Code changes belong in a coding task, which works in a checkout and opens a Pull Request.',
+        leftoverCheckout,
+        'NEVER print, echo, log, or persist the token.',
+        '',
+        ...buildGithubCiReadingLines(),
     ]
 }
 
@@ -1468,6 +1566,9 @@ function buildAgentPrompt(
                 `   git push -u origin HEAD -o merge_request.create -o merge_request.target=${base} -o merge_request.title="<concise title>" -o merge_request.remove_source_branch`,
                 '6. GitLab prints the Merge Request URL on stderr right after the push — copy that URL into your final message so the user can review it.'
             )
+            if (gitContext.apiBase && gitContext.repoPath) {
+                parts.push('', ...buildGitlabCiReadingLines())
+            }
         }
         parts.push(
             'If git push, gh pr create, or the REST API call fails with a transient network or DNS error, wait briefly and retry before reporting failure.',
@@ -1477,21 +1578,7 @@ function buildAgentPrompt(
         )
     }
     if (repoApiContext && repoApiContext.enabled && !(gitContext && gitContext.enabled)) {
-        parts.push(
-            '',
-            '# Connected GitHub repository (API access, no checkout)',
-            `The project is connected to the GitHub repository ${repoApiContext.repoSlug || repoApiContext.repoUrl} ` +
-                `(base branch "${repoApiContext.baseBranch}"). This task type gets no checkout and no git push credentials, ` +
-                "but you can READ the repository through the GitHub REST API with the requesting user's token: " +
-                '$GITHUB_TOKEN (also $GH_TOKEN), the API base $GH_API and the repository $GH_REPO are in the environment.',
-            'Use it to read what the objective needs: pipeline and deploy status, pull requests, issues, commits, files ' +
-                '(e.g. curl -sS "$GH_API/repos/$GH_REPO/contents/<path>?ref=<branch>" -H "Accept: application/vnd.github.raw+json" -H "Authorization: Bearer $GITHUB_TOKEN"). ' +
-                'Do NOT change anything in the repository (no pushes, comments, reviews, merges, re-runs or workflow dispatches) unless the objective explicitly asks for that exact action. ' +
-                'Code changes belong in a coding task, which works in a checkout and opens a Pull Request.',
-            'NEVER print, echo, log, or persist the token.',
-            '',
-            ...buildGithubCiReadingLines()
-        )
+        parts.push(...buildRepoApiPromptLines(repoApiContext))
     }
     if (gitContext && gitContext.repoTokenMismatch) {
         parts.push(
@@ -4224,7 +4311,7 @@ async function runAgentInSandbox(
             gitContext && gitContext.enabled ? buildGitEnv(gitContext) : null,
             gcpContext && gcpContext.enabled ? buildGcpEnv(gcpContext) : null,
             repoApiContext && repoApiContext.enabled && !(gitContext && gitContext.enabled)
-                ? buildGithubApiEnv(repoApiContext)
+                ? buildRepoApiEnv(repoApiContext)
                 : null,
             buildVmMcpEnv(mcpAccess)
         )
@@ -5230,15 +5317,16 @@ async function runVmJobByCorrelationId(correlationId) {
 
     // For a coding ("prototype") task, surface the project's connected repo (GitHub or GitLab)
     // so the agent works inside it and opens a Pull/Merge Request. Other task types get no
-    // checkout, but read access to a connected GitHub repository through its REST API (AM-1304),
-    // e.g. to check the pipeline status.
+    // checkout, but access to a connected GitHub or GitLab repository through its REST API
+    // (AM-1304), e.g. to check the pipeline status or merge a reviewed merge request.
     let gitContext = null
     let repoApiContext = null
     if (vmJob.taskType !== 'prototype') {
         repoApiContext = buildRepoApiContext(await loadRepoContext(vmJob))
         if (repoApiContext) {
-            console.log('🖥️ VM JOB RUNNER: GitHub API access for non-coding task', {
+            console.log('🖥️ VM JOB RUNNER: repo API access for non-coding task', {
                 correlationId,
+                provider: repoApiContext.provider,
                 taskType: vmJob.taskType,
             })
         }
@@ -5718,6 +5806,8 @@ module.exports = {
         GIT_SETUP_SCRIPT,
         buildGitEnv,
         buildGithubApiEnv,
+        buildGitlabApiEnv,
+        buildRepoApiEnv,
         buildRepoApiContext,
         setupGitRepo,
         loadRepoContext,

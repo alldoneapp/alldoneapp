@@ -3155,6 +3155,8 @@
     "Auto-postpone based on priorities": "Auto-postpone based on priorities",
     "Task Priorities": "Task Priorities",
     "Task Filters": "Task Filters",
+    "Calendar task filter": "Calendar",
+    "Regular tasks": "Regular tasks",
     "Note Filters": "Note Filters",
     "No owner": "No owner",
     "Auto-postpone tasks description": "Pick which of today's tasks to auto-postpone. They'll come back later.",
