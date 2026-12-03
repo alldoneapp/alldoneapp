@@ -43,6 +43,8 @@ export default function SocialText({
     showVerticalEllipsisInByTime,
     dotsStyle,
     allowPressInsidePopover,
+    trailingSpacerWidth,
+    trailingSpacerHeight,
 }) {
     const [visibleEllipsis, setVisibleEllipsis] = useState(false)
     const [textSectionWidth, setTextSectionWidth] = useState(0)
@@ -114,6 +116,8 @@ export default function SocialText({
             textSection={textSection}
             wordList={wordList}
             calculateTextSectionWidth={calculateTextSectionWidth}
+            trailingSpacerWidth={trailingSpacerWidth}
+            trailingSpacerHeight={trailingSpacerHeight}
         />
     )
 
