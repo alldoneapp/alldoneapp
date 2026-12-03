@@ -2166,16 +2166,9 @@ exports.chatUiActionSecondGen = onCall(
         try {
             return await runChatCardAction({ db: admin.firestore(), uid: request.auth.uid, data: request.data })
         } catch (error) {
-            // `details.reason` is what the app shows, in the presser's language (chatUiErrors.js).
-            if (error instanceof ChatCardActionError) {
-                throw new HttpsError(
-                    error.code,
-                    error.message,
-                    error.reason ? { reason: error.reason, vars: error.vars || {} } : undefined
-                )
-            }
+            if (error instanceof ChatCardActionError) throw new HttpsError(error.code, error.message)
             console.error('[chat ui] card press failed', { error: error?.message })
-            throw new HttpsError('internal', 'The card could not be answered. Try again.', { reason: 'internal' })
+            throw new HttpsError('internal', 'The card could not be answered. Try again.')
         }
     }
 )

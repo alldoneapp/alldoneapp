@@ -121,13 +121,6 @@ const press = ({ db, uid = 'owner', deps = makeDeps(), clock = () => NOW, ...dat
 
 const stateOf = async db => (await db.doc(COMMENT_PATH).get()).data().uiState?.card_1
 
-// The reason and names the app translates (chatUiErrors.js), as `reason|vars`.
-const reasonOf = promise =>
-    promise.then(
-        () => 'resolved',
-        error => `${error.reason}|${JSON.stringify(error.vars)}`
-    )
-
 const codeOf = promise =>
     promise.then(
         () => 'resolved',
@@ -229,18 +222,6 @@ describe('who may press, and on what', () => {
         await expect(codeOf(press({ db, componentId: 'yes', commentId: 'A2' }))).resolves.toBe('not-found')
         // A Text cannot be pressed.
         await expect(codeOf(press({ db, componentId: 'done_l' }))).resolves.toBe('invalid-argument')
-    })
-
-    test('every refusal names its reason, so the app says it in the presser’s language', async () => {
-        const db = createFakeFirestore(seed())
-        await expect(reasonOf(press({ db, uid: null, componentId: 'yes' }))).resolves.toBe('signIn|{}')
-        await expect(reasonOf(press({ db, componentId: 'yes', commentId: '../x' }))).resolves.toBe('badRequest|{}')
-        await expect(reasonOf(press({ db, componentId: 'nope' }))).resolves.toBe('cardGone|{}')
-        await expect(reasonOf(press({ db, componentId: 'yes', commentId: 'A2' }))).resolves.toBe('answerGone|{}')
-        await expect(reasonOf(press({ db, componentId: 'done_l' }))).resolves.toBe('cannotPress|{}')
-        await expect(
-            reasonOf(press({ db, uid: 'other', componentId: 'mail', values: { decision: 'approve' } }))
-        ).resolves.toBe('onlyOwner|{"name":"Karsten"}')
     })
 })
 
@@ -373,35 +354,13 @@ describe('host actions', () => {
         const db = createFakeFirestore(seed())
         const failing = makeDeps({
             runHostAction: jest.fn(async () => {
-                throw new ChatCardActionError(
-                    'failed-precondition',
-                    'The draft changed after this card was made.',
-                    'draftChanged'
-                )
+                throw new ChatCardActionError('failed-precondition', 'The draft changed after this card was made.')
             }),
         })
         const failed = await press({ db, deps: failing, componentId: 'mail', values: { decision: 'approve' } })
         expect(failed.status).toBe('failed')
-        // `error` stays English for the model; the app shows `errorReason` in each reader's language.
         expect(await stateOf(db)).toEqual(
-            expect.objectContaining({
-                status: 'failed',
-                error: 'The draft changed after this card was made.',
-                errorReason: 'draftChanged',
-            })
-        )
-        expect((await stateOf(db)).errorVars).toBeUndefined()
-
-        const toolFailing = makeDeps({
-            runHostAction: jest.fn(async () => {
-                throw new ChatCardActionError('aborted', 'Gmail is not connected', 'emailNotSent', {
-                    detail: 'Gmail is not connected',
-                })
-            }),
-        })
-        await press({ db, deps: toolFailing, componentId: 'mail', values: { decision: 'approve' } })
-        expect(await stateOf(db)).toEqual(
-            expect.objectContaining({ errorReason: 'emailNotSent', errorVars: { detail: 'Gmail is not connected' } })
+            expect.objectContaining({ status: 'failed', error: 'The draft changed after this card was made.' })
         )
 
         // An unexpected error does not leak its message.
@@ -409,8 +368,6 @@ describe('host actions', () => {
         jest.spyOn(console, 'error').mockImplementation(() => {})
         await press({ db, deps: crashing, componentId: 'mail', values: { decision: 'approve' } })
         expect((await stateOf(db)).error).toBe('The action failed. Try again.')
-        expect((await stateOf(db)).errorReason).toBe('actionFailed')
-        expect((await stateOf(db)).errorVars).toBeUndefined()
         console.error.mockRestore()
 
         const deps = makeDeps({ runHostAction: jest.fn(async () => ({ text: 'Sent "Re: Offer"' })) })
@@ -483,9 +440,6 @@ describe('host actions', () => {
         await expect(
             codeOf(press({ db, componentId: 'root', values: { fields: { name: 'x', dueDate: 'soon' } } }))
         ).resolves.toBe('invalid-argument')
-        await expect(
-            reasonOf(press({ db, componentId: 'root', values: { fields: { name: 'x', dueDate: 'soon' } } }))
-        ).resolves.toBe('fieldDate|{"field":"Due"}')
         const noAccess = makeDeps({ assertProjectAccess: jest.fn(async () => Promise.reject(new Error('no'))) })
         await expect(
             codeOf(

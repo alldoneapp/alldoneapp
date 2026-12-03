@@ -24,6 +24,7 @@ export default function MessageItemContent({
     toolCards,
     uiState,
     via,
+    emailFollowUpReminder,
     linkedEmail,
     linkedEmailGmailData,
     linkedEmailSentByOwner,
@@ -66,6 +67,7 @@ export default function MessageItemContent({
                     assistantId={creatorId}
                     creatorId={creatorId}
                     via={via}
+                    emailFollowUpReminder={emailFollowUpReminder}
                     linkedEmail={linkedEmail}
                     linkedEmailGmailData={linkedEmailGmailData}
                     linkedEmailSentByOwner={linkedEmailSentByOwner}

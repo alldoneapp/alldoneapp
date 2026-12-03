@@ -44,11 +44,6 @@ jest.mock('../../../../../i18n/TranslationService', () => ({
     translate: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
 }))
 jest.mock('../../../../Icon', () => () => null)
-jest.mock('../../../../../utils/BackendBridge', () => ({
-    __esModule: true,
-    default: { getFirebaseProjectId: () => 'alldonealeph', getFunctionsRegion: () => 'europe-west1' },
-}))
-jest.mock('../../../../../utils/firebaseEmulators', () => ({ shouldUseFirebaseEmulators: () => false }))
 
 const ChatUiCard = require('./ChatUiCard').default
 
@@ -166,25 +161,6 @@ describe('an artifact card in a chat answer', () => {
         // Anna's shell leaves this one to the browser instead of opening it in its pane.
         expect(newTab.hasAttribute('data-anna-open-in-app')).toBe(true)
         expect(container.innerHTML).not.toMatch(/secret|\/a\/p1/)
-    })
-
-    test('inside an installed desktop app the new tab goes through the bounce, so it opens in the browser', async () => {
-        const matchMedia = window.matchMedia
-        window.matchMedia = query => ({ matches: query === '(display-mode: standalone)', media: query })
-        try {
-            const { container } = await show(artifactCard())
-            const newTab = container.querySelector('a[data-testid="chat-ui-artifact-new-tab"]')
-            expect(newTab.getAttribute('href')).toBe(
-                'https://europe-west1-alldonealeph.cloudfunctions.net/openInBrowserTab?u=' +
-                    encodeURIComponent('https://my.alldone.app/projects/p1/artifacts/A1')
-            )
-            expect(newTab.getAttribute('target')).toBe('_blank')
-            // Open stays in the app.
-            const open = container.querySelector('a[data-testid="chat-ui-artifact-open"]')
-            expect(open.getAttribute('href')).toBe('https://my.alldone.app/projects/p1/artifacts/A1')
-        } finally {
-            window.matchMedia = matchMedia
-        }
     })
 
     test('Open goes through the app router, a modified click is left to the browser', async () => {

@@ -1044,3 +1044,29 @@ connection. Nothing in it sends, drafts or modifies email.
 Pinned by `functions/Gmail/sentEmailFollowUp/*.test.js` (shared doubles in
 `functions/Tests/sentEmailFollowUpHarness.js`), the AT-3193 block of `gmailPromptClassifier.test.js`,
 `utils/Gmail/emailFollowUp.test.js`, `EmailFollowUp.test.js` and `SentEmailFollowUpSetting.test.js`.
+
+## The "… replied" comment links its follow-up reminder (AT-3212, decided with Karsten 2026-12-03)
+
+When a reply clears a follow-up, `releaseFollowUpTask` writes the comment "… hat geantwortet. Die
+Nachfass-Erinnerung für diese E-Mail ist erledigt." with `emailFollowUpReminder: { projectId, taskId }`
+taken from the follow-up's own record (`data.task`, `buildReminderTaskReference`), never from text.
+`TaskCommentService.addComment({ emailFollowUpReminder })` stores it only when it names exactly one
+task by valid ids, and `firestore.rules` keeps the field off every client create/update of
+`chatComments` (server-only, like chat cards), so a member cannot plant a link.
+
+- **The comment is always on the reminder task itself** (reused thread task, reopened task or the
+  created `emailFollowUp_<key>` task), so the link usually points at the task whose chat shows it
+  (SM-496 was `mode: 'reused'`). Karsten: show it anyway; it opens the task's **Properties** tab
+  (`getDvMainTabLink(projectId, taskId, 'tasks')` through `URLTrigger.processUrl`), also when done.
+- **Rendering:** `EmailFollowUpReminderLink` (fixed label "Open follow-up reminder", no target data)
+  under the comment in the comment popover (`Comment.js`, closes the popover via `onNavigateAway`) and
+  in the thread (`MessageItemBody`, prop `emailFollowUpReminder` from `MessageItem`). Not in the
+  Chats > Unread preview, which is one big "open chat" button.
+- **No link** (`utils/Gmail/emailFollowUpReminderLink.js`): older comments without the field, a
+  malformed/ambiguous value (a list, a path in an id), a non-member or anonymous viewer (no read at
+  all), a task that no longer exists, a denied or failed read, or a private task whose `isPublicFor`
+  does not name the viewer. No backfill of older comments.
+
+Pinned by the AT-3212 blocks of `sentEmailFollowUps.test.js` and `TaskCommentService.test.js`,
+`utils/Gmail/emailFollowUpReminderLink.test.js`, `EmailFollowUpReminderLink.test.js`, the AT-3212
+case of `firestoreRules.emulator.test.js` and the browser harness `browser-tests/at3212/run.js`.

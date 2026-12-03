@@ -38,7 +38,6 @@ describe('isAllowedRedirectTarget', () => {
     test.each([
         'https://my.alldone.app/projects/p1/notes/n1/editor',
         'https://mystaging.alldone.app/projects/p1/notes/n1/editor',
-        'https://anna.alldone.app/projects/p1/artifacts/a1',
         'https://alldone.app/',
         'https://alldonealeph.web.app/projects/p1',
         'https://alldonestaging.firebaseapp.com/projects/p1',

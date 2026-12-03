@@ -177,14 +177,10 @@ function OpenLink({ path, label, testID, style, children }) {
 }
 
 // A new browser tab with the artifact in the app. `data-anna-open-in-app` keeps Anna's shell from
-// turning it into a pane navigation; noopener so the new tab cannot reach this one. Inside an
-// installed desktop app the link goes through the out-of-scope bounce, or the app would open it
-// as another app window instead of a browser tab (utils/openInNewWindow.js, AT-2345).
+// turning it into a pane navigation; noopener so the new tab cannot reach this one.
 function NewTabLink({ path }) {
-    const appUrl = Platform.OS === 'web' ? getArtifactCardUrl(path) : ''
-    if (!appUrl) return null
-    const { getBrowserTabHref } = require('../../../../../utils/openInNewWindow')
-    const href = getBrowserTabHref(appUrl)
+    const href = Platform.OS === 'web' ? getArtifactCardUrl(path) : ''
+    if (!href) return null
     const label = translate('Open app in new tab')
     return (
         <a

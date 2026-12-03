@@ -24,6 +24,7 @@ export default function CommentsList({
     archivingEmailKeys,
     archivedEmailKeys,
     onArchiveLinkedEmail,
+    onNavigateAway,
 }) {
     return (
         <View>
@@ -65,6 +66,7 @@ export default function CommentsList({
                             linkedEmailArchiving={archivingAllEmails || archivingEmailKeys.includes(linkedEmail?.key)}
                             linkedEmailArchived={archivedEmailKeys.includes(linkedEmail?.key)}
                             onArchiveLinkedEmail={onArchiveLinkedEmail}
+                            onNavigateAway={onNavigateAway}
                             contentOverride={
                                 showAssistantProgress ? (
                                     <AssistantProgress

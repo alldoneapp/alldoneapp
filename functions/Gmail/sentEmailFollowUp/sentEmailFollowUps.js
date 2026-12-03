@@ -153,6 +153,20 @@ function isTaskDone(task = {}) {
     return task.done === true || task.inDone === true
 }
 
+const REFERENCE_ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/
+
+/**
+ * AT-3212: the reminder task the "… replied" comment is about, stored on that comment so the chat
+ * can link it. Taken from the follow-up's own record (`data.task`), never from text; null when the
+ * record does not name exactly one task.
+ */
+function buildReminderTaskReference(task) {
+    const projectId = trim(task?.projectId)
+    const taskId = trim(task?.taskId)
+    if (!REFERENCE_ID_PATTERN.test(projectId) || !REFERENCE_ID_PATTERN.test(taskId)) return null
+    return { projectId, taskId }
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Registration
 // ---------------------------------------------------------------------------------------------------
@@ -389,7 +403,15 @@ function defaultDeps() {
             db.doc(`items/${projectId}/tasks/${taskId}`).update({
                 emailFollowUp: marker ? marker : admin.firestore.FieldValue.delete(),
             }),
-        addTaskComment: async ({ userId, userData, projectId, taskId, commentId, text }) => {
+        addTaskComment: async ({
+            userId,
+            userData,
+            projectId,
+            taskId,
+            commentId,
+            text,
+            emailFollowUpReminder = null,
+        }) => {
             const { TaskCommentService } = require('../../shared/TaskCommentService')
             const service = new TaskCommentService({ database: db })
             return service.addComment({
@@ -397,6 +419,7 @@ function defaultDeps() {
                 taskId,
                 commentId,
                 comment: text,
+                emailFollowUpReminder,
                 actor: { uid: userId, displayName: userData?.displayName || 'Email', fromAssistant: false },
                 fromAssistant: false,
                 silent: true,
@@ -605,6 +628,8 @@ async function releaseFollowUpTask({ deps, userId, userData, data, comment = '' 
             taskId,
             commentId: `emailFollowUpCleared_${hashParts([data.messageId, comment]).slice(0, 24)}`,
             text: comment,
+            // AT-3212: the chat shows "Open follow-up reminder" under this comment.
+            emailFollowUpReminder: buildReminderTaskReference(data.task),
         })
     }
     if ((mode === 'created' || mode === 'reopened') && untouched && task.messageData?.needsReply !== true) {
@@ -972,6 +997,7 @@ module.exports = {
     STATUS_STOPPED,
     STATUS_SURFACED,
     STATUS_WAITING,
+    buildReminderTaskReference,
     buildTaskContent,
     checkThreadForReply,
     defaultDeps,

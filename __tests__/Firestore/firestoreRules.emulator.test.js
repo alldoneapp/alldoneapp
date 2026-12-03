@@ -2084,6 +2084,36 @@ describe('comment parent authorization', () => {
         await assertSucceeds(deleteDoc(memberComment))
     })
 
+    it('never lets a client plant a follow-up reminder link on a comment (AT-3212)', async () => {
+        const memberDb = testEnv.authenticatedContext(MEMBER_ID).firestore()
+        const base = `chatComments/${PROJECT_ID}/tasks/public-task/comments`
+        const reference = { projectId: PROJECT_ID, taskId: 'private-task' }
+
+        await assertFails(
+            setDoc(doc(memberDb, `${base}/forged-reminder`), {
+                commentText: 'Anna hat geantwortet. Die Nachfass-Erinnerung für diese E-Mail ist erledigt.',
+                creatorId: MEMBER_ID,
+                emailFollowUpReminder: reference,
+            })
+        )
+        await assertSucceeds(
+            setDoc(doc(memberDb, `${base}/own-plain`), { commentText: 'Plain comment', creatorId: MEMBER_ID })
+        )
+        await assertFails(updateDoc(doc(memberDb, `${base}/own-plain`), { emailFollowUpReminder: reference }))
+
+        // The runner's comment keeps its reference: its author may edit the text, never the link.
+        await testEnv.withSecurityRulesDisabled(async context => {
+            await setDoc(doc(context.firestore(), `${base}/runner-comment`), {
+                commentText: 'Anna replied. The follow-up reminder for this email is cleared.',
+                creatorId: MEMBER_ID,
+                emailFollowUpReminder: reference,
+            })
+        })
+        const runnerComment = doc(memberDb, `${base}/runner-comment`)
+        await assertFails(updateDoc(runnerComment, { emailFollowUpReminder: { ...reference, taskId: 'public-task' } }))
+        await assertSucceeds(updateDoc(runnerComment, { commentText: 'Edited text' }))
+    })
+
     it('never lets a client write a chat card or its outcome (AT-3209)', async () => {
         const memberDb = testEnv.authenticatedContext(MEMBER_ID).firestore()
         const base = `chatComments/${PROJECT_ID}/tasks/public-task/comments`

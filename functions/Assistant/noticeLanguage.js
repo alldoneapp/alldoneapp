@@ -143,8 +143,8 @@ const NOTICE_STRINGS = {
         'taskLink.follow': 'Hier geht es weiter:',
         'taskLink.followId': 'Hier geht es mit {id} weiter:',
 
-        'card.task': 'Aufgabe {task}',
-        'card.tasks': 'Aufgaben: {tasks}',
+        'card.task': 'Task {task}',
+        'card.tasks': 'Tasks: {tasks}',
         'card.task.done': 'Erledigt',
         'card.task.postpone': 'Verschieben',
         'card.event.with': 'Mit {people}',

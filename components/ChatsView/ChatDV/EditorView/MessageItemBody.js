@@ -37,6 +37,7 @@ import { isMcpWrittenChatCard } from '../../../../functions/shared/mcpActor'
 import { isAwaitingVmInteraction as hasAwaitingVmInteraction, showsAssistantLiveActivity } from './messageLoadingState'
 import AssistantProgress from './AssistantProgress'
 import StopAssistantRunButton from './StopAssistantRunButton'
+import EmailFollowUpReminderLink from './EmailFollowUpReminderLink'
 
 // Helper to check if a comment contains block/special elements that cannot be rendered inline
 const containsBlockOrSpecialElements = text => {
@@ -82,6 +83,9 @@ export default function MessageItemBody({
     // Cards tool calls attached to the answer (an artifact's preview, AT-3209), drawn before `ui`;
     // `uiState` above covers them too, by surfaceId.
     toolCards,
+    // AT-3212: the comment's server-written follow-up reminder reference, if any (only the thread
+    // passes it; the unread preview is one big button and opens the chat instead).
+    emailFollowUpReminder,
     linkedEmail,
     linkedEmailGmailData,
     // The mailbox owner's own reply in an email conversation: a link to Gmail, nothing to act on.
@@ -468,6 +472,7 @@ export default function MessageItemBody({
                             return renderTextContent(text, firstItem, lastItem)
                         }
                     })}
+                    {!!emailFollowUpReminder && <EmailFollowUpReminderLink comment={{ emailFollowUpReminder }} />}
                     {canArchiveLinkedEmail && !linkedEmail && linkedEmailSentByOwner && (
                         <View style={localStyles.linkedEmailActions}>
                             <GmailTag

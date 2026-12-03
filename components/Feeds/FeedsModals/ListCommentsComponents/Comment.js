@@ -39,6 +39,7 @@ import EmailTaskAction from '../../../TaskListView/EmailLine/EmailTaskAction'
 import EmailNewBadge from '../../../Tags/EmailNewBadge'
 import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
 import MessageSendStatus from '../../../ChatsView/ChatDV/EditorView/MessageSendStatus'
+import EmailFollowUpReminderLink from '../../../ChatsView/ChatDV/EditorView/EmailFollowUpReminderLink'
 
 const INLINE_COMMENT_ELEMENT_TYPES = new Set([TEXT_ELEMENT, HASH_ELEMENT, URL_ELEMENT, MENTION_ELEMENT, EMAIL_ELEMENT])
 
@@ -234,6 +235,8 @@ export default function Comment({
     linkedEmailArchived,
     onArchiveLinkedEmail,
     contentOverride,
+    // Called before a link in the comment navigates away (the popover closes itself).
+    onNavigateAway,
 }) {
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
 
@@ -460,6 +463,10 @@ export default function Comment({
                                 return renderTextContent(text, firstItem, lastItem)
                             }
                         })}
+                    {/* AT-3212: the reminder task an email follow-up's "… replied" comment is about. */}
+                    {!contentOverride && (
+                        <EmailFollowUpReminderLink comment={comment} appearance="dark" onNavigate={onNavigateAway} />
+                    )}
                     {!linkedEmail && isOwnSentEmailComment(comment) && (
                         <View style={localStyles.linkedEmailActions} testID="sent-email-link">
                             <GmailTag

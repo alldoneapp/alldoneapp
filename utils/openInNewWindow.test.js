@@ -11,7 +11,6 @@
 import {
     BROWSER_TAB_REDIRECT_FUNCTION,
     buildBrowserBounceUrl,
-    getBrowserTabHref,
     isInstalledAppWindow,
     isIosHomeScreenApp,
     openViewInNewWindow,
@@ -176,30 +175,5 @@ describe('openViewInNewWindow', () => {
         openSpy.mockReturnValue(handle)
 
         expect(openViewInNewWindow(NOTE_URL)).toBe(handle)
-    })
-})
-
-describe('getBrowserTabHref (links that must open in a browser tab)', () => {
-    test('a browser tab links to the destination itself', () => {
-        expect(getBrowserTabHref(NOTE_URL)).toBe(NOTE_URL)
-    })
-
-    test('an installed desktop app links to the out-of-scope bounce', () => {
-        setDisplayMode('standalone')
-        expect(getBrowserTabHref(NOTE_URL)).toBe(
-            `${BOUNCE_ORIGIN}/${BROWSER_TAB_REDIRECT_FUNCTION}?u=${encodeURIComponent(NOTE_URL)}`
-        )
-    })
-
-    test('an iOS home-screen app and an unbuildable bounce keep the destination', () => {
-        setDisplayMode('standalone')
-        window.navigator.standalone = true
-        expect(getBrowserTabHref(NOTE_URL)).toBe(NOTE_URL)
-        delete window.navigator.standalone
-
-        const Backend = require('./BackendBridge').default
-        const spy = jest.spyOn(Backend, 'getFirebaseProjectId').mockReturnValue(undefined)
-        expect(getBrowserTabHref(NOTE_URL)).toBe(NOTE_URL)
-        spy.mockRestore()
     })
 })

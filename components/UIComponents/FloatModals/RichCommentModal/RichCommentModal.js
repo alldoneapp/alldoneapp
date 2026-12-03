@@ -476,6 +476,12 @@ export default function RichCommentModal({
         URLTrigger.processUrl(NavigationService, path)
     }
 
+    // A link inside a comment (AT-3212: the follow-up reminder) navigates itself; the popover
+    // closes right after, like "Open chat" above.
+    const closeAfterNavigation = () => {
+        setTimeout(() => closeModal(), 50)
+    }
+
     // AT-3020 — only the assistant line's Last comment popover passes this: it leads from the one
     // thread it shows to the whole Chats list, like the "All chats" link above that card.
     const openAllChats = () => {
@@ -632,6 +638,7 @@ export default function RichCommentModal({
                                     archivingEmailKeys={archivingEmailKeys}
                                     archivedEmailKeys={archivedEmailKeys}
                                     onArchiveLinkedEmail={archiveLinkedEmails}
+                                    onNavigateAway={closeAfterNavigation}
                                 />
                             )}
                             {messages.loaded && comments.length === 0 && (

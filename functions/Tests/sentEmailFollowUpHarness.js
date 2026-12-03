@@ -150,8 +150,10 @@ function createHarness({ initialDocs = {}, thread = [sentMessage()], verdicts = 
         setTaskMarker: jest.fn(({ projectId, taskId, marker }) =>
             db.doc(taskPath(projectId, taskId)).update({ emailFollowUp: marker || fakeFieldValue.delete() })
         ),
-        addTaskComment: jest.fn(({ projectId, taskId, commentId, text }) =>
-            db.doc(`chatComments/${projectId}/tasks/${taskId}/comments/${commentId}`).set({ text })
+        addTaskComment: jest.fn(({ projectId, taskId, commentId, text, emailFollowUpReminder = null }) =>
+            db
+                .doc(`chatComments/${projectId}/tasks/${taskId}/comments/${commentId}`)
+                .set(emailFollowUpReminder ? { text, emailFollowUpReminder } : { text })
         ),
         fetchThread: jest.fn(async () => {
             if (state.fetchError) throw state.fetchError

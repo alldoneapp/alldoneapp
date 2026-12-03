@@ -642,3 +642,69 @@ describe('AT-3193 robustness', () => {
         expect(h.taskOf().done).toBe(false)
     })
 })
+
+describe('AT-3212 the "… replied" comment names its reminder task', () => {
+    const answered = () => [
+        sentMessage(),
+        gmailMessage({ id: 'r1', from: 'Anna Smith <anna@client.com>', at: berlin('2026-12-01 09:00') }),
+    ]
+    const clearedComment = h => {
+        const path = h.comments().find(entry => entry.includes('/emailFollowUpCleared_'))
+        return path ? h.db.docs.get(path) : null
+    }
+
+    test('a created reminder that the reply completes: the comment points at that (now done) task', async () => {
+        const h = createHarness({ thread: answered(), verdicts: { r1: 'answer' } })
+        await h.register()
+        await h.process()
+        h.setNow(DUE_AT + 60 * 1000)
+        await h.process()
+        const record = h.read().task
+        expect(h.taskOf().done).toBe(true)
+        const comment = clearedComment(h)
+        expect(comment.text).toContain('Anna Smith replied')
+        expect(comment.emailFollowUpReminder).toEqual({ projectId: record.projectId, taskId: record.taskId })
+        // The comment is on the reminder task itself, which the link opens.
+        expect(h.comments()[0]).toContain(`chatComments/${record.projectId}/tasks/${record.taskId}/`)
+    })
+
+    test('a reused thread task (SM-496): the comment points at that task, which stays open', async () => {
+        const h = createHarness({
+            thread: answered(),
+            verdicts: { r1: 'answer' },
+            initialDocs: {
+                [`items/${PROJECT}/tasks/thread-task`]: {
+                    userId: USER,
+                    isPublicFor: [USER],
+                    done: false,
+                    dueDate: berlin('2026-12-20 00:00'),
+                    gmailData: { threadId: THREAD },
+                },
+            },
+        })
+        await h.register()
+        await h.process()
+        h.setNow(DUE_AT + 60 * 1000)
+        await h.process()
+        expect(h.read().task.mode).toBe('reused')
+        expect(clearedComment(h).emailFollowUpReminder).toEqual({ projectId: PROJECT, taskId: 'thread-task' })
+    })
+
+    test('the "no reply yet" comment carries no reference', async () => {
+        const h = createHarness()
+        await h.register()
+        await h.process()
+        h.setNow(DUE_AT + 60 * 1000)
+        await h.process()
+        expect(h.read().status).toBe('surfaced')
+        expect(h.db.docs.get(h.comments()[0])).not.toHaveProperty('emailFollowUpReminder')
+    })
+
+    test.each([
+        ['no task record', null],
+        ['a record without a task id', { projectId: PROJECT }],
+        ['a record with a path for an id', { projectId: PROJECT, taskId: 'a/b' }],
+    ])('%s gives no reference', (_case, task) => {
+        expect(followUps.buildReminderTaskReference(task)).toBeNull()
+    })
+})

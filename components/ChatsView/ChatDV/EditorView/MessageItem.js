@@ -194,6 +194,7 @@ export default function MessageItem({
                             toolCards={message.toolCards}
                             uiState={message.uiState}
                             via={message.via}
+                            emailFollowUpReminder={message.emailFollowUpReminder}
                             linkedEmail={linkedEmail}
                             linkedEmailGmailData={message.gmailData}
                             linkedEmailSentByOwner={isOwnSentEmailComment(message)}

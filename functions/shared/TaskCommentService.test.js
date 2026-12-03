@@ -262,6 +262,52 @@ describe('TaskCommentService', () => {
         expect(result).toEqual(expect.objectContaining({ success: true, silent: true, notifiedFollowers: 0 }))
     })
 
+    describe('AT-3212 follow-up reminder reference', () => {
+        const addSilentComment = async emailFollowUpReminder => {
+            const taskData = { name: 'Reply', userId: 'user-1', isPublicFor: ['user-1'], commentsData: {} }
+            const refs = new Map()
+            const doc = jest.fn(path => {
+                if (!refs.has(path)) {
+                    const exists = path === 'items/project-1/tasks/task-1'
+                    refs.set(path, {
+                        path,
+                        get: jest.fn(async () => ({ exists, data: () => (exists ? taskData : {}) })),
+                    })
+                }
+                return refs.get(path)
+            })
+            const transaction = { get: jest.fn(ref => ref.get()), set: jest.fn(), update: jest.fn() }
+            const database = { doc, runTransaction: jest.fn(callback => callback(transaction)) }
+            await new TaskCommentService({ database }).addComment({
+                projectId: 'project-1',
+                taskId: 'task-1',
+                comment: 'Anna hat geantwortet. Die Nachfass-Erinnerung für diese E-Mail ist erledigt.',
+                actor: { uid: 'user-1' },
+                silent: true,
+                ...(emailFollowUpReminder !== undefined ? { emailFollowUpReminder } : {}),
+            })
+            const call = transaction.set.mock.calls.find(([ref]) => ref.path.startsWith('chatComments/'))
+            return call[1]
+        }
+
+        test('stores exactly the reminder task it is given', async () => {
+            const comment = await addSilentComment({ projectId: 'project-1', taskId: 'task-1', extra: 'x' })
+            expect(comment.emailFollowUpReminder).toEqual({ projectId: 'project-1', taskId: 'task-1' })
+        })
+
+        test.each([
+            ['no reference', undefined],
+            ['null', null],
+            ['a list (ambiguous)', [{ projectId: 'project-1', taskId: 'task-1' }]],
+            ['a missing task id', { projectId: 'project-1' }],
+            ['a path in an id', { projectId: 'project-1', taskId: '../other/tasks/x' }],
+            ['a non-string id', { projectId: 'project-1', taskId: 42 }],
+        ])('%s: the comment carries no reference', async (_case, reference) => {
+            const comment = await addSilentComment(reference)
+            expect(comment).not.toHaveProperty('emailFollowUpReminder')
+        })
+    })
+
     test('attributes assistant-less comments to the authenticated user', async () => {
         const refs = new Map()
         const taskData = {

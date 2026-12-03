@@ -1,5 +1,4 @@
 import { translate } from '../../../../../i18n/TranslationService'
-import { chatUiErrorText } from './chatUiErrors'
 import { offlineError } from './chatUiReply'
 
 // One press on a chat card goes to `chatUiActionSecondGen` (functions/Assistant/chatUi/
@@ -27,9 +26,7 @@ export async function pressChatCard({ projectId, objectType, objectId, commentId
         })
     } catch (error) {
         if (error?.code === 'offline') throw offlineError()
-        // The server names the failure (`details.reason`); its English message is the fallback.
         const message = typeof error?.message === 'string' && error.message ? error.message : ''
-        const text = chatUiErrorText(error?.details?.reason, error?.details?.vars, message)
-        throw Object.assign(new Error(text || translate('chat_ui_send_failed')), { code: error?.code || '' })
+        throw Object.assign(new Error(message || translate('chat_ui_send_failed')), { code: error?.code || '' })
     }
 }

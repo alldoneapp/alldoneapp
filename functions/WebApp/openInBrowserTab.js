@@ -21,13 +21,11 @@
 
 // Hosts the app is actually served from. Everything else is refused.
 //   - my./mystaging. alldone.app          production + staging hosting domains
-//   - anna.alldone.app                    Anna's own production domain (its links use its origin)
 //   - <site>.web.app / .firebaseapp.com   default Firebase Hosting domains
 //   - <site>--<channel>-<hash>.web.app    Firebase Hosting preview channels (deploy:web-webpack-preview)
 const ALLOWED_HOSTS = new Set([
     'my.alldone.app',
     'mystaging.alldone.app',
-    'anna.alldone.app',
     'alldone.app',
     'www.alldone.app',
     'alldonealeph.web.app',

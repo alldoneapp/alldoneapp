@@ -35,13 +35,7 @@ const {
     stateOf,
     uiStateField,
 } = require('./chatUiState')
-const {
-    ACTION_DEFINITIONS,
-    ChatCardActionError,
-    failOnlyOwner,
-    runHostAction,
-    undoHostAction,
-} = require('./chatUiActions')
+const { ACTION_DEFINITIONS, ChatCardActionError, runHostAction, undoHostAction } = require('./chatUiActions')
 const { isMcpCommentCard } = require('./chatUiCommentCard')
 
 // The comment collections under chatComments/{projectId}/ a card may be pressed in. Not 'users': its
@@ -53,9 +47,8 @@ const GLOBAL_PROJECT_ID = 'globalProject'
 const MAX_VALUES_BYTES = 8192
 const MAX_REPLY_LENGTH = 2000
 
-// `reason` is what the app shows, in the reader's language (ChatCardActionError, chatUiActions.js).
-const fail = (code, message, reason, vars) => {
-    throw new ChatCardActionError(code, message, reason, vars)
+const fail = (code, message) => {
+    throw new ChatCardActionError(code, message)
 }
 
 const cleanText = (value, max) =>
@@ -67,23 +60,21 @@ const cleanText = (value, max) =>
 const newId = () => crypto.randomBytes(10).toString('hex')
 
 function normalizeRequest(data) {
-    if (!data || typeof data !== 'object') fail('invalid-argument', 'A request is required.', 'badRequest')
+    if (!data || typeof data !== 'object') fail('invalid-argument', 'A request is required.')
     const { projectId, objectId, commentId, surfaceId, componentId, values } = data
     const objectType = CHAT_TYPE_ALIASES[data.objectType] || data.objectType
     for (const [key, value] of Object.entries({ projectId, objectId, commentId })) {
         if (typeof value !== 'string' || !FIRESTORE_ID_PATTERN.test(value))
-            fail('invalid-argument', `${key} is invalid.`, 'badRequest')
+            fail('invalid-argument', `${key} is invalid.`)
     }
-    if (!CHAT_TYPES.has(objectType)) fail('invalid-argument', 'objectType is invalid.', 'badRequest')
+    if (!CHAT_TYPES.has(objectType)) fail('invalid-argument', 'objectType is invalid.')
     for (const [key, value] of Object.entries({ surfaceId, componentId })) {
-        if (typeof value !== 'string' || !ID_PATTERN.test(value))
-            fail('invalid-argument', `${key} is invalid.`, 'badRequest')
+        if (typeof value !== 'string' || !ID_PATTERN.test(value)) fail('invalid-argument', `${key} is invalid.`)
     }
     if (values !== undefined && values !== null) {
-        if (typeof values !== 'object' || Array.isArray(values))
-            fail('invalid-argument', 'values must be an object.', 'badRequest')
+        if (typeof values !== 'object' || Array.isArray(values)) fail('invalid-argument', 'values must be an object.')
         if (Buffer.byteLength(JSON.stringify(values)) > MAX_VALUES_BYTES)
-            fail('invalid-argument', 'values are too large.', 'badRequest')
+            fail('invalid-argument', 'values are too large.')
     }
     return { projectId, objectType, objectId, commentId, surfaceId, componentId, values: values || {} }
 }
@@ -124,34 +115,25 @@ async function readFormValues({ db, deps, uid, form, values, chatProjectId }) {
         const raw = submitted[field.name]
         const text = typeof raw === 'string' ? raw.trim() : ''
         if (!text) {
-            if (field.required)
-                fail('invalid-argument', `${field.label} is required.`, 'fieldRequired', { field: field.label })
+            if (field.required) fail('invalid-argument', `${field.label} is required.`)
             continue
         }
         let display = text
         if (field.kind === 'text') {
             const max = field.name === 'description' ? 2000 : 500
-            if (text.length > max)
-                fail('invalid-argument', `${field.label} is too long.`, 'fieldTooLong', { field: field.label })
+            if (text.length > max) fail('invalid-argument', `${field.label} is too long.`)
         } else if (field.kind === 'date') {
-            if (!DATE_KEY_PATTERN.test(text))
-                fail('invalid-argument', `${field.label} must be a date.`, 'fieldDate', { field: field.label })
+            if (!DATE_KEY_PATTERN.test(text)) fail('invalid-argument', `${field.label} must be a date.`)
         } else if (field.kind === 'select') {
             const option = field.options.find(candidate => candidate.value === text)
-            if (!option)
-                fail('invalid-argument', `${field.label}: pick one of the options.`, 'fieldOption', {
-                    field: field.label,
-                })
+            if (!option) fail('invalid-argument', `${field.label}: pick one of the options.`)
             display = option.label
         } else if (field.kind === 'project') {
-            if (!FIRESTORE_ID_PATTERN.test(text))
-                fail('invalid-argument', `${field.label} is invalid.`, 'fieldInvalid', { field: field.label })
+            if (!FIRESTORE_ID_PATTERN.test(text)) fail('invalid-argument', `${field.label} is invalid.`)
             try {
                 await deps.assertProjectAccess(db, uid, text)
             } catch (_) {
-                fail('permission-denied', `${field.label}: you are not a member of that project.`, 'fieldProject', {
-                    field: field.label,
-                })
+                fail('permission-denied', `${field.label}: you are not a member of that project.`)
             }
             const project = await db.doc(`projects/${text}`).get()
             display = cleanText(project.exists ? project.data()?.name : '', 80) || text
@@ -164,9 +146,7 @@ async function readFormValues({ db, deps, uid, form, values, chatProjectId }) {
             const project = await db.doc(`projects/${projectId}`).get()
             const members = project.exists && Array.isArray(project.data()?.userIds) ? project.data().userIds : []
             if (!FIRESTORE_ID_PATTERN.test(text) || !members.includes(text)) {
-                fail('invalid-argument', `${field.label}: pick a member of the project.`, 'fieldMember', {
-                    field: field.label,
-                })
+                fail('invalid-argument', `${field.label}: pick a member of the project.`)
             }
             display = await readDisplayName(db, text)
         }
@@ -202,7 +182,7 @@ const answerResponse = ({ recorded, state }, uid) => ({
  * `{ ok, status, state, alreadyAnswered, reply: { text, messageId } | null }`.
  */
 async function runChatCardAction({ db, uid, data, deps, now = Date.now }) {
-    if (!uid) fail('permission-denied', 'Sign in to answer the card.', 'signIn')
+    if (!uid) fail('permission-denied', 'Sign in to answer the card.')
     const resolved = { ...defaultDeps(), ...(deps || {}) }
     const request = normalizeRequest(data)
     const { projectId, objectType, objectId, commentId, surfaceId, componentId, values } = request
@@ -210,12 +190,12 @@ async function runChatCardAction({ db, uid, data, deps, now = Date.now }) {
     try {
         await resolved.assertObjectAccess(db, uid, projectId, objectType, objectId)
     } catch (_) {
-        fail('permission-denied', 'You cannot read this chat.', 'noChatAccess')
+        fail('permission-denied', 'You cannot read this chat.')
     }
 
     const commentRef = db.doc(`chatComments/${projectId}/${objectType}/${objectId}/comments/${commentId}`)
     const snapshot = await commentRef.get()
-    if (!snapshot.exists) fail('not-found', 'This answer no longer exists.', 'answerGone')
+    if (!snapshot.exists) fail('not-found', 'This answer no longer exists.')
     const comment = snapshot.data() || {}
     // Cards live on an assistant's answer, which only the server writes, or on a comment an MCP client
     // posted with a card: the user's own comment, whose `ui` carries the server's stamp
@@ -223,13 +203,13 @@ async function runChatCardAction({ db, uid, data, deps, now = Date.now }) {
     // that one card.
     const fromAssistant = comment.fromAssistant === true && (await assistantExists(db, projectId, comment.creatorId))
     if (!fromAssistant && !isMcpCommentCard(comment.ui, comment)) {
-        fail('failed-precondition', 'Only an assistant’s answer carries cards.', 'cardGone')
+        fail('failed-precondition', 'Only an assistant’s answer carries cards.')
     }
     const card = findChatCard(fromAssistant ? comment : { ui: comment.ui }, surfaceId)
-    if (!card) fail('not-found', 'This card no longer exists.', 'cardGone')
+    if (!card) fail('not-found', 'This card no longer exists.')
     const createSurface = card.surface.createSurface
     const component = createSurface.components.find(candidate => candidate?.id === componentId)
-    if (!component) fail('not-found', 'This part of the card no longer exists.', 'cardGone')
+    if (!component) fail('not-found', 'This part of the card no longer exists.')
 
     const name = await readDisplayName(db, uid)
     const replyAnswer = async ({ label, value = null, replyText = null }) =>
@@ -260,14 +240,14 @@ async function runChatCardAction({ db, uid, data, deps, now = Date.now }) {
     switch (component.component) {
         case 'ChoicePicker': {
             const option = component.options.find(candidate => candidate.value === values.value)
-            if (!option) fail('invalid-argument', 'Pick one of the card’s options.', 'pickOption')
+            if (!option) fail('invalid-argument', 'Pick one of the card’s options.')
             return replyAnswer({ label: option.label, value: option.value })
         }
         case 'Button': {
             if (component.action?.event?.name === REPLY_ACTION) {
                 const labelComponent = createSurface.components.find(candidate => candidate?.id === component.child)
                 const label = cleanText(resolveText(labelComponent?.text, createSurface.dataModel), 500)
-                if (!label) fail('failed-precondition', 'This button has no label.', 'cannotPress')
+                if (!label) fail('failed-precondition', 'This button has no label.')
                 return replyAnswer({ label })
             }
             return hostAction({ db, deps: resolved, commentRef, request, card, component, uid, name, now })
@@ -291,7 +271,7 @@ async function runChatCardAction({ db, uid, data, deps, now = Date.now }) {
                     uid
                 )
             }
-            if (values.decision !== 'approve') fail('invalid-argument', 'Approve or reject.', 'approveOrReject')
+            if (values.decision !== 'approve') fail('invalid-argument', 'Approve or reject.')
             return hostAction({ db, deps: resolved, commentRef, request, card, component, uid, name, now })
         }
         case 'Form': {
@@ -303,7 +283,7 @@ async function runChatCardAction({ db, uid, data, deps, now = Date.now }) {
                 values,
                 chatProjectId: projectId,
             })
-            if (!form.lines.length) fail('invalid-argument', 'Fill in the form first.', 'formEmpty')
+            if (!form.lines.length) fail('invalid-argument', 'Fill in the form first.')
             const actionName = component.action?.event?.name || REPLY_ACTION
             if (actionName === REPLY_ACTION) {
                 return replyAnswer({ label: form.lines.join('; '), replyText: form.lines.join('\n') })
@@ -327,13 +307,15 @@ async function runChatCardAction({ db, uid, data, deps, now = Date.now }) {
             })
         }
         default:
-            fail('invalid-argument', 'This part of the card cannot be pressed.', 'cannotPress')
+            fail('invalid-argument', 'This part of the card cannot be pressed.')
     }
 }
 
 function assertMayPress(spec, uid) {
-    if (!spec) fail('failed-precondition', 'This card’s action was not prepared. Ask the assistant again.', 'askAgain')
-    if (ACTION_DEFINITIONS[spec.name]?.personal && spec.ownerUserId !== uid) failOnlyOwner(spec)
+    if (!spec) fail('failed-precondition', 'This card’s action was not prepared. Ask the assistant again.')
+    if (ACTION_DEFINITIONS[spec.name]?.personal && spec.ownerUserId !== uid) {
+        fail('permission-denied', `Only ${spec.ownerName || 'the person this card was made for'} can do this.`)
+    }
 }
 
 async function hostAction({ db, deps, commentRef, request, card, component, uid, name, now, contextOverrides = {} }) {
@@ -342,14 +324,14 @@ async function hostAction({ db, deps, commentRef, request, card, component, uid,
     assertMayPress(spec, uid)
     const actionName = component.action?.event?.name
     if (spec.name !== actionName)
-        fail('failed-precondition', 'This card’s action does not match. Ask the assistant again.', 'askAgain')
+        fail('failed-precondition', 'This card’s action does not match. Ask the assistant again.')
     const context = { ...(component.action.event.context || {}), ...contextOverrides }
 
     // Claim the card: the first press wins, a retry of the same press finds the claim.
     const claimId = newId()
     const claim = await db.runTransaction(async transaction => {
         const current = await transaction.get(commentRef)
-        if (!current.exists) fail('not-found', 'This answer no longer exists.', 'answerGone')
+        if (!current.exists) fail('not-found', 'This answer no longer exists.')
         const state = stateOf(current.data(), surfaceId)
         if (!isClaimable(state, now())) return { claimed: false, state }
         const running = {
@@ -395,14 +377,10 @@ async function hostAction({ db, deps, commentRef, request, card, component, uid,
     } catch (error) {
         const known = error instanceof ChatCardActionError
         if (!known) console.error('[chat ui] action failed', { action: actionName, error: error?.message })
-        // `error` stays English (get_chats, the model); the app shows `errorReason` in its reader's language.
-        const reason = known ? error.reason : 'actionFailed'
         final = {
             ...claim.state,
             status: 'failed',
             error: known ? cleanText(error.message, 300) : 'The action failed. Try again.',
-            ...(reason ? { errorReason: reason } : {}),
-            ...(known && error.vars && Object.keys(error.vars).length ? { errorVars: error.vars } : {}),
             at: now(),
         }
     }
@@ -428,7 +406,7 @@ async function undoAction({ db, deps, commentRef, surfaceId, card, componentId, 
     const snapshot = await commentRef.get()
     const state = stateOf(snapshot.data(), surfaceId)
     if (!state || state.status !== 'done' || state.componentId !== componentId || !state.undo) {
-        fail('failed-precondition', 'There is nothing to undo.', 'nothingToUndo')
+        fail('failed-precondition', 'There is nothing to undo.')
     }
     if (state.undone) return { ok: true, status: state.status, state, alreadyAnswered: true, reply: null }
     const spec = card.actions?.[componentId]

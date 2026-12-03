@@ -25,6 +25,20 @@ function normalizeTaskComment(comment) {
     return normalizedComment
 }
 
+const REFERENCE_ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/
+
+/**
+ * AT-3212: the follow-up reminder task a "… replied" comment links to. Server-only (firestore.rules
+ * keeps it off client writes); stored only when it names exactly one task by valid ids.
+ */
+function normalizeEmailFollowUpReminder(reference) {
+    if (!reference || typeof reference !== 'object' || Array.isArray(reference)) return null
+    const { projectId, taskId } = reference
+    if (typeof projectId !== 'string' || typeof taskId !== 'string') return null
+    if (!REFERENCE_ID_PATTERN.test(projectId) || !REFERENCE_ID_PATTERN.test(taskId)) return null
+    return { projectId, taskId }
+}
+
 function uniqueStrings(values) {
     return [...new Set((values || []).filter(value => typeof value === 'string' && value.trim()))]
 }
@@ -57,6 +71,8 @@ class TaskCommentService {
         // When the comment stands for something that happened earlier (the email a task was created
         // from, AT-3022), it is placed at that time in the chat. Never in the future.
         createdAt = null,
+        // AT-3212: { projectId, taskId } of the email follow-up reminder this comment reports on.
+        emailFollowUpReminder = null,
     }) {
         if (!projectId || !taskId) throw new Error('Project ID and task ID are required to add a comment')
         if ((emailContinuation || emailBundle) && !gmailData)
@@ -65,6 +81,7 @@ class TaskCommentService {
             throw new Error('Choose either a thread continuation or a collection to-do')
 
         const commentText = normalizeTaskComment(comment)
+        const followUpReminder = normalizeEmailFollowUpReminder(emailFollowUpReminder)
         const actorId = actor?.uid || actor?.id || actor?.creatorId
         if (!actorId) throw new Error('A valid comment author is required')
         // A comment an MCP client wrote in the user's name is news to the user as well.
@@ -202,6 +219,7 @@ class TaskCommentService {
                 ...(fromAssistant && suppressAssistantReply ? { suppressAssistantReply: true } : {}),
                 ...(gmailData ? { gmailData } : {}),
                 ...(!fromAssistant && assistantRunRequest ? { assistantRunRequest } : {}),
+                ...(followUpReminder ? { emailFollowUpReminder: followUpReminder } : {}),
                 ...actorChannelFields,
             }
 
@@ -405,5 +423,6 @@ class TaskCommentService {
 module.exports = {
     COMMENT_MAX_LENGTH,
     TaskCommentService,
+    normalizeEmailFollowUpReminder,
     normalizeTaskComment,
 }
