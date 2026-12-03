@@ -13090,6 +13090,61 @@ describe('VM wait and artifact draft dispatch', () => {
     })
 })
 
+describe('cards from tool results (AT-3209, chatUi/chatUiResultCards.js)', () => {
+    const args = { to: ['anna@example.com'], subject: 'Offer', body: 'Hello' }
+
+    test('a run with the answer’s card hook hands a successful result over and returns what it adds', async () => {
+        const drafts = require('../Gmail/assistantGmailDrafts')
+        const cards = require('./chatUi/chatUiResultCards')
+        const draft = jest
+            .spyOn(drafts, 'createGmailDraftForAssistantRequest')
+            .mockResolvedValue({ success: true, draftId: 'draft-1' })
+        const attach = jest
+            .spyOn(cards, 'attachToolResultCard')
+            .mockImplementation(async ({ result }) => ({ ...result, cardShown: 'shown' }))
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        const onToolCard = jest.fn()
+        const runtime = { onToolCard, assistantCommentId: 'answer-1', currentToolCallId: 'call_1' }
+        try {
+            await expect(
+                executeToolNatively('create_gmail_draft', args, 'p', 'assistant', 'user', {}, runtime)
+            ).resolves.toEqual({ success: true, draftId: 'draft-1', cardShown: 'shown' })
+            expect(attach).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    toolName: 'create_gmail_draft',
+                    toolArgs: args,
+                    result: { success: true, draftId: 'draft-1' },
+                    runtime: expect.objectContaining({
+                        onToolCard,
+                        assistantCommentId: 'answer-1',
+                        currentToolCallId: 'call_1',
+                        projectId: 'p',
+                        requestUserId: 'user',
+                        assistantId: 'assistant',
+                    }),
+                })
+            )
+
+            // Without the hook (MCP, a press on a card, WhatsApp) nothing is handed over.
+            attach.mockClear()
+            await expect(
+                executeToolNatively('create_gmail_draft', args, 'p', 'assistant', 'user', {}, {})
+            ).resolves.toEqual({ success: true, draftId: 'draft-1' })
+            expect(attach).not.toHaveBeenCalled()
+
+            // A card that fails never fails the call.
+            attach.mockRejectedValueOnce(new Error('cards down'))
+            await expect(
+                executeToolNatively('create_gmail_draft', args, 'p', 'assistant', 'user', {}, runtime)
+            ).resolves.toEqual({ success: true, draftId: 'draft-1' })
+        } finally {
+            draft.mockRestore()
+            attach.mockRestore()
+            warn.mockRestore()
+        }
+    })
+})
+
 test('a settled VM wait restores notifications for the dependent final answer', async () => {
     const status = require('./vmJobStatus')
     const { startsVmJobInCurrentThread } = require('./vmHostTaskHelper')

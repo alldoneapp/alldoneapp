@@ -502,6 +502,62 @@ refused by the validator.
   Task actions follow object access, checked for the presser.
 - Sending an email shows "This cannot be undone."
 
+**Cards from tool results** (tier A, `functions/Assistant/chatUi/chatUiResultCards.js`). When a tool
+call in an app chat run writes a task, a calendar event or an email draft, the server attaches a
+fixed card to the answer (`toolCards`, the same path as artifact previews, `artifacts.md`). The model
+does not write it and cannot change it: the card is built from the stored object (the task document,
+the event the calendar returned, the draft as Gmail stores it). `executeToolNatively` hands every
+successful result of a run with the answer's `onToolCard` hook to `attachToolResultCard`; MCP calls,
+presses on a card and WhatsApp, phone and email runs have no hook or are refused by
+`isToolCardEnabledForRun`, so they get no card. A card never fails the call: every problem is logged
+and the result goes back unchanged.
+
+- **Task** (`create_task`, `update_task`): the task, "Done" (`completeTask`) and "Postpone"
+  (`postponeTask` to tomorrow). Postpone is offered only while the task is due today or earlier (or
+  has no date): "tomorrow" would pull a task planned for later forward. No card for a task that is
+  done or that this call completed, a comment-only update, `updateAll`, or a task handed to an
+  assistant (`responsibleAssistant` / `delegatedTask`: the answer links that task already).
+- **Calendar event** (`create_calendar_event`, `update_calendar_event`): title, time (requester's
+  zone and language, `Intl.DateTimeFormat`), place, attendees (no resources) and a Link to the event.
+  No actions, and no join link: every member of the chat reads the card.
+- **Email draft** (`create_gmail_draft`, `create_gmail_reply_draft`, `update_gmail_draft`): subject,
+  To and Cc, the number of Bcc recipients (never their addresses), 160 characters of the stored body
+  and "Send" (`sendEmailDraft`, owner-only). A Gmail draft is read back with `resolveDraftTarget`, so
+  the card shows what Send would send. An Outlook draft, or a Gmail draft that cannot be read, gets
+  the card without Send. **No "Archive" on a reply draft**: a card records exactly one outcome (the
+  first press locks it), so Send and Archive on one card would exclude each other, and `archiveEmail`
+  archives one message, not the thread. `update_gmail_draft` is included because the earlier card's
+  Send refuses a changed draft (digest check); the new card is the one that sends.
+- **Actions are prepared by the shared code.** `attachToolCard` now builds every tool card with
+  `buildStoredChatCard(..., checkObjects: false)`: the same validation and `prepareChatCardActions` as
+  `show_ui`, only without the object-access check (the call just wrote the object for
+  `requestUserId`). So a tool card stores `actions` with the host wording and the callable runs its
+  buttons like any card. If the card with buttons cannot be prepared (the draft is gone), the card
+  without them is attached instead.
+- **No flooding** (decided in AT-3209): all tasks of one answer share **one** card. The first task
+  is shown with its buttons; from the second on the same surface becomes one `ObjectList` of every
+  task of the answer, without buttons (one press locks a card, so buttons for several tasks on it
+  would lock after the first). It stops at the list maximum (10); later tasks get no card and no hint.
+  Events and drafts get one card each, at most 3 per kind per answer; a later call on the same event
+  or draft replaces its card in place. The state lives per answer (keyed by the collector, reset when
+  the run opens a new answer comment). Above that, an answer holds at most `MAX_TOOL_CARDS` (8).
+- **No duplicates with `show_ui`**: when a card is attached, the result gets `cardShown`, one
+  sentence such as "This task is already shown as a card under your answer with Done and Postpone
+  buttons; do not call show_ui for it." No URL in it (a model pastes URLs into its answer). The
+  `show_ui` schema stays as it is (it sits at its character budget).
+- **Language**: the fixed words (button labels, "To:", "With …", "Open in calendar", the fallback
+  text) come from the server table `functions/Assistant/noticeLanguage.js` (`card.*` keys, en/de/es),
+  in the run's `language`, else the requester's `users/{uid}.language`. Host-action buttons still show
+  the client's own `chat_ui_action_*` label in each reader's language.
+- **No statistics card** (the optional Chart/Kpi): `get_project_happiness` and `get_inbox_days` are
+  the only tools that return series, and both are private to the requester ("Project happiness
+  entries are private to the requesting user"), while a card is read by every member of the chat.
+  The model may still draw one with `show_ui` when the user asks for it.
+
+Tests: `chatUiResultCards.test.js` (builders, languages, the merge and limit rules, channels, an
+end-to-end press through `runChatCardAction`), the host-action and WhatsApp cases of
+`chatUiToolCards.test.js`, and the "cards from tool results" block of `assistantHelper.test.js`.
+
 **Cards outside the thread** (2026-12-03). Only the app's thread draws cards; every other surface
 reads text, and an answer may be a card with little or no text. One rule set, in
 `functions/Assistant/chatUi/chatUiText.js` and its app twin

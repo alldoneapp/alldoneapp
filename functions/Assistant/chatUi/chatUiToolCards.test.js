@@ -194,4 +194,82 @@ describe('attachToolCard', () => {
             attached: false,
         })
     })
+
+    test('a WhatsApp text run gets no tool card, though it is offered show_ui', async () => {
+        // The run context the bridge builds (WhatsApp/whatsAppAssistantBridge.js): it holds its show_ui
+        // card itself and has no tool card hook and no answer comment, which is what keeps tool cards
+        // off WhatsApp (isChatUiOfferedForRun alone would let a WhatsApp text run through).
+        const runtime = {
+            projectId: 'p1',
+            requestUserId: 'u1',
+            objectType: 'topics',
+            objectId: 'c1',
+            assistantId: 'anna',
+            currentToolCallId: 'call_7',
+            sourceChannel: 'whatsapp',
+            whatsAppRunGuard: { assertActive: () => {} },
+            onShowUi: jest.fn(),
+        }
+        await expect(attachToolCard(runtime, objectCard, { db: makeDb() })).resolves.toEqual({
+            attached: false,
+            reason: 'not_shown_here',
+        })
+        await expect(isToolCardEnabledForRun({ db: makeDb(), toolRuntimeContext: runtime })).resolves.toBe(false)
+    })
+})
+
+describe('attachToolCard: host actions are prepared like on a show_ui card', () => {
+    const { createFakeFirestore } = require('../../Tests/fakeFirestore')
+    const doneCard = (taskId = 'T1') => ({
+        tool: 'create_task',
+        fallbackText: 'Task "Release notes"',
+        components: [
+            { id: 'root', component: 'Column', children: ['task', 'done'] },
+            { id: 'task', component: 'ObjectCard', objectType: 'task', objectId: taskId, projectId: 'p1' },
+            {
+                id: 'done',
+                component: 'Button',
+                child: 'done_label',
+                action: { event: { name: 'completeTask', context: { projectId: 'p1', taskId } } },
+            },
+            { id: 'done_label', component: 'Text', text: 'Done' },
+        ],
+    })
+    const fakeDb = () =>
+        createFakeFirestore({
+            'users/u1': { displayName: 'Karsten' },
+            'items/p1/tasks/T1': { name: 'Release notes' },
+            'items/p1/tasks/DONE': { name: 'Old', done: true },
+        })
+    const actionDeps = { assertObjectAccess: jest.fn(async () => {}) }
+
+    test('the stored card carries the host wording, so the callable can run its buttons', async () => {
+        const runtime = runRuntime()
+        await expect(attachToolCard(runtime, doneCard(), { db: fakeDb(), actionDeps })).resolves.toEqual({
+            attached: true,
+            surfaceId: 'tool_call_7',
+        })
+        expect(runtime.onToolCard.mock.calls[0][0].actions).toEqual({
+            done: {
+                name: 'completeTask',
+                personal: false,
+                ownerUserId: 'u1',
+                ownerName: 'Karsten',
+                host: { kind: 'completeTask', taskName: 'Release notes', text: 'Complete "Release notes"' },
+            },
+        })
+        // As the tool's own call wrote the object, there is no separate object check.
+        expect(actionDeps.assertObjectAccess).toHaveBeenCalledTimes(1)
+    })
+
+    test('an action that cannot be offered makes the card invalid, and nothing is stored', async () => {
+        const runtime = runRuntime()
+        const result = await attachToolCard(runtime, doneCard('DONE'), { db: fakeDb(), actionDeps })
+        expect(result).toEqual({
+            attached: false,
+            reason: 'invalid',
+            errors: [expect.stringMatching(/^done: completeTask task "Old" is already done/)],
+        })
+        expect(runtime.onToolCard).not.toHaveBeenCalled()
+    })
 })

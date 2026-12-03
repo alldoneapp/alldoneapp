@@ -5768,6 +5768,31 @@ async function executeToolNatively(
             console.warn('[anna workspace] Could not publish change cue', { toolName, code: error?.code })
         }
     }
+    // Cards from tool results (AT-3209, chatUi/chatUiResultCards.js): a task, calendar event or email
+    // draft this call wrote is shown under the app chat answer, built by the server from the stored
+    // object, and the result tells the model so (`cardShown`). Only runs that carry the answer's card
+    // hook get here; a card never fails the call.
+    if (typeof toolRuntimeContext?.onToolCard === 'function') {
+        try {
+            const { RESULT_CARD_TOOL_NAMES, attachToolResultCard } = require('./chatUi/chatUiResultCards')
+            if (RESULT_CARD_TOOL_NAMES.has(toolName)) {
+                return await attachToolResultCard({
+                    db: admin.firestore(),
+                    runtime: {
+                        ...toolRuntimeContext,
+                        projectId: toolRuntimeContext.projectId || projectId,
+                        requestUserId: toolRuntimeContext.requestUserId || requestUserId,
+                        assistantId: toolRuntimeContext.assistantId || assistantId,
+                    },
+                    toolName,
+                    toolArgs,
+                    result,
+                })
+            }
+        } catch (error) {
+            console.warn('[chat ui] result card skipped', { toolName, error: error?.message })
+        }
+    }
     return result
 }
 
