@@ -13980,3 +13980,31 @@ describe('public booking link tools', () => {
         expect(without.some(([, text]) => text.includes('find_public_booking_times'))).toBe(false)
     })
 })
+
+describe('a card-only answer (AT-3209)', () => {
+    const { endQuietlyWhenCardShown } = require('./assistantHelper')
+    const emptyError = () => Object.assign(new Error('empty'), { code: 'EMPTY_OPENAI_RESPONSE' })
+    async function* stream(chunks, error) {
+        for (const chunk of chunks) yield chunk
+        if (error) throw error
+    }
+    const read = async iterable => {
+        const out = []
+        for await (const chunk of iterable) out.push(chunk.content)
+        return out
+    }
+
+    test('an empty turn after a stored card ends the answer instead of failing the run', async () => {
+        await expect(read(endQuietlyWhenCardShown(stream([], emptyError()), () => true))).resolves.toEqual([])
+        await expect(
+            read(endQuietlyWhenCardShown(stream([{ content: 'Hi' }], emptyError()), () => true))
+        ).resolves.toEqual(['Hi'])
+    })
+
+    test('without a card, or for any other error, the failure stands', async () => {
+        await expect(read(endQuietlyWhenCardShown(stream([], emptyError()), () => false))).rejects.toThrow('empty')
+        await expect(read(endQuietlyWhenCardShown(stream([], new Error('rate limited')), () => true))).rejects.toThrow(
+            'rate limited'
+        )
+    })
+})

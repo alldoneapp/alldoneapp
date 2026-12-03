@@ -3680,6 +3680,21 @@ async function* convertResponsesStream(stream, usageContext = {}) {
     }
 }
 
+// A turn after `show_ui` (or a tool that attached a card) may add nothing: the card is the answer
+// (AT-3209). The Responses converter reports such a turn as an empty response after its one retry;
+// with a card already stored on the answer that is the end of the answer, not a failed run.
+async function* endQuietlyWhenCardShown(stream, hasStoredCard) {
+    try {
+        for await (const chunk of stream) yield chunk
+    } catch (error) {
+        if (isEmptyOpenAiResponseError(error) && hasStoredCard()) {
+            console.log('[chat ui] empty turn after a card: the card is the answer')
+            return
+        }
+        throw error
+    }
+}
+
 function convertResponsesStreamWithEmptyRetry(initialStream, retryStream, usageContext = {}) {
     let attempt = 0
     let iterator = convertResponsesStream(initialStream, usageContext)
@@ -12836,7 +12851,8 @@ async function storeChunks(
                     let nextToolCalls = null
                     let resumedChunksSinceLastUpdate = 0
 
-                    for await (const newChunk of newStream) {
+                    const hasStoredCard = () => !!answerCards.ui || answerCards.toolCards.length > 0
+                    for await (const newChunk of endQuietlyWhenCardShown(newStream, hasStoredCard)) {
                         await throwIfCancelled()
                         resumedChunkCount++
 
@@ -16445,6 +16461,7 @@ module.exports = {
     collectAssistantTextWithToolCalls,
     storeChunks,
     getAnswerTextsOutsideThread,
+    endQuietlyWhenCardShown,
     buildConversationAfterToolExecution,
     buildConversationAfterToolExecutions,
     buildConversationSafeToolResult,
