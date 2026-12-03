@@ -25,6 +25,10 @@ const GUARDED_CALLABLES = [
     ['generateAssistantDelegationDescriptionSecondGen', '{ forWrite: true }'],
     ['addContactToBrevoMarketingList', 'resolveMarketingSubscriptionRequest(request)'],
     ['reconcileDayRateDaysSecondGen', 'resolveDayRateRequest(db, request)'],
+    [
+        'chatUiActionSecondGen',
+        'runChatCardAction({ db: admin.firestore(), uid: request.auth.uid, data: request.data })',
+    ],
 ]
 
 describe('callables bind their request to request.auth.uid', () => {

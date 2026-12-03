@@ -2084,6 +2084,30 @@ describe('comment parent authorization', () => {
         await assertSucceeds(deleteDoc(memberComment))
     })
 
+    it('never lets a client write a chat card or its outcome (AT-3209)', async () => {
+        const memberDb = testEnv.authenticatedContext(MEMBER_ID).firestore()
+        const base = `chatComments/${PROJECT_ID}/tasks/public-task/comments`
+        const card = { catalogId: 'https://alldone.app/a2ui/catalogs/chat/v1', fallbackText: 'Send?' }
+
+        for (const field of [{ ui: card }, { uiState: { card_1: { status: 'done' } } }, { toolCards: [card] }]) {
+            await assertFails(
+                setDoc(doc(memberDb, `${base}/forged-card`), {
+                    commentText: 'Looks real',
+                    creatorId: MEMBER_ID,
+                    ...field,
+                })
+            )
+        }
+        await assertSucceeds(
+            setDoc(doc(memberDb, `${base}/own-comment`), { commentText: 'Plain comment', creatorId: MEMBER_ID })
+        )
+        const ownComment = doc(memberDb, `${base}/own-comment`)
+        await assertFails(updateDoc(ownComment, { ui: card }))
+        await assertFails(updateDoc(ownComment, { 'uiState.card_1': { status: 'answered' } }))
+        await assertFails(updateDoc(ownComment, { toolCards: [card] }))
+        await assertSucceeds(updateDoc(ownComment, { commentText: 'Still editable' }))
+    })
+
     it.each([
         ['tasks', 'public-task'],
         ['notes', 'followed-note'],

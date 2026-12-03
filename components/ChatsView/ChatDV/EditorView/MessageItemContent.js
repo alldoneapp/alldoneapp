@@ -21,6 +21,7 @@ export default function MessageItemContent({
     isLoading,
     assistantRun,
     ui,
+    uiState,
     linkedEmail,
     linkedEmailGmailData,
     linkedEmailSentByOwner,
@@ -58,6 +59,7 @@ export default function MessageItemContent({
                     isLoading={isLoading}
                     assistantRun={assistantRun}
                     ui={ui}
+                    uiState={uiState}
                     assistantId={creatorId}
                     linkedEmail={linkedEmail}
                     linkedEmailGmailData={linkedEmailGmailData}

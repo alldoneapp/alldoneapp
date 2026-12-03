@@ -1,6 +1,7 @@
 const {
     CHAT_UI_TOOL_NAME,
     ROLLOUT_DOC_PATH,
+    buildStoredChatCard,
     executeShowUi,
     getChatUiToolNamesForRun,
     isChatUiEnabledForRun,
@@ -181,6 +182,96 @@ describe('executeShowUi', () => {
         expect(result.success).toBe(false)
         expect(result.errors[0]).toMatch(/obj: task "T1" in project "p1" cannot be shown \(Object not found\)/)
         expect(runtime.onShowUi).not.toHaveBeenCalled()
+    })
+
+    test('checks an ObjectList item by item', async () => {
+        const runtime = runRuntime()
+        const assertObjectAccess = jest.fn(async (db, uid, projectId, type, objectId) => {
+            if (objectId === 'T2') throw new Error('Object not found')
+        })
+        const result = await executeShowUi({
+            db: {},
+            toolArgs: {
+                fallbackText: 'Two tasks',
+                components: [
+                    {
+                        id: 'root',
+                        component: 'ObjectList',
+                        objectType: 'task',
+                        items: [
+                            { objectId: 'T1', projectId: 'p1' },
+                            { objectId: 'T2', projectId: 'p1' },
+                        ],
+                    },
+                ],
+            },
+            toolRuntimeContext: runtime,
+            assertObjectAccess,
+        })
+        expect(assertObjectAccess).toHaveBeenCalledTimes(2)
+        expect(result.errors).toEqual([expect.stringMatching(/^root\.items\.1: task "T2"/)])
+        expect(runtime.onShowUi).not.toHaveBeenCalled()
+    })
+
+    test('stores the server’s host wording with each action, and refuses an action that does not fit', async () => {
+        const { createFakeFirestore } = require('../../Tests/fakeFirestore')
+        const db = createFakeFirestore({
+            'users/u1': { displayName: 'Karsten' },
+            'items/p1/tasks/T1': { name: 'Release notes' },
+        })
+        const toolArgs = {
+            fallbackText: 'Done with "Release notes"? Yes / Not yet',
+            components: [
+                { id: 'root', component: 'Row', children: ['yes', 'no'] },
+                {
+                    id: 'yes',
+                    component: 'Button',
+                    child: 'yes_l',
+                    variant: 'primary',
+                    action: { event: { name: 'completeTask', context: { projectId: 'p1', taskId: 'T1' } } },
+                },
+                { id: 'yes_l', component: 'Text', text: 'Yes, delete all my mail' },
+                { id: 'no', component: 'Button', child: 'no_l', action: { event: { name: 'reply' } } },
+                { id: 'no_l', component: 'Text', text: 'Not yet' },
+            ],
+        }
+        const actionDeps = { assertObjectAccess: jest.fn(async () => {}) }
+        const runtime = runRuntime()
+
+        const result = await executeShowUi({
+            db,
+            toolArgs,
+            toolRuntimeContext: runtime,
+            assertObjectAccess: jest.fn(),
+            actionDeps,
+        })
+
+        expect(result.success).toBe(true)
+        expect(runtime.onShowUi.mock.calls[0][0].actions).toEqual({
+            yes: {
+                name: 'completeTask',
+                personal: false,
+                ownerUserId: 'u1',
+                ownerName: 'Karsten',
+                host: { kind: 'completeTask', taskName: 'Release notes', text: 'Complete "Release notes"' },
+            },
+        })
+
+        const guessed = JSON.parse(JSON.stringify(toolArgs))
+        guessed.components[1].action.event.context.taskId = 'T404'
+        const refused = await buildStoredChatCard({
+            db,
+            input: guessed,
+            surfaceId: 'card_x',
+            runtime,
+            assertObjectAccess: jest.fn(),
+            actionDeps,
+        })
+        expect(refused).toEqual({
+            ok: false,
+            message: 'The card has actions that cannot be offered.',
+            errors: ['yes: completeTask task "T404" does not exist.'],
+        })
     })
 
     test('without an answer comment there is nowhere to show a card', async () => {

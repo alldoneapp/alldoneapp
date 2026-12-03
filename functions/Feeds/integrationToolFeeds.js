@@ -35,6 +35,9 @@ const INTEGRATION_ACTIVITY_TOOLS = {
     update_gmail_draft: SERVICE_EMAIL,
     update_gmail_email: SERVICE_EMAIL,
     correct_email_classification: SERVICE_EMAIL,
+    // Not an assistant tool: "Send" on a chat card the mailbox owner pressed (AT-3209,
+    // Assistant/chatUi/chatUiActions.js), recorded through this same entry point.
+    send_gmail_draft: SERVICE_EMAIL,
     create_calendar_event: SERVICE_CALENDAR,
     update_calendar_event: SERVICE_CALENDAR,
     delete_calendar_event: SERVICE_CALENDAR,
@@ -296,6 +299,17 @@ function buildIntegrationActivity(toolName, toolArgs = {}, result = {}, dateOpti
         case 'update_gmail_draft':
             if (!draftUpdateChangedAnything(args, result)) return null
             return { ...base, entryText: describeDraft('updated', result, result.subject) }
+        case 'send_gmail_draft': {
+            const subject = quoted(result.subject)
+            const recipients = formatPeople(result.to)
+            const entryText = [
+                subject ? `sent the email ${subject}` : 'sent an email',
+                recipients ? `to ${recipients}` : '',
+            ]
+                .filter(Boolean)
+                .join(' ')
+            return { ...base, entryText }
+        }
         case 'update_gmail_email': {
             const activity = buildEmailUpdateActivity(result)
             return activity ? { ...base, ...activity } : null

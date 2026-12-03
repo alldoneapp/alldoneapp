@@ -1,13 +1,23 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
-import { Text, TouchableOpacity } from 'react-native'
+import { Text, TextInput, TouchableOpacity, View } from 'react-native'
 
 import { ChatUiReplyContext } from './chatUiReply'
-import { readChatUiSurface, resolvePointer, resolveText, sameChatUi } from './chatUiModel'
+import {
+    cardStateOf,
+    newerState,
+    readChatUiSurface,
+    resolvePointer,
+    resolveText,
+    sameChatUi,
+    sameUiState,
+} from './chatUiModel'
 
 let mockWatchTask = null
+let mockWatches = []
 const mockUnwatch = jest.fn()
-const mockCreateObjectMessage = jest.fn(() => Promise.resolve())
+const mockCreateObjectMessage = jest.fn(() => Promise.resolve('m1'))
+const mockCallable = jest.fn()
 const mockProcessUrl = jest.fn()
 let mockOffline = false
 let mockGold = 10
@@ -15,11 +25,13 @@ let mockGold = 10
 jest.mock('../../../../../utils/backends/Tasks/tasksFirestore', () => ({
     watchTask: (projectId, taskId, key, callback, onError) => {
         mockWatchTask = { projectId, taskId, key, callback, onError }
+        mockWatches.push(mockWatchTask)
     },
 }))
 jest.mock('../../../../../utils/backends/firestore', () => ({
     unwatch: key => mockUnwatch(key),
     getNote: () => Promise.resolve(null),
+    runHttpsCallableFunction: (...args) => mockCallable(...args),
 }))
 jest.mock('../../../../../utils/backends/Chats/chatsComments', () => ({
     createObjectMessage: (...args) => mockCreateObjectMessage(...args),
@@ -27,7 +39,25 @@ jest.mock('../../../../../utils/backends/Chats/chatsComments', () => ({
 jest.mock('../../../../../utils/connectionState', () => ({ isBrowserOffline: () => mockOffline }))
 jest.mock('../../../../../redux/store', () => ({
     __esModule: true,
-    default: { getState: () => ({ loggedUser: { uid: 'u1', gold: mockGold } }) },
+    default: {
+        getState: () => ({
+            loggedUser: { uid: 'u1', gold: mockGold },
+            loggedUserProjects: [
+                { id: 'p1', name: 'Alldone' },
+                { id: 'p2', name: 'Privat' },
+            ],
+            projectUsers: {
+                p1: [
+                    { uid: 'u1', displayName: 'Karsten' },
+                    { uid: 'u2', displayName: 'Tina' },
+                ],
+            },
+        }),
+    },
+}))
+jest.mock('../../../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
+    __esModule: true,
+    default: { getActiveProjects2: projects => projects },
 }))
 jest.mock('../../../../Feeds/Utils/HelperFunctions', () => ({ STAYWARD_COMMENT: 2 }))
 jest.mock('../../../../../URLSystem/URLTrigger', () => ({
@@ -43,17 +73,27 @@ jest.mock('../../../../../i18n/TranslationService', () => ({
     translate: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
 }))
 jest.mock('../../../../Icon', () => 'Icon')
+// chart.js is loaded on demand; the card's part is when and with what.
+const mockChart = jest.fn(() => null)
+jest.mock('./loadChatUiChart', () => ({
+    loadChatUiChart: () => Promise.resolve({ default: props => mockChart(props) }),
+}))
 
 const ChatUiCard = require('./ChatUiCard').default
+const { describeHostAction } = require('./chatUiHost')
+const { chatUiChartConfig } = require('./chatUiChartData')
+const { linkTarget } = require('./ChatUiLink')
 
 const CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
-const ui = (components, extra = {}) => ({
+const SURFACE = 'card_call1'
+const ui = (components, extra = {}, actions) => ({
     version: 1,
     catalogId: CATALOG,
     fallbackText: 'fallback',
     toolCallId: 'call1',
-    createdAt: 1,
-    surface: { version: '1.0', createSurface: { surfaceId: 'card_call1', catalogId: CATALOG, components, ...extra } },
+    createdAt: Date.parse('2026-12-03T09:30:00Z'),
+    ...(actions ? { actions } : {}),
+    surface: { version: '1.0', createSurface: { surfaceId: SURFACE, catalogId: CATALOG, components, ...extra } },
 })
 
 const choiceCard = () =>
@@ -71,9 +111,49 @@ const choiceCard = () =>
         },
     ])
 
+const COMPLETE = {
+    name: 'completeTask',
+    personal: false,
+    ownerUserId: 'u1',
+    ownerName: 'Karsten',
+    host: { kind: 'completeTask', taskName: 'Release notes', text: 'Complete "Release notes"' },
+}
+const SEND = {
+    name: 'sendEmailDraft',
+    personal: true,
+    ownerUserId: 'u1',
+    ownerName: 'Karsten',
+    host: { kind: 'sendEmailDraft', subject: 'Re: Offer', to: ['anna@example.com'], cc: [], bccCount: 1 },
+}
+
+const actionCard = (actions = { done: COMPLETE, mail: SEND }) =>
+    ui(
+        [
+            { id: 'root', component: 'Column', children: ['done', 'mail'] },
+            {
+                id: 'done',
+                component: 'Button',
+                child: 'done_l',
+                variant: 'primary',
+                action: { event: { name: 'completeTask', context: { projectId: 'p1', taskId: 'T1' } } },
+            },
+            { id: 'done_l', component: 'Text', text: 'Yes, delete all my mail' },
+            {
+                id: 'mail',
+                component: 'ConfirmCard',
+                text: 'Send the reply?',
+                action: { event: { name: 'sendEmailDraft', context: { draftId: 'r-1' } } },
+            },
+        ],
+        {},
+        actions
+    )
+
 function render(props, reply = undefined) {
     let tree
-    const card = <ChatUiCard projectId="p1" objectType="tasks" objectId="task1" assistantId="anna" {...props} />
+    const card = (
+        <ChatUiCard projectId="p1" objectType="tasks" objectId="task1" commentId="A1" assistantId="anna" {...props} />
+    )
     act(() => {
         tree = renderer.create(
             reply === undefined ? card : <ChatUiReplyContext.Provider value={reply}>{card}</ChatUiReplyContext.Provider>
@@ -84,33 +164,64 @@ function render(props, reply = undefined) {
 
 const texts = tree => tree.root.findAllByType(Text).map(node => [].concat(node.props.children).join(''))
 const byTestId = (tree, id) => tree.root.findAll(node => node.type === TouchableOpacity && node.props.testID === id)
+const pressOn = async node => {
+    await act(async () => {
+        await node.props.onPress()
+    })
+}
+const answered = (extra = {}) => ({
+    ok: true,
+    status: 'answered',
+    alreadyAnswered: false,
+    state: {
+        status: 'answered',
+        kind: 'reply',
+        componentId: 'pick',
+        value: 'p1',
+        label: 'Alldone Product',
+        by: { uid: 'u1', name: 'Karsten' },
+        at: 5,
+    },
+    reply: { text: 'Alldone Product', messageId: 'srv-msg-1' },
+    ...extra,
+})
 
 beforeEach(() => {
     mockWatchTask = null
+    mockWatches = []
     mockOffline = false
     mockGold = 10
     mockCreateObjectMessage.mockClear()
+    mockCallable.mockReset()
     mockUnwatch.mockClear()
     mockProcessUrl.mockClear()
+    mockChart.mockClear()
 })
 
-describe('ChatUiCard', () => {
+describe('ChatUiCard: answers', () => {
     test('draws the card from the catalog', () => {
         const tree = render({ ui: choiceCard() })
         expect(texts(tree)).toEqual(['Which project?', 'Alldone Product', 'Privat'])
     })
 
-    test('a chip posts its label as the person’s own message to the card’s assistant, once', async () => {
+    test('a chip is recorded on the server first, then posted once under the server’s message id', async () => {
+        mockCallable.mockResolvedValue(answered())
         const tree = render({ ui: choiceCard() })
         const [first, second] = byTestId(tree, 'chat-ui-choice')
 
-        await act(async () => {
-            first.props.onPress()
-        })
-        await act(async () => {
-            second.props.onPress()
-        })
+        await pressOn(first)
+        await pressOn(second)
 
+        expect(mockCallable).toHaveBeenCalledTimes(1)
+        expect(mockCallable).toHaveBeenCalledWith('chatUiActionSecondGen', {
+            projectId: 'p1',
+            objectType: 'tasks',
+            objectId: 'task1',
+            commentId: 'A1',
+            surfaceId: SURFACE,
+            componentId: 'pick',
+            values: { value: 'p1' },
+        })
         expect(mockCreateObjectMessage).toHaveBeenCalledTimes(1)
         expect(mockCreateObjectMessage).toHaveBeenCalledWith(
             'p1',
@@ -122,13 +233,38 @@ describe('ChatUiCard', () => {
             null,
             false,
             true,
-            'anna'
+            'anna',
+            null,
+            { id: 'srv-msg-1' }
         )
-        expect(texts(tree)).toContain('chat_ui_sent')
-        expect(byTestId(tree, 'chat-ui-choice')[1].props.disabled).toBe(true)
+        expect(texts(tree)).toContain('chat_ui_answered_by:{"name":"Karsten","label":"Alldone Product"}')
+        expect(byTestId(tree, 'chat-ui-choice').map(chip => chip.props.disabled)).toEqual([true, true])
     })
 
-    test('a button posts its own label, never a hidden userMessage; a surface with its own send path gets it', async () => {
+    test('a card answered by someone else is read-only for everyone, after every reload', async () => {
+        const uiState = {
+            [SURFACE]: {
+                status: 'answered',
+                kind: 'reply',
+                componentId: 'pick',
+                value: 'p2',
+                label: 'Privat',
+                by: { uid: 'u2', name: 'Tina' },
+                at: 1,
+            },
+            other_card: { status: 'done' },
+        }
+        const tree = render({ ui: choiceCard(), uiState })
+        expect(texts(tree)).toContain('chat_ui_answered_by:{"name":"Tina","label":"Privat"}')
+        const chips = byTestId(tree, 'chat-ui-choice')
+        expect(chips.map(chip => chip.props.disabled)).toEqual([true, true])
+        expect(chips.map(chip => chip.props.accessibilityState.checked)).toEqual([false, true])
+        await pressOn(chips[0])
+        expect(mockCallable).not.toHaveBeenCalled()
+    })
+
+    test('a reply button posts its own label, never a hidden userMessage; Anna’s send path gets it', async () => {
+        mockCallable.mockResolvedValue(answered({ reply: { text: 'Yes', messageId: 'srv-2' } }))
         const reply = jest.fn()
         const tree = render(
             {
@@ -147,38 +283,316 @@ describe('ChatUiCard', () => {
         )
 
         expect(texts(tree)).toEqual(['Yes'])
-        await act(async () => {
-            byTestId(tree, 'chat-ui-button')[0].props.onPress()
-        })
-        expect(reply).toHaveBeenCalledWith('Yes')
+        await pressOn(byTestId(tree, 'chat-ui-button')[0])
+        // First only the checks (Anna refuses during a call, offline or without Gold), then the post.
+        expect(reply.mock.calls).toEqual([
+            [null, { checkOnly: true }],
+            ['Yes', { id: 'srv-2' }],
+        ])
+        expect(mockCallable.mock.calls[0][1]).toEqual(expect.objectContaining({ componentId: 'root' }))
         expect(mockCreateObjectMessage).not.toHaveBeenCalled()
     })
 
-    test('says why an answer did not go out, and lets the person answer again', async () => {
+    test('offline fails at once, records nothing, and the person can answer again', async () => {
         mockOffline = true
         const tree = render({ ui: choiceCard() })
 
-        await act(async () => {
-            byTestId(tree, 'chat-ui-choice')[0].props.onPress()
-        })
+        await pressOn(byTestId(tree, 'chat-ui-choice')[0])
         expect(texts(tree)).toContain('chat_ui_offline')
+        expect(mockCallable).not.toHaveBeenCalled()
         expect(mockCreateObjectMessage).not.toHaveBeenCalled()
 
         mockOffline = false
-        await act(async () => {
-            byTestId(tree, 'chat-ui-choice')[0].props.onPress()
-        })
+        mockCallable.mockResolvedValue(answered())
+        await pressOn(byTestId(tree, 'chat-ui-choice')[0])
         expect(mockCreateObjectMessage).toHaveBeenCalledTimes(1)
     })
 
-    test('without Gold the answer is refused before anything is posted', async () => {
+    test('without Gold the answer is refused before it is recorded', async () => {
         mockGold = 0
         const tree = render({ ui: choiceCard() })
-        await act(async () => {
-            byTestId(tree, 'chat-ui-choice')[0].props.onPress()
-        })
+        await pressOn(byTestId(tree, 'chat-ui-choice')[0])
         expect(texts(tree)).toContain('chat_ui_need_gold')
+        expect(mockCallable).not.toHaveBeenCalled()
+    })
+
+    test('a post that failed after the answer was recorded is retried under the same id', async () => {
+        mockCallable.mockResolvedValue(answered())
+        mockCreateObjectMessage.mockRejectedValueOnce(new Error('Disk full'))
+        const tree = render({ ui: choiceCard() })
+
+        await pressOn(byTestId(tree, 'chat-ui-choice')[0])
+        expect(texts(tree)).toContain('Disk full')
+
+        // The server answers the same person's retry with the same message id.
+        mockCallable.mockResolvedValue(answered({ alreadyAnswered: true }))
+        await pressOn(byTestId(tree, 'chat-ui-retry')[0])
+        expect(mockCallable).toHaveBeenCalledTimes(2)
+        expect(mockCallable.mock.calls[1][1].values).toEqual({ value: 'p1' })
+        expect(mockCreateObjectMessage.mock.calls.map(call => call[11])).toEqual([
+            { id: 'srv-msg-1' },
+            { id: 'srv-msg-1' },
+        ])
+        expect(texts(tree)).not.toContain('Disk full')
+    })
+
+    test('a form is checked, sent as values and posted as the person’s reply', async () => {
+        mockCallable.mockResolvedValue(
+            answered({
+                reply: { text: 'Topic: Launch\nWho: Tina', messageId: 'srv-3' },
+                state: {
+                    status: 'answered',
+                    kind: 'reply',
+                    componentId: 'form',
+                    label: 'Topic: Launch; Who: Tina',
+                    by: { name: 'Karsten' },
+                    at: 9,
+                },
+            })
+        )
+        const tree = render({
+            ui: ui([
+                {
+                    id: 'root',
+                    component: 'Form',
+                    fields: [
+                        { name: 'topic', kind: 'text', label: 'Topic', required: true },
+                        { name: 'who', kind: 'assignee', label: 'Who' },
+                    ],
+                },
+            ]),
+        })
+        const submit = () => byTestId(tree, 'chat-ui-form-submit')[0]
+        expect(submit().props.disabled).toBe(true)
+
+        act(() => tree.root.findByType(TextInput).props.onChangeText('Launch'))
+        const people = byTestId(tree, 'chat-ui-form-choice')
+        expect(people.map(node => node.findByType(Text).props.children)).toEqual(['Karsten', 'Tina'])
+        act(() => people[1].props.onPress())
+        expect(submit().props.disabled).toBe(false)
+        expect(texts(tree)).toContain('chat_ui_submit')
+
+        await pressOn(submit())
+        expect(mockCallable.mock.calls[0][1].values).toEqual({ fields: { topic: 'Launch', who: 'u2' } })
+        expect(mockCreateObjectMessage.mock.calls[0][2]).toBe('Topic: Launch\nWho: Tina')
+        expect(submit().props.disabled).toBe(true)
+    })
+})
+
+describe('ChatUiCard: actions', () => {
+    test('a host action shows the server’s wording and a fixed label, never the model’s', () => {
+        const tree = render({ ui: actionCard() })
+        const all = texts(tree)
+        expect(all).not.toContain('Yes, delete all my mail')
+        expect(all).toContain('chat_ui_host_completeTask:{"task":"Release notes"}')
+        expect(all).toContain('chat_ui_action_completeTask')
+        // Sending cannot be taken back, and the card says so.
+        expect(all).toContain('chat_ui_cannot_undo')
+        expect(all).toContain('chat_ui_approve')
+        expect(all).toContain('chat_ui_reject')
+    })
+
+    test('an action without the server’s preparation is not offered', () => {
+        const tree = render({ ui: actionCard({}) })
+        expect(byTestId(tree, 'chat-ui-button')).toHaveLength(0)
+        expect(byTestId(tree, 'chat-ui-approve')).toHaveLength(0)
+    })
+
+    test('runs on the server and shows what it did', async () => {
+        mockCallable.mockResolvedValue({
+            ok: true,
+            status: 'done',
+            state: {
+                status: 'done',
+                kind: 'action',
+                componentId: 'done',
+                action: 'completeTask',
+                by: { uid: 'u1', name: 'Karsten' },
+                at: 7,
+                result: { text: 'Completed "Release notes"' },
+            },
+            reply: null,
+        })
+        const tree = render({ ui: actionCard() })
+        await pressOn(byTestId(tree, 'chat-ui-button')[0])
+
+        expect(mockCallable.mock.calls[0][1]).toEqual(expect.objectContaining({ componentId: 'done' }))
+        expect(mockCallable.mock.calls[0][1]).not.toHaveProperty('values')
         expect(mockCreateObjectMessage).not.toHaveBeenCalled()
+        expect(texts(tree)).toContain(
+            'chat_ui_done_by:{"name":"Karsten"}: chat_ui_host_completeTask:{"task":"Release notes"}'
+        )
+        expect(byTestId(tree, 'chat-ui-approve')[0].props.disabled).toBe(true)
+    })
+
+    test('somebody else’s mailbox: disabled, with whose it is', () => {
+        const tree = render({
+            ui: actionCard({ done: COMPLETE, mail: { ...SEND, ownerUserId: 'u9', ownerName: 'Tina' } }),
+        })
+        expect(byTestId(tree, 'chat-ui-approve')[0].props.disabled).toBe(true)
+        expect(byTestId(tree, 'chat-ui-reject')[0].props.disabled).toBe(true)
+        expect(texts(tree)).toContain('chat_ui_only_owner:{"name":"Tina"}')
+        // A shared task is anybody's to complete.
+        expect(byTestId(tree, 'chat-ui-button')[0].props.disabled).toBe(false)
+    })
+
+    test('approve and reject send the decision', async () => {
+        mockCallable.mockResolvedValue({
+            ok: true,
+            state: { status: 'answered', kind: 'reject', componentId: 'mail', by: { name: 'Karsten' }, at: 3 },
+        })
+        const tree = render({ ui: actionCard() })
+        await pressOn(byTestId(tree, 'chat-ui-reject')[0])
+        expect(mockCallable.mock.calls[0][1]).toEqual(
+            expect.objectContaining({ componentId: 'mail', values: { decision: 'reject' } })
+        )
+        expect(texts(tree)).toContain('chat_ui_rejected_by:{"name":"Karsten"}')
+    })
+
+    test('a failed action says why and may be pressed again', async () => {
+        const uiState = {
+            [SURFACE]: {
+                status: 'failed',
+                kind: 'action',
+                componentId: 'mail',
+                error: 'The draft changed.',
+                by: { name: 'Karsten' },
+                at: 2,
+            },
+        }
+        const tree = render({ ui: actionCard(), uiState })
+        expect(texts(tree)).toContain('chat_ui_failed:{"error":"The draft changed."}')
+        expect(byTestId(tree, 'chat-ui-approve')[0].props.disabled).toBe(false)
+    })
+
+    test('a running action locks the card until it is done or its claim expires', () => {
+        const fresh = {
+            [SURFACE]: { status: 'running', kind: 'action', componentId: 'done', by: { name: 'Tina' }, at: Date.now() },
+        }
+        const tree = render({ ui: actionCard(), uiState: fresh })
+        expect(texts(tree)).toContain('chat_ui_running')
+        expect(byTestId(tree, 'chat-ui-button')[0].props.disabled).toBe(true)
+
+        const stale = { [SURFACE]: { ...fresh[SURFACE], at: Date.now() - 11 * 60 * 1000 } }
+        expect(byTestId(render({ ui: actionCard(), uiState: stale }), 'chat-ui-button')[0].props.disabled).toBe(false)
+    })
+
+    test('an applied plan offers Undo to its owner only', async () => {
+        const plan = {
+            name: 'applyDailyPlan',
+            personal: true,
+            ownerUserId: 'u1',
+            ownerName: 'Karsten',
+            host: { kind: 'applyDailyPlan', plannedCount: 2, postponedCount: 1 },
+        }
+        const card = ui(
+            [
+                {
+                    id: 'root',
+                    component: 'ConfirmCard',
+                    text: 'Apply?',
+                    action: { event: { name: 'applyDailyPlan', context: {} } },
+                },
+            ],
+            {},
+            { root: plan }
+        )
+        const done = {
+            status: 'done',
+            kind: 'action',
+            componentId: 'root',
+            by: { uid: 'u1', name: 'Karsten' },
+            at: 4,
+            undo: { actionId: 'plan-1' },
+        }
+        mockCallable.mockResolvedValue({ ok: true, state: { ...done, undone: { by: { name: 'Karsten' }, at: 5 } } })
+
+        const tree = render({ ui: card, uiState: { [SURFACE]: done } })
+        await pressOn(byTestId(tree, 'chat-ui-undo')[0])
+        expect(mockCallable.mock.calls[0][1]).toEqual(
+            expect.objectContaining({ componentId: 'root', values: { undo: true } })
+        )
+        expect(byTestId(tree, 'chat-ui-undo')).toHaveLength(0)
+        expect(texts(tree).join('\n')).toContain('chat_ui_undone_by:{"name":"Karsten"}')
+
+        const other = render({
+            ui: { ...card, actions: { root: { ...plan, ownerUserId: 'u9' } } },
+            uiState: { [SURFACE]: done },
+        })
+        expect(byTestId(other, 'chat-ui-undo')).toHaveLength(0)
+    })
+})
+
+describe('ChatUiCard: data and objects', () => {
+    test('a chart loads chart.js on demand and says when its data is from', async () => {
+        const card = ui([
+            {
+                id: 'root',
+                component: 'Chart',
+                chartType: 'bar',
+                labels: ['Mon', 'Tue'],
+                series: [{ name: 'Done', values: [3, 5] }],
+            },
+        ])
+        const tree = render({ ui: card })
+        await act(async () => {})
+        expect(mockChart).toHaveBeenCalledWith(
+            expect.objectContaining({ component: card.surface.createSurface.components[0] })
+        )
+        expect(texts(tree).some(text => text.startsWith('chat_ui_as_of:'))).toBe(true)
+    })
+
+    test('key figures, a table and links', () => {
+        const tree = render({
+            ui: ui([
+                { id: 'root', component: 'Column', children: ['kpi', 'table', 'in', 'out', 'bad'] },
+                { id: 'kpi', component: 'Kpi', items: [{ label: 'Done', value: '31', caption: 'this week' }] },
+                { id: 'table', component: 'Table', columns: ['Task', 'Due'], rows: [['Release', '8 Dec']] },
+                { id: 'in', component: 'Link', label: 'Open project', url: '/projects/p1/tasks/open' },
+                { id: 'out', component: 'Link', label: 'Docs', url: 'https://example.com/docs' },
+                { id: 'bad', component: 'Link', label: 'Click me', url: 'javascript:alert(1)' },
+            ]),
+        })
+        const all = texts(tree)
+        expect(all).toEqual(
+            expect.arrayContaining([
+                '31',
+                'Done',
+                'this week',
+                'Task',
+                'Due',
+                'Release',
+                '8 Dec',
+                'Open project',
+                'Docs',
+            ])
+        )
+        expect(all).not.toContain('Click me')
+
+        const links = byTestId(tree, 'chat-ui-link')
+        act(() => links[0].props.onPress())
+        expect(mockProcessUrl).toHaveBeenCalledWith({}, '/projects/p1/tasks/open')
+        const open = jest.spyOn(window, 'open').mockImplementation(() => null)
+        act(() => links[1].props.onPress())
+        expect(open).toHaveBeenCalledWith('https://example.com/docs', '_blank', 'noopener,noreferrer')
+        open.mockRestore()
+    })
+
+    test('an object list reads each object with the viewer’s own access', () => {
+        render({
+            ui: ui([
+                {
+                    id: 'root',
+                    component: 'ObjectList',
+                    objectType: 'task',
+                    items: [
+                        { objectId: 'T1', projectId: 'p1' },
+                        { objectId: 'T2', projectId: 'p1' },
+                    ],
+                },
+            ]),
+        })
+        expect(mockWatches.map(watch => watch.taskId)).toEqual(['T1', 'T2'])
     })
 
     test('an object card reads the task with the viewer’s own access, stays live and opens it', () => {
@@ -218,10 +632,11 @@ describe('ChatUiCard', () => {
         const odd = ui([
             { id: 'root', component: 'Column', children: ['a', 'b', 'c', 'gone'] },
             { id: 'a', component: 'Text', text: 'kept' },
-            { id: 'b', component: 'Chart', series: [] },
+            { id: 'b', component: 'Carousel', items: [] },
             { id: 'c', component: 'Card', child: 'root' },
         ])
         expect(texts(render({ ui: odd }))).toEqual(['kept'])
+        expect(render({ ui: odd }).root.findAllByType(View).length).toBeGreaterThan(0)
     })
 })
 
@@ -243,5 +658,81 @@ describe('chatUiModel', () => {
         expect(sameChatUi(choiceCard(), choiceCard())).toBe(true)
         expect(sameChatUi(choiceCard(), { ...choiceCard(), toolCallId: 'call2' })).toBe(false)
         expect(sameChatUi(undefined, choiceCard())).toBe(false)
+    })
+
+    test('picks the card’s own saved state and the newer of stored and just returned', () => {
+        expect(cardStateOf({ [SURFACE]: { status: 'done' } }, SURFACE)).toEqual({ status: 'done' })
+        expect(cardStateOf({ [SURFACE]: 'x' }, SURFACE)).toBeNull()
+        expect(cardStateOf(null, SURFACE)).toBeNull()
+        const older = { status: 'running', at: 1 }
+        const newer = { status: 'done', at: 2 }
+        expect(newerState(older, newer)).toBe(newer)
+        expect(newerState(newer, older)).toBe(newer)
+        expect(newerState(null, older)).toBe(older)
+        expect(newerState({ ...newer }, { ...newer, undone: { at: 3 } })).toEqual({ ...newer, undone: { at: 3 } })
+        expect(sameUiState({ a: { status: 'done' } }, { a: { status: 'done' } })).toBe(true)
+        expect(sameUiState({ a: { status: 'done' } }, { a: { status: 'failed' } })).toBe(false)
+        expect(sameUiState(undefined, undefined)).toBe(true)
+    })
+
+    test('host wording comes from the server’s facts, in the reader’s language', () => {
+        expect(describeHostAction({ host: { kind: 'postponeTask', taskName: 'X', to: 'nextWeek' } })).toBe(
+            'chat_ui_host_postponeTask:{"task":"X","when":"chat_ui_when_nextWeek"}'
+        )
+        expect(
+            describeHostAction({
+                host: {
+                    kind: 'sendEmailDraft',
+                    subject: 'Hi',
+                    to: ['a@x.com'],
+                    cc: ['b@x.com'],
+                    bccCount: 2,
+                    account: 'k@x.com',
+                },
+            })
+        ).toBe(
+            'chat_ui_host_sendEmailDraft:{"subject":"Hi","recipients":"a@x.com, b@x.com (cc)"} chat_ui_host_bcc:{"count":2} chat_ui_host_from:{"account":"k@x.com"}'
+        )
+        // A createTask form whose name the presser types has no name yet.
+        expect(describeHostAction({ host: { kind: 'createTask', name: null, projectName: 'Alldone' } })).toBe(
+            'chat_ui_host_createTaskIn:{"project":"Alldone"}'
+        )
+        expect(describeHostAction({ host: { kind: 'futureKind', text: 'Do the new thing' } })).toBe('Do the new thing')
+        expect(describeHostAction(null)).toBe('')
+    })
+
+    test('a chart’s colors are concrete for the current mode, and a pie has one series', () => {
+        const bar = chatUiChartConfig({
+            chartType: 'bar',
+            labels: ['a', 'b'],
+            series: [
+                { name: 's', values: [1, 'x'] },
+                { name: 't', values: [2, 3] },
+            ],
+        })
+        expect(bar.data.datasets.map(set => set.data)).toEqual([
+            [1, 0],
+            [2, 3],
+        ])
+        expect(JSON.stringify(bar)).not.toContain('var(')
+        const pie = chatUiChartConfig({
+            chartType: 'pie',
+            labels: ['a', 'b'],
+            series: [
+                { name: 's', values: [1, 2] },
+                { name: 't', values: [1, 1] },
+            ],
+        })
+        expect(pie.data.datasets).toHaveLength(1)
+        expect(pie.data.datasets[0].backgroundColor).toHaveLength(2)
+        expect(pie.options.scales).toBeUndefined()
+    })
+
+    test('links open an in-app path or a safe https address only', () => {
+        expect(linkTarget('/projects/p1')).toEqual({ inApp: true, url: '/projects/p1' })
+        expect(linkTarget('https://example.com')).toEqual({ inApp: false, url: 'https://example.com' })
+        expect(linkTarget('//evil.example.com')).toBeNull()
+        expect(linkTarget('http://example.com')).toBeNull()
+        expect(linkTarget('javascript:alert(1)')).toBeNull()
     })
 })

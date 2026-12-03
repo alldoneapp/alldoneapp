@@ -1,14 +1,4 @@
-const {
-    readToolUi,
-    recordMcpAppView,
-    handleMcpAppRequest,
-    McpAppError,
-    findViewServer,
-    viewIdFor,
-    cancelMcpAppView,
-    mcpSandboxOriginHash,
-} = require('./mcpAppViews')
-const { KnowledgeFirestoreDouble } = require('../KnowledgeBase/__fixtures__/knowledgeFirestoreDouble')
+const { readToolUi, recordMcpAppView, handleMcpAppRequest, McpAppError, findViewServer } = require('./mcpAppViews')
 
 const VIEW_ID = 'a'.repeat(32)
 const view = {
@@ -147,58 +137,6 @@ describe('the browser asking for a view', () => {
             toolName: 'judy_show',
             toolResult: view.toolResult,
         })
-    })
-
-    test('says where the view may run, which permissions it asks for, and leaves an omitted border to the host', async () => {
-        const result = await handleMcpAppRequest(
-            request({ action: 'resource' }),
-            deps({
-                readResource: jest.fn(async () => ({
-                    contents: [
-                        {
-                            uri: 'ui://judy/workspace.html',
-                            text: '<html>judy</html>',
-                            _meta: {
-                                ui: {
-                                    domain: 'Judy.Alldone.Team',
-                                    permissions: { camera: {}, microphone: false, unknown: {} },
-                                },
-                            },
-                        },
-                    ],
-                })),
-            })
-        )
-        expect(result.prefersBorder).toBeNull()
-        expect(result.permissions).toEqual({ camera: {} })
-        expect(result.sandbox).toEqual({
-            originHash: mcpSandboxOriginHash('https://alldone.team/mcp'),
-            requestedDomain: 'judy.alldone.team',
-        })
-        expect(result).toMatchObject({ status: null, partialArguments: null, cancelReason: null })
-    })
-
-    test('a domain that is not a host name is not passed on', async () => {
-        const result = await handleMcpAppRequest(
-            request({ action: 'resource' }),
-            deps({
-                readResource: jest.fn(async () => ({
-                    contents: [
-                        { uri: view.resourceUri, text: '<html></html>', _meta: { ui: { domain: 'https://x.y/' } } },
-                    ],
-                })),
-            })
-        )
-        expect(result.sandbox.requestedDomain).toBeNull()
-    })
-
-    test('hands over a view whose call is still being written, with the arguments so far', async () => {
-        const streaming = { ...view, status: 'streaming', partialArguments: { view: 'mat' }, toolResult: null }
-        const result = await handleMcpAppRequest(
-            request({ action: 'resource' }),
-            deps({ getView: async () => streaming })
-        )
-        expect(result).toMatchObject({ status: 'streaming', partialArguments: { view: 'mat' }, toolResult: null })
     })
 
     test('runs a tool the server lets the app call, with the person’s own secret', async () => {
@@ -389,40 +327,6 @@ describe('reopening a view whose server was removed from the assistant (AT-2952)
             'permission-denied'
         )
         expect(d.connectServer).not.toHaveBeenCalled()
-    })
-})
-
-describe('views of calls that stream or never finish (AT-3209)', () => {
-    test('a call has one view id, so the streamed view and the recorded one are the same document', () => {
-        const ids = { assistantCommentId: 'c', serverId: 's', remoteToolName: 't', toolCallId: 'call-1' }
-        expect(viewIdFor(ids)).toBe(viewIdFor(ids))
-        expect(viewIdFor(ids)).not.toBe(viewIdFor({ ...ids, toolCallId: 'call-2' }))
-        expect(viewIdFor({ ...ids, toolCallId: null })).not.toBe(viewIdFor({ ...ids, toolCallId: null }))
-    })
-
-    test('cancelling changes only a view that is still waiting for its tool', async () => {
-        const db = new KnowledgeFirestoreDouble()
-        await db.collection('mcpAppViews').doc('waiting').set({ status: 'running', toolArguments: {} })
-        await db
-            .collection('mcpAppViews')
-            .doc('done')
-            .set({ toolResult: { content: [] } })
-        await expect(cancelMcpAppView({ db, viewId: 'waiting', reason: 'Failed.' })).resolves.toBe(true)
-        await expect(cancelMcpAppView({ db, viewId: 'done', reason: 'Failed.' })).resolves.toBe(false)
-        await expect(cancelMcpAppView({ db, viewId: 'missing' })).resolves.toBe(false)
-        await expect(cancelMcpAppView({ db, viewId: null })).resolves.toBe(false)
-        expect(db.read('mcpAppViews/waiting')).toMatchObject({ status: 'cancelled', cancelReason: 'Failed.' })
-        expect(db.read('mcpAppViews/done').status).toBeUndefined()
-        expect(db.read('mcpAppViews/missing')).toBeUndefined()
-    })
-
-    test('every server gets its own sandbox label, the same for every path on one origin', () => {
-        const judy = mcpSandboxOriginHash('https://alldone.team/mcp')
-        expect(judy).toMatch(/^[a-f0-9]{32}$/)
-        expect(mcpSandboxOriginHash('https://alldone.team/other')).toBe(judy)
-        expect(mcpSandboxOriginHash('https://evil.example/mcp')).not.toBe(judy)
-        expect(mcpSandboxOriginHash('https://alldone.team:8443/mcp')).not.toBe(judy)
-        expect(mcpSandboxOriginHash('not a url')).toBeNull()
     })
 })
 

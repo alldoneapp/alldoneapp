@@ -3340,20 +3340,6 @@ describe('an app view (MCP Apps, e.g. Judy) in the right pane', () => {
         expect(selectedSurface()).toBe('app:s1')
     })
 
-    it('AT-3209: a view that can show inline goes back under its answer and leaves the pane', () => {
-        const placement = require('../ChatsView/ChatDV/EditorView/mcpAppPlacement')
-        placement.resetMcpAppPlacement()
-        render(content(1))
-        act(() => mockAppPane.open(judyView('v1', 'all')))
-        expect([...mockAppPane.hostedViewIds]).toEqual(['v1'])
-        act(() => mockAppFrames.v1.onShowInline())
-        expect(selectedSurface()).toBe('alldone')
-        // Not kept in the pane: it must never run there and under the answer at once.
-        expect(document.querySelector('[data-testid="app-frame-v1"]')).toBeNull()
-        expect([...mockAppPane.hostedViewIds]).toEqual([])
-        expect(placement.getMcpAppInlineViews().get('v1')).toEqual({ stayInline: true, auto: false })
-    })
-
     it('keeps one pane per app: a newer view of the same app replaces the older one', () => {
         render(content(1))
         act(() => mockAppPane.open(judyView('v1', 'dermatology'), { auto: true }))

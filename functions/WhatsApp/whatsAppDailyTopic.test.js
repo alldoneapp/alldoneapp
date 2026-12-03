@@ -385,6 +385,40 @@ describe('WhatsApp daily topic media history', () => {
         expect(history).toEqual([['assistant', 'Tech is up 2.3% today.']])
     })
 
+    // AT-3209: a chat card answered in the app (or by a WhatsApp tap) follows the answer text.
+    test('keeps the answer text and adds its card and outcome', async () => {
+        const catalogId = 'https://alldone.app/a2ui/catalogs/chat/v1'
+        mockGet.mockResolvedValue({
+            docs: [
+                {
+                    id: 'card-answer',
+                    data: () => ({
+                        fromAssistant: true,
+                        created: Date.UTC(2026, 11, 3, 8, 0, 0),
+                        commentText: 'Which project should it go to?',
+                        ui: {
+                            catalogId,
+                            fallbackText: 'Which project? Alldone or Privat',
+                            surface: { createSurface: { surfaceId: 'card_1', catalogId, components: [] } },
+                        },
+                        uiState: {
+                            card_1: { status: 'answered', kind: 'reply', label: 'Privat', by: { name: 'Karsten' } },
+                        },
+                    }),
+                },
+            ],
+        })
+
+        const history = await getConversationHistory('project-1', 'chat-1', 10, 60)
+
+        expect(history).toEqual([
+            [
+                'assistant',
+                'Which project should it go to?\n\n[Card: Which project? Alldone or Privat]\n[Karsten chose: Privat]',
+            ],
+        ])
+    })
+
     test('leaves assistant turns untouched so the model cannot mimic [Sent at ...]', async () => {
         mockGet.mockResolvedValue({
             docs: [

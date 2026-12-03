@@ -481,7 +481,10 @@ async function getConversationHistory(
             messages.push([
                 role,
                 data.fromAssistant
-                    ? data.contextCommentText || data.commentText
+                    ? require('../Assistant/chatUi/chatUiState').appendChatCardHistory(
+                          data.contextCommentText || data.commentText,
+                          data
+                      )
                     : addTimestampToContextContent(data.commentText, messageTimestamp, userTimezoneOffset),
             ])
         }

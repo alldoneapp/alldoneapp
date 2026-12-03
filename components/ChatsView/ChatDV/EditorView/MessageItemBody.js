@@ -70,6 +70,8 @@ export default function MessageItemBody({
     // A chat card (AT-3209 spike) the assistant's show_ui call stored on this answer, and the
     // assistant that answers it. Only the thread and Anna pass them; unread previews do not.
     ui,
+    // The answer's saved card outcomes (`uiState`, server-written, keyed by surface id).
+    uiState,
     assistantId,
     linkedEmail,
     linkedEmailGmailData,
@@ -523,9 +525,11 @@ export default function MessageItemBody({
                     {creatorData?.isAssistant && !!ui && (
                         <ChatUiCard
                             ui={ui}
+                            uiState={uiState}
                             projectId={projectId}
                             objectType={objectType}
                             objectId={chat?.id}
+                            commentId={messageId}
                             assistantId={assistantId}
                         />
                     )}

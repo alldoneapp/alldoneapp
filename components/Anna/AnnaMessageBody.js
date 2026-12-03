@@ -1,7 +1,7 @@
 import React, { memo } from 'react'
 import MessageItemBody from '../ChatsView/ChatDV/EditorView/MessageItemBody'
 import useAnnaStreamingText from './useAnnaStreamingText'
-import { sameChatUi } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiModel'
+import { sameChatUi, sameUiState } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiModel'
 
 // Give an open fenced block its final layout as it grows, rather than rendering
 // it as a paragraph until the closing fence arrives. The source stays untouched.
@@ -41,8 +41,10 @@ export default memo(
         Object.keys(a).every(key =>
             key === 'ui'
                 ? sameChatUi(a.ui, b.ui)
-                : ['chat', 'creatorData', 'containerStyle'].includes(key)
-                  ? sameFields(a[key], b[key])
-                  : a[key] === b[key]
+                : key === 'uiState'
+                  ? sameUiState(a.uiState, b.uiState)
+                  : ['chat', 'creatorData', 'containerStyle'].includes(key)
+                    ? sameFields(a[key], b[key])
+                    : a[key] === b[key]
         )
 )
