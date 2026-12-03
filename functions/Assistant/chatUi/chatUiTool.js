@@ -93,33 +93,28 @@ const toolError = (message, errors) => ({
 })
 
 /**
- * Validates a card and turns it into what is stored on an answer: the A2UI surface, plus the host
- * wording of every action it carries (`actions`, chatUiActions.js). The one way to build a stored
- * card, for `show_ui` and for any card the server attaches itself (`toolCards`), so both are held to
- * the same catalog and checks:
- *
- *   buildStoredChatCard({ db, input: { fallbackText, components, dataModel? }, surfaceId, runtime })
- *     → { ok: true, ui }  (without toolCallId / assistantId / createdAt, which the caller adds)
- *     → { ok: false, message, errors }
- *
- * `runtime.requestUserId` is the person the run acts for: objects must be readable by them, and a
- * personal action (mailbox, calendar, daily plan) is theirs alone. `assertObjectAccess` and the
- * action deps are injectable for tests.
+ * Validates and stores a card. `assertObjectAccess` is injected so tests need no Firestore double
+ * of the whole privacy module; it is the same check the callables use.
  */
-async function buildStoredChatCard({
+async function executeShowUi({
     db,
-    input,
-    surfaceId,
-    runtime = {},
+    toolArgs,
+    toolRuntimeContext,
     assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
-    actionDeps,
 }) {
-    const result = validateChatUi(input, { surfaceId })
-    if (!result.ok) return { ok: false, message: 'The card is not valid.', errors: result.errors }
+    const runtime = toolRuntimeContext || {}
+    if (typeof runtime.onShowUi !== 'function') {
+        return toolError('Cards cannot be shown in this conversation. Answer in text.')
+    }
+    const surfaceId = `card_${String(runtime.currentToolCallId || Date.now())
+        .replace(/[^A-Za-z0-9_]/g, '_')
+        .slice(0, 48)}`
+    const result = validateChatUi(toolArgs, { surfaceId })
+    if (!result.ok) return toolError('The card is not valid.', result.errors)
 
-    // An ObjectCard or ObjectList must point at objects the person this run acts for may read, so a
-    // guessed id fails here (and the model can fix it) instead of rendering an empty card. The
-    // viewer's own access is checked again when the card is drawn.
+    // An ObjectCard must point at an object the person this run acts for may read, so a guessed id
+    // fails here (and the model can fix it) instead of rendering an empty card. The viewer's own
+    // access is checked again when the card is drawn.
     const objectErrors = []
     for (const reference of objectReferencesOf(result.ui)) {
         try {
@@ -137,49 +132,10 @@ async function buildStoredChatCard({
             )
         }
     }
-    if (objectErrors.length) {
-        return { ok: false, message: 'The card refers to objects that cannot be shown.', errors: objectErrors }
-    }
-
-    const { prepareChatCardActions } = require('./chatUiActions')
-    const prepared = await prepareChatCardActions({ db, ui: result.ui, runtime, deps: actionDeps })
-    if (!prepared.ok) {
-        return { ok: false, message: 'The card has actions that cannot be offered.', errors: prepared.errors }
-    }
-    const ui = Object.keys(prepared.actions).length ? { ...result.ui, actions: prepared.actions } : result.ui
-    return { ok: true, ui }
-}
-
-/**
- * Validates and stores a card. `assertObjectAccess` is injected so tests need no Firestore double
- * of the whole privacy module; it is the same check the callables use.
- */
-async function executeShowUi({
-    db,
-    toolArgs,
-    toolRuntimeContext,
-    assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
-    actionDeps,
-}) {
-    const runtime = toolRuntimeContext || {}
-    if (typeof runtime.onShowUi !== 'function') {
-        return toolError('Cards cannot be shown in this conversation. Answer in text.')
-    }
-    const surfaceId = `card_${String(runtime.currentToolCallId || Date.now())
-        .replace(/[^A-Za-z0-9_]/g, '_')
-        .slice(0, 48)}`
-    const built = await buildStoredChatCard({
-        db,
-        input: toolArgs,
-        surfaceId,
-        runtime,
-        assertObjectAccess,
-        actionDeps,
-    })
-    if (!built.ok) return toolError(built.message, built.errors)
+    if (objectErrors.length) return toolError('The card refers to objects that cannot be shown.', objectErrors)
 
     const ui = {
-        ...built.ui,
+        ...result.ui,
         toolCallId: runtime.currentToolCallId || null,
         assistantId: runtime.assistantId || null,
         createdAt: Date.now(),
@@ -202,7 +158,6 @@ function resetChatUiRolloutCacheForTests() {
 module.exports = {
     CHAT_UI_TOOL_NAME,
     ROLLOUT_DOC_PATH,
-    buildStoredChatCard,
     executeShowUi,
     getChatUiToolNamesForRun,
     isChatUiEnabledForRun,

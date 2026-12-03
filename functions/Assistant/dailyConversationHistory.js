@@ -1,5 +1,4 @@
 const { isRecentAnnaThread } = require('./annaHistoryWindow')
-const { appendChatCardHistory } = require('./chatUi/chatUiState')
 
 const HISTORY_LIMITS = Object.freeze({
     // A project change can create multiple threads within today and yesterday.
@@ -38,11 +37,10 @@ async function loadDailyConversationHistory(db, threads, runtime, historyWindow)
                 .reverse()
                 .flatMap(doc => {
                     const message = doc.data()
-                    const ownText = message.contextCommentText || message.commentText || ''
-                    // An answer's chat cards and their outcomes follow its text (AT-3209).
-                    const text = String(
-                        message.fromAssistant ? appendChatCardHistory(ownText, message) : ownText
-                    ).slice(0, HISTORY_LIMITS.messageChars)
+                    const text = String(message.contextCommentText || message.commentText || '').slice(
+                        0,
+                        HISTORY_LIMITS.messageChars
+                    )
                     return text ? [{ role: message.fromAssistant ? 'assistant' : 'user', text }] : []
                 }),
         }

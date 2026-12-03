@@ -18,13 +18,11 @@ const {
     buildGmailThreadUrl,
     buildReferencesHeader,
     createGmailDraftForAssistantRequest,
-    findGmailMessageSummary,
     normalizeAttachmentList,
     normalizeDraftData,
     normalizeRecipientList,
     pickLatestResult,
     selectDefaultAccount,
-    sendGmailDraftForUser,
     updateGmailDraftForAssistantRequest,
 } = require('./assistantGmailDrafts')
 const { getConnectedGmailAccounts, getGmailClient } = require('./assistantGmailSearch')
@@ -460,65 +458,4 @@ test('an artifact reference becomes the original PDF attachment in the Gmail dra
     expect(mime).toContain(pdf.toString('base64'))
     expect(result.attachments).toEqual([expect.objectContaining({ fileName: 'letter.pdf', sizeBytes: pdf.length })])
     expect(JSON.stringify(result)).not.toContain(pdf.toString('base64'))
-})
-
-// Chat cards (AT-3209): "Send" on a drafted reply and the wording of "Archive".
-describe('assistantGmailDrafts chat card helpers', () => {
-    beforeEach(() => {
-        jest.clearAllMocks()
-    })
-
-    test('sends the resolved draft from its own account', async () => {
-        const send = jest.fn().mockResolvedValue({ data: { id: 'sent-1', threadId: 'thread-9' } })
-        const target = {
-            gmail: { users: { drafts: { send } } },
-            account: { projectId: 'P1', gmailEmail: 'k@example.com' },
-            normalizedDraft: { threadId: 'thread-9' },
-        }
-
-        await expect(sendGmailDraftForUser({ target, draftId: ' r-1 ' })).resolves.toEqual({
-            success: true,
-            projectId: 'P1',
-            gmailEmail: 'k@example.com',
-            messageId: 'sent-1',
-            threadId: 'thread-9',
-        })
-        expect(send).toHaveBeenCalledWith({ userId: 'me', requestBody: { id: 'r-1' } })
-        await expect(sendGmailDraftForUser({ target: {}, draftId: 'r-1' })).resolves.toEqual(
-            expect.objectContaining({ success: false })
-        )
-    })
-
-    test('finds a message in any connected account by headers only', async () => {
-        const missing = { users: { messages: { get: jest.fn().mockRejectedValue(new Error('Not Found')) } } }
-        const get = jest.fn().mockResolvedValue({
-            data: {
-                id: 'mail-1',
-                threadId: 'thread-1',
-                labelIds: ['INBOX', 'UNREAD'],
-                payload: {
-                    headers: [
-                        { name: 'Subject', value: 'Newsletter' },
-                        { name: 'From', value: 'News <news@example.com>' },
-                    ],
-                },
-            },
-        })
-        getConnectedGmailAccounts.mockResolvedValue([
-            { projectId: 'P1', gmailEmail: 'first@example.com' },
-            { projectId: 'P2', gmailEmail: 'second@example.com' },
-        ])
-        getGmailClient.mockResolvedValueOnce(missing).mockResolvedValueOnce({ users: { messages: { get } } })
-
-        await expect(findGmailMessageSummary({ userId: 'u1', messageId: 'mail-1' })).resolves.toEqual({
-            messageId: 'mail-1',
-            threadId: 'thread-1',
-            subject: 'Newsletter',
-            from: 'News <news@example.com>',
-            account: 'second@example.com',
-            inInbox: true,
-        })
-        expect(get).toHaveBeenCalledWith(expect.objectContaining({ id: 'mail-1', format: 'metadata' }))
-        await expect(findGmailMessageSummary({ userId: 'u1', messageId: '' })).resolves.toBeNull()
-    })
 })

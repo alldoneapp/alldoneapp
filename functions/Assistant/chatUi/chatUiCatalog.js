@@ -5,15 +5,9 @@
 // components linked by id, exactly one with the id `root`, type-specific properties on the same
 // object, an optional data model that `{ "@path": "/…" }` bindings read from. What is stored is one
 // A2UI `createSurface` message. The catalog is ours (`CHAT_UI_CATALOG_ID`), not A2UI's basic catalog:
-// `ObjectCard` / `ObjectList` point at Alldone objects by id and are rendered live with the viewer's
-// own access; a `ChoicePicker` chip, a `Button` or a `Form` answers in the thread (`reply`) with what
-// the person picked; and a `Button`, `ConfirmCard` or `Form` may carry one host action from a closed
-// allowlist (`ACTION_NAMES`), which the app runs when pressed (chatUiActions.js prepares and runs it,
-// chatUiActionCallable.js is the only entry point).
-//
-// Catalog v1 (2026-12-03): Card, Column, Row, Text, ObjectCard, ObjectList, ChoicePicker, Button,
-// ConfirmCard, Form, Chart, Kpi, Table, Link. Everything a model writes is plain text: the renderer
-// never reads markdown or HTML from a card, and a Link opens only an in-app path or an https address.
+// `ObjectCard` points at an Alldone object by id and is rendered live with the viewer's own access,
+// and a `ChoicePicker` chip or a `Button` answers in the thread (`reply`) with the label the person
+// tapped, which is the only action so far.
 //
 // Dependency-free apart from zod, and pure: the eval script (eval/runChatUiEval.js) validates model
 // output with exactly this code, without Firestore.
@@ -28,23 +22,10 @@ const LIMITS = Object.freeze({
     maxComponents: 30,
     maxDepth: 8,
     maxChildren: 20,
-    maxRowChildren: 6,
     maxTextLength: 1000,
     maxLabelLength: 60,
     minOptions: 2,
     maxOptions: 8,
-    maxListObjects: 10,
-    maxFormFields: 6,
-    maxChartLabels: 12,
-    maxChartSeries: 4,
-    maxKpis: 4,
-    maxTableColumns: 5,
-    maxTableRows: 12,
-    maxCellLength: 120,
-    maxPrimaryActions: 2,
-    maxHostActions: 6,
-    maxPlanTasks: 50,
-    maxAttendees: 20,
     maxFallbackLength: 2000,
     maxDataModelBytes: 4096,
     maxPayloadBytes: 16384,
@@ -54,172 +35,27 @@ const LIMITS = Object.freeze({
 // Sol writes `yes-text` style ids (AT-3209 eval).
 const ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/
 const FIRESTORE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
-const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const OBJECT_TYPES = ['task', 'note', 'goal', 'contact']
-
-// The host actions a card may carry (closed allowlist, Karsten's decision 2026-12-03). `reply` is
-// not one: it posts what the person picked as their own message and changes nothing else.
-const REPLY_ACTION = 'reply'
-const ACTION_NAMES = [
-    'completeTask',
-    'postponeTask',
-    'createTask',
-    'applyDailyPlan',
-    'undoDailyPlan',
-    'createCalendarEvent',
-    'sendEmailDraft',
-    'archiveEmail',
-]
-// Form fields a `createTask` form may carry: each one fills that part of the task draft.
-const CREATE_TASK_FORM_FIELDS = { name: 'text', description: 'text', dueDate: 'date', projectId: 'project' }
-const FORM_FIELD_KINDS = ['text', 'date', 'project', 'assignee', 'select']
-const POSTPONE_TARGETS = ['tomorrow', 'nextWeek']
-const PLAN_PRIORITIES = ['must_do', 'should_do', 'could_do']
 
 const componentId = z.string().regex(ID_PATTERN, 'must be a letter or _ followed by letters, digits, _ or -')
 const plainText = max => z.string().trim().min(1).max(max)
 const dataBinding = z.object({ '@path': z.string().regex(/^\/[^\s]{0,200}$/, 'must be a JSON Pointer') }).strict()
-const firestoreId = what =>
-    z.string().trim().regex(FIRESTORE_ID_PATTERN, `must be the exact ${what} from a tool result`)
-const dateKey = z.string().trim().regex(DATE_KEY_PATTERN, 'must be a date as YYYY-MM-DD')
-// An ISO 8601 date-time; without an offset it is read in the owner's time zone (or `timeZone`).
-const isoDateTime = z
-    .string()
-    .trim()
-    .regex(
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?$/,
-        'must be an ISO 8601 date-time such as 2026-12-10T14:00:00+01:00'
-    )
-const cellText = z
-    .union([z.string(), z.number().finite()])
-    .transform(value => String(value).trim())
-    .pipe(z.string().max(LIMITS.maxCellLength))
-const taskRef = z.object({ projectId: firestoreId('projectId'), taskId: firestoreId('taskId') }).strict()
 
-// The arguments each host action takes. Ids only from tool results; the executor checks that every
-// referenced object exists and the action fits it before the card is stored (chatUiActions.js).
-const ACTION_CONTEXT_SCHEMAS = {
-    completeTask: taskRef,
-    postponeTask: taskRef.extend({ to: z.union([z.enum(POSTPONE_TARGETS), dateKey]) }).strict(),
-    createTask: z
-        .object({
-            name: plainText(200),
-            projectId: firestoreId('projectId'),
-            dueDate: dateKey.optional(),
-            description: plainText(2000).optional(),
-        })
-        .strict(),
-    applyDailyPlan: z
-        .object({
-            plan: z
-                .array(taskRef.extend({ priority: z.enum(PLAN_PRIORITIES).optional() }).strict())
-                .max(LIMITS.maxPlanTasks)
-                .default([]),
-            postpone: z.array(taskRef).max(LIMITS.maxPlanTasks).default([]),
-        })
-        .strict()
-        .refine(value => value.plan.length + value.postpone.length > 0, 'needs at least one task in plan or postpone')
-        .refine(
-            value => value.plan.length + value.postpone.length <= LIMITS.maxPlanTasks,
-            `at most ${LIMITS.maxPlanTasks} tasks`
-        ),
-    undoDailyPlan: z.object({}).strict(),
-    createCalendarEvent: z
-        .object({
-            summary: plainText(200),
-            start: isoDateTime,
-            end: isoDateTime,
-            attendees: z.array(z.string().trim().email()).max(LIMITS.maxAttendees).optional(),
-            timeZone: z.string().trim().min(1).max(64).optional(),
-        })
-        .strict(),
-    sendEmailDraft: z.object({ draftId: firestoreId('draftId') }).strict(),
-    archiveEmail: z.object({ messageId: firestoreId('messageId') }).strict(),
-}
-
-// `action: { event: { name, context } }` as A2UI writes it. `allowed` lists the action names a
-// component accepts; a `userMessage` a model still writes on a reply is accepted and dropped (a
-// Button posts its own label, never a hidden text, since 2026-12-03).
-const actionSchema = allowed =>
-    z
-        .object({
-            event: z
-                .object({
-                    name: z.string().trim().min(1),
-                    context: z.unknown().optional(),
-                    userMessage: z.unknown().optional(),
-                })
-                .strict(),
-        })
-        .strict()
-        .superRefine((value, ctx) => {
-            const { name, context } = value.event
-            if (!allowed.includes(name)) {
-                ctx.addIssue({
-                    code: z.ZodIssueCode.custom,
-                    path: ['event', 'name'],
-                    message: `must be one of ${allowed.join(', ')}`,
-                })
-                return
-            }
-            if (name === REPLY_ACTION) return
-            const parsed = ACTION_CONTEXT_SCHEMAS[name].safeParse(context === undefined ? {} : context)
-            if (!parsed.success) {
-                parsed.error.issues.forEach(issue =>
-                    ctx.addIssue({ ...issue, path: ['event', 'context', ...issue.path] })
-                )
-            }
-        })
-        .transform(({ event }) =>
-            event.name === REPLY_ACTION
-                ? { event: { name: REPLY_ACTION } }
-                : {
-                      event: {
-                          name: event.name,
-                          context: ACTION_CONTEXT_SCHEMAS[event.name].parse(event.context ?? {}),
-                      },
-                  }
-        )
-
-const option = z.object({ label: plainText(LIMITS.maxLabelLength), value: plainText(LIMITS.maxLabelLength) }).strict()
-
-const formField = z
+// A Button posts its own label, never a hidden text: what the person sees on it is what is posted in
+// their name, and what the assistant then reads as their turn (before 2026-12-03 a `userMessage`
+// was posted instead, so a run steered by an email could put "Yes" on a button that posts something
+// else). A `userMessage` a model still writes is accepted and dropped, so it costs no retry.
+const replyAction = z
     .object({
-        name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/, 'must be a short name of letters, digits or _'),
-        kind: z.enum(FORM_FIELD_KINDS),
-        label: plainText(LIMITS.maxLabelLength),
-        required: z.boolean().optional(),
-        options: z.array(option).min(LIMITS.minOptions).max(LIMITS.maxOptions).optional(),
-        value: z.string().trim().max(500).optional(),
+        event: z
+            .object({
+                name: z.literal('reply'),
+                userMessage: z.unknown().optional(),
+            })
+            .strict()
+            .transform(({ name }) => ({ name })),
     })
     .strict()
-    .superRefine((field, ctx) => {
-        if (field.kind === 'select' && !field.options) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['options'], message: 'a select field needs options' })
-        }
-        if (field.kind !== 'select' && field.options) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['options'], message: 'only a select field has options' })
-        }
-        if (field.kind === 'date' && field.value && !DATE_KEY_PATTERN.test(field.value)) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'must be a date as YYYY-MM-DD' })
-        }
-    })
-
-// An in-app path ("/projects/…") or an https address. The client opens either only through
-// utils/safeUrl.js and the app's own router.
-const linkUrl = z
-    .string()
-    .trim()
-    .max(500)
-    .refine(value => {
-        if (/^\/(?!\/)[^\s\\]*$/.test(value)) return true
-        try {
-            const url = new URL(value)
-            return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password
-        } catch (_) {
-            return false
-        }
-    }, 'must be an in-app path starting with / or an https:// address')
 
 const COMPONENT_SCHEMAS = {
     Column: z
@@ -227,13 +63,6 @@ const COMPONENT_SCHEMAS = {
             id: componentId,
             component: z.literal('Column'),
             children: z.array(componentId).min(1).max(LIMITS.maxChildren),
-        })
-        .strict(),
-    Row: z
-        .object({
-            id: componentId,
-            component: z.literal('Row'),
-            children: z.array(componentId).min(1).max(LIMITS.maxRowChildren),
         })
         .strict(),
     Card: z
@@ -260,31 +89,21 @@ const COMPONENT_SCHEMAS = {
             projectId: z.string().regex(FIRESTORE_ID_PATTERN, 'must be the exact id of the project'),
         })
         .strict(),
-    ObjectList: z
-        .object({
-            id: componentId,
-            component: z.literal('ObjectList'),
-            objectType: z.enum(OBJECT_TYPES),
-            items: z
-                .array(
-                    z
-                        .object({
-                            objectId: z
-                                .string()
-                                .regex(FIRESTORE_ID_PATTERN, 'must be the exact id of an existing object'),
-                            projectId: z.string().regex(FIRESTORE_ID_PATTERN, 'must be the exact id of the project'),
-                        })
-                        .strict()
-                )
-                .min(1)
-                .max(LIMITS.maxListObjects),
-        })
-        .strict(),
     ChoicePicker: z
         .object({
             id: componentId,
             component: z.literal('ChoicePicker'),
-            options: z.array(option).min(LIMITS.minOptions).max(LIMITS.maxOptions),
+            options: z
+                .array(
+                    z
+                        .object({
+                            label: plainText(LIMITS.maxLabelLength),
+                            value: plainText(LIMITS.maxLabelLength),
+                        })
+                        .strict()
+                )
+                .min(LIMITS.minOptions)
+                .max(LIMITS.maxOptions),
             variant: z.literal('mutuallyExclusive').optional(),
             displayStyle: z.literal('chips').optional(),
         })
@@ -295,80 +114,7 @@ const COMPONENT_SCHEMAS = {
             component: z.literal('Button'),
             child: componentId,
             variant: z.enum(['primary', 'default', 'borderless']).optional(),
-            action: actionSchema([REPLY_ACTION, ...ACTION_NAMES]),
-        })
-        .strict(),
-    ConfirmCard: z
-        .object({
-            id: componentId,
-            component: z.literal('ConfirmCard'),
-            text: plainText(LIMITS.maxTextLength),
-            action: actionSchema(ACTION_NAMES),
-        })
-        .strict(),
-    Form: z
-        .object({
-            id: componentId,
-            component: z.literal('Form'),
-            fields: z.array(formField).min(1).max(LIMITS.maxFormFields),
-            action: actionSchema([REPLY_ACTION, 'createTask']).optional(),
-        })
-        .strict(),
-    Chart: z
-        .object({
-            id: componentId,
-            component: z.literal('Chart'),
-            chartType: z.enum(['bar', 'line', 'pie']),
-            title: plainText(120).optional(),
-            labels: z.array(plainText(40)).min(1).max(LIMITS.maxChartLabels),
-            series: z
-                .array(
-                    z
-                        .object({
-                            name: plainText(40),
-                            values: z.array(z.number().finite()).min(1).max(LIMITS.maxChartLabels),
-                        })
-                        .strict()
-                )
-                .min(1)
-                .max(LIMITS.maxChartSeries),
-        })
-        .strict(),
-    Kpi: z
-        .object({
-            id: componentId,
-            component: z.literal('Kpi'),
-            items: z
-                .array(
-                    z
-                        .object({
-                            label: plainText(40),
-                            value: z
-                                .union([z.string(), z.number().finite()])
-                                .transform(value => String(value).trim())
-                                .pipe(z.string().min(1).max(24)),
-                            caption: plainText(LIMITS.maxLabelLength).optional(),
-                        })
-                        .strict()
-                )
-                .min(1)
-                .max(LIMITS.maxKpis),
-        })
-        .strict(),
-    Table: z
-        .object({
-            id: componentId,
-            component: z.literal('Table'),
-            columns: z.array(plainText(40)).min(1).max(LIMITS.maxTableColumns),
-            rows: z.array(z.array(cellText).min(1).max(LIMITS.maxTableColumns)).min(1).max(LIMITS.maxTableRows),
-        })
-        .strict(),
-    Link: z
-        .object({
-            id: componentId,
-            component: z.literal('Link'),
-            label: plainText(LIMITS.maxLabelLength),
-            url: linkUrl,
+            action: replyAction,
         })
         .strict(),
 }
@@ -393,86 +139,11 @@ const byteSize = value => {
 const formatZodIssue = (componentLabel, issue) => {
     const where = issue.path.length ? `.${issue.path.join('.')}` : ''
     if (issue.code === 'unrecognized_keys') {
-        return `${componentLabel}${where}: unknown propert${issue.keys.length === 1 ? 'y' : 'ies'} ${issue.keys
+        return `${componentLabel}: unknown propert${issue.keys.length === 1 ? 'y' : 'ies'} ${issue.keys
             .map(key => `"${key}"`)
             .join(', ')}`
     }
     return `${componentLabel}${where}: ${issue.message}`
-}
-
-const actionNameOf = component => component?.action?.event?.name || null
-const isHostAction = name => !!name && name !== REPLY_ACTION
-
-// Rules that need more than one component's own schema: the shapes of a Chart, a Table and a
-// createTask form, and how many actions a card carries.
-function checkComponentRules(parsed, byId, errors) {
-    let primaryActions = 0
-    let hostActions = 0
-    for (const component of parsed) {
-        const name = actionNameOf(component)
-        if (isHostAction(name)) hostActions += 1
-        if (component.component === 'Button') {
-            const label = byId.get(component.child)
-            if (label && label.component !== 'Text') {
-                errors.push(`${component.id}: a Button's child must be a Text, not a ${label.component}.`)
-            }
-            if (component.variant === 'primary') primaryActions += 1
-        }
-        if (component.component === 'ConfirmCard' || component.component === 'Form') primaryActions += 1
-        if (component.component === 'Chart') {
-            component.series.forEach((series, index) => {
-                if (series.values.length !== component.labels.length) {
-                    errors.push(
-                        `${component.id}.series.${index}: has ${series.values.length} values for ${component.labels.length} labels; give one value per label.`
-                    )
-                }
-            })
-            if (component.chartType === 'pie' && component.series.length !== 1) {
-                errors.push(`${component.id}: a pie chart has exactly one series.`)
-            }
-        }
-        if (component.component === 'Table') {
-            component.rows.forEach((row, index) => {
-                if (row.length !== component.columns.length) {
-                    errors.push(
-                        `${component.id}.rows.${index}: has ${row.length} cells for ${component.columns.length} columns.`
-                    )
-                }
-            })
-        }
-        if (component.component === 'Form') {
-            const names = new Set()
-            component.fields.forEach((field, index) => {
-                if (names.has(field.name))
-                    errors.push(`${component.id}.fields.${index}: duplicate name "${field.name}".`)
-                names.add(field.name)
-            })
-            if (name === 'createTask') {
-                component.fields.forEach((field, index) => {
-                    const expectedKind = CREATE_TASK_FORM_FIELDS[field.name]
-                    if (!expectedKind) {
-                        errors.push(
-                            `${component.id}.fields.${index}: a createTask form takes only the fields ${Object.keys(
-                                CREATE_TASK_FORM_FIELDS
-                            ).join(', ')} (the task goes to whoever submits it).`
-                        )
-                    } else if (expectedKind !== field.kind) {
-                        errors.push(`${component.id}.fields.${index}: "${field.name}" must be a ${expectedKind} field.`)
-                    }
-                })
-            }
-        }
-    }
-    if (primaryActions > LIMITS.maxPrimaryActions) {
-        errors.push(
-            `A card has at most ${LIMITS.maxPrimaryActions} primary actions (primary Buttons, ConfirmCards and Forms); this one has ${primaryActions}.`
-        )
-    }
-    if (hostActions > LIMITS.maxHostActions) {
-        errors.push(
-            `A card has at most ${LIMITS.maxHostActions} actions other than reply; this one has ${hostActions}.`
-        )
-    }
 }
 
 /**
@@ -554,8 +225,13 @@ function validateChatUi(input, { surfaceId = 'chat_card' } = {}) {
                 parentOf.set(childId, component.id)
             }
         }
+        if (component.component === 'Button') {
+            const label = byId.get(component.child)
+            if (label && label.component !== 'Text') {
+                errors.push(`${component.id}: a Button's child must be a Text, not a ${label.component}.`)
+            }
+        }
     }
-    checkComponentRules(parsed, byId, errors)
     if (errors.length) return { ok: false, errors }
 
     const reached = new Set()
@@ -592,60 +268,21 @@ function validateChatUi(input, { surfaceId = 'chat_card' } = {}) {
     }
 }
 
-/** The objects an `ObjectCard` or `ObjectList` points at, for the executor's existence check. */
+/** The objects an `ObjectCard` points at, for the executor's existence check. */
 function objectReferencesOf(ui) {
     const components = ui?.surface?.createSurface?.components || []
-    return components.flatMap(component => {
-        if (component.component === 'ObjectCard') {
-            const { id, objectType, objectId, projectId } = component
-            return [{ id, objectType, objectId, projectId }]
-        }
-        if (component.component === 'ObjectList' && Array.isArray(component.items)) {
-            return component.items.map((item, index) => ({
-                id: `${component.id}.items.${index}`,
-                objectType: component.objectType,
-                objectId: item.objectId,
-                projectId: item.projectId,
-            }))
-        }
-        return []
-    })
-}
-
-/** Every component that carries an action, with the action's name and its validated arguments. */
-function actionReferencesOf(ui) {
-    const components = ui?.surface?.createSurface?.components || []
     return components
-        .filter(component => !!actionNameOf(component))
-        .map(component => ({
-            componentId: component.id,
-            component: component.component,
-            name: actionNameOf(component),
-            context: component.action.event.context || {},
-            host: isHostAction(actionNameOf(component)),
-        }))
+        .filter(component => component.component === 'ObjectCard')
+        .map(({ id, objectType, objectId, projectId }) => ({ id, objectType, objectId, projectId }))
 }
 
 module.exports = {
     A2UI_VERSION,
-    ACTION_CONTEXT_SCHEMAS,
-    ACTION_NAMES,
     CHAT_UI_CATALOG_ID,
     CHAT_UI_STORAGE_VERSION,
     COMPONENT_NAMES,
-    CREATE_TASK_FORM_FIELDS,
-    DATE_KEY_PATTERN,
-    FIRESTORE_ID_PATTERN,
-    FORM_FIELD_KINDS,
-    ID_PATTERN,
     LIMITS,
     OBJECT_TYPES,
-    PLAN_PRIORITIES,
-    POSTPONE_TARGETS,
-    REPLY_ACTION,
-    actionReferencesOf,
-    childIdsOf,
-    isHostAction,
     objectReferencesOf,
     validateChatUi,
 }

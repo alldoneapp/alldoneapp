@@ -1343,16 +1343,11 @@ service cloud.firestore {
       // equal the caller's uid. This blocks forging a comment as another user (impersonation /
       // confused-deputy). Assistant/system comments are written server-side (admin SDK) and bypass
       // rules, so they are unaffected.
-      // Chat cards (`ui`, `toolCards`) and their outcomes (`uiState`) are written only by the
-      // server, on an assistant's answer (functions/Assistant/chatUi/, AT-3209): a member's own
-      // comment can never carry or fake one.
       allow create: if canWriteCommentParent(projectId, chatType, objectId)
-        && (!('creatorId' in request.resource.data) || request.resource.data.creatorId == request.auth.uid)
-        && !request.resource.data.keys().hasAny(['ui', 'uiState', 'toolCards']);
+        && (!('creatorId' in request.resource.data) || request.resource.data.creatorId == request.auth.uid);
       allow update: if canWriteCommentParent(projectId, chatType, objectId) &&
         resource.data.get('creatorId', '') == request.auth.uid &&
-        request.resource.data.get('creatorId', '') == resource.data.get('creatorId', '') &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ui', 'uiState', 'toolCards']);
+        request.resource.data.get('creatorId', '') == resource.data.get('creatorId', '');
       allow delete: if canWriteCommentParent(projectId, chatType, objectId) &&
         resource.data.get('creatorId', '') == request.auth.uid;
     }
