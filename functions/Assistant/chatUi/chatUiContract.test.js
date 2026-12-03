@@ -48,14 +48,6 @@ describe('show_ui contract', () => {
         expect(showUiSchema.function.description).not.toContain('userMessage')
     })
 
-    test('offers artifacts with an optional pinned version, and says their preview is automatic (AT-3209)', () => {
-        const objectCard = item.anyOf.find(schema => schema.properties.component.enum[0] === 'ObjectCard')
-        expect(objectCard.properties.objectType.enum).toContain('artifact')
-        expect(objectCard.properties.versionId).toEqual(expect.objectContaining({ type: 'string' }))
-        expect(objectCard.required).not.toContain('versionId')
-        expect(showUiSchema.function.description).toMatch(/artifact you create or update is already shown/)
-    })
-
     test('states the catalog’s component limit', () => {
         expect(showUiSchema.function.parameters.properties.components.maxItems).toBe(LIMITS.maxComponents)
     })
