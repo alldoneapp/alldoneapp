@@ -487,6 +487,37 @@ describe('ChatUiCard: actions', () => {
         expect(byTestId(tree, 'chat-ui-approve')[0].props.disabled).toBe(false)
     })
 
+    test('a failed action with a reason is shown in the reader’s language, the tool’s words after it', () => {
+        const uiState = {
+            [SURFACE]: {
+                status: 'failed',
+                kind: 'action',
+                componentId: 'mail',
+                error: 'Gmail is not connected',
+                errorReason: 'emailNotSent',
+                errorVars: { detail: 'Gmail is not connected' },
+                by: { name: 'Karsten' },
+                at: 2,
+            },
+        }
+        const tree = render({ ui: actionCard(), uiState })
+        expect(texts(tree)).toContain(
+            'chat_ui_failed:{"error":"chat_ui_error_emailNotSent:{\\"detail\\":\\"Gmail is not connected\\"} (Gmail is not connected)"}'
+        )
+    })
+
+    test('a refused press says why in the presser’s language', async () => {
+        mockCallable.mockRejectedValue(
+            Object.assign(new Error('Only Karsten can do this.'), {
+                code: 'functions/permission-denied',
+                details: { reason: 'onlyOwner', vars: { name: 'Karsten' } },
+            })
+        )
+        const tree = render({ ui: actionCard() })
+        await pressOn(byTestId(tree, 'chat-ui-approve')[0])
+        expect(texts(tree)).toContain('chat_ui_only_owner:{"name":"Karsten"}')
+    })
+
     test('a running action locks the card until it is done or its claim expires', () => {
         const fresh = {
             [SURFACE]: { status: 'running', kind: 'action', componentId: 'done', by: { name: 'Tina' }, at: Date.now() },

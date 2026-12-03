@@ -127,7 +127,7 @@ describe('the cards are valid catalog cards in the reader’s language', () => {
             return [done, postpone, card.fallbackText]
         }
         expect(labels('en')).toEqual(['Done', 'Postpone', 'Task “Release notes”'])
-        expect(labels('de')).toEqual(['Erledigt', 'Verschieben', 'Task „Release notes“'])
+        expect(labels('de')).toEqual(['Erledigt', 'Verschieben', 'Aufgabe „Release notes“'])
         expect(labels('es')).toEqual(['Hecho', 'Posponer', 'Tarea “Release notes”'])
         expect(labels('fr')).toEqual(labels('en'))
 
@@ -160,7 +160,7 @@ describe('the cards are valid catalog cards in the reader’s language', () => {
         const card = buildTaskListCard({ language: 'de', tasks })
         expect(valid(card)).toBe(true)
         expect(card.components[0].items).toHaveLength(MAX_TASKS_ON_CARD)
-        expect(card.fallbackText).toMatch(/^Tasks: „Task 0“, „Task 1“/)
+        expect(card.fallbackText).toMatch(/^Aufgaben: „Task 0“, „Task 1“/)
     })
 
     test('an event card: title, time in the requester’s zone and language, place, people, link', () => {
@@ -302,7 +302,7 @@ describe('attachToolResultCard: tasks', () => {
         await attach(german, makeRun(german, { language: '' }), 'create_task', created('T1'))
         const [deCard] = await toolCardsOf(german)
         expect(byId(deCard, 'done_label').text).toBe('Erledigt')
-        expect(deCard.fallbackText).toBe('Task „Release notes“')
+        expect(deCard.fallbackText).toBe('Aufgabe „Release notes“')
 
         const spanish = createFakeFirestore(seed())
         await attach(spanish, makeRun(spanish, { language: 'es-ES' }), 'create_task', created('T1'))

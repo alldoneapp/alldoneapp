@@ -42,16 +42,37 @@ const MAX_NAMES_IN_WORDING = 3
 const CALENDAR_MAX_DURATION_MS = 24 * 60 * 60 * 1000
 const CALENDAR_PAST_GRACE_MS = 5 * 60 * 1000
 
+// `message` is English, for logs, the model and MCP readers. `reason` names the failure for the app,
+// which shows it in each reader's own language (`chat_ui_error_<reason>` in i18n/translations), with
+// `vars` (names, never ids) filled in; `vars.detail` is what a tool or service said, shown after it.
 class ChatCardActionError extends Error {
-    constructor(code, message) {
+    constructor(code, message, reason = '', vars = {}) {
         super(message)
         this.code = code
+        this.reason = reason
+        this.vars = cleanVars(vars)
     }
 }
 
-const fail = (code, message) => {
-    throw new ChatCardActionError(code, message)
+// Only short strings travel (they are stored on the comment and sent in the callable's error).
+function cleanVars(vars) {
+    const clean = {}
+    for (const [key, value] of Object.entries(vars || {})) {
+        const text = cleanText(value, 240)
+        if (text) clean[key] = text
+    }
+    return clean
 }
+
+const fail = (code, message, reason, vars) => {
+    throw new ChatCardActionError(code, message, reason, vars)
+}
+
+// A personal action (mailbox, calendar, daily plan) pressed by somebody else than its owner.
+const failOnlyOwner = spec =>
+    spec?.ownerName
+        ? fail('permission-denied', `Only ${spec.ownerName} can do this.`, 'onlyOwner', { name: spec.ownerName })
+        : fail('permission-denied', 'Only the person this card was made for can do this.', 'onlyOwnerUnknown')
 
 // Lazy, so the validator and the eval stay free of Firestore and the assistant core.
 const defaultDeps = () => ({
@@ -129,11 +150,12 @@ async function readTaskForUser({ db, deps, userId, projectId, taskId }) {
     } catch (error) {
         fail(
             'not-found',
-            `task "${taskId}" in project "${projectId}" cannot be used (${error?.message || 'no access'})`
+            `task "${taskId}" in project "${projectId}" cannot be used (${error?.message || 'no access'})`,
+            'taskUnavailable'
         )
     }
     const snapshot = await db.doc(`items/${projectId}/tasks/${taskId}`).get()
-    if (!snapshot.exists) fail('not-found', `task "${taskId}" does not exist`)
+    if (!snapshot.exists) fail('not-found', `task "${taskId}" does not exist`, 'taskUnavailable')
     return snapshot.data() || {}
 }
 
@@ -141,7 +163,11 @@ async function readProjectForUser({ db, deps, userId, projectId }) {
     try {
         await deps.assertProjectAccess(db, userId, projectId)
     } catch (error) {
-        fail('permission-denied', `project "${projectId}" cannot be used (${error?.message || 'no access'})`)
+        fail(
+            'permission-denied',
+            `project "${projectId}" cannot be used (${error?.message || 'no access'})`,
+            'projectUnavailable'
+        )
     }
     const snapshot = await db.doc(`projects/${projectId}`).get()
     return snapshot.exists ? snapshot.data() || {} : {}
@@ -413,13 +439,14 @@ async function prepareChatCardActions({ db, ui, runtime, deps }) {
 // Running: when somebody presses it.
 
 // The daily plan and undo services throw errors with a code and a message written for the person.
-async function asCardError(work, fallback) {
+async function asCardError(work, fallback, reason) {
     try {
         return await work()
     } catch (error) {
         if (error instanceof ChatCardActionError) throw error
         if (error && typeof error.code === 'string' && typeof error.message === 'string') {
-            fail('failed-precondition', cleanText(error.message, 240) || fallback)
+            const detail = cleanText(error.message, 240)
+            fail('failed-precondition', detail || fallback, reason, { detail })
         }
         throw error
     }
@@ -427,7 +454,11 @@ async function asCardError(work, fallback) {
 
 const toolSucceeded = result => !!result && result.success !== false && !result.error
 
-const toolError = (result, fallback) => cleanText(result?.error || result?.message || fallback, 240) || fallback
+const toolDetail = result => cleanText(result?.error || result?.message || '', 240)
+const toolError = (result, fallback) => toolDetail(result) || fallback
+// A tool call that failed: the fallback names it, the tool's own words follow as `detail`.
+const failTool = (result, fallback, reason) =>
+    fail('aborted', toolError(result, fallback), reason, { detail: toolDetail(result) })
 
 function runtimeFor({ projectId, zone, language }) {
     return {
@@ -455,14 +486,15 @@ const RUN = {
             {},
             runtimeFor({ projectId: context.projectId, ...presser })
         )
-        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The task could not be completed.'))
+        if (!toolSucceeded(result)) failTool(result, 'The task could not be completed.', 'taskNotCompleted')
         return { text: `Completed ${quote(name)}`, ...taskRef(context) }
     },
 
     async postponeTask({ db, deps, uid, context, presser }) {
         const task = await readTaskForUser({ db, deps, userId: uid, ...context })
         const name = taskName(task)
-        if (task.done || task.inDone) fail('failed-precondition', `${quote(name)} is already done.`)
+        if (task.done || task.inDone)
+            fail('failed-precondition', `${quote(name)} is already done.`, 'taskAlreadyDone', { task: name })
         const dueDate = resolvePostponeDate(context.to, deps.now(), presser.zone)
         const result = await deps.executeTool(
             'update_task',
@@ -473,7 +505,7 @@ const RUN = {
             {},
             runtimeFor({ projectId: context.projectId, ...presser })
         )
-        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The task could not be postponed.'))
+        if (!toolSucceeded(result)) failTool(result, 'The task could not be postponed.', 'taskNotPostponed')
         return {
             text: `Postponed ${quote(name)} to ${moment(dueDate, 'YYYY-MM-DD').format('ddd D MMM YYYY')}`,
             dueDate,
@@ -482,7 +514,7 @@ const RUN = {
     },
 
     async createTask({ db, deps, uid, context, presser }) {
-        if (!cleanText(context.name, 200)) fail('invalid-argument', 'Give the task a name.')
+        if (!cleanText(context.name, 200)) fail('invalid-argument', 'Give the task a name.', 'taskNameMissing')
         const project = await readProjectForUser({ db, deps, userId: uid, projectId: context.projectId })
         const result = await deps.executeTool(
             'create_task',
@@ -500,7 +532,7 @@ const RUN = {
             {},
             runtimeFor({ projectId: context.projectId, ...presser })
         )
-        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The task could not be created.'))
+        if (!toolSucceeded(result)) failTool(result, 'The task could not be created.', 'taskNotCreated')
         const taskId = result.taskId || result.task?.id || result.id || null
         const projectId = result.projectId || context.projectId
         return {
@@ -543,7 +575,8 @@ const RUN = {
                     },
                     db,
                 }),
-            'The plan could not be applied.'
+            'The plan could not be applied.',
+            'planNotApplied'
         )
         const skipped = Array.isArray(result.skipped) ? result.skipped.length : 0
         return {
@@ -556,17 +589,18 @@ const RUN = {
 
     async undoDailyPlan({ db, deps, uid, spec }) {
         const actionId = spec.check?.actionId
-        if (!actionId) fail('failed-precondition', 'This card does not name a plan to undo.')
+        if (!actionId) fail('failed-precondition', 'This card does not name a plan to undo.', 'nothingToUndo')
         await asCardError(
             () => deps.reverseAction({ db, userId: uid, actionId, direction: 'undo' }),
-            'The plan could not be undone.'
+            'The plan could not be undone.',
+            'planNotUndone'
         )
         return { text: 'Undid today’s plan' }
     },
 
     async createCalendarEvent({ deps, uid, context, presser, spec, projectId }) {
         if (Number(spec.host?.start) < deps.now() - CALENDAR_PAST_GRACE_MS) {
-            fail('failed-precondition', 'This time has passed. Ask for a new slot.')
+            fail('failed-precondition', 'This time has passed. Ask for a new slot.', 'slotPassed')
         }
         const args = {
             summary: context.summary,
@@ -584,7 +618,7 @@ const RUN = {
             {},
             runtimeFor({ projectId, ...presser })
         )
-        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The event could not be created.'))
+        if (!toolSucceeded(result)) failTool(result, 'The event could not be created.', 'eventNotCreated')
         return {
             text: `Created the calendar event ${quote(context.summary)}`,
             ...(typeof result.joinUrl === 'string' && /^https:\/\//.test(result.joinUrl)
@@ -596,7 +630,7 @@ const RUN = {
     async sendEmailDraft({ db, deps, uid, context, spec }) {
         const target = await deps.resolveDraftTarget({ userId: uid, draftId: context.draftId })
         if (!target || target.error || !target.normalizedDraft) {
-            fail('failed-precondition', 'The draft no longer exists. It may have been sent or deleted.')
+            fail('failed-precondition', 'The draft no longer exists. It may have been sent or deleted.', 'draftGone')
         }
         const draft = target.normalizedDraft
         const unchanged =
@@ -604,11 +638,12 @@ const RUN = {
         if (!unchanged) {
             fail(
                 'failed-precondition',
-                'The draft changed after this card was made, so it was not sent. Check it in Gmail and send it there.'
+                'The draft changed after this card was made, so it was not sent. Check it in Gmail and send it there.',
+                'draftChanged'
             )
         }
         const result = await deps.sendDraft({ target, draftId: context.draftId })
-        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The email could not be sent.'))
+        if (!toolSucceeded(result)) failTool(result, 'The email could not be sent.', 'emailNotSent')
         await deps.recordIntegrationToolActivity({
             db,
             toolName: 'send_gmail_draft',
@@ -630,7 +665,7 @@ const RUN = {
             {},
             runtimeFor({ projectId, ...presser })
         )
-        if (!toolSucceeded(result)) fail('aborted', toolError(result, 'The email could not be archived.'))
+        if (!toolSucceeded(result)) failTool(result, 'The email could not be archived.', 'emailNotArchived')
         return { text: `Archived ${quote(spec.host?.subject || result.subject || 'the email')}` }
     },
 }
@@ -645,9 +680,10 @@ const taskRef = context => ({ objectType: 'task', projectId: context.projectId, 
 async function runHostAction({ db, uid, name, context, spec, projectId, requestKey, deps }) {
     const resolved = withDeps(deps)
     const definition = ACTION_DEFINITIONS[name]
-    if (!definition || !RUN[name]) fail('invalid-argument', 'This card carries an action the app does not know.')
+    if (!definition || !RUN[name])
+        fail('invalid-argument', 'This card carries an action the app does not know.', 'unknownAction')
     if (definition.personal && spec?.ownerUserId !== uid) {
-        fail('permission-denied', `Only ${spec?.ownerName || 'the person this card was made for'} can do this.`)
+        failOnlyOwner(spec)
     }
     const userData = await readUserData(db, uid)
     const presser = { zone: userZone(userData), language: userData.language || '' }
@@ -658,12 +694,13 @@ async function runHostAction({ db, uid, name, context, spec, projectId, requestK
 async function undoHostAction({ db, uid, state, spec, deps }) {
     const resolved = withDeps(deps)
     if (spec?.ownerUserId !== uid) {
-        fail('permission-denied', `Only ${spec?.ownerName || 'the person this card was made for'} can do this.`)
+        failOnlyOwner(spec)
     }
-    if (!state?.undo?.actionId) fail('failed-precondition', 'There is nothing to undo.')
+    if (!state?.undo?.actionId) fail('failed-precondition', 'There is nothing to undo.', 'nothingToUndo')
     await asCardError(
         () => resolved.reverseAction({ db, userId: uid, actionId: state.undo.actionId, direction: 'undo' }),
-        'This could not be undone.'
+        'This could not be undone.',
+        'undoFailed'
     )
     return { text: 'Undone' }
 }
@@ -672,6 +709,7 @@ module.exports = {
     ACTION_DEFINITIONS,
     ChatCardActionError,
     draftDigest,
+    failOnlyOwner,
     formatEventWindow,
     localMoment,
     prepareChatCardActions,

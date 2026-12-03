@@ -509,6 +509,14 @@ refused by the validator.
   run only for `ownerUserId`; everyone else sees the button disabled with "Only <name> can do this".
   Task actions follow object access, checked for the presser.
 - Sending an email shows "This cannot be undone."
+- **A failure is shown in each reader's language** (fixed 2026-12-03 after the emulator test showed
+  "Das hat nicht geklappt: The draft no longer exists…"). Every `fail` in `chatUiActions.js` and
+  `chatUiActionCallable.js` names a `reason` (and `vars`: names, never ids; `detail` = what a tool or
+  service said). The callable sends `details: { reason, vars }`; a stored failed outcome keeps English
+  `error` (for `get_chats` and the model) plus `errorReason` / `errorVars`, which every chat member
+  reads. The app translates `chat_ui_error_<reason>` (`chatUiErrors.js`, list `CHAT_UI_ERROR_REASONS`,
+  a test checks en/de/es have every one) and shows the server's text for a reason it does not know. A
+  new `fail` needs a reason, its three translations and an entry in that list.
 
 **Cards from tool results** (tier A, `functions/Assistant/chatUi/chatUiResultCards.js`). When a tool
 call in an app chat run writes a task, a calendar event or an email draft, the server attaches a
