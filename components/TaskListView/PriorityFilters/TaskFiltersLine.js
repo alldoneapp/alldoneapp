@@ -24,15 +24,20 @@ import {
 } from '../../../utils/backends/Assistants/vmSessionStatus'
 import {
     clearTaskPriorityFilters,
+    clearTaskTypeFilters,
     clearTaskVmStateFilters,
     setTaskPriorityFilters,
+    setTaskTypeFilters,
     setTaskVmStateFilters,
     updateTaskVmState,
 } from '../../../redux/actions'
 import {
     collectTaskPriorityCounts,
+    collectTaskTypeCounts,
     collectTaskVmSessionRefs,
     collectTaskVmStateCounts,
+    TASK_TYPE_FILTER_CALENDAR,
+    TASK_TYPE_FILTER_MESSAGES,
 } from './taskPriorityFilterHelper'
 import AutoPostponeTasksModal from '../AutoPostpone/AutoPostponeTasksModal'
 import { AUTO_POSTPONE_TASKS_MODAL_ID, removeModal, storeModal } from '../../ModalsManager/modalsManager'
@@ -47,6 +52,13 @@ const FILTER_PRIORITY_KEYS = [
     TASK_PRIORITY_DO_LATER,
     TASK_PRIORITY_NONE,
 ]
+const NO_TASK_TYPE_FILTERS = []
+// AT-3208: icons and labels of the board's Calendar and Messages sections.
+const FILTER_TASK_TYPES = [TASK_TYPE_FILTER_CALENDAR, TASK_TYPE_FILTER_MESSAGES]
+const TASK_TYPE_PRESENTATION = {
+    [TASK_TYPE_FILTER_CALENDAR]: { label: 'Calendar task filter', icon: 'calendar' },
+    [TASK_TYPE_FILTER_MESSAGES]: { label: 'Messages', icon: 'message-circle' },
+}
 const FILTER_VM_STATES = [VM_BADGE_STATE_IN_PROGRESS, VM_BADGE_STATE_PAUSED, VM_BADGE_STATE_FAILED]
 const VM_STATE_PRESENTATION = {
     [VM_BADGE_STATE_IN_PROGRESS]: { label: 'In progress', color: colors.Yellow400 },
@@ -63,6 +75,7 @@ export default function TaskFiltersLine({ projectId }) {
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore)
     const taskPriorityFilters = useSelector(state => state.taskPriorityFilters, shallowEqual)
     const taskVmStateFilters = useSelector(state => state.taskVmStateFilters, shallowEqual)
+    const taskTypeFilters = useSelector(state => state.taskTypeFilters || NO_TASK_TYPE_FILTERS, shallowEqual)
     const taskVmStatesByTask = useSelector(state => state.taskVmStatesByTask, shallowEqual)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const [showAutoPostpone, setShowAutoPostpone] = useState(false)
@@ -81,6 +94,8 @@ export default function TaskFiltersLine({ projectId }) {
     }, [openTasksStore, subtaskByTaskStore, projectId, currentUserId, loggedUserProjectIds])
 
     const priorityData = useMemo(() => collectTaskPriorityCounts(instances), [instances])
+    // AT-3208: counted on the unfiltered sections, so a type chip survives its own and other filters.
+    const taskTypeData = useMemo(() => collectTaskTypeCounts(instances), [instances])
     const taskRefs = useMemo(() => collectTaskVmSessionRefs(instances), [instances])
     const vmStateData = useMemo(
         () => collectTaskVmStateCounts(instances, taskVmStatesByTask),
@@ -108,6 +123,7 @@ export default function TaskFiltersLine({ projectId }) {
     const clearAllFilters = () => {
         dispatch(clearTaskPriorityFilters())
         dispatch(clearTaskVmStateFilters())
+        dispatch(clearTaskTypeFilters())
     }
 
     const openAutoPostpone = () => {
@@ -152,6 +168,18 @@ export default function TaskFiltersLine({ projectId }) {
         if (vmStateData.available === 0) dispatch(clearTaskVmStateFilters())
     }, [vmStateData.available])
 
+    // AT-3208: a type chip only exists while the displayed (unfiltered) list has tasks of that type.
+    // When the last one leaves (completed, postponed, a new day) its selection is dropped with it, so
+    // the list never stays narrowed to a type whose chip can no longer be switched off.
+    const calendarTypeCount = taskTypeData.counts[TASK_TYPE_FILTER_CALENDAR] || 0
+    const messagesTypeCount = taskTypeData.counts[TASK_TYPE_FILTER_MESSAGES] || 0
+    useEffect(() => {
+        if (taskTypeFilters.length === 0) return
+        const next = taskTypeFilters.filter(typeKey => (taskTypeData.counts[typeKey] || 0) > 0)
+        if (next.length === taskTypeFilters.length) return
+        dispatch(next.length > 0 ? setTaskTypeFilters(next) : clearTaskTypeFilters())
+    }, [calendarTypeCount, messagesTypeCount])
+
     useEffect(() => {
         return () => {
             if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current)
@@ -168,7 +196,7 @@ export default function TaskFiltersLine({ projectId }) {
         }
     }, [])
 
-    const hasAvailableFilters = priorityData.prioritized > 0 || vmStateData.available > 0
+    const hasAvailableFilters = priorityData.prioritized > 0 || vmStateData.available > 0 || taskTypeData.available > 0
 
     useEffect(() => {
         if (!hasAvailableFilters && popupLock.isAcquired()) closeAutoPostpone()
@@ -188,7 +216,13 @@ export default function TaskFiltersLine({ projectId }) {
             : [...taskVmStateFilters, vmState]
         dispatch(setTaskVmStateFilters(next))
     }
-    const activeFilterCount = taskPriorityFilters.length + taskVmStateFilters.length
+    const toggleTaskType = typeKey => {
+        const next = taskTypeFilters.includes(typeKey)
+            ? taskTypeFilters.filter(key => key !== typeKey)
+            : [...taskTypeFilters, typeKey]
+        dispatch(setTaskTypeFilters(next))
+    }
+    const activeFilterCount = taskPriorityFilters.length + taskVmStateFilters.length + taskTypeFilters.length
     const total = Math.max(priorityData.total, vmStateData.total)
 
     return (
@@ -256,6 +290,26 @@ export default function TaskFiltersLine({ projectId }) {
                     </FilterGroup>
                 )}
 
+                {taskTypeData.available > 0 && (
+                    <FilterGroup testID="task-filter-type-group">
+                        {FILTER_TASK_TYPES.map(typeKey => {
+                            const count = taskTypeData.counts[typeKey] || 0
+                            if (count === 0) return null
+                            return (
+                                <FilterChip
+                                    key={typeKey}
+                                    selected={taskTypeFilters.includes(typeKey)}
+                                    onPress={() => toggleTaskType(typeKey)}
+                                    testID={`task-type-filter-${typeKey}`}
+                                    label={translate(TASK_TYPE_PRESENTATION[typeKey].label)}
+                                    count={count}
+                                    icon={TASK_TYPE_PRESENTATION[typeKey].icon}
+                                />
+                            )
+                        })}
+                    </FilterGroup>
+                )}
+
                 {vmStateData.available > 0 && (
                     <FilterGroup testID="task-filter-vm-state-group">
                         {FILTER_VM_STATES.map(vmState => {
@@ -289,7 +343,7 @@ function FilterGroup({ testID, children }) {
     )
 }
 
-function FilterChip({ selected, onPress, testID, label, count, color }) {
+function FilterChip({ selected, onPress, testID, label, count, color, icon }) {
     return (
         <TouchableOpacity
             style={[localStyles.filterItem, selected && localStyles.filterItemSelected]}
@@ -300,6 +354,9 @@ function FilterChip({ selected, onPress, testID, label, count, color }) {
                 <View
                     style={[localStyles.colorDot, { backgroundColor: color }, selected && localStyles.colorDotSelected]}
                 />
+            )}
+            {icon && (
+                <Icon name={icon} size={12} color={selected ? 'white' : colors.Text03} style={localStyles.chipIcon} />
             )}
             <Text style={[localStyles.filterName, selected && localStyles.filterNameSelected]}>{label}</Text>
             <Text style={[localStyles.filterCount, selected && localStyles.filterCountSelected]}>{count}</Text>
@@ -350,6 +407,7 @@ const localStyles = StyleSheet.create({
     filterItemSelected: { backgroundColor: colors.Primary200 },
     colorDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
     colorDotSelected: { borderWidth: 1, borderColor: themed.Surface },
+    chipIcon: { marginRight: 6 },
     filterName: { ...styles.caption1, color: colors.Text03, marginRight: 6 },
     filterNameSelected: { color: 'white' },
     filterCount: { ...styles.caption2, color: colors.Text03 },

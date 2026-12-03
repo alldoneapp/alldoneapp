@@ -67,6 +67,7 @@ function OpenTasksByProject({
     const filteredOpenTasks = useSelector(state => state.filteredOpenTasksStore[instanceKey] || [], shallowEqual)
     const taskPriorityFilters = useSelector(state => state.taskPriorityFilters, shallowEqual)
     const taskVmStateFilters = useSelector(state => state.taskVmStateFilters, shallowEqual)
+    const taskTypeFilterCount = useSelector(state => state.taskTypeFilters?.length || 0)
     const filteredOpenTasksDates = filteredOpenTasks.map(tasksByDate => tasksByDate[DATE_TASK_INDEX])
     const initialLoadingEndOpenTasks = useSelector(state => !!state.initialLoadingEndOpenTasks?.[instanceKey])
     const initialLoadingEndObservedTasks = useSelector(state => !!state.initialLoadingEndObservedTasks?.[instanceKey])
@@ -82,7 +83,7 @@ function OpenTasksByProject({
     const todayKey = getOkrAllProjectsTodayKey(undefined, getOkrUserTimezone(loggedUser))
     const okrsHiddenTodayById = loggedUser.okrsHiddenInAllProjectsTodayByProjectAndOkr?.[projectId] || {}
     const visibleOkrsInAllProjects = okrsInProject.filter(okr => okrsHiddenTodayById[okr.id] !== todayKey)
-    const taskFiltersActive = taskPriorityFilters.length > 0 || taskVmStateFilters.length > 0
+    const taskFiltersActive = taskPriorityFilters.length > 0 || taskVmStateFilters.length > 0 || taskTypeFilterCount > 0
     const hasMatchingFilteredTasks = filteredOpenTasks.some(section => section[AMOUNT_TASKS_INDEX] > 0)
     const hideProjectWithoutFilterMatches = !inSelectedProject && taskFiltersActive && !hasMatchingFilteredTasks
     const baseHideProjectData =

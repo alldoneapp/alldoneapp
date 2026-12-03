@@ -736,3 +736,19 @@ the postpone check is destination-first with Someday unticked and reconciles, Ap
 consistent payload and switches Today to the plan filter, Undo restores, the overload and
 missing-calendar states, and no horizontal overflow at 390 px. `--screenshots` writes PNGs to
 `at3142/.build/screenshots/`.
+
+### `at3208/` — Calendar and Messages chips in the task filters
+
+The real `TaskFiltersLine` and `taskPriorityFilterHelper` with real (German) translations against
+synthetic days; the list under the chips runs the same type → priority chain as `filterOpTasks`.
+Only the store, the `openTasks` section constants, the VM-session watcher, the Auto-postpone popup
+and the project helper are faked, and every request leaving 127.0.0.1 fails the run. Asserts that
+a type chip appears only when the displayed day has that type, each type and both types switch on
+and back off, priority and type chips combine with AND while the type chips keep their unfiltered
+counts, "Alle" clears both, a day switch drops a selected type the new day does not have (and keeps
+one it has), days with one or neither type, and no page overflow at 390 px. `--screenshots` writes
+PNGs to `at3208/.build/screenshots/`.
+
+```bash
+node browser-tests/at3208/run.js --screenshots
+```
