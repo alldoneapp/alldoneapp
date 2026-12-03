@@ -1,4 +1,36 @@
-import { buildMcpAppCsp, buildMcpAppDocument, createMcpAppHost, MCP_APP_FRAME_SANDBOX } from './mcpAppHost'
+import {
+    buildMcpAppCsp,
+    buildMcpAppDocument,
+    createMcpAppHost,
+    MCP_APP_FRAME_SANDBOX,
+    mcpAppStyleVariables,
+} from './mcpAppHost'
+import { contrastRatio, DARK_PALETTE, LIGHT_PALETTE, setColorModePreference } from '../../../../Themes/colorMode'
+
+// McpUiStyleVariableKey of the MCP Apps spec (specification/2026-01-26/apps.mdx, "Theming"). A view
+// reads only these names, so a misspelt key would be a variable nobody uses.
+const SPEC_STYLE_VARIABLES = [
+    ...['primary', 'secondary', 'tertiary', 'inverse', 'ghost', 'info', 'danger', 'success', 'warning', 'disabled'].map(
+        name => `--color-background-${name}`
+    ),
+    ...['primary', 'secondary', 'tertiary', 'inverse', 'info', 'danger', 'success', 'warning', 'disabled', 'ghost'].map(
+        name => `--color-text-${name}`
+    ),
+    ...['primary', 'secondary', 'tertiary', 'inverse', 'ghost', 'info', 'danger', 'success', 'warning', 'disabled'].map(
+        name => `--color-border-${name}`
+    ),
+    ...['primary', 'secondary', 'inverse', 'info', 'danger', 'success', 'warning'].map(name => `--color-ring-${name}`),
+    '--font-sans',
+    '--font-mono',
+    ...['normal', 'medium', 'semibold', 'bold'].map(name => `--font-weight-${name}`),
+    ...['xs', 'sm', 'md', 'lg'].map(size => `--font-text-${size}-size`),
+    ...['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl'].map(size => `--font-heading-${size}-size`),
+    ...['xs', 'sm', 'md', 'lg'].map(size => `--font-text-${size}-line-height`),
+    ...['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl'].map(size => `--font-heading-${size}-line-height`),
+    ...['xs', 'sm', 'md', 'lg', 'xl', 'full'].map(size => `--border-radius-${size}`),
+    '--border-width-regular',
+    ...['hairline', 'sm', 'md', 'lg'].map(size => `--shadow-${size}`),
+]
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -149,5 +181,142 @@ describe('the host protocol', () => {
             structuredContent: { scene: 3 },
         })
         expect(sent()).toEqual([{ jsonrpc: '2.0', id: 20, result: {} }])
+    })
+})
+
+describe('the theme the view is told (AT-3209)', () => {
+    // A switchable mode the host reads and subscribes to, like Themes/colorMode.
+    function themeSource(initial) {
+        let theme = initial
+        const listeners = new Set()
+        return {
+            getTheme: () => theme,
+            subscribeTheme: jest.fn(listener => {
+                listeners.add(listener)
+                return () => listeners.delete(listener)
+            }),
+            set: next => {
+                theme = next
+                listeners.forEach(listener => listener())
+            },
+            listenerCount: () => listeners.size,
+        }
+    }
+
+    const initialize = async fromFrame => {
+        fromFrame({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} })
+        await flush()
+    }
+
+    const contextChanges = sent => sent().filter(message => message.method === 'ui/notifications/host-context-changed')
+
+    test('a view opened in dark mode gets theme dark and the standard style variables', async () => {
+        const source = themeSource('dark')
+        const { fromFrame, sent } = setup({ ...source, lightDark: true })
+        await initialize(fromFrame)
+        const { hostContext } = sent()[0].result
+        expect(hostContext.theme).toBe('dark')
+        const { variables } = hostContext.styles
+        expect(variables).toMatchObject({
+            '--color-background-primary': `light-dark(${LIGHT_PALETTE.Surface}, ${DARK_PALETTE.Surface})`,
+            '--color-text-primary': `light-dark(${LIGHT_PALETTE.Text01}, ${DARK_PALETTE.Text01})`,
+            '--color-border-primary': `light-dark(${LIGHT_PALETTE.Grey400}, ${DARK_PALETTE.Grey400})`,
+            '--font-sans': expect.stringMatching(/^Roboto, .*sans-serif$/),
+            '--border-radius-sm': '4px',
+        })
+        expect(Object.keys(variables).filter(name => !SPEC_STYLE_VARIABLES.includes(name))).toEqual([])
+        for (const group of ['background', 'text', 'border', 'ring']) {
+            const specNames = SPEC_STYLE_VARIABLES.filter(name => name.startsWith(`--color-${group}-`))
+            expect(specNames.filter(name => !variables[name])).toEqual([])
+        }
+        // The frame cannot read the app's custom properties: only concrete values go out.
+        expect(JSON.stringify(variables)).not.toMatch(/var\(/)
+    })
+
+    test('a browser without light-dark() gets the concrete colors of the current theme', () => {
+        const dark = mcpAppStyleVariables('dark', { lightDark: false })
+        const light = mcpAppStyleVariables('light', { lightDark: false })
+        expect(dark['--color-background-primary']).toBe(DARK_PALETTE.Surface)
+        expect(dark['--color-text-primary']).toBe(DARK_PALETTE.Text01)
+        expect(dark['--color-text-info']).toBe(DARK_PALETTE.AccentText)
+        expect(light['--color-background-primary']).toBe(LIGHT_PALETTE.Surface)
+        expect(light['--color-text-primary']).toBe(LIGHT_PALETTE.Text01)
+        for (const variables of [dark, light]) {
+            expect(Object.values(variables).filter(value => /var\(|light-dark\(/.test(value))).toEqual([])
+        }
+    })
+
+    test('text stays readable on the surface and status text on its own tint, in both modes', () => {
+        const pairs = []
+        for (const theme of ['light', 'dark']) {
+            const v = mcpAppStyleVariables(theme, { lightDark: false })
+            for (const name of ['primary', 'secondary', 'info', 'danger', 'success', 'warning']) {
+                pairs.push([
+                    theme,
+                    `text-${name} on background-primary`,
+                    v[`--color-text-${name}`],
+                    v['--color-background-primary'],
+                ])
+            }
+            for (const name of ['info', 'danger', 'success', 'warning', 'inverse']) {
+                pairs.push([
+                    theme,
+                    `text-${name} on background-${name}`,
+                    v[`--color-text-${name}`],
+                    v[`--color-background-${name}`],
+                ])
+            }
+        }
+        const unreadable = pairs
+            .map(([theme, what, text, background]) => [theme, what, Number(contrastRatio(text, background).toFixed(2))])
+            .filter(([, , ratio]) => !(ratio >= 4.5))
+        expect(unreadable).toEqual([])
+    })
+
+    test('a theme switch while the view is open sends host-context-changed, once per change', async () => {
+        const source = themeSource('light')
+        const { host, fromFrame, sent } = setup({ ...source, lightDark: false })
+        // Before the handshake there is nothing to notify: ui/initialize carries the theme of its moment.
+        source.set('dark')
+        expect(sent()).toEqual([])
+        await initialize(fromFrame)
+        expect(sent()[0].result.hostContext.theme).toBe('dark')
+
+        source.set('light')
+        source.set('light')
+        expect(contextChanges(sent)).toEqual([
+            {
+                jsonrpc: '2.0',
+                method: 'ui/notifications/host-context-changed',
+                params: { theme: 'light', styles: { variables: mcpAppStyleVariables('light', { lightDark: false }) } },
+            },
+        ])
+        source.set('dark')
+        expect(contextChanges(sent)).toHaveLength(2)
+        expect(contextChanges(sent)[1].params).toMatchObject({
+            theme: 'dark',
+            styles: { variables: { '--color-background-primary': DARK_PALETTE.Surface } },
+        })
+
+        host.dispose()
+        expect(source.listenerCount()).toBe(0)
+        source.set('light')
+        expect(contextChanges(sent)).toHaveLength(2)
+    })
+
+    test('follows the app’s Auto/Light/Dark preference by default', async () => {
+        setColorModePreference('dark')
+        try {
+            const { host, fromFrame, sent } = setup()
+            await initialize(fromFrame)
+            expect(sent()[0].result.hostContext.theme).toBe('dark')
+            setColorModePreference('light')
+            expect(contextChanges(sent)).toEqual([
+                expect.objectContaining({ params: expect.objectContaining({ theme: 'light' }) }),
+            ])
+            host.dispose()
+        } finally {
+            setColorModePreference('auto')
+        }
     })
 })

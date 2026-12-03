@@ -112,17 +112,13 @@ const sumSectionTasks = (section, callback) => {
 // CALENDAR_TASK_INDEX, every email-origin task in MESSAGE_TASK_INDEX. Reusing the bucket keeps the
 // filter and the board in agreement — a task is "a calendar task" exactly when it renders in the
 // Calendar section. Resolved at call time for the same circular-import reason as above.
-// A "regular" task is every listed row that is neither a calendar nor a message task (main list,
-// mentions, suggestions, workflow, observed, stream/user sections), so the three types split every
-// row of the day exactly once.
 export const TASK_TYPE_FILTER_CALENDAR = 'calendar'
 export const TASK_TYPE_FILTER_MESSAGES = 'messages'
-export const TASK_TYPE_FILTER_REGULAR = 'regular'
-export const TASK_TYPE_FILTER_KEYS = [TASK_TYPE_FILTER_CALENDAR, TASK_TYPE_FILTER_MESSAGES, TASK_TYPE_FILTER_REGULAR]
+export const TASK_TYPE_FILTER_KEYS = [TASK_TYPE_FILTER_CALENDAR, TASK_TYPE_FILTER_MESSAGES]
 const getTaskTypeFilterKey = typeIndex => {
     if (typeIndex === CALENDAR_TASK_INDEX) return TASK_TYPE_FILTER_CALENDAR
     if (typeIndex === MESSAGE_TASK_INDEX) return TASK_TYPE_FILTER_MESSAGES
-    return TASK_TYPE_FILTER_REGULAR
+    return null
 }
 
 /**
@@ -175,8 +171,8 @@ export const filterOpenTasksSectionsByPriority = (openTasks, selectedPriorities,
 }
 
 /**
- * AT-3208: keeps only the tasks of the selected types (calendar, messages, regular), like a priority
- * chip keeps only its priority. Several selected types combine with OR; combined with the priority/VM filters (applied one after
+ * AT-3208: keeps only the tasks of the selected types, like a priority chip keeps only its priority.
+ * Several selected types combine with OR; combined with the priority/VM filters (applied one after
  * the other in `filterOpTasks`) the groups combine with AND. Subtasks are not matched separately:
  * a subtask is only reachable through its parent row, which is in exactly one section.
  */
@@ -231,13 +227,10 @@ export const collectTaskPriorityCounts = instances => {
 }
 
 /**
- * AT-3208: counts the calendar, message and regular task rows across a list of project instances.
- * Fed with the UNFILTERED sections (openTasksStore), like the priority counts, so a type chip stays
- * visible while its type is filtered — or filtered out by another chip — and can always be switched
- * back. `available` is the number of calendar + message rows only: the type chips show while it is
- * above zero. Regular rows alone do not make the group appear — on a day without calendar or message
- * tasks a "Regular tasks" chip would select every row, so the line stays as it was (decided with the
- * product owner for the AT-3208 follow-up).
+ * AT-3208: counts the calendar and message task rows across a list of project instances. Fed with
+ * the UNFILTERED sections (openTasksStore), like the priority counts, so a type chip stays visible
+ * while its type is filtered — or filtered out by another chip — and can always be switched back.
+ * `available` is the number of typed rows; the type chips only show while it is above zero.
  */
 export const collectTaskTypeCounts = instances => {
     const counts = {}
@@ -247,8 +240,9 @@ export const collectTaskTypeCounts = instances => {
         ;(instance.sections || []).forEach(section => {
             sumSectionTasks(section, (task, isObservedTask, typeIndex) => {
                 const typeKey = getTaskTypeFilterKey(typeIndex)
+                if (!typeKey) return
                 counts[typeKey] = (counts[typeKey] || 0) + 1
-                if (typeKey !== TASK_TYPE_FILTER_REGULAR) available++
+                available++
             })
         })
     })

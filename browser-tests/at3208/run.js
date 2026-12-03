@@ -1,5 +1,5 @@
 /**
- * AT-3208 browser-level check — Calendar / Messages / Regular tasks chips in the task filters, in real Chromium.
+ * AT-3208 browser-level check — Calendar / Messages chips in the task filters, in real Chromium.
  *
  * Drives the REAL TaskFiltersLine (chips, counts, visibility, selection clean-up on a new day) and
  * the REAL taskPriorityFilterHelper filters with real translations (German UI) against synthetic
@@ -10,9 +10,7 @@
  * Checks: chips appear only for types present on the displayed day; each type and both types
  * switch on and back off; combination with priority chips (AND); type chips keep their unfiltered
  * counts while filtered; day switching drops a selection whose type left the day; days with one or
- * neither type; phone width without horizontal page overflow. AT-3208 follow-up: the "Normale
- * Aufgaben" (regular tasks) chip alone, in OR combinations with the other types and AND with
- * priorities, days without regular tasks or with only regular tasks, and the "All projects" view.
+ * neither type; phone width without horizontal page overflow.
  *
  * Requirements (not part of CI's Jest jobs):
  *   nvm use 22
@@ -84,11 +82,9 @@ function serve() {
 
 const tid = id => `[data-testid="${id}"]`
 const ALL_MIXED = ['t1', 't2', 't3', 'w1', 'c1', 'c2', 'c3', 'm1', 'm2']
-const REGULAR_MIXED = ['t1', 't2', 't3', 'w1']
-const MIXED_CHIPS = ['calendar:Kalender 3', 'messages:Nachrichten 2', 'regular:Normale Aufgaben 4']
 
-async function openPage(browser, base, query, viewport, problems, locale = 'de-DE') {
-    const context = await browser.newContext({ viewport, locale })
+async function openPage(browser, base, query, viewport, problems) {
+    const context = await browser.newContext({ viewport, locale: 'de-DE' })
     const page = await context.newPage()
     await page.route('**/*', route => {
         const url = route.request().url()
@@ -167,10 +163,10 @@ async function main() {
     }
 
     try {
-        const page = await openPage(browser, base, 'day=mixed', { width: 1040, height: 700 }, problems)
+        const page = await openPage(browser, base, 'day=mixed', { width: 800, height: 700 }, problems)
 
-        await check('mixed day: all three type chips with unfiltered counts, everything listed', async () => {
-            assert.deepEqual(await chips(page), MIXED_CHIPS)
+        await check('mixed day: both type chips with unfiltered counts, everything listed', async () => {
+            assert.deepEqual(await chips(page), ['calendar:Kalender 3', 'messages:Nachrichten 2'])
             assert.deepEqual(await rows(page), ALL_MIXED)
             assert.equal(await amount(page), 9)
             await shot(page, '01-mixed-unfiltered')
@@ -181,7 +177,7 @@ async function main() {
             assert.deepEqual(await state(page), { types: ['calendar'], priorities: [] })
             assert.deepEqual(await rows(page), ['c1', 'c2', 'c3'])
             assert.equal(await amount(page), 3)
-            assert.deepEqual(await chips(page), MIXED_CHIPS)
+            assert.deepEqual(await chips(page), ['calendar:Kalender 3', 'messages:Nachrichten 2'])
             await shot(page, '02-calendar-only')
             await click(page, 'task-type-filter-calendar')
             assert.deepEqual(await rows(page), ALL_MIXED)
@@ -212,7 +208,7 @@ async function main() {
             assert.deepEqual(await rows(page), ['t1', 'c2'])
             await click(page, 'task-type-filter-calendar')
             assert.deepEqual(await rows(page), ['c2'])
-            assert.deepEqual(await chips(page), MIXED_CHIPS)
+            assert.deepEqual(await chips(page), ['calendar:Kalender 3', 'messages:Nachrichten 2'])
             await shot(page, '05-must-do-and-calendar')
             await click(page, 'task-type-filter-messages')
             assert.deepEqual(await rows(page), ['c2'], 'no Must-do message exists')
@@ -233,7 +229,7 @@ async function main() {
             assert.deepEqual(await rows(page), ['c1', 'c2', 'c3'])
             await day(page, 'messagesOnly')
             assert.deepEqual(await state(page), { types: [], priorities: [] })
-            assert.deepEqual(await chips(page), ['messages:Nachrichten 1', 'regular:Normale Aufgaben 2'])
+            assert.deepEqual(await chips(page), ['messages:Nachrichten 1'])
             assert.deepEqual(await rows(page), ['f1', 'f2', 'fm1'])
             await shot(page, '06-day-messages-only')
         })
@@ -248,20 +244,17 @@ async function main() {
             assert.deepEqual(await rows(page), ['f1', 'f2', 'fm1'])
         })
 
-        await check(
-            'day with calendar tasks and no priorities: only "Alle" + Kalender + Normale Aufgaben',
-            async () => {
-                await day(page, 'calendarOnly')
-                assert.deepEqual(await chips(page), ['calendar:Kalender 1', 'regular:Normale Aufgaben 1'])
-                assert.equal(await page.locator(tid('task-filter-priority-group')).count(), 0)
-                assert.equal(await page.locator(tid('task-filter-auto-postpone')).count(), 0)
-                await click(page, 'task-type-filter-calendar')
-                assert.deepEqual(await rows(page), ['sc1'])
-                await shot(page, '07-day-calendar-only')
-                await day(page, 'neither')
-                assert.deepEqual(await state(page), { types: [], priorities: [] })
-            }
-        )
+        await check('day with calendar tasks and no priorities: only "Alle" + Kalender', async () => {
+            await day(page, 'calendarOnly')
+            assert.deepEqual(await chips(page), ['calendar:Kalender 1'])
+            assert.equal(await page.locator(tid('task-filter-priority-group')).count(), 0)
+            assert.equal(await page.locator(tid('task-filter-auto-postpone')).count(), 0)
+            await click(page, 'task-type-filter-calendar')
+            assert.deepEqual(await rows(page), ['sc1'])
+            await shot(page, '07-day-calendar-only')
+            await day(page, 'neither')
+            assert.deepEqual(await state(page), { types: [], priorities: [] })
+        })
 
         await check('day with neither type: no type chips, priority filters as before', async () => {
             assert.deepEqual(await chips(page), [])
@@ -273,128 +266,11 @@ async function main() {
             await shot(page, '08-day-neither')
             await click(page, 'task-filter-all')
         })
-
-        // AT-3208 follow-up - "Normale Aufgaben" (regular tasks).
-        await check('Normale Aufgaben alone shows only regular tasks; switching it off restores the list', async () => {
-            await day(page, 'mixed')
-            await click(page, 'task-type-filter-regular')
-            assert.deepEqual(await state(page), { types: ['regular'], priorities: [] })
-            assert.deepEqual(await rows(page), REGULAR_MIXED)
-            assert.equal(await amount(page), 4)
-            assert.deepEqual(await chips(page), MIXED_CHIPS)
-            await shot(page, '10-regular-only')
-            await click(page, 'task-type-filter-regular')
-            assert.deepEqual(await rows(page), ALL_MIXED)
-        })
-
-        await check('type combinations with Normale Aufgaben combine with OR', async () => {
-            await click(page, 'task-type-filter-regular')
-            await click(page, 'task-type-filter-calendar')
-            assert.deepEqual(await rows(page), [...REGULAR_MIXED, 'c1', 'c2', 'c3'])
-            await shot(page, '11-regular-and-calendar')
-            await click(page, 'task-type-filter-calendar')
-            await click(page, 'task-type-filter-messages')
-            assert.deepEqual(await rows(page), [...REGULAR_MIXED, 'm1', 'm2'])
-            await click(page, 'task-type-filter-calendar')
-            assert.deepEqual(await state(page), { types: ['regular', 'messages', 'calendar'], priorities: [] })
-            assert.deepEqual(await rows(page), ALL_MIXED)
-            await click(page, 'task-filter-all')
-        })
-
-        await check('Normale Aufgaben + priority combine with AND; "Alle" resets both', async () => {
-            await click(page, 'task-type-filter-regular')
-            await click(page, 'task-priority-filter-must_do')
-            assert.deepEqual(await rows(page), ['t1'])
-            assert.deepEqual(await chips(page), MIXED_CHIPS)
-            await shot(page, '12-regular-and-must-do')
-            await click(page, 'task-type-filter-calendar')
-            assert.deepEqual(await rows(page), ['t1', 'c2'])
-            await click(page, 'task-priority-filter-must_do')
-            await click(page, 'task-priority-filter-could_do')
-            assert.deepEqual(await rows(page), ['w1'])
-            await click(page, 'task-filter-all')
-            assert.deepEqual(await state(page), { types: [], priorities: [] })
-            assert.deepEqual(await rows(page), ALL_MIXED)
-        })
-
-        await check('day without regular tasks: no Normale Aufgaben chip, its selection is dropped', async () => {
-            await click(page, 'task-type-filter-regular')
-            await click(page, 'task-type-filter-calendar')
-            await day(page, 'noRegular')
-            assert.deepEqual(await state(page), { types: ['calendar'], priorities: [] })
-            assert.deepEqual(await chips(page), ['calendar:Kalender 1', 'messages:Nachrichten 1'])
-            assert.deepEqual(await rows(page), ['rc1'])
-            await click(page, 'task-type-filter-calendar')
-            assert.deepEqual(await rows(page), ['rc1', 'rm1'])
-            await shot(page, '13-day-no-regular')
-        })
-
-        await check(
-            'day switch keeps Normale Aufgaben while the new day still has regular and typed tasks',
-            async () => {
-                await day(page, 'mixed')
-                await click(page, 'task-type-filter-regular')
-                await day(page, 'messagesOnly')
-                assert.deepEqual(await state(page), { types: ['regular'], priorities: [] })
-                assert.deepEqual(await rows(page), ['f1', 'f2'])
-            }
-        )
-
-        await check('day with only regular tasks: type group hidden, Normale Aufgaben selection cleared', async () => {
-            await day(page, 'neither')
-            assert.deepEqual(await state(page), { types: [], priorities: [] })
-            assert.equal(await page.locator(tid('task-filter-type-group')).count(), 0)
-            assert.deepEqual(await rows(page), ['n1', 'n2'])
-        })
         await page.context().close()
-
-        await check(
-            'All projects: counts over every project; Normale Aufgaben hides projects without match',
-            async () => {
-                const all = await openPage(
-                    browser,
-                    base,
-                    'day=mixed&allProjects',
-                    { width: 1040, height: 900 },
-                    problems
-                )
-                assert.deepEqual(await chips(all), [
-                    'calendar:Kalender 4',
-                    'messages:Nachrichten 2',
-                    'regular:Normale Aufgaben 5',
-                ])
-                assert.deepEqual(await rows(all), [...ALL_MIXED, 'tt1', 'tc1'])
-                await shot(all, '14-all-projects-unfiltered')
-                await click(all, 'task-type-filter-regular')
-                assert.deepEqual(await rows(all), [...REGULAR_MIXED, 'tt1'])
-                await shot(all, '15-all-projects-regular')
-                await click(all, 'task-priority-filter-must_do')
-                assert.deepEqual(await rows(all), ['t1', 'tt1'])
-                await click(all, 'task-filter-all')
-                assert.deepEqual(await rows(all), [...ALL_MIXED, 'tt1', 'tc1'])
-
-                await click(all, 'task-type-filter-regular')
-                await day(all, 'messagesOnly')
-                assert.deepEqual(await chips(all), ['messages:Nachrichten 2', 'regular:Normale Aufgaben 2'])
-                assert.deepEqual(await rows(all), ['f1', 'f2'])
-                assert.equal(await all.locator(tid('project-team')).count(), 0, 'team has no regular task that day')
-                await shot(all, '16-all-projects-day-switch')
-                await click(all, 'task-type-filter-messages')
-                assert.deepEqual(await rows(all), ['f1', 'f2', 'fm1', 'tm1'])
-
-                await day(all, 'neither')
-                assert.deepEqual(await state(all), { types: [], priorities: [] })
-                assert.deepEqual(await chips(all), [])
-                assert.deepEqual(await rows(all), ['n1', 'n2', 'tn1'])
-                await all.context().close()
-            }
-        )
 
         await check('phone width 390 px: chips scroll inside their row, no page overflow', async () => {
             const phone = await openPage(browser, base, 'day=mixed&mobile', { width: 390, height: 700 }, problems)
             await click(phone, 'task-type-filter-messages')
-            const regularBox = await phone.locator(tid('task-type-filter-regular')).first().boundingBox()
-            assert.ok(regularBox, 'Normale Aufgaben chip is rendered at phone width')
             const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
             assert.ok(overflow <= 0, `page scrolls horizontally by ${overflow}px`)
             const scroller = phone.locator(tid('task-filters-horizontal-scroll'))
@@ -405,15 +281,6 @@ async function main() {
             assert.deepEqual(await rows(phone), ['m1', 'm2'])
             await shot(phone, '09-phone-390')
             await phone.context().close()
-        })
-
-        await check('English UI: Calendar, Messages and Regular tasks labels', async () => {
-            const en = await openPage(browser, base, 'day=mixed', { width: 1040, height: 700 }, problems, 'en-US')
-            assert.deepEqual(await chips(en), ['calendar:Calendar 3', 'messages:Messages 2', 'regular:Regular tasks 4'])
-            await click(en, 'task-type-filter-regular')
-            assert.deepEqual(await rows(en), REGULAR_MIXED)
-            await shot(en, '17-english-regular-tasks')
-            await en.context().close()
         })
 
         await check('no network requests and no console errors', async () => {

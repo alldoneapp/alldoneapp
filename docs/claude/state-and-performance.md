@@ -98,15 +98,6 @@ Anything that asks "is a task filter active" (`OpenTasksByProject`, `MainSection
 `taskTypeFilters`. Pinned by `taskPriorityFilterHelper.test.js`, `TaskFiltersLine.test.js` and
 `browser-tests/at3208`.
 
-**Regular tasks filter (AT-3208 follow-up).** A third type key, `'regular'` ("Normale Aufgaben" /
-"Regular tasks"), covers every row that is neither calendar nor message (main, mentions,
-suggestions, workflow, observed, stream/user sections), so the three types split a day exactly once
-and combine with OR like the other two. Product decision: the Regular chip only shows next to
-Calendar/Messages. `collectTaskTypeCounts` counts regular rows but keeps them out of `available`, so a
-day with only regular tasks shows no type group and no new filter line (the chip would select
-everything); when the last calendar/message task leaves the day a selected Regular is dropped with the
-group (`getVisibleTypeCount` in `TaskFiltersLine`).
-
 ## Client performance telemetry
 
 Boot, page readiness, Firestore first snapshots, offline note workers and bulk task operations emit
