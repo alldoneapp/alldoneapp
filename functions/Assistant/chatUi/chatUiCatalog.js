@@ -1,4 +1,4 @@
-// Chat cards (generative UI spike, AT-3209): the catalog an assistant may compose a card from, and
+// Chat cards (generative UI, AT-3209): the catalog an assistant may compose a card from, and
 // the validator every card passes before it is stored on an answer.
 //
 // The payload follows A2UI 1.0 (https://a2ui.org/specification/v1.0-a2ui/): a flat list of
@@ -6,8 +6,8 @@
 // object, an optional data model that `{ "@path": "/…" }` bindings read from. What is stored is one
 // A2UI `createSurface` message. The catalog is ours (`CHAT_UI_CATALOG_ID`), not A2UI's basic catalog:
 // `ObjectCard` points at an Alldone object by id and is rendered live with the viewer's own access,
-// and a `ChoicePicker` chip or a `Button` answers in the thread (`reply`), which is the only action
-// of the spike.
+// and a `ChoicePicker` chip or a `Button` answers in the thread (`reply`) with the label the person
+// tapped, which is the only action so far.
 //
 // Dependency-free apart from zod, and pure: the eval script (eval/runChatUiEval.js) validates model
 // output with exactly this code, without Firestore.
@@ -24,7 +24,6 @@ const LIMITS = Object.freeze({
     maxChildren: 20,
     maxTextLength: 1000,
     maxLabelLength: 60,
-    maxReplyLength: 300,
     minOptions: 2,
     maxOptions: 8,
     maxFallbackLength: 2000,
@@ -42,14 +41,19 @@ const componentId = z.string().regex(ID_PATTERN, 'must be a letter or _ followed
 const plainText = max => z.string().trim().min(1).max(max)
 const dataBinding = z.object({ '@path': z.string().regex(/^\/[^\s]{0,200}$/, 'must be a JSON Pointer') }).strict()
 
+// A Button posts its own label, never a hidden text: what the person sees on it is what is posted in
+// their name, and what the assistant then reads as their turn (before 2026-12-03 a `userMessage`
+// was posted instead, so a run steered by an email could put "Yes" on a button that posts something
+// else). A `userMessage` a model still writes is accepted and dropped, so it costs no retry.
 const replyAction = z
     .object({
         event: z
             .object({
                 name: z.literal('reply'),
-                userMessage: plainText(LIMITS.maxReplyLength),
+                userMessage: z.unknown().optional(),
             })
-            .strict(),
+            .strict()
+            .transform(({ name }) => ({ name })),
     })
     .strict()
 

@@ -569,7 +569,9 @@ went through the workflow on the checkbox.
 - **Skills**: `load_skill` over MCP works on the project assistant (or a named one); without a name
   it lists the skills.
 
-**One-sided on purpose:** `compact_thread_context` (an assistant's own thread context),
+**One-sided on purpose:** `compact_thread_context` (an assistant's own thread context), `show_ui`
+(a card on the assistant answer being written in that run; an MCP client writes none, so its parity
+is a future `ui` on `add_chat_comment`, `assistant-models-and-tools.md`),
 `external_tools` and `mcp_servers` (integrations configured on an assistant), `get_current_user_info`
 and `delete_authentication_data` (MCP sign-in; an assistant already knows its user). `talk_to_assistant`
 and `ask_assistant` are one capability with a different shape per surface.

@@ -3340,8 +3340,6 @@
     "%{assistantName} would like to show you:": "%{assistantName} möchte dir etwas zeigen:",
     "Talk with %{assistantName}": "Mit %{assistantName} sprechen",
     "You need Gold to talk with %{assistantName}.": "Du brauchst Gold, um mit %{assistantName} zu sprechen.",
-    "You're out of Gold for now. Get more with Premium or a one-time Gold pack to keep talking with %{assistantName}.": "Dein Gold ist gerade aufgebraucht. Hol dir mehr mit Premium oder einem einmaligen Gold-Paket, um weiter mit %{assistantName} zu sprechen.",
-    "View Premium": "Premium ansehen",
     "Talk with %{assistantName}. Your tasks, notes and projects are right here when you need them.": "Sprich mit %{assistantName}. Deine Aufgaben, Notizen und Projekte sind direkt hier, wenn du sie brauchst.",
     "%{assistantName} is working…": "%{assistantName} arbeitet…",
     "Message %{assistantName}": "Nachricht an %{assistantName}",

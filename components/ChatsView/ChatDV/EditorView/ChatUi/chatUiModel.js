@@ -1,4 +1,4 @@
-// Reading a chat card (AT-3209 spike) as the server stored it: one A2UI 1.0 `createSurface` message
+// Reading a chat card (AT-3209) as the server stored it: one A2UI 1.0 `createSurface` message
 // from our own catalog (functions/Assistant/chatUi/chatUiCatalog.js validates it before it is
 // stored). The renderer is defensive anyway: a card that does not match is not drawn, and an unknown
 // component or a dangling reference simply renders nothing, so a newer catalog never breaks an

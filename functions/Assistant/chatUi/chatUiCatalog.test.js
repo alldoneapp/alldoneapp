@@ -72,6 +72,12 @@ describe('validateChatUi', () => {
 
         expect(result.ok).toBe(true)
         expect(result.ui.surface.createSurface.dataModel).toEqual({ task: { title: 'Release notes' } })
+        // A button posts its label; a userMessage a model still writes is accepted but never stored.
+        const buttons = result.ui.surface.createSurface.components.filter(c => c.component === 'Button')
+        expect(buttons.map(button => button.action)).toEqual([
+            { event: { name: 'reply' } },
+            { event: { name: 'reply' } },
+        ])
         expect(objectReferencesOf(result.ui)).toEqual([
             { id: 'obj', objectType: 'task', objectId: 'T1', projectId: 'P1' },
         ])

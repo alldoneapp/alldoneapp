@@ -31,12 +31,21 @@ describe('show_ui contract', () => {
                         id: 'yes',
                         component: 'Button',
                         child: 'yes-text',
-                        action: { event: { name: 'reply', userMessage: 'Yes' } },
+                        action: { event: { name: 'reply' } },
                     },
                     { id: 'yes-text', component: 'Text', text: 'Yes' },
                 ],
             }).ok
         ).toBe(true)
+    })
+
+    test('a Button has no hidden reply text: it posts its label', () => {
+        const button = showUiSchema.function.parameters.properties.components.items.anyOf.find(
+            schema => schema.properties.component.enum[0] === 'Button'
+        )
+        expect(Object.keys(button.properties.action.properties.event.properties)).toEqual(['name'])
+        expect(showUiSchema.function.description).toContain('posts its label')
+        expect(showUiSchema.function.description).not.toContain('userMessage')
     })
 
     test('states the catalog’s component limit', () => {

@@ -335,7 +335,7 @@ names the mistake at runtime instead of swallowing it. Pinned by the tool-search
 `functions/Assistant/assistantHelper.test.js` and
 `functions/Assistant/assistantPreConfigTaskTopic.test.js`.
 
-## Chat cards (`show_ui`, AT-3209 spike)
+## Chat cards (`show_ui`, AT-3209)
 
 An assistant can attach one interactive card to its answer in an in-app chat: a choice
 (`ChoicePicker`), a yes/no (`Button`s) or live object cards (`ObjectCard`). The payload is one A2UI
@@ -345,17 +345,35 @@ comment as `ui` through the same write chain as its text (`onShowUi` in `storeCh
 draws it with `components/ChatsView/ChatDV/EditorView/ChatUi/`; a tap posts the chosen text as the
 person's own message (Anna's view sends it through its queue via `ChatUiReplyContext`).
 
-- **Flag**: only people listed in the server-only doc `chatUiSettings/rollout` (`{ userIds: [] }`)
-  are offered the tool. No Tools Access key, no MCP parity yet (phase 1).
+- **On for everyone (decision 2026-12-03)**, after the spike behind an allowlist. The server-only doc
+  `chatUiSettings/rollout` is the kill switch: `{ enabled: false }` turns cards off for everyone but
+  the uids in `userIds` (to keep testing while off). No doc, a malformed field or an unreadable doc
+  means on. Read at most once a minute per instance, so a switch takes up to a minute.
+- **No Tools Access toggle, on purpose.** A card only shapes how an answer looks and can do nothing
+  the person does not tap, like `load_skill` and the wiki tools. A new key would also reach existing
+  assistants only through a migration of every stored `allowedTools`
+  (`migration/enableArtifactToolForAssistants.js` is that pattern).
+- **No MCP tool, on purpose** (see the one-sided list in `mcp.md`): a card attaches to the assistant
+  answer being written in this run, and an MCP client writes none. MCP parity comes as `ui` on
+  `add_chat_comment`, validated by the same catalog (proposal phase 3).
+- **A button posts its own label** (since 2026-12-03). In the spike it posted a hidden
+  `action.event.userMessage`, so a run steered by an email or a web page could put "Yes" on a button
+  that posts something else in the person's name, and the assistant reads that as their own turn.
+  The schema no longer offers `userMessage`; the validator accepts and drops one (no retry), and the
+  client ignores it on cards stored before.
 - **Offer and execution are checked separately.** `assistantNormalTalk_optimized.js` awaits
   `interactWithChatStream` (which builds the tool list) _before_ `storeBotAnswerStream` creates the
   answer comment and sets `onShowUi`. `getChatUiToolNamesForRun` therefore cannot require the hook;
-  `isChatUiEnabledForRun` (execution, in `isToolAllowedForExecution`) does.
+  `isChatUiEnabledForRun` (execution, in `isToolAllowedForExecution`) does. Neither is offered on
+  WhatsApp, phone, email or to an unverified caller.
 - **Never deferred behind tool search** (`NEVER_DEFERRED_TOOL_NAMES`). In the first local run it was
-  deferred and the model answered with a numbered list; nobody searches for a UI tool.
+  deferred and the model answered with a numbered list; nobody searches for a UI tool. The price: the
+  schema (about 1,250 tokens) rides along on every app chat request. Trim its description before
+  adding components, or move the catalog guide into a skill (proposal 4.6).
 - **One schema per component** (`anyOf` in `chatUiContract.js`), not one item type with every
   property optional. With the shared type DeepSeek V4.1 Flash mixed properties across components and
   produced a valid card 75% of the time (92% after one repair); per component it was 100%. GPT 6.2 Sol,
   6.1 Terra and 6 Luna were 92–100% either way. Eval: `functions/Assistant/chatUi/eval/runChatUiEval.js`.
 - The card's "answered" state is local to the screen; after a reload the thread shows the answer.
-- Local test: put the emulator user's uid into `chatUiSettings/rollout` via the emulator REST API.
+- Local test: cards are on without any setup. To test the kill switch, write
+  `{ enabled: false, userIds: [...] }` to `chatUiSettings/rollout` via the emulator REST API.

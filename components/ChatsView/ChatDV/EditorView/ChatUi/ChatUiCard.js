@@ -8,7 +8,7 @@ import { useChatUiReply } from './chatUiReply'
 import { childIdsOf, MAX_RENDER_DEPTH, readChatUiSurface, resolveText } from './chatUiModel'
 
 /**
- * A chat card (AT-3209 spike): the A2UI surface the assistant's `show_ui` call stored on its answer,
+ * A chat card (AT-3209): the A2UI surface the assistant's `show_ui` call stored on its answer,
  * drawn from our own small catalog with the app's own components.
  *
  * Every answer a card offers is a `reply`: it posts the chosen text as the clicking person's own
@@ -121,15 +121,16 @@ export default function ChatUiCard({ ui, projectId, objectType, objectId, assist
                 const labelComponent = surface.byId.get(component.child)
                 const label =
                     labelComponent?.component === 'Text' ? resolveText(labelComponent.text, surface.dataModel) : ''
-                const message = component.action?.event?.userMessage || label
-                if (!label || !message) return null
+                // A button posts its own label, never a hidden `userMessage` (cards stored before
+                // 2026-12-03 may still carry one): what the person tapped is what goes out in their name.
+                if (!label) return null
                 const key = id
                 const chosen = answer.key === key
                 const variant = component.variant || 'default'
                 return (
                     <TouchableOpacity
                         style={[styles.button, styles[`button_${variant}`], locked && !chosen && styles.disabled]}
-                        onPress={() => send(key, message)}
+                        onPress={() => send(key, label)}
                         disabled={locked}
                         accessibilityRole="button"
                         testID="chat-ui-button"

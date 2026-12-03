@@ -1133,20 +1133,3 @@ projectIndex)` decides it for `ProjectHeader`; `AllProjectsLine` uses its `mobil
 - Tests: `components/TaskListView/Header/centeredHeaderTitle.test.js`,
   `ProjectAndUserData.test.js`, mobile/desktop snapshots in
   `__tests__/TaskListView/Header/ProjectHeader.test.js`.
-
-## Gold notice above Anna's composer (AT-3211, 2026-12-03)
-
-When the composer refuses for lack of Gold (send, hold-to-send, a template, a retry; all gated by
-`user.gold > 0` in `AnnaConversation`), the error state holds the marker `ANNA_GOLD_REQUIRED`
-instead of a sentence, and the composer shows `AnnaGoldNotice`: the coin, one friendly sentence
-(`role="alert"`, the button outside it) and a "View Premium" button. Its destination is the same
-one the run-out-of-gold modal (`RunOutOfGoldAssistantModal`) and the header's Premium pill use:
-`NavigationService.navigate('SettingsView')` + `navigateToSettings({ selectedNavItem:
-DV_TAB_SETTINGS_PREMIUM })`. That page sells both the subscription and the one-time Gold pack.
-Before navigating it calls `AnnaWorkspaceNavigationContext` (like a sidebar pick), so Alldone opens
-beside the chat (on a phone, in front of it) and the draft stays. The notice clears itself once
-`user.gold` is positive again. Chat-card answers (AT-3209) still throw the plain sentence. The
-CTA's font lives on `.anna-gold-notice button.anna-gold-notice-cta`: a plain class loses to the
-shell's `.anna-shell button:not(…) { font: inherit }` reset. Pinned by `AnnaGoldNotice.test.js`,
-the "Gold notice (AT-3211)" block of `AnnaConversation.test.js`, and `browser-tests/at3211/run.js`
-(light/dark, 760px/360px, de/en/es).

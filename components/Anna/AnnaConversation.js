@@ -41,7 +41,6 @@ import { isDictationSupported } from '../../hooks/useRambleRecorder'
 import { LIVE_GOLD_PER_MINUTE, LIVE_INITIALIZATION_SECONDS } from '../../functions/WhatsApp/assistantLivePricing'
 import { isBrowserOffline } from '../../utils/connectionState'
 import AnnaChatComposer from './AnnaChatComposer'
-import AnnaGoldNotice, { ANNA_GOLD_REQUIRED } from './AnnaGoldNotice'
 import useAnnaDraft from './useAnnaDraft'
 import AnnaMessageAuthor from './AnnaMessageAuthor'
 import AnnaTimestamp from './AnnaTimestamp'
@@ -157,11 +156,6 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         objectId: 'conversation',
     })
     const [error, setError] = useState('')
-    // AT-3211: the Gold notice goes away by itself once Gold has arrived (bought on the Premium page
-    // it links to, or earned), instead of telling the user to get what they already have.
-    useEffect(() => {
-        if (user.gold > 0) setError(current => (current === ANNA_GOLD_REQUIRED ? '' : current))
-    }, [user.gold])
     const {
         messages: localMessages,
         sending,
@@ -360,7 +354,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         // Wait for the selected project's chat, so a message never lands in the previous one.
         if (switching && !continuation) return
         if (!(user.gold > 0)) {
-            setError(ANNA_GOLD_REQUIRED)
+            setError(translate('You need Gold to talk with %{assistantName}.', { assistantName }))
             return
         }
         setError('')
@@ -377,7 +371,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
             if (!fromDictation) composer.current?.focus()
         }
     }
-    // AT-3209 spike: a chat card's answer is posted like a typed message, through the same queue
+    // AT-3209: a chat card's answer is posted like a typed message, through the same queue
     // and with the same guards as `send`, but it leaves the draft alone. A refusal is thrown, so
     // the card says it next to the answer that did not go out. Read through a ref so the context
     // value stays the same across renders and a streaming answer does not re-render every card.
@@ -419,7 +413,8 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         if (offline || isBrowserOffline()) refusal = translate('You are offline. Reconnect to start a template.')
         else if (voiceActive) refusal = translate('End the call to start a template.')
         else if (switching) refusal = translate('The chat is still opening. Pick the template again in a moment.')
-        else if (!(user.gold > 0)) refusal = ANNA_GOLD_REQUIRED
+        else if (!(user.gold > 0))
+            refusal = translate('You need Gold to talk with %{assistantName}.', { assistantName })
         if (refusal) {
             setError(refusal)
             return false
@@ -467,7 +462,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     const retryMessage = key => {
         if (voiceActive || offline || isBrowserOffline()) return
         if (!(user.gold > 0)) {
-            setError(ANNA_GOLD_REQUIRED)
+            setError(translate('You need Gold to talk with %{assistantName}.', { assistantName }))
             return
         }
         retry(key)
@@ -742,14 +737,10 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                         )}
                     </p>
                 )}
-                {error === ANNA_GOLD_REQUIRED ? (
-                    <AnnaGoldNotice assistantName={assistantName} />
-                ) : (
-                    (error || call.error) && (
-                        <div className="anna-error" role="alert">
-                            {error || call.error}
-                        </div>
-                    )
+                {(error || call.error) && (
+                    <div className="anna-error" role="alert">
+                        {error || call.error}
+                    </div>
                 )}
                 <div
                     className={`anna-composer-slot${voiceConnecting ? ' anna-composer-slot-connecting' : ''}${voiceActive ? ' anna-composer-slot-voice' : ''}`}

@@ -66,11 +66,8 @@ const COMPONENT_SCHEMAS = [
                 properties: {
                     event: {
                         type: 'object',
-                        properties: {
-                            name: { type: 'string', enum: ['reply'] },
-                            userMessage: { type: 'string', description: "Posted as the user's reply." },
-                        },
-                        required: ['name', 'userMessage'],
+                        properties: { name: { type: 'string', enum: ['reply'] } },
+                        required: ['name'],
                         additionalProperties: false,
                     },
                 },
@@ -97,7 +94,8 @@ const showUiSchema = {
             '{objectType: task|note|goal|contact, objectId, projectId} with exact ids from tool results, never',
             'guessed. ChoicePicker: {options: [{label, value}]}, 2-8 options; tapping one posts its label as the',
             "user's reply. Button: {child: id of a Text, variant: primary|default|borderless, action: {event:",
-            '{name: "reply", userMessage}}}; tapping it posts userMessage as the user\'s reply.',
+            '{name: "reply"}}}; tapping it posts its label as the user\'s reply, so write the label as that reply',
+            '(e.g. "Yes, send it").',
             'Example: [{"id":"root","component":"Card","child":"col"},{"id":"col","component":"Column",',
             '"children":["q","pick"]},{"id":"q","component":"Text","text":"Which project?"},{"id":"pick",',
             '"component":"ChoicePicker","options":[{"label":"Alldone Product","value":"p1"},',

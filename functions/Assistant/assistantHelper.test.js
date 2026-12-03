@@ -362,8 +362,8 @@ const mockKnowledgeBase = {
     executeKnowledgeBaseTool: jest.fn(async () => ({ success: true })),
 }
 jest.mock('../KnowledgeBase/knowledgeBaseAssistant', () => mockKnowledgeBase)
-// Chat cards (AT-3209 spike): their own rules live in chatUi/chatUiTool.test.js. By default nobody is
-// on the rollout list.
+// Chat cards (AT-3209): their own rules live in chatUi/chatUiTool.test.js. By default this double
+// offers nothing, so the other tests see the tool list without them.
 const mockChatUi = {
     getChatUiToolNamesForRun: jest.fn(async () => []),
     isChatUiEnabledForRun: jest.fn(async () => false),
@@ -983,13 +983,13 @@ describe('project wiki wiring', () => {
     })
 })
 
-describe('chat card wiring (AT-3209 spike)', () => {
+describe('chat card wiring (AT-3209)', () => {
     beforeEach(() => {
         mockResponsesCreate.mockReset()
         Object.values(mockChatUi).forEach(mock => mock.mockClear())
     })
 
-    test('offers show_ui when the rollout says so, on top of the assistant’s own tools', async () => {
+    test('offers show_ui when the run qualifies, on top of the assistant’s own tools', async () => {
         mockResponsesCreate.mockResolvedValue([])
         mockChatUi.getChatUiToolNamesForRun.mockResolvedValueOnce(['show_ui'])
         const runtime = { projectId: 'p1', requestUserId: 'u1', objectType: 'topics', objectId: 'c1' }

@@ -9,8 +9,8 @@ const {
 } = require('./chatUiTool')
 const { CHAT_UI_CATALOG_ID } = require('./chatUiCatalog')
 
-const makeDb = (data = { userIds: ['u1'] }) => {
-    const get = jest.fn(async () => ({ data: () => data }))
+const makeDb = (data = null) => {
+    const get = jest.fn(async () => ({ exists: data !== null, data: () => data || undefined }))
     const doc = jest.fn(() => ({ get }))
     return { db: { doc }, doc, get }
 }
@@ -45,25 +45,44 @@ afterEach(() => {
 })
 
 describe('who is offered show_ui', () => {
-    test('people on the rollout list, in a chat run, before the answer comment exists', async () => {
+    test('everyone, in a chat run, before the answer comment exists', async () => {
         const { db, doc } = makeDb()
         await expect(getChatUiToolNamesForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toEqual([
             CHAT_UI_TOOL_NAME,
         ])
+        await expect(
+            isChatUiOfferedForRun({ db, toolRuntimeContext: { ...offerRuntime(), requestUserId: 'u2' } })
+        ).resolves.toBe(true)
         expect(doc).toHaveBeenCalledWith(ROLLOUT_DOC_PATH)
     })
 
-    test('nobody else, and no run without its chat or person', async () => {
+    test('no run without its chat or person', async () => {
         const { db } = makeDb()
-        await expect(
-            getChatUiToolNamesForRun({ db, toolRuntimeContext: { ...offerRuntime(), requestUserId: 'u2' } })
-        ).resolves.toEqual([])
         for (const missing of ['projectId', 'requestUserId', 'objectType', 'objectId']) {
             await expect(
                 isChatUiOfferedForRun({ db, toolRuntimeContext: { ...offerRuntime(), [missing]: undefined } })
             ).resolves.toBe(false)
         }
         await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: null })).resolves.toBe(false)
+    })
+
+    test('the kill switch turns cards off for everyone but the people it names', async () => {
+        const { db } = makeDb({ enabled: false, userIds: ['u1'] })
+        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(true)
+        await expect(
+            getChatUiToolNamesForRun({ db, toolRuntimeContext: { ...offerRuntime(), requestUserId: 'u2' } })
+        ).resolves.toEqual([])
+    })
+
+    test('only an explicit enabled: false switches cards off', async () => {
+        for (const data of [{}, { enabled: 'false' }, { enabled: true }, { userIds: ['someone-else'] }]) {
+            resetChatUiRolloutCacheForTests()
+            const { db } = makeDb(data)
+            await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(true)
+        }
+        resetChatUiRolloutCacheForTests()
+        const { db } = makeDb({ enabled: false, userIds: 'u1' })
+        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(false)
     })
 
     test('not on WhatsApp, phone or email, whose reader sees only text', async () => {
@@ -90,24 +109,21 @@ describe('who is offered show_ui', () => {
         ).resolves.toBe(false)
     })
 
-    test('reads the list once a minute, shares one read between parallel runs, and retries after a failure', async () => {
-        const { db, get } = makeDb()
+    test('reads the switch once a minute, shares one read between parallel runs, and retries after a failure', async () => {
+        const { db, get } = makeDb({ enabled: false })
         await Promise.all([
             isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() }),
             isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() }),
         ])
-        await isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })
+        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(false)
         expect(get).toHaveBeenCalledTimes(1)
 
+        // An unreadable switch leaves cards at their default (on) and is not cached.
         resetChatUiRolloutCacheForTests()
         get.mockRejectedValueOnce(new Error('unavailable'))
-        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(false)
         await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(true)
-    })
-
-    test('a malformed list lets nobody in', async () => {
-        const { db } = makeDb({ userIds: 'u1' })
         await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(false)
+        expect(get).toHaveBeenCalledTimes(3)
     })
 })
 

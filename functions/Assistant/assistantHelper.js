@@ -2362,7 +2362,7 @@ async function isToolAllowedForExecution(assistantAllowedTools, toolName, toolRu
         const { isKnowledgeBaseToolAllowed } = require('../KnowledgeBase/knowledgeBaseAssistant')
         return isKnowledgeBaseToolAllowed({ db: admin.firestore(), toolName, toolRuntimeContext })
     }
-    // Chat cards (AT-3209 spike) have no per-assistant toggle: the rollout list and the run decide.
+    // Chat cards (AT-3209) have no per-assistant toggle: the kill switch and the run decide.
     if (toolName === CHAT_UI_TOOL_NAME) {
         const { isChatUiEnabledForRun } = require('./chatUi/chatUiTool')
         return isChatUiEnabledForRun({ db: admin.firestore(), toolRuntimeContext })
@@ -2899,8 +2899,9 @@ async function interactWithChatStream(
     } catch (error) {
         console.warn('[knowledge base] Wiki tool availability check failed', { error: error.message })
     }
-    // Chat cards (AT-3209 spike), offered to people on the rollout list. Decided here, before the answer
-    // comment exists; whether a call may run is checked again at execution, once its hook is set.
+    // Chat cards (AT-3209), offered in every app chat run unless the kill switch is off. Decided here,
+    // before the answer comment exists; whether a call may run is checked again at execution, once its
+    // hook is set.
     try {
         const { getChatUiToolNamesForRun } = require('./chatUi/chatUiTool')
         const chatUiToolNames = callerUnverified
@@ -11958,7 +11959,7 @@ async function storeChunks(
             return writePromise
         }
 
-        // Chat cards (AT-3209 spike, chatUi/chatUiTool.js): `show_ui` stores its validated card on
+        // Chat cards (AT-3209, chatUi/chatUiTool.js): `show_ui` stores its validated card on
         // this answer through the same write chain as the text, so the card can never land before
         // the comment exists (silent mode defers it) or be overwritten by a later text update, which
         // only ever writes the fields it names. Runs without an answer comment have no hook and so

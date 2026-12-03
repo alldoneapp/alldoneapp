@@ -128,7 +128,7 @@ describe('ChatUiCard', () => {
         expect(byTestId(tree, 'chat-ui-choice')[1].props.disabled).toBe(true)
     })
 
-    test('a button posts its userMessage; a surface with its own send path gets it instead', async () => {
+    test('a button posts its own label, never a hidden userMessage; a surface with its own send path gets it', async () => {
         const reply = jest.fn()
         const tree = render(
             {
@@ -150,7 +150,7 @@ describe('ChatUiCard', () => {
         await act(async () => {
             byTestId(tree, 'chat-ui-button')[0].props.onPress()
         })
-        expect(reply).toHaveBeenCalledWith('Yes, move it to tomorrow')
+        expect(reply).toHaveBeenCalledWith('Yes')
         expect(mockCreateObjectMessage).not.toHaveBeenCalled()
     })
 

@@ -1,16 +1,18 @@
-// `show_ui`: an assistant attaches one card to its answer in an Alldone chat (generative UI spike,
+// `show_ui`: an assistant attaches one card to its answer in an Alldone chat (generative UI,
 // AT-3209). The card is validated against the catalog (chatUiCatalog.js) and stored on the
 // assistant's own answer comment as `ui`, through the same write chain as the answer text
 // (`toolRuntimeContext.onShowUi`, set by the chat stream in assistantHelper.js). Assistant comments
 // are written by the server and firestore.rules refuses a client update to a comment the caller did
 // not write, so the card is server-owned and has exactly the audience of the answer it sits under.
 //
-// It is a spike: the tool is offered only to people on the allowlist in the server-only document
-// `chatUiSettings/rollout` (`{ userIds: [...] }`, no client rule, so only the console or the Admin
-// SDK can change it), only in runs that write an answer comment (the executor needs its hook), and
-// never on WhatsApp, phone or email runs, whose reader would see the text alone. It has no Tools
-// Access key and is not offered over MCP yet (see the proposal note linked from AT-3209: phase 1
-// wires both).
+// It is offered to everyone (since 2026-12-03, after the spike), but only in runs that write an
+// answer comment (the executor needs its hook), and never on WhatsApp, phone or email runs, whose
+// reader would see the text alone. The server-only document `chatUiSettings/rollout` (no client
+// rule, so only the console or the Admin SDK can change it) is the kill switch: `{ enabled: false }`
+// switches cards off for everyone except the people in `userIds`, so they can still be tested while
+// off. Without the document, cards are on. There is no Tools Access toggle (an assistant only decides
+// how its answer looks, like the wiki tools and `load_skill`), and no MCP tool: an MCP client writes
+// no assistant answer to attach a card to (docs/claude/assistant-models-and-tools.md).
 
 const { CHAT_UI_CATALOG_ID, objectReferencesOf, validateChatUi } = require('./chatUiCatalog')
 const { CHAT_UI_TOOL_NAME, showUiSchema } = require('./chatUiContract')
@@ -19,26 +21,35 @@ const ROLLOUT_DOC_PATH = 'chatUiSettings/rollout'
 const ROLLOUT_CACHE_MS = 60 * 1000
 const NON_APP_CHANNELS = new Set(['whatsapp', 'whatsapp_call', 'phone_call', 'browser_call', 'email', 'gmail'])
 
-let rolloutCache = { loadedAt: 0, userIds: null, pending: null }
+const DEFAULT_ROLLOUT = Object.freeze({ enabled: true, userIds: [] })
 
-async function getRolloutUserIds(db) {
+let rolloutCache = { loadedAt: 0, settings: null, pending: null }
+
+function parseRollout(data) {
+    return {
+        // Only an explicit `false` switches cards off; a missing or malformed field keeps the default.
+        enabled: data?.enabled !== false,
+        userIds: Array.isArray(data?.userIds) ? data.userIds.filter(id => typeof id === 'string') : [],
+    }
+}
+
+async function getRolloutSettings(db) {
     const now = Date.now()
-    if (rolloutCache.userIds && now - rolloutCache.loadedAt < ROLLOUT_CACHE_MS) return rolloutCache.userIds
+    if (rolloutCache.settings && now - rolloutCache.loadedAt < ROLLOUT_CACHE_MS) return rolloutCache.settings
     if (!rolloutCache.pending) {
         rolloutCache.pending = db
             .doc(ROLLOUT_DOC_PATH)
             .get()
             .then(doc => {
-                const userIds = Array.isArray(doc.data()?.userIds)
-                    ? doc.data().userIds.filter(id => typeof id === 'string')
-                    : []
-                rolloutCache = { loadedAt: Date.now(), userIds, pending: null }
-                return userIds
+                const settings = parseRollout(doc.exists === false ? null : doc.data())
+                rolloutCache = { loadedAt: Date.now(), settings, pending: null }
+                return settings
             })
             .catch(error => {
+                // An unreadable switch leaves cards at their default (on) and is read again next time.
                 rolloutCache = { ...rolloutCache, pending: null }
-                console.warn('[chat ui] rollout list unreadable', { error: error?.message })
-                return []
+                console.warn('[chat ui] rollout settings unreadable', { error: error?.message })
+                return DEFAULT_ROLLOUT
             })
     }
     return rolloutCache.pending
@@ -48,15 +59,15 @@ async function getRolloutUserIds(db) {
  * May this run be OFFERED the tool? Decided when the model request is built, which in the chat
  * stream happens before the answer comment and its hook exist (assistantNormalTalk_optimized.js
  * awaits interactWithChatStream, then storeBotAnswerStream sets `onShowUi`), so it cannot ask for
- * the hook. Fails closed.
+ * the hook. A run without its chat or person is never offered the tool.
  */
 async function isChatUiOfferedForRun({ db, toolRuntimeContext }) {
     const runtime = toolRuntimeContext || {}
     if (!runtime.requestUserId || !runtime.projectId || !runtime.objectType || !runtime.objectId) return false
     if (runtime.whatsAppRunGuard) return false
     if (runtime.channel && NON_APP_CHANNELS.has(String(runtime.channel))) return false
-    const userIds = await getRolloutUserIds(db)
-    return userIds.includes(runtime.requestUserId)
+    const { enabled, userIds } = await getRolloutSettings(db)
+    return enabled || userIds.includes(runtime.requestUserId)
 }
 
 /**
@@ -141,7 +152,7 @@ async function executeShowUi({
 }
 
 function resetChatUiRolloutCacheForTests() {
-    rolloutCache = { loadedAt: 0, userIds: null, pending: null }
+    rolloutCache = { loadedAt: 0, settings: null, pending: null }
 }
 
 module.exports = {
