@@ -11963,8 +11963,9 @@ async function storeChunks(
         // this answer through the same write chain as the text, so the card can never land before
         // the comment exists (silent mode defers it) or be overwritten by a later text update, which
         // only ever writes the fields it names. Runs without an answer comment have no hook and so
-        // no tool; `isChatUiEnabledForRun` also refuses WhatsApp, phone and email runs, whose reader
-        // would see the text alone.
+        // no tool; `isChatUiEnabledForRun` also refuses phone, WhatsApp call and email runs, whose
+        // reader would see the text alone. WhatsApp text runs hold their card themselves and send its
+        // choices as WhatsApp buttons or a list (WhatsApp/whatsAppChatCards.js).
         runtimeContextForTools.onShowUi = ui => queueCommentUpdate({ ui })
         // Cards the server attaches from tool results (`toolCards`, e.g. an artifact's preview) go
         // the same way, in call order and bounded; `attachToolCard` (chatUi/chatUiToolCards.js) applies

@@ -61,6 +61,16 @@ const TASK_COMPLETION_TEMPLATE_SID = 'HX5f589b8ee276e26a3a169fa85d84b951'
 const GENERIC_NOTIFICATION_TEMPLATE_SID = 'HX627be85ad459e8748030b035ae231e8a'
 const MAX_TEMPLATE_RESULT_LENGTH = 300
 
+// Session content for chat cards (AT-3209, WhatsApp/whatsAppChatCards.js): created through the
+// Content API on first use and cached by shape, in this instance and in Firestore (server-only, no
+// client rule), so it is created once per environment and not once per message.
+const SESSION_CONTENT_COLLECTION = 'whatsAppSessionContent'
+const SESSION_CONTENT_KEY_PATTERN = /^[A-Za-z0-9_-]{1,100}$/
+// "The ContentSid is Invalid": deleted in the console, or another Twilio account. The cached SID is
+// dropped so the next card creates the content again.
+const INVALID_CONTENT_SID_ERROR_CODE = 21655
+const sessionContentSids = new Map()
+
 function truncateMessageWithConversationLink(message, conversationUrl) {
     const normalizedMessage = typeof message === 'string' ? message : String(message ?? '')
 
@@ -574,6 +584,116 @@ class TwilioWhatsAppService {
     }
 
     /**
+     * The Content SID of a session content shape (a quick reply or list whose texts are all
+     * variables, WhatsApp/whatsAppChatCards.js), created through the Content API the first time it is
+     * needed and then reused. Session content needs no WhatsApp approval; it can only be sent inside
+     * the 24-hour customer service window, i.e. as a reply to the person's own message. Throws when
+     * the content can neither be found nor created, so the caller can fall back to text.
+     *
+     * @param {string} key - Shape key, e.g. `v1_quick_reply_3`
+     * @param {Object} definition - Content API body: friendly_name, language, variables, types
+     * @returns {Promise<string>} The content SID (HX…)
+     */
+    async getSessionContentSid(key, definition) {
+        if (!SESSION_CONTENT_KEY_PATTERN.test(String(key || ''))) throw new Error('Invalid session content key')
+        const cached = sessionContentSids.get(key)
+        if (cached) return cached
+
+        const db = admin.firestore()
+        const ref = db.collection(SESSION_CONTENT_COLLECTION).doc(key)
+        const stored = await ref.get()
+        const storedSid = stored.exists ? stored.data()?.contentSid : null
+        if (typeof storedSid === 'string' && storedSid.startsWith('HX')) {
+            sessionContentSids.set(key, storedSid)
+            return storedSid
+        }
+
+        const client = this._initializeTwilioClient()
+        const content = await client.content.v1.contents.create(definition)
+        const contentSid = content?.sid
+        if (typeof contentSid !== 'string' || !contentSid.startsWith('HX')) {
+            throw new Error('Content API returned no content SID')
+        }
+        console.log('WhatsApp session content created:', { key, contentSid })
+
+        try {
+            // `create` fails when another instance stored the shape first; that one wins and this
+            // content is removed again, so parallel first uses leave one content resource.
+            await ref.create({ contentSid, friendlyName: definition?.friendly_name || key, createdAt: Date.now() })
+        } catch (error) {
+            const winner = (await ref.get()).data()?.contentSid
+            if (typeof winner === 'string' && winner.startsWith('HX') && winner !== contentSid) {
+                await client.content.v1
+                    .contents(contentSid)
+                    .remove()
+                    .catch(() => {})
+                sessionContentSids.set(key, winner)
+                return winner
+            }
+            console.warn('WhatsApp session content: could not cache the content SID', {
+                key,
+                error: error?.message || String(error),
+            })
+        }
+        sessionContentSids.set(key, contentSid)
+        return contentSid
+    }
+
+    /** Forget a cached session content SID (it no longer exists for this account). */
+    async forgetSessionContentSid(key) {
+        sessionContentSids.delete(key)
+        if (!SESSION_CONTENT_KEY_PATTERN.test(String(key || ''))) return
+        await admin
+            .firestore()
+            .collection(SESSION_CONTENT_COLLECTION)
+            .doc(key)
+            .delete()
+            .catch(error =>
+                console.warn('WhatsApp session content: could not forget the content SID', {
+                    key,
+                    error: error?.message || String(error),
+                })
+            )
+    }
+
+    /**
+     * Send content (a quick reply or list) inside the session. Never throws; like
+     * sendWhatsAppMessage it reports `{ success: false, … }`. The variables carry the person's card
+     * texts, so they are not logged.
+     *
+     * @param {string} to
+     * @param {string} contentSid
+     * @param {Object<string,string>} contentVariables
+     * @param {Object} [options]
+     * @param {string} [options.contentKey] - Session content key, forgotten when Twilio says the SID is invalid
+     */
+    async sendWhatsAppContentMessage(to, contentSid, contentVariables, { contentKey } = {}) {
+        try {
+            const client = this._initializeTwilioClient()
+            const formattedTo = this._formatWhatsAppNumber(to)
+            const response = await client.messages.create({
+                from: this.twilioWhatsAppFrom,
+                to: formattedTo,
+                contentSid,
+                contentVariables: JSON.stringify(contentVariables || {}),
+            })
+            console.log('WhatsApp content message sent:', { sid: response.sid, status: response.status, contentSid })
+            return { success: true, sid: response.sid, status: response.status, to: formattedTo }
+        } catch (error) {
+            console.error('Failed to send WhatsApp content message:', {
+                error: error.message,
+                code: error.code,
+                status: error.status,
+                contentSid,
+            })
+            if (Number(error?.code) === INVALID_CONTENT_SID_ERROR_CODE && contentKey) {
+                await this.forgetSessionContentSid(contentKey)
+            }
+            return { success: false, error: error.message, code: error.code, status: error.status, to }
+        }
+    }
+
+    /**
      * Send task completion notification via WhatsApp using Content Template
      * @param {string} userPhone - User's phone number
      * @param {string} userId - User ID (for counting open tasks)
@@ -943,4 +1063,6 @@ module.exports.__private__ = {
     MAX_PLAIN_WHATSAPP_MESSAGE_LENGTH,
     TASK_COMPLETION_TEMPLATE_SID,
     GENERIC_NOTIFICATION_TEMPLATE_SID,
+    SESSION_CONTENT_COLLECTION,
+    resetSessionContentCacheForTests: () => sessionContentSids.clear(),
 }
