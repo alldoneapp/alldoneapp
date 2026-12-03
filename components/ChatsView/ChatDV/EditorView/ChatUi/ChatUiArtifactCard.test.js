@@ -52,6 +52,12 @@ jest.mock('../../../../../utils/firebaseEmulators', () => ({ shouldUseFirebaseEm
 
 const ChatUiCard = require('./ChatUiCard').default
 
+// The first test renders the card cold: every module the card requires lazily is transformed then,
+// inside that test's budget. With a cold cache that alone is ~4 s locally, and CI (4 shards in
+// parallel) took it past jest's default 5 s on 2026-12-03 (pipelines 3150690480 and 3150690506),
+// while every later test takes milliseconds. The budget covers the cold load, not slow assertions.
+jest.setTimeout(30000)
+
 const CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
 const artifactCard = ({
     artifactId = 'A1',
