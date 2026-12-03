@@ -167,6 +167,54 @@ describe('who may press, and on what', () => {
         }
     })
 
+    // A card an MCP client posted with add_chat_comment (AT-3209): the user's own comment, with the
+    // MCP marker, and a card the server stamped for that user (chatUiCommentCard.js).
+    describe('on a comment an MCP client posted', () => {
+        const mcpComment = (author = { via: 'mcp', viaClient: 'Claude', uid: 'owner' }, comment = {}) => ({
+            fromAssistant: false,
+            creatorId: 'owner',
+            via: 'mcp',
+            viaClient: 'Claude',
+            ui: { ...storedUi(cardComponents, 'card_1', ACTIONS), toolCallId: null, assistantId: null, author },
+            ...comment,
+        })
+
+        test('any member who can read the chat answers it, first answer wins', async () => {
+            const db = createFakeFirestore(seed(mcpComment()))
+            const first = await press({ db, uid: 'other', componentId: 'pick', values: { value: 'p2' } })
+            expect(first).toEqual(expect.objectContaining({ ok: true, status: 'answered', alreadyAnswered: false }))
+            expect(await stateOf(db)).toEqual(
+                expect.objectContaining({ label: 'Privat', by: { uid: 'other', name: 'Tina' } })
+            )
+        })
+
+        test('an action in the poster’s own mailbox stays theirs', async () => {
+            const db = createFakeFirestore(seed(mcpComment()))
+            const deps = makeDeps()
+            await expect(
+                codeOf(press({ db, deps, uid: 'other', componentId: 'mail', values: { decision: 'approve' } }))
+            ).resolves.toBe('permission-denied')
+            expect(deps.runHostAction).not.toHaveBeenCalled()
+        })
+
+        test.each([
+            ['no stamp', mcpComment(null)],
+            ['a stamp for somebody else', mcpComment({ via: 'mcp', uid: 'other' })],
+            ['a stamp without the MCP marker', mcpComment({ uid: 'owner' })],
+            ['no MCP marker on the comment', mcpComment(undefined, { via: null })],
+            ['a comment by somebody else', mcpComment(undefined, { creatorId: 'other' })],
+        ])('refuses a card with %s', async (_, comment) => {
+            const db = createFakeFirestore(seed(comment))
+            await expect(codeOf(press({ db, componentId: 'yes' }))).resolves.toBe('failed-precondition')
+        })
+
+        test('only its one card counts, never tool cards on it', async () => {
+            const toolCard = storedUi([{ id: 'root', component: 'Text', text: 'x' }], 'tool_1')
+            const db = createFakeFirestore(seed(mcpComment(undefined, { toolCards: [toolCard] })))
+            await expect(codeOf(press({ db, componentId: 'root', surfaceId: 'tool_1' }))).resolves.toBe('not-found')
+        })
+    })
+
     test('an unknown card or component is not found', async () => {
         const db = createFakeFirestore(seed())
         await expect(codeOf(press({ db, componentId: 'yes', surfaceId: 'card_2' }))).resolves.toBe('not-found')

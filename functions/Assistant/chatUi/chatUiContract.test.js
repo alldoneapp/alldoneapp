@@ -90,3 +90,26 @@ describe('show_ui contract', () => {
         ).toEqual(expect.objectContaining({ ok: true }))
     })
 })
+
+// AT-3209: the `ui` of add_chat_comment over MCP (docs/claude/mcp.md, "Chat cards over MCP"). An MCP
+// client has no show_ui description, so this schema carries the same components and guide.
+describe('the card input of add_chat_comment over MCP', () => {
+    const { CHAT_CARD_INPUT_SCHEMA } = require('./chatUiContract')
+
+    test('has exactly show_ui’s components and limits', () => {
+        expect(CHAT_CARD_INPUT_SCHEMA.properties.components).toEqual(
+            showUiSchema.function.parameters.properties.components
+        )
+        expect(CHAT_CARD_INPUT_SCHEMA.required).toEqual(['fallbackText', 'components'])
+    })
+
+    test('carries show_ui’s guide, without the parts that only apply to an assistant’s answer', () => {
+        const { description } = CHAT_CARD_INPUT_SCHEMA
+        const guide = showUiSchema.function.description
+        expect(description).toContain(guide.slice(guide.indexOf('A2UI 1.0:'), guide.indexOf('Artifacts you')))
+        expect(description).toContain(guide.slice(guide.indexOf('ChoicePicker:')))
+        expect(description).not.toMatch(/Artifacts you create/)
+        expect(description).not.toMatch(/https?:\/\//)
+        expect(JSON.stringify(CHAT_CARD_INPUT_SCHEMA).length).toBeLessThanOrEqual(SCHEMA_CHAR_BUDGET + 500)
+    })
+})

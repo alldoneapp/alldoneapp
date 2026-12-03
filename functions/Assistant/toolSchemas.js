@@ -737,7 +737,7 @@ const toolSchemas = {
         function: {
             name: 'get_chats',
             description:
-                'Retrieves recent chat threads across accessible projects. Use this when the user asks to list, show, or review chats/topics by timeframe, project, or chat type without relying on keyword search. Defaults to topic chats only and returns each matched thread with recent message history. An assistant message that showed cards lists them in `cards`: the plain text of each card and what was chosen or done.',
+                'Retrieves recent chat threads across accessible projects. Use this when the user asks to list, show, or review chats/topics by timeframe, project, or chat type without relying on keyword search. Defaults to topic chats only and returns each matched thread with recent message history.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -820,6 +820,19 @@ const toolSchemas = {
                         type: 'string',
                         description:
                             'Optional target project name. If multiple projects match, the tool returns an ambiguity error. If both projectId and projectName are provided, projectId takes precedence.',
+                    },
+                    // AT-3209: the same card as show_ui, under this comment. Kept short here, since the
+                    // schema rides along with every assistant that has the tool; MCP gets the full
+                    // component schema (mcpServerSimple.js, CHAT_CARD_INPUT_SCHEMA).
+                    ui: {
+                        type: 'object',
+                        description:
+                            'Optional interactive card under the comment, in the show_ui format: { fallbackText, components } (A2UI flat component list with exactly one id "root"; object ids exactly from tool results). Use only when it saves typing or shows data better than text. An invalid card is refused and nothing is posted.',
+                        properties: {
+                            fallbackText: { type: 'string' },
+                            components: { type: 'array', items: { type: 'object' } },
+                        },
+                        required: ['fallbackText', 'components'],
                     },
                 },
                 required: ['comment'],

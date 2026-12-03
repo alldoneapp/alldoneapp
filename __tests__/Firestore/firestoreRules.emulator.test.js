@@ -2101,11 +2101,40 @@ describe('comment parent authorization', () => {
         await assertSucceeds(
             setDoc(doc(memberDb, `${base}/own-comment`), { commentText: 'Plain comment', creatorId: MEMBER_ID })
         )
+        // Nor a card that looks like one an MCP client posted (AT-3209): the stamp is the server's.
+        const mcpStamped = { ...card, author: { via: 'mcp', viaClient: 'Claude', uid: MEMBER_ID } }
+        await assertFails(
+            setDoc(doc(memberDb, `${base}/forged-mcp-card`), {
+                commentText: 'Looks real',
+                creatorId: MEMBER_ID,
+                via: 'mcp',
+                viaClient: 'Claude',
+                ui: mcpStamped,
+            })
+        )
         const ownComment = doc(memberDb, `${base}/own-comment`)
+        await assertFails(updateDoc(ownComment, { ui: mcpStamped, via: 'mcp' }))
         await assertFails(updateDoc(ownComment, { ui: card }))
         await assertFails(updateDoc(ownComment, { 'uiState.card_1': { status: 'answered' } }))
         await assertFails(updateDoc(ownComment, { toolCards: [card] }))
         await assertSucceeds(updateDoc(ownComment, { commentText: 'Still editable' }))
+
+        // A comment an MCP client posted through the server keeps its card: its author may edit the
+        // text, never the card or its outcome.
+        await testEnv.withSecurityRulesDisabled(async context => {
+            await setDoc(doc(context.firestore(), `${base}/mcp-comment`), {
+                commentText: 'Which day?',
+                creatorId: MEMBER_ID,
+                via: 'mcp',
+                viaClient: 'Claude',
+                ui: mcpStamped,
+            })
+        })
+        const mcpComment = doc(memberDb, `${base}/mcp-comment`)
+        await assertSucceeds(updateDoc(mcpComment, { commentText: 'Which day works?' }))
+        await assertFails(updateDoc(mcpComment, { 'ui.author.uid': TEAMMATE_ID }))
+        await assertFails(updateDoc(mcpComment, { ui: card }))
+        await assertFails(updateDoc(mcpComment, { 'uiState.card_1': { status: 'answered' } }))
     })
 
     it.each([

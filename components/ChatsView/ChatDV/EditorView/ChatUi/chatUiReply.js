@@ -45,8 +45,10 @@ export function useChatUiReply({ projectId, objectType, objectId, assistantId })
                 null,
                 null,
                 false,
-                // The card's own assistant answers the reply, as it would a typed message to it.
-                true,
+                // The card's own assistant answers the reply, as it would a typed message to it. A card
+                // an MCP client posted has no assistant (AT-3209): its reply is like any typed message,
+                // and the thread's own setting decides whether an assistant answers.
+                assistantId ? true : null,
                 assistantId || null,
                 null,
                 options.id ? { id: options.id } : null

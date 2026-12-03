@@ -98,6 +98,23 @@ function getLastEditorChannelFields(object) {
     return buildMcpActorMarker(stamp.viaClient)
 }
 
+// A chat card (AT-3209) an MCP client posted with add_chat_comment sits on the user's own comment,
+// which a client could also write. The server stamps such a card `ui.author = { via: 'mcp',
+// viaClient?, uid }` (Assistant/chatUi/chatUiCommentCard.js), and firestore.rules refuses `ui` in
+// every client write, so only a card with that stamp, by the comment's own author, on a comment with
+// the marker, is one. The app draws it and the press callable accepts it; any other card on a
+// comment that is not an assistant's is ignored.
+function isMcpWrittenChatCard(card, comment) {
+    const author = card && card.author
+    return (
+        isMcpActor(author) &&
+        typeof author.uid === 'string' &&
+        !!author.uid &&
+        author.uid === (comment && comment.creatorId) &&
+        isMcpActor(comment)
+    )
+}
+
 module.exports = {
     MCP_CHANNEL,
     MCP_CLIENT_LABELS,
@@ -112,4 +129,5 @@ module.exports = {
     formatActorDisplayName,
     buildLastEditorVia,
     getLastEditorChannelFields,
+    isMcpWrittenChatCard,
 }

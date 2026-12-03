@@ -1166,6 +1166,8 @@ function AnnaThreadMessages({
                             toolCards={message.toolCards}
                             uiState={message.uiState}
                             assistantId={message.creatorId}
+                            creatorId={message.creatorId}
+                            via={message.via}
                             containerStyle={{ margin: 0, padding: 0 }}
                         />
                         {message.submission?.error && !replyConfirmsProcessing(replies[message.id]) && (

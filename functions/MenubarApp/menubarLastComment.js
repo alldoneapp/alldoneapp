@@ -157,10 +157,7 @@ async function getMenubarLastComment(
             ? 'assistant'
             : 'user'
     const authorName = await resolveAuthorName(db, projectId, creatorId, creatorType, userId, userData)
-    // An answer that is a chat card reads as the card's plain text, as far as this user may read it
-    // (AT-3209, Assistant/chatUi/chatUiText.js).
-    const { CARD_PLACEHOLDER_TEXT, chatCommentTextForReaders } = require('../Assistant/chatUi/chatUiText')
-    const rawText = chatCommentTextForReaders(comment, [userId], { placeholder: CARD_PLACEHOLDER_TEXT })
+    const rawText = typeof comment.commentText === 'string' ? comment.commentText : ''
     const text = cleanTextMetaData(removeFormatTagsFromText(rawText), false).trim()
     const links = await resolveMenubarRichTextLinks(db, rawText, userId, appBaseUrl)
     const followed = source.fromNotification === true && source.followed === true

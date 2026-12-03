@@ -193,6 +193,7 @@ export default function MessageItem({
                             ui={message.ui}
                             toolCards={message.toolCards}
                             uiState={message.uiState}
+                            via={message.via}
                             linkedEmail={linkedEmail}
                             linkedEmailGmailData={message.gmailData}
                             linkedEmailSentByOwner={isOwnSentEmailComment(message)}

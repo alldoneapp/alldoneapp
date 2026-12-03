@@ -10,7 +10,6 @@ import { getUserPresentationData } from '../../ContactsView/Utils/ContactsHelper
 import { withMcpActorLabel } from '../../../utils/mcpActorLabel'
 import { getUnreadCommentIds } from '../Utils/unreadChatFilter'
 import { getLinkedEmailFromMessage } from '../ChatDV/linkedEmailActions'
-import { commentTextWithCards } from '../ChatDV/EditorView/ChatUi/chatUiText'
 import { useRegisterUnreadLinkedEmails } from '../unreadEmailArchiveContext'
 import { useUnreadTriage } from './UnreadTriageContext'
 import UnreadMessageRow from './UnreadMessageRow'
@@ -45,9 +44,7 @@ function UnreadChatMessagesSource({ projectId, chat, unreadCommentIds, onMessage
     return null
 }
 
-// `viewerId`: the signed-in user. An assistant answer's chat cards read as their plain text, a tool
-// card's only for the person the run worked for (AT-3209, ChatUi/chatUiText.js).
-export const buildUnreadRows = (projectId, chats, messagesByChat, viewerId = null) =>
+export const buildUnreadRows = (projectId, chats, messagesByChat) =>
     chats.flatMap(chat =>
         (messagesByChat[chat.id] || []).map(message => {
             const isEmail = isEmailMessage(message)
@@ -61,7 +58,7 @@ export const buildUnreadRows = (projectId, chats, messagesByChat, viewerId = nul
                 senderName: isEmail
                     ? emailContent.senderName
                     : withMcpActorLabel(getUserPresentationData(message.creatorId)?.displayName || '', message),
-                summary: toOneLineSummary(isEmail ? emailContent.summary : commentTextWithCards(message, viewerId)),
+                summary: toOneLineSummary(isEmail ? emailContent.summary : message.commentText),
                 time: getMessageTime(message),
                 linkedEmail: isEmail ? getLinkedEmailFromMessage(message, { projectId, chatId: chat.id }) : null,
             }
@@ -115,10 +112,10 @@ export default function UnreadMessagesList({ project, chats, onFilteredEmptyChan
     const pendingTaskEmailKeys = usePendingUnreadEmailTaskKeys()
     const rows = useMemo(
         () =>
-            buildUnreadRows(project.id, chats, messagesByChat, loggedUser?.uid).filter(
+            buildUnreadRows(project.id, chats, messagesByChat).filter(
                 row => !row.linkedEmail?.key || !pendingTaskEmailKeys.has(row.linkedEmail.key)
             ),
-        [project.id, chats, messagesByChat, pendingTaskEmailKeys, loggedUser?.uid]
+        [project.id, chats, messagesByChat, pendingTaskEmailKeys]
     )
     const counts = useMemo(() => countRowsByTag(rows), [rows])
     const visibleRows = useMemo(() => sortRows(filterRowsByTag(rows, tagFilter), sortMode), [rows, tagFilter, sortMode])

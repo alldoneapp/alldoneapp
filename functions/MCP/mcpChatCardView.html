@@ -1,0 +1,874 @@
+<!doctype html>
+<!--
+    Alldone chat card view for MCP Apps hosts (ui://alldone/card, AT-3209; functions/MCP/mcpChatCardApp.js,
+    docs/claude/mcp.md "Chat cards over MCP").
+
+    Self-contained on purpose: no external script, style, font or image, no network access, no eval, no
+    markup parsed from strings. Every string from a card is set as text. It runs under the host's default CSP with an empty
+    `_meta.ui.csp`.
+
+    It draws `structuredContent.alldoneCard` of a tool result: an A2UI 1.0 createSurface in the Alldone chat
+    catalog v1. The display parts render as in the app. Buttons, option pickers, confirmations and forms are
+    shown read-only: a press must be recorded once on the card in Alldone (first answer wins, with the
+    host's wording shown before an action runs), which only the app can do. The card says where to answer
+    it instead. Links and objects open in the host's browser through `ui/open-link`.
+
+    Light and dark follow `hostContext.theme`, and the host's style variables are applied when it sends them.
+-->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="light dark" />
+        <title>Alldone card</title>
+        <style>
+            :root {
+                color-scheme: light;
+                --ad-text: var(--color-text-primary, #04142f);
+                --ad-text-secondary: var(--color-text-secondary, #5b6880);
+                --ad-surface: var(--color-background-secondary, #f5f6f8);
+                --ad-border: var(--color-border-primary, #dde1e8);
+                --ad-accent: var(--color-text-info, #0c66ff);
+                --ad-font: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+                --ad-radius: var(--border-radius-md, 8px);
+            }
+            :root[data-theme='dark'] {
+                color-scheme: dark;
+                --ad-text: var(--color-text-primary, #eef1f6);
+                --ad-text-secondary: var(--color-text-secondary, #a3adbf);
+                --ad-surface: var(--color-background-secondary, #1d2129);
+                --ad-border: var(--color-border-primary, #343a46);
+                --ad-accent: var(--color-text-info, #6aa6ff);
+            }
+            @media (prefers-color-scheme: dark) {
+                :root:not([data-theme='light']) {
+                    color-scheme: dark;
+                    --ad-text: var(--color-text-primary, #eef1f6);
+                    --ad-text-secondary: var(--color-text-secondary, #a3adbf);
+                    --ad-surface: var(--color-background-secondary, #1d2129);
+                    --ad-border: var(--color-border-primary, #343a46);
+                    --ad-accent: var(--color-text-info, #6aa6ff);
+                }
+            }
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                background: transparent;
+            }
+            body {
+                color: var(--ad-text);
+                font-family: var(--ad-font);
+                font-size: 14px;
+                line-height: 1.4;
+            }
+            #card {
+                padding: 8px;
+            }
+            #card:empty {
+                padding: 0;
+            }
+            .ad-card {
+                border: 1px solid var(--ad-border);
+                border-radius: var(--ad-radius);
+                padding: 12px;
+            }
+            .ad-column {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+            .ad-row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                align-items: center;
+            }
+            .ad-text {
+                margin: 0;
+                overflow-wrap: anywhere;
+                white-space: pre-wrap;
+            }
+            .ad-title {
+                font-size: 15px;
+                font-weight: 600;
+            }
+            .ad-caption,
+            .ad-secondary {
+                color: var(--ad-text-secondary);
+                font-size: 12px;
+            }
+            .ad-object {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                width: 100%;
+                box-sizing: border-box;
+                padding: 8px 10px;
+                border: 1px solid var(--ad-border);
+                border-radius: var(--ad-radius);
+                background: var(--ad-surface);
+                color: inherit;
+                font: inherit;
+                text-align: left;
+                cursor: pointer;
+            }
+            .ad-object-body {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+            }
+            .ad-object-title {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .ad-object-done .ad-object-title {
+                text-decoration: line-through;
+                color: var(--ad-text-secondary);
+            }
+            .ad-badge {
+                flex: none;
+                padding: 1px 6px;
+                border-radius: 4px;
+                border: 1px solid var(--ad-border);
+                color: var(--ad-text-secondary);
+                font-size: 11px;
+            }
+            .ad-link {
+                padding: 0;
+                border: 0;
+                background: none;
+                color: var(--ad-accent);
+                font: inherit;
+                text-decoration: underline;
+                cursor: pointer;
+                text-align: left;
+            }
+            .ad-button,
+            .ad-chip {
+                padding: 6px 12px;
+                border: 1px solid var(--ad-border);
+                border-radius: var(--ad-radius);
+                background: var(--ad-surface);
+                color: var(--ad-text-secondary);
+                font: inherit;
+            }
+            .ad-button[disabled] {
+                cursor: default;
+                opacity: 0.75;
+            }
+            .ad-button .ad-text {
+                white-space: normal;
+            }
+            .ad-kpis {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+                gap: 8px;
+            }
+            .ad-kpi {
+                padding: 8px 10px;
+                border: 1px solid var(--ad-border);
+                border-radius: var(--ad-radius);
+            }
+            .ad-kpi-value {
+                font-size: 20px;
+                font-weight: 600;
+            }
+            .ad-table-wrap {
+                overflow-x: auto;
+            }
+            table.ad-table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 13px;
+            }
+            .ad-table th,
+            .ad-table td {
+                padding: 6px 8px;
+                border-bottom: 1px solid var(--ad-border);
+                text-align: left;
+                vertical-align: top;
+                overflow-wrap: anywhere;
+            }
+            .ad-table th {
+                color: var(--ad-text-secondary);
+                font-weight: 600;
+            }
+            .ad-field {
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+            .ad-field-value {
+                padding: 6px 8px;
+                border: 1px solid var(--ad-border);
+                border-radius: var(--ad-radius);
+                color: var(--ad-text-secondary);
+                min-height: 1.4em;
+            }
+            .ad-chart svg {
+                display: block;
+                width: 100%;
+                height: auto;
+            }
+            .ad-chart text {
+                fill: var(--ad-text-secondary);
+                font-size: 10px;
+                font-family: var(--ad-font);
+            }
+            .ad-chart .ad-axis {
+                stroke: var(--ad-border);
+            }
+            .ad-legend {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px 12px;
+                font-size: 12px;
+                color: var(--ad-text-secondary);
+            }
+            .ad-swatch {
+                display: inline-block;
+                width: 10px;
+                height: 10px;
+                margin-right: 4px;
+                border-radius: 2px;
+                vertical-align: middle;
+            }
+            .ad-footer {
+                margin-top: 8px;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px 8px;
+                align-items: center;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="card" role="region" aria-label="Alldone"></div>
+        <script>
+            ;(function () {
+                'use strict'
+
+                var PROTOCOL_VERSION = '2026-01-26'
+                var CATALOG_ID = 'https://alldone.app/a2ui/catalogs/chat/v1'
+                var MAX_DEPTH = 10
+                var SERIES_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#14b8a6']
+                var OBJECT_PATHS = {
+                    task: 'tasks',
+                    note: 'notes',
+                    goal: 'goals',
+                    contact: 'contacts',
+                    artifact: 'artifacts',
+                }
+                var STRINGS = {
+                    en: {
+                        task: 'Task',
+                        note: 'Note',
+                        goal: 'Goal',
+                        contact: 'Contact',
+                        artifact: 'Artifact',
+                        done: 'Done',
+                        approve: 'Approve',
+                        reject: 'Reject',
+                        answerInApp: 'Answer this card in Alldone.',
+                        open: 'Open in Alldone',
+                    },
+                    de: {
+                        task: 'Aufgabe',
+                        note: 'Notiz',
+                        goal: 'Ziel',
+                        contact: 'Kontakt',
+                        artifact: 'Artefakt',
+                        done: 'Erledigt',
+                        approve: 'Bestätigen',
+                        reject: 'Ablehnen',
+                        answerInApp: 'Beantworte diese Karte in Alldone.',
+                        open: 'In Alldone öffnen',
+                    },
+                    es: {
+                        task: 'Tarea',
+                        note: 'Nota',
+                        goal: 'Objetivo',
+                        contact: 'Contacto',
+                        artifact: 'Artefacto',
+                        done: 'Hecha',
+                        approve: 'Aprobar',
+                        reject: 'Rechazar',
+                        answerInApp: 'Responde a esta tarjeta en Alldone.',
+                        open: 'Abrir en Alldone',
+                    },
+                }
+
+                var container = document.getElementById('card')
+                var nextRequestId = 1
+                var pending = {}
+                var lastResult = null
+                var lastHeight = -1
+                var view = { locale: 'en', appOrigin: '', objects: {}, openUrl: '', interactive: false }
+
+                // ---------------------------------------------------------------------------------
+                // The host bridge (MCP Apps, JSON-RPC 2.0 over postMessage with the parent frame).
+
+                function send(message) {
+                    if (window.parent && window.parent !== window) window.parent.postMessage(message, '*')
+                }
+
+                function request(method, params) {
+                    var id = nextRequestId++
+                    send({ jsonrpc: '2.0', id: id, method: method, params: params || {} })
+                    return new Promise(function (resolve, reject) {
+                        pending[id] = { resolve: resolve, reject: reject }
+                    })
+                }
+
+                function notify(method, params) {
+                    send({ jsonrpc: '2.0', method: method, params: params || {} })
+                }
+
+                function respond(id, result) {
+                    send({ jsonrpc: '2.0', id: id, result: result || {} })
+                }
+
+                window.addEventListener('message', function (event) {
+                    if (event.source !== window.parent) return
+                    var message = event.data
+                    if (!message || typeof message !== 'object' || message.jsonrpc !== '2.0') return
+
+                    if (message.method === undefined && message.id !== undefined) {
+                        var waiting = pending[message.id]
+                        if (!waiting) return
+                        delete pending[message.id]
+                        if (message.error) waiting.reject(message.error)
+                        else waiting.resolve(message.result || {})
+                        return
+                    }
+                    if (typeof message.method !== 'string') return
+
+                    if (message.id !== undefined && message.id !== null) {
+                        // Requests from the host: teardown and ping need only an answer.
+                        if (message.method === 'ui/resource-teardown' || message.method === 'ping') {
+                            respond(message.id, {})
+                        } else {
+                            send({
+                                jsonrpc: '2.0',
+                                id: message.id,
+                                error: { code: -32601, message: 'Method not found' },
+                            })
+                        }
+                        return
+                    }
+
+                    if (message.method === 'ui/notifications/tool-result') {
+                        lastResult = message.params || null
+                        render()
+                    } else if (message.method === 'ui/notifications/host-context-changed') {
+                        applyHostContext(message.params)
+                        render()
+                    }
+                })
+
+                function applyHostContext(context) {
+                    if (!context || typeof context !== 'object') return
+                    if (context.theme === 'light' || context.theme === 'dark') {
+                        document.documentElement.setAttribute('data-theme', context.theme)
+                    }
+                    var variables = context.styles && context.styles.variables
+                    if (variables && typeof variables === 'object') {
+                        Object.keys(variables).forEach(function (name) {
+                            var value = variables[name]
+                            if (!/^--[A-Za-z0-9-]{1,64}$/.test(name)) return
+                            if (typeof value !== 'string' || value.length > 200 || /[;{}<>]|url\(/i.test(value)) return
+                            document.documentElement.style.setProperty(name, value)
+                        })
+                    }
+                    if (typeof context.locale === 'string' && context.locale) {
+                        view.locale = context.locale.slice(0, 2).toLowerCase()
+                        document.documentElement.setAttribute('lang', view.locale)
+                    }
+                }
+
+                function t(key) {
+                    var strings = STRINGS[view.locale] || STRINGS.en
+                    return strings[key] || STRINGS.en[key] || key
+                }
+
+                // Opens a link in the host's browser. Only https addresses and app paths, which become
+                // addresses on the app's own origin.
+                function resolveUrl(url) {
+                    if (typeof url !== 'string') return ''
+                    var value = url.trim()
+                    if (/^\/(?!\/)[^\s\\]*$/.test(value)) return view.appOrigin ? view.appOrigin + value : ''
+                    return /^https:\/\/[^\s\\/@]+(\/[^\s\\]*)?$/i.test(value) ? value : ''
+                }
+
+                function openLink(url) {
+                    var target = resolveUrl(url)
+                    if (!target) return
+                    request('ui/open-link', { url: target }).catch(function () {})
+                }
+
+                function readOrigin(value) {
+                    if (typeof value !== 'string') return ''
+                    var match = /^(https:\/\/[A-Za-z0-9.-]+(:\d+)?|http:\/\/localhost(:\d+)?)\/?$/.exec(value.trim())
+                    return match ? match[1] : ''
+                }
+
+                // ---------------------------------------------------------------------------------
+                // Rendering. Every component becomes DOM built by hand; card strings are text nodes.
+
+                function el(tag, className, text) {
+                    var node = document.createElement(tag)
+                    if (className) node.className = className
+                    if (text !== undefined && text !== null) node.textContent = String(text)
+                    return node
+                }
+
+                function str(value) {
+                    return typeof value === 'string' ? value : typeof value === 'number' ? String(value) : ''
+                }
+
+                function render() {
+                    while (container.firstChild) container.removeChild(container.firstChild)
+                    view.interactive = false
+                    var content = lastResult && lastResult.structuredContent
+                    var card = content && content.alldoneCard
+                    var surface = card && card.surface && card.surface.createSurface
+                    if (
+                        !card ||
+                        card.catalogId !== CATALOG_ID ||
+                        !surface ||
+                        surface.catalogId !== CATALOG_ID ||
+                        !Array.isArray(surface.components)
+                    ) {
+                        reportSize()
+                        return
+                    }
+                    view.appOrigin = readOrigin(content.appOrigin)
+                    view.objects = content.objects && typeof content.objects === 'object' ? content.objects : {}
+                    view.openUrl = typeof content.openUrl === 'string' ? content.openUrl : ''
+
+                    var byId = {}
+                    surface.components.forEach(function (component) {
+                        if (component && typeof component.id === 'string' && !byId[component.id]) {
+                            byId[component.id] = component
+                        }
+                    })
+                    var drawn = {}
+                    var tree = renderNode(byId, 'root', 0, drawn)
+                    if (tree) container.appendChild(tree)
+
+                    if (view.interactive) {
+                        var footer = el('div', 'ad-footer')
+                        footer.appendChild(el('span', 'ad-secondary', t('answerInApp')))
+                        if (resolveUrl(view.openUrl)) footer.appendChild(linkButton(t('open'), view.openUrl))
+                        container.appendChild(footer)
+                    }
+                    reportSize()
+                }
+
+                function renderNode(byId, id, depth, drawn) {
+                    if (typeof id !== 'string' || depth > MAX_DEPTH || drawn[id]) return null
+                    var component = byId[id]
+                    if (!component) return null
+                    drawn[id] = true
+                    var child = function (childId) {
+                        return renderNode(byId, childId, depth + 1, drawn)
+                    }
+                    var children = function (node, ids) {
+                        ;(Array.isArray(ids) ? ids : []).forEach(function (childId) {
+                            var rendered = child(childId)
+                            if (rendered) node.appendChild(rendered)
+                        })
+                        return node
+                    }
+                    var node = null
+                    switch (component.component) {
+                        case 'Card':
+                            node = el('div', 'ad-card')
+                            var inner = child(component.child)
+                            if (inner) node.appendChild(inner)
+                            break
+                        case 'Column':
+                            node = children(el('div', 'ad-column'), component.children)
+                            break
+                        case 'Row':
+                            node = children(el('div', 'ad-row'), component.children)
+                            break
+                        case 'Text':
+                            node = renderText(component)
+                            break
+                        case 'ObjectCard':
+                            node = renderObject(component.objectType, component.projectId, component.objectId)
+                            break
+                        case 'ObjectList':
+                            node = el('div', 'ad-column')
+                            ;(Array.isArray(component.items) ? component.items : []).forEach(function (item) {
+                                if (item)
+                                    node.appendChild(renderObject(component.objectType, item.projectId, item.objectId))
+                            })
+                            break
+                        case 'Kpi':
+                            node = renderKpis(component)
+                            break
+                        case 'Table':
+                            node = renderTable(component)
+                            break
+                        case 'Link':
+                            node = linkButton(str(component.label), component.url)
+                            break
+                        case 'Chart':
+                            node = renderChart(component)
+                            break
+                        case 'ChoicePicker':
+                            view.interactive = true
+                            node = el('div', 'ad-row')
+                            ;(Array.isArray(component.options) ? component.options : []).forEach(function (option) {
+                                var chip = el('span', 'ad-chip', option && str(option.label))
+                                chip.setAttribute('aria-disabled', 'true')
+                                node.appendChild(chip)
+                            })
+                            break
+                        case 'Button':
+                            view.interactive = true
+                            node = el('button', 'ad-button')
+                            node.type = 'button'
+                            node.disabled = true
+                            var label = child(component.child)
+                            if (label) node.appendChild(label)
+                            break
+                        case 'ConfirmCard':
+                            view.interactive = true
+                            node = el('div', 'ad-card ad-column')
+                            node.appendChild(el('p', 'ad-text', str(component.text)))
+                            var actions = el('div', 'ad-row')
+                            ;[t('approve'), t('reject')].forEach(function (text) {
+                                var button = el('button', 'ad-button', text)
+                                button.type = 'button'
+                                button.disabled = true
+                                actions.appendChild(button)
+                            })
+                            node.appendChild(actions)
+                            break
+                        case 'Form':
+                            view.interactive = true
+                            node = renderForm(component)
+                            break
+                        default:
+                            return null
+                    }
+                    if (node) node.setAttribute('data-component', component.component)
+                    return node
+                }
+
+                function renderText(component) {
+                    var variant = component.variant
+                    var className =
+                        variant === 'title'
+                            ? 'ad-text ad-title'
+                            : variant === 'caption'
+                              ? 'ad-text ad-caption'
+                              : 'ad-text'
+                    return el(variant === 'title' ? 'h2' : 'p', className, str(component.text))
+                }
+
+                function linkButton(label, url) {
+                    var target = resolveUrl(url)
+                    if (!target) return el('span', 'ad-text', label)
+                    var button = el('button', 'ad-link', label || target)
+                    button.type = 'button'
+                    button.title = target
+                    button.addEventListener('click', function () {
+                        openLink(url)
+                    })
+                    return button
+                }
+
+                function renderObject(objectType, projectId, objectId) {
+                    var path = OBJECT_PATHS[objectType]
+                    var key = objectType + ':' + projectId + ':' + objectId
+                    var info = (view.objects && view.objects[key]) || {}
+                    var url =
+                        typeof info.url === 'string' && info.url
+                            ? info.url
+                            : path && /^[\w-]+$/.test(str(projectId)) && /^[\w-]+$/.test(str(objectId))
+                              ? '/projects/' + projectId + '/' + path + '/' + objectId
+                              : ''
+                    var row = el('button', 'ad-object' + (info.done ? ' ad-object-done' : ''))
+                    row.type = 'button'
+                    row.appendChild(el('span', 'ad-badge', t(objectType) || objectType))
+                    var body = el('span', 'ad-object-body')
+                    var title = str(info.title) || t('open')
+                    body.appendChild(el('span', 'ad-object-title', title))
+                    var detail = [info.done ? t('done') : '', str(info.detail)].filter(Boolean).join(' · ')
+                    if (detail) body.appendChild(el('span', 'ad-secondary', detail))
+                    row.appendChild(body)
+                    row.setAttribute('aria-label', title)
+                    if (resolveUrl(url)) {
+                        row.addEventListener('click', function () {
+                            openLink(url)
+                        })
+                    } else {
+                        row.disabled = true
+                    }
+                    return row
+                }
+
+                function renderKpis(component) {
+                    var node = el('div', 'ad-kpis')
+                    ;(Array.isArray(component.items) ? component.items : []).forEach(function (item) {
+                        if (!item) return
+                        var tile = el('div', 'ad-kpi')
+                        tile.appendChild(el('div', 'ad-kpi-value', str(item.value)))
+                        tile.appendChild(el('div', 'ad-text', str(item.label)))
+                        if (item.caption) tile.appendChild(el('div', 'ad-caption', str(item.caption)))
+                        node.appendChild(tile)
+                    })
+                    return node
+                }
+
+                function renderTable(component) {
+                    var wrap = el('div', 'ad-table-wrap')
+                    var table = el('table', 'ad-table')
+                    var columns = Array.isArray(component.columns) ? component.columns : []
+                    var head = el('thead')
+                    var headRow = el('tr')
+                    columns.forEach(function (column) {
+                        var cell = el('th', null, str(column))
+                        cell.setAttribute('scope', 'col')
+                        headRow.appendChild(cell)
+                    })
+                    head.appendChild(headRow)
+                    table.appendChild(head)
+                    var body = el('tbody')
+                    ;(Array.isArray(component.rows) ? component.rows : []).forEach(function (row) {
+                        var tr = el('tr')
+                        columns.forEach(function (_, index) {
+                            tr.appendChild(el('td', null, Array.isArray(row) ? str(row[index]) : ''))
+                        })
+                        body.appendChild(tr)
+                    })
+                    table.appendChild(body)
+                    wrap.appendChild(table)
+                    return wrap
+                }
+
+                function renderForm(component) {
+                    var node = el('div', 'ad-card ad-column')
+                    ;(Array.isArray(component.fields) ? component.fields : []).forEach(function (field) {
+                        if (!field) return
+                        var row = el('div', 'ad-field')
+                        row.appendChild(el('span', 'ad-caption', str(field.label) + (field.required ? ' *' : '')))
+                        var value = str(field.value)
+                        if (field.kind === 'select' && Array.isArray(field.options)) {
+                            var chosen = field.options.filter(function (option) {
+                                return option && option.value === field.value
+                            })[0]
+                            if (chosen) value = str(chosen.label)
+                        }
+                        var display = el('span', 'ad-field-value', value)
+                        display.setAttribute('aria-disabled', 'true')
+                        row.appendChild(display)
+                        node.appendChild(row)
+                    })
+                    return node
+                }
+
+                // A small SVG chart: bar (grouped), line, or pie of the first series.
+                var SVG = 'http://www.w3.org/2000/svg'
+
+                function svg(tag, attributes, text) {
+                    var node = document.createElementNS(SVG, tag)
+                    Object.keys(attributes || {}).forEach(function (name) {
+                        node.setAttribute(name, String(attributes[name]))
+                    })
+                    if (text !== undefined) node.textContent = String(text)
+                    return node
+                }
+
+                function number(value) {
+                    return typeof value === 'number' && isFinite(value) ? value : 0
+                }
+
+                function shortLabel(value, max) {
+                    var text = str(value)
+                    return text.length > max ? text.slice(0, max - 1) + '…' : text
+                }
+
+                function renderChart(component) {
+                    var node = el('figure', 'ad-chart ad-column')
+                    node.style.margin = '0'
+                    var labels = Array.isArray(component.labels) ? component.labels.map(str) : []
+                    var series = (Array.isArray(component.series) ? component.series : []).filter(function (entry) {
+                        return entry && Array.isArray(entry.values)
+                    })
+                    if (component.title) node.appendChild(el('figcaption', 'ad-text ad-title', str(component.title)))
+                    var width = 320
+                    var height = 180
+                    var chart = svg('svg', {
+                        viewBox: '0 0 ' + width + ' ' + height,
+                        role: 'img',
+                        'aria-label': str(component.title) || 'Chart',
+                    })
+                    var type = component.chartType
+                    if (type === 'pie') drawPie(chart, labels, series[0], width, height)
+                    else drawAxes(chart, labels, series, width, height, type === 'line')
+                    node.appendChild(chart)
+
+                    var legend = el('div', 'ad-legend')
+                    var entries =
+                        type === 'pie'
+                            ? labels
+                            : series.map(function (entry) {
+                                  return str(entry.name)
+                              })
+                    entries.forEach(function (name, index) {
+                        var item = el('span')
+                        var swatch = el('span', 'ad-swatch')
+                        swatch.style.background = SERIES_COLORS[index % SERIES_COLORS.length]
+                        item.appendChild(swatch)
+                        item.appendChild(document.createTextNode(name))
+                        legend.appendChild(item)
+                    })
+                    if (entries.length) node.appendChild(legend)
+                    return node
+                }
+
+                function drawAxes(chart, labels, series, width, height, asLine) {
+                    var left = 28
+                    var bottom = height - 20
+                    var top = 8
+                    var plotWidth = width - left - 4
+                    var values = []
+                    series.forEach(function (entry) {
+                        entry.values.forEach(function (value) {
+                            values.push(number(value))
+                        })
+                    })
+                    var max = Math.max.apply(null, values.concat([0]))
+                    var min = Math.min.apply(null, values.concat([0]))
+                    var span = max - min || 1
+                    var y = function (value) {
+                        return bottom - ((number(value) - min) / span) * (bottom - top)
+                    }
+                    chart.appendChild(svg('line', { x1: left, y1: y(0), x2: width - 4, y2: y(0), class: 'ad-axis' }))
+                    chart.appendChild(
+                        svg('text', { x: 0, y: top + 8 }, shortLabel(String(Math.round(max * 100) / 100), 6))
+                    )
+                    if (min < 0) chart.appendChild(svg('text', { x: 0, y: bottom }, shortLabel(String(min), 6)))
+                    var count = Math.max(labels.length, 1)
+                    var slot = plotWidth / count
+                    labels.forEach(function (label, index) {
+                        chart.appendChild(
+                            svg(
+                                'text',
+                                { x: left + slot * index + slot / 2, y: height - 6, 'text-anchor': 'middle' },
+                                shortLabel(label, Math.max(3, Math.floor(slot / 6)))
+                            )
+                        )
+                    })
+                    series.forEach(function (entry, seriesIndex) {
+                        var color = SERIES_COLORS[seriesIndex % SERIES_COLORS.length]
+                        if (asLine) {
+                            var points = labels.map(function (_, index) {
+                                return left + slot * index + slot / 2 + ',' + y(entry.values[index])
+                            })
+                            chart.appendChild(
+                                svg('polyline', {
+                                    points: points.join(' '),
+                                    fill: 'none',
+                                    stroke: color,
+                                    'stroke-width': 2,
+                                })
+                            )
+                            return
+                        }
+                        var barWidth = Math.max(2, (slot * 0.8) / Math.max(series.length, 1))
+                        labels.forEach(function (_, index) {
+                            var value = number(entry.values[index])
+                            var x = left + slot * index + slot * 0.1 + barWidth * seriesIndex
+                            var y0 = y(0)
+                            var y1 = y(value)
+                            chart.appendChild(
+                                svg('rect', {
+                                    x: x,
+                                    y: Math.min(y0, y1),
+                                    width: barWidth,
+                                    height: Math.max(Math.abs(y0 - y1), 1),
+                                    fill: color,
+                                    rx: 1,
+                                })
+                            )
+                        })
+                    })
+                }
+
+                function drawPie(chart, labels, entry, width, height) {
+                    var values = entry ? entry.values.map(number) : []
+                    var total = values.reduce(function (sum, value) {
+                        return sum + Math.max(value, 0)
+                    }, 0)
+                    if (!total) return
+                    var cx = width / 2
+                    var cy = height / 2
+                    var r = Math.min(width, height) / 2 - 6
+                    var angle = -Math.PI / 2
+                    values.forEach(function (value, index) {
+                        var share = Math.max(value, 0) / total
+                        if (!share) return
+                        var color = SERIES_COLORS[index % SERIES_COLORS.length]
+                        if (share >= 0.9999) {
+                            chart.appendChild(svg('circle', { cx: cx, cy: cy, r: r, fill: color }))
+                            return
+                        }
+                        var end = angle + share * Math.PI * 2
+                        var large = share > 0.5 ? 1 : 0
+                        var d = [
+                            'M',
+                            cx,
+                            cy,
+                            'L',
+                            cx + r * Math.cos(angle),
+                            cy + r * Math.sin(angle),
+                            'A',
+                            r,
+                            r,
+                            0,
+                            large,
+                            1,
+                            cx + r * Math.cos(end),
+                            cy + r * Math.sin(end),
+                            'Z',
+                        ].join(' ')
+                        chart.appendChild(svg('path', { d: d, fill: color }))
+                        angle = end
+                    })
+                }
+
+                // ---------------------------------------------------------------------------------
+                // Size and start-up.
+
+                function reportSize() {
+                    var height = Math.ceil(document.body.getBoundingClientRect().height)
+                    if (height === lastHeight) return
+                    lastHeight = height
+                    notify('ui/notifications/size-changed', { height: height })
+                }
+
+                if (typeof ResizeObserver === 'function') new ResizeObserver(reportSize).observe(document.body)
+
+                request('ui/initialize', {
+                    appInfo: { name: 'alldone-card', version: '1.0.0' },
+                    appCapabilities: { availableDisplayModes: ['inline'] },
+                    protocolVersion: PROTOCOL_VERSION,
+                })
+                    .then(function (result) {
+                        applyHostContext(result && result.hostContext)
+                        notify('ui/notifications/initialized', {})
+                        if (lastResult) render()
+                    })
+                    .catch(function () {})
+            })()
+        </script>
+    </body>
+</html>

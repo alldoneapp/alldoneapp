@@ -121,6 +121,17 @@ describe('Chat assistant tool schemas', () => {
         expect(properties.createIfMissing.type).toBe('boolean')
         expect(toolSchemas.add_chat_comment.function.description).toContain('creates a topic chat')
     })
+
+    // AT-3209: an optional card under the comment, checked by show_ui's code. Kept short for
+    // assistants; MCP clients get the full component schema (CHAT_CARD_INPUT_SCHEMA).
+    test('takes an optional card in the show_ui format', () => {
+        const { ui } = toolSchemas.add_chat_comment.function.parameters.properties
+        expect(ui.type).toBe('object')
+        expect(ui.required).toEqual(['fallbackText', 'components'])
+        expect(ui.properties.components.type).toBe('array')
+        expect(ui.description).toMatch(/show_ui format/)
+        expect(JSON.stringify(ui).length).toBeLessThan(700)
+    })
 })
 
 describe('User memory assistant tool schemas', () => {

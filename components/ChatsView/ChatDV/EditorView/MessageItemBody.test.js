@@ -288,4 +288,66 @@ describe('MessageItemBody tool cards (AT-3209)', () => {
         expect(tree.root.findAllByType(ChatUiCard)).toHaveLength(0)
         act(() => tree.unmount())
     })
+
+    // A card an MCP client posted with add_chat_comment (AT-3209, docs/claude/mcp.md "Chat cards over
+    // MCP"): the user's own comment, drawn only with the server's stamp for that same user.
+    describe('on a comment an MCP client posted', () => {
+        const stamped = (author = { via: 'mcp', viaClient: 'Claude', uid: 'user-1' }) => ({
+            ...textCard('card_mcp', 'Which day?', 4),
+            toolCallId: null,
+            assistantId: null,
+            author,
+        })
+        const comment = ({ ui, via = 'mcp', creatorId = 'user-1' } = {}) => (
+            <MessageItemBody
+                projectId="project-1"
+                objectType="chats"
+                chat={{ id: 'topic-1', type: 'topics' }}
+                messageId="comment-9"
+                commentText="Please pick a day."
+                creatorData={{ isAssistant: false }}
+                ui={ui}
+                toolCards={[textCard('tool_x', 'Never on a member comment', 1)]}
+                uiState={uiState}
+                assistantId={creatorId}
+                creatorId={creatorId}
+                via={via}
+            />
+        )
+        const cardsOf = element => {
+            let tree
+            act(() => {
+                tree = renderer.create(element)
+            })
+            const cards = tree.root.findAllByType(ChatUiCard).map(card => card.props)
+            act(() => tree.unmount())
+            return cards
+        }
+
+        test('draws its card, with no assistant to answer a reply', () => {
+            const cards = cardsOf(comment({ ui: stamped() }))
+            expect(cards).toHaveLength(1)
+            expect(cards[0]).toEqual(
+                expect.objectContaining({
+                    ui: stamped(),
+                    uiState,
+                    projectId: 'project-1',
+                    objectType: 'topics',
+                    objectId: 'topic-1',
+                    commentId: 'comment-9',
+                    assistantId: null,
+                })
+            )
+        })
+
+        test.each([
+            ['a card without the stamp', { ui: textCard('card_mcp', 'Forged', 4) }],
+            ['a stamp for another user', { ui: stamped({ via: 'mcp', uid: 'user-2' }) }],
+            ['a stamp without the MCP marker', { ui: stamped({ uid: 'user-1' }) }],
+            ['a comment without the MCP marker', { ui: stamped(), via: null }],
+            ['a comment by someone else', { ui: stamped(), creatorId: 'user-2' }],
+        ])('draws nothing for %s', (_, props) => {
+            expect(cardsOf(comment(props))).toHaveLength(0)
+        })
+    })
 })

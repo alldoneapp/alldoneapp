@@ -4,7 +4,6 @@ import { getAssistantAuthorProjectIds, getAssistantFromState } from '../AdminPan
 import { findAssistantAuthor } from '../../utils/backends/Assistants/assistantAuthorLookup'
 import { getFeedObjectDate, getFeedObjectDateCandidates } from '../../utils/backends/Feeds/feedObjectDate'
 import { annaActivityPreview } from './annaActivityText'
-import { commentTextWithCards } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiText'
 import * as types from '../Feeds/Utils/FeedsConstants'
 
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,200}$/.test(value)
@@ -78,8 +77,7 @@ async function readAnnaActivityContent(notice, userId) {
         content.objectName = nameOf(chat)
         // Lets the row open the object itself instead of the chat inbox (AT-2906).
         content.objectType = chatType
-        // An answer that is a chat card previews as the card's plain text (AT-3209).
-        content.preview = annaActivityPreview(message?.previewText || commentTextWithCards(message, userId))
+        content.preview = annaActivityPreview(message?.previewText || message?.commentText)
         content.actorName = await author(
             message?.creatorId || notice.source?.creatorId,
             message?.fromAssistant || notice.source?.creatorType === 'assistant'

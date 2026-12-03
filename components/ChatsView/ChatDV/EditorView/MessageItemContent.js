@@ -23,6 +23,7 @@ export default function MessageItemContent({
     ui,
     toolCards,
     uiState,
+    via,
     linkedEmail,
     linkedEmailGmailData,
     linkedEmailSentByOwner,
@@ -63,6 +64,8 @@ export default function MessageItemContent({
                     toolCards={toolCards}
                     uiState={uiState}
                     assistantId={creatorId}
+                    creatorId={creatorId}
+                    via={via}
                     linkedEmail={linkedEmail}
                     linkedEmailGmailData={linkedEmailGmailData}
                     linkedEmailSentByOwner={linkedEmailSentByOwner}

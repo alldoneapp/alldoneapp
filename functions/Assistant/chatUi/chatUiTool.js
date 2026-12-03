@@ -13,7 +13,8 @@
 // switches cards off for everyone except the people in `userIds`, so they can still be tested while
 // off. Without the document, cards are on. There is no Tools Access toggle (an assistant only decides
 // how its answer looks, like the wiki tools and `load_skill`), and no MCP tool: an MCP client writes
-// no assistant answer to attach a card to (docs/claude/assistant-models-and-tools.md).
+// no assistant answer to attach a card to. Its parity is `ui` on `add_chat_comment`, built by the same
+// buildStoredChatCard (chatUiCommentCard.js, docs/claude/mcp.md "Chat cards over MCP").
 
 const { objectReferencesOf, validateChatUi } = require('./chatUiCatalog')
 const { CHAT_UI_TOOL_NAME, showUiSchema } = require('./chatUiContract')
@@ -73,8 +74,13 @@ async function isChatUiOfferedForRun({ db, toolRuntimeContext }) {
     if (!runtime.requestUserId || !runtime.projectId || !runtime.objectType || !runtime.objectId) return false
     if (runtime.whatsAppRunGuard && !isWhatsAppTextRun(runtime)) return false
     if (runtime.channel && NON_APP_CHANNELS.has(String(runtime.channel))) return false
+    return areChatCardsOnFor(db, runtime.requestUserId)
+}
+
+/** The kill switch alone: are cards on for this person (`chatUiSettings/rollout`)? */
+async function areChatCardsOnFor(db, userId) {
     const { enabled, userIds } = await getRolloutSettings(db)
-    return enabled || userIds.includes(runtime.requestUserId)
+    return enabled || (!!userId && userIds.includes(userId))
 }
 
 /**
@@ -114,19 +120,14 @@ const toolError = (message, errors) => ({
  * `runtime.requestUserId` is the person the run acts for: objects must be readable by them, and a
  * personal action (mailbox, calendar, daily plan) is theirs alone. `assertObjectAccess` and the
  * action deps are injectable for tests.
- *
- * `checkObjects: false` skips the object check and nothing else: a server-attached tool card shows
- * only what its own call just wrote for `requestUserId` (chatUiToolCards.js). Its actions are still
- * prepared here, so the callable finds their host wording exactly as on a `show_ui` card.
  */
 async function buildStoredChatCard({
     db,
     input,
     surfaceId,
     runtime = {},
-    checkObjects = true,
-    assertObjectAccess,
-    assertArtifactVersionExists,
+    assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
+    assertArtifactVersionExists = require('../../Artifacts/artifactChatCards').assertArtifactVersionExists,
     actionDeps,
 }) {
     const result = validateChatUi(input, { surfaceId })
@@ -136,17 +137,17 @@ async function buildStoredChatCard({
     // guessed id fails here (and the model can fix it) instead of rendering an empty card. The
     // viewer's own access is checked again when the card is drawn.
     const objectErrors = []
-    const references = checkObjects ? objectReferencesOf(result.ui) : []
-    const assertAccess =
-        references.length && (assertObjectAccess || require('../../shared/privacyAccess').assertObjectAccess)
-    const assertVersion =
-        references.length &&
-        (assertArtifactVersionExists || require('../../Artifacts/artifactChatCards').assertArtifactVersionExists)
-    for (const reference of references) {
+    for (const reference of objectReferencesOf(result.ui)) {
         try {
-            await assertAccess(db, runtime.requestUserId, reference.projectId, reference.objectType, reference.objectId)
+            await assertObjectAccess(
+                db,
+                runtime.requestUserId,
+                reference.projectId,
+                reference.objectType,
+                reference.objectId
+            )
             // A pinned artifact version (AT-3209 artifacts in chats) must exist too.
-            if (reference.versionId) await assertVersion(db, reference)
+            if (reference.versionId) await assertArtifactVersionExists(db, reference)
         } catch (error) {
             objectErrors.push(
                 `${reference.id}: ${reference.objectType} "${reference.objectId}" in project "${reference.projectId}" ` +
@@ -175,7 +176,7 @@ async function executeShowUi({
     db,
     toolArgs,
     toolRuntimeContext,
-    assertObjectAccess,
+    assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
     assertArtifactVersionExists,
     actionDeps,
 }) {
@@ -192,7 +193,7 @@ async function executeShowUi({
         surfaceId,
         runtime,
         assertObjectAccess,
-        assertArtifactVersionExists,
+        ...(assertArtifactVersionExists ? { assertArtifactVersionExists } : {}),
         actionDeps,
     })
     if (!built.ok) return toolError(built.message, built.errors)
@@ -222,6 +223,7 @@ function resetChatUiRolloutCacheForTests() {
 module.exports = {
     CHAT_UI_TOOL_NAME,
     ROLLOUT_DOC_PATH,
+    areChatCardsOnFor,
     buildStoredChatCard,
     executeShowUi,
     getChatUiToolNamesForRun,

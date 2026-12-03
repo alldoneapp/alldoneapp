@@ -511,32 +511,3 @@ describe('"Create email task" on an email row (AT-3165)', () => {
         expect(event.stopPropagation).toHaveBeenCalled()
     })
 })
-
-describe('unread rows of answers with chat cards (AT-3209)', () => {
-    const CHAT_UI_CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
-    const chatCard = (surfaceId, fallbackText, extra = {}) => ({
-        catalogId: CHAT_UI_CATALOG,
-        fallbackText,
-        surface: {
-            createSurface: { surfaceId, catalogId: CHAT_UI_CATALOG, components: [{ id: 'root', component: 'Text' }] },
-        },
-        ...extra,
-    })
-
-    it('summarises a card-only answer with the card’s text, the tool card only for its owner', () => {
-        const answer = {
-            id: 'a1',
-            creatorId: 'anna',
-            fromAssistant: true,
-            created: 200,
-            commentText: '',
-            assistantRun: { requestUserId: 'karsten' },
-            ui: chatCard('card_1', 'Which project? Alldone or Privat'),
-            toolCards: [chatCard('tool_a', 'Salary plan 2027', { source: { tool: 'create_artifact' } })],
-        }
-        const [own] = buildUnreadRows('project-1', [chat], { [chat.id]: [answer] }, 'karsten')
-        expect(own.summary).toBe('Which project? Alldone or Privat Salary plan 2027')
-        const [other] = buildUnreadRows('project-1', [chat], { [chat.id]: [answer] }, 'tina')
-        expect(other.summary).toBe('Which project? Alldone or Privat')
-    })
-})

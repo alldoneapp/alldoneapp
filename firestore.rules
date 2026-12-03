@@ -1344,8 +1344,9 @@ service cloud.firestore {
       // confused-deputy). Assistant/system comments are written server-side (admin SDK) and bypass
       // rules, so they are unaffected.
       // Chat cards (`ui`, `toolCards`) and their outcomes (`uiState`) are written only by the
-      // server, on an assistant's answer (functions/Assistant/chatUi/, AT-3209): a member's own
-      // comment can never carry or fake one.
+      // server (functions/Assistant/chatUi/, AT-3209): on an assistant's answer, or as `ui` with the
+      // server's MCP stamp on a comment an MCP client posted in the member's name (add_chat_comment,
+      // chatUiCommentCard.js). A member's own client write can never carry, change or fake one.
       allow create: if canWriteCommentParent(projectId, chatType, objectId)
         && (!('creatorId' in request.resource.data) || request.resource.data.creatorId == request.auth.uid)
         && !request.resource.data.keys().hasAny(['ui', 'uiState', 'toolCards']);

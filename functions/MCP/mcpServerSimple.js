@@ -254,6 +254,16 @@ function adaptToolSchemaShapeForMcp(schema) {
             },
         }
     }
+    if (name === 'add_chat_comment' && parameters.properties?.ui) {
+        // An MCP client has no show_ui to learn the card format from: its `ui` carries the whole
+        // component schema and the catalog guide (docs/claude/mcp.md, "Chat cards over MCP").
+        const { CHAT_CARD_INPUT_SCHEMA } = require('../Assistant/chatUi/chatUiContract')
+        return {
+            name,
+            description: `${description}${MCP_DESCRIPTION_NOTES[name]}`,
+            inputSchema: { ...parameters, properties: { ...parameters.properties, ui: CHAT_CARD_INPUT_SCHEMA } },
+        }
+    }
     if (MCP_DESCRIPTION_NOTES[name]) {
         return { name, description: `${description}${MCP_DESCRIPTION_NOTES[name]}`, inputSchema: parameters }
     }
@@ -971,6 +981,7 @@ class AlldoneSimpleMCPServer {
                     callerInfo.accessToken = accessToken
                     callerInfo.refreshToken = tokenData.refreshToken || null
                     callerInfo.mcpClientName = tokenData.mcpClientName || null
+                    callerInfo.mcpUiSupport = tokenData.mcpUiSupport === true
                 }
 
                 return tokenData.userId
@@ -1368,6 +1379,56 @@ class AlldoneSimpleMCPServer {
         }
     }
 
+    // Whether the client renders MCP Apps views (chat cards, ./mcpChatCardApp.js) is said only in
+    // `initialize`; like the client name it is kept on the access and refresh token, so later
+    // stateless requests know it. Stored as said each time, so a client that stops rendering views
+    // stops getting them. Best effort: unknown means no views.
+    async rememberMcpUiSupport(request, clientCapabilities) {
+        try {
+            const callerInfo = request && typeof request === 'object' ? mcpCallerByRequest.get(request) : null
+            if (!callerInfo) return
+            const { clientRendersMcpApps } = require('./mcpChatCardApp')
+            const mcpUiSupport = clientRendersMcpApps(clientCapabilities)
+            if (callerInfo.mcpUiSupport === mcpUiSupport) return
+            callerInfo.mcpUiSupport = mcpUiSupport
+            if (!callerInfo.accessToken) return
+
+            const db = admin.firestore()
+            const writes = [db.collection('oauthTokens').doc(callerInfo.accessToken).update({ mcpUiSupport })]
+            if (callerInfo.refreshToken) {
+                writes.push(db.collection('oauthRefreshTokens').doc(callerInfo.refreshToken).update({ mcpUiSupport }))
+            }
+            await Promise.allSettled(writes)
+        } catch (error) {
+            console.warn('MCP: failed to remember MCP Apps support', error && error.message)
+        }
+    }
+
+    // True when this request's client said it renders MCP Apps views. Only meaningful after
+    // getAuthenticatedUserForClient ran for this request.
+    clientRendersMcpApps(request) {
+        const callerInfo = request && typeof request === 'object' ? mcpCallerByRequest.get(request) : null
+        return callerInfo?.mcpUiSupport === true
+    }
+
+    // The card a view shows for this tool result (structuredContent), or null. Never throws.
+    async buildToolResultCard(toolName, args, result, request, userId) {
+        if (!this.clientRendersMcpApps(request)) return null
+        const { CARD_VIEW_TOOLS, buildCardStructuredContent } = require('./mcpChatCardApp')
+        if (!CARD_VIEW_TOOLS.has(toolName)) return null
+        const callerInfo = mcpCallerByRequest.get(request) || {}
+        return buildCardStructuredContent({
+            toolName,
+            args,
+            result,
+            appOrigin: getBaseUrl(),
+            language: callerInfo.language,
+            offsetMinutes: callerInfo.userTimezoneOffset,
+            db: admin.firestore(),
+            userId,
+        })
+    }
+
     /**
      * Resolve a concrete context project id for a delegated tool call:
      * explicit projectId -> project-name match -> user's default project -> null.
@@ -1440,6 +1501,10 @@ class AlldoneSimpleMCPServer {
         } catch (error) {
             console.warn('MCP: failed to resolve user runtime context', error && error.message)
         }
+
+        // A card for this call's result (./mcpChatCardApp.js) writes dates and words the user's way.
+        const callerInfo = request && typeof request === 'object' ? mcpCallerByRequest.get(request) : null
+        if (callerInfo) Object.assign(callerInfo, { userTimezoneOffset, language })
 
         return {
             sourceChannel: 'mcp',
@@ -2279,6 +2344,7 @@ class AlldoneSimpleMCPServer {
                 try {
                     await this.getAuthenticatedUserForClient(httpReq)
                     await this.rememberMcpClientName(httpReq, clientInfo.name)
+                    await this.rememberMcpUiSupport(httpReq, clientCapabilities)
                 } catch (error) {
                     // Not authenticated - return HTTP 401 as required by MCP authorization spec
                     console.log('🔐 MCP Initialize: Authentication required, returning HTTP 401')
@@ -2388,9 +2454,13 @@ class AlldoneSimpleMCPServer {
                 // Derive the MCP tool definitions from the same schema source the
                 // in-app assistant uses (functions/Assistant/toolSchemas.js) so the two
                 // surfaces can never drift. MCP-only tools are appended afterwards.
+                // A client that renders MCP Apps views gets the card view on a few object tools.
+                const { withCardView } = require('./mcpChatCardApp')
+                const rendersViews = this.clientRendersMcpApps(httpReq)
                 const delegatedTools = getToolSchemas(MCP_DELEGATED_ASSISTANT_TOOLS)
                     .filter(schema => !disabled.has(schema.function.name))
                     .map(adaptToolSchemaForMcp)
+                    .map(tool => (rendersViews ? withCardView(tool) : tool))
 
                 const workspaceSetupTools = MCP_WORKSPACE_SETUP_TOOL_SCHEMAS.filter(
                     schema => !disabled.has(schema.name)
@@ -2494,6 +2564,15 @@ class AlldoneSimpleMCPServer {
                         }
                     }
 
+                    // The text stays what every client gets; a client that renders views also gets
+                    // the card, which the host gives to the view, not to the model.
+                    const structuredContent = await this.buildToolResultCard(
+                        toolName,
+                        args,
+                        result,
+                        httpReq,
+                        accessUserId
+                    )
                     return {
                         jsonrpc: '2.0',
                         id: request.id,
@@ -2504,6 +2583,7 @@ class AlldoneSimpleMCPServer {
                                     text: JSON.stringify(result, null, 2),
                                 },
                             ],
+                            ...(structuredContent ? { structuredContent } : {}),
                         },
                     }
                 } catch (error) {
@@ -2526,8 +2606,11 @@ class AlldoneSimpleMCPServer {
 
             // Handle resources/list
             if (request.method === 'resources/list') {
+                await this.getAuthenticatedUserForClient(httpReq).catch(() => null)
+                const { CARD_RESOURCE } = require('./mcpChatCardApp')
                 const resources = {
                     resources: [
+                        ...(this.clientRendersMcpApps(httpReq) ? [{ ...CARD_RESOURCE }] : []),
                         {
                             uri: 'alldone://projects/',
                             name: 'Projects',
@@ -2572,6 +2655,12 @@ class AlldoneSimpleMCPServer {
             if (request.method === 'resources/read') {
                 const { uri } = request.params
                 console.log('Resource read request:', JSON.stringify(request.params, null, 2))
+
+                // The card view is a static page without user data (./mcpChatCardView.html).
+                const { CARD_RESOURCE_URI, readCardResource } = require('./mcpChatCardApp')
+                if (uri === CARD_RESOURCE_URI) {
+                    return { jsonrpc: '2.0', id: request.id, result: readCardResource() }
+                }
 
                 try {
                     let content
@@ -3691,6 +3780,7 @@ class AlldoneSimpleMCPServer {
                                 scope: refreshData.scope,
                                 grantType: 'refresh_token',
                                 mcpClientName: refreshData.mcpClientName || null,
+                                mcpUiSupport: refreshData.mcpUiSupport === true,
                                 createdAt: Timestamp.now(),
                                 expiresAt: Timestamp.fromDate(new Date(Date.now() + 30 * 24 * 3600 * 1000)), // 30 days
                             }
@@ -3704,6 +3794,7 @@ class AlldoneSimpleMCPServer {
                                 mcpSessionId: refreshData.mcpSessionId,
                                 scope: refreshData.scope,
                                 mcpClientName: refreshData.mcpClientName || null,
+                                mcpUiSupport: refreshData.mcpUiSupport === true,
                                 createdAt: Timestamp.now(),
                                 expiresAt: Timestamp.fromDate(new Date(Date.now() + 30 * 24 * 3600 * 1000)), // 30 days
                                 previousRefreshToken: refresh_token, // Audit trail

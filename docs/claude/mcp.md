@@ -571,7 +571,143 @@ went through the workflow on the checkbox.
 
 **One-sided on purpose:** `compact_thread_context` (an assistant's own thread context), `show_ui`
 (a card on the assistant answer being written in that run; an MCP client writes none, so its parity
-is a future `ui` on `add_chat_comment`, `assistant-models-and-tools.md`),
+is `ui` on `add_chat_comment`, "Chat cards over MCP" below),
 `external_tools` and `mcp_servers` (integrations configured on an assistant), `get_current_user_info`
 and `delete_authentication_data` (MCP sign-in; an assistant already knows its user). `talk_to_assistant`
 and `ask_assistant` are one capability with a different shape per surface.
+
+## Chat cards over MCP (AT-3209)
+
+Chat cards (`show_ui`, `assistant-models-and-tools.md`) work over MCP in both directions: an MCP
+client can post a card into an Alldone chat, and an MCP client that renders MCP Apps can show cards
+in its own chat.
+
+**An MCP client posts a card: `ui` on `add_chat_comment`.** `{ fallbackText, components }`, the
+show_ui format. Over MCP the `ui` property is `CHAT_CARD_INPUT_SCHEMA` (`chatUiContract.js`): the
+whole component schema plus the catalog guide, about 8,000 characters, because an MCP client has no
+show_ui description to learn the format from. Assistants get a short `ui` in `toolSchemas.js`.
+
+- **Same code as show_ui, not a copy.** `chatUi/chatUiCommentCard.js` calls `buildStoredChatCard`:
+  the catalog validator, `assertObjectAccess` for every object as the MCP user, and
+  `prepareChatCardActions` with the server's host wording. The owner of a personal action (mailbox,
+  calendar, daily plan) is the MCP user, so only they can press it.
+- **Checked before anything is written.** An invalid card, or an object the user cannot read, fails
+  the call with the validator's errors and posts nothing, so the client can fix it. A card in an
+  existing topic also needs the user to read that topic (`assertObjectAccess(..., 'topics', chatId)`
+  in `addChatCommentFromAssistantTool`).
+- **The kill switch applies.** With `chatUiSettings/rollout` off, the comment is posted without the
+  card and the result says `card: { shown: false, reason: 'cards_switched_off' }`. The Gmail labeling
+  run gets `not_in_email_runs`.
+- **Stored as `ui` on the user's own comment.** The comment has `creatorId` = the user and the MCP
+  marker, as before; actor marker and Updates behaviour are unchanged (a comment writes no Updates
+  entry). The card has `assistantId: null`, `toolCallId: null` and the server's stamp
+  `ui.author = { via: 'mcp', viaClient?, uid }`. The result is `card: { shown: true, surfaceId }`,
+  with no catalog URL (a URL in a tool result ends up pasted into answers).
+- **Why a stamp, and why it can be trusted.** A member's own comment must never show a card, and an
+  MCP comment is the member's own comment. `firestore.rules` refuses `ui`, `uiState` and `toolCards`
+  in every client create and update, so only the server writes a stamped card. This is pinned by the
+  emulator test "never lets a client write a chat card or its outcome", including a forged stamp and
+  a server-written MCP comment whose author may edit the text but not the card.
+  `isMcpWrittenChatCard(card, comment)` in `shared/mcpActor.js` is the one check, shared by app and
+  server. It requires all three:
+    - the stamp says MCP;
+    - `stamp.uid === comment.creatorId`;
+    - the comment carries the marker.
+- **Where the check is used.**
+    - `MessageItemBody.js` draws `ui` on a comment that is not an assistant's only when the check
+      passes. It never draws `toolCards` there. The props `creatorId` and `via` come from
+      `MessageItem` and Anna.
+    - `chatUiActionCallable.js` accepts a press on such a card, and only on its `ui`.
+- **A reply on such a card posts like a typed message.** `chatUiReply.js` sends
+  `explicitAssistantEnabled: null` when the card has no assistant, so the thread's own setting
+  decides whether an assistant answers. Anna's reply path is unchanged: her queue triggers Anna.
+- An assistant can use the same `ui` on `add_chat_comment`. The card then sits on the assistant's
+  own comment, with no stamp, like show_ui.
+
+**An MCP client shows cards: the `ui://alldone/card` view (MCP Apps, SEP-1865, `2026-01-26`).**
+`functions/MCP/mcpChatCardApp.js` and `mcpChatCardView.html`.
+
+- **Only for clients that say they render views.** In `initialize`, the client must list
+  `text/html;profile=mcp-app` under
+  `capabilities.extensions["io.modelcontextprotocol/ui"].mimeTypes`. The HTTP transport is
+  stateless, so `rememberMcpUiSupport` stores that as `mcpUiSupport` on the `oauthTokens` and
+  `oauthRefreshTokens` docs, like the client name. It is rewritten when it changes and carried over
+  on refresh. A Firebase-session request (a browser agent) has no token doc and gets no views.
+- **What those clients get:**
+    - `_meta.ui.resourceUri` (plus the older flat `ui/resourceUri`) on `get_tasks`, `get_goals`,
+      `create_task`, `update_task` and `add_chat_comment`;
+    - the resource in `resources/list`;
+    - `structuredContent: { alldoneCard, objects, appOrigin, openUrl? }` on those tools' results.
+
+    The text content of a result is byte for byte what every client gets. Every other client sees no
+    `_meta`, no resource and no `structuredContent` (`mcpChatCardServer.test.js`). `resources/read`
+    serves the view to anyone: it is static, with no user data.
+
+- **The resource** has mimeType `text/html;profile=mcp-app` and `_meta.ui` of
+  `{ csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true }`. The page is
+  self-contained and loads nothing from anywhere: no external script, style or font, no network
+  access, no `eval`, and every card string is set as text.
+- **The cards.**
+    - `get_tasks` and `get_goals` become a Table of at most 12 rows, with "and N more".
+    - `create_task` and `update_task` become an ObjectCard. Its title and due date come from the
+      result: no extra reads.
+    - The few fixed words are in the user's language (en/de/es), and dates are in the user's zone
+      (`buildDelegatedToolRuntimeContext` puts both on the caller).
+    - `add_chat_comment` shows the card it just posted, validated again. The titles of the objects on
+      it are read as the user: project membership plus `isPublicFor`.
+    - Every card passes `validateChatUi` before it is sent. A card never fails the call.
+- **The view.**
+    - It opens with `ui/initialize`, then takes `hostContext.theme` (light/dark), `locale` and the
+      host's style variables. A variable whose name or value could inject CSS is dropped.
+    - It reports `ui/notifications/size-changed`.
+    - Links and objects open through `ui/open-link`: https addresses, and app paths on `appOrigin`
+      (`getBaseUrl()`).
+    - It handles only messages from `window.parent`, and answers `ui/resource-teardown` and `ping`.
+    - It draws Card, Column, Row, Text, ObjectCard, ObjectList, Kpi, Table, Link and Chart (a small
+      SVG: grouped bar, line, pie).
+- **Buttons, choices, confirmations and forms are read-only in the view (decision 2026-12-03).**
+  They are drawn disabled, under "Answer this card in Alldone" and a link to the chat. The reasons:
+    - A press has to be recorded once on the stored card: `uiState`, first answer wins, the host
+      wording shown before an action runs, personal actions for their owner. Only
+      `chatUiActionSecondGen` does that, and it does it with the Alldone sign-in.
+    - A `tools/call` from the view (for example `update_task` for completeTask) would bypass `uiState`
+      and the confirmation, and leave the card in Alldone still open.
+    - `ui/message` would answer in the MCP host's conversation, not in the Alldone thread the card
+      belongs to.
+
+    The tool-result cards carry no actions at all. The view sends no `tools/call` and no `ui/message`.
+
+- **Not verified with a real host (as of 2026-12-03).** The handshake, the rendering and the gating
+  are tested in jsdom and with the server's own JSON-RPC handler (`mcpChatCardApp.test.js`,
+  `mcpChatCardServer.test.js`), but not yet in Claude, ChatGPT or Gemini Enterprise. Known risks:
+    - The server negotiates only protocol `2025-03-26`. `structuredContent` came with `2025-06-18`, so
+      a strict client may drop it.
+    - It is open whether ChatGPT advertises the extension at all.
+    - ChatGPT hands `structuredContent` to the model as well; the MCP Apps spec keeps it from the
+      model.
+
+**Gemini Enterprise and A2UI (research 2026-12-03).**
+
+- **Native A2UI comes only from A2A agents.** Gemini Enterprise renders A2UI from agents registered
+  as A2A agents. It supports A2UI v0.9 and v0.8; the page has no date
+  ([Register and manage agents using A2UI and A2A](https://docs.cloud.google.com/gemini/enterprise/docs/a2ui-agents/register-and-manage-an-a2ui-agent)).
+  The payload travels as A2A `DataPart`s with MIME type `application/json+a2ui`. Gemini Enterprise
+  sends its own catalog with each request and renders the inline pattern
+  ([Google Cloud blog, 2026-05-30](https://cloud.google.com/blog/topics/developers-practitioners/guide-to-gemini-enterprise-and-a2ui-integration)).
+  The A2UI 1.0 announcement says Gemini supports 0.9.1 today and Google is "working on upgrading
+  Gemini Enterprise to A2UI 1.0", with no date
+  ([Google Developers Blog, 2026-11-11](https://developers.googleblog.com/a2ui-10-build-delightful-fast-reliable-agentic-experiences/)).
+- **A2UI inside MCP results: no sign of it.** An A2UI payload in an MCP tool result
+  (`application/a2ui+json` in a `CallToolResult`) is described as a pattern for "an A2UI-capable
+  host" ([Google Developers Blog, 2026-06-17](https://developers.googleblog.com/a2ui-and-mcp-apps/)).
+  None of these sources says Gemini Enterprise renders it from MCP tool results.
+- **MCP Apps work in Gemini Enterprise today.** The MCP server is registered by an admin as a
+  "Custom MCP Server" data store, and a `ui://` view renders in a sandboxed iframe in the chat
+  ([Google Cloud blog, 2026-10-20](https://cloud.google.com/blog/topics/developers-practitioners/devs-guide-to-mcp-apps-in-gemini/)).
+  Custom MCP data stores are blocked by default by an org policy. So `ui://alldone/card` is the
+  practical way to show Alldone cards in Gemini Enterprise: our renderer inside an MCP App, the third
+  pattern of the June post.
+- **What native rendering would need.** An A2A agent endpoint with the A2UI extension, registered by
+  an admin. It would emit A2UI 0.9 (1.0 once Gemini Enterprise upgrades), built from the catalog
+  Gemini Enterprise sends rather than our own `chat/v1` catalog. Our ObjectCard, Kpi and host actions
+  would have to map to standard components or be dropped.

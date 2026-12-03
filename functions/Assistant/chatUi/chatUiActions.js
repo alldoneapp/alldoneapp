@@ -673,7 +673,6 @@ module.exports = {
     ChatCardActionError,
     draftDigest,
     formatEventWindow,
-    localMoment,
     prepareChatCardActions,
     resolvePostponeDate,
     runHostAction,

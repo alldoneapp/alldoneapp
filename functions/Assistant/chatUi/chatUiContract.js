@@ -156,34 +156,43 @@ const COMPONENT_SCHEMAS = [
     component('Link', { label: str, url: str }, ['label', 'url']),
 ]
 
+const SHOW_UI_DESCRIPTION = [
+    'Attach one interactive card to your answer, only when it saves typing, captures a decision or shows',
+    'data better than prose. Still write your text answer; other channels see only fallbackText. One card',
+    'per answer. A2UI 1.0: a FLAT list of components linked by id, exactly one id "root". Row: side by',
+    'side. Each id has one parent. ObjectCard/ObjectList: ids exactly from tool results, never guessed.',
+    'Artifacts you create/update are shown already: no card for them.',
+    'ChoicePicker: 2-8 options; a',
+    "tap posts its label as the user's reply. Button: child is the id of a Text, its label. ConfirmCard:",
+    "Approve/Reject of its action. Form: submitted as the user's reply, or with action createTask (fields",
+    'name, description, dueDate, projectId fill the task). Chart: one value per label, pie has 1 series.',
+    'Kpi max 4 items, Table max 5 columns x 12 rows. Link url: in-app /path or https. All text is plain.',
+    'action.event.name "reply" posts the label as the user\'s reply (write it as that reply, e.g. "Yes,',
+    'send it"); any other name runs in the app when pressed, after the app shows what will happen.',
+    'context, ids only from tool results: completeTask {projectId, taskId}; postponeTask {projectId,',
+    'taskId, to: tomorrow|nextWeek|YYYY-MM-DD}; createTask {name (on a Form: its required name field),',
+    'projectId, dueDate?, description?};',
+    'applyDailyPlan {plan: [{projectId, taskId, priority?: must_do|should_do|could_do}], postpone:',
+    '[{projectId, taskId}]}; undoDailyPlan {}; createCalendarEvent {summary, start, end (ISO with offset),',
+    'attendees?: [email]}; sendEmailDraft {draftId}; archiveEmail {messageId}. At most 2 primary actions',
+    '(primary Buttons, ConfirmCards, Forms) per card.',
+    'Example: [{"id":"root","component":"Column","children":["q","pick"]},{"id":"q","component":"Text",',
+    '"text":"Which project?"},{"id":"pick","component":"ChoicePicker","options":[{"label":"Alldone",',
+    '"value":"p1"},{"label":"Privat","value":"p2"}]}]',
+].join(' ')
+
+const componentsSchema = {
+    type: 'array',
+    minItems: 1,
+    maxItems: MAX_COMPONENTS,
+    items: { anyOf: COMPONENT_SCHEMAS },
+}
+
 const showUiSchema = {
     type: 'function',
     function: {
         name: CHAT_UI_TOOL_NAME,
-        description: [
-            'Attach one interactive card to your answer, only when it saves typing, captures a decision or shows',
-            'data better than prose. Still write your text answer; other channels see only fallbackText. One card',
-            'per answer. A2UI 1.0: a FLAT list of components linked by id, exactly one id "root". Row: side by',
-            'side. Each id has one parent. ObjectCard/ObjectList: ids exactly from tool results, never guessed.',
-            'Artifacts you create/update are shown already: no card for them.',
-            'ChoicePicker: 2-8 options; a',
-            "tap posts its label as the user's reply. Button: child is the id of a Text, its label. ConfirmCard:",
-            "Approve/Reject of its action. Form: submitted as the user's reply, or with action createTask (fields",
-            'name, description, dueDate, projectId fill the task). Chart: one value per label, pie has 1 series.',
-            'Kpi max 4 items, Table max 5 columns x 12 rows. Link url: in-app /path or https. All text is plain.',
-            'action.event.name "reply" posts the label as the user\'s reply (write it as that reply, e.g. "Yes,',
-            'send it"); any other name runs in the app when pressed, after the app shows what will happen.',
-            'context, ids only from tool results: completeTask {projectId, taskId}; postponeTask {projectId,',
-            'taskId, to: tomorrow|nextWeek|YYYY-MM-DD}; createTask {name (on a Form: its required name field),',
-            'projectId, dueDate?, description?};',
-            'applyDailyPlan {plan: [{projectId, taskId, priority?: must_do|should_do|could_do}], postpone:',
-            '[{projectId, taskId}]}; undoDailyPlan {}; createCalendarEvent {summary, start, end (ISO with offset),',
-            'attendees?: [email]}; sendEmailDraft {draftId}; archiveEmail {messageId}. At most 2 primary actions',
-            '(primary Buttons, ConfirmCards, Forms) per card.',
-            'Example: [{"id":"root","component":"Column","children":["q","pick"]},{"id":"q","component":"Text",',
-            '"text":"Which project?"},{"id":"pick","component":"ChoicePicker","options":[{"label":"Alldone",',
-            '"value":"p1"},{"label":"Privat","value":"p2"}]}]',
-        ].join(' '),
+        description: SHOW_UI_DESCRIPTION,
         parameters: {
             type: 'object',
             properties: {
@@ -191,16 +200,37 @@ const showUiSchema = {
                     type: 'string',
                     description: 'The card as plain text for channels that cannot show it (list the options).',
                 },
-                components: {
-                    type: 'array',
-                    minItems: 1,
-                    maxItems: MAX_COMPONENTS,
-                    items: { anyOf: COMPONENT_SCHEMAS },
-                },
+                components: componentsSchema,
             },
             required: ['fallbackText', 'components'],
         },
     },
 }
 
-module.exports = { CHAT_UI_ACTION_NAMES: ACTION_NAMES, CHAT_UI_TOOL_NAME, showUiSchema }
+// The `ui` of `add_chat_comment` as MCP clients see it (AT-3209, docs/claude/mcp.md "Chat cards over
+// MCP"): the whole component schema and the catalog guide of show_ui, since an MCP client has no
+// show_ui description to learn the format from. Assistants get a short `ui` (toolSchemas.js), because
+// that schema rides along with every assistant that has the tool.
+const CATALOG_GUIDE = SHOW_UI_DESCRIPTION.slice(SHOW_UI_DESCRIPTION.indexOf('A2UI 1.0:')).replace(
+    'Artifacts you create/update are shown already: no card for them. ',
+    ''
+)
+const CHAT_CARD_INPUT_SCHEMA = {
+    type: 'object',
+    description:
+        'Optional: one interactive card under the comment, shown in the Alldone app to everybody who can read the ' +
+        "topic; a press runs there as the person who pressed, and a reply is posted as that person's message in " +
+        'the topic. Write the comment text as well: other channels see only fallbackText. Objects must be ones ' +
+        'you can read; an invalid card is refused and nothing is posted. ' +
+        CATALOG_GUIDE,
+    properties: {
+        fallbackText: {
+            type: 'string',
+            description: 'The card as plain text for channels that cannot show it (list the options).',
+        },
+        components: componentsSchema,
+    },
+    required: ['fallbackText', 'components'],
+}
+
+module.exports = { CHAT_CARD_INPUT_SCHEMA, CHAT_UI_ACTION_NAMES: ACTION_NAMES, CHAT_UI_TOOL_NAME, showUiSchema }

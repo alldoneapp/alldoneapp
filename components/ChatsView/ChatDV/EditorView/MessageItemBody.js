@@ -33,6 +33,7 @@ import BrowserApprovalCard from './BrowserApprovalCard'
 import McpAppViews from './McpAppViews'
 import ChatUiCard from './ChatUi/ChatUiCard'
 import { readToolCards, toolCardKey } from './ChatUi/chatUiToolCards'
+import { isMcpWrittenChatCard } from '../../../../functions/shared/mcpActor'
 import { isAwaitingVmInteraction as hasAwaitingVmInteraction, showsAssistantLiveActivity } from './messageLoadingState'
 import AssistantProgress from './AssistantProgress'
 import StopAssistantRunButton from './StopAssistantRunButton'
@@ -74,6 +75,10 @@ export default function MessageItemBody({
     // The answer's saved card outcomes (`uiState`, server-written, keyed by surface id).
     uiState,
     assistantId,
+    // The comment's author and MCP marker (`via`): a card an MCP client posted with its comment
+    // (add_chat_comment `ui`, AT-3209) is drawn only with the server's stamp for that author.
+    creatorId,
+    via,
     // Cards tool calls attached to the answer (an artifact's preview, AT-3209), drawn before `ui`;
     // `uiState` above covers them too, by surfaceId.
     toolCards,
@@ -97,6 +102,8 @@ export default function MessageItemBody({
     // Cards press and reply under the chat's comment collection (`chat.type`, e.g. 'topics'), as
     // ChatInput posts; `objectType` is the view's name for it, which is 'chats' in topic chats.
     const cardChatType = chat?.type || objectType
+    // A member's own comment never shows a card; one an MCP client posted in their name does.
+    const mcpCard = !creatorData?.isAssistant && !!ui && isMcpWrittenChatCard(ui, { creatorId, via })
     const isAwaitingVmInteraction = creatorData?.isAssistant && hasAwaitingVmInteraction(assistantRun)
     const isLoadingState = creatorData?.isAssistant && (isLoading || isAwaitingVmInteraction)
     const showFriendlyAssistantProgress = showsAssistantLiveActivity(creatorData?.isAssistant, isLoading, assistantRun)
@@ -542,7 +549,7 @@ export default function MessageItemBody({
                                 assistantId={assistantId}
                             />
                         ))}
-                    {creatorData?.isAssistant && !!ui && (
+                    {(creatorData?.isAssistant || mcpCard) && !!ui && (
                         <ChatUiCard
                             ui={ui}
                             uiState={uiState}
@@ -550,7 +557,7 @@ export default function MessageItemBody({
                             objectType={cardChatType}
                             objectId={chat?.id}
                             commentId={messageId}
-                            assistantId={assistantId}
+                            assistantId={mcpCard ? null : assistantId}
                         />
                     )}
                 </>

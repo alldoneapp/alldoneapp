@@ -1,7 +1,7 @@
 // Cards the SERVER attaches to an assistant's answer from a tool's result (AT-3209), next to `ui`,
-// the one card the model writes itself with `show_ui`. Users: `create_artifact` / `update_artifact`
-// (a live preview of the version the call wrote, functions/Artifacts/artifactChatCards.js), and the
-// fixed cards for tasks, calendar events and email drafts (chatUiResultCards.js).
+// the one card the model writes itself with `show_ui`. The first user is `create_artifact` /
+// `update_artifact` (a live preview of the version the call wrote, functions/Artifacts/
+// artifactChatCards.js); tasks, calendar events and Gmail drafts are meant to follow on the same path.
 //
 // Contract (docs/claude/artifacts.md, "Artifacts in chats"):
 // - The answer comment carries `toolCards`: an array of cards in call order, at most MAX_TOOL_CARDS,
@@ -14,13 +14,11 @@
 // - Same rules as `show_ui`: only runs that write an answer comment, never WhatsApp, phone or email
 //   runs (their reader sees text only, so the tool result keeps the link for the text), and the kill
 //   switch `chatUiSettings/rollout` applies.
-// - Every card passes the catalog validator, and its host actions (a Done or Send button) are
-//   prepared by the same code as on a `show_ui` card (`buildStoredChatCard`, chatUiTool.js), so the
-//   card stores `actions` with the host wording and `chatUiActionSecondGen` can run them. A card is an
-//   extra: attaching one never throws and never fails the tool call; the caller reads `attached` to
-//   decide what to tell the model.
+// - Every card passes the catalog validator. A card is an extra: attaching one never throws and never
+//   fails the tool call; the caller reads `attached` to decide what to tell the model.
 
-const { buildStoredChatCard, isChatUiOfferedForRun } = require('./chatUiTool')
+const { validateChatUi } = require('./chatUiCatalog')
+const { isChatUiOfferedForRun } = require('./chatUiTool')
 
 const MAX_TOOL_CARDS = 8
 const TOOL_CARDS_FIELD = 'toolCards'
@@ -77,18 +75,12 @@ async function isToolCardEnabledForRun({ db, toolRuntimeContext }) {
  * - `toolCallId`: defaults to `runtime.currentToolCallId` (set per call by the chat stream).
  * - `fallbackText`, `components`, `dataModel`: a card in the catalog of chatUiCatalog.js. The caller
  *   is the server, not the model: it only shows objects its own call just read or wrote for
- *   `requestUserId`, and the viewer's own access is checked again when the card is drawn. Host
- *   actions are prepared as on a `show_ui` card (`actionDeps` is injectable for tests); an action
- *   that cannot be offered (a done task, a missing draft) makes the card `invalid`.
+ *   `requestUserId`, and the viewer's own access is checked again when the card is drawn.
  *
  * Resolves to `{ attached: true, surfaceId }` or `{ attached: false, reason, errors? }` with reason
  * `not_shown_here` (no answer comment, another channel, kill switch), `invalid`, `full` or `error`.
  */
-async function attachToolCard(
-    runtime,
-    { tool, toolCallId, fallbackText, components, dataModel } = {},
-    { db, actionDeps } = {}
-) {
+async function attachToolCard(runtime, { tool, toolCallId, fallbackText, components, dataModel } = {}, { db } = {}) {
     try {
         if (typeof tool !== 'string' || !tool.trim()) {
             return { attached: false, reason: 'invalid', errors: ['tool is required.'] }
@@ -99,14 +91,7 @@ async function attachToolCard(
         }
         const callId = (toolCallId === undefined ? runtime.currentToolCallId : toolCallId) || null
         const surfaceId = toolCardSurfaceId(callId)
-        const result = await buildStoredChatCard({
-            db: database,
-            input: { fallbackText, components, dataModel },
-            surfaceId,
-            runtime,
-            checkObjects: false,
-            actionDeps,
-        })
+        const result = validateChatUi({ fallbackText, components, dataModel }, { surfaceId })
         if (!result.ok) {
             console.warn('[chat ui] tool card is not valid', { tool, errors: result.errors.slice(0, 5) })
             return { attached: false, reason: 'invalid', errors: result.errors }

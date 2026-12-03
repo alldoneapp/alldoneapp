@@ -63,10 +63,7 @@ const parseObject = (objectsType, objectId, algoliaObjectId, object, projectId, 
     } else if (objectsType === USERS_OBJECTS_TYPE) {
         return mapUserData(objectId, object)
     } else if (objectsType === CHATS_OBJECTS_TYPE) {
-        // `object` is already the chat's record, mapped by processObject with its comment digest.
-        // Mapping it a second time read `commentsData` and `customData` that a record has not, so
-        // every bulk reindex indexed chats with an empty `cleanComments` and `cleanLastComment`.
-        return object
+        return mapChatData(objectId, algoliaObjectId, object, projectId)
     }
 }
 
@@ -154,11 +151,8 @@ const getNoteContent = async (projectId, noteId) => {
     return finalContent
 }
 
-// `readerIds` is the chat's isPublicFor: who can find the record. A comment's chat cards count as its
-// text, as far as those readers may see them (Assistant/chatUi/chatUiText.js, AT-3209).
-const getChatCommentsForSearch = async (projectId, chatId, chatType, db, readerIds = []) => {
+const getChatCommentsForSearch = async (projectId, chatId, chatType, db) => {
     try {
-        const { chatCommentTextForReaders } = require('./Assistant/chatUi/chatUiText')
         const commentsDocs = await db
             .collection(`chatComments/${projectId}/${chatType || 'topics'}/${chatId}/comments`)
             .orderBy('created', 'desc')
@@ -169,7 +163,7 @@ const getChatCommentsForSearch = async (projectId, chatId, chatType, db, readerI
 
         const cleanedComments = []
         commentsDocs.forEach(doc => {
-            const commentText = chatCommentTextForReaders(doc.data() || {}, readerIds, { separator: '\n' })
+            const commentText = doc.data()?.commentText
             if (typeof commentText === 'string' && commentText.trim().length > 0) {
                 cleanedComments.push(parseTextForSearch(commentText, true))
             }
@@ -216,8 +210,7 @@ const processObject = async (projectId, objectId, objectsType, baseObject, users
             projectId,
             objectId,
             baseObject?.type,
-            db || admin.firestore(),
-            baseObject?.isPublicFor
+            db || admin.firestore()
         )
         object = mapChatData(objectId, algoliaObjectId, baseObject, projectId, { cleanComments })
     }

@@ -36,6 +36,7 @@ const {
     uiStateField,
 } = require('./chatUiState')
 const { ACTION_DEFINITIONS, ChatCardActionError, runHostAction, undoHostAction } = require('./chatUiActions')
+const { isMcpCommentCard } = require('./chatUiCommentCard')
 
 // The comment collections under chatComments/{projectId}/ a card may be pressed in. Not 'users': its
 // access check is project membership alone (shared/privacyAccess.js), too loose for actions.
@@ -196,11 +197,15 @@ async function runChatCardAction({ db, uid, data, deps, now = Date.now }) {
     const snapshot = await commentRef.get()
     if (!snapshot.exists) fail('not-found', 'This answer no longer exists.')
     const comment = snapshot.data() || {}
-    // Cards live only on an assistant's answer, which only the server writes.
-    if (comment.fromAssistant !== true || !(await assistantExists(db, projectId, comment.creatorId))) {
+    // Cards live on an assistant's answer, which only the server writes, or on a comment an MCP client
+    // posted with a card: the user's own comment, whose `ui` carries the server's stamp
+    // (chatUiCommentCard.js; firestore.rules refuses `ui` from every client). Such a comment has only
+    // that one card.
+    const fromAssistant = comment.fromAssistant === true && (await assistantExists(db, projectId, comment.creatorId))
+    if (!fromAssistant && !isMcpCommentCard(comment.ui, comment)) {
         fail('failed-precondition', 'Only an assistant’s answer carries cards.')
     }
-    const card = findChatCard(comment, surfaceId)
+    const card = findChatCard(fromAssistant ? comment : { ui: comment.ui }, surfaceId)
     if (!card) fail('not-found', 'This card no longer exists.')
     const createSurface = card.surface.createSurface
     const component = createSurface.components.find(candidate => candidate?.id === componentId)

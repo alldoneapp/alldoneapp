@@ -155,7 +155,6 @@
     "chat_ui_end_call": "Beende den Anruf, um auf die Karte zu antworten.",
     "chat_ui_need_gold": "Du brauchst Gold, um dem Assistenten zu antworten.",
     "chat_ui_not_available": "Nicht verfügbar",
-    "chat_ui_preview_card": "Hat eine Karte gesendet",
     "chat_ui_answered_by": "Beantwortet von %{name}: %{label}",
     "chat_ui_rejected_by": "Abgelehnt von %{name}",
     "chat_ui_done_by": "Ausgeführt von %{name}",

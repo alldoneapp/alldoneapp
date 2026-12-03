@@ -78,11 +78,8 @@ const getPrefix = objectsType => {
     }
 }
 
-// `readerIds` is the chat's isPublicFor: who can find the record. A comment's chat cards count as its
-// text, as far as those readers may see them (Assistant/chatUi/chatUiText.js, AT-3209).
-const getCleanChatComments = async (db, projectId, chatId, chatType = 'topics', readerIds = []) => {
+const getCleanChatComments = async (db, projectId, chatId, chatType = 'topics') => {
     try {
-        const { chatCommentTextForReaders } = require('./Assistant/chatUi/chatUiText')
         const commentsDocs = await db
             .collection(`chatComments/${projectId}/${chatType}/${chatId}/comments`)
             .orderBy('created', 'desc')
@@ -93,7 +90,7 @@ const getCleanChatComments = async (db, projectId, chatId, chatType = 'topics', 
 
         const cleanedComments = []
         commentsDocs.forEach(doc => {
-            const commentText = chatCommentTextForReaders(doc.data() || {}, readerIds, { separator: '\n' })
+            const commentText = doc.data()?.commentText
             if (typeof commentText === 'string' && commentText.trim().length > 0) {
                 cleanedComments.push(parseTextForSearch(commentText, true))
             }
@@ -119,13 +116,7 @@ const mapObject = async (projectId, objectId, algoliaObjectId, object, objectsTy
     } else if (objectsType === ASSISTANTS_OBJECTS_TYPE) {
         cleanObject = mapAssistantData(algoliaObjectId, object, objectId, projectId)
     } else if (objectsType === CHATS_OBJECTS_TYPE) {
-        const cleanComments = await getCleanChatComments(
-            db,
-            projectId,
-            objectId,
-            object?.type || 'topics',
-            object?.isPublicFor
-        )
+        const cleanComments = await getCleanChatComments(db, projectId, objectId, object?.type || 'topics')
         cleanObject = mapChatData(objectId, algoliaObjectId, object, projectId, { cleanComments })
     }
     return cleanObject

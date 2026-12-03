@@ -241,6 +241,28 @@ describe('ChatUiCard: answers', () => {
         expect(byTestId(tree, 'chat-ui-choice').map(chip => chip.props.disabled)).toEqual([true, true])
     })
 
+    // A card an MCP client posted in the user's name has no assistant (AT-3209): the reply is posted
+    // like a typed message, so the thread's own setting decides whether an assistant answers it.
+    test('a reply on a card without an assistant leaves the thread to decide who answers', async () => {
+        mockCallable.mockResolvedValue(answered())
+        const tree = render({ ui: choiceCard(), assistantId: null })
+        await pressOn(byTestId(tree, 'chat-ui-choice')[0])
+        expect(mockCreateObjectMessage).toHaveBeenCalledWith(
+            'p1',
+            'task1',
+            'Alldone Product',
+            'tasks',
+            2,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            { id: 'srv-msg-1' }
+        )
+    })
+
     test('a card answered by someone else is read-only for everyone, after every reload', async () => {
         const uiState = {
             [SURFACE]: {
