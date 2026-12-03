@@ -1603,6 +1603,74 @@
     font-size: 13px;
     line-height: 1.5;
 }
+/* AT-3211: no Gold left. A card above the composer, the same rounding and surface as its field and
+   warmed with the coin's amber (mixed into the surface, so it reads in light and dark mode), with
+   the way to the Premium page as a real button. */
+.anna-gold-notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    padding: 10px 10px 10px 12px;
+    border: 1px solid color-mix(in srgb, #ffbb00 40%, var(--anna-border));
+    border-radius: 16px;
+    background: color-mix(in srgb, #ffbb00 9%, var(--anna-surface));
+    color: var(--anna-ink);
+}
+.anna-gold-notice-coin {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+}
+.anna-gold-notice-coin svg {
+    display: block;
+}
+.anna-gold-notice-text {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+/* `button.` lifts it over the shell's `font: inherit` reset for buttons, which it follows in the file. */
+.anna-gold-notice button.anna-gold-notice-cta {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--anna-accent);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    transition: box-shadow 150ms ease;
+}
+.anna-gold-notice button.anna-gold-notice-cta:hover {
+    box-shadow: 0 2px 8px #0c66ff33;
+}
+@container anna-composer (max-width: 420px) {
+    /* A phone: the sentence gets the whole row next to the coin, the button the row below it. */
+    .anna-gold-notice {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+    .anna-gold-notice-text {
+        flex-basis: calc(100% - 40px);
+    }
+    .anna-gold-notice button.anna-gold-notice-cta {
+        width: 100%;
+        min-height: 40px;
+    }
+}
 .anna-empty {
     flex: 1;
     display: flex;
