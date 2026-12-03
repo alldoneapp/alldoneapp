@@ -74,10 +74,9 @@ export default function MessageItemBody({
     // The answer's saved card outcomes (`uiState`, server-written, keyed by surface id).
     uiState,
     assistantId,
-    // Cards tool calls attached to the answer (an artifact's preview, AT-3209), drawn before `ui`,
-    // and the server's state for every card on it, by surfaceId.
+    // Cards tool calls attached to the answer (an artifact's preview, AT-3209), drawn before `ui`;
+    // `uiState` above covers them too, by surfaceId.
     toolCards,
-    uiState,
     linkedEmail,
     linkedEmailGmailData,
     // The mailbox owner's own reply in an email conversation: a link to Gmail, nothing to act on.
@@ -536,6 +535,7 @@ export default function MessageItemBody({
                                 projectId={projectId}
                                 objectType={objectType}
                                 objectId={chat?.id}
+                                commentId={messageId}
                                 assistantId={assistantId}
                             />
                         ))}
