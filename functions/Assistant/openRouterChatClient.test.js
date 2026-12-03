@@ -272,6 +272,67 @@ describe('convertChatCompletionsStream', () => {
     })
 })
 
+describe('reports tool-call fragments while they stream (MCP Apps partial input, AT-3209)', () => {
+    const fragment = (index, extra) => ({ choices: [{ delta: { tool_calls: [{ index, ...extra }] } }] })
+
+    test('starts a call once its name and id are known, then hands on every fragment and the whole', async () => {
+        const events = []
+        await collect(
+            convertChatCompletionsStream(
+                asStream([
+                    fragment(0, { id: 'call_a', function: { name: 'mcp_team__judy_show', arguments: '{"vi' } }),
+                    fragment(0, { function: { arguments: 'ew":"matches"}' } }),
+                    fragment(1, { function: { name: 'get_tasks' } }),
+                    fragment(1, { function: { arguments: '{}' } }),
+                    { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+                ]),
+                { onToolCallEvent: event => events.push(event) }
+            )
+        )
+        const [first, second] = [events[0].key, events.find(event => event.callId === 'call_get_tasks').key]
+        expect(first).not.toBe(second)
+        expect(events).toEqual([
+            { phase: 'start', key: first, callId: 'call_a', name: 'mcp_team__judy_show' },
+            { phase: 'delta', key: first, delta: '{"vi' },
+            { phase: 'delta', key: first, delta: 'ew":"matches"}' },
+            // No id with the name: it starts with its first arguments, under the id the tool loop gets.
+            { phase: 'start', key: second, callId: 'call_get_tasks', name: 'get_tasks' },
+            { phase: 'delta', key: second, delta: '{}' },
+            { phase: 'done', key: first, arguments: '{"view":"matches"}' },
+            { phase: 'done', key: second, arguments: '{}' },
+        ])
+    })
+
+    test('a retried stream never continues the call of the stream before it', async () => {
+        const keys = []
+        for (let attempt = 0; attempt < 2; attempt++) {
+            await collect(
+                convertChatCompletionsStream(asStream([fragment(0, { id: 'call_a', function: { name: 'x' } })]), {
+                    onToolCallEvent: event => keys.push(event.key),
+                })
+            )
+        }
+        expect(new Set(keys).size).toBe(2)
+    })
+
+    test('a failing listener never breaks the stream', async () => {
+        const events = await collect(
+            convertChatCompletionsStream(
+                asStream([
+                    fragment(0, { id: 'call_a', function: { name: 'get_tasks', arguments: '{}' } }),
+                    { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+                ]),
+                {
+                    onToolCallEvent: () => {
+                        throw new Error('listener broke')
+                    },
+                }
+            )
+        )
+        expect(events[0].additional_kwargs.tool_calls[0]).toMatchObject({ id: 'call_a' })
+    })
+})
+
 describe('streamOpenRouterChat retries a transiently broken stream (AT-2870)', () => {
     const { streamOpenRouterChat } = require('./openRouterChatClient')
     const { APIError, BadRequestError } = require('openai')

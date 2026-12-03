@@ -85,7 +85,7 @@ describe('who is offered show_ui', () => {
         await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: offerRuntime() })).resolves.toBe(false)
     })
 
-    test('not on calls or email, whose reader sees only text, nor under the WhatsApp guard without a card hook', async () => {
+    test('not on WhatsApp, phone or email, whose reader sees only text', async () => {
         const { db } = makeDb()
         for (const channel of ['whatsapp', 'whatsapp_call', 'phone_call', 'browser_call', 'email', 'gmail']) {
             await expect(
@@ -94,29 +94,6 @@ describe('who is offered show_ui', () => {
         }
         await expect(
             isChatUiOfferedForRun({ db, toolRuntimeContext: { ...offerRuntime(), whatsAppRunGuard: {} } })
-        ).resolves.toBe(false)
-    })
-
-    test('WhatsApp text runs, which hold the card until their answer is stored (AT-3209)', async () => {
-        const { db } = makeDb()
-        const whatsAppRun = {
-            ...offerRuntime(),
-            sourceChannel: 'whatsapp',
-            whatsAppRunGuard: {},
-            onShowUi: jest.fn(async () => {}),
-        }
-        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: whatsAppRun })).resolves.toBe(true)
-        // No answer comment exists yet; the run's own hook is enough to execute.
-        await expect(isChatUiEnabledForRun({ db, toolRuntimeContext: whatsAppRun })).resolves.toBe(true)
-
-        // A delegated run under the same guard has no hook, and calls stay text only.
-        const { onShowUi: _hook, ...delegated } = whatsAppRun
-        await expect(isChatUiOfferedForRun({ db, toolRuntimeContext: delegated })).resolves.toBe(false)
-        await expect(
-            isChatUiOfferedForRun({ db, toolRuntimeContext: { ...whatsAppRun, channel: 'whatsapp_call' } })
-        ).resolves.toBe(false)
-        await expect(
-            isChatUiEnabledForRun({ db, toolRuntimeContext: { ...whatsAppRun, sourceChannel: 'email' } })
         ).resolves.toBe(false)
     })
 

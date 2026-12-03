@@ -2690,6 +2690,66 @@ describe('Responses API compatibility helpers', () => {
         ])
     })
 
+    test('reports a function call’s argument fragments as they stream (MCP Apps partial input, AT-3209)', async () => {
+        const events = []
+        const chunks = []
+        const usageContext = { onToolCallEvent: event => events.push(event) }
+        for await (const chunk of convertResponsesStream(
+            [
+                {
+                    type: 'response.output_item.added',
+                    item: { id: 'item-1', type: 'function_call', call_id: 'call-1', name: 'mcp_team__judy_show' },
+                },
+                { type: 'response.function_call_arguments.delta', item_id: 'item-1', delta: '{"view":' },
+                { type: 'response.function_call_arguments.delta', item_id: 'item-1', delta: '"matches"}' },
+                { type: 'response.function_call_arguments.done', item_id: 'item-1', arguments: '{"view":"matches"}' },
+                {
+                    type: 'response.output_item.done',
+                    item: {
+                        id: 'item-1',
+                        type: 'function_call',
+                        call_id: 'call-1',
+                        name: 'mcp_team__judy_show',
+                        arguments: '{"view":"matches"}',
+                    },
+                },
+            ],
+            usageContext
+        )) {
+            chunks.push(chunk)
+        }
+        expect(events.slice(0, 3)).toEqual([
+            { phase: 'start', key: 'item-1', callId: 'call-1', name: 'mcp_team__judy_show' },
+            { phase: 'delta', key: 'item-1', delta: '{"view":' },
+            { phase: 'delta', key: 'item-1', delta: '"matches"}' },
+        ])
+        expect(events.slice(3).every(event => event.phase === 'done' && event.key === 'item-1')).toBe(true)
+        // The tool loop still gets the call, under the id the view is recorded with.
+        expect(chunks[chunks.length - 1].additional_kwargs.tool_calls).toEqual([
+            {
+                id: 'call-1',
+                type: 'function',
+                function: { name: 'mcp_team__judy_show', arguments: '{"view":"matches"}' },
+            },
+        ])
+
+        const failing = convertResponsesStream(
+            [
+                {
+                    type: 'response.output_item.added',
+                    item: { id: 'i', type: 'function_call', call_id: 'c', name: 'x' },
+                },
+                { type: 'response.output_text.delta', delta: 'Still here' },
+            ],
+            {
+                onToolCallEvent: () => {
+                    throw new Error('listener broke')
+                },
+            }
+        )
+        await expect(failing.next()).resolves.toMatchObject({ value: { content: 'Still here' } })
+    })
+
     test('recovers completed response text when no delta event was emitted', async () => {
         const iterator = convertResponsesStream([
             {
