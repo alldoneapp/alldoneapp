@@ -52,6 +52,13 @@ describe('show_ui contract', () => {
         expect(showUiSchema.function.description).not.toContain('userMessage')
     })
 
+    test('offers artifacts, leaves version pinning to the server, and says their preview is automatic (AT-3209)', () => {
+        const objectCard = item.anyOf.find(schema => schema.properties.component.enum[0] === 'ObjectCard')
+        expect(objectCard.properties.objectType.enum).toContain('artifact')
+        expect(objectCard.properties.versionId).toBeUndefined()
+        expect(showUiSchema.function.description).toMatch(/Artifacts you create\/update are shown already/)
+    })
+
     test('offers the catalog’s action allowlist, per component as the validator accepts it', () => {
         expect(actionNamesOf('Button')).toEqual([REPLY_ACTION, ...ACTION_NAMES])
         expect(actionNamesOf('ConfirmCard')).toEqual(ACTION_NAMES)

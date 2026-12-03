@@ -32,6 +32,7 @@ import VmInteractionCard from './VmInteractionCard'
 import BrowserApprovalCard from './BrowserApprovalCard'
 import McpAppViews from './McpAppViews'
 import ChatUiCard from './ChatUi/ChatUiCard'
+import { readToolCards, toolCardKey } from './ChatUi/chatUiToolCards'
 import { isAwaitingVmInteraction as hasAwaitingVmInteraction, showsAssistantLiveActivity } from './messageLoadingState'
 import AssistantProgress from './AssistantProgress'
 import StopAssistantRunButton from './StopAssistantRunButton'
@@ -73,6 +74,10 @@ export default function MessageItemBody({
     // The answer's saved card outcomes (`uiState`, server-written, keyed by surface id).
     uiState,
     assistantId,
+    // Cards tool calls attached to the answer (an artifact's preview, AT-3209), drawn before `ui`,
+    // and the server's state for every card on it, by surfaceId.
+    toolCards,
+    uiState,
     linkedEmail,
     linkedEmailGmailData,
     // The mailbox owner's own reply in an email conversation: a link to Gmail, nothing to act on.
@@ -522,6 +527,18 @@ export default function MessageItemBody({
                     )}
                     {/* Shown once the answer is done, like its text: a half-written answer has no
                         card yet, and the card's questions belong to the finished answer. */}
+                    {creatorData?.isAssistant &&
+                        readToolCards(toolCards).map((card, index) => (
+                            <ChatUiCard
+                                key={toolCardKey(card, index)}
+                                ui={card}
+                                uiState={uiState}
+                                projectId={projectId}
+                                objectType={objectType}
+                                objectId={chat?.id}
+                                assistantId={assistantId}
+                            />
+                        ))}
                     {creatorData?.isAssistant && !!ui && (
                         <ChatUiCard
                             ui={ui}

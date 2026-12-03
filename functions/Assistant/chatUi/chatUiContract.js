@@ -38,7 +38,7 @@ const component = (name, properties, required) => ({
 const str = { type: 'string' }
 const strings = { type: 'array', items: str }
 const ids = strings
-const objectType = { type: 'string', enum: ['task', 'note', 'goal', 'contact'] }
+const objectType = { type: 'string', enum: ['task', 'note', 'goal', 'contact', 'artifact'] }
 const options = {
     type: 'array',
     items: {
@@ -67,6 +67,7 @@ const COMPONENT_SCHEMAS = [
     component('Column', { children: ids }, ['children']),
     component('Row', { children: ids }, ['children']),
     component('Text', { text: str, variant: { type: 'string', enum: ['title', 'body', 'caption'] } }, ['text']),
+    // No `versionId` for the model (the validator accepts it): only the server pins an artifact version.
     component('ObjectCard', { objectType, objectId: str, projectId: str }, ['objectType', 'objectId', 'projectId']),
     component(
         'ObjectList',
@@ -164,6 +165,7 @@ const showUiSchema = {
             'data better than prose. Still write your text answer; other channels see only fallbackText. One card',
             'per answer. A2UI 1.0: a FLAT list of components linked by id, exactly one id "root". Row: side by',
             'side. Each id has one parent. ObjectCard/ObjectList: ids exactly from tool results, never guessed.',
+            'Artifacts you create/update are shown already: no card for them.',
             'ChoicePicker: 2-8 options; a',
             "tap posts its label as the user's reply. Button: child is the id of a Text, its label. ConfirmCard:",
             "Approve/Reject of its action. Form: submitted as the user's reply, or with action createTask (fields",

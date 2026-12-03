@@ -1,0 +1,18 @@
+{
+    "projects": {
+        "production": "alldonealeph",
+        "staging": "alldonestaging"
+    },
+    "targets": {
+        "alldonealeph": {
+            "hosting": {
+                "mcp-sandbox": ["alldone-mcp-sandbox"]
+            }
+        },
+        "alldonestaging": {
+            "hosting": {
+                "mcp-sandbox-staging": ["alldonestaging-mcp-sandbox"]
+            }
+        }
+    }
+}

@@ -55,7 +55,9 @@ const LIMITS = Object.freeze({
 const ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/
 const FIRESTORE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-const OBJECT_TYPES = ['task', 'note', 'goal', 'contact']
+// An `artifact` may pin one version (`versionId`): a card under the answer that wrote version 2
+// keeps showing version 2 after a version 3 exists (AT-3209, docs/claude/artifacts.md).
+const OBJECT_TYPES = ['task', 'note', 'goal', 'contact', 'artifact']
 
 // The host actions a card may carry (closed allowlist, Karsten's decision 2026-12-03). `reply` is
 // not one: it posts what the person picked as their own message and changes nothing else.
@@ -259,8 +261,18 @@ const COMPONENT_SCHEMAS = {
             objectType: z.enum(OBJECT_TYPES),
             objectId: z.string().regex(FIRESTORE_ID_PATTERN, 'must be the exact id of an existing object'),
             projectId: z.string().regex(FIRESTORE_ID_PATTERN, 'must be the exact id of the project'),
+            versionId: z.string().regex(FIRESTORE_ID_PATTERN, 'must be the exact id of a version').optional(),
         })
-        .strict(),
+        .strict()
+        .superRefine((card, context) => {
+            if (card.versionId !== undefined && card.objectType !== 'artifact') {
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['versionId'],
+                    message: 'only an artifact has versions; leave versionId out',
+                })
+            }
+        }),
     ObjectList: z
         .object({
             id: componentId,
@@ -612,8 +624,8 @@ function objectReferencesOf(ui) {
     const components = ui?.surface?.createSurface?.components || []
     return components.flatMap(component => {
         if (component.component === 'ObjectCard') {
-            const { id, objectType, objectId, projectId } = component
-            return [{ id, objectType, objectId, projectId }]
+            const { id, objectType, objectId, projectId, versionId } = component
+            return [{ id, objectType, objectId, projectId, ...(versionId ? { versionId } : {}) }]
         }
         if (component.component === 'ObjectList' && Array.isArray(component.items)) {
             return component.items.map((item, index) => ({

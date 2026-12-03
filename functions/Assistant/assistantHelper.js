@@ -289,7 +289,7 @@ const {
     selectMcpToolSchemas,
     openMcpApp,
 } = require('./mcpAppGroups')
-const { readToolUi, recordMcpAppView } = require('../MCP/mcpAppViews')
+const { readToolUi, recordMcpAppView, cancelMcpAppView } = require('../MCP/mcpAppViews')
 const { CHAT_UI_TOOL_NAME } = require('./chatUi/chatUiContract')
 const MAX_TALK_TO_ASSISTANT_TARGETS = 50
 // How many projects to scan in parallel when discovering delegation targets. The scan used to
@@ -1816,6 +1816,32 @@ async function resolveMcpToolTargetByName(toolName, toolRuntimeContext = null) {
     return targets.find(target => target.toolName === toolName && isModelVisibleMcpTarget(target)) || null
 }
 
+// MCP Apps tool-input-partial (AT-3209, ../MCP/mcpAppPartialInput.js): the run's recorder of the
+// arguments the model is still writing for a tool with a view. The tools are listed once per run,
+// and only when the model starts an MCP tool call.
+function createMcpAppPartialInputsForRun(toolRuntimeContext) {
+    const { createMcpAppPartialInputRecorder } = require('../MCP/mcpAppPartialInput')
+    let targets = null
+    return createMcpAppPartialInputRecorder({
+        db: admin.firestore(),
+        toolRuntimeContext,
+        resolveTarget: async toolName => {
+            if (!isMcpToolName(toolName)) return null
+            targets = targets || getReachableMcpTools(toolRuntimeContext)
+            return (
+                (await targets).find(target => target.toolName === toolName && isModelVisibleMcpTarget(target)) || null
+            )
+        },
+    })
+}
+
+// The stream converters report tool-call fragments here (usageContext.onToolCallEvent), in a run
+// whose reader is in the app; the recorder itself is created when the run stores its answer.
+const toolCallEventsFor = toolRuntimeContext =>
+    require('../MCP/mcpAppPartialInput').runChannelShowsViews(toolRuntimeContext)
+        ? { onToolCallEvent: event => toolRuntimeContext.mcpAppPartialInputs?.onToolCallEvent?.(event) }
+        : {}
+
 // Execute a single MCP tool call against the resolved remote server.
 async function executeMcpTool({ target, toolArgs, projectId, assistantId, requestUserId }) {
     const mcpClient = require('./mcpClient')
@@ -3020,6 +3046,7 @@ async function interactWithChatStream(
                     toolRuntimeContext?.sourceChannel ||
                     toolRuntimeContext?.objectType ||
                     'assistant',
+                ...toolCallEventsFor(toolRuntimeContext),
             },
             // A run that streams to nobody (the wiki ingest) lets a broken stream be retried
             // wherever it broke off, not only before its first chunk (AT-2870).
@@ -3439,6 +3466,7 @@ async function interactWithChatStream(
                 disablePromptCaching && supportsExplicitPromptCaching
                     ? 'explicit-no-breakpoint'
                     : requestParams.prompt_cache_options?.mode || 'automatic',
+            ...toolCallEventsFor(toolRuntimeContext),
         }
         return convertResponsesStreamWithEmptyRetry(
             stream,
@@ -3464,6 +3492,16 @@ async function interactWithChatStream(
             },
             usageContext
         )
+    }
+}
+
+// A listener's failure must never break the model stream.
+function emitToolCallEvent(usageContext, event) {
+    if (typeof usageContext?.onToolCallEvent !== 'function') return
+    try {
+        usageContext.onToolCallEvent(event)
+    } catch (error) {
+        console.warn('Tool call event listener failed', { error: error?.message })
     }
 }
 
@@ -3507,7 +3545,23 @@ async function* convertResponsesStream(stream, usageContext = {}) {
             continue
         }
 
+        // Tool-call fragments for a view that shows the arguments while they are written (AT-3209).
+        if (chunk.type === 'response.output_item.added' && chunk.item?.type === 'function_call') {
+            emitToolCallEvent(usageContext, {
+                phase: 'start',
+                key: chunk.item.id,
+                callId: chunk.item.call_id,
+                name: chunk.item.name,
+            })
+            continue
+        }
+        if (chunk.type === 'response.function_call_arguments.delta') {
+            emitToolCallEvent(usageContext, { phase: 'delta', key: chunk.item_id, delta: chunk.delta })
+            continue
+        }
+
         if (chunk.type === 'response.output_item.done' && chunk.item?.type === 'function_call') {
+            emitToolCallEvent(usageContext, { phase: 'done', key: chunk.item.id, arguments: chunk.item.arguments })
             accumulatedToolCalls.delete(chunk.item.id)
             accumulatedToolCalls.set(chunk.item.call_id, {
                 id: chunk.item.call_id,
@@ -3521,6 +3575,7 @@ async function* convertResponsesStream(stream, usageContext = {}) {
         }
 
         if (chunk.type === 'response.function_call_arguments.done') {
+            emitToolCallEvent(usageContext, { phase: 'done', key: chunk.item_id, arguments: chunk.arguments })
             const existing = accumulatedToolCalls.get(chunk.item_id)
             accumulatedToolCalls.set(chunk.item_id, {
                 id: existing?.id || chunk.item_id,
@@ -5878,10 +5933,24 @@ async function executeToolNativelyImpl(
             throw new Error(`MCP tool is not accessible: ${toolName}`)
         }
 
-        const result = await executeMcpTool({ target, toolArgs, projectId, assistantId, requestUserId })
+        // A view the stream already opened for this call (AT-3209) gets its result, or is cancelled.
+        const { pendingViewId } = target.uiResourceUri
+            ? await require('../MCP/mcpAppPartialInput').finishPartialInputForCall(toolRuntimeContext)
+            : { pendingViewId: null }
+        let result
+        try {
+            result = await executeMcpTool({ target, toolArgs, projectId, assistantId, requestUserId })
+        } catch (error) {
+            if (pendingViewId) {
+                await cancelMcpAppView({ db: admin.firestore(), viewId: pendingViewId, reason: error.message }).catch(
+                    () => {}
+                )
+            }
+            throw error
+        }
 
         // MCP Apps: a tool with a view shows it under the assistant's answer (../MCP/mcpAppViews).
-        if (target.uiResourceUri && result.success) {
+        if (target.uiResourceUri && (result.success || pendingViewId)) {
             try {
                 const viewId = await recordMcpAppView({
                     db: admin.firestore(),
@@ -11963,9 +12032,17 @@ async function storeChunks(
         // this answer through the same write chain as the text, so the card can never land before
         // the comment exists (silent mode defers it) or be overwritten by a later text update, which
         // only ever writes the fields it names. Runs without an answer comment have no hook and so
-        // no tool; `isChatUiEnabledForRun` also refuses WhatsApp, phone and email runs, whose reader
-        // would see the text alone.
+        // no tool; `isChatUiEnabledForRun` also refuses phone, WhatsApp call and email runs, whose
+        // reader would see the text alone. WhatsApp text runs hold their card themselves and send its
+        // choices as WhatsApp buttons or a list (WhatsApp/whatsAppChatCards.js).
         runtimeContextForTools.onShowUi = ui => queueCommentUpdate({ ui })
+        // Cards the server attaches from tool results (`toolCards`, e.g. an artifact's preview) go
+        // the same way, in call order and bounded; `attachToolCard` (chatUi/chatUiToolCards.js) applies
+        // the rules of show_ui before it calls this.
+        const { createToolCardCollector } = require('./chatUi/chatUiToolCards')
+        runtimeContextForTools.onToolCard = createToolCardCollector(update => queueCommentUpdate(update))
+        // MCP Apps views that show the arguments the model is still writing (AT-3209).
+        runtimeContextForTools.mcpAppPartialInputs = createMcpAppPartialInputsForRun(runtimeContextForTools)
 
         // In silent mode, decide whether the current state should still be hidden from
         // Firestore. We defer ANY write while:
@@ -12480,6 +12557,14 @@ async function storeChunks(
                                     // get_vm_job: a job that never settles in this turn would
                                     // otherwise discard the reply as a handoff acknowledgement.
                                     if (!VM_HANDOFF_WAIT_TOOLS.has(toolName)) await openVmFollowup()
+                                    // The call a card (show_ui's `toolCallId`, a tool card's
+                                    // `source.toolCallId`) or an MCP App view is recorded under
+                                    // (AT-3209). Parallel calls share the context, so only a call that
+                                    // runs alone sets it; a parallel one clears it so it never
+                                    // inherits the previous call's id.
+                                    runtimeContextForTools.currentToolCallId = canRunToolInParallel(toolCall)
+                                        ? null
+                                        : toolCall?.id || null
                                     const toolResult = await executeWithCompactionRepair(
                                         runtimeContextForTools,
                                         toolName,
@@ -13205,8 +13290,10 @@ async function storeChunks(
             },
         })
 
+        await runtimeContextForTools.mcpAppPartialInputs?.settleUnfinished()
         return commentText
     } catch (error) {
+        await toolRuntimeContext?.mcpAppPartialInputs?.settleUnfinished()?.catch(() => {})
         const { isAssistantRunCancelledError } = require('./assistantRunIdempotency')
         if (isAssistantRunCancelledError(error)) {
             console.log('🛑 Assistant run cancelled while storing chunks', {
@@ -14312,7 +14399,7 @@ async function addBaseInstructions(
     if (Array.isArray(allowedTools) && allowedTools.includes(ARTIFACT_TOOL_KEY)) {
         messages.push([
             'system',
-            'ARTIFACTS: When the user asks for a dashboard, an HTML page, a report, a visual or another deliverable to look at or share, build it as an artifact with create_artifact instead of pasting long code into the chat. To change an existing artifact, find it with get_artifacts, read it with read_artifact and save a new version with update_artifact; never create a second copy. After create_artifact or update_artifact succeeds, include the exact url from the result in your answer.',
+            'ARTIFACTS: When the user asks for a dashboard, an HTML page, a report, a visual or another deliverable to look at or share, build it as an artifact with create_artifact instead of pasting long code into the chat. To change an existing artifact, find it with get_artifacts, read it with read_artifact and save a new version with update_artifact; never create a second copy. After create_artifact or update_artifact succeeds, include the exact url from the result in your answer, unless the result says a preview is already shown under your answer.',
         ])
     }
     if (Array.isArray(allowedTools) && allowedTools.includes('get_goals')) {

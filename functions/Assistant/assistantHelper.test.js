@@ -2690,6 +2690,66 @@ describe('Responses API compatibility helpers', () => {
         ])
     })
 
+    test('reports a function call’s argument fragments as they stream (MCP Apps partial input, AT-3209)', async () => {
+        const events = []
+        const chunks = []
+        const usageContext = { onToolCallEvent: event => events.push(event) }
+        for await (const chunk of convertResponsesStream(
+            [
+                {
+                    type: 'response.output_item.added',
+                    item: { id: 'item-1', type: 'function_call', call_id: 'call-1', name: 'mcp_team__judy_show' },
+                },
+                { type: 'response.function_call_arguments.delta', item_id: 'item-1', delta: '{"view":' },
+                { type: 'response.function_call_arguments.delta', item_id: 'item-1', delta: '"matches"}' },
+                { type: 'response.function_call_arguments.done', item_id: 'item-1', arguments: '{"view":"matches"}' },
+                {
+                    type: 'response.output_item.done',
+                    item: {
+                        id: 'item-1',
+                        type: 'function_call',
+                        call_id: 'call-1',
+                        name: 'mcp_team__judy_show',
+                        arguments: '{"view":"matches"}',
+                    },
+                },
+            ],
+            usageContext
+        )) {
+            chunks.push(chunk)
+        }
+        expect(events.slice(0, 3)).toEqual([
+            { phase: 'start', key: 'item-1', callId: 'call-1', name: 'mcp_team__judy_show' },
+            { phase: 'delta', key: 'item-1', delta: '{"view":' },
+            { phase: 'delta', key: 'item-1', delta: '"matches"}' },
+        ])
+        expect(events.slice(3).every(event => event.phase === 'done' && event.key === 'item-1')).toBe(true)
+        // The tool loop still gets the call, under the id the view is recorded with.
+        expect(chunks[chunks.length - 1].additional_kwargs.tool_calls).toEqual([
+            {
+                id: 'call-1',
+                type: 'function',
+                function: { name: 'mcp_team__judy_show', arguments: '{"view":"matches"}' },
+            },
+        ])
+
+        const failing = convertResponsesStream(
+            [
+                {
+                    type: 'response.output_item.added',
+                    item: { id: 'i', type: 'function_call', call_id: 'c', name: 'x' },
+                },
+                { type: 'response.output_text.delta', delta: 'Still here' },
+            ],
+            {
+                onToolCallEvent: () => {
+                    throw new Error('listener broke')
+                },
+            }
+        )
+        await expect(failing.next()).resolves.toMatchObject({ value: { content: 'Still here' } })
+    })
+
     test('recovers completed response text when no delta event was emitted', async () => {
         const iterator = convertResponsesStream([
             {
@@ -11721,6 +11781,85 @@ test('publishes changesWorkspace only while a workspace-changing call in the bat
     expect(mockDocUpdate.mock.calls.some(([update]) => update?.assistantRun?.activity?.phase === 'composing')).toBe(
         true
     )
+})
+
+test('a tool card goes onto the answer through its write chain, with the call it came from (AT-3209)', async () => {
+    const { storeChunks } = require('./assistantHelper')
+    mockResponsesCreate.mockReset().mockResolvedValue([
+        { type: 'response.output_text.delta', delta: 'Here it is.' },
+        { type: 'response.completed', response: { output: [] } },
+    ])
+    ProjectService.mockImplementation(() => ({
+        initialize: jest.fn().mockResolvedValue(undefined),
+        getUserProjects: jest.fn().mockResolvedValue([{ id: 'card-project', name: 'Card Project' }]),
+    }))
+    mockDocGet.mockResolvedValue({
+        exists: true,
+        data: () => ({ defaultProjectId: 'card-project', projectIds: ['card-project'], userIds: ['card-user'] }),
+    })
+    mockFirestoreGetAll.mockResolvedValue([
+        { exists: true, id: 'card-assistant', data: () => ({ allowedTools: [] }) },
+        { exists: false },
+    ])
+    mockDocUpdate.mockClear()
+    mockChatUi.isChatUiEnabledForRun.mockResolvedValue(true)
+    const first = { surface: { createSurface: { surfaceId: 'tool_call_card' } }, n: 1 }
+    const second = { surface: { createSurface: { surfaceId: 'tool_call_other' } }, n: 2 }
+    const seen = []
+    mockChatUi.executeShowUi.mockImplementationOnce(async ({ toolRuntimeContext }) => {
+        seen.push(toolRuntimeContext.currentToolCallId)
+        await toolRuntimeContext.onToolCard(first)
+        await toolRuntimeContext.onToolCard(second)
+        return { success: true, shown: true }
+    })
+    try {
+        await storeChunks(
+            'card-project',
+            'topics',
+            'card-chat',
+            [],
+            [
+                {
+                    additional_kwargs: {
+                        tool_calls: [
+                            { id: 'call_card', type: 'function', function: { name: 'show_ui', arguments: '{}' } },
+                        ],
+                    },
+                },
+            ],
+            null,
+            'card-assistant',
+            [],
+            [],
+            'Chat',
+            'Assistant',
+            'Project',
+            '',
+            'card-user',
+            null,
+            [['user', 'Show me the dashboard']],
+            'MODEL_GPT6_SOL',
+            'TEMPERATURE_NORMAL',
+            [],
+            {
+                projectId: 'card-project',
+                assistantId: 'card-assistant',
+                requestUserId: 'card-user',
+                objectType: 'topics',
+                objectId: 'card-chat',
+            }
+        )
+    } finally {
+        mockChatUi.isChatUiEnabledForRun.mockReset().mockResolvedValue(false)
+    }
+
+    expect(seen).toEqual(['call_card'])
+    const toolCardWrites = mockDocUpdate.mock.calls.map(([update]) => update).filter(update => update?.toolCards)
+    expect(toolCardWrites).toEqual([{ toolCards: [first] }, { toolCards: [first, second] }])
+    // The answer's text updates never carry the cards, so they cannot overwrite them.
+    expect(
+        mockDocUpdate.mock.calls.some(([update]) => typeof update?.commentText === 'string' && 'toolCards' in update)
+    ).toBe(false)
 })
 
 test('passes the conversation identity into pending wiki draft recovery from the chat context builder', async () => {

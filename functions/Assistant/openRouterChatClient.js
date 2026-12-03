@@ -185,6 +185,59 @@ function accumulateToolCallDeltas(accumulator, toolCallDeltas) {
     }
 }
 
+// A listener's failure must never break the model stream.
+function emitToolCallEvent(usageContext, event) {
+    if (typeof usageContext?.onToolCallEvent !== 'function') return
+    try {
+        usageContext.onToolCallEvent(event)
+    } catch (error) {
+        console.warn('Tool call event listener failed', { error: error?.message })
+    }
+}
+
+// Each converted stream keys its calls apart, so a retried stream never continues another's call.
+let convertedStreamCount = 0
+
+/**
+ * Reports the fragments of streamed tool calls as `{ phase: 'start' | 'delta', key }` events, so a
+ * view can show the arguments while they are written (MCP Apps tool-input-partial, AT-3209). A call
+ * starts once its name is known and either its id or its first arguments arrived (providers send the
+ * id with the name, or never); its id is the one the converter later emits (`call_<name>` without
+ * one). `started` maps the call's index to its key.
+ */
+function reportToolCallFragments(usageContext, accumulator, toolCallDeltas, started, keyPrefix) {
+    if (typeof usageContext?.onToolCallEvent !== 'function') return
+    for (const delta of toolCallDeltas) {
+        if (!delta) continue
+        const index = typeof delta.index === 'number' ? delta.index : accumulator.size - 1
+        const toolCall = accumulator.get(index)
+        if (!toolCall?.function?.name) continue
+        if (!started.has(index)) {
+            if (!toolCall.id && !toolCall.function.arguments) continue
+            const key = `${keyPrefix}:${index}`
+            started.set(index, key)
+            emitToolCallEvent(usageContext, {
+                phase: 'start',
+                key,
+                callId: toolCall.id || `call_${toolCall.function.name}`,
+                name: toolCall.function.name,
+            })
+            // Fragments before the call started are part of the arguments too.
+            if (toolCall.function.arguments) {
+                emitToolCallEvent(usageContext, { phase: 'delta', key, delta: toolCall.function.arguments })
+            }
+            continue
+        }
+        if (delta.function?.arguments) {
+            emitToolCallEvent(usageContext, {
+                phase: 'delta',
+                key: started.get(index),
+                delta: delta.function.arguments,
+            })
+        }
+    }
+}
+
 /**
  * Convert an OpenRouter Chat Completions stream into the assistant's stream contract.
  *
@@ -193,6 +246,9 @@ function accumulateToolCallDeltas(accumulator, toolCallDeltas) {
  */
 async function* convertChatCompletionsStream(stream, usageContext = {}) {
     const accumulatedToolCalls = new Map()
+    // Calls whose start was reported to `usageContext.onToolCallEvent` (MCP Apps partial input).
+    const startedToolCalls = new Map()
+    const toolCallKeyPrefix = `stream-${++convertedStreamCount}`
     let totalContentLength = 0
     let finishReason = null
     let usage = null
@@ -223,6 +279,13 @@ async function* convertChatCompletionsStream(stream, usageContext = {}) {
 
         if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
             accumulateToolCallDeltas(accumulatedToolCalls, delta.tool_calls)
+            reportToolCallFragments(
+                usageContext,
+                accumulatedToolCalls,
+                delta.tool_calls,
+                startedToolCalls,
+                toolCallKeyPrefix
+            )
         }
     }
 
@@ -239,6 +302,16 @@ async function* convertChatCompletionsStream(stream, usageContext = {}) {
                 arguments: toolCall.function.arguments || '{}',
             },
         }))
+
+    for (const [index, toolCall] of accumulatedToolCalls) {
+        if (startedToolCalls.has(index)) {
+            emitToolCallEvent(usageContext, {
+                phase: 'done',
+                key: startedToolCalls.get(index),
+                arguments: toolCall.function.arguments || '{}',
+            })
+        }
+    }
 
     if (completedToolCalls.length > 0) {
         yield { content: '', additional_kwargs: { tool_calls: completedToolCalls } }

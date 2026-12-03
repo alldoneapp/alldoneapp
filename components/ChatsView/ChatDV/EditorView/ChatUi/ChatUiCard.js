@@ -189,6 +189,8 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                         objectType={component.objectType}
                         projectId={component.projectId}
                         objectId={component.objectId}
+                        versionId={component.versionId}
+                        cardCreatedAt={ui?.createdAt}
                     />
                 )
             case 'ObjectList': {

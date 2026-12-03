@@ -225,3 +225,67 @@ describe('MessageItemBody app views', () => {
         act(() => tree.unmount())
     })
 })
+
+describe('MessageItemBody tool cards (AT-3209)', () => {
+    const ChatUiCard = require('./ChatUi/ChatUiCard').default
+    const CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
+    const textCard = (surfaceId, text, createdAt) => ({
+        version: 1,
+        catalogId: CATALOG,
+        fallbackText: text,
+        toolCallId: surfaceId,
+        createdAt,
+        surface: {
+            version: '1.0',
+            createSurface: {
+                surfaceId,
+                catalogId: CATALOG,
+                components: [{ id: 'root', component: 'Text', text }],
+            },
+        },
+    })
+    const uiState = { card_ui: { answered: true } }
+    const answer = creatorData => (
+        <MessageItemBody
+            projectId="project-1"
+            objectType="topics"
+            chat={{ id: 'topic-1' }}
+            messageId="comment-3"
+            commentText="Fertig."
+            creatorData={creatorData}
+            toolCards={[textCard('tool_a', 'From the first call', 1), null, textCard('tool_b', 'From the second', 2)]}
+            ui={textCard('card_ui', 'The chosen card', 3)}
+            uiState={uiState}
+            assistantId="anna"
+        />
+    )
+
+    test('draws the cards tool calls attached first, in call order, then the chosen card, each with the state', () => {
+        let tree
+        act(() => {
+            tree = renderer.create(answer({ isAssistant: true }))
+        })
+        const cards = tree.root.findAllByType(ChatUiCard)
+        expect(cards.map(card => card.props.ui.surface.createSurface.surfaceId)).toEqual([
+            'tool_a',
+            'tool_b',
+            'card_ui',
+        ])
+        cards.forEach(card => {
+            expect(card.props.uiState).toBe(uiState)
+            expect(card.props).toEqual(
+                expect.objectContaining({ projectId: 'project-1', objectId: 'topic-1', assistantId: 'anna' })
+            )
+        })
+        act(() => tree.unmount())
+    })
+
+    test('belong only to assistant answers', () => {
+        let tree
+        act(() => {
+            tree = renderer.create(answer({ isAssistant: false }))
+        })
+        expect(tree.root.findAllByType(ChatUiCard)).toHaveLength(0)
+        act(() => tree.unmount())
+    })
+})

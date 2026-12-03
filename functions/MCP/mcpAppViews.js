@@ -25,6 +25,12 @@
  * assistant (connectAssistantMcpServer) and is offered only for servers that need no stored secret
  * (`none`, `alldone_app`); nothing is ever reconnected without that click, because removing a
  * server is a deliberate choice.
+ *
+ * A view may also appear BEFORE its tool ran (AT-3209, ./mcpAppPartialInput.js): while the model is
+ * still writing the call's arguments the run records it with `status: 'streaming'` and
+ * `partialArguments`, then `status: 'running'` with the complete `toolArguments`, and finally
+ * recordMcpAppView writes the whole view with its result (no `status`, like every older view). A
+ * call that never ran ends as `status: 'cancelled'`.
  */
 
 const crypto = require('crypto')
@@ -65,6 +71,16 @@ const jsonSize = value => {
     }
 }
 
+/** The status of a view whose tool has not finished yet (AT-3209); a finished view has none. */
+const VIEW_STATUS_STREAMING = 'streaming'
+const VIEW_STATUS_RUNNING = 'running'
+const VIEW_STATUS_CANCELLED = 'cancelled'
+
+/**
+ * The id of the view a tool call records. Derived from the call, so the view written while the model
+ * streams the arguments (mcpAppPartialInput) and the one written with the result are the same
+ * document. Without a call id it is random.
+ */
 const viewIdFor = ({ assistantCommentId, serverId, remoteToolName, toolCallId }) =>
     crypto
         .createHash('sha256')
@@ -100,31 +116,63 @@ async function recordMcpAppView({
         remoteToolName: target.remoteToolName,
         toolCallId: toolRuntimeContext?.currentToolCallId,
     })
+    // A whole new document: a view first written while the arguments streamed loses its `status` and
+    // `partialArguments` here, which is what tells the browser the call is done.
     await db
         .collection(VIEWS_COLLECTION)
         .doc(viewId)
         .set({
-            viewId,
-            userId: requestUserId,
-            projectId,
-            assistantId,
-            objectType: toolRuntimeContext?.objectType || null,
-            objectId: toolRuntimeContext?.objectId || null,
-            assistantCommentId,
-            serverId: target.serverId,
-            serverLabel: target.serverLabel || target.serverId,
-            // The server's non-secret address, so the view can find it again after it was removed and
-            // added back under a new id, and so it can be connected again with one click (AT-2952).
-            ...serverAddressFields(target.serverConfig),
-            // The app's own name (alldone.team's `_meta` app, e.g. "Judy Job"), for the pane's label.
-            appName: target.appName || null,
-            toolName: target.remoteToolName,
-            resourceUri: target.uiResourceUri,
-            toolArguments: jsonSize(toolArgs) <= MAX_STORED_ARGUMENTS_BYTES ? toolArgs || {} : {},
+            ...viewBaseFields({ viewId, target, toolRuntimeContext, projectId, assistantId, requestUserId }),
+            toolArguments: storableArguments(toolArgs),
             toolResult: jsonSize(toolResult) <= MAX_STORED_RESULT_BYTES ? toolResult : null,
             createdAt: Date.now(),
         })
     return viewId
+}
+
+/** Tool arguments as a view keeps them: an oversized object is dropped, the view still opens. */
+const storableArguments = args =>
+    args && typeof args === 'object' && jsonSize(args) <= MAX_STORED_ARGUMENTS_BYTES ? args : {}
+
+/** What every view document says about where it belongs and which server and resource it shows. */
+function viewBaseFields({ viewId, target, toolRuntimeContext, projectId, assistantId, requestUserId }) {
+    return {
+        viewId,
+        userId: requestUserId,
+        projectId,
+        assistantId,
+        objectType: toolRuntimeContext?.objectType || null,
+        objectId: toolRuntimeContext?.objectId || null,
+        assistantCommentId: toolRuntimeContext?.assistantCommentId || null,
+        serverId: target.serverId,
+        serverLabel: target.serverLabel || target.serverId,
+        // The server's non-secret address, so the view can find it again after it was removed and
+        // added back under a new id, and so it can be connected again with one click (AT-2952).
+        ...serverAddressFields(target.serverConfig),
+        // The app's own name (alldone.team's `_meta` app, e.g. "Judy Job"), for the pane's label.
+        appName: target.appName || null,
+        toolName: target.remoteToolName,
+        resourceUri: target.uiResourceUri,
+    }
+}
+
+/**
+ * A view of a call whose tool never finished (it failed, or the run ended before it ran): the
+ * browser tells the view `ui/notifications/tool-cancelled`. Only a view still waiting is changed.
+ */
+async function cancelMcpAppView({ db, viewId, reason }) {
+    if (!viewId) return false
+    const ref = db.collection(VIEWS_COLLECTION).doc(viewId)
+    return db.runTransaction(async transaction => {
+        const snap = await transaction.get(ref)
+        const status = snap.exists ? snap.data()?.status : null
+        if (status !== VIEW_STATUS_STREAMING && status !== VIEW_STATUS_RUNNING) return false
+        transaction.update(ref, {
+            status: VIEW_STATUS_CANCELLED,
+            cancelReason: String(reason || 'The tool call did not finish.').slice(0, 300),
+        })
+        return true
+    })
 }
 
 class McpAppError extends Error {
@@ -210,6 +258,37 @@ function disconnectedError(view, assistant) {
 }
 
 /**
+ * The label of a server's own sandbox origin (`https://{hash}.<sandbox domain>`, AT-3209): the first
+ * 32 hex characters of the SHA-256 of the server URL's origin (`https://alldone.team` for
+ * `https://alldone.team/mcp`). Per origin because that is the web's own security boundary: whoever
+ * controls an origin controls every path on it, so two MCP servers there gain nothing from being
+ * kept apart, while two servers on different origins must never share storage. A server can compute
+ * it to put its view's origin on an allowlist (`_meta.ui.domain`).
+ */
+function mcpSandboxOriginHash(serverUrl) {
+    let origin
+    try {
+        origin = new URL(serverUrl).origin
+    } catch (_) {
+        return null
+    }
+    if (!origin || origin === 'null') return null
+    return crypto.createHash('sha256').update(origin).digest('hex').slice(0, 32)
+}
+
+/** `_meta.ui.domain` as a host name, or null: anything else is not a domain this host could use. */
+const readRequestedDomain = value =>
+    typeof value === 'string' && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(value)
+        ? value.toLowerCase().slice(0, 253)
+        : null
+
+const UI_PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboardWrite']
+const readPermissions = value =>
+    value && typeof value === 'object'
+        ? Object.fromEntries(UI_PERMISSIONS.filter(name => value[name]).map(name => [name, {}]))
+        : {}
+
+/**
  * The browser's requests for one view: `resource` (its HTML) or `callTool` (a server tool the view
  * may call). `deps` holds the I/O, so the access rules are testable on their own.
  */
@@ -257,10 +336,18 @@ async function handleMcpAppRequest({ uid, data }, deps) {
         return {
             html,
             csp: ui.csp && typeof ui.csp === 'object' ? ui.csp : null,
-            prefersBorder: ui.prefersBorder === true,
+            permissions: readPermissions(ui.permissions),
+            // Omitted means the host decides (spec), so it stays null rather than false.
+            prefersBorder: typeof ui.prefersBorder === 'boolean' ? ui.prefersBorder : null,
+            // Where the view may run when the sandbox proxy serves one origin per server (AT-3209).
+            sandbox: { originHash: mcpSandboxOriginHash(server.url), requestedDomain: readRequestedDomain(ui.domain) },
             toolName: view.toolName,
             toolArguments: view.toolArguments || {},
             toolResult: view.toolResult || null,
+            // A view recorded while its tool call was still being written (AT-3209).
+            status: typeof view.status === 'string' ? view.status : null,
+            partialArguments: view.partialArguments || null,
+            cancelReason: view.cancelReason || null,
             serverLabel: view.serverLabel,
         }
     }
@@ -345,11 +432,21 @@ module.exports = {
     createMcpAppDeps,
     VIEWS_COLLECTION,
     MAX_STORED_RESULT_BYTES,
+    MAX_STORED_ARGUMENTS_BYTES,
+    VIEW_STATUS_STREAMING,
+    VIEW_STATUS_RUNNING,
+    VIEW_STATUS_CANCELLED,
     McpAppError,
     readToolUi,
     isVisibleTo,
     findViewServer,
     reconnectBlocker,
+    viewIdFor,
+    viewBaseFields,
+    storableArguments,
+    jsonSize,
+    mcpSandboxOriginHash,
     recordMcpAppView,
+    cancelMcpAppView,
     handleMcpAppRequest,
 }

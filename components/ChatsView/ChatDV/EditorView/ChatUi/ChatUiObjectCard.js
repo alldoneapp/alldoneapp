@@ -5,6 +5,7 @@ import { colors } from '../../../../styles/global'
 import Icon from '../../../../Icon'
 import { translate } from '../../../../../i18n/TranslationService'
 import { OBJECT_CARD_TYPES } from './chatUiModel'
+import ChatUiArtifactCard from './ChatUiArtifactCard'
 
 // Lazy for the same reason as chatUiReply.js: tests that render a message need no Firebase client.
 const tasksBackend = () => require('../../../../../utils/backends/Tasks/tasksFirestore')
@@ -67,7 +68,7 @@ const titleOf = (objectType, object) => {
     return object.displayName || object.name || ''
 }
 
-export default function ChatUiObjectCard({ objectType, projectId, objectId }) {
+function ChatUiStoredObjectCard({ objectType, projectId, objectId }) {
     const { status, object } = useObject(objectType, projectId, objectId)
     const type = OBJECT_CARD_TYPES[objectType]
     if (!type) return null
@@ -99,6 +100,21 @@ export default function ChatUiObjectCard({ objectType, projectId, objectId }) {
             <Text style={styles.open}>{translate('Open')}</Text>
         </TouchableOpacity>
     )
+}
+
+// An artifact is a preview, not a row (AT-3209): ChatUiArtifactCard, pinned to `versionId`.
+export default function ChatUiObjectCard({ objectType, projectId, objectId, versionId, cardCreatedAt }) {
+    if (objectType === 'artifact') {
+        return (
+            <ChatUiArtifactCard
+                projectId={projectId}
+                artifactId={objectId}
+                versionId={versionId}
+                cardCreatedAt={cardCreatedAt}
+            />
+        )
+    }
+    return <ChatUiStoredObjectCard objectType={objectType} projectId={projectId} objectId={objectId} />
 }
 
 const styles = StyleSheet.create({

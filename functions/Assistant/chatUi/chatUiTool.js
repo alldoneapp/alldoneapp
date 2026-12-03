@@ -6,8 +6,9 @@
 // not write, so the card is server-owned and has exactly the audience of the answer it sits under.
 //
 // It is offered to everyone (since 2026-12-03, after the spike), but only in runs that write an
-// answer comment (the executor needs its hook), and never on WhatsApp, phone or email runs, whose
-// reader would see the text alone. The server-only document `chatUiSettings/rollout` (no client
+// answer comment (the executor needs its hook), and never on phone, WhatsApp call or email runs, whose
+// reader would see the text alone; WhatsApp text runs send the choices as WhatsApp buttons or a list
+// (see isWhatsAppTextRun). The server-only document `chatUiSettings/rollout` (no client
 // rule, so only the console or the Admin SDK can change it) is the kill switch: `{ enabled: false }`
 // switches cards off for everyone except the people in `userIds`, so they can still be tested while
 // off. Without the document, cards are on. There is no Tools Access toggle (an assistant only decides
@@ -55,6 +56,12 @@ async function getRolloutSettings(db) {
     return rolloutCache.pending
 }
 
+// A WhatsApp text run (WhatsApp/whatsAppAssistantBridge.js) writes its answer comment only when it is
+// done, so it holds the card itself (`onShowUi`, set before the request) and stores it with the answer;
+// the choices then go out as WhatsApp buttons or a list (WhatsApp/whatsAppChatCards.js). Other runs
+// under the WhatsApp guard (delegated ones) have no hook.
+const isWhatsAppTextRun = runtime => runtime.sourceChannel === 'whatsapp' && typeof runtime.onShowUi === 'function'
+
 /**
  * May this run be OFFERED the tool? Decided when the model request is built, which in the chat
  * stream happens before the answer comment and its hook exist (assistantNormalTalk_optimized.js
@@ -64,7 +71,7 @@ async function getRolloutSettings(db) {
 async function isChatUiOfferedForRun({ db, toolRuntimeContext }) {
     const runtime = toolRuntimeContext || {}
     if (!runtime.requestUserId || !runtime.projectId || !runtime.objectType || !runtime.objectId) return false
-    if (runtime.whatsAppRunGuard) return false
+    if (runtime.whatsAppRunGuard && !isWhatsAppTextRun(runtime)) return false
     if (runtime.channel && NON_APP_CHANNELS.has(String(runtime.channel))) return false
     const { enabled, userIds } = await getRolloutSettings(db)
     return enabled || userIds.includes(runtime.requestUserId)
@@ -77,7 +84,9 @@ async function isChatUiOfferedForRun({ db, toolRuntimeContext }) {
  */
 async function isChatUiEnabledForRun({ db, toolRuntimeContext }) {
     const runtime = toolRuntimeContext || {}
-    if (typeof runtime.onShowUi !== 'function' || !runtime.assistantCommentId) return false
+    if (typeof runtime.onShowUi !== 'function' || !(runtime.assistantCommentId || isWhatsAppTextRun(runtime))) {
+        return false
+    }
     return isChatUiOfferedForRun({ db, toolRuntimeContext })
 }
 
@@ -112,6 +121,7 @@ async function buildStoredChatCard({
     surfaceId,
     runtime = {},
     assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
+    assertArtifactVersionExists = require('../../Artifacts/artifactChatCards').assertArtifactVersionExists,
     actionDeps,
 }) {
     const result = validateChatUi(input, { surfaceId })
@@ -130,6 +140,8 @@ async function buildStoredChatCard({
                 reference.objectType,
                 reference.objectId
             )
+            // A pinned artifact version (AT-3209 artifacts in chats) must exist too.
+            if (reference.versionId) await assertArtifactVersionExists(db, reference)
         } catch (error) {
             objectErrors.push(
                 `${reference.id}: ${reference.objectType} "${reference.objectId}" in project "${reference.projectId}" ` +
@@ -159,6 +171,7 @@ async function executeShowUi({
     toolArgs,
     toolRuntimeContext,
     assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
+    assertArtifactVersionExists,
     actionDeps,
 }) {
     const runtime = toolRuntimeContext || {}
@@ -174,6 +187,7 @@ async function executeShowUi({
         surfaceId,
         runtime,
         assertObjectAccess,
+        ...(assertArtifactVersionExists ? { assertArtifactVersionExists } : {}),
         actionDeps,
     })
     if (!built.ok) return toolError(built.message, built.errors)
