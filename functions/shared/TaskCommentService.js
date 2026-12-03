@@ -9,6 +9,7 @@ const { Timestamp } = require('firebase-admin/firestore')
 const { getEmailIdentity, matchesEmailAccount, matchesEmailThread } = require('../Email/emailThreadIdentity')
 const { canAccessObject } = require('./privacyAccess')
 const { buildEmailTaskUpdate } = require('../Email/emailTaskContentUpdate')
+const { buildLatestEmailMessage } = require('../Email/emailTaskLatestMessage')
 const { getBundleThreadPointerRef, resolveEmailThreadTask } = require('../Email/emailThreadTaskStore')
 const { MCP_CHANNEL, formatActorDisplayName, getActorChannelFields, isMcpActor } = require('./mcpActor')
 
@@ -228,6 +229,10 @@ class TaskCommentService {
             }
             const taskCommentsData =
                 taskData.commentsData && typeof taskData.commentsData === 'object' ? taskData.commentsData : {}
+            // AT-3200: the Email badge opens the newest linked email. Compared with the task read in
+            // this transaction, so a late, repeated or concurrent older email never moves it back.
+            const latestMessage =
+                linkEmail && gmailData?.messageId ? buildLatestEmailMessage(taskData.gmailData, gmailData) : null
             transaction.update(taskRef, {
                 ...contentUpdate,
                 ...(linkEmail && gmailData?.messageId
@@ -241,6 +246,7 @@ class TaskCommentService {
                                   gmailData.messageId,
                               ]),
                               archiveStatus: null,
+                              ...(latestMessage ? { latestMessage } : {}),
                           },
                       }
                     : {}),
