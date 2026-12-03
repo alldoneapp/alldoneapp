@@ -85,10 +85,6 @@ async function processWhatsAppAssistantMessage(
     const { model, temperature, instructions, displayName, allowedTools: rawTools } = assistant
     const allowedTools = Array.isArray(rawTools) ? rawTools : []
     const whatsappFromNumber = typeof options?.whatsappFromNumber === 'string' ? options.whatsappFromNumber.trim() : ''
-    // Chat cards (AT-3209): `show_ui` is offered on WhatsApp text runs (chatUiTool.js). The answer
-    // comment is written only once the run is done, so the card waits here, is stored with the answer
-    // and its choices are sent after the answer (whatsAppInboundQueueProcessor.js → whatsAppChatCards.js).
-    let chatCard = null
     console.log('WhatsApp Assistant: Runtime tools loaded', {
         projectId,
         requestedAssistantId: assistantId || null,
@@ -109,14 +105,6 @@ async function processWhatsAppAssistantMessage(
         // The user is writing from the number WhatsApp verified, so they may correct the project wiki.
         allowKnowledgeCorrections: true,
         ...(runGuard ? { abortSignal: runGuard.signal, whatsAppRunGuard: runGuard } : {}),
-        // A second call replaces the card, as in the app.
-        onShowUi: async ui => {
-            chatCard = ui
-        },
-        // A run that ends in a canned error message keeps no card: its choices would answer nothing.
-        discardChatUi: () => {
-            chatCard = null
-        },
     }
 
     // Extract user timezone
@@ -184,11 +172,7 @@ async function processWhatsAppAssistantMessage(
             '- IMPORTANT: Keep responses under 1400 characters. Longer messages get truncated.\n' +
             '- Use *bold* and _italic_ for emphasis (WhatsApp formatting).\n' +
             '- Do not use markdown headers (#), code blocks (```), or tables.\n' +
-            '- Use simple bullet points with - for lists.\n' +
-            '- Cards (show_ui), when you have the tool: on WhatsApp only one ChoicePicker (at most 10 options) or ' +
-            'up to 3 Buttons become tappable choices, sent after your text; a Text title in the card is the line ' +
-            'above them. Everything else in a card is read only as its fallbackText. Keep option and button labels ' +
-            'short (20 characters, or 24 with 4 or more options); longer ones arrive as a numbered list.',
+            '- Use simple bullet points with - for lists.',
     ])
 
     // Add conversation history
@@ -232,7 +216,7 @@ async function processWhatsAppAssistantMessage(
 
     // Collect the full response, handling tool calls
     const collectStart = Date.now()
-    let responseText = await collectStreamWithToolCalls(
+    const responseText = await collectStreamWithToolCalls(
         stream,
         messages,
         model,
@@ -244,26 +228,13 @@ async function processWhatsAppAssistantMessage(
         toolRuntimeContext
     )
     markStage('collectStreamWithToolCalls', collectStart, { responseLength: responseText.length })
-    // A card without any text would leave WhatsApp with "unable to generate a response"; its plain-text
-    // version is the answer then.
-    if (chatCard && !responseText.trim()) responseText = String(chatCard.fallbackText || '').trim()
 
     // Store AI response in topic and update lastAssistantCommentData for AssistantLine
     runGuard?.assertActive()
     const storeAssistantStart = Date.now()
-    const answerCommentId = await storeAssistantMessageInTopic(
-        projectId,
-        chatId,
-        assistant.uid || assistantId,
-        responseText,
-        userId,
-        ...(chatCard ? [{ ui: chatCard }] : [])
-    )
+    await storeAssistantMessageInTopic(projectId, chatId, assistant.uid || assistantId, responseText, userId)
     runGuard?.assertActive()
-    markStage('storeAssistantMessageInTopic', storeAssistantStart, { hasChatCard: !!chatCard })
-    if (typeof options.onAnswerStored === 'function') {
-        options.onAnswerStored({ commentId: answerCommentId || null, ui: chatCard })
-    }
+    markStage('storeAssistantMessageInTopic', storeAssistantStart)
 
     // The summary is optional and the next run compacts if it must; with the clock nearly spent it
     // would only risk aborting a run whose answer is already stored but not yet sent.
@@ -386,7 +357,6 @@ async function collectStreamWithToolCalls(
                 } catch (e) {
                     console.error('WhatsApp: Failed to parse tool arguments:', e.message)
                     responseText += `\n\nError: Failed to parse tool arguments for ${toolName}`
-                    toolRuntimeContext?.discardChatUi?.()
                     return responseText
                 }
 
@@ -410,7 +380,6 @@ async function collectStreamWithToolCalls(
                 if (!allowed) {
                     console.warn('WhatsApp: Tool not permitted:', toolName)
                     responseText += `\n\nTool not permitted: ${toolName}`
-                    toolRuntimeContext?.discardChatUi?.()
                     return responseText
                 }
 
@@ -420,8 +389,6 @@ async function collectStreamWithToolCalls(
                 let toolResult
                 try {
                     runGuard?.markToolStarted()
-                    // The call a card belongs to (show_ui stores it on the card and names the surface after it).
-                    if (toolRuntimeContext) toolRuntimeContext.currentToolCallId = toolCallId || null
                     const normalizedToolArgs = normalizeWhatsAppToolArgs(toolName, toolArgs, projectId)
                     toolResult = await executeToolNatively(
                         toolName,
@@ -452,7 +419,6 @@ async function collectStreamWithToolCalls(
                     runGuard?.assertActive()
                     console.error('WhatsApp: Tool execution failed:', error.message)
                     responseText += `\n\nError executing ${toolName}: ${error.message}`
-                    toolRuntimeContext?.discardChatUi?.()
                     return getUserFacingToolErrorMessage(toolName, error)
                 }
 
@@ -547,10 +513,7 @@ async function collectStreamWithToolCalls(
         }
     }
 
-    const finalText = responseText.trim()
-    const safeText = enforceSafeTaskResponse(finalText, toolEvidence)
-    if (safeText !== finalText) toolRuntimeContext?.discardChatUi?.()
-    return safeText
+    return enforceSafeTaskResponse(responseText.trim(), toolEvidence)
 }
 
 function enforceSafeTaskResponse(responseText, toolEvidence) {

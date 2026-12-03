@@ -1,8 +1,27 @@
 // Dependency-free contract of the `show_ui` tool (chat cards, AT-3209), so toolSchemas.js can list
-// it without loading the validator. The limits repeat chatUiCatalog.js; chatUiContract.test.js
-// keeps the two in step.
+// it without loading the validator. The names and limits repeat chatUiCatalog.js;
+// chatUiContract.test.js keeps the two in step.
+//
+// Size matters: the schema rides along on every app chat request (it is never deferred behind tool
+// search), so it is written tersely and the contract test caps its JSON (`SCHEMA_CHAR_BUDGET`,
+// about 2,000 o200k tokens). Measured with the providers on 2026-12-03 (runChatUiEval.js --measure):
+// 1,075 extra input tokens on the GPT models (731 before catalog v1), 2,605 on DeepSeek V4.1 Flash
+// through OpenRouter (1,508 before). The per-action arguments are described in one line of the
+// description instead of one schema each; the validator checks them and its errors name what is
+// wrong, which a model fixes in one repair (AT-3209 eval, catalog v1).
 const CHAT_UI_TOOL_NAME = 'show_ui'
 const MAX_COMPONENTS = 30
+
+const ACTION_NAMES = [
+    'completeTask',
+    'postponeTask',
+    'createTask',
+    'applyDailyPlan',
+    'undoDailyPlan',
+    'createCalendarEvent',
+    'sendEmailDraft',
+    'archiveEmail',
+]
 
 // One schema per component (a union on `component`), not one item type listing every property as
 // optional: with the shared type DeepSeek V4.1 Flash mixed properties across components (a Card with
@@ -11,73 +30,129 @@ const MAX_COMPONENTS = 30
 // same A2UI flat list either way.
 const component = (name, properties, required) => ({
     type: 'object',
-    properties: {
-        id: { type: 'string', description: 'Unique in this card; exactly one component is "root".' },
-        component: { type: 'string', enum: [name] },
-        ...properties,
-    },
+    properties: { id: { type: 'string' }, component: { type: 'string', enum: [name] }, ...properties },
     required: ['id', 'component', ...required],
     additionalProperties: false,
 })
 
-const COMPONENT_SCHEMAS = [
-    component('Card', { child: { type: 'string', description: 'id of the one child.' } }, ['child']),
-    component(
-        'Column',
-        { children: { type: 'array', items: { type: 'string' }, description: 'ids of the children, in order.' } },
-        ['children']
-    ),
-    component('Text', { text: { type: 'string' }, variant: { type: 'string', enum: ['title', 'body', 'caption'] } }, [
-        'text',
-    ]),
-    component(
-        'ObjectCard',
-        {
-            objectType: { type: 'string', enum: ['task', 'note', 'goal', 'contact', 'artifact'] },
-            objectId: { type: 'string', description: 'Exact id from a tool result.' },
-            projectId: { type: 'string', description: 'Exact id of its project.' },
-            versionId: { type: 'string', description: 'Artifacts only, optional: pin this exact version.' },
+const str = { type: 'string' }
+const strings = { type: 'array', items: str }
+const ids = strings
+const objectType = { type: 'string', enum: ['task', 'note', 'goal', 'contact'] }
+const options = {
+    type: 'array',
+    items: {
+        type: 'object',
+        properties: { label: str, value: str },
+        required: ['label', 'value'],
+        additionalProperties: false,
+    },
+}
+const action = names => ({
+    type: 'object',
+    properties: {
+        event: {
+            type: 'object',
+            properties: { name: { type: 'string', enum: names }, context: { type: 'object' } },
+            required: ['name'],
+            additionalProperties: false,
         },
-        ['objectType', 'objectId', 'projectId']
-    ),
+    },
+    required: ['event'],
+    additionalProperties: false,
+})
+
+const COMPONENT_SCHEMAS = [
+    component('Card', { child: str }, ['child']),
+    component('Column', { children: ids }, ['children']),
+    component('Row', { children: ids }, ['children']),
+    component('Text', { text: str, variant: { type: 'string', enum: ['title', 'body', 'caption'] } }, ['text']),
+    component('ObjectCard', { objectType, objectId: str, projectId: str }, ['objectType', 'objectId', 'projectId']),
     component(
-        'ChoicePicker',
+        'ObjectList',
         {
-            options: {
+            objectType,
+            items: {
                 type: 'array',
-                minItems: 2,
-                maxItems: 8,
                 items: {
                     type: 'object',
-                    properties: { label: { type: 'string' }, value: { type: 'string' } },
+                    properties: { objectId: str, projectId: str },
+                    required: ['objectId', 'projectId'],
+                    additionalProperties: false,
+                },
+            },
+        },
+        ['objectType', 'items']
+    ),
+    component('ChoicePicker', { options }, ['options']),
+    component(
+        'Button',
+        {
+            child: str,
+            variant: { type: 'string', enum: ['primary', 'default', 'borderless'] },
+            action: action(['reply', ...ACTION_NAMES]),
+        },
+        ['child', 'action']
+    ),
+    component('ConfirmCard', { text: str, action: action(ACTION_NAMES) }, ['text', 'action']),
+    component(
+        'Form',
+        {
+            fields: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        name: str,
+                        kind: { type: 'string', enum: ['text', 'date', 'project', 'assignee', 'select'] },
+                        label: str,
+                        required: { type: 'boolean' },
+                        options,
+                        value: str,
+                    },
+                    required: ['name', 'kind', 'label'],
+                    additionalProperties: false,
+                },
+            },
+            action: action(['reply', 'createTask']),
+        },
+        ['fields']
+    ),
+    component(
+        'Chart',
+        {
+            chartType: { type: 'string', enum: ['bar', 'line', 'pie'] },
+            title: str,
+            labels: strings,
+            series: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: { name: str, values: { type: 'array', items: { type: 'number' } } },
+                    required: ['name', 'values'],
+                    additionalProperties: false,
+                },
+            },
+        },
+        ['chartType', 'labels', 'series']
+    ),
+    component(
+        'Kpi',
+        {
+            items: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: { label: str, value: str, caption: str },
                     required: ['label', 'value'],
                     additionalProperties: false,
                 },
             },
         },
-        ['options']
+        ['items']
     ),
-    component(
-        'Button',
-        {
-            child: { type: 'string', description: 'id of a Text: the label.' },
-            variant: { type: 'string', enum: ['primary', 'default', 'borderless'] },
-            action: {
-                type: 'object',
-                properties: {
-                    event: {
-                        type: 'object',
-                        properties: { name: { type: 'string', enum: ['reply'] } },
-                        required: ['name'],
-                        additionalProperties: false,
-                    },
-                },
-                required: ['event'],
-                additionalProperties: false,
-            },
-        },
-        ['child', 'action']
-    ),
+    component('Table', { columns: strings, rows: { type: 'array', items: strings } }, ['columns', 'rows']),
+    component('Link', { label: str, url: str }, ['label', 'url']),
 ]
 
 const showUiSchema = {
@@ -85,38 +160,37 @@ const showUiSchema = {
     function: {
         name: CHAT_UI_TOOL_NAME,
         description: [
-            'Attach one interactive card to your answer in this chat. Use it only when it saves the user typing or',
-            'captures a decision: a choice between a few options (ChoicePicker), a yes/no confirmation (Buttons),',
-            'or showing tasks, notes, goals, contacts or artifacts you found or changed (ObjectCard). Otherwise',
-            'answer in text. Always also write your normal text answer: the card adds to it, it never replaces it,',
-            'and on other channels only fallbackText is seen. One card per answer; calling again replaces it.',
-            'Format (A2UI 1.0): a FLAT list of components linked by id, exactly one with id "root". Card has one',
-            '`child`; Column has `children` (ids). Text: {text, variant: title|body|caption}. ObjectCard:',
-            '{objectType: task|note|goal|contact|artifact, objectId, projectId, versionId (artifacts only)} with',
-            'exact ids from tool results, never guessed. An artifact you create or update is already shown under',
-            'your answer: no card for it. ChoicePicker: {options: [{label, value}]}, 2-8 options; tapping one',
-            "posts its label as the user's reply. Button: {child: id of a Text, variant:",
-            'primary|default|borderless, action: {event: {name: "reply"}}}; tapping it posts its label as the',
-            "user's reply, so write the label as that reply",
-            '(e.g. "Yes, send it").',
-            'Example: [{"id":"root","component":"Card","child":"col"},{"id":"col","component":"Column",',
-            '"children":["q","pick"]},{"id":"q","component":"Text","text":"Which project?"},{"id":"pick",',
-            '"component":"ChoicePicker","options":[{"label":"Alldone Product","value":"p1"},',
-            '{"label":"Privat","value":"p2"}]}]',
+            'Attach one interactive card to your answer, only when it saves typing, captures a decision or shows',
+            'data better than prose. Still write your text answer; other channels see only fallbackText. One card',
+            'per answer. A2UI 1.0: a FLAT list of components linked by id, exactly one id "root". Row: side by',
+            'side. ObjectCard/ObjectList: ids exactly from tool results, never guessed. ChoicePicker: 2-8 options; a',
+            "tap posts its label as the user's reply. Button: child is the id of a Text, its label. ConfirmCard:",
+            "Approve/Reject of its action. Form: submitted as the user's reply, or with action createTask (fields",
+            'name, description, dueDate, projectId fill the task). Chart: one value per label, pie has 1 series.',
+            'Kpi max 4 items, Table max 5 columns x 12 rows. Link url: in-app /path or https. All text is plain.',
+            'action.event.name "reply" posts the label as the user\'s reply (write it as that reply, e.g. "Yes,',
+            'send it"); any other name runs in the app when pressed, after the app shows what will happen.',
+            'context, ids only from tool results: completeTask {projectId, taskId}; postponeTask {projectId,',
+            'taskId, to: tomorrow|nextWeek|YYYY-MM-DD}; createTask {name, projectId, dueDate?, description?};',
+            'applyDailyPlan {plan: [{projectId, taskId, priority?: must_do|should_do|could_do}], postpone:',
+            '[{projectId, taskId}]}; undoDailyPlan {}; createCalendarEvent {summary, start, end (ISO with offset),',
+            'attendees?: [email]}; sendEmailDraft {draftId}; archiveEmail {messageId}. At most 2 primary actions',
+            '(primary Buttons, ConfirmCards, Forms) per card.',
+            'Example: [{"id":"root","component":"Column","children":["q","pick"]},{"id":"q","component":"Text",',
+            '"text":"Which project?"},{"id":"pick","component":"ChoicePicker","options":[{"label":"Alldone",',
+            '"value":"p1"},{"label":"Privat","value":"p2"}]}]',
         ].join(' '),
         parameters: {
             type: 'object',
             properties: {
                 fallbackText: {
                     type: 'string',
-                    description:
-                        'The card as plain text, for channels and previews that cannot show it (list the options).',
+                    description: 'The card as plain text for channels that cannot show it (list the options).',
                 },
                 components: {
                     type: 'array',
                     minItems: 1,
                     maxItems: MAX_COMPONENTS,
-                    description: 'Flat list of components; one has id "root".',
                     items: { anyOf: COMPONENT_SCHEMAS },
                 },
             },
@@ -125,4 +199,4 @@ const showUiSchema = {
     },
 }
 
-module.exports = { CHAT_UI_TOOL_NAME, showUiSchema }
+module.exports = { CHAT_UI_ACTION_NAMES: ACTION_NAMES, CHAT_UI_TOOL_NAME, showUiSchema }

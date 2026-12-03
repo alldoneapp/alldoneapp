@@ -85,8 +85,6 @@ export default function ChatUiCard({ ui, projectId, objectType, objectId, assist
                         objectType={component.objectType}
                         projectId={component.projectId}
                         objectId={component.objectId}
-                        versionId={component.versionId}
-                        cardCreatedAt={ui?.createdAt}
                     />
                 )
             case 'ChoicePicker': {

@@ -27,13 +27,8 @@ jest.mock('./whatsAppAssistantBridge', () => ({
     processWhatsAppAssistantMessage: jest.fn(),
 }))
 
-jest.mock('./whatsAppChatCards', () => ({
-    deliverWhatsAppChatCard: jest.fn(async () => ({ kind: 'quick-reply', sent: true })),
-}))
-
 const { getOrCreateWhatsAppDailyTopic, storeUserMessageInTopic } = require('./whatsAppDailyTopic')
 const { processWhatsAppAssistantMessage } = require('./whatsAppAssistantBridge')
-const { deliverWhatsAppChatCard } = require('./whatsAppChatCards')
 const TwilioWhatsAppService = require('../Services/TwilioWhatsAppService')
 const admin = require('firebase-admin')
 const {
@@ -260,81 +255,6 @@ describe('WhatsApp inbound queue processor', () => {
             'whatsapp:+123',
             'Sorry, I encountered an error. Please try again later.'
         )
-    })
-
-    describe('chat cards (AT-3209)', () => {
-        const card = { version: 1, fallbackText: 'Yes / No' }
-        const answerWithCard = async (...args) => {
-            args[6].onAnswerStored({ commentId: 'answer-1', ui: card })
-            return 'Shall I send it?'
-        }
-        const answerSendsOk = () =>
-            TwilioWhatsAppService.mockImplementationOnce(() => ({
-                sendWhatsAppMessage: jest.fn(async () => ({ success: true, sid: 'SManswer' })),
-            }))
-
-        test('the choices follow the sent answer, once the queue is done with it', async () => {
-            answerSendsOk()
-            processWhatsAppAssistantMessage.mockImplementationOnce(answerWithCard)
-
-            await processBatchForUser('user-1', [queueItem()])
-
-            const service = TwilioWhatsAppService.mock.results[0].value
-            expect(service.sendWhatsAppMessage).toHaveBeenCalledTimes(1)
-            expect(service.sendWhatsAppMessage).toHaveBeenCalledWith('whatsapp:+123', 'Shall I send it?', {
-                projectId: 'project-1',
-                objectId: 'chat-1',
-                objectType: 'topics',
-            })
-            expect(deliverWhatsAppChatCard).toHaveBeenCalledWith({
-                service,
-                to: 'whatsapp:+123',
-                ui: card,
-                projectId: 'project-1',
-                chatId: 'chat-1',
-                commentId: 'answer-1',
-                language: 'de',
-            })
-            const commit = admin.firestore().batch().commit
-            expect(commit.mock.invocationCallOrder[0]).toBeGreaterThan(
-                service.sendWhatsAppMessage.mock.invocationCallOrder[0]
-            )
-            expect(deliverWhatsAppChatCard.mock.invocationCallOrder[0]).toBeGreaterThan(
-                commit.mock.invocationCallOrder[0]
-            )
-        })
-
-        test('no choices without a sent answer, and none for an answer without a card', async () => {
-            TwilioWhatsAppService.mockImplementationOnce(() => ({
-                sendWhatsAppMessage: jest.fn(async () => ({ success: false, error: 'outside window' })),
-            }))
-            processWhatsAppAssistantMessage.mockImplementationOnce(answerWithCard)
-            await processBatchForUser('user-1', [queueItem()])
-
-            answerSendsOk()
-            processWhatsAppAssistantMessage.mockImplementationOnce(async (...args) => {
-                args[6].onAnswerStored({ commentId: 'answer-2', ui: null })
-                return 'Done.'
-            })
-            await processBatchForUser('user-1', [queueItem()])
-
-            expect(deliverWhatsAppChatCard).not.toHaveBeenCalled()
-        })
-
-        test('a failing card never fails the batch or sends the answer again', async () => {
-            answerSendsOk()
-            processWhatsAppAssistantMessage.mockImplementationOnce(answerWithCard)
-            deliverWhatsAppChatCard.mockRejectedValueOnce(new Error('unexpected'))
-            jest.spyOn(console, 'error').mockImplementation(() => {})
-
-            await processBatchForUser('user-1', [queueItem()])
-
-            const service = TwilioWhatsAppService.mock.results[0].value
-            expect(service.sendWhatsAppMessage).toHaveBeenCalledTimes(1)
-            expect(admin.firestore().batch().update).not.toHaveBeenCalled()
-            expect(admin.firestore().batch().delete).toHaveBeenCalledTimes(1)
-            console.error.mockRestore()
-        })
     })
 
     test('classifies upstream connection resets as transient assistant errors', () => {

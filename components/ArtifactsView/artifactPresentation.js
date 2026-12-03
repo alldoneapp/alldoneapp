@@ -178,19 +178,3 @@ export function filterArtifactsByKindGroup(artifacts, groupKey) {
     if (!groupKey) return artifacts
     return artifacts.filter(artifact => getArtifactKindGroupKey(artifact.kind) === groupKey)
 }
-
-// "From chats" (AT-3209): an artifact an assistant made in a chat, a task's thread or a VM run started
-// from one. The server stamps `parentObject` on exactly those (artifactAssistant, vmArtifactPublisher);
-// uploads have none, and a file linked from a chat is an upload, not a result.
-export function isArtifactFromChat(artifact) {
-    return !!artifact && !artifact.linkedUpload && !!artifact.parentObject?.type && !!artifact.parentObject?.id
-}
-
-export function filterArtifactsFromChats(artifacts, fromChatsOnly) {
-    if (!fromChatsOnly || !Array.isArray(artifacts)) return artifacts
-    return artifacts.filter(isArtifactFromChat)
-}
-
-export function countArtifactsFromChats(artifacts) {
-    return Array.isArray(artifacts) ? artifacts.filter(isArtifactFromChat).length : 0
-}

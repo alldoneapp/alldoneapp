@@ -11963,15 +11963,9 @@ async function storeChunks(
         // this answer through the same write chain as the text, so the card can never land before
         // the comment exists (silent mode defers it) or be overwritten by a later text update, which
         // only ever writes the fields it names. Runs without an answer comment have no hook and so
-        // no tool; `isChatUiEnabledForRun` also refuses phone, WhatsApp call and email runs, whose
-        // reader would see the text alone. WhatsApp text runs hold their card themselves and send its
-        // choices as WhatsApp buttons or a list (WhatsApp/whatsAppChatCards.js).
+        // no tool; `isChatUiEnabledForRun` also refuses WhatsApp, phone and email runs, whose reader
+        // would see the text alone.
         runtimeContextForTools.onShowUi = ui => queueCommentUpdate({ ui })
-        // Cards the server attaches from tool results (`toolCards`, e.g. an artifact's preview) go
-        // the same way, in call order and bounded; `attachToolCard` (chatUi/chatUiToolCards.js) applies
-        // the rules of show_ui before it calls this.
-        const { createToolCardCollector } = require('./chatUi/chatUiToolCards')
-        runtimeContextForTools.onToolCard = createToolCardCollector(update => queueCommentUpdate(update))
 
         // In silent mode, decide whether the current state should still be hidden from
         // Firestore. We defer ANY write while:
@@ -12486,11 +12480,6 @@ async function storeChunks(
                                     // get_vm_job: a job that never settles in this turn would
                                     // otherwise discard the reply as a handoff acknowledgement.
                                     if (!VM_HANDOFF_WAIT_TOOLS.has(toolName)) await openVmFollowup()
-                                    // The call a card belongs to (show_ui's `toolCallId`, a tool card's
-                                    // `source.toolCallId`). Only barrier tools run one at a time, and
-                                    // only they attach cards; parallel reads would race for it.
-                                    if (!canRunToolInParallel(toolCall))
-                                        runtimeContextForTools.currentToolCallId = toolCall?.id || null
                                     const toolResult = await executeWithCompactionRepair(
                                         runtimeContextForTools,
                                         toolName,
@@ -14323,7 +14312,7 @@ async function addBaseInstructions(
     if (Array.isArray(allowedTools) && allowedTools.includes(ARTIFACT_TOOL_KEY)) {
         messages.push([
             'system',
-            'ARTIFACTS: When the user asks for a dashboard, an HTML page, a report, a visual or another deliverable to look at or share, build it as an artifact with create_artifact instead of pasting long code into the chat. To change an existing artifact, find it with get_artifacts, read it with read_artifact and save a new version with update_artifact; never create a second copy. After create_artifact or update_artifact succeeds, include the exact url from the result in your answer, unless the result says a preview is already shown under your answer.',
+            'ARTIFACTS: When the user asks for a dashboard, an HTML page, a report, a visual or another deliverable to look at or share, build it as an artifact with create_artifact instead of pasting long code into the chat. To change an existing artifact, find it with get_artifacts, read it with read_artifact and save a new version with update_artifact; never create a second copy. After create_artifact or update_artifact succeeds, include the exact url from the result in your answer.',
         ])
     }
     if (Array.isArray(allowedTools) && allowedTools.includes('get_goals')) {
@@ -15982,7 +15971,13 @@ async function getOptimizedContextMessages(
                     // especially the cheap flash tier — copy the bracket tag verbatim into
                     // their replies. That is exactly the "[Sent at ...]" spam this chat
                     // showed (AT-2241).
-                    messages.push([role, parseTextForUseLiKePrompt(assistantCommentText)])
+                    // A chat card on the answer and what was chosen or run on it follow the
+                    // text as "[Card: …]" / "[<name> chose: …]" lines (AT-3209).
+                    const { appendChatCardHistory } = require('./chatUi/chatUiState')
+                    messages.push([
+                        role,
+                        parseTextForUseLiKePrompt(appendChatCardHistory(assistantCommentText, messageData)),
+                    ])
                 }
             }
             amountOfCommentsInContext++

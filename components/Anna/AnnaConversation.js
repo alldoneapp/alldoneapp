@@ -1158,8 +1158,6 @@ function AnnaThreadMessages({
                             )}
                             assistantRun={message.assistantRun}
                             ui={message.ui}
-                            toolCards={message.toolCards}
-                            uiState={message.uiState}
                             assistantId={message.creatorId}
                             containerStyle={{ margin: 0, padding: 0 }}
                         />

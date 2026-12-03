@@ -12,7 +12,6 @@ const {
 const { MCP_CHANNEL, buildLastEditorVia, buildMcpActorMarker } = require('../shared/mcpActor')
 const { LAST_EDITOR_ASSISTANT_FIELD, buildLastEditorAssistant } = require('./artifactHistory')
 const { ARTIFACT_DELETION_STAMP_FIELD, buildArtifactDeletionStamp } = require('./artifactFeedModel')
-const { PREVIEW_SHOWN_HINT, attachArtifactToolCard } = require('./artifactChatCards')
 const {
     ARTIFACT_SOURCES,
     ArtifactInputError,
@@ -341,39 +340,12 @@ async function createArtifactTool({ db, bucket, projectId, userId, assistantId, 
         actorChannel: getMcpActorChannel(runtime),
     })
     const artifact = await readArtifact(db, projectId, result.artifactId, userId)
-    const previewShown = await attachPreviewCard({
-        db,
-        runtime,
-        userId,
-        tool: 'create_artifact',
-        projectId,
-        artifact,
-        versionId: result.versionId,
-        baseUrl,
-    })
     return {
         success: true,
         ...summarizeArtifact(artifact, projectId, baseUrl),
         files: files.map(file => file.path),
-        ...(previewShown ? { previewShown: true } : {}),
-        message: previewShown ? `Artifact created. ${PREVIEW_SHOWN_HINT}` : 'Artifact created. Give the user the url.',
+        message: 'Artifact created. Give the user the url.',
     }
-}
-
-// In an app chat the answer shows the version this call wrote (Artifacts/artifactChatCards.js). Only
-// a call that wrote or restored a version gets a card: a title, privacy or comment change shows
-// nothing new. The person the tool acts for is the one whose run it is.
-function attachPreviewCard({ db, runtime, userId, tool, projectId, artifact, versionId, baseUrl }) {
-    if (!versionId) return false
-    return attachArtifactToolCard({
-        db,
-        runtime: { ...runtime, requestUserId: runtime?.requestUserId || userId },
-        tool,
-        projectId,
-        artifact,
-        versionId,
-        appUrl: buildArtifactAppUrl(projectId, artifact.id, baseUrl),
-    })
 }
 
 // Who made an edit the update trigger derives the history event and the Updates entry from: the
@@ -501,8 +473,6 @@ async function updateArtifactTool({ db, bucket, projectId, userId, assistantId, 
     const changes = []
     let versionNumber
     let changedFiles
-    // The version this call made current (a new one, or a restored one), for the preview card.
-    let writtenVersionId = null
     if (hasContent) {
         const version = await readVersion(db, projectId, artifact)
         const edited = hasEdits
@@ -531,7 +501,6 @@ async function updateArtifactTool({ db, bucket, projectId, userId, assistantId, 
             actorChannel,
         })
         versionNumber = result.versionNumber
-        writtenVersionId = result.versionId || null
         changedFiles = [...files.map(file => normalizeArtifactPath(file.path)), ...edited.map(file => file.path)]
         changes.push(`version ${result.versionNumber} saved`)
     } else {
@@ -576,7 +545,6 @@ async function updateArtifactTool({ db, bucket, projectId, userId, assistantId, 
                 actorChannel,
                 db,
             })
-            writtenVersionId = version.id
             changes.push(`version ${version.versionNumber} restored`)
         }
     }
@@ -631,20 +599,6 @@ async function updateArtifactTool({ db, bucket, projectId, userId, assistantId, 
 
     const updated = await readArtifact(db, projectId, artifact.id, userId).catch(() => null)
     const publicUrl = getPublicUrl(updated ? updated.publicLink : null)
-    const previewShown = await attachPreviewCard({
-        db,
-        runtime,
-        userId,
-        tool: 'update_artifact',
-        projectId,
-        artifact: updated || artifact,
-        versionId: writtenVersionId,
-        baseUrl,
-    })
-    const summary = versionNumber ? `Version ${versionNumber} saved.` : `Artifact updated (${changes.join(', ')}).`
-    let message = summary
-    if (previewShown) message = `${summary} ${PREVIEW_SHOWN_HINT}`
-    else if (versionNumber) message = `${summary} Give the user the url.`
     return {
         success: true,
         ...summarizeArtifact(updated || artifact, projectId, baseUrl),
@@ -661,8 +615,9 @@ async function updateArtifactTool({ db, bucket, projectId, userId, assistantId, 
               }
             : {}),
         changes,
-        ...(previewShown ? { previewShown: true } : {}),
-        message,
+        message: versionNumber
+            ? `Version ${versionNumber} saved. Give the user the url.`
+            : `Artifact updated (${changes.join(', ')}).`,
     }
 }
 
