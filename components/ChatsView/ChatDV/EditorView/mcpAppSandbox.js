@@ -1,5 +1,5 @@
 /**
- * Where an MCP Apps view runs (AT-3209): in the app's own srcdoc frame (today), or in the MCP Apps
+ * Where an MCP Apps view runs (AT-3209): in the app's own srcdoc frame, or in the MCP Apps
  * sandbox proxy on an origin that is never the app's (SEP-1865 "Sandbox proxy";
  * hosting/mcp-sandbox/). Pure configuration and checks, no I/O.
  *
@@ -12,19 +12,43 @@
  *   own storage, apart from every other server. A server's `_meta.ui.domain` is honoured only when it
  *   names exactly that host: a server cannot pick another server's origin, or any other.
  *
- * Each deployment is off until its site serves (hosting/mcp-sandbox/README.md). Outside production a browser
- * can switch the proxy on for itself: `localStorage['alldone.mcpSandbox'] =
+ * Both deployments use the shared origin since 3 Dec 2026 (hosting/mcp-sandbox/README.md). Outside
+ * production a browser can set the proxy for itself: `localStorage['alldone.mcpSandbox'] =
  * '{"enabled":true,"sharedOrigin":"https://…"}'`.
  */
 
+// `appOrigins` are the app's own origins in that deployment, exactly the `frame-ancestors` of its
+// proxy site (hosting/mcp-sandbox/firebase.json; mcpAppSandbox.test.js pins that they agree). The
+// app uses the proxy only on one of them: anywhere else the site would refuse to load, so the view
+// keeps the app's own srcdoc frame there instead of failing. That covers the iOS shell
+// (`capacitor://localhost`, whose WKWebView has not been tried with the proxy) and any app domain added
+// later without its sandbox entry. The domains are the hosting sites' custom domains (Firebase Hosting
+// API, 3 Dec 2026): my. and anna.alldone.app for production, mystaging.alldone.app for staging; the
+// local app runs as alldonestaging, over HTTPS (`npm run dev`) or plain HTTP (in-app browser).
 export const MCP_SANDBOX_SETTINGS = {
-    alldonealeph: { enabled: false, sharedOrigin: 'https://alldone-mcp-sandbox.web.app', perServerOrigin: null },
-    // Staging since 2026-12-03 (its site serves); production stays on its srcdoc frame until its
-    // own site is deployed (hosting/mcp-sandbox/README.md, steps 3 and 6).
+    // On since 2026-12-03, when both sites served the proxy (hosting/mcp-sandbox/README.md).
+    alldonealeph: {
+        enabled: true,
+        sharedOrigin: 'https://alldone-mcp-sandbox.web.app',
+        perServerOrigin: null,
+        appOrigins: [
+            'https://my.alldone.app',
+            'https://anna.alldone.app',
+            'https://alldonealeph.web.app',
+            'https://alldonealeph.firebaseapp.com',
+        ],
+    },
     alldonestaging: {
         enabled: true,
         sharedOrigin: 'https://alldonestaging-mcp-sandbox.web.app',
         perServerOrigin: null,
+        appOrigins: [
+            'https://alldonestaging.web.app',
+            'https://alldonestaging.firebaseapp.com',
+            'https://mystaging.alldone.app',
+            'https://localhost:19006',
+            'http://localhost:19006',
+        ],
     },
 }
 const PRODUCTION_PROJECT_ID = 'alldonealeph'
@@ -81,6 +105,7 @@ export function resolveMcpSandboxConfig({ projectId, storage = defaultStorage() 
     if (projectId === PRODUCTION_PROJECT_ID) return { ...base, production: true }
     const override = readOverride(storage)
     if (!override) return { ...base, production: false }
+    // A browser's own override (tests, local setups) is not held to the site's `appOrigins`.
     return {
         enabled: override.enabled === true,
         sharedOrigin: typeof override.sharedOrigin === 'string' ? override.sharedOrigin : base.sharedOrigin,
@@ -99,11 +124,16 @@ function defaultStorage() {
 
 /**
  * Where this view runs: `{ origin, perServer, viewSandbox }` for the proxy, or null for the app's own
- * srcdoc frame (proxy off, or its settings unusable). `resourceSandbox` is the resource answer's
- * `sandbox` (`{ originHash, requestedDomain }`).
+ * srcdoc frame (proxy off, the app on an origin its site does not admit, or settings unusable).
+ * `resourceSandbox` is the resource answer's `sandbox` (`{ originHash, requestedDomain }`).
  */
-export function mcpSandboxTarget(config, resourceSandbox, { appHostname = currentHostname() } = {}) {
+export function mcpSandboxTarget(
+    config,
+    resourceSandbox,
+    { appHostname = currentHostname(), appOrigin = currentOrigin() } = {}
+) {
     if (!config?.enabled) return null
+    if (Array.isArray(config.appOrigins) && !config.appOrigins.includes(appOrigin)) return null
     const production = config.production !== false
     const label = resourceSandbox?.originHash
     if (config.perServerOrigin && SERVER_LABEL.test(String(label || ''))) {
@@ -128,6 +158,14 @@ export function requestedDomainHonoured(target, requestedDomain) {
         return new URL(target.origin).hostname === String(requestedDomain).toLowerCase()
     } catch (_) {
         return false
+    }
+}
+
+function currentOrigin() {
+    try {
+        return typeof window !== 'undefined' ? window.location.origin : ''
+    } catch (_) {
+        return ''
     }
 }
 

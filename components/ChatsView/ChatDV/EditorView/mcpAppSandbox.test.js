@@ -23,29 +23,52 @@ const HASH = '0123456789abcdef0123456789abcdef'
 const storageWith = value => ({ getItem: () => (value === undefined ? null : JSON.stringify(value)) })
 
 describe('which origin a view runs on', () => {
-    test('production keeps the app’s own frame until its site serves; staging uses the proxy', () => {
-        expect(MCP_SANDBOX_SETTINGS.alldonealeph.enabled).toBe(false)
+    test('production and staging run views in their proxy (since 2026-12-03)', () => {
+        expect(MCP_SANDBOX_SETTINGS.alldonealeph.enabled).toBe(true)
         const config = resolveMcpSandboxConfig({ projectId: 'alldonealeph', storage: storageWith() })
-        expect(mcpSandboxTarget(config, { originHash: HASH })).toBeNull()
+        for (const appOrigin of ['https://my.alldone.app', 'https://anna.alldone.app']) {
+            expect(
+                mcpSandboxTarget(config, { originHash: HASH }, { appHostname: new URL(appOrigin).hostname, appOrigin })
+            ).toMatchObject({ origin: 'https://alldone-mcp-sandbox.web.app', perServer: false })
+        }
+        // The iOS shell keeps the app's own frame.
+        expect(mcpSandboxTarget(config, { originHash: HASH }, { appOrigin: 'capacitor://localhost' })).toBeNull()
 
-        // Since 2026-12-03: alldonestaging-mcp-sandbox.web.app serves the proxy.
         expect(MCP_SANDBOX_SETTINGS.alldonestaging.enabled).toBe(true)
         const staging = resolveMcpSandboxConfig({ projectId: 'alldonestaging', storage: storageWith() })
-        expect(
-            mcpSandboxTarget(staging, { originHash: HASH }, { appHostname: 'alldonestaging.web.app' })
-        ).toMatchObject({
+        for (const appOrigin of ['https://alldonestaging.web.app', 'https://mystaging.alldone.app']) {
+            expect(
+                mcpSandboxTarget(staging, { originHash: HASH }, { appHostname: new URL(appOrigin).hostname, appOrigin })
+            ).toMatchObject({ origin: 'https://alldonestaging-mcp-sandbox.web.app', perServer: false })
+        }
+    })
+
+    test('on an origin its site does not admit, the app keeps its own frame instead of a broken one', () => {
+        const staging = resolveMcpSandboxConfig({ projectId: 'alldonestaging', storage: storageWith() })
+        // The iOS shell (Capacitor) and an app domain added without its sandbox entry.
+        for (const appOrigin of ['capacitor://localhost', 'https://new.alldone.app', 'http://localhost:3000']) {
+            expect(mcpSandboxTarget(staging, { originHash: HASH }, { appOrigin })).toBeNull()
+        }
+        // A browser's own override is its own choice and not held to the list.
+        const override = resolveMcpSandboxConfig({
+            projectId: 'alldonestaging',
+            storage: storageWith({ enabled: true, sharedOrigin: 'https://alldonestaging-mcp-sandbox.web.app' }),
+        })
+        expect(mcpSandboxTarget(override, null, { appOrigin: 'capacitor://localhost' })).toMatchObject({
             origin: 'https://alldonestaging-mcp-sandbox.web.app',
-            perServer: false,
         })
     })
 
     test('a browser may switch the proxy on for itself outside production only', () => {
         const override = { enabled: true, sharedOrigin: 'https://evil.example' }
-        expect(resolveMcpSandboxConfig({ projectId: 'alldonealeph', storage: storageWith(override) })).toMatchObject({
-            enabled: false,
-            sharedOrigin: 'https://alldone-mcp-sandbox.web.app',
+        // Production ignores it: its own settings, whatever the browser says.
+        expect(resolveMcpSandboxConfig({ projectId: 'alldonealeph', storage: storageWith(override) })).toEqual({
+            ...MCP_SANDBOX_SETTINGS.alldonealeph,
             production: true,
         })
+        expect(
+            resolveMcpSandboxConfig({ projectId: 'alldonealeph', storage: storageWith({ enabled: false }) }).enabled
+        ).toBe(true)
         expect(resolveMcpSandboxConfig({ projectId: 'alldonestaging', storage: storageWith(override) })).toMatchObject({
             enabled: true,
             sharedOrigin: 'https://evil.example',
@@ -227,19 +250,14 @@ describe('the sandbox proxy (hosting/mcp-sandbox)', () => {
             header(site, 'Content-Security-Policy')
                 .match(/frame-ancestors ([^;]+)/)[1]
                 .split(' ')
-        expect(ancestors(production)).toEqual([
-            'https://my.alldone.app',
-            'https://alldonealeph.web.app',
-            'https://alldonealeph.firebaseapp.com',
-        ])
+        // Each site admits exactly the app origins the app uses the proxy on, and no other deployment's.
+        expect(ancestors(production)).toEqual(MCP_SANDBOX_SETTINGS.alldonealeph.appOrigins)
+        expect(ancestors(staging)).toEqual(MCP_SANDBOX_SETTINGS.alldonestaging.appOrigins)
+        expect(ancestors(production)).toEqual(
+            expect.arrayContaining(['https://my.alldone.app', 'https://anna.alldone.app'])
+        )
         expect(ancestors(staging)).not.toContain('https://my.alldone.app')
-        // The local app runs as alldonestaging, over HTTPS (npm run dev) or plain HTTP (in-app browser).
-        expect(ancestors(staging)).toEqual([
-            'https://alldonestaging.web.app',
-            'https://alldonestaging.firebaseapp.com',
-            'https://localhost:19006',
-            'http://localhost:19006',
-        ])
+        expect(ancestors(production).some(origin => origin.startsWith('http:'))).toBe(false)
         for (const site of [production, staging]) {
             const policy = header(site, 'Content-Security-Policy')
             expect(policy).toContain("object-src 'none'")

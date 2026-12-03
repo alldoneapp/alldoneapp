@@ -388,12 +388,15 @@ describe('the frame a view runs in', () => {
         const enableProxy = settings =>
             window.localStorage.setItem('alldone.mcpSandbox', JSON.stringify({ enabled: true, ...settings }))
 
-        test('on staging the proxy is on without any override (since 2026-12-03)', async () => {
+        test('on staging, an app origin its site does not admit keeps the app’s own frame', async () => {
+            // jsdom runs on http://localhost, which the staging site does not admit (only port 19006).
             const { McpAppFrame } = require('./McpAppViews')
             mockProjectId = 'alldonestaging'
             mockLoadResource.mockImplementation(async () => resource())
             await act(async () => root.render(<McpAppFrame view={view('v1', 0)} language="de" />))
-            expect(container.querySelector('iframe').getAttribute('src')).toBe(`${SANDBOX}/`)
+            const frame = container.querySelector('iframe')
+            expect(frame.getAttribute('src')).toBeNull()
+            expect(frame.getAttribute('srcdoc')).toBeTruthy()
         })
 
         test('loads the proxy on its own origin and hands it the view only when it is ready', async () => {

@@ -15,18 +15,25 @@ the app could set cookies for it. Never add these files or headers to the root `
 `firebase.json` has two targets with the same files and headers; they differ only in
 `frame-ancestors` (who may frame the proxy):
 
-| Target                | Site                         | Project          | Framed by                                                                                                                       |
-| --------------------- | ---------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `mcp-sandbox`         | `alldone-mcp-sandbox`        | `alldonealeph`   | `https://my.alldone.app`, `https://alldonealeph.web.app`, `https://alldonealeph.firebaseapp.com`                                |
-| `mcp-sandbox-staging` | `alldonestaging-mcp-sandbox` | `alldonestaging` | `https://alldonestaging.web.app`, `https://alldonestaging.firebaseapp.com`, `https://localhost:19006`, `http://localhost:19006` |
+| Target                | Site                         | Project          | Framed by                                                                                                                                                        |
+| --------------------- | ---------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp-sandbox`         | `alldone-mcp-sandbox`        | `alldonealeph`   | `https://my.alldone.app`, `https://anna.alldone.app`, `https://alldonealeph.web.app`, `https://alldonealeph.firebaseapp.com`                                     |
+| `mcp-sandbox-staging` | `alldonestaging-mcp-sandbox` | `alldonestaging` | `https://alldonestaging.web.app`, `https://alldonestaging.firebaseapp.com`, `https://mystaging.alldone.app`, `https://localhost:19006`, `http://localhost:19006` |
 
-The local app runs as `alldonestaging` (`.env`), so since staging uses the proxy (3 Dec 2026) local
-MCP views do too: over HTTPS (`npm run dev`) and over plain HTTP (the in-app browser's launch
-config), hence both localhost entries. The proxy holds no token and no app code, so a local parent
-gains nothing it could not build itself.
+The custom domains are those the app's hosting sites serve (Firebase Hosting API, 3 Dec 2026). The
+local app runs as `alldonestaging` (`.env`), so since staging uses the proxy (3 Dec 2026) local MCP
+views do too: over HTTPS (`npm run dev`) and over plain HTTP (the in-app browser's launch config),
+hence both localhost entries. The proxy holds no token and no app code, so a local parent gains
+nothing it could not build itself.
 
-A new app origin (another domain for the app) must be added to `frame-ancestors`, or the proxy will
-not load there and views show "The app's protected area could not be reached."
+The same list is `appOrigins` in `MCP_SANDBOX_SETTINGS` (`mcpAppSandbox.test.js` fails when they
+differ). The app uses the proxy only on those origins; anywhere else the view keeps the app's own
+srcdoc frame instead of a frame the site would refuse. That is where the iOS shell stays
+(`capacitor://localhost`): WKWebView with a `capacitor://` parent in `frame-ancestors` has not been
+tried. A new app domain goes into both lists, then this site is deployed again.
+
+**State (3 Dec 2026):** both sites exist and serve the proxy; the app uses it on staging and on
+production.
 
 ## Shared origin: one Firebase Hosting site per project (can be done now)
 

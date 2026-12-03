@@ -288,8 +288,9 @@ release (TestFlight/App Store), not over the air. Pinned by `utils/iosShareExten
 
 A view is a remote server's HTML and script. Until AT-3209 it ran as an opaque `srcdoc` frame inside
 the app page: no storage or session access, but in the app's renderer process, next to the Firebase
-session. With the sandbox proxy switched on (`mcpAppSandbox.js`; off until the Hosting sites exist,
-`hosting/mcp-sandbox/README.md`) it runs on a sandbox site that is never under alldone.app: a
+session. With the sandbox proxy (`mcpAppSandbox.js`, on since 3 Dec 2026 wherever the app runs on an origin
+the site's `frame-ancestors` admit; the iOS shell keeps the srcdoc frame, `hosting/mcp-sandbox/README.md`)
+it runs on a sandbox site that is never under alldone.app: a
 subdomain there could set cookies for the app (cookie tossing), so `isAcceptableSandboxOrigin`
 refuses it. The host accepts a message only from the proxy frame's window AND the proxy's origin and
 posts only to that origin; the proxy accepts its parent's messages (the parent's origin is limited

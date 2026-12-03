@@ -311,9 +311,13 @@ server, `perServerOrigin` (`https://{hash}.<sandbox domain>`, `{hash}` = first 3
 of the server URL's origin, `mcpSandboxOriginHash`, sent with the resource) gives each server's views
 their own origin and their own storage; a server's `_meta.ui.domain` is honoured only when it names
 exactly that host. That needs a wildcard domain Firebase Hosting cannot serve; see
-`hosting/mcp-sandbox/README.md` for both setups. The proxy is OFF (`MCP_SANDBOX_SETTINGS.*.enabled`)
-until the sites exist; production keeps the srcdoc path, and outside production a browser can switch
-it on for itself (`localStorage['alldone.mcpSandbox']`). An origin under alldone.app is refused
+`hosting/mcp-sandbox/README.md` for both setups. The proxy is ON on staging and production since
+3 Dec 2026 (`MCP_SANDBOX_SETTINGS.*.enabled`), but only where the app runs on one of its deployment's
+`appOrigins`, which equal the site's `frame-ancestors` (pinned): my./anna.alldone.app and the web.app
+hosts in production, mystaging.alldone.app, the web.app hosts and localhost:19006 on staging.
+Anywhere else, notably the iOS shell (`capacitor://localhost`, not tried with the proxy), the view
+keeps the srcdoc frame instead of one the site refuses. Outside production a browser can set the
+proxy for itself (`localStorage['alldone.mcpSandbox']`, not held to `appOrigins`). An origin under alldone.app is refused
 outright (cookie tossing). Permissions: only `clipboardWrite` is granted (inner frame `allow`);
 camera, microphone and location would need a consent prompt per app. Pinned by
 `mcpAppSandbox.test.js` and, in real Chromium, `browser-tests/mcp-sandbox/run.js` (view on the
