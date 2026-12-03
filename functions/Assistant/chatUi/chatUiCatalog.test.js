@@ -195,6 +195,36 @@ describe('validateChatUi', () => {
         expect(errors).toMatch(/objectId: must be the exact id/)
     })
 
+    test('an artifact card may pin a version; no other object has versions (AT-3209)', () => {
+        const artifact = {
+            id: 'root',
+            component: 'ObjectCard',
+            objectType: 'artifact',
+            objectId: 'A1',
+            projectId: 'P1',
+        }
+        const pinned = validateChatUi({ fallbackText: 'Dashboard', components: [{ ...artifact, versionId: 'v2' }] })
+        expect(pinned.ok).toBe(true)
+        expect(objectReferencesOf(pinned.ui)).toEqual([
+            { id: 'root', objectType: 'artifact', objectId: 'A1', projectId: 'P1', versionId: 'v2' },
+        ])
+        // Without a version it shows the current one.
+        const current = validateChatUi({ fallbackText: 'Dashboard', components: [artifact] })
+        expect(objectReferencesOf(current.ui)).toEqual([
+            { id: 'root', objectType: 'artifact', objectId: 'A1', projectId: 'P1' },
+        ])
+
+        expect(
+            errorsOf({
+                fallbackText: 'x',
+                components: [{ ...artifact, objectType: 'task', versionId: 'v2' }],
+            })
+        ).toMatch(/\(root\)\.versionId: only an artifact has versions/)
+        expect(errorsOf({ fallbackText: 'x', components: [{ ...artifact, versionId: 'version 2' }] })).toMatch(
+            /versionId: must be the exact id of a version/
+        )
+    })
+
     test('never throws on garbage', () => {
         expect(validateChatUi(null).ok).toBe(false)
         expect(validateChatUi({ fallbackText: 'x', components: 'root' }).ok).toBe(false)

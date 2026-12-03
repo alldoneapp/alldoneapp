@@ -183,6 +183,52 @@ describe('executeShowUi', () => {
         expect(runtime.onShowUi).not.toHaveBeenCalled()
     })
 
+    test('an artifact card is checked like any object, and its pinned version must exist (AT-3209)', async () => {
+        const runtime = runRuntime()
+        const artifactCard = {
+            fallbackText: 'Sales dashboard',
+            components: [
+                {
+                    id: 'root',
+                    component: 'ObjectCard',
+                    objectType: 'artifact',
+                    objectId: 'A1',
+                    projectId: 'p1',
+                    versionId: 'v1',
+                },
+            ],
+        }
+        const assertObjectAccess = jest.fn(async () => {})
+        const assertArtifactVersionExists = jest.fn(async () => {})
+
+        const shown = await executeShowUi({
+            db: {},
+            toolArgs: artifactCard,
+            toolRuntimeContext: runtime,
+            assertObjectAccess,
+            assertArtifactVersionExists,
+        })
+        expect(shown.success).toBe(true)
+        expect(assertObjectAccess).toHaveBeenCalledWith({}, 'u1', 'p1', 'artifact', 'A1')
+        expect(assertArtifactVersionExists).toHaveBeenCalledWith(
+            {},
+            expect.objectContaining({ projectId: 'p1', objectId: 'A1', versionId: 'v1' })
+        )
+
+        runtime.onShowUi.mockClear()
+        const refused = await executeShowUi({
+            db: {},
+            toolArgs: artifactCard,
+            toolRuntimeContext: runtime,
+            assertObjectAccess,
+            assertArtifactVersionExists: jest.fn(async () => {
+                throw new Error('Version not found')
+            }),
+        })
+        expect(refused.errors[0]).toMatch(/artifact "A1" in project "p1" cannot be shown \(Version not found\)/)
+        expect(runtime.onShowUi).not.toHaveBeenCalled()
+    })
+
     test('without an answer comment there is nowhere to show a card', async () => {
         const result = await executeShowUi({ db: {}, toolArgs: card, toolRuntimeContext: offerRuntime() })
         expect(result).toEqual(

@@ -35,7 +35,9 @@ const LIMITS = Object.freeze({
 // Sol writes `yes-text` style ids (AT-3209 eval).
 const ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/
 const FIRESTORE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
-const OBJECT_TYPES = ['task', 'note', 'goal', 'contact']
+// An `artifact` may pin one version (`versionId`): a card under the answer that wrote version 2
+// keeps showing version 2 after a version 3 exists (AT-3209, docs/claude/artifacts.md).
+const OBJECT_TYPES = ['task', 'note', 'goal', 'contact', 'artifact']
 
 const componentId = z.string().regex(ID_PATTERN, 'must be a letter or _ followed by letters, digits, _ or -')
 const plainText = max => z.string().trim().min(1).max(max)
@@ -87,8 +89,18 @@ const COMPONENT_SCHEMAS = {
             objectType: z.enum(OBJECT_TYPES),
             objectId: z.string().regex(FIRESTORE_ID_PATTERN, 'must be the exact id of an existing object'),
             projectId: z.string().regex(FIRESTORE_ID_PATTERN, 'must be the exact id of the project'),
+            versionId: z.string().regex(FIRESTORE_ID_PATTERN, 'must be the exact id of a version').optional(),
         })
-        .strict(),
+        .strict()
+        .superRefine((card, context) => {
+            if (card.versionId !== undefined && card.objectType !== 'artifact') {
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['versionId'],
+                    message: 'only an artifact has versions; leave versionId out',
+                })
+            }
+        }),
     ChoicePicker: z
         .object({
             id: componentId,
@@ -273,7 +285,13 @@ function objectReferencesOf(ui) {
     const components = ui?.surface?.createSurface?.components || []
     return components
         .filter(component => component.component === 'ObjectCard')
-        .map(({ id, objectType, objectId, projectId }) => ({ id, objectType, objectId, projectId }))
+        .map(({ id, objectType, objectId, projectId, versionId }) => ({
+            id,
+            objectType,
+            objectId,
+            projectId,
+            ...(versionId ? { versionId } : {}),
+        }))
 }
 
 module.exports = {

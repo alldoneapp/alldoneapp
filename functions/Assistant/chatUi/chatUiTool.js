@@ -101,6 +101,7 @@ async function executeShowUi({
     toolArgs,
     toolRuntimeContext,
     assertObjectAccess = require('../../shared/privacyAccess').assertObjectAccess,
+    assertArtifactVersionExists = require('../../Artifacts/artifactChatCards').assertArtifactVersionExists,
 }) {
     const runtime = toolRuntimeContext || {}
     if (typeof runtime.onShowUi !== 'function') {
@@ -125,6 +126,8 @@ async function executeShowUi({
                 reference.objectType,
                 reference.objectId
             )
+            // A pinned artifact version (AT-3209 artifacts in chats) must exist too.
+            if (reference.versionId) await assertArtifactVersionExists(db, reference)
         } catch (error) {
             objectErrors.push(
                 `${reference.id}: ${reference.objectType} "${reference.objectId}" in project "${reference.projectId}" ` +
