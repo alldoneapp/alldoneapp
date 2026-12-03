@@ -94,9 +94,6 @@ export default function MessageItemBody({
 
     // Awaiting-user is a durable state, not a transient spinner. Render its card
     // even if legacy/stale message-loading logic has already cleared isLoading.
-    // Cards press and reply under the chat's comment collection (`chat.type`, e.g. 'topics'), as
-    // ChatInput posts; `objectType` is the view's name for it, which is 'chats' in topic chats.
-    const cardChatType = chat?.type || objectType
     const isAwaitingVmInteraction = creatorData?.isAssistant && hasAwaitingVmInteraction(assistantRun)
     const isLoadingState = creatorData?.isAssistant && (isLoading || isAwaitingVmInteraction)
     const showFriendlyAssistantProgress = showsAssistantLiveActivity(creatorData?.isAssistant, isLoading, assistantRun)
@@ -536,7 +533,7 @@ export default function MessageItemBody({
                                 ui={card}
                                 uiState={uiState}
                                 projectId={projectId}
-                                objectType={cardChatType}
+                                objectType={objectType}
                                 objectId={chat?.id}
                                 commentId={messageId}
                                 assistantId={assistantId}
@@ -547,7 +544,7 @@ export default function MessageItemBody({
                             ui={ui}
                             uiState={uiState}
                             projectId={projectId}
-                            objectType={cardChatType}
+                            objectType={objectType}
                             objectId={chat?.id}
                             commentId={messageId}
                             assistantId={assistantId}

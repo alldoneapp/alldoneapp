@@ -3930,6 +3930,51 @@ const generateNotifications = (
     return batch.commit()
 }
 
+/**
+ * The text of a finished answer for its surfaces outside the thread (AT-3209,
+ * chatUi/chatUiText.js): `notificationText` for the push to `followerIds`, `previewText` for the
+ * last-comment previews stored on the chat and its parent object. Without cards both are the answer
+ * text. A tool card's fallback names an object read with `requestUserId`'s access, so it is used
+ * only where that person is the only reader: the push when they are the only follower, the previews
+ * when the chat's STORED privacy names only them (the request's `isPublicFor` is not trusted here).
+ */
+async function getAnswerTextsOutsideThread({
+    db,
+    projectId,
+    objectId,
+    commentText,
+    cards,
+    requestUserId,
+    followerIds,
+}) {
+    const {
+        CARD_PLACEHOLDER_TEXT,
+        MEMBERS,
+        chatCardAudience,
+        chatCommentTextWithCards,
+    } = require('./chatUi/chatUiText')
+    const comment = { ui: cards?.ui || null, toolCards: Array.isArray(cards?.toolCards) ? cards.toolCards : [] }
+    const textFor = audience =>
+        chatCommentTextWithCards(commentText, comment, {
+            audience,
+            placeholder: CARD_PLACEHOLDER_TEXT,
+            separator: '\n',
+        })
+    let previewAudience = MEMBERS
+    if (comment.toolCards.length > 0 && requestUserId) {
+        try {
+            const chat = await db.doc(`chatObjects/${projectId}/chats/${objectId}`).get()
+            previewAudience = chatCardAudience({ ownerId: requestUserId, readerIds: chat.data()?.isPublicFor })
+        } catch (error) {
+            console.warn('[chat ui] chat privacy unreadable; previews keep tool cards out', { error: error.message })
+        }
+    }
+    return {
+        notificationText: textFor(chatCardAudience({ ownerId: requestUserId, readerIds: followerIds })),
+        previewText: textFor(previewAudience),
+    }
+}
+
 const getCurrentFollowerIds = async (followerIds, projectId, objectType, objectId, isPublicFor) => {
     try {
         // If followerIds is already provided, use that
@@ -12035,12 +12080,19 @@ async function storeChunks(
         // no tool; `isChatUiEnabledForRun` also refuses phone, WhatsApp call and email runs, whose
         // reader would see the text alone. WhatsApp text runs hold their card themselves and send its
         // choices as WhatsApp buttons or a list (WhatsApp/whatsAppChatCards.js).
-        runtimeContextForTools.onShowUi = ui => queueCommentUpdate({ ui })
+        // The cards written are also kept here: the notification and the last-comment previews read
+        // text only and take the cards' fallback text from them (chatUi/chatUiText.js).
+        const answerCards = { ui: null, toolCards: [] }
+        const queueCardUpdate = update => {
+            if (!vmHandoffFrozen) Object.assign(answerCards, update)
+            return queueCommentUpdate(update)
+        }
+        runtimeContextForTools.onShowUi = ui => queueCardUpdate({ ui })
         // Cards the server attaches from tool results (`toolCards`, e.g. an artifact's preview) go
         // the same way, in call order and bounded; `attachToolCard` (chatUi/chatUiToolCards.js) applies
         // the rules of show_ui before it calls this.
         const { createToolCardCollector } = require('./chatUi/chatUiToolCards')
-        runtimeContextForTools.onToolCard = createToolCardCollector(update => queueCommentUpdate(update))
+        runtimeContextForTools.onToolCard = createToolCardCollector(update => queueCardUpdate(update))
         // MCP Apps views that show the arguments the model is still writing (AT-3209).
         runtimeContextForTools.mcpAppPartialInputs = createMcpAppPartialInputsForRun(runtimeContextForTools)
 
@@ -13165,7 +13217,19 @@ async function storeChunks(
         // Simple validation: warn if assistant mentioned actions without tool calls
         validateToolCallConsistency(commentText)
 
-        const lastComment = cleanTextMetaData(removeFormatTagsFromText(commentText), true)
+        // An answer may be a card and little or no text (AT-3209): the push and the previews then
+        // read the cards' fallback text, as far as their readers may see it.
+        const { notificationText, previewText } = await getAnswerTextsOutsideThread({
+            db: admin.firestore(),
+            projectId,
+            objectId,
+            commentText,
+            cards: answerCards,
+            requestUserId,
+            followerIds: currentFollowerIds,
+        })
+        const notificationComment = cleanTextMetaData(removeFormatTagsFromText(notificationText), true)
+        const lastComment = cleanTextMetaData(removeFormatTagsFromText(previewText), true)
         if (ENABLE_DETAILED_LOGGING) {
             console.log('Generated last comment:', {
                 hasLastComment: !!lastComment,
@@ -13217,7 +13281,7 @@ async function storeChunks(
                     projectname,
                     chatLink,
                     commentId,
-                    lastComment,
+                    notificationComment,
                     currentFollowerIds,
                     assistantId,
                     requestUserId
@@ -13255,7 +13319,7 @@ async function storeChunks(
             console.log('Updating last comment data...')
         }
         promises.push(
-            updateLastCommentDataOfChatParentObject(projectId, objectId, objectType, commentText, STAYWARD_COMMENT)
+            updateLastCommentDataOfChatParentObject(projectId, objectId, objectType, previewText, STAYWARD_COMMENT)
         )
 
         // Final operations
@@ -16355,6 +16419,7 @@ module.exports = {
     postUserRequestComment,
     collectAssistantTextWithToolCalls,
     storeChunks,
+    getAnswerTextsOutsideThread,
     buildConversationAfterToolExecution,
     buildConversationAfterToolExecutions,
     buildConversationSafeToolResult,

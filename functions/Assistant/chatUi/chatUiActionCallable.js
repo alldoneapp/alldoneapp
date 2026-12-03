@@ -37,11 +37,7 @@ const {
 } = require('./chatUiState')
 const { ACTION_DEFINITIONS, ChatCardActionError, runHostAction, undoHostAction } = require('./chatUiActions')
 
-// The comment collections under chatComments/{projectId}/ a card may be pressed in. Not 'users': its
-// access check is project membership alone (shared/privacyAccess.js), too loose for actions.
-const CHAT_TYPES = new Set(['tasks', 'topics', 'notes', 'goals', 'contacts', 'skills', 'assistants', 'artifacts'])
-// What a view may call a collection: topic chats are 'chats' in the client's views (ChatDetailedView).
-const CHAT_TYPE_ALIASES = { chats: 'topics' }
+const CHAT_TYPES = new Set(['tasks', 'topics', 'notes', 'goals', 'contacts', 'skills', 'assistants'])
 const GLOBAL_PROJECT_ID = 'globalProject'
 const MAX_VALUES_BYTES = 8192
 const MAX_REPLY_LENGTH = 2000
@@ -60,8 +56,7 @@ const newId = () => crypto.randomBytes(10).toString('hex')
 
 function normalizeRequest(data) {
     if (!data || typeof data !== 'object') fail('invalid-argument', 'A request is required.')
-    const { projectId, objectId, commentId, surfaceId, componentId, values } = data
-    const objectType = CHAT_TYPE_ALIASES[data.objectType] || data.objectType
+    const { projectId, objectType, objectId, commentId, surfaceId, componentId, values } = data
     for (const [key, value] of Object.entries({ projectId, objectId, commentId })) {
         if (typeof value !== 'string' || !FIRESTORE_ID_PATTERN.test(value))
             fail('invalid-argument', `${key} is invalid.`)

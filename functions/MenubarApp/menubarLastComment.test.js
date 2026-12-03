@@ -73,6 +73,55 @@ describe('menubar cross-project last comment', () => {
         expect(isChatVisibleToUser({ isPublicFor: ['other-user'] }, 'user-1')).toBe(false)
     })
 
+    test('a last comment that is a chat card shows its plain text (AT-3209)', async () => {
+        const CATALOG = 'https://alldone.app/a2ui/catalogs/chat/v1'
+        const docs = {
+            'projects/project-2': { userIds: ['user-1'], name: 'Launch' },
+            'chatObjects/project-2/chats/topic-1': { title: 'Planning' },
+            'assistants/project-2/items/assistant-1': { displayName: 'Anna' },
+        }
+        const comment = {
+            creatorId: 'assistant-1',
+            fromAssistant: true,
+            commentText: '',
+            created: 900,
+            assistantRun: { requestUserId: 'user-1' },
+            ui: {
+                catalogId: CATALOG,
+                fallbackText: 'Which day? Monday or Tuesday',
+                surface: { createSurface: { surfaceId: 'card_1', catalogId: CATALOG, components: [] } },
+            },
+        }
+        const query = {
+            orderBy: () => query,
+            limit: () => query,
+            get: async () => ({ empty: false, docs: [{ id: 'comment-1', data: () => comment }] }),
+        }
+        const db = {
+            doc: path => ({ get: async () => ({ exists: !!docs[path], data: () => docs[path] }) }),
+            collection: () => query,
+        }
+        const notifications = [
+            {
+                projectId: 'project-2',
+                chatId: 'topic-1',
+                chatType: 'topics',
+                followed: true,
+                date: 800,
+                commentId: 'comment-1',
+            },
+        ]
+        const result = await getMenubarLastComment(
+            db,
+            'user-1',
+            {},
+            ['project-2'],
+            'https://my.alldone.app',
+            notifications
+        )
+        expect(result).toMatchObject({ text: 'Which day? Monday or Tuesday', richText: 'Which day? Monday or Tuesday' })
+    })
+
     test('resolves the selected notification to its latest comment in another project', async () => {
         const docs = {
             'projects/project-2': { userIds: ['user-1'], name: 'Launch' },

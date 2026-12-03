@@ -15,7 +15,7 @@
 // how its answer looks, like the wiki tools and `load_skill`), and no MCP tool: an MCP client writes
 // no assistant answer to attach a card to (docs/claude/assistant-models-and-tools.md).
 
-const { objectReferencesOf, validateChatUi } = require('./chatUiCatalog')
+const { CHAT_UI_CATALOG_ID, objectReferencesOf, validateChatUi } = require('./chatUiCatalog')
 const { CHAT_UI_TOOL_NAME, showUiSchema } = require('./chatUiContract')
 
 const ROLLOUT_DOC_PATH = 'chatUiSettings/rollout'
@@ -199,11 +199,10 @@ async function executeShowUi({
         createdAt: Date.now(),
     }
     await runtime.onShowUi(ui)
-    // No catalog id here: it is a URL, and a model that sees a URL in a tool result tends to paste
-    // it into its answer (seen 2026-12-03: the answer ended with the catalog link as a link chip).
     return {
         success: true,
         shown: true,
+        catalogId: CHAT_UI_CATALOG_ID,
         message:
             'The card is shown under your answer. Still write your text answer; do not repeat the options as a list ' +
             'unless they matter for reading without the card.',

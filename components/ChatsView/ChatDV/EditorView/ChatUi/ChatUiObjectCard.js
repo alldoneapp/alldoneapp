@@ -97,7 +97,7 @@ function ChatUiStoredObjectCard({ objectType, projectId, objectId }) {
             <Text style={[styles.title, done && styles.doneTitle]} numberOfLines={2}>
                 {titleOf(objectType, object)}
             </Text>
-            <Text style={styles.open}>{translate('chat_ui_open_object')}</Text>
+            <Text style={styles.open}>{translate('Open')}</Text>
         </TouchableOpacity>
     )
 }

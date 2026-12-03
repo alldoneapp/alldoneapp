@@ -2,7 +2,7 @@ const { createFakeFirestore } = require('../../Tests/fakeFirestore')
 const { validateChatUi } = require('./chatUiCatalog')
 const { ChatCardActionError } = require('./chatUiActions')
 const { RUNNING_STALE_MS } = require('./chatUiState')
-const { normalizeRequest, runChatCardAction } = require('./chatUiActionCallable')
+const { runChatCardAction } = require('./chatUiActionCallable')
 
 const COMMENT_PATH = 'chatComments/P1/topics/C1/comments/A1'
 const NOW = 1_000_000_000
@@ -126,24 +126,6 @@ const codeOf = promise =>
         () => 'resolved',
         error => (error instanceof ChatCardActionError ? error.code : `unexpected: ${error.message}`)
     )
-
-describe('where the press points', () => {
-    const base = { projectId: 'p1', objectId: 'c1', commentId: 'm1', surfaceId: 'card_1', componentId: 'b1' }
-
-    it('reads a topic chat the client calls "chats" as its comment collection "topics" (seen 2026-12-03)', () => {
-        expect(normalizeRequest({ ...base, objectType: 'chats' }).objectType).toBe('topics')
-        expect(normalizeRequest({ ...base, objectType: 'topics' }).objectType).toBe('topics')
-    })
-
-    it('takes the chats an assistant answers in, and nothing else', () => {
-        for (const type of ['tasks', 'notes', 'goals', 'contacts', 'skills', 'assistants', 'artifacts']) {
-            expect(normalizeRequest({ ...base, objectType: type }).objectType).toBe(type)
-        }
-        expect(() => normalizeRequest({ ...base, objectType: 'projects' })).toThrow('objectType is invalid.')
-        expect(() => normalizeRequest({ ...base, objectType: 'users' })).toThrow('objectType is invalid.')
-        expect(() => normalizeRequest({ ...base, objectType: '../x' })).toThrow('objectType is invalid.')
-    })
-})
 
 describe('who may press, and on what', () => {
     test('signed in, with a well-formed request, in a chat the presser can read', async () => {
