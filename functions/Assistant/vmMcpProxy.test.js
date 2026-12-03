@@ -6,6 +6,9 @@ const {
     isAlldoneMcpServerUrl,
     selectVmMcpServers,
     listVmMcpTools,
+    selectVmFirstPartyTools,
+    mergeVmTargets,
+    pickDeclaredArgs,
     mintVmMcpToken,
     verifyVmMcpToken,
     getVmMcpProxyUrl,
@@ -115,10 +118,18 @@ const fakeReq = ({ method = 'POST', token, body }) => {
 const jobToken = (overrides = {}) =>
     mintVmMcpToken({ correlationId: 'job-1', userId: 'user-1', expiresAtMs: NOW + 60_000, ...overrides }, ENV)
 
-function setup({ job = {}, project = { userIds: ['user-1'] }, assistants = null, tools = null } = {}) {
+function setup({
+    job = {},
+    project = { userIds: ['user-1'] },
+    assistants = null,
+    tools = null,
+    assistantDocs = {},
+    nativeResult = { ok: true },
+} = {}) {
     _toolCache.clear()
     const db = fakeDb({
         docs: {
+            ...assistantDocs,
             'pendingWebhooks/job-1': {
                 kind: 'vm_job',
                 userId: 'user-1',
@@ -146,13 +157,19 @@ function setup({ job = {}, project = { userIds: ['user-1'] }, assistants = null,
     const resolveMcpSecret = jest.fn(async ({ authType }) =>
         authType === 'alldone_app' ? { token: 'user-token' } : { token: 'stored' }
     )
-    const deps = { mcpClient: { listTools, callTool }, resolveMcpSecret, alldoneMcpOrigins: ALLDONE_ORIGINS }
+    const executeToolNatively = jest.fn(async () => nativeResult)
+    const deps = {
+        mcpClient: { listTools, callTool },
+        resolveMcpSecret,
+        executeToolNatively,
+        alldoneMcpOrigins: ALLDONE_ORIGINS,
+    }
     const send = async (body, { token = jobToken(), method = 'POST' } = {}) => {
         const res = fakeRes()
         await handleVmMcpRequest(fakeReq({ method, token, body }), res, { db, env: ENV, deps, nowMs: NOW })
         return res
     }
-    return { db, deps, listTools, callTool, resolveMcpSecret, send }
+    return { db, deps, listTools, callTool, resolveMcpSecret, executeToolNatively, send }
 }
 
 describe('vmMcpProxy tokens and URL', () => {
@@ -573,5 +590,186 @@ describe('handleVmMcpRequest', () => {
             { jsonrpc: '2.0', id: 1, result: {} },
             { jsonrpc: '2.0', id: 2, error: { code: -32601, message: 'Method not found: resources/list' } },
         ])
+    })
+})
+
+// AT-3186: a VM run of the CTO could not call get_inbox_days. The CTO had `mcp_servers` on but no
+// server configured, so the proxy offered nothing at all; first-party tools were never part of it.
+describe('first-party Alldone tools (AT-3186)', () => {
+    beforeEach(() => {
+        jest.spyOn(console, 'log').mockImplementation(() => {})
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+    afterEach(() => jest.restoreAllMocks())
+
+    // Synthetic fixtures only: a full day of 120 tasks in the shape get_inbox_days returns.
+    const syntheticDay = (date, count) => ({
+        date,
+        closed: true,
+        taskCount: count,
+        tasks: Array.from({ length: count }, (_, index) => ({
+            key: `p-synthetic:t${index}`,
+            projectId: 'p-synthetic',
+            taskId: `t${index}`,
+            name: `Synthetic task ${index} with a name long enough to look like a real one`,
+            origin: ['self', 'calendar', 'email', 'other'][index % 4],
+            timesPostponed: index % 9,
+            recurrence: index % 5 === 0 ? 'daily' : 'never',
+            isObservedTask: index % 7 === 0,
+            outcome: { result: ['done', 'postponed', 'left', 'gone'][index % 4] },
+        })),
+        addedTasks: [],
+    })
+    const syntheticInbox = { detail: 'tasks', days: [syntheticDay('2026-01-02', 120)] }
+
+    const ctoDoc = allowedTools => ({ 'assistants/p1/items/cto': { allowedTools, mcpServers: [] } })
+    const onlyCto = allowedTools => [{ id: 'cto', data: { allowedTools, mcpServers: [] } }]
+    const callInboxDays = (send, args) =>
+        send({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'get_inbox_days', arguments: args } })
+
+    test('selectVmFirstPartyTools offers only allowlisted tools the Tools Access has on', () => {
+        expect(selectVmFirstPartyTools({ allowedTools: ['get_inbox_days', 'get_tasks', 'create_task'] })).toEqual([
+            'get_inbox_days',
+        ])
+        expect(selectVmFirstPartyTools({ allowedTools: ['mcp_servers', 'get_tasks'] })).toEqual([])
+        expect(selectVmFirstPartyTools({})).toEqual([])
+        expect(selectVmFirstPartyTools(null)).toEqual([])
+    })
+
+    test('an assistant with get_inbox_days and no MCP server now gets a project tools server', async () => {
+        const allowed = ['mcp_servers', 'get_inbox_days', 'execute_task_in_vm']
+        const { db, deps } = setup({ assistants: onlyCto(allowed), assistantDocs: ctoDoc(allowed) })
+        const context = await describeVmProjectTools({
+            projectId: 'p1',
+            assistantId: 'cto',
+            requestUserId: 'user-1',
+            db,
+            deps,
+        })
+        expect(context).toMatchObject({ enabled: true, serverName: 'project_tools', toolCount: 1, sharedBrowser: null })
+        expect(context.apps).toEqual([expect.objectContaining({ name: 'Alldone (read-only)', toolCount: 1 })])
+    })
+
+    test('allowed read: listed read-only with the assistant schema, run natively as the job user', async () => {
+        const { send, executeToolNatively } = setup({
+            assistantDocs: ctoDoc(['get_inbox_days']),
+            nativeResult: syntheticInbox,
+        })
+        const list = await send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+        const tool = list.body.result.tools.find(item => item.name === 'get_inbox_days')
+        expect(tool).toMatchObject({
+            annotations: { readOnlyHint: true, destructiveHint: false },
+            inputSchema: { type: 'object', properties: { startDate: expect.any(Object), detail: expect.any(Object) } },
+        })
+
+        const args = { startDate: '2026-01-02', endDate: '2026-01-02', detail: 'tasks' }
+        const res = await callInboxDays(send, args)
+        expect(executeToolNatively).toHaveBeenCalledWith('get_inbox_days', args, 'p1', 'cto', 'user-1', {}, null)
+        expect(res.body.result.isError).toBeUndefined()
+        // The proxy hands a full synthetic day of 120 tasks through untrimmed.
+        expect(JSON.parse(res.body.result.content[0].text)).toEqual(syntheticInbox)
+        expect(res.body.result.content[0].text.length).toBe(JSON.stringify(syntheticInbox).length)
+    })
+
+    test("the global assistant's Tools Access counts when the project has no copy of it", async () => {
+        const { send } = setup({
+            assistants: [],
+            assistantDocs: { 'assistants/globalProject/items/cto': { allowedTools: ['get_inbox_days'] } },
+        })
+        const list = await send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+        expect(list.body.result.tools.map(tool => tool.name)).toEqual(['get_inbox_days'])
+    })
+
+    test('missing grant: without get_inbox_days in Tools Access it is neither listed nor callable', async () => {
+        for (const assistantDocs of [ctoDoc(['mcp_servers', 'get_tasks']), ctoDoc(undefined), {}]) {
+            const { send, executeToolNatively } = setup({ assistantDocs })
+            const list = await send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+            expect(list.body.result.tools.map(tool => tool.name)).not.toContain('get_inbox_days')
+            const res = await callInboxDays(send, { detail: 'tasks' })
+            expect(res.body.result).toMatchObject({ isError: true })
+            expect(res.body.result.content[0].text).toContain('Unknown tool')
+            expect(executeToolNatively).not.toHaveBeenCalled()
+        }
+    })
+
+    test('identity isolation: the user comes from the job, never from the arguments', async () => {
+        const { send, executeToolNatively } = setup({ assistantDocs: ctoDoc(['get_inbox_days']) })
+        await callInboxDays(send, {
+            detail: 'tasks',
+            userId: 'mallory',
+            creatorId: 'mallory',
+            requestUserId: 'mallory',
+            projectId: 'other-project',
+        })
+        expect(executeToolNatively).toHaveBeenCalledTimes(1)
+        expect(executeToolNatively).toHaveBeenCalledWith(
+            'get_inbox_days',
+            { detail: 'tasks' },
+            'p1',
+            'cto',
+            'user-1',
+            {},
+            null
+        )
+
+        // Another user's token cannot use this job, and so cannot read user-1's days.
+        const other = await send(
+            { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_inbox_days', arguments: {} } },
+            { token: jobToken({ userId: 'mallory' }) }
+        )
+        expect(other.statusCode).toBe(403)
+        expect(executeToolNatively).toHaveBeenCalledTimes(1)
+
+        // A finished job's token reads nothing either.
+        const done = setup({ assistantDocs: ctoDoc(['get_inbox_days']), job: { status: 'completed' } })
+        expect((await callInboxDays(done.send, {})).statusCode).toBe(403)
+        expect(done.executeToolNatively).not.toHaveBeenCalled()
+    })
+
+    test('disallowed tools: other native tools stay out even when the assistant may use them', async () => {
+        const allowed = ['get_inbox_days', 'get_tasks', 'create_task', 'update_task', 'get_notes', 'search_gmail']
+        const { send, executeToolNatively } = setup({ assistants: onlyCto(allowed), assistantDocs: ctoDoc(allowed) })
+        const list = await send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+        expect(list.body.result.tools.map(tool => tool.name)).toEqual(['get_inbox_days'])
+        for (const name of ['create_task', 'update_task', 'get_tasks', 'search_gmail']) {
+            const res = await send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: {} } })
+            expect(res.body.result).toMatchObject({ isError: true })
+        }
+        expect(executeToolNatively).not.toHaveBeenCalled()
+    })
+
+    test('a failing read comes back as a tool error', async () => {
+        const { send, executeToolNatively } = setup({ assistantDocs: ctoDoc(['get_inbox_days']) })
+        executeToolNatively.mockRejectedValueOnce(new Error('At most 7 days per call with detail "tasks"'))
+        const res = await callInboxDays(send, { detail: 'tasks', startDate: '2026-01-01', endDate: '2026-01-20' })
+        expect(res.body.result).toMatchObject({ isError: true })
+        expect(res.body.result.content[0].text).toContain('At most 7 days')
+    })
+
+    test("a remote tool of the same name keeps working under its server's label", () => {
+        const firstParty = [{ name: 'get_inbox_days', remoteName: 'get_inbox_days', firstParty: true, definition: {} }]
+        const remote = [
+            {
+                name: 'get_inbox_days',
+                remoteName: 'get_inbox_days',
+                server: { id: 'own', label: 'My Alldone' },
+                definition: { name: 'get_inbox_days' },
+            },
+            { name: 'story_create', remoteName: 'story_create', server: { id: 's' }, definition: {} },
+        ]
+        const merged = mergeVmTargets(firstParty, remote)
+        expect(merged.map(target => target.name)).toEqual([
+            'get_inbox_days',
+            'my_alldone__get_inbox_days',
+            'story_create',
+        ])
+        expect(merged[0].firstParty).toBe(true)
+        expect(merged[1].definition.name).toBe('my_alldone__get_inbox_days')
+    })
+
+    test('pickDeclaredArgs keeps only what the schema declares', () => {
+        const definition = { inputSchema: { properties: { a: {}, b: {} } } }
+        expect(pickDeclaredArgs(definition, { a: 1, c: 3 })).toEqual({ a: 1 })
+        expect(pickDeclaredArgs(definition, null)).toEqual({})
     })
 })
