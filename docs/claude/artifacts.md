@@ -301,7 +301,12 @@ from `ChatUi/chatUiToolCards.js`). An artifact card is `ChatUi/ChatUiArtifactCar
   opens it in the right-hand pane (artifact paths are Anna navigation paths); elsewhere the card's
   own click handler sends it through `URLTrigger`. The new-tab icon is an `<a target="_blank"
 rel="noopener noreferrer" data-anna-open-in-app>`: `openViewInNewWindow` cannot be used with
-  noopener (`window.open` then returns null and its fallback opens a second tab). `show_workspace`
+  noopener (`window.open` then returns null and its fallback opens a second tab). Inside an installed
+  desktop app (PWA) its href is the out-of-scope bounce (`getBrowserTabHref`, `utils/openInNewWindow.js`,
+  AT-2345), or the app would open it as another app window instead of a browser tab (Karsten
+  2026-12-03: "sollte immer im Browser geöffnet werden"). The redirector admits anna.alldone.app too.
+  The artifact view's "Open full screen" uses the same `external-link` icon; its target
+  (artifacts.alldone.app or the serve URL) is another origin, so it already opens in the browser. `show_workspace`
   can also present an artifact (`isAnnaWorkspacePath` accepts `/projects/{p}/artifacts/{id}`,
   `annaWorkspace.js` builds it).
 - Previews are expensive, so a frame mounts only once its card comes near the screen

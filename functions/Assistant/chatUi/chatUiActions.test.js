@@ -287,7 +287,11 @@ describe('runHostAction: as the presser, through the shared tool code', () => {
 
     test('a failing tool is reported as a failed action with the tool’s words', async () => {
         const deps = makeDeps({ executeTool: jest.fn(async () => ({ success: false, error: 'Task is locked' })) })
-        await expect(run('completeTask', { projectId: 'P1', taskId: 'T1' }, { deps })).rejects.toThrow('Task is locked')
+        const error = await run('completeTask', { projectId: 'P1', taskId: 'T1' }, { deps }).catch(caught => caught)
+        expect(error.message).toBe('Task is locked')
+        // The app names it in the presser's language and adds the tool's words.
+        expect(error.reason).toBe('taskNotCompleted')
+        expect(error.vars).toEqual({ detail: 'Task is locked' })
     })
 
     test('creates a task from the draft as the presser’s own request', async () => {
@@ -330,6 +334,8 @@ describe('runHostAction: as the presser, through the shared tool code', () => {
             expect(error).toBeInstanceOf(ChatCardActionError)
             expect(error.code).toBe('permission-denied')
             expect(error.message).toBe('Only Karsten can do this.')
+            expect(error.reason).toBe('onlyOwner')
+            expect(error.vars).toEqual({ name: 'Karsten' })
             expect(deps.executeTool).not.toHaveBeenCalled()
             expect(deps.sendDraft).not.toHaveBeenCalled()
         }
@@ -358,9 +364,10 @@ describe('runHostAction: as the presser, through the shared tool code', () => {
         expect(changed.sendDraft).not.toHaveBeenCalled()
 
         const gone = makeDeps({ resolveDraftTarget: jest.fn(async () => ({ error: 'not found' })) })
-        await expect(run('sendEmailDraft', { draftId: 'r-1' }, { spec, deps: gone })).rejects.toThrow(
-            /no longer exists/
-        )
+        const goneError = await run('sendEmailDraft', { draftId: 'r-1' }, { spec, deps: gone }).catch(caught => caught)
+        expect(goneError.message).toMatch(/no longer exists/)
+        expect(goneError.reason).toBe('draftGone')
+        expect(goneError.vars).toEqual({})
     })
 
     test('creates the event of the slot through create_calendar_event, unless the slot has passed', async () => {
@@ -417,6 +424,8 @@ describe('runHostAction: as the presser, through the shared tool code', () => {
         const error = await run('applyDailyPlan', context, { deps: failing }).catch(caught => caught)
         expect(error).toBeInstanceOf(ChatCardActionError)
         expect(error.message).toBe('This plan was made for another day. Please review it again.')
+        expect(error.reason).toBe('planNotApplied')
+        expect(error.vars).toEqual({ detail: 'This plan was made for another day. Please review it again.' })
     })
 
     test('undoes the pinned plan, and the follow-up undo only for the owner', async () => {

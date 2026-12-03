@@ -10,6 +10,7 @@ import ChatUiLink from './ChatUiLink'
 import { ChatUiKpi, ChatUiTable } from './ChatUiData'
 import { useChatUiReply } from './chatUiReply'
 import { pressChatCard } from './chatUiPress'
+import { chatUiErrorText } from './chatUiErrors'
 import { actionLabel, describeHostAction } from './chatUiHost'
 import { loadChatUiChart } from './loadChatUiChart'
 import {
@@ -388,7 +389,11 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
 function outcomeText(state, actions) {
     const name = state.by?.name || ''
     if (state.status === 'running') return translate('chat_ui_running')
-    if (state.status === 'failed') return translate('chat_ui_failed', { error: state.error || '' })
+    if (state.status === 'failed') {
+        return translate('chat_ui_failed', {
+            error: chatUiErrorText(state.errorReason, state.errorVars, state.error || ''),
+        })
+    }
     if (state.kind === 'reply') return translate('chat_ui_answered_by', { name, label: state.label || '' })
     if (state.kind === 'reject') return translate('chat_ui_rejected_by', { name })
     const what = describeHostAction(actions[state.componentId]) || state.result?.text || state.label || ''
