@@ -19,7 +19,12 @@ jest.mock('../UIComponents/Ghosts/ghostAnimation', () => ({
 jest.mock('./annaActivityContent', () => ({ loadAnnaActivityContent: jest.fn().mockResolvedValue(null) }))
 jest.mock('../../utils/connectionState', () => ({ isBrowserOffline: () => false }))
 let mockActivityState
-jest.mock('react-redux', () => ({ useSelector: selector => selector(mockActivityState) }))
+const mockDispatch = jest.fn()
+jest.mock('react-redux', () => ({
+    useSelector: selector => selector(mockActivityState),
+    useDispatch: () => mockDispatch,
+}))
+jest.mock('../../utils/NavigationService', () => ({ __esModule: true, default: { navigate: jest.fn() } }))
 
 // Keep the real Anna composer and send lifecycle; model the shared Quill input
 // as a textarea here. Real embed insertion is exercised by the browser harness.
@@ -852,7 +857,7 @@ describe('hold the microphone to send (AT-2929)', () => {
         await holdAndRelease('No Gold left.')
         expect(createObjectMessage).not.toHaveBeenCalled()
         expect(container.querySelector('textarea').value).toBe('No Gold left.')
-        expect(container.querySelector('[role="alert"]').textContent).toContain('You need Gold')
+        expect(container.querySelector('.anna-gold-notice [role="alert"]').textContent).toContain("You're out of Gold")
     })
 
     it('does not send while the selected project chat is still being resolved', async () => {
@@ -1331,8 +1336,63 @@ it('uses the selected assistant name in the welcome text, composer and Gold mess
     expect(container.querySelector('.anna-welcome').textContent).toContain('Talk with Carl Code Mentor.')
     await click('Show me my tasks')
     await submit()
-    expect(container.querySelector('[role="alert"]').textContent).toBe('You need Gold to talk with Carl Code Mentor.')
+    expect(container.querySelector('[role="alert"]').textContent).toBe(
+        "You're out of Gold for now. Get more with Premium or a one-time Gold pack to keep talking with Carl Code Mentor."
+    )
     expect(createObjectMessage).not.toHaveBeenCalled()
+})
+
+describe('Gold notice (AT-3211)', () => {
+    const notice = () => container.querySelector('.anna-composer .anna-gold-notice')
+
+    it('offers Premium where the composer refuses for lack of Gold, and opens Settings > Premium', async () => {
+        const NavigationService = require('../../utils/NavigationService').default
+        render({ assistant: { displayName: 'Anna' }, user: { uid: 'u1', gold: 0 } })
+        expect(notice()).toBeNull()
+        type('Hello')
+        await submit()
+        expect(notice().querySelector('[role="alert"]').textContent).toBe(
+            "You're out of Gold for now. Get more with Premium or a one-time Gold pack to keep talking with Anna."
+        )
+        // The gating is unchanged: nothing went out and the draft stays.
+        expect(createObjectMessage).not.toHaveBeenCalled()
+        expect(container.querySelector('textarea').value).toBe('Hello')
+        await act(async () => notice().querySelector('button').click())
+        expect(NavigationService.navigate).toHaveBeenCalledWith('SettingsView')
+        expect(mockDispatch).toHaveBeenCalledWith({
+            type: 'Navigate to settigns',
+            options: { selectedNavItem: 'SETTINGS_PREMIUM' },
+        })
+        // Opening Premium does not send the form or clear the draft.
+        expect(createObjectMessage).not.toHaveBeenCalled()
+        expect(container.querySelector('textarea').value).toBe('Hello')
+    })
+
+    it('is not shown for other refusals, which keep the plain message', async () => {
+        render({ offline: true, assistant: { displayName: 'Anna' }, user: { uid: 'u1', gold: 0 } })
+        type('Hello')
+        await submit()
+        expect(notice()).toBeNull()
+        render({ switching: true, assistant: { displayName: 'Anna' }, user: { uid: 'u1', gold: 0 } })
+        await submit()
+        expect(notice()).toBeNull()
+        render({ call: { status: 'idle', error: 'The call failed.' } })
+        expect(notice()).toBeNull()
+        expect(container.querySelector('.anna-composer .anna-error').textContent).toBe('The call failed.')
+        expect(container.textContent).not.toContain('View Premium')
+    })
+
+    it('goes away by itself once Gold has arrived, and a message can be sent', async () => {
+        render({ assistant: { displayName: 'Anna' }, user: { uid: 'u1', gold: 0 } })
+        type('Hello')
+        await submit()
+        expect(notice()).not.toBeNull()
+        render({ assistant: { displayName: 'Anna' }, user: { uid: 'u1', gold: 500 } })
+        expect(notice()).toBeNull()
+        expect(container.querySelector('.anna-composer [role="alert"]')).toBeNull()
+        await submit()
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+    })
 })
 
 it('retries a failed assistant request using the saved message without posting a duplicate', async () => {
@@ -3111,8 +3171,9 @@ describe('templates picked in the chat (AT-3153)', () => {
         render({ assistant: anna, user: { uid: 'u1', gold: 0 } })
         await pick(historicalFact)
         expect(container.querySelector('.anna-composer [role="alert"]').textContent).toBe(
-            'You need Gold to talk with Anna.'
+            "You're out of Gold for now. Get more with Premium or a one-time Gold pack to keep talking with Anna."
         )
+        expect(container.querySelector('.anna-composer .anna-gold-notice button').textContent).toContain('View Premium')
         expect(createObjectMessage).not.toHaveBeenCalled()
         expect(generateTaskFromPreConfig).not.toHaveBeenCalled()
     })
