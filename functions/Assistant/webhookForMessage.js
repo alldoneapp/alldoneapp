@@ -125,22 +125,13 @@ async function executeWebhookForUserMessage(input, deps = {}) {
     // from the webhook we called. It travels inside callbackUrl, so integrations that simply POST
     // to the callbackUrl they were given keep working; only its hash is stored.
     const callbackSecret = crypto.randomBytes(32).toString('hex')
-    // Signed callbacks: the webhook signs `${timestamp}.${rawBody}` with this key (HMAC-SHA256,
-    // X-Alldone-Timestamp / X-Alldone-Signature) and never sends a secret back. Unlike the bearer
-    // secret, the server needs the key itself to verify, so it is stored (pendingWebhooks is
-    // server-only in firestore.rules). A task with `requireSignedCallbacks` gets no bearer secret
-    // at all: its callbackUrl carries no token, so nothing that logs URLs can replay it.
-    const callbackSigningKey = crypto.randomBytes(32).toString('hex')
-    const requireSignedCallbacks = taskMetadata.requireSignedCallbacks === true
-    const callbackUrl = requireSignedCallbacks ? getCallbackUrl() : `${getCallbackUrl()}?token=${callbackSecret}`
+    const callbackUrl = `${getCallbackUrl()}?token=${callbackSecret}`
 
     // Store pending webhook state in Firestore
     const pendingWebhookRef = db.doc(`pendingWebhooks/${correlationId}`)
     await pendingWebhookRef.set({
         kind: WEBHOOK_TASK_KIND,
-        ...(requireSignedCallbacks ? {} : { callbackSecretHash: hashCallbackSecret(callbackSecret) }),
-        callbackSigningKey,
-        requireSignedCallbacks,
+        callbackSecretHash: hashCallbackSecret(callbackSecret),
         correlationId,
         userId,
         projectId,
@@ -161,8 +152,7 @@ async function executeWebhookForUserMessage(input, deps = {}) {
     const webhookPayload = {
         correlationId,
         callbackUrl,
-        ...(requireSignedCallbacks ? {} : { callbackSecret }),
-        callbackSigningKey,
+        callbackSecret,
         prompt: prompt || '', // User's message as the prompt
         taskId: objectId,
         userId,

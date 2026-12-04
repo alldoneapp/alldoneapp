@@ -2,7 +2,6 @@ const admin = require('firebase-admin')
 const crypto = require('crypto')
 const { Timestamp } = require('firebase-admin/firestore')
 const { hashCallbackSecret, WEBHOOK_TASK_KIND } = require('./webhookForMessage')
-const { verifyWebhookSignature } = require('../MenubarApp/alldoneTeamSignature')
 
 function readCallbackSecret(req) {
     const fromQuery = req.query?.token
@@ -12,68 +11,14 @@ function readCallbackSecret(req) {
     return value || ''
 }
 
-function hasValidCallbackSecret(req, pendingWebhook) {
+function isAuthenticCallback(req, pendingWebhook) {
+    if (!pendingWebhook || pendingWebhook.kind !== WEBHOOK_TASK_KIND) return false
     const expected = typeof pendingWebhook.callbackSecretHash === 'string' ? pendingWebhook.callbackSecretHash : ''
     const provided = readCallbackSecret(req)
     if (!expected || !provided) return false
     const actual = hashCallbackSecret(provided)
     if (actual.length !== expected.length) return false
     return crypto.timingSafeEqual(Buffer.from(actual), Buffer.from(expected))
-}
-
-function hasSignatureHeaders(req) {
-    const headers = req.headers || {}
-    return !!(headers['x-alldone-signature'] || headers['x-alldone-timestamp'])
-}
-
-function hasValidSignature(req, pendingWebhook) {
-    const key = typeof pendingWebhook.callbackSigningKey === 'string' ? pendingWebhook.callbackSigningKey : ''
-    if (!key) return false
-    return verifyWebhookSignature(req, [key], 'webhookCallback').valid === true
-}
-
-/**
- * A callback is authentic when it belongs to a webhook task and either carries a valid HMAC
- * signature (X-Alldone-Timestamp / X-Alldone-Signature over `${timestamp}.${rawBody}`, keyed with
- * the record's callbackSigningKey) or, unless the task requires signed callbacks, the per-request
- * bearer secret. A callback that sends signature headers is judged by its signature alone, so a
- * bad signature is never rescued by a token that leaked through a logged URL.
- */
-function isAuthenticCallback(req, pendingWebhook) {
-    if (!pendingWebhook || pendingWebhook.kind !== WEBHOOK_TASK_KIND) return false
-    if (hasSignatureHeaders(req)) return hasValidSignature(req, pendingWebhook)
-    if (pendingWebhook.requireSignedCallbacks === true) return false
-    return hasValidCallbackSecret(req, pendingWebhook)
-}
-
-const FINAL_STATUSES = ['completed', 'failed', 'cancelled', 'interrupted', 'expired']
-
-/**
- * Settle the record exactly once. Two callbacks racing used to both pass the status check and
- * both post a comment; the transaction lets only the first one through.
- * @returns {Promise<{outcome: 'settled'|'already'|'expired', status?: string}>}
- */
-async function settlePendingWebhook(db, ref, update) {
-    return db.runTransaction(async transaction => {
-        const snapshot = await transaction.get(ref)
-        const current = snapshot.exists ? snapshot.data() || {} : {}
-        if (FINAL_STATUSES.includes(current.status)) return { outcome: 'already', status: current.status }
-        if (current.expiresAt && Date.now() > current.expiresAt) {
-            transaction.update(ref, { status: 'expired', expiredAt: Date.now() })
-            return { outcome: 'expired' }
-        }
-        transaction.update(ref, update)
-        return { outcome: 'settled' }
-    })
-}
-
-function respondUnsettled(res, settled, correlationId) {
-    if (settled.outcome === 'expired') {
-        console.error('🌐 WEBHOOK CALLBACK: Webhook expired:', { correlationId })
-        return res.status(410).json({ error: 'Gone', message: 'Webhook request has expired' })
-    }
-    console.warn('🌐 WEBHOOK CALLBACK: Webhook already processed:', { correlationId, currentStatus: settled.status })
-    return res.status(200).json({ success: true, message: 'Webhook already processed', status: settled.status })
 }
 
 /**
@@ -116,8 +61,7 @@ async function processWebhookCallback(req, res) {
         }
 
         // Retrieve pending webhook state
-        const db = admin.firestore()
-        const pendingWebhookRef = db.doc(`pendingWebhooks/${correlationId}`)
+        const pendingWebhookRef = admin.firestore().doc(`pendingWebhooks/${correlationId}`)
         const pendingWebhookDoc = await pendingWebhookRef.get()
 
         if (!pendingWebhookDoc.exists) {
@@ -132,8 +76,8 @@ async function processWebhookCallback(req, res) {
 
         // This endpoint is public. A correlationId alone used to settle any pendingWebhooks record,
         // VM jobs included, whose ids are readable by task and comment readers (security audit
-        // 2026-11). Only webhook-task records are settled here, and only with a valid HMAC
-        // signature or the per-request secret that was sent to the webhook (see isAuthenticCallback).
+        // 2026-11). Only webhook-task records are settled here, and only with the per-request
+        // secret that was sent to the webhook inside its callbackUrl.
         if (!isAuthenticCallback(req, pendingWebhook)) {
             console.warn('🌐 WEBHOOK CALLBACK: Rejected callback without a valid secret:', { correlationId })
             return res.status(404).json({
@@ -148,6 +92,40 @@ async function processWebhookCallback(req, res) {
             objectId: pendingWebhook.objectId,
         })
 
+        // Check if already processed
+        if (['completed', 'failed', 'cancelled', 'interrupted'].includes(pendingWebhook.status)) {
+            console.warn('🌐 WEBHOOK CALLBACK: Webhook already processed:', {
+                correlationId,
+                currentStatus: pendingWebhook.status,
+            })
+            return res.status(200).json({
+                success: true,
+                message: 'Webhook already processed',
+                status: pendingWebhook.status,
+            })
+        }
+
+        // Check if expired
+        if (pendingWebhook.expiresAt && Date.now() > pendingWebhook.expiresAt) {
+            console.error('🌐 WEBHOOK CALLBACK: Webhook expired:', {
+                correlationId,
+                expiresAt: pendingWebhook.expiresAt,
+                now: Date.now(),
+            })
+            await pendingWebhookRef.update({
+                status: 'expired',
+                expiredAt: Date.now(),
+            })
+            return res.status(410).json({
+                error: 'Gone',
+                message: 'Webhook request has expired',
+            })
+        }
+
+        // Validate webhook signature if provided (optional for now)
+        // TODO: Implement signature validation for production use
+        // validateWebhookSignature(req, pendingWebhook.webhookSecret)
+
         const { projectId, objectId, assistantId, userIdsToNotify, isPublicFor } = pendingWebhook
 
         // Handle error status from external service
@@ -158,13 +136,13 @@ async function processWebhookCallback(req, res) {
                 status,
             })
 
-            const settled = await settlePendingWebhook(db, pendingWebhookRef, {
+            // Update webhook status to failed
+            await pendingWebhookRef.update({
                 status: 'failed',
                 error: error || 'Unknown error from external service',
                 failedAt: Date.now(),
                 callbackData: { status, error, metadata },
             })
-            if (settled.outcome !== 'settled') return respondUnsettled(res, settled, correlationId)
 
             // Store error message as a comment
             const errorCommentId = Date.now().toString() + '-' + Math.random().toString(36).substring(2, 10)
@@ -212,15 +190,6 @@ async function processWebhookCallback(req, res) {
             hasOutput: !!output,
         })
 
-        const settled = await settlePendingWebhook(db, pendingWebhookRef, {
-            status: 'completed',
-            output,
-            metadata: metadata || {},
-            completedAt: Date.now(),
-            callbackData: { status, output, metadata },
-        })
-        if (settled.outcome !== 'settled') return respondUnsettled(res, settled, correlationId)
-
         // Store result as a comment
         const commentText = formatWebhookResult(output)
         const commentId = Date.now().toString() + '-' + Math.random().toString(36).substring(2, 10)
@@ -245,6 +214,15 @@ async function processWebhookCallback(req, res) {
 
         // Update chat object with result comment
         await updateChatObjectWithComment(projectId, objectId, assistantId, commentText, 'STAYWARD_COMMENT')
+
+        // Update webhook status to completed
+        await pendingWebhookRef.update({
+            status: 'completed',
+            output,
+            metadata: metadata || {},
+            completedAt: Date.now(),
+            callbackData: { status, output, metadata },
+        })
 
         console.log('🌐 WEBHOOK CALLBACK: Successfully processed webhook callback:', {
             correlationId,
@@ -315,6 +293,23 @@ async function updateChatObjectWithComment(projectId, objectId, assistantId, com
         })
         // Don't throw - this is not critical
     }
+}
+
+/**
+ * Validate webhook signature (placeholder for future implementation)
+ * @param {Object} req - Express request object
+ * @param {string} webhookSecret - Secret key for validating webhook
+ */
+function validateWebhookSignature(req, webhookSecret) {
+    // TODO: Implement signature validation
+    // Example: HMAC SHA256 signature validation
+    // const signature = req.headers['x-webhook-signature']
+    // const body = JSON.stringify(req.body)
+    // const expectedSignature = crypto.createHmac('sha256', webhookSecret).update(body).digest('hex')
+    // if (signature !== expectedSignature) {
+    //     throw new Error('Invalid webhook signature')
+    // }
+    console.log('🌐 WEBHOOK CALLBACK: Signature validation not yet implemented')
 }
 
 /**
@@ -403,5 +398,6 @@ module.exports = {
     processWebhookCallback,
     isAuthenticCallback,
     formatWebhookResult,
+    validateWebhookSignature,
     cleanupExpiredWebhooks,
 }

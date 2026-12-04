@@ -63,9 +63,6 @@ To configure a webhook task, add the following to your assistant task's `taskMet
 - **`webhookUrl`** (string, required): The external service endpoint to call
 - **`webhookAuth`** (string, optional): Authorization header value (e.g., `Bearer token123`)
 - **`webhookParams`** (object, optional): Custom parameters to include in webhook payload
-- **`requireSignedCallbacks`** (boolean, optional): Accept only signed callbacks (see
-  [Signed callbacks](#signed-callbacks-hmac)). The callback URL then carries no token and the payload
-  no `callbackSecret`.
 
 ## External Service Requirements
 
@@ -79,8 +76,7 @@ The webhook will receive a POST request with this payload:
 {
     "correlationId": "uuid-v4-string",
     "callbackUrl": "https://region-project.cloudfunctions.net/webhookCallbackForAssistantTasks?token=<per-request secret>",
-    "callbackSecret": "<the same per-request secret>", // absent when requireSignedCallbacks is set
-    "callbackSigningKey": "<per-request HMAC key>",
+    "callbackSecret": "<the same per-request secret>",
     "prompt": "User's task prompt/description",
     "taskId": "firestore-task-id",
     "userId": "firestore-user-id",
@@ -109,31 +105,6 @@ If your platform cannot keep the query string, send the secret as the `X-Alldone
 header or as `callbackSecret` in the body instead. The endpoint only accepts callbacks for webhook
 tasks, and the webhook URL itself must be a public http(s) address (private, loopback, link-local
 and metadata destinations are refused, and redirects are not followed).
-
-#### Signed callbacks (HMAC)
-
-Instead of sending the secret back, a callback can be signed with `callbackSigningKey`. This is the
-safer option: the token in `callbackUrl` can end up in request logs and proxies, a signature cannot
-be reused for another body. Send two headers:
-
-- `X-Alldone-Timestamp`: current Unix time in seconds (accepted within ±5 minutes)
-- `X-Alldone-Signature`: hex HMAC-SHA256 of `${timestamp}.${rawBody}` with `callbackSigningKey` as
-  the key, where `rawBody` is exactly the bytes you POST
-
-```javascript
-const body = JSON.stringify({ correlationId, status: 'success', output })
-const timestamp = Math.floor(Date.now() / 1000).toString()
-const signature = crypto.createHmac('sha256', callbackSigningKey).update(`${timestamp}.${body}`).digest('hex')
-await fetch(callbackUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Alldone-Timestamp': timestamp, 'X-Alldone-Signature': signature },
-    body,
-})
-```
-
-A callback that carries signature headers is judged by its signature alone: a wrong signature is
-rejected even if a valid token is present. Tasks with `requireSignedCallbacks: true` accept nothing
-else. Each record is settled once, in a transaction; later callbacks get `Webhook already processed`.
 
 POST this body:
 
@@ -173,10 +144,6 @@ Each webhook request creates a document in the `pendingWebhooks` collection:
 ```javascript
 {
   correlationId: "uuid-v4",           // Unique ID for this webhook
-  kind: "webhook_task",               // Only these records are settled by the callback endpoint
-  callbackSecretHash: "sha256 hex",   // Hash of the bearer secret (absent with requireSignedCallbacks)
-  callbackSigningKey: "hex",          // HMAC key for signed callbacks (server-only collection)
-  requireSignedCallbacks: false,      // Copied from taskMetadata
   userId: "user123",                  // Who initiated the task
   projectId: "project456",            // Project context
   objectId: "task789",                // Task/chat ID
@@ -208,13 +175,31 @@ Each webhook request creates a document in the `pendingWebhooks` collection:
 
 ### Current Implementation
 
-- The callback endpoint is public. A `correlationId` alone is not enough: it is sent to the external
-  service and stored in the result comment, so task readers can see it
-- A callback must carry a valid HMAC signature or, unless `requireSignedCallbacks` is set, the
-  per-request bearer secret (only its hash is stored)
-- Only `kind: 'webhook_task'` records are settled; each exactly once, in a transaction
+- Correlation ID validation prevents unauthorized updates
+- CORS configured for POST requests only
 - 5-minute timeout prevents indefinite pending states
-- Pinned by `webhookSecurity.test.js`
+
+### Future Enhancements
+
+The `validateWebhookSignature()` function is a placeholder for implementing webhook signature verification:
+
+```javascript
+// Example: HMAC SHA256 signature validation
+const signature = req.headers['x-webhook-signature']
+const body = JSON.stringify(req.body)
+const expectedSignature = crypto.createHmac('sha256', webhookSecret).update(body).digest('hex')
+
+if (signature !== expectedSignature) {
+    throw new Error('Invalid webhook signature')
+}
+```
+
+To implement:
+
+1. Generate a secret key per webhook task
+2. Store in `pendingWebhooks` document
+3. Include secret in initial webhook request
+4. Validate signature in callback handler
 
 ## Error Handling
 
@@ -445,8 +430,7 @@ async function processVideoGeneration(correlationId, callbackUrl, prompt) {
 
 ## Future Enhancements
 
-- [x] Webhook signature validation (HMAC-SHA256)
-- [ ] Toggle for `requireSignedCallbacks` in the webhook task settings
+- [ ] Webhook signature validation (HMAC-SHA256)
 - [ ] Configurable timeout per task
 - [ ] Retry logic for failed callbacks
 - [ ] Webhook analytics dashboard

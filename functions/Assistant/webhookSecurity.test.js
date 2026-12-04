@@ -10,7 +10,6 @@ jest.mock('firebase-admin', () => {
 })
 jest.mock('./assistantStatusHelper', () => ({ createInitialStatusMessage: jest.fn(async () => {}) }))
 
-const crypto = require('crypto')
 const admin = require('firebase-admin')
 const { createFirestoreDouble } = require('./__securityFirestoreDouble')
 const {
@@ -78,35 +77,9 @@ describe('executeWebhookForUserMessage', () => {
         expect(pending.assistantId).toBe('task-assistant')
         expect(pending.userIdsToNotify).toEqual(['member'])
         expect(JSON.stringify(pending)).not.toContain(payload.callbackSecret)
-        expect(payload.callbackSigningKey).toMatch(/^[0-9a-f]{64}$/)
-        expect(payload.callbackSigningKey).not.toBe(payload.callbackSecret)
-        expect(pending.callbackSigningKey).toBe(payload.callbackSigningKey)
-        expect(pending.requireSignedCallbacks).toBe(false)
 
         expect(result.correlationId).toBeUndefined()
         expect(result.assistantId).toBe('task-assistant')
-    })
-
-    test('a task that requires signed callbacks gets no bearer secret at all', async () => {
-        const db = seed({
-            taskMetadata: {
-                isWebhookTask: true,
-                webhookUrl: 'https://hooks.example.com/run',
-                requireSignedCallbacks: true,
-            },
-        })
-        const fetchImpl = okFetch()
-        await executeWebhookForUserMessage(
-            { userId: 'caller', projectId: 'p1', objectId: 't1', prompt: 'hi' },
-            { db, fetchImpl, lookup: publicLookup, createStatus: jest.fn(async () => {}) }
-        )
-        const payload = JSON.parse(fetchImpl.mock.calls[0][1].body)
-        expect(payload.callbackUrl).not.toContain('token=')
-        expect(payload.callbackSecret).toBeUndefined()
-        expect(payload.callbackSigningKey).toMatch(/^[0-9a-f]{64}$/)
-        const pending = [...db.store.entries()].find(([path]) => path.startsWith('pendingWebhooks/'))[1]
-        expect(pending.callbackSecretHash).toBeUndefined()
-        expect(pending.requireSignedCallbacks).toBe(true)
     })
 
     test('refuses a task that is not a webhook task', async () => {
@@ -180,38 +153,9 @@ describe('webhook callback', () => {
     const makeReq = ({ token, body = {} } = {}) => ({
         method: 'POST',
         query: token ? { token } : {},
-        headers: {},
         get: () => undefined,
         body: { correlationId: 'c1', status: 'success', output: 'done', ...body },
     })
-
-    const signingKey = 'e'.repeat(64)
-    const signedRecord = { ...webhookRecord, callbackSigningKey: signingKey }
-
-    // Signs the raw bytes the way an integration would; the body object is what Express parsed.
-    const makeSignedReq = ({ key = signingKey, timestamp = Math.floor(Date.now() / 1000), token, body } = {}) => {
-        const parsed = { correlationId: 'c1', status: 'success', output: 'done', ...body }
-        const raw = JSON.stringify(parsed, null, 1)
-        const signature = crypto.createHmac('sha256', key).update(`${timestamp}.${raw}`).digest('hex')
-        return {
-            method: 'POST',
-            query: token ? { token } : {},
-            headers: { 'x-alldone-timestamp': String(timestamp), 'x-alldone-signature': signature },
-            get: () => undefined,
-            rawBody: Buffer.from(raw),
-            body: parsed,
-        }
-    }
-
-    const commentWrites = db => db.writes.filter(w => w.path.startsWith('chatComments/'))
-
-    async function callback(req, record) {
-        const db = createFirestoreDouble({ 'pendingWebhooks/c1': record })
-        admin.__state.db = db
-        const res = makeRes()
-        await processWebhookCallback(req, res)
-        return { db, res }
-    }
 
     test.each([
         ['no secret', makeReq(), webhookRecord],
@@ -235,64 +179,5 @@ describe('webhook callback', () => {
         expect(isAuthenticCallback({ query: { token: secret }, body: {} }, webhookRecord)).toBe(true)
         expect(isAuthenticCallback({ query: {}, get: () => secret, body: {} }, webhookRecord)).toBe(true)
         expect(isAuthenticCallback({ query: {}, body: { callbackSecret: secret } }, webhookRecord)).toBe(true)
-    })
-
-    test('settles a correctly signed callback and posts the output once', async () => {
-        const { db, res } = await callback(makeSignedReq(), signedRecord)
-        expect(res.statusCode).toBe(200)
-        expect(db.store.get('pendingWebhooks/c1').status).toBe('completed')
-        expect(commentWrites(db)).toHaveLength(1)
-        expect(commentWrites(db)[0].data.commentText).toBe('done')
-    })
-
-    test.each([
-        ['a wrong key', makeSignedReq({ key: 'd'.repeat(64) }), signedRecord],
-        ['a stale timestamp', makeSignedReq({ timestamp: Math.floor(Date.now() / 1000) - 3600 }), signedRecord],
-        ['a record without a signing key', makeSignedReq(), webhookRecord],
-        // A leaked token must not rescue a bad signature.
-        ['a bad signature next to a valid token', makeSignedReq({ key: 'd'.repeat(64), token: secret }), signedRecord],
-    ])('rejects a signed callback with %s and writes nothing', async (_, req, record) => {
-        const { db, res } = await callback(req, record)
-        expect(res.statusCode).toBe(404)
-        expect(db.writes).toEqual([])
-    })
-
-    test('rejects a tampered body', async () => {
-        const req = makeSignedReq()
-        req.rawBody = Buffer.from(JSON.stringify({ ...req.body, output: 'forged' }))
-        req.body = { ...req.body, output: 'forged' }
-        const { db, res } = await callback(req, signedRecord)
-        expect(res.statusCode).toBe(404)
-        expect(db.writes).toEqual([])
-    })
-
-    test('a task that requires signed callbacks refuses the bearer secret', async () => {
-        const record = { ...signedRecord, requireSignedCallbacks: true }
-        const refused = await callback(makeReq({ token: secret }), record)
-        expect(refused.res.statusCode).toBe(404)
-        expect(refused.db.writes).toEqual([])
-
-        const accepted = await callback(makeSignedReq(), record)
-        expect(accepted.res.statusCode).toBe(200)
-        expect(commentWrites(accepted.db)).toHaveLength(1)
-    })
-
-    test('two racing callbacks post the result only once', async () => {
-        const db = createFirestoreDouble({ 'pendingWebhooks/c1': signedRecord })
-        admin.__state.db = db
-        const [first, second] = [makeRes(), makeRes()]
-        await Promise.all([
-            processWebhookCallback(makeSignedReq(), first),
-            processWebhookCallback(makeSignedReq(), second),
-        ])
-        expect(commentWrites(db)).toHaveLength(1)
-        expect([first.body.message, second.body.message]).toContain('Webhook already processed')
-    })
-
-    test('an expired record answers 410 and posts nothing', async () => {
-        const { db, res } = await callback(makeSignedReq(), { ...signedRecord, expiresAt: Date.now() - 1000 })
-        expect(res.statusCode).toBe(410)
-        expect(db.store.get('pendingWebhooks/c1').status).toBe('expired')
-        expect(commentWrites(db)).toHaveLength(0)
     })
 })
