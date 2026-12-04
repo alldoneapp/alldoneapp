@@ -30,3 +30,18 @@ export const noteDeltaWork = (change, previous) => {
     }
     return { links, text, removedTasks }
 }
+
+/**
+ * The mention embeds inserted by a list of Delta ops. A change Delta also carries `retain` and
+ * `delete` ops, which have no `insert`: reading `op.insert.mention` straight off them threw a
+ * TypeError inside y-quill's observer for every change that does not start at index 0 — every
+ * collaborator edit and every recording transcript (AT-3218), which then never got saved.
+ */
+export const insertedMentions = ops => {
+    const mentions = []
+    for (const op of ops || []) {
+        const mention = op?.insert && typeof op.insert === 'object' ? op.insert.mention : null
+        if (mention) mentions.push(mention)
+    }
+    return mentions
+}

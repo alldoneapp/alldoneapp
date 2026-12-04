@@ -59,6 +59,7 @@ export default function useMeetingRecorder({ userId, noteId, projectId, enabled,
             if (!active || !queue || busy) return
             busy = true
             clearTimeout(retryTimer)
+            let progressed = false
             try {
                 await writeChain
                 for (const chunk of unsaved.values()) {
@@ -81,20 +82,28 @@ export default function useMeetingRecorder({ userId, noteId, projectId, enabled,
                             })
                             return result.text
                         },
-                        persist: chunk => (active ? persistRef.current(chunk) : false),
+                        persist: async chunk => {
+                            const persisted = active ? await persistRef.current(chunk) : false
+                            progressed ||= persisted === true
+                            return persisted
+                        },
                         onPending: pending => update({ pending }),
                     })
                 })
                 attempt = 0
                 update({ error: '' })
             } catch (error) {
+                // Keep the real cause visible in the console: the banner only shows a category.
+                console.warn('Meeting transcription queue will retry', error, error?.cause || '')
                 const code = unsaved.size
                     ? 'storage'
                     : String(error.code || error.message || 'retry').replace('functions/', '')
                 update({ error: code })
                 if (unsaved.size || ['resource-exhausted', 'permission-denied', 'unauthenticated'].includes(code))
                     stop()
-                attempt++
+                // A pass that still put chunks into the note is not a failing service: retry at the
+                // base delay instead of backing off further with every chunk of a long recording.
+                attempt = progressed ? 0 : attempt + 1
             } finally {
                 busy = false
                 if (active) retryTimer = setTimeout(pump, Math.min(60000, 2000 * 2 ** Math.min(attempt, 5)))

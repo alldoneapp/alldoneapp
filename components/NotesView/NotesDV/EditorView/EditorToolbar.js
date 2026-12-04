@@ -1365,7 +1365,12 @@ export const EditorToolbar = ({
             id="toolbar-container"
             className={`ql-toolbar-container ${!mobile && mobileCollapsed ? 'ql-toolbar-container-collapsed' : ''}`}
             style={{
-                height: showMicrophoneStatus ? 'auto' : (clicked ? 184 : 76) + (isRecording ? 32 : 0),
+                // AT-3218: a plain div in the editor's flex column shrinks by default, and the app
+                // resets every flex-basis to auto, so a long note squeezed the bar down to its
+                // min-height: with the recording banner on top the buttons were cut off. It keeps
+                // its content height (banner, a wrapped second row) and never shrinks.
+                flexShrink: 0,
+                height: 'auto',
                 minHeight: (clicked ? 184 : 76) + (isRecording ? 32 : 0),
                 paddingBottom: showMicrophoneStatus ? 12 : 0,
             }}
@@ -1609,16 +1614,21 @@ export const EditorToolbar = ({
                         showLink={collapseLink}
                     />
                 )}
-                <div style={localStyles.separator} />
-                <span></span>
-                <span className="ql-formats-editors">
-                    <EditorsGroup
-                        editorsInfo={uniqBy(editors, 'id')}
-                        users={usersInProject || [loggedUser]}
-                        markAssignee={false}
-                        peersSynced={peersSynced}
-                    />
-                </span>
+                {/* AT-3218: the separator and avatars take only the room left on the row (width 0 +
+                    grow, see toolbar-styles.css), so they never push a second row of their own onto a
+                    narrow bar. Where there is no room left they are clipped, as before. */}
+                <div className="ql-toolbar-editors-slot">
+                    <div style={localStyles.separator} />
+                    <span></span>
+                    <span className="ql-formats-editors">
+                        <EditorsGroup
+                            editorsInfo={uniqBy(editors, 'id')}
+                            users={usersInProject || [loggedUser]}
+                            markAssignee={false}
+                            peersSynced={peersSynced}
+                        />
+                    </span>
+                </div>
                 {/* <span className="ql-formats">
             <button className="ql-undo">
                 <CustomUndo />

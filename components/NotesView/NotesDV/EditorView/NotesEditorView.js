@@ -11,7 +11,7 @@ import { isRemoteEditorChange } from './noteChangeOrigin'
 export { isRemoteEditorChange } from './noteChangeOrigin'
 import { createNoteSaveScheduler } from './noteSaveScheduler'
 import { convertNoteImages } from './noteImageConversion'
-import { noteDeltaWork } from './noteDeltaWork'
+import { insertedMentions, noteDeltaWork } from './noteDeltaWork'
 import { QuillBinding } from 'y-quill'
 import * as Y from 'yjs'
 
@@ -1144,9 +1144,8 @@ const NotesEditorView = ({
     }
 
     const storeInitialUserMentions = ops => {
-        for (let i = 0; i < ops.length; i++) {
-            const mention = ops[i].insert?.mention // a received change also has retain and delete ops
-            if (mention && mention.userId !== NOT_USER_MENTIONED) {
+        for (const mention of insertedMentions(ops)) {
+            if (mention.userId !== NOT_USER_MENTIONED) {
                 initialUserMentionsIdsRef.current[mention.id] = true
             }
         }
@@ -1154,10 +1153,8 @@ const NotesEditorView = ({
 
     const generateMentionTasks = ops => {
         const newUserMentionsIdsInThisSesion = []
-        for (let i = 0; i < ops.length; i++) {
-            const { mention } = ops[i].insert
+        for (const mention of insertedMentions(ops)) {
             if (
-                mention &&
                 mention.userId !== NOT_USER_MENTIONED &&
                 !initialUserMentionsIdsRef.current[mention.id] &&
                 TasksHelper.getUserInProject(projectId, mention.userId)

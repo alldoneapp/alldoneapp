@@ -175,3 +175,14 @@ describe('recording waveform in the note banner (AT-3251)', () => {
         expect(waveform(container)).toBeNull()
     })
 })
+
+test('a transcript that could not be put into the note says so instead of blaming transmission (AT-3218)', () => {
+    const retry = jest.fn()
+    render(
+        <MeetingMicrophoneStatus recorder={{ ...idle, pending: 1, error: 'note-insert', retry }} elapsedLabel="0:07" />
+    )
+    expect(screen.getByRole('status').textContent).toContain('Meeting microphone insert error')
+    expect(screen.getByRole('status').textContent).not.toContain('Meeting microphone retry error')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(retry).toHaveBeenCalledTimes(1)
+})
