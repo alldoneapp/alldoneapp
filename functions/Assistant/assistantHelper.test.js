@@ -618,7 +618,7 @@ describe('Current task context', () => {
         expect(context).toContain('- spec.pdf (application/pdf): https://storage.example/spec.pdf')
     })
 
-    test('does not change context for a task without a parent goal', () => {
+    test('a task without a parent goal still includes deployment routing', () => {
         const context = buildCurrentObjectContextMessage({
             projectId: 'project-1',
             objectType: 'tasks',
@@ -630,13 +630,31 @@ describe('Current task context', () => {
             },
         })
 
-        expect(context).toBe(
+        expect(context).toContain(
             'The current conversation is attached to the task below. When the user says "this task", they mean this exact task.\n' +
                 'Project: Alldone Product (ID: project-1)\n' +
                 'Task ID: task-1\n' +
                 'Task title: Independent task\n' +
                 'Task description: (empty)'
         )
+        expect(context).not.toContain('Parent goal title:')
+        expect(context).toContain('use execute_task_in_vm with task_type "research"')
+    })
+
+    test('a task at the production test step can still request a deployment retry', () => {
+        const context = buildCurrentObjectContextMessage({
+            objectType: 'tasks',
+            objectId: 'task-1',
+            objectData: { name: 'Ship the calendar task change' },
+            workflowDescription: {
+                steps: [{ id: 'test', label: 'Test on Production once build is ready', current: true }],
+            },
+        })
+
+        expect(context).toContain('Workflow of this task: [“Test on Production once build is ready”, current]')
+        expect(context).toContain('use execute_task_in_vm with task_type "research"')
+        expect(context).toContain('The current workflow step does not gate this request.')
+        expect(context).toContain('Leave the workflow step in place unless the user also asks to move it.')
     })
 
     test('names the artifact a chat is attached to and how to change it', () => {
