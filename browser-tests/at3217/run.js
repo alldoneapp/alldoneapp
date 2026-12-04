@@ -11,15 +11,15 @@
  *   - every goal chip and the avatar sit inside the goal header, chip rows 8px apart, no overlaps
  *   - the progress fill stays inside the header and is `progress`% of its width
  *   - the General tasks header has no progress box and exactly one outline
- *   - every wrapped title line of a calendar task starts at the title's first word, not under the
- *     time badge; checkbox, badge and first line share a line; no word under a trailing chip
+ *   - follow-up 3, for EVERY task row (calendar, priority, VM status, Email badge, inbox envelope,
+ *     reminder, combinations, and rows without a leading chip): the chips are the title row's first
+ *     items; the first title item sits beside the checkbox (no "phantom first line"); the first
+ *     word follows the last chip when it fits; every wrapped line starts directly below the FIRST
+ *     chip's left edge (the first word's without chips); chip slots are one title line tall; the
+ *     three-line box never cuts a line in half; no word under a leading or trailing chip
+ *   - badge clicks (dark-586-email): Email badge opens the mail, time badge opens the event,
+ *     priority chip opens its picker; none puts the task into edit mode
  *   - no page errors
- *   - follow-up 2: Gmail "Email" badge rows (dark mode, ~570px row): the first line sits beside the
- *     badge, every wrapped line starts directly below the badge's LEFT edge (not under the first
- *     word), a click on the badge still opens the mail and nothing else
- *   - follow-up: ordinary rows (no leading chip; inline links, trailing estimate/ID badges) and every
- *     chip row start their first title line beside the checkbox: the words column sits at the top
- *     of the title row, never on a flex line of its own (the "phantom first line")
  *
  * The page carries the app template's `* { flex-basis: auto !important }` reset (APP_RESET_CSS);
  * without it the phantom line does not reproduce.
@@ -213,7 +213,7 @@ function measure() {
         range.setEndBefore(endMarker)
         const textRects = []
         // A word's own box (a link chip's left edge, not its glyph after the chip padding): the
-        // words column's direct child that holds the text node.
+        // title row's direct child that holds the text node.
         const column = startMarker.parentElement
         const itemOf = node => {
             let item = node.parentElement
@@ -232,6 +232,7 @@ function measure() {
                         ...box({ getBoundingClientRect: () => rect }),
                         itemLeft: box(itemOf(node)).left,
                         text: node.textContent,
+                        node,
                     })
             })
         }
@@ -260,42 +261,64 @@ function measure() {
             .sort((a, b) => a - b)
             .filter((top, i, tops) => i === 0 || top - tops[i - 1] > 12)
         const firstWord = words[0]
-        // Where wrapped lines must start: the title column (the words' own container under the
-        // hanging indent). An inline reminder chip sits at its start, ahead of the first word.
-        const columnLeft = box(startMarker.parentElement).left
+        // The title row (SocialText → Content): leading chips, markers, words and spacer share it.
+        const titleRowNode = startMarker.parentElement
         const lineStarts = lineTops.map(top =>
             Math.min(...words.filter(w => Math.abs(w.top - top) <= 12).map(w => w.itemLeft))
         )
+        // Follow-up 3 — every leading chip (VM status, calendar time, priority, Email badge, inbox
+        // envelope, reminder) is its own item of the title row, in a slot one title line tall
+        // (`data-title-leading-chip`). Found WITHOUT relying on that marker, so the same check runs on
+        // older layouts too: the chips of !984's hanging block (`data-title-leading-chips`) and the
+        // children of every row item before the start-of-text marker (a slot holds one chip, the old
+        // inline wrapper the Email badge and the reminder).
+        const slots = [...titleRowNode.children].filter(n => n.dataset.titleLeadingChip === 'true')
+        const precedingItems = []
+        for (let n = titleRowNode.firstElementChild; n && n !== startMarker; n = n.nextElementSibling)
+            precedingItems.push(n)
+        const hangingBlock = line.querySelector('[data-title-leading-chips="true"]')
+        const chipEntries = [
+            ...(hangingBlock ? [...hangingBlock.children].map(chip => ({ chip, slot: null })) : []),
+            ...precedingItems.flatMap(item =>
+                [...item.children].map(chip => ({ chip, slot: item.dataset.titleLeadingChip === 'true' ? item : null }))
+            ),
+        ]
+        const leadingChips = chipEntries
+            .filter(({ chip }) => visible(chip))
+            .map(({ chip, slot }) => ({
+                ...box(chip),
+                slot: slot && box(slot),
+                text: chip.innerText.trim(),
+            }))
+        const rowItems = [...titleRowNode.children]
         return {
             id,
             lines: lineTops.length,
             lineStarts,
+            // Pitch of the title's lines (distance between the first two text lines), when it wraps.
+            titleLinePitch: lineTops.length > 1 ? lineTops[1] - lineTops[0] : null,
             firstWordLeft: firstWord && firstWord.itemLeft,
-            columnLeft,
-            // The words column and the row that holds it beside the leading chips: a column below
-            // the row's top is the "phantom first line" (AT-3217 follow-up).
-            column: box(column),
-            titleRow: box(column.parentElement),
-            leadingChips: (() => {
-                const chips = line.querySelector('[data-title-leading-chips="true"]')
-                return chips ? { ...box(chips), empty: !chips.children.length } : null
-            })(),
-            columnFirst: box(startMarker.parentElement.firstElementChild),
+            firstWordItem: firstWord && box(itemOf(firstWord.node)),
+            titleRowBox: box(titleRowNode),
+            // The box SocialText puts around the row: a row below its top is a "phantom first line".
+            titleOuter: box(titleRowNode.parentElement),
+            // All chip slots come first in the row, before the start-of-text marker.
+            chipsLeadRow: slots.every((n, i) => rowItems[i] === n) && rowItems[slots.length] === startMarker,
+            leadingChips,
+            chipOverlap: words.filter(w => leadingChips.some(c => intersects(w, c))).map(w => w.text),
             badge: calendarChip && box(calendarChip),
             emailBadge: emailBadgeNode && box(emailBadgeNode),
-            emailBadgeOverlap: emailBadgeNode
-                ? words.filter(w => intersects(w, box(emailBadgeNode))).map(w => w.text)
-                : [],
             checkbox: checkbox && box(checkbox),
-            firstLineTop: firstWord && firstWord.top,
-            firstWordBox: firstWord,
+            firstWordBox: firstWord && { ...firstWord, node: undefined },
             // Only words the title box actually shows (a title over three lines is cut with "...").
             overlaps: words
                 .filter(w => w.top < clipBottom - 2)
                 .filter(w => tagChips.some(c => intersects(w, c)))
                 .map(w => w.text),
+            visibleLines: lineTops.filter(top => top < clipBottom - 2).length,
             hiddenWords: words.filter(w => w.top >= clipBottom - 2).length,
-            badgeOverlap: calendarChip ? words.filter(w => intersects(w, box(calendarChip))).map(w => w.text) : [],
+            // A line the three-line box cuts through (half a line of text showing).
+            cutWords: words.filter(w => w.top < clipBottom - 2 && w.bottom > clipBottom + 1).map(w => w.text),
             row: box(line),
             tagChips,
         }
@@ -356,12 +379,21 @@ async function run() {
         await page.evaluate(() => document.fonts.ready)
         await page.waitForTimeout(800)
         const report = await page.evaluate(measure)
+        // The banner is fixed to the viewport, so it lands mid-image in a tall element screenshot.
+        await page.evaluate(() =>
+            [...document.querySelectorAll('body > div, body > p, #firebase-emulator-warning')]
+                .filter(n => /Running in emulator mode/.test(n.textContent || '') && n.id !== 'root')
+                .forEach(n => n.remove())
+        )
         await page
             .locator('#project-column')
             .screenshot({ path: path.join(SHOTS, `${config.name}.png`), style: HIDE_EMULATOR_BANNER })
         await page
             .locator('#email-tasks')
             .screenshot({ path: path.join(SHOTS, `${config.name}-email.png`), style: HIDE_EMULATOR_BANNER })
+        await page
+            .locator('#combo-tasks')
+            .screenshot({ path: path.join(SHOTS, `${config.name}-combo.png`), style: HIDE_EMULATOR_BANNER })
         results.push({ config, report, errors })
 
         // Follow-up 2 — the Email badge keeps its own click: it opens the mail (window.open,
@@ -381,6 +413,27 @@ async function run() {
                 .locator('#line-email-long [contenteditable="true"], #line-email-long textarea')
                 .count()
             if (editors) failures.push(`${config.name}: Email badge click put the task into edit mode`)
+
+            // Follow-up 3 — the other leading chips keep their own clicks inside the flow too: the
+            // time badge opens the event, the priority chip opens its picker; neither edits the task.
+            await page.evaluate(() => (window.__opened = []))
+            await page
+                .locator('#line-cal-priority [tabindex="0"]', { hasText: /\d\d:\d\d - \d\d:\d\d/ })
+                .first()
+                .click()
+            await page.waitForTimeout(300)
+            const openedCalendar = await page.evaluate(() => window.__opened)
+            if (openedCalendar.length !== 1 || !/calendar\.example\.com/.test(openedCalendar[0][0]))
+                failures.push(`${config.name}: time badge click opened ${JSON.stringify(openedCalendar)}`)
+            await page.locator('#line-cal-priority').getByText('Soll', { exact: true }).first().click()
+            await page.waitForTimeout(400)
+            if (!(await page.getByText('Priorität auswählen').count()))
+                failures.push(`${config.name}: priority chip click did not open the priority picker`)
+            await page.keyboard.press('Escape')
+            const calEditors = await page
+                .locator('#line-cal-priority [contenteditable="true"], #line-cal-priority textarea')
+                .count()
+            if (calEditors) failures.push(`${config.name}: a chip click put the task into edit mode`)
         }
 
         const fail = msg => failures.push(`${config.name}: ${msg}`)
@@ -427,77 +480,104 @@ async function run() {
         if (general.outlines > 1) fail(`general header draws ${general.outlines} outlines`)
         if (Math.abs(general.textLeft - general.goalTitleLeft) > 1)
             fail(`general title starts at ${general.textLeft}, goal title at ${general.goalTitleLeft}`)
-        // Calendar rows
+        // Task rows — follow-up 3: ONE rule for every row, with or without leading chips.
+        const WRAPPING = [
+            'cal-long',
+            'cal-very-long',
+            'cal-reminder',
+            'priority-long',
+            'plain-links',
+            'plain-estimate',
+            'email-long',
+            'email-links',
+            'email-priority',
+            'vm-long',
+            'vm-priority',
+            'cal-priority',
+            'email-priority-reminder',
+            'cal-vm-priority-reminder',
+            'inbox-summary',
+        ]
+        const COMBO = [
+            'vm-long',
+            'vm-priority',
+            'cal-priority',
+            'email-priority-reminder',
+            'cal-vm-priority-reminder',
+            'inbox-summary',
+        ]
+        const SHORT = ['plain-short', 'email-short', 'cal-short', 'cal-priority-short']
         rows.forEach(r => {
-            if (r.badgeOverlap.length) fail(`${r.id}: words overlap the time badge`)
+            const chips = r.leadingChips
+            // Where the title starts: the first leading chip, or the first word without one.
+            const titleStart = chips.length ? chips[0].left : r.firstWordLeft
             if (r.overlaps.length) fail(`${r.id}: words under trailing chips: ${r.overlaps.join(' ')}`)
-            if (
-                config.width <= 466 &&
-                r.lines < 2 &&
-                ['cal-long', 'cal-very-long', 'cal-reminder', 'priority-long'].includes(r.id)
-            )
-                fail(`${r.id}: expected a wrapped title`)
-            if (config.width <= 466 && r.lines < 2 && ['plain-links', 'plain-estimate'].includes(r.id))
-                fail(`${r.id}: expected a wrapped title`)
-            if (r.badge && r.firstWordLeft < r.badge.right) fail(`${r.id}: first word left of the time badge`)
-            // AT-3217 follow-up — no phantom first line: the first title line sits beside the
-            // checkbox. The words column starts at the top of the title row (not on a flex line of
-            // its own below the leading chips), and the first line is centred on the checkbox.
-            const first = r.id === 'cal-reminder' || r.id.startsWith('email-') ? r.columnFirst : r.firstWordBox
-            if (r.column.top > r.titleRow.top + 1)
-                fail(`${r.id}: words column starts ${(r.column.top - r.titleRow.top).toFixed(1)}px below the title row`)
-            if (r.checkbox && first) {
-                const checkboxMid = r.checkbox.top + r.checkbox.height / 2
-                const firstMid = first.top + first.height / 2
-                if (Math.abs(checkboxMid - firstMid) > 3)
-                    fail(`${r.id}: first title line not beside the checkbox (${checkboxMid} vs ${firstMid})`)
-            } else fail(`${r.id}: checkbox or first word not found`)
-            // Wrapped lines of an ordinary title start where its first line starts.
-            const isEmail = r.id.startsWith('email-')
-            if (!r.badge && r.id !== 'cal-reminder' && !isEmail && Math.abs(r.firstWordLeft - r.columnLeft) > 1.5)
-                fail(`${r.id}: first word at ${r.firstWordLeft}, column at ${r.columnLeft}`)
-            // Follow-up 2 — the Email badge leads the words column; the first word follows it on
-            // the same line, and wrapped lines start at the badge's LEFT edge.
-            if (isEmail) {
-                if (!r.emailBadge) fail(`${r.id}: no Email badge`)
-                else {
-                    if (Math.abs(r.emailBadge.left - r.columnLeft) > 1.5)
-                        fail(`${r.id}: Email badge at ${r.emailBadge.left}, words column at ${r.columnLeft}`)
-                    if (r.emailBadgeOverlap.length) fail(`${r.id}: words overlap the Email badge`)
-                    const badgeMid = r.emailBadge.top + r.emailBadge.height / 2
-                    const wordMid = r.firstWordBox.top + r.firstWordBox.height / 2
-                    if (Math.abs(badgeMid - wordMid) > 3)
-                        fail(`${r.id}: first word not beside the Email badge (${badgeMid} vs ${wordMid})`)
-                    if (r.firstWordLeft < r.emailBadge.right) fail(`${r.id}: first word left of the Email badge`)
-                    if (r.checkbox) {
-                        const checkboxMid = r.checkbox.top + r.checkbox.height / 2
-                        if (Math.abs(checkboxMid - badgeMid) > 3)
-                            fail(`${r.id}: Email badge not beside the checkbox (${checkboxMid} vs ${badgeMid})`)
-                    }
-                }
-                if (config.width <= 600 && r.id !== 'email-short' && r.lines < 2)
-                    fail(`${r.id}: expected a wrapped title`)
-                if (r.id === 'email-short' && config.width >= 466 && r.lines !== 1)
-                    fail(`${r.id}: short title should be one line`)
+            if (r.chipOverlap.length) fail(`${r.id}: words overlap a leading chip: ${r.chipOverlap.join(' ')}`)
+            if (!r.chipsLeadRow) fail(`${r.id}: leading chips are not the row's first items`)
+            if (!r.firstWordBox || !r.checkbox) {
+                fail(`${r.id}: checkbox or first word not found`)
+                return
             }
-            // Wrapped lines start where the title starts: at its first word, or - with the inline
-            // reminder chip ahead of the words (AT-2598) - at the title column, right of the badge;
-            // with the Email badge, directly below the badge's left edge.
-            const titleStart =
-                r.id === 'cal-reminder' ? r.columnLeft : isEmail && r.emailBadge ? r.emailBadge.left : r.firstWordLeft
-            if (r.badge && titleStart < r.badge.right) fail(`${r.id}: title column starts under the time badge`)
+            // The row starts where the title starts, right of the checkbox.
+            if (Math.abs(r.titleRowBox.left - titleStart) > 1.5)
+                fail(`${r.id}: title starts at ${titleStart.toFixed(1)}, row at ${r.titleRowBox.left.toFixed(1)}`)
+            if (titleStart < r.checkbox.right) fail(`${r.id}: title starts left of the checkbox's right edge`)
+            // No phantom first line: the row sits at the top of its box, and the first title item
+            // (first chip, or first word) is centred on the checkbox.
+            if (r.titleRowBox.top > r.titleOuter.top + 1)
+                fail(`${r.id}: title row starts ${(r.titleRowBox.top - r.titleOuter.top).toFixed(1)}px low`)
+            const first = chips.length ? chips[0] : r.firstWordBox
+            const checkboxMid = r.checkbox.top + r.checkbox.height / 2
+            const firstMid = first.top + first.height / 2
+            if (Math.abs(checkboxMid - firstMid) > 3)
+                fail(`${r.id}: first title line not beside the checkbox (${checkboxMid} vs ${firstMid})`)
+            if (chips.length) {
+                // Every chip is centred on its line (each chip-only line is one title line tall), and
+                // the first word follows the last chip on its line when it fits there.
+                const firstLineChips = chips.filter(c => Math.abs(c.top - chips[0].top) < 6)
+                firstLineChips.forEach(c => {
+                    if (Math.abs(c.top + c.height / 2 - firstMid) > 3)
+                        fail(`${r.id}: chip "${c.text}" not centred on the first line`)
+                })
+                chips.forEach(c => {
+                    if (!c.slot) return
+                    const pitch = c.slot.height
+                    if (Math.abs(pitch - (r.titleLinePitch || pitch)) > 1)
+                        fail(`${r.id}: chip slot "${c.text}" ${pitch}px tall, title line ${r.titleLinePitch}px`)
+                })
+                const lastChip = chips[chips.length - 1]
+                const lastMid = lastChip.top + lastChip.height / 2
+                const wordMid = r.firstWordBox.top + r.firstWordBox.height / 2
+                const wordBesideChips = Math.abs(wordMid - lastMid) <= 3 && r.firstWordLeft >= lastChip.right - 1
+                const lastChipEnd = lastChip.slot ? lastChip.slot.right : lastChip.right + 8
+                const roomForWord = r.titleRowBox.right - lastChipEnd >= r.firstWordItem.width + 2
+                if (!wordBesideChips && roomForWord)
+                    fail(`${r.id}: first word not beside the chips although it fits there`)
+                if (r.firstWordLeft < lastChip.right - 1 && Math.abs(wordMid - lastMid) <= 3)
+                    fail(`${r.id}: first word left of the last chip`)
+                // Chips never spill out of the row.
+                chips.forEach(c => {
+                    if (c.right > r.titleRowBox.right + 1) fail(`${r.id}: chip "${c.text}" past the row's right edge`)
+                })
+            }
+            // THE RULE: every wrapped line starts directly below the first chip's left edge (or the
+            // first word's, without chips) - never under the first word after the chips.
             r.lineStarts.forEach((x, i) => {
-                if (i > 0 && Math.abs(x - titleStart) > 1.5)
+                const onFirstChipLine = chips.length && i === 0
+                if (!onFirstChipLine && i > 0 && Math.abs(x - titleStart) > 1.5)
                     fail(`${r.id}: line ${i + 1} starts at ${x.toFixed(1)}, title at ${titleStart.toFixed(1)}`)
             })
-            if (r.badge && r.firstWordBox) {
-                // The first item of the title line: the first word, or the inline reminder chip.
-                const first = r.id === 'cal-reminder' ? r.columnFirst : r.firstWordBox
-                const badgeMid = r.badge.top + r.badge.height / 2
-                const wordMid = first.top + first.height / 2
-                if (Math.abs(badgeMid - wordMid) > 2)
-                    fail(`${r.id}: badge not centred on the first title line (${badgeMid} vs ${wordMid})`)
-            }
+            if (!chips.length && Math.abs(r.firstWordLeft - r.titleRowBox.left) > 1.5)
+                fail(`${r.id}: first word at ${r.firstWordLeft}, row at ${r.titleRowBox.left}`)
+            if (r.cutWords.length) fail(`${r.id}: title box cuts a line in half: ${r.cutWords.join(' ')}`)
+            if (r.visibleLines > 3) fail(`${r.id}: ${r.visibleLines} visible title lines (max 3)`)
+            // The !985 rows wrap at the reported 466 px; the Email/combination rows already at ~570 px.
+            const wrapWidth = r.id.startsWith('email-') || COMBO.includes(r.id) ? 600 : 466
+            if (config.width <= wrapWidth && WRAPPING.includes(r.id) && r.lines < 2)
+                fail(`${r.id}: expected a wrapped title`)
+            if (config.width >= 466 && SHORT.includes(r.id) && r.lines !== 1)
+                fail(`${r.id}: short title should be one line`)
+            if (r.id.startsWith('email-') && !r.emailBadge) fail(`${r.id}: no Email badge`)
             r.tagChips.forEach(c => {
                 if (c.right > r.row.right + tol || c.bottom > r.row.bottom + tol) fail(`${r.id}: trailing chip clipped`)
             })

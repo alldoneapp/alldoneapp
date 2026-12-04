@@ -5,9 +5,6 @@ import WordsList from './WordsList'
 import LeftTagsAndIcons from './LeftTagsAndIcons'
 import { getTextStartMarkerId } from './textRangeMarkers'
 
-// AT-3217 — narrowest words column worth keeping beside the leading chips (about two short words).
-export const HANGING_INDENT_MIN_TEXT_WIDTH = 120
-
 export default function Content({
     task,
     elementId,
@@ -34,8 +31,7 @@ export default function Content({
     onTextLayout,
     trailingSpacerWidth,
     trailingSpacerHeight,
-    hangingIndentLineHeight,
-    inlineLeadingElement,
+    leadingChipsLineHeight,
 }) {
     const leadingChips = (
         <LeftTagsAndIcons
@@ -47,23 +43,23 @@ export default function Content({
             leftCustomElement={leftCustomElement}
             activeCalendarStyle={activeCalendarStyle}
             task={task}
+            chipLineHeight={leadingChipsLineHeight}
         />
     )
 
-    // A flat, keyed array rather than a fragment, so that without the hanging indent the markers,
-    // words and spacer stay direct children of the row exactly as before.
+    // AT-3217 follow-up 3 — task titles (`leadingChipsLineHeight`): the leading chips (VM status,
+    // calendar time, priority, Email badge, reminder) flow WITH the words as the row's first items,
+    // each in a slot one title line tall (`LeftTagsAndIcons`). The first word follows the last chip
+    // whenever it fits, and every wrapped line starts directly below the FIRST chip's left edge -
+    // the same rule for every task row, with or without chips. Before the start marker, so the text
+    // range still describes the words alone. No flex sizing: the app template resets every
+    // `flex-basis` (`web-bundler/index.html`). Without it (My Day, other texts) as before.
+    const flowLeadingChips = leadingChipsLineHeight > 0
+
+    // A flat, keyed array rather than a fragment, so the markers, words and spacer stay direct
+    // children of the row.
     const titleText = [
-        // AT-3217 — a leading chip that flows WITH the words (the alert/transcription reminder,
-        // AT-2598): only the first line follows it. Before the start marker, so the text range
-        // still describes the words alone. One title line tall, so it stays centred on the line.
-        inlineLeadingElement ? (
-            <View
-                key="inline-leading"
-                style={[localStyles.inlineLeading, { minHeight: hangingIndentLineHeight || undefined }]}
-            >
-                {inlineLeadingElement}
-            </View>
-        ) : null,
+        flowLeadingChips ? <React.Fragment key="leading-chips">{leadingChips}</React.Fragment> : null,
         // Start of the title TEXT. Empty, hidden and zero-size, exactly like the end marker below -
         // the two exist so that a DOM range can be drawn around the words WITHOUT the leading
         // chips, which are plain siblings of the words unless the hanging indent below groups
@@ -110,38 +106,6 @@ export default function Content({
         ) : null,
     ]
 
-    // AT-3217 — hanging indent for task titles: the leading chips (calendar time, priority, Gmail,
-    // VM status, reminder) form their own block, one title line tall, and the words wrap in a
-    // column beside it, so a second line starts under the title's first word instead of under the
-    // chips. The words column has a floor width: when the chips leave less than that, the column
-    // drops below them and the title uses the full width rather than a sliver.
-    if (hangingIndentLineHeight > 0) {
-        return (
-            <View
-                ref={textSection}
-                dataSet={{ annaHighlightGroup: 'true' }}
-                style={[localStyles.hangingRow, activeCalendarStyle && { maxHeight: 30 }]}
-                onLayout={onTextLayout}
-            >
-                <View
-                    dataSet={{ titleLeadingChips: 'true' }}
-                    style={[localStyles.hangingChips, { minHeight: hangingIndentLineHeight }]}
-                >
-                    {leadingChips}
-                </View>
-                <View
-                    style={[
-                        localStyles.container,
-                        wrapText ? localStyles.wrapContent : undefined,
-                        localStyles.hangingText,
-                    ]}
-                >
-                    {titleText}
-                </View>
-            </View>
-        )
-    }
-
     return (
         <View
             ref={textSection}
@@ -153,7 +117,7 @@ export default function Content({
             ]}
             onLayout={onTextLayout}
         >
-            {leadingChips}
+            {flowLeadingChips ? null : leadingChips}
             {titleText}
         </View>
     )
@@ -171,40 +135,5 @@ const localStyles = StyleSheet.create({
     trailingSpacer: {
         flexShrink: 0,
         maxWidth: '100%',
-    },
-    hangingRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'flex-start',
-        flex: 1,
-    },
-    hangingChips: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        // A wrapping row packs its lines at the top (react-native-web's alignContent default),
-        // which would leave the chips above the middle of the title's first line.
-        alignContent: 'center',
-        flexShrink: 0,
-        maxWidth: '100%',
-    },
-    // One title line tall, so the chip stays centred on the line even when it is alone on it.
-    inlineLeading: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    // The words column starts from ZERO width and grows into the room the chips leave. Not via
-    // `flexBasis: 0`: the app template resets every element with `* { flex-basis: auto !important }`
-    // (web-bundler/index.html), which silently turns that into "as wide as the whole title on one
-    // line". A column that wide never fits beside the chip block, so it wrapped to a flex line of
-    // its own - below the chips, and for an ordinary task below an EMPTY, one-line-tall chip block:
-    // the checkbox alone on the first line (AT-3217 follow-up). With `flex-basis: auto` the base
-    // size comes from `width`, so `width: 0` gives the same result with or without the reset, and
-    // the `minWidth` floor still decides when the column really has to drop below the chips.
-    hangingText: {
-        flexGrow: 1,
-        flexShrink: 1,
-        width: 0,
-        minWidth: HANGING_INDENT_MIN_TEXT_WIDTH,
     },
 })

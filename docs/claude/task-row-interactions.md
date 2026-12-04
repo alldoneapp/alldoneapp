@@ -385,21 +385,11 @@ Reported at narrow widths in the Google Calendar block (screenshot 565 CSS px wi
 progress box and a doubled outline, and a long calendar title wrapped its 2nd line under the time
 badge. Decided with the product owner:
 
-- **Task titles have a hanging indent** (outside the by-time/My Day layout). `Content` renders the
-  leading chips (VM status, calendar time, priority, Gmail) as one block, one title line tall
-  (`hangingIndentLineHeight` = `getTitleLinePitch`), and the words, both markers and the AT-3206
-  badge spacer in a wrapping column beside it. The column has a 120px floor
-  (`HANGING_INDENT_MIN_TEXT_WIDTH`): with less room it drops below the chips and uses the full width.
-  The chips block needs `alignContent: 'center'` — a wrapping row packs its lines at the top in
-  react-native-web, which put the badge 3px above the first line's centre. `measureEndMarkerOffsetTop`
-  now measures against the column; it starts at the row's top, so the numbers are unchanged.
-- **The alert/transcription reminder is NOT part of that block** (AT-2598 called a full-height
-  indent under it "excessive"). It is `inlineLeadingElement`: the first item of the words column,
-  before the start marker, in a wrapper one line tall. Lines after the first start at the column.
-- **Neither is the Gmail "Email" badge** (follow-up 2, see below). VM status, calendar time and
-  priority keep the hanging indent.
-- A narrower column reaches the 3-line title limit sooner; past it the AT-3206 overflow rule applies
-  ("…", badges on their own line). Accepted.
+- **Task titles: SUPERSEDED by follow-up 3 below.** !984 gave them a hanging indent (leading chips
+  as one block, words in a column beside it, 120px floor); the owner later found the indent under
+  the first word looked like a gap and asked for wrapped lines under the first badge on every row.
+- The alert/transcription reminder already flowed with the words (AT-2598 called a full-height
+  indent under it "excessive"); follow-up 3 extends that to every leading chip.
 - **Goal header chips** (`GoalItemPresentation`, desktop): when they do not fit beside the title's
   last line they are in the layout flow on a line of their own (`tagsOwnLineArea`/`tagsOwnLine`),
   wrapping right-aligned with `rowGap: 8`, right of the progress box column
@@ -412,7 +402,7 @@ badge. Decided with the product owner:
   keeps one 1px border. The title starts at `GENERAL_TASKS_TITLE_INSET` (71px), exactly where goal
   titles start. A real 0% goal still shows its "0%" box and the 61px fill column.
 
-Pinned by `SocialText/Content.test.js`, `TitleContainer/TitleContainer.test.js`,
+Pinned (goal and General tasks headers) by
 `GoalsView/goalHeaderTagsLayout.test.js`, `OpenTasksView/GeneralTasksHeader.test.js`, and in real
 Chromium by `browser-tests/at3217/run.js` (360/466/900px, short title, 0%, reminder and priority
 rows, live resize 950→408→950px).
@@ -431,30 +421,53 @@ its HTML did not load the template's CSS.
 
 - **Never size a flex item with `flexBasis` (or count on `flex: 1` meaning a 0 basis) in app
   code**: the reset overrides it. Under `flex-basis: auto` the base size is the `width`, so
-  "start at zero and grow" is `width: 0` + `flexGrow: 1` (`hangingText`,
-  `GoalItemPresentation` `contentBesideProgress`). This works with and without the reset.
+  "start at zero and grow" is `width: 0` + `flexGrow: 1` (`GoalItemPresentation`
+  `contentBesideProgress`; the task-title column that needed it is gone since follow-up 3). This
+  works with and without the reset.
 - `browser-tests/at3217/run.js` now copies the template's universal-selector rules into its page
   and has ordinary rows (long title with inline links + ID badge, long plain title with estimate +
   ID, short title). It asserts the words column starts at the title row's top and the first line is
-  centred on the checkbox. Pinned in Jest by `Content.test.js` (column uses `width: 0`, no
-  `flexBasis`) and `GoalItemPresentationSwipeGuard.test.js` (title grows from `width: 0` when the
+  centred on the checkbox. Pinned in Jest by `Content.test.js` (no `flexBasis`) and `GoalItemPresentationSwipeGuard.test.js` (title grows from `width: 0` when the
   chips take their own line).
 
 ### Follow-up 2: wrapped email titles start under the Email badge
 
-After !985 the owner reported a dark-mode Messages (Nachrichten) row (~570 CSS px): checkbox, Email
-badge and title on line one, but line two started under the first title WORD, a wide indent that
-read as a gap. Cause: !984 listed the Gmail badge (`GmailTag` in `TitleContainer`'s
-`leftCustomElement`) with the hanging-indent chips, so the words column began right of it.
+After !985 the owner reported a dark-mode Messages (Nachrichten) row (~570 CSS px): line two of an
+email title started under the first title WORD (the hanging indent), a wide gap. The first revision
+of !986 moved only the Email badge into the words column; in review the owner asked for the same on
+every task, so follow-up 3 replaced it before merge.
 
-- `TitleContainer` now passes the Gmail badge as `inlineLeadingElement` (ahead of the reminder when
-  both exist), the same path as the AT-2598 reminder: first item of the words column, before the
-  start marker. Line one sits beside it; wrapped lines start at its left edge. No `Content` change
-  and no new flex sizing. The text range (start/end markers), trailing spacer, 3-line truncation
-  and the badge's own click (opens the mail, `stopEvent`) are unchanged.
-- With a priority or VM chip too, those keep their hanging block and the Email badge leads the
-  column: wrapped lines start under the Email badge. The by-time (My Day) layout keeps the badge in
-  `leftCustomElement` as before.
-- Pinned by `TitleContainer.test.js` (Gmail describe block) and `browser-tests/at3217/run.js`
-  (`email-*` rows, dark mode, 570 px row and 360 px, badge click). On master the browser test fails
-  on every email row (wrapped lines at x≈151, badge at x≈68).
+### Follow-up 3: one rule for every task row — wrapped lines start under the first badge
+
+After follow-up 2 the owner asked for the Email rule on ALL tasks. Decision (outside the by-time /
+My Day layout, which keeps its single-line title and its own time column):
+
+- **Every leading chip flows with the title words**: VM status, calendar time, priority, Gmail
+  "Email" badge, the inbox-summary envelope and the reminder are the first items of the title's one
+  wrapping row (`Content`), before the start-of-text marker. The first line starts beside them (the
+  first word follows the last chip whenever it fits); every wrapped line starts directly below the
+  FIRST chip's left edge. Without chips the title starts beside the checkbox, unchanged.
+- `TitleContainer` passes `leadingChipsLineHeight` (= `getTitleLinePitch`) instead of
+  `hangingIndentLineHeight`/`inlineLeadingElement` (both removed, and with them the words column,
+  the chip block and `HANGING_INDENT_MIN_TEXT_WIDTH`). `leftCustomElement` = priority, Email badge,
+  inbox envelope, reminder, in that order after `LeftTagsAndIcons`' VM status and calendar tag.
+- **Each chip gets its own slot one title line tall** (`LeftTagsAndIcons` `chipLineHeight`,
+  `data-title-leading-chip`; a fragment is split into one slot per chip). One wrapper for all chips
+  was tried first: on a 360px row with four chips the wrapper wrapped internally (~54px, not a
+  multiple of the 30px pitch), the words started below it and the 3-line box cut the third line in
+  half. Per-chip slots keep every line exactly one pitch tall and let the first word follow the
+  last chip on the chips' second line. A chip that renders null (no priority, no VM status) leaves a
+  zero-width slot, which cannot start a line of its own.
+- The inbox-summary envelope (`isInboxSummaryGmailTask`) used to be a sibling of `TitleContainer`
+  in `TaskPresentation` (so the whole title wrapped right of it); it now lives in `TitleContainer`.
+- Unchanged: badge clicks (Email opens the mail, time badge opens the event, priority opens its
+  picker — none edits the task), inline links, 3-line truncation, the AT-3206 trailing spacer
+  (still after the end marker), the start/end markers and the completion sweep's text range, the
+  goal header and General tasks fixes, and the reminder chip itself.
+- No flex sizing anywhere in this path, so the template's `flex-basis` reset cannot change it.
+
+Pinned by `SocialText/Content.test.js`, `SocialText/LeftTagsAndIcons.test.js`,
+`TitleContainer/TitleContainer.test.js`, `__tests__/TaskListView/GmailTaskMarkers.test.js`, and in
+real Chromium by `browser-tests/at3217/run.js` (all rows incl. VM/calendar/priority/Email/reminder
+combinations, 360/466/570/900px, badge clicks). With `AT3217_REPORT_ONLY=1` the same test reports
+342 findings on master (!985) and 299 on follow-up 2 (calendar, priority and VM rows still hanging).

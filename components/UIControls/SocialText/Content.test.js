@@ -48,84 +48,50 @@ describe('Content trailing badge spacer', () => {
 })
 
 /**
- * AT-3217 — task titles get a hanging indent: the leading chips (calendar time, priority, Gmail,
- * VM status) are one block, one title line tall, and the words wrap in a column beside it, so a
- * second line starts under the title's first word instead of under the time badge. The
- * alert/transcription reminder flows WITH the words (AT-2598), ahead of the start marker.
+ * AT-3217 follow-up 3 — task titles: the leading chips (VM status, calendar time, priority, Email
+ * badge, reminder) flow WITH the words as the row's first items (each in a slot one title line
+ * tall, see LeftTagsAndIcons.test.js). The first line starts beside them; wrapped lines start
+ * directly below the first chip's left edge. (!984 put them in a block with the words in a column
+ * beside it: a hanging indent under the first word, which read as a gap. Dropped for every row.)
  */
-describe('Content hanging indent', () => {
+describe('Content leading chips', () => {
     const flat = node => Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean))
-    const hostViews = tree => tree.root.findAll(node => node.type === View)
-    const byNativeId = (tree, id) => tree.root.find(node => node.type === View && node.props.nativeID === id)
-    // The nearest enclosing react-native View (`.parent` of a View is its host element).
-    const ownerView = node => {
-        let parent = node.parent
-        while (parent && parent.type !== View) parent = parent.parent
-        return parent
-    }
+    const row = tree => tree.root.findAllByType(View)[0]
+    const rowChildren = tree => React.Children.toArray(row(tree).props.children)
 
-    it('keeps the single wrapping row when no hanging indent is asked for', () => {
+    it('keeps the chips as plain siblings of the words when no line height is given (My Day, other texts)', () => {
         const tree = render({})
-        const chips = tree.root.findAll(node => node.props.dataSet?.titleLeadingChips === 'true')
-        expect(chips.length).toBe(0)
-        const marker = byNativeId(tree, 'social_text_p_t_false')
-        expect(ownerView(marker).findAllByType('LeftTagsAndIcons').length).toBe(1)
+        const [chips] = tree.root.findAllByType('LeftTagsAndIcons')
+        expect(chips.props.chipLineHeight).toBeUndefined()
+        expect(rowChildren(tree)[0].type).toBe('LeftTagsAndIcons')
     })
 
-    it('puts the chips in their own block, one line tall, and the words in a column beside it', () => {
-        const tree = render({ hangingIndentLineHeight: 30 })
-        const [chips] = tree.root.findAll(
-            node => node.type === View && node.props.dataSet?.titleLeadingChips === 'true'
-        )
-        expect(chips.findAllByType('LeftTagsAndIcons').length).toBe(1)
-        expect(flat(chips)).toMatchObject({ minHeight: 30, flexShrink: 0, alignContent: 'center' })
+    it('puts the chips, one line tall each, first in the SAME wrapping row as the words', () => {
+        const tree = render({ leadingChipsLineHeight: 30 })
+        const chips = tree.root.findAllByType('LeftTagsAndIcons')
+        expect(chips).toHaveLength(1)
+        expect(chips[0].props.chipLineHeight).toBe(30)
 
-        const column = ownerView(byNativeId(tree, 'social_text_p_t_false'))
-        expect(column === ownerView(chips)).toBe(false)
-        expect(ownerView(column) === ownerView(chips)).toBe(true)
-        // Both markers and the words share the column; the chips never sit between the markers.
-        expect(ownerView(byNativeId(tree, 'social_text_p_t_false__text_start')) === column).toBe(true)
-        expect(column.findAllByType('LeftTagsAndIcons').length).toBe(0)
-        expect(flat(column)).toMatchObject({ flexWrap: 'wrap', flexGrow: 1, flexShrink: 1, width: 0 })
-        // AT-3217 follow-up — never `flexBasis`: the app template's `* { flex-basis: auto !important }`
-        // overrides it, the column became as wide as the whole one-line title, and wrapped below
-        // the (for an ordinary task EMPTY, one-line-tall) chip block. `width` survives the reset.
-        expect(flat(column).flexBasis).toBeUndefined()
-        // A floor: with less room the column drops below the chips instead of becoming a sliver.
-        expect(flat(column).minWidth).toBeGreaterThan(0)
-        expect(flat(ownerView(chips))).toMatchObject({ flexWrap: 'wrap', alignItems: 'flex-start' })
+        // One row for chips, markers and words: wrapped lines start at the row's left edge, which
+        // is the first chip's left edge. No words column (the old hanging indent).
+        expect(chips[0].parent.parent === row(tree)).toBe(true)
+        const children = rowChildren(tree)
+        expect(children[0].props.children.type).toBe('LeftTagsAndIcons')
+        expect(children[1].props.nativeID).toBe('social_text_p_t_false__text_start')
+        expect(flat(row(tree))).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' })
+        expect(tree.root.findAll(node => node.props.dataSet?.titleLeadingChips === 'true')).toHaveLength(0)
     })
 
-    it('starts an ordinary title (no leading chips) beside the empty chip block, not below it', () => {
-        // The chip block is still one line tall (it centres real chips on the first line), so the
-        // words column must share that line: a zero base width it grows from, and no own line.
-        const tree = render({ hangingIndentLineHeight: 30, leftCustomElement: null })
-        const column = ownerView(byNativeId(tree, 'social_text_p_t_false'))
-        const style = flat(column)
-        expect(style.width).toBe(0)
-        expect(style.flexGrow).toBe(1)
-        expect(style.minWidth).toBeLessThanOrEqual(120)
+    it('sizes nothing with flexBasis (the app template resets it with !important)', () => {
+        const style = flat(row(render({ leadingChipsLineHeight: 30 })))
+        expect(style.flexBasis).toBeUndefined()
+        expect(style.minWidth).toBeUndefined()
+        expect(style.width).toBeUndefined()
     })
 
-    it('keeps the badge spacer last in the words column', () => {
-        const tree = render({ hangingIndentLineHeight: 30, trailingSpacerWidth: 120, trailingSpacerHeight: 30 })
-        const column = ownerView(byNativeId(tree, 'social_text_p_t_false'))
-        const views = column.findAll(node => node.type === View && ownerView(node) === column)
-        expect(views[views.length - 1].props.dataSet?.titleBadgeSpacer).toBe('true')
-    })
-
-    it('lets the reminder chip flow with the words, ahead of the start marker', () => {
-        const reminder = <View testID="reminder" />
-        const tree = render({ hangingIndentLineHeight: 30, inlineLeadingElement: reminder })
-        const column = ownerView(byNativeId(tree, 'social_text_p_t_false'))
-        const reminderNode = tree.root.find(node => node.type === View && node.props.testID === 'reminder')
-
-        expect(column.findAll(node => node === reminderNode).length).toBe(1)
-        const order = hostViews(tree).filter(
-            node => node === reminderNode || node.props.nativeID === 'social_text_p_t_false__text_start'
-        )
-        expect(order[0] === reminderNode).toBe(true)
-        // Its wrapper is one title line tall so it stays centred even alone on the first line.
-        expect(flat(ownerView(reminderNode))).toMatchObject({ minHeight: 30, alignItems: 'center' })
+    it('keeps the badge spacer last in the row', () => {
+        const tree = render({ leadingChipsLineHeight: 30, trailingSpacerWidth: 120, trailingSpacerHeight: 30 })
+        const children = rowChildren(tree)
+        expect(children[children.length - 1].props.dataSet?.titleBadgeSpacer).toBe('true')
     })
 })

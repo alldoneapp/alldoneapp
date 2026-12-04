@@ -9,12 +9,13 @@ jest.mock('../../components/UIControls/SocialText/SocialText', () => 'SocialText
 jest.mock('../../components/Icon', () => 'Icon')
 
 // leftCustomElement is always a fragment now - it also carries the leading
-// priority chip - so its mere presence says nothing. What matters is whether a
-// GmailTag sits inside it. Outside the by-time (My Day) layout the Email badge flows
-// with the title words (AT-3217 follow-up 2): it is the first item of
-// inlineLeadingElement, so wrapped lines start below the badge's left edge.
-const containsGmailTag = element =>
-    React.Children.toArray(element?.props?.children ?? []).some(child => child?.type === GmailTag)
+// priority chip and the reminder - so its mere presence says nothing. What matters
+// is whether a GmailTag sits inside it. Outside the by-time (My Day) layout every
+// leading chip flows with the title words (AT-3217 follow-up 3), so wrapped lines
+// start below the first chip's left edge.
+const gmailTagsIn = element =>
+    React.Children.toArray(element?.props?.children ?? []).filter(child => child?.type === GmailTag)
+const containsGmailTag = element => gmailTagsIn(element).length > 0
 
 describe('Gmail task markers', () => {
     const baseTask = {
@@ -49,11 +50,12 @@ describe('Gmail task markers', () => {
         )
 
         const socialText = tree.root.findByType('SocialText')
-        expect(containsGmailTag(socialText.props.inlineLeadingElement)).toBe(true)
-        expect(containsGmailTag(socialText.props.leftCustomElement)).toBe(false)
+        expect(containsGmailTag(socialText.props.leftCustomElement)).toBe(true)
+        expect(gmailTagsIn(socialText.props.leftCustomElement)[0].props.showLabel).toBe(true)
+        expect(socialText.props.leadingChipsLineHeight).toBeGreaterThan(0)
     })
 
-    test('does not render a Gmail marker for inbox summary email tasks', () => {
+    test('renders the inbox-summary envelope (no Email label) in the title flow', () => {
         const tree = renderer.create(
             <TitleContainer
                 task={{
@@ -77,8 +79,11 @@ describe('Gmail task markers', () => {
         )
 
         const socialText = tree.root.findByType('SocialText')
-        expect(containsGmailTag(socialText.props.leftCustomElement)).toBe(false)
-        expect(containsGmailTag(socialText.props.inlineLeadingElement)).toBe(false)
+        // AT-3217 follow-up 3 — it used to sit beside the title (TaskPresentation), so the
+        // title's wrapped lines started right of it; now it leads the title like every chip.
+        const [envelope] = gmailTagsIn(socialText.props.leftCustomElement)
+        expect(envelope).toBeDefined()
+        expect(envelope.props.showLabel).toBeUndefined()
     })
 
     test('keeps Gmail follow-up tasks in the normal task list bucket', () => {

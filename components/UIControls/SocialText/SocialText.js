@@ -45,8 +45,7 @@ export default function SocialText({
     allowPressInsidePopover,
     trailingSpacerWidth,
     trailingSpacerHeight,
-    hangingIndentLineHeight,
-    inlineLeadingElement,
+    leadingChipsLineHeight,
 }) {
     const [visibleEllipsis, setVisibleEllipsis] = useState(false)
     const [textSectionWidth, setTextSectionWidth] = useState(0)
@@ -120,8 +119,7 @@ export default function SocialText({
             calculateTextSectionWidth={calculateTextSectionWidth}
             trailingSpacerWidth={trailingSpacerWidth}
             trailingSpacerHeight={trailingSpacerHeight}
-            hangingIndentLineHeight={hangingIndentLineHeight}
-            inlineLeadingElement={inlineLeadingElement}
+            leadingChipsLineHeight={leadingChipsLineHeight}
         />
     )
 

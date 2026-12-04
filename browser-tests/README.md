@@ -774,16 +774,21 @@ node browser-tests/at3216/run.js
 ### `at3217/` — goal header chips, General tasks header, task titles beside the checkbox
 
 Real `ProjectSection` / `TaskHierarchyGroup` / `GoalItemPresentation` / `GeneralTasksHeader` /
-`TaskItem` at 360, 466 (the reported column) and 900 px, plus a live resize. Calendar, reminder,
-priority and ordinary rows (long title with inline links and an ID badge, long plain title with
-estimate and ID badges, short title). Asserts goal chips stay inside the header, the General tasks header has no
-empty progress box, wrapped title lines start at the title start, trailing badges do not cover
-words, and the first title line sits beside the checkbox (no phantom first line).
+`TaskItem` at 360, 466 (the reported column), a 570 px row (`dark-586-email`, dark mode) and 900 px,
+plus a live resize. Rows: calendar, reminder, priority, ordinary (long title with inline links and
+an ID badge, long plain title with estimate and ID badges, short title), Gmail "Email" badge, and
+combinations (VM status, VM + priority, calendar + priority, priority + Email + reminder, VM +
+calendar + priority + transcription, inbox-summary envelope, short calendar + priority).
 
-Gmail "Email" badge rows (follow-up 2) run in dark mode (`?theme=dark`) at a 570 px row
-(`dark-586-email`) and at 360 px: the badge is the first item of the words column, the first word
-follows it on the same line, wrapped lines start at the badge's left edge, and a click on the badge
-opens the mail (`window.open` stubbed) without entering edit mode.
+Asserts goal chips stay inside the header, the General tasks header has no empty progress box,
+trailing badges do not cover words, and for EVERY task row one rule (follow-up 3): the leading chips
+are the title row's first items, the first title item sits beside the checkbox (no phantom first
+line), the first word follows the last chip when it fits, every wrapped line starts at the first
+chip's left edge (the first word's without chips), chip slots are one title line tall, and the
+three-line box never cuts a line in half. Chips are found without the `data-title-leading-chip`
+marker, so `AT3217_REPORT_ONLY=1` against older code reports their hanging indent. On the
+`dark-586-email` page it also clicks the Email badge (opens the mail; `window.open` stubbed), the
+time badge (opens the event) and the priority chip (opens the picker), none entering edit mode.
 
 **Layout harnesses must load the app template's CSS reset.** `web-bundler/index.html` sets
 `* { flex-basis: auto !important; }`; a harness page without it lays out `flexBasis` /

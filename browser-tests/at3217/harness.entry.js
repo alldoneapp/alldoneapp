@@ -230,13 +230,13 @@ export const GENERAL_TASKS = [
         'Quarterly planning with the merchant success team: review pilot feedback, agree owners and close open questions before the release',
         { ...calendar(today(16, 0), today(17, 30)), ...tagged }
     ),
-    // AT-2598 reminder (transcription chip on a calendar task): flows WITH the title words.
+    // AT-2598 reminder (transcription chip on a calendar task) after the time badge.
     makeTask('cal-reminder', 'Leadership weekly: Juno release status and open merchant pilot questions', {
         ...calendar(today(18, 0), today(18, 30)),
         ...tagged,
         alertEnabled: true,
     }),
-    // A non-calendar leading chip (priority) gets the same hanging indent.
+    // A non-calendar leading chip (priority) follows the same rule.
     makeTask('priority-long', 'Write the Q1 roadmap summary for the leadership weekly and share it with Karla', {
         ...tagged,
         priority: TASK_PRIORITY_SHOULD_DO,
@@ -280,7 +280,7 @@ export const EMAIL_TASKS = [
         'Check the shared offer in https://docs.example/offer and answer the open pricing questions before Friday',
         { ...gmail(2), humanReadableId: 'MS-2' }
     ),
-    // With a priority chip the priority keeps its hanging indent; the Email badge leads the words.
+    // Email + priority: both lead the words; wrapped lines start below the FIRST chip (follow-up 3).
     makeTask(
         'email-priority',
         'Send the signed agreement back to the onboarding contact together with the billing details they asked for',
@@ -288,7 +288,47 @@ export const EMAIL_TASKS = [
     ),
     makeTask('email-short', 'Thank the team for the update', { ...gmail(4), humanReadableId: 'MS-4' }),
 ]
-window.__taskIds = [...GOAL_TASKS, ...GENERAL_TASKS, ...PLAIN_TASKS, ...EMAIL_TASKS].map(task => task.id)
+// AT-3217 follow-up 3 — the rule for EVERY task row: leading chips (VM status, calendar time,
+// priority, Email badge, inbox envelope, reminder) flow with the words; wrapped lines start below
+// the first chip's left edge. Combinations, incl. the four-chip worst case for 360 px.
+const vmRunning = { workflowAiStatus: { status: 'running' } }
+export const COMBO_TASKS = [
+    makeTask('vm-long', 'Draft the release notes for the assistant workspace and collect the open review comments', {
+        ...vmRunning,
+        humanReadableId: 'CB-1',
+    }),
+    makeTask(
+        'vm-priority',
+        'Prepare the onboarding checklist for the new merchant pilot and align it with the support playbook',
+        { ...vmRunning, priority: TASK_PRIORITY_SHOULD_DO, humanReadableId: 'CB-2' }
+    ),
+    makeTask('cal-priority', 'Roadmap review with the platform team: agree the scope of the next two sprints', {
+        ...calendar(today(9, 0), today(10, 0)),
+        ...tagged,
+        priority: TASK_PRIORITY_SHOULD_DO,
+    }),
+    makeTask(
+        'email-priority-reminder',
+        'Answer the auditor about the missing invoice copies and attach the corrected statement for November',
+        { ...gmail(5), priority: TASK_PRIORITY_SHOULD_DO, alertEnabled: true, humanReadableId: 'CB-3' }
+    ),
+    makeTask(
+        'cal-vm-priority-reminder',
+        'Steering meeting: decide the pricing for the open beta and the follow-up plan for the pilot customers',
+        { ...calendar(today(11, 0), today(12, 0)), ...vmRunning, priority: TASK_PRIORITY_SHOULD_DO, alertEnabled: true }
+    ),
+    // Inbox-summary email task: the envelope with its unread count (no "Email" label).
+    makeTask('inbox-summary', 'New messages from the supplier portal about the delivery schedule and invoices', {
+        gmailData: { email: 't@e.st', unreadMails: 3 },
+    }),
+    makeTask('cal-priority-short', 'Standup', {
+        ...calendar(today(8, 30), today(8, 45)),
+        priority: TASK_PRIORITY_SHOULD_DO,
+    }),
+]
+window.__taskIds = [...GOAL_TASKS, ...GENERAL_TASKS, ...PLAIN_TASKS, ...EMAIL_TASKS, ...COMBO_TASKS].map(
+    task => task.id
+)
 window.__emailTaskIds = EMAIL_TASKS.map(task => task.id)
 
 function TaskLine({ task }) {
@@ -367,6 +407,12 @@ function Harness() {
                         <Text style={{ paddingVertical: 12, color: '#8F9AA8' }}>Nachrichten</Text>
                         <View nativeID="email-tasks">
                             {EMAIL_TASKS.map(task => (
+                                <TaskLine key={task.id} task={task} />
+                            ))}
+                        </View>
+                        <Text style={{ paddingVertical: 12, color: '#8F9AA8' }}>Kombinationen</Text>
+                        <View nativeID="combo-tasks">
+                            {COMBO_TASKS.map(task => (
                                 <TaskLine key={task.id} task={task} />
                             ))}
                         </View>
