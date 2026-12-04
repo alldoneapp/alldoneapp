@@ -238,31 +238,3 @@ describe('GoalItemPresentation swipe close guard (AT-2449)', () => {
         expect(isBlocked(tree)).toBe(false)
     })
 })
-
-/**
- * AT-3217 follow-up — with the chips on a line of their own the header row wraps, and the title
- * must keep its first line beside the progress box. The app template resets every element with
- * `* { flex-basis: auto !important }`, so the title's `flex: 1` alone makes its base size the
- * whole one-line title, which wrapped it BELOW the box in production. Its base size has to come
- * from `width` (which the reset leaves alone) instead.
- */
-describe('GoalItemPresentation title beside the progress box (AT-3217)', () => {
-    const flat = node => Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean))
-    const titleTarget = tree => tree.root.findByType(TouchableOpacity)
-
-    it('keeps the unchanged title box while the chips sit beside the title', async () => {
-        const tree = await renderRow(jest.fn())
-        expect(flat(titleTarget(tree)).width).toBeUndefined()
-    })
-
-    it('grows the title from zero width when the chips take their own line', async () => {
-        const tree = await renderRow(jest.fn())
-        const row = tree.root.findByType(GoalItemPresentation).instance
-        await act(async () => {
-            row.setState({ showTagsInNextLine: true })
-        })
-        const style = flat(titleTarget(tree))
-        expect(style).toMatchObject({ width: 0, minWidth: 0, flex: 1 })
-        expect(style.flexBasis).toBeUndefined()
-    })
-})

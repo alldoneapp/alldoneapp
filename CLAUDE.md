@@ -68,9 +68,6 @@ Each rule has its reasoning in the named topic file.
   a second client. Use `getDb()._delegate` for modular helpers. (`firebase-client.md`)
 - Never write `export default Name = (...)`; it crashes the main chunk under ES modules with no
   console error. Write `const Name = (...); export default Name`. (`tooling.md`)
-- `web-bundler/index.html` resets every element to `flex-basis: auto !important`: never size with
-  `flexBasis` (nor count on `flex: 1` giving a 0 basis); "grow from zero" is `width: 0` +
-  `flexGrow: 1`. (`task-row-interactions.md`)
 - Do not use `useWindowDimensions()` (fails at runtime here); use `Dimensions.get('window')` or the
   existing hooks. (`web-shell-and-popups.md`)
 - React stays on 18.3.1. Add no new `ReactDOM.render`, `unmountComponentAtNode` or `findDOMNode`.
@@ -143,7 +140,7 @@ features on the same code; a write over MCP also writes its Updates entry. Full 
 | `browsing.md`                    | `browser_*` tools, policy, approvals, billing, allowlist editor                                                                                                                  |
 | `web-shell-and-popups.md`        | App shell scrolling, iOS safe areas, popup sizing, Escape handling, modal system, bottom sheets, assistant workspace viewport, Anna activity/composer                            |
 | `offline.md`                     | Connectivity signal, offline notes, persistence, tab handoff, cached snapshots, service worker, logout cleanup, write acks                                                       |
-| `task-row-interactions.md`       | Swipeable rows, task completion animation, gold coin animation, task title wrapping, hanging indent, goal header chips                                                           |
+| `task-row-interactions.md`       | Swipeable rows, task completion animation, gold coin animation, task title wrapping around trailing badges                                                                       |
 | `dark-mode.md`                   | Light/dark mode: color tokens, Auto/Light/Dark preference, stored vs display colors, Animated colors                                                                             |
 | `celebrations.md`                | Empty-inbox celebration, per-project sweep and disintegration (mostly disabled)                                                                                                  |
 | `skyline.md`                     | Empty inbox 3D skyline                                                                                                                                                           |
