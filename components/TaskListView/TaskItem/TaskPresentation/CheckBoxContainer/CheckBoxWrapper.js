@@ -28,10 +28,10 @@ import { completeEmailLinkedTask } from './emailTaskCompletion'
 import { translate } from '../../../../../i18n/TranslationService'
 import { offerMeetingReviewAfterCompletion } from '../../../../../utils/meetingReview/offerMeetingReview'
 import { useMeetingReviewSelector } from '../../../../../utils/meetingReview/meetingReviewStore'
-import { getStoredReview } from '../../../../../utils/meetingReview/meetingReviewSelectors'
 import {
-    applyMeetingReviewDecision,
+    saveMeetingAnswerThenComplete,
     shouldOpenMeetingReviewPopup,
+    taskHasMeetingAnswer,
 } from '../../../../../utils/meetingReview/meetingReviewCompletionPopup'
 
 /**
@@ -66,12 +66,16 @@ function CheckBoxWrapper(
     const dispatch = useDispatch()
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const loggedUserId = useSelector(state => state.loggedUser?.uid)
-    // Only this task's own review status, so a rating elsewhere re-renders only this row.
-    const storedMeetingReviewStatus = useMeetingReviewSelector(state =>
-        task.calendarData ? getStoredReview(task, state)?.reviewStatus || null : null
+    // Only whether THIS task's review holds an answer (a boolean), so a rating elsewhere re-renders
+    // only this row.
+    const storedMeetingAnswer = useMeetingReviewSelector(state =>
+        task.calendarData ? taskHasMeetingAnswer(task, state) : false
     )
     const [meetingReviewPopupIsOpen, setMeetingReviewPopupIsOpen] = useState(false)
-    const meetingReviewDecidedRef = useRef(false)
+    // AT-3216: true while an answer is being saved; a click outside must not close the popup then.
+    const meetingAnswerSavingRef = useRef(false)
+    // Callbacks of a completion waiting for the recurring date-basis question:
+    // { afterCompletion, onFailure, onCancel }.
     const pendingAfterCompletionRef = useRef(null)
     const [checked, setChecked] = useState(task.done)
     const [isOpen, setIsOpen] = useState(false)
@@ -171,10 +175,11 @@ function CheckBoxWrapper(
     const hasUnresolvedSuggestion = !!task.suggestedBy
     // AT-3204 — a calendar task whose completion opens the meeting rating popup (same conditions
     // under which AT-3137 offered the rating after completion). Email and suggestion flows keep
-    // their own popups, which onCheckboxPress handles first.
+    // their own popups, which onCheckboxPress handles first. AT-3216: the popup now gates the
+    // completion until one of the four answers is saved.
     const opensMeetingReviewPopup =
         !emailArchiveData && !hasUnresolvedSuggestion
-            ? shouldOpenMeetingReviewPopup(task, loggedUserId, storedMeetingReviewStatus)
+            ? shouldOpenMeetingReviewPopup(task, loggedUserId, storedMeetingAnswer)
             : false
 
     const scheduleSetTaskStatus = recurrenceBaseDateOverride => {
@@ -210,11 +215,15 @@ function CheckBoxWrapper(
 
     /**
      * @param {Function} [afterCompletion] runs once the DONE write resolved (never on failure);
-     *   defaults to AT-3137's offer of the meeting rating. The AT-3204 popup passes the stored
-     *   decision of its rating instead.
+     *   defaults to AT-3137's offer of the meeting rating. The AT-3216 meeting popup passes its own.
+     * @param {Function} [onFailure] runs with the error after the write failed and the row was
+     *   rolled back (or when another transition is still pending).
      */
-    const scheduleMoveTasksFromOpen = (stepToMoveId, recurrenceBaseDateOverride, afterCompletion) => {
-        if (taskTransitionPendingRef.current) return
+    const scheduleMoveTasksFromOpen = (stepToMoveId, recurrenceBaseDateOverride, afterCompletion, onFailure) => {
+        if (taskTransitionPendingRef.current) {
+            if (onFailure) onFailure(new Error('Another task transition is still pending'))
+            return
+        }
         taskTransitionPendingRef.current = true
         setTaskTransitionPending(true)
         // `stepToMoveId` is DONE_STEP for a real completion, but a WORKFLOW STEP ID when ticking a
@@ -239,6 +248,7 @@ function CheckBoxWrapper(
                 }
             } catch (error) {
                 await rollbackOptimisticCheck(error)
+                if (onFailure) onFailure(error)
             } finally {
                 taskTransitionPendingRef.current = false
                 if (!isUnmountedRef.current) setTaskTransitionPending(false)
@@ -250,8 +260,10 @@ function CheckBoxWrapper(
     const closeRecurrenceDateBasisModal = () => {
         setRecurrenceDateBasisModalIsOpen(false)
         setPendingEmailArchiveChoice(null)
+        const pending = pendingAfterCompletionRef.current
         pendingAfterCompletionRef.current = null
         safeSetChecked(false)
+        if (pending?.onCancel) pending.onCancel()
     }
 
     const completeWithSelectedRecurrenceDateBasis = recurrenceBaseDateOverride => {
@@ -262,42 +274,68 @@ function CheckBoxWrapper(
             setEmailCompletionModalIsOpen(true)
             persistEmailTaskCompletion(archiveEmail, recurrenceBaseDateOverride)
         } else {
-            const afterCompletion = pendingAfterCompletionRef.current
+            const pending = pendingAfterCompletionRef.current
             pendingAfterCompletionRef.current = null
-            scheduleMoveTasksFromOpen(DONE_STEP, recurrenceBaseDateOverride, afterCompletion || undefined)
+            scheduleMoveTasksFromOpen(
+                DONE_STEP,
+                recurrenceBaseDateOverride,
+                pending?.afterCompletion || undefined,
+                pending?.onFailure || undefined
+            )
         }
     }
 
     const openMeetingReviewPopup = () => {
-        meetingReviewDecidedRef.current = false
+        meetingAnswerSavingRef.current = false
         safeSetChecked(true)
         setMeetingReviewPopupIsOpen(true)
     }
 
     /**
-     * AT-3204 — every way out of the meeting rating popup completes the task (rating, "Later", ×,
-     * Esc, a tap outside or on the backdrop, the statistics link); the rating is never a gate. The
-     * completion itself is the unchanged calendar path (`scheduleMoveTasksFromOpen(DONE_STEP)`), and
-     * the chosen rating is stored only after that write resolved, as before.
+     * AT-3216 — × / Esc / "Later" / a click outside / the statistics link: the task stays open and
+     * nothing is recorded. Ignored while an answer is being saved (that answer decides).
      */
-    const completeFromMeetingReviewPopup = decision => {
-        // Escape, the backdrop and the outside click can all fire for one dismissal.
-        if (meetingReviewDecidedRef.current) return
-        meetingReviewDecidedRef.current = true
+    const closeMeetingReviewPopup = () => {
+        if (meetingAnswerSavingRef.current) return
         setMeetingReviewPopupIsOpen(false)
-        safeSetChecked(true)
-        const uid = loggedUserId
-        const doneTask = { ...task, projectId: task.projectId || projectId, done: true }
-        const afterCompletion = () => applyMeetingReviewDecision({ uid, task: doneTask, decision })
-        if (shouldAskForRecurrenceDateBasis(DONE_STEP)) {
-            pendingAfterCompletionRef.current = afterCompletion
-            setRecurrenceDateBasisModalIsOpen(true)
-        } else {
-            scheduleMoveTasksFromOpen(DONE_STEP, undefined, afterCompletion)
-        }
+        safeSetChecked(false)
     }
 
-    const dismissMeetingReviewPopup = () => completeFromMeetingReviewPopup({ type: 'skip' })
+    /**
+     * AT-3216 — completes the calendar task once its answer is saved: closes the popup (it covers the
+     * row), then the unchanged calendar path (`scheduleMoveTasksFromOpen(DONE_STEP)`, same animation
+     * and hold, recurring date basis if needed). Resolves true when Done, false when the date-basis
+     * question was closed, rejects when the write failed (the row is already rolled back).
+     */
+    const completeAfterMeetingAnswer = () =>
+        new Promise((resolve, reject) => {
+            setMeetingReviewPopupIsOpen(false)
+            safeSetChecked(true)
+            const afterCompletion = () => resolve(true)
+            const onFailure = error => reject(error)
+            if (shouldAskForRecurrenceDateBasis(DONE_STEP)) {
+                pendingAfterCompletionRef.current = { afterCompletion, onFailure, onCancel: () => resolve(false) }
+                setRecurrenceDateBasisModalIsOpen(true)
+            } else {
+                scheduleMoveTasksFromOpen(DONE_STEP, undefined, afterCompletion, onFailure)
+            }
+        })
+
+    /**
+     * AT-3216 — one of the four answers: saved first, the task is completed only after that write
+     * succeeded. A failed save throws back into the popup, which stays open with the error (task
+     * open, retry possible); a failed completion takes the answer back and shows a toast.
+     */
+    const answerMeetingReviewPopup = (action, { scope = null, duration = null } = {}) =>
+        saveMeetingAnswerThenComplete({
+            uid: loggedUserId,
+            task: { ...task, projectId: task.projectId || projectId },
+            action,
+            scope,
+            duration,
+            complete: completeAfterMeetingAnswer,
+            notifyCompletionFailure: true,
+        })
 
     const shouldAskForRecurrenceDateBasis = stepToMoveId => {
         return stepToMoveId === DONE_STEP && shouldShowRecurringTaskDateBasisModal(task)
@@ -531,10 +569,12 @@ function CheckBoxWrapper(
                             task={task}
                             projectId={projectId}
                             uid={loggedUserId}
-                            onDecide={completeFromMeetingReviewPopup}
+                            onAnswer={answerMeetingReviewPopup}
+                            onClose={closeMeetingReviewPopup}
+                            onSavingChange={saving => (meetingAnswerSavingRef.current = saving)}
                         />
                     }
-                    onClickOutside={dismissMeetingReviewPopup}
+                    onClickOutside={closeMeetingReviewPopup}
                     isOpen={meetingReviewPopupIsOpen}
                     padding={4}
                     position={['top']}

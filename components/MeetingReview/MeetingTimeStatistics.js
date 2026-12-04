@@ -18,6 +18,7 @@ import {
     MEETING_ROW_COUNTED,
     MEETING_ROW_EXCLUDED,
     MEETING_ROW_NOT_ATTENDED,
+    MEETING_ROW_DID_NOT_HAPPEN,
     MEETING_ROW_PLANNED,
     MEETING_UNRATED,
     USEFULNESS_BUCKETS,
@@ -270,6 +271,7 @@ export default function MeetingTimeStatistics({ projectId = null }) {
         if (row.status === MEETING_ROW_EXCLUDED)
             detail = translate(EXCLUSION_LABEL_KEYS[row.excludedReason] || 'Meeting excluded invalid')
         else if (row.status === MEETING_ROW_NOT_ATTENDED) detail = translate('Meeting not attended short')
+        else if (row.status === MEETING_ROW_DID_NOT_HAPPEN) detail = translate('Meeting did not happen short')
         else if (row.status === MEETING_ROW_PLANNED) detail = translate('Meeting still planned short')
         else {
             const parts = [formatMeetingDuration(row.countedMs)]

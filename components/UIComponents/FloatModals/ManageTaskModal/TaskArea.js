@@ -20,6 +20,7 @@ import { moveTasksFromDone, moveTasksFromOpen, setTaskStatus } from '../../../..
 import RecurringTaskDateBasisModal, {
     shouldShowRecurringTaskDateBasisModal,
 } from '../RecurringTaskDateBasisModal/RecurringTaskDateBasisModal'
+import { interceptCalendarTaskCompletion } from '../../../../utils/meetingReview/meetingReviewCompletionPopup'
 
 export default function TaskArea({
     projectId,
@@ -69,7 +70,9 @@ export default function TaskArea({
         } else if (shouldShowRecurringTaskDateBasisModal(task)) {
             setRecurrenceDateBasisModalIsOpen(true)
         } else {
-            moveTasksFromOpen(projectId, task, DONE_STEP, null, null, task.estimations, '')
+            const completeNow = () => moveTasksFromOpen(projectId, task, DONE_STEP, null, null, task.estimations, '')
+            // AT-3216 — an own calendar task without an answer opens the meeting dialog instead.
+            if (!interceptCalendarTaskCompletion({ task, projectId, complete: completeNow })) completeNow()
         }
     }
 
@@ -153,7 +156,9 @@ export default function TaskArea({
 
     const completeWithSelectedRecurrenceDateBasis = recurrenceBaseDateOverride => {
         setRecurrenceDateBasisModalIsOpen(false)
-        moveTasksFromOpen(projectId, task, DONE_STEP, null, null, task.estimations, '', recurrenceBaseDateOverride)
+        const completeNow = () =>
+            moveTasksFromOpen(projectId, task, DONE_STEP, null, null, task.estimations, '', recurrenceBaseDateOverride)
+        if (!interceptCalendarTaskCompletion({ task, projectId, complete: completeNow })) completeNow()
     }
 
     return (

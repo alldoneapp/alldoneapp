@@ -29,6 +29,7 @@ import RecurringTaskDateBasisModal, {
     shouldShowRecurringTaskDateBasisModal,
 } from '../UIComponents/FloatModals/RecurringTaskDateBasisModal/RecurringTaskDateBasisModal'
 import { themed } from '../../Themes/colorMode'
+import { interceptCalendarTaskCompletion } from '../../utils/meetingReview/meetingReviewCompletionPopup'
 
 const TODAY = 'Today'
 const TOMORROW = 'Tomorrow'
@@ -175,8 +176,20 @@ export default function FollowUpModal({ projectId, task, checkBoxId, cancelPopov
      * the row asks for. The attachment upload runs inside that hold rather than in front of it —
      * see `taskCompletionHandoff.js`.
      */
-    const completeTask = async recurrenceBaseDateOverride => {
+    const completeTask = async (recurrenceBaseDateOverride, { fromMeetingAnswer = false } = {}) => {
         hidePopover()
+
+        // AT-3216 — an own calendar task without an answer opens the meeting dialog first; it runs
+        // this completion (comment, follow-up task) once the answer is saved.
+        if (
+            !fromMeetingAnswer &&
+            interceptCalendarTaskCompletion({
+                task,
+                projectId,
+                complete: () => completeTask(recurrenceBaseDateOverride, { fromMeetingAnswer: true }),
+            })
+        )
+            return
 
         // Started before the attachment upload, so the upload runs *inside* the animation rather
         // than in front of it: a completion comment carrying a file adds no latency of its own
@@ -217,6 +230,8 @@ export default function FollowUpModal({ projectId, task, checkBoxId, cancelPopov
             // can still be said in the UI. This path previously had no error handling at all.
             motionRun.cancel()
             console.error('[FollowUpModal] Could not complete task', { projectId, taskId: task?.id, error })
+            // The meeting dialog takes its answer back when the completion failed.
+            if (fromMeetingAnswer) throw error
         }
     }
 

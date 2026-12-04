@@ -2,11 +2,12 @@
 
 /**
  * Minimal in-memory Firestore for the 2026-11 security regression suites. Supports exactly what
- * the code under test touches: doc(path).get/set/update/create/delete, collection(name).doc(id) and getAll.
+ * the code under test touches: doc(path).get/set/update/create/delete, collection(name).doc(id), getAll and runTransaction.
  */
 function createFirestoreDouble(seed = {}) {
     const store = new Map(Object.entries(seed).map(([path, data]) => [path, { ...data }]))
     const writes = []
+    let transactionQueue = Promise.resolve()
 
     const snapshot = path => {
         const data = store.get(path)
@@ -45,6 +46,25 @@ function createFirestoreDouble(seed = {}) {
         doc: docRef,
         collection: name => ({ doc: id => docRef(`${name}/${id}`) }),
         getAll: async (...refs) => refs.map(ref => snapshot(ref.path)),
+        // Serialised like Firestore's own retries would make them: each transaction sees the
+        // writes of the ones before it.
+        runTransaction: async fn => {
+            const run = transactionQueue.then(() =>
+                fn({
+                    get: async ref => snapshot(ref.path),
+                    update: (ref, data) => {
+                        writes.push({ op: 'update', path: ref.path, data })
+                        store.set(ref.path, { ...(store.get(ref.path) || {}), ...data })
+                    },
+                    set: (ref, data) => {
+                        writes.push({ op: 'set', path: ref.path, data })
+                        store.set(ref.path, { ...data })
+                    },
+                })
+            )
+            transactionQueue = run.catch(() => {})
+            return run
+        },
     }
 }
 

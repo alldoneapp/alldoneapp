@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native'
 
 import styles, { colors } from '../../../../styles/global'
 import SocialText from '../../../../UIControls/SocialText/SocialText'
-import { isGmailLabelFollowUpTask } from '../../../../../utils/Gmail/gmailTaskUtils'
+import { isGmailLabelFollowUpTask, isInboxSummaryGmailTask } from '../../../../../utils/Gmail/gmailTaskUtils'
 import GmailTag from '../../../../Tags/GmailTag'
 import TaskCompletionProgress from './TaskCompletionProgress'
 import {
@@ -37,17 +37,33 @@ export default function TitleContainer({
     titleTextOverflows,
     setTitleTextOverflows,
 }) {
+    // Gmail label follow-up: the "Email" badge. An inbox-summary email task shows the envelope
+    // with its unread count instead (outside the by-time layout; it used to sit beside the title).
+    // Both open the mail on click (`GmailTag` stops the event, so the row does not open).
     const gmailTag = isGmailLabelFollowUpTask(task) ? (
         <GmailTag gmailData={task.gmailData} propStyles={localStyles.gmailTag} showLabel iconSize={12} />
     ) : null
+    const inboxSummaryGmailTag =
+        !inMyDayAndNotSubtask && isInboxSummaryGmailTask(task) ? (
+            <GmailTag gmailData={task.gmailData} propStyles={localStyles.gmailTag} />
+        ) : null
 
     // In the by-time view the priority chip is rendered in the left time area
     // (TaskTagsContainerByTime); here it leads the title so it sits next to the calendar tag.
+    // AT-3217 — outside the by-time layout every leading chip (VM status, calendar time, priority,
+    // Email badge, reminder) flows WITH the title words: the first line starts beside the chips and
+    // wrapped lines start directly below the first chip's left edge, the same rule for every task
+    // row (AT-2598 did this for the reminder; !984's hanging indent under the first word read as a
+    // gap and was dropped in follow-up 3). Each chip gets a slot one title line tall
+    // (`LeftTagsAndIcons` via `leadingChipsLineHeight`).
+    // The by-time (My Day) layout keeps its single-line calendar title.
+    const flowLeadingChips = !inMyDayAndNotSubtask
     const leftCustomElement = (
         <>
-            {!inMyDayAndNotSubtask && leadingReminderTag}
-            {!inMyDayAndNotSubtask && leadingPriorityTag}
+            {flowLeadingChips && leadingPriorityTag}
             {gmailTag}
+            {inboxSummaryGmailTag}
+            {flowLeadingChips && leadingReminderTag}
         </>
     )
 
@@ -130,6 +146,8 @@ export default function TitleContainer({
                 allowPressInsidePopover={useCommentPopupTextColor}
                 trailingSpacerWidth={trailingSpacerWidth}
                 trailingSpacerHeight={getTitleLinePitch(task.isSubtask)}
+                // AT-3217 — see `flowLeadingChips` above.
+                leadingChipsLineHeight={flowLeadingChips ? getTitleLinePitch(task.isSubtask) : undefined}
             >
                 {titleText}
             </SocialText>

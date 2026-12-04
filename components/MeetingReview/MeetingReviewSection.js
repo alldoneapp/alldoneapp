@@ -12,6 +12,7 @@ import {
     MEETING_REVIEW_STATUS_RATED,
     MEETING_USEFULNESS_EMOJI,
     MEETING_USEFULNESS_LABEL_KEYS,
+    isMeetingDidNotHappen,
     toMeetingDocId,
 } from '../../functions/shared/meetingReview/meetingReviewConstants'
 import { resolveMeetingCategory } from '../../functions/shared/meetingReview/meetingCategorySuggestion'
@@ -43,8 +44,9 @@ export default function MeetingReviewSection({ task, projectId }) {
     const bounds = getCalendarEventBounds(task.calendarData)
     const plannedMs = bounds ? bounds.endMs - bounds.startMs : 0
     const adjusted = Number.isFinite(review?.actualStartMs) && Number.isFinite(review?.actualEndMs)
+    const didNotHappen = isMeetingDidNotHappen(review)
     const notAttended = review?.attendance === MEETING_ATTENDANCE_NOT_ATTENDED
-    const countedMs = notAttended ? 0 : adjusted ? review.actualEndMs - review.actualStartMs : plannedMs
+    const countedMs = notAttended || didNotHappen ? 0 : adjusted ? review.actualEndMs - review.actualStartMs : plannedMs
     const rated = review?.reviewStatus === MEETING_REVIEW_STATUS_RATED && !!review?.usefulness
     const fullTask = { ...task, projectId }
 
@@ -53,17 +55,19 @@ export default function MeetingReviewSection({ task, projectId }) {
               resolved.confirmed ? translate('Meeting confirmed') : getSuggestionLabel(resolved)
           }`
         : translate('Meeting category open')
-    const usefulnessText = notAttended
-        ? translate('Meeting not attended short')
-        : rated
-          ? `${MEETING_USEFULNESS_EMOJI[review.usefulness]} ${translate(MEETING_USEFULNESS_LABEL_KEYS[review.usefulness])}${
-                review.ratedAt
-                    ? ` · ${translate('Meeting rated at', {
-                          date: moment(review.ratedAt).format(`${getDateFormat()} ${getTimeFormat()}`),
-                      })}`
-                    : ''
-            }`
-          : translate('Meeting unrated')
+    const usefulnessText = didNotHappen
+        ? translate('Meeting did not happen short')
+        : notAttended
+          ? translate('Meeting not attended short')
+          : rated
+            ? `${MEETING_USEFULNESS_EMOJI[review.usefulness]} ${translate(MEETING_USEFULNESS_LABEL_KEYS[review.usefulness])}${
+                  review.ratedAt
+                      ? ` · ${translate('Meeting rated at', {
+                            date: moment(review.ratedAt).format(`${getDateFormat()} ${getTimeFormat()}`),
+                        })}`
+                      : ''
+              }`
+            : translate('Meeting unrated')
 
     return (
         <View style={localStyles.container} testID="meeting-review-section">
@@ -99,9 +103,11 @@ export default function MeetingReviewSection({ task, projectId }) {
                     testID="meeting-section-edit"
                     onPress={() => requestMeetingReview({ task: fullTask, projectId, isEdit: true })}
                 >
-                    <Text style={localStyles.link}>{translate(rated ? 'Edit' : 'Meeting rate now')}</Text>
+                    <Text style={localStyles.link}>
+                        {translate(rated || didNotHappen ? 'Edit' : 'Meeting rate now')}
+                    </Text>
                 </TouchableOpacity>
-                {rated && (
+                {(rated || didNotHappen) && (
                     <TouchableOpacity
                         testID="meeting-section-clear"
                         onPress={() =>

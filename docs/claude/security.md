@@ -16,7 +16,10 @@ not in the repo) found many callables that skip this. The first fixes:
 - `executeWebhookForMessage` needs a signed-in caller who can read the task. The webhook URL must be
   public (`webhookDestination.js`, redirects refused). Each webhook gets a per-request callback
   secret inside its `callbackUrl`, and `webhookCallbackForAssistantTasks` settles only
-  `kind: 'webhook_task'` records with a matching secret (see `functions/Assistant/WEBHOOK_TASKS_README.md`).
+  `kind: 'webhook_task'` records with a matching secret or a valid HMAC signature
+  (`callbackSigningKey`, same header format as `alldoneTeamSignature.js`); signature headers are
+  judged alone, `taskMetadata.requireSignedCallbacks` drops the bearer token, and the record is
+  settled in a transaction (see `functions/Assistant/WEBHOOK_TASKS_README.md`).
 - OAuth callback pages render only through `functions/Utils/oauthCallbackPage.js` (script-safe JSON,
   HTML escaping, nonce CSP), because hosting serves them on the app origin.
 - `sanityCheckSecondGen`, `getLinkPreviewDataSecondGen` and `backfillLastLogin` were removed.

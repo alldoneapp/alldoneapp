@@ -210,37 +210,6 @@ describe('serverSideGmailLabelingSync helpers', () => {
         }
     )
 
-    test("the continuation line on the task is stamped for the read sync, the owner's sent mail is not", async () => {
-        const { continueEmailThread } = require('../Email/emailThreadContinuation')
-        const run = () =>
-            executePostLabelPrompt({
-                userId: 'u',
-                userData: { projectIds: ['original-project'] },
-                selectedDefinition: { key: 'label', postLabelPrompt: 'Create a task' },
-                normalizedMessage: { messageId: 'm2', threadId: 'thread', bodyText: 'New email' },
-                gmailEmail: 'me@example.com',
-                followUpType: 'actionable',
-            })
-        continueEmailThread.mockResolvedValue({
-            taskId: 'original',
-            projectId: 'original-project',
-            commentId: 'email_key',
-            updated: true,
-            goldCost: 0,
-        })
-        expect((await run()).createdChatCommentResults).toEqual([
-            { projectId: 'original-project', chatId: 'original', commentId: 'email_key' },
-        ])
-        continueEmailThread.mockResolvedValue({
-            taskId: 'original',
-            projectId: 'original-project',
-            commentId: 'email_sent',
-            sentByOwner: true,
-            goldCost: 0,
-        })
-        expect((await run()).createdChatCommentResults).toEqual([])
-    })
-
     test('failed continuation queues a retry and cannot fall through to create_task', async () => {
         require('../Email/emailThreadContinuation').continueEmailThread.mockRejectedValue(
             new Error('Model unavailable')

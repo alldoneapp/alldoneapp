@@ -1,8 +1,7 @@
 # Unified Inbox Plan: messages as tasks
 
-Status: **Phase 1a built** (2026-12-04). Phase 0 and most of 1a reached master on 2026-11-21; the
-completion rules of §7 (sent reply, archived email) and the read-sync stamp followed. Next: Phase 1b
-(see §13).
+Status: **Phase 1a partly built** on branch `ai/unified-inbox-messages` (2026-11-09), tested but not
+committed (see §13).
 
 Goal: Alldone becomes the one place where the user sees what they owe other people, across email,
 Slack and Teams. A conversation that needs a reply is a **task** in a "Messages" section of its
@@ -289,11 +288,9 @@ message-specific chips are already there and the row shows "Draft ready".
   comment under the id the labeling sync would use for it. When the sync later sees the same
   message in the mailbox, its write is then a no-op and the comment is not doubled.
 - **Archived without a reply.** Archiving the email completes its reply task (decided); only
-  reading it does not. Built as its own pass next to the server read sync
-  (`functions/Gmail/replyTaskMailboxSync.js`), because the read sync retires a message once its
-  comment is read, which is usually long before the email is archived. Mail the labeling sync
-  archived itself (`archivedByLabeling`) never counts as the user's archiving, and a task planned
-  after today is never completed by it (AT-3164: postponing archives the email on purpose).
+  reading it does not. The server read sync (`functions/Gmail/emailCommentReadSync.js`) already
+  asks Gmail whether a message left the inbox; the same check completes the task. Mail the
+  labeling sync archived itself (`archivedByLabeling`) never counts as the user's archiving.
 - **Answered elsewhere.** Sent mail already reaches the thread's task through the outgoing branch
   of `continueEmailThread` (§2a). That branch gets one addition: if the task has
   `messageData.needsReply`, clear it and complete the task. It runs on the labeling sync, so the
@@ -418,10 +415,8 @@ affects:
 
 ## 13. Build status
 
-Built first on `ai/unified-inbox-messages`; on master since 2026-11-21 together with the thread
-topics (§2a). Later changes on top: AT-3131 (relayed mail can need a reply, upgrade of an ordinary
-email task), AT-3151 (every email task under Messages, not only `needsReply`), AT-3194 (a newer
-email brings a planned task back to today).
+Built on `ai/unified-inbox-messages`, branched from master `aea3ea6d54` in its own worktree so it
+does not touch the uncommitted `ai/email-thread-topics` work:
 
 - **Verdict.** Both classifier passes return `needsReply` (`gmailClassifierPrompt.js`,
   `gmailPromptClassifier.js`). Only an explicit `true` counts, and when the auditor leaves the field
@@ -453,20 +448,11 @@ every changed file, and the Firestore rules emulator suite (218 tests, Java 21).
 `messageData` case was checked against the rule: it fails with the rule removed. Not tried in a
 browser.
 
-Completed 2026-12-04 (rules in docs/claude/email.md, "A reply task ends when the owner answers or
-archives the email"):
+Left for after `ai/email-thread-topics` is merged:
 
-- **Sent reply completes it.** The outgoing branch of `continueEmailThread`
-  (`appendSentMessageToTask`) calls `closeReplyTask` (`functions/Email/replyTaskCompletion.js`):
-  `messageData.needsReply = false` in a transaction, then the task is completed as the owner. Mail
-  sent before the conversation's newest message (`lastMessageAt`) does not count.
-- **Archived email completes it.** `functions/Gmail/replyTaskMailboxSync.js`, a step of the poll
-  tick next to the read sync, on audit records stamped with `replyTasks` + `replyTaskNextCheckAt`.
-  Reading alone does not count, nor the labeling sync's own archive, nor a task planned after today
-  (the AT-3164 postpone dialog archives the email itself).
-- **Continuation comments are stamped** for the server read sync (`createdChatCommentResults` of the
-  continued branch), so reading the email in Gmail clears them.
-- `functions/Email/AT-2709.md` states the new reopen rule.
-
-Still open, Phase 1b: a row chip for the sender, the email line's "needs reply" number opening the
-section, and the reply panel (§6, §7 `sendReply`).
+- Completing a reply task when the user's sent mail lands on it (the outgoing branch of
+  `continueEmailThread` exists only on that branch).
+- Completing a reply task when the email is archived (server read sync).
+- Stamping continuation comments for the read sync.
+- A row chip for the sender, the email line's "needs reply" number opening the section, and the
+  reply panel (Phase 1b).

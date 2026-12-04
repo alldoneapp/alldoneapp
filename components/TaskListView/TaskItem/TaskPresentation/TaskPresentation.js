@@ -12,7 +12,6 @@ import MyPlatform from '../../../MyPlatform'
 import TasksHelper, { TASK_ASSIGNEE_ASSISTANT_TYPE } from '../../Utils/TasksHelper'
 import { dismissAllPopups } from '../../../../utils/HelperFunctions'
 import SharedHelper from '../../../../utils/SharedHelper'
-import GmailTag from '../../../Tags/GmailTag'
 import SwipeAreasContainer from '../../SwipeAreasContainer'
 import ShortcutsArea from './ShortcutsArea/ShortcutsArea'
 import SixDotsContainer from '../../SixDotsContainer'
@@ -20,7 +19,6 @@ import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 import { DV_TAB_TASK_PROPERTIES } from '../../../../utils/TabNavigationConstants'
 import { objectIsLockedForUser } from '../../../Guides/guidesHelper'
 import LineOfTime from '../../LineOfTime'
-import { isInboxSummaryGmailTask } from '../../../../utils/Gmail/gmailTaskUtils'
 import {
     checkIfInMyDay,
     checkIfInMyDayOpenTab,
@@ -545,12 +543,6 @@ function TaskPresentation(
                                         completionCelebration={completionCelebration}
                                         completionMotion={completionMotion}
                                     />
-                                    {!inMyDayAndNotSubtask && isInboxSummaryGmailTask(task) && (
-                                        <GmailTag
-                                            gmailData={task.gmailData}
-                                            propStyles={{ marginTop: 8, marginLeft: 12 }}
-                                        />
-                                    )}
                                     <TitleContainer
                                         task={task}
                                         projectId={projectId}

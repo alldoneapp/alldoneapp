@@ -29,29 +29,6 @@ async function appendSentMessageToTask({ database, userId, userData, identity, s
         // The owner's own reply: nothing for anybody to read as new.
         silent: true,
     })
-    // UNIFIED_INBOX_PLAN.md §7, "answered elsewhere": the owner's reply ends a reply task. Checked on
-    // every delivery, not only the first: the state guards make a replay a no-op, and a retry after a
-    // failed close still closes. Best effort, the comment is already written.
-    let replyTask = null
-    if (selected.task.messageData?.needsReply === true) {
-        try {
-            const { closeReplyTask, CLOSED_BY_SENT } = require('./replyTaskCompletion')
-            replyTask = await closeReplyTask({
-                database,
-                userId,
-                userData,
-                projectId: selected.projectId,
-                taskId: selected.taskId,
-                reason: CLOSED_BY_SENT,
-                answeredAt: Number(context.internalDate) || Date.parse(context.date) || 0,
-            })
-        } catch (error) {
-            console.warn('[emailThread] Sent reply recorded, reply task not closed', {
-                taskId: selected.taskId,
-                error: error?.message,
-            })
-        }
-    }
     return {
         taskId: selected.taskId,
         projectId: selected.projectId,
@@ -61,7 +38,6 @@ async function appendSentMessageToTask({ database, userId, userData, identity, s
         updated: !comment.existing,
         commentId: comment.commentId,
         sentByOwner: true,
-        ...(replyTask ? { replyTask: replyTask.action } : {}),
     }
 }
 

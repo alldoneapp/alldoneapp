@@ -531,47 +531,6 @@ Pinned by the AT-3151 block in `utils/backends/openTasks.test.js` and by
 `utils/Gmail/emailTaskOrigin.test.js`. The second test checks that the helper agrees with the badge
 helpers.
 
-## A reply task ends when the owner answers or archives the email (UNIFIED_INBOX_PLAN §7, 2026-12-04)
-
-Decided with Karsten (plan §1 and §7): a reply task (`messageData.needsReply`) is done when the owner
-answered the conversation in Gmail or archived the email there. Reading it is not enough. Both paths
-go through `closeReplyTask` (`functions/Email/replyTaskCompletion.js`):
-
-- It re-reads the task in a transaction and sets `messageData.needsReply = false`
-  (`answeredAt`, `closedBy: 'sent' | 'archived'`), then completes the task as the owner through
-  `TaskService.updateAndPersistTask` (feeds, Done star removal etc. follow from the normal update).
-  Only the owner's own plain task is completed: a task handed to someone else, in a workflow
-  (`userIds.length > 1`), recurring or delegated for review only stops owing the answer. A failed
-  completion leaves an open task without the flag, the safe side.
-- Nothing happens for a task that owes no answer, is done, or whose `gmailData.accountUserId` is not
-  the mailbox owner. Every state is re-checked, so a replay is a no-op.
-- **Sent**: `appendSentMessageToTask` (outgoing branch of `continueEmailThread`, so one labeling tick
-  of delay). Mail sent before the conversation's newest incoming message (`lastMessageAt`) does not
-  answer it.
-- **Archived**: `functions/Gmail/replyTaskMailboxSync.js`, a separate pass next to the read sync on
-  both the sync and the poll-only tick (shared lazy Gmail client). The labeling sync stamps the audit
-  record of an email that needs a reply with `replyTasks` (continued or created tasks) and
-  `replyTaskNextCheckAt`; the pass queries `replyTaskNextCheckAt <= now` ordered by it (single-field,
-  no composite index, no starvation). It completes when both the stamped email and the task's newest
-  incoming email (`gmailData.latestMessage`) are out of the inbox or deleted: a new message brings a
-  Gmail thread back to the inbox. Still in the inbox: again after 15 minutes; unreadable: after 5.
-  Retired without completing: the labeling sync archived the email itself, the task is closed, the
-  check is 30 days old, or the task is **planned after today** in the owner's timezone. The last one
-  protects AT-3164, where postponing archives the email on purpose and the task takes over the
-  follow-up. Consequence: a postponed reply task is not completed by archiving, the owner completes
-  it.
-- Not done: Outlook (no server read sync), Gmail snooze (not checked on a live mailbox: if a snoozed
-  email reports no INBOX label, snoozing completes the task like archiving), a backfill for reply tasks created before 2026-12-04
-  (their emails carry no stamp; the sent path covers them).
-
-The same change stamps the continuation comment on a task (`createdChatCommentResults` of the
-continued branch in `executePostLabelPrompt`) for the server read sync (AT-2376), so reading the
-email in Gmail clears it; the owner's sent mail is silent and is not stamped.
-
-Pinned by `functions/Email/replyTaskCompletion.test.js`, `functions/Gmail/replyTaskMailboxSync.test.js`,
-the "a reply the owner sent on a reply task" block of `emailThreadContinuation.test.js` and the
-read-sync stamp case in `serverSideGmailLabelingSync.test.js`.
-
 ## Postponing an email task can archive its email in Gmail (AT-3164, 2026-11-26)
 
 The postpone dialog (`DueDateModal`, so the swipe popup, the row's date tag, the detail view and the

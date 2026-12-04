@@ -9,6 +9,7 @@ const {
     MEETING_UNRATED,
     MEETING_ROW_EXCLUDED,
     MEETING_ROW_NOT_ATTENDED,
+    MEETING_ROW_DID_NOT_HAPPEN,
     MEETING_ROW_PLANNED,
 } = require('./meetingTimeStats')
 
@@ -100,6 +101,58 @@ describe('computeMeetingTimeStats', () => {
         expect(row(notAttended, 'standup').status).toBe(MEETING_ROW_NOT_ATTENDED)
         expect(row(notAttended, 'standup').countedMs).toBe(0)
         expect(minutes(notAttended.totalMs)).toBe(60)
+    })
+
+    it('AT-3216: a meeting that did not happen counts nowhere: no time, no rating, no category, no overlap', () => {
+        const call = entry('call', at(14), at(15), rated('work', 'worthwhile'))
+        const standup = entry('standup', at(14, 30), at(15), {
+            ...rated('status', 'not_helpful'),
+            usefulness: null,
+            didNotHappen: true,
+        })
+        const weekly = entry('weekly', at(10), at(11), {
+            ...rated('status', 'partly'),
+            usefulness: null,
+            didNotHappen: true,
+        })
+
+        const stats = dayStats([call, standup, weekly])
+        expect(minutes(stats.totalMs)).toBe(60)
+        expect(minutes(row(stats, 'call').countedMs)).toBe(60)
+        expect(row(stats, 'call').overlapMs).toBe(0)
+        expect(row(stats, 'standup').status).toBe(MEETING_ROW_DID_NOT_HAPPEN)
+        expect(row(stats, 'standup').countedMs).toBe(0)
+        expect(row(stats, 'weekly').status).toBe(MEETING_ROW_DID_NOT_HAPPEN)
+        expect(stats.countedAppointments).toBe(1)
+        expect(minutes(stats.ratedMs)).toBe(60)
+        expect(stats.unratedMs).toBe(0)
+        expect(minutes(segment(stats, 'worthwhile').totalMs)).toBe(60)
+        expect(segment(stats, 'not_helpful').totalMs).toBe(0)
+        expect(segment(stats, 'partly').totalMs).toBe(0)
+        expect(categoryRow(stats, 'status').totalMs).toBe(0)
+        expect(stats.notHelpfulRange).toEqual({ minMs: 0, maxMs: 0 })
+        expect(stats.daysWithTime).toBe(1)
+        // Even a stored usefulness never counts once the occurrence did not happen.
+        const leaked = dayStats([{ ...weekly, usefulness: 'not_helpful' }])
+        expect(leaked.totalMs).toBe(0)
+        expect(segment(leaked, 'not_helpful').totalMs).toBe(0)
+    })
+
+    it('AT-3216: a did-not-happen occurrence of another project is left out of a project scope', () => {
+        const entries = [
+            entry('mine', at(9), at(10), { ...rated('work', 'worthwhile'), projectId: 'p1' }),
+            entry('gone', at(9), at(10), { didNotHappen: true, projectId: 'p2' }),
+        ]
+        const scoped = computeMeetingTimeStats({
+            entries,
+            rangeStartMs: DAY,
+            rangeEndMs: NEXT_DAY,
+            dayStartsMs: [DAY],
+            nowMs: NEXT_DAY + HOUR,
+            projectId: 'p1',
+        })
+        expect(minutes(scoped.totalMs)).toBe(60)
+        expect(scoped.rows.map(item => item.id)).toEqual(['mine'])
     })
 
     it('concept W9: the day example adds up to 7 h 15 with 62/14/17/7 % and a 1 h 15 – 2 h 15 range', () => {
