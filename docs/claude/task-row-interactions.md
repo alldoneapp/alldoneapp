@@ -396,6 +396,8 @@ badge. Decided with the product owner:
 - **The alert/transcription reminder is NOT part of that block** (AT-2598 called a full-height
   indent under it "excessive"). It is `inlineLeadingElement`: the first item of the words column,
   before the start marker, in a wrapper one line tall. Lines after the first start at the column.
+- **Neither is the Gmail "Email" badge** (follow-up 2, see below). VM status, calendar time and
+  priority keep the hanging indent.
 - A narrower column reaches the 3-line title limit sooner; past it the AT-3206 overflow rule applies
   ("…", badges on their own line). Accepted.
 - **Goal header chips** (`GoalItemPresentation`, desktop): when they do not fit beside the title's
@@ -437,3 +439,22 @@ its HTML did not load the template's CSS.
   centred on the checkbox. Pinned in Jest by `Content.test.js` (column uses `width: 0`, no
   `flexBasis`) and `GoalItemPresentationSwipeGuard.test.js` (title grows from `width: 0` when the
   chips take their own line).
+
+### Follow-up 2: wrapped email titles start under the Email badge
+
+After !985 the owner reported a dark-mode Messages (Nachrichten) row (~570 CSS px): checkbox, Email
+badge and title on line one, but line two started under the first title WORD, a wide indent that
+read as a gap. Cause: !984 listed the Gmail badge (`GmailTag` in `TitleContainer`'s
+`leftCustomElement`) with the hanging-indent chips, so the words column began right of it.
+
+- `TitleContainer` now passes the Gmail badge as `inlineLeadingElement` (ahead of the reminder when
+  both exist), the same path as the AT-2598 reminder: first item of the words column, before the
+  start marker. Line one sits beside it; wrapped lines start at its left edge. No `Content` change
+  and no new flex sizing. The text range (start/end markers), trailing spacer, 3-line truncation
+  and the badge's own click (opens the mail, `stopEvent`) are unchanged.
+- With a priority or VM chip too, those keep their hanging block and the Email badge leads the
+  column: wrapped lines start under the Email badge. The by-time (My Day) layout keeps the badge in
+  `leftCustomElement` as before.
+- Pinned by `TitleContainer.test.js` (Gmail describe block) and `browser-tests/at3217/run.js`
+  (`email-*` rows, dark mode, 570 px row and 360 px, badge click). On master the browser test fails
+  on every email row (wrapped lines at x≈151, badge at x≈68).

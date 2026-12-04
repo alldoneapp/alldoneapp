@@ -14,6 +14,9 @@
  *   - every wrapped title line of a calendar task starts at the title's first word, not under the
  *     time badge; checkbox, badge and first line share a line; no word under a trailing chip
  *   - no page errors
+ *   - follow-up 2: Gmail "Email" badge rows (dark mode, ~570px row): the first line sits beside the
+ *     badge, every wrapped line starts directly below the badge's LEFT edge (not under the first
+ *     word), a click on the badge still opens the mail and nothing else
  *   - follow-up: ordinary rows (no leading chip; inline links, trailing estimate/ID badges) and every
  *     chip row start their first title line beside the checkbox: the words column sits at the top
  *     of the title row, never on a flex line of its own (the "phantom first line")
@@ -52,7 +55,7 @@ const HTML = `<!doctype html>
 <title>AT-3217</title>
 <style>
   ${APP_RESET_CSS}
-  html, body, #root { margin:0; padding:0; height:100%; box-sizing:border-box; background:#fff; }
+  html, body, #root { margin:0; padding:0; height:100%; box-sizing:border-box; background:var(--ad-AppBackground, #fff); }
   body { display:flex; overflow-y:auto; }
   #root { flex-shrink:0; flex-basis:auto; flex-grow:1; display:flex; flex:1; }
   @font-face { font-family: 'Roboto-Regular'; src: url('/fonts/Roboto-Regular.ttf'); }
@@ -61,6 +64,10 @@ const HTML = `<!doctype html>
   @font-face { font-family: 'alldone'; src: url('/fonts/alldone.ttf'); }
 </style></head>
 <body><div id="root"></div><script src="/harness.js"></script></body></html>`
+
+// The Firebase SDK pins a "Running in emulator mode" banner to the viewport bottom; keep it out of
+// the screenshots (layout is measured without it either way).
+const HIDE_EMULATOR_BANNER = '#firebase-emulator-warning { display: none !important; }'
 
 function build() {
     const webpackBin = path.join(ROOT, 'web-bundler', 'node_modules', '.bin', 'webpack')
@@ -122,6 +129,10 @@ const CONFIGS = [
     { name: 'de-466-0pct', width: 466, progress: '0' },
     { name: 'de-900-short', width: 900, progress: 'dynamic:89', goal: 'short', besideTitle: true },
     { name: 'de-466-short', width: 466, progress: 'dynamic:89', goal: 'short' },
+    // Follow-up 2 — the Messages (Nachrichten) Email-badge report: dark mode, task row ~570 CSS px
+    // wide (project body 586 → rows 570). Also clicks the Email badge.
+    { name: 'dark-586-email', width: 586, progress: 'dynamic:89', theme: 'dark', clickEmailBadge: true },
+    { name: 'dark-360-email', width: 360, progress: 'dynamic:89', theme: 'dark' },
 ]
 
 // Runs in the page: geometry of the three reported areas.
@@ -232,6 +243,10 @@ function measure() {
         const calendarChip = [...line.querySelectorAll('[tabindex="0"]')].find(d =>
             /\d\d:\d\d - \d\d:\d\d$/.test(d.innerText.trim())
         )
+        // The Gmail "Email" badge (GmailTag: a touchable with the envelope icon and the label).
+        const emailBadgeNode = [...line.querySelectorAll('[aria-label="social-text-block"]')].find(d =>
+            /E-?Mail/i.test(d.innerText.trim())
+        )
         const checkbox =
             line.querySelector('[id^="checkbox"], [data-testid*="checkbox"]') ||
             [...line.querySelectorAll('div')].find(d => {
@@ -267,6 +282,10 @@ function measure() {
             })(),
             columnFirst: box(startMarker.parentElement.firstElementChild),
             badge: calendarChip && box(calendarChip),
+            emailBadge: emailBadgeNode && box(emailBadgeNode),
+            emailBadgeOverlap: emailBadgeNode
+                ? words.filter(w => intersects(w, box(emailBadgeNode))).map(w => w.text)
+                : [],
             checkbox: checkbox && box(checkbox),
             firstLineTop: firstWord && firstWord.top,
             firstWordBox: firstWord,
@@ -329,14 +348,40 @@ async function run() {
         page.on('pageerror', e => errors.push(String(e)))
         await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => route.abort())
         await page.goto(
-            `${base}?w=${config.width}&progress=${encodeURIComponent(config.progress)}&goal=${config.goal || ''}`
+            `${base}?w=${config.width}&progress=${encodeURIComponent(config.progress)}&goal=${
+                config.goal || ''
+            }&theme=${config.theme || ''}`
         )
         await page.waitForFunction(() => window.__ready && document.getElementById('social_tags_proj-1_goal-1'))
         await page.evaluate(() => document.fonts.ready)
         await page.waitForTimeout(800)
         const report = await page.evaluate(measure)
-        await page.locator('#project-column').screenshot({ path: path.join(SHOTS, `${config.name}.png`) })
+        await page
+            .locator('#project-column')
+            .screenshot({ path: path.join(SHOTS, `${config.name}.png`), style: HIDE_EMULATOR_BANNER })
+        await page
+            .locator('#email-tasks')
+            .screenshot({ path: path.join(SHOTS, `${config.name}-email.png`), style: HIDE_EMULATOR_BANNER })
         results.push({ config, report, errors })
+
+        // Follow-up 2 — the Email badge keeps its own click: it opens the mail (window.open,
+        // stubbed here so nothing leaves the page) and nothing else.
+        if (config.clickEmailBadge) {
+            await page.evaluate(() => {
+                window.__opened = []
+                window.open = (...args) => window.__opened.push(args)
+            })
+            const badge = page.locator('#line-email-long [aria-label="social-text-block"]', { hasText: 'Email' })
+            await badge.click()
+            await page.waitForTimeout(300)
+            const opened = await page.evaluate(() => window.__opened)
+            if (opened.length !== 1 || !/mail\.google\.com/.test(decodeURIComponent(opened[0][0])))
+                failures.push(`${config.name}: Email badge click opened ${JSON.stringify(opened)}`)
+            const editors = await page
+                .locator('#line-email-long [contenteditable="true"], #line-email-long textarea')
+                .count()
+            if (editors) failures.push(`${config.name}: Email badge click put the task into edit mode`)
+        }
 
         const fail = msg => failures.push(`${config.name}: ${msg}`)
         const { goal, general, rows } = report
@@ -398,7 +443,7 @@ async function run() {
             // AT-3217 follow-up — no phantom first line: the first title line sits beside the
             // checkbox. The words column starts at the top of the title row (not on a flex line of
             // its own below the leading chips), and the first line is centred on the checkbox.
-            const first = r.id === 'cal-reminder' ? r.columnFirst : r.firstWordBox
+            const first = r.id === 'cal-reminder' || r.id.startsWith('email-') ? r.columnFirst : r.firstWordBox
             if (r.column.top > r.titleRow.top + 1)
                 fail(`${r.id}: words column starts ${(r.column.top - r.titleRow.top).toFixed(1)}px below the title row`)
             if (r.checkbox && first) {
@@ -408,11 +453,38 @@ async function run() {
                     fail(`${r.id}: first title line not beside the checkbox (${checkboxMid} vs ${firstMid})`)
             } else fail(`${r.id}: checkbox or first word not found`)
             // Wrapped lines of an ordinary title start where its first line starts.
-            if (!r.badge && r.id !== 'cal-reminder' && Math.abs(r.firstWordLeft - r.columnLeft) > 1.5)
+            const isEmail = r.id.startsWith('email-')
+            if (!r.badge && r.id !== 'cal-reminder' && !isEmail && Math.abs(r.firstWordLeft - r.columnLeft) > 1.5)
                 fail(`${r.id}: first word at ${r.firstWordLeft}, column at ${r.columnLeft}`)
+            // Follow-up 2 — the Email badge leads the words column; the first word follows it on
+            // the same line, and wrapped lines start at the badge's LEFT edge.
+            if (isEmail) {
+                if (!r.emailBadge) fail(`${r.id}: no Email badge`)
+                else {
+                    if (Math.abs(r.emailBadge.left - r.columnLeft) > 1.5)
+                        fail(`${r.id}: Email badge at ${r.emailBadge.left}, words column at ${r.columnLeft}`)
+                    if (r.emailBadgeOverlap.length) fail(`${r.id}: words overlap the Email badge`)
+                    const badgeMid = r.emailBadge.top + r.emailBadge.height / 2
+                    const wordMid = r.firstWordBox.top + r.firstWordBox.height / 2
+                    if (Math.abs(badgeMid - wordMid) > 3)
+                        fail(`${r.id}: first word not beside the Email badge (${badgeMid} vs ${wordMid})`)
+                    if (r.firstWordLeft < r.emailBadge.right) fail(`${r.id}: first word left of the Email badge`)
+                    if (r.checkbox) {
+                        const checkboxMid = r.checkbox.top + r.checkbox.height / 2
+                        if (Math.abs(checkboxMid - badgeMid) > 3)
+                            fail(`${r.id}: Email badge not beside the checkbox (${checkboxMid} vs ${badgeMid})`)
+                    }
+                }
+                if (config.width <= 600 && r.id !== 'email-short' && r.lines < 2)
+                    fail(`${r.id}: expected a wrapped title`)
+                if (r.id === 'email-short' && config.width >= 466 && r.lines !== 1)
+                    fail(`${r.id}: short title should be one line`)
+            }
             // Wrapped lines start where the title starts: at its first word, or - with the inline
-            // reminder chip ahead of the words (AT-2598) - at the title column, right of the badge.
-            const titleStart = r.id === 'cal-reminder' ? r.columnLeft : r.firstWordLeft
+            // reminder chip ahead of the words (AT-2598) - at the title column, right of the badge;
+            // with the Email badge, directly below the badge's left edge.
+            const titleStart =
+                r.id === 'cal-reminder' ? r.columnLeft : isEmail && r.emailBadge ? r.emailBadge.left : r.firstWordLeft
             if (r.badge && titleStart < r.badge.right) fail(`${r.id}: title column starts under the time badge`)
             r.lineStarts.forEach((x, i) => {
                 if (i > 0 && Math.abs(x - titleStart) > 1.5)

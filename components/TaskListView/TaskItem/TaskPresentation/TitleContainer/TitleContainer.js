@@ -44,17 +44,26 @@ export default function TitleContainer({
     // In the by-time view the priority chip is rendered in the left time area
     // (TaskTagsContainerByTime); here it leads the title so it sits next to the calendar tag.
     // AT-3217 — outside the by-time layout the title has a hanging indent: wrapped lines start
-    // under the title column, beside the leading chips (calendar time, VM status, priority, Gmail).
-    // The alert/transcription reminder is the exception and flows with the words as the column's
-    // first item, so it never indents the following lines (AT-2598).
+    // under the title column, beside the leading chips (calendar time, VM status, priority).
+    // Two chips are the exception and flow with the words as the column's first items, so they
+    // never indent the following lines: the alert/transcription reminder (AT-2598) and the Gmail
+    // "Email" badge, whose wrapped lines start directly below the badge's left edge (AT-3217
+    // follow-up: the indent under an email title's first word looked like a stray gap).
     const hangingIndent = !inMyDayAndNotSubtask
     const leftCustomElement = (
         <>
             {hangingIndent && leadingPriorityTag}
-            {gmailTag}
+            {!hangingIndent && gmailTag}
         </>
     )
-    const inlineLeadingElement = hangingIndent ? leadingReminderTag : null
+    const inlineLeadingElement = !hangingIndent ? null : gmailTag ? (
+        <>
+            {gmailTag}
+            {leadingReminderTag}
+        </>
+    ) : (
+        leadingReminderTag
+    )
 
     // AT-2404 — kept in a ref rather than state: the progress overlay only mounts on a completion,
     // which is itself a re-render, so the latest measurement is always available by then. Holding

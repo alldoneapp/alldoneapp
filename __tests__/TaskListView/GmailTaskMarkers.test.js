@@ -10,7 +10,9 @@ jest.mock('../../components/Icon', () => 'Icon')
 
 // leftCustomElement is always a fragment now - it also carries the leading
 // priority chip - so its mere presence says nothing. What matters is whether a
-// GmailTag sits inside it.
+// GmailTag sits inside it. Outside the by-time (My Day) layout the Email badge flows
+// with the title words (AT-3217 follow-up 2): it is the first item of
+// inlineLeadingElement, so wrapped lines start below the badge's left edge.
 const containsGmailTag = element =>
     React.Children.toArray(element?.props?.children ?? []).some(child => child?.type === GmailTag)
 
@@ -47,7 +49,8 @@ describe('Gmail task markers', () => {
         )
 
         const socialText = tree.root.findByType('SocialText')
-        expect(containsGmailTag(socialText.props.leftCustomElement)).toBe(true)
+        expect(containsGmailTag(socialText.props.inlineLeadingElement)).toBe(true)
+        expect(containsGmailTag(socialText.props.leftCustomElement)).toBe(false)
     })
 
     test('does not render a Gmail marker for inbox summary email tasks', () => {
@@ -75,6 +78,7 @@ describe('Gmail task markers', () => {
 
         const socialText = tree.root.findByType('SocialText')
         expect(containsGmailTag(socialText.props.leftCustomElement)).toBe(false)
+        expect(containsGmailTag(socialText.props.inlineLeadingElement)).toBe(false)
     })
 
     test('keeps Gmail follow-up tasks in the normal task list bucket', () => {

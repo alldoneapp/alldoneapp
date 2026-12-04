@@ -780,6 +780,11 @@ estimate and ID badges, short title). Asserts goal chips stay inside the header,
 empty progress box, wrapped title lines start at the title start, trailing badges do not cover
 words, and the first title line sits beside the checkbox (no phantom first line).
 
+Gmail "Email" badge rows (follow-up 2) run in dark mode (`?theme=dark`) at a 570 px row
+(`dark-586-email`) and at 360 px: the badge is the first item of the words column, the first word
+follows it on the same line, wrapped lines start at the badge's left edge, and a click on the badge
+opens the mail (`window.open` stubbed) without entering edit mode.
+
 **Layout harnesses must load the app template's CSS reset.** `web-bundler/index.html` sets
 `* { flex-basis: auto !important; }`; a harness page without it lays out `flexBasis` /
 `flex: 1` differently from production. The first version of this case missed it and passed while

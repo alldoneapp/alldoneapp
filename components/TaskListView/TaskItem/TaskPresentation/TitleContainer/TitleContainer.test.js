@@ -4,7 +4,8 @@ import renderer, { act } from 'react-test-renderer'
 
 jest.mock('../../../../UIControls/SocialText/SocialText', () => 'SocialText')
 jest.mock('../../../../Tags/GmailTag', () => 'GmailTag')
-jest.mock('../../../../../utils/Gmail/gmailTaskUtils', () => ({ isGmailLabelFollowUpTask: () => false }))
+const mockIsGmailTask = jest.fn(() => false)
+jest.mock('../../../../../utils/Gmail/gmailTaskUtils', () => ({ isGmailLabelFollowUpTask: () => mockIsGmailTask() }))
 
 import TitleContainer from './TitleContainer'
 
@@ -86,11 +87,53 @@ describe('TitleContainer leading tags', () => {
         expect(socialText.props.leftCustomElement.props.children).not.toContain(reminderTag)
     })
 
-    it('keeps priority and Gmail chips in the leading block', () => {
+    it('keeps the priority chip in the leading block', () => {
         const priorityTag = <Text>Priority</Text>
         const tree = renderTitle(null, { inMyDayAndNotSubtask: false, leadingPriorityTag: priorityTag })
 
         expect(tree.root.findByType('SocialText').props.leftCustomElement.props.children[0]).toBe(priorityTag)
+    })
+
+    // AT-3217 follow-up — the Gmail "Email" badge flows with the words like the reminder: the first
+    // line sits beside it, wrapped lines start directly below its left edge, not under the first
+    // title word.
+    describe('Gmail Email badge', () => {
+        beforeEach(() => mockIsGmailTask.mockReturnValue(true))
+        afterEach(() => mockIsGmailTask.mockReturnValue(false))
+
+        const gmailTask = { ...task, gmailData: { messageId: 'm-1' } }
+        const childrenOf = element => React.Children.toArray(element?.props?.children)
+        const isGmailTag = child => child.type === 'GmailTag'
+
+        it('puts the badge in the title column, not in the hanging leading block', () => {
+            const priorityTag = <Text>Priority</Text>
+            const tree = renderTitle(null, { task: gmailTask, leadingPriorityTag: priorityTag })
+            const socialText = tree.root.findByType('SocialText')
+
+            expect(childrenOf(socialText.props.inlineLeadingElement).filter(isGmailTag)).toHaveLength(1)
+            expect(childrenOf(socialText.props.leftCustomElement).filter(isGmailTag)).toHaveLength(0)
+            // The other chips keep their hanging indent.
+            expect(childrenOf(socialText.props.leftCustomElement)).toHaveLength(1)
+            expect(socialText.props.hangingIndentLineHeight).toBe(30)
+        })
+
+        it('leads the reminder when both are present', () => {
+            const reminderTag = <Text key="r">Reminder</Text>
+            const tree = renderTitle(null, { task: gmailTask, leadingReminderTag: reminderTag })
+            const inline = childrenOf(tree.root.findByType('SocialText').props.inlineLeadingElement)
+
+            expect(inline).toHaveLength(2)
+            expect(isGmailTag(inline[0])).toBe(true)
+            expect(inline[1].props.children).toBe('Reminder')
+        })
+
+        it('keeps the badge as a leading chip in the by-time (My Day) layout', () => {
+            const tree = renderTitle(null, { task: gmailTask, inMyDayAndNotSubtask: true })
+            const socialText = tree.root.findByType('SocialText')
+
+            expect(socialText.props.inlineLeadingElement).toBeNull()
+            expect(childrenOf(socialText.props.leftCustomElement).filter(isGmailTag)).toHaveLength(1)
+        })
     })
 
     // AT-3217 — wrapped title lines start under the title, not under the leading chips.

@@ -42,12 +42,15 @@ import { FEED_PUBLIC_FOR_ALL } from '../../components/Feeds/Utils/FeedsConstants
 import { TASK_EXECUTION_MODE_WORKFLOW } from '../../utils/taskExecutionMode'
 import { DYNAMIC_PERCENT } from '../../components/GoalsView/GoalsHelper'
 import { PROJECT_COLOR_ORANGE } from '../../Themes/Modern/ProjectColors'
+import { setColorModePreference } from '../../Themes/colorMode'
 
 const params = new URLSearchParams(window.location.search)
 const WIDTH = params.has('w') ? Number(params.get('w')) : 466
 const LANGUAGE = params.get('lang') || 'de'
 // `?progress=<n>` overrides the goal's progress (number, or `dynamic:<n>`), for the 0% / 100% checks.
 const PROGRESS = params.get('progress') || 'dynamic:89'
+// `?theme=dark`: the app's dark palette (the Email-badge report is a dark-mode capture).
+if (params.get('theme') === 'dark') setColorModePreference('dark')
 
 const PROJECT_ID = 'proj-1'
 const UID = 'user-1'
@@ -255,7 +258,38 @@ export const PLAIN_TASKS = [
     ),
     makeTask('plain-short', 'Call the plumber', { humanReadableId: 'FE-3' }),
 ]
-window.__taskIds = [...GOAL_TASKS, ...GENERAL_TASKS, ...PLAIN_TASKS].map(task => task.id)
+// AT-3217 follow-up 2 — Gmail label follow-up tasks ("Email" badge) as in the Messages
+// (Nachrichten) screenshot. The badge flows WITH the words: the first line sits beside it, wrapped
+// lines start directly below the badge's left edge. Synthetic text and ids.
+const gmail = n => ({
+    gmailData: {
+        origin: 'gmail_label_follow_up',
+        messageId: `msg-${n}`,
+        threadId: `thread-${n}`,
+        email: 't@e.st',
+    },
+})
+export const EMAIL_TASKS = [
+    makeTask(
+        'email-long',
+        'Reply to the supplier about the revised delivery schedule and confirm which of the three proposed dates works for the warehouse team',
+        { ...gmail(1), humanReadableId: 'MS-1', estimations: { [OPEN_STEP]: 15 } }
+    ),
+    makeTask(
+        'email-links',
+        'Check the shared offer in https://docs.example/offer and answer the open pricing questions before Friday',
+        { ...gmail(2), humanReadableId: 'MS-2' }
+    ),
+    // With a priority chip the priority keeps its hanging indent; the Email badge leads the words.
+    makeTask(
+        'email-priority',
+        'Send the signed agreement back to the onboarding contact together with the billing details they asked for',
+        { ...gmail(3), humanReadableId: 'MS-3', priority: TASK_PRIORITY_SHOULD_DO }
+    ),
+    makeTask('email-short', 'Thank the team for the update', { ...gmail(4), humanReadableId: 'MS-4' }),
+]
+window.__taskIds = [...GOAL_TASKS, ...GENERAL_TASKS, ...PLAIN_TASKS, ...EMAIL_TASKS].map(task => task.id)
+window.__emailTaskIds = EMAIL_TASKS.map(task => task.id)
 
 function TaskLine({ task }) {
     const dismissibleRef = React.useRef(null)
@@ -327,6 +361,12 @@ function Harness() {
                         <Text style={{ paddingVertical: 12, color: '#8F9AA8' }}>Heute</Text>
                         <View nativeID="plain-tasks">
                             {PLAIN_TASKS.map(task => (
+                                <TaskLine key={task.id} task={task} />
+                            ))}
+                        </View>
+                        <Text style={{ paddingVertical: 12, color: '#8F9AA8' }}>Nachrichten</Text>
+                        <View nativeID="email-tasks">
+                            {EMAIL_TASKS.map(task => (
                                 <TaskLine key={task.id} task={task} />
                             ))}
                         </View>
