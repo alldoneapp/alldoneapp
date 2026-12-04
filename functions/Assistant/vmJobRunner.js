@@ -734,6 +734,20 @@ async function applyVmCompletionMetadata(
             return { applied: false, reason: 'already-applied' }
         }
 
+        // The thread moved to another project (or was deleted) while the VM ran: its parent object
+        // is gone from this project, or, for a topic, the chat itself. Notifying here would leave an
+        // unread marker and an assistant-line pointer for a chat this project no longer has.
+        const threadLeftProject = parentRef ? !(parentSnap && parentSnap.exists) : !chatSnap.exists
+        if (threadLeftProject) {
+            console.warn('🖥️ VM JOB: Thread left this project; skipping completion fan-out', {
+                correlationId: pendingWebhook.correlationId,
+                projectId,
+                objectType,
+                objectId,
+            })
+            return { applied: false, reason: 'thread-left-project' }
+        }
+
         const chat = chatSnap.exists ? chatSnap.data() || {} : {}
         const project = projectSnap && projectSnap.exists ? projectSnap.data() || {} : {}
         const assistant = assistantSnap && assistantSnap.exists ? assistantSnap.data() || {} : {}
@@ -848,6 +862,9 @@ async function syncVmStatusCommentPreview(pendingWebhook, text) {
     if (!projectId || !objectId || !assistantId) return
 
     const db = admin.firestore()
+    // A moved or deleted thread must not pull the assistant line back to this project.
+    const { isChatStillInProject } = require('./chatStillInProject')
+    if (!(await isChatStillInProject(db, projectId, objectId))) return
     const lastComment = cleanTextMetaData(removeFormatTagsFromText(text), true)
     const followerIds = await resolveVmCompletionFollowers(pendingWebhook)
     const previewUpdates = [

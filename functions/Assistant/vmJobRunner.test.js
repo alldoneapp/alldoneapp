@@ -3179,6 +3179,37 @@ describe('VM completion chat metadata', () => {
         expect(push.userIds).toEqual(['user-1', 'user-2'])
     })
 
+    test('writes no unread marker or pointer when the task left the project during the run', async () => {
+        const { transaction } = createFirestoreMock()
+        const baseGet = transaction.get.getMockImplementation()
+        transaction.get.mockImplementation(async ref =>
+            ref.path === 'items/project-1/tasks/task-1' || ref.path === 'chatObjects/project-1/chats/task-1'
+                ? { exists: false, data: () => ({}) }
+                : baseGet(ref)
+        )
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+        const result = await __private__.applyVmCompletionMetadata(
+            {
+                correlationId: 'correlation-1',
+                projectId: 'project-1',
+                objectType: 'tasks',
+                objectId: 'task-1',
+                assistantId: 'assistant-1',
+                userId: 'user-1',
+                userIdsToNotify: ['user-1'],
+                isPublicFor: [0],
+            },
+            'comment-1',
+            'Finished VM result'
+        )
+
+        expect(result).toEqual({ applied: false, reason: 'thread-left-project' })
+        expect(transaction.set).not.toHaveBeenCalled()
+        expect(transaction.update).not.toHaveBeenCalled()
+        console.warn.mockRestore()
+    })
+
     test('applies the same unread and task metadata as a normal assistant message', async () => {
         const { transaction, refs } = createFirestoreMock()
 

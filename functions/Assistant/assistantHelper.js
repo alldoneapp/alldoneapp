@@ -13315,6 +13315,22 @@ async function storeChunks(
 
         promises = []
 
+        // The chat can move or be deleted while the answer streams. When it is no longer where this
+        // run writes, an unread marker or "last assistant comment" pointer for this project would
+        // point at a chat that does not exist (AT-3220 follow-up: "Unread 1" over an empty list).
+        const { isChatStillInProject } = require('./chatStillInProject')
+        if (!(await isChatStillInProject(admin.firestore(), projectId, objectId))) {
+            console.warn('[chat fan-out] Chat left this project during the run; skipping unread fan-out', {
+                projectId,
+                objectType,
+                objectId,
+                commentId,
+            })
+            if (fatalToolExecutionError) throw fatalToolExecutionError
+            await runtimeContextForTools.mcpAppPartialInputs?.settleUnfinished()
+            return commentText
+        }
+
         if (ENABLE_DETAILED_LOGGING) {
             console.log('Updating last assistant comment data...')
         }
