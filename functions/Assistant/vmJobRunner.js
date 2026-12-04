@@ -1152,7 +1152,8 @@ function buildGithubCiReadingLines() {
     ]
 }
 
-// GitLab CI reads and explicitly requested mutations through the REST API. glab may be absent.
+// How to read CI and merge requests through the GitLab REST API v4, and how to merge one when the
+// objective asks for that exact action. curl only: glab is not guaranteed in the sandbox.
 function buildGitlabCiReadingLines() {
     return [
         '## Reading CI / pipeline status (GitLab)',
@@ -1161,11 +1162,6 @@ function buildGitlabCiReadingLines() {
         '- Latest pipelines: curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/pipelines?per_page=10" (add &ref=<branch> or &sha=<sha> to narrow it).',
         '- Jobs of one pipeline: curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/pipelines/<pipeline_id>/jobs".',
         '- Log of one job: curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/jobs/<job_id>/trace" | tail -n 200.',
-        '- Retrying a failed job, ONLY when the objective explicitly asks to deploy again or retry it: ' +
-            'first resolve the requested environment, ref and job from the latest relevant pipelines. For a deployment, verify the failed job is on the current deployment ref and that no newer or active deployment already covers the change. ' +
-            'Retry the specific failed job with curl --fail-with-body -sS -X POST "$GITLAB_API/projects/$GITLAB_PROJECT/jobs/<job_id>/retry" -H "PRIVATE-TOKEN: $GITLAB_TOKEN". ' +
-            'Poll the returned job ID and any dependent deploy jobs to verify the result. If the request times out, re-read the pipeline jobs before trying again. ' +
-            'On failure, report the job URL and the GitLab error without exposing credentials.',
         '- One merge request: curl -sS "$GITLAB_API/projects/$GITLAB_PROJECT/merge_requests/<iid>" (fields state, sha, detailed_merge_status, head_pipeline, merge_commit_sha).',
         '- Merging, ONLY when the objective explicitly asks to merge that merge request: ' +
             'curl -sS -X PUT "$GITLAB_API/projects/$GITLAB_PROJECT/merge_requests/<iid>/merge" -H "PRIVATE-TOKEN: $GITLAB_TOKEN" --data "sha=<the head sha you checked>" ' +

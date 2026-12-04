@@ -104,8 +104,7 @@ export const applyMeetingReviewAction = async ({
     }
 
     let update = buildMeetingReviewUpdate({ task, resolved, action, existing: previousReview, nowMs })
-    // "Not attended" and "didn't happen" (AT-3216) count no time, so a pending duration is dropped.
-    if (duration && action.type !== 'not_attended' && action.type !== 'did_not_happen') {
+    if (duration && action.type !== 'not_attended') {
         const durationUpdate = buildMeetingReviewUpdate({
             task,
             resolved,

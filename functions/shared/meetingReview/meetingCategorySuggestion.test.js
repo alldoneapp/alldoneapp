@@ -357,61 +357,6 @@ describe('buildMeetingReviewUpdate', () => {
         ).not.toHaveProperty('reviewStatus')
     })
 
-    describe('AT-3216 "Meeting didn\'t happen"', () => {
-        it('is stored as its own outcome for this occurrence, not as a (negative) rating', () => {
-            const update = buildMeetingReviewUpdate({
-                task: weekly,
-                resolved: preselected,
-                action: { type: 'did_not_happen' },
-                existing: { reviewStatus: 'rated', usefulness: 'not_helpful', actualStartMs: 1, actualEndMs: 2 },
-                nowMs: NOW,
-            })
-            expect(update).toMatchObject({
-                taskId: weekly.id,
-                reviewStatus: 'did_not_happen',
-                usefulness: null,
-                ratedAt: null,
-                answeredAt: NOW,
-                attendance: null,
-                actualStartMs: null,
-                actualEndMs: null,
-            })
-            // A preselected suggestion is not confirmed by saying the meeting did not take place.
-            expect(update).not.toHaveProperty('category')
-        })
-
-        it('confirms a category only when the user picked one in the sheet', () => {
-            const update = buildMeetingReviewUpdate({
-                task: weekly,
-                resolved: preselected,
-                action: { type: 'did_not_happen', category: 'work' },
-                nowMs: NOW,
-            })
-            expect(update).toMatchObject({ reviewStatus: 'did_not_happen', category: 'work', categorySource: 'user' })
-        })
-
-        it('a later skip never overwrites it; a rating replaces it', () => {
-            expect(
-                buildMeetingReviewUpdate({
-                    task: weekly,
-                    resolved: preselected,
-                    action: { type: 'skip' },
-                    existing: { reviewStatus: 'did_not_happen' },
-                    nowMs: NOW,
-                })
-            ).not.toHaveProperty('reviewStatus')
-            expect(
-                buildMeetingReviewUpdate({
-                    task: weekly,
-                    resolved: preselected,
-                    action: { type: 'rate', usefulness: 'partly' },
-                    existing: { reviewStatus: 'did_not_happen' },
-                    nowMs: NOW,
-                })
-            ).toMatchObject({ reviewStatus: 'rated', usefulness: 'partly' })
-        })
-    })
-
     it('not attended removes the usefulness question; clear makes it unrated again', () => {
         const notAttended = buildMeetingReviewUpdate({
             task: weekly,

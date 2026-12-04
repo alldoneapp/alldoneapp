@@ -33,7 +33,7 @@ export default function OriginallyFromSection({
 
     const subtaskByTask = subtaskByTaskStore ? subtaskByTaskStore : {}
 
-    const owner = usersInProject?.find(user => user.uid === assigneeId)
+    const owner = usersInProject.find(user => user.uid === assigneeId)
     const historyIndex = taskByGoalsList[0][1][0].stepHistory.length - 1
     const currentStepId = taskByGoalsList[0][1][0].stepHistory[historyIndex]
 

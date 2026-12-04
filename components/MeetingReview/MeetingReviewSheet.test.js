@@ -34,8 +34,6 @@ const render = (props = {}) => {
                 resolved={props.resolved || resolveMeetingCategory({ task: t, review: props.review })}
                 seriesCategory={props.seriesCategory || null}
                 isEdit={props.isEdit}
-                requireAnswer={props.requireAnswer}
-                saving={props.saving}
                 nowMs={props.nowMs || START + 2 * 3600000}
                 onAction={onAction}
                 onLater={onLater}
@@ -232,73 +230,5 @@ describe('MeetingReviewSheet', () => {
         const popoverStyle = [].concat(popover.root.findByProps({ testID: 'meeting-review-sheet' }).props.style)
         expect(popoverStyle).toContainEqual({ width: 320 })
         expect(popoverStyle.some(style => style && style.boxShadow)).toBe(false)
-    })
-
-    describe('AT-3216: "Meeting didn\'t happen" and the required answer', () => {
-        it('offers "didn\'t happen" as a separate answer under the three ratings', () => {
-            const { byId, all, onAction } = render()
-            expect(all('meeting-usefulness-worthwhile').length).toBeGreaterThan(0)
-            expect(all('meeting-usefulness-partly').length).toBeGreaterThan(0)
-            expect(all('meeting-usefulness-not_helpful').length).toBeGreaterThan(0)
-            const button = byId('meeting-did-not-happen')
-            expect(button.props.accessibilityLabel).toBe('Meeting did not happen')
-            act(() => button.props.onPress())
-            expect(onAction).toHaveBeenCalledWith(
-                { type: 'did_not_happen', category: undefined },
-                { scope: null, duration: null }
-            )
-        })
-
-        it('keyboard 4 answers "didn\'t happen"; a duration change is not carried along', () => {
-            const { byId, onAction } = render()
-            act(() => byId('meeting-duration-toggle').props.onPress())
-            act(() => byId('meeting-duration-end-15').props.onPress())
-            act(() => {
-                document.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }))
-            })
-            expect(onAction.mock.calls[0]).toEqual([
-                { type: 'did_not_happen', category: undefined },
-                { scope: null, duration: null },
-            ])
-        })
-
-        it('carries an explicitly picked category with it', () => {
-            const { byId, onAction } = render()
-            act(() => byId('meeting-category-selected').props.onPress())
-            act(() => byId('meeting-category-work').props.onPress())
-            act(() => byId('meeting-scope-instance').props.onPress())
-            act(() => byId('meeting-did-not-happen').props.onPress())
-            expect(onAction).toHaveBeenCalledWith(
-                { type: 'did_not_happen', category: 'work' },
-                { scope: 'instance', duration: null }
-            )
-        })
-
-        it('is disabled while saving', () => {
-            const { byId, onAction } = render({ saving: true })
-            expect(byId('meeting-did-not-happen').props.disabled).toBe(true)
-            act(() => byId('meeting-did-not-happen').props.onPress())
-            expect(onAction).not.toHaveBeenCalled()
-        })
-
-        it('shows a stored "didn\'t happen" as the current answer when editing', () => {
-            const { byId } = render({ isEdit: true, review: { reviewStatus: 'did_not_happen' } })
-            expect(byId('meeting-did-not-happen').props.accessibilityState.selected).toBe(true)
-        })
-
-        it('when the answer is required: says so and hides "not attended"; Later still only calls onLater', () => {
-            const required = render({ requireAnswer: true, task: task({ done: false }) })
-            expect(required.byId('meeting-review-answer-required').props.children).toBe('Meeting answer required hint')
-            act(() => required.byId('meeting-duration-toggle').props.onPress())
-            expect(required.all('meeting-not-attended')).toHaveLength(0)
-            act(() => required.byId('meeting-review-later').props.onPress())
-            expect(required.onLater).toHaveBeenCalledTimes(1)
-            expect(required.onAction).not.toHaveBeenCalled()
-
-            const editing = render({ isEdit: true })
-            expect(editing.all('meeting-review-answer-required')).toHaveLength(0)
-            act(() => editing.byId('meeting-duration-toggle').props.onPress())
-            expect(editing.all('meeting-not-attended').length).toBeGreaterThan(0)
-        })
     })
 })

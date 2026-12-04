@@ -101,11 +101,6 @@ const MEETING_USEFULNESS_LABEL_KEYS = {
 // unrated, exactly like a missing review.
 const MEETING_REVIEW_STATUS_RATED = 'rated'
 const MEETING_REVIEW_STATUS_SKIPPED = 'skipped'
-// AT-3216 — "Meeting didn't happen" / "Termin hat nicht stattgefunden": an explicit answer for this
-// one occurrence, NOT a rating (no usefulness, never a negative judgement). The occurrence is left
-// out of the counted meeting time, the usefulness/category aggregates and the busy time of the
-// meeting-free work time, like "not attended", but kept as its own outcome.
-const MEETING_REVIEW_STATUS_DID_NOT_HAPPEN = 'did_not_happen'
 
 const MEETING_ATTENDANCE_ATTENDED = 'attended'
 const MEETING_ATTENDANCE_NOT_ATTENDED = 'not_attended'
@@ -143,21 +138,6 @@ const normalizeMeetingCategory = value => {
 }
 const isMeetingUsefulness = value => typeof value === 'string' && MEETING_USEFULNESS_LEVELS.includes(value)
 
-/** AT-3216 — the stored review says this occurrence did not take place. */
-const isMeetingDidNotHappen = review => review?.reviewStatus === MEETING_REVIEW_STATUS_DID_NOT_HAPPEN
-
-/**
- * AT-3216 — the user gave an explicit answer for this occurrence, so completing the calendar task
- * needs no (further) answer: a usefulness rating, "didn't happen", or the older explicit
- * "not attended" (set from the edit sheet; kept so stored answers stay valid). A "skipped" status
- * ("Later" before AT-3216) is NOT an answer.
- */
-const hasMeetingAnswer = review =>
-    !!review &&
-    ((review.reviewStatus === MEETING_REVIEW_STATUS_RATED && isMeetingUsefulness(review.usefulness)) ||
-        isMeetingDidNotHappen(review) ||
-        review.attendance === MEETING_ATTENDANCE_NOT_ATTENDED)
-
 // Firestore document ids may not contain '/'. Calendar ids from Microsoft can; Google ids cannot,
 // so encoding keeps every existing Google id unchanged.
 const toMeetingDocId = value => {
@@ -188,7 +168,6 @@ module.exports = {
     MEETING_USEFULNESS_LABEL_KEYS,
     MEETING_REVIEW_STATUS_RATED,
     MEETING_REVIEW_STATUS_SKIPPED,
-    MEETING_REVIEW_STATUS_DID_NOT_HAPPEN,
     MEETING_ATTENDANCE_ATTENDED,
     MEETING_ATTENDANCE_NOT_ATTENDED,
     MEETING_CATEGORY_SOURCE_USER,
@@ -206,7 +185,5 @@ module.exports = {
     isMeetingCategory,
     normalizeMeetingCategory,
     isMeetingUsefulness,
-    isMeetingDidNotHappen,
-    hasMeetingAnswer,
     toMeetingDocId,
 }

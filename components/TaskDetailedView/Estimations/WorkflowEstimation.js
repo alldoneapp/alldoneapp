@@ -22,7 +22,6 @@ import {
     moveTasksFromMiddleOfWorkflow,
     moveTasksFromOpen,
 } from '../../../utils/backends/Tasks/tasksFirestore'
-import { interceptCalendarTaskCompletion } from '../../../utils/meetingReview/meetingReviewCompletionPopup'
 
 const WorkflowEstimation = ({ task, projectId }) => {
     const selectedTab = useSelector(state => state.selectedNavItem)
@@ -84,28 +83,6 @@ const WorkflowEstimation = ({ task, projectId }) => {
 
     const onStepPress = (selectedStepId, _currentStepIndex) => {
         if (accessGranted && selectedStepId !== getCurrentStepId()) {
-            // AT-3216 — an own calendar task without an answer opens the meeting dialog instead.
-            if (
-                selectedStepId === DONE_STEP &&
-                !task.inDone &&
-                interceptCalendarTaskCompletion({
-                    task,
-                    projectId,
-                    complete: () =>
-                        task.userIds.length === 1
-                            ? moveTasksFromOpen(projectId, task, DONE_STEP, null, null, task.estimations, '')
-                            : moveTasksFromMiddleOfWorkflow(
-                                  projectId,
-                                  task,
-                                  DONE_STEP,
-                                  null,
-                                  null,
-                                  task.estimations,
-                                  ''
-                              ),
-                })
-            )
-                return
             if (task.inDone) {
                 moveTasksFromDone(projectId, task, selectedStepId)
             } else if (task.userIds.length === 1) {

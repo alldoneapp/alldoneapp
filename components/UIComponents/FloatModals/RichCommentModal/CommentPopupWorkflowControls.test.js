@@ -13,7 +13,6 @@ import {
 } from '../../../../utils/backends/Tasks/tasksFirestore'
 import { colors } from '../../../styles/global'
 import { getDelegatedTaskWorkflow } from '../../../../utils/delegatedTaskWorkflow'
-import { interceptCalendarTaskCompletion } from '../../../../utils/meetingReview/meetingReviewCompletionPopup'
 
 jest.mock('uuid/v4', () => () => 'popup-workflow-action')
 jest.mock('../../../../redux/store', () => ({ dispatch: jest.fn() }))
@@ -47,9 +46,6 @@ jest.mock('../../../WorkflowModal/workflowDirections', () => ({
 jest.mock('../../../TaskListView/Utils/TasksHelper', () => ({
     DONE_STEP: -2,
     OPEN_STEP: -1,
-}))
-jest.mock('../../../../utils/meetingReview/meetingReviewCompletionPopup', () => ({
-    interceptCalendarTaskCompletion: jest.fn(() => false),
 }))
 
 const workflow = {
@@ -941,78 +937,5 @@ describe('slim workflow bar in the task detailed view (AT-3081)', () => {
             hideForwardButton: true,
             backwardStepName: 'First review',
         })
-    })
-})
-
-describe('AT-3216: Done from the comment popup / task detail workflow controls', () => {
-    const selectDone = async tree => {
-        await act(async () => Promise.resolve())
-        act(() => tree.root.findByProps({ testID: 'comment-popup-workflow-selector' }).props.onPress())
-        await act(async () =>
-            tree.root.findByProps({ accessibilityLabel: 'Select workflow step: Done' }).props.onPress()
-        )
-    }
-
-    beforeEach(() => {
-        jest.clearAllMocks()
-        moveTasksFromMiddleOfWorkflow.mockResolvedValue(undefined)
-        moveTasksFromOpen.mockResolvedValue(undefined)
-        interceptCalendarTaskCompletion.mockImplementation(() => false)
-    })
-
-    it('an ordinary task moves to Done as before', async () => {
-        const completionMotion = { begin: jest.fn(() => 0), cancel: jest.fn() }
-        const tree = renderer.create(
-            <CommentPopupWorkflowControls
-                projectId="project-1"
-                task={task}
-                workflow={workflow}
-                completionMotion={completionMotion}
-            />
-        )
-        await selectDone(tree)
-        expect(interceptCalendarTaskCompletion).toHaveBeenCalledWith(expect.objectContaining({ task }))
-        expect(moveTasksFromMiddleOfWorkflow).toHaveBeenCalledWith(
-            'project-1',
-            task,
-            -2,
-            null,
-            null,
-            task.estimations,
-            'popup-workflow-action'
-        )
-    })
-
-    it('an unanswered calendar task opens the meeting dialog; the move runs only from there', async () => {
-        let complete
-        interceptCalendarTaskCompletion.mockImplementation(params => {
-            complete = params.complete
-            return true
-        })
-        const completionMotion = { begin: jest.fn(() => 0), cancel: jest.fn() }
-        const calendarTask = { ...task, calendarData: { startMs: 1, endMs: 2 } }
-        const tree = renderer.create(
-            <CommentPopupWorkflowControls
-                projectId="project-1"
-                task={calendarTask}
-                workflow={workflow}
-                completionMotion={completionMotion}
-            />
-        )
-        await selectDone(tree)
-        expect(moveTasksFromMiddleOfWorkflow).not.toHaveBeenCalled()
-        expect(moveTasksFromOpen).not.toHaveBeenCalled()
-        expect(completionMotion.begin).not.toHaveBeenCalled()
-
-        await act(async () => complete())
-        expect(moveTasksFromMiddleOfWorkflow).toHaveBeenCalledWith(
-            'project-1',
-            calendarTask,
-            -2,
-            null,
-            null,
-            calendarTask.estimations,
-            'popup-workflow-action'
-        )
     })
 })

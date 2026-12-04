@@ -4,12 +4,7 @@ import renderer, { act } from 'react-test-renderer'
 
 jest.mock('../../../../UIControls/SocialText/SocialText', () => 'SocialText')
 jest.mock('../../../../Tags/GmailTag', () => 'GmailTag')
-const mockIsGmailTask = jest.fn(() => false)
-const mockIsInboxSummaryTask = jest.fn(() => false)
-jest.mock('../../../../../utils/Gmail/gmailTaskUtils', () => ({
-    isGmailLabelFollowUpTask: () => mockIsGmailTask(),
-    isInboxSummaryGmailTask: () => mockIsInboxSummaryTask(),
-}))
+jest.mock('../../../../../utils/Gmail/gmailTaskUtils', () => ({ isGmailLabelFollowUpTask: () => false }))
 
 import TitleContainer from './TitleContainer'
 
@@ -79,101 +74,13 @@ describe('TitleContainer completion progress', () => {
     })
 })
 
-/**
- * AT-3217 follow-up 3 — one rule for every task row outside the by-time (My Day) layout: all leading
- * chips (VM status and calendar time come from `LeftTagsAndIcons`; priority, Email badge, inbox
- * envelope and reminder from here) flow WITH the title words, held by `Content` in one wrapper one
- * title line tall. The first line starts beside them, wrapped lines directly below the first chip.
- */
 describe('TitleContainer leading tags', () => {
-    const childrenOf = element => React.Children.toArray(element?.props?.children)
-    const isGmailTag = child => child.type === 'GmailTag'
+    it('puts the reminder in SocialText so wrapped lines return to the title start', () => {
+        const reminderTag = <Text>Reminder</Text>
+        const tree = renderTitle(null, { inMyDayAndNotSubtask: false, leadingReminderTag: reminderTag })
+        const inlineElements = tree.root.findByType('SocialText').props.leftCustomElement
 
-    it('lets the leading chips flow with the words, one title line tall', () => {
-        expect(renderTitle(null).root.findByType('SocialText').props.leadingChipsLineHeight).toBe(30)
-        const subtask = renderTitle(null, { task: { ...task, isSubtask: true } })
-        expect(subtask.root.findByType('SocialText').props.leadingChipsLineHeight).toBe(28)
-    })
-
-    it('orders priority, then the reminder, after the VM status chip', () => {
-        const priorityTag = <Text key="p">Priority</Text>
-        const reminderTag = <Text key="r">Reminder</Text>
-        const vmTag = <Text>VM</Text>
-        const tree = renderTitle(null, {
-            leadingPriorityTag: priorityTag,
-            leadingReminderTag: reminderTag,
-            leadingVmStatusTag: vmTag,
-        })
-        const socialText = tree.root.findByType('SocialText')
-
-        expect(socialText.props.leadingStatusElement).toBe(vmTag)
-        expect(childrenOf(socialText.props.leftCustomElement).map(child => child.props.children)).toEqual([
-            'Priority',
-            'Reminder',
-        ])
-        // No second, hanging-indent channel any more (!984 had `inlineLeadingElement`).
-        expect(socialText.props.inlineLeadingElement).toBeUndefined()
-        expect(socialText.props.hangingIndentLineHeight).toBeUndefined()
-    })
-
-    describe('Gmail badges', () => {
-        afterEach(() => {
-            mockIsGmailTask.mockReturnValue(false)
-            mockIsInboxSummaryTask.mockReturnValue(false)
-        })
-
-        const gmailTask = { ...task, gmailData: { messageId: 'm-1' } }
-
-        it('puts the Email badge between priority and reminder', () => {
-            mockIsGmailTask.mockReturnValue(true)
-            const tree = renderTitle(null, {
-                task: gmailTask,
-                leadingPriorityTag: <Text key="p">Priority</Text>,
-                leadingReminderTag: <Text key="r">Reminder</Text>,
-            })
-            const chips = childrenOf(tree.root.findByType('SocialText').props.leftCustomElement)
-
-            expect(chips).toHaveLength(3)
-            expect(isGmailTag(chips[1])).toBe(true)
-            expect(chips[1].props.showLabel).toBe(true)
-        })
-
-        it('moves the inbox-summary envelope into the title flow (it used to sit beside the title)', () => {
-            mockIsInboxSummaryTask.mockReturnValue(true)
-            const tree = renderTitle(null, { task: gmailTask })
-            const chips = childrenOf(tree.root.findByType('SocialText').props.leftCustomElement).filter(isGmailTag)
-
-            expect(chips).toHaveLength(1)
-            expect(chips[0].props.showLabel).toBeUndefined()
-        })
-
-        it('keeps the Email badge, and no inbox envelope, in the by-time (My Day) layout', () => {
-            mockIsGmailTask.mockReturnValue(true)
-            const tree = renderTitle(null, { task: gmailTask, inMyDayAndNotSubtask: true })
-            expect(
-                childrenOf(tree.root.findByType('SocialText').props.leftCustomElement).filter(isGmailTag)
-            ).toHaveLength(1)
-
-            mockIsGmailTask.mockReturnValue(false)
-            mockIsInboxSummaryTask.mockReturnValue(true)
-            const summary = renderTitle(null, { task: gmailTask, inMyDayAndNotSubtask: true })
-            expect(
-                childrenOf(summary.root.findByType('SocialText').props.leftCustomElement).filter(isGmailTag)
-            ).toHaveLength(0)
-        })
-    })
-
-    it('keeps the by-time (My Day) title as it was: no flowing chips, no reminder or priority in the title', () => {
-        const tree = renderTitle(null, {
-            inMyDayAndNotSubtask: true,
-            leadingReminderTag: <Text>Reminder</Text>,
-            leadingPriorityTag: <Text>Priority</Text>,
-        })
-        const socialText = tree.root.findByType('SocialText')
-
-        expect(socialText.props.leadingChipsLineHeight).toBeUndefined()
-        expect(socialText.props.leadingStatusElement).toBeNull()
-        expect(childrenOf(socialText.props.leftCustomElement)).toHaveLength(0)
+        expect(inlineElements.props.children[0]).toBe(reminderTag)
     })
 })
 

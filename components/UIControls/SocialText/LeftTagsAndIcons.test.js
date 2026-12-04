@@ -1,5 +1,5 @@
 import React from 'react'
-import { Text, View } from 'react-native'
+import { Text } from 'react-native'
 import renderer from 'react-test-renderer'
 
 import LeftTagsAndIcons from './LeftTagsAndIcons'
@@ -81,47 +81,5 @@ describe('LeftTagsAndIcons', () => {
         )
 
         expect(tree.root.findAllByType(Text)).toHaveLength(0)
-    })
-
-    // AT-3217 follow-up 3 — task rows: each chip in its own slot one title line tall, so the chips
-    // flow with the words as separate items and every line keeps the title's line pitch.
-    test('gives every chip its own one-line slot with chipLineHeight', () => {
-        const tree = renderer.create(
-            <LeftTagsAndIcons
-                task={{ calendarData: { eventId: 'event-1' } }}
-                leadingStatusElement={<Text>VM status</Text>}
-                leftCustomElement={
-                    <>
-                        <Text>priority</Text>
-                        {null}
-                        <Text>reminder</Text>
-                    </>
-                }
-                chipLineHeight={30}
-            />
-        )
-        const slots = tree.root.findAll(node => node.type === View && node.props.dataSet?.titleLeadingChip === 'true')
-        expect(slots.map(slot => slot.findByType(Text).props.children)).toEqual([
-            'VM status',
-            'calendar',
-            'priority',
-            'reminder',
-        ])
-        slots.forEach(slot =>
-            expect(Object.assign({}, ...slot.props.style.flat().filter(Boolean))).toMatchObject({
-                minHeight: 30,
-                alignItems: 'center',
-            })
-        )
-    })
-
-    test('adds no slots without chipLineHeight', () => {
-        const tree = renderer.create(
-            <LeftTagsAndIcons
-                task={{ calendarData: { eventId: 'event-1' } }}
-                leftCustomElement={<Text>priority</Text>}
-            />
-        )
-        expect(tree.root.findAll(node => node.type === View && node.props.dataSet?.titleLeadingChip)).toHaveLength(0)
     })
 })

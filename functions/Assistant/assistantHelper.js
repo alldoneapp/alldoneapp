@@ -15990,14 +15990,11 @@ function buildCurrentObjectContextMessage({
     const parentGoalTitle = parentGoalData?.extendedName || parentGoalData?.name || ''
     if (parentGoalTitle) lines.push(`Parent goal title: ${parentGoalTitle}`)
     if (Object.keys(metadata).length > 0) lines.push(`Relevant task metadata: ${JSON.stringify(metadata)}`)
-    lines.push(
-        'When the user explicitly asks to deploy, redeploy, or retry a failed CI job for this task, use execute_task_in_vm with task_type "research" when available. Pass the requested environment and any known pipeline or job details, and have the VM verify the outcome. The current workflow step does not gate this request. Leave the workflow step in place unless the user also asks to move it. If the VM or repository access is unavailable, report the specific blocker.'
-    )
     if (workflowDescription) {
         const { formatWorkflowLine } = require('../Tasks/workflowStepMove')
         lines.push(`Workflow of this task: ${formatWorkflowLine(workflowDescription)}`)
         lines.push(
-            'For workflow approvals and redirects ("merge it" to approve the upcoming Merge step, "looks good", "send it back"), use move_task_workflow_step. "next" is the step after the current one.'
+            'When the user approves or redirects this task in their own words ("merge it", "looks good", "send it back"), move it with move_task_workflow_step; "next" is the step after the current one.'
         )
     }
 

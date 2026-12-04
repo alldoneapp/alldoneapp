@@ -26,11 +26,6 @@ import {
 } from '../../utils/meetingReview/meetingReviewActions'
 import { openMeetingTimeStatistics } from '../../utils/meetingReview/openMeetingTimeStatistics'
 import { getMeetingReviewChipText } from './meetingReviewChipText'
-import {
-    getMeetingAnswerErrorText,
-    isMeetingAnswerAction,
-    saveMeetingAnswerThenComplete,
-} from '../../utils/meetingReview/meetingReviewCompletionPopup'
 
 const TOAST_MS = 5000
 
@@ -40,13 +35,8 @@ const TOAST_MS = 5000
  * so the sheet cannot live in the row; rows (and the chip / detail section) push a request into the
  * meeting review store instead.
  *
- * Non-blocking by design: no scrim, the app stays usable.
+ * Non-blocking by design: no scrim, the app stays usable, completing never waits for a rating.
  * Also attaches the private review listeners for the signed-in user.
- *
- * AT-3216 — a request with `completion` comes from a completion entry point other than the task row
- * (interceptCalendarTaskCompletion): the task is completed only after one of the four answers was
- * saved; "Later", × and Esc close it and the task stays open; a failure keeps the sheet open with
- * the error for a retry.
  */
 export default function MeetingReviewHost() {
     const uid = useSelector(state => state.loggedUser?.uid)
@@ -85,33 +75,10 @@ export default function MeetingReviewHost() {
     const review = task ? getStoredReview(task, state) : null
     const resolved = task ? resolveTaskMeetingCategory(task, state) : null
 
-    const completion = current?.completion || null
-
     const handleAction = async (action, { scope = null, duration = null } = {}) => {
         if (!task || saving) return
         setSaving(true)
         setError('')
-        if (completion && isMeetingAnswerAction(action)) {
-            try {
-                await saveMeetingAnswerThenComplete({
-                    uid,
-                    task,
-                    action,
-                    scope,
-                    duration,
-                    complete: async () => {
-                        const completed = await completion.complete()
-                        return completed !== false
-                    },
-                })
-                finishCurrentMeetingReview()
-            } catch (answerError) {
-                setError(getMeetingAnswerErrorText(answerError))
-            } finally {
-                setSaving(false)
-            }
-            return
-        }
         try {
             const result = await applyMeetingReviewAction({ uid, task, action, scope, duration })
             // "attended after all" brings the usefulness question back; everything else is done.
@@ -123,8 +90,6 @@ export default function MeetingReviewHost() {
                     }),
                     undo: result.undo,
                 })
-            } else if (action.type === 'did_not_happen') {
-                showMeetingReviewToast({ text: translate('Meeting did not happen'), undo: result.undo })
             }
         } catch (actionError) {
             console.error('[meetingReview] could not save', actionError)
@@ -137,8 +102,7 @@ export default function MeetingReviewHost() {
     const handleLater = () => {
         if (!task) return
         // First prompt: remember "skipped" so we do not ask again; editing later just closes.
-        // AT-3216: before a completion nothing is recorded, the task simply stays open.
-        if (!current.isEdit && !completion) {
+        if (!current.isEdit) {
             applyMeetingReviewAction({ uid, task, action: { type: 'skip' } }).catch(skipError =>
                 console.error('[meetingReview] could not store skip', skipError)
             )
@@ -166,7 +130,6 @@ export default function MeetingReviewHost() {
                             resolved={resolved}
                             seriesCategory={getSeriesCategory(task, state)}
                             isEdit={!!current.isEdit}
-                            requireAnswer={!!completion}
                             queueRemaining={queueMode ? 0 : Math.max(0, queueLength - 1)}
                             saving={saving}
                             timeFormat={getTimeFormat()}

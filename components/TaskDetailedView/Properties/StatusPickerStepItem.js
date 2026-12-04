@@ -13,7 +13,6 @@ import {
 } from '../../../utils/backends/Tasks/tasksFirestore'
 
 import { themed } from '../../../Themes/colorMode'
-import { interceptCalendarTaskCompletion } from '../../../utils/meetingReview/meetingReviewCompletionPopup'
 
 export default class StatusPickerStepItem extends Component {
     render() {
@@ -68,16 +67,6 @@ export default class StatusPickerStepItem extends Component {
         const { projectId, task, open, done, selected, step, hidePopover, onPress } = this.props
         if (!checkIsLimitedByXp(projectId)) {
             if (selected) {
-                hidePopover()
-                return
-            }
-
-            const completeNow = () =>
-                task.userIds.length === 1
-                    ? moveTasksFromOpen(projectId, task, DONE_STEP, null, null, task.estimations, '')
-                    : moveTasksFromMiddleOfWorkflow(projectId, task, DONE_STEP, null, null, task.estimations, '')
-            // AT-3216 — an own calendar task without an answer opens the meeting dialog instead.
-            if (done && !task.done && interceptCalendarTaskCompletion({ task, projectId, complete: completeNow })) {
                 hidePopover()
                 return
             }

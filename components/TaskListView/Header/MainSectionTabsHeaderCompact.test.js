@@ -30,8 +30,9 @@ jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({ __esModule: true,
 
 import MainSectionTabsHeader, { COMPACT_TABS_BREAKPOINT, TIGHT_TABS_BREAKPOINT } from './MainSectionTabsHeader'
 import { setLanguage } from '../../../i18n/TranslationService'
-import SectionInlineGroup from './SectionInlineGroup'
+import HeaderPickerArrow from './HeaderPickerArrow'
 import Icon from '../../Icon'
+import { colors } from '../../styles/global'
 import { SECTION_ICONS } from '../../../utils/sectionIcons'
 
 const buildState = () => ({
@@ -160,15 +161,15 @@ describe('MainSectionTabsHeader compact mobile tabs', () => {
 })
 
 /**
- * AT-3121: with the "Anna on top" sidebar (stored as 'sectionsTop') the card above the lists carries
- * the section switch and its toggle (Open / Workflow / Done and so on).
- * AT-3219: the switch is an inline row of the sections (SectionInlineGroup, measured in its own suite
- * and in browser-tests/at3219) instead of the section's name opening the whole picker.
+ * AT-3121: with the "Anna on top" sidebar (stored as 'sectionsTop') the sections are in the sidebar, so
+ * the card above the lists keeps only the section's name and its toggle (Open / Workflow / Done and
+ * so on). The name, with a small arrow, opens the section picker the Updates header uses.
  */
 describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
+    const AppPopover = require('../../UIComponents/ModalShell/AppPopover').default
     const originalInnerWidth = window.innerWidth
-    const group = tree => tree.root.findByType(SectionInlineGroup)
-    const groupRow = tree => tree.root.findAllByProps({ testID: 'section-group-row' })[0]
+    const title = tree => tree.root.findByProps({ testID: 'section-title' })
+    const titleLabel = tree => title(tree).findByProps({ testID: 'section-title-label' })
 
     beforeEach(() => {
         mockState = {
@@ -183,46 +184,38 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
         setLanguage('en')
     })
 
-    it.each([1440, 600, 390])('shows the inline section group and no tabs or name at %ipx', width => {
+    it.each([1440, 600, 390])('shows the section name with an arrow and no tabs at %ipx', width => {
         setViewportWidth(width)
+        setLanguage('de')
         const tree = renderHeader()
 
         expect(tree.root.findAllByType(ScrollView)).toHaveLength(0)
-        expect(tree.root.findAllByProps({ testID: 'section-title' })).toHaveLength(0)
-        expect(group(tree).props).toMatchObject({ selectedValue: 'ROOT_NOTES', disabled: false })
+        const buttons = tree.root.findAllByType(TouchableOpacity)
+        expect(buttons).toHaveLength(1)
+        expect(buttons[0].props.testID).toBe('section-title')
+        expect(titleLabel(tree).props.children).toBe('Notizen')
+        expect(title(tree).props.accessibilityLabel).toBe('Notizen – Wähle die Sektion aus')
     })
 
-    it('offers every section in the picker order, each with its sidebar icon', () => {
-        const tree = renderHeader()
-        expect(group(tree).props.options).toEqual([
-            { value: 'ROOT_TASKS', text: 'Tasks', icon: 'check-square' },
-            { value: 'ROOT_GOALS', text: 'Goals', icon: 'target' },
-            { value: 'ROOT_NOTES', text: 'Notes', icon: 'file-text' },
-            { value: 'ROOT_CONTACTS', text: 'Contacts', icon: 'users' },
-            { value: 'ROOT_CHATS', text: 'Chats', icon: 'comments-thread' },
-            { value: 'ROOT_ARTIFACTS', text: 'Artifacts', icon: 'package' },
-            { value: 'ROOT_WIKI', text: 'Wiki', icon: 'book-open' },
-        ])
-        group(tree).props.options.forEach(option => expect(SECTION_ICONS[option.value]).toBe(option.icon))
-    })
+    // AT-3123: on a phone the name and its arrow sat on the left of the card; they are centred as one
+    // unit for every section the picker offers, and the picker opens centred under them.
+    it.each(['ROOT_TASKS', 'ROOT_GOALS', 'ROOT_NOTES', 'ROOT_CONTACTS', 'ROOT_CHATS', 'ROOT_ARTIFACTS', 'ROOT_WIKI'])(
+        'centres the %s name with its arrow in the mobile card',
+        sectionTab => {
+            mockState = { ...mockState, selectedSidebarTab: sectionTab }
+            setViewportWidth(390)
+            const tree = renderHeader()
 
-    // index.html forces `flex-basis: auto`, so the group's width must come from width 0 + flexGrow,
-    // not from its content: it is measured to decide what fits.
-    it('gives the group the row the toggle leaves on desktop', () => {
-        setViewportWidth(1440)
-        let tree
-        act(() => {
-            tree = renderer.create(
-                <MainSectionTabsHeader showSectionToggle={true} renderSectionToggle={() => <Text>toggle</Text>} />
-            )
-        })
+            expect(flatten(title(tree).props.style)).toMatchObject({
+                alignSelf: 'center',
+                flexDirection: 'row',
+                justifyContent: 'center',
+            })
+            expect(tree.root.findByType(AppPopover).props.align).toBe('center')
+        }
+    )
 
-        expect(flatten(groupRow(tree).props.style)).toMatchObject({ width: 0, flexGrow: 1, minWidth: 0 })
-        expect(group(tree).props.compact).toBe(false)
-        expect(tabLabels(tree)).toEqual(expect.arrayContaining(['toggle']))
-    })
-
-    it.each([600, 390, 320])('gives the group its own full-width row above the toggle at %ipx', width => {
+    it.each([600, 390, 340])('centres the name above the section toggle at %ipx', width => {
         setViewportWidth(width)
         let tree
         act(() => {
@@ -231,36 +224,86 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
             )
         })
 
-        expect(flatten(groupRow(tree).props.style)).toMatchObject({ width: '100%' })
-        expect(group(tree).props.compact).toBe(true)
-        expect(tabLabels(tree)).toEqual(expect.arrayContaining(['toggle']))
+        expect(flatten(title(tree).props.style).alignSelf).toBe('center')
+        // The arrow lives inside the centred title, so both move together.
+        expect(title(tree).findAllByType(HeaderPickerArrow)).toHaveLength(1)
+        expect(tabLabels(tree)).toEqual(expect.arrayContaining(['Notes', 'toggle']))
     })
 
-    it('switches the section when an inline option is picked', () => {
-        const { setSelectedSidebarTab } = require('../../../redux/actions')
-        setSelectedSidebarTab.mockClear()
+    // AT-3155: the name is led by the section's icon, the glyph the sidebar and the picker show for it.
+    const SECTIONS = [
+        ['ROOT_TASKS', 'check-square'],
+        ['ROOT_GOALS', 'target'],
+        ['ROOT_NOTES', 'file-text'],
+        ['ROOT_CONTACTS', 'users'],
+        ['ROOT_CHATS', 'comments-thread'],
+        ['ROOT_ARTIFACTS', 'package'],
+        ['ROOT_WIKI', 'book-open'],
+    ]
+
+    it.each(SECTIONS.flatMap(([section, icon]) => [390, 1440].map(width => [section, icon, width])))(
+        'leads the %s name with its %s icon at %ipx',
+        (sectionTab, icon, width) => {
+            mockState = { ...mockState, selectedSidebarTab: sectionTab }
+            setViewportWidth(width)
+            const tree = renderHeader()
+
+            const [first, second, third] = title(tree).props.children
+            expect(first.type).toBe(Icon)
+            expect(first.props).toMatchObject({ name: icon, size: 20, color: colors.Primary100 })
+            expect(second.props.testID).toBe('section-title-label')
+            expect(third.type).toBe(HeaderPickerArrow)
+            // The icon keeps its size when a long name shrinks, and leaves a gap before the name.
+            expect(flatten(first.props.style)).toMatchObject({ marginRight: 8, flexShrink: 0 })
+            expect(SECTION_ICONS[sectionTab]).toBe(icon)
+        }
+    )
+
+    it('falls back to the Tasks icon where the name falls back to Tasks', () => {
+        mockState = { ...mockState, selectedSidebarTab: 'ROOT_UPDATES' }
         const tree = renderHeader()
 
-        act(() => group(tree).props.onSelect('ROOT_GOALS'))
-        expect(setSelectedSidebarTab).toHaveBeenCalledWith('ROOT_GOALS')
-
-        setSelectedSidebarTab.mockClear()
-        act(() => group(tree).props.onSelect('ROOT_NOTES'))
-        expect(setSelectedSidebarTab).not.toHaveBeenCalled()
+        expect(title(tree).props.children[0].props.name).toBe('check-square')
+        expect(titleLabel(tree).props.children).toBe('Tasks')
     })
 
-    it('disables the group for an anonymous viewer', () => {
-        mockState = { ...mockState, loggedUser: { ...mockState.loggedUser, isAnonymous: true } }
-        const tree = renderHeader()
-        expect(group(tree).props.disabled).toBe(true)
-    })
-
-    it('keeps the plain tabs, without icons or the group, in the other sidebar modes', () => {
+    it('shows no icon in the section tabs of the other sidebar modes', () => {
         mockState = { ...mockState, loggedUser: { ...mockState.loggedUser, sidebarNavigationMode: 'simple' } }
         setViewportWidth(1440)
         const tree = renderHeader()
 
         expect(tree.root.findAllByType(Icon)).toHaveLength(0)
-        expect(tree.root.findAllByType(SectionInlineGroup)).toHaveLength(0)
+    })
+
+    it('keeps the desktop name on the left of the card', () => {
+        setViewportWidth(1440)
+        const tree = renderHeader()
+
+        expect(flatten(title(tree).props.style).alignSelf).toBe('flex-start')
+        expect(tree.root.findByType(AppPopover).props.align).toBe('start')
+    })
+
+    it('keeps the section toggle next to the name', () => {
+        setViewportWidth(1440)
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <MainSectionTabsHeader showSectionToggle={true} renderSectionToggle={() => <Text>toggle</Text>} />
+            )
+        })
+
+        expect(tabLabels(tree)).toEqual(expect.arrayContaining(['Notes', 'toggle']))
+    })
+
+    it('opens the section picker from the name', () => {
+        setViewportWidth(1440)
+        const tree = renderHeader()
+        const picker = () => tree.root.findByType(AppPopover)
+        expect(picker().props.isOpen).toBe(false)
+
+        act(() => title(tree).props.onPress())
+        expect(picker().props.isOpen).toBe(true)
+        // The same sections as a project, All projects included (AT-3121: it has a wiki too).
+        expect(picker().props.content.props).toMatchObject({ withArtifacts: true, withWiki: true })
     })
 })

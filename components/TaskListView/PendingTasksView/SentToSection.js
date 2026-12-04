@@ -9,7 +9,7 @@ import { translate } from '../../../i18n/TranslationService'
 export default function SendToSection({ taskList, subtaskByTask, projectId, currentStepId, currentStep, assignee }) {
     const usersInProject = useSelector(state => state.projectUsers[projectId])
 
-    const reviewer = usersInProject?.find(user => user.uid === currentStep.reviewerUid)
+    const reviewer = usersInProject.find(user => user.uid === currentStep.reviewerUid)
 
     return (
         <View style={localStyles.container}>

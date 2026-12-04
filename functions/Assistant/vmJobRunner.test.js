@@ -1607,20 +1607,6 @@ describe('GitLab API access for non-coding runs', () => {
         expect(prompt).not.toContain('gitlab-secret')
     })
 
-    test('a requested deployment retry checks the current ref and verifies the returned GitLab job', () => {
-        const prompt = __private__.buildAgentPrompt(
-            { taskType: 'research', objective: 'Retry the failed production deployment.' },
-            null,
-            null,
-            __private__.buildRepoApiContext(boundGitlabContext)
-        )
-
-        expect(prompt).toContain('ONLY when the objective explicitly asks to deploy again or retry it')
-        expect(prompt).toContain('verify the failed job is on the current deployment ref')
-        expect(prompt).toContain('$GITLAB_API/projects/$GITLAB_PROJECT/jobs/<job_id>/retry')
-        expect(prompt).toContain('Poll the returned job ID and any dependent deploy jobs')
-    })
-
     test('a GitLab coding run learns how to read CI, without the API-only section', () => {
         const prompt = __private__.buildAgentPrompt(
             { taskType: 'prototype', objective: 'Fix the failing build.' },

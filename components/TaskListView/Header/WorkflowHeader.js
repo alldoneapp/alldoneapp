@@ -35,20 +35,14 @@ export default function WorkflowHeader({
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
 
     const projectWorkflow = getDelegatedTaskWorkflow(assignee.workflow?.[projectId] || {}, task)
-    // The task's current step can be missing from the owner's workflow: the owner deleted or
-    // replaced that step after the task reached it, or the task's delegation data no longer
-    // yields the generated delegation step. The header then shows the owner without a step
-    // description instead of crashing the whole task list.
     const currentStep = projectWorkflow[currentStepId]
 
     // A step reviewer can be an assistant, which has no task board to navigate to.
     const canNavigateToReviewerBoard = !!reviewer
 
     const assigneeName = assignee.displayName
-    const description = currentStep?.description
-    const workflowText = `${workflowDirectionText} ${HelperFunctions.getFirstName(assigneeName)}${
-        description ? ` • ${description}` : ''
-    }`
+    const description = currentStep.description
+    const workflowText = `${workflowDirectionText} ${HelperFunctions.getFirstName(assigneeName)} • ${description}`
 
     const navigateToReviewerBoard = () => {
         dismissAllPopups(true, true, true)

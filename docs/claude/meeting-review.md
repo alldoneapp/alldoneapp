@@ -107,7 +107,7 @@ not use those fields.
   `AppPopover` as every other completion popup (desktop: centred by `popoverToSafePosition`, like
   "Congrats, you have done it!"; mobile: the standard `BottomSheet`), with the standard `Header`
   (title "Meeting rating", task name and time as description, ×) and `applyPopoverWidth`. The dot and
-  the popup follow exactly the old offer conditions (AT-3216: see below, the decision part is superseded) (`shouldOpenMeetingReviewPopup`: own, timed, not
+  the popup follow exactly the old offer conditions (`shouldOpenMeetingReviewPopup`: own, timed, not
   cancelled/declined, not yet rated or skipped, not done, not a subtask); every other calendar task
   still completes directly without dot. **Every way out completes the task** (rating, "Later", ×, Esc,
   click outside, backdrop tap, statistics link: the user chose "outside = done", so the rating is
@@ -125,54 +125,8 @@ not use those fields.
   `meetingReviewCompletionPopup.test.js`, the AT-3204 case in `MeetingReviewSheet.test.js` and
   `browser-tests/at3204` (real Chromium, desktop and mobile, placement compared with the standard
   "Congrats" popup).
-- **Since AT-3216 (2026-12-04) the answer is REQUIRED before Done** (decided with the user, all four
-  recommendations). Supersedes AT-3204's "every way out completes":
-    - **Four answers**: 👍 worthwhile, 〰️ partly, 👎 not helpful, and a separate ⊘ "Meeting didn't
-      happen" / "Termin hat nicht stattgefunden" (outlined row under the ratings, key 4). It is stored as
-      `reviewStatus: 'did_not_happen'` (`answeredAt`, usefulness/attendance/duration cleared), a distinct
-      outcome for this one occurrence, never a negative rating. A category is confirmed with it only if
-      the user picked one in the sheet.
-    - **Order**: `saveMeetingAnswerThenComplete` (`utils/meetingReview/meetingReviewCompletionPopup.js`)
-      saves the answer FIRST, then completes. Save fails → task open, dialog open with the error, retry.
-      Completion fails → the answer is taken back (`undo`), the row rolls back, a toast says so. The
-      recurring date-basis question closed → answer taken back silently. Never "Done without answer"
-      from these paths, never "open with an answer of this attempt".
-    - **Ways out** (× / Esc / "Later" / outside click / backdrop / statistics link) only close: task stays
-      open, nothing is recorded. "Later" still saves a category or duration picked before it (the old
-      deferral behaviour), without completing. "skipped" is no longer written by the completion popup and
-      a stored "skipped" is NOT an answer (the dialog opens again).
-    - **Who is gated**: unchanged set (`shouldOpenMeetingReviewPopup`: own, timed, not cancelled/declined,
-      not done, not a subtask) without an answer (`hasMeetingAnswer`: rated with usefulness, didn't happen,
-      or the older explicit `attendance: not_attended`). Other people's, all-day, cancelled and declined
-      calendar tasks and every ordinary task complete exactly as before.
-    - **"Nicht teilgenommen"** (not attended) is hidden in the completion dialog (`requireAnswer`), so
-      only the four answers complete; it stays in the edit sheet (chip / detail section).
-    - **Undo** in the toast reopens the task (`reopenCompletedCalendarTask`, fresh task doc,
-      `moveTasksFromDone(OPEN_STEP)`) FIRST, then removes the answer; if reopening fails the task stays
-      Done with its answer.
-    - **Other app entry points** go through `interceptCalendarTaskCompletion`, which queues the sheet in
-      `MeetingReviewHost` with a `completion.complete` callback (same save-then-complete order, error
-      inline, sheet stays for a retry): task detail status picker (`StatusPickerStepItem`), task detail
-      workflow steps (`WorkflowEstimation`), comment popup / detail workflow bar Done
-      (`CommentPopupWorkflowControls`), follow-up popup (`FollowUpModal`), manage-task popup
-      (`TaskArea`), workflow popup Done and "bypass workflow" (`WorkflowModal`). The task row's checkbox,
-      keyboard, swipe and long press all reach `CheckBoxWrapper.onCheckboxPress`.
-    - **Not gated on purpose** (user decision): assistants (Anna), MCP, automations, the client
-      assistant-run completion (`utils/assistantHelper.js`), and the workflow-step deletion that
-      completes tasks (`utils/backends/firestore.js`). Suggested tasks (`SuggestedModal`) are never
-      calendar tasks.
-    - **Statistics**: `buildMeetingStatsEntries` sets `didNotHappen`; `computeMeetingTimeStats` lists
-      such a row as `MEETING_ROW_DID_NOT_HAPPEN` with 0 minutes, outside the denominator, the usefulness
-      and category aggregates and the overlap split; the meeting-free work time treats it as not busy
-      (`did_not_happen`). The chip and the detail section say "didn't happen". AT-3136's
-      `utils/meetingTimeToday.js` (calendar plan, no reviews) is unchanged.
-    - Pinned by the AT-3216 blocks in `CheckBoxWrapper.test.js`, `MeetingReviewCompletionPopup.test.js`,
-      `meetingReviewCompletionPopup.test.js`, `MeetingReviewSheet.test.js`, `MeetingReviewHost.test.js`,
-      `meetingCategorySuggestion.test.js`, `meetingTimeStats.test.js`, `meetingFreeWorkTime.test.js`,
-      `StatusPickerStepItem.test.js`, `FollowUpModalCompletion.test.js`,
-      `CommentPopupWorkflowControls.test.js` and `WorkflowModalCompletion.test.js`.
-- Completion by assistants, MCP and automations shows no sheet; the chip on the done task and the
-  detail section ("Rating (only visible to you)") rate later.
+- Completion from other places (task detail, bulk, automations) shows no sheet; the chip on the
+  done task and the detail section ("Rating (only visible to you)") rate later.
 - Statistics: Settings → Meeting time (`/settings/meeting-time`). Data comes from the callable
   `getMeetingTimeStatsDataSecondGen` (`functions/MeetingReview/meetingStatsData.js`): caller only,
   membership from `projects/{pid}.userIds`, own tasks only, ≤ 45 days, a range on

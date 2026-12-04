@@ -66,14 +66,10 @@ jest.mock('./CloseButton', () => 'CloseButton')
 jest.mock('./AttachmentsTag', () => 'AttachmentsTag')
 jest.mock('./FollowUpDueDate', () => 'FollowUpDueDate')
 jest.mock('./CustomFollowUpDateModal', () => 'CustomFollowUpDateModal')
-jest.mock('../../utils/meetingReview/meetingReviewCompletionPopup', () => ({
-    interceptCalendarTaskCompletion: jest.fn(() => false),
-}))
 
 import FollowUpModal from './FollowUpModal'
 import { createFollowUpTask, moveTasksFromOpen } from '../../utils/backends/Tasks/tasksFirestore'
 import { updateNewAttachmentsData } from '../Feeds/Utils/HelperFunctions'
-import { interceptCalendarTaskCompletion } from '../../utils/meetingReview/meetingReviewCompletionPopup'
 
 const PROJECT_ID = 'project-1'
 const task = { id: 'task-1', name: 'Buy milk', estimations: { '-1': 15 } }
@@ -243,71 +239,5 @@ describe('FollowUpModal completion animation (AT-2495)', () => {
         await pressDone(tree)
 
         expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
-    })
-})
-
-describe('AT-3216: completing a calendar task from the follow-up popup', () => {
-    beforeEach(() => {
-        jest.clearAllMocks()
-        jest.useFakeTimers()
-        updateNewAttachmentsData.mockImplementation((projectId, comment) => Promise.resolve(comment))
-        moveTasksFromOpen.mockResolvedValue(undefined)
-        interceptCalendarTaskCompletion.mockImplementation(() => false)
-    })
-    afterEach(() => jest.useRealTimers())
-
-    it('an ordinary task is checked by the guard and completes exactly as before', async () => {
-        const { tree } = renderModal(makeMotion())
-        await pressDone(tree)
-        expect(interceptCalendarTaskCompletion).toHaveBeenCalledWith(
-            expect.objectContaining({ task, projectId: PROJECT_ID })
-        )
-        expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
-    })
-
-    it('an unanswered calendar task opens the meeting dialog instead; the completion runs after the answer', async () => {
-        let complete
-        interceptCalendarTaskCompletion.mockImplementation(params => {
-            complete = params.complete
-            return true
-        })
-        const completionMotion = makeMotion()
-        const { tree, hidePopover } = renderModal(completionMotion)
-
-        await pressDone(tree)
-        expect(hidePopover).toHaveBeenCalled()
-        expect(moveTasksFromOpen).not.toHaveBeenCalled()
-        expect(completionMotion.begin).not.toHaveBeenCalled()
-
-        await act(async () => {
-            const run = complete()
-            jest.runAllTimers()
-            await run
-        })
-        expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
-        expect(moveTasksFromOpen.mock.calls[0][2]).toBe(-2)
-        // Run from the dialog, the guard is not asked a second time.
-        expect(interceptCalendarTaskCompletion).toHaveBeenCalledTimes(1)
-    })
-
-    it('a failed completion from the dialog is thrown back, so the dialog takes the answer back', async () => {
-        jest.spyOn(console, 'error').mockImplementation(() => {})
-        let complete
-        interceptCalendarTaskCompletion.mockImplementation(params => {
-            complete = params.complete
-            return true
-        })
-        moveTasksFromOpen.mockRejectedValueOnce(new Error('offline'))
-        const { tree } = renderModal(makeMotion())
-        await pressDone(tree)
-
-        let outcome
-        await act(async () => {
-            const run = complete().catch(error => (outcome = error))
-            jest.runAllTimers()
-            await run
-        })
-        expect(outcome).toEqual(new Error('offline'))
-        console.error.mockRestore()
     })
 })

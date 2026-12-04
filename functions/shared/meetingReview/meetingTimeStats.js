@@ -12,8 +12,6 @@
  *     after exclusions, overlap split and clipping to the period. Every share is a share of it.
  *   - counted duration = the user's adjusted duration if there is one, otherwise the planned one
  *   - not attended → 0 minutes (listed in the drill-down, not in the denominator)
- *   - "didn't happen" (AT-3216) → 0 minutes, no usefulness, no category share: its own row status,
- *     listed in the drill-down only, and not part of the overlap split either
  *   - all-day / cancelled / declined → not counted (listed as excluded)
  *   - future parts of not-completed appointments → not counted, reported as "still planned"
  *   - past, not completed (E2) → counted as UNRATED and flagged `notCheckedOff`
@@ -45,7 +43,6 @@ const MEETING_UNRATED = 'unrated'
 
 const MEETING_ROW_COUNTED = 'counted'
 const MEETING_ROW_NOT_ATTENDED = 'not_attended'
-const MEETING_ROW_DID_NOT_HAPPEN = 'did_not_happen'
 const MEETING_ROW_EXCLUDED = 'excluded'
 const MEETING_ROW_PLANNED = 'planned'
 
@@ -216,15 +213,6 @@ const computeMeetingTimeStats = ({
         if (!isFiniteNumber(baseInterval.startMs) || !isFiniteNumber(baseInterval.endMs)) return
         if (!(baseInterval.endMs > rangeStartMs && baseInterval.startMs < rangeEndMs)) return
 
-        if (entry.didNotHappen === true) {
-            if (!inScope) return
-            row.status = MEETING_ROW_DID_NOT_HAPPEN
-            row.usefulness = null
-            row.usefulnessBucket = MEETING_UNRATED
-            rows.push(row)
-            return
-        }
-
         if (entry.attendance === MEETING_ATTENDANCE_NOT_ATTENDED) {
             if (!inScope) return
             row.status = MEETING_ROW_NOT_ATTENDED
@@ -383,7 +371,6 @@ module.exports = {
     MEETING_UNRATED,
     MEETING_ROW_COUNTED,
     MEETING_ROW_NOT_ATTENDED,
-    MEETING_ROW_DID_NOT_HAPPEN,
     MEETING_ROW_EXCLUDED,
     MEETING_ROW_PLANNED,
     USEFULNESS_BUCKETS,
