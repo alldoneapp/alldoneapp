@@ -799,3 +799,20 @@ production showed the phantom line. `run.js` copies the template's universal-sel
 ```bash
 node browser-tests/at3217/run.js     # AT3217_REPORT_ONLY=1 to print findings without failing
 ```
+
+### `at3219/` — sections inline in the "Anna on top" card, the rest under More
+
+Real `MainSectionTabsHeader` ('sectionsTop') with its `SectionInlineGroup`, `AppPopover` and
+section picker, beside a fixed-size stand-in for the Open / Done toggle, at 1100, 720 and 560 px
+(desktop row), 358 and 272 px (phone) and 200 px, in de/en/es, dark and light, with Tasks and with
+Wiki selected. Per layout: the inline options are the leading ones in order, none cut or
+overlapping, More exactly when something overflows, no further option would fit (from the measured
+widths), the selection is marked inline or on More with its name, the group stays left of the
+toggle and the toggle keeps its size; on a phone the group has its own row above the toggle. Then a
+host resize and an en→de switch on the same mount, the keyboard (Tab, Enter, Space, menu focus,
+Up/Down, Escape, shortcut 7) and the phone bottom sheet. The page loads the app's
+`flex-basis: auto !important` reset. Replaces `at3123` / `at3155` (the old name-and-arrow title).
+
+```bash
+node browser-tests/at3219/run.js [screenshotDir]
+```

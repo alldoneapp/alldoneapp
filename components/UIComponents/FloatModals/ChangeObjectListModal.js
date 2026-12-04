@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Hotkeys from 'react-hot-keys'
 
@@ -21,11 +21,23 @@ import ChangeObjectListModalItem from './ChangeObjectListModalItem'
 import { getSafeAreaModalMaxHeight } from '../../../utils/modalSafeArea'
 import { themed } from '../../../Themes/colorMode'
 import { SECTION_ICONS } from '../../../utils/sectionIcons'
+import { useSelector } from 'react-redux'
 
 // `withArtifacts`, `withWiki`: the two sections the Updates header does not offer, for the section
 // picker in the "Anna on top" card (MainSectionTabsHeader, AT-3121); Wiki only inside a project.
-export default function ChangeObjectListModal({ closePopover, withArtifacts = false, withWiki = false }) {
+// AT-3219: `sectionValues` limits the list to those sections (the card's "More" menu holds only the
+// ones that do not fit inline; each keeps its shortcut number). `focusOnOpen` moves the keyboard focus
+// to the selected section (else the first) when the menu opens; Up/Down then move between the rows.
+export default function ChangeObjectListModal({
+    closePopover,
+    withArtifacts = false,
+    withWiki = false,
+    sectionValues = null,
+    focusOnOpen = false,
+}) {
     const [width, height] = useWindowSize()
+    const itemRefs = useRef([])
+    const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
 
     const section = [
         { text: 'Tasks', icon: SECTION_ICONS[DV_TAB_ROOT_TASKS], value: DV_TAB_ROOT_TASKS, shortcut: '1' },
@@ -46,10 +58,39 @@ export default function ChangeObjectListModal({ closePopover, withArtifacts = fa
         ...(withWiki
             ? [{ text: 'Wiki', icon: SECTION_ICONS[DV_TAB_ROOT_WIKI], value: DV_TAB_ROOT_WIKI, shortcut: '7' }]
             : []),
-    ]
+    ].filter(item => !sectionValues || sectionValues.includes(item.value))
+
+    const focusItem = index => {
+        const node = itemRefs.current[index]
+        if (node && typeof node.focus === 'function') node.focus()
+    }
+
+    useEffect(() => {
+        if (!focusOnOpen) return
+        // After the popover or sheet has placed the content.
+        const timer = setTimeout(() => {
+            const selectedIndex = section.findIndex(item => item.value === selectedSidebarTab)
+            focusItem(selectedIndex >= 0 ? selectedIndex : 0)
+        }, 0)
+        return () => clearTimeout(timer)
+    }, [])
+
+    const onKeyDown = event => {
+        const key = event?.nativeEvent?.key || event?.key
+        if (key !== 'ArrowDown' && key !== 'ArrowUp') return
+        const active = typeof document !== 'undefined' ? document.activeElement : null
+        const current = itemRefs.current.findIndex(node => node && node === active)
+        const step = key === 'ArrowDown' ? 1 : -1
+        const next = current < 0 ? 0 : (current + step + section.length) % section.length
+        focusItem(next)
+        if (event.preventDefault) event.preventDefault()
+    }
 
     return (
-        <View style={[localStyles.container, applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]}>
+        <View
+            style={[localStyles.container, applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]}
+            onKeyDown={onKeyDown}
+        >
             <CustomScrollView style={localStyles.scroll} showsVerticalScrollIndicator={false}>
                 <Hotkeys keyName={'esc'} onKeyDown={closePopover} filter={e => true}>
                     <View style={{ marginBottom: 20 }}>
@@ -60,8 +101,13 @@ export default function ChangeObjectListModal({ closePopover, withArtifacts = fa
                     </View>
                 </Hotkeys>
 
-                {section.map(item => (
-                    <ChangeObjectListModalItem key={item.text} sectionItem={item} closePopover={closePopover} />
+                {section.map((item, index) => (
+                    <ChangeObjectListModalItem
+                        key={item.text}
+                        ref={node => (itemRefs.current[index] = node)}
+                        sectionItem={item}
+                        closePopover={closePopover}
+                    />
                 ))}
 
                 <View style={localStyles.closeContainer}>

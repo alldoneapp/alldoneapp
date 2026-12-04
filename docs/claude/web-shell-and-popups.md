@@ -279,20 +279,40 @@ showSwitch`) and carries Alldone's `HomeButton` with the open-task count in its 
   with Anna alone it leaves the chat first, beside Alldone the chat stays). On a phone
   `phoneViewSwitch` is null, so the phone bars show TopBarMobile's home button again (it leaves the
   chat for the open tasks); Anna opens from her button in the phone menu.
-- **The tab card** above the lists (`MainSectionTabsHeader`) shows only the section's name and its
+- **The tab card** above the lists (`MainSectionTabsHeader`) shows the section switch and its
   toggle. In All projects it sits below the All projects line, as below a project's line:
   `AllProjectsLine` draws it (required on use, so the line's many importers do not load the tab
   header), and MainViewsContainer leaves its own out for those tabs and keeps the 24px gap above the
   line. Artifacts has no such line and keeps the card on top.
-- **Section icon (AT-3155, 2026-11-24)**: the name in that card is led by the section's icon, the
-  glyph the sidebar items and the picker show for it (one map, `utils/sectionIcons.js`; a section
-  without one falls back to Tasks, like the name). 20px, accent blue `Primary100` (chosen by the
-  user over a neutral `Text01`; it reads on the light and the dark card), 8px before the name,
-  `flexShrink: 0`; icon, name and arrow stay one centred unit on a phone. Only this mode's card;
-  the tab rows of the other modes have no icons. Pinned by `MainSectionTabsHeaderCompact.test.js`;
-  `browser-tests/at3155` measures alignment, gap, centring and truncation in Chromium.
-- **Picker arrows**: the section's name in that card opens the section picker (`ChangeObjectListModal`
-  with `withArtifacts` and `withWiki`, All projects included; a bottom sheet on a phone). In this
+- **Inline sections with a More menu (AT-3219, 2026-12-04)**: the switch in that card is a row of
+  the sections (`SectionInlineGroup`) in the picker's order (Tasks, Goals, Notes, Contacts, Chats,
+  Artifacts, Wiki), each with its icon (AT-3155's glyphs, `utils/sectionIcons.js`) and name. As many
+  leading options as the row holds are inline; the rest sit in "More" / "Mehr" / "Más" (key
+  `More sections`), which opens the section picker limited to them (`ChangeObjectListModal`
+  `sectionValues`, shortcuts keep their numbers, a bottom sheet on a phone). Room for More is kept
+  only when something overflows. Decided with the user: the selected option is marked by accent
+  icon, `Text01` label and a blue underline; when it is in the menu, More shows its icon and name
+  ("Wiki ▾") marked the same way, never swapped into the inline order; on a phone the row has its
+  own full-width line above the toggle, centred while everything fits.
+    - **Fit from measurement, not breakpoints**: hidden copies of every option, of "More" and of More
+      showing each option's name are measured with `onLayout` (ResizeObserver in RNW), so the group
+      follows its row and its labels (language, selection) without a window resize;
+      `computeInlineCount` picks the longest prefix that fits with More. Measure More for every option
+      up front: when only the selected one was measured, a new selection unmounted the row for a frame
+      and dropped the keyboard focus.
+    - The group's row is `width: 0` + `flexGrow: 1` on desktop (never a flex basis; index.html forces
+      `flex-basis: auto`), so it is as wide as the toggle leaves and not as wide as its content.
+    - Keyboard: every inline option and More are buttons (Tab, Enter, Space); the current section has
+      `aria-current="page"` (More too when it holds it), More has `aria-haspopup` / `aria-expanded`.
+      The menu focuses the selected row (else the first) on every open (a new key per open, since
+      AppPopover can keep content mounted), Up/Down move, Escape / ✕ / a pick give the focus back to
+      More. Below ~one option of room only More is left, and it may shrink with an ellipsis.
+    - Pinned by `SectionInlineGroup.test.js` and `MainSectionTabsHeaderCompact.test.js`;
+      `browser-tests/at3219` measures every width, language and mode in Chromium, plus resize, language
+      switch, keyboard and the phone sheet. It replaced `at3123` / `at3155`, which measured the old
+      name-and-arrow title.
+- **Picker arrows**: the card's More opens the section picker (`ChangeObjectListModal`
+  with `withArtifacts` and `withWiki`, All projects included; a bottom sheet on a phone; AT-3219). In this
   mode the wiki has the card too, "Wiki" without a toggle (`RootSectionNavigation`; the project wiki
   asks for it under its line). The names in
   the lines above that open a picker carry the same small arrow (`HeaderPickerArrow`, drawn only in

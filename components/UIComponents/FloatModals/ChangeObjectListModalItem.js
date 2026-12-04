@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { forwardRef } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Hotkeys from 'react-hot-keys'
 import { useDispatch, useSelector } from 'react-redux'
@@ -23,7 +23,7 @@ import ProjectHelper, {
 } from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import { allGoals } from '../../AllSections/allSectionHelper'
 
-export default function ChangeObjectListModalItem({ sectionItem, closePopover }) {
+function ChangeObjectListModalItem({ sectionItem, closePopover }, ref) {
     const dispatch = useDispatch()
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
@@ -73,7 +73,14 @@ export default function ChangeObjectListModalItem({ sectionItem, closePopover })
     return (
         <View>
             <Hotkeys keyName={sectionItem.shortcut} onKeyDown={(sht, event) => onPress(event)} filter={e => true}>
-                <TouchableOpacity style={localStyles.themeSectionItem} onPress={onPress}>
+                <TouchableOpacity
+                    ref={ref}
+                    style={localStyles.themeSectionItem}
+                    onPress={onPress}
+                    accessibilityRole="button"
+                    accessibilityLabel={translate(sectionItem.text)}
+                    aria-current={selected ? 'page' : undefined}
+                >
                     <View style={localStyles.themeSectionItem}>
                         <View style={localStyles.sectionItemText}>
                             <Icon name={sectionItem.icon} size={24} color={'#ffffff'} />
@@ -97,6 +104,9 @@ export default function ChangeObjectListModalItem({ sectionItem, closePopover })
         </View>
     )
 }
+
+// AT-3219: the ref lets the card's "More" menu move the keyboard focus onto a row.
+export default forwardRef(ChangeObjectListModalItem)
 
 const localStyles = StyleSheet.create({
     themeSectionItem: {

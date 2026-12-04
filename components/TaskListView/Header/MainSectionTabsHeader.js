@@ -23,13 +23,10 @@ import {
 } from '../../../utils/TabNavigationConstants'
 import { allGoals } from '../../AllSections/allSectionHelper'
 import { isSectionsTopSidebarNavigation } from '../../../utils/SidebarNavigationModes'
-import HeaderPickerArrow from './HeaderPickerArrow'
-import AppPopover from '../../UIComponents/ModalShell/AppPopover'
-import ChangeObjectListModal from '../../UIComponents/FloatModals/ChangeObjectListModal'
-import Icon from '../../Icon'
-import { getSectionIcon } from '../../../utils/sectionIcons'
+import SectionInlineGroup from './SectionInlineGroup'
+import { SECTION_ICONS } from '../../../utils/sectionIcons'
 
-// AT-3121: with the sections on top of the sidebar the tabs give way to the section's name.
+// AT-3121: names of the sections in the "Anna on top" card.
 const SECTION_TITLES = {
     [DV_TAB_ROOT_TASKS]: 'Tasks',
     [DV_TAB_ROOT_GOALS]: 'Goals',
@@ -59,9 +56,17 @@ export const COMPACT_TABS_BREAKPOINT = 420
  */
 export const TIGHT_TABS_BREAKPOINT = 360
 
-// AT-3155: the icon before the section name. 20px sits optically level with the 16px/24px label;
-// the sidebar and the picker use the same glyphs.
-export const SECTION_TITLE_ICON_SIZE = 20
+// AT-3219: the sections of the "Anna on top" card, in the section picker's order, with the glyphs
+// the sidebar and the picker use (AT-3155).
+export const SECTION_OPTIONS = [
+    DV_TAB_ROOT_TASKS,
+    DV_TAB_ROOT_GOALS,
+    DV_TAB_ROOT_NOTES,
+    DV_TAB_ROOT_CONTACTS,
+    DV_TAB_ROOT_CHATS,
+    DV_TAB_ROOT_ARTIFACTS,
+    DV_TAB_ROOT_WIKI,
+].map(value => ({ value, text: SECTION_TITLES[value], icon: SECTION_ICONS[value] }))
 
 export default function MainSectionTabsHeader({
     showSectionToggle = false,
@@ -81,7 +86,6 @@ export default function MainSectionTabsHeader({
             ? window.innerWidth
             : Dimensions.get('window').width
     const [viewportWidth, setViewportWidth] = useState(getViewportWidth())
-    const [sectionPickerOpen, setSectionPickerOpen] = useState(false)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
 
     const availableWidth = workspaceWidth > 0 ? workspaceWidth : viewportWidth
@@ -171,52 +175,20 @@ export default function MainSectionTabsHeader({
             )
         })
 
-    // The name opens the section picker the Updates header uses (ChangeObjectListModal), centred on a
-    // phone like there; a small arrow shows it can be opened.
-    // AT-3123: in the mobile layout the name and its arrow sit centred in the card as one unit, for
-    // every section, above the centred toggle, and the picker opens centred under them. The desktop
-    // row keeps the name on the left with the toggle on the right, like the desktop tabs.
-    // AT-3155: the section's icon (the one the sidebar and the picker show for it) leads the name.
-    const sectionName = translate(SECTION_TITLES[selectedSidebarTab] || 'Tasks')
-    const sectionIcon = getSectionIcon(selectedSidebarTab)
-    const sectionTitle = (
-        <AppPopover
-            content={<ChangeObjectListModal closePopover={() => setSectionPickerOpen(false)} withArtifacts withWiki />}
-            onClickOutside={() => setSectionPickerOpen(false)}
-            isOpen={sectionPickerOpen}
-            position={['bottom', 'left', 'right', 'top']}
-            padding={4}
-            align={useMobileLayout ? 'center' : 'start'}
-            contentLocation={smallScreenNavigation ? null : undefined}
-        >
-            <TouchableOpacity
-                style={[localStyles.sectionTitle, useMobileLayout && localStyles.sectionTitleMobile]}
-                onPress={() => setSectionPickerOpen(true)}
-                disabled={!accessGranted}
-                accessibilityRole="button"
-                accessibilityLabel={`${sectionName} – ${translate('Switch section')}`}
-                testID="section-title"
-            >
-                <Icon
-                    name={sectionIcon}
-                    size={SECTION_TITLE_ICON_SIZE}
-                    color={colors.Primary100}
-                    style={localStyles.sectionTitleIcon}
-                />
-                <Text
-                    style={[
-                        localStyles.tabText,
-                        localStyles.tabTextSelected,
-                        useMobileLayout && localStyles.sectionTitleTextMobile,
-                    ]}
-                    numberOfLines={1}
-                    testID="section-title-label"
-                >
-                    {sectionName}
-                </Text>
-                <HeaderPickerArrow />
-            </TouchableOpacity>
-        </AppPopover>
+    // AT-3219: the "Anna on top" card shows the sections inline, as many as its row holds, in the
+    // picker's order; the rest sit in a "More" menu. That replaced the section's name, which opened
+    // the whole picker (AT-3121/AT-3123/AT-3155: icon, name and arrow). On desktop the group shares
+    // the row with the toggle and takes the width the toggle leaves; on a phone it has its own row
+    // above the toggle, full width, centred while everything fits.
+    const sectionGroup = (
+        <SectionInlineGroup
+            options={SECTION_OPTIONS}
+            selectedValue={selectedSidebarTab}
+            onSelect={onPressSectionTab}
+            disabled={!accessGranted}
+            compact={useMobileLayout}
+            smallScreen={!!smallScreenNavigation}
+        />
     )
 
     if (sectionsTop) {
@@ -225,11 +197,16 @@ export default function MainSectionTabsHeader({
                 <View
                     style={
                         useMobileLayout
-                            ? [localStyles.controlsRowMobile, localStyles.controlsRowSectionTitleMobile]
+                            ? localStyles.controlsRowMobile
                             : [localStyles.controlsRow, localStyles.controlsRowWithRight]
                     }
                 >
-                    {useMobileLayout ? sectionTitle : <View style={localStyles.tabsRow}>{sectionTitle}</View>}
+                    <View
+                        style={useMobileLayout ? localStyles.sectionGroupRowMobile : localStyles.sectionGroupRow}
+                        testID="section-group-row"
+                    >
+                        {sectionGroup}
+                    </View>
                     {showRightArea &&
                         (useMobileLayout ? (
                             <View style={localStyles.mobileControlsContainer}>
@@ -388,29 +365,15 @@ const localStyles = StyleSheet.create({
     controlsRowCompact: {
         paddingHorizontal: 5,
     },
-    controlsRowSectionTitleMobile: {
-        alignItems: 'center',
+    // AT-3219: width 0 + flexGrow, never a flex basis (index.html forces `flex-basis: auto`), so the
+    // group is as wide as the row leaves it and not as wide as its own content.
+    sectionGroupRow: {
+        width: 0,
+        flexGrow: 1,
+        minWidth: 0,
     },
-    sectionTitle: {
-        height: 36,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 14,
-        alignSelf: 'flex-start',
-    },
-    sectionTitleMobile: {
-        alignSelf: 'center',
-        maxWidth: '100%',
-    },
-    sectionTitleTextMobile: {
-        flexShrink: 1,
-    },
-    sectionTitleIcon: {
-        marginRight: 8,
-        flexShrink: 0,
-        alignItems: 'center',
-        justifyContent: 'center',
+    sectionGroupRowMobile: {
+        width: '100%',
     },
     controlsRowTight: {
         paddingHorizontal: 3,
