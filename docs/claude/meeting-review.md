@@ -171,7 +171,7 @@ not use those fields.
       `meetingCategorySuggestion.test.js`, `meetingTimeStats.test.js`, `meetingFreeWorkTime.test.js`,
       `StatusPickerStepItem.test.js`, `FollowUpModalCompletion.test.js`,
       `CommentPopupWorkflowControls.test.js` and `WorkflowModalCompletion.test.js`.
-- Completion from bulk actions and automations shows no sheet; the chip on the done task and the
+- Completion by assistants, MCP and automations shows no sheet; the chip on the done task and the
   detail section ("Rating (only visible to you)") rate later.
 - Statistics: Settings → Meeting time (`/settings/meeting-time`). Data comes from the callable
   `getMeetingTimeStatsDataSecondGen` (`functions/MeetingReview/meetingStatsData.js`): caller only,
