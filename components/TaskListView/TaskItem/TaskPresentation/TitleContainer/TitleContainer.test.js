@@ -75,12 +75,38 @@ describe('TitleContainer completion progress', () => {
 })
 
 describe('TitleContainer leading tags', () => {
-    it('puts the reminder in SocialText so wrapped lines return to the title start', () => {
+    // AT-2598 — the reminder flows with the title words; only the first line follows it. Under the
+    // AT-3217 hanging indent that makes it the first item of the title column, not a leading chip.
+    it('puts the reminder in the title column so it never indents the following lines', () => {
         const reminderTag = <Text>Reminder</Text>
         const tree = renderTitle(null, { inMyDayAndNotSubtask: false, leadingReminderTag: reminderTag })
-        const inlineElements = tree.root.findByType('SocialText').props.leftCustomElement
+        const socialText = tree.root.findByType('SocialText')
 
-        expect(inlineElements.props.children[0]).toBe(reminderTag)
+        expect(socialText.props.inlineLeadingElement).toBe(reminderTag)
+        expect(socialText.props.leftCustomElement.props.children).not.toContain(reminderTag)
+    })
+
+    it('keeps priority and Gmail chips in the leading block', () => {
+        const priorityTag = <Text>Priority</Text>
+        const tree = renderTitle(null, { inMyDayAndNotSubtask: false, leadingPriorityTag: priorityTag })
+
+        expect(tree.root.findByType('SocialText').props.leftCustomElement.props.children[0]).toBe(priorityTag)
+    })
+
+    // AT-3217 — wrapped title lines start under the title, not under the leading chips.
+    it('asks for a hanging indent one title line tall', () => {
+        expect(renderTitle(null).root.findByType('SocialText').props.hangingIndentLineHeight).toBe(30)
+        const subtask = renderTitle(null, { task: { ...task, isSubtask: true } })
+        expect(subtask.root.findByType('SocialText').props.hangingIndentLineHeight).toBe(28)
+    })
+
+    it('keeps the by-time (My Day) title as it was: no hanging indent, no reminder in the title', () => {
+        const reminderTag = <Text>Reminder</Text>
+        const tree = renderTitle(null, { inMyDayAndNotSubtask: true, leadingReminderTag: reminderTag })
+        const socialText = tree.root.findByType('SocialText')
+
+        expect(socialText.props.hangingIndentLineHeight).toBeUndefined()
+        expect(socialText.props.inlineLeadingElement).toBeNull()
     })
 })
 

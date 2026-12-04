@@ -8,22 +8,25 @@ import {
 import { StyleSheet, Text, View } from 'react-native'
 
 import { translate } from '../../../i18n/TranslationService'
-import { GOAL_BOX_BACKGROUND, PROJECT_COLOR_SYSTEM } from '../../../Themes/Modern/ProjectColors'
+import { PROJECT_COLOR_SYSTEM } from '../../../Themes/Modern/ProjectColors'
 import ProjectHelper from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import styles, { colors } from '../../styles/global'
 
-// The row is a stand-in for a real goal row, so its geometry deliberately mirrors
-// components/GoalsView:
-//   GoalProgressBar  -> a 61px wide, full-height bar on the left   = `blockContainer`
-//                       (4 paddingLeft + 52 block + 5 paddingRight = 61)
-//   GoalProgress     -> the 52x32 percentage box inside it         = `block`
-//   GoalProgressWrapper offsets that box by marginTop: 4           = `blockContainer.paddingTop`
-// Keeping those numbers aligned is what makes the "General tasks" title line up with the
-// goal titles rendered directly below it in the same list.
+// The row is a stand-in for a goal header, so its title lines up with the goal titles rendered
+// in the same list. A goal row's title starts 71px from the row's outer edge:
+//   GoalItemPresentation `internalContainer` paddingLeft 4
+//   + GoalProgress 52 wide + its marginRight 8
+//   + the title's `descriptionText` marginLeft 7
+//
+// AT-3217 — but a "General tasks" group HAS no progress, so the row draws none: no empty
+// percentage box and no tinted progress panel, which read as "0%" (a real, meaningful value on a
+// goal row) or as a broken goal. Only the inset that aligns the title remains.
+export const GENERAL_TASKS_TITLE_INSET = 4 + 52 + 8 + 7
 export const GENERAL_TASKS_HEADER_MIN_HEIGHT = 40
 // The header stays a single line and ellipsis-truncates a project name that does not fit,
 // rather than wrapping and growing the row.
 export const GENERAL_TASKS_HEADER_MAX_LINES = 1
+const STANDALONE_BORDER_WIDTH = 1
 
 export default function GeneralTasksHeader({ projectId, noVerticalMargin = false }) {
     const taskHierarchy = useTaskHierarchy()
@@ -31,16 +34,18 @@ export default function GeneralTasksHeader({ projectId, noVerticalMargin = false
     const projectBorderColor = useProjectSectionBorder()
     const project = ProjectHelper.getProjectById(projectId)
     if (!project) return null
-    // The same palette entries as a real goal row (GoalItemPresentation / GoalProgress at 0%), so
-    // the stand-in stays as visible as a goal in dark mode.
-    const conatinerColor = PROJECT_COLOR_SYSTEM[project.color].PROJECT_GOAL_BAR
-    const blockColor = PROJECT_COLOR_SYSTEM[project.color].PROJECT_GOAL_BOX_BORDER
+    // Outside a project card the row draws its own frame, in the goal-row palette entry so it
+    // stays visible in dark mode. Inside a card the shared `goalRowOutline` is the frame: a border
+    // of the row's own on top of it was the doubled outline of AT-3217.
+    const borderWidth = taskHierarchy ? 0 : STANDALONE_BORDER_WIDTH
+    const borderColor = PROJECT_COLOR_SYSTEM[project.color].PROJECT_GOAL_BAR
 
     return (
         <View
             style={[
                 localStyles.container,
-                { borderColor: conatinerColor },
+                { borderWidth, paddingLeft: GENERAL_TASKS_TITLE_INSET - borderWidth },
+                !taskHierarchy && { borderColor },
                 taskHierarchy && localStyles.hierarchyRow,
                 noVerticalMargin && localStyles.noVerticalMargin,
                 // The swipe actions sit behind this row. Cover them with the same surface as
@@ -48,15 +53,6 @@ export default function GeneralTasksHeader({ projectId, noVerticalMargin = false
                 noVerticalMargin && { backgroundColor: hierarchyBackground },
             ]}
         >
-            <View
-                style={[
-                    localStyles.blockContainer,
-                    { backgroundColor: conatinerColor },
-                    taskHierarchy && { borderTopLeftRadius: 7 },
-                ]}
-            >
-                <View style={[localStyles.block, { borderColor: blockColor }]} />
-            </View>
             <Text style={localStyles.text} numberOfLines={GENERAL_TASKS_HEADER_MAX_LINES}>
                 {translate(`General tasks`)}: {project.name}
             </Text>
@@ -85,7 +81,6 @@ const localStyles = StyleSheet.create({
         minHeight: GENERAL_TASKS_HEADER_MIN_HEIGHT,
         alignItems: 'stretch',
         borderRadius: 4,
-        borderWidth: 1,
         flexDirection: 'row',
         width: '100%',
     },
@@ -97,33 +92,10 @@ const localStyles = StyleSheet.create({
     noVerticalMargin: {
         marginVertical: 0,
     },
-    blockContainer: {
-        // Full row height, the way GoalProgressBar uses height: '100%'. Paired with the
-        // container's `minHeight`: if the row is ever taller than one line, the coloured
-        // panel grows with it instead of floating in the middle of the card.
-        alignSelf: 'stretch',
-        alignItems: 'flex-start',
-        borderRadius: 4,
-        flexDirection: 'row',
-        paddingLeft: 4,
-        paddingRight: 5,
-        // 3 + the container's 1px border = the 4px top offset GoalProgressWrapper applies to
-        // GoalProgress on a real goal row, and it keeps the block pinned to the first line
-        // rather than re-centring if the row ever grows.
-        paddingTop: 3,
-    },
-    block: {
-        width: 52,
-        height: 32,
-        borderRadius: 4,
-        borderWidth: 2,
-        backgroundColor: GOAL_BOX_BACKGROUND,
-    },
     text: {
         ...styles.body1,
         color: colors.Text01,
-        marginLeft: 7,
-        // Take the width the block leaves over rather than widening the row...
+        // Take the width the inset leaves over rather than widening the row...
         flex: 1,
         // ...and be allowed to shrink below that text's own width, which is what actually
         // produces the ellipsis. A flex item's `min-width` defaults to `auto` = its

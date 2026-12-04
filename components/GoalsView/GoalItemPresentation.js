@@ -45,6 +45,7 @@ import {
     ProjectSectionBorderContext,
 } from '../TaskListView/TaskHierarchy'
 import ProjectMoveIndicator from '../UIComponents/ProjectMoveIndicator'
+import { GOAL_TAGS_OWN_LINE_INSET, measureUnwrappedRowWidth, shouldPutGoalTagsOnOwnLine } from './goalHeaderTagsLayout'
 
 export default class GoalItemPresentation extends PureComponent {
     static contextType = TaskHierarchyBackgroundContext
@@ -376,27 +377,19 @@ export default class GoalItemPresentation extends PureComponent {
         } else {
             const { projectId, goal } = this.props
 
-            const initialTag = document.getElementById(`initial_social_tag_${projectId}_${goal.id}`)
-            const initialTagPos = initialTag?.getBoundingClientRect()
             const tags = document.getElementById(`social_tags_${projectId}_${goal.id}`)
-            const tagsPos = tags?.getBoundingClientRect()
             const element = document.getElementById(`social_text_${projectId}_${goal.id}`)
             const elemPos = element?.getBoundingClientRect()
             const container = document.getElementById(`goal_container_${projectId}_${goal.id}`)
             const containerPos = container?.getBoundingClientRect()
+            // AT-3217 — the chips' width on ONE row, whether they currently wrap or not. On their
+            // own line they wrap, and their wrapped box would answer "they fit beside the title"
+            // and flip the row back, which then overflows again (an endless toggle).
+            const tagsWidth = measureUnwrappedRowWidth(tags)
 
-            if (elemPos && containerPos && tagsPos && initialTagPos) {
-                const lastLineWidth = elemPos.x - containerPos.x
-                const tagsWidth = tagsPos.x + tagsPos.width - initialTagPos.x
-
-                if (containerPos.width < lastLineWidth + tagsWidth || elemPos.bottom - containerPos.top > 80) {
-                    this.setStateIfMounted({ showTagsInNextLine: true })
-                } else {
-                    this.setStateIfMounted({ showTagsInNextLine: false })
-                }
-            } else {
-                this.setStateIfMounted({ showTagsInNextLine: false })
-            }
+            this.setStateIfMounted({
+                showTagsInNextLine: shouldPutGoalTagsOnOwnLine({ containerPos, titleEndPos: elemPos, tagsWidth }),
+            })
         }
     }
 
@@ -512,6 +505,11 @@ export default class GoalItemPresentation extends PureComponent {
 
         const isLocked = objectIsLockedForUser(projectId, unlockedKeysByGuides, goal.lockKey, goal.ownerId)
         const amountTags = tagsAmount - assigneesIds.length
+        // AT-3217 — chips that do not fit beside the title get a line of their own INSIDE the
+        // header: in the layout flow (so the header, its progress fill and its outline grow with
+        // them), wrapping right-aligned with 8px between rows, instead of one absolutely
+        // positioned row that ran out past the header's left border at narrow widths.
+        const tagsOnOwnLine = !smallScreenNavigation && !showSummarizeTag && showTagsInNextLine
 
         return (
             <View style={[localStyles.globalContainer, inHierarchyCard && isInTaskList && { paddingTop: 0 }]}>
@@ -575,7 +573,7 @@ export default class GoalItemPresentation extends PureComponent {
                         <View
                             style={[
                                 localStyles.internalContainer,
-                                smallScreenNavigation && localStyles.mobileContainer,
+                                (smallScreenNavigation || tagsOnOwnLine) && localStyles.mobileContainer,
                             ]}
                             pointerEvents={
                                 isLocked || activeDragGoalMode || isActiveOrganizeModeInTasks ? 'none' : 'auto'
@@ -620,6 +618,7 @@ export default class GoalItemPresentation extends PureComponent {
                                 style={[
                                     localStyles.tagsArea,
                                     smallScreenNavigation && localStyles.mobileTagsArea,
+                                    tagsOnOwnLine && localStyles.tagsOwnLineArea,
                                     activeDragGoalMode && { paddingRight: 28 },
                                 ]}
                             >
@@ -676,13 +675,7 @@ export default class GoalItemPresentation extends PureComponent {
                                         assigneesCapacity={assigneesCapacity}
                                         commentsData={goal.commentsData}
                                         onLayoutTagsContainer={this.onLayoutContainers}
-                                        containerStyle={
-                                            !smallScreenNavigation && showTagsInNextLine
-                                                ? activeDragGoalMode
-                                                    ? [localStyles.tagsInNewLine, localStyles.tagsInNewLineWhenOrganize]
-                                                    : localStyles.tagsInNewLine
-                                                : null
-                                        }
+                                        containerStyle={tagsOnOwnLine ? localStyles.tagsOwnLine : null}
                                         disableTagsActions={isAnonymous}
                                         backlinksCount={backlinksCount}
                                         backlinkObject={backlinkObject}
@@ -700,9 +693,6 @@ export default class GoalItemPresentation extends PureComponent {
                                 )}
                             </View>
                         </View>
-                        {!smallScreenNavigation && tagsAmount > 0 && !showSummarizeTag && showTagsInNextLine && (
-                            <View style={{ height: 32, zIndex: -1 }} />
-                        )}
                         {showSummarizeTag && showTagsSummarizeArea && (
                             <GoalItemTagsArea
                                 projectId={projectId}
@@ -852,13 +842,20 @@ const localStyles = StyleSheet.create({
     summrizeTag: {
         marginBottom: 8,
     },
-    tagsInNewLine: {
-        position: 'absolute',
+    tagsOwnLineArea: {
+        position: 'relative',
+        right: 'auto',
+        bottom: 'auto',
+        width: '100%',
+        marginLeft: 0,
+        paddingLeft: GOAL_TAGS_OWN_LINE_INSET,
+        paddingBottom: 8,
         justifyContent: 'flex-end',
-        top: 8,
-        right: 0,
     },
-    tagsInNewLineWhenOrganize: {
-        right: 28,
+    tagsOwnLine: {
+        flex: 1,
+        flexWrap: 'wrap',
+        justifyContent: 'flex-end',
+        rowGap: 8,
     },
 })

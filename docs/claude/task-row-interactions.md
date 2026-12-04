@@ -377,3 +377,40 @@ line of their own. Rules in `TitleContainer/titleBadgeLayout.js`:
 Pinned by `titleBadgeLayout.test.js`, `TitleContainer.test.js`, `SocialText/Content.test.js`, and in
 real Chromium by `browser-tests/at3206/run.js` (360/560/1000px, de/en, links, several badges, an
 over-long title, live resize, stability).
+
+## Hanging indent for task titles, goal header chips, General tasks header (AT-3217)
+
+Reported at narrow widths in the Google Calendar block (screenshot 565 CSS px wide, project body
+466 px): goal chips ran out past the header's left border, the "General tasks" header drew an empty
+progress box and a doubled outline, and a long calendar title wrapped its 2nd line under the time
+badge. Decided with the product owner:
+
+- **Task titles have a hanging indent** (outside the by-time/My Day layout). `Content` renders the
+  leading chips (VM status, calendar time, priority, Gmail) as one block, one title line tall
+  (`hangingIndentLineHeight` = `getTitleLinePitch`), and the words, both markers and the AT-3206
+  badge spacer in a wrapping column beside it. The column has a 120px floor
+  (`HANGING_INDENT_MIN_TEXT_WIDTH`): with less room it drops below the chips and uses the full width.
+  The chips block needs `alignContent: 'center'` — a wrapping row packs its lines at the top in
+  react-native-web, which put the badge 3px above the first line's centre. `measureEndMarkerOffsetTop`
+  now measures against the column; it starts at the row's top, so the numbers are unchanged.
+- **The alert/transcription reminder is NOT part of that block** (AT-2598 called a full-height
+  indent under it "excessive"). It is `inlineLeadingElement`: the first item of the words column,
+  before the start marker, in a wrapper one line tall. Lines after the first start at the column.
+- A narrower column reaches the 3-line title limit sooner; past it the AT-3206 overflow rule applies
+  ("…", badges on their own line). Accepted.
+- **Goal header chips** (`GoalItemPresentation`, desktop): when they do not fit beside the title's
+  last line they are in the layout flow on a line of their own (`tagsOwnLineArea`/`tagsOwnLine`),
+  wrapping right-aligned with `rowGap: 8`, right of the progress box column
+  (`GOAL_TAGS_OWN_LINE_INSET`). The header, its progress fill (still `progress`% of the header width)
+  and its outline grow with them; the old 32px spacer is gone. The beside/own-line decision
+  (`goalHeaderTagsLayout.js`) uses the chips' ONE-ROW width (`measureUnwrappedRowWidth`); the
+  wrapped box would flip the decision back on every layout.
+- **"General tasks" header** has no progress: no box, no tinted panel. Inside a project card the
+  shared `goalRowOutline` is its only frame (its own border was the doubled outline); standalone it
+  keeps one 1px border. The title starts at `GENERAL_TASKS_TITLE_INSET` (71px), exactly where goal
+  titles start. A real 0% goal still shows its "0%" box and the 61px fill column.
+
+Pinned by `SocialText/Content.test.js`, `TitleContainer/TitleContainer.test.js`,
+`GoalsView/goalHeaderTagsLayout.test.js`, `OpenTasksView/GeneralTasksHeader.test.js`, and in real
+Chromium by `browser-tests/at3217/run.js` (360/466/900px, short title, 0%, reminder and priority
+rows, live resize 950→408→950px).

@@ -2,10 +2,10 @@ import React from 'react'
 import renderer from 'react-test-renderer'
 import { StyleSheet } from 'react-native'
 
-import GeneralTasksHeader, { GENERAL_TASKS_HEADER_MIN_HEIGHT } from './GeneralTasksHeader'
+import GeneralTasksHeader, { GENERAL_TASKS_HEADER_MIN_HEIGHT, GENERAL_TASKS_TITLE_INSET } from './GeneralTasksHeader'
 import globalStyles from '../../styles/global'
 import { PROJECT_COLOR_DEFAULT } from '../../../Themes/Modern/ProjectColors'
-import { TaskHierarchyBackgroundContext } from '../TaskHierarchy'
+import { TaskHierarchyBackgroundContext, TaskHierarchyContext, taskHierarchyStyles } from '../TaskHierarchy'
 
 jest.mock('../../../i18n/TranslationService', () => ({
     translate: key => key,
@@ -18,9 +18,13 @@ const ProjectHelper = require('../../SettingsView/ProjectsSettings/ProjectHelper
 
 const LONG_PROJECT_NAME = 'JTL Software - Project Juno'
 
-const render = (name = LONG_PROJECT_NAME) => {
+const render = (name = LONG_PROJECT_NAME, inHierarchy = true) => {
     ProjectHelper.getProjectById.mockReturnValue({ id: 'p1', name, color: PROJECT_COLOR_DEFAULT })
-    return renderer.create(<GeneralTasksHeader projectId="p1" />).root
+    return renderer.create(
+        <TaskHierarchyContext.Provider value={inHierarchy}>
+            <GeneralTasksHeader projectId="p1" />
+        </TaskHierarchyContext.Provider>
+    ).root
 }
 
 const flatten = node => StyleSheet.flatten(node.props.style)
@@ -28,7 +32,7 @@ const flatten = node => StyleSheet.flatten(node.props.style)
 const parts = root => {
     const views = root.findAllByType(require('react-native').View)
     const texts = root.findAllByType(require('react-native').Text)
-    return { container: views[0], blockContainer: views[1], block: views[2], title: texts[0] }
+    return { container: views[0], views, title: texts[0] }
 }
 
 describe('GeneralTasksHeader (AT-2399 mobile layout)', () => {
@@ -101,38 +105,44 @@ describe('GeneralTasksHeader (AT-2399 mobile layout)', () => {
         // One line plus its vertical margin has to fit inside the row, or the "single line"
         // contract silently becomes "grows the row by a few pixels".
         const titleBoxHeight = globalStyles.body1.lineHeight + 2 * style.marginVertical
-        const rowContentHeight = GENERAL_TASKS_HEADER_MIN_HEIGHT - 2 * flatten(container).borderWidth
+        const rowContentHeight = GENERAL_TASKS_HEADER_MIN_HEIGHT - 2 * (flatten(container).borderWidth || 0)
         expect(titleBoxHeight).toBeLessThanOrEqual(rowContentHeight)
     })
 
-    it('stretches the coloured block panel over the full row height', () => {
-        const { blockContainer } = parts(render())
-        const style = flatten(blockContainer)
+    // AT-3217 — a General tasks group has no progress. An empty percentage box (or a tinted
+    // progress panel) read as "0%", which on a real goal row is a meaningful value.
+    it('draws no progress box or progress panel', () => {
+        const { views } = parts(render())
+        const outline = flatten(views[views.length - 1])
 
-        // Mirrors GoalProgressBar's height: '100%'. A fixed height here would leave the panel
-        // floating in the middle of the card if the row ever grew.
-        expect(style.height).toBeUndefined()
-        expect(style.alignSelf).toBe('stretch')
+        // The container and the shared card outline - nothing else.
+        expect(views).toHaveLength(2)
+        expect(outline.position).toBe('absolute')
+        expect(outline).toMatchObject({ borderWidth: taskHierarchyStyles.goalRowOutline.borderWidth })
     })
 
-    it('keeps the progress block pinned to the first line, matching a real goal row', () => {
-        const { blockContainer, block, container } = parts(render())
-        const blockContainerStyle = flatten(blockContainer)
-        const containerStyle = flatten(container)
-
-        expect(blockContainerStyle.alignItems).toBe('flex-start')
-        // GoalProgressWrapper offsets GoalProgress by marginTop: 4 from the card edge.
-        expect(blockContainerStyle.paddingTop + containerStyle.borderWidth).toBe(4)
-        expect(flatten(block).height).toBe(32)
+    // The doubled outline of AT-3217: the row's own 1px border on top of `goalRowOutline`.
+    it('leaves the frame to the card outline inside a project card', () => {
+        const { container } = parts(render())
+        expect(flatten(container).borderWidth).toBe(0)
     })
 
-    it('keeps the 61px left column that lines the title up with goal titles', () => {
-        const { blockContainer, block } = parts(render())
-        const blockContainerStyle = flatten(blockContainer)
+    it('draws its own single frame outside a project card', () => {
+        const { container, views } = parts(render(LONG_PROJECT_NAME, false))
+        expect(flatten(container).borderWidth).toBe(1)
+        expect(views).toHaveLength(1)
+    })
 
-        // GoalProgressBar renders 61px wide when a goal is at 0%.
-        const columnWidth = blockContainerStyle.paddingLeft + flatten(block).width + blockContainerStyle.paddingRight
-        expect(columnWidth).toBe(61)
+    it('starts the title where goal titles start, with or without its own border', () => {
+        // GoalItemPresentation: internalContainer paddingLeft 4 + GoalProgress 52 + marginRight 8
+        // + the title's marginLeft 7.
+        expect(GENERAL_TASKS_TITLE_INSET).toBe(71)
+        ;[true, false].forEach(inHierarchy => {
+            const { container, title } = parts(render(LONG_PROJECT_NAME, inHierarchy))
+            const containerStyle = flatten(container)
+            const titleStyle = flatten(title)
+            expect(containerStyle.borderWidth + containerStyle.paddingLeft + (titleStyle.marginLeft || 0)).toBe(71)
+        })
     })
 
     it('renders nothing when the project is unknown', () => {
