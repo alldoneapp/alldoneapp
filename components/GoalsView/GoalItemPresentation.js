@@ -589,7 +589,11 @@ export default class GoalItemPresentation extends PureComponent {
                             />
                             <TouchableOpacity
                                 onPress={!blockAction ? onPress : undefined}
-                                style={[localStyles.content, smallScreenNavigation && { minWidth: 0 }]}
+                                style={[
+                                    localStyles.content,
+                                    smallScreenNavigation && { minWidth: 0 },
+                                    tagsOnOwnLine && localStyles.contentBesideProgress,
+                                ]}
                                 disabled={blockAction}
                             >
                                 <View
@@ -787,6 +791,15 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         paddingVertical: 4,
         flex: 1,
+    },
+    // AT-3217 follow-up — with the chips on their own line the header row wraps, and the title
+    // must keep the first line beside the progress box. `flex: 1` alone does not do that here: the
+    // app template's `* { flex-basis: auto !important }` (web-bundler/index.html) makes the title's
+    // base size its whole one-line width, which never fits beside the box, so the title wrapped
+    // below it. With `flex-basis: auto` the base size comes from `width`, so start from 0 and grow.
+    contentBesideProgress: {
+        width: 0,
+        minWidth: 0,
     },
     name: {
         ...styles.subtitle1,

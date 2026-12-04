@@ -86,10 +86,25 @@ describe('Content hanging indent', () => {
         // Both markers and the words share the column; the chips never sit between the markers.
         expect(ownerView(byNativeId(tree, 'social_text_p_t_false__text_start')) === column).toBe(true)
         expect(column.findAllByType('LeftTagsAndIcons').length).toBe(0)
-        expect(flat(column)).toMatchObject({ flexWrap: 'wrap', flexGrow: 1, flexShrink: 1, flexBasis: 0 })
+        expect(flat(column)).toMatchObject({ flexWrap: 'wrap', flexGrow: 1, flexShrink: 1, width: 0 })
+        // AT-3217 follow-up — never `flexBasis`: the app template's `* { flex-basis: auto !important }`
+        // overrides it, the column became as wide as the whole one-line title, and wrapped below
+        // the (for an ordinary task EMPTY, one-line-tall) chip block. `width` survives the reset.
+        expect(flat(column).flexBasis).toBeUndefined()
         // A floor: with less room the column drops below the chips instead of becoming a sliver.
         expect(flat(column).minWidth).toBeGreaterThan(0)
         expect(flat(ownerView(chips))).toMatchObject({ flexWrap: 'wrap', alignItems: 'flex-start' })
+    })
+
+    it('starts an ordinary title (no leading chips) beside the empty chip block, not below it', () => {
+        // The chip block is still one line tall (it centres real chips on the first line), so the
+        // words column must share that line: a zero base width it grows from, and no own line.
+        const tree = render({ hangingIndentLineHeight: 30, leftCustomElement: null })
+        const column = ownerView(byNativeId(tree, 'social_text_p_t_false'))
+        const style = flat(column)
+        expect(style.width).toBe(0)
+        expect(style.flexGrow).toBe(1)
+        expect(style.minWidth).toBeLessThanOrEqual(120)
     })
 
     it('keeps the badge spacer last in the words column', () => {

@@ -239,7 +239,23 @@ export const GENERAL_TASKS = [
         priority: TASK_PRIORITY_SHOULD_DO,
     }),
 ]
-window.__taskIds = [...GOAL_TASKS, ...GENERAL_TASKS].map(task => task.id)
+// AT-3217 follow-up — ordinary tasks (no leading chip) as in the second production screenshot:
+// a long title with inline link chips and a trailing ID, and a long plain title with a trailing
+// estimate and ID. Synthetic text. Their first line must sit beside the checkbox.
+export const PLAIN_TASKS = [
+    makeTask(
+        'plain-links',
+        'Look up the landline number in https://router.example before the call on Monday at 9:30, it should show in https://router.example on the home network when I pick up the kids',
+        { humanReadableId: 'FE-1' }
+    ),
+    makeTask(
+        'plain-estimate',
+        'Register the new address at the citizen office with the landlord confirmation that is in the kitchen drawer',
+        { humanReadableId: 'FE-2', estimations: { [OPEN_STEP]: 5 } }
+    ),
+    makeTask('plain-short', 'Call the plumber', { humanReadableId: 'FE-3' }),
+]
+window.__taskIds = [...GOAL_TASKS, ...GENERAL_TASKS, ...PLAIN_TASKS].map(task => task.id)
 
 function TaskLine({ task }) {
     const dismissibleRef = React.useRef(null)
@@ -308,6 +324,12 @@ function Harness() {
                                 <TaskLine key={task.id} task={task} />
                             ))}
                         </TaskHierarchyGroup>
+                        <Text style={{ paddingVertical: 12, color: '#8F9AA8' }}>Heute</Text>
+                        <View nativeID="plain-tasks">
+                            {PLAIN_TASKS.map(task => (
+                                <TaskLine key={task.id} task={task} />
+                            ))}
+                        </View>
                     </ProjectSectionBody>
                 </ProjectSection>
             </View>

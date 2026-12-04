@@ -770,3 +770,22 @@ stays with the error, retry completes), a failed completion (answer taken back),
 ```bash
 node browser-tests/at3216/run.js
 ```
+
+### `at3217/` — goal header chips, General tasks header, task titles beside the checkbox
+
+Real `ProjectSection` / `TaskHierarchyGroup` / `GoalItemPresentation` / `GeneralTasksHeader` /
+`TaskItem` at 360, 466 (the reported column) and 900 px, plus a live resize. Calendar, reminder,
+priority and ordinary rows (long title with inline links and an ID badge, long plain title with
+estimate and ID badges, short title). Asserts goal chips stay inside the header, the General tasks header has no
+empty progress box, wrapped title lines start at the title start, trailing badges do not cover
+words, and the first title line sits beside the checkbox (no phantom first line).
+
+**Layout harnesses must load the app template's CSS reset.** `web-bundler/index.html` sets
+`* { flex-basis: auto !important; }`; a harness page without it lays out `flexBasis` /
+`flex: 1` differently from production. The first version of this case missed it and passed while
+production showed the phantom line. `run.js` copies the template's universal-selector rules
+(`APP_RESET_CSS`); do the same in new layout cases.
+
+```bash
+node browser-tests/at3217/run.js     # AT3217_REPORT_ONLY=1 to print findings without failing
+```

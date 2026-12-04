@@ -414,3 +414,26 @@ Pinned by `SocialText/Content.test.js`, `TitleContainer/TitleContainer.test.js`,
 `GoalsView/goalHeaderTagsLayout.test.js`, `OpenTasksView/GeneralTasksHeader.test.js`, and in real
 Chromium by `browser-tests/at3217/run.js` (360/466/900px, short title, 0%, reminder and priority
 rows, live resize 950→408→950px).
+
+### Follow-up: the phantom first line (the global `flex-basis` reset)
+
+After !984 shipped, every ordinary task in production drew its checkbox alone on the first line and
+the title one line lower. Cause: the app template (`web-bundler/index.html`) resets **every**
+element with `* { flex-basis: auto !important; }`. The words column relied on `flexBasis: 0`; the
+reset turned that into "as wide as the whole title on one line", which never fits beside the chip
+block, so the wrapping row put the column on a flex line of its own. For an ordinary task the chip
+block is empty but one line tall (`minHeight`), hence the blank row; a long calendar/priority title
+likewise dropped below its badge. The goal header had the same problem: with the chips on their own
+line its wrapping row put the title below the progress box. The !984 browser test passed because
+its HTML did not load the template's CSS.
+
+- **Never size a flex item with `flexBasis` (or count on `flex: 1` meaning a 0 basis) in app
+  code**: the reset overrides it. Under `flex-basis: auto` the base size is the `width`, so
+  "start at zero and grow" is `width: 0` + `flexGrow: 1` (`hangingText`,
+  `GoalItemPresentation` `contentBesideProgress`). This works with and without the reset.
+- `browser-tests/at3217/run.js` now copies the template's universal-selector rules into its page
+  and has ordinary rows (long title with inline links + ID badge, long plain title with estimate +
+  ID, short title). It asserts the words column starts at the title row's top and the first line is
+  centred on the checkbox. Pinned in Jest by `Content.test.js` (column uses `width: 0`, no
+  `flexBasis`) and `GoalItemPresentationSwipeGuard.test.js` (title grows from `width: 0` when the
+  chips take their own line).

@@ -14,6 +14,12 @@
  *   - every wrapped title line of a calendar task starts at the title's first word, not under the
  *     time badge; checkbox, badge and first line share a line; no word under a trailing chip
  *   - no page errors
+ *   - follow-up: ordinary rows (no leading chip; inline links, trailing estimate/ID badges) and every
+ *     chip row start their first title line beside the checkbox: the words column sits at the top
+ *     of the title row, never on a flex line of its own (the "phantom first line")
+ *
+ * The page carries the app template's `* { flex-basis: auto !important }` reset (APP_RESET_CSS);
+ * without it the phantom line does not reproduce.
  *
  * Requirements: Node 22, (cd web-bundler && npm install), cp -R -f replacement_node_modules/*
  * node_modules/, npx playwright install chromium.  Usage: node browser-tests/at3217/run.js
@@ -31,10 +37,21 @@ const ENTRY = path.join(__dirname, 'harness.entry.js')
 const SHOTS = process.env.AT3217_SHOTS || BUILD_DIR
 const REPORT_ONLY = !!process.env.AT3217_REPORT_ONLY
 
+// AT-3217 follow-up — the app's HTML template resets EVERY element with
+// `* { flex-basis: auto !important; }` (web-bundler/index.html). It overrides any `flexBasis` a
+// component sets, and the first version of this harness did not load it, so the hanging-indent
+// column looked right here and dropped below an empty chip block in production. Copy the
+// template's universal-selector rules verbatim, so the harness lays out like the shipped app.
+const APP_TEMPLATE = path.join(__dirname, '..', '..', 'web-bundler', 'index.html')
+const APP_RESET_CSS = (fs.readFileSync(APP_TEMPLATE, 'utf8').match(/(^|\n)\s*\*\s*\{[^}]*\}/g) || [])
+    .map(rule => rule.trim())
+    .join('\n')
+
 const HTML = `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AT-3217</title>
 <style>
+  ${APP_RESET_CSS}
   html, body, #root { margin:0; padding:0; height:100%; box-sizing:border-box; background:#fff; }
   body { display:flex; overflow-y:auto; }
   #root { flex-shrink:0; flex-basis:auto; flex-grow:1; display:flex; flex:1; }
@@ -54,7 +71,7 @@ function build() {
             '--config',
             path.join(ROOT, 'browser-tests', 'webpack.harness.js'),
             '--mode',
-            'development',
+            process.env.AT3217_MODE || 'development',
             '--env',
             `harnessEntry=${ENTRY}`,
             '--env',
@@ -184,6 +201,14 @@ function measure() {
         range.setStartAfter(startMarker)
         range.setEndBefore(endMarker)
         const textRects = []
+        // A word's own box (a link chip's left edge, not its glyph after the chip padding): the
+        // words column's direct child that holds the text node.
+        const column = startMarker.parentElement
+        const itemOf = node => {
+            let item = node.parentElement
+            while (item && item.parentElement !== column) item = item.parentElement
+            return item || node.parentElement
+        }
         const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT)
         while (walker.nextNode()) {
             const node = walker.currentNode
@@ -192,7 +217,11 @@ function measure() {
             r.selectNodeContents(node)
             ;[...r.getClientRects()].forEach(rect => {
                 if (rect.width > 0)
-                    textRects.push({ ...box({ getBoundingClientRect: () => rect }), text: node.textContent })
+                    textRects.push({
+                        ...box({ getBoundingClientRect: () => rect }),
+                        itemLeft: box(itemOf(node)).left,
+                        text: node.textContent,
+                    })
             })
         }
         const words = textRects
@@ -220,14 +249,22 @@ function measure() {
         // hanging indent). An inline reminder chip sits at its start, ahead of the first word.
         const columnLeft = box(startMarker.parentElement).left
         const lineStarts = lineTops.map(top =>
-            Math.min(...words.filter(w => Math.abs(w.top - top) <= 12).map(w => w.left))
+            Math.min(...words.filter(w => Math.abs(w.top - top) <= 12).map(w => w.itemLeft))
         )
         return {
             id,
             lines: lineTops.length,
             lineStarts,
-            firstWordLeft: firstWord && firstWord.left,
+            firstWordLeft: firstWord && firstWord.itemLeft,
             columnLeft,
+            // The words column and the row that holds it beside the leading chips: a column below
+            // the row's top is the "phantom first line" (AT-3217 follow-up).
+            column: box(column),
+            titleRow: box(column.parentElement),
+            leadingChips: (() => {
+                const chips = line.querySelector('[data-title-leading-chips="true"]')
+                return chips ? { ...box(chips), empty: !chips.children.length } : null
+            })(),
             columnFirst: box(startMarker.parentElement.firstElementChild),
             badge: calendarChip && box(calendarChip),
             checkbox: checkbox && box(checkbox),
@@ -283,7 +320,7 @@ async function run() {
 
     for (const config of CONFIGS) {
         const context = await browser.newContext({
-            viewport: { width: Math.max(config.width + 48, 520), height: 900 },
+            viewport: { width: Math.max(config.width + 48, 520), height: 1600 },
             deviceScaleFactor: 2,
             locale: 'de-DE',
         })
@@ -355,7 +392,24 @@ async function run() {
                 ['cal-long', 'cal-very-long', 'cal-reminder', 'priority-long'].includes(r.id)
             )
                 fail(`${r.id}: expected a wrapped title`)
+            if (config.width <= 466 && r.lines < 2 && ['plain-links', 'plain-estimate'].includes(r.id))
+                fail(`${r.id}: expected a wrapped title`)
             if (r.badge && r.firstWordLeft < r.badge.right) fail(`${r.id}: first word left of the time badge`)
+            // AT-3217 follow-up — no phantom first line: the first title line sits beside the
+            // checkbox. The words column starts at the top of the title row (not on a flex line of
+            // its own below the leading chips), and the first line is centred on the checkbox.
+            const first = r.id === 'cal-reminder' ? r.columnFirst : r.firstWordBox
+            if (r.column.top > r.titleRow.top + 1)
+                fail(`${r.id}: words column starts ${(r.column.top - r.titleRow.top).toFixed(1)}px below the title row`)
+            if (r.checkbox && first) {
+                const checkboxMid = r.checkbox.top + r.checkbox.height / 2
+                const firstMid = first.top + first.height / 2
+                if (Math.abs(checkboxMid - firstMid) > 3)
+                    fail(`${r.id}: first title line not beside the checkbox (${checkboxMid} vs ${firstMid})`)
+            } else fail(`${r.id}: checkbox or first word not found`)
+            // Wrapped lines of an ordinary title start where its first line starts.
+            if (!r.badge && r.id !== 'cal-reminder' && Math.abs(r.firstWordLeft - r.columnLeft) > 1.5)
+                fail(`${r.id}: first word at ${r.firstWordLeft}, column at ${r.columnLeft}`)
             // Wrapped lines start where the title starts: at its first word, or - with the inline
             // reminder chip ahead of the words (AT-2598) - at the title column, right of the badge.
             const titleStart = r.id === 'cal-reminder' ? r.columnLeft : r.firstWordLeft

@@ -193,10 +193,18 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
     },
+    // The words column starts from ZERO width and grows into the room the chips leave. Not via
+    // `flexBasis: 0`: the app template resets every element with `* { flex-basis: auto !important }`
+    // (web-bundler/index.html), which silently turns that into "as wide as the whole title on one
+    // line". A column that wide never fits beside the chip block, so it wrapped to a flex line of
+    // its own - below the chips, and for an ordinary task below an EMPTY, one-line-tall chip block:
+    // the checkbox alone on the first line (AT-3217 follow-up). With `flex-basis: auto` the base
+    // size comes from `width`, so `width: 0` gives the same result with or without the reset, and
+    // the `minWidth` floor still decides when the column really has to drop below the chips.
     hangingText: {
         flexGrow: 1,
         flexShrink: 1,
-        flexBasis: 0,
+        width: 0,
         minWidth: HANGING_INDENT_MIN_TEXT_WIDTH,
     },
 })
