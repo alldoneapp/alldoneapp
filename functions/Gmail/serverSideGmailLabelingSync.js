@@ -24,6 +24,7 @@ const {
 const { getDefaultAssistantData, GLOBAL_PROJECT_ID } = require('../Firestore/assistantsFirestore')
 const { deductGold, refundGold } = require('../Gold/goldHelper')
 const { buildEmailCommentAuditPatch, reconcileEmailCommentReadState } = require('./emailCommentReadSync')
+const { buildReplyTaskAuditPatch, reconcileReplyTasksWithMailbox } = require('./replyTaskMailboxSync')
 const { getGmailPostLabelAllowedTools } = require('./gmailPostLabelTools')
 const {
     DEFAULT_CONFIDENCE_THRESHOLD,
@@ -1710,7 +1711,13 @@ async function executePostLabelPrompt({
                 error: '',
                 continuedTask: continued,
                 createdTaskResults: [],
-                createdChatCommentResults: [],
+                // The continuation line on the task is an email comment like a digest line: stamped for
+                // the server read sync (AT-2376), so reading the mail in Gmail clears it. The owner's
+                // own sent mail is silent and has nothing to clear.
+                createdChatCommentResults:
+                    continued.commentId && !continued.sentByOwner
+                        ? [{ projectId: continued.projectId, chatId: continued.taskId, commentId: continued.commentId }]
+                        : [],
                 goldSpent: continued.goldCost,
                 estimatedNormalGoldCost: continued.goldCost,
                 executedToolNames: [],
@@ -2566,6 +2573,7 @@ async function processSingleMessage({
             threadContinuationPending: !!action.threadContinuationPending,
             ...(action.continuedTask ? { taskCreated: action.continuedTask } : {}),
             ...buildEmailCommentAuditPatch(action.createdChatCommentResults),
+            ...buildReplyTaskAuditPatch([action], { needsReply: existingAuditEntry.needsReply === true }),
         })
         return {
             labeled: 0,
@@ -2833,6 +2841,7 @@ async function processSingleMessage({
             ...(action.continuedTask ? { taskCreated: action.continuedTask } : {}),
             // The fallback line (or an ad's "Daily ads" line); map it for the read sync (AT-2376).
             ...buildEmailCommentAuditPatch(action.createdChatCommentResults),
+            ...buildReplyTaskAuditPatch([action], { needsReply }),
         })
         return {
             labeled: 1,
@@ -2950,6 +2959,8 @@ async function processSingleMessage({
                 Array.isArray(action?.createdChatCommentResults) ? action.createdChatCommentResults : []
             )
         ),
+        // Mapping for the archive check of reply tasks (replyTaskMailboxSync.js).
+        ...buildReplyTaskAuditPatch(postLabelActions, { needsReply }),
     })
 
     return {
@@ -3320,6 +3331,16 @@ async function syncGmailLabeling(userId, projectId, options = {}) {
                 error: error.message,
             })
         }
+        // Archiving a reply task's email in Gmail completes the task (replyTaskMailboxSync.js). Same
+        // contract as the read sync above: best effort, never fails the labeling run.
+        try {
+            const replyTaskSync = await reconcileReplyTasksWithMailbox({ gmail, userId, connectionKey: projectId })
+            if (replyTaskSync.candidates > 0) {
+                logSync('Checked reply tasks against the mailbox', { ...logContext, ...replyTaskSync })
+            }
+        } catch (error) {
+            console.warn('[gmailLabeling] Reply task mailbox check failed', { ...logContext, error: error.message })
+        }
 
         const latestHistoryId = await getCurrentProfileHistoryId(gmail)
         const now = Timestamp.now()
@@ -3437,14 +3458,28 @@ async function reconcileEmailCommentReadStateOnPollTick(userId, connectionKey, s
 
     const logContext = createSyncLogContext(userId, connectionKey, gmailEmail)
 
+    let gmailClientPromise = null
+    // Deliberately a factory, not a client: see the note in reconcileEmailCommentReadState. Shared
+    // by both passes, so a tick that needs Gmail for both still builds one client.
+    const getGmail = () => {
+        if (!gmailClientPromise) gmailClientPromise = getGmailClient(userId, connectionKey)
+        return gmailClientPromise
+    }
     try {
-        let gmailClientPromise = null
+        const replyTaskSync = await reconcileReplyTasksWithMailbox({ getGmail, userId, connectionKey })
+        if (replyTaskSync.candidates > 0) {
+            logSync('Checked reply tasks against the mailbox', { ...logContext, pollOnly: true, ...replyTaskSync })
+        }
+    } catch (error) {
+        console.warn('[gmailLabeling] Reply task mailbox check failed on poll tick', {
+            ...logContext,
+            error: error.message,
+        })
+    }
+
+    try {
         const summary = await reconcileEmailCommentReadState({
-            // Deliberately a factory, not a client: see the note in reconcileEmailCommentReadState.
-            getGmail: () => {
-                if (!gmailClientPromise) gmailClientPromise = getGmailClient(userId, connectionKey)
-                return gmailClientPromise
-            },
+            getGmail,
             userId,
             connectionKey,
         })

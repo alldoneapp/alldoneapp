@@ -314,5 +314,6 @@ module.exports = {
     buildEmailCommentAuditPatch,
     isEmailHandledInMailbox,
     normalizeCommentRefs,
+    readMessageStates,
     reconcileEmailCommentReadState,
 }
