@@ -7,6 +7,8 @@ const { DONE_STEP, DEFAULT_WORKSTREAM_ID, OPEN_STEP } = require('../Utils/Helper
 const { withoutAccessProjection } = require('./objectAccessProjection')
 const { canAccessObject } = require('./privacyAccess')
 const { getActorChannelFields } = require('./mcpActor')
+const { isOpenStepId } = require('../Tasks/workflowStepHelper')
+const { loadTaskWorkflow } = require('../Tasks/workflowStepMove')
 
 const TASK_PROJECT_CHANGED_TO = 17
 const TASK_PROJECT_CHANGED_FROM = 18
@@ -51,6 +53,29 @@ async function collectTaskTreeForMove(database, sourceProjectId, rootTaskId, act
     }
 
     return taskTree
+}
+
+// A task's workflow position (stepHistory) names steps of its owner's workflow in one project. A
+// manual move starts the task Open in the target (prepareManualTaskMove). An assistant move keeps
+// the position only when the owner's workflow in the target project still has the current step;
+// task-specific delegation steps travel with the task. Otherwise the task stood on a step its new
+// project does not know ("Unknown step"): "next" was refused, and execute_task_in_vm kept leaving
+// the task to a workflow that could not run it (AT-3220, 2026-12-04).
+async function getStaleWorkflowPositionReset(database, targetProjectId, task) {
+    const history = Array.isArray(task?.stepHistory) ? task.stepHistory : []
+    const position = history.length ? history[history.length - 1] : OPEN_STEP
+    if (isOpenStepId(position)) return null
+    const workflow = await loadTaskWorkflow(database, targetProjectId, task)
+    if (workflow && Object.prototype.hasOwnProperty.call(workflow, position)) return null
+    return {
+        stepHistory: [OPEN_STEP],
+        userIds: [task.userId],
+        currentReviewerId: task.done ? DONE_STEP : task.userId,
+        vmInteractionWorkflowStep: null,
+        workflowAiStatus: null,
+        workflowAiPromptOverride: null,
+        workflowStepMove: null,
+    }
 }
 
 function buildCalendarProjectRoutingFeedback(task, sourceProjectId, targetProjectId, actorId, requestId, timestamp) {
@@ -402,6 +427,8 @@ async function moveTaskToDifferentProject(params) {
             if (movedTask.calendarData && typeof movedTask.calendarData === 'object') {
                 movedTask.calendarData = { ...movedTask.calendarData, pinnedToProjectId: targetProjectId }
             }
+            const workflowReset = await getStaleWorkflowPositionReset(database, targetProjectId, sourceTask)
+            if (workflowReset) Object.assign(movedTask, workflowReset)
         }
 
         if (unreadableNoteTaskIds.has(id)) movedTask.noteId = null
@@ -523,6 +550,7 @@ module.exports = {
     buildCalendarProjectRoutingFeedback,
     collectTaskTreeForMove,
     moveTaskToDifferentProject,
+    getStaleWorkflowPositionReset,
     persistManualTaskMoveFeeds,
     persistToolTaskMoveFeeds,
     prepareManualTaskMove,

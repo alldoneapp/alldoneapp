@@ -327,6 +327,16 @@ async function getDelegatedTaskExecution({
     const restarted = await retryFailedDelegatedStep({ db, projectId, taskId, task, retryAs })
     if (restarted) return restarted
     const managed = task.stepHistory?.length > 1
+    if (managed && (await standsOnMissingWorkflowStep(db, projectId, task))) {
+        return {
+            success: true,
+            projectId,
+            taskId,
+            status: 'workflow_step_missing',
+            message:
+                "This task stands on a workflow step its workflow no longer has (it was moved from another project, or the step was deleted), so its workflow cannot run it. Do not start a second execution. Tell the user, list the workflow's steps and offer to put the task on one of them by name with move_task_workflow_step (only the task owner can), or to switch it to direct execution.",
+        }
+    }
     return {
         success: true,
         projectId,
@@ -338,6 +348,15 @@ async function getDelegatedTaskExecution({
               ? "This task is handled by its workflow, and the run of its current step failed. Do not start a second execution. Only a message the user types asking to continue restarts the step; otherwise the user can press the task's 'Needs attention' tag in the task list."
               : 'This task is handled by its workflow. Do not start a second execution; follow its current step and review the result on the same task.',
     }
+}
+
+// The workflow the task runs through no longer has the step it stands on (AT-3220).
+async function standsOnMissingWorkflowStep(db, projectId, task) {
+    const { getTaskPosition, loadTaskWorkflow } = require('../Tasks/workflowStepMove')
+    const position = getTaskPosition(task)
+    if (isOpenStepId(position)) return false
+    const workflow = await loadTaskWorkflow(db, projectId, task)
+    return !Object.prototype.hasOwnProperty.call(workflow || {}, position)
 }
 
 async function loadDelegatedTaskOrigin(db, projectId, task) {

@@ -224,10 +224,16 @@ const checkMovePermission = ({ task, workflow, targetStepId, actorUserId, humanT
     const from = positions.indexOf(position)
     const to = positions.indexOf(targetStepId)
     if (from < 0) {
-        return {
-            code: 'unknown_position',
-            message: 'The task stands on a step that is no longer in its workflow. Move it in the app.',
+        // The task stands on a step its workflow no longer has (a deleted step, or a move from another
+        // project). Its owner (the only one who passes the check above) may put it on any step of
+        // the workflow by name; "next" has no meaning (resolveTarget refuses it).
+        if (to < 0) {
+            return {
+                code: 'unknown_position',
+                message: 'The task stands on a step that is no longer in its workflow. Name the step to put it on.',
+            }
         }
+        return null
     }
     if (to > from + 1) {
         const skipped = positions.slice(from + 1, to)
@@ -292,8 +298,11 @@ const buildWorkflowMoveUpdate = ({
     } else {
         // An assistant workflow task is born into its workflow; its "Open" is the first step.
         const destination = targetStepId === OPEN_STEP ? stepIds[0] : targetStepId
-        isForward = stepIds.indexOf(destination) > stepIds.indexOf(position)
-        if (isForward) {
+        // From a step the workflow no longer has, the history is rebuilt from the workflow's own
+        // steps (the branch below) instead of keeping the unknown step in it.
+        const knownPosition = position === OPEN_STEP || stepIds.includes(position)
+        isForward = !knownPosition || stepIds.indexOf(destination) > stepIds.indexOf(position)
+        if (isForward && knownPosition) {
             update = {
                 userIds: [...userIds, workflow[destination].reviewerUid],
                 currentReviewerId: workflow[destination].reviewerUid,
@@ -523,7 +532,10 @@ async function moveTaskWorkflowStep({
     const movedTask = { ...task, ...move.update }
     try {
         const { writeMovedInWorkflowFeed } = require('./workflowAiStep')
-        const fromStep = position === OPEN_STEP ? { description: 'Open', reviewerUid: task.userId } : workflow[position]
+        const fromStep =
+            position === OPEN_STEP
+                ? { description: 'Open', reviewerUid: task.userId }
+                : workflow[position] || { description: 'Unknown step', reviewerUid: task.userId }
         await writeMovedInWorkflowFeed(projectId, taskId, task, fromStep, move.targetStepId, workflow, {
             feedUser: feedUser || { uid: actorUserId },
             isForward: move.isForward,

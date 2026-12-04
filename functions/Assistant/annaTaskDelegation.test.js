@@ -33,10 +33,19 @@ const delegatedTask = (overrides = {}) => ({
 
 const failedBuildStep = { runId: 'run-1', stepId: 'build', status: 'failed', failureReason: 'vm_interrupted' }
 
-const dbWithTask = task => ({
+// The owner's saved workflow in project-1, as users/{uid} holds it.
+const ownerWorkflow = {
+    build: { reviewerUid: 'assistant-1', reviewerType: 'assistant', description: 'Build with AI', sortIndex: 0 },
+    deploy: { reviewerUid: 'assistant-1', reviewerType: 'assistant', description: 'Deploy', sortIndex: 1 },
+}
+const ownerDoc = { workflow: { 'project-1': ownerWorkflow } }
+const isOwnerPath = path => path.startsWith('users/')
+
+const dbWithTask = (task, owner = ownerDoc) => ({
     doc: path => ({
         path,
-        get: async () => ({ exists: !!task, data: () => task }),
+        get: async () =>
+            isOwnerPath(path) ? { exists: !!owner, data: () => owner } : { exists: !!task, data: () => task },
     }),
 })
 
@@ -136,6 +145,25 @@ describe('getDelegatedTaskExecution', () => {
         expect(result.status).toBe('workflow_managed')
     })
 
+    // AT-3220: an assistant moved the task to another project, where the owner's workflow has no
+    // step "build". The refusal used to say the workflow handles it, which it never would.
+    test('a task on a step its workflow no longer has is not left to that workflow', async () => {
+        const db = dbWithTask(delegatedTask({ stepHistory: [-1, 'other-project-step'] }))
+
+        const result = await getDelegatedTaskExecution({ db, projectId: 'project-1', taskId: 'task-1', retryAs })
+
+        expect(result.status).toBe('workflow_step_missing')
+        expect(result.message).toContain('move_task_workflow_step')
+    })
+
+    test('a task whose owner has no workflow in this project reports the missing step', async () => {
+        const db = dbWithTask(delegatedTask(), null)
+
+        const result = await getDelegatedTaskExecution({ db, projectId: 'project-1', taskId: 'task-1', retryAs })
+
+        expect(result.status).toBe('workflow_step_missing')
+    })
+
     test('an Open delegated task still asks for a workflow choice', async () => {
         const db = dbWithTask(delegatedTask({ stepHistory: [-1] }))
 
@@ -187,6 +215,7 @@ describe('VM work asked for on a done delegated task', () => {
             doc: path => ({
                 path,
                 get: async () => {
+                    if (isOwnerPath(path)) return { exists: true, data: () => ownerDoc }
                     const task = tasks[Math.min(read++, tasks.length - 1)]
                     return { exists: !!task, data: () => task }
                 },

@@ -300,6 +300,80 @@ describe('moveTaskToDifferentProject assistant orchestration', () => {
     })
 })
 
+// AT-3220: the assistant moved a task standing on "Build with AI" from Alldone Product to Alldone
+// Team. The step id belongs to the owner's Product workflow, so in Team the task stood on an
+// "Unknown step" that neither the workflow nor a VM request could move on from.
+describe('moveTaskToDifferentProject assistant move and the workflow position', () => {
+    const workflowTask = {
+        id: 'task-1',
+        name: 'Fix dark mode',
+        userId: 'user-1',
+        userIds: ['user-1', 'assistant-1'],
+        creatorId: 'user-1',
+        currentReviewerId: 'user-1',
+        stepHistory: [-1, 'product-build'],
+        vmInteractionWorkflowStep: { reason: 'interaction', displacedReviewerId: 'assistant-1' },
+        workflowAiStatus: { stepId: 'product-build', status: 'awaiting_vm' },
+        subtaskIds: [],
+    }
+    const move = database =>
+        moveTaskToDifferentProject({
+            database,
+            sourceProjectId: 'project-a',
+            targetProjectId: 'project-b',
+            taskId: 'task-1',
+            editorId: 'user-1',
+            copyChat: jest.fn(async () => {}),
+            copyInnerFeeds: jest.fn(async () => {}),
+        })
+
+    it('starts the task Open when the target workflow lacks its step', async () => {
+        const { database, state } = createMoveDatabase({
+            'items/project-a/tasks/task-1': workflowTask,
+            'users/user-1': { workflow: { 'project-a': { 'product-build': {} }, 'project-b': { 'team-build': {} } } },
+        })
+
+        await move(database)
+
+        expect(state.get('items/project-b/tasks/task-1')).toMatchObject({
+            stepHistory: [-1],
+            userIds: ['user-1'],
+            currentReviewerId: 'user-1',
+            vmInteractionWorkflowStep: null,
+            workflowAiStatus: null,
+        })
+    })
+
+    it('keeps the position when the target workflow has the same step', async () => {
+        const { database, state } = createMoveDatabase({
+            'items/project-a/tasks/task-1': workflowTask,
+            'users/user-1': { workflow: { 'project-b': { 'product-build': {} } } },
+        })
+
+        await move(database)
+
+        expect(state.get('items/project-b/tasks/task-1')).toMatchObject({
+            stepHistory: [-1, 'product-build'],
+            userIds: ['user-1', 'assistant-1'],
+            workflowAiStatus: { stepId: 'product-build' },
+        })
+    })
+
+    it('keeps a done task done', async () => {
+        const { database, state } = createMoveDatabase({
+            'items/project-a/tasks/task-1': { ...workflowTask, done: true, currentReviewerId: -2 },
+        })
+
+        await move(database)
+
+        expect(state.get('items/project-b/tasks/task-1')).toMatchObject({
+            done: true,
+            stepHistory: [-1],
+            currentReviewerId: -2,
+        })
+    })
+})
+
 test('assistant chat migration failure preserves the source task and conversation', async () => {
     const { database, state } = createMoveDatabase({
         'items/project-a/tasks/task-1': { id: 'task-1', name: 'Task', subtaskIds: [] },

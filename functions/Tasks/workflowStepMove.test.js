@@ -236,6 +236,16 @@ describe('checkMovePermission', () => {
         expect(check({ targetStepId: -1 })).toBeNull()
     })
 
+    // AT-3220: a task an assistant moved in from another project stood on that project's step.
+    it('lets only the owner put a task from a step its workflow no longer has onto a named step', () => {
+        const task = { ...taskAt(REVIEW), stepHistory: [-1, 'gone-step'] }
+        expect(check({ task, targetStepId: IMPLEMENT })).toBeNull()
+        expect(check({ task, targetStepId: MERGE })).toBeNull()
+        expect(check({ task, targetStepId: IMPLEMENT, actorUserId: COLLEAGUE })).toMatchObject({
+            code: 'not_your_step',
+        })
+    })
+
     it('does not reopen a completed task', () => {
         expect(check({ task: taskAt(MERGE, { done: true }), targetStepId: MERGE })).toMatchObject({ code: 'task_done' })
     })
@@ -269,6 +279,30 @@ describe('moveTaskWorkflowStep', () => {
             now: () => 5000,
             ...overrides,
         })
+
+    it('puts a task from a step its workflow no longer has onto the named step, rebuilding its history', async () => {
+        seed({ ...taskAt(REVIEW), stepHistory: [-1, 'gone-step'], userIds: [OWNER, 'old-assistant'] })
+
+        expect(await move({ to: 'next' })).toMatchObject({ success: false, code: 'unknown_position' })
+
+        const result = await move({ to: 'Implement' })
+
+        expect(result).toMatchObject({ success: true, moved: true, to: { label: 'Implement' } })
+        expect(storedTask()).toMatchObject({
+            stepHistory: [-1, IMPLEMENT],
+            userIds: [OWNER, CTO],
+            currentReviewerId: CTO,
+        })
+        expect(mockWriteMovedInWorkflowFeed).toHaveBeenCalledWith(
+            PROJECT,
+            TASK,
+            expect.any(Object),
+            expect.objectContaining({ description: 'Unknown step' }),
+            IMPLEMENT,
+            expect.any(Object),
+            expect.objectContaining({ isForward: true })
+        )
+    })
 
     it('moves an approved review to the next assistant step, like the step picker does', async () => {
         seed(taskAt(REVIEW))

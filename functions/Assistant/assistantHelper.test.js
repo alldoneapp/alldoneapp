@@ -11101,6 +11101,8 @@ describe('execute_task_in_vm existing task routing', () => {
                     taskMetadata: {
                         delegation: { ownerId: 'user-1', assistantId: 'assistant-1', requiresReview: true },
                     },
+                    // Read as the owner's document too: the saved workflow still has the step.
+                    workflow: { 'project-1': { implement: { reviewerUid: 'assistant-1', sortIndex: 0 } } },
                 }),
             })
         })
