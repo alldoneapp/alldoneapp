@@ -17,6 +17,7 @@ import {
     MEETING_USEFULNESS_LEVELS,
     MEETING_ATTENDANCE_NOT_ATTENDED,
     MEETING_REVIEW_STATUS_RATED,
+    isMeetingDidNotHappen,
 } from '../../functions/shared/meetingReview/meetingReviewConstants'
 import { getDefaultSeriesScope } from '../../functions/shared/meetingReview/meetingCategorySuggestion'
 import { getCalendarEventBounds } from '../../functions/shared/meetingReview/calendarEventCounting'
@@ -60,7 +61,12 @@ export const getSuggestionLabel = resolved => {
  * stays done). With low confidence no category is preselected; a usefulness tap then leaves the
  * category open.
  *
- * Keyboard (web): 1/2/3 = usefulness, K = category list, D = duration, Esc = later.
+ * Keyboard (web): 1/2/3 = usefulness, 4 = didn't happen, K = category list, D = duration, Esc = later.
+ *
+ * AT-3216 — "Meeting didn't happen" sits under the three ratings as a separate answer (not a fourth
+ * rating). With `requireAnswer` (completing a calendar task) the sheet says that an answer is needed
+ * to complete, and the older "Not attended" link is not offered: only the three ratings and "didn't
+ * happen" complete the task. "Later", × and Esc only close (the caller leaves the task open).
  */
 export default function MeetingReviewSheet({
     task,
@@ -76,6 +82,8 @@ export default function MeetingReviewSheet({
     onLater,
     onStartQueue,
     onOpenStatistics,
+    // AT-3216: completing the calendar task waits for one of the four answers.
+    requireAnswer = false,
     // AT-3204: 'popover' = the standard completion popup at the checkbox (bottom sheet on mobile),
     // 'floating' = the card MeetingReviewHost positions for editing from the chip / detail section.
     presentation = 'floating',
@@ -106,6 +114,7 @@ export default function MeetingReviewSheet({
     const pendingDuration = durationChanged ? { actualStartMs: durationStart, actualEndMs: durationEnd } : null
     const isRated = review?.reviewStatus === MEETING_REVIEW_STATUS_RATED
     const notAttended = review?.attendance === MEETING_ATTENDANCE_NOT_ATTENDED
+    const didNotHappenStored = isMeetingDidNotHappen(review)
 
     const candidates = useMemo(() => (resolved?.preselected ? [] : resolved?.candidates || []), [resolved])
 
@@ -124,6 +133,14 @@ export default function MeetingReviewSheet({
                 category: userPickedCategory ? selectedCategory : undefined,
             },
             { scope: userPickedCategory ? scope : null, duration: pendingDuration }
+        )
+    }
+
+    const answerDidNotHappen = () => {
+        if (saving) return
+        onAction(
+            { type: 'did_not_happen', category: userPickedCategory ? selectedCategory : undefined },
+            { scope: userPickedCategory ? scope : null, duration: null }
         )
     }
 
@@ -146,6 +163,7 @@ export default function MeetingReviewSheet({
     const handlersRef = useRef({})
     handlersRef.current = {
         rate,
+        didNotHappen: answerDidNotHappen,
         toggleCategory: () => setShowCategoryList(value => !value),
         toggleDuration: () => setShowDuration(value => !value),
     }
@@ -166,6 +184,9 @@ export default function MeetingReviewSheet({
             if (index >= 0 && !notAttended) {
                 event.preventDefault()
                 handlersRef.current.rate(MEETING_USEFULNESS_LEVELS[index])
+            } else if (key === '4' && !notAttended) {
+                event.preventDefault()
+                handlersRef.current.didNotHappen()
             } else if (key === 'k') {
                 event.preventDefault()
                 handlersRef.current.toggleCategory()
@@ -239,6 +260,11 @@ export default function MeetingReviewSheet({
                 showTabs={false}
             />
             <View style={localStyles.body}>
+                {requireAnswer && (
+                    <Text style={localStyles.hint} testID="meeting-review-answer-required">
+                        {translate('Meeting answer required hint')}
+                    </Text>
+                )}
                 {endsLater && !isEdit && (
                     <Text style={localStyles.hint} testID="meeting-review-ends-later">
                         {translate('Meeting review ends later hint', {
@@ -364,6 +390,24 @@ export default function MeetingReviewSheet({
                                 )
                             })}
                         </View>
+                        {/* AT-3216 — a separate answer, deliberately not styled as a fourth rating. */}
+                        <TouchableOpacity
+                            testID="meeting-did-not-happen"
+                            accessibilityRole="button"
+                            accessibilityLabel={translate('Meeting did not happen')}
+                            accessibilityState={{ selected: didNotHappenStored }}
+                            disabled={saving}
+                            onPress={answerDidNotHappen}
+                            style={[
+                                localStyles.didNotHappenButton,
+                                didNotHappenStored && localStyles.usefulnessCurrent,
+                            ]}
+                        >
+                            <Text style={localStyles.didNotHappenText} numberOfLines={2}>
+                                {`⊘  ${translate('Meeting did not happen')}`}
+                            </Text>
+                            <Text style={localStyles.shortcut}>4</Text>
+                        </TouchableOpacity>
                     </View>
                 )}
 
@@ -410,7 +454,7 @@ export default function MeetingReviewSheet({
                                 <Text style={localStyles.smallButtonText}>{translate('Meeting as planned')}</Text>
                             </TouchableOpacity>
                         </View>
-                        {!notAttended && (
+                        {!notAttended && !requireAnswer && (
                             <TouchableOpacity
                                 testID="meeting-not-attended"
                                 onPress={() => onAction({ type: 'not_attended' }, { close: true })}
@@ -605,6 +649,25 @@ const localStyles = StyleSheet.create({
     usefulnessText: {
         ...styles.caption1,
         color: TEXT,
+    },
+    // AT-3216 — "didn't happen": an outlined full-width row under the ratings, so it reads as a
+    // separate answer and not as a fourth (worse) rating.
+    didNotHappenButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginTop: 8,
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        borderRadius: 4,
+        borderWidth: 1,
+        borderColor: colors.Secondary200,
+        backgroundColor: 'transparent',
+    },
+    didNotHappenText: {
+        ...styles.caption1,
+        color: TEXT,
+        flexShrink: 1,
     },
     shortcut: {
         ...styles.caption2,

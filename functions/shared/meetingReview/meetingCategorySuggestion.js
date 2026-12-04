@@ -40,6 +40,7 @@ const {
     MEETING_CONFIDENCE_MEDIUM,
     MEETING_CONFIDENCE_LOW,
     MEETING_REVIEW_STATUS_RATED,
+    MEETING_REVIEW_STATUS_DID_NOT_HAPPEN,
     MEETING_REVIEW_STATUS_SKIPPED,
     MEETING_ATTENDANCE_ATTENDED,
     MEETING_ATTENDANCE_NOT_ATTENDED,
@@ -520,12 +521,33 @@ const buildMeetingReviewUpdate = ({ task, resolved, action, existing = null, now
             }
             break
         }
+        case 'did_not_happen': {
+            // AT-3216 — a distinct outcome for this occurrence, not a rating: no usefulness, and
+            // attendance/duration corrections are cleared so nothing of it counts anywhere.
+            update.reviewStatus = MEETING_REVIEW_STATUS_DID_NOT_HAPPEN
+            update.usefulness = null
+            update.ratedAt = null
+            update.answeredAt = nowMs
+            update.attendance = null
+            update.actualStartMs = null
+            update.actualEndMs = null
+            // Only a category the user picked in the sheet is confirmed; a suggestion is not
+            // confirmed by saying the meeting did not take place.
+            if (isMeetingCategory(action.category)) {
+                const fromSuggestion = resolved?.preselected && resolved.category === action.category
+                confirmCategory(action.category, fromSuggestion ? resolved.source : MEETING_CATEGORY_SOURCE_USER)
+            }
+            break
+        }
         case 'category':
             if (!isMeetingCategory(action.category)) throw new Error('Invalid meeting category')
             confirmCategory(action.category, MEETING_CATEGORY_SOURCE_USER)
             break
         case 'skip':
-            if (existing?.reviewStatus !== MEETING_REVIEW_STATUS_RATED)
+            if (
+                existing?.reviewStatus !== MEETING_REVIEW_STATUS_RATED &&
+                existing?.reviewStatus !== MEETING_REVIEW_STATUS_DID_NOT_HAPPEN
+            )
                 update.reviewStatus = MEETING_REVIEW_STATUS_SKIPPED
             break
         case 'clear':

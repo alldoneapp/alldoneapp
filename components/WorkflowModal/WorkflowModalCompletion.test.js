@@ -84,10 +84,14 @@ jest.mock('./ChangeReviewerEstimation', () => 'ChangeReviewerEstimation')
 jest.mock('./ChangeAssigneeEstimation', () => 'ChangeAssigneeEstimation')
 jest.mock('./BypassWorkflowButton', () => 'BypassWorkflowButton')
 jest.mock('./MainButtons', () => 'MainButtons')
+jest.mock('../../utils/meetingReview/meetingReviewCompletionPopup', () => ({
+    interceptCalendarTaskCompletion: jest.fn(() => false),
+}))
 
 import WorkflowModal from './WorkflowModal'
 import { moveTasksFromOpen } from '../../utils/backends/Tasks/tasksFirestore'
 import { moveTaskToDoneBypassingWorkflow } from './workflowBypass'
+import { interceptCalendarTaskCompletion } from '../../utils/meetingReview/meetingReviewCompletionPopup'
 
 const PROJECT_ID = 'project-1'
 const WORKFLOW = { 'step-1': { description: 'Review', index: 0 } }
@@ -227,5 +231,59 @@ describe('WorkflowModal completion animation (AT-2495)', () => {
         await pressDone(tree)
 
         expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
+    })
+})
+
+describe('AT-3216: Done and "bypass workflow" from the workflow popup', () => {
+    let complete
+    beforeEach(() => {
+        jest.clearAllMocks()
+        complete = null
+        interceptCalendarTaskCompletion.mockImplementation(() => false)
+    })
+
+    const takeOver = () =>
+        interceptCalendarTaskCompletion.mockImplementation(params => {
+            complete = params.complete
+            return true
+        })
+
+    it('an ordinary task is completed as before', async () => {
+        const { tree } = renderModal(makeMotion())
+        await pressDone(tree)
+        expect(interceptCalendarTaskCompletion).toHaveBeenCalledWith(expect.objectContaining({ task }))
+        expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
+    })
+
+    it('a plain step advance is never intercepted', async () => {
+        takeOver()
+        const { tree } = renderModal(makeMotion())
+        await pressDone(tree, 'FORWARD')
+        expect(interceptCalendarTaskCompletion).not.toHaveBeenCalled()
+    })
+
+    it('an unanswered calendar task: Done opens the meeting dialog and closes the popup; the write runs from there', async () => {
+        takeOver()
+        const completionMotion = makeMotion()
+        const { tree, hidePopover } = renderModal(completionMotion)
+        await pressDone(tree)
+        expect(hidePopover).toHaveBeenCalled()
+        expect(moveTasksFromOpen).not.toHaveBeenCalled()
+        expect(completionMotion.begin).not.toHaveBeenCalled()
+
+        await act(async () => complete())
+        expect(moveTasksFromOpen).toHaveBeenCalledTimes(1)
+        expect(moveTasksFromOpen.mock.calls[0][2]).toBe(-2)
+    })
+
+    it('an unanswered calendar task: "bypass workflow" also waits for the answer', async () => {
+        takeOver()
+        const { tree } = renderModal(makeMotion())
+        await act(async () => {
+            await tree.root.findByType('BypassWorkflowButton').props.onPress()
+        })
+        expect(moveTaskToDoneBypassingWorkflow).not.toHaveBeenCalled()
+        await act(async () => complete())
+        expect(moveTaskToDoneBypassingWorkflow).toHaveBeenCalledTimes(1)
     })
 })

@@ -754,3 +754,19 @@ projects) and the English labels. `--screenshots` writes PNGs to `at3208/.build/
 ```bash
 node browser-tests/at3208/run.js --screenshots
 ```
+
+### `at3216/` — a calendar task is Done only after an answer
+
+Extends the `at3204/` harness (real task rows, real `MeetingReviewHost`, the real task-detail
+`StatusPickerStepItem`; fake task writes and meeting review backend with failure injection via
+`window.__failSaves` / `window.__failCompletions`). Checks the four answers (three ratings plus
+"Meeting didn't happen", keys 1–4: saved first, then completed once), that Escape / × / "Later" /
+a click outside / a backdrop tap leave the task open and record nothing, a failed save (popup
+stays with the error, retry completes), a failed completion (answer taken back), a former
+"skipped", direct completion of ordinary / answered / other / all-day rows, and the detail-view
+"Done" opening the meeting dialog. German (`?lang=de`) and mobile screenshots go to
+`at3216/.build/*.png`. `at3204/run.js` was updated to the AT-3216 behaviour.
+
+```bash
+node browser-tests/at3216/run.js
+```

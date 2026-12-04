@@ -87,6 +87,7 @@ export const getFreeTimeExclusion = entry => {
     if (entry.excludedReason) return entry.excludedReason
     if (!isFiniteNumber(entry.startMs) || !isFiniteNumber(entry.endMs) || !(entry.endMs > entry.startMs))
         return 'invalid'
+    if (entry.didNotHappen === true) return 'did_not_happen'
     if (entry.attendance === MEETING_ATTENDANCE_NOT_ATTENDED) return 'not_attended'
     if (entry.soloWorkBlock === true || (entry.soloWorkBlock === undefined && isSoloWorkBlock(entry.task)))
         return 'solo_work_block'

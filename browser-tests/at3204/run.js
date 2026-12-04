@@ -11,7 +11,9 @@
  *     the standard "Congrats" completion popup (desktop centres it, popoverToSafePosition); nothing
  *     is written yet; key 1 rates → the task is completed (moveTasksFromOpen → done) and the rating
  *     is saved afterwards, "Rated" toast shows
- *   - a click outside completes it too and stores a skip; Escape the same
+ *   - AT-3216 superseded the decision part: the answer is saved BEFORE the completion, and a click
+ *     outside / Escape / a backdrop tap leave the task open (see browser-tests/at3216 for the full
+ *     set of AT-3216 checks)
  *   - the plain task and the other calendar tasks complete directly, without any popup
  * Mobile (390×844, touch):
  *   - ticking opens the standard BottomSheet with the rating (no popover); a usefulness tap rates
@@ -180,10 +182,10 @@ async function run() {
     )
     const rated = reviewSaves(list, 'cal-open')
     check(
-        'desktop: rating saved after the completion (worthwhile)',
+        'desktop: rating saved before the completion (worthwhile, AT-3216)',
         rated.length === 1 &&
             rated[0].args.update.usefulness === 'worthwhile' &&
-            list.indexOf(rated[0]) > list.indexOf(completions(list, 'cal-open')[0])
+            list.indexOf(rated[0]) < list.indexOf(completions(list, 'cal-open')[0])
     )
     const toast = await page.evaluate(() => window.__toast())
     check('desktop: "Rated" toast with Undo', !!toast && /Rated/.test(toast) && /Undo/.test(toast), toast)
@@ -198,12 +200,10 @@ async function run() {
     await page.waitForTimeout(COMPLETION_WAIT_MS)
     list = await calls(page)
     check('desktop: click outside closes the popup', (await page.evaluate(() => window.__popover())).length === 0)
-    check('desktop: click outside completes the task once', completions(list, 'cal-open').length === 1)
     check(
-        'desktop: click outside stores a skip',
-        reviewSaves(list, 'cal-open').length === 1 &&
-            reviewSaves(list, 'cal-open')[0].args.update.reviewStatus === 'skipped',
-        JSON.stringify(reviewSaves(list, 'cal-open').map(call => call.args.update.reviewStatus))
+        'desktop: click outside leaves the task open and stores nothing (AT-3216)',
+        completions(list, 'cal-open').length === 0 && reviewSaves(list, 'cal-open').length === 0,
+        JSON.stringify(list.map(call => call.name))
     )
     await page.close()
 
@@ -215,10 +215,8 @@ async function run() {
     await page.waitForTimeout(COMPLETION_WAIT_MS)
     list = await calls(page)
     check(
-        'desktop: Escape completes the task once with a skip',
-        completions(list, 'cal-open').length === 1 &&
-            reviewSaves(list, 'cal-open').length === 1 &&
-            reviewSaves(list, 'cal-open')[0].args.update.reviewStatus === 'skipped'
+        'desktop: Escape leaves the task open and stores nothing (AT-3216)',
+        completions(list, 'cal-open').length === 0 && reviewSaves(list, 'cal-open').length === 0
     )
     await page.close()
 
@@ -317,10 +315,8 @@ async function run() {
     await page.waitForTimeout(COMPLETION_WAIT_MS)
     list = await calls(page)
     check(
-        'mobile: backdrop tap completes the task with a skip',
-        completions(list, 'cal-open').length === 1 &&
-            reviewSaves(list, 'cal-open').length === 1 &&
-            reviewSaves(list, 'cal-open')[0].args.update.reviewStatus === 'skipped'
+        'mobile: backdrop tap leaves the task open and stores nothing (AT-3216)',
+        completions(list, 'cal-open').length === 0 && reviewSaves(list, 'cal-open').length === 0
     )
     await page.close()
 

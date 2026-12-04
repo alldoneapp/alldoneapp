@@ -130,6 +130,25 @@ describe('computeMeetingFreeWorkTime', () => {
         expect(days[1].meetingMs).toBe(0)
     })
 
+    it('AT-3216: a meeting that did not happen occupies no working time', () => {
+        const { days } = compute({
+            tasks: [task('gone', at(0, '10:00'), at(0, '12:00')), task('held', at(0, '13:00'), at(0, '14:00'))],
+            reviews: {
+                gone: { reviewStatus: 'did_not_happen' },
+                held: { reviewStatus: 'rated', usefulness: 'partly' },
+            },
+        })
+        expect(days[0].meetingMs).toBe(60 * MIN)
+    })
+
+    it('AT-3216: buildMeetingStatsEntries marks the occurrence and never passes a usefulness for it', () => {
+        const entries = buildMeetingStatsEntries({
+            tasks: [task('gone', at(0, '10:00'), at(0, '11:00'))],
+            reviews: { gone: { reviewStatus: 'did_not_happen', usefulness: 'not_helpful' } },
+        })
+        expect(entries[0]).toMatchObject({ didNotHappen: true, usefulness: null })
+    })
+
     it('counts past appointments that were never checked off', () => {
         const { days } = compute({ tasks: [task('open', at(0, '10:00'), at(0, '11:00'), { done: false })] })
         expect(days[0].meetingMs).toBe(60 * MIN)

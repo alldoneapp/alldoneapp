@@ -48,6 +48,7 @@ import { completeTaskWithMotion } from '../TaskListView/TaskItem/TaskPresentatio
 
 export { WORKFLOW_BACKWARD, WORKFLOW_FORWARD } from './workflowDirections'
 import { themed } from '../../Themes/colorMode'
+import { interceptCalendarTaskCompletion } from '../../utils/meetingReview/meetingReviewCompletionPopup'
 
 export default class WorkflowModal extends Component {
     constructor(props) {
@@ -321,6 +322,49 @@ export default class WorkflowModal extends Component {
                 commentWithAttachments && commentWithAttachments.length > 0
                     ? getCommentDirectionWhenMoveTaskInTheWorklfow(commentTargetStepIndex, stepsIds, stepHistory)
                     : STAYWARD_COMMENT
+
+            // AT-3216 — an own calendar task without an answer opens the meeting dialog instead; the
+            // move runs from there once the answer is saved.
+            if (
+                stepToMoveId === DONE_STEP &&
+                interceptCalendarTaskCompletion({
+                    task,
+                    projectId,
+                    complete: () =>
+                        bypassWorkflow
+                            ? moveTaskToDoneBypassingWorkflow({
+                                  projectId,
+                                  task,
+                                  comment: commentWithAttachments,
+                                  commentType,
+                                  estimations,
+                                  checkBoxId,
+                              })
+                            : task.userIds.length === 1
+                              ? moveTasksFromOpen(
+                                    projectId,
+                                    task,
+                                    stepToMoveId,
+                                    commentWithAttachments,
+                                    commentType,
+                                    estimations,
+                                    checkBoxId
+                                )
+                              : moveTasksFromMiddleOfWorkflow(
+                                    projectId,
+                                    task,
+                                    stepToMoveId,
+                                    commentWithAttachments,
+                                    commentType,
+                                    estimations,
+                                    checkBoxId
+                                ),
+                })
+            ) {
+                this.setSafeState({ disabledMainButtons: false })
+                this.props.hidePopover()
+                return
+            }
 
             if (
                 task.userIds.length === 1 &&

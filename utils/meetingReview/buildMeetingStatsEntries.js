@@ -7,6 +7,7 @@ import {
 import { resolveMeetingCategory } from '../../functions/shared/meetingReview/meetingCategorySuggestion'
 import {
     MEETING_REVIEW_STATUS_RATED,
+    isMeetingDidNotHappen,
     normalizeMeetingCategory,
     toMeetingDocId,
 } from '../../functions/shared/meetingReview/meetingReviewConstants'
@@ -69,6 +70,8 @@ export const buildMeetingStatsEntries = ({ tasks = [], reviews = {}, seriesCateg
             suggestedCategory: resolved.confirmed ? null : resolved.category || resolved.candidates?.[0] || null,
             usefulness: rated ? review.usefulness || null : null,
             attendance: review?.attendance || null,
+            // AT-3216: the occurrence did not take place; it counts nowhere (stats and free time).
+            didNotHappen: isMeetingDidNotHappen(review),
             actualStartMs: review?.actualStartMs ?? null,
             actualEndMs: review?.actualEndMs ?? null,
             soloWorkBlock: isSoloWorkBlock(task) && !meetingSlots.has(getSlotKey(task)),

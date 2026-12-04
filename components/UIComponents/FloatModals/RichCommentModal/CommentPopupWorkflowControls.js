@@ -21,6 +21,7 @@ import Icon from '../../../Icon'
 import styles, { colors } from '../../../styles/global'
 import { translate } from '../../../../i18n/TranslationService'
 import useOnHover from '../../../../hooks/UseOnHover'
+import { interceptCalendarTaskCompletion } from '../../../../utils/meetingReview/meetingReviewCompletionPopup'
 
 const CHAT_APPEARANCE = 'chat'
 export const WORKFLOW_CONTROLS_LAYOUT_BAR = 'bar'
@@ -186,6 +187,40 @@ export default function CommentPopupWorkflowControls({
         // Done has no forward destination (AT-2501). The button is hidden, so this only guards the
         // keyboard/programmatic route into `moveTask`.
         if (stepToMoveId === null || stepToMoveId === undefined) return
+
+        // AT-3216 — an own calendar task without an answer opens the meeting dialog instead; the
+        // task is completed from there once the answer is saved.
+        if (
+            stepToMoveId === DONE_STEP &&
+            !task.done &&
+            interceptCalendarTaskCompletion({
+                task,
+                projectId,
+                complete: () =>
+                    task.userIds.length === 1
+                        ? moveTasksFromOpen(
+                              projectId,
+                              task,
+                              DONE_STEP,
+                              null,
+                              null,
+                              task.estimations,
+                              checkBoxIdRef.current
+                          )
+                        : moveTasksFromMiddleOfWorkflow(
+                              projectId,
+                              task,
+                              DONE_STEP,
+                              null,
+                              null,
+                              task.estimations,
+                              checkBoxIdRef.current
+                          ),
+            })
+        ) {
+            setSelectorOpen(false)
+            return false
+        }
 
         submittingRef.current = true
         setSubmitting(true)
