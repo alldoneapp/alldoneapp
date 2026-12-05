@@ -221,6 +221,9 @@ async function notifyKnowledgeBaseCapReached({
 
 module.exports = {
     notifyKnowledgeBaseCapReached,
+    // Shared with the daily briefing (dailyNewsBriefing.js): same private topic, same language rule.
+    ensureNoticeTopic,
+    resolveNoticeLanguage,
     __private__: {
         buildCapNotice,
         buildCapNoticeChatId,

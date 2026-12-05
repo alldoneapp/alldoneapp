@@ -501,3 +501,26 @@ Pinned by `knowledgeNewsModel.test.js`, `knowledgeNewsScreening.test.js`, the AT
 `knowledgeBaseIngest.test.js`, `knowledgeBaseSettings.test.js`, `knowledgeBaseDefaults.test.js`,
 `knowledgeBaseAssistant.test.js`, `knowledgeSearch.test.js`, `Assistant/webSearchGold.test.js`,
 `ProjectWikiSettings.test.js` and `WikiView.test.js`.
+
+## Daily briefing across all projects (2026-12-05)
+
+`KnowledgeBase/dailyNewsBriefing.js`, hourly `sendDailyNewsBriefings` (minute 25, UTC). Built on the
+news screening above: from 07:00 of the user's own day (`getUserLocalDayStart`), at most once per
+local day, the user's default assistant posts in the user's DEFAULT project, as a private topic of its
+own per day (`DailyBriefing_<uid>_<date>`, unread badge, assistant line, `source: 'daily_briefing'`),
+the 1-3 most relevant entries per project that were created or got a new source since the last check
+(first time: 24 h, at most 3 days back), each with its source link, plus a link to the project's
+`external-news` page. Decisions by Karsten (2026-12-05) and defaults chosen with him:
+
+- **One user setting, on by default**: `users/{uid}.dailyBriefingEnabled`, a missing field is on
+  (no migration). Settings → Customizations, `DailyBriefing.js`; the owner writes it directly.
+- **No model, no Gold.** The entries are already model-written, server-cleaned short texts; the
+  briefing only selects and arranges them deterministically (`cleanEntryText`, http(s) links only,
+  parentheses escaped), so a search result cannot steer it.
+- **Projects**: member by `projects/{pid}.userIds`, not archived by the user, no template or guide,
+  `active !== false`; "Not relevant" entries are left out. A day with nothing new posts nothing.
+- The topic is private, so it is never a wiki source: other projects' names cannot reach the default
+  project's wiki or its members. State per user in `dailyNewsBriefings/{uid}` (functions only; the
+  rules' catch-all denies clients). The topic helpers are shared with `knowledgeBaseCapNotice.js`.
+
+Pinned by `dailyNewsBriefing.test.js` and `DailyBriefing.test.js`.

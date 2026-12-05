@@ -1417,6 +1417,11 @@ export async function setUserAssistantEmailEnabled(userId, assistantEmailEnabled
     getDb().doc(`users/${userId}`).update({ assistantEmailEnabled })
 }
 
+// The daily briefing (functions/KnowledgeBase/dailyNewsBriefing.js): a missing field is on.
+export async function setUserDailyBriefingEnabled(userId, dailyBriefingEnabled) {
+    getDb().doc(`users/${userId}`).update({ dailyBriefingEnabled })
+}
+
 export async function setUserLastDayEmptyInbox(userId, date, legacyDate) {
     const emptyInboxDays = [legacyDate, date]
         .filter(value => value != null)

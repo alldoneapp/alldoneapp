@@ -12,6 +12,7 @@ import GlobalKarmaPoints from './Properties/GlobalKarmaPoints'
 import DateFormat from './Properties/DateFormat'
 import NotificationEmail from './Properties/NotificationEmail'
 import AssistantEmail from './Properties/AssistantEmail'
+import DailyBriefing from './Properties/DailyBriefing'
 import Notifications from './Properties/Notifications'
 import ServerTime from './Properties/ServerTime'
 import UserTimezone from './Properties/UserTimezone'
@@ -94,6 +95,7 @@ const Customizations = () => {
             </View>
 
             <AssistantEmail userId={loggedUser.uid} assistantEmailEnabled={loggedUser.assistantEmailEnabled === true} />
+            <DailyBriefing userId={loggedUser.uid} dailyBriefingEnabled={loggedUser.dailyBriefingEnabled !== false} />
             <FeatureModelsSection userId={loggedUser.uid} />
             <PublicBookingSettings />
             <ConnectedAppsSection />

@@ -3963,6 +3963,7 @@ export function mapUserData(userId, user) {
         email: user.email ? user.email : '',
         notificationEmail: user.notificationEmail ? user.notificationEmail : '',
         assistantEmailEnabled: user.assistantEmailEnabled !== false,
+        dailyBriefingEnabled: user.dailyBriefingEnabled !== false,
         defaultVmAgent:
             user.defaultVmAgent === 'claude' || user.defaultVmAgent === 'codex' ? user.defaultVmAgent : null,
         defaultVmAgentReasoningEffort: ['low', 'medium', 'high', 'xhigh'].includes(user.defaultVmAgentReasoningEffort)

@@ -6888,6 +6888,23 @@ exports.applyKnowledgeBaseDefaults = onSchedule(
     }
 )
 
+// The daily briefing: from 07:00 of each user's own day, their default assistant posts in their
+// default project the new entries of the news screening of all their project wikis. Hourly, at most
+// one briefing per user and local day; no model, no Gold. See KnowledgeBase/dailyNewsBriefing.js.
+exports.sendDailyNewsBriefings = onSchedule(
+    {
+        schedule: '25 * * * *',
+        timeZone: 'UTC',
+        timeoutSeconds: SCHEDULED_FUNCTION_TIMEOUT_SECONDS,
+        memory: '256MiB',
+        region: 'europe-west1',
+    },
+    async () => {
+        const { sendDueDailyBriefings } = require('./KnowledgeBase/dailyNewsBriefing')
+        await sendDueDailyBriefings()
+    }
+)
+
 // ASSISTANT PROFILE (AT-3072)
 // One nightly run per user: folds what the user did into their private assistant profile with one
 // model conversation. Delivered through Cloud Tasks; the run's own wall clock is 10 minutes.
