@@ -8,8 +8,11 @@ import { BOOKING_LANGUAGE_STORAGE_KEY } from './bookingLanguage'
 import { setLanguage, translate } from '../../i18n/TranslationService'
 import {
     bookPublicMeeting,
+    getPublicBookingForReschedule,
     getPublicBookingPage,
     getPublicBookingSlots,
+    getRescheduleBookingSlots,
+    reschedulePublicMeeting,
 } from '../../utils/backends/Booking/bookingFirestore'
 
 jest.mock('../../utils/WebShims/Localization', () => ({
@@ -28,8 +31,11 @@ jest.mock('../UIControls/Button', () => {
 
 jest.mock('../../utils/backends/Booking/bookingFirestore', () => ({
     bookPublicMeeting: jest.fn(),
+    getPublicBookingForReschedule: jest.fn(),
     getPublicBookingPage: jest.fn(),
     getPublicBookingSlots: jest.fn(),
+    getRescheduleBookingSlots: jest.fn(),
+    reschedulePublicMeeting: jest.fn(),
 }))
 
 const navigation = {
@@ -686,5 +692,137 @@ describe('MeetingBookingPage agent info box (AT-3161)', () => {
 
         expect(tree.root.findAllByProps({ testID: 'booking-agent-hint' })).toHaveLength(0)
         expect(tree.root.findAllByProps({ testID: 'booking-human-hint' })).toHaveLength(0)
+    })
+})
+
+describe('MeetingBookingPage reschedule mode', () => {
+    const TOKEN = 'reschedule_token_1234567890abcdef'
+    const tomorrow = moment().tz('Europe/Berlin').add(2, 'days').startOf('day')
+    const currentStart = tomorrow.clone().hour(9).minute(0).format()
+    const currentEnd = tomorrow.clone().hour(9).minute(30).format()
+    const newStart = tomorrow.clone().hour(11).minute(0).format()
+    const newEnd = tomorrow.clone().hour(11).minute(30).format()
+
+    const rescheduleNavigation = {
+        getParam: key => (key === 'slug' ? 'karsten-wysk' : key === 'rescheduleToken' ? TOKEN : ''),
+    }
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+        window.localStorage.clear()
+        Localization.locale = 'en-US'
+        setLanguage('en')
+        getPublicBookingForReschedule.mockResolvedValue({
+            success: true,
+            page: {
+                ...page,
+                settings: {
+                    ...page.settings,
+                    availableDurations: [15, 30, 60],
+                    includeWeekends: true,
+                },
+            },
+            booking: {
+                bookingId: 'booking-1',
+                status: 'confirmed',
+                start: currentStart,
+                end: currentEnd,
+                durationMinutes: 30,
+                timeZone: 'Europe/Berlin',
+                visitorTimeZone: 'Europe/Berlin',
+                visitorName: 'Alice',
+                canReschedule: true,
+            },
+        })
+        getRescheduleBookingSlots.mockResolvedValue({
+            success: true,
+            timeZone: 'Europe/Berlin',
+            options: [
+                { start: currentStart, end: currentEnd },
+                { start: newStart, end: newEnd },
+            ],
+        })
+        reschedulePublicMeeting.mockResolvedValue({
+            success: true,
+            bookingId: 'booking-1',
+            start: newStart,
+            end: newEnd,
+            previousStart: currentStart,
+            previousEnd: currentEnd,
+            durationMinutes: 30,
+            rescheduleUrl: `https://my.alldone.app/meet/karsten-wysk/reschedule/${TOKEN}`,
+        })
+    })
+
+    test('loads the existing booking, hides visitor detail inputs, marks the current slot disabled, and reschedules', async () => {
+        let tree
+        await act(async () => {
+            tree = renderer.create(<MeetingBookingPage navigation={rescheduleNavigation} />)
+            await flushPromises()
+            await flushPromises()
+        })
+
+        expect(getPublicBookingForReschedule).toHaveBeenCalledWith({ slug: 'karsten-wysk', token: TOKEN })
+        expect(getPublicBookingPage).not.toHaveBeenCalled()
+        expect(tree.root.findAllByProps({ testID: 'booking-current-meeting' })).toHaveLength(1)
+        expect(tree.root.findAllByProps({ testID: 'booking-name-input' })).toHaveLength(0)
+        expect(tree.root.findAllByProps({ testID: 'booking-agent-hint' })).toHaveLength(0)
+
+        const currentSlotButton = tree.root.findByProps({ testID: `booking-slot-${currentStart}` })
+        expect(currentSlotButton.props.disabled).toBe(true)
+
+        const newSlotButton = tree.root.findByProps({ testID: `booking-slot-${newStart}` })
+        await act(async () => {
+            newSlotButton.props.onPress()
+        })
+
+        const confirmButton = tree.root.findByProps({ testID: 'booking-confirm-button' })
+        await act(async () => {
+            await confirmButton.props.onPress()
+            await flushPromises()
+        })
+
+        expect(reschedulePublicMeeting).toHaveBeenCalledWith(
+            expect.objectContaining({
+                slug: 'karsten-wysk',
+                token: TOKEN,
+                start: newStart,
+                end: newEnd,
+                durationMinutes: 30,
+            })
+        )
+        expect(tree.root.findAllByProps({ children: 'Meeting rescheduled' }).length).toBeGreaterThan(0)
+        expect(tree.root.findAllByProps({ testID: 'booking-previous-time' })).toHaveLength(1)
+    })
+
+    test('shows a clear message when the meeting has already started', async () => {
+        getPublicBookingForReschedule.mockResolvedValue({
+            success: true,
+            page,
+            booking: {
+                bookingId: 'booking-1',
+                status: 'confirmed',
+                start: currentStart,
+                end: currentEnd,
+                durationMinutes: 30,
+                canReschedule: false,
+                reason: 'already_started',
+            },
+        })
+
+        let tree
+        await act(async () => {
+            tree = renderer.create(<MeetingBookingPage navigation={rescheduleNavigation} />)
+            await flushPromises()
+            await flushPromises()
+        })
+
+        expect(tree.root.findAllByProps({ testID: 'booking-not-reschedulable' })).toHaveLength(1)
+        expect(
+            tree.root.findAllByProps({
+                children: 'This meeting has already started and can no longer be rescheduled.',
+            }).length
+        ).toBeGreaterThan(0)
+        expect(getRescheduleBookingSlots).not.toHaveBeenCalled()
     })
 })

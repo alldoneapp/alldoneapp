@@ -1356,4 +1356,72 @@ describe('assistantCalendarTools', () => {
             expect(client.events.delete.mock.calls.map(call => call[0].eventId)).toEqual(['instance', 'master'])
         })
     })
+
+    describe('excludeBusyInterval for rescheduling', () => {
+        test('excludes at most one matching busy interval so the current slot opens without hiding a duplicate event', async () => {
+            firestoreState.users['user-1'] = {
+                timezone: 'Europe/Berlin',
+                apisConnected: {
+                    p1: { calendar: true, calendarEmail: 'host@example.com' },
+                },
+            }
+            const startIso = '2026-06-18T10:00:00+02:00'
+            const endIso = '2026-06-18T10:30:00+02:00'
+            const singleClient = {
+                events: {
+                    list: jest.fn().mockResolvedValue({
+                        data: {
+                            items: [{ start: { dateTime: startIso }, end: { dateTime: endIso }, status: 'confirmed' }],
+                        },
+                    }),
+                },
+            }
+            calendarClients.p1 = singleClient
+
+            const freed = await assistantCalendarTools.findCalendarAvailabilityForAssistantRequest({
+                userId: 'user-1',
+                timeMin: '2026-06-18T09:00:00+02:00',
+                timeMax: '2026-06-18T12:00:00+02:00',
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+                slotIntervalMinutes: 30,
+                workingHoursStart: '09:00',
+                workingHoursEnd: '12:00',
+                minFreeHoursPerDay: 0,
+                excludeBusyInterval: {
+                    startMs: moment.parseZone(startIso).valueOf(),
+                    endMs: moment.parseZone(endIso).valueOf(),
+                },
+            })
+            expect(freed.success).toBe(true)
+            expect(freed.options.map(option => option.start)).toContain(startIso)
+
+            // When TWO events occupy that exact time, excluding one leaves the other blocking the slot.
+            singleClient.events.list.mockResolvedValue({
+                data: {
+                    items: [
+                        { start: { dateTime: startIso }, end: { dateTime: endIso }, status: 'confirmed' },
+                        { start: { dateTime: startIso }, end: { dateTime: endIso }, status: 'confirmed' },
+                    ],
+                },
+            })
+            const stillBlocked = await assistantCalendarTools.findCalendarAvailabilityForAssistantRequest({
+                userId: 'user-1',
+                timeMin: '2026-06-18T09:00:00+02:00',
+                timeMax: '2026-06-18T12:00:00+02:00',
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+                slotIntervalMinutes: 30,
+                workingHoursStart: '09:00',
+                workingHoursEnd: '12:00',
+                minFreeHoursPerDay: 0,
+                excludeBusyInterval: {
+                    startMs: moment.parseZone(startIso).valueOf(),
+                    endMs: moment.parseZone(endIso).valueOf(),
+                },
+            })
+            expect(stillBlocked.success).toBe(true)
+            expect(stillBlocked.options.map(option => option.start)).not.toContain(startIso)
+        })
+    })
 })

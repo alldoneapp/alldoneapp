@@ -123,3 +123,44 @@ describe('availability lookup limits (AT-3161)', () => {
         expect(SLOT_LOOKUP_LIMITS.slotsIp.limit).toBeGreaterThanOrEqual(100)
     })
 })
+
+describe('reschedule limits', () => {
+    const { consumeRescheduleQuota } = require('./bookingRateLimit')
+    const rescheduleLimits = {
+        rescheduleIp: { limit: 3, windowMs: 1000 },
+        reschedulePage: { limit: 4, windowMs: 1000 },
+        rescheduleBooking: { limit: 2, windowMs: 1000 },
+        rescheduleRecipient: { limit: 5, windowMs: 1000 },
+    }
+
+    test('caps reschedules per booking without consuming booking creation quota', async () => {
+        const db = makeDb()
+        const attempt = (bookingId, now = 0) =>
+            consumeRescheduleQuota(db, {
+                ip: '1.1.1.1',
+                pageUserId: 'owner',
+                slug: 'page',
+                bookingId,
+                recipientEmail: 'visitor@example.com',
+                now,
+                limits: rescheduleLimits,
+            })
+
+        await expect(attempt('b1')).resolves.toEqual({ allowed: true })
+        await expect(attempt('b1')).resolves.toEqual({ allowed: true })
+        await expect(attempt('b1')).resolves.toEqual({ allowed: false, limitedBy: 'rescheduleBooking' })
+        // Different booking on same IP still works until IP cap.
+        await expect(attempt('b2')).resolves.toEqual({ allowed: true })
+        await expect(attempt('b3')).resolves.toEqual({ allowed: false, limitedBy: 'rescheduleIp' })
+        // Booking creation quota is independent.
+        await expect(
+            consumeBookingQuota(db, {
+                ip: '1.1.1.1',
+                pageUserId: 'owner',
+                slug: 'page',
+                recipientEmail: 'visitor@example.com',
+                limits,
+            })
+        ).resolves.toEqual({ allowed: true })
+    })
+})

@@ -17,13 +17,17 @@ jest.mock('../../utils/backends/firestore', () => ({
 }))
 
 describe('SharedHelper.matchesPublicPageUrl', () => {
-    it('matches a public meeting booking link', () => {
+    it('matches a public meeting booking link and reschedule link', () => {
         expect(SharedHelper.matchesPublicPageUrl('/meet/karsten-wysk')).toBe(true)
+        expect(SharedHelper.matchesPublicPageUrl('/meet/karsten-wysk/reschedule/abcdefghijklmnop123456')).toBe(true)
     })
 
     it('matches it with a query string or hash appended', () => {
         expect(SharedHelper.matchesPublicPageUrl('/meet/karsten-wysk?utm_source=signature')).toBe(true)
         expect(SharedHelper.matchesPublicPageUrl('/meet/karsten-wysk#top')).toBe(true)
+        expect(SharedHelper.matchesPublicPageUrl('/meet/karsten-wysk/reschedule/abcdefghijklmnop123456?lang=de')).toBe(
+            true
+        )
     })
 
     it('matches an absolute URL on the same origin', () => {
@@ -74,5 +78,19 @@ describe('Booking URL routing', () => {
         const state = NavigationService.getCurrentState()
         expect(state.id).not.toBe(id)
         expect(state.params).toEqual({ slug: 'daniela' })
+    })
+
+    it('routes a reschedule link straight to MeetingBooking with the rescheduleToken param', () => {
+        const token = 'abcdefghijklmnop123456'
+        URLTrigger.directProcessUrl(NavigationService, `/meet/karsten-wysk/reschedule/${token}`)
+
+        const state = NavigationService.getCurrentState()
+        expect(state.routeName).toBe('MeetingBooking')
+        expect(state.params).toEqual({ slug: 'karsten-wysk', rescheduleToken: token })
+
+        // Re-processing the same reschedule URL on boot is a no-op.
+        const { id } = state
+        URLTrigger.directProcessUrl(NavigationService, `/meet/karsten-wysk/reschedule/${token}`)
+        expect(NavigationService.getCurrentState().id).toBe(id)
     })
 })

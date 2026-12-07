@@ -49,3 +49,37 @@ export const bookPublicMeeting = async payload => {
     })
     return await parseJsonResponse(response)
 }
+
+export const getPublicBookingForReschedule = async ({ slug, token }) => {
+    const response = await fetch(`${getPublicBookingApiBase()}/api/booking/reschedule/lookup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, token }),
+    })
+    return await parseJsonResponse(response)
+}
+
+export const getRescheduleBookingSlots = async ({ slug, token, start, end, timeZone, durationMinutes }) => {
+    const response = await fetch(`${getPublicBookingApiBase()}/api/booking/reschedule/slots`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            slug,
+            token,
+            start,
+            end,
+            timeZone,
+            ...(durationMinutes ? { durationMinutes } : {}),
+        }),
+    })
+    return await parseJsonResponse(response)
+}
+
+export const reschedulePublicMeeting = async payload => {
+    const response = await fetch(`${getPublicBookingApiBase()}/api/booking/reschedule`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, client: 'alldone-web' }),
+    })
+    return await parseJsonResponse(response)
+}

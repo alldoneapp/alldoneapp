@@ -9,8 +9,11 @@ import { setLanguage, translate } from '../../i18n/TranslationService'
 import { BOOKING_LANGUAGES, getInitialBookingLanguage, persistBookingLanguage } from './bookingLanguage'
 import {
     bookPublicMeeting,
+    getPublicBookingForReschedule,
     getPublicBookingPage,
     getPublicBookingSlots,
+    getRescheduleBookingSlots,
+    reschedulePublicMeeting,
 } from '../../utils/backends/Booking/bookingFirestore'
 import useSafeAreaOverlayPadding from '../../hooks/useSafeAreaOverlayPadding'
 import useWindowSize from '../../utils/useWindowSize'
@@ -83,14 +86,23 @@ function getFirstName(name) {
         .split(/\s+/)[0]
 }
 
+function extractRescheduleToken(url) {
+    const match = String(url || '').match(/\/reschedule\/([A-Za-z0-9_-]{16,128})(?:[?#]|$)/)
+    return match ? match[1] : ''
+}
+
 export default function MeetingBookingPage({ navigation }) {
     const slug = navigation.getParam('slug') || ''
+    const routeRescheduleToken = navigation.getParam('rescheduleToken') || ''
+    const [activeRescheduleToken, setActiveRescheduleToken] = useState(routeRescheduleToken)
+    const isRescheduleMode = Boolean(activeRescheduleToken)
     const [language, setBookingLanguage] = useState(() => {
         const initialLanguage = getInitialBookingLanguage()
         setLanguage(initialLanguage)
         return initialLanguage
     })
     const [page, setPage] = useState(null)
+    const [existingBooking, setExistingBooking] = useState(null)
     const [slots, setSlots] = useState([])
     const [selectedDay, setSelectedDay] = useState(null)
     const [selectedDuration, setSelectedDuration] = useState(30)
@@ -107,7 +119,11 @@ export default function MeetingBookingPage({ navigation }) {
     const [success, setSuccess] = useState(null)
     const [displayTimeZone, setDisplayTimeZone] = useState(null)
     const [pickerOpen, setPickerOpen] = useState(false)
-    usePublicBookingAgentApi(slug)
+    usePublicBookingAgentApi(isRescheduleMode ? '' : slug)
+
+    useEffect(() => {
+        setActiveRescheduleToken(routeRescheduleToken)
+    }, [routeRescheduleToken])
 
     // The host's timezone drives availability (working hours + day boundaries) and is
     // always sent to the backend. The visitor's timezone is the default for display so
@@ -154,38 +170,65 @@ export default function MeetingBookingPage({ navigation }) {
             setLoadingPage(true)
             clearError()
             setPageUnavailable(false)
+            setSuccess(null)
             try {
-                const result = await getPublicBookingPage(slug)
-                setPage(result.page)
-                const durations = result.page?.settings?.availableDurations || [30]
-                setSelectedDuration(durations.includes(30) ? 30 : durations[0])
+                const result = activeRescheduleToken
+                    ? await getPublicBookingForReschedule({ slug, token: activeRescheduleToken })
+                    : await getPublicBookingPage(slug)
+                const loadedPage = result.page
+                const loadedBooking = activeRescheduleToken ? result.booking || null : null
+                setPage(loadedPage)
+                setExistingBooking(loadedBooking)
+                const durations = loadedPage?.settings?.availableDurations || [30]
+                const preferredDuration = loadedBooking?.durationMinutes
+                setSelectedDuration(
+                    preferredDuration && durations.includes(preferredDuration)
+                        ? preferredDuration
+                        : durations.includes(30)
+                          ? 30
+                          : durations[0]
+                )
+                const pageZone = loadedPage?.settings?.timeZone || moment.tz.guess() || 'UTC'
                 const initialDays = buildPublicBookingDays({
-                    timeZone: result.page?.settings?.timeZone || moment.tz.guess() || 'UTC',
-                    allowSameDayBooking: result.page?.settings?.allowSameDayBooking === true,
-                    includeWeekends: result.page?.settings?.includeWeekends === true,
+                    timeZone: pageZone,
+                    allowSameDayBooking: loadedPage?.settings?.allowSameDayBooking === true,
+                    includeWeekends: loadedPage?.settings?.includeWeekends === true,
                 })
-                setSelectedDay(initialDays[0] || null)
+                let initialDay = initialDays[0] || null
+                if (loadedBooking?.start) {
+                    const bookingDay = moment(loadedBooking.start).tz(pageZone)
+                    const matchingDay = initialDays.find(day => day.isSame(bookingDay, 'day'))
+                    if (matchingDay) initialDay = matchingDay
+                }
+                setSelectedDay(initialDay)
             } catch (loadError) {
+                setPage(null)
+                setExistingBooking(null)
                 setPageUnavailable(true)
                 if (loadError.message) setError(loadError.message)
-                else setTranslatedError('Booking page not found')
+                else
+                    setTranslatedError(activeRescheduleToken ? 'Reschedule link unavailable' : 'Booking page not found')
             } finally {
                 setLoadingPage(false)
             }
         }
         loadPage()
-    }, [slug])
+    }, [slug, activeRescheduleToken])
 
     useEffect(() => {
         if (page && typeof document !== 'undefined') {
-            document.title = translate('Book a meeting document title', {
-                name: page.profile?.displayName || 'Alldone',
-            })
+            document.title = translate(
+                isRescheduleMode ? 'Change meeting time document title' : 'Book a meeting document title',
+                {
+                    name: page.profile?.displayName || 'Alldone',
+                }
+            )
         }
-    }, [page, language])
+    }, [page, language, isRescheduleMode])
 
     useEffect(() => {
         if (!page || !selectedDay) return
+        if (isRescheduleMode && existingBooking && existingBooking.canReschedule === false) return
         const loadSlots = async () => {
             setLoadingSlots(true)
             setSelectedSlot(null)
@@ -195,13 +238,23 @@ export default function MeetingBookingPage({ navigation }) {
                 const dayStart = selectedDay.clone().tz(hostTimeZone).startOf('day')
                 // For today, start from the current time so past slots aren't offered.
                 const start = dayStart.isSame(now, 'day') && now.isAfter(dayStart) ? now : dayStart
-                const result = await getPublicBookingSlots({
-                    slug,
-                    start: start.format(),
-                    end: selectedDay.clone().tz(hostTimeZone).endOf('day').format(),
-                    timeZone: hostTimeZone,
-                    durationMinutes: selectedDuration,
-                })
+                const end = selectedDay.clone().tz(hostTimeZone).endOf('day')
+                const result = isRescheduleMode
+                    ? await getRescheduleBookingSlots({
+                          slug,
+                          token: activeRescheduleToken,
+                          start: start.format(),
+                          end: end.format(),
+                          timeZone: hostTimeZone,
+                          durationMinutes: selectedDuration,
+                      })
+                    : await getPublicBookingSlots({
+                          slug,
+                          start: start.format(),
+                          end: end.format(),
+                          timeZone: hostTimeZone,
+                          durationMinutes: selectedDuration,
+                      })
                 setSlots(result.options || [])
             } catch (slotsError) {
                 setSlots([])
@@ -212,14 +265,23 @@ export default function MeetingBookingPage({ navigation }) {
             }
         }
         loadSlots()
-    }, [page, selectedDay, selectedDuration, slug, hostTimeZone])
+    }, [
+        page,
+        selectedDay,
+        selectedDuration,
+        slug,
+        hostTimeZone,
+        isRescheduleMode,
+        activeRescheduleToken,
+        existingBooking,
+    ])
 
     const onBook = async () => {
         if (!selectedSlot) {
             setTranslatedError('Choose a time first')
             return
         }
-        if (!visitorName.trim() || !visitorEmail.trim()) {
+        if (!isRescheduleMode && (!visitorName.trim() || !visitorEmail.trim())) {
             setTranslatedError('Enter your name and email')
             return
         }
@@ -227,22 +289,62 @@ export default function MeetingBookingPage({ navigation }) {
         setBooking(true)
         clearError()
         try {
-            const result = await bookPublicMeeting({
-                slug,
-                start: selectedSlot.start,
-                end: selectedSlot.end,
-                timeZone: hostTimeZone,
-                durationMinutes: selectedDuration,
-                visitorName,
-                visitorEmail,
-                note,
-            })
-            setSuccess(result)
+            if (isRescheduleMode) {
+                const result = await reschedulePublicMeeting({
+                    slug,
+                    token: activeRescheduleToken,
+                    start: selectedSlot.start,
+                    end: selectedSlot.end,
+                    timeZone: activeTimeZone,
+                    durationMinutes: selectedDuration,
+                })
+                setExistingBooking(prev =>
+                    prev
+                        ? {
+                              ...prev,
+                              start: result.start,
+                              end: result.end,
+                              durationMinutes: result.durationMinutes || selectedDuration,
+                              canReschedule: true,
+                          }
+                        : prev
+                )
+                setSuccess({ ...result, rescheduled: true })
+            } else {
+                const result = await bookPublicMeeting({
+                    slug,
+                    start: selectedSlot.start,
+                    end: selectedSlot.end,
+                    timeZone: hostTimeZone,
+                    durationMinutes: selectedDuration,
+                    visitorName,
+                    visitorEmail,
+                    note,
+                })
+                setSuccess(result)
+            }
         } catch (bookError) {
             if (bookError.message) setError(bookError.message)
-            else setTranslatedError('Could not book this meeting')
+            else
+                setTranslatedError(
+                    isRescheduleMode ? 'Could not reschedule this meeting' : 'Could not book this meeting'
+                )
         } finally {
             setBooking(false)
+        }
+    }
+
+    const openRescheduleFromSuccess = rescheduleUrl => {
+        const token = extractRescheduleToken(rescheduleUrl)
+        if (token) {
+            if (typeof window !== 'undefined' && window.history?.replaceState) {
+                window.history.replaceState({}, '', `/meet/${page?.slug || slug}/reschedule/${token}`)
+            }
+            setSuccess(null)
+            setSelectedSlot(null)
+            setActiveRescheduleToken(token)
+        } else if (typeof window !== 'undefined' && rescheduleUrl) {
+            window.location.href = rescheduleUrl
         }
     }
 
@@ -256,32 +358,51 @@ export default function MeetingBookingPage({ navigation }) {
         return (
             <View style={localStyles.centered}>
                 <LanguageSelector language={language} onSelect={changeLanguage} />
-                <Text style={localStyles.title}>{translate('Booking page unavailable')}</Text>
-                <Text style={localStyles.meta}>{displayedError || translate('This booking link is not active.')}</Text>
+                <Text style={localStyles.title}>
+                    {translate(isRescheduleMode ? 'Reschedule link unavailable' : 'Booking page unavailable')}
+                </Text>
+                <Text style={localStyles.meta}>
+                    {displayedError ||
+                        translate(
+                            isRescheduleMode
+                                ? 'This reschedule link is invalid or has expired.'
+                                : 'This booking link is not active.'
+                        )}
+                </Text>
             </View>
         )
     }
 
-    if (success) {
-        const when = moment(success.start).tz(activeTimeZone).locale(language)
+    if (isRescheduleMode && existingBooking && existingBooking.canReschedule === false) {
+        const currentStart = moment(existingBooking.start).tz(activeTimeZone).locale(language)
+        const currentEnd = moment(existingBooking.end).tz(activeTimeZone).locale(language)
+        const reasonText =
+            existingBooking.reason === 'already_started'
+                ? translate('This meeting has already started and can no longer be rescheduled.')
+                : translate('This meeting can no longer be rescheduled.')
         return (
             <View style={localStyles.centered}>
-                <View style={localStyles.successCard}>
+                <View style={localStyles.successCard} testID="booking-not-reschedulable">
                     <LanguageSelector language={language} onSelect={changeLanguage} />
-                    <View style={localStyles.successBadge}>
-                        <Text style={localStyles.successBadgeCheck}>✓</Text>
-                    </View>
-                    <Text style={localStyles.successTitle}>{translate('Meeting booked')}</Text>
+                    <Text style={localStyles.successTitle}>{translate('Meeting cannot be rescheduled')}</Text>
                     <View style={localStyles.successWhen}>
-                        <Text style={localStyles.successWhenDate}>{when.format('dddd, D MMMM')}</Text>
-                        <Text style={localStyles.successWhenTime}>{when.format('HH:mm')}</Text>
+                        <Text style={localStyles.successWhenDate}>{currentStart.format('dddd, D MMMM')}</Text>
+                        <Text style={localStyles.successWhenTime}>
+                            {`${currentStart.format('HH:mm')} – ${currentEnd.format('HH:mm')}`}
+                        </Text>
                         <Text style={localStyles.successWhenZone}>{formatZoneLabel(activeTimeZone)}</Text>
                     </View>
-                    <Text style={localStyles.successDescription}>{translate('Alldone booking success pitch')}</Text>
+                    <Text style={localStyles.successDescription}>{reasonText}</Text>
                     <Button
-                        title={translate('Try out alldone.app')}
+                        testID="booking-book-new-button"
+                        title={translate('Book a new meeting')}
                         onPress={() => {
-                            if (typeof window !== 'undefined') window.location.href = 'https://alldone.app'
+                            const nextSlug = page.slug || slug
+                            if (typeof window !== 'undefined' && window.history?.replaceState) {
+                                window.history.replaceState({}, '', `/meet/${nextSlug}`)
+                            }
+                            setActiveRescheduleToken('')
+                            setExistingBooking(null)
                         }}
                         buttonStyle={localStyles.successButton}
                     />
@@ -290,7 +411,89 @@ export default function MeetingBookingPage({ navigation }) {
         )
     }
 
+    if (success) {
+        const when = moment(success.start).tz(activeTimeZone).locale(language)
+        const whenEnd = success.end ? moment(success.end).tz(activeTimeZone).locale(language) : null
+        const previousWhen = success.previousStart
+            ? moment(success.previousStart).tz(activeTimeZone).locale(language)
+            : null
+        const previousWhenEnd = success.previousEnd
+            ? moment(success.previousEnd).tz(activeTimeZone).locale(language)
+            : null
+        const isRescheduledSuccess = success.rescheduled === true
+        return (
+            <View style={localStyles.centered}>
+                <View style={localStyles.successCard}>
+                    <LanguageSelector language={language} onSelect={changeLanguage} />
+                    <View style={localStyles.successBadge}>
+                        <Text style={localStyles.successBadgeCheck}>✓</Text>
+                    </View>
+                    <Text style={localStyles.successTitle}>
+                        {translate(isRescheduledSuccess ? 'Meeting rescheduled' : 'Meeting booked')}
+                    </Text>
+                    <View style={localStyles.successWhen}>
+                        <Text style={localStyles.successWhenDate}>{when.format('dddd, D MMMM')}</Text>
+                        <Text style={localStyles.successWhenTime}>
+                            {whenEnd && isRescheduledSuccess
+                                ? `${when.format('HH:mm')} – ${whenEnd.format('HH:mm')}`
+                                : when.format('HH:mm')}
+                        </Text>
+                        <Text style={localStyles.successWhenZone}>{formatZoneLabel(activeTimeZone)}</Text>
+                    </View>
+                    {isRescheduledSuccess && previousWhen && (
+                        <Text testID="booking-previous-time" style={localStyles.previousTimeText}>
+                            {`${translate('Previous time')}: ${previousWhen.format('dddd, D MMMM')} · ${previousWhen.format(
+                                'HH:mm'
+                            )}${previousWhenEnd ? ` – ${previousWhenEnd.format('HH:mm')}` : ''}`}
+                        </Text>
+                    )}
+                    <Text style={localStyles.successDescription}>{translate('Alldone booking success pitch')}</Text>
+                    <Button
+                        title={translate('Try out alldone.app')}
+                        onPress={() => {
+                            if (typeof window !== 'undefined') window.location.href = 'https://alldone.app'
+                        }}
+                        buttonStyle={localStyles.successButton}
+                    />
+                    {isRescheduledSuccess ? (
+                        <Button
+                            testID="booking-reschedule-again-button"
+                            type="secondary"
+                            title={translate('Change time again')}
+                            onPress={() => {
+                                setSuccess(null)
+                                setSelectedSlot(null)
+                            }}
+                            buttonStyle={localStyles.successSecondaryButton}
+                        />
+                    ) : (
+                        !!success.rescheduleUrl && (
+                            <Button
+                                testID="booking-reschedule-button"
+                                type="secondary"
+                                title={translate('Change meeting time')}
+                                onPress={() => openRescheduleFromSuccess(success.rescheduleUrl)}
+                                buttonStyle={localStyles.successSecondaryButton}
+                            />
+                        )
+                    )}
+                </View>
+            </View>
+        )
+    }
+
     const availableDurations = page.settings.availableDurations || [page.settings.durationMinutes || 30]
+    const currentBookingStart =
+        isRescheduleMode && existingBooking?.start
+            ? moment(existingBooking.start).tz(activeTimeZone).locale(language)
+            : null
+    const currentBookingEnd =
+        isRescheduleMode && existingBooking?.end
+            ? moment(existingBooking.end).tz(activeTimeZone).locale(language)
+            : null
+    const currentBookingStartMs =
+        isRescheduleMode && existingBooking?.start ? moment(existingBooking.start).valueOf() : null
+    const currentBookingEndMs = isRescheduleMode && existingBooking?.end ? moment(existingBooking.end).valueOf() : null
 
     return (
         <View style={localStyles.root}>
@@ -300,14 +503,34 @@ export default function MeetingBookingPage({ navigation }) {
                     {!!page.profile?.photoURL && <Image source={page.profile.photoURL} style={localStyles.avatar} />}
                     <View style={localStyles.headerText}>
                         <Text style={localStyles.title}>
-                            {translate('Book a meeting with', { name: page.profile?.displayName })}
+                            {translate(isRescheduleMode ? 'Change meeting time with' : 'Book a meeting with', {
+                                name: page.profile?.displayName,
+                            })}
                         </Text>
                         <Text style={localStyles.meta}>{selectedDuration} min</Text>
                     </View>
                 </View>
 
-                <BookingAgentHint slug={page.slug || slug} />
-                <BookingHumanHint />
+                {isRescheduleMode && currentBookingStart ? (
+                    <View style={localStyles.currentBookingCard} testID="booking-current-meeting">
+                        <Text style={localStyles.currentBookingLabel}>{translate('Current meeting time')}</Text>
+                        <Text style={localStyles.currentBookingWhen}>
+                            {`${currentBookingStart.format('dddd, D MMMM')} · ${currentBookingStart.format('HH:mm')}${
+                                currentBookingEnd ? ` – ${currentBookingEnd.format('HH:mm')}` : ''
+                            }`}
+                        </Text>
+                        <Text style={localStyles.currentBookingMeta}>
+                            {`${formatZoneLabel(activeTimeZone)}${
+                                existingBooking?.durationMinutes ? ` · ${existingBooking.durationMinutes} min` : ''
+                            }`}
+                        </Text>
+                    </View>
+                ) : (
+                    <>
+                        <BookingAgentHint slug={page.slug || slug} />
+                        <BookingHumanHint />
+                    </>
+                )}
 
                 <View style={localStyles.timeZoneBar}>
                     <Text style={localStyles.timeZoneLabel}>{translate('Times shown in')}</Text>
@@ -381,7 +604,13 @@ export default function MeetingBookingPage({ navigation }) {
                     ) : (
                         <View style={localStyles.slotGrid}>
                             {slots.map(slot => {
-                                const active = selectedSlot?.start === slot.start
+                                const isCurrentSlot =
+                                    isRescheduleMode &&
+                                    currentBookingStartMs !== null &&
+                                    currentBookingEndMs !== null &&
+                                    moment(slot.start).valueOf() === currentBookingStartMs &&
+                                    moment(slot.end).valueOf() === currentBookingEndMs
+                                const active = !isCurrentSlot && selectedSlot?.start === slot.start
                                 const slotMoment = moment(slot.start).tz(activeTimeZone).locale(language)
                                 // When the display timezone shifts a slot onto a different calendar
                                 // day than the selected (host) day, show the date so it isn't misread.
@@ -390,16 +619,35 @@ export default function MeetingBookingPage({ navigation }) {
                                     <TouchableOpacity
                                         key={slot.start}
                                         testID={`booking-slot-${slot.start}`}
-                                        style={[localStyles.slotButton, active && localStyles.slotButtonActive]}
-                                        onPress={() => setSelectedSlot(slot)}
+                                        disabled={isCurrentSlot}
+                                        style={[
+                                            localStyles.slotButton,
+                                            active && localStyles.slotButtonActive,
+                                            isCurrentSlot && localStyles.slotButtonCurrent,
+                                        ]}
+                                        onPress={() => {
+                                            if (!isCurrentSlot) setSelectedSlot(slot)
+                                        }}
                                     >
-                                        <Text style={[localStyles.slotText, active && localStyles.slotTextActive]}>
+                                        <Text
+                                            style={[
+                                                localStyles.slotText,
+                                                active && localStyles.slotTextActive,
+                                                isCurrentSlot && localStyles.slotTextCurrent,
+                                            ]}
+                                        >
                                             {slotMoment.format('HH:mm')}
                                         </Text>
-                                        {crossesDay && (
-                                            <Text style={[localStyles.slotDate, active && localStyles.slotTextActive]}>
-                                                {slotMoment.format('MMM D')}
-                                            </Text>
+                                        {isCurrentSlot ? (
+                                            <Text style={localStyles.slotCurrentLabel}>{translate('Current')}</Text>
+                                        ) : (
+                                            crossesDay && (
+                                                <Text
+                                                    style={[localStyles.slotDate, active && localStyles.slotTextActive]}
+                                                >
+                                                    {slotMoment.format('MMM D')}
+                                                </Text>
+                                            )
                                         )}
                                     </TouchableOpacity>
                                 )
@@ -408,40 +656,42 @@ export default function MeetingBookingPage({ navigation }) {
                     )}
                 </View>
 
-                <View style={localStyles.section}>
-                    <Text style={localStyles.sectionTitle}>{translate('Your details')}</Text>
-                    <TextInput
-                        testID="booking-name-input"
-                        value={visitorName}
-                        onChangeText={setVisitorName}
-                        placeholder={translate('Name')}
-                        style={localStyles.input}
-                    />
-                    <TextInput
-                        testID="booking-email-input"
-                        value={visitorEmail}
-                        onChangeText={setVisitorEmail}
-                        placeholder={translate('Email')}
-                        style={localStyles.input}
-                        autoCapitalize="none"
-                    />
-                    <TextInput
-                        testID="booking-note-input"
-                        value={note}
-                        onChangeText={setNote}
-                        placeholder={translate('Optional note')}
-                        style={[localStyles.input, localStyles.noteInput]}
-                        multiline
-                    />
-                </View>
+                {!isRescheduleMode && (
+                    <View style={localStyles.section}>
+                        <Text style={localStyles.sectionTitle}>{translate('Your details')}</Text>
+                        <TextInput
+                            testID="booking-name-input"
+                            value={visitorName}
+                            onChangeText={setVisitorName}
+                            placeholder={translate('Name')}
+                            style={localStyles.input}
+                        />
+                        <TextInput
+                            testID="booking-email-input"
+                            value={visitorEmail}
+                            onChangeText={setVisitorEmail}
+                            placeholder={translate('Email')}
+                            style={localStyles.input}
+                            autoCapitalize="none"
+                        />
+                        <TextInput
+                            testID="booking-note-input"
+                            value={note}
+                            onChangeText={setNote}
+                            placeholder={translate('Optional note')}
+                            style={[localStyles.input, localStyles.noteInput]}
+                            multiline
+                        />
+                    </View>
+                )}
 
                 {!!displayedError && <Text style={localStyles.error}>{displayedError}</Text>}
                 <Button
                     testID="booking-confirm-button"
-                    title={translate('Confirm meeting')}
+                    title={translate(isRescheduleMode ? 'Confirm new time' : 'Confirm meeting')}
                     onPress={onBook}
                     processing={booking}
-                    processingTitle={translate('Booking')}
+                    processingTitle={translate(isRescheduleMode ? 'Updating meeting' : 'Booking')}
                     disabled={booking}
                     buttonStyle={localStyles.confirmButton}
                 />
@@ -1000,6 +1250,40 @@ const localStyles = StyleSheet.create({
         alignSelf: 'center',
         marginTop: 24,
     },
+    successSecondaryButton: {
+        alignSelf: 'center',
+        marginTop: 12,
+    },
+    previousTimeText: {
+        ...styles.caption2,
+        color: colors.Text03,
+        textAlign: 'center',
+        marginTop: 12,
+    },
+    currentBookingCard: {
+        marginTop: -8,
+        marginBottom: 16,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: colors.Primary100,
+        backgroundColor: colors.UtilityBlue,
+    },
+    currentBookingLabel: {
+        ...styles.caption2,
+        color: colors.Primary300,
+        marginBottom: 4,
+    },
+    currentBookingWhen: {
+        ...styles.subtitle1,
+        color: colors.Text01,
+    },
+    currentBookingMeta: {
+        ...styles.caption2,
+        color: colors.Text03,
+        marginTop: 2,
+    },
     section: {
         marginTop: 20,
     },
@@ -1365,12 +1649,25 @@ const localStyles = StyleSheet.create({
         borderColor: colors.Primary100,
         backgroundColor: colors.UtilityBlue,
     },
+    slotButtonCurrent: {
+        borderColor: colors.Grey300,
+        backgroundColor: colors.Grey200,
+        opacity: 0.75,
+    },
     slotText: {
         ...styles.subtitle2,
         color: colors.Text02,
     },
     slotTextActive: {
         color: colors.Primary300,
+    },
+    slotTextCurrent: {
+        color: colors.Text03,
+    },
+    slotCurrentLabel: {
+        ...styles.caption2,
+        color: colors.Text03,
+        marginTop: 2,
     },
     input: {
         height: 44,

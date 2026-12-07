@@ -354,7 +354,10 @@ function resolvePublicAvailabilityTimeZone(settings = {}, requestedTimeZone) {
     return resolveSameDayBoundaryTimeZone(settings, requestedTimeZone)
 }
 
-async function findPublicBookingSlots(page, { start, end, timeZone, durationMinutes, now = undefined }) {
+async function findPublicBookingSlots(
+    page,
+    { start, end, timeZone, durationMinutes, now = undefined, excludeBusyInterval = null }
+) {
     const settings = page.settings || {}
     const resolvedDurationMinutes = resolvePublicDuration(settings, durationMinutes)
     // AT-3161: working hours, weekends and day boundaries are the HOST's, so availability is always
@@ -423,6 +426,7 @@ async function findPublicBookingSlots(page, { start, end, timeZone, durationMinu
         bufferBeforeMinutes: settings.bufferBeforeMinutes,
         bufferAfterMinutes: settings.bufferAfterMinutes,
         minFreeHoursPerDay: settings.minFreeHoursPerDay,
+        ...(excludeBusyInterval ? { excludeBusyInterval } : {}),
     })
     return { ...result, durationMinutes: resolvedDurationMinutes }
 }

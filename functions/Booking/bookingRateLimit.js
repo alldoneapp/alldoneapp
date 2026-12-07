@@ -36,6 +36,13 @@ const SLOT_LOOKUP_LIMITS = {
     slotsPage: { limit: 1000, windowMs: HOUR_MS },
 }
 
+const RESCHEDULE_LIMITS = {
+    rescheduleIp: { limit: 20, windowMs: HOUR_MS },
+    reschedulePage: { limit: 40, windowMs: DAY_MS },
+    rescheduleBooking: { limit: 5, windowMs: DAY_MS },
+    rescheduleRecipient: { limit: 5, windowMs: DAY_MS },
+}
+
 const hashKey = (kind, value) =>
     crypto
         .createHash('sha256')
@@ -114,11 +121,33 @@ async function consumeSlotLookupQuota(db, { ip, pageUserId, slug, now = Date.now
     )
 }
 
+/**
+ * One reschedule action, bounded per IP, per page, per booking and per recipient email so a
+ * reschedule link cannot be used to flood either side with emails.
+ */
+async function consumeRescheduleQuota(
+    db,
+    { ip, pageUserId, slug, bookingId, recipientEmail, now = Date.now(), limits = RESCHEDULE_LIMITS }
+) {
+    return consumeQuotaBuckets(
+        db,
+        [
+            ip ? { kind: 'rescheduleIp', value: ip } : null,
+            pageUserId || slug ? { kind: 'reschedulePage', value: `${pageUserId || ''}/${slug || ''}` } : null,
+            bookingId ? { kind: 'rescheduleBooking', value: `${pageUserId || ''}/${bookingId}` } : null,
+            recipientEmail ? { kind: 'rescheduleRecipient', value: recipientEmail } : null,
+        ],
+        { now, limits }
+    )
+}
+
 module.exports = {
     BOOKING_LIMITS,
     COLLECTION,
+    RESCHEDULE_LIMITS,
     SLOT_LOOKUP_LIMITS,
     consumeBookingQuota,
+    consumeRescheduleQuota,
     consumeSlotLookupQuota,
     getClientIp,
     hashKey,

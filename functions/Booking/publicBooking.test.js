@@ -8,17 +8,22 @@ jest.mock('firebase-admin/firestore', () => ({
 
 jest.mock('../GoogleCalendar/assistantCalendarTools', () => ({
     createCalendarEventForAssistantRequest: jest.fn(),
+    updateCalendarEventForAssistantRequest: jest.fn(),
 }))
 
 jest.mock('./bookingEmails', () => ({
     sendBookingNotificationToHost: jest.fn().mockResolvedValue(undefined),
+    sendBookingRescheduledToHost: jest.fn().mockResolvedValue(undefined),
     sendBookingConfirmationToVisitor: jest.fn().mockResolvedValue(undefined),
+    sendBookingRescheduledToVisitor: jest.fn().mockResolvedValue(undefined),
 }))
 
 const mockConsumeBookingQuota = jest.fn(async () => ({ allowed: true }))
+const mockConsumeRescheduleQuota = jest.fn(async () => ({ allowed: true }))
 const mockConsumeSlotLookupQuota = jest.fn(async () => ({ allowed: true }))
 jest.mock('./bookingRateLimit', () => ({
     consumeBookingQuota: (...args) => mockConsumeBookingQuota(...args),
+    consumeRescheduleQuota: (...args) => mockConsumeRescheduleQuota(...args),
     consumeSlotLookupQuota: (...args) => mockConsumeSlotLookupQuota(...args),
     getClientIp: req => req.headers?.['x-forwarded-for'] || 'unknown',
 }))
@@ -45,11 +50,14 @@ jest.mock('./bookingSettings', () => ({
 const moment = require('moment-timezone')
 const admin = require('firebase-admin')
 const { createFakeFirestore } = require('../Tests/fakeFirestore')
-const { createCalendarEventForAssistantRequest } = require('../GoogleCalendar/assistantCalendarTools')
+const {
+    createCalendarEventForAssistantRequest,
+    updateCalendarEventForAssistantRequest,
+} = require('../GoogleCalendar/assistantCalendarTools')
 const bookingSettings = require('./bookingSettings')
 const bookingEmails = require('./bookingEmails')
 const { lockDocId } = require('./bookingLock')
-const { bookPublicMeeting, bookingApiHandler } = require('./publicBooking')
+const { bookPublicMeeting, bookingApiHandler, hashRescheduleToken } = require('./publicBooking')
 
 // Future dates: the booking path refuses slots that already started.
 const SLOT_START = '2030-06-18T09:00:00+02:00'
@@ -152,10 +160,22 @@ describe('public booking API', () => {
             success: true,
             provider: 'google',
             calendarId: 'primary',
+            calendarEmail: 'host@example.com',
             event: { eventId: 'event-1', htmlLink: 'https://calendar.example/event-1' },
             joinUrl: 'https://meet.google.com/abc-defg-hij',
             joinProvider: 'google_meet',
         })
+        updateCalendarEventForAssistantRequest.mockResolvedValue({
+            success: true,
+            provider: 'google',
+            calendarId: 'primary',
+            event: {
+                eventId: 'event-1',
+                status: 'confirmed',
+                htmlLink: 'https://calendar.example/event-1',
+            },
+        })
+        mockConsumeRescheduleQuota.mockResolvedValue({ allowed: true })
     })
 
     test('returns not found for unknown booking pages', async () => {
@@ -691,6 +711,271 @@ describe('public booking API', () => {
             expect(res.statusCode).toBe(409)
             expect(res.body.code).toBe('calendar_unavailable')
             expect(res.body.options).toEqual([])
+        })
+    })
+
+    describe('reschedule flow', () => {
+        const NEW_SLOT_START = '2030-06-19T11:00:00+02:00'
+        const NEW_SLOT_END = '2030-06-19T11:30:00+02:00'
+
+        const postApi = async (path, body, headers = {}) => {
+            const res = createResponse()
+            await bookingApiHandler(createRequest({ method: 'POST', path, body, headers }), res)
+            return res
+        }
+
+        const extractToken = url => {
+            const match = String(url || '').match(/\/reschedule\/([A-Za-z0-9_-]+)$/)
+            return match ? match[1] : ''
+        }
+
+        test('initial booking stores hashed reschedule token and sends rescheduleUrl in both emails', async () => {
+            const res = await postBook(bookBody())
+
+            expect(res.statusCode).toBe(200)
+            expect(res.body.rescheduleUrl).toMatch(
+                /^https:\/\/my\.alldone\.app\/meet\/karsten-wysk\/reschedule\/[A-Za-z0-9_-]{32,}$/
+            )
+            const token = extractToken(res.body.rescheduleUrl)
+            const [booking] = storedBookings(db)
+            expect(booking.rescheduleTokenHash).toBe(hashRescheduleToken(token))
+            expect(JSON.stringify(booking)).not.toContain(token)
+            expect(booking.event.calendarEmail).toBe('host@example.com')
+
+            expect(bookingEmails.sendBookingConfirmationToVisitor).toHaveBeenCalledWith(
+                expect.objectContaining({ rescheduleUrl: res.body.rescheduleUrl })
+            )
+            expect(bookingEmails.sendBookingNotificationToHost).toHaveBeenCalledWith(
+                expect.objectContaining({ rescheduleUrl: res.body.rescheduleUrl })
+            )
+        })
+
+        test('looks up a booking by its reschedule token and reports invalid tokens as 404', async () => {
+            const booked = await postBook(bookBody())
+            const token = extractToken(booked.body.rescheduleUrl)
+
+            const lookup = await postApi('/reschedule/lookup', { slug: 'karsten-wysk', token })
+            expect(lookup.statusCode).toBe(200)
+            expect(lookup.body.booking).toEqual(
+                expect.objectContaining({
+                    bookingId: booked.body.bookingId,
+                    start: SLOT_START,
+                    end: SLOT_END,
+                    durationMinutes: 30,
+                    visitorName: 'Visitor',
+                    canReschedule: true,
+                })
+            )
+            expect(lookup.body.booking.visitorEmail).toBeUndefined()
+
+            const bad = await postApi('/reschedule/lookup', {
+                slug: 'karsten-wysk',
+                token: 'invalid_token_that_does_not_exist_1234',
+            })
+            expect(bad.statusCode).toBe(404)
+            expect(bad.body.code).toBe('booking_not_found')
+        })
+
+        test('reschedule slot lookup excludes the existing booking interval from availability checks', async () => {
+            const booked = await postBook(bookBody())
+            const token = extractToken(booked.body.rescheduleUrl)
+            bookingSettings.findPublicBookingSlots.mockResolvedValue({
+                success: true,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+                options: [{ start: NEW_SLOT_START, end: NEW_SLOT_END }],
+            })
+
+            const slotsRes = await postApi('/reschedule/slots', {
+                slug: 'karsten-wysk',
+                token,
+                start: '2030-06-19T00:00:00+02:00',
+                end: '2030-06-19T23:59:59+02:00',
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+            })
+
+            expect(slotsRes.statusCode).toBe(200)
+            expect(bookingSettings.findPublicBookingSlots).toHaveBeenCalledWith(
+                page,
+                expect.objectContaining({
+                    excludeBusyInterval: {
+                        startMs: moment.parseZone(SLOT_START).valueOf(),
+                        endMs: moment.parseZone(SLOT_END).valueOf(),
+                    },
+                })
+            )
+        })
+
+        test('reschedules an existing meeting, updates calendar + Firestore, and notifies both sides', async () => {
+            const booked = await postBook(bookBody({ note: 'Project sync' }))
+            const token = extractToken(booked.body.rescheduleUrl)
+            bookingSettings.findPublicBookingSlots.mockResolvedValue({
+                success: true,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+                options: [{ start: NEW_SLOT_START, end: NEW_SLOT_END }],
+            })
+
+            const res = await postApi('/reschedule', {
+                slug: 'karsten-wysk',
+                token,
+                start: NEW_SLOT_START,
+                end: NEW_SLOT_END,
+                timeZone: 'America/New_York',
+                durationMinutes: 30,
+            })
+
+            expect(res.statusCode).toBe(200)
+            expect(res.body).toEqual(
+                expect.objectContaining({
+                    success: true,
+                    bookingId: booked.body.bookingId,
+                    start: NEW_SLOT_START,
+                    end: NEW_SLOT_END,
+                    previousStart: SLOT_START,
+                    previousEnd: SLOT_END,
+                    durationMinutes: 30,
+                    rescheduleUrl: booked.body.rescheduleUrl,
+                })
+            )
+            expect(updateCalendarEventForAssistantRequest).toHaveBeenCalledWith({
+                userId: 'user-1',
+                provider: 'google',
+                eventId: 'event-1',
+                calendarId: 'host@example.com',
+                start: NEW_SLOT_START,
+                end: NEW_SLOT_END,
+                timeZone: 'Europe/Berlin',
+            })
+            expect(bookingEmails.sendBookingRescheduledToHost).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    userId: 'user-1',
+                    start: NEW_SLOT_START,
+                    end: NEW_SLOT_END,
+                    previousStart: SLOT_START,
+                    previousEnd: SLOT_END,
+                    rescheduleUrl: booked.body.rescheduleUrl,
+                })
+            )
+            expect(bookingEmails.sendBookingRescheduledToVisitor).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    visitorEmail: 'visitor@example.com',
+                    start: NEW_SLOT_START,
+                    end: NEW_SLOT_END,
+                    previousStart: SLOT_START,
+                    previousEnd: SLOT_END,
+                    timeZone: 'America/New_York',
+                    rescheduleUrl: booked.body.rescheduleUrl,
+                })
+            )
+
+            const [stored] = storedBookings(db)
+            expect(stored.start).toBe(NEW_SLOT_START)
+            expect(stored.end).toBe(NEW_SLOT_END)
+            expect(stored.previousStart).toBe(SLOT_START)
+            expect(stored.previousEnd).toBe(SLOT_END)
+            expect(stored.rescheduleCount).toBe(1)
+            expect(stored.updatedAtMs).toBeGreaterThan(0)
+        })
+
+        test('allows overlapping its own old slot without flagging a self-conflict', async () => {
+            const booked = await postBook(bookBody())
+            const token = extractToken(booked.body.rescheduleUrl)
+            const overlapStart = '2030-06-18T09:15:00+02:00'
+            const overlapEnd = '2030-06-18T09:45:00+02:00'
+            bookingSettings.findPublicBookingSlots.mockResolvedValue({
+                success: true,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+                options: [{ start: overlapStart, end: overlapEnd }],
+            })
+
+            const res = await postApi('/reschedule', {
+                slug: 'karsten-wysk',
+                token,
+                start: overlapStart,
+                end: overlapEnd,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+            })
+
+            expect(res.statusCode).toBe(200)
+            expect(res.body.start).toBe(overlapStart)
+        })
+
+        test('refuses the same slot, already-started bookings, cancelled calendar events, and rate-limited requests', async () => {
+            const booked = await postBook(bookBody())
+            const token = extractToken(booked.body.rescheduleUrl)
+
+            const same = await postApi('/reschedule', {
+                slug: 'karsten-wysk',
+                token,
+                start: SLOT_START,
+                end: SLOT_END,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+            })
+            expect(same.statusCode).toBe(400)
+            expect(same.body.code).toBe('same_slot')
+
+            mockConsumeRescheduleQuota.mockResolvedValueOnce({ allowed: false, limitedBy: 'rescheduleBooking' })
+            const limited = await postApi('/reschedule', {
+                slug: 'karsten-wysk',
+                token,
+                start: NEW_SLOT_START,
+                end: NEW_SLOT_END,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+            })
+            expect(limited.statusCode).toBe(429)
+            expect(limited.body.code).toBe('rate_limited')
+
+            bookingSettings.findPublicBookingSlots.mockResolvedValue({
+                success: true,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+                options: [{ start: NEW_SLOT_START, end: NEW_SLOT_END }],
+            })
+            updateCalendarEventForAssistantRequest.mockResolvedValueOnce({
+                success: true,
+                event: { eventId: 'event-1', status: 'cancelled' },
+            })
+            const cancelled = await postApi('/reschedule', {
+                slug: 'karsten-wysk',
+                token,
+                start: NEW_SLOT_START,
+                end: NEW_SLOT_END,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+            })
+            expect(cancelled.statusCode).toBe(409)
+            expect(cancelled.body.code).toBe('booking_not_reschedulable')
+
+            // Past booking (relative to the suite's clock)
+            const pastStart = moment(Date.now() - 60 * 60 * 1000).tz('Europe/Berlin')
+            const pastEnd = pastStart.clone().add(30, 'minutes')
+            await db.doc(`users/user-1/bookings/${booked.body.bookingId}`).update({
+                start: pastStart.format(),
+                end: pastEnd.format(),
+                startMs: pastStart.valueOf(),
+                endMs: pastEnd.valueOf(),
+            })
+            const pastLookup = await postApi('/reschedule/lookup', { slug: 'karsten-wysk', token })
+            expect(pastLookup.statusCode).toBe(200)
+            expect(pastLookup.body.booking.canReschedule).toBe(false)
+            expect(pastLookup.body.booking.reason).toBe('already_started')
+
+            const pastReschedule = await postApi('/reschedule', {
+                slug: 'karsten-wysk',
+                token,
+                start: NEW_SLOT_START,
+                end: NEW_SLOT_END,
+                timeZone: 'Europe/Berlin',
+                durationMinutes: 30,
+            })
+            expect(pastReschedule.statusCode).toBe(409)
+            expect(pastReschedule.body.code).toBe('booking_already_started')
         })
     })
 })

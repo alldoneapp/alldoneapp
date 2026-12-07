@@ -356,6 +356,20 @@ function mergeBusyIntervals(intervals = [], rangeStartMs, rangeEndMs) {
     return merged
 }
 
+function excludeSingleBusyInterval(intervals = [], excluded = null) {
+    const startMs = Number(excluded?.startMs)
+    const endMs = Number(excluded?.endMs)
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return intervals
+    let removed = false
+    return intervals.filter(interval => {
+        if (!removed && Number(interval?.startMs) === startMs && Number(interval?.endMs) === endMs) {
+            removed = true
+            return false
+        }
+        return true
+    })
+}
+
 function applyBusyIntervalBuffers(intervals = [], bufferBeforeMinutes = 0, bufferAfterMinutes = 0) {
     const beforeMs = Math.max(parseInt(bufferBeforeMinutes, 10) || 0, 0) * 60 * 1000
     const afterMs = Math.max(parseInt(bufferAfterMinutes, 10) || 0, 0) * 60 * 1000
@@ -538,6 +552,9 @@ async function findCalendarAvailabilityForAssistantRequest({
     // Server-controlled. Email uses this because its proposed slots can be sent directly to
     // external recipients and therefore must obey the same policy as the public meeting link.
     respectPublicMeetingLinkSettings = false,
+    // Optional interval ({ startMs, endMs }) to exclude once from busyIntervals (used when
+    // rescheduling an existing booking so the meeting's current slot does not block itself).
+    excludeBusyInterval = null,
 }) {
     const requestedTimeZone = safeTrim(timeZone)
     if (requestedTimeZone && !moment.tz.zone(requestedTimeZone)) {
@@ -714,8 +731,9 @@ async function findCalendarAvailabilityForAssistantRequest({
         }
     }
 
+    const effectiveBusyIntervals = excludeSingleBusyInterval(busyIntervals, excludeBusyInterval)
     const bufferedBusyIntervals = applyBusyIntervalBuffers(
-        busyIntervals,
+        effectiveBusyIntervals,
         normalizedBufferBeforeMinutes,
         normalizedBufferAfterMinutes
     )
@@ -1349,6 +1367,7 @@ async function createCalendarEventForAssistantRequest({
 
 async function updateCalendarEventForAssistantRequest({
     userId,
+    provider,
     eventId,
     calendarId,
     summary,
@@ -1372,6 +1391,22 @@ async function updateCalendarEventForAssistantRequest({
     const resolvedTimeZone = safeTrim(timeZone) || (await getUserDefaultTimeZone(userId))
     validateScope(scope)
     if (recurrence !== undefined && scope !== 'series') throw new Error('Changing recurrence requires scope: series.')
+    if (safeTrim(provider).toLowerCase() === 'microsoft') {
+        return updateMicrosoftCalendarEventForAssistantRequest({
+            userId,
+            eventId: trimmedEventId,
+            calendarId,
+            summary,
+            description,
+            start,
+            end,
+            timeZone: resolvedTimeZone,
+            location,
+            attendees,
+            recurrence,
+            scope,
+        })
+    }
     const resolution = await resolveEventTargetForWrite({ userId, eventId: trimmedEventId, calendarId })
     if (!resolution.success) {
         return updateMicrosoftCalendarEventForAssistantRequest({
