@@ -282,30 +282,80 @@ function buildKnowledgeBaseContextMessage({
 async function getKnowledgeBaseContextMessage({ db, context, now = Date.now() }) {
     const access = resolveKnowledgeBaseAccess(context)
     if (access === ACCESS_NONE) return ''
-    const project = await isProjectMember(db, context.projectId, context.requestUserId)
-    if (!project) return ''
-    const sections = [KNOWLEDGE_RESEARCH_INSTRUCTIONS]
-    if (access === ACCESS_CORRECT) {
-        const pending = await loadPendingKnowledgeContributionDrafts({
-            db,
-            userId: context.requestUserId,
-            context,
-            now,
-        })
-        const readable = []
-        for (const draft of pending.slice(0, 5)) {
-            if (await isProjectMember(db, draft.projectId, context.requestUserId)) {
-                readable.push({ draftId: draft.draftId, projectId: draft.projectId, textToShare: draft.text })
+    const preloadedProject =
+        context?.preloadedProject &&
+        Array.isArray(context.preloadedProject.userIds) &&
+        context.preloadedProject.userIds.includes(context.requestUserId)
+            ? context.preloadedProject
+            : null
+    const project = preloadedProject || (await isProjectMember(db, context.projectId, context.requestUserId))
+    if (!project) {
+        if (context && typeof context === 'object') {
+            context.resolvedKnowledgeBaseAvailability = {
+                projectId: context.projectId,
+                userId: context.requestUserId,
+                isMember: false,
+                hasPages: false,
+                enabled: false,
             }
         }
+        return ''
+    }
+    const sections = [KNOWLEDGE_RESEARCH_INSTRUCTIONS]
+    const [pending, knowledgeBase] = await Promise.all([
+        access === ACCESS_CORRECT
+            ? loadPendingKnowledgeContributionDrafts({
+                  db,
+                  userId: context.requestUserId,
+                  context,
+                  now,
+              })
+            : Promise.resolve([]),
+        db.doc(getKnowledgeBasePath(context.projectId)).get(),
+    ])
+    if (access === ACCESS_CORRECT && pending.length) {
+        const draftsToCheck = pending.slice(0, 5)
+        const memberships = await Promise.all(
+            draftsToCheck.map(draft =>
+                draft.projectId === context.projectId
+                    ? Promise.resolve(project)
+                    : isProjectMember(db, draft.projectId, context.requestUserId)
+            )
+        )
+        const readable = []
+        draftsToCheck.forEach((draft, idx) => {
+            if (memberships[idx]) {
+                readable.push({ draftId: draft.draftId, projectId: draft.projectId, textToShare: draft.text })
+            }
+        })
         if (readable.length)
             sections.push(
                 `Pending wiki drafts for this conversation (NOT saved): ${JSON.stringify(readable)}\nIf the user agrees to the exact text and destination, confirm the existing draft with draftId, projectId and confirmed: true. Do not create another draft. If they change the text, create a new draft and wait for confirmation.`
             )
     }
-    const knowledgeBase = await db.doc(getKnowledgeBasePath(context.projectId)).get()
-    if (!knowledgeBase.exists) return sections.join('\n\n')
-    const pages = await loadIndexPages(db, context.projectId, { knowledgeBase: knowledgeBase.data() || {}, now })
+    if (!knowledgeBase.exists) {
+        if (context && typeof context === 'object') {
+            context.resolvedKnowledgeBaseAvailability = {
+                projectId: context.projectId,
+                userId: context.requestUserId,
+                isMember: true,
+                hasPages: false,
+                enabled: false,
+            }
+        }
+        return sections.join('\n\n')
+    }
+    const knowledgeBaseData = knowledgeBase.data() || {}
+    const pages = await loadIndexPages(db, context.projectId, { knowledgeBase: knowledgeBaseData, now })
+    if (context && typeof context === 'object') {
+        context.resolvedKnowledgeBaseAvailability = {
+            projectId: context.projectId,
+            userId: context.requestUserId,
+            isMember: true,
+            hasPages: pages.size > 0,
+            enabled: knowledgeBaseData.enabled === true,
+        }
+    }
     if (!pages.size) return sections.join('\n\n')
     return [
         ...sections,
@@ -314,7 +364,7 @@ async function getKnowledgeBaseContextMessage({ db, context, now = Date.now() })
             projectName: project.name || context.projectId,
             pages,
             access,
-            knowledgeBase: knowledgeBase.data() || {},
+            knowledgeBase: knowledgeBaseData,
             now,
         }),
     ].join('\n\n')
@@ -367,12 +417,18 @@ function toolNamesForAccess(access) {
 async function getKnowledgeBaseToolNamesForRun({ db, toolRuntimeContext, now }) {
     const access = resolveKnowledgeBaseAccess(toolRuntimeContext)
     if (access === ACCESS_NONE) return []
-    const { isMember, hasPages, enabled } = await getKnowledgeBaseAvailability({
-        db,
-        projectId: toolRuntimeContext.projectId,
-        userId: toolRuntimeContext.requestUserId,
-        now,
-    })
+    const precomputed = toolRuntimeContext?.resolvedKnowledgeBaseAvailability
+    const { isMember, hasPages, enabled } =
+        precomputed &&
+        precomputed.projectId === toolRuntimeContext.projectId &&
+        precomputed.userId === toolRuntimeContext.requestUserId
+            ? precomputed
+            : await getKnowledgeBaseAvailability({
+                  db,
+                  projectId: toolRuntimeContext.projectId,
+                  userId: toolRuntimeContext.requestUserId,
+                  now,
+              })
     if (!isMember) return []
     return [
         ...(hasPages ? PAGE_TOOLS_BY_ACCESS[access] || [] : READ_TOOLS),

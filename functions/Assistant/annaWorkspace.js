@@ -279,8 +279,12 @@ async function listAnnaConversations({ db, userId, before = null, limit = 3, rec
 
 // `projectOnly` keeps earlier threads of other projects out of a conversation that other people
 // can read (see `resolveAnnaProjectScope`).
-async function loadAnnaHistoryContext(db, runtime, { now = Date.now(), projectOnly = false } = {}) {
-    const user = (await db.doc(`users/${runtime.requestUserId}`).get()).data()
+async function loadAnnaHistoryContext(
+    db,
+    runtime,
+    { now = Date.now(), projectOnly = false, preloadedUser = null } = {}
+) {
+    const user = preloadedUser || (await db.doc(`users/${runtime.requestUserId}`).get()).data()
     const historyWindow = getAnnaHistoryWindow(user, now)
     const { threads } = await listAnnaConversations({
         db,
@@ -314,7 +318,17 @@ function resolveAnnaProjectScope({ projectId, project, user, userId }) {
     }
 }
 
-async function loadAnnaContext(db, runtime, { includeActivity = false } = {}) {
+async function loadAnnaContext(
+    db,
+    runtime,
+    {
+        includeActivity = false,
+        includeHistory = false,
+        preloadedChat = null,
+        preloadedProject = null,
+        preloadedUser = null,
+    } = {}
+) {
     if (
         !runtime?.requestUserId ||
         !['topics', 'chats'].includes(runtime.objectType) ||
@@ -322,40 +336,60 @@ async function loadAnnaContext(db, runtime, { includeActivity = false } = {}) {
         !validId(runtime.projectId)
     )
         return null
-    const doc = await db.doc(`chatObjects/${runtime.projectId}/chats/${runtime.objectId}`).get()
-    const chat = doc.data()
-    if (!doc.exists || chat.annaOwnerId !== runtime.requestUserId || chat.creatorId !== runtime.requestUserId)
-        return null
-    const [project, user] = await Promise.all([
-        db.doc(`projects/${runtime.projectId}`).get(),
-        db.doc(`users/${runtime.requestUserId}`).get(),
+    let chat = preloadedChat
+    if (!chat) {
+        const doc = await db.doc(`chatObjects/${runtime.projectId}/chats/${runtime.objectId}`).get()
+        if (!doc.exists) return null
+        chat = doc.data()
+    }
+    if (!chat || chat.annaOwnerId !== runtime.requestUserId || chat.creatorId !== runtime.requestUserId) return null
+    const [projectDoc, userDoc] = await Promise.all([
+        preloadedProject ? Promise.resolve(null) : db.doc(`projects/${runtime.projectId}`).get(),
+        preloadedUser ? Promise.resolve(null) : db.doc(`users/${runtime.requestUserId}`).get(),
     ])
-    if (!project.data()?.userIds?.includes(runtime.requestUserId)) return null
+    const projectData = preloadedProject || projectDoc?.data()
+    const userData = preloadedUser || userDoc?.data()
+    if (!projectData?.userIds?.includes(runtime.requestUserId)) return null
     const scope = resolveAnnaProjectScope({
         projectId: runtime.projectId,
-        project: project.data(),
-        user: user.data(),
+        project: projectData,
+        user: userData,
         userId: runtime.requestUserId,
     })
+    const [activity, delegatedTasks, history] = await Promise.all([
+        includeActivity
+            ? loadAssistantActivityContext(db, runtime.requestUserId, {
+                  projectId: scope.projectOnlyContext ? runtime.projectId : null,
+              })
+            : Promise.resolve(undefined),
+        includeActivity
+            ? // Where the work the user delegated from here stands now, including what they did
+              // in the task chats since.
+              loadDelegatedTasksContext(db, {
+                  userId: runtime.requestUserId,
+                  conversationId: runtime.objectId,
+                  projectId: scope.projectOnlyContext ? runtime.projectId : null,
+                  publicOnly: scope.projectOnlyContext,
+              })
+            : Promise.resolve(undefined),
+        includeHistory
+            ? loadAnnaHistoryContext(db, runtime, {
+                  projectOnly: scope.projectOnlyContext === true,
+                  preloadedUser: userData,
+              })
+            : Promise.resolve(undefined),
+    ])
     return {
         // AT-2955: what the work pane shows, which is not always an Alldone page.
         page: sanitizeAnnaPaneContext(chat.annaPageContext),
         project: scope,
         ...(includeActivity
             ? {
-                  activity: await loadAssistantActivityContext(db, runtime.requestUserId, {
-                      projectId: scope.projectOnlyContext ? runtime.projectId : null,
-                  }),
-                  // Where the work the user delegated from here stands now, including what they did
-                  // in the task chats since.
-                  delegatedTasks: await loadDelegatedTasksContext(db, {
-                      userId: runtime.requestUserId,
-                      conversationId: runtime.objectId,
-                      projectId: scope.projectOnlyContext ? runtime.projectId : null,
-                      publicOnly: scope.projectOnlyContext,
-                  }),
+                  activity,
+                  delegatedTasks,
               }
             : {}),
+        ...(includeHistory ? { history } : {}),
         presentation: chat.annaPresentationStatus || null,
         previousThread: chat.annaPreviousThread || null,
     }

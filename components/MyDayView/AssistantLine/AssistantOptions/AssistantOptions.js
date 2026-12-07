@@ -46,6 +46,7 @@ import {
 } from '../assistantInputLayout'
 import { assistantComposerHasMedia, getAssistantComposerMaxHeight } from '../assistantComposerMedia'
 import { handleComposerFieldMouseDown } from '../assistantComposerFocus'
+import { warmAssistantChatBackend } from '../../../../utils/assistantWarmup'
 
 import { themed } from '../../../../Themes/colorMode'
 
@@ -260,6 +261,7 @@ export default function AssistantOptions({
 
     const updateMessage = useCallback(text => {
         setMessage(text)
+        if (text) warmAssistantChatBackend()
         if (!text) setInputLayout(INITIAL_ASSISTANT_INPUT_LAYOUT)
     }, [])
 
@@ -282,6 +284,7 @@ export default function AssistantOptions({
     // AT-3028: the field's padding edges focus the composer too. Scoped to the field wrapper, and
     // guarded against the + / mic that are portalled out of it (assistantComposerFocus.js).
     const handleFieldMouseDown = useCallback(event => {
+        warmAssistantChatBackend()
         handleComposerFieldMouseDown(event, inputRef.current)
     }, [])
 

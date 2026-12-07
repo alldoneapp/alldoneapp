@@ -24,6 +24,7 @@ import {
 } from '../../../../redux/actions'
 import ChatInputButtons from './ChatInputButtons'
 import { CHAT_INPUT_LIMIT_IN_CHARACTERS } from '../../../../utils/assistantHelper'
+import { warmAssistantChatBackend } from '../../../../utils/assistantWarmup'
 import { createObjectMessage } from '../../../../utils/backends/Chats/chatsComments'
 import { resolveAssistantForProjectObject } from '../../../AdminPanel/Assistants/assistantsHelper'
 import AttachmentDropZone from '../../../Feeds/CommentsTextInput/AttachmentDropZone'
@@ -92,7 +93,9 @@ export default function ChatInput({
     const [isSending, setIsSending] = useState(false)
     const sendingRef = useRef(false)
     const persistInput = text => {
-        setInputText(text.trim())
+        const trimmed = text.trim()
+        setInputText(trimmed)
+        if (trimmed && isAssistantActive) warmAssistantChatBackend()
         if (!saveCommentDraft(draftContext, { comment: text })) {
             setSendError(translate('Could not save on this device. Keep this window open and try again.'))
         }

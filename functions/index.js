@@ -21,7 +21,7 @@ const {
 const admin = require('firebase-admin')
 const firebaseConfig = require('./firebaseConfig.js')
 const { PLAN_STATUS_PREMIUM } = require('./Payment/premiumHelper')
-const { assertObjectAccess } = require('./shared/privacyAccess')
+const { assertObjectAccess, verifyObjectAccessWithDocs } = require('./shared/privacyAccess')
 const { VM_JOB_QUEUE_RATE_LIMITS, VM_JOB_WORKER_TIMEOUT_SECONDS } = require('./Assistant/vmJobConfig')
 // Every function below that hosts an assistant prompt run derives its timeout from these, so the
 // transport can never be shorter than the run it is asked to carry. See assistantRunLimits.test.js.
@@ -516,6 +516,30 @@ exports.markChatNotificationsReadSecondGen = onCall(
     }
 )
 
+async function executeCreateBotQuickTopicRequest(request) {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
+
+    const { projectId, chatId, assistantId, quickDateId, titlePrefix, isAssistantEnabled } = request.data || {}
+    await assertProjectAccess(request.auth.uid, projectId)
+
+    const { BotQuickTopicError, createBotQuickTopic } = require('./Chats/createBotQuickTopic')
+    try {
+        return await createBotQuickTopic({
+            db: admin.firestore(),
+            actorId: request.auth.uid,
+            projectId,
+            chatId,
+            assistantId,
+            quickDateId,
+            titlePrefix,
+            isAssistantEnabled: isAssistantEnabled === true,
+        })
+    } catch (error) {
+        if (error instanceof BotQuickTopicError) throw new HttpsError(error.code, error.message)
+        throw error
+    }
+}
+
 exports.createBotQuickTopicSecondGen = onCall(
     {
         timeoutSeconds: 60,
@@ -523,85 +547,61 @@ exports.createBotQuickTopicSecondGen = onCall(
         region: 'europe-west1',
         cors: true,
     },
-    async request => {
-        if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
-
-        const { projectId, chatId, assistantId, quickDateId, titlePrefix, isAssistantEnabled } = request.data || {}
-        await assertProjectAccess(request.auth.uid, projectId)
-
-        const { BotQuickTopicError, createBotQuickTopic } = require('./Chats/createBotQuickTopic')
-        try {
-            return await createBotQuickTopic({
-                db: admin.firestore(),
-                actorId: request.auth.uid,
-                projectId,
-                chatId,
-                assistantId,
-                quickDateId,
-                titlePrefix,
-                isAssistantEnabled: isAssistantEnabled === true,
-            })
-        } catch (error) {
-            if (error instanceof BotQuickTopicError) throw new HttpsError(error.code, error.message)
-            throw error
-        }
-    }
+    async request => executeCreateBotQuickTopicRequest(request)
 )
+
+async function executeGetAnnaConversationRequest(request) {
+    if (!request.auth || request.auth.token?.firebase?.sign_in_provider === 'anonymous')
+        throw new HttpsError('unauthenticated', 'Sign in to talk with Anna.')
+    const { ensureAnnaConversation, listAnnaConversations } = require('./Assistant/annaWorkspace')
+    try {
+        if (request.data?.historyOnly === true || (request.data?.before && typeof request.data.before === 'object'))
+            return await listAnnaConversations({
+                db: admin.firestore(),
+                userId: request.auth.uid,
+                before: request.data.before || null,
+                recentOnly: request.data.recentOnly === true,
+            })
+        const requestedProjectId = request.data?.projectId
+        const reference = await ensureAnnaConversation({
+            db: admin.firestore(),
+            userId: request.auth.uid,
+            // AT-2903: the project chosen in the chat's project switcher.
+            projectId: typeof requestedProjectId === 'string' && requestedProjectId ? requestedProjectId : null,
+            resolveAssistantId: async (user, projectId) => {
+                // Match the app's default assistant preference before its project fallback.
+                const defaults = await admin
+                    .firestore()
+                    .collection(`assistants/${projectId}/items`)
+                    .where('isDefault', '==', true)
+                    .limit(1)
+                    .get()
+                if (!defaults.empty) return defaults.docs[0].id
+                const { getDefaultAssistantId } = require('./WhatsApp/whatsAppIncomingHandler')
+                return getDefaultAssistantId(user, projectId)
+            },
+        })
+        // New clients display today's conversation before fetching history.
+        // Keep the combined response for already-deployed clients.
+        if (request.data?.includeHistory === false) return reference
+        return {
+            ...reference,
+            ...(await listAnnaConversations({ db: admin.firestore(), userId: request.auth.uid })),
+        }
+    } catch (error) {
+        if (
+            ['unauthenticated', 'not-found', 'failed-precondition', 'permission-denied', 'invalid-argument'].includes(
+                error.code
+            )
+        )
+            throw new HttpsError(error.code, error.message)
+        throw error
+    }
+}
 
 exports.getAnnaConversationSecondGen = onCall(
     { timeoutSeconds: 60, memory: '256MiB', region: 'europe-west1', cors: true },
-    async request => {
-        if (!request.auth || request.auth.token?.firebase?.sign_in_provider === 'anonymous')
-            throw new HttpsError('unauthenticated', 'Sign in to talk with Anna.')
-        const { ensureAnnaConversation, listAnnaConversations } = require('./Assistant/annaWorkspace')
-        try {
-            if (request.data?.historyOnly === true || (request.data?.before && typeof request.data.before === 'object'))
-                return await listAnnaConversations({
-                    db: admin.firestore(),
-                    userId: request.auth.uid,
-                    before: request.data.before || null,
-                    recentOnly: request.data.recentOnly === true,
-                })
-            const requestedProjectId = request.data?.projectId
-            const reference = await ensureAnnaConversation({
-                db: admin.firestore(),
-                userId: request.auth.uid,
-                // AT-2903: the project chosen in the chat's project switcher.
-                projectId: typeof requestedProjectId === 'string' && requestedProjectId ? requestedProjectId : null,
-                resolveAssistantId: async (user, projectId) => {
-                    // Match the app's default assistant preference before its project fallback.
-                    const defaults = await admin
-                        .firestore()
-                        .collection(`assistants/${projectId}/items`)
-                        .where('isDefault', '==', true)
-                        .limit(1)
-                        .get()
-                    if (!defaults.empty) return defaults.docs[0].id
-                    const { getDefaultAssistantId } = require('./WhatsApp/whatsAppIncomingHandler')
-                    return getDefaultAssistantId(user, projectId)
-                },
-            })
-            // New clients display today's conversation before fetching history.
-            // Keep the combined response for already-deployed clients.
-            if (request.data?.includeHistory === false) return reference
-            return {
-                ...reference,
-                ...(await listAnnaConversations({ db: admin.firestore(), userId: request.auth.uid })),
-            }
-        } catch (error) {
-            if (
-                [
-                    'unauthenticated',
-                    'not-found',
-                    'failed-precondition',
-                    'permission-denied',
-                    'invalid-argument',
-                ].includes(error.code)
-            )
-                throw new HttpsError(error.code, error.message)
-            throw error
-        }
-    }
+    async request => executeGetAnnaConversationRequest(request)
 )
 
 exports.awardXpSecondGen = onCall(
@@ -3690,6 +3690,10 @@ exports.askToBotSecondGen = onCall(
         })
 
         if (auth) {
+            if (data?.warmup === true) {
+                loadAskToOpenAIBot()
+                return { warmed: true }
+            }
             const moduleRequireStart = Date.now()
             const askToOpenAIBot = loadAskToOpenAIBot()
             console.log(`📊 [TIMING] Module require: ${Date.now() - moduleRequireStart}ms`)
@@ -3712,11 +3716,19 @@ exports.askToBotSecondGen = onCall(
                     authUserId: userId,
                 })
             }
+            let verifiedAccessDocs = null
             try {
                 if (projectId && objectType && objectId) {
-                    await assertObjectAccess(admin.firestore(), userId, projectId, objectType, objectId)
+                    verifiedAccessDocs = await verifyObjectAccessWithDocs(
+                        admin.firestore(),
+                        userId,
+                        projectId,
+                        objectType,
+                        objectId
+                    )
                 } else if (projectId) {
-                    await assertProjectAccess(userId, projectId)
+                    const userData = await assertProjectAccess(userId, projectId)
+                    verifiedAccessDocs = { userData, projectData: null, objectData: null, objectPath: null }
                 }
             } catch (error) {
                 console.warn('askToBotSecondGen: access denied', {
@@ -3774,15 +3786,28 @@ exports.askToBotSecondGen = onCall(
 
             // security audit 2026-11: the recipient lists come from request.data and drive Admin SDK
             // push/WhatsApp/email fan-out, so they are narrowed to the thread's audience here.
+            // Reuses the authoritative project/object docs just verified above (zero extra reads).
             const { narrowAssistantNotificationRecipients } = require('./Assistant/assistantNotificationAudience')
             const recipients = await narrowAssistantNotificationRecipients(
                 admin.firestore(),
                 { projectId, objectType, objectId },
-                { followerIds, userIdsToNotify }
+                { followerIds, userIdsToNotify },
+                verifiedAccessDocs
+                    ? {
+                          projectData: verifiedAccessDocs.projectData,
+                          parentData: verifiedAccessDocs.objectData,
+                          parentPath: verifiedAccessDocs.objectPath,
+                      }
+                    : null
             )
 
             const askToOpenAIBotStart = Date.now()
             console.log('🚀 [TIMING] Invoking askToOpenAIBot now...')
+            const normalizedObjectType = String(objectType || '').trim()
+            const preloadedChat =
+                verifiedAccessDocs?.objectData && ['topics', 'chats', 'topic', 'chat'].includes(normalizedObjectType)
+                    ? verifiedAccessDocs.objectData
+                    : null
             let result
             try {
                 result = await askToOpenAIBot(
@@ -3797,7 +3822,14 @@ exports.askToBotSecondGen = onCall(
                     assistantId,
                     recipients.followerIds,
                     functionEntryTime, // Pass entry time for time-to-first-token tracking
-                    assistantRunLock.lockId
+                    assistantRunLock.lockId,
+                    {
+                        preloadedUser: verifiedAccessDocs?.userData || null,
+                        preloadedProject: verifiedAccessDocs?.projectData || null,
+                        preloadedChat,
+                        preloadedObjectData: verifiedAccessDocs?.objectData || null,
+                        skipInitialCancellationCheck: true,
+                    }
                 )
                 await completeAssistantRunLock(assistantRunLock.lockRef)
             } catch (error) {
@@ -3826,6 +3858,230 @@ exports.askToBotSecondGen = onCall(
         } else {
             throw new HttpsError('permission-denied', 'You cannot do that ;)')
         }
+    }
+)
+
+// Co-located with `nam5` Firestore (us-central1) to eliminate cross-Atlantic RTTs on the
+// interactive assistant chat hot path. Hosts warmup pings, quick-topic creation, Anna thread
+// resolution, and chat prompt runs in ONE Cloud Run service so opening/creating a chat warms
+// the exact same container that runs the assistant prompt immediately afterwards.
+exports.askToBotUsSecondGen = onCall(
+    {
+        timeoutSeconds: ASSISTANT_PROMPT_FUNCTION_TIMEOUT_SECONDS,
+        memory: '1GiB',
+        maxInstances: 100,
+        region: 'us-central1',
+        cors: true,
+    },
+    async request => {
+        const functionEntryTime = Date.now()
+        const { data, auth } = request
+
+        if (!auth) {
+            throw new HttpsError('permission-denied', 'You cannot do that ;)')
+        }
+
+        if (data?.warmup === true) {
+            const warmupStart = Date.now()
+            loadAskToOpenAIBot()
+            console.log('🔥 [TIMING] askToBotUsSecondGen WARMUP', {
+                duration: `${Date.now() - warmupStart}ms`,
+            })
+            return { warmed: true }
+        }
+
+        if (data?._assistantChatAction === 'createBotQuickTopic') {
+            const created = await executeCreateBotQuickTopicRequest(request)
+            // Preload the heavy assistant module while the response returns and the client writes the message.
+            setImmediate(() => {
+                try {
+                    loadAskToOpenAIBot()
+                } catch (_) {}
+            })
+            return created
+        }
+
+        if (data?._assistantChatAction === 'getAnnaConversation') {
+            const conversation = await executeGetAnnaConversationRequest(request)
+            setImmediate(() => {
+                try {
+                    loadAskToOpenAIBot()
+                } catch (_) {}
+            })
+            return conversation
+        }
+
+        console.log('🎯 [TIMING] askToBotUsSecondGen ENTRY POINT', {
+            timestamp: new Date().toISOString(),
+            entryTime: functionEntryTime,
+            hasAuth: !!auth,
+            dataKeys: Object.keys(data || {}),
+            userId: data?.userId,
+            messageId: data?.messageId,
+            projectId: data?.projectId,
+            objectType: data?.objectType,
+            objectId: data?.objectId,
+            assistantId: data?.assistantId,
+        })
+
+        const moduleRequireStart = Date.now()
+        const askToOpenAIBot = loadAskToOpenAIBot()
+        console.log(`📊 [TIMING] Module require: ${Date.now() - moduleRequireStart}ms`)
+        const {
+            userId: requestedUserId,
+            messageId,
+            projectId,
+            objectType,
+            objectId,
+            userIdsToNotify,
+            isPublicFor,
+            language,
+            assistantId,
+            followerIds,
+        } = data || {}
+        const userId = auth.uid
+        if (requestedUserId && requestedUserId !== userId) {
+            console.warn('askToBotUsSecondGen: ignoring mismatched userId from payload', {
+                requestedUserId,
+                authUserId: userId,
+            })
+        }
+        let verifiedAccessDocs = null
+        try {
+            if (projectId && objectType && objectId) {
+                verifiedAccessDocs = await verifyObjectAccessWithDocs(
+                    admin.firestore(),
+                    userId,
+                    projectId,
+                    objectType,
+                    objectId
+                )
+            } else if (projectId) {
+                const userData = await assertProjectAccess(userId, projectId)
+                verifiedAccessDocs = { userData, projectData: null, objectData: null, objectPath: null }
+            }
+        } catch (error) {
+            console.warn('askToBotUsSecondGen: access denied', {
+                userId,
+                projectId,
+                objectType,
+                objectId,
+                error: error.message,
+            })
+            throw new HttpsError('permission-denied', 'No access to requested chat context')
+        }
+        console.log('📊 [TIMING] Function setup complete, calling askToOpenAIBot:', {
+            setupTime: `${Date.now() - functionEntryTime}ms`,
+            userId,
+            messageId,
+            projectId,
+            objectType,
+            objectId,
+            assistantId,
+        })
+
+        const {
+            acquireAssistantRunLock,
+            cancelAssistantRunLock,
+            completeAssistantRunLock,
+            failAssistantRunLock,
+            isAssistantRunCancelledError,
+        } = require('./Assistant/assistantRunIdempotency')
+        const assistantRunLock = await acquireAssistantRunLock(admin.firestore(), {
+            userId,
+            messageId,
+            projectId,
+            objectType,
+            objectId,
+            assistantId,
+        })
+        if (!assistantRunLock.acquired) {
+            console.warn('askToBotUsSecondGen: duplicate assistant run skipped', {
+                userId,
+                messageId,
+                projectId,
+                objectType,
+                objectId,
+                assistantId,
+                lockId: assistantRunLock.lockId,
+                reason: assistantRunLock.reason,
+            })
+            return {
+                success: true,
+                duplicate: true,
+                status: assistantRunLock.reason,
+                messageId,
+            }
+        }
+
+        const { narrowAssistantNotificationRecipients } = require('./Assistant/assistantNotificationAudience')
+        const recipients = await narrowAssistantNotificationRecipients(
+            admin.firestore(),
+            { projectId, objectType, objectId },
+            { followerIds, userIdsToNotify },
+            verifiedAccessDocs
+                ? {
+                      projectData: verifiedAccessDocs.projectData,
+                      parentData: verifiedAccessDocs.objectData,
+                      parentPath: verifiedAccessDocs.objectPath,
+                  }
+                : null
+        )
+
+        const askToOpenAIBotStart = Date.now()
+        console.log('🚀 [TIMING] Invoking askToOpenAIBot now...')
+        const normalizedObjectType = String(objectType || '').trim()
+        const preloadedChat =
+            verifiedAccessDocs?.objectData && ['topics', 'chats', 'topic', 'chat'].includes(normalizedObjectType)
+                ? verifiedAccessDocs.objectData
+                : null
+        let result
+        try {
+            result = await askToOpenAIBot(
+                userId,
+                messageId,
+                projectId,
+                objectType,
+                objectId,
+                recipients.userIdsToNotify,
+                isPublicFor,
+                language,
+                assistantId,
+                recipients.followerIds,
+                functionEntryTime,
+                assistantRunLock.lockId,
+                {
+                    preloadedUser: verifiedAccessDocs?.userData || null,
+                    preloadedProject: verifiedAccessDocs?.projectData || null,
+                    preloadedChat,
+                    preloadedObjectData: verifiedAccessDocs?.objectData || null,
+                    skipInitialCancellationCheck: true,
+                }
+            )
+            await completeAssistantRunLock(assistantRunLock.lockRef)
+        } catch (error) {
+            if (isAssistantRunCancelledError(error)) {
+                await cancelAssistantRunLock(assistantRunLock.lockRef)
+                return {
+                    success: true,
+                    cancelled: true,
+                    messageId,
+                }
+            }
+            await failAssistantRunLock(assistantRunLock.lockRef, error)
+            throw error
+        }
+
+        const totalFunctionTime = Date.now() - functionEntryTime
+        console.log('🎯 [TIMING] askToBotUsSecondGen COMPLETE', {
+            totalFunctionTime: `${totalFunctionTime}ms`,
+            setupTime: `${askToOpenAIBotStart - functionEntryTime}ms`,
+            askToOpenAIBotTime: `${Date.now() - askToOpenAIBotStart}ms`,
+            entryTime: functionEntryTime,
+            completionTime: Date.now(),
+        })
+
+        return result
     }
 )
 

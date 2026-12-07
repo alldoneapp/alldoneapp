@@ -25,6 +25,12 @@ describe('cold start: modules index.js must not load at module scope', () => {
         expect(topLevel).not.toMatch(/assistantPreConfigTaskTopic/)
     })
 
+    it('keeps tiktoken out of module scope in assistantNormalTalk_optimized', () => {
+        const topLevel = moduleScopeRequires(read('Assistant/assistantNormalTalk_optimized.js'))
+
+        expect(topLevel).not.toMatch(/@dqbd\/tiktoken/)
+    })
+
     it('registers the meeting transcription callable without loading Deepgram or the Gold ledger', () => {
         jest.isolateModules(() => {
             jest.doMock('firebase-functions/v2/https', () => ({ onCall: (_, handler) => handler, HttpsError: Error }))

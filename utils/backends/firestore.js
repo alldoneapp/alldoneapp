@@ -68,6 +68,8 @@ import { createCachedSnapshotGate } from './cachedSnapshotGate'
 import { createFirstSnapshotPerformance } from '../performance/firestoreSnapshotPerformance'
 import { startPerformanceTrace } from '../performance/performanceLogger'
 import { awaitWriteAck } from './offlineWriteAck'
+import { isCallableNotFoundError, resolveCallableRoute } from './callableRouting'
+import { registerAssistantWarmupRunner } from '../assistantWarmup'
 import { isBrowserOffline } from '../connectionState'
 import {
     getIosShareExtensionPlugin,
@@ -8378,6 +8380,22 @@ export function updateLastLoggedUserDate() {
     )
 }
 
+const functionsByRegion = new Map()
+
+function getFunctionsInstanceForRegion(region = FUNCTIONS_REGION) {
+    const resolvedRegion = region || FUNCTIONS_REGION
+    if (resolvedRegion === FUNCTIONS_REGION && functions) return functions
+    if (functionsByRegion.has(resolvedRegion)) return functionsByRegion.get(resolvedRegion)
+
+    require('firebase/compat/functions')
+    const instance = firebase
+        .app()
+        .functions(getFirebaseFunctionsEndpoint(firebase.app().options.projectId, resolvedRegion))
+    functionsByRegion.set(resolvedRegion, instance)
+    if (resolvedRegion === FUNCTIONS_REGION) functions = instance
+    return instance
+}
+
 export async function runHttpsCallableFunction(functionName, data, options = {}) {
     // Callables are server-side orchestration and can never work offline — fail
     // fast with an identifiable error instead of letting the SDK hang into its
@@ -8389,27 +8407,30 @@ export async function runHttpsCallableFunction(functionName, data, options = {})
         throw offlineError
     }
 
-    // Ensure functions is initialized before using it
-    if (!functions) {
-        console.warn(`⚠️  Functions not initialized when calling ${functionName}, initializing now...`)
-        require('firebase/compat/functions')
-
-        // Use the same helper function for consistent environment detection
-        const useEmulator = shouldUseFirebaseEmulators()
-
-        functions = firebase.app().functions(getFirebaseFunctionsEndpoint(firebase.app().options.projectId))
-        if (__DEV__) console.log('Emergency functions initialization completed', { useEmulator })
-    }
+    const route = resolveCallableRoute(functionName, data, options)
 
     // Create callable function with custom timeout if specified
     const callableOptions = {}
     if (options.timeout) {
         callableOptions.timeout = options.timeout
-        if (__DEV__) console.log(`⏱️  Setting custom timeout for ${functionName}: ${options.timeout}ms`)
+        if (__DEV__) console.log(`⏱️  Setting custom timeout for ${route.functionName}: ${options.timeout}ms`)
     }
 
-    const func = functions.httpsCallable(functionName, callableOptions)
-    const result = await func(data)
+    let result
+    try {
+        const targetFunctions = getFunctionsInstanceForRegion(route.region)
+        const func = targetFunctions.httpsCallable(route.functionName, callableOptions)
+        result = await func(route.data)
+    } catch (error) {
+        // Safe rollback if a client points at an environment that has not yet deployed the US twin.
+        if (route.fallbackFunctionName && isCallableNotFoundError(error)) {
+            const fallbackFunctions = getFunctionsInstanceForRegion(FUNCTIONS_REGION)
+            const fallbackFunc = fallbackFunctions.httpsCallable(route.fallbackFunctionName, callableOptions)
+            result = await fallbackFunc(route.fallbackData)
+        } else {
+            throw error
+        }
+    }
 
     // Debug logging for Firebase function calls. Every callable in the app goes through here,
     // so this is three lines of console noise per call in production without the guard.
@@ -8425,6 +8446,13 @@ export async function runHttpsCallableFunction(functionName, data, options = {})
     if (__DEV__) console.log(`🔧 Firebase function ${functionName} returning result directly`)
     return result
 }
+
+registerAssistantWarmupRunner(() => {
+    if (isBrowserOffline()) return
+    const currentUser = firebase?.auth?.()?.currentUser
+    if (!currentUser?.uid || currentUser.isAnonymous) return
+    return runHttpsCallableFunction('warmAssistantChatSecondGen', { warmup: true }, { timeout: 15000 })
+})
 
 export async function setDefaultGmailConnection(projectId, isDefault) {
     return runHttpsCallableFunction('setDefaultGmailConnectionSecondGen', {

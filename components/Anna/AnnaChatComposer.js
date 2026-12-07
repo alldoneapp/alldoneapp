@@ -8,6 +8,7 @@ import {
 } from '../Feeds/CommentsTextInput/textInputHelper'
 import { checkIsLimitedByTraffic } from '../Premium/PremiumHelper'
 import { CHAT_INPUT_LIMIT_IN_CHARACTERS } from '../../utils/assistantHelper'
+import { warmAssistantChatBackend } from '../../utils/assistantWarmup'
 
 const Delta = ReactQuill.Quill.import('delta')
 
@@ -88,7 +89,10 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
         <div
             ref={frame}
             className="anna-rich-composer"
-            onFocusCapture={onFocus}
+            onFocusCapture={event => {
+                warmAssistantChatBackend()
+                onFocus?.(event)
+            }}
             onKeyDownCapture={event => {
                 if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
                 event.preventDefault()
@@ -126,7 +130,10 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
                     const bounds = frame.current?.closest('.anna-conversation')?.getBoundingClientRect()
                     return bounds && { ...bounds.toJSON(), active: true }
                 }}
-                onChangeText={onChangeText}
+                onChangeText={text => {
+                    if (text) warmAssistantChatBackend()
+                    onChangeText?.(text)
+                }}
                 setMentionsModalActive={active => {
                     mentionsActive.current = active
                 }}

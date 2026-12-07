@@ -167,14 +167,17 @@ function mergeSkillsByName(catalogSkills, projectSkills) {
 // Resolve the assistant doc the same way the chat runtime does (project-level
 // settings override the global assistant) and load its enabled skills, plus
 // every skill the project itself owns.
-async function loadEnabledSkillsForAssistant(projectId, assistantId) {
+async function loadEnabledSkillsForAssistant(projectId, assistantId, preloadedAssistant = null) {
     if (!assistantId) return []
-    const db = admin.firestore()
-    const [globalDoc, projectDoc] = await db.getAll(
-        db.doc(`assistants/${GLOBAL_PROJECT_ID}/items/${assistantId}`),
-        db.doc(`assistants/${projectId}/items/${assistantId}`)
-    )
-    const assistant = projectDoc?.exists ? projectDoc.data() : globalDoc?.exists ? globalDoc.data() : null
+    let assistant = preloadedAssistant
+    if (!assistant) {
+        const db = admin.firestore()
+        const [globalDoc, projectDoc] = await db.getAll(
+            db.doc(`assistants/${GLOBAL_PROJECT_ID}/items/${assistantId}`),
+            db.doc(`assistants/${projectId}/items/${assistantId}`)
+        )
+        assistant = projectDoc?.exists ? projectDoc.data() : globalDoc?.exists ? globalDoc.data() : null
+    }
     if (!assistant) return []
     const [catalogSkills, projectSkills] = await Promise.all([
         loadSkillsByIds(assistant.enabledSkillIds),
@@ -192,12 +195,14 @@ const chatSkillsCache = new Map()
 // Skills usable by the in-app chat assistant: enabled and markdown-only.
 // VM-only skills (bundled scripts/files) are excluded — chat cannot execute
 // them and their bodies reference files that do not exist in that runtime.
-async function loadChatSkillsForAssistant(projectId, assistantId) {
+async function loadChatSkillsForAssistant(projectId, assistantId, preloadedAssistant = null) {
     if (!projectId || !assistantId) return []
     const cacheKey = `${projectId}/${assistantId}`
     const cached = chatSkillsCache.get(cacheKey)
     if (cached && Date.now() - cached.timestamp < CHAT_SKILLS_CACHE_TTL_MS) return cached.skills
-    const skills = (await loadEnabledSkillsForAssistant(projectId, assistantId)).filter(skill => !isVmOnlySkill(skill))
+    const skills = (await loadEnabledSkillsForAssistant(projectId, assistantId, preloadedAssistant)).filter(
+        skill => !isVmOnlySkill(skill)
+    )
     chatSkillsCache.set(cacheKey, { skills, timestamp: Date.now() })
     if (chatSkillsCache.size > 200) {
         const oldestKey = chatSkillsCache.keys().next().value

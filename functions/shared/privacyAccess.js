@@ -123,26 +123,50 @@ function getObjectDocPath(projectId, objectType, objectId) {
     }
 }
 
-async function assertObjectAccess(db, userId, projectId, objectType, objectId) {
-    await assertProjectAccess(db, userId, projectId)
+async function verifyObjectAccessWithDocs(db, userId, projectId, objectType, objectId) {
+    if (!userId) throw new Error('Authenticated user is required')
+    if (!projectId) throw new Error('projectId is required')
 
     const path = getObjectDocPath(projectId, objectType, objectId)
+    const normalizedType = String(objectType || '').trim()
+    const needsSeparateObjectDoc =
+        !!path &&
+        path !== `projects/${projectId}` &&
+        path !== `users/${objectId}` &&
+        normalizedType !== 'assistants' &&
+        normalizedType !== 'assistant'
+
+    const [userDoc, projectDoc, objectDoc] = await Promise.all([
+        db.collection('users').doc(userId).get(),
+        db.collection('projects').doc(projectId).get(),
+        needsSeparateObjectDoc ? db.doc(path).get() : Promise.resolve(null),
+    ])
+
+    if (!userDoc.exists) {
+        throw new Error('User not found')
+    }
+    const userData = userDoc.data() || {}
+
+    const projectData = projectDoc.exists ? projectDoc.data() || {} : null
+    const projectUserIds = Array.isArray(projectData?.userIds) ? projectData.userIds : []
+    if (!projectUserIds.includes(userId)) {
+        throw new Error('User does not have access to this project')
+    }
+
     if (!path) {
         throw new Error('Unsupported object type for access check')
     }
 
-    const normalizedType = String(objectType || '').trim()
-    if (
-        path === `projects/${projectId}` ||
-        path === `users/${objectId}` ||
-        normalizedType === 'assistants' ||
-        normalizedType === 'assistant'
-    ) {
-        return true
+    if (!needsSeparateObjectDoc) {
+        return {
+            userData,
+            projectData,
+            objectData: path === `projects/${projectId}` ? projectData : null,
+            objectPath: path,
+        }
     }
 
-    const objectDoc = await db.doc(path).get()
-    if (!objectDoc.exists) {
+    if (!objectDoc || !objectDoc.exists) {
         throw new Error('Object not found')
     }
 
@@ -151,6 +175,16 @@ async function assertObjectAccess(db, userId, projectId, objectType, objectId) {
         throw new Error('User does not have access to this object')
     }
 
+    return {
+        userData,
+        projectData,
+        objectData,
+        objectPath: path,
+    }
+}
+
+async function assertObjectAccess(db, userId, projectId, objectType, objectId) {
+    await verifyObjectAccessWithDocs(db, userId, projectId, objectType, objectId)
     return true
 }
 
@@ -164,4 +198,5 @@ module.exports = {
     filterReadableObjects,
     getObjectDocPath,
     assertObjectAccess,
+    verifyObjectAccessWithDocs,
 }

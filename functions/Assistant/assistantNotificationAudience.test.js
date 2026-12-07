@@ -73,6 +73,28 @@ describe('narrowAssistantNotificationRecipients', () => {
         ).resolves.toEqual({ followerIds: [], userIdsToNotify: [] })
     })
 
+    test('reuses preloaded project and parent docs with zero Firestore reads', async () => {
+        const db = {
+            doc: jest.fn(() => {
+                throw new Error('Should not read Firestore when authoritative docs are preloaded')
+            }),
+        }
+
+        await expect(
+            narrowAssistantNotificationRecipients(
+                db,
+                { projectId: 'p1', objectType: 'topics', objectId: 'chat-1' },
+                { followerIds: ['caller', 'stranger'], userIdsToNotify: ['member', 'stranger'] },
+                {
+                    projectData: { userIds: ['caller', 'member'] },
+                    parentData: { isPublicFor: ['caller'] },
+                    parentPath: 'chatObjects/p1/chats/chat-1',
+                }
+            )
+        ).resolves.toEqual({ followerIds: ['caller'], userIdsToNotify: [] })
+        expect(db.doc).not.toHaveBeenCalled()
+    })
+
     test('both callables pass only the narrowed lists to the run', () => {
         const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8')
         const callable = name => {
@@ -83,6 +105,11 @@ describe('narrowAssistantNotificationRecipients', () => {
         expect(askToBot).toMatch(/narrowAssistantNotificationRecipients\(/)
         expect(askToBot).toMatch(/recipients\.userIdsToNotify,\s*isPublicFor,/)
         expect(askToBot).toMatch(/assistantId,\s*recipients\.followerIds,/)
+
+        const askToBotUs = callable('askToBotUsSecondGen')
+        expect(askToBotUs).toMatch(/narrowAssistantNotificationRecipients\(/)
+        expect(askToBotUs).toMatch(/recipients\.userIdsToNotify,\s*isPublicFor,/)
+        expect(askToBotUs).toMatch(/assistantId,\s*recipients\.followerIds,/)
 
         const preConfig = callable('generatePreConfigTaskResultSecondGen')
         expect(preConfig).toMatch(/narrowAssistantNotificationRecipients\(/)

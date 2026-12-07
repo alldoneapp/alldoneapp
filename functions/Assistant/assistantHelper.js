@@ -2104,11 +2104,15 @@ async function getDynamicDelegationToolSchemas(allowedTools, toolRuntimeContext 
 }
 
 function buildDynamicToolSchemasCacheKey(allowedTools, toolRuntimeContext = null, contextVersion = 'p0:g0:x0') {
+    // Only the three dynamic tool toggles influence delegation, external integration, and MCP schemas.
+    // Ignoring unrelated static/implicit tool names maximizes cache reuse and allows Step 2 prefetching.
+    const dynamicToggleKeys = new Set([TALK_TO_ASSISTANT_TOOL_KEY, EXTERNAL_TOOLS_KEY, MCP_SERVERS_TOOL_KEY])
     const normalizedAllowedTools = Array.isArray(allowedTools)
-        ? [...allowedTools]
-              .map(tool => String(tool || '').trim())
-              .filter(Boolean)
-              .sort()
+        ? [
+              ...new Set(
+                  allowedTools.map(tool => String(tool || '').trim()).filter(tool => dynamicToggleKeys.has(tool))
+              ),
+          ].sort()
         : []
     return JSON.stringify({
         projectId: String(toolRuntimeContext?.projectId || ''),
@@ -2280,9 +2284,8 @@ async function getDynamicToolSchemasWithCache(allowedTools, toolRuntimeContext =
         ])
 
         const data = { delegationToolSchemas, externalToolSchemas, mcpToolSchemas, mcpApps }
-        try {
-            await writeDynamicToolSchemasToPersistedCache(key, data)
-        } catch (error) {
+        // Persist asynchronously so the OpenAI call is not blocked on a cross-region cache write.
+        writeDynamicToolSchemasToPersistedCache(key, data).catch(error => {
             console.warn('🔧 TOOL SCHEMAS CACHE: PERSISTED_WRITE_FAILED', {
                 contextVersion,
                 projectId: toolRuntimeContext?.projectId || null,
@@ -2290,7 +2293,7 @@ async function getDynamicToolSchemasWithCache(allowedTools, toolRuntimeContext =
                 requestUserId: toolRuntimeContext?.requestUserId || null,
                 error: error.message,
             })
-        }
+        })
         dynamicToolSchemasCache.set(key, {
             timestamp: Date.now(),
             data,
@@ -2897,47 +2900,70 @@ async function interactWithChatStream(
     const additionalToolSchemas = toolRuntimeContext?.additionalToolSchemas || []
     // An unverified caller gets no implicit tools either (no skills, no wiki).
     const callerUnverified = require('../shared/callerVerification').isUnverifiedCallerRuntime(toolRuntimeContext)
-    // load_skill is implicit (no per-assistant toggle): it becomes available whenever the
-    // assistant has chat-usable skills enabled. The skill list itself is the access control.
-    if (
-        !callerUnverified &&
-        toolRuntimeContext?.projectId &&
-        toolRuntimeContext?.assistantId &&
-        !runtimeAllowedTools.includes('load_skill')
-    ) {
-        try {
-            const { hasChatSkillsEnabled } = require('./assistantSkills')
-            if (await hasChatSkillsEnabled(toolRuntimeContext.projectId, toolRuntimeContext.assistantId)) {
-                runtimeAllowedTools.push('load_skill')
-            }
-        } catch (error) {
-            console.warn('🧩 SKILLS: load_skill availability check failed', { error: error.message })
-        }
-    }
-    // The project wiki's tools, offered to members of a project that has a wiki (see
-    // KnowledgeBase/knowledgeBaseAssistant.js for which runs may read and which may correct).
-    try {
-        const { getKnowledgeBaseToolNamesForRun } = require('../KnowledgeBase/knowledgeBaseAssistant')
-        const wikiToolNames = callerUnverified
-            ? []
-            : await getKnowledgeBaseToolNamesForRun({ db: admin.firestore(), toolRuntimeContext })
-        wikiToolNames.forEach(toolName => !runtimeAllowedTools.includes(toolName) && runtimeAllowedTools.push(toolName))
-    } catch (error) {
-        console.warn('[knowledge base] Wiki tool availability check failed', { error: error.message })
-    }
-    // Chat cards (AT-3209), offered in every app chat run unless the kill switch is off. Decided here,
-    // before the answer comment exists; whether a call may run is checked again at execution, once its
-    // hook is set.
-    try {
-        const { getChatUiToolNamesForRun } = require('./chatUi/chatUiTool')
-        const chatUiToolNames = callerUnverified
-            ? []
-            : await getChatUiToolNamesForRun({ db: admin.firestore(), toolRuntimeContext })
-        chatUiToolNames.forEach(
+    const implicitToolsCacheKey = `${toolRuntimeContext?.projectId || ''}|${toolRuntimeContext?.assistantId || ''}|${
+        callerUnverified ? '1' : '0'
+    }|${toolRuntimeContext?.allowKnowledgeCorrections === true ? '1' : '0'}`
+    const cachedImplicitTools =
+        toolRuntimeContext && toolRuntimeContext._resolvedImplicitToolsKey === implicitToolsCacheKey
+            ? toolRuntimeContext._resolvedImplicitTools
+            : null
+
+    if (Array.isArray(cachedImplicitTools)) {
+        cachedImplicitTools.forEach(
             toolName => !runtimeAllowedTools.includes(toolName) && runtimeAllowedTools.push(toolName)
         )
-    } catch (error) {
-        console.warn('[chat ui] show_ui availability check failed', { error: error.message })
+    } else if (!callerUnverified) {
+        // Resolve implicit tools (load_skill, project wiki, chat cards) in parallel instead of
+        // three sequential Firestore round trips, and reuse pre-resolved counts from addBaseInstructions.
+        const needsSkillCheck =
+            !!(toolRuntimeContext?.projectId && toolRuntimeContext?.assistantId) &&
+            !runtimeAllowedTools.includes('load_skill')
+        const [skillTools, wikiToolNames, chatUiToolNames] = await Promise.all([
+            needsSkillCheck
+                ? typeof toolRuntimeContext?.resolvedChatSkillsCount === 'number'
+                    ? Promise.resolve(toolRuntimeContext.resolvedChatSkillsCount > 0 ? ['load_skill'] : [])
+                    : Promise.resolve()
+                          .then(async () => {
+                              const { hasChatSkillsEnabled } = require('./assistantSkills')
+                              return (await hasChatSkillsEnabled(
+                                  toolRuntimeContext.projectId,
+                                  toolRuntimeContext.assistantId
+                              ))
+                                  ? ['load_skill']
+                                  : []
+                          })
+                          .catch(error => {
+                              console.warn('🧩 SKILLS: load_skill availability check failed', { error: error.message })
+                              return []
+                          })
+                : Promise.resolve([]),
+            Promise.resolve()
+                .then(async () => {
+                    const { getKnowledgeBaseToolNamesForRun } = require('../KnowledgeBase/knowledgeBaseAssistant')
+                    return await getKnowledgeBaseToolNamesForRun({ db: admin.firestore(), toolRuntimeContext })
+                })
+                .catch(error => {
+                    console.warn('[knowledge base] Wiki tool availability check failed', { error: error.message })
+                    return []
+                }),
+            Promise.resolve()
+                .then(async () => {
+                    const { getChatUiToolNamesForRun } = require('./chatUi/chatUiTool')
+                    return await getChatUiToolNamesForRun({ db: admin.firestore(), toolRuntimeContext })
+                })
+                .catch(error => {
+                    console.warn('[chat ui] show_ui availability check failed', { error: error.message })
+                    return []
+                }),
+        ])
+        const resolvedImplicitTools = [...new Set([...skillTools, ...wikiToolNames, ...chatUiToolNames])]
+        resolvedImplicitTools.forEach(
+            toolName => !runtimeAllowedTools.includes(toolName) && runtimeAllowedTools.push(toolName)
+        )
+        if (toolRuntimeContext && typeof toolRuntimeContext === 'object') {
+            toolRuntimeContext._resolvedImplicitToolsKey = implicitToolsCacheKey
+            toolRuntimeContext._resolvedImplicitTools = resolvedImplicitTools
+        }
     }
     // Research that hit its limit ends with one more reply. It gets no lookup tools, but keeps the
     // tools that act, so a run asked to research and then save can still save (the 2026-11-11
@@ -12009,7 +12035,12 @@ async function storeChunks(
         // The assistant's settings (allowedTools, model, etc.) don't change mid-run, so fetch
         // once and reuse instead of force-refreshing on every tool iteration (which was costing
         // several seconds per step). Fresh at run start, cached for the rest of the run.
-        let cachedRunAssistant = null
+        // Reuse the assistant already force-refreshed at Step 1 when passed via toolRuntimeContext.
+        let cachedRunAssistant =
+            toolRuntimeContext?.preloadedAssistant &&
+            (toolRuntimeContext.preloadedAssistant.uid === assistantId || !assistantId)
+                ? Promise.resolve(toolRuntimeContext.preloadedAssistant)
+                : null
         const getRunAssistant = async () => {
             if (!cachedRunAssistant) {
                 cachedRunAssistant = getAssistantForChat(projectId, assistantId, requestUserId, {
@@ -13707,6 +13738,7 @@ async function getAssistantForChat(projectId, assistantId, userId = null, option
     }
 
     let assistant = null
+    let assistantSource = null
     if (assistantId) {
         const db = admin.firestore()
         const parallelStart = Date.now()
@@ -13719,22 +13751,28 @@ async function getAssistantForChat(projectId, assistantId, userId = null, option
         const projectAssistant = projectDoc?.exists ? { ...projectDoc.data(), uid: projectDoc.id } : null
         // Project-level assistant settings must override global defaults when both exist.
         assistant = projectAssistant || globalAssistant
+        assistantSource = projectAssistant ? 'project' : globalAssistant ? 'global' : null
         console.log('⚙️ ASSISTANT SETTINGS: Fetched assistant data (batched)', {
             cacheHit: false,
             parallelDuration: `${parallelDuration}ms`,
             foundInGlobal: !!globalAssistant,
             foundInProject: !!projectAssistant,
-            selectedSource: projectAssistant ? 'project' : globalAssistant ? 'global' : 'none',
+            selectedSource: assistantSource || 'none',
         })
 
         // If not found, check user's default project (for cross-project assistant use)
         if (!assistant && userId) {
-            const userDoc = await db.doc(`users/${userId}`).get()
-            const defaultProjectId = userDoc.exists ? userDoc.data().defaultProjectId : null
+            const defaultProjectId =
+                options?.preloadedUser?.defaultProjectId ||
+                (await db
+                    .doc(`users/${userId}`)
+                    .get()
+                    .then(doc => (doc.exists ? doc.data().defaultProjectId : null)))
             if (defaultProjectId && defaultProjectId !== projectId) {
                 const defaultProjectDoc = await db.doc(`assistants/${defaultProjectId}/items/${assistantId}`).get()
                 if (defaultProjectDoc.exists) {
                     assistant = { ...defaultProjectDoc.data(), uid: defaultProjectDoc.id }
+                    assistantSource = 'default_project'
                     console.log('⚙️ ASSISTANT SETTINGS: Found assistant in user default project', {
                         defaultProjectId,
                         assistantId,
@@ -13752,6 +13790,13 @@ async function getAssistantForChat(projectId, assistantId, userId = null, option
     }
     // Provide fallback defaults for missing fields
     assistant = assistant || {}
+    if (assistantSource) {
+        Object.defineProperty(assistant, '_assistantSource', {
+            value: assistantSource,
+            enumerable: false,
+            configurable: true,
+        })
+    }
     assistant.model = normalizeModelKey(assistant?.model || MODEL_GPT6_SOL)
     assistant.temperature = assistant?.temperature || 'TEMPERATURE_NORMAL'
     assistant.reasoningEffort = normalizeAssistantReasoningEffort(assistant?.reasoningEffort, assistant.model)
@@ -13928,12 +13973,17 @@ async function resolveCurrentAssistantDocForToolExecution(projectId, assistantId
     return null
 }
 
-async function getHeartbeatSettingsContextMessage(projectId, assistantId, requestUserId = null) {
-    const resolvedAssistant = await resolveCurrentAssistantDocForToolExecution(projectId, assistantId, requestUserId)
+async function getHeartbeatSettingsContextMessage(projectId, assistantId, requestUserId = null, preloaded = null) {
+    const resolvedAssistant = preloaded?.preloadedAssistant
+        ? {
+              assistant: preloaded.preloadedAssistant,
+              source: preloaded.preloadedAssistant._assistantSource || 'project',
+          }
+        : await resolveCurrentAssistantDocForToolExecution(projectId, assistantId, requestUserId)
     if (!resolvedAssistant) return ''
 
-    let userData = null
-    if (requestUserId) {
+    let userData = preloaded?.preloadedUser || null
+    if (!userData && requestUserId) {
         const userDoc = await admin
             .firestore()
             .doc(`users/${requestUserId}`)
@@ -13948,8 +13998,13 @@ async function getHeartbeatSettingsContextMessage(projectId, assistantId, reques
     })
 }
 
-async function getAssistantSettingsContextMessage(projectId, assistantId, requestUserId = null) {
-    const resolved = await resolveCurrentAssistantDocForToolExecution(projectId, assistantId, requestUserId)
+async function getAssistantSettingsContextMessage(projectId, assistantId, requestUserId = null, preloaded = null) {
+    const resolved = preloaded?.preloadedAssistant
+        ? {
+              assistant: preloaded.preloadedAssistant,
+              source: preloaded.preloadedAssistant._assistantSource || 'project',
+          }
+        : await resolveCurrentAssistantDocForToolExecution(projectId, assistantId, requestUserId)
     if (!resolved) return ''
 
     const assistant = resolved.assistant || {}
@@ -13978,18 +14033,21 @@ async function getAssistantSettingsContextMessage(projectId, assistantId, reques
     return lines.join('\n')
 }
 
-async function getProjectDescriptionContextMessage(projectId) {
+async function getProjectDescriptionContextMessage(projectId, preloaded = null) {
     if (!projectId) return ''
 
-    const projectDoc = await admin
-        .firestore()
-        .doc(`projects/${projectId}`)
-        .get()
-        .catch(() => null)
+    let project = preloaded?.preloadedProject || null
+    if (!project) {
+        const projectDoc = await admin
+            .firestore()
+            .doc(`projects/${projectId}`)
+            .get()
+            .catch(() => null)
 
-    if (!projectDoc?.exists) return ''
+        if (!projectDoc?.exists) return ''
+        project = projectDoc.data() || {}
+    }
 
-    const project = projectDoc.data() || {}
     const description = typeof project.description === 'string' ? project.description : ''
 
     return [
@@ -14014,21 +14072,25 @@ async function getAssistantThreadStateContextMessage(projectId, objectType, obje
     return compactedState ? buildCompactThreadContextMessage(compactedState) : ''
 }
 
-async function getUserDescriptionContextMessage(projectId, userId) {
+async function getUserDescriptionContextMessage(projectId, userId, preloaded = null) {
     if (!userId) return ''
 
-    const userDocPromise = admin
-        .firestore()
-        .doc(`users/${userId}`)
-        .get()
-        .catch(() => null)
-    const projectDocPromise = projectId
-        ? admin
+    const userDocPromise = preloaded?.preloadedUser
+        ? Promise.resolve({ exists: true, data: () => preloaded.preloadedUser })
+        : admin
               .firestore()
-              .doc(`projects/${projectId}`)
+              .doc(`users/${userId}`)
               .get()
               .catch(() => null)
-        : Promise.resolve(null)
+    const projectDocPromise = preloaded?.preloadedProject
+        ? Promise.resolve({ exists: true, data: () => preloaded.preloadedProject })
+        : projectId
+          ? admin
+                .firestore()
+                .doc(`projects/${projectId}`)
+                .get()
+                .catch(() => null)
+          : Promise.resolve(null)
 
     // AT-3072: the private profile kept up to date every night, for this user's own runs only.
     const { getAssistantProfileContextLines } = require('../AssistantProfile/assistantProfileContext')
@@ -14340,76 +14402,156 @@ async function addBaseInstructions(
         ])
     }
 
-    if (assistantContext?.projectId && assistantContext?.requestUserId) {
-        try {
-            const userMemoryContext = await getUserMemoryContextMessage({
-                projectId: assistantContext.projectId,
-                requestUserId: assistantContext.requestUserId,
-            })
-            if (userMemoryContext) messages.push(['system', parseTextForUseLiKePrompt(userMemoryContext)])
-        } catch (error) {
-            console.warn('ASSISTANT CONTEXT: Failed to load user memory context', {
-                projectId: assistantContext.projectId,
-                requestUserId: assistantContext.requestUserId,
-                error: error.message,
-            })
-        }
+    const preloadedContextData = {
+        preloadedUser: assistantContext?.preloadedUser || null,
+        preloadedProject: assistantContext?.preloadedProject || null,
+        preloadedAssistant: assistantContext?.preloadedAssistant || null,
     }
+    const runtimeTarget =
+        assistantContext?.sharedRuntimeContext && typeof assistantContext.sharedRuntimeContext === 'object'
+            ? assistantContext.sharedRuntimeContext
+            : assistantContext && typeof assistantContext === 'object'
+              ? assistantContext
+              : null
+    const hasHeartbeatTool = Array.isArray(allowedTools) && allowedTools.includes(UPDATE_HEARTBEAT_SETTINGS_TOOL_KEY)
+    const hasSettingsTool = Array.isArray(allowedTools) && allowedTools.includes(UPDATE_ASSISTANT_SETTINGS_TOOL_KEY)
 
-    if (assistantContext?.requestUserId) {
-        try {
-            const userDescriptionContextMessage = await getUserDescriptionContextMessage(
-                assistantContext.projectId,
-                assistantContext.requestUserId
-            )
-            if (userDescriptionContextMessage) {
-                messages.push(['system', parseTextForUseLiKePrompt(userDescriptionContextMessage)])
-            }
-        } catch (error) {
-            console.warn('ASSISTANT CONTEXT: Failed to load user description context', {
-                projectId: assistantContext?.projectId,
-                requestUserId: assistantContext.requestUserId,
-                error: error.message,
-            })
-        }
-    }
+    // Launch all independent context fetches concurrently; results are appended below in the exact
+    // deterministic order required for prompt cache stability.
+    const [
+        userMemoryContext,
+        userDescriptionContextMessage,
+        projectDescriptionContextMessage,
+        knowledgeBaseContextMessage,
+        heartbeatContextMessage,
+        settingsContextMessage,
+        preConfiguredTasksContext,
+        chatSkills,
+    ] = await Promise.all([
+        assistantContext?.projectId && assistantContext?.requestUserId
+            ? getUserMemoryContextMessage({
+                  projectId: assistantContext.projectId,
+                  requestUserId: assistantContext.requestUserId,
+              }).catch(error => {
+                  console.warn('ASSISTANT CONTEXT: Failed to load user memory context', {
+                      projectId: assistantContext.projectId,
+                      requestUserId: assistantContext.requestUserId,
+                      error: error.message,
+                  })
+                  return ''
+              })
+            : Promise.resolve(''),
+        assistantContext?.requestUserId
+            ? getUserDescriptionContextMessage(
+                  assistantContext.projectId,
+                  assistantContext.requestUserId,
+                  preloadedContextData
+              ).catch(error => {
+                  console.warn('ASSISTANT CONTEXT: Failed to load user description context', {
+                      projectId: assistantContext?.projectId,
+                      requestUserId: assistantContext.requestUserId,
+                      error: error.message,
+                  })
+                  return ''
+              })
+            : Promise.resolve(''),
+        assistantContext?.projectId
+            ? getProjectDescriptionContextMessage(assistantContext.projectId, preloadedContextData).catch(error => {
+                  console.warn('ASSISTANT CONTEXT: Failed to load project description context', {
+                      projectId: assistantContext.projectId,
+                      error: error.message,
+                  })
+                  return ''
+              })
+            : Promise.resolve(''),
+        assistantContext?.projectId && assistantContext?.requestUserId
+            ? Promise.resolve()
+                  .then(async () => {
+                      const { getKnowledgeBaseContextMessage } = require('../KnowledgeBase/knowledgeBaseAssistant')
+                      const wikiContext = {
+                          ...assistantContext,
+                          preloadedProject: preloadedContextData.preloadedProject,
+                      }
+                      const message = await getKnowledgeBaseContextMessage({
+                          db: admin.firestore(),
+                          context: wikiContext,
+                      })
+                      if (runtimeTarget && wikiContext.resolvedKnowledgeBaseAvailability) {
+                          runtimeTarget.resolvedKnowledgeBaseAvailability =
+                              wikiContext.resolvedKnowledgeBaseAvailability
+                      }
+                      return message
+                  })
+                  .catch(error => {
+                      console.warn('ASSISTANT CONTEXT: Failed to load project wiki context', {
+                          projectId: assistantContext.projectId,
+                          error: error.message,
+                      })
+                      return ''
+                  })
+            : Promise.resolve(''),
+        hasHeartbeatTool
+            ? getHeartbeatSettingsContextMessage(
+                  assistantContext?.projectId,
+                  assistantContext?.assistantId,
+                  assistantContext?.requestUserId,
+                  preloadedContextData
+              ).catch(error => {
+                  console.warn('ASSISTANT CONTEXT: Failed to load heartbeat settings context', {
+                      projectId: assistantContext?.projectId,
+                      assistantId: assistantContext?.assistantId,
+                      error: error.message,
+                  })
+                  return ''
+              })
+            : Promise.resolve(''),
+        hasSettingsTool
+            ? getAssistantSettingsContextMessage(
+                  assistantContext?.projectId,
+                  assistantContext?.assistantId,
+                  assistantContext?.requestUserId,
+                  preloadedContextData
+              ).catch(error => {
+                  console.warn('ASSISTANT CONTEXT: Failed to load assistant settings context', {
+                      projectId: assistantContext?.projectId,
+                      assistantId: assistantContext?.assistantId,
+                      error: error.message,
+                  })
+                  return ''
+              })
+            : Promise.resolve(''),
+        getPreConfiguredTasksContextMessage(assistantContext?.projectId, assistantContext?.assistantId),
+        assistantContext?.projectId && assistantContext?.assistantId
+            ? Promise.resolve()
+                  .then(async () => {
+                      const { loadChatSkillsForAssistant } = require('./assistantSkills')
+                      const skills = await loadChatSkillsForAssistant(
+                          assistantContext.projectId,
+                          assistantContext.assistantId,
+                          preloadedContextData.preloadedAssistant
+                      )
+                      if (runtimeTarget) runtimeTarget.resolvedChatSkillsCount = skills.length
+                      return skills
+                  })
+                  .catch(error => {
+                      console.warn('🧩 SKILLS CONTEXT: Failed to load skills index', {
+                          projectId: assistantContext?.projectId || null,
+                          assistantId: assistantContext?.assistantId || null,
+                          error: error.message,
+                      })
+                      return []
+                  })
+            : Promise.resolve([]),
+    ])
 
-    if (assistantContext?.projectId) {
-        try {
-            const projectDescriptionContextMessage = await getProjectDescriptionContextMessage(
-                assistantContext.projectId
-            )
-
-            if (projectDescriptionContextMessage) {
-                messages.push(['system', parseTextForUseLiKePrompt(projectDescriptionContextMessage)])
-            }
-        } catch (error) {
-            console.warn('ASSISTANT CONTEXT: Failed to load project description context', {
-                projectId: assistantContext.projectId,
-                error: error.message,
-            })
-        }
-    }
-
+    if (userMemoryContext) messages.push(['system', parseTextForUseLiKePrompt(userMemoryContext)])
+    if (userDescriptionContextMessage)
+        messages.push(['system', parseTextForUseLiKePrompt(userDescriptionContextMessage)])
+    if (projectDescriptionContextMessage)
+        messages.push(['system', parseTextForUseLiKePrompt(projectDescriptionContextMessage)])
     // The project wiki's index, right after the manual briefing it complements. Kept in the stable
     // prefix: it changes about once a day.
-    if (assistantContext?.projectId && assistantContext?.requestUserId) {
-        try {
-            const { getKnowledgeBaseContextMessage } = require('../KnowledgeBase/knowledgeBaseAssistant')
-            const knowledgeBaseContextMessage = await getKnowledgeBaseContextMessage({
-                db: admin.firestore(),
-                context: assistantContext,
-            })
-            if (knowledgeBaseContextMessage) {
-                messages.push(['system', parseTextForUseLiKePrompt(knowledgeBaseContextMessage)])
-            }
-        } catch (error) {
-            console.warn('ASSISTANT CONTEXT: Failed to load project wiki context', {
-                projectId: assistantContext.projectId,
-                error: error.message,
-            })
-        }
-    }
+    if (knowledgeBaseContextMessage) messages.push(['system', parseTextForUseLiKePrompt(knowledgeBaseContextMessage)])
 
     // Add emphasis on immediate action for tool-enabled assistants
     if (Array.isArray(allowedTools) && allowedTools.length > 0) {
@@ -14609,23 +14751,9 @@ async function addBaseInstructions(
             'When the user asks to update their user description or profile update, use update_user_description. By default this updates the global settings user description, which is added to all chats and threads for that user. In a project chat, any project-specific user description is added on top and takes precedence for that project. When editing the user description, treat the current user description as the base text, preserve useful existing content unless the user clearly asks for a rewrite, and if the user wants to update only one project-specific user description by name call get_user_projects first so you can inspect the exact project name before writing.',
         ])
     }
-    if (Array.isArray(allowedTools) && allowedTools.includes(UPDATE_HEARTBEAT_SETTINGS_TOOL_KEY)) {
-        try {
-            const heartbeatContextMessage = await getHeartbeatSettingsContextMessage(
-                assistantContext?.projectId,
-                assistantContext?.assistantId,
-                assistantContext?.requestUserId
-            )
-
-            if (heartbeatContextMessage) {
-                messages.push(['system', parseTextForUseLiKePrompt(heartbeatContextMessage)])
-            }
-        } catch (error) {
-            console.warn('ASSISTANT CONTEXT: Failed to load heartbeat settings context', {
-                projectId: assistantContext?.projectId,
-                assistantId: assistantContext?.assistantId,
-                error: error.message,
-            })
+    if (hasHeartbeatTool) {
+        if (heartbeatContextMessage) {
+            messages.push(['system', parseTextForUseLiKePrompt(heartbeatContextMessage)])
         }
 
         messages.push([
@@ -14633,23 +14761,9 @@ async function addBaseInstructions(
             'When the user asks to change heartbeat settings, use update_heartbeat_settings. When editing the heartbeat prompt, treat the current heartbeat prompt as the base text, preserve its existing intent unless the user clearly asks for a rewrite, and only replace the full prompt when the user explicitly wants a full replacement. Each heartbeat prompt change snapshots the previous prompt into heartbeatPromptHistory, retaining the latest 10 versions for rollback.',
         ])
     }
-    if (Array.isArray(allowedTools) && allowedTools.includes(UPDATE_ASSISTANT_SETTINGS_TOOL_KEY)) {
-        try {
-            const settingsContextMessage = await getAssistantSettingsContextMessage(
-                assistantContext?.projectId,
-                assistantContext?.assistantId,
-                assistantContext?.requestUserId
-            )
-
-            if (settingsContextMessage) {
-                messages.push(['system', parseTextForUseLiKePrompt(settingsContextMessage)])
-            }
-        } catch (error) {
-            console.warn('ASSISTANT CONTEXT: Failed to load assistant settings context', {
-                projectId: assistantContext?.projectId,
-                assistantId: assistantContext?.assistantId,
-                error: error.message,
-            })
+    if (hasSettingsTool) {
+        if (settingsContextMessage) {
+            messages.push(['system', parseTextForUseLiKePrompt(settingsContextMessage)])
         }
 
         messages.push([
@@ -14667,11 +14781,7 @@ async function addBaseInstructions(
             'When you are doing a long-running workflow across multiple projects or other repeated units, use compact_thread_context after finishing a unit whenever the earlier detailed reasoning is no longer needed in full. Preserve the important results, progress, and next-step state in the summary so the thread can continue from compacted working memory. Compaction is an intermediate step: immediately continue the original request while units remain. For project-description batches, read get_user_projects first and supply the full intended projectIds on the first compaction; keep that scope fixed. Server-verified progress takes precedence over counts in the summary.',
         ])
     }
-    const preConfiguredTasksContext = await getPreConfiguredTasksContextMessage(
-        assistantContext?.projectId,
-        assistantContext?.assistantId
-    )
-    if (preConfiguredTasksContext.message) {
+    if (preConfiguredTasksContext?.message) {
         messages.push(['system', parseTextForUseLiKePrompt(preConfiguredTasksContext.message)])
         console.log('🤖 PRECONFIG CONTEXT: Added pre-configured task instructions', {
             projectId: assistantContext?.projectId || null,
@@ -14683,38 +14793,24 @@ async function addBaseInstructions(
 
     // Skills index (progressive disclosure level 1): one line per enabled skill.
     // The full skill body only enters context when the model calls load_skill.
-    if (assistantContext?.projectId && assistantContext?.assistantId) {
-        try {
-            const { loadChatSkillsForAssistant, buildSkillsIndexBlock } = require('./assistantSkills')
-            const chatSkills = await loadChatSkillsForAssistant(
-                assistantContext.projectId,
-                assistantContext.assistantId
-            )
-            if (chatSkills.length > 0) {
-                messages.push(['system', parseTextForUseLiKePrompt(buildSkillsIndexBlock(chatSkills))])
-                if (
-                    Array.isArray(allowedTools) &&
-                    allowedTools.includes('update_task') &&
-                    chatSkills.some(skill => skill.name === 'task-prioritization')
-                ) {
-                    messages.push([
-                        'system',
-                        'Before assigning or changing task priority through update_task, call load_skill with name "task-prioritization" and follow the returned instructions.',
-                    ])
-                }
-                console.log('🧩 SKILLS CONTEXT: Added skills index', {
-                    projectId: assistantContext.projectId,
-                    assistantId: assistantContext.assistantId,
-                    skillCount: chatSkills.length,
-                })
-            }
-        } catch (error) {
-            console.warn('🧩 SKILLS CONTEXT: Failed to load skills index', {
-                projectId: assistantContext?.projectId || null,
-                assistantId: assistantContext?.assistantId || null,
-                error: error.message,
-            })
+    if (Array.isArray(chatSkills) && chatSkills.length > 0) {
+        const { buildSkillsIndexBlock } = require('./assistantSkills')
+        messages.push(['system', parseTextForUseLiKePrompt(buildSkillsIndexBlock(chatSkills))])
+        if (
+            Array.isArray(allowedTools) &&
+            allowedTools.includes('update_task') &&
+            chatSkills.some(skill => skill.name === 'task-prioritization')
+        ) {
+            messages.push([
+                'system',
+                'Before assigning or changing task priority through update_task, call load_skill with name "task-prioritization" and follow the returned instructions.',
+            ])
         }
+        console.log('🧩 SKILLS CONTEXT: Added skills index', {
+            projectId: assistantContext.projectId,
+            assistantId: assistantContext.assistantId,
+            skillCount: chatSkills.length,
+        })
     }
     messages.push([
         'system',
@@ -16038,25 +16134,41 @@ async function loadCurrentTaskWorkflowDescription(projectId, task, viewerUserId)
     }
 }
 
-async function getCurrentObjectContextData(projectId, objectType, objectId, viewerUserId = null) {
+async function getCurrentObjectContextData(projectId, objectType, objectId, viewerUserId = null, preloaded = null) {
     if (objectType === 'artifacts') {
         const [projectDoc, artifactDoc] = await Promise.all([
-            admin.firestore().doc(`projects/${projectId}`).get(),
-            admin.firestore().doc(`artifactItems/${projectId}/artifacts/${objectId}`).get(),
+            preloaded?.preloadedProject ? Promise.resolve(null) : admin.firestore().doc(`projects/${projectId}`).get(),
+            preloaded?.preloadedObjectData
+                ? Promise.resolve(null)
+                : admin.firestore().doc(`artifactItems/${projectId}/artifacts/${objectId}`).get(),
         ])
         return {
-            projectData: projectDoc.exists ? { id: projectDoc.id || projectId, ...(projectDoc.data() || {}) } : null,
-            objectData: artifactDoc.exists ? { id: artifactDoc.id || objectId, ...(artifactDoc.data() || {}) } : null,
+            projectData: preloaded?.preloadedProject
+                ? { id: projectId, ...preloaded.preloadedProject }
+                : projectDoc?.exists
+                  ? { id: projectDoc.id || projectId, ...(projectDoc.data() || {}) }
+                  : null,
+            objectData: preloaded?.preloadedObjectData
+                ? { id: objectId, ...preloaded.preloadedObjectData }
+                : artifactDoc?.exists
+                  ? { id: artifactDoc.id || objectId, ...(artifactDoc.data() || {}) }
+                  : null,
         }
     }
     if (objectType !== 'tasks') return { projectData: null, objectData: null }
 
     const [projectDoc, taskDoc] = await Promise.all([
-        admin.firestore().doc(`projects/${projectId}`).get(),
-        admin.firestore().doc(`items/${projectId}/tasks/${objectId}`).get(),
+        preloaded?.preloadedProject ? Promise.resolve(null) : admin.firestore().doc(`projects/${projectId}`).get(),
+        preloaded?.preloadedObjectData
+            ? Promise.resolve(null)
+            : admin.firestore().doc(`items/${projectId}/tasks/${objectId}`).get(),
     ])
 
-    const objectData = taskDoc.exists ? { id: taskDoc.id || objectId, ...(taskDoc.data() || {}) } : null
+    const objectData = preloaded?.preloadedObjectData
+        ? { id: objectId, ...preloaded.preloadedObjectData }
+        : taskDoc?.exists
+          ? { id: taskDoc.id || objectId, ...(taskDoc.data() || {}) }
+          : null
     let parentGoalData = null
     const workflowDescriptionPromise = loadCurrentTaskWorkflowDescription(projectId, objectData, viewerUserId)
 
@@ -16071,7 +16183,11 @@ async function getCurrentObjectContextData(projectId, objectType, objectId, view
     }
 
     return {
-        projectData: projectDoc.exists ? { id: projectDoc.id || projectId, ...(projectDoc.data() || {}) } : null,
+        projectData: preloaded?.preloadedProject
+            ? { id: projectId, ...preloaded.preloadedProject }
+            : projectDoc?.exists
+              ? { id: projectDoc.id || projectId, ...(projectDoc.data() || {}) }
+              : null,
         objectData,
         parentGoalData,
         workflowDescription: await workflowDescriptionPromise,
@@ -16101,28 +16217,39 @@ async function getOptimizedContextMessages(
     assistantId,
     options = {}
 ) {
-    const compactedThreadState = assistantId
-        ? await loadAssistantThreadState(admin.firestore(), projectId, objectType, objectId, assistantId).catch(
-              () => null
-          )
-        : null
-    const trimHistoryBeforeMs =
-        compactedThreadState && Number.isFinite(Number(compactedThreadState.trimHistoryBeforeMs))
-            ? Number(compactedThreadState.trimHistoryBeforeMs)
-            : 0
+    const baseMessages = []
+    const preloadedContextData = {
+        preloadedUser: options.preloadedUser || null,
+        preloadedProject: options.preloadedProject || null,
+        preloadedAssistant: options.preloadedAssistant || null,
+        preloadedObjectData: options.preloadedObjectData || null,
+    }
 
-    // Start all operations in parallel
+    // Start ALL independent reads (thread state, messages, chat, notes, object context, and the
+    // base instruction prefix) in a single parallel wave instead of staging them sequentially.
     const parallelPromises = [
+        // Fetch compacted thread state
+        options.hasPreloadedThreadState
+            ? Promise.resolve(options.preloadedThreadState || null)
+            : assistantId
+              ? loadAssistantThreadState(admin.firestore(), projectId, objectType, objectId, assistantId).catch(
+                    () => null
+                )
+              : Promise.resolve(null),
         // Fetch messages
-        admin
-            .firestore()
-            .collection(`chatComments/${projectId}/${objectType}/${objectId}/comments`)
-            .orderBy('created', 'desc')
-            .limit(THREAD_CONTEXT_MESSAGE_LIMIT)
-            .get()
-            .then(snapshot => snapshot.docs),
+        options.preloadedCommentDocsPromise
+            ? options.preloadedCommentDocsPromise
+            : Array.isArray(options.preloadedCommentDocs)
+              ? Promise.resolve(options.preloadedCommentDocs)
+              : admin
+                    .firestore()
+                    .collection(`chatComments/${projectId}/${objectType}/${objectId}/comments`)
+                    .orderBy('created', 'desc')
+                    .limit(THREAD_CONTEXT_MESSAGE_LIMIT)
+                    .get()
+                    .then(snapshot => snapshot.docs),
         // Fetch chat/object data to get the topic name
-        getChat(projectId, objectId).catch(() => null),
+        options.preloadedChat ? Promise.resolve(options.preloadedChat) : getChat(projectId, objectId).catch(() => null),
     ]
 
     // If we need notes context, fetch the specific message in parallel
@@ -16160,10 +16287,33 @@ async function getOptimizedContextMessages(
 
     // Fetch the current parent object in parallel. The same formatter is reused by VM handoff,
     // keeping interactive and delegated executions grounded in one canonical task context.
-    parallelPromises.push(getCurrentObjectContextData(projectId, objectType, objectId, userId))
+    parallelPromises.push(getCurrentObjectContextData(projectId, objectType, objectId, userId, preloadedContextData))
 
-    const [commentDocs, chatData, notesContext, currentNoteContext, currentObjectContextData] =
+    // Keep the reusable assistant prefix first. Conversation history and live object/task
+    // context follow it so their frequent changes do not invalidate the stable cache prefix.
+    parallelPromises.push(
+        addBaseInstructions(baseMessages, assistantName, language, instructions, allowedTools, userTimezoneOffset, {
+            projectId,
+            assistantId,
+            requestUserId: userId,
+            objectType,
+            objectId,
+            messageId,
+            // Only a run answering a member directly may correct the project wiki.
+            allowKnowledgeCorrections: options.allowKnowledgeCorrections === true,
+            preloadedUser: options.preloadedUser || null,
+            preloadedProject: options.preloadedProject || null,
+            preloadedAssistant: options.preloadedAssistant || null,
+            sharedRuntimeContext: options.sharedRuntimeContext || null,
+        })
+    )
+
+    const [compactedThreadState, commentDocs, chatData, notesContext, currentNoteContext, currentObjectContextData] =
         await Promise.all(parallelPromises)
+    const trimHistoryBeforeMs =
+        compactedThreadState && Number.isFinite(Number(compactedThreadState.trimHistoryBeforeMs))
+            ? Number(compactedThreadState.trimHistoryBeforeMs)
+            : 0
 
     // Collect messages from conversation history
     const messages = []
@@ -16231,21 +16381,7 @@ async function getOptimizedContextMessages(
     }
 
     const conversationMessages = messages.reverse()
-    const baseMessages = []
     const volatileContextMessages = []
-
-    // Keep the reusable assistant prefix first. Conversation history and live object/task
-    // context follow it so their frequent changes do not invalidate the stable cache prefix.
-    await addBaseInstructions(baseMessages, assistantName, language, instructions, allowedTools, userTimezoneOffset, {
-        projectId,
-        assistantId,
-        requestUserId: userId,
-        objectType,
-        objectId,
-        messageId,
-        // Only a run answering a member directly may correct the project wiki.
-        allowKnowledgeCorrections: options.allowKnowledgeCorrections === true,
-    })
 
     const compactedThreadContextMessage = compactedThreadState
         ? buildCompactThreadContextMessage(compactedThreadState)

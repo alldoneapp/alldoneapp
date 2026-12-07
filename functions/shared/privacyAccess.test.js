@@ -5,6 +5,7 @@ const {
     filterReadableObjects,
     assertProjectAccess,
     assertObjectAccess,
+    verifyObjectAccessWithDocs,
 } = require('./privacyAccess')
 
 function makeDoc(data) {
@@ -73,6 +74,31 @@ describe('privacyAccess', () => {
         await expect(assertObjectAccess(db, 'user-1', 'project-1', 'tasks', 'task-1')).resolves.toBe(true)
         await expect(assertObjectAccess(db, 'user-1', 'project-1', 'tasks', 'task-hidden')).rejects.toThrow(
             'User does not have access to this object'
+        )
+    })
+
+    test('verifyObjectAccessWithDocs returns authoritative docs in one batch and preserves error order', async () => {
+        const db = makeDb({
+            'users/user-1': { displayName: 'Karsten', gold: 100 },
+            'projects/project-1': { name: 'Privat', userIds: ['user-1'] },
+            'chatObjects/project-1/chats/chat-1': { title: 'Chat', isPublicFor: [0] },
+            'chatObjects/project-1/chats/chat-private': { title: 'Secret', isPublicFor: ['other'] },
+        })
+
+        await expect(verifyObjectAccessWithDocs(db, 'user-1', 'project-1', 'topics', 'chat-1')).resolves.toEqual({
+            userData: { displayName: 'Karsten', gold: 100 },
+            projectData: { name: 'Privat', userIds: ['user-1'] },
+            objectData: { title: 'Chat', isPublicFor: [0] },
+            objectPath: 'chatObjects/project-1/chats/chat-1',
+        })
+        await expect(verifyObjectAccessWithDocs(db, 'missing', 'project-1', 'topics', 'chat-1')).rejects.toThrow(
+            'User not found'
+        )
+        await expect(verifyObjectAccessWithDocs(db, 'user-1', 'project-1', 'topics', 'chat-private')).rejects.toThrow(
+            'User does not have access to this object'
+        )
+        await expect(verifyObjectAccessWithDocs(db, 'user-1', 'project-1', 'topics', 'missing')).rejects.toThrow(
+            'Object not found'
         )
     })
 })

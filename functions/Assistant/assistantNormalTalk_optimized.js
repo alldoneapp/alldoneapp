@@ -10,17 +10,20 @@ const {
     getMaxTokensForModel,
     COMPLETION_MAX_TOKENS,
     ENCODE_MESSAGE_GAP,
+    THREAD_CONTEXT_MESSAGE_LIMIT,
     getMessageTextForTokenCounting,
+    filterAllowedToolsForRuntimeContext,
+    getDynamicToolSchemasWithCache,
 } = require('./assistantHelper')
 const { resolveUserTimezoneOffset } = require('./contextTimestampHelper')
 const { buildToolUserContext } = require('./toolUserContext')
 const { runAutomaticThreadCompaction } = require('./automaticThreadCompaction')
-const { resolveThreadAssistantModel } = require('./threadAssistantModel')
+const { AUTO_COMPACTION_DEFAULTS } = require('./rollingThreadCompaction')
+const { resolveThreadAssistantModel, getThreadAssistantModelOverride } = require('./threadAssistantModel')
 const { readThreadAssistantModelOverride } = require('./threadAssistantModelStore')
 
 const { getBaseUrl } = require('../Utils/HelperFunctionsCloud')
 const { getUserData } = require('../Users/usersFirestore')
-const { Tiktoken } = require('@dqbd/tiktoken/lite')
 const { encodeOrdinaryText } = require('./assistantTextSafety')
 
 const ENCODE_INITIAL_GAP = 3
@@ -28,19 +31,18 @@ const {
     ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS: INTERACTIVE_ASSISTANT_MAX_RUN_WALL_CLOCK_MS,
 } = require('./assistantRunLimits')
 
-// Pre-load heavy JSON and encoder at module load time (cold start)
-console.log('🚀 [TIMING] Pre-loading tiktoken JSON at module load...')
-const jsonLoadStart = Date.now()
-const cl100k_base = require('@dqbd/tiktoken/encoders/cl100k_base.json')
-console.log(`✅ [TIMING] Tiktoken JSON loaded: ${Date.now() - jsonLoadStart}ms`)
-
-// Pre-initialize tiktoken encoder immediately after JSON load
-const encoderInitStart = Date.now()
-const encoder = new Tiktoken(cl100k_base.bpe_ranks, cl100k_base.special_tokens, cl100k_base.pat_str)
-console.log(`✅ [TIMING] Tiktoken encoder initialized: ${Date.now() - encoderInitStart}ms`)
-
+// Lazily initialize Tiktoken on first use so cold starts do not pay ~250-300ms before the first
+// request even begins access/context work (and short chats skip Tiktoken until Gold settlement).
+let cachedEncoder = null
 function getEncoder() {
-    return encoder // Always return pre-initialized encoder
+    if (!cachedEncoder) {
+        const initStart = Date.now()
+        const { Tiktoken } = require('@dqbd/tiktoken/lite')
+        const cl100k_base = require('@dqbd/tiktoken/encoders/cl100k_base.json')
+        cachedEncoder = new Tiktoken(cl100k_base.bpe_ranks, cl100k_base.special_tokens, cl100k_base.pat_str)
+        console.log(`✅ [TIMING] Tiktoken encoder lazily initialized: ${Date.now() - initStart}ms`)
+    }
+    return cachedEncoder
 }
 
 async function askToOpenAIBotOptimized(
@@ -75,21 +77,30 @@ async function askToOpenAIBotOptimized(
     })
 
     try {
-        const assistantRunLockRef = assistantRunLockId
-            ? admin.firestore().doc(`assistantRunLocks/${assistantRunLockId}`)
-            : null
+        const db = admin.firestore()
+        const assistantRunLockRef = assistantRunLockId ? db.doc(`assistantRunLocks/${assistantRunLockId}`) : null
         const { throwIfAssistantRunCancelled } = require('./assistantRunIdempotency')
-        await throwIfAssistantRunCancelled(assistantRunLockRef)
+        // askToBotSecondGen just acquired this lock milliseconds ago; skip the redundant immediate read.
+        if (runOptions.skipInitialCancellationCheck !== true) {
+            await throwIfAssistantRunCancelled(assistantRunLockRef)
+        }
 
-        // Step 1: Fetch user and assistant data in parallel
+        const preloadedUser = runOptions.preloadedUser || null
+        const preloadedProject = runOptions.preloadedProject || null
+        const preloadedChat = runOptions.preloadedChat || null
+        const preloadedObjectData = runOptions.preloadedObjectData || preloadedChat || null
+
+        // Step 1: Fetch user, assistant, and thread model override in parallel (reusing preloaded docs when available)
         const step1Start = Date.now()
         // The thread's own model pin (AT-2502) is read alongside the other two, so honouring it
         // costs no wall clock. It is best-effort: a failed read answers null and the run uses the
         // assistant's model exactly as it did before the feature existed.
         const [user, assistant, threadModelOverride] = await Promise.all([
-            getUserData(userId),
-            getAssistantForChat(projectId, assistantId, userId, { forceRefresh: true }),
-            readThreadAssistantModelOverride(admin.firestore(), projectId, objectType, objectId),
+            preloadedUser ? Promise.resolve(preloadedUser) : getUserData(userId),
+            getAssistantForChat(projectId, assistantId, userId, { forceRefresh: true, preloadedUser }),
+            preloadedObjectData
+                ? Promise.resolve(getThreadAssistantModelOverride(preloadedObjectData))
+                : readThreadAssistantModelOverride(db, projectId, objectType, objectId),
         ])
         const step1Duration = Date.now() - step1Start
 
@@ -99,6 +110,8 @@ async function askToOpenAIBotOptimized(
             userGold: user?.gold,
             assistantModel: assistant?.model,
             threadModelOverride,
+            reusedPreloadedUser: !!preloadedUser,
+            reusedPreloadedObject: !!preloadedObjectData,
             elapsed: `${Date.now() - functionStartTime}ms`,
         })
 
@@ -156,49 +169,60 @@ async function askToOpenAIBotOptimized(
             humanTurn: !automaticCommentReply,
             // The message lock of this run, so a workflow step it approves waits for it to finish.
             runLockId: assistantRunLockId || null,
-        }
-        const { loadAnnaContext, loadAnnaHistoryContext, annaInstructions } = require('./annaWorkspace')
-        const annaContext = await loadAnnaContext(admin.firestore(), baseToolRuntimeContext, { includeActivity: true })
-        if (annaContext) {
-            baseToolRuntimeContext.annaConversation = true
-            annaContext.history = await loadAnnaHistoryContext(admin.firestore(), baseToolRuntimeContext, {
-                projectOnly: annaContext.project?.projectOnlyContext === true,
-            })
-        }
-        // AT-3071: a project assistant's chat tracks substantial work as its own task, like Anna.
-        const { isChatTaskTrackingConversation, chatTaskTrackingInstructions } = require('./chatTaskTracking')
-        if (isChatTaskTrackingConversation(baseToolRuntimeContext)) baseToolRuntimeContext.chatTaskTracking = true
-        // Like Anna, a project assistant's chat knows where the tasks delegated from it stand now.
-        // Loaded alongside the context messages; empty unless the chat really tracks work.
-        const chatDelegatedTasksPromise = baseToolRuntimeContext.chatTaskTracking
-            ? require('./delegatedTasksContext').loadChatDelegatedTasksContext(
-                  admin.firestore(),
-                  baseToolRuntimeContext
-              )
-            : Promise.resolve('')
-
-        // At 19 uncompacted messages this is a hard safety gate. A failed/stale compaction
-        // aborts the run so no message can fall beyond the current 20-message context window
-        // without first being represented in the cumulative summary.
-        const hardCompaction = await runAutomaticThreadCompaction({
-            projectId,
-            objectType,
-            objectId,
-            assistantId: runtimeAssistantId,
-            triggeringMessageId: messageId,
-            model,
-            hardOnly: true,
-            toolRuntimeContext: baseToolRuntimeContext,
-        })
-        if (hardCompaction.hard && !hardCompaction.compacted) {
-            throw new Error(`Hard thread compaction did not complete: ${hardCompaction.reason}`)
+            // Reuse the assistant freshly loaded in Step 1 inside tool loops instead of force-refreshing again.
+            preloadedAssistant: assistant,
         }
 
-        // Step 2: Parallel fetch context messages and common data
+        // Step 2: Run Anna context (+ history), chat delegated tasks, context messages, common data,
+        // and dynamic tool schema prefetch all in ONE parallel wave.
         const step2Start = Date.now()
         const allowedTools = Array.isArray(assistant.allowedTools) ? assistant.allowedTools : []
-        const [messages, commonData] = await Promise.all([
-            // Fetch context messages
+        const { isAnnaChatId, loadAnnaContext, annaInstructions } = require('./annaWorkspace')
+        const { isChatTaskTrackingConversation, chatTaskTrackingInstructions } = require('./chatTaskTracking')
+        const maybeAnnaChat = ['topics', 'chats'].includes(objectType) && isAnnaChatId(objectId, userId)
+        const preloadChatDelegatedTasks = !maybeAnnaChat && isChatTaskTrackingConversation(baseToolRuntimeContext)
+
+        // Prefetch dynamic tool schemas (delegation, external tools, MCP) in parallel with context loading.
+        // Because the cache key depends only on the three dynamic toggles, Step 4 hits memory/in-flight immediately.
+        const runtimeToolsForPrefetch = filterAllowedToolsForRuntimeContext(allowedTools, baseToolRuntimeContext)
+        getDynamicToolSchemasWithCache(runtimeToolsForPrefetch, baseToolRuntimeContext).catch(() => null)
+
+        const commentDocsPromise = db
+            .collection(`chatComments/${projectId}/${objectType}/${objectId}/comments`)
+            .orderBy('created', 'desc')
+            .limit(THREAD_CONTEXT_MESSAGE_LIMIT)
+            .get()
+            .then(snapshot => snapshot.docs)
+
+        const annaContextPromise = maybeAnnaChat
+            ? loadAnnaContext(db, baseToolRuntimeContext, {
+                  includeActivity: true,
+                  includeHistory: true,
+                  preloadedChat,
+                  preloadedProject,
+                  preloadedUser: user,
+              })
+            : Promise.resolve(null)
+
+        const chatDelegatedTasksPromise = preloadChatDelegatedTasks
+            ? require('./delegatedTasksContext').loadChatDelegatedTasksContext(db, baseToolRuntimeContext)
+            : Promise.resolve('')
+
+        const contextMessageOptions = {
+            allowKnowledgeCorrections,
+            preloadedUser: user,
+            preloadedProject,
+            preloadedChat,
+            preloadedObjectData,
+            preloadedAssistant: assistant,
+            preloadedCommentDocsPromise: commentDocsPromise,
+            sharedRuntimeContext: baseToolRuntimeContext,
+        }
+
+        const [annaContext, chatDelegatedTasks, commentDocs, initialMessages, commonData] = await Promise.all([
+            annaContextPromise,
+            chatDelegatedTasksPromise,
+            commentDocsPromise,
             getOptimizedContextMessages(
                 messageId,
                 projectId,
@@ -211,11 +235,60 @@ async function askToOpenAIBotOptimized(
                 userTimezoneOffset,
                 userId,
                 runtimeAssistantId,
-                { allowKnowledgeCorrections }
+                contextMessageOptions
             ),
-            // Pre-fetch common data needed for storeBotAnswerStream
-            getCommonDataOptimized(projectId, objectType, objectId),
+            getCommonDataOptimized(projectId, objectType, objectId, {
+                preloadedProject,
+                preloadedChat,
+            }),
         ])
+
+        if (annaContext) {
+            baseToolRuntimeContext.annaConversation = true
+        }
+        // AT-3071: a project assistant's chat tracks substantial work as its own task, like Anna.
+        if (isChatTaskTrackingConversation(baseToolRuntimeContext)) baseToolRuntimeContext.chatTaskTracking = true
+
+        // At 19 uncompacted messages this is a hard safety gate. A failed/stale compaction
+        // aborts the run so no message can fall beyond the current 20-message context window
+        // without first being represented in the cumulative summary.
+        // Skip the extra Firestore round trips completely when the thread has fewer than 19 messages total.
+        let messages = initialMessages
+        if (commentDocs.length >= AUTO_COMPACTION_DEFAULTS.hardMessageCount) {
+            const hardCompaction = await runAutomaticThreadCompaction({
+                projectId,
+                objectType,
+                objectId,
+                assistantId: runtimeAssistantId,
+                triggeringMessageId: messageId,
+                model,
+                hardOnly: true,
+                toolRuntimeContext: baseToolRuntimeContext,
+            })
+            if (hardCompaction.hard && !hardCompaction.compacted) {
+                throw new Error(`Hard thread compaction did not complete: ${hardCompaction.reason}`)
+            }
+            if (hardCompaction.compacted) {
+                messages = await getOptimizedContextMessages(
+                    messageId,
+                    projectId,
+                    objectType,
+                    objectId,
+                    language,
+                    displayName,
+                    instructions,
+                    allowedTools,
+                    userTimezoneOffset,
+                    userId,
+                    runtimeAssistantId,
+                    {
+                        ...contextMessageOptions,
+                        preloadedCommentDocsPromise: Promise.resolve(commentDocs),
+                    }
+                )
+            }
+        }
+
         if (annaContext)
             messages.push(['system', annaInstructions(annaContext, { allowedTools, mcpServers: assistant.mcpServers })])
         const chatTaskTrackingText = baseToolRuntimeContext.chatTaskTracking
@@ -223,14 +296,19 @@ async function askToOpenAIBotOptimized(
             : ''
         if (chatTaskTrackingText) {
             messages.push(['system', chatTaskTrackingText])
-            const chatDelegatedTasks = await chatDelegatedTasksPromise
-            if (chatDelegatedTasks) messages.push(['system', chatDelegatedTasks])
+            const resolvedChatDelegatedTasks =
+                chatDelegatedTasks ||
+                (maybeAnnaChat
+                    ? await require('./delegatedTasksContext').loadChatDelegatedTasksContext(db, baseToolRuntimeContext)
+                    : '')
+            if (resolvedChatDelegatedTasks) messages.push(['system', resolvedChatDelegatedTasks])
         } else delete baseToolRuntimeContext.chatTaskTracking
         const step2Duration = Date.now() - step2Start
 
         console.log('✅ [TIMING] Step 2 - PARALLEL Context & Common Data fetch', {
             duration: `${step2Duration}ms`,
             messagesCount: messages?.length,
+            commentDocsCount: commentDocs?.length || 0,
             hasCommonData: !!commonData,
             elapsed: `${Date.now() - functionStartTime}ms`,
         })
@@ -318,7 +396,7 @@ async function askToOpenAIBotOptimized(
         if (aiCommentText) {
             await throwIfAssistantRunCancelled(assistantRunLockRef)
             const step6Start = Date.now()
-            const encoder = getEncoder() // Reuse pre-initialized encoder
+            const encoder = getEncoder() // Reuse lazily initialized encoder
             await reduceGoldWhenChatWithAI(userId, user.gold, model, aiCommentText, contextMessages, encoder, {
                 projectId,
                 objectId,
@@ -388,12 +466,26 @@ async function askToOpenAIBotOptimized(
     }
 }
 
-// Optimized context generation with caching
+// Optimized context generation with byte-length fast path (avoids loading Tiktoken before first token
+// when the full prompt is guaranteed to fit inside the model's context budget).
 function generateContextOptimized(messages, model) {
-    const encoder = getEncoder()
     const totalMaxTokens = getMaxTokensForModel(model) || 16000
     // Reserve tokens for the completion response
     let unusedTokens = totalMaxTokens - COMPLETION_MAX_TOKENS
+
+    // In byte-level BPE (cl100k_base), every UTF-8 byte produces at most 1 token, so
+    // Buffer.byteLength(text, 'utf8') is a strict upper bound on encodeOrdinaryText(encoder, text).length.
+    let upperBoundTokens = ENCODE_INITIAL_GAP
+    for (let i = 0; i < messages.length; i++) {
+        const messageText = getMessageTextForTokenCounting(messages[i][1])
+        upperBoundTokens += Buffer.byteLength(String(messageText || ''), 'utf8') + ENCODE_MESSAGE_GAP
+        if (upperBoundTokens > unusedTokens) break
+    }
+    if (upperBoundTokens <= unusedTokens) {
+        return messages.slice()
+    }
+
+    const encoder = getEncoder()
     const contextMessages = []
 
     try {
@@ -410,25 +502,29 @@ function generateContextOptimized(messages, model) {
             }
         }
     } finally {
-        // Keep the pre-initialized encoder alive
+        // Keep the lazily initialized encoder alive
     }
 
     return contextMessages.reverse()
 }
 
-// Pre-fetch common data needed for storeBotAnswerStream
-async function getCommonDataOptimized(projectId, objectType, objectId) {
+// Pre-fetch common data needed for storeBotAnswerStream (reusing preloaded docs when available)
+async function getCommonDataOptimized(projectId, objectType, objectId, preloaded = null) {
     const [project, chat] = await Promise.all([
-        admin
-            .firestore()
-            .doc(`projects/${projectId}`)
-            .get()
-            .then(doc => ({ id: projectId, ...doc.data() })),
-        admin
-            .firestore()
-            .doc(`chatObjects/${projectId}/chats/${objectId}`)
-            .get()
-            .then(doc => doc.data()),
+        preloaded?.preloadedProject
+            ? Promise.resolve({ id: projectId, ...preloaded.preloadedProject })
+            : admin
+                  .firestore()
+                  .doc(`projects/${projectId}`)
+                  .get()
+                  .then(doc => ({ id: projectId, ...doc.data() })),
+        preloaded?.preloadedChat
+            ? Promise.resolve(preloaded.preloadedChat)
+            : admin
+                  .firestore()
+                  .doc(`chatObjects/${projectId}/chats/${objectId}`)
+                  .get()
+                  .then(doc => doc.data()),
     ])
 
     const chatLink = getLinkedParentChatUrl(projectId, objectType, objectId)

@@ -49,6 +49,7 @@ const ASSISTANT_RUN_HOSTS = [
         boundedEventTrigger: true,
     },
     { name: 'askToBotSecondGen', maxRunWallClockMs: ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS },
+    { name: 'askToBotUsSecondGen', maxRunWallClockMs: ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS },
     { name: 'generatePreConfigTaskResultSecondGen', maxRunWallClockMs: ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS },
     // Hosts the contact "Enrich profile" research run inside the contact's chat.
     { name: 'enrichContactProfileSecondGen', maxRunWallClockMs: ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS },

@@ -27,28 +27,38 @@ function getThreadParentPath(projectId, objectType, objectId) {
     return getObjectDocPath(projectId, type, objectId)
 }
 
-async function resolveThreadAudience(db, { projectId, objectType, objectId }) {
+async function resolveThreadAudience(db, { projectId, objectType, objectId }, preloaded = null) {
     if (!projectId || !objectId) return { members: new Set(), canRead: () => false }
-
-    const projectDoc = await db.doc(`projects/${projectId}`).get()
-    const memberIds = projectDoc.exists && Array.isArray(projectDoc.data()?.userIds) ? projectDoc.data().userIds : []
-    const members = new Set(memberIds)
 
     const type = String(objectType || '').trim()
     const parentPath = getThreadParentPath(projectId, type, objectId)
+
+    const hasPreloadedProject = !!preloaded?.projectData
+    const hasPreloadedParent = !!parentPath && !!preloaded?.parentData && preloaded?.parentPath === parentPath
+
+    const [projectDoc, parentDoc] = await Promise.all([
+        hasPreloadedProject ? Promise.resolve(null) : db.doc(`projects/${projectId}`).get(),
+        !parentPath || hasPreloadedParent ? Promise.resolve(null) : db.doc(parentPath).get(),
+    ])
+
+    const projectData = hasPreloadedProject ? preloaded.projectData : projectDoc?.exists ? projectDoc.data() : null
+    const memberIds = Array.isArray(projectData?.userIds) ? projectData.userIds : []
+    const members = new Set(memberIds)
+
     if (!parentPath) {
         // Assistant boards: every member may read them (rules: recipients.hasOnly(project userIds)).
         return { members, canRead: () => true }
     }
 
-    const parentDoc = await db.doc(parentPath).get()
-    if (!parentDoc.exists) {
+    const parentExists = hasPreloadedParent ? true : !!parentDoc?.exists
+    if (!parentExists) {
         // A member's own board in a contact-typed thread has no contact document.
         const isMemberBoard = (type === 'contacts' || type === 'users') && members.has(objectId)
         return { members, canRead: () => isMemberBoard }
     }
 
-    const isPublicFor = Array.isArray(parentDoc.data()?.isPublicFor) ? parentDoc.data().isPublicFor : []
+    const parentData = hasPreloadedParent ? preloaded.parentData : parentDoc.data()
+    const isPublicFor = Array.isArray(parentData?.isPublicFor) ? parentData.isPublicFor : []
     const visibleToAll = isPublicFor.includes(FEED_PUBLIC_FOR_ALL)
     return { members, canRead: uid => visibleToAll || isPublicFor.includes(uid) }
 }
@@ -57,10 +67,15 @@ async function resolveThreadAudience(db, { projectId, objectType, objectId }) {
  * Narrows caller-proposed recipient lists to the thread's audience. Returns new arrays and never
  * adds anyone. Fails closed: if the audience cannot be read, nobody is notified.
  */
-async function narrowAssistantNotificationRecipients(db, thread, { followerIds, userIdsToNotify } = {}) {
+async function narrowAssistantNotificationRecipients(
+    db,
+    thread,
+    { followerIds, userIdsToNotify } = {},
+    preloaded = null
+) {
     let audience
     try {
-        audience = await resolveThreadAudience(db, thread)
+        audience = await resolveThreadAudience(db, thread, preloaded)
     } catch (error) {
         console.warn('assistantNotificationAudience: could not resolve the thread audience', {
             projectId: thread?.projectId,
