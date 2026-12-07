@@ -156,7 +156,7 @@ async function getInboxDays({ db, userId, userData = {}, startDate, endDate, det
             'A day lists the tasks that were on Today at its start (tasks) with what happened to each by the end of the day (outcome.result: done, postponed, left or gone). Today has no outcomes until the next day closes it.',
             'Schema 1 days (before 2026-12-02) have no people, project-order or milestone features, and their waitingForOther is always false.',
             'Tasks created and finished on the same day never appear; count real completions for capacity.',
-            'From schema 3 (2026-12-02 on) every task has a silent prediction (rec keep/postpone/someday, conf, pDone, pTriage, basis, hardLimits) and a closed day has predictionScore (triage precision and recall, done misses, calibration, by origin and by postpone count).',
+            'From schema 3 (2026-12-02 on) every task has a silent prediction (rec keep/postpone/someday, conf, pDone, pTriage, basis, hardLimits) and a closed day has predictionScore (triage precision and recall, done misses, calibration, by origin and by postpone count). Since 2026-12-07 (scores with hitRule "sameDay") a hit is a move off Today by the user at any time that day and only pTriage >= 0.8 is predicted postpone; earlier scores counted only moves before 11:00 and used 0.5.',
         ],
     }
 }

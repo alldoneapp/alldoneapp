@@ -8,6 +8,7 @@ const {
     postponedBucket,
     predictEntry,
     scorePredictions,
+    TRIAGE_THRESHOLD,
 } = require('./inboxDayPrediction')
 
 const HOUR = 60 * 60 * 1000
@@ -154,6 +155,23 @@ describe('predictEntry', () => {
         expect(otherProject.basis).toBe('all')
     })
 
+    test('below the 0.8 bar a task is kept, even when it is mostly swiped', () => {
+        // Swiped on three of the last five mornings, done on the other two.
+        const days = [5, 4, 3, 2, 1].map(back =>
+            closedDay(back, [
+                entry({
+                    key: 'p1:t',
+                    outcome: back % 2 === 1 ? swiped(morning(DEC_1 - back * DAY)) : done(),
+                }),
+            ])
+        )
+        const prediction = predictEntry(buildPredictionModel(days, { now: NOW }), entry({ key: 'p1:t' }), { now: NOW })
+        expect(prediction.pTriage).toBeGreaterThan(0.5)
+        expect(prediction.pTriage).toBeLessThan(TRIAGE_THRESHOLD)
+        expect(prediction).toMatchObject({ rec: 'keep' })
+        expect(prediction.conf).toBeCloseTo(1 - prediction.pTriage, 3)
+    })
+
     test('a hard limit keeps the task, whatever the statistics say', () => {
         const model = buildPredictionModel(history(), { now: NOW })
         const prediction = predictEntry(model, entry({ key: 'p1:zombie', priority: 'must_do' }), { now: NOW })
@@ -193,7 +211,7 @@ describe('scorePredictions', () => {
                 predicted('postpone', 0.92, { outcome: swiped(morning(day)) }), // hit
                 predicted('someday', 0.81, { outcome: swiped(morning(day), BACKLOG) }), // hit, someday hit
                 predicted('postpone', 0.75, { outcome: done(), origin: 'email' }), // done miss
-                predicted('postpone', 0.55, { outcome: swiped(evening(day)) }), // evening: no triage hit
+                predicted('postpone', 0.85, { outcome: swiped(evening(day)) }), // evening: a hit, not a morning hit
                 predicted('keep', 0.7, { outcome: swiped(morning(day)) }), // missed triage
                 predicted('keep', 0.8, { outcome: done() }),
                 predicted('keep', 0.8, { outcome: left() }),
@@ -205,11 +223,16 @@ describe('scorePredictions', () => {
         expect(score).toMatchObject({
             scored: 7,
             predictedPostpone: 4,
-            triageHits: 2,
+            hitRule: 'sameDay',
+            threshold: 0.8,
+            triageHits: 3,
+            userPostpones: 4,
+            morningHits: 2,
             morningPostpones: 3,
             doneMisses: 1,
-            triagePrecision: 0.5,
-            triageRecall: 0.667,
+            triagePrecision: 0.75,
+            triageRecall: 0.75,
+            morningPrecision: 0.5,
             doneMissRate: 0.25,
             done: 2,
             doneMissShareOfDone: 0.5,
@@ -217,9 +240,8 @@ describe('scorePredictions', () => {
             somedayHits: 1,
             calibration: {
                 0.9: { n: 1, hits: 1 },
-                0.8: { n: 1, hits: 1 },
+                0.8: { n: 2, hits: 2 },
                 0.7: { n: 1, hits: 0 },
-                0.5: { n: 1, hits: 0 },
             },
         })
         expect(score.byOrigin.email).toMatchObject({ scored: 1, predictedPostpone: 1, doneMisses: 1, doneMissRate: 1 })

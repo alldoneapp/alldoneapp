@@ -15,10 +15,19 @@ const { BACKLOG_DATE_NUMERIC } = require('../Utils/HelperFunctionsCloud')
  * weighted more. When the day is closed the next night, `scorePredictions` compares the
  * predictions with what the user did and stores the hit rates on the day.
  *
- * Two targets, scored separately (concept review 2026-11-27):
- *   - morning triage (Phase 3, automation): was the task moved off Today by the user in the
- *     morning (before MORNING_CUTOFF_HOUR local time)? Evening moves mean "no time left".
+ * Two targets, scored separately (concept review 2026-11-27, revised 2026-12-07):
+ *   - triage (Phase 3, automation): the model learns `pTriage` from moves off Today by the user in
+ *     the morning (before MORNING_CUTOFF_HOUR local time), the deliberate clean-up. A prediction
+ *     is scored as a hit when the user moved the task off Today that day at any time
+ *     (`hitRule: 'sameDay'`, since 2026-12-07): the owner clears Today around noon at weekends,
+ *     so with a morning-only hit every weekend day scored 0 %. The morning-only share is still
+ *     stored (`morningHits`, `morningPrecision`). The nightly auto-postpone never counts: a move
+ *     after the day ended is `left`, not `postponed` (inboxDayDataset.resolveOutcome).
  *   - completion (Phase 2, filling the day): was it done that day?
+ * A task is predicted postpone/someday only from TRIAGE_THRESHOLD on (0.5 before 2026-12-07).
+ * Replayed on the owner's 2–6 Dec 2026: 0.5 gave 92.7 % same-day hits and 7.3 % done misses,
+ * 0.8 gave 97.6 % and 2.4 % (weekdays 98.5 % and 1.5 %) and covers about 60 % of the user's moves.
+ * Learning `pTriage` from same-day moves instead scored worse at every bar tried (0.8–0.95).
  * Predictions only ever use earlier days, so every score is out of sample.
  */
 
@@ -27,6 +36,8 @@ const HALF_LIFE_DAYS = 14 // a day four weeks back counts a quarter
 const PRIOR_STRENGTH = 20 // a group with fewer than ~20 cases leans on the broader one
 const TASK_PRIOR_STRENGTH = 3 // a task's own history counts after a few days
 const MORNING_CUTOFF_HOUR = 11
+const TRIAGE_THRESHOLD = 0.8 // pTriage from which a task is predicted postpone/someday
+const HIT_RULE = 'sameDay' // stored on each score: hits count a move off Today at any time that day
 const NEW_TASK_HOURS = 48
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -183,7 +194,7 @@ function predictEntry(model, entry, { now }) {
 
     let rec = REC_KEEP
     let conf = 1 - pTriage
-    if (hardLimits.length === 0 && pTriage >= 0.5) {
+    if (hardLimits.length === 0 && pTriage >= TRIAGE_THRESHOLD) {
         rec = pPostponed > 0 && pSomeday / pPostponed >= 0.5 ? REC_SOMEDAY : REC_POSTPONE
         conf = pTriage
     }
@@ -201,14 +212,24 @@ function predictEntry(model, entry, { now }) {
 
 const ratio = (part, whole) => (whole > 0 ? round(part / whole) : null)
 
-const emptyTally = () => ({ scored: 0, predictedPostpone: 0, triageHits: 0, morningPostpones: 0, doneMisses: 0 })
+const emptyTally = () => ({
+    scored: 0,
+    predictedPostpone: 0,
+    triageHits: 0,
+    userPostpones: 0,
+    morningHits: 0,
+    morningPostpones: 0,
+    doneMisses: 0,
+})
 
 function tallyInto(tally, predicted, labels) {
     tally.scored++
+    if (labels.postponed) tally.userPostpones++
     if (labels.morningPostpone) tally.morningPostpones++
     if (predicted) {
         tally.predictedPostpone++
-        if (labels.morningPostpone) tally.triageHits++
+        if (labels.postponed) tally.triageHits++
+        if (labels.morningPostpone) tally.morningHits++
         if (labels.done) tally.doneMisses++
     }
 }
@@ -216,13 +237,15 @@ function tallyInto(tally, predicted, labels) {
 const withRates = tally => ({
     ...tally,
     triagePrecision: ratio(tally.triageHits, tally.predictedPostpone),
-    triageRecall: ratio(tally.triageHits, tally.morningPostpones),
+    triageRecall: ratio(tally.triageHits, tally.userPostpones),
+    morningPrecision: ratio(tally.morningHits, tally.predictedPostpone),
     doneMissRate: ratio(tally.doneMisses, tally.predictedPostpone),
 })
 
 /**
  * Pure: the day's hit rates. Only entries with a prediction from data (`basis` not 'none') and a
- * learnable outcome count. Triage: postpone/someday predicted vs. a morning move by the user.
+ * learnable outcome count. Triage: postpone/someday predicted vs. a move off Today by the user that
+ * day, at any time (`hitRule: 'sameDay'`); the morning-only share is kept as `morningPrecision`.
  * Done misses: predicted postpone, but the task was done that day (the risk of automating it).
  * Calibration: postpone predictions by confidence decile with their hits.
  */
@@ -265,12 +288,14 @@ function scorePredictions(entries, { timezoneOffset = 0 } = {}) {
             const decile = Math.min(9, Math.floor(prediction.conf * 10)) / 10
             const bin = (calibration[decile.toFixed(1)] = calibration[decile.toFixed(1)] || { n: 0, hits: 0 })
             bin.n++
-            if (labels.morningPostpone) bin.hits++
+            if (labels.postponed) bin.hits++
         }
     })
 
     const mapValues = (object, fn) => Object.fromEntries(Object.entries(object).map(([key, value]) => [key, fn(value)]))
     return {
+        hitRule: HIT_RULE,
+        threshold: TRIAGE_THRESHOLD,
         ...withRates(overall),
         done,
         doneMissShareOfDone: ratio(doneMissed, done),
@@ -298,6 +323,7 @@ async function loadHistoryDays({ db, userId, localDateKey, collection = 'inboxDa
 module.exports = {
     HISTORY_DAYS,
     MORNING_CUTOFF_HOUR,
+    TRIAGE_THRESHOLD,
     REC_KEEP,
     REC_POSTPONE,
     REC_SOMEDAY,

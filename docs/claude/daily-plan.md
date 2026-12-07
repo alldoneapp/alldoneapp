@@ -219,14 +219,25 @@ it only records, never changes a task.
   `someday`), `conf`, `pDone`, `pTriage` (moved off Today by the user before 11:00 local time),
   `pSomeday`, `basis` (`task` / `segment` / `group` / `all` / `none`), `n` and `hardLimits` (Must,
   focus, calendar, milestone at risk, someone waiting, new: < 48 h and never postponed). A hard
-  limit always gives `keep`, the probabilities stay for analysis. No closed day yet: `basis:
+  limit always gives `keep`, the probabilities stay for analysis. `postpone`/`someday` only from
+  `pTriage` ≥ `TRIAGE_THRESHOLD` (0.8 since 2026-12-07, before 0.5). No closed day yet: `basis:
 'none'`, nothing predicted. The day stores `predictionDays`. Closing the day adds
-  `predictionScore` (`scorePredictions`): triage precision/recall (a predicted postpone vs a morning
-  move; evening moves are "no time left", not triage), done misses (predicted postpone but done:
+  `predictionScore` (`scorePredictions`): triage precision/recall (a predicted postpone vs a move
+  off Today by the user that day at any time, `hitRule: 'sameDay'` since 2026-12-07; the
+  morning-only share stays as `morningHits`/`morningPrecision`), done misses (predicted postpone but done:
   the automation risk, per prediction and per done task), Brier score of `pDone`, someday hits,
   calibration by confidence decile, and the same tallies by origin and by postpone bucket.
   Predictions only use earlier days, so every score is out of sample; nothing is shown or changed
   for the user. Stage 2 (learned rules) and stage 3 (model call for unclear cases) build on this.
+- **Revision 2026-12-07 (owner's decision after the first five scored days).** Scores of 2–6 Dec
+  used the 0.5 bar and a morning-only hit: weekdays 85–95 %, weekends 0 % because the owner clears
+  Today around noon on Saturday and Sunday. Replayed with the same code on the owner's data: same-day
+  hit and 0.8 bar give 97.6 % hits and 2.4 % done misses over 2–6 Dec (weekdays 98.5 % / 1.5 %),
+  covering about 60 % of the user's moves. Learning `pTriage` from same-day moves instead was worse at
+  every bar tried (0.8: 94.6 % / 5.4 %), so the model still learns from morning moves. The Go
+  criterion "under 2 % done misses" is read per predicted move (`doneMissRate`); per done task
+  (`doneMissShareOfDone`) it stays around 7 %: the misses are tasks postponed 7–18 times that were
+  then done after all. Scores stored before the change have no `hitRule`.
 - **Reading it: `get_inbox_days`** (AT-3170, assistants and MCP on the same code,
   `functions/Tasks/inboxDayReader.js`, Tools Access key `get_inbox_days`, allowed by default as a
   read of the user's own data). Always `users/{creatorId}/inboxDays`, never another user's. Range
