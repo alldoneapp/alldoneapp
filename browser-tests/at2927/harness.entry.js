@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 import { createStore } from 'redux'
 import AnnaMessageAuthor from '../../components/Anna/AnnaMessageAuthor'
-import { getAnnaMessageClassName } from '../../components/Anna/annaMessageBubble'
 import '../../components/Anna/anna.css'
 import { colors } from '../../components/styles/global'
 import font from '../../assets/fonts/Roboto-Regular.ttf'
@@ -51,7 +50,6 @@ function App() {
                 '--anna-muted': colors.Text02,
                 '--anna-accent': colors.Primary200,
                 '--anna-neutral': colors.Grey200,
-                '--anna-tint': colors.UtilityBlue100,
                 '--anna-border': '#e4e9ee',
             }}
         >
@@ -62,10 +60,9 @@ function App() {
                             <article
                                 key={id}
                                 data-id={id}
-                                className={getAnnaMessageClassName({
-                                    own,
-                                    queued: message.submission?.status === 'queued',
-                                })}
+                                className={`anna-message ${own ? 'anna-message-user' : ''}${
+                                    message.submission?.status === 'queued' ? ' anna-message-queued' : ''
+                                }`}
                             >
                                 <AnnaMessageAuthor
                                     message={message}

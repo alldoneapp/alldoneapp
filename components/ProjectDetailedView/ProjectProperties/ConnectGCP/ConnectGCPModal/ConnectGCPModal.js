@@ -20,8 +20,6 @@ const MAX_MODAL_WIDTH = 520
 const CAP_LABELS = {
     'firestore.read': 'Firestore',
     'logging.read': 'Cloud Logging',
-    'bigquery.read': 'BigQuery',
-    'monitoring.read': 'Cloud Monitoring',
 }
 function formatCapabilities(capabilities) {
     return (capabilities || []).map(c => CAP_LABELS[c] || c).join(', ')

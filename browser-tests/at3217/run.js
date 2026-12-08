@@ -10,7 +10,7 @@
  * width it asserts, from the DOM:
  *   - every goal chip and the avatar sit inside the goal header, chip rows 8px apart, no overlaps
  *   - the progress fill stays inside the header and is `progress`% of its width
- *   - the General tasks header has no progress box and at most one outline (its position: at3235)
+ *   - the General tasks header has no progress box and exactly one outline
  *   - follow-up 3, for EVERY task row (calendar, priority, VM status, Email badge, inbox envelope,
  *     reminder, combinations, and rows without a leading chip): the chips are the title row's first
  *     items; the first title item sits beside the checkbox (no "phantom first line"); the first
@@ -478,8 +478,8 @@ async function run() {
         // General tasks header
         if (general.emptyBoxes) fail(`general header renders ${general.emptyBoxes} empty progress box(es)`)
         if (general.outlines > 1) fail(`general header draws ${general.outlines} outlines`)
-        // AT-3235 superseded "the title starts where goal titles start" (the 71px goal inset): the
-        // header is now a section label on the add-task / checkbox column. Pinned by at3235/run.js.
+        if (Math.abs(general.textLeft - general.goalTitleLeft) > 1)
+            fail(`general title starts at ${general.textLeft}, goal title at ${general.goalTitleLeft}`)
         // Task rows — follow-up 3: ONE rule for every row, with or without leading chips.
         const WRAPPING = [
             'cal-long',

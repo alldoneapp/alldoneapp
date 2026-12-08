@@ -229,13 +229,12 @@ const REMOTE_FETCH_PATTERN = /\b(?:curl|wget)\b/i
 
 // Read-shaped HTTPS endpoints that must be called with POST + a request body. These are the
 // reason the original policy was so noisy: Alldone's own VM prompt instructs the agent to read
-// Firestore, Cloud Logging, BigQuery, and Cloud Monitoring through exactly these, and
-// `-X POST`/`-d` made them look like mutations.
+// Cloud Logging and Firestore through exactly these, and `-X POST`/`-d` made them look like
+// mutations.
 const READ_ONLY_ENDPOINT_PATTERNS = [
     /firestore\.googleapis\.com[^\s'"]*:(?:runQuery|runAggregationQuery|listDocuments|listCollectionIds|batchGet)\b/i,
     /logging\.googleapis\.com[^\s'"]*\/entries:list\b/i,
-    /monitoring\.googleapis\.com[^\s'"]*\/timeSeries:(?:list|query)\b/i,
-    /bigquery\.googleapis\.com\/bigquery\/v2\/projects\/[^\s'"/]+\/queries(?:\?[^\s'"]*)?$/i,
+    /monitoring\.googleapis\.com[^\s'"]*\/timeSeries:list\b/i,
 ]
 
 const HTTP_WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
