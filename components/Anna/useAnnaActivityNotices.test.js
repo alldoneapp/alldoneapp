@@ -4,6 +4,8 @@ import useAnnaActivityNotices from './useAnnaActivityNotices'
 
 let mockState, root, container, notices, now
 jest.mock('react-redux', () => ({ useSelector: selector => selector(mockState) }))
+// The shared timeline (AT-3239) is covered with two sessions in useAnnaActivityNotices.multiDevice.test.js.
+jest.mock('./annaActivitySync', () => ({ annaActivitySync: { subscribe: () => () => {}, publish: () => true } }))
 const conversation = { projectId: 'p1', id: 'anna' }
 function Probe({ userId = 'u1', enabled = true, current = conversation }) {
     notices = useAnnaActivityNotices(userId, current, enabled)
@@ -143,7 +145,8 @@ it('baselines existing unread items and delayed historical snapshots, then recor
     now.mockReturnValue(2500)
     addFeeds([feed('new')])
     expect(notices).toHaveLength(1)
-    expect(notices[0]).toMatchObject({ kind: 'feed', created: 2500, projectId: 'p1', chatId: 'anna' })
+    // AT-3239: filed at the item's own time (2000), so every session sorts it at the same place.
+    expect(notices[0]).toMatchObject({ kind: 'feed', created: 2000, projectId: 'p1', chatId: 'anna' })
     addFeeds([])
     addFeeds([feed('new')])
     expect(notices).toHaveLength(1)
@@ -222,16 +225,35 @@ it('includes red-counted notifications without applying a second, different thre
     expect(notices).toHaveLength(2)
 })
 
-it('does not replay updates received in Alldone-only mode', () => {
+it('catches up on updates that arrived in Alldone-only mode and are still unread (AT-3239)', () => {
     render()
     render({ enabled: false })
+    now.mockReturnValue(3000)
     mockState.followedFeedsAmount = 1
-    mockState.followedFeedsData = { p1: [feed('while-closed')] }
+    mockState.followedFeedsData = { p1: [feed('while-away', 2000), feed('read-while-away', 2100)] }
+    render({ enabled: false })
+    expect(notices).toEqual([])
+    // Read in the app before returning: no card for it.
+    mockState.followedFeedsData = { p1: [feed('while-away', 2000)] }
     render({ enabled: false })
     render()
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toMatchObject({ id: 'feed/p1/tasks/task1/while-away', created: 2000, chatId: 'anna' })
+    addFeeds([feed('while-away', 2000), feed('after-reopening', 3000)])
+    expect(notices.map(notice => notice.id)).toEqual([
+        'feed/p1/tasks/task1/while-away',
+        'feed/p1/tasks/task1/after-reopening',
+    ])
+})
+
+it('does not lose arrivals while the conversation has no thread yet (AT-3239)', () => {
+    render({ current: { projectId: null, id: null } })
+    mockState.followedFeedsAmount = 1
+    mockState.followedFeedsData = { p1: [feed('early', 2000)] }
+    render({ current: { projectId: null, id: null } })
     expect(notices).toEqual([])
-    addFeeds([feed('while-closed'), feed('after-reopening')])
-    expect(notices.map(notice => notice.id)).toEqual(['feed/p1/tasks/task1/after-reopening'])
+    render()
+    expect(notices.map(notice => [notice.id, notice.chatId])).toEqual([['feed/p1/tasks/task1/early', 'anna']])
 })
 
 it('isolates history by account and restores it when returning to the original account', () => {

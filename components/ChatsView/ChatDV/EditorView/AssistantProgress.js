@@ -10,7 +10,6 @@ import { useReducedMotion } from '../../../UIComponents/Ghosts/ghostAnimation'
 import { appendAssistantActivity, getAssistantActivityKey } from '../../../../functions/shared/assistantActivityHistory'
 
 import { adaptiveColor, themed } from '../../../../Themes/colorMode'
-import { getGlowPhaseDelays, glowStyles } from './assistantProgressGlow'
 
 const EMPTY_HISTORY = []
 const PREPARING_ACTIVITY = { phase: 'preparing' }
@@ -223,8 +222,6 @@ export default function AssistantProgress({
     const darkAppearance = appearance === 'dark'
     const indicatorColor = darkAppearance ? colors.UtilityBlue200 : colors.Primary100
     const show3D = useAssistantThinking3DEnabled()
-    // AT-3238: fixed per mount, so a re-render never restarts the glow.
-    const [glowDelays] = useState(getGlowPhaseDelays)
     const incoming = appendAssistantActivity(activityHistory, activity || PREPARING_ACTIVITY)
     const signature = JSON.stringify([runId, incoming])
     const [observed, setObserved] = useState({ runId, signature, entries: incoming })
@@ -250,131 +247,103 @@ export default function AssistantProgress({
     }, [latestKey, reducedMotion])
 
     return (
-        <View style={[glowStyles.frame, compact && localStyles.compactContainer]} testID="assistant-progress">
-            {/* AT-3238: the glowing frame. Decorative only: hidden from assistive technology and
-                from the pointer, and outside the layout (see assistantProgressGlow.js). */}
-            <View
-                aria-hidden={true}
-                style={[
-                    glowStyles.layer,
-                    darkAppearance ? glowStyles.darkHalo : glowStyles.halo,
-                    reducedMotion
-                        ? glowStyles.haloStill
-                        : [glowStyles.haloBreathing, { animationDelay: glowDelays.breathe }],
-                ]}
-                testID="assistant-progress-glow-halo"
-            />
-            <View
-                aria-hidden={true}
-                style={[glowStyles.layer, glowStyles.ring, darkAppearance && glowStyles.darkRing]}
-                testID="assistant-progress-glow-ring"
-            >
-                <View
-                    style={[
-                        glowStyles.sweep,
-                        darkAppearance && glowStyles.darkSweep,
-                        reducedMotion
-                            ? glowStyles.sweepStill
-                            : [glowStyles.sweepTurning, { animationDelay: glowDelays.sweep }],
-                    ]}
-                    testID="assistant-progress-glow-sweep"
-                />
-            </View>
-            <View
-                style={[localStyles.container, glowStyles.card, darkAppearance && localStyles.darkContainer]}
-                testID="assistant-progress-card"
-            >
-                <View style={localStyles.header} testID="assistant-progress-header">
-                    <View style={localStyles.title} testID="assistant-progress-title">
-                        <View
-                            style={[
-                                localStyles.liveDot,
-                                darkAppearance ? glowStyles.darkDot : glowStyles.dot,
-                                darkAppearance && localStyles.darkLiveDot,
-                            ]}
-                        />
-                        <Text style={[localStyles.heading, darkAppearance && localStyles.darkHeading]}>
-                            {translate('assistant_progress_live_activity')}
-                        </Text>
-                    </View>
-                    <View style={localStyles.headerActions} testID="assistant-progress-header-actions">
-                        {children}
-                        <View style={localStyles.stage} testID="assistant-progress-animation">
-                            {show3D ? (
-                                <AssistantThinking3D appearance={appearance} spinnerColor={indicatorColor} size={32} />
-                            ) : (
-                                <ActivityIndicator size="small" color={indicatorColor} />
-                            )}
-                        </View>
+        <View
+            style={[
+                localStyles.container,
+                compact && localStyles.compactContainer,
+                darkAppearance && localStyles.darkContainer,
+            ]}
+            testID="assistant-progress"
+        >
+            <View style={localStyles.header} testID="assistant-progress-header">
+                <View style={localStyles.title} testID="assistant-progress-title">
+                    <View style={[localStyles.liveDot, darkAppearance && localStyles.darkLiveDot]} />
+                    <Text style={[localStyles.heading, darkAppearance && localStyles.darkHeading]}>
+                        {translate('assistant_progress_live_activity')}
+                    </Text>
+                </View>
+                <View style={localStyles.headerActions} testID="assistant-progress-header-actions">
+                    {children}
+                    <View style={localStyles.stage} testID="assistant-progress-animation">
+                        {show3D ? (
+                            <AssistantThinking3D appearance={appearance} spinnerColor={indicatorColor} size={32} />
+                        ) : (
+                            <ActivityIndicator size="small" color={indicatorColor} />
+                        )}
                     </View>
                 </View>
-                <ScrollView
-                    ref={scrollRef}
-                    style={localStyles.trail}
-                    contentContainerStyle={localStyles.trailContent}
-                    showsVerticalScrollIndicator={false}
-                    onContentSizeChange={scrollToLatest}
-                    onLayout={scrollToLatest}
-                    testID="assistant-progress-trail"
-                >
-                    {entries.map((entry, index) => {
-                        const isCurrent = index === entries.length - 1
-                        const { emoji, text } = describeEntry(entry)
-                        return (
-                            <View
-                                key={getAssistantActivityKey(entry)}
-                                style={[
-                                    localStyles.stepRow,
-                                    isCurrent && localStyles.currentStep,
-                                    isCurrent && darkAppearance && localStyles.darkCurrentStep,
-                                    !isCurrent && localStyles.previousStep,
-                                    index < entries.length - 2 && localStyles.olderStep,
-                                    isCurrent && !reducedMotion && localStyles.arrivingStep,
-                                ]}
-                                testID={isCurrent ? 'assistant-progress-current' : 'assistant-progress-previous'}
-                            >
-                                <View style={localStyles.marker}>
-                                    {!isCurrent && (
-                                        <View
-                                            style={[localStyles.connector, darkAppearance && localStyles.darkConnector]}
-                                        />
-                                    )}
-                                    <Text style={localStyles.emoji}>{emoji}</Text>
-                                </View>
-                                <Text
-                                    style={[
-                                        localStyles.stepText,
-                                        darkAppearance && localStyles.darkStepText,
-                                        isCurrent && localStyles.currentStepText,
-                                        isCurrent && darkAppearance && localStyles.darkCurrentStepText,
-                                    ]}
-                                    numberOfLines={isCurrent ? 2 : 1}
-                                    ellipsizeMode="tail"
-                                    testID="assistant-progress-step-text"
-                                    accessibilityLiveRegion={isCurrent ? 'polite' : 'none'}
-                                    accessibilityLabel={isCurrent ? currentStepText : undefined}
-                                >
-                                    {text}
-                                </Text>
-                            </View>
-                        )
-                    })}
-                </ScrollView>
             </View>
+            <ScrollView
+                ref={scrollRef}
+                style={localStyles.trail}
+                contentContainerStyle={localStyles.trailContent}
+                showsVerticalScrollIndicator={false}
+                onContentSizeChange={scrollToLatest}
+                onLayout={scrollToLatest}
+                testID="assistant-progress-trail"
+            >
+                {entries.map((entry, index) => {
+                    const isCurrent = index === entries.length - 1
+                    const { emoji, text } = describeEntry(entry)
+                    return (
+                        <View
+                            key={getAssistantActivityKey(entry)}
+                            style={[
+                                localStyles.stepRow,
+                                isCurrent && localStyles.currentStep,
+                                isCurrent && darkAppearance && localStyles.darkCurrentStep,
+                                !isCurrent && localStyles.previousStep,
+                                index < entries.length - 2 && localStyles.olderStep,
+                                isCurrent && !reducedMotion && localStyles.arrivingStep,
+                            ]}
+                            testID={isCurrent ? 'assistant-progress-current' : 'assistant-progress-previous'}
+                        >
+                            <View style={localStyles.marker}>
+                                {!isCurrent && (
+                                    <View
+                                        style={[localStyles.connector, darkAppearance && localStyles.darkConnector]}
+                                    />
+                                )}
+                                <Text style={localStyles.emoji}>{emoji}</Text>
+                            </View>
+                            <Text
+                                style={[
+                                    localStyles.stepText,
+                                    darkAppearance && localStyles.darkStepText,
+                                    isCurrent && localStyles.currentStepText,
+                                    isCurrent && darkAppearance && localStyles.darkCurrentStepText,
+                                ]}
+                                numberOfLines={isCurrent ? 2 : 1}
+                                ellipsizeMode="tail"
+                                testID="assistant-progress-step-text"
+                                accessibilityLiveRegion={isCurrent ? 'polite' : 'none'}
+                                accessibilityLabel={isCurrent ? currentStepText : undefined}
+                            >
+                                {text}
+                            </Text>
+                        </View>
+                    )
+                })}
+            </ScrollView>
         </View>
     )
 }
 
 const localStyles = StyleSheet.create({
-    // The card inside the glowing frame (AT-3238). The frame's 1px ring took the place of the old
-    // `#DFE7FA` border, which stayed light in dark mode and read as a white outline.
     container: {
+        alignSelf: 'flex-start',
+        width: '100%',
         padding: 10,
+        borderRadius: 12,
         backgroundColor: adaptiveColor('#F4F7FF'),
+        borderWidth: 1,
+        borderColor: '#DFE7FA',
+        overflow: 'hidden',
     },
     compactContainer: { marginTop: 4 },
     darkContainer: {
         backgroundColor: colors.Secondary300,
+        borderColor: colors.Secondary200,
     },
     header: {
         minHeight: 32,

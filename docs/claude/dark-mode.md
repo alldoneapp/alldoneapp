@@ -79,8 +79,6 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
   `Themes/Modern/ProjectColors.test.js`.
 - A class component that resolves Animated colors in `render()` has no `useColorMode()`; it
   subscribes with `subscribeColorMode` and re-renders (see `GoalItemPresentation`).
-- Glows and gradients (box-shadow and gradient strings) follow the mode through `modeColor` too;
-  see the assistant working status (AT-3238, `assistantProgressGlow.js`) for the pattern.
 - Never derive a background from a text token (`hexColorToRGBa(colors.Text01, …)`): `Text01`
   is near-white in dark mode. Floating bars with white text (the Undo bar) use `themed.Snackbar`
   and `themed.SnackbarShadow`.
