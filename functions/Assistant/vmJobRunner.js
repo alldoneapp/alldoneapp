@@ -1615,6 +1615,9 @@ function buildAgentPrompt(
         if (gcpContext.capabilities.includes('firestore.read')) caps.push('Firestore (documents & queries)')
         if (gcpContext.capabilities.includes('logging.read'))
             caps.push('Cloud Logging (e.g. Cloud Functions / Cloud Run logs)')
+        if (gcpContext.capabilities.includes('bigquery.read')) caps.push('BigQuery (datasets & read-only SQL queries)')
+        if (gcpContext.capabilities.includes('monitoring.read'))
+            caps.push('Cloud Monitoring (metric descriptors & time series)')
         parts.push(
             '',
             '# Connected Google Cloud project (read-only)',
@@ -1633,7 +1636,13 @@ function buildAgentPrompt(
                 'like {"structuredQuery":{"from":[{"collectionId":"<collection>"}],"limit":50}}.',
             '- Read recent logs: POST to "https://logging.googleapis.com/v2/entries:list" with the same Authorization ' +
                 'header and a JSON body like {"resourceNames":["projects/$GOOGLE_CLOUD_PROJECT"],"filter":"resource.type=\\"cloud_run_revision\\"","orderBy":"timestamp desc","pageSize":50} ' +
-                '(resource.type="cloud_run_revision" targets 2nd-gen Cloud Functions / Cloud Run; substitute the real project id for $GOOGLE_CLOUD_PROJECT inside the JSON).'
+                '(resource.type="cloud_run_revision" targets 2nd-gen Cloud Functions / Cloud Run; substitute the real project id for $GOOGLE_CLOUD_PROJECT inside the JSON).',
+            '- BigQuery (datasets & read-only SQL, e.g. billing exports): GET "https://bigquery.googleapis.com/bigquery/v2/projects/$GOOGLE_CLOUD_PROJECT/datasets" or POST to ' +
+                '"https://bigquery.googleapis.com/bigquery/v2/projects/$GOOGLE_CLOUD_PROJECT/queries" with the same Authorization header and a JSON body like ' +
+                '{"query":"SELECT ... LIMIT 100","useLegacySql":false} (set "location":"EU" if the dataset lives in EU; requires BigQuery dataViewer + jobUser IAM roles on the connected service account).',
+            '- Cloud Monitoring (metrics & time series): GET "https://monitoring.googleapis.com/v3/projects/$GOOGLE_CLOUD_PROJECT/metricDescriptors?pageSize=50" or ' +
+                'GET "https://monitoring.googleapis.com/v3/projects/$GOOGLE_CLOUD_PROJECT/timeSeries" with URL-encoded filter, interval.startTime, and interval.endTime query params ' +
+                '(or POST MQL to ".../timeSeries:query"; requires Monitoring Viewer IAM role on the connected service account).'
         )
     }
     if (projectToolsContext && projectToolsContext.enabled) {
