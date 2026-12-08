@@ -16,7 +16,7 @@ jest.mock('../../../../i18n/TranslationService', () => ({
 }))
 
 jest.mock('react-redux', () => ({
-    useSelector: selector => selector({ smallScreenNavigation: false }),
+    useSelector: selector => selector({ smallScreenNavigation: false, loggedUser: { uid: 'me' } }),
 }))
 
 jest.mock('../../../ContactsView/Utils/useGetUserPresentationData', () =>
@@ -275,6 +275,55 @@ describe('feed Comment', () => {
                 expect(opacityOf(header)).toBe(1)
                 expect(opacityOf(tree.root.findByProps({ testID: 'feed-comment-content' }))).toBe(1)
             }
+        })
+    })
+
+    describe('chat bubbles in the comment popup (AT-3236)', () => {
+        const bubbleStyle = tree =>
+            StyleSheet.flatten(tree.root.findByProps({ testID: 'feed-comment-bubble' }).props.style)
+        const plain = { commentText: 'Bitte als Chat-Bubbles darstellen.', lastChangeDate: 1 }
+
+        test('puts your own comment on the right and keeps header and text inside the bubble', () => {
+            const tree = renderer.create(<Comment projectId="project-1" comment={{ ...plain, creatorId: 'me' }} />)
+            const bubble = tree.root.findByProps({ testID: 'feed-comment-bubble' })
+            expect(bubbleStyle(tree)).toEqual(expect.objectContaining({ alignSelf: 'flex-end', borderWidth: 1 }))
+            expect(bubble.findAllByProps({ testID: 'feed-comment-header' }).length).toBeGreaterThan(0)
+            expect(bubble.findAllByProps({ testID: 'feed-comment-content' }).length).toBeGreaterThan(0)
+        })
+
+        test("puts an assistant's answer and other people's comments on the left in another fill", () => {
+            const other = bubbleStyle(
+                renderer.create(<Comment projectId="project-1" comment={{ ...plain, creatorId: 'user-2' }} />)
+            )
+            useGetUserPresentationData.mockReturnValueOnce({ displayName: 'Carl', isAssistant: true })
+            const answer = bubbleStyle(
+                renderer.create(
+                    <Comment projectId="project-1" comment={{ ...plain, creatorId: 'me', fromAssistant: true }} />
+                )
+            )
+            const own = bubbleStyle(
+                renderer.create(<Comment projectId="project-1" comment={{ ...plain, creatorId: 'me' }} />)
+            )
+            expect(other.alignSelf).toBe('flex-start')
+            expect(answer.alignSelf).toBe('flex-start')
+            expect(other.backgroundColor).toBeTruthy()
+            expect(other.backgroundColor).not.toBe(own.backgroundColor)
+        })
+
+        test('shows the live Thinking card at the bubble width without a bubble around it', () => {
+            useGetUserPresentationData.mockReturnValueOnce({ displayName: 'Carl', isAssistant: true })
+            const style = bubbleStyle(
+                renderer.create(
+                    <Comment
+                        projectId="project-1"
+                        comment={{ ...plain, creatorId: 'carl', fromAssistant: true }}
+                        contentOverride={<Text>Thinking</Text>}
+                    />
+                )
+            )
+            expect(style.alignSelf).toBe('flex-start')
+            expect(style.width).toBeTruthy()
+            expect(style.backgroundColor).toBeUndefined()
         })
     })
 })

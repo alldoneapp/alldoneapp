@@ -32,6 +32,7 @@ export default function MessageItemContent({
     linkedEmailArchived,
     onArchiveLinkedEmail,
     canArchiveLinkedEmail,
+    bodyContainerStyle,
 }) {
     const dispatch = useDispatch()
     const activeChatMessageId = useSelector(state => state.activeChatMessageId)
@@ -75,6 +76,7 @@ export default function MessageItemContent({
                     linkedEmailArchived={linkedEmailArchived}
                     onArchiveLinkedEmail={onArchiveLinkedEmail}
                     canArchiveLinkedEmail={canArchiveLinkedEmail}
+                    containerStyle={bodyContainerStyle}
                 />
             }
             modalComponent={

@@ -8,6 +8,7 @@ import renderer from 'react-test-renderer'
 
 import MessageItemHeader from './MessageItemHeader'
 import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
+import MessageSendStatus from './MessageSendStatus'
 
 jest.mock('../../../../i18n/TranslationService', () => ({
     translate: (value, params = {}) =>
@@ -118,5 +119,35 @@ describe('MessageItemHeader', () => {
     test("shows the user's own comment under their name alone", () => {
         const tree = renderer.create(<MessageItemHeader {...defaultProps} />)
         expect(headerName(tree)).toBe('Ada')
+    })
+
+    // AT-3236: inside a chat bubble MessageItem shows the queued note on its own line.
+    test('leaves the queued note to the bubble, but keeps the sync status inline', () => {
+        const queued = { id: 'p1', userId: 'user-1', status: 'queued' }
+        const pending = { id: 'p2', userId: 'user-1', status: 'pending' }
+        const statusOf = (pendingSend, inBubble) =>
+            renderer
+                .create(
+                    <MessageItemHeader
+                        {...defaultProps}
+                        message={{ ...defaultProps.message, pendingSend }}
+                        inBubble={inBubble}
+                    />
+                )
+                .root.findAllByType(MessageSendStatus)
+        expect(statusOf(queued, true)).toHaveLength(0)
+        expect(statusOf(queued, false)).toHaveLength(1)
+        expect(statusOf(pending, true)).toHaveLength(1)
+    })
+
+    test('drops the top margin in a bubble, whose inset replaces it', () => {
+        const style = inBubble =>
+            StyleSheet.flatten(
+                renderer
+                    .create(<MessageItemHeader {...defaultProps} inBubble={inBubble} />)
+                    .root.findByProps({ testID: 'message-item-header' }).props.style
+            )
+        expect(style(false).marginTop).toBe(8)
+        expect(style(true).marginTop).toBe(0)
     })
 })

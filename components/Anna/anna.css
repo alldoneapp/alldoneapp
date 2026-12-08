@@ -904,6 +904,13 @@
     overflow-anchor: none;
     scrollbar-gutter: stable;
     scroll-behavior: auto;
+    /* AT-3233: the bubbles' shared maximum width, against the conversation column (not the
+       window, since the column is narrow in the desktop sidebar too): 85%, or 92% when the column is
+       520px or narrower. The custom property is substituted where it is used, so its percentages
+       resolve against each bubble's column. A step in plain CSS rather than a container query,
+       because a query container gets layout containment, which would make the scroller the
+       containing block of every fixed-position element inside a message. */
+    --anna-bubble-max: clamp(85%, (521px - 100%) * 1000, 92%);
 }
 .anna-message-timeline {
     display: flow-root;
@@ -952,18 +959,41 @@
     font-size: 13px;
     text-align: left;
 }
+/* AT-3233: every message is a chat bubble. The assistant's sits on the left in the neutral grey,
+   the user's on the right in the blue tint; both fit their content up to the same responsive
+   maximum (--anna-bubble-max), which also bounds the Thinking card. Colours are theme tokens only,
+   so light and dark mode both follow. */
 .anna-message {
-    border-radius: 12px;
-    margin: 0 0 24px;
-    padding: 10px 0;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: var(--anna-bubble-max);
+    border-radius: 16px;
+    margin: 0 0 16px;
+    padding: 12px 16px;
     min-width: 0;
+    border: 1px solid transparent;
     animation: anna-message-arrive 180ms ease-out both;
 }
-.anna-message-user {
-    margin-left: 32px;
+.anna-message-assistant {
+    margin-right: auto;
+    border-top-left-radius: 4px;
     background: var(--anna-neutral);
-    padding: 14px 16px;
-    border: 1px solid var(--anna-border);
+    border-color: var(--anna-border);
+}
+.anna-message-user {
+    margin-left: auto;
+    border-top-right-radius: 4px;
+    background: var(--anna-tint);
+    border-color: color-mix(in srgb, var(--anna-accent) 22%, transparent);
+}
+/* The Thinking card (and a VM approval) is a card of its own: same width and side as an answer
+   bubble, without a second bubble drawn around it. */
+.anna-message-working {
+    width: var(--anna-bubble-max);
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
 }
 /* AT-2922: written while the previous answer was still running; sent once it is complete.
    AT-2927: only the message fades. The queued note stays at full strength so it reads as the
@@ -3372,14 +3402,20 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin: 0 0 28px;
-}
-.anna-skeleton-message-user {
-    margin-left: 32px;
+    /* AT-3233: the same bubbles as the timeline (an answer on the left, the user's on the right). */
+    width: var(--anna-bubble-max, 85%);
+    margin: 0 auto 16px 0;
     padding: 16px;
     border: 1px solid var(--anna-border);
-    border-radius: 12px;
-    background: var(--anna-surface);
+    border-radius: 4px 16px 16px 16px;
+    background: var(--anna-neutral);
+}
+.anna-skeleton-message-user {
+    width: 60%;
+    margin: 0 0 16px auto;
+    border-radius: 16px 4px 16px 16px;
+    border-color: color-mix(in srgb, var(--anna-accent) 22%, transparent);
+    background: var(--anna-tint);
 }
 .anna-skeleton-author {
     display: flex;

@@ -299,6 +299,32 @@ describe('outbound HTTP (AT-2199)', () => {
         expect(assessClaudeToolApproval('Bash', { command }, balanced())).toMatchObject({ autoApprove: true })
     })
 
+    test('auto-approves a BigQuery jobs.query read and Cloud Monitoring timeSeries:query read', () => {
+        const bqCommand =
+            `curl -sS -X POST "https://bigquery.googleapis.com/bigquery/v2/projects/alldonealeph/queries" ` +
+            `-H "Authorization: ${TOKEN}" -d '{"query":"SELECT 1","useLegacySql":false}'`
+        expect(assessClaudeToolApproval('Bash', { command: bqCommand }, balanced())).toMatchObject({
+            autoApprove: true,
+        })
+
+        const monCommand =
+            `curl -sS -X POST "https://monitoring.googleapis.com/v3/projects/alldonealeph/timeSeries:query" ` +
+            `-H "Authorization: ${TOKEN}" -d '{"query":"fetch cloud_run_revision"}'`
+        expect(assessClaudeToolApproval('Bash', { command: monCommand }, balanced())).toMatchObject({
+            autoApprove: true,
+        })
+    })
+
+    test('still pauses on non-query BigQuery POST mutations at balanced', () => {
+        const command =
+            `curl -sS -X POST "https://bigquery.googleapis.com/bigquery/v2/projects/alldonealeph/datasets" ` +
+            `-H "Authorization: ${TOKEN}" -d '{"datasetReference":{"datasetId":"tmp"}}'`
+        expect(assessClaudeToolApproval('Bash', { command }, balanced())).toMatchObject({
+            autoApprove: false,
+            reason: 'an outbound HTTP POST to bigquery.googleapis.com',
+        })
+    })
+
     test.each([
         [`curl -sS "https://firestore.googleapis.com/v1/projects/p/documents/goldStats" -H "Authorization: ${TOKEN}"`],
         ['curl -fsSL https://example.com/page.html'],
