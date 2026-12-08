@@ -22,6 +22,14 @@ jest.mock('../Utils/HelperFunctionsCloud', () => ({
 
 jest.mock('../Assistant/contextTimestampHelper', () => ({
     addTimestampToContextContent: jest.fn(content => content),
+    getUserLocalDateContext: jest.fn((_user, timestamp = Date.now()) => {
+        const m = require('moment')(timestamp)
+        return { dateKey: m.format('YYYYMMDD'), dateLabel: m.format('DD MMM YYYY') }
+    }),
+    getUserLocalDayBounds: jest.fn((_user, timestamp = Date.now()) => ({
+        startOfDay: timestamp,
+        endOfDay: timestamp + 86400000,
+    })),
 }))
 
 jest.mock('../Assistant/contextLimits', () => ({
@@ -53,6 +61,10 @@ function setCommentDocs(comments) {
 }
 
 function setChatDoc({ exists = false, data = {} } = {}) {
+    const store = new Map([
+        ['projects/project-1', { userIds: ['user-1'], name: 'Privat' }],
+        ['users/user-1', { displayName: 'Karsten Wysk', email: 'owner@example.com', defaultProjectId: 'project-1' }],
+    ])
     const chatRef = {
         get: jest.fn().mockResolvedValue({
             exists,
@@ -61,9 +73,44 @@ function setChatDoc({ exists = false, data = {} } = {}) {
         set: jest.fn().mockResolvedValue(undefined),
         update: jest.fn().mockResolvedValue(undefined),
     }
-    const doc = jest.fn(() => chatRef)
-    admin.firestore.mockReturnValue({ doc })
-    return { chatRef, doc }
+    const makeSnapshot = path => ({
+        id: path.split('/').pop(),
+        exists: store.has(path),
+        data: () => store.get(path),
+    })
+    const doc = jest.fn(path => {
+        if (typeof path === 'string' && (path.includes('BotChatEmail') || path.startsWith('chatComments/')))
+            return chatRef
+        return {
+            path,
+            get: jest.fn(async () => makeSnapshot(path)),
+            set: jest.fn(async (value, opts) =>
+                store.set(path, opts?.merge ? { ...(store.get(path) || {}), ...value } : value)
+            ),
+            update: jest.fn(async value => store.set(path, { ...(store.get(path) || {}), ...value })),
+        }
+    })
+    const collection = jest.fn(() => ({
+        where: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        get: jest.fn(async () => ({ docs: [], empty: true })),
+    }))
+    admin.firestore.mockReturnValue({
+        doc,
+        collection,
+        getAll: jest.fn(async (...refs) => refs.map(ref => makeSnapshot(ref.path))),
+        runTransaction: jest.fn(async fn =>
+            fn({
+                get: async ref => makeSnapshot(ref.path),
+                getAll: async (...refs) => refs.map(ref => makeSnapshot(ref.path)),
+                create: (ref, value) => store.set(ref.path, value),
+                set: (ref, value, opts) =>
+                    store.set(ref.path, opts?.merge ? { ...(store.get(ref.path) || {}), ...value } : value),
+                update: (ref, value) => store.set(ref.path, { ...(store.get(ref.path) || {}), ...value }),
+            })
+        ),
+    })
+    return { chatRef, doc, store }
 }
 
 describe('emailDailyTopic participant-scoped routing', () => {
@@ -105,8 +152,8 @@ describe('emailDailyTopic participant-scoped routing', () => {
         )
     })
 
-    test('keeps direct email interactions in their own participant-scoped daily topic', async () => {
-        const { chatRef } = setChatDoc()
+    test('routes direct 1:1 email interactions into the unified daily thread while keeping group emails isolated (AT-3225)', async () => {
+        const { chatRef, store } = setChatDoc()
 
         const direct = await getOrCreateDailyEmailTopic('user-1', 'project-1', 'assistant-1', {
             ownerEmail: 'owner@example.com',
@@ -117,17 +164,24 @@ describe('emailDailyTopic participant-scoped routing', () => {
             participantEmails: ['owner@example.com', 'peter@example.com'],
         })
 
-        expect(direct.chatId).toContain('Direct')
+        expect(direct.chatId).toBe(`AnnaChat${moment().format('YYYYMMDD')}user-1`)
+        expect(direct.isUnifiedDailyTopic).toBe(true)
+        expect(direct.isParticipantScopedTopic).toBe(false)
+        expect(store.get(`chatObjects/project-1/chats/${direct.chatId}`)).toEqual(
+            expect.objectContaining({ annaOwnerId: 'user-1', creatorId: 'user-1', isPublicFor: [0] })
+        )
+        expect(group.chatId).toContain('Group')
+        expect(group.isParticipantScopedTopic).toBe(true)
         expect(direct.chatId).not.toBe(group.chatId)
         expect(chatRef.set).toHaveBeenCalledWith(
             expect.objectContaining({
-                title: `Daily email Anna <> Karsten ${moment().format('DD MMM YYYY')}`,
-                emailParticipantNames: ['Anna', 'Karsten'],
+                emailParticipantNames: ['Anna', 'Karsten', 'Peter'],
+                isEmailParticipantScoped: true,
             })
         )
     })
 
-    test('renames an existing participant-scoped topic to the current title format', async () => {
+    test('renames an existing participant-scoped group topic to the current title format', async () => {
         const { chatRef } = setChatDoc({
             exists: true,
             data: {
@@ -139,13 +193,13 @@ describe('emailDailyTopic participant-scoped routing', () => {
 
         await getOrCreateDailyEmailTopic('user-1', 'project-1', 'assistant-1', {
             ownerEmail: 'owner@example.com',
-            participantEmails: ['owner@example.com'],
+            participantEmails: ['owner@example.com', 'peter@example.com'],
         })
 
         expect(chatRef.update).toHaveBeenCalledWith(
             expect.objectContaining({
-                title: `Daily email Anna <> Karsten ${moment().format('DD MMM YYYY')}`,
-                emailParticipantNames: ['Anna', 'Karsten'],
+                title: `Daily email Anna <> Karsten, Peter ${moment().format('DD MMM YYYY')}`,
+                emailParticipantNames: ['Anna', 'Karsten', 'Peter'],
             })
         )
     })

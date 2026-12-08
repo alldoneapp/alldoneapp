@@ -4469,5 +4469,11 @@
     "Stop waiting": "Dejar de esperar",
     "EmailFollowUpOffline": "Estás sin conexión. Inténtalo de nuevo cuando vuelvas a estar en línea.",
     "EmailFollowUpActionFailed": "No funcionó. Inténtalo de nuevo.",
-    "Email reply check": "Comprobación de respuesta de correo"
+    "Email reply check": "Comprobación de respuesta de correo",
+    "annaChannelHeartbeat": "Heartbeat",
+    "annaChannelWhatsAppCall": "Llamada de WhatsApp",
+    "annaChannelPhoneCall": "Llamada telefónica",
+    "annaChannelVoiceCall": "Llamada de voz",
+    "annaChannelMacApp": "Mac App",
+    "annaChannelEmail": "Correo"
 }

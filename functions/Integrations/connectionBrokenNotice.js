@@ -94,18 +94,18 @@ async function notifyUserBrokenConnections({
     if (pending.length === 0) return { notified: 0, skipped: 0 }
 
     const projectId = userData.defaultProjectId
-    const assistantId = userData.assistantId
+    let assistantId = userData.assistantId
+    if (!assistantId && projectId) {
+        const { resolveDefaultAssistantId } = require('../Assistant/dailyAssistantThread')
+        assistantId = await resolveDefaultAssistantId(db, userData, projectId).catch(() => null)
+    }
     // Without a home project and an assistant to speak as there is nowhere to post. The
     // marker is NOT written in that case, so the user is told as soon as they have one.
     if (!projectId || !assistantId) return { notified: 0, skipped: pending.length, reason: 'no_topic_target' }
 
     const baseUrl = getBaseUrl()
-    // The daily topic, despite the WhatsApp-flavoured helper name, is this codebase's
-    // general "the assistant delivers something to you" thread — `whatsAppResultMirror`
-    // already posts recurring-task and VM results into it, and it drives the MyDay
-    // AssistantLine. The alternative (`getOrCreateHeartbeatTopic`) is the closer precedent
-    // in spirit but is not exported, and reaching into assistantHeartbeat.js for it would
-    // couple this to the whole heartbeat module.
+    // Posts into the user's unified daily thread (`AnnaChat<date><uid>`, AT-3225), which
+    // appears directly in Assistant Mode and updates the MyDay AssistantLine.
     const { chatId } = await getOrCreateWhatsAppDailyTopic(userId, projectId, assistantId, userData, now)
 
     let notified = 0

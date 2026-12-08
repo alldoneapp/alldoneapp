@@ -350,5 +350,36 @@ describe('resolveInboundChatCardReply', () => {
             }
             await expect(inbound(db, { Body: '2' })).resolves.toBeNull()
         })
+
+        test('resolves button taps and bare number replies on unified AnnaChat daily threads (AT-3225)', async () => {
+            today()
+            const annaChatId = `AnnaChat20261203${USER}`
+            const annaCardPath = `chatComments/p1/topics/${annaChatId}/comments/answer1`
+            const db = makeDb({
+                [annaCardPath]: { created: 200, fromAssistant: true, commentText: 'Ready. Shall I send it?', ui: card },
+            })
+            const payload = buildChatCardPayload({
+                chatId: annaChatId,
+                commentId: 'answer1',
+                surfaceId: 'card_call_1',
+                optionIndex: 0,
+            })
+            expect(readChatCardPayloadFromWebhook({ ButtonPayload: payload })).toEqual({
+                chatId: annaChatId,
+                commentId: 'answer1',
+                surfaceId: 'card_call_1',
+                optionIndex: 0,
+            })
+            await expect(inbound(db, { ButtonPayload: payload, Body: 'Yes, send it' })).resolves.toEqual(
+                expect.objectContaining({ ok: true, label: 'Yes, send it', source: 'tap' })
+            )
+
+            const numberDb = makeDb({
+                [annaCardPath]: { created: 200, fromAssistant: true, commentText: 'Ready. Shall I send it?', ui: card },
+            })
+            await expect(inbound(numberDb, { Body: '2' })).resolves.toEqual(
+                expect.objectContaining({ ok: true, label: 'Not yet', source: 'number' })
+            )
+        })
     })
 })

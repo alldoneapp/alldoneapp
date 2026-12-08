@@ -4081,5 +4081,11 @@
     "EmailFollowUpOffline": "Du bist offline. Versuche es erneut, sobald du wieder online bist.",
     "EmailFollowUpActionFailed": "Das hat nicht geklappt. Bitte versuche es erneut.",
     "Email reply check": "Prüfung auf E-Mail-Antwort",
-    "Could not search for user": "Benutzer konnte nicht gesucht werden. Bitte versuche es erneut."
+    "Could not search for user": "Benutzer konnte nicht gesucht werden. Bitte versuche es erneut.",
+    "annaChannelHeartbeat": "Heartbeat",
+    "annaChannelWhatsAppCall": "WhatsApp-Anruf",
+    "annaChannelPhoneCall": "Telefonanruf",
+    "annaChannelVoiceCall": "Sprachanruf",
+    "annaChannelMacApp": "Mac App",
+    "annaChannelEmail": "E-Mail"
 }

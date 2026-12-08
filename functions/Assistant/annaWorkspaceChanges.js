@@ -1,5 +1,6 @@
 const { randomUUID } = require('crypto')
 const { loadAnnaContext } = require('./annaWorkspace')
+const { canUseAnnaWorkspaceTools } = require('./dailyThreadHistory')
 
 const TYPES = {
     create_task: 'task',
@@ -26,7 +27,7 @@ function getWorkspaceChangeTarget(toolName, result) {
 // Only confirmed mutations in the private sidebar conversation create a visual cue.
 // The cue is best-effort UI feedback; a failure must never replay the mutation.
 async function recordAnnaWorkspaceChange({ db, runtime, toolName, result, now = Date.now() }) {
-    if (!runtime?.annaConversation) return
+    if (!runtime?.annaConversation || !canUseAnnaWorkspaceTools(runtime)) return
     const results =
         toolName === 'update_task' && result?.success === true && Array.isArray(result.updated)
             ? result.updated.map(task => ({ ...task, taskId: task.id, success: true }))

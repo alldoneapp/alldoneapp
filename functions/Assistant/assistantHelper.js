@@ -487,8 +487,10 @@ function filterAllowedToolsForRuntimeContext(allowedTools, toolRuntimeContext = 
         allowedTools = writingReadTools(allowedTools)
     }
     // Presentation is an Anna surface capability, not a change to the saved assistant's tools.
+    const { canUseAnnaWorkspaceTools } = require('./dailyThreadHistory')
     allowedTools = allowedTools.filter(name => !['show_workspace', 'highlight_workspace'].includes(name))
-    if (toolRuntimeContext?.annaConversation) allowedTools = [...allowedTools, 'show_workspace', 'highlight_workspace']
+    if (toolRuntimeContext?.annaConversation && canUseAnnaWorkspaceTools(toolRuntimeContext))
+        allowedTools = [...allowedTools, 'show_workspace', 'highlight_workspace']
     if (!allowedTools.includes(COMPACT_THREAD_CONTEXT_TOOL_KEY)) return [...allowedTools]
     if (hasValidCompactThreadRuntimeContext(toolRuntimeContext)) return [...allowedTools]
 
@@ -2379,6 +2381,8 @@ async function isToolAllowedForExecution(assistantAllowedTools, toolName, toolRu
         )
     }
     if (['show_workspace', 'highlight_workspace'].includes(toolName)) {
+        const { canUseAnnaWorkspaceTools } = require('./dailyThreadHistory')
+        if (!canUseAnnaWorkspaceTools(toolRuntimeContext)) return false
         const { loadAnnaContext } = require('./annaWorkspace')
         return !!(await loadAnnaContext(require('firebase-admin').firestore(), toolRuntimeContext))
     }
@@ -16351,19 +16355,21 @@ async function getOptimizedContextMessages(
                 if (isBeforeCutoff) {
                     continue
                 }
+                const { appendCrossChannelUserContext, getAssistantContextText } = require('./dailyThreadHistory')
                 if (!fromAssistant || isIncomingAssistant) {
                     const mediaContext = await enrichCommentMediaContext(commentDocs[i].ref, messageData)
+                    const enrichedCommentText = appendCrossChannelUserContext(commentText, messageData)
                     messages.push([
                         role,
                         addTimestampToContextContent(
-                            buildUserMessageContentFromComment(commentText, mediaContext),
+                            buildUserMessageContentFromComment(enrichedCommentText, mediaContext),
                             messageTimestamp,
                             userTimezoneOffset
                         ),
                     ])
                 } else {
                     const assistantCommentText = ensureCreatedNoteLinksInResponse(
-                        sanitizeAssistantResponseText(commentText),
+                        sanitizeAssistantResponseText(getAssistantContextText(messageData)),
                         messageData?.assistantRun?.createdEntities || []
                     )
                     // Assistant turns are the assistant's own prior output. They need the

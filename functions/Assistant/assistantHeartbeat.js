@@ -2,7 +2,18 @@ const admin = require('firebase-admin')
 const moment = require('moment')
 const { generatePreConfigTaskResult, getLatestUserMessageOnUserLocalDay } = require('./assistantPreConfigTaskTopic')
 const { createInitialStatusMessage } = require('./assistantStatusHelper')
-const { getOpenTasksContextMessage, parseTextForUseLiKePrompt } = require('./assistantHelper')
+const {
+    getOpenTasksContextMessage,
+    parseTextForUseLiKePrompt,
+    loadAssistantThreadState,
+    buildCompactThreadContextMessage,
+} = require('./assistantHelper')
+const { ensureDailyAssistantThread } = require('./dailyAssistantThread')
+const {
+    appendCrossChannelUserContext,
+    getAssistantContextText,
+    isMessageBeforeCompactionCutoff,
+} = require('./dailyThreadHistory')
 const {
     addTimestampToContextContent,
     resolveUserTimezoneOffset,
@@ -56,7 +67,9 @@ async function getTopicConversationHistory(
     projectId,
     chatId,
     limit = THREAD_CONTEXT_MESSAGE_LIMIT,
-    userTimezoneOffset = null
+    userTimezoneOffset = null,
+    trimHistoryBeforeMs = 0,
+    options = {}
 ) {
     try {
         const snapshot = await admin
@@ -67,18 +80,33 @@ async function getTopicConversationHistory(
             .get()
 
         const messages = []
+        const { appendChatCardHistory } = require('./chatUi/chatUiState')
         for (const doc of snapshot.docs.reverse()) {
             const data = doc.data()
+            // An unverified phone caller's words are not the account holder's (NV-35).
+            if (data.callerUnverified === true) continue
+            const messageTimestamp = Number(data.created || data.lastChangeDate || 0)
+            if (
+                isMessageBeforeCompactionCutoff(
+                    doc.id,
+                    messageTimestamp,
+                    trimHistoryBeforeMs,
+                    options.trimHistoryBeforeMessageId
+                )
+            ) {
+                continue
+            }
             if (data.commentText) {
                 const role = data.fromAssistant ? 'assistant' : 'user'
                 // Only user turns get the "[Sent at ...]" framing. Assistant turns are the
                 // assistant's own prior output; timestamping them invites the model to mimic
-                // the tag verbatim (AT-2241).
+                // the tag verbatim (AT-2241). Mirrored results publish a header-free
+                // `contextCommentText` (AT-2387).
                 const content = data.fromAssistant
-                    ? data.commentText
+                    ? appendChatCardHistory(getAssistantContextText(data), data)
                     : addTimestampToContextContent(
-                          data.commentText,
-                          Number(data.created || data.lastChangeDate || 0),
+                          appendCrossChannelUserContext(data.commentText, data),
+                          messageTimestamp,
                           userTimezoneOffset
                       )
                 messages.push([role, content])
@@ -113,87 +141,34 @@ async function getTopicTitle(projectId, chatId) {
 }
 
 /**
- * Get or create a dedicated heartbeat topic for a user.
+ * Get or create the unified daily topic (`AnnaChat<date><userId>`) in `projectId` for a
+ * heartbeat run (AT-3225). Both default-assistant heartbeats (in `defaultProjectId`) and
+ * project-assistant heartbeats (in their own project) land in that project's project-visible
+ * daily thread so Assistant Mode shows them immediately.
  *
  * @param {string} userId
  * @param {string} projectId
  * @param {string} assistantId
  * @param {Object|null} userData
  * @param {number} timestamp - Instant used to resolve the user's local-day topic
- * @returns {Promise<{ chatId: string, isNew: boolean }>}
+ * @returns {Promise<{ chatId: string, isNew: boolean, isPublicFor?: Array }>}
  */
 async function getOrCreateHeartbeatTopic(userId, projectId, assistantId, userData = null, timestamp = Date.now()) {
     const user = userData || (await getUserData(userId))
-    const { dateKey, dateLabel } = getUserLocalDateContext(user, timestamp)
-    const today = dateKey
-    const chatId = `Heartbeat${today}${userId}`
-    const chatRef = admin.firestore().doc(`chatObjects/${projectId}/chats/${chatId}`)
-
-    const chatDoc = await chatRef.get()
-    if (chatDoc.exists) {
-        const data = chatDoc.data()
-        const patchData = {}
-
-        if (!data.stickyData || data.stickyData.days === undefined) {
-            patchData.stickyData = { days: 0, stickyEndDate: 0 }
-            patchData.hasStar = data.hasStar || '#ffffff'
-        }
-
-        if (data.isAssistantEnabled !== true) {
-            patchData.isAssistantEnabled = true
-        }
-
-        // Heartbeat topics used to be created for the whole project.
-        if (!Array.isArray(data.isPublicFor) || data.isPublicFor.length !== 1 || data.isPublicFor[0] !== userId) {
-            patchData.isPublicFor = [userId]
-        }
-
-        if (Object.keys(patchData).length > 0) {
-            await chatRef.update(patchData)
-        }
-        return { chatId, isNew: false }
-    }
-
-    const firstName = getFirstName(user?.displayName || 'User')
-    const title = `Heartbeat <> ${firstName} ${dateLabel}`
-
-    const now = Date.now()
-    const chatData = {
-        id: chatId,
-        title,
-        type: 'topics',
-        // What a heartbeat says runs on the member's own data, so only the member reads it (NV-17).
-        isPublicFor: [userId],
+    const result = await ensureDailyAssistantThread({
+        db: admin.firestore(),
+        userId,
+        projectId,
         assistantId: assistantId || null,
-        creatorId: userId,
-        created: now,
-        lastEditionDate: now,
-        lastEditorId: userId,
-        usersFollowing: [userId],
-        members: [userId],
-        hasStar: '#ffffff',
-        stickyData: { days: 0, stickyEndDate: 0 },
-        commentsData: {
-            amount: 0,
-            lastComment: '',
-            lastCommentOwnerId: '',
-            lastCommentType: '',
-        },
-        isAssistantEnabled: true,
+        userData: user,
+        now: timestamp,
+        keepExistingAssistant: true,
+    })
+    return {
+        chatId: result.chatId,
+        isNew: result.isNew,
+        isPublicFor: result.isPublicFor,
     }
-
-    await chatRef.set(chatData)
-
-    // Create follower documents so the topic is navigable in the UI
-    const userFollowingRef = admin.firestore().doc(`usersFollowing/${projectId}/entries/${userId}`)
-    const followersRef = admin.firestore().doc(`followers/${projectId}/topics/${chatId}`)
-
-    await Promise.all([
-        userFollowingRef.set({ topics: { [chatId]: true } }, { merge: true }),
-        followersRef.set({ usersFollowing: FieldValue.arrayUnion(userId) }, { merge: true }),
-    ])
-
-    return { chatId, isNew: true }
 }
 
 /**
@@ -248,7 +223,8 @@ function getDailyHeartbeatChatIds(userId, userData, now) {
     const { dateKey } = getUserLocalDateContext(userData, now)
     return {
         dateKey,
-        chatIds: [`Heartbeat${dateKey}${userId}`, `BotChat${dateKey}${userId}`],
+        // Unified daily thread first (AT-3225), plus legacy ids for rollout-day continuity.
+        chatIds: [`AnnaChat${dateKey}${userId}`, `Heartbeat${dateKey}${userId}`, `BotChat${dateKey}${userId}`],
     }
 }
 
@@ -406,7 +382,7 @@ async function reserveHeartbeatInsufficientGoldNotice(userId, now = Date.now()) 
 }
 
 async function postHeartbeatInsufficientGoldNotice(projectId, assistant, userId, userData) {
-    const { chatId } = await getOrCreateHeartbeatTopic(userId, projectId, assistant.uid, userData)
+    const { chatId, isPublicFor } = await getOrCreateHeartbeatTopic(userId, projectId, assistant.uid, userData)
 
     await createInitialStatusMessage(
         projectId,
@@ -415,7 +391,7 @@ async function postHeartbeatInsufficientGoldNotice(projectId, assistant, userId,
         assistant.uid,
         HEARTBEAT_INSUFFICIENT_GOLD_NOTICE,
         [userId],
-        [userId],
+        Array.isArray(isPublicFor) && isPublicFor.length ? isPublicFor : [FEED_PUBLIC_FOR_ALL],
         [userId]
     )
 
@@ -702,45 +678,45 @@ async function checkAndExecuteHeartbeats() {
                 const userPhone = userData.phone
                 const shouldSendWhatsApp = sendWhatsApp && !!userPhone
 
-                let chatId
-                if (shouldSendWhatsApp) {
-                    const { getOrCreateWhatsAppDailyTopic } = require('../WhatsApp/whatsAppDailyTopic')
-                    const result = await getOrCreateWhatsAppDailyTopic(
-                        userId,
-                        projectId,
-                        assistant.uid,
-                        userData,
-                        opportunityAt
-                    )
-                    chatId = result.chatId
-                } else {
-                    const result = await getOrCreateHeartbeatTopic(
-                        userId,
-                        projectId,
-                        assistant.uid,
-                        userData,
-                        opportunityAt
-                    )
-                    chatId = result.chatId
-                }
+                // Unified daily thread in `projectId` (AT-3225): Assistant Mode, WhatsApp, and
+                // heartbeats share `AnnaChat{YYYYMMDD}{uid}` (project-visible `[FEED_PUBLIC_FOR_ALL]`).
+                const topicResult = await getOrCreateHeartbeatTopic(
+                    userId,
+                    projectId,
+                    assistant.uid,
+                    userData,
+                    opportunityAt
+                )
+                const chatId = topicResult.chatId
+                const topicIsPublicFor =
+                    Array.isArray(topicResult.isPublicFor) && topicResult.isPublicFor.length
+                        ? topicResult.isPublicFor
+                        : [FEED_PUBLIC_FOR_ALL]
 
                 const basePrompt = assistant.heartbeatPrompt ?? DEFAULT_PROMPT
-
+                const timezoneOffset = resolveUserTimezoneOffset(userData) ?? normalizeTimezone(userData.timezone)
+                const threadState = await loadAssistantThreadState(
+                    admin.firestore(),
+                    projectId,
+                    'topics',
+                    chatId,
+                    assistant.uid
+                ).catch(() => null)
                 const [chatHistory, topicTitle] = await Promise.all([
                     getTopicConversationHistory(
                         projectId,
                         chatId,
                         THREAD_CONTEXT_MESSAGE_LIMIT,
-                        resolveUserTimezoneOffset(userData) ?? normalizeTimezone(userData.timezone)
+                        timezoneOffset,
+                        Number(threadState?.trimHistoryBeforeMs) || 0,
+                        { trimHistoryBeforeMessageId: threadState?.trimHistoryBeforeMessageId || '' }
                     ),
                     getTopicTitle(projectId, chatId),
                 ])
                 const prompt = basePrompt
+                const compactSummary = buildCompactThreadContextMessage(threadState)
 
-                const openTasksContext = await getOpenTasksContextMessage(
-                    userId,
-                    resolveUserTimezoneOffset(userData) ?? normalizeTimezone(userData.timezone)
-                )
+                const openTasksContext = await getOpenTasksContextMessage(userId, timezoneOffset)
                 const additionalContextMessages = [
                     ...(topicTitle
                         ? [
@@ -753,6 +729,7 @@ async function checkAndExecuteHeartbeats() {
                           ]
                         : []),
                     ...(openTasksContext?.message ? [['system', openTasksContext.message]] : []),
+                    ...(compactSummary ? [['system', compactSummary]] : []),
                     ...chatHistory,
                 ]
 
@@ -770,7 +747,7 @@ async function checkAndExecuteHeartbeats() {
                     projectId,
                     chatId,
                     [userId],
-                    shouldSendWhatsApp ? [FEED_PUBLIC_FOR_ALL] : [userId],
+                    topicIsPublicFor,
                     assistant.uid,
                     prompt,
                     'en',
@@ -939,28 +916,43 @@ async function executeHeartbeatContent({ projectId, assistant, userId, userData,
     const sendWhatsApp = getEffectiveHeartbeatSendWhatsApp(assistant, userData)
     const shouldSendWhatsApp = sendWhatsApp && !!userData.phone
 
-    let chatId
-    if (shouldSendWhatsApp) {
-        const { getOrCreateWhatsAppDailyTopic } = require('../WhatsApp/whatsAppDailyTopic')
-        const result = await getOrCreateWhatsAppDailyTopic(userId, projectId, assistant.uid, userData, opportunityAt)
-        chatId = result.chatId
-    } else {
-        const result = await getOrCreateHeartbeatTopic(userId, projectId, assistant.uid, userData, opportunityAt)
-        chatId = result.chatId
-    }
+    // Unified daily thread in `projectId` (AT-3225): Assistant Mode, WhatsApp, and
+    // heartbeats share `AnnaChat{YYYYMMDD}{uid}` (project-visible `[FEED_PUBLIC_FOR_ALL]`).
+    const topicResult = await getOrCreateHeartbeatTopic(userId, projectId, assistant.uid, userData, opportunityAt)
+    const chatId = topicResult.chatId
+    const topicIsPublicFor =
+        Array.isArray(topicResult.isPublicFor) && topicResult.isPublicFor.length
+            ? topicResult.isPublicFor
+            : [FEED_PUBLIC_FOR_ALL]
 
     const prompt = assistant.heartbeatPrompt ?? DEFAULT_PROMPT
     const timezoneOffset = resolveUserTimezoneOffset(userData) ?? normalizeTimezone(userData.timezone)
+    const threadState = await loadAssistantThreadState(
+        admin.firestore(),
+        projectId,
+        'topics',
+        chatId,
+        assistant.uid
+    ).catch(() => null)
     const [chatHistory, topicTitle, openTasksContext] = await Promise.all([
-        getTopicConversationHistory(projectId, chatId, THREAD_CONTEXT_MESSAGE_LIMIT, timezoneOffset),
+        getTopicConversationHistory(
+            projectId,
+            chatId,
+            THREAD_CONTEXT_MESSAGE_LIMIT,
+            timezoneOffset,
+            Number(threadState?.trimHistoryBeforeMs) || 0,
+            { trimHistoryBeforeMessageId: threadState?.trimHistoryBeforeMessageId || '' }
+        ),
         getTopicTitle(projectId, chatId),
         getOpenTasksContextMessage(userId, timezoneOffset),
     ])
+    const compactSummary = buildCompactThreadContextMessage(threadState)
     const additionalContextMessages = [
         ...(topicTitle
             ? [['system', `This conversation is about a chat titled: "${parseTextForUseLiKePrompt(topicTitle)}"`]]
             : []),
         ...(openTasksContext?.message ? [['system', openTasksContext.message]] : []),
+        ...(compactSummary ? [['system', compactSummary]] : []),
         ...chatHistory,
     ]
 
@@ -977,8 +969,7 @@ async function executeHeartbeatContent({ projectId, assistant, userId, userData,
         projectId,
         chatId,
         [userId],
-        // The WhatsApp daily topic is shared with the project by design; a heartbeat topic is private.
-        shouldSendWhatsApp ? [FEED_PUBLIC_FOR_ALL] : [userId],
+        topicIsPublicFor,
         assistant.uid,
         prompt,
         'en',

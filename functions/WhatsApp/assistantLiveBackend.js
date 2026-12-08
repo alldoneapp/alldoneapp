@@ -93,6 +93,7 @@ async function runLiveAssistant({
         runtime.allowKnowledgeCorrections = false
     }
     const { loadAnnaContext, loadAnnaHistoryContext, annaInstructions } = require('../Assistant/annaWorkspace')
+    const { canUseAnnaWorkspaceTools } = require('../Assistant/dailyThreadHistory')
     const annaContext = callerUnverified ? null : await loadAnnaContext(db, runtime, { includeActivity: true })
     if (annaContext) {
         runtime.annaConversation = true
@@ -335,7 +336,14 @@ async function runLiveAssistant({
           )
     const previousActions = await sessionRef.collection('liveToolResults').orderBy('createdAt', 'desc').limit(12).get()
     if (annaContext)
-        messages.push(['system', annaInstructions(annaContext, { allowedTools, mcpServers: assistant.mcpServers })])
+        messages.push([
+            'system',
+            annaInstructions(
+                annaContext,
+                { allowedTools, mcpServers: assistant.mcpServers },
+                { hasWorkspacePane: canUseAnnaWorkspaceTools(runtime) }
+            ),
+        ])
     if (!previousActions.empty)
         messages.push([
             'system',

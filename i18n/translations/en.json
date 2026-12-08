@@ -4521,5 +4521,11 @@
     "Stop waiting": "Stop waiting",
     "EmailFollowUpOffline": "You are offline. Try again once you are back online.",
     "EmailFollowUpActionFailed": "That did not work. Please try again.",
-    "Email reply check": "Email reply check"
+    "Email reply check": "Email reply check",
+    "annaChannelHeartbeat": "Heartbeat",
+    "annaChannelWhatsAppCall": "WhatsApp call",
+    "annaChannelPhoneCall": "Phone call",
+    "annaChannelVoiceCall": "Voice call",
+    "annaChannelMacApp": "Mac App",
+    "annaChannelEmail": "Email"
 }

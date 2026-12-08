@@ -5,9 +5,11 @@ const moment = require('moment')
 const { v4: uuidv4 } = require('uuid')
 
 const { FEED_PUBLIC_FOR_ALL, STAYWARD_COMMENT } = require('../Utils/HelperFunctionsCloud')
-const { addTimestampToContextContent } = require('../Assistant/contextTimestampHelper')
+const { addTimestampToContextContent, getUserLocalDateContext } = require('../Assistant/contextTimestampHelper')
 const { THREAD_CONTEXT_MESSAGE_LIMIT } = require('../Assistant/contextLimits')
 const { getUserData } = require('../Users/usersFirestore')
+const { ensureDailyAssistantThread } = require('../Assistant/dailyAssistantThread')
+const { appendCrossChannelUserContext, getAssistantContextText } = require('../Assistant/dailyThreadHistory')
 const {
     buildAttachmentSummaryForComment,
     buildDailyEmailParticipantEmails,
@@ -29,24 +31,48 @@ function getFirstName(displayName) {
 }
 
 async function getOrCreateDailyEmailTopic(userId, projectId, assistantId, options = {}) {
-    const today = moment().format('YYYYMMDD')
     const participantEmails = buildDailyEmailParticipantEmails(options.participantEmails || [])
     const participantKey = buildDailyEmailParticipantKey(participantEmails)
-    const scopeType = participantEmails.length > 1 ? 'Group' : 'Direct'
-    const chatId = `BotChatEmail${today}${userId}${scopeType}${participantKey}`
+    const isGroupEmail = participantEmails.length > 1
     const user = await getUserData(userId)
+
+    // Direct 1:1 emails between the user and their assistant share the unified daily thread
+    // `AnnaChat{YYYYMMDD}{uid}` (AT-3225). Group emails with external To/CC recipients stay
+    // strictly isolated in their participant-scoped `BotChatEmail...Group...` topic so replies
+    // to external people can never read private app/WhatsApp/heartbeat history.
+    if (!isGroupEmail) {
+        const result = await ensureDailyAssistantThread({
+            db: admin.firestore(),
+            userId,
+            projectId,
+            assistantId: assistantId || null,
+            userData: user,
+            now: Number(options.now) > 0 ? Number(options.now) : Date.now(),
+        })
+        return {
+            chatId: result.chatId,
+            isNew: result.isNew,
+            isParticipantScopedTopic: false,
+            isUnifiedDailyTopic: true,
+            participantEmails,
+            participantKey,
+        }
+    }
+
+    const { dateKey: today, dateLabel } = getUserLocalDateContext(
+        user,
+        Number(options.now) > 0 ? Number(options.now) : Date.now()
+    )
+    const scopeType = 'Group'
+    const chatId = `BotChatEmail${today}${userId}${scopeType}${participantKey}`
     const ownerFirstName = getFirstName(user?.displayName || 'User')
     const ownerEmail = normalizeEmailAddress(options.ownerEmail || participantEmails[0] || user?.email || '')
-    const dateLabel = moment().format('DD MMM YYYY')
-    const title =
-        participantEmails.length > 1
-            ? buildParticipantScopedDailyEmailTitle({
-                  ownerFirstName,
-                  ownerEmail,
-                  participantEmails,
-                  dateLabel,
-              })
-            : buildDailyEmailTitle(ownerFirstName, dateLabel)
+    const title = buildParticipantScopedDailyEmailTitle({
+        ownerFirstName,
+        ownerEmail,
+        participantEmails,
+        dateLabel,
+    })
     const otherParticipantNames = participantEmails
         .filter(email => email !== ownerEmail)
         .map(getEmailParticipantDisplayName)
@@ -258,8 +284,11 @@ async function getConversationHistory(
         .get()
 
     const messages = []
+    const { appendChatCardHistory } = require('../Assistant/chatUi/chatUiState')
     snapshot.docs.reverse().forEach(doc => {
         const data = doc.data() || {}
+        // An unverified phone caller's words are not the account holder's (NV-35).
+        if (data.callerUnverified === true) return
         // Prefer the sender's own "Date:" header over the comment's creation time, which is
         // when the queue happened to be drained rather than when the mail was sent (AT-2232).
         const emailSentAt = Number(data.emailMetadata?.sentAt || 0)
@@ -269,12 +298,11 @@ async function getConversationHistory(
         if (data.fromAssistant) {
             // Assistant turns are the assistant's own prior output; the "[Sent at ...]"
             // framing belongs to user turns only, otherwise the model mimics the tag (AT-2241).
-            messages.push(['assistant', data.commentText])
+            messages.push(['assistant', appendChatCardHistory(getAssistantContextText(data), data)])
             return
         }
 
-        const fileContext = buildFileContextForAssistant(data.emailAttachments)
-        const text = fileContext ? `${data.commentText}\n\n${fileContext}` : data.commentText
+        const text = appendCrossChannelUserContext(data.commentText, data)
         messages.push(['user', addTimestampToContextContent(text, messageTimestamp, userTimezoneOffset)])
     })
 
@@ -286,9 +314,11 @@ async function getLatestSafeEmailActionContext(projectId, chatId, senderEmail = 
         .firestore()
         .collection(`chatComments/${projectId}/topics/${chatId}/comments`)
         .orderBy('created', 'desc')
-        .limit(5)
+        .limit(25)
         .get()
-    const latestAssistantComment = snapshot.docs.map(doc => doc.data() || {}).find(data => data.fromAssistant)
+    const latestAssistantComment = snapshot.docs
+        .map(doc => doc.data() || {})
+        .find(data => data.fromAssistant && data.emailReplyMetadata)
     if (!latestAssistantComment) return null
 
     const normalizedSenderEmail = normalizeEmailAddress(senderEmail)
@@ -314,10 +344,12 @@ async function getEmailCalendarEventsCreatedByAssistant(
         .firestore()
         .collection(`chatComments/${projectId}/topics/${chatId}/comments`)
         .orderBy('created', 'desc')
-        .limit(latestReplyOnly ? 5 : limit)
+        .limit(latestReplyOnly ? 25 : limit)
         .get()
 
-    let assistantReplies = snapshot.docs.map(doc => doc.data() || {}).filter(data => data.fromAssistant === true)
+    let assistantReplies = snapshot.docs
+        .map(doc => doc.data() || {})
+        .filter(data => data.fromAssistant === true && data.emailReplyMetadata)
     if (latestReplyOnly) assistantReplies = assistantReplies.slice(0, 1)
 
     const normalizedSenderEmail = normalizeEmailAddress(senderEmail)

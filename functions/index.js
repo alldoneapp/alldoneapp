@@ -553,7 +553,11 @@ exports.createBotQuickTopicSecondGen = onCall(
 async function executeGetAnnaConversationRequest(request) {
     if (!request.auth || request.auth.token?.firebase?.sign_in_provider === 'anonymous')
         throw new HttpsError('unauthenticated', 'Sign in to talk with Anna.')
-    const { ensureAnnaConversation, listAnnaConversations } = require('./Assistant/annaWorkspace')
+    const {
+        ensureAnnaConversation,
+        listAnnaConversations,
+        resolveDefaultAssistantId,
+    } = require('./Assistant/dailyAssistantThread')
     try {
         if (request.data?.historyOnly === true || (request.data?.before && typeof request.data.before === 'object'))
             return await listAnnaConversations({
@@ -568,18 +572,7 @@ async function executeGetAnnaConversationRequest(request) {
             userId: request.auth.uid,
             // AT-2903: the project chosen in the chat's project switcher.
             projectId: typeof requestedProjectId === 'string' && requestedProjectId ? requestedProjectId : null,
-            resolveAssistantId: async (user, projectId) => {
-                // Match the app's default assistant preference before its project fallback.
-                const defaults = await admin
-                    .firestore()
-                    .collection(`assistants/${projectId}/items`)
-                    .where('isDefault', '==', true)
-                    .limit(1)
-                    .get()
-                if (!defaults.empty) return defaults.docs[0].id
-                const { getDefaultAssistantId } = require('./WhatsApp/whatsAppIncomingHandler')
-                return getDefaultAssistantId(user, projectId)
-            },
+            resolveAssistantId: (user, projectId) => resolveDefaultAssistantId(admin.firestore(), user, projectId),
         })
         // New clients display today's conversation before fetching history.
         // Keep the combined response for already-deployed clients.

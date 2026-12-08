@@ -91,6 +91,8 @@ jest.mock('firebase-admin', () => {
     const runTransaction = jest.fn(async callback => {
         const transaction = {
             get: jest.fn(async ref => mockDocSnapshot(ref.path)),
+            getAll: jest.fn(async (...refs) => refs.map(ref => mockDocSnapshot(ref.path))),
+            create: jest.fn((ref, data) => mockApplyWrite(ref.path, data)),
             set: jest.fn((ref, data, options) => mockApplyWrite(ref.path, data, options)),
             update: jest.fn((ref, data) => mockApplyWrite(ref.path, data, { merge: true })),
         }
@@ -103,6 +105,7 @@ jest.mock('firebase-admin', () => {
             jest.fn(() => ({
                 doc: mockBuildDocRef,
                 collection: mockBuildCollectionRef,
+                getAll: jest.fn(async (...refs) => refs.map(ref => mockDocSnapshot(ref.path))),
                 runTransaction,
             })),
             {
@@ -138,6 +141,8 @@ jest.mock('./assistantStatusHelper', () => ({
 jest.mock('./assistantHelper', () => ({
     getOpenTasksContextMessage: (...args) => mockGetOpenTasksContextMessage(...args),
     parseTextForUseLiKePrompt: text => text,
+    loadAssistantThreadState: jest.fn(async () => null),
+    buildCompactThreadContextMessage: jest.fn(() => ''),
 }))
 
 jest.mock('./contextTimestampHelper', () => ({
@@ -252,11 +257,11 @@ describe('assistant heartbeat insufficient gold notice', () => {
         expect(mockCreateInitialStatusMessage).toHaveBeenCalledWith(
             'project-1',
             'topics',
-            'Heartbeat20260504user-1',
+            'AnnaChat20260504user-1',
             'assistant-1',
             NOTICE_MESSAGE,
             ['user-1'],
-            ['user-1'],
+            [0],
             ['user-1']
         )
         expect(mockGeneratePreConfigTaskResult).not.toHaveBeenCalled()
@@ -292,9 +297,9 @@ describe('assistant heartbeat insufficient gold notice', () => {
         expect(mockGeneratePreConfigTaskResult).toHaveBeenCalledWith(
             'user-1',
             'project-1',
-            expect.stringMatching(/^Heartbeat/),
+            'AnnaChat20260504user-1',
             ['user-1'],
-            ['user-1'], // a heartbeat topic is private to its member (NV-17)
+            [0],
             'assistant-1',
             'Check in.',
             'en',
@@ -399,6 +404,7 @@ describe('assistant heartbeat reply-aware execution chance', () => {
     })
 
     test.each([
+        ['unified Anna', 'AnnaChat20260504user-1'],
         ['in-app Heartbeat', 'Heartbeat20260504user-1'],
         ['WhatsApp', 'BotChat20260504user-1'],
     ])('uses HIGH after a reply in the %s daily chat', async (_channel, matchingChatId) => {
@@ -409,6 +415,14 @@ describe('assistant heartbeat reply-aware execution chance', () => {
 
         await checkAndExecuteHeartbeats()
 
+        expect(mockGetLatestUserMessageOnUserLocalDay).toHaveBeenCalledWith(
+            'project-1',
+            'AnnaChat20260504user-1',
+            'user-1',
+            expect.objectContaining({ uid: 'user-1' }),
+            1000000000,
+            ['topics']
+        )
         expect(mockGetLatestUserMessageOnUserLocalDay).toHaveBeenCalledWith(
             'project-1',
             'Heartbeat20260504user-1',
@@ -797,11 +811,11 @@ describe('scheduled assistant heartbeat worker', () => {
         expect(mockCreateInitialStatusMessage).toHaveBeenCalledWith(
             'project-1',
             'topics',
-            'Heartbeat20260504user-1',
+            'AnnaChat20260504user-1',
             'assistant-1',
             NOTICE_MESSAGE,
             ['user-1'],
-            ['user-1'],
+            [0],
             ['user-1']
         )
         expect(admin.__mock.getDoc(`assistantHeartbeatSchedules/${scheduleId}`).lastOutcome).toBe('no_gold')
@@ -949,14 +963,20 @@ describe('scheduled heartbeat member confirmation (NV-17)', () => {
         expect(mockGeneratePreConfigTaskResult).not.toHaveBeenCalled()
     })
 
-    test('runs a confirmed configuration into a topic only the member can read', async () => {
+    test('runs a confirmed configuration into the project unified daily thread (AT-3225)', async () => {
         confirmCurrentConfiguration()
         await run()
         expect(mockGeneratePreConfigTaskResult).toHaveBeenCalledTimes(1)
-        expect(mockGeneratePreConfigTaskResult.mock.calls[0][4]).toEqual(['user-1'])
-        expect(admin.__mock.getDoc('chatObjects/project-1/chats/Heartbeat20260504user-1').isPublicFor).toEqual([
-            'user-1',
-        ])
+        expect(mockGeneratePreConfigTaskResult.mock.calls[0][2]).toBe('AnnaChat20260504user-1')
+        expect(mockGeneratePreConfigTaskResult.mock.calls[0][4]).toEqual([0])
+        expect(admin.__mock.getDoc('chatObjects/project-1/chats/AnnaChat20260504user-1')).toEqual(
+            expect.objectContaining({
+                id: 'AnnaChat20260504user-1',
+                annaOwnerId: 'user-1',
+                creatorId: 'user-1',
+                isPublicFor: [0],
+            })
+        )
     })
 
     test('the legacy scanner skips a member who never confirmed, too', async () => {
@@ -969,17 +989,19 @@ describe('scheduled heartbeat member confirmation (NV-17)', () => {
         expect(mockGeneratePreConfigTaskResult.mock.calls[0][0]).toBe('user-1')
     })
 
-    test('makes an existing project-visible heartbeat topic private', async () => {
+    test('reuses an existing project-visible unified daily thread and keeps it project-visible', async () => {
         confirmCurrentConfiguration()
-        admin.__mock.setDoc('chatObjects/project-1/chats/Heartbeat20260504user-1', {
+        admin.__mock.setDoc('chatObjects/project-1/chats/AnnaChat20260504user-1', {
+            id: 'AnnaChat20260504user-1',
             type: 'topics',
-            isPublicFor: ['FEED_PUBLIC_FOR_ALL'],
+            annaOwnerId: 'user-1',
+            creatorId: 'user-1',
+            assistantId: 'assistant-1',
+            isPublicFor: [0],
             isAssistantEnabled: true,
             stickyData: { days: 0 },
         })
         await run()
-        expect(admin.__mock.getDoc('chatObjects/project-1/chats/Heartbeat20260504user-1').isPublicFor).toEqual([
-            'user-1',
-        ])
+        expect(admin.__mock.getDoc('chatObjects/project-1/chats/AnnaChat20260504user-1').isPublicFor).toEqual([0])
     })
 })

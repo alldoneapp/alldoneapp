@@ -37,8 +37,10 @@ const CONTENT_SHAPE_VERSION = 'v1'
 // choices from overtaking the answer they belong to.
 const CARD_SEND_DELAY_MS = 1000
 
-const PAYLOAD_PATTERN = /^ac1:(BotChat[A-Za-z0-9_-]{1,120}):([A-Za-z0-9_-]{1,128}):([A-Za-z0-9_-]{1,64}):(\d{1,2})$/
-const PAYLOAD_SEARCH_PATTERN = /ac1:BotChat[A-Za-z0-9_-]{1,120}:[A-Za-z0-9_-]{1,128}:[A-Za-z0-9_-]{1,64}:\d{1,2}/
+const PAYLOAD_PATTERN =
+    /^ac1:((?:AnnaChat|BotChat)[A-Za-z0-9_-]{1,120}):([A-Za-z0-9_-]{1,128}):([A-Za-z0-9_-]{1,64}):(\d{1,2})$/
+const PAYLOAD_SEARCH_PATTERN =
+    /ac1:(?:AnnaChat|BotChat)[A-Za-z0-9_-]{1,120}:[A-Za-z0-9_-]{1,128}:[A-Za-z0-9_-]{1,64}:\d{1,2}/
 
 const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value)
 

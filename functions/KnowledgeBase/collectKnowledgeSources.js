@@ -197,8 +197,8 @@ const THREAD_PARENT_SOURCE_TYPES = {
 }
 // Topics the server opens with deterministic ids that are never sources: the wiki's own Gold-limit
 // notice (knowledgeBaseCapNotice.js `WikiGoldCap_…`), which says nothing about the project. The
-// channel topics a member has with their assistant (daily WhatsApp `BotChat…`, email
-// `BotChatEmail…`, heartbeat `Heartbeat…`, menubar `MacApp…`) ARE sources.
+// channel topics a member has with their assistant (unified daily `AnnaChat…`, legacy WhatsApp
+// `BotChat…`, email `BotChatEmail…`, legacy heartbeat `Heartbeat…`, legacy menubar `MacApp…`) ARE sources.
 const EXCLUDED_TOPIC_ID_PREFIXES = [{ prefix: 'WikiGoldCap_', reason: 'wiki_notice' }]
 const THREAD_TYPE_LABELS = {
     tasks: 'the task',

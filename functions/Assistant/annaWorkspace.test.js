@@ -1,5 +1,6 @@
 const {
     ensureAnnaConversation,
+    ensureDailyAssistantThread,
     findProjectAssistantId,
     listAnnaConversations,
     loadAnnaHistoryContext,
@@ -695,6 +696,97 @@ describe('selected project: assistant name and project context (AT-2903 follow-u
             expect(projectOnly).toContain('Conversation p2 20261028')
             expect(projectOnly).not.toContain('Conversation p1')
             expect(projectOnly).not.toContain('Conversation p2 20261029')
+        })
+    })
+
+    describe('unified daily thread across channels (AT-3225)', () => {
+        const now = Date.parse('2026-10-29T08:00:00Z')
+
+        it('preserves another active project pointer when a background channel ensures the default daily thread', async () => {
+            const { db, data } = database({
+                'users/u1/private/annaConversation': {
+                    projectId: 'p2',
+                    chatId: 'AnnaChat20261029u1',
+                    assistantId: 'cto',
+                    dateKey: '20261029',
+                },
+                'assistants/p1/items/a1': { displayName: 'Anna', isDefault: true },
+            })
+            const result = await ensureDailyAssistantThread({
+                db,
+                userId: 'u1',
+                projectId: 'p1',
+                assistantId: 'a1',
+                now,
+            })
+            expect(result.chatId).toBe('AnnaChat20261029u1')
+            expect(result.isNew).toBe(true)
+            expect(result.isPublicFor).toEqual([0])
+            expect(data.get('users/u1/private/annaConversation').projectId).toBe('p2')
+            expect(data.get('users/u1/private/annaConversation/threads/p1__AnnaChat20261029u1')).toMatchObject({
+                projectId: 'p1',
+                chatId: 'AnnaChat20261029u1',
+                assistantId: 'a1',
+            })
+        })
+
+        it('keeps the existing project assistant when keepExistingAssistant is set for a secondary heartbeat', async () => {
+            const { db, data } = database({
+                'projects/p2': { name: 'Product', userIds: ['u1'] },
+                'assistants/p2/items/cto': { displayName: 'Alldone CTO', isDefault: true },
+                'chatObjects/p2/chats/AnnaChat20261029u1': {
+                    id: 'AnnaChat20261029u1',
+                    type: 'topics',
+                    annaOwnerId: 'u1',
+                    creatorId: 'u1',
+                    assistantId: 'cto',
+                    isPublicFor: [0],
+                    isAssistantEnabled: true,
+                    title: 'Alldone CTO <> User 29 Oct 2026',
+                    annaAutoTitle: 'Alldone CTO <> User 29 Oct 2026',
+                    created: now - 1000,
+                },
+            })
+            const result = await ensureDailyAssistantThread({
+                db,
+                userId: 'u1',
+                projectId: 'p2',
+                assistantId: 'secondary-assistant',
+                keepExistingAssistant: true,
+                now,
+            })
+            expect(result.isNew).toBe(false)
+            expect(result.assistantId).toBe('cto')
+            expect(data.get('chatObjects/p2/chats/AnnaChat20261029u1').assistantId).toBe('cto')
+        })
+
+        it('includes legacy BotChat/Heartbeat/MacApp threads from today/yesterday in history fallback', async () => {
+            const { db, data } = database({
+                'chatObjects/p1/chats/AnnaChat20261029u1': { ...ownedChat, assistantId: 'a1', isPublicFor: [0] },
+                'chatObjects/p1/chats/BotChat20261028u1': {
+                    creatorId: 'u1',
+                    type: 'topics',
+                    isPublicFor: [0],
+                    assistantId: 'a1',
+                    created: Date.parse('2026-10-28T09:00:00Z'),
+                },
+                'chatComments/p1/topics/BotChat20261028u1/comments/m1': {
+                    created: Date.parse('2026-10-28T09:00:00Z'),
+                    commentText: 'Legacy WhatsApp turn from yesterday',
+                },
+            })
+            const history = await loadAnnaHistoryContext(
+                db,
+                { requestUserId: 'u1', projectId: 'p1', objectId: 'AnnaChat20261029u1' },
+                { now }
+            )
+            expect(history).toContain('Legacy WhatsApp turn from yesterday')
+        })
+
+        it('omits workspace pane guidance when hasWorkspacePane is false', () => {
+            const text = annaInstructions({ project: { isDefaultProject: true } }, {}, { hasWorkspacePane: false })
+            expect(text).not.toContain('Use show_workspace')
+            expect(text).not.toContain('Use highlight_workspace')
         })
     })
 })

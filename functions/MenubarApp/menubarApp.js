@@ -1815,70 +1815,19 @@ async function uploadAssistantChatAttachment(attachment) {
     }
 }
 
-// Get or create the daily "Mac App" topic for a user — the same daily-topic
-// model as the WhatsApp daily chat (`BotChat…`, see whatsAppDailyTopic.js), so
-// menubar asks collect in one dated thread per local day instead of one
-// endless assistant DM.
+// Get or create the unified daily assistant topic (`AnnaChat{YYYYMMDD}{uid}`, AT-3225)
+// so Mac App asks and replies appear directly in Assistant Mode alongside WhatsApp,
+// calls, direct email, and heartbeats.
 async function getOrCreateMacAppDailyTopic(db, userId, projectId, assistantId, userData) {
-    const { FEED_PUBLIC_FOR_ALL, getFirstName } = require('../Utils/HelperFunctionsCloud')
-    const { getUserLocalDateContext } = require('../Assistant/contextTimestampHelper')
-    const { dateKey, dateLabel } = getUserLocalDateContext(userData)
-    const chatId = `MacApp${dateKey}${userId}`
-    const chatRef = db.doc(`chatObjects/${projectId}/chats/${chatId}`)
-
-    const chatDoc = await chatRef.get()
-    if (chatDoc.exists) {
-        // Ensure existing topics have the fields the app's queries rely on.
-        const data = chatDoc.data() || {}
-        const patchData = {}
-        if (!data.stickyData || data.stickyData.days === undefined) {
-            patchData.stickyData = { days: 0, stickyEndDate: 0 }
-            patchData.hasStar = data.hasStar || '#ffffff'
-        }
-        if (data.isAssistantEnabled !== true) {
-            patchData.isAssistantEnabled = true
-        }
-        if (Object.keys(patchData).length > 0) {
-            await chatRef.update(patchData)
-        }
-        return { chatId, isNew: false }
-    }
-
-    const firstName = getFirstName(userData?.displayName || 'User')
-    const now = Date.now()
-    await chatRef.set({
-        id: chatId,
-        title: `Mac App <> ${firstName} ${dateLabel}`,
-        type: 'topics',
-        isPublicFor: [FEED_PUBLIC_FOR_ALL],
+    const { ensureDailyAssistantThread } = require('../Assistant/dailyAssistantThread')
+    const result = await ensureDailyAssistantThread({
+        db,
+        userId,
+        projectId,
         assistantId: assistantId || null,
-        creatorId: userId,
-        created: now,
-        lastEditionDate: now,
-        lastEditorId: userId,
-        usersFollowing: [userId],
-        members: [userId],
-        hasStar: '#ffffff',
-        stickyData: { days: 0, stickyEndDate: 0 },
-        commentsData: {
-            amount: 0,
-            lastComment: '',
-            lastCommentOwnerId: '',
-            lastCommentType: '',
-        },
-        isAssistantEnabled: true,
+        userData,
     })
-
-    // Follower documents so the topic is navigable in the UI (mirrors the
-    // heartbeat topic creation).
-    await Promise.all([
-        db.doc(`usersFollowing/${projectId}/entries/${userId}`).set({ topics: { [chatId]: true } }, { merge: true }),
-        db
-            .doc(`followers/${projectId}/topics/${chatId}`)
-            .set({ usersFollowing: FieldValue.arrayUnion(userId) }, { merge: true }),
-    ])
-
-    return { chatId, isNew: true }
+    return { chatId: result.chatId, isNew: result.isNew }
 }
 
 // A note has no chat object of its own — note chat state normally lives on the
@@ -2006,9 +1955,13 @@ function normalizeAssistantThreadMessage(
 }
 
 function isOwnedMacAppTopic(chatId, chat = {}, userId) {
-    return (
-        typeof chatId === 'string' && chatId.startsWith('MacApp') && chat.type === 'topics' && chat.creatorId === userId
-    )
+    if (typeof chatId !== 'string' || chat.type !== 'topics' || chat.creatorId !== userId) return false
+    const { isAnnaChatId } = require('../Assistant/dailyAssistantThread')
+    if (isAnnaChatId(chatId, userId)) {
+        return chat.annaOwnerId === userId
+    }
+    // Keep reading pre-unification MacApp daily topics (AT-3225).
+    return chatId.startsWith('MacApp')
 }
 
 function normalizeMenubarConversationTarget(rawTarget) {
@@ -2126,12 +2079,15 @@ async function resolveMenubarAssistantThread(db, userId, userData, requestedChat
     if (!project || !Array.isArray(project.userIds) || !project.userIds.includes(userId)) return null
 
     const { getUserLocalDateContext } = require('../Assistant/contextTimestampHelper')
-    const todayChatId = `MacApp${getUserLocalDateContext(userData).dateKey}${userId}`
+    const todayDateKey = getUserLocalDateContext(userData).dateKey
+    const todayChatId = `AnnaChat${todayDateKey}${userId}`
+    const legacyTodayChatId = `MacApp${todayDateKey}${userId}`
     const pointer = userData.menubarAssistantThread
     const assistantLinePointer = userData.lastAssistantCommentData?.[defaultProjectId]
     const candidateIds = [
         requestedChatId,
         todayChatId,
+        legacyTodayChatId,
         pointer?.projectId === defaultProjectId ? pointer.chatId : null,
         assistantLinePointer?.objectType === 'topics' ? assistantLinePointer.objectId : null,
     ].filter((value, index, values) => typeof value === 'string' && value && values.indexOf(value) === index)
@@ -2191,7 +2147,11 @@ async function handleMenubarAssistantThread(req, res) {
             return
         }
         const requestedChatId = typeof req.body?.chatId === 'string' ? req.body.chatId.trim() : ''
-        if (!target && requestedChatId && (!requestedChatId.startsWith('MacApp') || requestedChatId.length > 160)) {
+        const isAllowedAssistantChatId =
+            requestedChatId.startsWith('AnnaChat') ||
+            requestedChatId.startsWith('anna_') ||
+            requestedChatId.startsWith('MacApp')
+        if (!target && requestedChatId && (!isAllowedAssistantChatId || requestedChatId.length > 160)) {
             res.status(400).json({ success: false, error: 'chatId is invalid' })
             return
         }

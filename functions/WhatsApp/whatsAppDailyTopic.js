@@ -7,94 +7,61 @@ const { addTimestampToContextContent, getUserLocalDateContext } = require('../As
 const { THREAD_CONTEXT_MESSAGE_LIMIT } = require('../Assistant/contextLimits')
 const { appendWhatsAppReplyContext } = require('./whatsAppReplyContext')
 const { getUserData } = require('../Users/usersFirestore')
+const { ensureDailyAssistantThread } = require('../Assistant/dailyAssistantThread')
+const {
+    appendCrossChannelUserContext,
+    getAssistantContextText,
+    isMessageBeforeCompactionCutoff,
+} = require('../Assistant/dailyThreadHistory')
 const { FieldValue, Timestamp } = require('firebase-admin/firestore')
 const IMAGE_TRIGGER = 'O2TI5plHBf1QfdY'
 const REGEX_IMAGE_TOKEN = /^O2TI5plHBf1QfdY[\S]+O2TI5plHBf1QfdY[\S]+O2TI5plHBf1QfdY[\S]+O2TI5plHBf1QfdY[\S]+$/
 
 /**
- * Get or create the daily WhatsApp topic for a user.
- * Uses the same BotChat format as in-app daily topics so messages appear together.
+ * Get or create the unified daily assistant topic (`AnnaChat<userLocalDate><userId>`) for a user.
+ * Shared across Assistant Mode, WhatsApp, voice calls, Mac App, heartbeats, direct email,
+ * result mirrors, and broken-connection notices (AT-3225).
  *
  * @param {string} userId
- * @param {string} projectId - User's default project ID
+ * @param {string} projectId - Target project ID (usually the user's default project ID)
  * @param {string} assistantId
  * @param {Object|null} userData
  * @param {number} timestamp - Instant used to resolve the user's local-day topic
- * @returns {Promise<{ chatId: string, isNew: boolean }>}
+ * @param {Object} [options]
+ * @param {boolean} [options.keepExistingAssistant=false]
+ * @returns {Promise<{ chatId: string, isNew: boolean, isPublicFor?: Array }>}
  */
-async function getOrCreateWhatsAppDailyTopic(userId, projectId, assistantId, userData = null, timestamp = Date.now()) {
+async function getOrCreateWhatsAppDailyTopic(
+    userId,
+    projectId,
+    assistantId,
+    userData = null,
+    timestamp = Date.now(),
+    options = {}
+) {
     const user = userData || (await getUserData(userId))
-    const { dateKey, dateLabel } = getUserLocalDateContext(user, timestamp)
-    const today = dateKey
-    const chatId = `BotChat${today}${userId}`
-    console.log('WhatsApp DailyTopic: Checking topic', { chatId, projectId, userId })
-    const chatRef = admin.firestore().doc(`chatObjects/${projectId}/chats/${chatId}`)
-
-    const chatDoc = await chatRef.get()
-    if (chatDoc.exists) {
-        console.log('WhatsApp DailyTopic: Topic exists, checking stickyData')
-        // Ensure existing topics have required fields for the app's query.
-        const data = chatDoc.data()
-        const patchData = {}
-
-        if (!data.stickyData || data.stickyData.days === undefined) {
-            console.log('WhatsApp DailyTopic: Patching missing stickyData')
-            patchData.stickyData = { days: 0, stickyEndDate: 0 }
-            patchData.hasStar = data.hasStar || '#ffffff'
-        }
-
-        // WhatsApp daily topics should always respond when opened in-app.
-        if (data.isAssistantEnabled !== true) {
-            console.log('WhatsApp DailyTopic: Enabling assistant on existing topic')
-            patchData.isAssistantEnabled = true
-        }
-
-        if (Object.keys(patchData).length > 0) {
-            await chatRef.update(patchData)
-        }
-        return { chatId, isNew: false }
-    }
-    console.log('WhatsApp DailyTopic: Creating new topic')
-
-    const firstName = getFirstName(user?.displayName || 'User')
-    const title = `Daily Whatsapp <> ${firstName} ${dateLabel}`
-
-    const now = Date.now()
-    const chatData = {
-        id: chatId,
-        title,
-        type: 'topics',
-        isPublicFor: [FEED_PUBLIC_FOR_ALL],
+    const result = await ensureDailyAssistantThread({
+        db: admin.firestore(),
+        userId,
+        projectId,
         assistantId: assistantId || null,
-        creatorId: userId,
-        created: now,
-        lastEditionDate: now,
-        lastEditorId: userId,
-        usersFollowing: [userId],
-        members: [userId],
-        hasStar: '#ffffff',
-        stickyData: { days: 0, stickyEndDate: 0 },
-        commentsData: {
-            amount: 0,
-            lastComment: '',
-            lastCommentOwnerId: '',
-            lastCommentType: '',
-        },
-        isAssistantEnabled: true,
-    }
-    console.log('WhatsApp DailyTopic: Writing chat document', {
-        path: `chatObjects/${projectId}/chats/${chatId}`,
-        title,
+        userData: user,
+        now: timestamp,
+        keepExistingAssistant: options.keepExistingAssistant === true,
     })
-    try {
-        await chatRef.set(chatData)
-        console.log('WhatsApp DailyTopic: Chat document created successfully')
-    } catch (error) {
-        console.error('WhatsApp DailyTopic: FAILED to create chat document', { error: error.message, code: error.code })
-        throw error
+    console.log('DailyTopic: Resolved unified daily thread', {
+        chatId: result.chatId,
+        projectId: result.projectId,
+        userId,
+        isNew: result.isNew,
+    })
+    return {
+        chatId: result.chatId,
+        isNew: result.isNew,
+        projectId: result.projectId,
+        assistantId: result.assistantId,
+        isPublicFor: result.isPublicFor,
     }
-
-    return { chatId, isNew: true }
 }
 
 /**
@@ -429,12 +396,12 @@ async function getConversationHistory(
         if (data.callerUnverified === true) continue
         const messageTimestamp = Number(data.created || data.lastChangeDate || 0)
         if (
-            trimHistoryBeforeMs &&
-            Number.isFinite(messageTimestamp) &&
-            (messageTimestamp < trimHistoryBeforeMs ||
-                (options.trimHistoryBeforeMessageId &&
-                    messageTimestamp === trimHistoryBeforeMs &&
-                    doc.id.localeCompare(options.trimHistoryBeforeMessageId) <= 0))
+            isMessageBeforeCompactionCutoff(
+                doc.id,
+                messageTimestamp,
+                trimHistoryBeforeMs,
+                options.trimHistoryBeforeMessageId
+            )
         ) {
             continue
         }
@@ -457,7 +424,7 @@ async function getConversationHistory(
                     .filter(Boolean)
                 const fileContext = buildFileContextForAssistant(mediaContext)
                 const textWithFileContext = appendFileContext(stripImageTokens(data.commentText), fileContext)
-                const textWithReplyContext = appendWhatsAppReplyContext(textWithFileContext, data.whatsAppReplyContext)
+                const textWithReplyContext = appendCrossChannelUserContext(textWithFileContext, data)
                 if (imageUrls.length > 0) {
                     multimodalUserMessages++
                     messages.push([
@@ -486,7 +453,7 @@ async function getConversationHistory(
                 role,
                 data.fromAssistant
                     ? require('../Assistant/chatUi/chatUiState').appendChatCardHistory(
-                          data.contextCommentText || data.commentText,
+                          getAssistantContextText(data),
                           data
                       )
                     : addTimestampToContextContent(data.commentText, messageTimestamp, userTimezoneOffset),

@@ -1,6 +1,7 @@
 const { randomUUID } = require('crypto')
 const { loadAnnaContext } = require('./annaWorkspace')
 const { isAnnaWorkspacePath } = require('./annaWorkspaceContract')
+const { canUseAnnaWorkspaceTools } = require('./dailyThreadHistory')
 const fail = (code, message) => {
     throw Object.assign(new Error(message), { code })
 }
@@ -29,7 +30,7 @@ function sanitizeScreen(screen) {
 }
 
 async function requestAnnaHighlight({ db, runtime, args, now = Date.now() }) {
-    if (!(await loadAnnaContext(db, runtime)))
+    if (!canUseAnnaWorkspaceTools(runtime) || !(await loadAnnaContext(db, runtime)))
         fail('permission-denied', 'Highlighting is only available in your Anna conversation.')
     const project = await db.doc(`projects/${runtime.projectId}`).get()
     if (!project.data()?.userIds?.includes(runtime.requestUserId))

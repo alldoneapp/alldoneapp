@@ -93,18 +93,28 @@ function mockMakeCollectionRef(path) {
 
 const mockRunTransaction = jest.fn(async handler => {
     const writes = []
-    await handler({
+    const result = await handler({
         get: async ref => makeSnapshot(ref.path),
-        set: (ref, data) => writes.push(() => store.set(ref.path, { ...data })),
+        getAll: async (...refs) => refs.map(ref => makeSnapshot(ref.path)),
+        create: (ref, data) => writes.push(() => store.set(ref.path, { ...data })),
+        set: (ref, data, options) =>
+            writes.push(() =>
+                store.set(
+                    ref.path,
+                    options && options.merge ? { ...(store.get(ref.path) || {}), ...data } : { ...data }
+                )
+            ),
         update: (ref, data) => writes.push(() => applyUpdate(ref.path, data)),
     })
     writes.forEach(write => write())
+    return result
 })
 
 jest.mock('firebase-admin', () => ({
     firestore: jest.fn(() => ({
         doc: jest.fn(path => mockMakeDocRef(path)),
         collection: jest.fn(path => mockMakeCollectionRef(path)),
+        getAll: jest.fn(async (...refs) => refs.map(ref => makeSnapshot(ref.path))),
         runTransaction: (...args) => mockRunTransaction(...args),
     })),
 }))
@@ -144,7 +154,7 @@ const USER = {
 
 // 2026-08-20T09:00:00Z — the user's local day is UTC here, so the topic id is stable.
 const RUN_AT = Date.UTC(2026, 7, 20, 9, 0, 0)
-const DAILY_TOPIC_ID = 'BotChat20260820user-1'
+const DAILY_TOPIC_ID = 'AnnaChat20260820user-1'
 const DAILY_TOPIC_PATH = `chatObjects/whatsapp-project/chats/${DAILY_TOPIC_ID}`
 const DAILY_COMMENTS_PATH = `chatComments/whatsapp-project/topics/${DAILY_TOPIC_ID}/comments`
 
@@ -176,6 +186,8 @@ describe('mirrorAssistantResultToWhatsAppDailyTopic', () => {
     beforeEach(() => {
         jest.clearAllMocks()
         store.clear()
+        store.set('projects/whatsapp-project', { userIds: ['user-1'], name: 'Privat' })
+        store.set('projects/work-project', { userIds: ['user-1'], name: 'Work' })
         mockGetUserData.mockResolvedValue(USER)
     })
 

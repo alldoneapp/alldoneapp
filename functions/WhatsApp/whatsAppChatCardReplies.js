@@ -127,12 +127,15 @@ function readChatCardPayloadFromWebhook(body) {
     return sawOurs ? { invalid: true } : null
 }
 
-// A WhatsApp daily topic is `BotChat<YYYYMMDD><userId>` (whatsAppDailyTopic.js).
+// A unified daily topic is `AnnaChat<YYYYMMDD><userId>` (AT-3225); accept legacy
+// `BotChat<YYYYMMDD><userId>` as well so cards sent before rollout still resolve on tap.
 function isUsersWhatsAppTopic(chatId, userId) {
-    if (typeof chatId !== 'string' || !userId || !chatId.startsWith('BotChat') || !chatId.endsWith(userId)) {
+    if (typeof chatId !== 'string' || !userId || !chatId.endsWith(userId)) {
         return false
     }
-    return /^\d{8}$/.test(chatId.slice('BotChat'.length, chatId.length - userId.length))
+    const prefix = chatId.startsWith('AnnaChat') ? 'AnnaChat' : chatId.startsWith('BotChat') ? 'BotChat' : null
+    if (!prefix) return false
+    return /^\d{8}$/.test(chatId.slice(prefix.length, chatId.length - userId.length))
 }
 
 const NOTICES = {
@@ -164,23 +167,28 @@ async function resolveNumberReply({ db, userId, user, messageText }) {
     const match = typeof messageText === 'string' ? messageText.match(NUMBER_REPLY_PATTERN) : null
     if (!match || !user?.defaultProjectId) return null
     const { dateKey } = getUserLocalDateContext(user)
-    const commentsPath = `chatComments/${user.defaultProjectId}/topics/BotChat${dateKey}${userId}/comments`
-    const newest = await db.collection(commentsPath).orderBy('created', 'desc').limit(1).get()
-    const doc = newest.docs[0]
-    const data = doc ? doc.data() || {} : null
-    if (!data || data.fromAssistant !== true || !data.ui) return null
-    const choices = extractWhatsAppCardChoices(data.ui)
-    if (!choices?.options || choices.options.some(label => sameText(label, messageText))) return null
-    const optionIndex = Number(match[1]) - 1
-    if (optionIndex < 0 || optionIndex >= choices.options.length) return null
-    const result = await resolveWhatsAppCardTap({
-        db,
-        commentPath: `${commentsPath}/${doc.id}`,
-        surfaceId: choices.surfaceId,
-        optionIndex,
-        uid: userId,
-    })
-    return result.ok ? { ok: true, label: result.label, source: 'number' } : null
+    const candidateChatIds = [`AnnaChat${dateKey}${userId}`, `BotChat${dateKey}${userId}`]
+    for (const chatId of candidateChatIds) {
+        const commentsPath = `chatComments/${user.defaultProjectId}/topics/${chatId}/comments`
+        const newest = await db.collection(commentsPath).orderBy('created', 'desc').limit(1).get()
+        const doc = newest.docs[0]
+        const data = doc ? doc.data() || {} : null
+        if (!data) continue
+        if (data.fromAssistant !== true || !data.ui) return null
+        const choices = extractWhatsAppCardChoices(data.ui)
+        if (!choices?.options || choices.options.some(label => sameText(label, messageText))) return null
+        const optionIndex = Number(match[1]) - 1
+        if (optionIndex < 0 || optionIndex >= choices.options.length) return null
+        const result = await resolveWhatsAppCardTap({
+            db,
+            commentPath: `${commentsPath}/${doc.id}`,
+            surfaceId: choices.surfaceId,
+            optionIndex,
+            uid: userId,
+        })
+        return result.ok ? { ok: true, label: result.label, source: 'number' } : null
+    }
+    return null
 }
 
 /**
