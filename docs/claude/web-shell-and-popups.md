@@ -884,6 +884,34 @@ offline (`code: 'offline'`) and the button is not offered offline; a failure sho
 Pinned by `annaActivityReadState.test.js`, the AT-3075 blocks of `AnnaActivityNotice.test.js` and
 `AnnaConversation.test.js`, and `browser-tests/at3046` (edge colour, button geometry, no navigation).
 
+**Activity cards are one timeline per account, on every device (AT-3239, 2026-12-08).** Reported
+with Assistant Mode open on two computers: the newest cards showed on one only. Cause: a card is
+created in the browser (`useAnnaActivityNotices`) from the moment a followed item turns red while
+that session watches, and was kept only in that browser's localStorage. A computer that was
+elsewhere in the app (`enabled` false reset the baseline, so everything that arrived meanwhile was
+swallowed on return), was reloading, had no thread loaded yet (arrivals were marked seen and
+dropped), was in another assistant's thread, or heard of a read on the other computer within the
+300ms chat settle never got the card, and nothing could bring it later. Decided with the product
+owner: same cards everywhere, caught up after App view or reload, grey when already read elsewhere,
+in the thread where the card first arrived. Now every recorded arrival is also written (not awaited)
+to `users/{uid}/private/annaActivity/notices/{encodeURIComponent(noticeId)}` (`annaActivitySync.js`;
+owner-only by the existing private nested rule), and every mounted conversation listens to the
+latest 200 there, also in App view (a listener that ends with an error is reopened with backoff,
+`ANNA_ACTIVITY_RETRY_DELAYS_MS`). A shared copy wins over the local one (`history.adopt`: placement
+and time follow it, locally loaded `content` stays), its id is marked seen so no session files a second
+copy; when two sessions record the same arrival at once both write and the listeners converge on the
+last write. Only the arrival is shared (no `content`, no `source`); read state stays the badges'.
+Cards show only for projects in `loggedUserProjects`. Leaving Assistant Mode now pauses the tracker
+instead of resetting it, so still-unread arrivals become cards on return. `created` is the item's
+own time clamped to [baseline, now], so sessions sort a card alike. `expireAt` (created + 90 days)
+is written for an optional TTL policy, which is not configured. Limit: when no session of the account is in
+Assistant Mode, nobody records an arrival (only a server-side creation would change that). Pinned by
+`useAnnaActivityNotices.multiDevice.test.js` (two sessions, own storage and redux, shared fake
+Firestore), `annaActivitySync.test.js`, the AT-3239 cases in `useAnnaActivityNotices.test.js` and
+the rules case in `firestoreRules.emulator.test.js`. Verified once (not in CI) with two
+`authenticatedContext('u1')` clients against the Firestore emulator and the real rules: the session
+elsewhere in the app had the cards ~80ms after the other, a fresh session caught up, a race converged.
+
 **Every activity card has a type icon (AT-3087, 2026-11-18).** Decided with the product owner: the
 icon names the card's **object type** (task, note, goal, chat topic, contact, member, skill,
 assistant, artifact, project), not the source (update vs. chat message). A card bundles both, and
@@ -1240,3 +1268,32 @@ Pinned by `chatMessageBubble.test.js`, `MessageItemBubble.test.js`, the AT-3236 
 `MessageItemQueuedLayout.test.js`, `MessageItemHeader.test.js` and `Comment.test.js`, and
 `browser-tests/at3236` (820/390/320px chat column and the 305px popup, light/dark, done/Thinking/
 pending, edit mode).
+
+## The assistant's working status glows (AT-3238, 2026-12-08)
+
+The live activity card (`AssistantProgress`, used by Assistant Mode, every ChatBoard chat, the
+comment popup and both `BotMessagePlaceholder`s) had a hardcoded `#DFE7FA` 1px border that did not
+follow dark mode and read as a white outline. Decided with the task owner: a **blue → violet glow**
+(Alldone blue `#0C66FF`/`#5AACFF`, violet `#8743FF`/`#A16BFF`), a **light arc that travels round the
+frame (6s) and a halo that breathes (3.2s)**, and the **workspace frame glows too**.
+
+- Colours and layers live in `components/ChatsView/ChatDV/EditorView/assistantProgressGlow.js`.
+  The card is wrapped in a frame whose 1px padding is the ring, so the card keeps the exact size
+  and content position it had with the border. Halo (box-shadow, animates `opacity`), ring (static
+  gradient) and arc (conic gradient in an oversized square, animates `transform`) are absolute,
+  `aria-hidden` and `pointerEvents: 'none'`. Compositor-only properties: no repaint of the text, no
+  flicker. Negative `animationDelay`s from the wall clock keep a remounted card (pending → live run)
+  in phase. Page cards use `modeColor` pairs; the popup card (`appearance="dark"`) always takes the
+  dark glow. Text colours and fills are unchanged.
+- Reduced motion (`useReducedMotion`, read synchronously on the first render): no animation, halo at
+  0.8 opacity, arc resting at the top-left. Still a glow, not a plain border.
+- Workspace: `.anna-stage.anna-stage-working` keeps its accent bezel and adds a **still**
+  `box-shadow: var(--anna-working-glow)` (fades in/out with a 400ms transition). Do not animate it:
+  a shadow animation on a box that size repaints the whole Alldone pane every frame. The movement is
+  in the small "… is working here" label (blue → violet `--anna-working-gradient`, white text at
+  ≥4.8:1, `anna-working-glow-breathe`, off under reduced motion). The variables come from
+  `getAnnaWorkingGlowVariables()` through `ANNA_THEME_VARIABLES`.
+
+Pinned by `assistantProgressGlow.test.js`, the dark-card case in `AssistantProgress.test.js` and
+`browser-tests/at3238` (Assistant Mode, task chat and popup; light/dark; with and without reduced
+motion; geometry, keyframe properties, contrast, aria).

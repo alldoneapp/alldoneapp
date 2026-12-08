@@ -2074,16 +2074,23 @@
         border: var(--anna-workspace-bezel) solid var(--anna-workspace-bezel-color);
         border-radius: var(--anna-workspace-radius);
         background: var(--ad-Surface, #ffffff);
-        transition: border-color 200ms ease;
+        transition:
+            border-color 200ms ease,
+            box-shadow 400ms ease;
     }
     .anna-zoom-active:not(.anna-chat-only) .anna-stage > .anna-workspace {
         padding-inline: var(--anna-workspace-gutter);
         background: var(--ad-Surface, #ffffff);
     }
     /* While a tool call changes the workspace, the bezel takes its accent: the chat visibly
-       drives it. Thinking and answering keep the default bezel (AT-2926). */
+       drives it. Thinking and answering keep the default bezel (AT-2926).
+       AT-3238: and it glows softly in the blue → violet of the live activity card
+       (--anna-working-glow, from assistantProgressGlow.js). The glow is a still box-shadow that
+       fades in and out with the state: animating a shadow on a box this large would repaint the
+       whole app every frame, so the movement lives in the small working label below. */
     .anna-zoom-active:not(.anna-chat-only) .anna-stage.anna-stage-working {
         border-color: var(--anna-accent);
+        box-shadow: var(--anna-working-glow);
     }
     .anna-zoom-active .anna-divider {
         position: relative;
@@ -2140,6 +2147,10 @@
         padding: 0 10px;
         border-radius: 9px 9px 0 0;
         background: var(--anna-accent);
+        /* AT-3238: the card's blue → violet, glowing; white text keeps at least 4.8:1. */
+        background-image: var(--anna-working-gradient);
+        box-shadow: var(--anna-working-label-glow);
+        animation: anna-working-glow-breathe 3.2s ease-in-out infinite alternate;
         color: #fff;
         font-family: Roboto, Arial, sans-serif;
         font-size: 11px !important;
@@ -2168,8 +2179,22 @@
         opacity: 0.35;
     }
 }
+/* AT-3238: the label's glow breathes with the live activity card's (same 3.2s). Only the
+   label's own small box is repainted. */
+@keyframes anna-working-glow-breathe {
+    0% {
+        box-shadow: 0 0 0 transparent;
+    }
+    100% {
+        box-shadow: var(--anna-working-label-glow);
+    }
+}
 @media (prefers-reduced-motion: reduce) {
     .anna-working-dot {
+        animation: none;
+    }
+    /* Still glowing, just not moving. */
+    .anna-working-label {
         animation: none;
     }
     .anna-zoom-active .anna-stage {

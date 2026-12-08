@@ -74,6 +74,27 @@ export const createAnnaActivityHistory = (storage = () => localStorage) => {
             }
             return entry
         },
+        // AT-3239: take over the account-wide copy of a notice (another session may have placed it
+        // first, see annaActivitySync.js). Placement and time follow that copy so every session
+        // shows the same card in the same thread; content this browser already resolved is kept.
+        adopt(userId, notice) {
+            const { source, content, ...shared } = notice || {}
+            const entry = { ...shared, userId }
+            if (!validNotice(entry, userId)) return null
+            try {
+                const target = storage()
+                const key = userPrefix(userId) + encodeURIComponent(entry.id)
+                const existing = JSON.parse(target.getItem(key) || 'null')
+                const kept =
+                    validNotice(existing, userId) && existing.content?.version === 1 ? existing.content : content
+                const next = kept === undefined || !validContent(kept) ? entry : { ...entry, content: kept }
+                if (!validNotice(existing, userId) || JSON.stringify(existing) !== JSON.stringify(next))
+                    target.setItem(key, JSON.stringify(next))
+                return next
+            } catch (_) {
+                return entry
+            }
+        },
         enrich(userId, notice, content) {
             if (!validContent(content)) return notice
             const { source, ...savedNotice } = notice
@@ -89,5 +110,7 @@ export const createAnnaActivityHistory = (storage = () => localStorage) => {
         },
     }
 }
+
+export const isValidAnnaActivityNotice = validNotice
 
 export const annaActivityHistory = createAnnaActivityHistory()

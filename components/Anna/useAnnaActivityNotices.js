@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { getFollowedFeedAmount, getRedChatNotifications } from '../../utils/notificationBadges'
 import { annaActivityHistory } from './annaActivityHistory'
+import { annaActivitySync } from './annaActivitySync'
 
 const EMPTY = {}
 // Visible messages can be acknowledged as read just after the unread snapshot arrives.
@@ -76,18 +77,42 @@ export function useAnnaUnreadActivityIds() {
     }, [user, projects, feeds, feedAmount, chats, activeChat])
 }
 
-export default function useAnnaActivityNotices(userId, conversation, enabled) {
+const mergeNotices = (notices, updates) => {
+    const byId = new Map(notices.map(notice => [notice.id, notice]))
+    updates.forEach(update => {
+        const previous = byId.get(update.id)
+        // The shared copy decides placement; a live `source` this session already holds is kept.
+        byId.set(update.id, previous?.source && !update.source ? { ...update, source: previous.source } : update)
+    })
+    return [...byId.values()]
+}
+
+// AT-3239: the time a card is filed under. The item's own time when this session saw it late
+// (it was elsewhere in the app, or the conversation was still loading), so a caught-up card sorts
+// where it happened; never before this session's baseline or after now (another clock may be ahead).
+const arrivalTime = (event, since, now) =>
+    event.occurredAt > 0 ? Math.min(now, Math.max(since, event.occurredAt)) : now
+
+export default function useAnnaActivityNotices(
+    userId,
+    conversation,
+    enabled,
+    { history = annaActivityHistory, sync = annaActivitySync } = {}
+) {
     const user = useSelector(state => state.loggedUser)
     const projects = useSelector(state => state.loggedUserProjects)
     const feeds = useSelector(state => state.followedFeedsData || EMPTY)
     const feedAmount = useSelector(getFollowedFeedAmount)
     const chats = useSelector(state => state.projectChatNotifications || EMPTY)
     const activeChat = useSelector(state => state.activeChatData)
-    const saved = useMemo(() => annaActivityHistory.read(userId), [userId])
+    const saved = useMemo(() => history.read(userId), [userId, history])
     const [state, setState] = useState({ userId, notices: saved })
     const tracker = useRef(null)
     const latest = useRef(null)
+    // AT-3239: ids the account-wide timeline already holds (written by any session).
+    const shared = useRef({ userId: null, ids: new Set() })
     latest.current = { user, projects: projects || [], feeds, feedAmount, chats, activeChat }
+    const signedIn = !!userId && user?.uid === userId
 
     useEffect(
         () => () => {
@@ -97,9 +122,60 @@ export default function useAnnaActivityNotices(userId, conversation, enabled) {
         []
     )
 
+    // AT-3239: every session of the account listens to the shared timeline, also while it is
+    // elsewhere in the app, so a card recorded on another computer is here without a reload.
     useEffect(() => {
-        if (!enabled || !userId || user?.uid !== userId) {
-            tracker.current?.pending.forEach(clearTimeout)
+        if (!signedIn) return
+        shared.current = { userId, ids: new Set() }
+        const current = shared.current
+        const unsubscribe = sync.subscribe(userId, notices => {
+            if (shared.current !== current) return
+            const adopted = notices.map(notice => history.adopt(userId, notice)).filter(Boolean)
+            if (!adopted.length) return
+            adopted.forEach(notice => {
+                current.ids.add(notice.id)
+                const local = tracker.current
+                if (local?.userId !== userId) return
+                // Recorded elsewhere: this session must not file a second copy of it.
+                local.seen.add(notice.id)
+                if (local.pending.has(notice.id)) {
+                    clearTimeout(local.pending.get(notice.id))
+                    local.pending.delete(notice.id)
+                }
+            })
+            setState(previous => {
+                const base = previous.userId === userId ? previous.notices : history.read(userId)
+                const known = new Map(base.map(({ source, ...notice }) => [notice.id, JSON.stringify(notice)]))
+                // Most snapshots repeat what this session already shows: keep the same state then.
+                if (
+                    previous.userId === userId &&
+                    adopted.every(notice => known.get(notice.id) === JSON.stringify(notice))
+                )
+                    return previous
+                return { userId, notices: mergeNotices(base, adopted) }
+            })
+        })
+        return () => {
+            if (shared.current === current) shared.current = { userId: null, ids: new Set() }
+            unsubscribe?.()
+        }
+    }, [signedIn, userId, sync, history])
+
+    useEffect(() => {
+        if (!enabled || !signedIn) {
+            const current = tracker.current
+            if (current && current.userId === userId && signedIn) {
+                // AT-3239: elsewhere in the app (App view). Keep the baseline so what arrives meanwhile
+                // and is still unread on return becomes a card then, instead of being swallowed by a
+                // new baseline. Unconfirmed chat arrivals are reconsidered on return.
+                current.pending.forEach((timer, id) => {
+                    clearTimeout(timer)
+                    current.seen.delete(id)
+                })
+                current.pending.clear()
+                return
+            }
+            current?.pending.forEach(clearTimeout)
             tracker.current = null
             return
         }
@@ -115,10 +191,11 @@ export default function useAnnaActivityNotices(userId, conversation, enabled) {
             // Baseline existing unread activity. Also ignore old items arriving
             // in a delayed first snapshot, instead of replaying the inbox.
             tracker.current?.pending.forEach(clearTimeout)
+            const known = shared.current.userId === userId ? [...shared.current.ids] : []
             tracker.current = {
                 userId,
                 since: Date.now(),
-                seen: new Set([...saved, ...events].map(event => event.id)),
+                seen: new Set([...saved.map(event => event.id), ...known, ...events.map(event => event.id)]),
                 pending: new Map(),
             }
             setState(previous => (previous.userId === userId ? previous : { userId, notices: saved }))
@@ -132,35 +209,32 @@ export default function useAnnaActivityNotices(userId, conversation, enabled) {
                 current.pending.delete(id)
             }
         })
+        // AT-3239: without a thread to place them in, arrivals stay unseen until the conversation is
+        // there (they used to be marked seen here and were lost).
+        if (!conversation.projectId || !conversation.id) return
         const incoming = events.filter(event => !current.seen.has(event.id) && event.occurredAt >= current.since)
         events.forEach(event => current.seen.add(event.id))
         if (current.seen.size > 5000) {
             current.since = Date.now()
             current.seen = new Set(events.map(event => event.id))
         }
-        if (!incoming.length || !conversation.projectId || !conversation.id) return
+        if (!incoming.length) return
         const saveArrivals = confirmed => {
             if (!confirmed.length) return
-            const created = Date.now()
-            const arrivals = confirmed.map(({ source, ...event }) => ({
-                ...annaActivityHistory.append(userId, {
+            const now = Date.now()
+            const arrivals = confirmed.map(({ source, ...event }) => {
+                const entry = history.append(userId, {
                     ...event,
-                    created,
+                    created: arrivalTime(event, current.since, now),
                     projectId: conversation.projectId,
                     chatId: conversation.id,
-                }),
-                source,
-            }))
+                })
+                if (shared.current.userId === userId && !shared.current.ids.has(entry.id)) sync.publish(userId, entry)
+                return { ...entry, source }
+            })
             setState(previous => ({
                 userId,
-                notices: [
-                    ...new Map(
-                        [...(previous.userId === userId ? previous.notices : saved), ...arrivals].map(notice => [
-                            notice.id,
-                            notice,
-                        ])
-                    ).values(),
-                ],
+                notices: mergeNotices(previous.userId === userId ? previous.notices : saved, arrivals),
             }))
         }
         saveArrivals(incoming.filter(event => event.kind !== 'chat'))
@@ -173,6 +247,7 @@ export default function useAnnaActivityNotices(userId, conversation, enabled) {
                     setTimeout(() => {
                         current.pending.delete(event.id)
                         if (tracker.current !== current || latest.current.user?.uid !== userId) return
+                        if (shared.current.ids.has(event.id)) return
                         const confirmed = collectAnnaActivity(latest.current).find(
                             candidate => candidate.id === event.id
                         )
@@ -182,6 +257,7 @@ export default function useAnnaActivityNotices(userId, conversation, enabled) {
             })
     }, [
         userId,
+        signedIn,
         user,
         projects,
         feeds,
@@ -192,8 +268,19 @@ export default function useAnnaActivityNotices(userId, conversation, enabled) {
         enabled,
         conversation.projectId,
         conversation.id,
+        history,
+        sync,
     ])
 
+    // AT-3239: a card from the shared timeline only shows while its project is one of the account's
+    // projects (the same boundary the badges that create cards use).
+    const memberProjectIds = useMemo(() => new Set((projects || []).map(project => project.id)), [projects])
+    const notices = state.userId === userId ? state.notices : saved
+    const visible = useMemo(
+        () =>
+            memberProjectIds.size ? notices.filter(notice => memberProjectIds.has(notice.sourceProjectId)) : notices,
+        [notices, memberProjectIds]
+    )
     if (user?.uid !== userId) return []
-    return state.userId === userId ? state.notices : saved
+    return visible
 }

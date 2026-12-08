@@ -1,5 +1,6 @@
 import { colors } from '../styles/global'
 import { themed } from '../../Themes/colorMode'
+import { getAnnaWorkingGlowVariables } from '../ChatsView/ChatDV/EditorView/assistantProgressGlow'
 
 // The custom properties anna.css reads. AnnaShell sets them on its root; a surface that reuses
 // Anna's styles outside the shell (the main app's floating call panel, AT-3038) sets the same
@@ -23,4 +24,7 @@ export const ANNA_THEME_VARIABLES = {
     '--anna-success': colors.UtilityGreen300,
     '--anna-success-tint': colors.UtilityGreen100,
     '--anna-success-border': colors.UtilityGreen150,
+    // AT-3238: the glow of the workspace frame and its working label, in the colours of the
+    // live activity card's glow.
+    ...getAnnaWorkingGlowVariables(),
 }
