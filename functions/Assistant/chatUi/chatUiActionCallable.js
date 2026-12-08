@@ -383,6 +383,8 @@ async function hostAction({ db, deps, commentRef, request, card, component, uid,
             spec,
             projectId,
             requestKey,
+            // The chat the card is in: a workflow move asked for here is not announced here again.
+            conversation: { projectId, objectType, objectId },
         })
         const { undo, ...rest } = result || {}
         final = {

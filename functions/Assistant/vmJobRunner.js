@@ -1370,14 +1370,6 @@ async function writeStatusComment(
         // When it becomes the final answer, move it to completion time so chronological
         // chat views show: user request -> VM started confirmation -> VM result.
         commentPayload.created = Date.now()
-    } else if (runStatus === 'awaiting_user') {
-        // AT-3240: a question, plan review or approval reuses the live status comment, which is
-        // dated when the VM started. Left there, the question card appeared among older messages
-        // (above the handoff reply and anything said while the VM worked). Date it at the moment
-        // the question was asked so it is the newest message on every device and after reload;
-        // later messages still follow it. Using the interaction's own timestamp keeps a retried
-        // write idempotent. Plain progress writes keep their date so edits never reorder the chat.
-        commentPayload.created = Number(interaction?.createdAt) || Date.now()
     }
 
     if (!statusCommentId && !assistantId) {

@@ -30,6 +30,9 @@ const moment = require('moment-timezone')
 const ACTION_DEFINITIONS = {
     completeTask: { personal: false },
     postponeTask: { personal: false },
+    // AT-3241: hands an open task to its first workflow step, like ticking it in the app. Not
+    // personal, but only the task owner may move a task off Open (checked by moveTaskWorkflowStep).
+    startTaskWorkflow: { personal: false },
     createTask: { personal: false },
     applyDailyPlan: { personal: true, undoable: true },
     undoDailyPlan: { personal: true },
@@ -86,6 +89,9 @@ const defaultDeps = () => ({
         require('../../Feeds/integrationToolFeeds').recordIntegrationToolActivity(...args),
     executeApplyDailyPlan: (...args) => require('../../Tasks/dailyPlanService').executeApplyDailyPlan(...args),
     reverseAction: (...args) => require('../../shared/UndoActionService').reverseAction(...args),
+    loadTaskWorkflow: (...args) => require('../../Tasks/workflowStepMove').loadTaskWorkflow(...args),
+    moveTaskWorkflowStep: (...args) => require('../../Tasks/workflowStepMove').moveTaskWorkflowStep(...args),
+    getFeedUser: (db, userId) => require('../../shared/UserHelper').UserHelper.getFeedUserData(db, userId),
     now: () => Date.now(),
 })
 
@@ -159,6 +165,58 @@ async function readTaskForUser({ db, deps, userId, projectId, taskId }) {
     return snapshot.data() || {}
 }
 
+// AT-3241: where the task stands in the workflow it runs through (shared/taskCardWorkflow.js).
+async function readTaskCardState({ db, deps, projectId, task }) {
+    const { taskCardWorkflowState } = require('../../shared/taskCardWorkflow')
+    const workflow = await deps.loadTaskWorkflow(db, projectId, task)
+    return taskCardWorkflowState(task, workflow || {})
+}
+
+const stepWording = state => cleanText(state?.stepLabel || state?.nextStepLabel || '', 80) || 'a workflow step'
+
+// A task action that does not fit where the task stands now (the card may be older than the move).
+// Done never skips a workflow; Postpone never moves an assistant's or somebody else's step.
+function failTaskActionDoesNotFit(name, task, state) {
+    const { TASK_CARD_POSITIONS } = require('../../shared/taskCardWorkflow')
+    const nameOfTask = taskName(task)
+    if (state?.kind === TASK_CARD_POSITIONS.OPEN_WITH_WORKFLOW) {
+        fail(
+            'failed-precondition',
+            `${quote(nameOfTask)} goes through its workflow; completing it here would skip ${quote(stepWording(state))}. Open the task to start its workflow.`,
+            'taskHasWorkflow',
+            { task: nameOfTask, step: stepWording(state) }
+        )
+    }
+    if (name === 'startTaskWorkflow' && state?.kind === TASK_CARD_POSITIONS.OPEN) {
+        fail('failed-precondition', `${quote(nameOfTask)} has no workflow step to hand it to.`, 'workflowChanged', {
+            task: nameOfTask,
+        })
+    }
+    if (name === 'postponeTask' && state?.kind === TASK_CARD_POSITIONS.HUMAN_STEP) {
+        fail(
+            'permission-denied',
+            `${quote(nameOfTask)} waits at ${quote(stepWording(state))} for another member; only they can postpone it.`,
+            'taskNotYourStep',
+            { task: nameOfTask, step: stepWording(state) }
+        )
+    }
+    fail(
+        'failed-precondition',
+        `${quote(nameOfTask)} is at the workflow step ${quote(stepWording(state))}. Open the task to continue it there.`,
+        'taskInWorkflow',
+        { task: nameOfTask, step: stepWording(state) }
+    )
+}
+
+async function assertTaskActionFits({ db, deps, name, userId, projectId, task, pinnedStepId = null }) {
+    const { taskCardActionFits } = require('../../shared/taskCardWorkflow')
+    const state = await readTaskCardState({ db, deps, projectId, task })
+    if (!taskCardActionFits(name, state, { viewerUid: userId, taskOwnerUid: task.userId, pinnedStepId })) {
+        failTaskActionDoesNotFit(name, task, state)
+    }
+    return state
+}
+
 async function readProjectForUser({ db, deps, userId, projectId }) {
     try {
         await deps.assertProjectAccess(db, userId, projectId)
@@ -213,13 +271,67 @@ const PREPARE = {
     async completeTask({ db, deps, ownerUserId, context }) {
         const task = await readTaskForUser({ db, deps, userId: ownerUserId, ...context })
         if (task.done || task.inDone) fail('failed-precondition', `task ${quote(taskName(task))} is already done`)
+        // AT-3241: Done never skips a workflow. The model reads this and offers the right button.
+        const state = await readTaskCardState({ db, deps, projectId: context.projectId, task })
+        const { TASK_CARD_POSITIONS, isActiveWorkflowStep } = require('../../shared/taskCardWorkflow')
+        if (state?.kind === TASK_CARD_POSITIONS.OPEN_WITH_WORKFLOW) {
+            fail(
+                'failed-precondition',
+                `task ${quote(taskName(task))} goes through a workflow, so completing it would skip its steps; use startTaskWorkflow to hand it to its first step ${quote(stepWording(state))}`
+            )
+        }
+        if (isActiveWorkflowStep(state)) {
+            fail(
+                'failed-precondition',
+                `task ${quote(taskName(task))} is at the workflow step ${quote(stepWording(state))}; show it without completeTask`
+            )
+        }
         const name = taskName(task)
         return { host: { kind: 'completeTask', taskName: name, text: `Complete ${quote(name)}` } }
+    },
+
+    async startTaskWorkflow({ db, deps, ownerUserId, context }) {
+        const task = await readTaskForUser({ db, deps, userId: ownerUserId, ...context })
+        if (task.done || task.inDone) fail('failed-precondition', `task ${quote(taskName(task))} is already done`)
+        const { TASK_CARD_POSITIONS } = require('../../shared/taskCardWorkflow')
+        const state = await readTaskCardState({ db, deps, projectId: context.projectId, task })
+        if (state?.kind !== TASK_CARD_POSITIONS.OPEN_WITH_WORKFLOW) {
+            fail(
+                'failed-precondition',
+                state?.kind === TASK_CARD_POSITIONS.OPEN
+                    ? `task ${quote(taskName(task))} has no workflow; use completeTask`
+                    : `task ${quote(taskName(task))} is already at the workflow step ${quote(stepWording(state))}`
+            )
+        }
+        if (task.userId !== ownerUserId) {
+            fail('failed-precondition', `only the owner of task ${quote(taskName(task))} can start its workflow`)
+        }
+        const name = taskName(task)
+        const step = stepWording(state)
+        return {
+            host: {
+                kind: 'startTaskWorkflow',
+                taskName: name,
+                stepName: step,
+                stepIsAi: !!state.nextStepIsAi,
+                text: `Hand ${quote(name)} to its first workflow step ${quote(step)} (not done yet)`,
+            },
+            // The step the wording names: a press refuses when the workflow changed since.
+            check: { stepId: state.nextStepId },
+        }
     },
 
     async postponeTask({ db, deps, ownerUserId, context }) {
         const task = await readTaskForUser({ db, deps, userId: ownerUserId, ...context })
         if (task.done || task.inDone) fail('failed-precondition', `task ${quote(taskName(task))} is already done`)
+        const { taskCardActionFits } = require('../../shared/taskCardWorkflow')
+        const state = await readTaskCardState({ db, deps, projectId: context.projectId, task })
+        if (!taskCardActionFits('postponeTask', state, { viewerUid: ownerUserId, taskOwnerUid: task.userId })) {
+            fail(
+                'failed-precondition',
+                `task ${quote(taskName(task))} is at the workflow step ${quote(stepWording(state))}, which is not the user's own; show it without postponeTask`
+            )
+        }
         const name = taskName(task)
         return {
             host: {
@@ -477,6 +589,9 @@ const RUN = {
         const task = await readTaskForUser({ db, deps, userId: uid, ...context })
         const name = taskName(task)
         if (task.done || task.inDone) return { text: `${quote(name)} was already done`, ...taskRef(context) }
+        // AT-3241: re-checked at the press. A card made before the task entered its workflow must not
+        // complete it past its steps.
+        await assertTaskActionFits({ db, deps, name: 'completeTask', userId: uid, projectId: context.projectId, task })
         const result = await deps.executeTool(
             'update_task',
             { taskId: context.taskId, projectId: context.projectId, completed: true },
@@ -495,6 +610,7 @@ const RUN = {
         const name = taskName(task)
         if (task.done || task.inDone)
             fail('failed-precondition', `${quote(name)} is already done.`, 'taskAlreadyDone', { task: name })
+        await assertTaskActionFits({ db, deps, name: 'postponeTask', userId: uid, projectId: context.projectId, task })
         const dueDate = resolvePostponeDate(context.to, deps.now(), presser.zone)
         const result = await deps.executeTool(
             'update_task',
@@ -509,6 +625,86 @@ const RUN = {
         return {
             text: `Postponed ${quote(name)} to ${moment(dueDate, 'YYYY-MM-DD').format('ddd D MMM YYYY')}`,
             dueDate,
+            ...taskRef(context),
+        }
+    },
+
+    // AT-3241: the same move as ticking an open task in the app, through the code of
+    // move_task_workflow_step (owner only, one step, pinned to Open and to the step the card names).
+    async startTaskWorkflow({ db, deps, uid, context, spec, conversation }) {
+        const task = await readTaskForUser({ db, deps, userId: uid, ...context })
+        const name = taskName(task)
+        if (task.done || task.inDone)
+            fail('failed-precondition', `${quote(name)} is already done.`, 'taskAlreadyDone', { task: name })
+        const pinnedStepId = spec?.check?.stepId
+        if (!pinnedStepId) fail('failed-precondition', 'This card’s action was not prepared.', 'askAgain')
+        const state = await readTaskCardState({ db, deps, projectId: context.projectId, task })
+        const { TASK_CARD_POSITIONS } = require('../../shared/taskCardWorkflow')
+        if (state?.kind !== TASK_CARD_POSITIONS.OPEN_WITH_WORKFLOW && state?.kind !== TASK_CARD_POSITIONS.OPEN) {
+            fail(
+                'failed-precondition',
+                `${quote(name)} has moved on since this card was made; it is at ${quote(stepWording(state))}.`,
+                'taskMoved',
+                { task: name, step: stepWording(state) }
+            )
+        }
+        if (state.kind !== TASK_CARD_POSITIONS.OPEN_WITH_WORKFLOW || state.nextStepId !== pinnedStepId) {
+            fail(
+                'failed-precondition',
+                'The task’s workflow changed since this card was made. Open the task.',
+                'workflowChanged',
+                { task: name }
+            )
+        }
+        if (task.userId !== uid) {
+            fail('permission-denied', 'Only the task owner can start its workflow.', 'onlyTaskOwner', { task: name })
+        }
+        let feedUser = null
+        try {
+            feedUser = await deps.getFeedUser(db, uid)
+        } catch (_) {}
+        const result = await deps.moveTaskWorkflowStep({
+            db,
+            projectId: context.projectId,
+            taskId: context.taskId,
+            actorUserId: uid,
+            to: pinnedStepId,
+            expectedStepId: 'open',
+            humanTurn: true,
+            feedUser,
+            // As move_task_workflow_step: a move from the task's own chat names no other conversation.
+            fromConversation:
+                conversation?.objectId &&
+                !(conversation.objectType === 'tasks' && conversation.objectId === context.taskId)
+                    ? conversation
+                    : null,
+        })
+        if (!result?.success) {
+            const code = result?.code
+            if (code === 'task_moved')
+                fail('failed-precondition', toolError(result, 'The task has moved since.'), 'taskMoved', {
+                    task: name,
+                    step: cleanText(result?.workflow?.current?.label, 80),
+                })
+            if (code === 'not_your_step' || code === 'not_a_member')
+                fail(
+                    'permission-denied',
+                    toolError(result, 'Only the task owner can start its workflow.'),
+                    'onlyTaskOwner',
+                    {
+                        task: name,
+                    }
+                )
+            if (code === 'task_done')
+                fail('failed-precondition', `${quote(name)} is already done.`, 'taskAlreadyDone', { task: name })
+            if (code === 'would_skip_steps' || code === 'unknown_step' || code === 'no_workflow')
+                fail('failed-precondition', toolError(result, 'The workflow changed.'), 'workflowChanged', {
+                    task: name,
+                })
+            failTool(result, 'The workflow could not be started.', 'workflowNotStarted')
+        }
+        return {
+            text: `Handed ${quote(name)} to ${quote(cleanText(result.to?.label, 80) || stepWording(state))}`,
             ...taskRef(context),
         }
     },
@@ -677,7 +873,7 @@ const taskRef = context => ({ objectType: 'task', projectId: context.projectId, 
  * (server-written), `context` the stored, validated arguments (never the client's). Throws
  * `ChatCardActionError` with a message for the person; returns `{ text, ...result }`.
  */
-async function runHostAction({ db, uid, name, context, spec, projectId, requestKey, deps }) {
+async function runHostAction({ db, uid, name, context, spec, projectId, requestKey, conversation, deps }) {
     const resolved = withDeps(deps)
     const definition = ACTION_DEFINITIONS[name]
     if (!definition || !RUN[name])
@@ -687,7 +883,7 @@ async function runHostAction({ db, uid, name, context, spec, projectId, requestK
     }
     const userData = await readUserData(db, uid)
     const presser = { zone: userZone(userData), language: userData.language || '' }
-    return RUN[name]({ db, deps: resolved, uid, context, spec, presser, projectId, requestKey })
+    return RUN[name]({ db, deps: resolved, uid, context, spec, presser, projectId, requestKey, conversation })
 }
 
 /** The follow-up undo of an applied daily plan, offered on the card that applied it. */

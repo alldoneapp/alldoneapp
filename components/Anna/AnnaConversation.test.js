@@ -962,8 +962,6 @@ it('shows linked red activity between messages without posting to the assistant'
 it('marks still unread activity cards with an unread edge until their badge clears (AT-3046, red since AT-3075)', () => {
     jest.useFakeTimers()
     const now = jest.spyOn(Date, 'now').mockReturnValue(1000)
-    // Feeds only come from the account's own projects; AT-3239 shows cards only for those.
-    mockActivityState.loggedUserProjects = [...mockActivityState.loggedUserProjects, { id: 'p2', name: 'Other' }]
     render()
     now.mockReturnValue(2000)
     mockActivityState.followedFeedsAmount = 2

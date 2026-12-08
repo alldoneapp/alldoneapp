@@ -65,6 +65,7 @@ const REPLY_ACTION = 'reply'
 const ACTION_NAMES = [
     'completeTask',
     'postponeTask',
+    'startTaskWorkflow',
     'createTask',
     'applyDailyPlan',
     'undoDailyPlan',
@@ -102,6 +103,7 @@ const taskRef = z.object({ projectId: firestoreId('projectId'), taskId: firestor
 // referenced object exists and the action fits it before the card is stored (chatUiActions.js).
 const ACTION_CONTEXT_SCHEMAS = {
     completeTask: taskRef,
+    startTaskWorkflow: taskRef,
     postponeTask: taskRef.extend({ to: z.union([z.enum(POSTPONE_TARGETS), dateKey]) }).strict(),
     // `name` may be left out on a Form whose required `name` field supplies it (checkComponentRules).
     createTask: z

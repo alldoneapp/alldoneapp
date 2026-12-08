@@ -131,17 +131,14 @@ describe('AssistantProgress', () => {
         const tree = renderer.create(
             <AssistantProgress activity={{ phase: 'preparing', startedAt: 1 }} compact={true} appearance="dark" />
         )
-        // AT-3238: the card has no flat border any more; its frame is the glow (assistantProgressGlow).
-        const containerStyle = StyleSheet.flatten(
-            tree.root.findByProps({ testID: 'assistant-progress-card' }).props.style
-        )
+        const containerStyle = StyleSheet.flatten(tree.root.findByProps({ testID: 'assistant-progress' }).props.style)
         const currentTextStyle = StyleSheet.flatten(
             tree.root.findAllByProps({ testID: 'assistant-progress-step-text' })[0].props.style
         )
 
-        expect(containerStyle).toEqual(expect.objectContaining({ backgroundColor: colors.Secondary300 }))
-        expect(containerStyle.borderWidth).toBeUndefined()
-        expect(containerStyle.borderColor).toBeUndefined()
+        expect(containerStyle).toEqual(
+            expect.objectContaining({ backgroundColor: colors.Secondary300, borderColor: colors.Secondary200 })
+        )
         expect(currentTextStyle.color).toBe('#FFFFFF')
         expect(tree.root.findByType(ActivityIndicator).props.color).toBe(colors.UtilityBlue200)
     })

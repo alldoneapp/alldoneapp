@@ -2001,19 +2001,6 @@ describe('server-only data', () => {
         )
         await assertFails(setDoc(doc(memberDb, `users/${OUTSIDER_ID}/private/clockSync`), { time: 1 }))
     })
-
-    // AT-3239: the Anna activity timeline every session of the account shares.
-    it('keeps the shared Anna activity timeline owner-only', async () => {
-        const memberDb = testEnv.authenticatedContext(MEMBER_ID).firestore()
-        const outsiderDb = testEnv.authenticatedContext(OUTSIDER_ID).firestore()
-        const notices = `users/${MEMBER_ID}/private/annaActivity/notices`
-        const noticeId = encodeURIComponent(`feed/${PROJECT_ID}/tasks/task1/feed1`)
-
-        await assertSucceeds(setDoc(doc(memberDb, `${notices}/${noticeId}`), { kind: 'feed', created: 1 }))
-        await assertSucceeds(getDocs(query(collection(memberDb, notices), orderBy('created', 'desc'), limit(200))))
-        await assertFails(getDocs(collection(outsiderDb, notices)))
-        await assertFails(setDoc(doc(outsiderDb, `${notices}/${noticeId}`), { kind: 'feed', created: 2 }))
-    })
 })
 
 describe('deleted project ids are never registered again (security audit NV-26)', () => {

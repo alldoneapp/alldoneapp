@@ -340,6 +340,7 @@ describe('catalog v1', () => {
         const contexts = {
             completeTask: { projectId: 'P1', taskId: 'T1' },
             postponeTask: { projectId: 'P1', taskId: 'T1', to: '2026-12-24' },
+            startTaskWorkflow: { projectId: 'P1', taskId: 'T1' },
             createTask: { name: 'Call Anna', projectId: 'P1', dueDate: '2026-12-10' },
             applyDailyPlan: { plan: [{ projectId: 'P1', taskId: 'T1', priority: 'must_do' }], postpone: [] },
             undoDailyPlan: {},

@@ -80,6 +80,7 @@ export const REPLY_ACTION = 'reply'
 export const HOST_ACTIONS = [
     'completeTask',
     'postponeTask',
+    'startTaskWorkflow',
     'createTask',
     'applyDailyPlan',
     'undoDailyPlan',

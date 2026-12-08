@@ -6,6 +6,7 @@ import Icon from '../../../../Icon'
 import { translate } from '../../../../../i18n/TranslationService'
 import { OBJECT_CARD_TYPES } from './chatUiModel'
 import ChatUiArtifactCard from './ChatUiArtifactCard'
+import { taskCardStateOf, taskWorkflowStatusText } from './chatUiTaskWorkflow'
 
 // Lazy for the same reason as chatUiReply.js: tests that render a message need no Firebase client.
 const tasksBackend = () => require('../../../../../utils/backends/Tasks/tasksFirestore')
@@ -85,21 +86,44 @@ function ChatUiStoredObjectCard({ objectType, projectId, objectId }) {
     }
 
     const done = objectType === 'task' && !!object.done
+    // AT-3241: a task card says where the task stands in its workflow, live (the watcher above), also
+    // on answers written long before the task moved.
+    const workflowStatus =
+        objectType === 'task' && !done
+            ? taskWorkflowStatusText(taskCardStateOf(projectId, object), currentUserId())
+            : ''
     return (
         <TouchableOpacity
             style={styles.row}
             onPress={() => openInApp(dvLink(projectId, objectId, type.collection))}
             accessibilityRole="link"
-            accessibilityLabel={titleOf(objectType, object)}
+            accessibilityLabel={
+                workflowStatus ? `${titleOf(objectType, object)}. ${workflowStatus}` : titleOf(objectType, object)
+            }
             testID="chat-ui-object-card"
         >
             <Icon name={done ? 'check-circle' : type.icon} size={16} color={done ? colors.Text03 : colors.Primary100} />
-            <Text style={[styles.title, done && styles.doneTitle]} numberOfLines={2}>
-                {titleOf(objectType, object)}
-            </Text>
+            <View style={styles.body}>
+                <Text style={[styles.title, done && styles.doneTitle]} numberOfLines={2}>
+                    {titleOf(objectType, object)}
+                </Text>
+                {!!workflowStatus && (
+                    <Text style={styles.status} numberOfLines={2} testID="chat-ui-task-workflow-status">
+                        {workflowStatus}
+                    </Text>
+                )}
+            </View>
             <Text style={styles.open}>{translate('chat_ui_open_object')}</Text>
         </TouchableOpacity>
     )
+}
+
+const currentUserId = () => {
+    try {
+        return require('../../../../../redux/store').default.getState().loggedUser?.uid || ''
+    } catch (_) {
+        return ''
+    }
 }
 
 // An artifact is a preview, not a row (AT-3209): ChatUiArtifactCard, pinned to `versionId`.
@@ -136,11 +160,21 @@ const styles = StyleSheet.create({
         color: colors.Text03,
         fontSize: 13,
     },
-    title: {
-        flex: 1,
+    // Grows from zero (index.html resets flex-basis to auto, see CLAUDE.md), so a long title wraps
+    // instead of pushing "Open" out of the row.
+    body: {
+        width: 0,
+        flexGrow: 1,
         marginLeft: 8,
+    },
+    title: {
         color: colors.Text01,
         fontSize: 14,
+    },
+    status: {
+        marginTop: 2,
+        color: colors.Text03,
+        fontSize: 12,
     },
     doneTitle: {
         color: colors.Text03,

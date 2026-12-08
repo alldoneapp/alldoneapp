@@ -42,6 +42,8 @@ export function describeHostAction(spec) {
     switch (host.kind) {
         case 'completeTask':
             return translate('chat_ui_host_completeTask', { task: host.taskName })
+        case 'startTaskWorkflow':
+            return translate('chat_ui_host_startTaskWorkflow', { task: host.taskName, step: host.stepName || '–' })
         case 'postponeTask':
             return translate('chat_ui_host_postponeTask', { task: host.taskName, when: when(host.to) })
         case 'createTask':
@@ -90,5 +92,12 @@ export function describeHostAction(spec) {
     }
 }
 
-/** The fixed label of an action's button, from the translation files, never the model's words. */
-export const actionLabel = name => translate(`chat_ui_action_${name}`)
+/**
+ * The fixed label of an action's button, from the translation files, never the model's words. Handing
+ * a task to its first workflow step names that step (server-derived `host.stepName`, AT-3241), so the
+ * button never reads like a completion.
+ */
+export const actionLabel = (name, spec) =>
+    name === 'startTaskWorkflow' && spec?.host?.stepName
+        ? translate('chat_ui_action_startTaskWorkflow_to', { step: spec.host.stepName })
+        : translate(`chat_ui_action_${name}`)

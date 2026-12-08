@@ -11,8 +11,11 @@
 //
 // - Task (create_task, update_task): the task and "Done" (completeTask) and "Postpone" (postponeTask
 //   to tomorrow, offered only while the task is due today or earlier, so it never pulls a task
-//   forward). No card for a task that is done or that this call completed, for a comment-only
-//   update, a bulk update or a task handed to an assistant (its link is in the answer already).
+//   forward). AT-3241: the buttons follow the task's workflow (shared/taskCardWorkflow.js): an open
+//   task with a workflow gets "Hand to <first step>" (startTaskWorkflow) instead of Done, a task on a
+//   step gets no Done, and Postpone only on the requester's own review step. No card for a task that
+//   is done or that this call completed, for a comment-only update, a bulk update or a task handed to
+//   an assistant (its link is in the answer already).
 // - Calendar event (create_calendar_event, update_calendar_event): title, time in the requester's
 //   zone and language, place, attendees and a link to the event. No actions, and no join link.
 // - Email draft (create_gmail_draft, create_gmail_reply_draft, update_gmail_draft): subject,
@@ -85,9 +88,11 @@ const text = (id, value, variant) => ({ id, component: 'Text', text: value, ...(
 
 /**
  * One task with its buttons, or without them (`actions: false`, e.g. a task this answer completed).
- * `postpone` is the postponeTask target ('tomorrow') or null to leave the button out.
+ * `primary` is the main button: 'complete' (Done), 'startWorkflow' (hand an open task to its first
+ * workflow step, AT-3241) or null for none. `postpone` is the postponeTask target ('tomorrow') or
+ * null to leave the button out.
  */
-function buildTaskCard({ language, task, actions = true, postpone = 'tomorrow' }) {
+function buildTaskCard({ language, task, actions = true, primary = 'complete', postpone = 'tomorrow' }) {
     const ref = { projectId: task.projectId, taskId: task.taskId }
     const objectCard = {
         id: actions ? 'task' : 'root',
@@ -99,19 +104,28 @@ function buildTaskCard({ language, task, actions = true, postpone = 'tomorrow' }
     const fallbackText = noticeText(language, 'card.task', {
         task: quoteNotice(language, shorten(task.name, 200) || noticeText(language, 'task.unnamed')),
     })
-    if (!actions) return { fallbackText, components: [objectCard] }
+    if (!actions || (!primary && !postpone)) return { fallbackText, components: [objectCard] }
     const components = [
-        { id: 'root', component: 'Column', children: ['task', 'done', ...(postpone ? ['postpone'] : [])] },
-        objectCard,
         {
-            id: 'done',
-            component: 'Button',
-            child: 'done_label',
-            variant: 'primary',
-            action: { event: { name: 'completeTask', context: ref } },
+            id: 'root',
+            component: 'Column',
+            children: ['task', ...(primary ? ['done'] : []), ...(postpone ? ['postpone'] : [])],
         },
-        text('done_label', noticeText(language, 'card.task.done')),
+        objectCard,
     ]
+    if (primary) {
+        const startsWorkflow = primary === 'startWorkflow'
+        components.push(
+            {
+                id: 'done',
+                component: 'Button',
+                child: 'done_label',
+                variant: 'primary',
+                action: { event: { name: startsWorkflow ? 'startTaskWorkflow' : 'completeTask', context: ref } },
+            },
+            text('done_label', noticeText(language, startsWorkflow ? 'card.task.startWorkflow' : 'card.task.done'))
+        )
+    }
     if (postpone) {
         components.push(
             {
@@ -358,6 +372,14 @@ async function attachFirst({ db, runtime, tool, anchor, variants, deps }) {
     return null
 }
 
+// Where the stored task stands in the workflow it runs through (owner's steps plus any delegation
+// review), for the buttons its card may carry.
+async function taskWorkflowStateFor({ db, projectId, task, deps }) {
+    const { taskCardWorkflowState } = require('../../shared/taskCardWorkflow')
+    const workflow = await deps.loadTaskWorkflow(db, projectId, task)
+    return taskCardWorkflowState(task, workflow || {})
+}
+
 async function attachTaskCard({ db, runtime, toolName, toolArgs, result, requester, state, deps }) {
     // A bulk update, a task handed to an assistant (the answer links it already) and a list of
     // possible matches get no card.
@@ -395,22 +417,50 @@ async function attachTaskCard({ db, runtime, toolName, toolArgs, result, request
             card: buildTaskCard({ language: requester.language, task: entry, actions: false }),
             hint: hintFor({ what: 'This task' }),
         }
-        if (entry.done) {
+        // AT-3241: the buttons follow where the task stands in its workflow (shared/taskCardWorkflow.js):
+        // Done only without a workflow, an open task with one is handed to its first step, and a task
+        // on a step gets no Done (Postpone only on the requester's own review step).
+        const state = entry.done
+            ? null
+            : await taskWorkflowStateFor({ db, projectId, task: stored, deps }).catch(error => {
+                  console.warn('[chat ui] task workflow unreadable for its card', { error: error?.message })
+                  return undefined
+              })
+        if (entry.done || state === undefined) {
             variants = [plain]
         } else {
+            const { taskCardActionFits } = require('../../shared/taskCardWorkflow')
+            const fits = name =>
+                taskCardActionFits(name, state, {
+                    viewerUid: runtime.requestUserId,
+                    taskOwnerUid: stored.userId,
+                })
+            const primary = fits('completeTask') ? 'complete' : fits('startTaskWorkflow') ? 'startWorkflow' : null
             // Postpone only moves a task that is due today or earlier (or has no date) to tomorrow, never
             // one already planned for later, which "tomorrow" would pull forward.
             const due = Number(stored.dueDate)
             const dueDay = Number.isFinite(due) && due > 0 ? localMoment(due, requester.zone) : null
             const tomorrow = resolvePostponeDate('tomorrow', deps.now(), requester.zone)
-            const postpone = !dueDay || (dueDay.isValid() && dueDay.format('YYYY-MM-DD') < tomorrow) ? 'tomorrow' : null
-            variants = [
-                {
-                    card: buildTaskCard({ language: requester.language, task: entry, postpone }),
-                    hint: hintFor({ what: 'This task', buttons: postpone ? ['Done', 'Postpone'] : ['Done'] }),
-                },
-                plain,
+            const postpone =
+                fits('postponeTask') && (!dueDay || (dueDay.isValid() && dueDay.format('YYYY-MM-DD') < tomorrow))
+                    ? 'tomorrow'
+                    : null
+            const buttons = [
+                ...(primary === 'complete' ? ['Done'] : []),
+                ...(primary === 'startWorkflow'
+                    ? [`Hand to “${state.nextStepLabel || 'first step'}” (starts its workflow, does not complete it)`]
+                    : []),
+                ...(postpone ? ['Postpone'] : []),
             ]
+            variants = buttons.length
+                ? [
+                      {
+                          card: buildTaskCard({ language: requester.language, task: entry, primary, postpone }),
+                          hint: hintFor({ what: 'This task', buttons }),
+                      },
+                      plain,
+                  ]
+                : [plain]
         }
     }
     const attached = await attachFirst({ db, runtime, tool: toolName, anchor: group.anchor, variants, deps })
@@ -501,6 +551,7 @@ async function attachDraftCard({ db, runtime, toolName, result, requester, state
 const defaultDeps = () => ({
     attachToolCard: (...args) => require('./chatUiToolCards').attachToolCard(...args),
     resolveDraftTarget: (...args) => require('../../Gmail/assistantGmailDrafts').resolveDraftTarget(...args),
+    loadTaskWorkflow: (...args) => require('../../Tasks/workflowStepMove').loadTaskWorkflow(...args),
     now: () => Date.now(),
     actionDeps: undefined,
 })

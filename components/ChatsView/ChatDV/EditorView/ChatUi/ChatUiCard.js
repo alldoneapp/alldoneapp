@@ -13,6 +13,7 @@ import { pressChatCard } from './chatUiPress'
 import { chatUiErrorText } from './chatUiErrors'
 import { actionLabel, describeHostAction } from './chatUiHost'
 import { loadChatUiChart } from './loadChatUiChart'
+import { isTaskCardAction, taskActionFits, taskCardStateOf, useLiveTask } from './chatUiTaskWorkflow'
 import {
     IRREVERSIBLE_ACTIONS,
     MAX_RENDER_DEPTH,
@@ -127,6 +128,25 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                     </Text>
                 )}
             </>
+        )
+    }
+
+    // AT-3241: a task action (Done, Postpone, hand to the first workflow step) is shown only while it
+    // fits where the task stands NOW, for this viewer, so an older card never offers Done on a task in
+    // its workflow. Once the card has an outcome (or a press is running) it stays as it was pressed.
+    const gateTaskAction = (component, name, spec, view) => {
+        if (!isTaskCardAction(name) || locked) return view
+        const context = component.action?.event?.context || {}
+        return (
+            <ChatUiTaskActionGate
+                projectId={context.projectId}
+                taskId={context.taskId}
+                name={name}
+                spec={spec}
+                viewerUid={me}
+            >
+                {view}
+            </ChatUiTaskActionGate>
         )
     }
 
@@ -249,12 +269,15 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                     // not shown, so a card cannot put "Yes" on a button that sends an email.
                     const spec = actions[id]
                     if (!spec || spec.name !== name) return null
-                    return (
+                    return gateTaskAction(
+                        component,
+                        name,
+                        spec,
                         <View style={styles.action}>
                             {hostLine(spec, name)}
                             {actionButton({
                                 id,
-                                label: actionLabel(name),
+                                label: actionLabel(name, spec),
                                 variant: component.variant || 'default',
                                 onPress: () => press(id),
                                 disabled: locked || !!blockedBy(spec),
@@ -282,7 +305,10 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                 const spec = actions[id]
                 if (!isHostAction(name) || !spec || spec.name !== name) return null
                 const disabled = locked || !!blockedBy(spec)
-                return (
+                return gateTaskAction(
+                    component,
+                    name,
+                    spec,
                     <View style={styles.confirm} testID="chat-ui-confirm">
                         <Text style={[styles.text, styles.text_body]}>
                             {resolveText(component.text, surface.dataModel)}
@@ -384,6 +410,14 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
             )}
         </View>
     )
+}
+
+/** Draws a task action only while it fits the live task for the viewer (AT-3241). */
+function ChatUiTaskActionGate({ projectId, taskId, name, spec, viewerUid, children }) {
+    const { status, task } = useLiveTask(projectId, taskId)
+    if (status !== 'ready') return null
+    const state = taskCardStateOf(projectId, task)
+    return taskActionFits(name, spec, task, state, viewerUid) ? children : null
 }
 
 function outcomeText(state, actions) {

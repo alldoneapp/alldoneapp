@@ -73,6 +73,13 @@ jest.mock('../../../../../i18n/TranslationService', () => ({
     translate: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
 }))
 jest.mock('../../../../Icon', () => 'Icon')
+// The task owner's workflow and people's names come from redux-backed helpers in the app; here the
+// test decides them (AT-3241). `null` = the owner is not known to the app.
+let mockWorkflow = {}
+jest.mock('./chatUiTaskLookups', () => ({
+    taskWorkflowFor: () => mockWorkflow,
+    personName: uid => ({ anna: 'Anna', u2: 'Tina' })[uid] || '',
+}))
 // chart.js is loaded on demand; the card's part is when and with what.
 const mockChart = jest.fn(() => null)
 jest.mock('./loadChatUiChart', () => ({
@@ -149,6 +156,17 @@ const actionCard = (actions = { done: COMPLETE, mail: SEND }) =>
         actions
     )
 
+// The live task a task button waits for (AT-3241): every watcher of that task gets it.
+const emitTask = (task, taskId = 'T1') =>
+    act(() => mockWatches.filter(watch => watch.taskId === taskId).forEach(watch => watch.callback(task)))
+const OPEN_TASK = { id: 'T1', name: 'Release notes', userId: 'u1', done: false, stepHistory: [-1] }
+
+function renderWithTask(props, task = OPEN_TASK) {
+    const tree = render(props)
+    emitTask(task)
+    return tree
+}
+
 function render(props, reply = undefined) {
     let tree
     const card = (
@@ -189,6 +207,7 @@ const answered = (extra = {}) => ({
 beforeEach(() => {
     mockWatchTask = null
     mockWatches = []
+    mockWorkflow = {}
     mockOffline = false
     mockGold = 10
     mockCreateObjectMessage.mockClear()
@@ -403,7 +422,7 @@ describe('ChatUiCard: answers', () => {
 
 describe('ChatUiCard: actions', () => {
     test('a host action shows the server’s wording and a fixed label, never the model’s', () => {
-        const tree = render({ ui: actionCard() })
+        const tree = renderWithTask({ ui: actionCard() })
         const all = texts(tree)
         expect(all).not.toContain('Yes, delete all my mail')
         expect(all).toContain('chat_ui_host_completeTask:{"task":"Release notes"}')
@@ -415,7 +434,7 @@ describe('ChatUiCard: actions', () => {
     })
 
     test('an action without the server’s preparation is not offered', () => {
-        const tree = render({ ui: actionCard({}) })
+        const tree = renderWithTask({ ui: actionCard({}) })
         expect(byTestId(tree, 'chat-ui-button')).toHaveLength(0)
         expect(byTestId(tree, 'chat-ui-approve')).toHaveLength(0)
     })
@@ -435,7 +454,7 @@ describe('ChatUiCard: actions', () => {
             },
             reply: null,
         })
-        const tree = render({ ui: actionCard() })
+        const tree = renderWithTask({ ui: actionCard() })
         await pressOn(byTestId(tree, 'chat-ui-button')[0])
 
         expect(mockCallable.mock.calls[0][1]).toEqual(expect.objectContaining({ componentId: 'done' }))
@@ -448,7 +467,7 @@ describe('ChatUiCard: actions', () => {
     })
 
     test('somebody else’s mailbox: disabled, with whose it is', () => {
-        const tree = render({
+        const tree = renderWithTask({
             ui: actionCard({ done: COMPLETE, mail: { ...SEND, ownerUserId: 'u9', ownerName: 'Tina' } }),
         })
         expect(byTestId(tree, 'chat-ui-approve')[0].props.disabled).toBe(true)
@@ -463,7 +482,7 @@ describe('ChatUiCard: actions', () => {
             ok: true,
             state: { status: 'answered', kind: 'reject', componentId: 'mail', by: { name: 'Karsten' }, at: 3 },
         })
-        const tree = render({ ui: actionCard() })
+        const tree = renderWithTask({ ui: actionCard() })
         await pressOn(byTestId(tree, 'chat-ui-reject')[0])
         expect(mockCallable.mock.calls[0][1]).toEqual(
             expect.objectContaining({ componentId: 'mail', values: { decision: 'reject' } })
@@ -482,7 +501,7 @@ describe('ChatUiCard: actions', () => {
                 at: 2,
             },
         }
-        const tree = render({ ui: actionCard(), uiState })
+        const tree = renderWithTask({ ui: actionCard(), uiState })
         expect(texts(tree)).toContain('chat_ui_failed:{"error":"The draft changed."}')
         expect(byTestId(tree, 'chat-ui-approve')[0].props.disabled).toBe(false)
     })
@@ -500,7 +519,7 @@ describe('ChatUiCard: actions', () => {
                 at: 2,
             },
         }
-        const tree = render({ ui: actionCard(), uiState })
+        const tree = renderWithTask({ ui: actionCard(), uiState })
         expect(texts(tree)).toContain(
             'chat_ui_failed:{"error":"chat_ui_error_emailNotSent:{\\"detail\\":\\"Gmail is not connected\\"} (Gmail is not connected)"}'
         )
@@ -513,7 +532,7 @@ describe('ChatUiCard: actions', () => {
                 details: { reason: 'onlyOwner', vars: { name: 'Karsten' } },
             })
         )
-        const tree = render({ ui: actionCard() })
+        const tree = renderWithTask({ ui: actionCard() })
         await pressOn(byTestId(tree, 'chat-ui-approve')[0])
         expect(texts(tree)).toContain('chat_ui_only_owner:{"name":"Karsten"}')
     })
@@ -522,12 +541,14 @@ describe('ChatUiCard: actions', () => {
         const fresh = {
             [SURFACE]: { status: 'running', kind: 'action', componentId: 'done', by: { name: 'Tina' }, at: Date.now() },
         }
-        const tree = render({ ui: actionCard(), uiState: fresh })
+        const tree = renderWithTask({ ui: actionCard(), uiState: fresh })
         expect(texts(tree)).toContain('chat_ui_running')
         expect(byTestId(tree, 'chat-ui-button')[0].props.disabled).toBe(true)
 
         const stale = { [SURFACE]: { ...fresh[SURFACE], at: Date.now() - 11 * 60 * 1000 } }
-        expect(byTestId(render({ ui: actionCard(), uiState: stale }), 'chat-ui-button')[0].props.disabled).toBe(false)
+        expect(byTestId(renderWithTask({ ui: actionCard(), uiState: stale }), 'chat-ui-button')[0].props.disabled).toBe(
+            false
+        )
     })
 
     test('an applied plan offers Undo to its owner only', async () => {
@@ -573,6 +594,185 @@ describe('ChatUiCard: actions', () => {
             uiState: { [SURFACE]: done },
         })
         expect(byTestId(other, 'chat-ui-undo')).toHaveLength(0)
+    })
+})
+
+describe('ChatUiCard: task cards follow the task’s workflow (AT-3241)', () => {
+    const WORKFLOW = {
+        S1: { description: 'AI: please build', reviewerUid: 'anna', reviewerType: 'assistant', sortIndex: 0 },
+        S2: { description: 'Check what AI did', reviewerUid: 'u1', reviewerType: 'user', sortIndex: 1 },
+        S3: { description: 'Review by Tina', reviewerUid: 'u2', reviewerType: 'user', sortIndex: 2 },
+    }
+    const onStep = (stepId, extra = {}) => ({
+        ...OPEN_TASK,
+        stepHistory: [-1, ...Object.keys(WORKFLOW).slice(0, Object.keys(WORKFLOW).indexOf(stepId) + 1)],
+        currentReviewerId: WORKFLOW[stepId].reviewerUid,
+        ...extra,
+    })
+    const ref = { projectId: 'p1', taskId: 'T1' }
+    const POSTPONE = {
+        name: 'postponeTask',
+        personal: false,
+        ownerUserId: 'u1',
+        ownerName: 'Karsten',
+        host: { kind: 'postponeTask', taskName: 'Release notes', to: 'tomorrow' },
+    }
+    const START = {
+        name: 'startTaskWorkflow',
+        personal: false,
+        ownerUserId: 'u1',
+        ownerName: 'Karsten',
+        host: { kind: 'startTaskWorkflow', taskName: 'Release notes', stepName: 'AI: please build', stepIsAi: true },
+        check: { stepId: 'S1' },
+    }
+    // The card the server attaches to create_task / update_task (chatUiResultCards.js).
+    const taskCard = (primary = 'completeTask', actions) =>
+        ui(
+            [
+                { id: 'root', component: 'Column', children: ['task', 'done', 'postpone'] },
+                { id: 'task', component: 'ObjectCard', objectType: 'task', objectId: 'T1', projectId: 'p1' },
+                {
+                    id: 'done',
+                    component: 'Button',
+                    child: 'done_label',
+                    variant: 'primary',
+                    action: { event: { name: primary, context: ref } },
+                },
+                { id: 'done_label', component: 'Text', text: 'Erledigt' },
+                {
+                    id: 'postpone',
+                    component: 'Button',
+                    child: 'postpone_label',
+                    action: { event: { name: 'postponeTask', context: { ...ref, to: 'tomorrow' } } },
+                },
+                { id: 'postpone_label', component: 'Text', text: 'Verschieben' },
+            ],
+            {},
+            actions || { done: primary === 'completeTask' ? COMPLETE : START, postpone: POSTPONE }
+        )
+    const buttonLabels = tree =>
+        byTestId(tree, 'chat-ui-button').map(node => [].concat(node.findByType(Text).props.children).join(''))
+    const statusOf = tree =>
+        tree.root
+            .findAll(node => node.type === Text && node.props.testID === 'chat-ui-task-workflow-status')
+            .map(node => node.props.children)
+
+    test('no task button is offered before the live task is known', () => {
+        const tree = render({ ui: taskCard() })
+        expect(buttonLabels(tree)).toEqual([])
+    })
+
+    test('the reported card: an older Done card on an open task with a workflow offers no Done', () => {
+        mockWorkflow = WORKFLOW
+        const tree = renderWithTask({ ui: taskCard() })
+        expect(buttonLabels(tree)).toEqual(['chat_ui_action_postponeTask'])
+        expect(texts(tree)).not.toContain('chat_ui_host_completeTask:{"task":"Release notes"}')
+        expect(statusOf(tree)).toEqual(['chat_ui_task_open_next:{"step":"AI: please build"}'])
+    })
+
+    test('a new card hands the task to its first step, worded as a handover, never as done', () => {
+        mockWorkflow = WORKFLOW
+        const tree = renderWithTask({ ui: taskCard('startTaskWorkflow') })
+        expect(buttonLabels(tree)).toEqual([
+            'chat_ui_action_startTaskWorkflow_to:{"step":"AI: please build"}',
+            'chat_ui_action_postponeTask',
+        ])
+        expect(texts(tree)).toContain(
+            'chat_ui_host_startTaskWorkflow:{"task":"Release notes","step":"AI: please build"}'
+        )
+    })
+
+    test('the step is shown live, also on an answer written earlier, and the buttons follow it', () => {
+        mockWorkflow = WORKFLOW
+        const tree = renderWithTask({ ui: taskCard('startTaskWorkflow') })
+
+        // The assistant builds: no Done, no Postpone, no handover; the step and who works on it.
+        emitTask(onStep('S1'))
+        expect(buttonLabels(tree)).toEqual([])
+        expect(statusOf(tree)).toEqual(['chat_ui_task_step_ai:{"step":"AI: please build","name":"Anna"}'])
+
+        // The viewer's own review: shown as waiting for them, Postpone only (review happens in the task).
+        emitTask(onStep('S2'))
+        expect(statusOf(tree)).toEqual(['chat_ui_task_step_you:{"step":"Check what AI did"}'])
+        expect(buttonLabels(tree)).toEqual(['chat_ui_action_postponeTask'])
+
+        // Somebody else's step: their name, nothing to press.
+        emitTask(onStep('S3'))
+        expect(statusOf(tree)).toEqual(['chat_ui_task_step_other:{"step":"Review by Tina","name":"Tina"}'])
+        expect(buttonLabels(tree)).toEqual([])
+
+        // Done: struck through, no status line, no buttons.
+        emitTask(onStep('S3', { done: true }))
+        expect(statusOf(tree)).toEqual([])
+        expect(buttonLabels(tree)).toEqual([])
+    })
+
+    test('the handover is only for the task owner and only while the workflow starts where the card says', () => {
+        mockWorkflow = WORKFLOW
+        const notMine = renderWithTask({ ui: taskCard('startTaskWorkflow') }, { ...OPEN_TASK, userId: 'u2' })
+        expect(buttonLabels(notMine)).toEqual(['chat_ui_action_postponeTask'])
+
+        mockWorkflow = { S0: { description: 'Plan', reviewerUid: 'u1', sortIndex: -1 }, ...WORKFLOW }
+        const changed = renderWithTask({ ui: taskCard('startTaskWorkflow') })
+        expect(buttonLabels(changed)).toEqual(['chat_ui_action_postponeTask'])
+    })
+
+    test('a task without a workflow keeps Done and Postpone, without a status line', () => {
+        const tree = renderWithTask({ ui: taskCard() })
+        expect(buttonLabels(tree)).toEqual(['chat_ui_action_completeTask', 'chat_ui_action_postponeTask'])
+        expect(statusOf(tree)).toEqual([])
+        // A direct task bypasses its owner's workflow, as the checkbox does.
+        mockWorkflow = WORKFLOW
+        const direct = renderWithTask({ ui: taskCard() }, { ...OPEN_TASK, executionMode: 'direct' })
+        expect(buttonLabels(direct)).toEqual(['chat_ui_action_completeTask', 'chat_ui_action_postponeTask'])
+    })
+
+    test('when the owner’s workflow is not known to the app, no task action is guessed', () => {
+        mockWorkflow = null
+        expect(buttonLabels(renderWithTask({ ui: taskCard() }))).toEqual([])
+        expect(buttonLabels(renderWithTask({ ui: taskCard() }, onStep('S1')))).toEqual([])
+    })
+
+    test('once pressed, the card shows its outcome as pressed, whatever the task does next', () => {
+        mockWorkflow = WORKFLOW
+        const uiState = {
+            [SURFACE]: {
+                status: 'done',
+                kind: 'action',
+                componentId: 'done',
+                action: 'startTaskWorkflow',
+                by: { uid: 'u1', name: 'Karsten' },
+                at: 9,
+                result: { text: 'Handed "Release notes" to "AI: please build"' },
+            },
+        }
+        const tree = renderWithTask({ ui: taskCard('startTaskWorkflow'), uiState }, onStep('S1'))
+        expect(texts(tree)).toContain(
+            'chat_ui_done_by:{"name":"Karsten"}: chat_ui_host_startTaskWorkflow:{"task":"Release notes","step":"AI: please build"}'
+        )
+        expect(byTestId(tree, 'chat-ui-button').every(node => node.props.disabled)).toBe(true)
+        expect(statusOf(tree)).toEqual(['chat_ui_task_step_ai:{"step":"AI: please build","name":"Anna"}'])
+    })
+
+    test('a refused stale press is shown in the reader’s language', () => {
+        mockWorkflow = WORKFLOW
+        const uiState = {
+            [SURFACE]: {
+                status: 'failed',
+                kind: 'action',
+                componentId: 'done',
+                error: '"Release notes" is at the workflow step "AI: please build".',
+                errorReason: 'taskInWorkflow',
+                errorVars: { task: 'Release notes', step: 'AI: please build' },
+                by: { name: 'Karsten' },
+                at: 2,
+            },
+        }
+        const tree = renderWithTask({ ui: taskCard(), uiState }, onStep('S1'))
+        expect(texts(tree)).toContain(
+            'chat_ui_failed:{"error":"chat_ui_error_taskInWorkflow:{\\"task\\":\\"Release notes\\",\\"step\\":\\"AI: please build\\"}"}'
+        )
+        expect(buttonLabels(tree)).toEqual([])
     })
 })
 

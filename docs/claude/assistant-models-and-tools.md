@@ -483,7 +483,9 @@ card on a comment that is not an assistant's counts only with the server's MCP s
   `[Tina ran: <host wording> → <result>]`.
 
 **Host actions: a closed allowlist** (Karsten approved 2026-12-03, `chatUiActions.js`):
-`completeTask`, `postponeTask` (tomorrow, nextWeek or a date in the presser's zone), `createTask`
+`completeTask`, `postponeTask` (tomorrow, nextWeek or a date in the presser's zone),
+`startTaskWorkflow` (AT-3241, approved 2026-12-08: hands an open task to its first workflow step),
+`createTask`
 (from the draft; on a Form the typed fields fill it, and the name may come from the form's required
 `name` field), `applyDailyPlan` and `undoDailyPlan` (the daily plan service; one fixed request id per
 card, with an Undo on the card for the owner), `createCalendarEvent` (a suggested slot),
@@ -530,7 +532,8 @@ and the result goes back unchanged.
 
 - **Task** (`create_task`, `update_task`): the task, "Done" (`completeTask`) and "Postpone"
   (`postponeTask` to tomorrow). Postpone is offered only while the task is due today or earlier (or
-  has no date): "tomorrow" would pull a task planned for later forward. No card for a task that is
+  has no date): "tomorrow" would pull a task planned for later forward. Which of them a card carries
+  follows the task's workflow (next section, AT-3241). No card for a task that is
   done or that this call completed, a comment-only update, `updateAll`, or a task handed to an
   assistant (`responsibleAssistant` / `delegatedTask`: the answer links that task already).
 - **Calendar event** (`create_calendar_event`, `update_calendar_event`): title, time (requester's
@@ -573,6 +576,40 @@ and the result goes back unchanged.
 Tests: `chatUiResultCards.test.js` (builders, languages, the merge and limit rules, channels, an
 end-to-end press through `runChatCardAction`), the host-action and WhatsApp cases of
 `chatUiToolCards.test.js`, and the "cards from tool results" block of `assistantHelper.test.js`.
+
+**Task cards follow the task's workflow (AT-3241, 2026-12-08).** Karsten's report: a task card
+under Anna's answer offered a blue "Erledigt" for a task whose project runs a workflow ("AI: please
+build" → "Check what AI did" → …). `completeTask` runs `update_task completed: true`, which skips
+every step (only delegated tasks were protected, by `TaskService.updateTask`). One rule set,
+`functions/shared/taskCardWorkflow.js` (pure; the app imports it like `delegatedTaskWorkflow.js`),
+decides where a task stands (`taskCardWorkflowState(task, workflow)`, workflow = owner's saved steps
+plus delegation review: server `loadTaskWorkflow`, app `getDelegatedTaskWorkflow`) and which task
+action fits it for a viewer (`taskCardActionFits`). Product decisions (Karsten, 2026-12-08):
+
+- **Done only without a workflow**: no workflow in the project, a `direct` task or a subtask.
+- **An open task with a workflow is handed to its first step**, like ticking its checkbox in the
+  app: `startTaskWorkflow`, button "An „<step>“ übergeben", host line "(noch nicht erledigt)". It runs
+  `moveTaskWorkflowStep` (the code of `move_task_workflow_step`: owner only, `humanTurn: true` because
+  a person pressed it, `expectedStepId: 'open'`, `to` = the step the card named in `check.stepId`, so
+  a reordered workflow refuses instead of skipping a step). `fromConversation` is the chat the card
+  is in, unless that is the task's own chat.
+- **While a step is active** (assistant's or a person's) the card shows the step and "Öffnen" only;
+  review happens in the task. Postpone is kept only for that step's own human reviewer.
+- **Live, also on old answers.** `ChatUiObjectCard` shows a status line under a task ("Workflow-Schritt
+  „AI: please build“ · Anna arbeitet daran", "… · wartet auf dich", "Offen · nächster
+  Workflow-Schritt: …") from the task it already watches. `ChatUiCard` draws a task button only while
+  it fits the live task for the viewer (`ChatUiTaskActionGate`, `chatUiTaskWorkflow.js`); nothing is
+  offered while the task loads or when the owner's workflow is not known to the app
+  (`chatUiTaskLookups.js` returns null). A card with an outcome stays drawn as it was pressed.
+- **Checked three times**: when a tool card is built (`attachTaskCard` picks the buttons), when a
+  `show_ui` card is stored (`PREPARE` refuses `completeTask` on a workflow task and tells the model to
+  use `startTaskWorkflow`), and at the press (`RUN` re-reads task and workflow; stale presses fail with
+  `taskInWorkflow`, `taskHasWorkflow`, `taskNotYourStep`, `taskMoved`, `workflowChanged`,
+  `onlyTaskOwner`). The MCP card view draws buttons disabled anyway.
+- `show_ui` schema budget: adding the action needed trimming the description (7,999 of 8,000 chars).
+
+Tests: `functions/Assistant/chatUi/chatUiTaskWorkflow.test.js` (rules, prepare, press, tool cards,
+an end-to-end press through the real move), the AT-3241 block of `ChatUi/ChatUiCard.test.js`.
 
 **Cards outside the thread** (2026-12-03). Only the app's thread draws cards; every other surface
 reads text, and an answer may be a card with little or no text. One rule set, in
