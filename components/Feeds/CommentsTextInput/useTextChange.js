@@ -1,13 +1,20 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 export default function useTextChange(text, onTextEndChange, timeToEndChange) {
+    const isInitialMountRef = useRef(true)
+
     useEffect(() => {
-        const intervalId = setInterval(() => {
-            clearInterval(intervalId)
+        if (isInitialMountRef.current) {
+            isInitialMountRef.current = false
+            onTextEndChange()
+            return undefined
+        }
+
+        const timeoutId = setTimeout(() => {
             onTextEndChange()
         }, timeToEndChange)
         return () => {
-            clearInterval(intervalId)
+            clearTimeout(timeoutId)
         }
     }, [text])
 

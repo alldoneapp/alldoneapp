@@ -41,6 +41,14 @@ export function resolveCallableRoute(functionName, data, options = {}) {
                 fallbackFunctionName: 'getAnnaConversationSecondGen',
                 fallbackData: data,
             }
+        case 'getTypesenseScopedSearchCredentialsSecondGen':
+            return {
+                functionName: ASSISTANT_CHAT_US_CALLABLE,
+                data: { ...(data || {}), _assistantChatAction: 'getTypesenseScopedSearchCredentials' },
+                region: ASSISTANT_CHAT_US_REGION,
+                fallbackFunctionName: 'getTypesenseScopedSearchCredentialsSecondGen',
+                fallbackData: data,
+            }
         case 'warmAssistantChatSecondGen':
             return {
                 functionName: ASSISTANT_CHAT_US_CALLABLE,

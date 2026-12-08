@@ -97,6 +97,8 @@ export default function MentionsModal({
     const mentionModalStack = useSelector(state => state.mentionModalStack)
     const itemsRef = useRef([])
     const [activeTab, setActiveTab] = useState(MENTION_MODAL_CONTACTS_TAB)
+    const activeTabRef = useRef(activeTab)
+    activeTabRef.current = activeTab
     const [itemsByTab, setItemsByTab] = useState({
         [MENTION_MODAL_TASKS_TAB]: [],
         [MENTION_MODAL_GOALS_TAB]: [],
@@ -113,6 +115,7 @@ export default function MentionsModal({
     // How many of the per-tab searches the current `search()` pass still has outstanding.
     // The spinner is a property of "a search is running", not of "a tab was clicked".
     const searchesInFlight = useRef(0)
+    const searchPassIdRef = useRef(0)
     const showNewForm = mentionModalStack[mentionModalStack.length - 1] === modalId.current
     const getInitValue = items => (items.length === 0 ? -1 : 0)
     const activeItemIndexRef = useRef(getInitValue(itemsRef.current))
@@ -286,13 +289,13 @@ export default function MentionsModal({
     // isPublicFor is a string[] in Typesense, so the numeric public sentinel is quoted.
     const getTypesenseMentionFilter = (indexPrefix, isGuide) => {
         const publicScope = `isPublicFor:=[${formatTypesenseValue(FEED_PUBLIC_FOR_ALL)},${formatTypesenseValue(
-            loggedUser.uid
+            loggedUser?.uid
         )}]`
         const projectScope = `projectId:=${formatTypesenseValue(projectId)}`
 
         if (indexPrefix === TASKS_INDEX_NAME_PREFIX) {
             return isGuide
-                ? `${projectScope} && userId:=${formatTypesenseValue(loggedUser.uid)} && ${publicScope}`
+                ? `${projectScope} && userId:=${formatTypesenseValue(loggedUser?.uid)} && ${publicScope}`
                 : `${projectScope} && ${publicScope}`
         }
         if (indexPrefix === NOTES_INDEX_NAME_PREFIX) {
@@ -300,7 +303,9 @@ export default function MentionsModal({
             // the active-projects map the hits are filtered against below — asking the
             // engine for the same set stops archived/guide/template records consuming the
             // page and being discarded on arrival (AT-2393).
-            const visibleProjectsScope = buildMentionProjectsScope(Object.keys(store.getState().loggedUserProjectsMap))
+            const visibleProjectsScope = buildMentionProjectsScope(
+                Object.keys(store.getState().loggedUserProjectsMap || {})
+            )
             return visibleProjectsScope ? `${visibleProjectsScope} && ${publicScope}` : publicScope
         }
         if (indexPrefix === CURRENT_PROJECT_NOTES_SCOPE) {
@@ -311,7 +316,7 @@ export default function MentionsModal({
         }
         if (indexPrefix === GOALS_INDEX_NAME_PREFIX) {
             return isGuide
-                ? `${projectScope} && ownerId:=${formatTypesenseValue(loggedUser.uid)} && ${publicScope}`
+                ? `${projectScope} && ownerId:=${formatTypesenseValue(loggedUser?.uid)} && ${publicScope}`
                 : `${projectScope} && ${publicScope}`
         }
         if (indexPrefix === CONTACTS_INDEX_NAME_PREFIX) {
@@ -319,7 +324,7 @@ export default function MentionsModal({
             // same active-projects map the hits are filtered against below. GLOBAL_PROJECT_ID
             // is allowed through because global assistants live there and stay mentionable.
             const visibleProjectsScope = buildMentionProjectsScope(
-                Object.keys(store.getState().loggedUserProjectsMap),
+                Object.keys(store.getState().loggedUserProjectsMap || {}),
                 [GLOBAL_PROJECT_ID]
             )
             return visibleProjectsScope ? `${visibleProjectsScope} && ${publicScope}` : publicScope
@@ -336,7 +341,7 @@ export default function MentionsModal({
     // Stage 7). Also the reason getMentions must never throw: updateResults has
     // no catch, so a rejection used to leave the spinner hanging forever.
     const getLocalContactsFallback = () => {
-        const { projectUsers } = store.getState()
+        const { projectUsers = {} } = store.getState()
         const users = projectUsers[projectId] || []
         const lowerSearch = (mentionText || '').toLowerCase()
         return users
@@ -363,7 +368,7 @@ export default function MentionsModal({
     }
 
     const getMentions = async indexPrefix => {
-        const { parentTemplateId, userIds } = ProjectHelper.getProjectById(projectId)
+        const { parentTemplateId } = (projectId && ProjectHelper.getProjectById(projectId)) || {}
 
         const isGuide = !!parentTemplateId
 
@@ -440,42 +445,45 @@ export default function MentionsModal({
         return items
     }
 
-    const finishSearch = () => {
+    const finishSearch = passId => {
+        if (passId !== searchPassIdRef.current) return
         searchesInFlight.current = Math.max(0, searchesInFlight.current - 1)
         setShowSpinner(false)
     }
 
-    const updateResults = async (algoliaIndexNamePrefix, searchTab) => {
+    const updateResults = async (algoliaIndexNamePrefix, searchTab, passId) => {
         const items = await getMentions(algoliaIndexNamePrefix)
+        if (passId !== searchPassIdRef.current) return
 
         setItemsByTab(state => {
             return { ...state, [searchTab]: items }
         })
-        if (activeTab === searchTab) {
+        if (activeTabRef.current === searchTab) {
             itemsRef.current = items
             setActiveItemIndex(getInitValue(items))
             activeItemIndexRef.current = getInitValue(items)
         }
 
-        finishSearch()
+        finishSearch(passId)
     }
 
-    const updateTasksWithPreConfigTasks = async () => {
-        // Fetch regular tasks from Algolia
-        const regularTasks = await getMentions(TASKS_INDEX_NAME_PREFIX)
+    const updateTasksWithPreConfigTasks = async passId => {
+        const [regularTasks, fetchedPreConfigTasks] = await Promise.all([
+            getMentions(TASKS_INDEX_NAME_PREFIX),
+            projectId
+                ? getPreConfigTasksForProject(projectId).catch(error => {
+                      console.error('Error fetching pre-configured tasks:', error)
+                      return []
+                  })
+                : Promise.resolve([]),
+        ])
+        if (passId !== searchPassIdRef.current) return
 
-        // Fetch pre-configured tasks from Firestore
-        let preConfigTasks = []
-        try {
-            preConfigTasks = await getPreConfigTasksForProject(projectId)
-
-            // Filter pre-configured tasks based on search text
-            if (mentionText) {
-                const lowerSearch = mentionText.toLowerCase()
-                preConfigTasks = preConfigTasks.filter(task => task.name?.toLowerCase().includes(lowerSearch))
-            }
-        } catch (error) {
-            console.error('Error fetching pre-configured tasks:', error)
+        let preConfigTasks = Array.isArray(fetchedPreConfigTasks) ? fetchedPreConfigTasks : []
+        // Filter pre-configured tasks based on search text
+        if (mentionText) {
+            const lowerSearch = mentionText.toLowerCase()
+            preConfigTasks = preConfigTasks.filter(task => task.name?.toLowerCase().includes(lowerSearch))
         }
 
         // Merge: pre-configured tasks first, then regular tasks
@@ -484,26 +492,34 @@ export default function MentionsModal({
         setItemsByTab(state => {
             return { ...state, [MENTION_MODAL_TASKS_TAB]: mergedItems }
         })
-        if (activeTab === MENTION_MODAL_TASKS_TAB) {
+        if (activeTabRef.current === MENTION_MODAL_TASKS_TAB) {
             itemsRef.current = mergedItems
             setActiveItemIndex(getInitValue(mergedItems))
             activeItemIndexRef.current = getInitValue(mergedItems)
         }
 
-        finishSearch()
+        finishSearch(passId)
     }
 
     const search = () => {
+        const passId = searchPassIdRef.current + 1
+        searchPassIdRef.current = passId
         searchesInFlight.current = SEARCHES_PER_PASS
         setShowSpinner(true)
-        updateResults(CONTACTS_INDEX_NAME_PREFIX, MENTION_MODAL_CONTACTS_TAB)
-        updateTasksWithPreConfigTasks()
-        updateResults(NOTES_INDEX_NAME_PREFIX, MENTION_MODAL_NOTES_TAB)
-        updateResults(CHATS_INDEX_NAME_PREFIX, MENTION_MODAL_TOPICS_TAB)
-        updateResults(GOALS_INDEX_NAME_PREFIX, MENTION_MODAL_GOALS_TAB)
+        updateResults(CONTACTS_INDEX_NAME_PREFIX, MENTION_MODAL_CONTACTS_TAB, passId)
+        updateTasksWithPreConfigTasks(passId)
+        updateResults(NOTES_INDEX_NAME_PREFIX, MENTION_MODAL_NOTES_TAB, passId)
+        updateResults(CHATS_INDEX_NAME_PREFIX, MENTION_MODAL_TOPICS_TAB, passId)
+        updateResults(GOALS_INDEX_NAME_PREFIX, MENTION_MODAL_GOALS_TAB, passId)
     }
 
-    useTextChange(mentionText, search, 700)
+    useTextChange(mentionText, search, 150)
+
+    useEffect(() => {
+        return () => {
+            searchPassIdRef.current += 1
+        }
+    }, [])
 
     useEffect(() => {
         document.addEventListener('keydown', onKeyDown)

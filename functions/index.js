@@ -645,6 +645,28 @@ exports.awardXpSecondGen = onCall(
     }
 )
 
+async function executeGetTypesenseScopedSearchCredentialsRequest(request) {
+    if (!request.auth) throw new HttpsError('permission-denied', 'User must be authenticated')
+
+    const {
+        TypesenseSearchCredentialsError,
+        createTypesenseScopedSearchCredentials,
+    } = require('./Typesense/scopedSearchCredentials')
+
+    try {
+        return await createTypesenseScopedSearchCredentials({
+            db: admin.firestore(),
+            userId: request.auth.uid,
+            isAnonymous: request.auth.token?.firebase?.sign_in_provider === 'anonymous',
+        })
+    } catch (error) {
+        if (error instanceof TypesenseSearchCredentialsError) {
+            throw new HttpsError(error.code, error.message)
+        }
+        throw error
+    }
+}
+
 exports.getTypesenseScopedSearchCredentialsSecondGen = onCall(
     {
         timeoutSeconds: 60,
@@ -652,27 +674,7 @@ exports.getTypesenseScopedSearchCredentialsSecondGen = onCall(
         region: 'europe-west1',
         cors: true,
     },
-    async request => {
-        if (!request.auth) throw new HttpsError('permission-denied', 'User must be authenticated')
-
-        const {
-            TypesenseSearchCredentialsError,
-            createTypesenseScopedSearchCredentials,
-        } = require('./Typesense/scopedSearchCredentials')
-
-        try {
-            return await createTypesenseScopedSearchCredentials({
-                db: admin.firestore(),
-                userId: request.auth.uid,
-                isAnonymous: request.auth.token?.firebase?.sign_in_provider === 'anonymous',
-            })
-        } catch (error) {
-            if (error instanceof TypesenseSearchCredentialsError) {
-                throw new HttpsError(error.code, error.message)
-            }
-            throw error
-        }
-    }
+    async request => executeGetTypesenseScopedSearchCredentialsRequest(request)
 )
 
 // Access check for account-level connection ids (email_… / calendar_…): the connection
@@ -3909,6 +3911,18 @@ exports.askToBotUsSecondGen = onCall(
                 } catch (_) {}
             })
             return conversation
+        }
+
+        if (data?._assistantChatAction === 'getTypesenseScopedSearchCredentials') {
+            const credentials = await executeGetTypesenseScopedSearchCredentialsRequest(request)
+            if (data?.warmupAssistant === true) {
+                setImmediate(() => {
+                    try {
+                        loadAskToOpenAIBot()
+                    } catch (_) {}
+                })
+            }
+            return credentials
         }
 
         console.log('🎯 [TIMING] askToBotUsSecondGen ENTRY POINT', {

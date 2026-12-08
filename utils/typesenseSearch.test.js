@@ -5,6 +5,7 @@ import {
     isBlankQuery,
     mergeIdentityFirstHits,
     multiSearchTypesense,
+    primeTypesenseSearchCredentials,
     searchTypesenseCollection,
     TYPESENSE_MATCH_ALL_QUERY,
     TYPESENSE_QUERY_CONFIG,
@@ -206,6 +207,68 @@ describe('scoped credentials and bounded payloads', () => {
 
         expect(Backend.getTypesenseScopedSearchCredentials).toHaveBeenCalledTimes(2)
         expect(global.fetch.mock.calls[1][1].headers['X-TYPESENSE-API-KEY']).toBe('user-2-key')
+    })
+
+    it('accepts primed credentials from warmup and rejects mismatched users', async () => {
+        expect(
+            primeTypesenseSearchCredentials({
+                ...VALID_CREDENTIALS,
+                userId: 'other-user',
+            })
+        ).toBe(false)
+
+        expect(
+            primeTypesenseSearchCredentials({
+                ...VALID_CREDENTIALS,
+                origin: 'https://search.example.com/',
+                apiKey: 'primed-key',
+            })
+        ).toBe(true)
+
+        await multiSearchTypesense([{ collection: 'dev_tasks', query: 'one', filterBy: 'projectId:=p' }])
+
+        expect(Backend.getTypesenseScopedSearchCredentials).not.toHaveBeenCalled()
+        expect(global.fetch).toHaveBeenCalledWith(
+            'https://search.example.com/multi_search',
+            expect.objectContaining({
+                headers: expect.objectContaining({ 'X-TYPESENSE-API-KEY': 'primed-key' }),
+            })
+        )
+    })
+
+    it('returns near-expiry cached credentials immediately while refreshing silently in the background', async () => {
+        const nowSeconds = Math.floor(Date.now() / 1000)
+        expect(
+            primeTypesenseSearchCredentials({
+                ...VALID_CREDENTIALS,
+                apiKey: 'near-expiry-key',
+                expiresAt: nowSeconds + 90,
+            })
+        ).toBe(true)
+
+        let resolveRefresh
+        Backend.getTypesenseScopedSearchCredentials.mockReturnValueOnce(
+            new Promise(resolve => {
+                resolveRefresh = resolve
+            })
+        )
+
+        // First search completes immediately with the still-valid key even while refresh is pending.
+        await multiSearchTypesense([{ collection: 'dev_tasks', query: 'one', filterBy: 'projectId:=p' }])
+        expect(global.fetch.mock.calls[0][1].headers['X-TYPESENSE-API-KEY']).toBe('near-expiry-key')
+        expect(Backend.getTypesenseScopedSearchCredentials).toHaveBeenCalledTimes(1)
+
+        // A second search before refresh finishes still uses the cached key and does not spawn a duplicate refresh.
+        await multiSearchTypesense([{ collection: 'dev_tasks', query: 'two', filterBy: 'projectId:=p' }])
+        expect(Backend.getTypesenseScopedSearchCredentials).toHaveBeenCalledTimes(1)
+
+        // Once the background refresh completes, subsequent searches pick up the new key.
+        resolveRefresh({ ...VALID_CREDENTIALS, apiKey: 'silently-refreshed-key' })
+        await Promise.resolve()
+        await Promise.resolve()
+
+        await multiSearchTypesense([{ collection: 'dev_tasks', query: 'three', filterBy: 'projectId:=p' }])
+        expect(global.fetch.mock.calls[2][1].headers['X-TYPESENSE-API-KEY']).toBe('silently-refreshed-key')
     })
 })
 

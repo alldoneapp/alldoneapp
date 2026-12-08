@@ -4,6 +4,7 @@ export const ASSISTANT_WARMUP_COOLDOWN_MS = 4 * 60 * 1000
 
 let lastWarmupAt = 0
 let warmupRunner = null
+let typesenseCredentialsPrimer = null
 
 // Registered once by `utils/backends/firestore.js` so composer components can trigger warmup
 // with zero extra module dependencies (no `redux/store`, no Firestore client in leaf UI trees).
@@ -11,9 +12,21 @@ export function registerAssistantWarmupRunner(runner) {
     warmupRunner = typeof runner === 'function' ? runner : null
 }
 
+// Registered once by `utils/typesenseSearch.js` so the combined backend warmup call can also
+// prime the browser's Typesense scoped search credentials without circular imports.
+export function registerTypesenseCredentialsPrimer(primer) {
+    typesenseCredentialsPrimer = typeof primer === 'function' ? primer : null
+}
+
+export function primeTypesenseSearchCredentialsFromWarmup(credentials) {
+    if (typeof typesenseCredentialsPrimer !== 'function') return false
+    return Boolean(typesenseCredentialsPrimer(credentials))
+}
+
 export function resetAssistantWarmupForTests() {
     lastWarmupAt = 0
     warmupRunner = null
+    typesenseCredentialsPrimer = null
 }
 
 /**

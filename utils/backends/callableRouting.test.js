@@ -32,6 +32,16 @@ describe('callableRouting', () => {
             fallbackData: { includeHistory: false },
         })
 
+        expect(resolveCallableRoute('getTypesenseScopedSearchCredentialsSecondGen', { warmupAssistant: true })).toEqual(
+            {
+                functionName: ASSISTANT_CHAT_US_CALLABLE,
+                data: { warmupAssistant: true, _assistantChatAction: 'getTypesenseScopedSearchCredentials' },
+                region: ASSISTANT_CHAT_US_REGION,
+                fallbackFunctionName: 'getTypesenseScopedSearchCredentialsSecondGen',
+                fallbackData: { warmupAssistant: true },
+            }
+        )
+
         expect(resolveCallableRoute('warmAssistantChatSecondGen', { warmup: true })).toEqual({
             functionName: ASSISTANT_CHAT_US_CALLABLE,
             data: { warmup: true },

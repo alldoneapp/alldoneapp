@@ -68,22 +68,23 @@ const createTypesenseScopedSearchCredentials = async ({ db, userId, isAnonymous 
     if (!userId) throw new TypesenseSearchCredentialsError('permission-denied', 'User must be authenticated')
 
     const { TYPESENSE_HOST, TYPESENSE_ADMIN_API_KEY, TYPESENSE_SCOPED_SEARCH_PARENT_API_KEY } = getEnvFunctions()
-    // Provisioned from ALL_COLLECTIONS, so a new searchable collection can never again be
-    // silently missing from the key (AT-2905, see scopedSearchParentKey.js).
-    const parentKey = await resolveScopedSearchParentKey({
-        client: getTypesenseClient(),
-        adminApiKey: TYPESENSE_ADMIN_API_KEY,
-        collections: ALL_COLLECTIONS,
-        configuredParentKey: TYPESENSE_SCOPED_SEARCH_PARENT_API_KEY,
-    })
+    // Run parent-key provisioning (Typesense Cloud) and authorized-projects lookup (Firestore) in
+    // parallel instead of sequentially.
+    const [parentKey, projectIds] = await Promise.all([
+        resolveScopedSearchParentKey({
+            client: getTypesenseClient(),
+            adminApiKey: TYPESENSE_ADMIN_API_KEY,
+            collections: ALL_COLLECTIONS,
+            configuredParentKey: TYPESENSE_SCOPED_SEARCH_PARENT_API_KEY,
+        }),
+        getAuthorizedProjectIds(db, userId),
+    ])
     if (!parentKey) {
         throw new TypesenseSearchCredentialsError(
             'failed-precondition',
             'Typesense scoped-search parent key is not configured'
         )
     }
-
-    const projectIds = await getAuthorizedProjectIds(db, userId)
     const filterBy = buildEmbeddedAccessFilter({ projectIds, userId, isAnonymous })
     const expiresAt = Math.floor(now / 1000) + SCOPED_KEY_TTL_SECONDS
     const apiKey = generateTypesenseScopedSearchKey(parentKey, {

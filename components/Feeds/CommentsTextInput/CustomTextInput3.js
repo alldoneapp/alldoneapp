@@ -95,6 +95,7 @@ import { setSkillAssistant } from '../../../utils/backends/Skills/skillsFirestor
 import { updateChatAssistant } from '../../../utils/backends/Chats/chatsFirestore'
 import { GLOBAL_PROJECT_ID, isGlobalAssistant } from '../../AdminPanel/Assistants/assistantsHelper'
 import { createAutoExpandMeasurement, getNaturalEditorSize } from './autoExpandMeasurement'
+import { warmAssistantChatBackend } from '../../../utils/assistantWarmup'
 
 const Delta = ReactQuill.Quill.import('delta')
 
@@ -370,6 +371,23 @@ function CustomTextInput3(
             frameElement.removeEventListener('mouseleave', onMouseLeave)
         }
     }, [dictationEnabled, alwaysShowDictation, containerElement])
+
+    // Warm the shared us-central1 backend + Typesense search credentials on first editor focus
+    // (throttled to 4 min) so typing `@` or opening Global Search hits a hot cache immediately.
+    useEffect(() => {
+        if (disabledEdition || !containerElement) return
+        const frameElement = document.getElementById(scrollBoundaryId) || containerElement
+        const onFocusIn = () => {
+            warmAssistantChatBackend()
+        }
+        if (frameElement.contains(document.activeElement)) {
+            warmAssistantChatBackend()
+        }
+        frameElement.addEventListener('focusin', onFocusIn)
+        return () => {
+            frameElement.removeEventListener('focusin', onFocusIn)
+        }
+    }, [disabledEdition, containerElement, scrollBoundaryId])
 
     // Whether the last transcript actually made it into the editor. A push-to-talk submit is only
     // allowed to fire when it did: a transcript that normalizes away to nothing (whitespace, a

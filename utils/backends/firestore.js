@@ -69,7 +69,7 @@ import { createFirstSnapshotPerformance } from '../performance/firestoreSnapshot
 import { startPerformanceTrace } from '../performance/performanceLogger'
 import { awaitWriteAck } from './offlineWriteAck'
 import { isCallableNotFoundError, resolveCallableRoute } from './callableRouting'
-import { registerAssistantWarmupRunner } from '../assistantWarmup'
+import { primeTypesenseSearchCredentialsFromWarmup, registerAssistantWarmupRunner } from '../assistantWarmup'
 import { isBrowserOffline } from '../connectionState'
 import {
     getIosShareExtensionPlugin,
@@ -8447,11 +8447,17 @@ export async function runHttpsCallableFunction(functionName, data, options = {})
     return result
 }
 
-registerAssistantWarmupRunner(() => {
+registerAssistantWarmupRunner(async () => {
     if (isBrowserOffline()) return
     const currentUser = firebase?.auth?.()?.currentUser
     if (!currentUser?.uid || currentUser.isAnonymous) return
-    return runHttpsCallableFunction('warmAssistantChatSecondGen', { warmup: true }, { timeout: 15000 })
+    const credentials = await runHttpsCallableFunction(
+        'getTypesenseScopedSearchCredentialsSecondGen',
+        { warmupAssistant: true },
+        { timeout: 15000 }
+    )
+    primeTypesenseSearchCredentialsFromWarmup(credentials)
+    return credentials
 })
 
 export async function setDefaultGmailConnection(projectId, isDefault) {

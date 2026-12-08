@@ -377,4 +377,80 @@ describe('MentionsModal suggests recent items before anything is typed (AT-2497)
 
         expect(tree.root.findByProps({ text: 'Notes' }).props.badgeValue).toBe(2)
     })
+
+    it('runs the initial search immediately on open without waiting for the debounce timer', async () => {
+        let tree
+        await act(async () => {
+            tree = renderer.create(
+                <MentionsModal
+                    mentionText=""
+                    projectId={CURRENT_PROJECT_ID}
+                    selectItemToMention={() => {}}
+                    keepFocus={() => {}}
+                    insertNormalMention={() => {}}
+                    contentLocation={{ top: 0 }}
+                />
+            )
+        })
+        mountedTrees.push(tree)
+
+        expect(mockSearchTypesenseCollection).toHaveBeenCalled()
+        expect(mockMultiSearchTypesense).toHaveBeenCalled()
+    })
+
+    it('ignores stale responses from an earlier search pass when the user types quickly', async () => {
+        let resolveFirstPassNotes
+        let callCount = 0
+        mockMultiSearchTypesense.mockImplementation(() => {
+            callCount += 1
+            if (callCount === 1) {
+                return new Promise(resolve => {
+                    resolveFirstPassNotes = () => resolve([{ hits: [note('stale', 'Stale note')] }, { hits: [] }])
+                })
+            }
+            return Promise.resolve([{ hits: [note('fresh', 'Fresh note')] }, { hits: [] }])
+        })
+
+        let tree
+        await act(async () => {
+            tree = renderer.create(
+                <MentionsModal
+                    mentionText=""
+                    projectId={CURRENT_PROJECT_ID}
+                    selectItemToMention={() => {}}
+                    keepFocus={() => {}}
+                    insertNormalMention={() => {}}
+                    contentLocation={{ top: 0 }}
+                />
+            )
+        })
+        mountedTrees.push(tree)
+
+        await act(async () => {
+            tree.update(
+                <MentionsModal
+                    mentionText="fresh"
+                    projectId={CURRENT_PROJECT_ID}
+                    selectItemToMention={() => {}}
+                    keepFocus={() => {}}
+                    insertNormalMention={() => {}}
+                    contentLocation={{ top: 0 }}
+                />
+            )
+        })
+        await act(async () => {
+            jest.advanceTimersByTime(150)
+        })
+        await act(async () => {})
+
+        // First pass resolves late; it must not overwrite the newer pass's notes.
+        await act(async () => {
+            resolveFirstPassNotes()
+        })
+        await act(async () => {
+            tree.root.findByProps({ text: 'Notes' }).props.onPress()
+        })
+
+        expect(mockRenderedItems.current.map(item => item.title)).toEqual(['Fresh note'])
+    })
 })

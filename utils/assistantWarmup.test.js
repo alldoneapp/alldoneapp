@@ -1,6 +1,8 @@
 import {
     ASSISTANT_WARMUP_COOLDOWN_MS,
+    primeTypesenseSearchCredentialsFromWarmup,
     registerAssistantWarmupRunner,
+    registerTypesenseCredentialsPrimer,
     resetAssistantWarmupForTests,
     warmAssistantChatBackend,
 } from './assistantWarmup'
@@ -29,5 +31,16 @@ describe('warmAssistantChatBackend', () => {
 
     test('skips warmup when no runner is registered', () => {
         expect(warmAssistantChatBackend(1_000_000)).toBe(false)
+    })
+
+    test('delegates Typesense credential priming to the registered primer', () => {
+        const creds = { userId: 'u1', apiKey: 'k1', origin: 'https://search.example.com', expiresAt: 9999999999 }
+        expect(primeTypesenseSearchCredentialsFromWarmup(creds)).toBe(false)
+
+        const primer = jest.fn().mockReturnValue(true)
+        registerTypesenseCredentialsPrimer(primer)
+
+        expect(primeTypesenseSearchCredentialsFromWarmup(creds)).toBe(true)
+        expect(primer).toHaveBeenCalledWith(creds)
     })
 })

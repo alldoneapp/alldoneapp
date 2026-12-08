@@ -8,6 +8,7 @@
 // Sort fields are optional in the schema, so missing_values keeps legacy records at the
 // end instead of erroring.
 import Backend from './BackendBridge'
+import { registerTypesenseCredentialsPrimer } from './assistantWarmup'
 import { isBrowserOffline } from './connectionState'
 import { buildRecencySortBy } from '../functions/Typesense/searchRanking'
 
@@ -64,6 +65,9 @@ export const TYPESENSE_QUERY_CONFIG = {
 // for the modal while avoiding the old worst case of 500 full records per keystroke.
 const PER_PAGE = 20
 const CREDENTIAL_REFRESH_SKEW_SECONDS = 60
+// Refresh cached credentials silently in the background once they enter the last 2 minutes of
+// their 5-minute TTL so active search/mention sessions never hit a blocking key-refresh stall.
+const CREDENTIAL_BACKGROUND_REFRESH_SECONDS = 120
 
 // `*` is Typesense's DOCUMENTED match-all: it returns every document the `filter_by` admits,
 // which is what a PICKER opened with nothing typed wants.
@@ -217,10 +221,34 @@ const credentialsAreFresh = (credentials, userId) => {
     )
 }
 
+const credentialsNeedBackgroundRefresh = credentials => {
+    return (
+        credentials &&
+        Number(credentials.expiresAt) <= Math.floor(Date.now() / 1000) + CREDENTIAL_BACKGROUND_REFRESH_SECONDS
+    )
+}
+
+export const primeTypesenseSearchCredentials = credentials => {
+    const userId = Backend.getCurrentUserId()
+    if (!credentialsAreFresh(credentials, userId)) return false
+    cachedCredentials = {
+        ...credentials,
+        origin: credentials.origin.replace(/\/$/, ''),
+    }
+    return true
+}
+
+registerTypesenseCredentialsPrimer(primeTypesenseSearchCredentials)
+
 const getTypesenseScopedSearchCredentials = async ({ forceRefresh = false } = {}) => {
     const userId = Backend.getCurrentUserId()
     if (!userId) throw new Error('Typesense search requires an authenticated user')
-    if (!forceRefresh && credentialsAreFresh(cachedCredentials, userId)) return cachedCredentials
+    if (!forceRefresh && credentialsAreFresh(cachedCredentials, userId)) {
+        if (!credentialsPromise && credentialsNeedBackgroundRefresh(cachedCredentials) && !isBrowserOffline()) {
+            getTypesenseScopedSearchCredentials({ forceRefresh: true }).catch(() => {})
+        }
+        return cachedCredentials
+    }
     if (!forceRefresh && credentialsPromise) return credentialsPromise
 
     const request = Backend.getTypesenseScopedSearchCredentials().then(credentials => {
