@@ -8,6 +8,7 @@ const INACTIVITY_WARNING_DAYS = INACTIVITY_PURGE_DAYS - INACTIVITY_WARNING_LEAD_
 const DEFAULT_MAX_WARNINGS_PER_RUN = 100
 const DEFAULT_MAX_PURGES_PER_RUN = 50
 const DEFAULT_MAX_ANON_AUTH_DELETES_PER_RUN = 500
+const PROTECTED_SYSTEM_PROJECT_IDS = new Set(['globalProject'])
 
 // Mirrors onDeleteProjectFunctions.js EXCEPT `invoiceData`, which is intentionally retained for
 // statutory GoBD / tax invoice retention even after a user's workspace data is purged.
@@ -337,6 +338,7 @@ function classifyInactiveUsersAndProjects({
         if (!projectId) continue
         const userIds = Array.isArray(project.userIds) ? project.userIds : []
         const isTemplate = project.isTemplate === true
+        const isSystemProject = PROTECTED_SYSTEM_PROJECT_IDS.has(projectId)
         const isGuideCopy = Boolean(project.parentTemplateId)
         const templateCreatorId = project.templateCreatorId || ''
 
@@ -349,10 +351,12 @@ function classifyInactiveUsersAndProjects({
 
         const hasActiveOrProtectedMember = effectiveMembers.some(uid => activeOrProtectedUserIds.has(uid))
 
-        if (isTemplate || hasActiveOrProtectedMember) {
+        if (isTemplate || isSystemProject || hasActiveOrProtectedMember) {
             keptProjectIds.add(projectId)
             const targetMap =
-                isTemplate || isGuideCopy ? keptTemplateOrGuideProjectsByUser : keptCollaborativeProjectsByUser
+                isTemplate || isSystemProject || isGuideCopy
+                    ? keptTemplateOrGuideProjectsByUser
+                    : keptCollaborativeProjectsByUser
             for (const uid of userIds) {
                 if (!targetMap.has(uid)) targetMap.set(uid, [])
                 targetMap.get(uid).push(projectId)
@@ -365,9 +369,13 @@ function classifyInactiveUsersAndProjects({
             }
         }
 
-        // A project will become deletable in <= 30 days if it's not a template and has NO effective
-        // member active within `warningCutoffMs` (335d) or protected.
-        if (!isTemplate && !effectiveMembers.some(uid => recentlyActiveOrProtectedForWarnIds.has(uid))) {
+        // A project will become deletable in <= 30 days if it's not a template/system project and
+        // has NO effective member active within `warningCutoffMs` (335d) or protected.
+        if (
+            !isTemplate &&
+            !isSystemProject &&
+            !effectiveMembers.some(uid => recentlyActiveOrProtectedForWarnIds.has(uid))
+        ) {
             for (const uid of effectiveMembers) {
                 if (!warnableProjectsByUser.has(uid)) warnableProjectsByUser.set(uid, [])
                 warnableProjectsByUser.get(uid).push(projectId)
@@ -549,6 +557,10 @@ async function purgeProjectDataWithoutInvoices({
     writeTombstone = true,
     removeSearchRecords = true,
 }) {
+    if (PROTECTED_SYSTEM_PROJECT_IDS.has(projectId)) {
+        throw new Error(`Refusing to purge protected system project: ${projectId}`)
+    }
+
     if (writeTombstone) {
         await db
             .collection('deletedProjects')

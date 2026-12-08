@@ -212,4 +212,19 @@ describe('inactiveUserDataCleanup', () => {
         expect(en.language).toBe('en')
         expect(en.subject).toContain('30 days')
     })
+
+    test('always protects reserved system projects such as globalProject even with empty userIds', () => {
+        const plan = classifyInactiveUsersAndProjects({
+            users: [{ uid: 'u1', email: 'u1@example.com', lastLogin: NOW - 400 * DAY_MS }],
+            projects: [
+                { id: 'globalProject', userIds: [] },
+                { id: 'p_empty', userIds: [] },
+            ],
+            now: NOW,
+            requireWarning: false,
+        })
+
+        expect(plan.keptProjectIds.has('globalProject')).toBe(true)
+        expect(plan.readyToDeleteProjectIds).toEqual(['p_empty'])
+    })
 })
