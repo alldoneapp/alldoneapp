@@ -3805,6 +3805,70 @@ describe('VM completion chat metadata', () => {
         expect(transaction.update).not.toHaveBeenCalled()
     })
 
+    // AT-3240: the question card is the live status comment, created when the VM started. It must be
+    // re-dated to the moment the question was asked, or it shows up among older messages.
+    describe('dating the status comment when the VM asks the user', () => {
+        const pendingWebhook = {
+            correlationId: 'correlation-1',
+            projectId: 'project-1',
+            objectType: 'tasks',
+            objectId: 'task-1',
+            assistantId: 'assistant-1',
+            userId: 'user-1',
+            isPublicFor: [0],
+            statusCommentId: 'comment-1',
+        }
+        const commentWrite = refs => refs.get('chatComments/project-1/tasks/task-1/comments/comment-1').set.mock.calls
+
+        test.each([
+            ['a question', { kind: 'clarification', requestId: 'request-1', createdAt: 1796760000000 }],
+            ['a plan review', { kind: 'plan_review', requestId: 'request-2', createdAt: 1796760000000 }],
+            ['a tool approval', { kind: 'tool_approval', requestId: 'request-3', createdAt: 1796760000000 }],
+        ])('moves %s to the time it was asked', async (_label, interaction) => {
+            const { refs } = createFirestoreMock()
+
+            await __private__.writeStatusComment(pendingWebhook, '💬 Claude needs your input before continuing.', {
+                assistantRunStatus: 'awaiting_user',
+                interaction,
+            })
+
+            const [[payload, options]] = commentWrite(refs)
+            expect(options).toEqual({ merge: true })
+            expect(payload.created).toBe(1796760000000)
+            expect(payload.assistantRun).toMatchObject({ status: 'awaiting_user', interaction })
+        })
+
+        test('falls back to the write time when the interaction has no timestamp', async () => {
+            const { refs } = createFirestoreMock()
+            const before = Date.now()
+
+            await __private__.writeStatusComment(pendingWebhook, '💬 Claude needs your input before continuing.', {
+                assistantRunStatus: 'awaiting_user',
+                interaction: { kind: 'clarification', requestId: 'request-1' },
+            })
+
+            const created = commentWrite(refs)[0][0].created
+            expect(created).toBeGreaterThanOrEqual(before)
+            expect(created).toBeLessThanOrEqual(Date.now())
+        })
+
+        test('a progress write after the answer keeps the question date', async () => {
+            const { refs } = createFirestoreMock()
+
+            await __private__.writeStatusComment(pendingWebhook, '💬 Claude needs your input before continuing.', {
+                assistantRunStatus: 'awaiting_user',
+                interaction: { kind: 'clarification', requestId: 'request-1', createdAt: 1796760000000 },
+            })
+            await __private__.writeStatusComment(pendingWebhook, '🖥️ Working with Claude in a VM…', {
+                assistantRunStatus: 'running',
+            })
+
+            const calls = commentWrite(refs)
+            expect(calls).toHaveLength(2)
+            expect(calls[1][0]).not.toHaveProperty('created')
+        })
+    })
+
     test('limits live preview pointers to visible followers and excludes the assistant', async () => {
         mockGetObjectFollowersIds.mockResolvedValue(['user-1', 'user-2', 'assistant-1'])
         const { refs } = createFirestoreMock()
