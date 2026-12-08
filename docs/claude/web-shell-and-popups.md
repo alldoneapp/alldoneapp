@@ -1201,3 +1201,42 @@ assertions in `AnnaConversation.test.js`, and `browser-tests/at3233`. That harne
 fit and maximum widths, and the Thinking width, at 1440px (chat alone and beside a screen), 390px
 and 320px, light and dark. `browser-tests/at2917` and `at2927` render through the same helper, so
 their overflow checks cover the answer bubbles too.
+
+## Task/object chats and the comment popup use the same chat bubbles (AT-3236, 2026-12-08)
+
+After AT-3233 only Assistant Mode had bubbles; the chat tab of a task (and every other ChatBoard
+chat: goals, notes, contacts, topics, since they share `MessageItem`) and the task comment popup
+(`RichCommentModal` → `CommentsList` → `Comment`) still drew avatar/name/time over unboxed text.
+Decided with the task owner: **all ChatBoard chats** get bubbles, **your own messages on the right,
+everyone else (assistants and other people) on the left**, and the always-navy popup gets **navy
+bubbles** of the same shape rather than Anna's light ones.
+
+The geometry lives once in `components/ChatsView/ChatDV/EditorView/chatMessageBubble.js`
+(`getChatBubbleStyle`, `isOwnChatMessage`, `isChatBubbleWorking`, the latter being Anna's
+`isAnnaMessageWorking`). These views are React Native styles, so they cannot use `anna.css`; the
+helper repeats its numbers (16px radius, 4px corner on the sender's top side, the
+`clamp(85%, (521px - 100%) * 1000, 92%)` maximum written straight into `maxWidth`) and
+`chatMessageBubble.test.js` reads `anna.css` to keep them equal. Page bubbles use Anna's tokens
+(`Grey200`/`Grey300`, `UtilityBlue100` with a 22% `Primary200` border), so dark mode follows; popup
+bubbles use `Secondary300`/`Secondary200` (others) and `Primary350` at 40% (own) with a tighter
+10/12px inset. Own = `creatorId === uid && !fromAssistant`.
+
+`MessageItem`: the bubble sits inside the opaque swipe row (AT-2963 still holds: the row is never
+translucent). Header and content are dimmed separately for a queued message
+(`message-item-foreground`, `message-item-content`), and the **queued note is a `prominent` line of
+its own between them, undimmed**, as in Anna (AT-2927) and the popup (AT-3037): inline in a bubble it
+squeezed name and time, and its light-blue actions were hard to read on the tint (they were faint on
+white before too). `MessageItemHeader` takes `inBubble` (no top margin, and no inline queued
+status); the body gets `marginLeft: 0` instead of the 36px indent under the name. A working
+assistant message (live Thinking card, VM approval) and the ChatBoard `BotMessagePlaceholder` take
+the bubble maximum on the left with no fill. While a message is open in the edit composer
+(`activeChatMessageId`) its row is `alignSelf: 'stretch'` with no bubble, so `ChatInput` keeps the
+full width (the composer overlapping the header row by a few pixels is older than this change).
+`Comment`: column layout, bubble on its side, the live `contentOverride` card without a fill; the
+time no longer shrinks (`flexShrink: 0`), the name truncates instead. Stop button, VM card and MCP
+app views in `CommentsList` stay full width below the bubble.
+
+Pinned by `chatMessageBubble.test.js`, `MessageItemBubble.test.js`, the AT-3236 cases in
+`MessageItemQueuedLayout.test.js`, `MessageItemHeader.test.js` and `Comment.test.js`, and
+`browser-tests/at3236` (820/390/320px chat column and the 305px popup, light/dark, done/Thinking/
+pending, edit mode).

@@ -372,7 +372,7 @@ function CustomTextInput3(
         }
     }, [dictationEnabled, alwaysShowDictation, containerElement])
 
-    // Warm the shared europe-west1 backend + Typesense search credentials on first editor focus
+    // Warm the shared us-central1 backend + Typesense search credentials on first editor focus
     // (throttled to 4 min) so typing `@` or opening Global Search hits a hot cache immediately.
     useEffect(() => {
         if (disabledEdition || !containerElement) return

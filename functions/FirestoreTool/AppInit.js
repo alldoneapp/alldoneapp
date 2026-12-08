@@ -27,7 +27,7 @@ const init = (admin, type) => {
     return admin.initializeApp(
         {
             credential: admin.credential.cert(config.service),
-            ...(config.databaseURL ? { databaseURL: config.databaseURL } : {}),
+            databaseURL: config.databaseURL,
             storageBucket: config.storageBucket,
         },
         config.name

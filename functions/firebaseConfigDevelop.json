@@ -1,5 +1,6 @@
 {
     "url": "https://mystaging.alldone.app/",
-    "storageBucket": "alldonestaging-media-eu",
-    "storageBackupBucket": "gs://alldonestaging-eu-backups"
+    "databaseURL": "https://alldonestaging.firebaseio.com",
+    "storageBucket": "alldonestaging.appspot.com",
+    "storageBackupBucket": "gs://alldonestaging-backups"
 }
