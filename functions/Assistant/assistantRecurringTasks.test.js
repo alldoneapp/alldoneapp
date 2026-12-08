@@ -386,3 +386,55 @@ describe('a scheduled run files its task under the scheduled task goal', () => {
         expect(params).not.toHaveProperty('skipAutomaticGoalRouting')
     })
 })
+
+describe('recurring scan trace logging (AT-3234)', () => {
+    const { shouldExecuteTask } = require('./assistantRecurringTasks')
+    const savedFlag = process.env.ALLDONE_DEBUG_LOGS
+    let logSpy
+
+    // Daily at 11:30 (UTC+1), last run yesterday morning, checked mid-morning today: not due yet.
+    const task = {
+        id: 'task-trace',
+        name: 'Daily digest',
+        startDate: Date.parse('2025-01-01T10:30:00Z'),
+        startTime: '11:30',
+        recurrence: 'daily',
+        lastExecuted: Date.now() - 60 * 60 * 1000,
+        userTimezone: 1,
+    }
+    const userCache = new Map([['user-1', { timezone: 1 }]])
+
+    beforeEach(() => {
+        delete process.env.ALLDONE_DEBUG_LOGS
+        logSpy = jest.spyOn(console, 'log').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+        logSpy.mockRestore()
+        if (savedFlag === undefined) delete process.env.ALLDONE_DEBUG_LOGS
+        else process.env.ALLDONE_DEBUG_LOGS = savedFlag
+    })
+
+    test('a task that is not due writes no per-task trace by default', async () => {
+        const result = await shouldExecuteTask(task, 'project-1', userCache, { targetUserId: 'user-1' })
+
+        expect(result).toBe(false)
+        expect(logSpy).not.toHaveBeenCalled()
+    })
+
+    test('ALLDONE_DEBUG_LOGS=recurringTasks restores the timing traces', async () => {
+        process.env.ALLDONE_DEBUG_LOGS = 'recurringTasks'
+
+        await shouldExecuteTask(task, 'project-1', userCache, { targetUserId: 'user-1' })
+
+        const messages = logSpy.mock.calls.map(call => call[0])
+        expect(messages).toEqual(
+            expect.arrayContaining([
+                'Initial task timing check:',
+                'Detailed timing comparison:',
+                'Recurring task waiting for next execution window:',
+                '[getNextExecutionTime] Inputs:',
+            ])
+        )
+    })
+})

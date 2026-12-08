@@ -6,7 +6,7 @@ import { adaptiveColor, alphaColor, DARK_PALETTE, modeColor, themed } from '../.
 
 // The frame around a goal and its tasks where no project section supplies its own colour. The
 // light grey would be a glaring line on the dark surface.
-export const GROUP_OUTLINE_COLOR = modeColor('#DDE4EB', DARK_PALETTE.Grey400)
+const GROUP_OUTLINE_COLOR = modeColor('#DDE4EB', DARK_PALETTE.Grey400)
 
 // Shared board presentation. Project sections supply their surface color; standalone
 // rows retain a white surface without changing their interactions.

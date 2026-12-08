@@ -16,7 +16,7 @@ exports.init = admin => {
     try {
         const app = admin.initializeApp({
             credential: admin.credential.applicationDefault(),
-            ...(firebaseConfigData.databaseURL ? { databaseURL: firebaseConfigData.databaseURL } : {}),
+            databaseURL: firebaseConfigData.databaseURL,
             storageBucket: firebaseConfigData.storageBucket,
         })
         globalThis.__ALDONE_ADMIN_APP__ = app

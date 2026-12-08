@@ -2129,10 +2129,6 @@ it.each(['running', 'cancel_requested'])(
         type('Please help')
         await submit()
         expect(container.querySelector('.anna-pending-activity [data-testid="assistant-progress"]')).not.toBeNull()
-        // AT-3233: the card before any text keeps the answer bubbles' width and side.
-        expect(container.querySelector('.anna-pending-activity').className).toBe(
-            'anna-message anna-message-assistant anna-message-working anna-pending-activity'
-        )
         expect(container.textContent).toContain('assistant_progress_waiting')
         expect(container.textContent).not.toContain('is working…')
         mockMessages = [
@@ -2153,11 +2149,6 @@ it.each(['running', 'cancel_requested'])(
         expect(author.querySelector('.anna-message-author-name').textContent).toBe('Carl')
         expect(author.querySelector('.anna-message-avatar').innerHTML).toContain('carl.png')
         expect(container.querySelector('.anna-message-user .anna-message-avatar')).toBeNull()
-        // AT-3233: the live Thinking card has the answer bubble's width and side, without a bubble of
-        // its own; the user's message stays a user bubble.
-        const response = () => container.querySelector('[data-anna-message-id="response"]').classList
-        expect([...response()]).toEqual(['anna-message', 'anna-message-assistant', 'anna-message-working'])
-        expect(container.querySelector('.anna-message-user').classList.contains('anna-message-assistant')).toBe(false)
         // Once the server owns this response, stale/completed cards must not bring back a startup card.
         mockMessages[0].lastChangeDate = Date.now() - 6 * 60 * 1000
         render()
@@ -2166,8 +2157,6 @@ it.each(['running', 'cancel_requested'])(
         mockMessages[0].commentText = 'Finished'
         render()
         expect(container.querySelector('.anna-pending-activity')).toBeNull()
-        // The finished answer is an ordinary answer bubble.
-        expect([...response()]).toEqual(['anna-message', 'anna-message-assistant'])
         await act(async () => pending.resolve({}))
     }
 )

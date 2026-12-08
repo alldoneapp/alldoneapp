@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { View, Animated, StyleSheet } from 'react-native'
+import { View, Animated } from 'react-native'
 import Swipeable from 'react-native-gesture-handler/Swipeable'
 import { useDispatch, useSelector } from 'react-redux'
 import { setQuotedText, setActiveChatMessageId } from '../../../../redux/actions'
@@ -15,12 +15,8 @@ import SharedHelper from '../../../../utils/SharedHelper'
 import { resolveEffectiveMessageLoading } from './messageLoadingState'
 import useSwipeCloseGuard from '../../../../hooks/useSwipeCloseGuard'
 import { isOwnSentEmailComment } from '../linkedEmailActions'
-import MessageSendStatus from './MessageSendStatus'
-import { getChatBubbleStyle, isChatBubbleWorking, isOwnChatMessage } from './chatMessageBubble'
 
 export const QUEUED_CONTENT_STYLE = { opacity: 0.6 }
-// Inside a bubble the text starts at the bubble's inset, not under the name (as in Assistant Mode).
-const BUBBLE_BODY_STYLE = { marginLeft: 0 }
 
 export default function MessageItem({
     chat,
@@ -131,23 +127,6 @@ export default function MessageItem({
     )
 
     const isQueued = message.pendingSend?.status === 'queued'
-    const dimStyle = isQueued ? QUEUED_CONTENT_STYLE : undefined
-
-    // AT-3236: every message is a chat bubble, as in Assistant Mode (chatMessageBubble.js). Yours
-    // on the right, everyone else's on the left. A live Thinking card or a VM approval keeps the
-    // bubble width without a bubble around it; while the message is open in the edit composer the
-    // row keeps its full width.
-    const own = isOwnChatMessage(message, loggedUser.uid)
-    const bubbleStyle = getChatBubbleStyle({
-        own,
-        working: isChatBubbleWorking({
-            own,
-            isAssistant: creatorData?.isAssistant,
-            isLoading: effectiveIsLoading,
-            assistantRun: message.assistantRun,
-        }),
-        editing: !!activeChatMessageId && activeChatMessageId === message.id,
-    })
 
     const { mode: colorMode } = useColorMode()
     const backColor = panColor.interpolate({
@@ -182,76 +161,51 @@ export default function MessageItem({
                     }}
                 >
                     {/* AT-2922: a queued message is not sent yet, so it is dimmed.
-                        AT-2963: dim the header and the CONTENT, never this row. The row's opaque
-                        background is what hides the swipe-to-quote layer underneath it; a
-                        translucent row let the green "Quote" area show through and lie over the
-                        avatar and the name.
-                        AT-3236: the bubble stays at full strength too, and the queued note sits on
-                        its own line under the author row, undimmed, as in Assistant Mode (AT-2927)
-                        and the comment popup (AT-3037): inline it squeezed the name and time, and
-                        its actions were hard to read on the bubble's tint. */}
-                    <View testID="message-item-bubble" style={bubbleStyle}>
-                        <View testID="message-item-foreground" style={dimStyle}>
-                            <MessageItemHeader
-                                projectId={projectId}
-                                message={message}
-                                serverTime={serverTime}
-                                creatorData={creatorData}
-                                highlight={highlight}
-                                onEditPress={enableEditMode}
-                                editDisabled={!accessGranted || !!message.pendingSend}
-                                accessGranted={accessGranted}
-                                linkedEmailNew={accessGranted && !!linkedEmail && linkedEmailNew}
-                                inBubble={true}
-                            />
-                        </View>
-                        {isQueued && (
-                            <MessageSendStatus
-                                prominent
-                                pendingSend={message.pendingSend}
-                                style={localStyles.queuedNote}
-                            />
-                        )}
-                        <View testID="message-item-content" style={dimStyle}>
-                            <MessageItemContent
-                                chat={chat}
-                                projectId={projectId}
-                                commentText={message.commentText}
-                                chatTitle={chatTitle}
-                                members={members}
-                                messageId={message.id}
-                                creatorId={message.creatorId}
-                                dismissibleRef={dismissibleRef}
-                                creatorData={creatorData}
-                                objectType={objectType}
-                                setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
-                                isLoading={effectiveIsLoading}
-                                assistantRun={message.assistantRun}
-                                ui={message.ui}
-                                toolCards={message.toolCards}
-                                uiState={message.uiState}
-                                via={message.via}
-                                emailFollowUpReminder={message.emailFollowUpReminder}
-                                linkedEmail={linkedEmail}
-                                linkedEmailGmailData={message.gmailData}
-                                linkedEmailSentByOwner={isOwnSentEmailComment(message)}
-                                linkedEmailArchiving={linkedEmailArchiving}
-                                linkedEmailArchived={linkedEmailArchived}
-                                onArchiveLinkedEmail={onArchiveLinkedEmail}
-                                canArchiveLinkedEmail={accessGranted}
-                                bodyContainerStyle={BUBBLE_BODY_STYLE}
-                            />
-                        </View>
+                        AT-2963: dim the CONTENT, never this row. The row's opaque background is
+                        what hides the swipe-to-quote layer underneath it; a translucent row let the
+                        green "Quote" area show through and lie over the avatar and the name. */}
+                    <View testID="message-item-foreground" style={isQueued ? QUEUED_CONTENT_STYLE : undefined}>
+                        <MessageItemHeader
+                            projectId={projectId}
+                            message={message}
+                            serverTime={serverTime}
+                            creatorData={creatorData}
+                            highlight={highlight}
+                            onEditPress={enableEditMode}
+                            editDisabled={!accessGranted || !!message.pendingSend}
+                            accessGranted={accessGranted}
+                            linkedEmailNew={accessGranted && !!linkedEmail && linkedEmailNew}
+                        />
+                        <MessageItemContent
+                            chat={chat}
+                            projectId={projectId}
+                            commentText={message.commentText}
+                            chatTitle={chatTitle}
+                            members={members}
+                            messageId={message.id}
+                            creatorId={message.creatorId}
+                            dismissibleRef={dismissibleRef}
+                            creatorData={creatorData}
+                            objectType={objectType}
+                            setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
+                            isLoading={effectiveIsLoading}
+                            assistantRun={message.assistantRun}
+                            ui={message.ui}
+                            toolCards={message.toolCards}
+                            uiState={message.uiState}
+                            via={message.via}
+                            emailFollowUpReminder={message.emailFollowUpReminder}
+                            linkedEmail={linkedEmail}
+                            linkedEmailGmailData={message.gmailData}
+                            linkedEmailSentByOwner={isOwnSentEmailComment(message)}
+                            linkedEmailArchiving={linkedEmailArchiving}
+                            linkedEmailArchived={linkedEmailArchived}
+                            onArchiveLinkedEmail={onArchiveLinkedEmail}
+                            canArchiveLinkedEmail={accessGranted}
+                        />
                     </View>
                 </Animated.View>
             </Swipeable>
         </View>
     )
 }
-
-const localStyles = StyleSheet.create({
-    queuedNote: {
-        marginTop: -2,
-        marginBottom: 8,
-    },
-})

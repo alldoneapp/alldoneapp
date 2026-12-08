@@ -49,6 +49,7 @@ const ASSISTANT_RUN_HOSTS = [
         boundedEventTrigger: true,
     },
     { name: 'askToBotSecondGen', maxRunWallClockMs: ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS },
+    { name: 'askToBotUsSecondGen', maxRunWallClockMs: ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS },
     { name: 'generatePreConfigTaskResultSecondGen', maxRunWallClockMs: ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS },
     // Hosts the contact "Enrich profile" research run inside the contact's chat.
     { name: 'enrichContactProfileSecondGen', maxRunWallClockMs: ASSISTANT_PROMPT_MAX_RUN_WALL_CLOCK_MS },
@@ -74,12 +75,7 @@ const readFunctionRegistrations = () => {
     while ((match = pattern.exec(source)) !== null) {
         const [, name, trigger, options] = match
         const timeout = /timeoutSeconds:\s*([\w.]+)/.exec(options)
-        const region = /region:\s*'([^']+)'/.exec(options)
-        registrations.set(name, {
-            trigger,
-            timeoutExpression: timeout ? timeout[1] : null,
-            region: region ? region[1] : null,
-        })
+        registrations.set(name, { trigger, timeoutExpression: timeout ? timeout[1] : null })
     }
     return registrations
 }
@@ -210,17 +206,5 @@ describe('every scheduled function in index.js', () => {
                 'reconcileAssistantHeartbeatSchedules',
             ])
         )
-    })
-})
-
-describe('every Cloud Function in index.js', () => {
-    it('pins every function in index.js to europe-west1 (no US or unset regions)', () => {
-        const offenders = []
-        for (const [name, { region }] of readFunctionRegistrations()) {
-            if (region !== 'europe-west1') {
-                offenders.push(`${name} (${region || 'unset'})`)
-            }
-        }
-        expect(offenders).toEqual([])
     })
 })

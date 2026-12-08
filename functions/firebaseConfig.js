@@ -107,7 +107,7 @@ exports.init = admin => {
 
         // Configuration object for Firebase Admin
         const config = {
-            ...(firebaseConfigData.databaseURL ? { databaseURL: firebaseConfigData.databaseURL } : {}),
+            databaseURL: firebaseConfigData.databaseURL,
             storageBucket: firebaseConfigData.storageBucket,
         }
 

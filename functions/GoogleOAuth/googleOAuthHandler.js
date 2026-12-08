@@ -1,4 +1,5 @@
 const { google } = require('googleapis')
+const { debugLog } = require('../Utils/debugLog')
 const admin = require('firebase-admin')
 const { getEnvFunctions } = require('../envFunctionsHelper.js')
 const {
@@ -73,8 +74,8 @@ function getOAuth2Client() {
     const clientSecret = envFunctions.GOOGLE_OAUTH_CLIENT_SECRET
     const baseUrl = getBaseUrl()
 
-    // Debug logging
-    console.log('🔐 OAuth Configuration:', {
+    // Debug logging (built on every Gmail/Calendar poll; the error below still fires when unset)
+    debugLog('googleOAuth', '🔐 OAuth Configuration:', {
         clientId: clientId ? `${clientId.substring(0, 20)}...` : 'MISSING',
         clientSecret: clientSecret ? 'SET' : 'MISSING',
         baseUrl,

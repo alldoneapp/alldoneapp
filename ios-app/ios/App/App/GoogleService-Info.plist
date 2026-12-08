@@ -19,7 +19,7 @@
 	<key>PROJECT_ID</key>
 	<string>alldonestaging</string>
 	<key>STORAGE_BUCKET</key>
-	<string>alldonestaging-media-eu</string>
+	<string>alldonestaging.appspot.com</string>
 	<key>IS_ADS_ENABLED</key>
 	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
@@ -32,5 +32,7 @@
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
 	<string>1:155167128714:ios:a4d796d152bf03b6608173</string>
+	<key>DATABASE_URL</key>
+	<string>https://alldonestaging.firebaseio.com</string>
 </dict>
 </plist>

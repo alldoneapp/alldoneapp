@@ -4,6 +4,9 @@
  */
 
 const crypto = require('crypto')
+// Line-by-line conversion traces (and the full input text) are debug-only since AT-3234:
+// ALLDONE_DEBUG_LOGS=markdownToYjs turns them back on.
+const { debugLog } = require('../Utils/debugLog')
 
 // Regex patterns for markdown detection
 // ATX headings allow one to six # characters after up to three leading spaces.
@@ -492,7 +495,7 @@ function parseLineType(line) {
 
     // Skip lines that are just bullet markers with no content (e.g., "- " or "* ")
     if (/^[-*]\s*$/.test(trimmed)) {
-        console.log(`[markdownToYjs] Skipping empty bullet marker: "${trimmed}"`)
+        debugLog('markdownToYjs', `[markdownToYjs] Skipping empty bullet marker: "${trimmed}"`)
         return { type: 'empty', text: '', indent: 0 }
     }
 
@@ -547,14 +550,14 @@ function parseLineType(line) {
  * @returns {number} - The new position after all insertions
  */
 function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}) {
-    console.log('[markdownToYjs] ========== START ==========')
-    console.log('[markdownToYjs] Input content:', JSON.stringify(markdownContent))
-    console.log('[markdownToYjs] Start position:', startPosition)
-    console.log('[markdownToYjs] Contains markdown:', containsMarkdown(markdownContent))
+    debugLog('markdownToYjs', '[markdownToYjs] ========== START ==========')
+    debugLog('markdownToYjs', '[markdownToYjs] Input content:', JSON.stringify(markdownContent))
+    debugLog('markdownToYjs', '[markdownToYjs] Start position:', startPosition)
+    debugLog('markdownToYjs', '[markdownToYjs] Contains markdown:', containsMarkdown(markdownContent))
 
     if (!markdownContent || !containsMarkdown(markdownContent)) {
         // No markdown, insert as plain text
-        console.log('[markdownToYjs] No markdown detected, inserting as plain text')
+        debugLog('markdownToYjs', '[markdownToYjs] No markdown detected, inserting as plain text')
         ytext.insert(startPosition, markdownContent)
         return startPosition + markdownContent.length
     }
@@ -564,13 +567,16 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
     let previousWasList = false
     let previousWasHeader = false
 
-    console.log('[markdownToYjs] Split into', lines.length, 'lines')
+    debugLog('markdownToYjs', '[markdownToYjs] Split into', lines.length, 'lines')
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
         const table = getMarkdownTableAt(lines, lineIndex)
         if (table) {
             const isLastTableLine = table.endIndex === lines.length - 1
-            console.log(`[markdownToYjs] Line ${lineIndex}: inserting markdown table at pos ${currentPosition}`)
+            debugLog(
+                'markdownToYjs',
+                `[markdownToYjs] Line ${lineIndex}: inserting markdown table at pos ${currentPosition}`
+            )
             ytext.insert(currentPosition, { markdownTable: { rows: table.rows, alignments: table.alignments } })
             currentPosition += 1
             if (!isLastTableLine) {
@@ -591,14 +597,15 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
         const parsed = parseLineType(line)
         const isLastLine = lineIndex === lines.length - 1
 
-        console.log(
+        debugLog(
+            'markdownToYjs',
             `[markdownToYjs] Line ${lineIndex}: "${line}" -> type: ${parsed.type}, previousWasList: ${previousWasList}, previousWasHeader: ${previousWasHeader}`
         )
 
         if (parsed.type === 'empty') {
             // Skip empty lines immediately after headers to avoid excessive spacing
             if (previousWasHeader) {
-                console.log(`[markdownToYjs]   -> Skipping empty line after header`)
+                debugLog('markdownToYjs', `[markdownToYjs]   -> Skipping empty line after header`)
                 previousWasHeader = false
                 previousWasList = false
                 continue // Skip this empty line
@@ -606,10 +613,16 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
             // Empty line after a list needs explicit list:null to break the list context
             if (!isLastLine) {
                 if (previousWasList) {
-                    console.log(`[markdownToYjs]   -> Inserting empty line with {list: null} at pos ${currentPosition}`)
+                    debugLog(
+                        'markdownToYjs',
+                        `[markdownToYjs]   -> Inserting empty line with {list: null} at pos ${currentPosition}`
+                    )
                     ytext.insert(currentPosition, '\n', { list: null })
                 } else {
-                    console.log(`[markdownToYjs]   -> Inserting empty line (plain \\n) at pos ${currentPosition}`)
+                    debugLog(
+                        'markdownToYjs',
+                        `[markdownToYjs]   -> Inserting empty line (plain \\n) at pos ${currentPosition}`
+                    )
                     ytext.insert(currentPosition, '\n')
                 }
                 currentPosition += 1
@@ -618,16 +631,19 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
             previousWasHeader = false
         } else if (parsed.type === 'hr') {
             // Horizontal rule - insert visual divider (shorter to fit mobile screens)
-            console.log(`[markdownToYjs]   -> Inserting HR at pos ${currentPosition}`)
+            debugLog('markdownToYjs', `[markdownToYjs]   -> Inserting HR at pos ${currentPosition}`)
             const hrText = '────────────────────'
             ytext.insert(currentPosition, hrText)
             currentPosition += hrText.length
             if (!isLastLine) {
                 if (previousWasList) {
-                    console.log(`[markdownToYjs]   -> HR newline with {list: null} at pos ${currentPosition}`)
+                    debugLog(
+                        'markdownToYjs',
+                        `[markdownToYjs]   -> HR newline with {list: null} at pos ${currentPosition}`
+                    )
                     ytext.insert(currentPosition, '\n', { list: null })
                 } else {
-                    console.log(`[markdownToYjs]   -> HR newline (plain) at pos ${currentPosition}`)
+                    debugLog('markdownToYjs', `[markdownToYjs]   -> HR newline (plain) at pos ${currentPosition}`)
                     ytext.insert(currentPosition, '\n')
                 }
                 currentPosition += 1
@@ -660,7 +676,8 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
             previousWasHeader = false
         } else if (parsed.type === 'header') {
             // Insert header text with inline formatting
-            console.log(
+            debugLog(
+                'markdownToYjs',
                 `[markdownToYjs]   -> Inserting header level ${parsed.level}: "${parsed.text}" at pos ${currentPosition}`
             )
             const segments = parseInlineFormatting(parsed.text)
@@ -674,7 +691,8 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
             previousWasHeader = true
         } else if (parsed.type === 'bullet' || parsed.type === 'ordered') {
             // Insert list item text with inline formatting
-            console.log(
+            debugLog(
+                'markdownToYjs',
                 `[markdownToYjs]   -> Inserting ${parsed.type}: "${parsed.text}", indent: ${parsed.indent} at pos ${currentPosition}`
             )
             const segments = parseInlineFormatting(parsed.text)
@@ -686,14 +704,15 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
             if (parsed.indent > 0) {
                 listAttrs.indent = Math.min(parsed.indent, 8)
             }
-            console.log(`[markdownToYjs]   -> List newline attrs:`, JSON.stringify(listAttrs))
+            debugLog('markdownToYjs', `[markdownToYjs]   -> List newline attrs:`, JSON.stringify(listAttrs))
             ytext.insert(currentPosition, '\n', listAttrs)
             currentPosition += 1
             previousWasList = true
             previousWasHeader = false
         } else if (parsed.type === 'checkbox') {
             // Insert checkbox as bullet item (without separate checkbox prefix to avoid double indicators)
-            console.log(
+            debugLog(
+                'markdownToYjs',
                 `[markdownToYjs]   -> Inserting checkbox as bullet: "${parsed.text}", checked: ${parsed.checked} at pos ${currentPosition}`
             )
 
@@ -706,24 +725,30 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
             if (parsed.indent > 0) {
                 listAttrs.indent = Math.min(parsed.indent, 8)
             }
-            console.log(`[markdownToYjs]   -> Checkbox newline attrs:`, JSON.stringify(listAttrs))
+            debugLog('markdownToYjs', `[markdownToYjs]   -> Checkbox newline attrs:`, JSON.stringify(listAttrs))
             ytext.insert(currentPosition, '\n', listAttrs)
             currentPosition += 1
             previousWasList = true
             previousWasHeader = false
         } else {
             // Regular text - parse inline formatting
-            console.log(`[markdownToYjs]   -> Inserting regular text: "${parsed.text}" at pos ${currentPosition}`)
+            debugLog(
+                'markdownToYjs',
+                `[markdownToYjs]   -> Inserting regular text: "${parsed.text}" at pos ${currentPosition}`
+            )
             const segments = parseInlineFormatting(parsed.text)
             segments.forEach(segment => {
                 currentPosition = insertInlineSegment(ytext, currentPosition, segment, options)
             })
             if (!isLastLine) {
                 if (previousWasList) {
-                    console.log(`[markdownToYjs]   -> Text newline with {list: null} at pos ${currentPosition}`)
+                    debugLog(
+                        'markdownToYjs',
+                        `[markdownToYjs]   -> Text newline with {list: null} at pos ${currentPosition}`
+                    )
                     ytext.insert(currentPosition, '\n', { list: null })
                 } else {
-                    console.log(`[markdownToYjs]   -> Text newline (plain) at pos ${currentPosition}`)
+                    debugLog('markdownToYjs', `[markdownToYjs]   -> Text newline (plain) at pos ${currentPosition}`)
                     ytext.insert(currentPosition, '\n')
                 }
                 currentPosition += 1
@@ -733,8 +758,8 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
         }
     }
 
-    console.log('[markdownToYjs] Final position:', currentPosition)
-    console.log('[markdownToYjs] ========== END ==========')
+    debugLog('markdownToYjs', '[markdownToYjs] Final position:', currentPosition)
+    debugLog('markdownToYjs', '[markdownToYjs] ========== END ==========')
     return currentPosition
 }
 

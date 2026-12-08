@@ -450,6 +450,7 @@ const firebaseAuthDomain = resolveFirebaseAuthDomain({
 const firebaseConfig = {
     apiKey: GOOGLE_FIREBASE_WEB_API_KEY,
     authDomain: firebaseAuthDomain,
+    databaseURL: GOOGLE_FIREBASE_WEB_DATABASE_URL,
     projectId: GOOGLE_FIREBASE_WEB_PROJECT_ID,
     storageBucket: GOOGLE_FIREBASE_STORAGE_BUCKET,
     messagingSenderId: GOOGLE_FIREBASE_WEB_MESSAGING_SENDER_ID,
@@ -649,6 +650,10 @@ function loadDeferredFirebaseModules() {
                 messaging = firebase.messaging()
             }
         }
+
+        // Load database
+        require('firebase/compat/database')
+        if (useEmulator) firebase.database().useEmulator('127.0.0.1', 9000)
 
         if (__DEV__) console.log('Deferred Firebase modules loaded')
     } catch (error) {

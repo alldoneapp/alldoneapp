@@ -25,8 +25,6 @@ export default function MessageItemHeader({
     editDisabled,
     accessGranted,
     linkedEmailNew,
-    // AT-3236: drawn at the top of a chat bubble, whose inset replaces the row's top margin.
-    inBubble = false,
 }) {
     const dispatch = useDispatch()
 
@@ -79,7 +77,7 @@ export default function MessageItemHeader({
             : {}
 
     return (
-        <View style={[localStyles.title, inBubble && localStyles.titleInBubble]} testID="message-item-header">
+        <View style={localStyles.title} testID="message-item-header">
             {highlight && <View style={localStyles.dotNotification} />}
             <TouchableOpacity
                 style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 }}
@@ -131,10 +129,7 @@ export default function MessageItemHeader({
                 </TouchableOpacity>
             )}
             {linkedEmailNew && <EmailNewBadge propStyles={localStyles.linkedEmailNewBadge} />}
-            {/* In a bubble MessageItem shows the queued note on its own line (AT-3236). */}
-            {!(inBubble && message.pendingSend?.status === 'queued') && (
-                <MessageSendStatus pendingSend={message.pendingSend} style={{ marginLeft: 8 }} />
-            )}
+            <MessageSendStatus pendingSend={message.pendingSend} style={{ marginLeft: 8 }} />
         </View>
     )
 }
@@ -144,10 +139,6 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         marginTop: 8,
-    },
-    titleInBubble: {
-        marginTop: 0,
-        marginBottom: 6,
     },
     userName: {
         ...global.subtitle2,

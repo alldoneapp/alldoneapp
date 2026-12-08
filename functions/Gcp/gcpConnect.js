@@ -6,15 +6,11 @@ const { JWT } = require('google-auth-library')
 // ("Request had insufficient authentication scopes", 403) — it only accepts the `datastore` scope
 // (or full `cloud-platform`). There is NO read-only Firestore/Datastore scope, so Firestore
 // read-only is enforced by the service account's IAM role (recommend `datastore.viewer`), not by
-// the scope. Cloud Logging (`logging.read`), BigQuery (`bigquery.readonly`), and Cloud Monitoring
-// (`monitoring.read`) each use their dedicated read-only scope. The set is deliberately limited to
-// these read-only observability/data APIs so the token cannot reach unrelated GCP services or
-// mutate logging/monitoring/BigQuery resources.
+// the scope. Cloud Logging keeps its dedicated `logging.read` scope. The set is deliberately
+// limited to Firestore + Logging so the token cannot reach any other GCP service.
 const GCP_READONLY_SCOPES = [
     'https://www.googleapis.com/auth/datastore',
     'https://www.googleapis.com/auth/logging.read',
-    'https://www.googleapis.com/auth/bigquery.readonly',
-    'https://www.googleapis.com/auth/monitoring.read',
 ]
 
 // Parse + sanity-check a pasted service-account key JSON. Returns the parsed object.
@@ -91,43 +87,6 @@ async function probeLoggingRead(gcpProjectId, accessToken) {
     }
 }
 
-// Probe: can this token list BigQuery datasets? (needs bigquery.metadataViewer / dataViewer / Viewer;
-// running SELECT queries additionally requires bigquery.jobUser or bigquery.user in GCP IAM)
-async function probeBigQueryRead(gcpProjectId, accessToken) {
-    try {
-        const resp = await fetch(
-            `https://bigquery.googleapis.com/bigquery/v2/projects/${encodeURIComponent(
-                gcpProjectId
-            )}/datasets?maxResults=1`,
-            {
-                method: 'GET',
-                headers: { Authorization: `Bearer ${accessToken}` },
-            }
-        )
-        return resp.ok
-    } catch (_) {
-        return false
-    }
-}
-
-// Probe: can this token read Cloud Monitoring metric descriptors? (needs monitoring.viewer / Viewer)
-async function probeMonitoringRead(gcpProjectId, accessToken) {
-    try {
-        const resp = await fetch(
-            `https://monitoring.googleapis.com/v3/projects/${encodeURIComponent(
-                gcpProjectId
-            )}/metricDescriptors?pageSize=1`,
-            {
-                method: 'GET',
-                headers: { Authorization: `Bearer ${accessToken}` },
-            }
-        )
-        return resp.ok
-    } catch (_) {
-        return false
-    }
-}
-
 // Only project members may connect/disconnect a Google Cloud project for a project.
 async function assertProjectMember(projectId, userId) {
     const snap = await admin.firestore().doc(`projects/${projectId}`).get()
@@ -169,23 +128,18 @@ async function connectGcpProject({ userId, projectId, serviceAccountKey, gcpProj
 
     // 2) Probe the read capabilities we support, so the UI can show what's available and we can
     //    reject a key that can read nothing useful.
-    const [firestoreRead, loggingRead, bigQueryRead, monitoringRead] = await Promise.all([
+    const [firestoreRead, loggingRead] = await Promise.all([
         probeFirestoreRead(resolvedGcpProjectId, accessToken),
         probeLoggingRead(resolvedGcpProjectId, accessToken),
-        probeBigQueryRead(resolvedGcpProjectId, accessToken),
-        probeMonitoringRead(resolvedGcpProjectId, accessToken),
     ])
     const capabilities = []
     if (firestoreRead) capabilities.push('firestore.read')
     if (loggingRead) capabilities.push('logging.read')
-    if (bigQueryRead) capabilities.push('bigquery.read')
-    if (monitoringRead) capabilities.push('monitoring.read')
     if (!capabilities.length) {
         throw new HttpsError(
             'permission-denied',
-            'The service account authenticated, but it has no read access to Firestore, Cloud Logging, BigQuery, ' +
-                'or Cloud Monitoring in that project. Grant it Viewer (or datastore.viewer, logging.viewer, ' +
-                'bigquery.dataViewer + bigquery.jobUser, monitoring.viewer) and try again.'
+            'The service account authenticated, but it has no read access to Firestore or Cloud Logging in that ' +
+                'project. Grant it Viewer (or datastore.viewer + logging.viewer) and try again.'
         )
     }
 
@@ -235,9 +189,5 @@ module.exports = {
     disconnectGcpProject,
     parseServiceAccountKey,
     mintGcpAccessToken,
-    probeFirestoreRead,
-    probeLoggingRead,
-    probeBigQueryRead,
-    probeMonitoringRead,
     GCP_READONLY_SCOPES,
 }

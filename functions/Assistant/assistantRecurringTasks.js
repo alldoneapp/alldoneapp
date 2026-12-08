@@ -8,6 +8,13 @@ const {
 const { readWorkflowState, getWorkflowProgress, assertWorkflowComplete } = require('./assistantWorkflowProgress')
 const admin = require('firebase-admin')
 const { mapWithConcurrency } = require('../Utils/mapWithConcurrency')
+const { debugLog, isDebugLogEnabled } = require('../Utils/debugLog')
+
+// Per-task timing traces run for every recurring task on every 5-minute scan (AT-3234: the largest
+// steady stdout source in Cloud Logging). They stay available behind ALLDONE_DEBUG_LOGS=recurringTasks;
+// decisions that change state (marked, reserved, executed), warnings, errors and the per-run
+// summaries are always logged.
+const DEBUG_NS = 'recurringTasks'
 
 // Firestore reads in flight while the scan builds its project/assistant/task lists; the
 // evaluation itself stays sequential.
@@ -229,7 +236,7 @@ async function shouldExecuteTask(task, projectId, userDataCache = null, options 
 
     const effectiveTimezoneHours = evaluation.offsetMinutes / MINUTES_IN_HOUR
 
-    console.log('Initial task timing check:', {
+    debugLog(DEBUG_NS, 'Initial task timing check:', {
         taskId: task.id,
         taskName: task.name,
         startDate: task.startDate,
@@ -250,7 +257,7 @@ async function shouldExecuteTask(task, projectId, userDataCache = null, options 
 
     if (evaluation.isFirstExecution) {
         if (typeof minutesUntilNextExecution === 'number' && minutesUntilNextExecution > 0) {
-            console.log('Original scheduled time is in future, skipping execution')
+            debugLog(DEBUG_NS, 'Original scheduled time is in future, skipping execution')
             return false
         }
 
@@ -260,24 +267,27 @@ async function shouldExecuteTask(task, projectId, userDataCache = null, options 
 
     const lastExecutedUtc = evaluation.lastExecutedLocal.clone().utc()
 
-    console.log('KW Special Task last executed - check ob die Datenbank Zeit geändert wurde:', {
+    debugLog(DEBUG_NS, 'KW Special Task last executed - check ob die Datenbank Zeit geändert wurde:', {
         lastExecuted: taskForEvaluation.lastExecuted,
         lastExecutedLocal: evaluation.lastExecutedLocal.format('YYYY-MM-DD HH:mm:ss Z'),
         timezoneOffsetMinutes: evaluation.offsetMinutes,
     })
 
-    console.log('KW Special last executed local:', {
+    debugLog(DEBUG_NS, 'KW Special last executed local:', {
         lastExecutedLocal: evaluation.lastExecutedLocal.format('YYYY-MM-DD HH:mm:ss Z'),
     })
 
-    // Re-run logging for transparency using the selected evaluation context
-    getNextExecutionTime(
-        evaluation.originalScheduledTime.clone(),
-        task.recurrence,
-        evaluation.lastExecutedLocal.clone()
-    )
+    // Re-run logging for transparency using the selected evaluation context (debug only: the call
+    // exists for its log output).
+    if (isDebugLogEnabled(DEBUG_NS)) {
+        getNextExecutionTime(
+            evaluation.originalScheduledTime.clone(),
+            task.recurrence,
+            evaluation.lastExecutedLocal.clone()
+        )
+    }
 
-    console.log('Detailed timing comparison:', {
+    debugLog(DEBUG_NS, 'Detailed timing comparison:', {
         taskId: task.id,
         taskName: task.name,
         currentTime: evaluation.nowRounded.format('YYYY-MM-DD HH:mm:ss Z'),
@@ -310,7 +320,7 @@ async function shouldExecuteTask(task, projectId, userDataCache = null, options 
             timezoneOffsetMinutes: evaluation.offsetMinutes,
         })
     } else {
-        console.log('Recurring task waiting for next execution window:', {
+        debugLog(DEBUG_NS, 'Recurring task waiting for next execution window:', {
             taskId: task.id,
             taskName: task.name,
             minutesUntilNextExecution: evaluation.minutesUntilNextExecution,
@@ -329,7 +339,7 @@ function getNextExecutionTime(originalScheduledTime, recurrence, lastExecuted, o
     const lastExecutedMoment = moment(lastExecuted) // Ensure lastExecuted is a moment object
 
     if (!suppressLogs) {
-        console.log('[getNextExecutionTime] Inputs:', {
+        debugLog(DEBUG_NS, '[getNextExecutionTime] Inputs:', {
             originalScheduledTime: originalScheduledTime.format('YYYY-MM-DD HH:mm:ss Z'),
             recurrence,
             lastExecuted: lastExecutedMoment.format('YYYY-MM-DD HH:mm:ss Z'),
@@ -340,9 +350,13 @@ function getNextExecutionTime(originalScheduledTime, recurrence, lastExecuted, o
     // If the original scheduled time is already after the last execution, it's the next one.
     if (next.isAfter(lastExecutedMoment)) {
         if (!suppressLogs) {
-            console.log('[getNextExecutionTime] Original schedule is after last execution. Returning original.', {
-                nextExecution: next.format('YYYY-MM-DD HH:mm:ss Z'),
-            })
+            debugLog(
+                DEBUG_NS,
+                '[getNextExecutionTime] Original schedule is after last execution. Returning original.',
+                {
+                    nextExecution: next.format('YYYY-MM-DD HH:mm:ss Z'),
+                }
+            )
         }
         return next
     }
@@ -408,7 +422,7 @@ function getNextExecutionTime(originalScheduledTime, recurrence, lastExecuted, o
     }
 
     if (!suppressLogs) {
-        console.log('[getNextExecutionTime] Calculated next execution:', {
+        debugLog(DEBUG_NS, '[getNextExecutionTime] Calculated next execution:', {
             nextExecution: next.format('YYYY-MM-DD HH:mm:ss Z'),
             iterations,
         })
@@ -1277,7 +1291,7 @@ async function getActiveUsersMap() {
             activeUsersMap.set(doc.id, { id: doc.id, ...doc.data() })
         })
 
-        console.log('Loaded active users:', {
+        debugLog(DEBUG_NS, 'Loaded active users:', {
             totalActiveUsers: activeUsersMap.size,
             cutoffDate: new Date(thirtyDaysAgo).toISOString(),
         })
@@ -1381,14 +1395,14 @@ async function executeBatch(tasksToExecute, concurrency = 20, userDataCache = nu
 
 async function checkAndExecuteRecurringTasks() {
     const overallStartTime = Date.now()
-    console.log('Starting recurring tasks check')
+    debugLog(DEBUG_NS, 'Starting recurring tasks check')
 
     try {
         // Step 1: Load active users map (single query)
         const activeUsersStartTime = Date.now()
         const activeUsersMap = await getActiveUsersMap()
         const activeUsersDuration = Date.now() - activeUsersStartTime
-        console.log('Active users loaded:', {
+        debugLog(DEBUG_NS, 'Active users loaded:', {
             duration: `${(activeUsersDuration / 1000).toFixed(2)}s`,
             activeUserCount: activeUsersMap.size,
         })
@@ -1458,7 +1472,7 @@ async function checkAndExecuteRecurringTasks() {
             }
         })
 
-        console.log('Active user projects identified (excluding archived, templates, community):', {
+        debugLog(DEBUG_NS, 'Active user projects identified (excluding archived, templates, community):', {
             activeUsers: activeUsersMap.size,
             projectsWithActiveUsers: activeUserProjects.size,
         })
@@ -1498,7 +1512,7 @@ async function checkAndExecuteRecurringTasks() {
             console.warn('Error fetching global assistants for scheduled tasks:', { error: error.message })
         }
 
-        console.log('Found assistants in active user projects:', {
+        debugLog(DEBUG_NS, 'Found assistants in active user projects:', {
             projectsWithAssistants: projectAssistants.size,
             totalAssistants: Array.from(projectAssistants.values()).reduce((sum, arr) => sum + arr.length, 0),
         })
@@ -1544,7 +1558,7 @@ async function checkAndExecuteRecurringTasks() {
                         const membershipProjectId = resolveActivationProjectId(task, projectId, activatedUserId)
                         const projectMembers = projectMembersMap.get(membershipProjectId) || new Set()
                         if (!projectMembers.has(activatedUserId)) {
-                            console.log('Skipping recurring task because activated user is not in project:', {
+                            debugLog(DEBUG_NS, 'Skipping recurring task because activated user is not in project:', {
                                 projectId,
                                 membershipProjectId,
                                 assistantId,
@@ -1558,7 +1572,7 @@ async function checkAndExecuteRecurringTasks() {
 
                         // Filter 1: Check if user is active (logged in within 30 days)
                         if (activeUsersMap.size > 0 && !isUserActive(activatedUserId, activeUsersMap)) {
-                            console.log('Skipping recurring task due to inactive user:', {
+                            debugLog(DEBUG_NS, 'Skipping recurring task due to inactive user:', {
                                 projectId,
                                 assistantId,
                                 taskId: task.id,
@@ -1570,7 +1584,7 @@ async function checkAndExecuteRecurringTasks() {
                         }
 
                         // Filter 2: Check if task should execute based on timing
-                        console.log('Evaluating recurring task for execution eligibility:', {
+                        debugLog(DEBUG_NS, 'Evaluating recurring task for execution eligibility:', {
                             projectId,
                             assistantId,
                             taskId: task.id,
@@ -1645,7 +1659,7 @@ async function checkAndExecuteRecurringTasks() {
                                 reservedLastExecuted,
                             })
                         } else {
-                            console.log('Recurring task not ready for execution at this run:', {
+                            debugLog(DEBUG_NS, 'Recurring task not ready for execution at this run:', {
                                 projectId,
                                 assistantId,
                                 taskId: task.id,
@@ -1712,7 +1726,7 @@ async function checkAndExecuteRecurringTasks() {
             const CONCURRENCY = 20 // Execute up to 20 tasks in parallel
             await executeBatch(uniqueTasksToExecute, CONCURRENCY, activeUsersMap)
         } else {
-            console.log('No tasks need execution at this time')
+            debugLog(DEBUG_NS, 'No tasks need execution at this time')
         }
 
         const totalDuration = Date.now() - overallStartTime

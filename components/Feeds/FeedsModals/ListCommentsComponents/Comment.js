@@ -40,7 +40,6 @@ import EmailNewBadge from '../../../Tags/EmailNewBadge'
 import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
 import MessageSendStatus from '../../../ChatsView/ChatDV/EditorView/MessageSendStatus'
 import EmailFollowUpReminderLink from '../../../ChatsView/ChatDV/EditorView/EmailFollowUpReminderLink'
-import { getChatBubbleStyle, isOwnChatMessage } from '../../../ChatsView/ChatDV/EditorView/chatMessageBubble'
 
 const INLINE_COMMENT_ELEMENT_TYPES = new Set([TEXT_ELEMENT, HASH_ELEMENT, URL_ELEMENT, MENTION_ELEMENT, EMAIL_ELEMENT])
 
@@ -240,7 +239,6 @@ export default function Comment({
     onNavigateAway,
 }) {
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
-    const loggedUserId = useSelector(state => state.loggedUser?.uid)
 
     const { commentText, lastChangeDate, creatorId } = comment
     // AT-2922 / AT-3037: a queued comment is dimmed, but its "Queued" note sits on a line of its
@@ -250,12 +248,6 @@ export default function Comment({
     const { photoURL, displayName, isAssistant } = useGetUserPresentationData(creatorId, {
         fromAssistant: comment.fromAssistant,
     })
-
-    // AT-3236: a chat bubble in the popup's navy tones, the same shape and sides as Assistant Mode
-    // (chatMessageBubble.js). While the content is the live Thinking card (`contentOverride`),
-    // the card takes the bubble width without a bubble around it.
-    const own = isOwnChatMessage(comment, loggedUserId)
-    const bubbleStyle = getChatBubbleStyle({ own, working: !!contentOverride && !own, palette: 'popup' })
 
     const textsFiltered = divideQuotedText(commentText, 'quote')
 
@@ -419,7 +411,7 @@ export default function Comment({
 
     return (
         <View style={[localStyles.container, containerStyle]}>
-            <View style={[localStyles.commentBody, bubbleStyle]} testID="feed-comment-bubble">
+            <View style={localStyles.commentBody}>
                 <View style={[localStyles.commentHeader, queued && QUEUED_CONTENT_STYLE]} testID="feed-comment-header">
                     {isAssistant ? (
                         <AssistantAvatar
@@ -435,8 +427,7 @@ export default function Comment({
                         {withMcpActorLabel(displayName, comment)}
                     </Text>
                     <Text style={[localStyles.commentSubHeader, { marginHorizontal: 4 }]}>•</Text>
-                    {/* AT-3236: in a bubble the row is tight; the name gives way, the time stays whole. */}
-                    <Text style={[localStyles.commentSubHeader, localStyles.commentTime]} numberOfLines={1}>
+                    <Text style={localStyles.commentSubHeader} numberOfLines={1}>
                         {localizedMoment(date).fromNow()}
                     </Text>
                     {linkedEmail && linkedEmailNew && <EmailNewBadge propStyles={localStyles.linkedEmailNewBadge} />}
@@ -540,9 +531,8 @@ const localStyles = StyleSheet.create({
         marginTop: 6,
         marginBottom: 6,
     },
-    // A column, so a bubble can sit on either side and fit its content.
     container: {
-        flexDirection: 'column',
+        flexDirection: 'row',
     },
     avatar: {
         width: 24,
@@ -551,8 +541,8 @@ const localStyles = StyleSheet.create({
         marginRight: 8,
     },
     commentHeader: {
+        flex: 1,
         height: 24,
-        marginBottom: 4,
         flexDirection: 'row',
         alignItems: 'center',
     },
@@ -560,16 +550,14 @@ const localStyles = StyleSheet.create({
         ...styles.body2,
         color: colors.Text03,
     },
-    commentTime: {
-        flexShrink: 0,
-    },
     name: {
         ...styles.subtitle1,
         color: colors.Text04,
         flexShrink: 1,
     },
     commentBody: {
-        minWidth: 0,
+        flex: 1,
+        paddingHorizontal: 8,
     },
     commentContainer: {
         marginTop: 4,

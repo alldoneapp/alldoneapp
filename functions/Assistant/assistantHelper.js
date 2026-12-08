@@ -13,6 +13,7 @@ const {
 const { v4: uuidv4 } = require('uuid')
 const admin = require('firebase-admin')
 const crypto = require('crypto')
+const { debugLog } = require('../Utils/debugLog')
 const { executeToolCallBatch, canRunToolInParallel } = require('./toolCallBatch')
 const { mapAssistantGoalForToolResponse } = require('./goalListingContext')
 const {
@@ -3255,7 +3256,8 @@ async function interactWithChatStream(
                 toolRuntimeContext
             )
 
-            console.log('🔧 TOOL SCHEMAS: Assembled for request', {
+            // ~7 KB per model request; debug-only since AT-3234 (ALLDONE_DEBUG_LOGS=assistantTools).
+            debugLog('assistantTools', '🔧 TOOL SCHEMAS: Assembled for request', {
                 staticAllowedToolsCount: staticAllowedTools.length,
                 staticToolSchemasCount: staticToolSchemas.length,
                 delegationToolSchemasCount: delegationToolSchemas.length,

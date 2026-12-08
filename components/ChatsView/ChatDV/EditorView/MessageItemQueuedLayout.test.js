@@ -16,7 +16,6 @@ import { Animated, StyleSheet } from 'react-native'
 import renderer, { act } from 'react-test-renderer'
 
 import MessageItem, { QUEUED_CONTENT_STYLE } from './MessageItem'
-import MessageSendStatus from './MessageSendStatus'
 
 jest.mock('react-native-gesture-handler/Swipeable', () => {
     const React = require('react')
@@ -50,7 +49,6 @@ jest.mock('./messageLoadingState', () => ({ resolveEffectiveMessageLoading: () =
 jest.mock('../../../TaskListView/SwipeAreasContainer', () => 'SwipeAreasContainer')
 jest.mock('./MessageItemHeader', () => 'MessageItemHeader')
 jest.mock('./MessageItemContent', () => 'MessageItemContent')
-jest.mock('./MessageSendStatus', () => 'MessageSendStatus')
 
 const renderMessage = message => {
     let tree
@@ -105,33 +103,11 @@ describe('MessageItem queued layout (AT-2963)', () => {
     it('dims the header and the message text of a queued message', () => {
         const tree = renderMessage({ pendingSend: queuedPendingSend })
         const foreground = tree.root.findByProps({ testID: 'message-item-foreground' })
-        const content = tree.root.findByProps({ testID: 'message-item-content' })
 
         expect(opacityOf(foreground)).toBe(QUEUED_CONTENT_STYLE.opacity)
-        expect(opacityOf(content)).toBe(QUEUED_CONTENT_STYLE.opacity)
         expect(QUEUED_CONTENT_STYLE.opacity).toBeLessThan(1)
         expect(foreground.findAllByType('MessageItemHeader')).toHaveLength(1)
-        expect(content.findAllByType('MessageItemContent')).toHaveLength(1)
-    })
-
-    // AT-3236: in a chat bubble the note sits on its own line under the author row, undimmed, as in
-    // Assistant Mode (AT-2927) and the comment popup (AT-3037); the bubble itself stays opaque.
-    it('shows the queued note on its own line, outside the fade, inside an opaque bubble', () => {
-        const tree = renderMessage({ pendingSend: queuedPendingSend })
-        const bubble = tree.root.findByProps({ testID: 'message-item-bubble' })
-        const note = bubble.findByType(MessageSendStatus)
-
-        expect(note.props.prominent).toBe(true)
-        expect(note.props.pendingSend).toBe(queuedPendingSend)
-        expect(opacityOf(bubble)).toBe(1)
-        expect(ancestorsOf(note, bubble).filter(node => opacityOf(node) < 1)).toHaveLength(0)
-        expect(tree.root.findByType('MessageItemHeader').props.inBubble).toBe(true)
-    })
-
-    it('shows no separate note for a message that is not queued', () => {
-        for (const pendingSend of [undefined, { id: 'pending-2', userId: 'user-1', status: 'pending' }]) {
-            expect(renderMessage({ pendingSend }).root.findAllByType(MessageSendStatus)).toHaveLength(0)
-        }
+        expect(foreground.findAllByType('MessageItemContent')).toHaveLength(1)
     })
 
     it('never makes anything translucent between the swipe layer and the message except the content wrapper', () => {
@@ -156,7 +132,6 @@ describe('MessageItem queued layout (AT-2963)', () => {
             const tree = renderMessage({ pendingSend })
             expect(opacityOf(tree.root.findByType(Animated.View))).toBe(1)
             expect(opacityOf(tree.root.findByProps({ testID: 'message-item-foreground' }))).toBe(1)
-            expect(opacityOf(tree.root.findByProps({ testID: 'message-item-content' }))).toBe(1)
         }
     })
 

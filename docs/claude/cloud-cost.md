@@ -74,3 +74,35 @@ or one gcloud command away. What was found, and what is now in place:
   schedule; if an export is ever needed (e.g. BigQuery analysis), run it once by hand.
 - Deleted for good: a `us-central1` forwarding rule + target pool in staging left by GitLab
   "managed apps" in 2020 (EUR 17/month pointing at a GKE node that no longer existed).
+
+## Cloud Logging (AT-3234, reviewed 2026-12-08)
+
+The 30-day billing export showed EUR 28.12 for Cloud Logging "Log Storage" (~56 GB). Read-only
+review of `alldonealeph` (logging.read only; no BigQuery/Monitoring scope, so every byte figure
+below is the serialized-JSON size of sampled entries, a proxy for billed bytes, not a measurement):
+
+- **Almost all of it was one 68-hour storm, not verbose functions.** From 2026-11-08 14:41 to
+  2026-11-11 10:35 UTC the notes collab server refused 170–750 connections per second (exact
+  10-second counts) from a single external client with no User-Agent and no `auth`/`projectId`
+  query parameters, walking note-id rooms. Each refusal wrote a `run.googleapis.com/requests`
+  403 entry (~1.7 KB) plus a stdout `notes_room_access … status=missing_credentials` line
+  (~0.9 KB): ~137M entries, on the order of 100+ GB. It began when the room access check
+  (`functions/Notes/notesCollabAccess.js`) was enforced. Outside that window the collab server
+  logs a few entries per 10 minutes.
+- **Everything else is ~5–10 GB per 30 days**, below the 50 GiB/month that Cloud Logging includes
+  per project. The steady stdout leader was `checkRecurringAssistantTasks` (~9 trace lines per
+  recurring task every 5 minutes, ~1.2 GB/30d); request logs of the Firestore-triggered functions
+  are the other half. A nightly 02:00 UTC burst (`dailyPremiumStatusCheck`,
+  `runKnowledgeBaseIngest`) is only ~6 MB.
+- **Per-task/per-write traces are now behind `functions/Utils/debugLog.js`** (default off in
+  deployed functions, on in the emulator). Namespaces for `ALLDONE_DEBUG_LOGS` (comma list, or
+  `*`): `recurringTasks`, `markdownToYjs`, `search`, `googleOAuth`, `assistantTools`.
+  `markdownToYjs` used to log the full note text it converted.
+  Errors, warnings, state-changing decisions (marked/reserved/executed), Gold and per-run
+  summaries stay on `console.*`. Use `debugLog` for any new trace that runs per item on a poll.
+- **The real lever is the collab server** (separate repository): aggregate refusal logs (one line
+  per client per minute) and rate-limit refused clients, so a misbehaving client cannot write a
+  log line per attempt again. A sampled `_Default` exclusion for those refusals is the fallback;
+  it is not in place.
+- Sampling pitfall: probes that start on the hour hit scheduler bursts and over-extrapolate
+  (one run said 34 GB/30d); use random minute offsets, and count bursts exactly.

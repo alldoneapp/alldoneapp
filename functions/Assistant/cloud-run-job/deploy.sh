@@ -32,12 +32,11 @@ fi
 # project Viewer cannot read the default Cloud Build logs bucket, so a streaming
 # `gcloud builds submit` exits non-zero even when the build itself succeeds. --async
 # skips streaming; polling uses builds.get (covered by roles/cloudbuild.builds.editor).
-BUILD_ID="$(gcloud builds submit ../.. --project="$PROJECT" --region="$REGION" \
-    --default-buckets-behavior=regional-user-owned-bucket --config=cloudbuild.yaml \
+BUILD_ID="$(gcloud builds submit ../.. --project="$PROJECT" --config=cloudbuild.yaml \
     --substitutions="_IMAGE=${IMAGE}" --async --format='value(id)')"
-echo "Cloud Build submitted (${REGION}): ${BUILD_ID}"
+echo "Cloud Build submitted: ${BUILD_ID}"
 while true; do
-    BUILD_STATUS="$(gcloud builds describe "$BUILD_ID" --region="$REGION" --project="$PROJECT" \
+    BUILD_STATUS="$(gcloud builds describe "$BUILD_ID" --project="$PROJECT" \
         --format='value(status)' 2>/dev/null || echo PENDING)"
     case "$BUILD_STATUS" in
         SUCCESS) echo "Cloud Build ${BUILD_ID}: SUCCESS"; break ;;

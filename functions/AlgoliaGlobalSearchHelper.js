@@ -1,5 +1,7 @@
 const { isEqual } = require('lodash')
 const admin = require('firebase-admin')
+// Per-write traces of the search indexer are debug-only (AT-3234): ALLDONE_DEBUG_LOGS=search.
+const { debugLog } = require('./Utils/debugLog')
 
 const {
     mapTaskData,
@@ -161,7 +163,7 @@ const deleteRecord = async (objectId, projectId, objectsType) => {
 }
 
 const updateRecord = async (projectId, objectId, oldItem, newItem, objectsType, db) => {
-    console.log(`Processing update for ${objectsType} ${objectId} in project ${projectId}`)
+    debugLog('search', `Processing update for ${objectsType} ${objectId} in project ${projectId}`)
 
     // No eligibility gates or recency windows (Phase 4) — every update is indexed.
     // canBeInactive is still computed because the mapped record carries it as an attribute.
@@ -238,10 +240,13 @@ const updateRecord = async (projectId, objectId, oldItem, newItem, objectsType, 
     })
 
     if (Object.keys(changes).length > 0 || hasContentChanged) {
-        console.log(`Updating search record for ${objectsType} ${objectId} with ${Object.keys(changes).length} changes`)
+        debugLog(
+            'search',
+            `Updating search record for ${objectsType} ${objectId} with ${Object.keys(changes).length} changes`
+        )
         await addSearchRecord(objectAfter, indexPrefix)
     } else {
-        console.log(`No significant changes detected for ${objectsType} ${objectId}, skipping update`)
+        debugLog('search', `No significant changes detected for ${objectsType} ${objectId}, skipping update`)
     }
 }
 

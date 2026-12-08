@@ -1,51 +1,51 @@
 import {
-    ASSISTANT_CHAT_CALLABLE,
-    ASSISTANT_CHAT_REGION,
+    ASSISTANT_CHAT_US_CALLABLE,
+    ASSISTANT_CHAT_US_REGION,
     DEFAULT_FUNCTIONS_REGION,
     isCallableNotFoundError,
     resolveCallableRoute,
 } from './callableRouting'
 
 describe('callableRouting', () => {
-    test('routes interactive assistant chat callables to the shared europe-west1 service', () => {
+    test('routes interactive assistant chat callables to the shared us-central1 service', () => {
         expect(resolveCallableRoute('askToBotSecondGen', { messageId: 'm1' })).toEqual({
-            functionName: ASSISTANT_CHAT_CALLABLE,
+            functionName: ASSISTANT_CHAT_US_CALLABLE,
             data: { messageId: 'm1' },
-            region: ASSISTANT_CHAT_REGION,
-            fallbackFunctionName: null,
-            fallbackData: null,
+            region: ASSISTANT_CHAT_US_REGION,
+            fallbackFunctionName: 'askToBotSecondGen',
+            fallbackData: { messageId: 'm1' },
         })
 
         expect(resolveCallableRoute('createBotQuickTopicSecondGen', { chatId: 'c1' })).toEqual({
-            functionName: ASSISTANT_CHAT_CALLABLE,
+            functionName: ASSISTANT_CHAT_US_CALLABLE,
             data: { chatId: 'c1', _assistantChatAction: 'createBotQuickTopic' },
-            region: ASSISTANT_CHAT_REGION,
+            region: ASSISTANT_CHAT_US_REGION,
             fallbackFunctionName: 'createBotQuickTopicSecondGen',
             fallbackData: { chatId: 'c1' },
         })
 
         expect(resolveCallableRoute('getAnnaConversationSecondGen', { includeHistory: false })).toEqual({
-            functionName: ASSISTANT_CHAT_CALLABLE,
+            functionName: ASSISTANT_CHAT_US_CALLABLE,
             data: { includeHistory: false, _assistantChatAction: 'getAnnaConversation' },
-            region: ASSISTANT_CHAT_REGION,
+            region: ASSISTANT_CHAT_US_REGION,
             fallbackFunctionName: 'getAnnaConversationSecondGen',
             fallbackData: { includeHistory: false },
         })
 
         expect(resolveCallableRoute('getTypesenseScopedSearchCredentialsSecondGen', { warmupAssistant: true })).toEqual(
             {
-                functionName: ASSISTANT_CHAT_CALLABLE,
+                functionName: ASSISTANT_CHAT_US_CALLABLE,
                 data: { warmupAssistant: true, _assistantChatAction: 'getTypesenseScopedSearchCredentials' },
-                region: ASSISTANT_CHAT_REGION,
+                region: ASSISTANT_CHAT_US_REGION,
                 fallbackFunctionName: 'getTypesenseScopedSearchCredentialsSecondGen',
                 fallbackData: { warmupAssistant: true },
             }
         )
 
         expect(resolveCallableRoute('warmAssistantChatSecondGen', { warmup: true })).toEqual({
-            functionName: ASSISTANT_CHAT_CALLABLE,
+            functionName: ASSISTANT_CHAT_US_CALLABLE,
             data: { warmup: true },
-            region: ASSISTANT_CHAT_REGION,
+            region: ASSISTANT_CHAT_US_REGION,
             fallbackFunctionName: null,
             fallbackData: null,
         })
