@@ -146,30 +146,115 @@ const COLLECTION_GROUPS = [
 // names (e.g. date keys or userIds or objectTypes) that cannot be targeted by a fixed collectionGroup.
 const DYNAMIC_PARENT_ROOTS = ['projectsFeeds', 'invoiceData', 'feedsObjectsLastStates', 'oldFeeds']
 
-async function scanQueryStream(label, query, rewriteString, { dryRun, writer, stats, samplePaths, perCollection }) {
-    let scanned = 0
-    let changed = 0
-    for await (const doc of query.stream()) {
-        scanned++
-        stats.docsScanned++
-        const { patch, changedFields } = computeDocPatch(doc.data(), rewriteString)
-        if (changedFields > 0) {
-            changed++
-            stats.docsChanged++
-            stats.fieldsChanged += changedFields
-            if (samplePaths.length < 30) samplePaths.push(doc.ref.path)
-            if (!dryRun) {
-                writer.update(doc.ref, patch)
+async function getWithRetry(query, maxAttempts = 4) {
+    let lastError
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            return await query.get()
+        } catch (error) {
+            lastError = error
+            if (attempt < maxAttempts) {
+                await new Promise(resolve => setTimeout(resolve, 1000 * attempt))
             }
         }
     }
+    throw lastError
+}
+
+function processDoc(doc, rewriteString, { dryRun, writer, stats, samplePaths }) {
+    stats.docsScanned++
+    const { patch, changedFields } = computeDocPatch(doc.data(), rewriteString)
+    if (changedFields > 0) {
+        stats.docsChanged++
+        stats.fieldsChanged += changedFields
+        if (samplePaths.length < 30) samplePaths.push(doc.ref.path)
+        if (!dryRun) {
+            writer.update(doc.ref, patch)
+        }
+        return true
+    }
+    return false
+}
+
+async function scanPaginatedQuery(baseQuery, startAtArgs, rewriteString, ctx, pageSize = 1000, onPage = null) {
+    let scanned = 0
+    let changed = 0
+    let pageQuery = startAtArgs ? baseQuery.startAt(...startAtArgs).limit(pageSize) : baseQuery.limit(pageSize)
+    while (true) {
+        const snap = await getWithRetry(pageQuery)
+        if (snap.empty) break
+        for (const doc of snap.docs) {
+            scanned++
+            if (processDoc(doc, rewriteString, ctx)) changed++
+        }
+        if (onPage) onPage(snap.size)
+        if (snap.size < pageSize) break
+        pageQuery = baseQuery.startAfter(snap.docs[snap.docs.length - 1]).limit(pageSize)
+    }
+    return { scanned, changed }
+}
+
+async function scanQueryStream(label, query, rewriteString, ctx, FieldPath) {
+    const baseQuery = query.orderBy(FieldPath.documentId())
+    const { scanned, changed } = await scanPaginatedQuery(baseQuery, null, rewriteString, ctx)
     if (scanned > 0 || changed > 0) {
-        perCollection[label] = { scanned, changed }
+        ctx.perCollection[label] = { scanned, changed }
         console.log(`  [${label}] scanned=${scanned} changed=${changed}`)
     }
 }
 
-async function scanDynamicParentRoot(db, rootName, rewriteString, ctx) {
+async function scanCollectionGroupParallel(
+    label,
+    collectionGroup,
+    rewriteString,
+    ctx,
+    FieldPath,
+    desiredPartitions = 64,
+    concurrency = 20
+) {
+    const partitions = []
+    for await (const partition of collectionGroup.getPartitions(desiredPartitions)) {
+        partitions.push(partition)
+    }
+    let idx = 0
+    let totalScanned = 0
+    let totalChanged = 0
+    let nextLogAt = 50000
+
+    async function worker() {
+        while (idx < partitions.length) {
+            const partition = partitions[idx++]
+            let baseQuery = collectionGroup.orderBy(FieldPath.documentId())
+            if (partition.endBefore) baseQuery = baseQuery.endBefore(...partition.endBefore)
+            const { scanned, changed } = await scanPaginatedQuery(
+                baseQuery,
+                partition.startAt || null,
+                rewriteString,
+                ctx,
+                1000,
+                pageCount => {
+                    totalScanned += pageCount
+                    if (totalScanned >= nextLogAt) {
+                        nextLogAt += 50000
+                        console.log(
+                            `  [${label}] ...scanned=${totalScanned} changed=${totalChanged} (partitions=${partitions.length})`
+                        )
+                    }
+                }
+            )
+            totalChanged += changed
+            void scanned
+        }
+    }
+
+    await Promise.all(Array.from({ length: Math.min(concurrency, partitions.length || 1) }, worker))
+    if (totalScanned > 0 || totalChanged > 0) {
+        ctx.perCollection[label] = { scanned: totalScanned, changed: totalChanged }
+        console.log(`  [${label}] scanned=${totalScanned} changed=${totalChanged} (partitions=${partitions.length})`)
+    }
+}
+
+async function scanDynamicParentRoot(db, rootName, rewriteString, ctx, FieldPath) {
     const parents = await db.collection(rootName).listDocuments()
     const concurrency = 20
     let idx = 0
@@ -181,20 +266,14 @@ async function scanDynamicParentRoot(db, rootName, rewriteString, ctx) {
             const parent = parents[idx++]
             const subcols = await parent.listCollections()
             for (const sub of subcols) {
-                for await (const doc of sub.stream()) {
-                    totalScanned++
-                    ctx.stats.docsScanned++
-                    const { patch, changedFields } = computeDocPatch(doc.data(), rewriteString)
-                    if (changedFields > 0) {
-                        totalChanged++
-                        ctx.stats.docsChanged++
-                        ctx.stats.fieldsChanged += changedFields
-                        if (ctx.samplePaths.length < 30) ctx.samplePaths.push(doc.ref.path)
-                        if (!ctx.dryRun) {
-                            ctx.writer.update(doc.ref, patch)
-                        }
-                    }
-                }
+                const { scanned, changed } = await scanPaginatedQuery(
+                    sub.orderBy(FieldPath.documentId()),
+                    null,
+                    rewriteString,
+                    ctx
+                )
+                totalScanned += scanned
+                totalChanged += changed
             }
         }
     }
@@ -220,7 +299,10 @@ async function main() {
         process.exit(1)
     }
 
-    const admin = require('../functions/node_modules/firebase-admin')
+    const path = require('path')
+    const functionsNodeModules = path.join(__dirname, '../functions/node_modules')
+    const admin = require(require.resolve('firebase-admin', { paths: [functionsNodeModules] }))
+    const { FieldPath } = require(require.resolve('firebase-admin/firestore', { paths: [functionsNodeModules] }))
     admin.initializeApp({ projectId })
     const db = admin.firestore()
     const rewriteString = buildUrlRewriter(fromBucket, toBucket)
@@ -241,13 +323,19 @@ async function main() {
     console.log(`${dryRun ? 'DRY RUN' : 'EXECUTE'}: ${projectId} (${fromBucket} -> ${toBucket})`)
 
     for (const rootName of ROOT_COLLECTIONS) {
-        await scanQueryStream(`root:${rootName}`, db.collection(rootName), rewriteString, ctx)
+        await scanQueryStream(`root:${rootName}`, db.collection(rootName), rewriteString, ctx, FieldPath)
     }
     for (const groupName of COLLECTION_GROUPS) {
-        await scanQueryStream(`group:${groupName}`, db.collectionGroup(groupName), rewriteString, ctx)
+        await scanCollectionGroupParallel(
+            `group:${groupName}`,
+            db.collectionGroup(groupName),
+            rewriteString,
+            ctx,
+            FieldPath
+        )
     }
     for (const rootName of DYNAMIC_PARENT_ROOTS) {
-        await scanDynamicParentRoot(db, rootName, rewriteString, ctx)
+        await scanDynamicParentRoot(db, rootName, rewriteString, ctx, FieldPath)
     }
 
     if (writer) await writer.close()
