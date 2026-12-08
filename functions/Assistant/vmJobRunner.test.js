@@ -231,6 +231,19 @@ describe('VM runner prompt', () => {
         )
     })
 
+    test('includes BigQuery and Cloud Monitoring read-only capabilities and REST recipes in the GCP prompt', () => {
+        const prompt = __private__.buildAgentPrompt(baseVmJob, null, {
+            enabled: true,
+            gcpProjectId: 'alldonealeph',
+            capabilities: ['firestore.read', 'logging.read', 'bigquery.read', 'monitoring.read'],
+        })
+
+        expect(prompt).toContain('BigQuery (datasets & read-only SQL queries)')
+        expect(prompt).toContain('Cloud Monitoring (metric descriptors & time series)')
+        expect(prompt).toContain('https://bigquery.googleapis.com/bigquery/v2/projects/$GOOGLE_CLOUD_PROJECT/queries')
+        expect(prompt).toContain('https://monitoring.googleapis.com/v3/projects/$GOOGLE_CLOUD_PROJECT/timeSeries')
+    })
+
     test('renders live activity with the selected VM agent', () => {
         expect(__private__.renderVmWorkingHeader('Codex')).toBe('🖥️ Working with Codex in a VM…')
         expect(__private__.renderActivityLog(['💻 npm run lint'], 'Claude')).toContain(
