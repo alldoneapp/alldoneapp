@@ -46,6 +46,7 @@ import useAnnaDraft from './useAnnaDraft'
 import AnnaMessageAuthor from './AnnaMessageAuthor'
 import AnnaTimestamp from './AnnaTimestamp'
 import { annaMessageCache } from './annaMessageCache'
+import { getAnnaMessageClassName, isAnnaMessageWorking } from './annaMessageBubble'
 import { AnnaActivityGroup } from './AnnaActivityNotice'
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
 import { markAnnaActivityRead } from './annaActivityReadState'
@@ -1141,15 +1142,27 @@ function AnnaThreadMessages({
                     )
                 const own = message.creatorId === user.uid && !message.fromAssistant
                 const creator = getMessageCreator(message, user, assistant)
+                const isLoading = resolveEffectiveMessageLoading(
+                    message,
+                    getTimestampInMilliseconds(message.lastChangeDate)
+                )
                 return (
                     <article
                         key={message.id}
                         data-anna-message-id={message.id}
                         data-anna-chat-id={chatId}
                         data-anna-project-id={thread.projectId}
-                        className={`anna-message ${own ? 'anna-message-user' : ''}${
-                            message.submission?.status === 'queued' ? ' anna-message-queued' : ''
-                        }`}
+                        // AT-3233: both sides are chat bubbles (annaMessageBubble.js).
+                        className={getAnnaMessageClassName({
+                            own,
+                            working: isAnnaMessageWorking({
+                                own,
+                                isAssistant: creator?.isAssistant,
+                                isLoading,
+                                assistantRun: message.assistantRun,
+                            }),
+                            queued: message.submission?.status === 'queued',
+                        })}
                     >
                         <AnnaMessageAuthor
                             message={message}
@@ -1166,10 +1179,7 @@ function AnnaThreadMessages({
                             chat={{ ...conversation, ...thread, id: chatId }}
                             objectType="topics"
                             creatorData={creator}
-                            isLoading={resolveEffectiveMessageLoading(
-                                message,
-                                getTimestampInMilliseconds(message.lastChangeDate)
-                            )}
+                            isLoading={isLoading}
                             assistantRun={message.assistantRun}
                             ui={message.ui}
                             toolCards={message.toolCards}
@@ -1193,7 +1203,11 @@ function AnnaThreadMessages({
                 )
             })}
             {pendingMessage && (
-                <div className="anna-message anna-pending-activity" role="status" aria-label={assistantName}>
+                <div
+                    className={`${getAnnaMessageClassName({ own: false, working: true })} anna-pending-activity`}
+                    role="status"
+                    aria-label={assistantName}
+                >
                     <AssistantProgress
                         runId={pendingMessage.key}
                         activity={{ phase: 'preparing', startedAt: pendingMessage.created }}

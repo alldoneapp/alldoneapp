@@ -18,6 +18,7 @@ import { initFirebase } from '../../utils/backends/firestore'
 import '../../components/Anna/anna.css'
 import AnnaMessageBody from '../../components/Anna/AnnaMessageBody'
 import AnnaMessageAuthor from '../../components/Anna/AnnaMessageAuthor'
+import { getAnnaMessageClassName } from '../../components/Anna/annaMessageBubble'
 import { AnnaActivityGroup } from '../../components/Anna/AnnaActivityNotice'
 
 const PROJECT_ID = 'proj-1'
@@ -175,7 +176,7 @@ function Conversation() {
                         <article
                             key={message.id}
                             data-case={message.id}
-                            className={`anna-message ${message.own ? 'anna-message-user' : ''}`}
+                            className={getAnnaMessageClassName({ own: !!message.own })}
                         >
                             <AnnaMessageAuthor
                                 message={{ created: Date.now(), creatorId: message.own ? UID : 'a1' }}
