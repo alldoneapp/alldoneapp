@@ -14,6 +14,8 @@ import URLsAssistantsTrigger from '../../URLSystem/Assistants/URLsAssistantsTrig
 import URLsArtifactsTrigger from '../../URLSystem/Artifacts/URLsArtifactsTrigger'
 import URLsArtifacts, { URL_ARTIFACT_DETAILS, URL_ARTIFACT_DETAILS_CHAT } from '../../URLSystem/Artifacts/URLsArtifacts'
 import * as URLsArtifactsConstants from '../../URLSystem/Artifacts/URLsArtifacts'
+import URLsSettingsTrigger from '../../URLSystem/Settings/URLsSettingsTrigger'
+import URLsSettings, * as URLsSettingsConstants from '../../URLSystem/Settings/URLsSettings'
 import { URL_NOT_MATCH } from '../../URLSystem/URLSystemTrigger'
 import URLsTasks, {
     URL_ROOT,
@@ -152,6 +154,7 @@ export default function LinkTag({
         URLsSkills,
         URLsAssistants,
         URLsArtifacts,
+        URLsSettings,
     ]
 
     const matchersList = [
@@ -164,6 +167,7 @@ export default function LinkTag({
         URLsSkillsTrigger,
         URLsAssistantsTrigger,
         URLsArtifactsTrigger,
+        URLsSettingsTrigger,
     ]
 
     if (expandFullTitle) {
@@ -587,6 +591,12 @@ export default function LinkTag({
                 case Object.values(URLsArtifactsConstants).includes(matchedObj.key): {
                     setTagIcon('layers')
                     objectType = 'artifact'
+                    break
+                }
+                // Process settings
+                case Object.values(URLsSettingsConstants).includes(matchedObj.key): {
+                    setTagIcon('settings')
+                    objectType = 'settings'
                     break
                 }
             }

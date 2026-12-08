@@ -101,7 +101,7 @@ class URLsSettings {
 
         URLSystem.setLastNavigationScreen(urlPath, true)
 
-        writeBrowserHistory('replace', data, urlPath, () => URLsSettings.setTitle(urlConstant, ...params))
+        writeBrowserHistory('replace', data, urlPath, () => URLsSettings.setTitle(urlConstant, false))
     }
 
     /**
@@ -115,7 +115,7 @@ class URLsSettings {
 
         URLSystem.setLastNavigationScreen(urlPath)
 
-        writeBrowserHistory('push', data, urlPath, () => URLsSettings.setTitle(urlConstant, ...params))
+        writeBrowserHistory('push', data, urlPath, () => URLsSettings.setTitle(urlConstant, false))
     }
 
     static getPath = (urlConstant, ...params) => {
@@ -157,59 +157,68 @@ class URLsSettings {
         }
     }
 
-    static setTitle = (urlConstant, ...params) => {
+    static setTitle = (urlConstant, internal = false) => {
+        const prefix = internal ? '' : 'Alldone.app - '
+        let title = ''
+
         switch (urlConstant) {
             case URL_CUSTOMIZATIONS:
-                document.title = `Alldone.app - User customizations`
+                title = `${prefix}User customizations`
                 break
             case URL_SETTINGS_PROFILE:
-                document.title = `Alldone.app - Settings - Profile`
+                title = `${prefix}Settings - Profile`
                 break
             case URL_SETTINGS_PROJECTS:
-                document.title = `Alldone.app - Settings - Project list`
+                title = `${prefix}Settings - Project list`
                 break
             case URL_SETTINGS_PROJECTS_ARCHIVED:
-                document.title = `Alldone.app - Settings - Archived Projects`
+                title = `${prefix}Settings - Archived Projects`
                 break
             case URL_SETTINGS_PROJECTS_GUIDE:
-                document.title = `Alldone.app - Settings - Communities`
+                title = `${prefix}Settings - Communities`
                 break
             case URL_SETTINGS_PROJECTS_FOLLOWING:
-                document.title = `Alldone.app - Settings - Following Projects`
+                title = `${prefix}Settings - Following Projects`
                 break
             case URL_SETTINGS_INVITATIONS:
-                document.title = `Alldone.app - Settings - Invitations`
+                title = `${prefix}Settings - Invitations`
                 break
             case URL_SETTINGS_STATISTICS:
-                document.title = `Alldone.app - Settings - Statistics`
+                title = `${prefix}Settings - Statistics`
                 break
             case URL_SETTINGS_HAPPINESS:
-                document.title = `Alldone.app - Settings - Happiness`
+                title = `${prefix}Settings - Happiness`
                 break
             case URL_SETTINGS_MEETING_TIME:
-                document.title = `Alldone.app - Settings - Meeting time`
+                title = `${prefix}Settings - Meeting time`
                 break
             case URL_SETTINGS_OKRS:
-                document.title = `Alldone.app - Settings - OKRs`
+                title = `${prefix}Settings - OKRs`
                 break
             case URL_SETTINGS_SHORTCUTS:
-                document.title = `Alldone.app - Settings - Shortcuts`
+                title = `${prefix}Settings - Shortcuts`
                 break
             case URL_SETTINGS_PREMIUM:
-                document.title = `Alldone.app - Settings - Premium`
+                title = `${prefix}Settings - Premium`
                 break
             case URL_SETTINGS_EXPORT:
-                document.title = `Alldone.app - Settings - Export`
+                title = `${prefix}Settings - Export`
                 break
             case URL_SETTINGS_MCP:
-                document.title = `Alldone.app - Settings - MCP`
+                title = `${prefix}Settings - MCP`
                 break
             case URL_SETTINGS_INTEGRATIONS:
-                document.title = `Alldone.app - Settings - Integrations`
+                title = `${prefix}Settings - Integrations`
                 break
             case URL_SETTINGS_SKILLS:
-                document.title = `Alldone.app - Settings - AI Skills`
+                title = `${prefix}Settings - AI Skills`
                 break
+        }
+
+        if (internal) {
+            return title
+        } else if (title) {
+            document.title = title
         }
     }
 }

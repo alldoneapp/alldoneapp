@@ -134,6 +134,23 @@ describe('AT-2950 - note mention chips resolve to the note title', () => {
         })
     })
 
+    describe('internal settings links', () => {
+        it('shows the settings title and opens in-app', async () => {
+            const processUrlSpy = jest.spyOn(URLTrigger, 'processUrl').mockResolvedValue(undefined)
+
+            const tree = await renderTag(`${window.location.origin}/settings/customizations`)
+            expect(visibleText(tree)).toContain('User customizations')
+
+            const anchor = tree.root.findAll(node => node.type === 'a', { deep: false })[0]
+            expect(anchor.props.href).toBe('/settings/customizations')
+            await act(async () => {
+                await anchor.props.onClick({ stopPropagation: () => {}, preventDefault: () => {} })
+            })
+
+            expect(processUrlSpy).toHaveBeenCalledWith(NavigationService, '/settings/customizations')
+        })
+    })
+
     describe('a listener that fails', () => {
         afterEach(() => {
             jest.useRealTimers()

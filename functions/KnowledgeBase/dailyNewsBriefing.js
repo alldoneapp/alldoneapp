@@ -32,6 +32,7 @@ const { ACTIVE_USER_WINDOW_MS } = require('../Assistant/assistantHeartbeatSchedu
 const { getUserLocalDayStart } = require('../GoogleCalendar/calendarUserDay')
 const { ensureNoticeTopic, resolveNoticeLanguage } = require('./knowledgeBaseCapNotice')
 const { isProjectMemberData } = require('../shared/privacyAccess')
+const { sortProjectsInListOrder } = require('../shared/projectListOrder')
 
 const BRIEFING_HOUR = 7
 const MAX_ENTRIES_PER_PROJECT = 3
@@ -54,7 +55,8 @@ const BRIEFING_TEXTS = {
             }):`,
         more: 'All news in the wiki',
         moreProjects: ({ count }) => `…and news in ${count} more ${count === 1 ? 'project' : 'projects'}.`,
-        footer: 'From the daily news screening of your project wikis. You can switch the briefing off in Settings → Customizations.',
+        footer: ({ settingsUrl }) =>
+            `From the daily news screening of your project wikis. You can switch the briefing off in Settings → Customizations: ${settingsUrl}`,
     },
     de: {
         locale: 'de-DE',
@@ -65,7 +67,8 @@ const BRIEFING_TEXTS = {
             }):`,
         more: 'Alle Meldungen im Wiki',
         moreProjects: ({ count }) => `…und Neuigkeiten in ${count} weiteren ${count === 1 ? 'Projekt' : 'Projekten'}.`,
-        footer: 'Aus dem täglichen News-Screening deiner Projekt-Wikis. Abschalten kannst du das Briefing unter Einstellungen → Anpassungen.',
+        footer: ({ settingsUrl }) =>
+            `Aus dem täglichen News-Screening deiner Projekt-Wikis. Abschalten kannst du das Briefing unter Einstellungen → Anpassungen: ${settingsUrl}`,
     },
     es: {
         locale: 'es-ES',
@@ -76,7 +79,8 @@ const BRIEFING_TEXTS = {
             }):`,
         more: 'Todas las noticias en la wiki',
         moreProjects: ({ count }) => `…y noticias en ${count} ${count === 1 ? 'proyecto' : 'proyectos'} más.`,
-        footer: 'Del análisis diario de noticias de las wikis de tus proyectos. Puedes desactivar el resumen en Ajustes → Personalizaciones.',
+        footer: ({ settingsUrl }) =>
+            `Del análisis diario de noticias de las wikis de tus proyectos. Puedes desactivar el resumen en Ajustes → Personalizaciones: ${settingsUrl}`,
     },
 }
 
@@ -101,6 +105,10 @@ function buildBriefingCommentId(dateKey) {
 
 function getWikiNewsUrl(baseUrl, projectId) {
     return `${String(baseUrl || '').replace(/\/+$/, '')}/projects/${projectId}/wiki/${NEWS_PAGE_SLUG}`
+}
+
+function getCustomizationsUrl(baseUrl) {
+    return `${String(baseUrl || '').replace(/\/+$/, '')}/settings/customizations`
 }
 
 function getEntryTime(item) {
@@ -156,7 +164,7 @@ function buildBriefing({ language, dateLabel, projects, baseUrl }) {
         )
     }
     if (withNews.length > shown.length) parts.push(texts.moreProjects({ count: withNews.length - shown.length }))
-    parts.push(`_${texts.footer}_`)
+    parts.push(`*${texts.footer({ settingsUrl: getCustomizationsUrl(baseUrl) })}*`)
     return { title: texts.title({ date: dateLabel }), text: parts.join('\n\n') }
 }
 
@@ -214,8 +222,12 @@ async function sendDailyBriefingForUser({
         if (state.lastDateKey === dateKey) return { sent: false, reason: 'already_done' }
 
         const defaultProjectId = typeof userData.defaultProjectId === 'string' ? userData.defaultProjectId.trim() : ''
-        const projects = (await loadMemberProjects(db, userId)).filter(project =>
-            isBriefingProjectEligible(project, userId, userData)
+        // Follow the user's sidebar project order (`sortIndexByUser[userId]` desc, then name asc).
+        const projects = sortProjectsInListOrder(
+            (await loadMemberProjects(db, userId)).filter(project =>
+                isBriefingProjectEligible(project, userId, userData)
+            ),
+            userId
         )
         // The default project is where the briefing lands; it must be one the user still belongs to.
         const defaultSnapshot = defaultProjectId ? await db.doc(`projects/${defaultProjectId}`).get() : null
@@ -234,13 +246,6 @@ async function sendDailyBriefingForUser({
             const entries = await loadNewEntries(db, project.id, since)
             if (entries.length) withEntries.push({ id: project.id, name: project.name, entries })
         }
-        // The default project first, then by the best entry, then by name.
-        withEntries.sort(
-            (left, right) =>
-                (right.id === defaultProjectId) - (left.id === defaultProjectId) ||
-                (Number(right.entries[0].relevance) || 0) - (Number(left.entries[0].relevance) || 0) ||
-                String(left.name || '').localeCompare(String(right.name || ''))
-        )
 
         const briefing = buildBriefing({
             language: userData.language,

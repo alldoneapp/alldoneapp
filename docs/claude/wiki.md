@@ -518,7 +518,9 @@ the 1-3 most relevant entries per project that were created or got a new source 
   briefing only selects and arranges them deterministically (`cleanEntryText`, http(s) links only,
   parentheses escaped), so a search result cannot steer it.
 - **Projects**: member by `projects/{pid}.userIds`, not archived by the user, no template or guide,
-  `active !== false`; "Not relevant" entries are left out. A day with nothing new posts nothing.
+  `active !== false`; "Not relevant" entries are left out. Projects appear in the user's sidebar
+  order (`shared/projectListOrder.js`, `sortProjectsInListOrder`: `sortIndexByUser[uid]` desc, then
+  name asc — not default-project-first or by entry relevance). A day with nothing new posts nothing.
 - The topic is private, so it is never a wiki source: other projects' names cannot reach the default
   project's wiki or its members. State per user in `dailyNewsBriefings/{uid}` (functions only; the
   rules' catch-all denies clients). The topic helpers are shared with `knowledgeBaseCapNotice.js`.
