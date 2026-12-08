@@ -89,6 +89,7 @@ const {
     clearUserOKRHiddenInAllProjectsToday,
     clearUserOKRsHiddenInAllProjectsToday,
     watchProjectUsers,
+    watchUserByEmail,
 } = require('./usersFirestore')
 
 const snapshot = ({ exists, data = null, fromCache = false, withMetadata = true }) => ({
@@ -647,5 +648,81 @@ describe('fetchUserDataResult probes (absenceIsExpected)', () => {
         expect(consoleError).toHaveBeenCalled()
         expect(result.missing).toBe(true)
         expect(result.verified).toBe(true)
+    })
+})
+
+describe('watchUserByEmail', () => {
+    let consoleError
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+        consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+        consoleError.mockRestore()
+    })
+
+    it('delivers the mapped user when a matching document is returned', async () => {
+        let onNext
+        const unsubscribe = jest.fn()
+        mockGetDb.mockReturnValue({
+            collection: jest.fn(() => ({
+                where: jest.fn(() => ({
+                    limit: jest.fn(() => ({
+                        onSnapshot: jest.fn(next => {
+                            onNext = next
+                            return unsubscribe
+                        }),
+                    })),
+                })),
+            })),
+        })
+
+        const callback = jest.fn()
+        const onError = jest.fn()
+        await watchUserByEmail('target@example.com', 'search-key', callback, onError)
+
+        onNext({
+            docs: [{ id: 'user-42', data: () => ({ email: 'target@example.com', displayName: 'Target' }) }],
+        })
+
+        expect(callback).toHaveBeenCalledWith({
+            uid: 'user-42',
+            email: 'target@example.com',
+            displayName: 'Target',
+            isLoggedUser: false,
+        })
+        expect(onError).not.toHaveBeenCalled()
+        mockGlobalWatcherUnsub['search-key']()
+        expect(unsubscribe).toHaveBeenCalledTimes(1)
+    })
+
+    it('forwards snapshot listener errors to onError instead of leaving the caller stuck', async () => {
+        let onSnapshotError
+        mockGetDb.mockReturnValue({
+            collection: jest.fn(() => ({
+                where: jest.fn(() => ({
+                    limit: jest.fn(() => ({
+                        onSnapshot: jest.fn((_next, error) => {
+                            onSnapshotError = error
+                            return jest.fn()
+                        }),
+                    })),
+                })),
+            })),
+        })
+
+        const callback = jest.fn()
+        const onError = jest.fn()
+        const denied = Object.assign(new Error('Missing or insufficient permissions.'), {
+            code: 'permission-denied',
+        })
+        await watchUserByEmail('target@example.com', 'search-key-error', callback, onError)
+
+        onSnapshotError(denied)
+
+        expect(callback).not.toHaveBeenCalled()
+        expect(onError).toHaveBeenCalledWith(denied)
     })
 })

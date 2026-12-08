@@ -346,7 +346,7 @@ export const resetSharedProjectUserWatchersForTests = () => {
     sharedProjectUserWatchers.clear()
 }
 
-export async function watchUserByEmail(email, watcherKey, callback) {
+export async function watchUserByEmail(email, watcherKey, callback, onError) {
     globalWatcherUnsub[watcherKey] = subscribeWithLoading(
         'user_search',
         (next, error) => getDb().collection(`users`).where('email', '==', email).limit(1).onSnapshot(next, error),
@@ -354,7 +354,8 @@ export async function watchUserByEmail(email, watcherKey, callback) {
             const user =
                 userDocs.docs.length > 0 ? mapUserData(userDocs.docs[0].id, userDocs.docs[0].data(), false) : null
             callback(user)
-        }
+        },
+        { onError }
     )
 }
 

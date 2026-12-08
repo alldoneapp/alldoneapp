@@ -2295,6 +2295,7 @@
     "Sorry, there are no users with that email": "Lo sentimos, no hay ningún usuario con ese correo",
     "Please search for a user to display his/her data": "Por favor, busque un usuario para mostrar sus datos",
     "Searching user": "Buscando usuario...",
+    "Could not search for user": "No se pudo buscar el usuario. Inténtalo de nuevo.",
     "This is the current gold of the user": "Esta es la cantidad de otro actual del usuario",
     "Gold": "Oro",
     "AI Assistants": "Asistentes de IA",

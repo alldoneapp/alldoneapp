@@ -1842,6 +1842,33 @@ describe('queries used by the web client', () => {
             })
         )
     })
+
+    it('lets the administrator search users by email while denying non-administrators', async () => {
+        await testEnv.withSecurityRulesDisabled(async context => {
+            await updateDoc(doc(context.firestore(), `users/${OUTSIDER_ID}`), {
+                email: 'outsider@example.com',
+            })
+        })
+        const adminDb = testEnv.authenticatedContext('admin').firestore()
+        const memberDb = testEnv.authenticatedContext(MEMBER_ID).firestore()
+        const outsiderDb = testEnv.authenticatedContext(OUTSIDER_ID).firestore()
+        const publicDb = testEnv.unauthenticatedContext().firestore()
+
+        const adminSearch = query(collection(adminDb, 'users'), where('email', '==', 'outsider@example.com'), limit(1))
+        const snapshot = await assertSucceeds(getDocs(adminSearch))
+        expect(snapshot.docs.map(item => item.id)).toEqual([OUTSIDER_ID])
+        await assertSucceeds(getDoc(doc(adminDb, `users/${OUTSIDER_ID}`)))
+
+        await assertFails(
+            getDocs(query(collection(memberDb, 'users'), where('email', '==', 'outsider@example.com'), limit(1)))
+        )
+        await assertFails(
+            getDocs(query(collection(outsiderDb, 'users'), where('email', '==', 'outsider@example.com'), limit(1)))
+        )
+        await assertFails(
+            getDocs(query(collection(publicDb, 'users'), where('email', '==', 'outsider@example.com'), limit(1)))
+        )
+    })
 })
 
 describe('feed cleanup retries', () => {

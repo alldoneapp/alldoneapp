@@ -2314,6 +2314,7 @@
     "Sorry, there are no users with that email": "Sorry, there are no users with that email",
     "Please search for a user to display his/her data": "Please search for a user to display his/her data",
     "Searching user": "Searching user...",
+    "Could not search for user": "Could not search for user. Please try again.",
     "This is the current gold of the user": "This is the current gold of the user",
     "Gold": "Gold",
     "AI Assistants": "AI Assistants",

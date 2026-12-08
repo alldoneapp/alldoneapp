@@ -13,29 +13,34 @@ import { watchUserByEmail } from '../../../utils/backends/Users/usersFirestore'
 const INITIAL_STATE = 'INITIAL_STATE'
 const SEARCHING_STATE = 'SEARCHING_STATE'
 const EMPTY_STATE = 'EMPTY_STATE'
+const ERROR_STATE = 'ERROR_STATE'
 const LOADED_STATE = 'LOADED_STATE'
 
 export default function UserSelection({ setUser, setText }) {
     const [userState, setUserState] = useState(INITIAL_STATE)
     const [emailInInput, setEmailInInput] = useState('')
     const [email, setEmail] = useState('')
+    const [searchAttempt, setSearchAttempt] = useState(0)
     const inputText = useRef()
 
     const onKeyPress = e => {
         if (e.nativeEvent.key === 'Enter') {
             if (emailInInput.trim() && userState !== SEARCHING_STATE) loadUser()
             setTimeout(() => {
-                inputText.current.focus()
+                inputText.current?.focus()
             })
         }
     }
 
     const loadUser = async () => {
-        if (email.trim() !== emailInInput.trim()) {
+        const trimmedEmail = emailInInput.trim()
+        if (!trimmedEmail) return
+        if (email.trim() !== trimmedEmail || userState === ERROR_STATE) {
             setUser(null)
 
             setUserState(SEARCHING_STATE)
-            setEmail(emailInInput.trim())
+            setEmail(trimmedEmail)
+            setSearchAttempt(prev => prev + 1)
         }
     }
 
@@ -44,15 +49,20 @@ export default function UserSelection({ setUser, setText }) {
         setUser(user)
     }
 
+    const handleSearchError = () => {
+        setUserState(ERROR_STATE)
+        setUser(null)
+    }
+
     useEffect(() => {
-        if (userState !== INITIAL_STATE) {
+        if (searchAttempt > 0 && email) {
             const watcherKey = v4()
-            watchUserByEmail(email, watcherKey, updateUser)
+            watchUserByEmail(email, watcherKey, updateUser, handleSearchError)
             return () => {
                 unwatch(watcherKey)
             }
         }
-    }, [email])
+    }, [email, searchAttempt])
 
     useEffect(() => {
         setText(
@@ -62,7 +72,9 @@ export default function UserSelection({ setUser, setText }) {
                   ? 'Searching user'
                   : userState === EMPTY_STATE
                     ? 'Sorry, there are no users with that email'
-                    : ''
+                    : userState === ERROR_STATE
+                      ? 'Could not search for user'
+                      : ''
         )
     }, [userState])
 

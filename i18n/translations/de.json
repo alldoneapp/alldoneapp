@@ -4080,5 +4080,6 @@
     "Stop waiting": "Nicht mehr warten",
     "EmailFollowUpOffline": "Du bist offline. Versuche es erneut, sobald du wieder online bist.",
     "EmailFollowUpActionFailed": "Das hat nicht geklappt. Bitte versuche es erneut.",
-    "Email reply check": "Prüfung auf E-Mail-Antwort"
+    "Email reply check": "Prüfung auf E-Mail-Antwort",
+    "Could not search for user": "Benutzer konnte nicht gesucht werden. Bitte versuche es erneut."
 }

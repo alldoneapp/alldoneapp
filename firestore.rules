@@ -596,7 +596,7 @@ service cloud.firestore {
           userDoc(request.auth.uid).data.projectIds is list &&
           resource.data.projectIds.hasAny(userDoc(request.auth.uid).data.projectIds)
         )
-      );
+      ) || isAdministrator();
       allow create: if signedIn() && request.auth.uid == userId &&
         emailMatchesAuthToken(request.resource.data) &&
         newUserHasDefaultServerFields(request.resource.data) &&
