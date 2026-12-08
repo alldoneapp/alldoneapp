@@ -1240,3 +1240,32 @@ Pinned by `chatMessageBubble.test.js`, `MessageItemBubble.test.js`, the AT-3236 
 `MessageItemQueuedLayout.test.js`, `MessageItemHeader.test.js` and `Comment.test.js`, and
 `browser-tests/at3236` (820/390/320px chat column and the 305px popup, light/dark, done/Thinking/
 pending, edit mode).
+
+## The assistant's working status glows (AT-3238, 2026-12-08)
+
+The live activity card (`AssistantProgress`, used by Assistant Mode, every ChatBoard chat, the
+comment popup and both `BotMessagePlaceholder`s) had a hardcoded `#DFE7FA` 1px border that did not
+follow dark mode and read as a white outline. Decided with the task owner: a **blue → violet glow**
+(Alldone blue `#0C66FF`/`#5AACFF`, violet `#8743FF`/`#A16BFF`), a **light arc that travels round the
+frame (6s) and a halo that breathes (3.2s)**, and the **workspace frame glows too**.
+
+- Colours and layers live in `components/ChatsView/ChatDV/EditorView/assistantProgressGlow.js`.
+  The card is wrapped in a frame whose 1px padding is the ring, so the card keeps the exact size
+  and content position it had with the border. Halo (box-shadow, animates `opacity`), ring (static
+  gradient) and arc (conic gradient in an oversized square, animates `transform`) are absolute,
+  `aria-hidden` and `pointerEvents: 'none'`. Compositor-only properties: no repaint of the text, no
+  flicker. Negative `animationDelay`s from the wall clock keep a remounted card (pending → live run)
+  in phase. Page cards use `modeColor` pairs; the popup card (`appearance="dark"`) always takes the
+  dark glow. Text colours and fills are unchanged.
+- Reduced motion (`useReducedMotion`, read synchronously on the first render): no animation, halo at
+  0.8 opacity, arc resting at the top-left. Still a glow, not a plain border.
+- Workspace: `.anna-stage.anna-stage-working` keeps its accent bezel and adds a **still**
+  `box-shadow: var(--anna-working-glow)` (fades in/out with a 400ms transition). Do not animate it:
+  a shadow animation on a box that size repaints the whole Alldone pane every frame. The movement is
+  in the small "… is working here" label (blue → violet `--anna-working-gradient`, white text at
+  ≥4.8:1, `anna-working-glow-breathe`, off under reduced motion). The variables come from
+  `getAnnaWorkingGlowVariables()` through `ANNA_THEME_VARIABLES`.
+
+Pinned by `assistantProgressGlow.test.js`, the dark-card case in `AssistantProgress.test.js` and
+`browser-tests/at3238` (Assistant Mode, task chat and popup; light/dark; with and without reduced
+motion; geometry, keyframe properties, contrast, aria).
