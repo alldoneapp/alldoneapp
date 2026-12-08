@@ -51,7 +51,10 @@ const ADMIN_SDK_RUNTIME_SERVICE_ACCOUNTS = {
     alldonealeph: 'firebase-adminsdk-mpg7p@alldonealeph.iam.gserviceaccount.com',
 }
 const adminSdkRuntimeServiceAccount = ADMIN_SDK_RUNTIME_SERVICE_ACCOUNTS[getDeploymentProjectId()]
-if (adminSdkRuntimeServiceAccount) setGlobalOptions({ serviceAccount: adminSdkRuntimeServiceAccount })
+setGlobalOptions({
+    region: 'europe-west1',
+    ...(adminSdkRuntimeServiceAccount ? { serviceAccount: adminSdkRuntimeServiceAccount } : {}),
+})
 
 // No function keeps a warm instance. Fourteen of them did until 2026-09-02 (EUR 123/month, half of
 // it on staging); the last two, the assistant entry points, were dropped by decision the same day.
@@ -3614,6 +3617,39 @@ exports.cleanupExpiredMcpOAuthSessions = onSchedule(
     }
 )
 
+// Daily GDPR/inactivity cleanup: emails users inactive >= 335 days with a 30-day notice, and
+// purges workspace data (keeping Firebase Auth, Brevo contact, and billing/invoice records) once
+// 365 days of inactivity AND the 30-day warning window have elapsed. Also cleans stale anonymous
+// Firebase Auth accounts (> 365 days inactive).
+exports.cleanupInactiveUserDataSecondGen = onSchedule(
+    {
+        schedule: '0 3 * * *',
+        timeZone: 'UTC',
+        region: 'europe-west1',
+        timeoutSeconds: 540,
+        memory: '1GiB',
+        maxInstances: 1,
+    },
+    async () => {
+        const { FieldValue } = require('firebase-admin/firestore')
+        const { getNotesBucketName } = require('./shared/notesStorageBucket')
+        const { runInactiveUserDataCleanup } = require('./Users/inactiveUserDataCleanup')
+
+        const mediaBucketName = admin.app().options?.storageBucket || ''
+        const { summary } = await runInactiveUserDataCleanup({
+            db: admin.firestore(),
+            auth: admin.auth(),
+            storage: admin.storage(),
+            FieldValue,
+            notesBucketName: getNotesBucketName(),
+            mediaBucketName,
+            appUrl: getBaseUrl(),
+        })
+        console.log('[cleanupInactiveUserDataSecondGen] Completed', summary)
+        return summary
+    }
+)
+
 // "At 00:00 on day-of-month 1."
 exports.giveMonthlyGoldToAllUsersSecondGen = onSchedule(
     {
@@ -3659,213 +3695,16 @@ exports.distributeManualSkillPointsSecondGen = onCall(
 // saved askToBot anything either. Node caches the module after the first call.
 const loadAskToOpenAIBot = () => require('./Assistant/assistantNormalTalk_optimized').askToOpenAIBot
 
+// Single shared `europe-west1` service for the interactive assistant chat hot path (co-located
+// with `europe-west1` Firestore). Hosts warmup pings, quick-topic creation, Anna thread setup,
+// Typesense scoped credentials, and chat prompt runs in ONE Cloud Run service so opening/creating
+// a chat warms the exact same container that runs the assistant prompt immediately afterwards.
 exports.askToBotSecondGen = onCall(
     {
         timeoutSeconds: ASSISTANT_PROMPT_FUNCTION_TIMEOUT_SECONDS,
         memory: '1GiB', // Increased for better performance
         maxInstances: 100, // Allow scaling when needed
         region: 'europe-west1',
-        cors: true,
-    },
-    async request => {
-        const functionEntryTime = Date.now()
-        const { data, auth } = request
-
-        console.log('🎯 [TIMING] askToBotSecondGen ENTRY POINT', {
-            timestamp: new Date().toISOString(),
-            entryTime: functionEntryTime,
-            hasAuth: !!auth,
-            dataKeys: Object.keys(data || {}),
-            userId: data?.userId,
-            messageId: data?.messageId,
-            projectId: data?.projectId,
-            objectType: data?.objectType,
-            objectId: data?.objectId,
-            assistantId: data?.assistantId,
-        })
-
-        if (auth) {
-            if (data?.warmup === true) {
-                loadAskToOpenAIBot()
-                return { warmed: true }
-            }
-            const moduleRequireStart = Date.now()
-            const askToOpenAIBot = loadAskToOpenAIBot()
-            console.log(`📊 [TIMING] Module require: ${Date.now() - moduleRequireStart}ms`)
-            const {
-                userId: requestedUserId,
-                messageId,
-                projectId,
-                objectType,
-                objectId,
-                userIdsToNotify,
-                isPublicFor,
-                language,
-                assistantId,
-                followerIds,
-            } = data
-            const userId = auth.uid
-            if (requestedUserId && requestedUserId !== userId) {
-                console.warn('askToBotSecondGen: ignoring mismatched userId from payload', {
-                    requestedUserId,
-                    authUserId: userId,
-                })
-            }
-            let verifiedAccessDocs = null
-            try {
-                if (projectId && objectType && objectId) {
-                    verifiedAccessDocs = await verifyObjectAccessWithDocs(
-                        admin.firestore(),
-                        userId,
-                        projectId,
-                        objectType,
-                        objectId
-                    )
-                } else if (projectId) {
-                    const userData = await assertProjectAccess(userId, projectId)
-                    verifiedAccessDocs = { userData, projectData: null, objectData: null, objectPath: null }
-                }
-            } catch (error) {
-                console.warn('askToBotSecondGen: access denied', {
-                    userId,
-                    projectId,
-                    objectType,
-                    objectId,
-                    error: error.message,
-                })
-                throw new HttpsError('permission-denied', 'No access to requested chat context')
-            }
-            console.log('📊 [TIMING] Function setup complete, calling askToOpenAIBot:', {
-                setupTime: `${Date.now() - functionEntryTime}ms`,
-                userId,
-                messageId,
-                projectId,
-                objectType,
-                objectId,
-                assistantId,
-            })
-
-            const {
-                acquireAssistantRunLock,
-                cancelAssistantRunLock,
-                completeAssistantRunLock,
-                failAssistantRunLock,
-                isAssistantRunCancelledError,
-            } = require('./Assistant/assistantRunIdempotency')
-            const assistantRunLock = await acquireAssistantRunLock(admin.firestore(), {
-                userId,
-                messageId,
-                projectId,
-                objectType,
-                objectId,
-                assistantId,
-            })
-            if (!assistantRunLock.acquired) {
-                console.warn('askToBotSecondGen: duplicate assistant run skipped', {
-                    userId,
-                    messageId,
-                    projectId,
-                    objectType,
-                    objectId,
-                    assistantId,
-                    lockId: assistantRunLock.lockId,
-                    reason: assistantRunLock.reason,
-                })
-                return {
-                    success: true,
-                    duplicate: true,
-                    status: assistantRunLock.reason,
-                    messageId,
-                }
-            }
-
-            // security audit 2026-11: the recipient lists come from request.data and drive Admin SDK
-            // push/WhatsApp/email fan-out, so they are narrowed to the thread's audience here.
-            // Reuses the authoritative project/object docs just verified above (zero extra reads).
-            const { narrowAssistantNotificationRecipients } = require('./Assistant/assistantNotificationAudience')
-            const recipients = await narrowAssistantNotificationRecipients(
-                admin.firestore(),
-                { projectId, objectType, objectId },
-                { followerIds, userIdsToNotify },
-                verifiedAccessDocs
-                    ? {
-                          projectData: verifiedAccessDocs.projectData,
-                          parentData: verifiedAccessDocs.objectData,
-                          parentPath: verifiedAccessDocs.objectPath,
-                      }
-                    : null
-            )
-
-            const askToOpenAIBotStart = Date.now()
-            console.log('🚀 [TIMING] Invoking askToOpenAIBot now...')
-            const normalizedObjectType = String(objectType || '').trim()
-            const preloadedChat =
-                verifiedAccessDocs?.objectData && ['topics', 'chats', 'topic', 'chat'].includes(normalizedObjectType)
-                    ? verifiedAccessDocs.objectData
-                    : null
-            let result
-            try {
-                result = await askToOpenAIBot(
-                    userId,
-                    messageId,
-                    projectId,
-                    objectType,
-                    objectId,
-                    recipients.userIdsToNotify,
-                    isPublicFor,
-                    language,
-                    assistantId,
-                    recipients.followerIds,
-                    functionEntryTime, // Pass entry time for time-to-first-token tracking
-                    assistantRunLock.lockId,
-                    {
-                        preloadedUser: verifiedAccessDocs?.userData || null,
-                        preloadedProject: verifiedAccessDocs?.projectData || null,
-                        preloadedChat,
-                        preloadedObjectData: verifiedAccessDocs?.objectData || null,
-                        skipInitialCancellationCheck: true,
-                    }
-                )
-                await completeAssistantRunLock(assistantRunLock.lockRef)
-            } catch (error) {
-                if (isAssistantRunCancelledError(error)) {
-                    await cancelAssistantRunLock(assistantRunLock.lockRef)
-                    return {
-                        success: true,
-                        cancelled: true,
-                        messageId,
-                    }
-                }
-                await failAssistantRunLock(assistantRunLock.lockRef, error)
-                throw error
-            }
-
-            const totalFunctionTime = Date.now() - functionEntryTime
-            console.log('🎯 [TIMING] askToBotSecondGen COMPLETE', {
-                totalFunctionTime: `${totalFunctionTime}ms`,
-                setupTime: `${askToOpenAIBotStart - functionEntryTime}ms`,
-                askToOpenAIBotTime: `${Date.now() - askToOpenAIBotStart}ms`,
-                entryTime: functionEntryTime,
-                completionTime: Date.now(),
-            })
-
-            return result
-        } else {
-            throw new HttpsError('permission-denied', 'You cannot do that ;)')
-        }
-    }
-)
-
-// Co-located with `nam5` Firestore (us-central1) to eliminate cross-Atlantic RTTs on the
-// interactive assistant chat hot path. Hosts warmup pings, quick-topic creation, Anna thread
-// resolution, and chat prompt runs in ONE Cloud Run service so opening/creating a chat warms
-// the exact same container that runs the assistant prompt immediately afterwards.
-exports.askToBotUsSecondGen = onCall(
-    {
-        timeoutSeconds: ASSISTANT_PROMPT_FUNCTION_TIMEOUT_SECONDS,
-        memory: '1GiB',
-        maxInstances: 100,
-        region: 'us-central1',
         cors: true,
     },
     async request => {
@@ -3879,7 +3718,7 @@ exports.askToBotUsSecondGen = onCall(
         if (data?.warmup === true) {
             const warmupStart = Date.now()
             loadAskToOpenAIBot()
-            console.log('🔥 [TIMING] askToBotUsSecondGen WARMUP', {
+            console.log('🔥 [TIMING] askToBotSecondGen WARMUP', {
                 duration: `${Date.now() - warmupStart}ms`,
             })
             return { warmed: true }
@@ -3918,7 +3757,7 @@ exports.askToBotUsSecondGen = onCall(
             return credentials
         }
 
-        console.log('🎯 [TIMING] askToBotUsSecondGen ENTRY POINT', {
+        console.log('🎯 [TIMING] askToBotSecondGen ENTRY POINT', {
             timestamp: new Date().toISOString(),
             entryTime: functionEntryTime,
             hasAuth: !!auth,
@@ -3948,7 +3787,7 @@ exports.askToBotUsSecondGen = onCall(
         } = data || {}
         const userId = auth.uid
         if (requestedUserId && requestedUserId !== userId) {
-            console.warn('askToBotUsSecondGen: ignoring mismatched userId from payload', {
+            console.warn('askToBotSecondGen: ignoring mismatched userId from payload', {
                 requestedUserId,
                 authUserId: userId,
             })
@@ -3968,7 +3807,7 @@ exports.askToBotUsSecondGen = onCall(
                 verifiedAccessDocs = { userData, projectData: null, objectData: null, objectPath: null }
             }
         } catch (error) {
-            console.warn('askToBotUsSecondGen: access denied', {
+            console.warn('askToBotSecondGen: access denied', {
                 userId,
                 projectId,
                 objectType,
@@ -4003,7 +3842,7 @@ exports.askToBotUsSecondGen = onCall(
             assistantId,
         })
         if (!assistantRunLock.acquired) {
-            console.warn('askToBotUsSecondGen: duplicate assistant run skipped', {
+            console.warn('askToBotSecondGen: duplicate assistant run skipped', {
                 userId,
                 messageId,
                 projectId,
@@ -4021,6 +3860,9 @@ exports.askToBotUsSecondGen = onCall(
             }
         }
 
+        // security audit 2026-11: the recipient lists come from request.data and drive Admin SDK
+        // push/WhatsApp/email fan-out, so they are narrowed to the thread's audience here.
+        // Reuses the authoritative project/object docs just verified above (zero extra reads).
         const { narrowAssistantNotificationRecipients } = require('./Assistant/assistantNotificationAudience')
         const recipients = await narrowAssistantNotificationRecipients(
             admin.firestore(),
@@ -4055,7 +3897,7 @@ exports.askToBotUsSecondGen = onCall(
                 language,
                 assistantId,
                 recipients.followerIds,
-                functionEntryTime,
+                functionEntryTime, // Pass entry time for time-to-first-token tracking
                 assistantRunLock.lockId,
                 {
                     preloadedUser: verifiedAccessDocs?.userData || null,
@@ -4080,7 +3922,7 @@ exports.askToBotUsSecondGen = onCall(
         }
 
         const totalFunctionTime = Date.now() - functionEntryTime
-        console.log('🎯 [TIMING] askToBotUsSecondGen COMPLETE', {
+        console.log('🎯 [TIMING] askToBotSecondGen COMPLETE', {
             totalFunctionTime: `${totalFunctionTime}ms`,
             setupTime: `${askToOpenAIBotStart - functionEntryTime}ms`,
             askToOpenAIBotTime: `${Date.now() - askToOpenAIBotStart}ms`,

@@ -106,11 +106,6 @@ describe('narrowAssistantNotificationRecipients', () => {
         expect(askToBot).toMatch(/recipients\.userIdsToNotify,\s*isPublicFor,/)
         expect(askToBot).toMatch(/assistantId,\s*recipients\.followerIds,/)
 
-        const askToBotUs = callable('askToBotUsSecondGen')
-        expect(askToBotUs).toMatch(/narrowAssistantNotificationRecipients\(/)
-        expect(askToBotUs).toMatch(/recipients\.userIdsToNotify,\s*isPublicFor,/)
-        expect(askToBotUs).toMatch(/assistantId,\s*recipients\.followerIds,/)
-
         const preConfig = callable('generatePreConfigTaskResultSecondGen')
         expect(preConfig).toMatch(/narrowAssistantNotificationRecipients\(/)
         expect(preConfig).toMatch(/taskId,\s*recipients\.userIdsToNotify,/)

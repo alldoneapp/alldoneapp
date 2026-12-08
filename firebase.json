@@ -68,51 +68,87 @@
         "rewrites": [
             {
                 "source": "/mcpOAuthCallback",
-                "function": "mcpOAuthCallback"
+                "function": {
+                    "functionId": "mcpOAuthCallback",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/mcpClientOAuthCallback",
-                "function": "mcpClientOAuthCallback"
+                "function": {
+                    "functionId": "mcpClientOAuthCallback",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/.well-known/oauth-authorization-server",
-                "function": "oauthAuthorizationServer"
+                "function": {
+                    "functionId": "oauthAuthorizationServer",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/.well-known/oauth-authorization-server/mcpServer",
-                "function": "mcpServer"
+                "function": {
+                    "functionId": "mcpServer",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/.well-known/oauth-protected-resource",
-                "function": "oauthProtectedResource"
+                "function": {
+                    "functionId": "oauthProtectedResource",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/.well-known/oauth-protected-resource/mcpServer",
-                "function": "mcpServer"
+                "function": {
+                    "functionId": "mcpServer",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/authorize",
-                "function": "mcpServer"
+                "function": {
+                    "functionId": "mcpServer",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/token",
-                "function": "mcpServer"
+                "function": {
+                    "functionId": "mcpServer",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/register",
-                "function": "mcpServer"
+                "function": {
+                    "functionId": "mcpServer",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/mcpServer",
-                "function": "mcpServer"
+                "function": {
+                    "functionId": "mcpServer",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/mcpServer/**",
-                "function": "mcpServer"
+                "function": {
+                    "functionId": "mcpServer",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/googleOAuthCallback**",
-                "function": "googleOAuthCallback"
+                "function": {
+                    "functionId": "googleOAuthCallback",
+                    "region": "europe-west1"
+                }
             },
             {
                 "source": "/microsoftOAuthCallback**",
