@@ -14157,3 +14157,109 @@ describe('a card-only answer (AT-3209)', () => {
         )
     })
 })
+
+describe('storeChunks streaming isPartial lifecycle', () => {
+    const { storeChunks } = require('./assistantHelper')
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+    })
+
+    test('keeps isPartial true while streaming without assistantRunMetadata and clears it on settlement', async () => {
+        const prefix = 'chatComments/proj-partial/topics/chat-partial/comments/'
+        const documents = new Map()
+        const snapshots = []
+
+        mockDocSet.mockImplementation(async function (data) {
+            documents.set(this.path, { ...data })
+            if (this.path.startsWith(prefix)) snapshots.push({ ...documents.get(this.path) })
+        })
+        mockDocUpdate.mockImplementation(async function (data) {
+            documents.set(this.path, { ...documents.get(this.path), ...data })
+            if (this.path.startsWith(prefix)) snapshots.push({ ...documents.get(this.path) })
+        })
+        mockDocGet.mockImplementation(async function () {
+            if (this.path === 'chatObjects/proj-partial/chats/chat-partial') {
+                return { exists: true, data: () => ({ title: 'Historical fact of the day' }) }
+            }
+            return { exists: documents.has(this.path), data: () => documents.get(this.path) || {} }
+        })
+        mockCollectionGet.mockResolvedValue({ docs: [] })
+
+        // 12 chunks triggers at least one mid-stream chunk-threshold flush before finalization.
+        const chunks = Array.from({ length: 12 }, (_, index) => ({ content: `word${index} ` }))
+        async function* makeStream() {
+            for (const chunk of chunks) yield chunk
+        }
+
+        await storeChunks(
+            'proj-partial',
+            'topics',
+            'chat-partial',
+            ['user-1'],
+            makeStream(),
+            null,
+            'assistant-1',
+            [0],
+            ['user-1'],
+            'Historical fact of the day',
+            'Anna',
+            'Private',
+            '',
+            'user-1'
+        )
+
+        expect(snapshots.length).toBeGreaterThanOrEqual(3)
+        expect(snapshots[0]).toEqual(expect.objectContaining({ isLoading: true, isPartial: true }))
+        // Mid-stream batch write clears isLoading for live text rendering while preserving isPartial: true.
+        const midStream = snapshots.slice(1, -1)
+        expect(midStream.some(doc => doc.isLoading === false && doc.isPartial === true)).toBe(true)
+        // Final write settles the comment with isPartial: false.
+        expect(snapshots[snapshots.length - 1]).toEqual(
+            expect.objectContaining({ isLoading: false, isThinking: false, isPartial: false })
+        )
+    })
+
+    test('clears isPartial and isLoading if a committed stream without assistantRunMetadata throws', async () => {
+        const prefix = 'chatComments/proj-partial-err/topics/chat-partial-err/comments/'
+        const documents = new Map()
+
+        mockDocSet.mockImplementation(async function (data) {
+            documents.set(this.path, { ...data })
+        })
+        mockDocUpdate.mockImplementation(async function (data) {
+            documents.set(this.path, { ...documents.get(this.path), ...data })
+        })
+        mockDocGet.mockImplementation(async function () {
+            return { exists: documents.has(this.path), data: () => documents.get(this.path) || {} }
+        })
+        mockCollectionGet.mockResolvedValue({ docs: [] })
+
+        async function* failingStream() {
+            yield { content: 'Partial answer' }
+            throw new Error('upstream reset')
+        }
+
+        await expect(
+            storeChunks(
+                'proj-partial-err',
+                'topics',
+                'chat-partial-err',
+                ['user-1'],
+                failingStream(),
+                null,
+                'assistant-1',
+                [0],
+                ['user-1'],
+                'Historical fact of the day',
+                'Anna',
+                'Private',
+                '',
+                'user-1'
+            )
+        ).rejects.toThrow('upstream reset')
+
+        const commentDoc = [...documents.entries()].find(([path]) => path.startsWith(prefix))?.[1]
+        expect(commentDoc).toEqual(expect.objectContaining({ isLoading: false, isThinking: false, isPartial: false }))
+    })
+})

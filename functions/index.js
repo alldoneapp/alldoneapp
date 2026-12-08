@@ -4318,6 +4318,7 @@ exports.cancelAssistantRunSecondGen = onCall(
                         commentText: 'Stopped.',
                         isLoading: false,
                         isThinking: false,
+                        isPartial: false,
                         assistantRun: {
                             ...assistantRun,
                             kind: runKind,

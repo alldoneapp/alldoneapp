@@ -387,6 +387,7 @@ async function finalizeAssistantRunComment(db, params, nowFn = Date.now) {
                     commentText,
                     isLoading: false,
                     isThinking: false,
+                    isPartial: false,
                     assistantRun: {
                         ...assistantRun,
                         status,

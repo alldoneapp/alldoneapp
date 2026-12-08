@@ -368,4 +368,72 @@ describe('AT-2511 — a streaming answer updates in place and never rolls', () =
             expect(rowText(tree, 'last-comment-incoming-row')).toContain('now finished')
         })
     })
+
+    /**
+     * Regression: callers without `assistantRunMetadata` (pre-configured tasks such as
+     * "Historical fact of the day", daily topics, welcome messages) flip `isLoading` to `false` on
+     * the first streamed text batch. Without tracking the displayed document id and `isPartial`,
+     * every 300ms batch looked like a brand-new settled comment and replayed the ticker roll.
+     */
+    it('never rolls when a stream without assistantRun flips isLoading to false mid-stream', () => {
+        withAnimationsEnabled(() => {
+            const tree = renderContainer()
+            emitComment(OLD)
+
+            emitComment('Thinking...', { id: 'preconfig-1', isLoading: true })
+            expect(outgoingRows(tree)).toHaveLength(0)
+
+            for (const text of [
+                'On December 8, 1914',
+                'On December 8, 1914, the Battle of the Falkland Islands',
+                'On December 8, 1914, the Battle of the Falkland Islands took place.',
+            ]) {
+                emitComment(text, { id: 'preconfig-1', isLoading: false })
+                expect(outgoingRows(tree)).toHaveLength(0)
+                expect(rowText(tree, 'last-comment-incoming-row')).toContain(text)
+            }
+
+            emitComment(NEW, { id: 'next-comment', isLoading: false })
+            expect(outgoingRows(tree)).toHaveLength(1)
+            expect(rowText(tree, 'last-comment-incoming-row')).toContain('just landed')
+        })
+    })
+
+    it('never rolls across isPartial stream chunks and final settlement without assistantRun', () => {
+        withAnimationsEnabled(() => {
+            const tree = renderContainer()
+            emitComment(OLD)
+
+            for (const text of ['First batch', 'First batch, second batch', 'First batch, second batch, third batch']) {
+                emitComment(text, { id: 'partial-1', isLoading: false, isPartial: true })
+                expect(outgoingRows(tree)).toHaveLength(0)
+            }
+
+            emitComment('First batch, second batch, third batch. Done.', {
+                id: 'partial-1',
+                isLoading: false,
+                isPartial: false,
+            })
+            expect(outgoingRows(tree)).toHaveLength(0)
+            expect(rowText(tree, 'last-comment-incoming-row')).toContain('Done.')
+        })
+    })
+
+    it('still animates across different chats that share a deterministic comment id', () => {
+        withAnimationsEnabled(() => {
+            const first = renderContainer({ objectId: 'task-1' })
+            emitComment('Prompt for task one', { id: 'scheduled-prompt' })
+            act(() => first.unmount())
+
+            const second = renderContainer({ objectId: 'task-2' })
+            emitComment('Prompt for task two', { id: 'scheduled-prompt' })
+
+            expect(rowText(second, 'last-comment-incoming-row')).toContain('Prompt for task two')
+            // Cross-chat remounts roll in alone; verify an arrival actually armed via the incoming transform.
+            const incoming = second.root.findByProps({ testID: 'last-comment-incoming-row' }, { deep: false })
+            expect(incoming.props.style).toEqual(
+                expect.arrayContaining([expect.objectContaining({ transform: expect.any(Array) })])
+            )
+        })
+    })
 })

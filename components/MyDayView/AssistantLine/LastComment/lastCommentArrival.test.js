@@ -7,6 +7,7 @@ import renderer, { act } from 'react-test-renderer'
 import { Text } from 'react-native'
 
 import {
+    buildLastCommentIdentity,
     buildLastCommentKey,
     getSeenLastCommentKey,
     markLastCommentSeen,
@@ -79,6 +80,23 @@ describe('lastCommentArrival', () => {
                 commentText: 'x'.repeat(5000),
             })
             expect(key.length).toBeLessThan(64)
+        })
+    })
+
+    describe('buildLastCommentIdentity', () => {
+        it('qualifies comment ids by chat so deterministic ids cannot collide across chats', () => {
+            const first = buildLastCommentIdentity({
+                objectType: 'tasks',
+                objectId: 'task-1',
+                commentId: 'scheduled-prompt',
+            })
+            const second = buildLastCommentIdentity({
+                objectType: 'tasks',
+                objectId: 'task-2',
+                commentId: 'scheduled-prompt',
+            })
+            expect(first).not.toBe(second)
+            expect(buildLastCommentIdentity({ objectType: 'tasks', objectId: 'task-1', commentId: null })).toBeNull()
         })
     })
 
@@ -246,6 +264,56 @@ describe('lastCommentArrival', () => {
             other.update({ commentKey: 'complete', commentId: 'answer-1', isStreaming: false })
 
             expect(other.arrival()).toEqual(expect.any(Number))
+        })
+
+        // Streams without assistantRunMetadata (pre-config tasks, daily topics, etc.) flip
+        // `isLoading` to false on the first text batch. Every subsequent chunk rewrites the same
+        // comment document and must stay quiet rather than rolling on every batch.
+        it('stays quiet across repeated in-place chunks of the same comment even after isStreaming clears', () => {
+            const probe = renderProbe({ scopeKey: SCOPE, commentKey: 'previous', commentId: 'old-1' })
+            probe.update({ commentKey: 'thinking', commentId: 'answer-1', isStreaming: true })
+            expect(probe.arrival()).toBeNull()
+
+            for (const key of ['chunk-1', 'chunk-2', 'chunk-3', 'chunk-4']) {
+                probe.update({ commentKey: key, commentId: 'answer-1', isStreaming: false })
+                expect(probe.arrival()).toBeNull()
+            }
+
+            // A subsequent distinct comment still announces normally.
+            probe.update({ commentKey: 'next-comment', commentId: 'answer-2', isStreaming: false })
+            expect(probe.arrival()).toEqual(expect.any(Number))
+        })
+
+        // Even if the slot first sees a comment after its live flag cleared, only the initial
+        // arrival may animate — subsequent rewrites of that same comment document update in place.
+        it('does not replay the arrival animation on in-place edits or late chunks of the displayed comment', () => {
+            const probe = renderProbe({ scopeKey: SCOPE, commentKey: 'previous', commentId: 'old-1' })
+            probe.update({ commentKey: 'chunk-1', commentId: 'answer-1', isStreaming: false })
+            const firstArrival = probe.arrival()
+            expect(firstArrival).toEqual(expect.any(Number))
+
+            probe.update({ commentKey: 'chunk-2', commentId: 'answer-1', isStreaming: false })
+            probe.update({ commentKey: 'chunk-3', commentId: 'answer-1', isStreaming: false })
+            expect(probe.arrival()).toBe(firstArrival)
+        })
+
+        it('keeps the displayed document id across a same-text cache handover and clears it when another id-less preview takes over', () => {
+            const first = renderProbe({ scopeKey: SCOPE, commentKey: 'same-text', commentId: null })
+            // Watcher lands with the same text, attaching the document id quietly.
+            first.update({ commentKey: 'same-text', commentId: 'answer-1', isStreaming: false })
+            expect(first.arrival()).toBeNull()
+            // An immediate in-place rewrite of that same document stays quiet.
+            first.update({ commentKey: 'same-text-updated', commentId: 'answer-1', isStreaming: false })
+            expect(first.arrival()).toBeNull()
+
+            // Another chat's cached preview (no id) replaces it and clears the old document id.
+            first.update({ commentKey: 'other-chat-cached', commentId: null, isStreaming: false })
+            const afterOther = first.arrival()
+            expect(afterOther).toEqual(expect.any(Number))
+
+            // Returning to answer-1 afterwards is a genuine arrival again.
+            first.update({ commentKey: 'same-text-final', commentId: 'answer-1', isStreaming: false })
+            expect(first.arrival()).toBeGreaterThan(afterOther)
         })
     })
 })

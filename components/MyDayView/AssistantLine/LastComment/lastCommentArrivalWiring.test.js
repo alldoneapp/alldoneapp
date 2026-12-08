@@ -173,6 +173,18 @@ describe('AT-2511 — the arrival signal reaches the card', () => {
         second.unmount()
     })
 
+    it('announces across different chats even when they share a deterministic comment id', () => {
+        const first = renderContainer({ objectId: 'task-1' })
+        emitComment('First recurring prompt', 'scheduled-prompt')
+        first.unmount()
+
+        const second = renderContainer({ objectId: 'task-2' })
+        emitComment('Second recurring prompt', 'scheduled-prompt')
+
+        expect(second.arrivalId()).toEqual(expect.any(Number))
+        second.unmount()
+    })
+
     it('stays quiet when navigation remounts the slot onto the same comment', () => {
         const first = renderContainer()
         emitComment('Unchanged answer')

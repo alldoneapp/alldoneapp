@@ -62,6 +62,20 @@ import { useEffect, useRef, useState } from 'react'
 const seenCommentKeys = new Map()
 
 /**
+ * The comment document identity (`buildLastCommentIdentity`) this slot is currently displaying,
+ * per scope.
+ *
+ * `seenCommentKeys` hashes the displayed text so cache → watcher handovers stay quiet even when
+ * the cache holds no comment id. Once a watcher document IS on screen, however, rewriting that
+ * SAME document in place (batched stream chunks whose `isLoading` flag cleared on the first chunk
+ * without an `assistantRun`, post-stream link/card updates, or edits) changes `commentKey` even
+ * though no new comment arrived. Remembering the currently displayed document id keeps every
+ * in-place rewrite quiet without muting a genuinely different comment — or even the same id
+ * returning after another comment took the slot.
+ */
+const seenCommentIds = new Map()
+
+/**
  * AT-2511 follow-up — the comment id this slot is currently watching STREAM, per scope.
  *
  * Needed because "do not animate while streaming" is not enough on its own. The assistant's
@@ -102,11 +116,33 @@ export const buildLastCommentKey = ({ objectType, objectId, commentText }) => {
     return `${objectType || ''}:${objectId || ''}:${commentText.length}:${digest(commentText)}`
 }
 
+/**
+ * Chat-scoped identity of a comment document. Qualifying by `objectType` + `objectId` prevents
+ * deterministic comment ids reused across different chats (such as `scheduled-prompt`) from
+ * colliding and suppressing a genuine cross-chat arrival.
+ */
+export const buildLastCommentIdentity = ({ objectType, objectId, commentId }) => {
+    if (!commentId) return null
+    return `${objectType || ''}:${objectId || ''}:${commentId}`
+}
+
 export const getSeenLastCommentKey = scopeKey => (scopeKey ? seenCommentKeys.get(scopeKey) || null : null)
 
 export const markLastCommentSeen = (scopeKey, commentKey) => {
     if (!scopeKey || !commentKey) return
     seenCommentKeys.set(scopeKey, commentKey)
+}
+
+export const getSeenLastCommentId = scopeKey => (scopeKey ? seenCommentIds.get(scopeKey) || null : null)
+
+export const markLastCommentIdSeen = (scopeKey, commentId) => {
+    if (!scopeKey || !commentId) return
+    seenCommentIds.set(scopeKey, commentId)
+}
+
+export const clearSeenLastCommentId = scopeKey => {
+    if (!scopeKey) return
+    seenCommentIds.delete(scopeKey)
 }
 
 export const getStreamingCommentId = scopeKey => (scopeKey ? streamingCommentIds.get(scopeKey) || null : null)
@@ -124,6 +160,7 @@ export const clearLastCommentStreaming = scopeKey => {
 /** Exported for tests: module-level state outlives a test file otherwise. */
 export const resetLastCommentArrivals = () => {
     seenCommentKeys.clear()
+    seenCommentIds.clear()
     streamingCommentIds.clear()
     arrivalCounter = 0
 }
@@ -155,7 +192,17 @@ export const useLastCommentArrival = ({
         if (!scopeKey || !commentKey) return
 
         const seen = getSeenLastCommentKey(scopeKey)
+        const seenId = getSeenLastCommentId(scopeKey)
+        const streamingId = getStreamingCommentId(scopeKey)
+
         markLastCommentSeen(scopeKey, commentKey)
+        if (commentId) {
+            markLastCommentIdSeen(scopeKey, commentId)
+        } else if (seen !== commentKey) {
+            // A different comment arrived without a document id (for example, a cached preview
+            // from another chat), so the previous document is no longer on screen.
+            clearSeenLastCommentId(scopeKey)
+        }
 
         /**
          * A streamed answer is WATCHED, not announced.
@@ -175,10 +222,11 @@ export const useLastCommentArrival = ({
             return
         }
 
-        // The settling write of the very comment we just watched stream. Its text is normally
-        // longer than the last live write (batched updates + a final flush), so it arrives as a new
-        // key and would otherwise roll the finished answer away and back in.
-        if (commentId && getStreamingCommentId(scopeKey) === commentId) {
+        // The settling write of a comment we watched stream, OR any subsequent in-place update to
+        // the exact same comment document already displayed in this slot (for example, a stream
+        // whose `isLoading` flag cleared on chunk 1 without an `assistantRun`, post-stream link or
+        // card updates, or edits). A comment rewriting itself is not a new comment arriving.
+        if (commentId && (streamingId === commentId || seenId === commentId)) {
             clearLastCommentStreaming(scopeKey)
             lastAnimatedKeyRef.current = commentKey
             return

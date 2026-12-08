@@ -11969,6 +11969,7 @@ async function storeChunks(
         }
         comment.isLoading = true
         comment.isThinking = false
+        comment.isPartial = true
 
         let commentText = ''
         let thinkingMode = false
@@ -12321,6 +12322,7 @@ async function storeChunks(
                 originalContent: vmHandoffText,
                 isLoading: false,
                 isThinking: false,
+                isPartial: false,
                 suppressAssistantReply: true,
                 ...(assistantRun
                     ? { assistantRun: { ...assistantRun, status: 'completed', completedAt: Date.now() } }
@@ -12365,6 +12367,7 @@ async function storeChunks(
                 ;({ commentId, comment } = formatMessage(objectType, initialStatusMessage, assistantId))
                 comment.isLoading = true
                 comment.isThinking = false
+                comment.isPartial = true
                 if (assistantRun) comment.assistantRun = { ...assistantRun, status: 'running' }
                 commentRef = admin
                     .firestore()
@@ -12398,6 +12401,7 @@ async function storeChunks(
                 commentText,
                 isLoading: false,
                 isThinking: false,
+                isPartial: false,
                 assistantRun: assistantRun
                     ? {
                           ...assistantRun,
@@ -12425,7 +12429,7 @@ async function storeChunks(
 
         finalizeFailedAssistantRunComment = async failureMessage => {
             await openVmFollowup()
-            if (!assistantRun && !failureMessage) return
+            if (!assistantRun && !failureMessage && !committed) return
             if (updateTimeout) {
                 clearTimeout(updateTimeout)
                 updateTimeout = null
@@ -12435,6 +12439,7 @@ async function storeChunks(
             const updateData = {
                 isLoading: false,
                 isThinking: false,
+                isPartial: false,
             }
             if (failureMessage) updateData.commentText = failureMessage
             if (assistantRun) {
@@ -13288,6 +13293,7 @@ async function storeChunks(
             const finalUpdate = {
                 isLoading: false,
                 isThinking: false,
+                isPartial: false,
                 ...(vmFollowupStarted ? { created: Date.now() } : {}),
             }
             if (truncationMarked) {

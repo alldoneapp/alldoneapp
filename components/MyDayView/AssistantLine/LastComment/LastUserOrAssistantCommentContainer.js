@@ -10,7 +10,7 @@ import { useSelector } from 'react-redux'
 import LastAssistantCommentWrapper from './LastAssistantCommentWrapper'
 import { getAllUnreadCommentIds, getPreviewComment, getUnreadCommentsCount } from './unreadCommentsHelper'
 import { LastCommentPreviewSkeleton } from '../AssistantLineSkeleton'
-import { buildLastCommentKey, useLastCommentArrival } from './lastCommentArrival'
+import { buildLastCommentIdentity, buildLastCommentKey, useLastCommentArrival } from './lastCommentArrival'
 import { isLiveComment } from './liveComment'
 
 const MAX_COMMENTS_TO_VERIFY_UNREAD = 100
@@ -66,7 +66,7 @@ export default function LastUserOrAssistantCommentContainer({
     const arrivalId = useLastCommentArrival({
         scopeKey,
         commentKey: buildLastCommentKey({ objectType, objectId, commentText }),
-        commentId: displayedComment?.id ?? null,
+        commentId: buildLastCommentIdentity({ objectType, objectId, commentId: displayedComment?.id }),
         isStreaming: isLiveComment(displayedComment) || isSpokenTranscript,
     })
 
