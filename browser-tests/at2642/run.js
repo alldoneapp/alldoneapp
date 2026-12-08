@@ -50,15 +50,13 @@ async function main() {
         await page.evaluate(() => document.fonts.ready)
         await page.waitForTimeout(500)
         if (errors.length) throw new Error(`Browser render error: ${errors.join('; ')}`)
-        const title = page.getByText('General tasks: Alldone Consulting')
+        const title = page.getByTestId('general-tasks-header').locator(':scope > div').first()
         await title.waitFor({ state: 'attached' })
         const row = page.getByTestId('general-tasks-row')
-        const header = title.locator('..')
+        const header = page.getByTestId('general-tasks-header')
         const background = page.getByText('Reminder')
         const initial = await page.evaluate(() => {
-            const titleNode = [...document.querySelectorAll('*')].find(
-                node => node.textContent === 'General tasks: Alldone Consulting' && node.children.length === 0
-            )
+            const titleNode = document.querySelector('[data-testid="general-tasks-header"]').firstElementChild
             const headerNode = titleNode.parentElement
             const reminderNode = [...document.querySelectorAll('*')].find(
                 node => node.textContent === 'Reminder' && node.children.length === 0
@@ -85,7 +83,7 @@ async function main() {
         if (Math.abs(initial.rowLeft - initial.headerLeft) > 1) {
             throw new Error(`Idle row is displaced: ${JSON.stringify(initial)}`)
         }
-        if (!initial.topmostAtReminder.includes('General tasks:')) {
+        if (!initial.topmostAtReminder.includes('General tasks')) {
             throw new Error(`Reminder paints above idle row: ${JSON.stringify(initial)}`)
         }
         if (initial.titleX >= initial.reminderX) throw new Error(`Idle title shifted: ${JSON.stringify(initial)}`)
@@ -98,10 +96,7 @@ async function main() {
         await page.waitForTimeout(100)
         const revealed = await background.evaluate(node => {
             const box = node.getBoundingClientRect()
-            const titleNode = [...document.querySelectorAll('*')].find(
-                candidate =>
-                    candidate.textContent === 'General tasks: Alldone Consulting' && candidate.children.length === 0
-            )
+            const titleNode = document.querySelector('[data-testid="general-tasks-header"]').firstElementChild
             return { actionX: box.x, headerRight: titleNode.parentElement.getBoundingClientRect().right }
         })
         await row.screenshot({ path: path.join(out, 'swiped.png') })
@@ -111,9 +106,7 @@ async function main() {
         }
         await page.waitForTimeout(500)
         const settled = await page.evaluate(() => {
-            const titleNode = [...document.querySelectorAll('*')].find(
-                node => node.textContent === 'General tasks: Alldone Consulting' && node.children.length === 0
-            )
+            const titleNode = document.querySelector('[data-testid="general-tasks-header"]').firstElementChild
             return {
                 rowLeft: document.querySelector('[data-testid="general-tasks-row"]').getBoundingClientRect().left,
                 headerLeft: titleNode.parentElement.getBoundingClientRect().left,
@@ -126,7 +119,7 @@ async function main() {
         await page.goto(`http://127.0.0.1:${server.address().port}`)
         const properties = page.getByText('Properties')
         await properties.waitFor({ state: 'attached' })
-        const oppositeBox = await page.getByText('General tasks: Alldone Consulting').locator('..').boundingBox()
+        const oppositeBox = await page.getByTestId('general-tasks-header').boundingBox()
         await page.mouse.move(oppositeBox.x + oppositeBox.width * 0.3, oppositeBox.y + oppositeBox.height / 2)
         await page.mouse.down()
         await page.mouse.move(oppositeBox.x + oppositeBox.width * 0.3 + 250, oppositeBox.y + oppositeBox.height / 2, {
@@ -134,10 +127,7 @@ async function main() {
         })
         await page.waitForTimeout(100)
         const opposite = await properties.evaluate(node => {
-            const titleNode = [...document.querySelectorAll('*')].find(
-                candidate =>
-                    candidate.textContent === 'General tasks: Alldone Consulting' && candidate.children.length === 0
-            )
+            const titleNode = document.querySelector('[data-testid="general-tasks-header"]').firstElementChild
             return {
                 actionRight: node.getBoundingClientRect().right,
                 headerLeft: titleNode.parentElement.getBoundingClientRect().left,

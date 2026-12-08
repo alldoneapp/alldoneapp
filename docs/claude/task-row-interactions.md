@@ -397,10 +397,8 @@ badge. Decided with the product owner:
   and its outline grow with them; the old 32px spacer is gone. The beside/own-line decision
   (`goalHeaderTagsLayout.js`) uses the chips' ONE-ROW width (`measureUnwrappedRowWidth`); the
   wrapped box would flip the decision back on every layout.
-- **"General tasks" header** has no progress: no box, no tinted panel. Inside a project card the
-  shared `goalRowOutline` is its only frame (its own border was the doubled outline); standalone it
-  keeps one 1px border. The title starts at `GENERAL_TASKS_TITLE_INSET` (71px), exactly where goal
-  titles start. A real 0% goal still shows its "0%" box and the 61px fill column.
+- **"General tasks" header: SUPERSEDED by AT-3235 below** (no frame, no goal inset). AT-3217 removed
+  the empty progress box and tinted panel; a real 0% goal still shows its "0%" box and fill column.
 
 Pinned (goal and General tasks headers) by
 `GoalsView/goalHeaderTagsLayout.test.js`, `OpenTasksView/GeneralTasksHeader.test.js`, and in real
@@ -471,3 +469,27 @@ Pinned by `SocialText/Content.test.js`, `SocialText/LeftTagsAndIcons.test.js`,
 real Chromium by `browser-tests/at3217/run.js` (all rows incl. VM/calendar/priority/Email/reminder
 combinations, 360/466/570/900px, badge clicks). With `AT3217_REPORT_ONLY=1` the same test reports
 342 findings on master (!985) and 299 on follow-up 2 (calendar, priority and VM rows still hanging).
+
+## "General tasks" header is a section label, not a goal row (AT-3235)
+
+History (git): until AT-3217 the header copied a goal row (61px tinted progress column with an
+empty 52x32 box, `05e6b90bf8^`); before Sep 2026 the same inside a project-coloured border. AT-3217
+removed the box but kept the goal-row frame and 71px title indent, which the owner reported as "a
+goal with something missing" that crowds the add-task line. Options compared in context (lightweight
+label + divider, compact tinted band with the project name, the recovered pre-AT-3217 row); the
+owner's review picks between them. Implemented: the lightweight label.
+
+- `GeneralTasksHeader` renders "General tasks" (`subtitle2`, `Text02`) at
+  `GENERAL_TASKS_LABEL_INSET` (8px = `TaskPresentationLayout.listContainer` padding), i.e. on the
+  add-task icon / checkbox column, with a 1px divider in the group outline colour
+  (`ProjectSectionBorderContext`, else `GROUP_OUTLINE_COLOR`). No frame of its own, no goal inset;
+  goal rows are unchanged and are what is framed now.
+- The project name is shown only where no project card line names it (`ProjectSectionContext`
+  false, e.g. the `embedded` assistant-profile timeline), as secondary `Text03` text. Both All
+  projects and a single project render the header inside a `ProjectSection` card.
+- The swipe (left: project properties, right: postpone the group) and its at-rest surface cover
+  are unchanged; `de.json` now has "Allgemeine Aufgaben" (German showed the English key before).
+
+Pinned by `OpenTasksView/GeneralTasksHeader.test.js` and in real Chromium by
+`browser-tests/at3235/run.js` (all projects / single project / embedded, 360/466/860/1200px, light
+and dark, de/en, swipe opens the postpone popup). It fails on master's header (48 findings).

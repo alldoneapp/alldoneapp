@@ -1170,34 +1170,3 @@ CTA's font lives on `.anna-gold-notice button.anna-gold-notice-cta`: a plain cla
 shell's `.anna-shell button:not(…) { font: inherit }` reset. Pinned by `AnnaGoldNotice.test.js`,
 the "Gold notice (AT-3211)" block of `AnnaConversation.test.js`, and `browser-tests/at3211/run.js`
 (light/dark, 760px/360px, de/en/es).
-
-## Assistant Mode messages are chat bubbles on both sides (AT-3233, 2026-12-08)
-
-Anna's answers used to be plain text across the whole chat column, with only the user's messages
-in a grey box, and the Thinking card (`AssistantProgress`, `width: 100%`) spanned the column too.
-Now every message is a bubble (decided with the task owner): **Anna on the left in the neutral grey**
-(`--anna-neutral` with `--anna-border`), **the user on the right in the blue tint** (`--anna-tint`
-with a 22% accent border), each with a 4px corner on its sender's top side. Both **fit their content** up
-to one shared maximum, `--anna-bubble-max`: 85% of the conversation column, 92% when the column
-is 520px or narrower. The breakpoint follows the **conversation column**, not the window, because
-that column is narrow in the desktop sidebar (Both) as well as on a phone. It is a plain-CSS step on
-`.anna-messages`, `clamp(85%, (521px - 100%) * 1000, 92%)`, and **not a container query**: a query
-container gets layout containment, which would make the scroller the containing block of every
-`position: fixed` element inside a message. The custom property is substituted where it is used, so
-its percentages resolve against each bubble's column.
-
-The classes come from one helper, `annaMessageBubble.js` (`getAnnaMessageClassName`,
-`isAnnaMessageWorking`): `anna-message-user` or `anna-message-assistant`, plus
-`anna-message-working` while an assistant message shows a **card instead of text**. That covers the
-Thinking card of a live chat run (`showsAssistantLiveActivity`) and a VM approval
-(`isAwaitingVmInteraction`), which are the same cases `MessageItemBody` draws them for. A working message
-takes the full `--anna-bubble-max` width on Anna's side and draws no bubble of its own: the card
-already is one, and a bubble around it would be a card in a card. The local pending card before any text
-exists (`.anna-pending-activity`) uses the same classes. A plain loading text with a spinner (no
-chat run) keeps its bubble. The AT-3119 skeleton draws the same two bubbles.
-
-Pinned by `annaMessageBubble.test.js` (helper and the CSS rules it relies on), the AT-3233
-assertions in `AnnaConversation.test.js`, and `browser-tests/at3233`. That harness measures sides,
-fit and maximum widths, and the Thinking width, at 1440px (chat alone and beside a screen), 390px
-and 320px, light and dark. `browser-tests/at2917` and `at2927` render through the same helper, so
-their overflow checks cover the answer bubbles too.

@@ -800,6 +800,21 @@ production showed the phantom line. `run.js` copies the template's universal-sel
 node browser-tests/at3217/run.js     # AT3217_REPORT_ONLY=1 to print findings without failing
 ```
 
+### `at3235/` — the "General tasks" header as a section label
+
+Real `ProjectSection` + `ProjectHeader`, a 0% goal (`GoalItemPresentation`) with its `NewTaskSection`,
+and the General tasks group (`SwipeableGeneralTasksHeader`, `NewTaskSection`, `TaskItem`s) in All
+projects, a selected project and the `embedded` (no card) context, at 360/466/860/1200 px, light and
+dark, de and en. `?variant=a|b|c` renders the design mockups (label + divider, tinted band with the
+project name, the pre-AT-3217 row copied from git) in the same slot; `real` is the app's header.
+For `real` it asserts: the label text (project name only when embedded), no progress box or frame
+of its own, a divider, at most 40px, label on the add-task icon / checkbox column, add-task line
+directly below, one line, no overflow, and a swipe opens the postpone popup for the group.
+
+```bash
+node browser-tests/at3235/run.js   # AT3235_VARIANTS=real,a,b,c AT3235_REPORT_ONLY=1 for the options
+```
+
 ### `at3219/` — sections inline in the "Anna on top" card, the rest under More
 
 Real `MainSectionTabsHeader` ('sectionsTop') with its `SectionInlineGroup`, `AppPopover` and
