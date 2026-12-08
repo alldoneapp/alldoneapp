@@ -1,5 +1,5 @@
 {
     "url": "https://my.alldone.app/",
-    "storageBucket": "alldonealeph.appspot.com",
+    "storageBucket": "alldoneprod-media-eu",
     "storageBackupBucket": "gs://alldoneprod-eu-backups"
 }
