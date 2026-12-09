@@ -16,7 +16,7 @@ export default function NoComment({ projectId, assistant }) {
     const projectLastCommentTint = useProjectSectionLastCommentTint()
 
     const createNewChat = () => {
-        createBotQuickTopic(assistant)
+        createBotQuickTopic(assistant, '', { autoTitle: true })
     }
 
     const inAllProjects = checkIfSelectedAllProjects(selectedProjectIndex)

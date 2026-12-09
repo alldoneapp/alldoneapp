@@ -13,6 +13,37 @@ Assistant Mode, WhatsApp (text, voice notes, chat cards), WhatsApp/phone calls, 
 - **Rollout continuity:** `loadAnnaHistoryContext` (shared by `loadWhatsAppHistoryContext`) includes bounded point-reads for today/yesterday legacy `BotChat`/`Heartbeat`/`MacApp` topics; WhatsApp chat-card taps accept both `AnnaChat` and `BotChat`; Menubar accepts both `AnnaChat` and legacy `MacApp`; `getDailyHeartbeatChatIds` checks `AnnaChat`, `Heartbeat`, and `BotChat`.
 - **UI:** `AnnaMessageAuthor.js` renders a subtle localized channel pill (`WhatsApp`, `WhatsApp call`, `Phone call`, `Voice call`, `Mac App`, `Email`, `Heartbeat`) for non-web turns. Coverage: `dailyThreadHistory.test.js`, AT-3225 cases in `annaWorkspace.test.js`, `assistantHeartbeat.test.js`, `whatsAppChatCardReplies.test.js`, `whatsAppHistoryContext.test.js`, `whatsAppResultMirror.test.js`, `emailDailyTopic.test.js`, and `AnnaMessageAuthor.test.js`.
 
+## A new Assistant Chat topic is named from its first prompt (AT-3249, 2026-12-09)
+
+`createBotQuickTopic` titles a topic `<Assistant> <> <First name> <date> <n>`. For the typed Assistant
+Chat entry points (assistant line send in `AssistantOptions`, "Start a new topic" in `NoComment`,
+"New chat with" in `ChatWith`) the client passes `autoTitle: true`; the callable then writes a marker
+`quickTopicAutoTitles/{projectId}/topics/{chatId}` (`userId`, `originalTitle`, `status: 'pending'`) in
+the same batch as the chat. `onCreateObjectCommentSecondGen` runs `maybeAutoTitleQuickTopic`
+(`functions/Chats/quickTopicAutoTitle.js`) for every topic comment, which appends
+`: <subject>` (2-6 words, the prompt's language, `MODEL_GPT6_LUNA`, Gold source `topic_title`) to the
+recorded original title. Product decisions (Karsten, 2026-12-09):
+
+- **Scope:** typed chats only. Voice-call topics and topics opened with a generated prompt (Prioritize
+  tasks, wiki correction, pre-config tasks) pass no `autoTitle` and keep the plain title. Topics
+  created before AT-3249 have no marker and are never renamed.
+- **Only the first prompt:** only the trigger of the creator's first user comment (by `created`) acts;
+  a follow-up's trigger returns `follow_up` even when it is delivered first, and a finished marker
+  (`done` / `skipped` / `failed`) ends every later attempt.
+- **Retry and race safety:** a lease in a transaction (`generating`, `leaseUntil`, 3 attempts max)
+  lets one delivery work at a time; the rename is a transaction that applies only while the chat title
+  still equals `originalTitle`, so the suffix is never appended twice and a manual edit (before or
+  during generation) is never overwritten. Gold is settled after that transaction and only by the run
+  holding the lease, so a redelivery never charges twice.
+- **Fallback:** empty prompt after cleanup, balance at or below 0, model error/timeout or an empty
+  answer keep the original title; the function never throws into the comment trigger, so the
+  conversation is unaffected.
+- The marker is server-only (`firestore.rules` denies all client access) because the run bills the
+  topic's creator; it is never stored on the chat, where a client writing the whole chat back could
+  re-arm it. Coverage: `functions/Chats/quickTopicAutoTitle.test.js` (in-memory Firestore with
+  optimistic transactions) and the AT-3249 cases in `createBotQuickTopic.test.js`,
+  `assistantHelper.quickTopicModel.test.js`, `AssistantOptions.test.js`, `NoComment.test.js`.
+
 ## The commissioning chat always links the task the work continues in (AT-3096, 2026-11-18)
 
 Karsten asked in a CTO chat for weekly project-description updates; the reply was "Die Umsetzung

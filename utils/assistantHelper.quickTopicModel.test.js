@@ -150,3 +150,24 @@ it.each([
     expect(primeThreadAssistantModel).not.toHaveBeenCalled()
     expect(createObjectMessage).toHaveBeenCalledTimes(1)
 })
+
+describe('auto title request (AT-3249)', () => {
+    it('asks the server for a subject when a typed Assistant Chat entry point opts in', async () => {
+        await start({ autoTitle: true })
+
+        expect(createBotQuickTopicChat).toHaveBeenCalledWith(expect.objectContaining({ autoTitle: true }))
+    })
+
+    it('sends the exact request as before for every other caller', async () => {
+        await start({})
+
+        expect(createBotQuickTopicChat).toHaveBeenCalledWith({
+            projectId: 'p1',
+            chatId: 'chat-1',
+            quickDateId: expect.stringMatching(/^\d{8}$/),
+            assistantId: 'assistant-1',
+            titlePrefix: expect.stringMatching(/^Anna <> Karsten \d{2}\.\d{2}\.\d{4}$/),
+            isAssistantEnabled: true,
+        })
+    })
+})

@@ -212,6 +212,8 @@ export default function AssistantOptions({
                     skipNavigation: true,
                     enableAssistant: true,
                     projectId: conversationProjectId,
+                    // AT-3249: the server appends a subject from this first prompt to the title.
+                    autoTitle: true,
                     // `createObjectMessage` starts the assistant callable after writing the user's
                     // comment, then returns without waiting for the run. If that callable fails,
                     // is cancelled, or completes without posting, the line and any open thread

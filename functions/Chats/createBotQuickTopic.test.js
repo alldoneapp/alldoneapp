@@ -115,4 +115,50 @@ describe('createBotQuickTopic', () => {
         expect(collection).not.toHaveBeenCalled()
         expect(batch.commit).not.toHaveBeenCalled()
     })
+
+    describe('auto title marker (AT-3249)', () => {
+        const markerPath = 'quickTopicAutoTitles/project-1/topics/chat-1'
+
+        it('records the exact title it wrote for a typed Assistant Chat topic, in the same batch', async () => {
+            const { db, writes } = createDb()
+
+            await createBotQuickTopic({ db, ...request, autoTitle: true })
+
+            expect(writes).toContainEqual({
+                operation: 'create',
+                path: markerPath,
+                data: {
+                    projectId: 'project-1',
+                    chatId: 'chat-1',
+                    userId: 'actor',
+                    originalTitle: 'Assistant <> Karsten 30.08.2026 3',
+                    status: 'pending',
+                    created: 1234,
+                },
+            })
+        })
+
+        it.each([
+            ['omitted', {}],
+            ['false', { autoTitle: false }],
+            ['not strictly true', { autoTitle: 'true' }],
+        ])('writes no marker when autoTitle is %s (other topic flows unchanged)', async (_label, extra) => {
+            const { db, writes } = createDb()
+
+            await createBotQuickTopic({ db, ...request, ...extra })
+
+            expect(writes.map(write => write.path)).not.toContain(markerPath)
+            expect(writes).toHaveLength(4)
+        })
+
+        it('does not re-arm a topic on a retried call', async () => {
+            const { db, writes } = createDb({
+                existingChat: { creatorId: 'actor', type: 'topics', title: 'Assistant <> Karsten 30.08.2026 3: Plan' },
+            })
+
+            await createBotQuickTopic({ db, ...request, autoTitle: true })
+
+            expect(writes).toEqual([])
+        })
+    })
 })

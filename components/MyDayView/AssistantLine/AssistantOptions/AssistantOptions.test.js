@@ -367,6 +367,8 @@ describe('AssistantOptions layout', () => {
                 skipNavigation: true,
                 enableAssistant: true,
                 projectId: 'selected-project',
+                // AT-3249: the assistant line is a typed Assistant Chat entry point.
+                autoTitle: true,
                 onAssistantRunSettled: expect.any(Function),
             }
         )

@@ -8,7 +8,7 @@ import { createBotQuickTopic } from '../../../../utils/assistantHelper'
 
 export default function ChatWith({ assistant }) {
     const createTopic = () => {
-        createBotQuickTopic(assistant)
+        createBotQuickTopic(assistant, '', { autoTitle: true })
     }
 
     return (

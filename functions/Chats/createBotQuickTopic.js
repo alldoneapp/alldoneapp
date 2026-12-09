@@ -1,6 +1,7 @@
 'use strict'
 
 const { buildObjectAccessProjection } = require('../shared/objectAccessProjection')
+const { buildQuickTopicAutoTitleMarker, getQuickTopicAutoTitlePath } = require('./quickTopicAutoTitle')
 
 const PUBLIC_FOR_ALL = 0
 const MAX_TITLE_PREFIX_LENGTH = 500
@@ -37,6 +38,9 @@ async function createBotQuickTopic({
     quickDateId,
     titlePrefix,
     isAssistantEnabled,
+    // AT-3249: the typed Assistant Chat entry points ask for a subject from the first prompt. Only
+    // a newly created topic gets the marker, so a retried call never re-arms a finished one.
+    autoTitle = false,
     now = Date.now(),
 }) {
     validateQuickTopicRequest({ actorId, projectId, chatId, assistantId, quickDateId, titlePrefix })
@@ -101,6 +105,12 @@ async function createBotQuickTopic({
     batch.set(db.doc(`followers/${projectId}/topics/${chatId}`), { usersFollowing })
     batch.set(db.doc(`usersFollowing/${projectId}/entries/${actorId}`), { topics: { [chatId]: true } }, { merge: true })
     batch.update(projectRef, { lastChatActionDate: now })
+    if (autoTitle === true) {
+        batch.create(
+            db.doc(getQuickTopicAutoTitlePath(projectId, chatId)),
+            buildQuickTopicAutoTitleMarker({ projectId, chatId, userId: actorId, title, now })
+        )
+    }
     await batch.commit()
 
     return {

@@ -190,6 +190,11 @@ export const createBotQuickTopic = async (assistant, initialMessage = '', option
             // AT-3162: the model picked in the assistant line for this new chat. Null (or the
             // inherit entry) leaves the assistant's own model, exactly as before.
             assistantModelOverride = null,
+            // AT-3249: the typed Assistant Chat entry points (assistant line, "Chat with") ask the
+            // server to append a subject from the first user prompt to the title. Voice calls and
+            // topics opened with a generated prompt (Prioritize tasks, wiki correction, pre-config
+            // tasks) leave it off and keep the plain title.
+            autoTitle = false,
         } = options
         const pinnedModel = normalizeThreadAssistantModelSelection(assistantModelOverride)
 
@@ -222,6 +227,7 @@ export const createBotQuickTopic = async (assistant, initialMessage = '', option
                 assistantId: assistant.uid,
                 titlePrefix,
                 isAssistantEnabled: enableAssistant,
+                ...(autoTitle === true ? { autoTitle: true } : {}),
             })
             logEvent('new_chat', { id: chatId })
 

@@ -1081,6 +1081,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // AT-3249: marker that lets the comment trigger append a subject from the first prompt to a new
+    // Assistant Chat topic, billed to its creator. Written only by the createBotQuickTopic callable
+    // as the caller; a client must never create, re-arm or read one.
+    match /quickTopicAutoTitles/{document=**} {
+      allow read, write: if false;
+    }
+
     // Server-managed queue of AI workflow step runs. Its ids are the idempotency key that stops a
     // redelivered task update from paying for the same assistant run twice, so clients must never
     // be able to read or forge one.

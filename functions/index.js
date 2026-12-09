@@ -522,7 +522,8 @@ exports.markChatNotificationsReadSecondGen = onCall(
 async function executeCreateBotQuickTopicRequest(request) {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication is required')
 
-    const { projectId, chatId, assistantId, quickDateId, titlePrefix, isAssistantEnabled } = request.data || {}
+    const { projectId, chatId, assistantId, quickDateId, titlePrefix, isAssistantEnabled, autoTitle } =
+        request.data || {}
     await assertProjectAccess(request.auth.uid, projectId)
 
     const { BotQuickTopicError, createBotQuickTopic } = require('./Chats/createBotQuickTopic')
@@ -536,6 +537,7 @@ async function executeCreateBotQuickTopicRequest(request) {
             quickDateId,
             titlePrefix,
             isAssistantEnabled: isAssistantEnabled === true,
+            autoTitle: autoTitle === true,
         })
     } catch (error) {
         if (error instanceof BotQuickTopicError) throw new HttpsError(error.code, error.message)
@@ -5482,6 +5484,20 @@ exports.onCreateObjectCommentSecondGen = onDocumentCreated(
     },
     async event => {
         const { projectId, objectType, objectId, commentId } = event.params
+        // AT-3249: a new Assistant Chat topic takes its subject from the creator's first prompt.
+        // Started first and awaited last so the model call does not delay the steps below; it never
+        // throws, and its marker makes a redelivered event a no-op.
+        const autoTitleRun =
+            objectType === 'topics'
+                ? require('./Chats/quickTopicAutoTitle').maybeAutoTitleQuickTopic({
+                      db: admin.firestore(),
+                      projectId,
+                      objectType,
+                      objectId,
+                      commentId,
+                      comment: event.data.data() || {},
+                  })
+                : null
         if (objectType === 'tasks') {
             const { captureTaskPriorityCommentFeedback } = require('./Assistant/taskPriorityLearning')
             try {
@@ -5539,6 +5555,7 @@ exports.onCreateObjectCommentSecondGen = onDocumentCreated(
         if (isMissedRunCandidate(commentData, { projectId, objectType, objectId })) {
             await enqueueMissedAssistantRunCheck({ projectId, objectType, objectId, commentId }, commentData)
         }
+        if (autoTitleRun) await autoTitleRun
     }
 )
 

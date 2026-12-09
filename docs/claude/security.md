@@ -127,6 +127,10 @@ server reads only the bound value:
   comment (`workflowAiPromptOverride`) runs there only when the owner wrote it (`requestedByUserId`)
   in that same transition. The payer must be in `projects/{id}.userIds` at enqueue and at dispatch.
 - Calendar routing feedback markers must carry the writer as `requestedByUserId`.
+- The automatic topic subject (AT-3249) bills the `userId` of its marker in
+  `quickTopicAutoTitles/{projectId}/topics/{chatId}`, which only the `createBotQuickTopic` callable
+  writes as `request.auth.uid` (clients are denied the collection), and runs only on a first comment
+  whose rules-bound `creatorId` is that user. See `assistant-runs.md`.
 - Gmail stars of email tasks (AT-3165): the task triggers change a mailbox only from the server-owned
   `users/{owner}/gmailTaskStars/{taskId}` entry written when the server starred it, never from the
   task's unbound `gmailData` (see `email.md`). The Gmail star import's cursor, lease and claims

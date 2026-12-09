@@ -67,6 +67,7 @@ function getTransactionLabel(source) {
         vm_execution_refund: 'VM task refund',
         vm_result_summary: 'VM result summary',
         task_result_summary: 'Task result summary',
+        topic_title: 'Topic title',
         mcp_tool_call: 'MCP tool call',
         knowledge_base_ingest: 'Project wiki update',
         project_description_update: 'Project description update',

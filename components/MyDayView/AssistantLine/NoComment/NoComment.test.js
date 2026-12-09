@@ -5,6 +5,7 @@ import renderer, { act } from 'react-test-renderer'
 import NoComment from './NoComment'
 import { ProjectSectionLastCommentTintContext } from '../../../TaskListView/TaskHierarchy'
 import { colors } from '../../../styles/global'
+import { createBotQuickTopic } from '../../../../utils/assistantHelper'
 
 jest.mock('react-redux', () => ({
     useSelector: selector => selector({ selectedProjectIndex: 0 }),
@@ -36,6 +37,18 @@ describe('NoComment project context background (AT-2537)', () => {
         const tree = renderer.create(<NoComment projectId="project-1" assistant={{ uid: 'assistant-1' }} />)
 
         expect(backgroundColorOf(tree)).toBe(colors.Grey300)
+        act(() => tree.unmount())
+    })
+})
+
+describe('NoComment new topic (AT-3249)', () => {
+    it('opens an empty topic that takes its subject from the first typed prompt', () => {
+        const assistant = { uid: 'assistant-1' }
+        const tree = renderer.create(<NoComment projectId="project-1" assistant={assistant} />)
+
+        act(() => tree.root.findByType(TouchableOpacity).props.onPress())
+
+        expect(createBotQuickTopic).toHaveBeenCalledWith(assistant, '', { autoTitle: true })
         act(() => tree.unmount())
     })
 })
