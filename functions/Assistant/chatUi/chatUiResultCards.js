@@ -11,7 +11,8 @@
 //
 // - Task (create_task, update_task): the task and "Done" (completeTask) and "Postpone" (postponeTask
 //   to tomorrow, offered only while the task is due today or earlier, so it never pulls a task
-//   forward). AT-3241: the buttons follow the task's workflow (shared/taskCardWorkflow.js): an open
+//   forward; since AT-3243 the app opens its Postpone popup for this button instead and the person
+//   picks the date, see ChatUi/chatUiPostpone.js). AT-3241: the buttons follow the task's workflow (shared/taskCardWorkflow.js): an open
 //   task with a workflow gets "Hand to <first step>" (startTaskWorkflow) instead of Done, a task on a
 //   step gets no Done, and Postpone only on the requester's own review step. No card for a task that
 //   is done or that this call completed, for a comment-only update, a bulk update or a task handed to
