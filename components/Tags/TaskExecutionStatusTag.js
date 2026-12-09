@@ -15,7 +15,6 @@ import {
     EXECUTION_STATE_QUEUED,
     resolveTaskExecutionStatus,
 } from './taskExecutionStatus'
-import TaskChatPopup from '../UIComponents/FloatModals/RichCommentModal/TaskChatPopup'
 
 /**
  * AT-3099 — the single execution status chip of a task row. Replaces the pair of the workflow-run
@@ -41,7 +40,7 @@ export const buildExecutionStatusTooltip = (status, label) => {
     return lines.join('\n')
 }
 
-export function TaskExecutionStatusChip({ projectId, task, session, style, onAnswer = null }) {
+export function TaskExecutionStatusChip({ projectId, task, session, style }) {
     const [retrying, setRetrying] = useState(false)
     const status = resolveTaskExecutionStatus({ task, session })
     const label = status ? translate(EXECUTION_STATE_LABELS[status.state]) : ''
@@ -55,10 +54,6 @@ export function TaskExecutionStatusChip({ projectId, task, session, style, onAns
 
     const presentation = STATE_PRESENTATION[status.state]
     const retryable = status.retryable
-    // AT-3244: "Waiting for you" opens the task's comment popup, where the VM's question or approval
-    // is answered, without leaving the list. Answering/approving stays a click inside the popup.
-    const answerable = status.state === EXECUTION_STATE_AWAITING_USER && !!onAnswer
-    const press = () => (answerable ? onAnswer() : retry())
     const retry = async () => {
         if (!retryable || retrying) return
         setRetrying(true)
@@ -76,12 +71,10 @@ export function TaskExecutionStatusChip({ projectId, task, session, style, onAns
             ref={setTooltip}
             testID="task-execution-status-tag"
             style={[localStyles.container, { borderColor: presentation.color }, style]}
-            onPress={press}
-            disabled={!(retryable || answerable) || retrying}
-            accessibilityRole={retryable || answerable ? 'button' : 'text'}
-            accessibilityLabel={
-                retryable ? translate('Retry assistant task') : answerable ? translate('Answer in task chat') : label
-            }
+            onPress={retry}
+            disabled={!retryable || retrying}
+            accessibilityRole={retryable ? 'button' : 'text'}
+            accessibilityLabel={retryable ? translate('Retry assistant task') : label}
             accessibilityHint={tooltip}
         >
             <Icon name={retryable ? 'refresh-cw' : presentation.icon} size={12} color={presentation.color} />
@@ -92,14 +85,8 @@ export function TaskExecutionStatusChip({ projectId, task, session, style, onAns
     )
 }
 
-/**
- * @param {object} props
- * @param {boolean} [props.answerInPopup] AT-3244: a "Waiting for you" chip opens the task's comment
- *        popup. Off where the chip is already inside that popup (TaskPresentation `inCommentPopup`).
- */
-export default function TaskExecutionStatusTag({ projectId, task, style, answerInPopup = false }) {
+export default function TaskExecutionStatusTag({ projectId, task, style }) {
     const [session, setSession] = useState(null)
-    const [answering, setAnswering] = useState(false)
     const taskId = task?.id
     // A task whose thread never hosted a VM job has no session to watch (AT-2907).
     const hasVmSession = task?.hasVmSession === true
@@ -110,18 +97,7 @@ export default function TaskExecutionStatusTag({ projectId, task, style, answerI
         return watchVmSessionStatus(projectId, taskId, setSession)
     }, [projectId, taskId, hasVmSession])
 
-    return (
-        <>
-            <TaskExecutionStatusChip
-                projectId={projectId}
-                task={task}
-                session={session}
-                style={style}
-                onAnswer={answerInPopup && taskId ? () => setAnswering(true) : null}
-            />
-            {answering && <TaskChatPopup projectId={projectId} taskId={taskId} onClose={() => setAnswering(false)} />}
-        </>
-    )
+    return <TaskExecutionStatusChip projectId={projectId} task={task} session={session} style={style} />
 }
 
 const localStyles = StyleSheet.create({

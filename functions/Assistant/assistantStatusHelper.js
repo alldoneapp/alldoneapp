@@ -15,8 +15,6 @@ const { getObjectDocPath } = require('../shared/privacyAccess')
  * @param {Array} userIdsToNotify - Users to notify
  * @param {Array} isPublicFor - Visibility settings
  * @param {Array} followerIds - Follower IDs
- * @param {{ replyTarget?: object|null }} [options] - `replyTarget`: the task chat a notice asks the
- *        user to answer in (AT-3244, noticeReplyTarget.js)
  * @returns {Promise<string>} The comment ID
  */
 async function createInitialStatusMessage(
@@ -27,8 +25,7 @@ async function createInitialStatusMessage(
     statusMessage,
     userIdsToNotify,
     isPublicFor,
-    followerIds = [],
-    { replyTarget = null } = {}
+    followerIds = []
 ) {
     console.log('📝 STATUS MESSAGE: Creating initial status message:', {
         projectId,
@@ -59,8 +56,6 @@ async function createInitialStatusMessage(
         originalContent: statusMessage,
         fromAssistant: true,
         suppressAssistantReply: true,
-        // AT-3244: the task chat this notice asks the user to answer in (noticeReplyTarget.js).
-        ...(replyTarget ? { replyTarget } : {}),
     }
 
     // Create comment in Firestore

@@ -58,23 +58,6 @@ test('selects the new status thread in project, global and assistant previews fo
     expect(mockRefs.has('users/assistant-1')).toBe(false)
 })
 
-// AT-3244: a notice that asks for an answer in a task chat carries that chat as structured data.
-test('stores a reply target on the message only when one is given', async () => {
-    const replyTarget = { projectId: 'p-task', objectType: 'tasks', objectId: 'task-9', reason: 'vm_input' }
-    await createInitialStatusMessage('p', 'topics', 'anna-topic', 'anna', 'Answer it', [], [], ['u'], { replyTarget })
-    const withTarget = [...mockRefs.values()].find(ref => ref.path.startsWith('chatComments/p/topics/anna-topic/'))
-    expect(withTarget.set.mock.calls[0][0]).toMatchObject({
-        commentText: 'Answer it',
-        fromAssistant: true,
-        replyTarget,
-    })
-
-    mockRefs.clear()
-    await createInitialStatusMessage('p', 'topics', 'anna-topic', 'anna', 'Plain', [], [], ['u'])
-    const plain = [...mockRefs.values()].find(ref => ref.path.startsWith('chatComments/p/topics/anna-topic/'))
-    expect(plain.set.mock.calls[0][0]).not.toHaveProperty('replyTarget')
-})
-
 describe('getParentObjectPath', () => {
     test.each([
         ['tasks', 'items/project-1/tasks/object-1'],

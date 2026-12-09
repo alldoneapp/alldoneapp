@@ -25,7 +25,6 @@ const admin = require('firebase-admin')
 const { getBaseUrl } = require('../Utils/HelperFunctionsCloud')
 const { buildVmChatPath } = require('./vmHostTaskHelper')
 const { loadNoticeLanguage, noticeText, quoteNotice } = require('./noticeLanguage')
-const { replyTargetFields } = require('./noticeReplyTarget')
 
 const QUESTION_MAX = 300
 const PLAN_SNIPPET_MAX = 600
@@ -142,16 +141,7 @@ async function notifyVmInputNeededInOrigin({
             message,
             [pending.userId],
             [],
-            [pending.userId],
-            // AT-3244: the link opens the task's comment popup, where the question is answered.
-            replyTargetFields({
-                projectId: pending.projectId,
-                objectType: pending.objectType || 'tasks',
-                objectId: pending.objectId,
-                reason: 'vm_input',
-                interactionKind: interaction?.kind || 'clarification',
-                requestId,
-            })
+            [pending.userId]
         )
         console.log('🖥️ VM JOB: Announced a waiting question in the origin conversation', {
             correlationId: pending.correlationId,

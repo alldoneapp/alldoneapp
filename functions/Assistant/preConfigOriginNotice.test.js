@@ -217,18 +217,6 @@ describe('posting', () => {
         expect(createInitialStatusMessage.mock.calls[0][5]).toEqual([])
     })
 
-    test('only "waits for your message in the task" names the task chat to answer in (AT-3244)', async () => {
-        const ids = { db: taskDb(), origin: ORIGIN, projectId: 'p-task', taskId: 'task-1', userId: USER }
-        await postPreConfigResultNotice({ ...ids, result: { success: true, status: 'webhook_ready' } })
-        expect(createInitialStatusMessage.mock.calls[0][4]).toMatch(/^💬 PT-7/)
-        expect(createInitialStatusMessage.mock.calls[0][8]).toEqual({
-            replyTarget: { projectId: 'p-task', objectType: 'tasks', objectId: 'task-1', reason: 'template_waiting' },
-        })
-
-        await postPreConfigResultNotice({ ...ids, error: new Error('model down') })
-        expect(createInitialStatusMessage.mock.calls[1]).toHaveLength(8)
-    })
-
     test('a failed run posts the failure line and asks for no summary', async () => {
         await postPreConfigResultNotice({
             db: taskDb(),

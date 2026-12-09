@@ -12,7 +12,6 @@ import { useSelector } from 'react-redux'
 import useGetMessages from '../../hooks/Chats/useGetMessages'
 import { getAssistantFromState } from '../AdminPanel/Assistants/assistantStateLookup'
 import AnnaMessageBody from './AnnaMessageBody'
-import { getAnnaReplyPath } from './annaReplyTarget'
 import { ChatUiReplyContext } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiReply'
 import { getAnnaWorkspaceContext } from '../../utils/annaWorkspaceContext'
 import { getTimestampInMilliseconds } from '../ChatsView/Utils/ChatHelper'
@@ -1153,9 +1152,6 @@ function AnnaThreadMessages({
                         data-anna-message-id={message.id}
                         data-anna-chat-id={chatId}
                         data-anna-project-id={thread.projectId}
-                        // AT-3244: a server notice that asks for an answer in a task chat names that
-                        // chat; its link opens the task's comment popup (AnnaShell.interceptLink).
-                        data-anna-reply-path={getAnnaReplyPath(message) || undefined}
                         // AT-3233: both sides are chat bubbles (annaMessageBubble.js).
                         className={getAnnaMessageClassName({
                             own,

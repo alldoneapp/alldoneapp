@@ -627,14 +627,6 @@ describe('notifyDelegationOriginOnHumanStep', () => {
         expect(text).toContain(`https://my.alldone.app/projects/${PROJECT}/tasks/${TASK}/chat`)
     })
 
-    // AT-3244: the task link opens the task's comment popup; nothing is approved by the notice itself.
-    it('names the task chat as a structured reply target for its review', async () => {
-        expect(await notify()).toBe(true)
-        expect(mockCreateInitialStatusMessage.mock.calls[0][8]).toEqual({
-            replyTarget: { projectId: PROJECT, objectType: 'tasks', objectId: TASK, reason: 'workflow_review' },
-        })
-    })
-
     // AT-3074: the detailed result stays in the task chat; Anna's chat gets her summary and the link.
     it('posts Anna’s summary and the task link, never the result itself', async () => {
         expect(await notify()).toBe(true)

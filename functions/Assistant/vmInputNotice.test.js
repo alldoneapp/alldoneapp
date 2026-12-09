@@ -108,28 +108,6 @@ describe('notifyVmInputNeededInOrigin', () => {
         expect(mockStore.get(JOB).originInputNoticeRequestId).toBe('req-1')
     })
 
-    it('names the task chat to answer in as a structured reply target, for every kind (AT-3244)', async () => {
-        expect(await notify()).toBe(true)
-        expect(mockCreateInitialStatusMessage.mock.calls[0][8]).toEqual({
-            replyTarget: {
-                projectId: PROJECT,
-                objectType: 'tasks',
-                objectId: TASK,
-                reason: 'vm_input',
-                interactionKind: 'clarification',
-                requestId: 'req-1',
-            },
-        })
-
-        seedWaitingJob({ interactionRequestId: 'req-2' })
-        expect(await notify(job(), { requestId: 'req-2', kind: 'tool_approval', toolName: 'git push' })).toBe(true)
-        expect(mockCreateInitialStatusMessage.mock.calls[1][8].replyTarget).toMatchObject({
-            reason: 'vm_input',
-            interactionKind: 'tool_approval',
-            requestId: 'req-2',
-        })
-    })
-
     it('uses the origin conversation the job carries when an assistant started it elsewhere', async () => {
         mockStore.set(`items/${PROJECT}/tasks/${TASK}`, { userId: OWNER, name: 'Research competitors' })
         const fromWhatsApp = job({

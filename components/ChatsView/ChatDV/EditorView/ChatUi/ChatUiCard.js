@@ -14,7 +14,6 @@ import { chatUiErrorText } from './chatUiErrors'
 import { actionLabel, describeHostAction } from './chatUiHost'
 import { loadChatUiChart } from './loadChatUiChart'
 import { isTaskCardAction, taskActionFits, taskCardStateOf, useLiveTask } from './chatUiTaskWorkflow'
-import { openTaskPostponePicker, postponedText } from './chatUiPostpone'
 import {
     IRREVERSIBLE_ACTIONS,
     MAX_RENDER_DEPTH,
@@ -63,10 +62,6 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
     // carries it may come later); `last`: the last press, for "Try again".
     const [local, setLocal] = useState({ busy: null, error: '', state: null, last: null })
     const [Chart, setChart] = useState(null)
-    // AT-3243: the task whose Postpone popup this card opened, with the due date it had then, so the
-    // card can say where the task went once a date was picked (nothing while open or cancelled).
-    const [picker, setPicker] = useState(null)
-    const pickedTask = useLiveTask(picker?.projectId, picker?.taskId, !!picker)
     const mounted = useRef(true)
     useEffect(
         () => () => {
@@ -117,39 +112,12 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
     }
     const retry = () => local.last && press(local.last.componentId, local.last.values, { ...local.last, force: true })
 
-    // AT-3243: a task button needs no line that repeats the task when the card shows that very task
-    // right above it (the tool card for create_task / update_task). Only when it is the ONE task on
-    // the card: with several, or none, the line is what tells which task a button acts on.
-    const shownTaskKey = singleShownTaskKey(surface)
-    const repeatsShownTask = (component, name) => {
-        if (!shownTaskKey || !isTaskCardAction(name)) return false
-        const context = component.action?.event?.context || {}
-        return `${context.projectId}/${context.taskId}` === shownTaskKey
-    }
-    const isCompactTaskButton = childId => {
-        const component = surface.byId.get(childId)
-        if (component?.component !== 'Button') return false
-        const name = actionNameOf(component)
-        return isHostAction(name) && actions[childId]?.name === name && repeatsShownTask(component, name)
-    }
-
-    // AT-3243: Postpone lets the person pick the date in the app's Postpone popup. Opening writes
-    // nothing and the card records no outcome; the popup saves the date (or nothing, on cancel).
-    const openPostponePicker = (component, task) => {
-        if (locked || local.busy || !task) return
-        const projectId = component.action?.event?.context?.projectId
-        if (openTaskPostponePicker({ projectId, task })) {
-            update({ error: '' })
-            setPicker({ projectId, taskId: task.id, dueDate: task.dueDate })
-        }
-    }
-
-    const hostLine = (spec, name, description = describeHostAction(spec)) => {
+    const hostLine = (spec, name) => {
         const blocked = blockedBy(spec)
         return (
             <>
                 <Text style={styles.host} testID="chat-ui-host">
-                    {description}
+                    {describeHostAction(spec)}
                 </Text>
                 {IRREVERSIBLE_ACTIONS.has(name) && !isFinalState(state) && (
                     <Text style={styles.caption}>{translate('chat_ui_cannot_undo')}</Text>
@@ -166,10 +134,8 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
     // AT-3241: a task action (Done, Postpone, hand to the first workflow step) is shown only while it
     // fits where the task stands NOW, for this viewer, so an older card never offers Done on a task in
     // its workflow. Once the card has an outcome (or a press is running) it stays as it was pressed.
-    // `view` is the element, or a function of the live task (null while the card is locked).
     const gateTaskAction = (component, name, spec, view) => {
-        const draw = task => (typeof view === 'function' ? view(task) : view)
-        if (!isTaskCardAction(name) || locked) return draw(null)
+        if (!isTaskCardAction(name) || locked) return view
         const context = component.action?.event?.context || {}
         return (
             <ChatUiTaskActionGate
@@ -179,21 +145,12 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                 spec={spec}
                 viewerUid={me}
             >
-                {draw}
+                {view}
             </ChatUiTaskActionGate>
         )
     }
 
-    const actionButton = ({
-        id,
-        label,
-        variant = 'default',
-        onPress,
-        disabled,
-        testID = 'chat-ui-button',
-        accessibilityLabel,
-        accessibilityHint,
-    }) => {
+    const actionButton = ({ id, label, variant = 'default', onPress, disabled, testID = 'chat-ui-button' }) => {
         const chosen = state?.componentId === id || local.busy === id
         return (
             <TouchableOpacity
@@ -203,8 +160,6 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                 disabled={disabled}
                 accessibilityRole="button"
                 accessibilityState={{ disabled }}
-                accessibilityLabel={accessibilityLabel}
-                accessibilityHint={accessibilityHint}
                 testID={testID}
             >
                 <Text style={[styles.buttonText, styles[`buttonText_${variant}`]]}>{label}</Text>
@@ -232,40 +187,8 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                         {renderNode(component.child, depth + 1, nextPath)}
                     </View>
                 )
-            case 'Column': {
-                // AT-3243: task buttons that follow each other (Done, Postpone, hand to a step) share
-                // one row and wrap when the card is narrow.
-                const groups = []
-                childIdsOf(component).forEach(childId => {
-                    const compact = isCompactTaskButton(childId)
-                    const last = groups[groups.length - 1]
-                    if (compact && last?.compact) last.ids.push(childId)
-                    else groups.push({ compact, ids: [childId] })
-                })
-                return (
-                    <View style={styles.column}>
-                        {groups.map(group =>
-                            group.compact ? (
-                                <View
-                                    key={group.ids.join('|')}
-                                    style={[styles.stackItem, styles.actionRow]}
-                                    testID="chat-ui-task-actions"
-                                >
-                                    {group.ids.map(childId => (
-                                        <React.Fragment key={childId}>
-                                            {renderNode(childId, depth + 1, nextPath)}
-                                        </React.Fragment>
-                                    ))}
-                                </View>
-                            ) : (
-                                <View key={group.ids[0]} style={styles.stackItem}>
-                                    {renderNode(group.ids[0], depth + 1, nextPath)}
-                                </View>
-                            )
-                        )}
-                    </View>
-                )
-            }
+            case 'Column':
+                return <View style={styles.column}>{children(styles.stackItem)}</View>
             case 'Row':
                 return <View style={styles.row}>{children(styles.rowItem)}</View>
             case 'Text': {
@@ -346,40 +269,21 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                     // not shown, so a card cannot put "Yes" on a button that sends an email.
                     const spec = actions[id]
                     if (!spec || spec.name !== name) return null
-                    const picksDate = name === 'postponeTask'
-                    const compact = repeatsShownTask(component, name)
-                    return gateTaskAction(component, name, spec, task => {
-                        const button = actionButton({
-                            id,
-                            label: actionLabel(name, spec),
-                            variant: component.variant || 'default',
-                            onPress: picksDate ? () => openPostponePicker(component, task) : () => press(id),
-                            disabled: locked || !!blockedBy(spec) || (picksDate && !task),
-                            // Without its line the button still names its task for a screen reader.
-                            accessibilityLabel: compact
-                                ? picksDate
-                                    ? translate('chat_ui_host_postponeTask_pick', { task: spec.host?.taskName || '' })
-                                    : describeHostAction(spec) || undefined
-                                : undefined,
-                            accessibilityHint: picksDate ? translate('chat_ui_postpone_pick_hint') : undefined,
-                        })
-                        if (compact) return button
-                        return (
-                            <View style={styles.action}>
-                                {hostLine(
-                                    spec,
-                                    name,
-                                    // Not "to tomorrow": the date is picked in the popup.
-                                    picksDate
-                                        ? translate('chat_ui_host_postponeTask_pick', {
-                                              task: spec.host?.taskName || '',
-                                          })
-                                        : undefined
-                                )}
-                                {button}
-                            </View>
-                        )
-                    })
+                    return gateTaskAction(
+                        component,
+                        name,
+                        spec,
+                        <View style={styles.action}>
+                            {hostLine(spec, name)}
+                            {actionButton({
+                                id,
+                                label: actionLabel(name, spec),
+                                variant: component.variant || 'default',
+                                onPress: () => press(id),
+                                disabled: locked || !!blockedBy(spec),
+                            })}
+                        </View>
+                    )
                 }
                 if (name !== REPLY_ACTION) return null
                 const labelComponent = surface.byId.get(component.child)
@@ -473,18 +377,12 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
     }
 
     const outcome = state ? outcomeText(state, actions) : ''
-    const postponed = picker && pickedTask.status === 'ready' ? postponedText(picker.dueDate, pickedTask.task) : ''
     const undoSpec = state?.status === 'done' && state.undo && !state.undone ? actions[state.componentId] : null
     const canUndo = !!undoSpec && undoSpec.ownerUserId === me
     return (
         <View style={styles.surface} testID="chat-ui-surface">
             {renderNode('root', 0, new Set())}
             {!!local.busy && <Text style={styles.status}>{translate('chat_ui_sending')}</Text>}
-            {!local.busy && !!postponed && (
-                <Text style={styles.status} accessibilityLiveRegion="polite" testID="chat-ui-postponed">
-                    {postponed}
-                </Text>
-            )}
             {!local.busy && !!outcome && (
                 <Text style={[styles.status, state.status === 'failed' && styles.error]} testID="chat-ui-outcome">
                     {outcome}
@@ -519,17 +417,7 @@ function ChatUiTaskActionGate({ projectId, taskId, name, spec, viewerUid, childr
     const { status, task } = useLiveTask(projectId, taskId)
     if (status !== 'ready') return null
     const state = taskCardStateOf(projectId, task)
-    return taskActionFits(name, spec, task, state, viewerUid) ? children(task) : null
-}
-
-/** `projectId/taskId` of the one task a card shows as an ObjectCard, or '' (none, several, a list). */
-function singleShownTaskKey(surface) {
-    const tasks = []
-    for (const component of surface.byId.values()) {
-        if (component.component === 'ObjectList' && component.objectType === 'task') return ''
-        if (component.component === 'ObjectCard' && component.objectType === 'task') tasks.push(component)
-    }
-    return tasks.length === 1 ? `${tasks[0].projectId}/${tasks[0].objectId}` : ''
+    return taskActionFits(name, spec, task, state, viewerUid) ? children : null
 }
 
 function outcomeText(state, actions) {
@@ -624,13 +512,6 @@ const styles = StyleSheet.create({
         flexDirection: 'column',
         alignItems: 'flex-start',
     },
-    actionRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        columnGap: 8,
-        rowGap: 8,
-    },
     host: {
         marginBottom: 6,
         fontSize: 13,
@@ -658,15 +539,11 @@ const styles = StyleSheet.create({
     },
     button: {
         alignSelf: 'flex-start',
-        maxWidth: '100%',
         paddingHorizontal: 14,
         paddingVertical: 7,
         borderRadius: 4,
     },
     button_primary: {
-        // Same height as an outlined button next to it in a row of task actions (AT-3243).
-        borderWidth: 1,
-        borderColor: colors.Primary100,
         backgroundColor: colors.Primary100,
     },
     button_default: {

@@ -25,7 +25,6 @@ const admin = require('firebase-admin')
 const { getBaseUrl } = require('../Utils/HelperFunctionsCloud')
 const { isProjectMemberData } = require('../shared/privacyAccess')
 const { buildNoticeTaskLabel, loadNoticeLanguage, noticeText } = require('./noticeLanguage')
-const { replyTargetFields } = require('./noticeReplyTarget')
 
 const TASK_RESULT_SUMMARY_GOLD_SOURCE = 'task_result_summary'
 
@@ -120,7 +119,7 @@ async function loadTask(db, projectId, taskId) {
     }
 }
 
-async function postNotice(origin, text, userId, options = undefined) {
+async function postNotice(origin, text, userId) {
     const { createInitialStatusMessage } = require('./assistantStatusHelper')
     await createInitialStatusMessage(
         origin.originProjectId,
@@ -130,8 +129,7 @@ async function postNotice(origin, text, userId, options = undefined) {
         text,
         [],
         [],
-        [userId],
-        ...(options ? [options] : [])
+        [userId]
     )
 }
 
@@ -192,12 +190,7 @@ async function postPreConfigResultNotice({
         await postNotice(
             origin,
             buildResultNoticeText({ task, outcome, summary, link: buildTaskLink(projectId, taskId), language }),
-            userId,
-            // AT-3244: only "waits for your message in the task" asks for an answer there; its link
-            // opens the task's comment popup. Every other outcome keeps a plain task link.
-            outcome === 'waiting'
-                ? replyTargetFields({ projectId, objectId: taskId, reason: 'template_waiting' })
-                : undefined
+            userId
         )
         return true
     } catch (noticeError) {
