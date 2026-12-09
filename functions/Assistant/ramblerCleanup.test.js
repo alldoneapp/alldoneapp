@@ -33,6 +33,10 @@ const {
     resolveCleanupReasoningEffort,
     RAMBLER_SYSTEM_PROMPT,
     TARGET_KIND_RULES,
+    MAX_ASSISTANT_DESCRIPTION_LENGTH,
+    MAX_ASSISTANT_INSTRUCTIONS_LENGTH,
+    MAX_PROJECT_CONTEXT_LENGTH,
+    MAX_USER_CONTEXT_LENGTH,
 } = require('./ramblerCleanup')
 
 const mockClient = { chat: { completions: { create: mockCreate } } }
@@ -195,6 +199,24 @@ describe('buildRamblerUserContent', () => {
         })
         expect(content).toContain('do not repeat or rewrite it')
         expect(content).not.toContain('x'.repeat(2001))
+    })
+
+    test('caps bloated assistant instructions and workspace context so cleanup stays fast', () => {
+        const content = buildRamblerUserContent({
+            transcript: 'hello',
+            targetKind: 'generic',
+            assistant: {
+                displayName: 'Anna',
+                description: 'd'.repeat(MAX_ASSISTANT_DESCRIPTION_LENGTH + 100),
+                instructions: 'i'.repeat(MAX_ASSISTANT_INSTRUCTIONS_LENGTH + 500),
+            },
+            projectContext: 'p'.repeat(MAX_PROJECT_CONTEXT_LENGTH + 500),
+            userContext: 'u'.repeat(MAX_USER_CONTEXT_LENGTH + 500),
+        })
+        expect(content).not.toContain('d'.repeat(MAX_ASSISTANT_DESCRIPTION_LENGTH + 1))
+        expect(content).not.toContain('i'.repeat(MAX_ASSISTANT_INSTRUCTIONS_LENGTH + 1))
+        expect(content).not.toContain('p'.repeat(MAX_PROJECT_CONTEXT_LENGTH + 1))
+        expect(content).not.toContain('u'.repeat(MAX_USER_CONTEXT_LENGTH + 1))
     })
 
     test('the transcript comes last so it cannot impersonate the surrounding instructions', () => {

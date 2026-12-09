@@ -4,6 +4,8 @@ const {
     loadRambleCleanupContext,
     buildProjectDescriptionContextMessage,
     buildUserDescriptionContextMessage,
+    MAX_PROJECT_DESCRIPTION_CHARS,
+    MAX_USER_DESCRIPTION_CHARS,
 } = require('./ramblerContext')
 
 function createMockDb({ docs = {}, collections = {} } = {}) {
@@ -80,7 +82,28 @@ describe('ramblerContext', () => {
         expect(context.userContext).toContain('- User: Karsten')
         expect(context.userContext).toContain('Founder')
         expect(context.userContext).toContain('Product lead')
-        expect(context.userContext).toContain('Works on Alldone dictation')
+        // The 4,000-char nightly private profile is intentionally omitted on dictation cleanup
+        // to keep input tokens small and avoid an extra Firestore read.
+        expect(context.userContext).not.toContain('Works on Alldone dictation')
+        expect(db.doc).not.toHaveBeenCalledWith('assistantProfiles/u1')
+    })
+
+    test('truncates oversized project and user descriptions to keep cleanup prompts lean', () => {
+        const longProject = buildProjectDescriptionContextMessage('p1', {
+            name: 'Demo',
+            description: 'p'.repeat(MAX_PROJECT_DESCRIPTION_CHARS + 200),
+        })
+        const longUser = buildUserDescriptionContextMessage(
+            'p1',
+            'u1',
+            { name: 'Ada', extendedDescription: 'u'.repeat(MAX_USER_DESCRIPTION_CHARS + 200) },
+            { name: 'Demo', usersData: { u1: { description: 'm'.repeat(MAX_USER_DESCRIPTION_CHARS + 200) } } }
+        )
+
+        expect(longProject).not.toContain('p'.repeat(MAX_PROJECT_DESCRIPTION_CHARS + 1))
+        expect(longProject).toContain('…')
+        expect(longUser).not.toContain('u'.repeat(MAX_USER_DESCRIPTION_CHARS + 1))
+        expect(longUser).not.toContain('m'.repeat(MAX_USER_DESCRIPTION_CHARS + 1))
     })
 
     test('falls back to user defaultAssistantId and then project/global fallback assistants', async () => {

@@ -15,12 +15,22 @@
  */
 
 const admin = require('firebase-admin')
-const { getAssistantProfileContextLines } = require('../AssistantProfile/assistantProfileContext')
 
 const GLOBAL_PROJECT_ID = 'globalProject'
+// Dictation cleanup only needs brief domain/vocabulary cues (workspace proper nouns are already
+// injected via `userVoiceVocabulary`). Capping descriptions and omitting the 4,000-char nightly
+// private assistant profile cuts ~2,000+ uncached input tokens and removes an extra Firestore read.
+const MAX_PROJECT_DESCRIPTION_CHARS = 500
+const MAX_USER_DESCRIPTION_CHARS = 400
 
 function normalizeText(value) {
     return typeof value === 'string' ? value.trim() : ''
+}
+
+function truncateText(value, maxChars) {
+    const trimmed = normalizeText(value)
+    if (!trimmed || trimmed.length <= maxChars) return trimmed
+    return `${trimmed.slice(0, maxChars).trimEnd()}…`
 }
 
 async function fetchDocsBatch(db, refs) {
@@ -34,7 +44,7 @@ async function fetchDocsBatch(db, refs) {
 function buildProjectDescriptionContextMessage(projectId, projectData) {
     if (!projectId || !projectData || typeof projectData !== 'object') return ''
 
-    const description = typeof projectData.description === 'string' ? projectData.description : ''
+    const description = truncateText(projectData.description, MAX_PROJECT_DESCRIPTION_CHARS)
     return [
         'Project description for this chat/thread:',
         `- Project: ${projectData.name || projectId}`,
@@ -44,23 +54,27 @@ function buildProjectDescriptionContextMessage(projectId, projectData) {
     ].join('\n')
 }
 
-function buildUserDescriptionContextMessage(projectId, userId, userData, projectData, profileLines = []) {
+function buildUserDescriptionContextMessage(projectId, userId, userData, projectData) {
     if (!userId || !userData || typeof userData !== 'object') return ''
 
     const project = projectData && typeof projectData === 'object' ? projectData : {}
     const projectUserData = project?.usersData?.[userId] || {}
-    const globalDescription =
+    const globalDescription = truncateText(
         typeof userData.extendedDescription === 'string' && userData.extendedDescription.trim()
             ? userData.extendedDescription
             : typeof userData.description === 'string'
               ? userData.description
-              : ''
-    const projectDescription =
+              : '',
+        MAX_USER_DESCRIPTION_CHARS
+    )
+    const projectDescription = truncateText(
         typeof projectUserData.extendedDescription === 'string' && projectUserData.extendedDescription.trim()
             ? projectUserData.extendedDescription
             : typeof projectUserData.description === 'string'
               ? projectUserData.description
-              : ''
+              : '',
+        MAX_USER_DESCRIPTION_CHARS
+    )
 
     const lines = [
         'Global user description from settings:',
@@ -79,10 +93,6 @@ function buildUserDescriptionContextMessage(projectId, userId, userData, project
             '- Description:',
             projectDescription || '(empty)'
         )
-    }
-
-    if (Array.isArray(profileLines) && profileLines.length > 0) {
-        lines.push('', ...profileLines)
     }
 
     return lines.join('\n')
@@ -180,13 +190,12 @@ async function resolveRambleAssistant({ db, projectId, projectData, userData }) 
 async function loadRambleCleanupContext({ db = null, userData, projectData = null, projectId, userId }) {
     try {
         const firestore = db || admin.firestore()
-        const [assistant, profileLines] = await Promise.all([
-            resolveRambleAssistant({ db: firestore, projectId, projectData, userData }).catch(() => null),
-            getAssistantProfileContextLines({ db: firestore, userId }).catch(() => []),
-        ])
+        const assistant = await resolveRambleAssistant({ db: firestore, projectId, projectData, userData }).catch(
+            () => null
+        )
 
         const projectContext = buildProjectDescriptionContextMessage(projectId, projectData)
-        const userContext = buildUserDescriptionContextMessage(projectId, userId, userData, projectData, profileLines)
+        const userContext = buildUserDescriptionContextMessage(projectId, userId, userData, projectData)
 
         return { assistant, projectContext, userContext }
     } catch (error) {
@@ -201,4 +210,6 @@ module.exports = {
     buildProjectDescriptionContextMessage,
     buildUserDescriptionContextMessage,
     GLOBAL_PROJECT_ID,
+    MAX_PROJECT_DESCRIPTION_CHARS,
+    MAX_USER_DESCRIPTION_CHARS,
 }

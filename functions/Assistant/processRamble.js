@@ -40,9 +40,15 @@ const VOCABULARY_REBUILD_DRAIN_MS = 2000
 const WARM_CACHE_TTL_MS = 3 * 60 * 1000
 const MAX_WARM_CACHE_ENTRIES = 50
 const WARMUP_REBUILD_WAIT_MS = 4000
+const TLS_PREWARM_TIMEOUT_MS = 1500
+const TLS_PREWARM_URLS = ['https://api.eu.deepgram.com', 'https://api.openai.com/v1/models']
 
 const warmVocabularyCache = new Map()
 const warmContextCache = new Map()
+// Tracks in-flight warmup preloads so a short dictation that stops just before warmup finishes
+// shares the already-running Firestore reads instead of issuing duplicates and missing the cache.
+const inFlightWarmVocabulary = new Map()
+const inFlightWarmContext = new Map()
 
 function readWarmCache(cache, key, now = Date.now()) {
     const entry = cache.get(key)
@@ -66,6 +72,33 @@ function writeWarmCache(cache, key, value, now = Date.now()) {
 function clearRambleWarmCachesForTests() {
     warmVocabularyCache.clear()
     warmContextCache.clear()
+    inFlightWarmVocabulary.clear()
+    inFlightWarmContext.clear()
+}
+
+// Pre-establish DNS + TCP + TLS 1.3 sockets in Node's shared undici pool while the user speaks so
+// the first real Deepgram EU and OpenAI requests avoid cold handshake latency (~200–350ms each).
+function prewarmExternalConnections() {
+    if (typeof fetch !== 'function') return Promise.resolve()
+    return Promise.all(
+        TLS_PREWARM_URLS.map(url => {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null
+            const timer = controller ? setTimeout(() => controller.abort(), TLS_PREWARM_TIMEOUT_MS) : null
+            return fetch(url, {
+                method: 'HEAD',
+                ...(controller ? { signal: controller.signal } : {}),
+            })
+                .then(response => {
+                    // Drain body if any so the socket returns cleanly to the keep-alive pool.
+                    if (response?.body?.cancel) return response.body.cancel().catch(() => {})
+                    return undefined
+                })
+                .catch(() => {})
+                .finally(() => {
+                    if (timer) clearTimeout(timer)
+                })
+        })
+    )
 }
 
 function normalizeTargetKind(targetKind) {
@@ -133,41 +166,71 @@ function calculateRambleGoldCost({ durationSeconds, totalTokens, modelKey }) {
 
 async function handleRambleWarmup({ auth, projectId }) {
     const startedAt = Date.now()
-    const { userVoiceVocabulary, transcriptionVocabulary } = preloadRambleRuntimeModules()
     const db = admin.firestore()
+
+    // Start network I/O (Firestore docs + external TLS handshakes) BEFORE synchronous module
+    // requires so trans-Atlantic/TLS round-trips overlap with cold-start JS module loading.
+    const docsPromise =
+        projectId && typeof projectId === 'string'
+            ? fetchUserAndProjectDocs(db, auth.uid, projectId).catch(() => null)
+            : Promise.resolve(null)
+    const tlsPromise = prewarmExternalConnections()
+
+    const { userVoiceVocabulary, transcriptionVocabulary } = preloadRambleRuntimeModules()
     let projectWarmed = false
     let vocabularyCacheState = null
 
     if (projectId && typeof projectId === 'string') {
         try {
-            const [userDoc, projectDoc] = await fetchUserAndProjectDocs(db, auth.uid, projectId)
+            const docs = await docsPromise
+            const [userDoc, projectDoc] = Array.isArray(docs) ? docs : [null, null]
             const userData = userDoc?.exists ? userDoc.data() || {} : null
             const projectData = projectDoc?.exists ? projectDoc.data() || {} : null
             const projectUserIds = Array.isArray(projectData?.userIds) ? projectData.userIds : []
 
             if (userData && projectData && projectUserIds.includes(auth.uid)) {
                 const contextKey = `${auth.uid}:${projectId}`
-                const [vocabResult, context] = await Promise.all([
-                    (async () => {
-                        const vocab = await userVoiceVocabulary.getUserVocabularyTerms({
-                            db,
-                            userId: auth.uid,
-                            userData,
-                            excludeTerms: transcriptionVocabulary.PRODUCT_KEYTERMS,
-                        })
-                        if (vocab.pendingRebuild) {
-                            const rebuilt = await Promise.race([
-                                vocab.pendingRebuild,
-                                new Promise(resolve => setTimeout(() => resolve(null), WARMUP_REBUILD_WAIT_MS)),
-                            ])
-                            if (rebuilt?.terms) {
-                                return { terms: rebuilt.terms, cacheState: 'fresh', pendingRebuild: null }
-                            }
+                const vocabPromise = (async () => {
+                    const vocab = await userVoiceVocabulary.getUserVocabularyTerms({
+                        db,
+                        userId: auth.uid,
+                        userData,
+                        excludeTerms: transcriptionVocabulary.PRODUCT_KEYTERMS,
+                    })
+                    if (vocab.pendingRebuild) {
+                        const rebuilt = await Promise.race([
+                            vocab.pendingRebuild,
+                            new Promise(resolve => setTimeout(() => resolve(null), WARMUP_REBUILD_WAIT_MS)),
+                        ])
+                        if (rebuilt?.terms) {
+                            return { terms: rebuilt.terms, cacheState: 'fresh', pendingRebuild: null }
                         }
-                        return vocab
-                    })().catch(() => null),
-                    loadCleanupContext({ db, userData, projectData, projectId, userId: auth.uid }),
-                ])
+                    }
+                    return vocab
+                })()
+                    .catch(() => null)
+                    .finally(() => {
+                        if (inFlightWarmVocabulary.get(auth.uid) === vocabPromise) {
+                            inFlightWarmVocabulary.delete(auth.uid)
+                        }
+                    })
+
+                const contextPromise = loadCleanupContext({
+                    db,
+                    userData,
+                    projectData,
+                    projectId,
+                    userId: auth.uid,
+                }).finally(() => {
+                    if (inFlightWarmContext.get(contextKey) === contextPromise) {
+                        inFlightWarmContext.delete(contextKey)
+                    }
+                })
+
+                inFlightWarmVocabulary.set(auth.uid, vocabPromise)
+                inFlightWarmContext.set(contextKey, contextPromise)
+
+                const [vocabResult, context] = await Promise.all([vocabPromise, contextPromise])
 
                 if (vocabResult) {
                     vocabularyCacheState = vocabResult.cacheState
@@ -188,6 +251,7 @@ async function handleRambleWarmup({ auth, projectId }) {
         }
     }
 
+    await tlsPromise
     const warmupMs = Date.now() - startedAt
     console.log('[processRamble] warmup', { warmupMs, projectWarmed, vocabularyCacheState })
     return { warmed: true, warmupMs, projectWarmed }
@@ -248,17 +312,23 @@ const processRambleSecondGen = onCall(
         const { transcribeAudioBase64 } = require('../Notes/deepgramTranscribe')
         const contextCacheKey = `${auth.uid}:${projectId}`
         const cachedContext = readWarmCache(warmContextCache, contextCacheKey)
-        const contextCacheHit = !!cachedContext
+        const pendingWarmContext = !cachedContext ? inFlightWarmContext.get(contextCacheKey) : null
+        const contextCacheHit = !!(cachedContext || pendingWarmContext)
         // Context loading never rejects (see loadCleanupContext), so a failure here is transcription.
         const contextPromise = cachedContext
             ? Promise.resolve(cachedContext)
-            : loadCleanupContext({ db, userData, projectData, projectId, userId: auth.uid }).then(loaded => {
-                  if (loaded) writeWarmCache(warmContextCache, contextCacheKey, loaded)
-                  return loaded
-              })
+            : pendingWarmContext
+              ? pendingWarmContext.then(
+                    loaded => loaded || loadCleanupContext({ db, userData, projectData, projectId, userId: auth.uid })
+                )
+              : loadCleanupContext({ db, userData, projectData, projectId, userId: auth.uid }).then(loaded => {
+                    if (loaded) writeWarmCache(warmContextCache, contextCacheKey, loaded)
+                    return loaded
+                })
 
         // The per-user dictation vocabulary (PT-4648). Warmup during recording primes this in RAM
-        // so the common path pays 0ms here; on a cold miss it is ONE cached Firestore document read.
+        // (or shares its in-flight promise if a short take finishes right before warmup completes)
+        // so the common path pays ~0ms here; on a cold miss it is ONE cached Firestore document read.
         // It has to resolve BEFORE the Deepgram call, because keyterms are a request parameter.
         // It never rejects: any failure returns an empty dynamic list and the static glossary alone.
         const vocabularyStartedAt = Date.now()
@@ -268,6 +338,7 @@ const processRambleSecondGen = onCall(
         try {
             const { getTranscriptionKeyterms, PRODUCT_KEYTERMS } = require('../shared/transcriptionVocabulary')
             const cachedVocab = readWarmCache(warmVocabularyCache, auth.uid)
+            const pendingWarmVocab = !cachedVocab ? inFlightWarmVocabulary.get(auth.uid) : null
             if (cachedVocab) {
                 vocabularyCacheHit = true
                 userVocabulary = {
@@ -275,7 +346,18 @@ const processRambleSecondGen = onCall(
                     cacheState: cachedVocab.cacheState,
                     pendingRebuild: null,
                 }
-            } else {
+            } else if (pendingWarmVocab) {
+                const resolvedWarmVocab = await pendingWarmVocab
+                if (resolvedWarmVocab) {
+                    vocabularyCacheHit = true
+                    userVocabulary = {
+                        terms: resolvedWarmVocab.terms,
+                        cacheState: resolvedWarmVocab.cacheState,
+                        pendingRebuild: resolvedWarmVocab.pendingRebuild || null,
+                    }
+                }
+            }
+            if (!vocabularyCacheHit) {
                 const { getUserVocabularyTerms } = require('../shared/userVoiceVocabulary')
                 userVocabulary = await getUserVocabularyTerms({
                     db,

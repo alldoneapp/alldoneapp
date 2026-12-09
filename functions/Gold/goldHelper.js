@@ -1,6 +1,4 @@
 const admin = require('firebase-admin')
-const moment = require('moment')
-const SendInBlueManager = require('../SendInBlueManager')
 
 const { logEvent } = require('../GAnalytics/GAnalytics')
 const { PLAN_STATUS_FREE, PLAN_STATUS_PREMIUM } = require('../Payment/premiumHelper')
@@ -102,6 +100,8 @@ const addMonthlyGoldToUser = async (user, premiumUser) => {
     promises.push(logGoldAnalytics(user.uid, 'earn_gold', PREMIUM_GOLD_AMOUNT, source))
 
     if (receiveEmails && email && email !== 'alldoneapp@exdream.com') {
+        const moment = require('moment')
+        const SendInBlueManager = require('../SendInBlueManager')
         const mailData = {
             userEmail: email,
             userName: displayName.split(' ')[0],

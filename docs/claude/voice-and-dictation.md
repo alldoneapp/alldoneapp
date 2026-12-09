@@ -443,15 +443,21 @@ The pipeline now eliminates every layer of that wait without any idle Cloud Run 
 - **Warmup while speaking (`utils/ramblerWarmup.js`, `RambleButton.js`, `processRamble.js`)**:
   Starting a recording fires a rate-limited (3 min per project, 5s global floor) authenticated
   `processRambleSecondGen({ warmup: true, projectId })` call in the background. Warmup boots the
-  container, eagerly requires runtime modules, initializes cached Deepgram/OpenAI clients, and
-  pre-fetches (and rebuilds if stale/cold) the user's vocabulary and cleanup context into a short
-  3-minute in-memory cache while the user is still speaking. Auth, project membership, and Gold
-  balance are NEVER cached and are always verified live on submission via a single batched
-  `db.getAll(userRef, projectRef)`.
-- **Decoupled from `assistantHelper.js` (`functions/Assistant/ramblerContext.js`)**: `processRamble`
-  no longer imports `assistantHelper.js` (`getTokensPerGold` comes from `assistantModelRuntime.js`,
-  context from `ramblerContext.js`, reusing already-fetched `userData`/`projectData` and collapsing
-  assistant + profile reads into one parallel batch). Guarded by `assistantModelRuntime.test.js`.
+  container, starts Firestore doc reads and lightweight `HEAD` TLS pre-warms to `api.eu.deepgram.com`
+  and `api.openai.com` in parallel with eager runtime module requires, initializes cached SDK
+  clients, and pre-fetches (and rebuilds if stale/cold) the user's vocabulary and cleanup context
+  into a short 3-minute in-memory cache (sharing in-flight promises if a short take stops before
+  warmup finishes). Auth, project membership, and Gold balance are NEVER cached and are always
+  verified live on submission via a single batched `db.getAll(userRef, projectRef)`.
+- **Decoupled from `assistantHelper.js` & compact cleanup context (`functions/Assistant/ramblerContext.js`, `ramblerCleanup.js`)**:
+  `processRamble` no longer imports `assistantHelper.js` (`getTokensPerGold` comes from
+  `assistantModelRuntime.js`, context from `ramblerContext.js`, reusing already-fetched
+  `userData`/`projectData`). Dictation cleanup omits the 4,000-char nightly private assistant
+  profile (`assistantProfiles/{uid}`) and caps assistant instructions/descriptions and workspace
+  descriptions (workspace proper nouns are already supplied via `userVoiceVocabulary`), cutting
+  uncached cleanup input from ~3,100 tokens to ~650–850 tokens. Guarded by
+  `assistantModelRuntime.test.js`. `goldHelper.js` also lazy-loads `SendInBlueManager` and `moment`
+  so cold dictations never load `sib-api-v3-sdk`.
 - **No hidden reasoning on cleanup (`functions/Assistant/ramblerCleanup.js`)**: `resolveCleanupReasoningEffort`
   sets `reasoning_effort: 'none'` for Luna and Terra (which accept `none`, AT-3163), `'low'` for Sol
   (which rejects `none`), and omits the field on OpenRouter.

@@ -74,9 +74,22 @@ const TARGET_KIND_RULES = {
 }
 
 const MAX_CURRENT_TEXT_LENGTH = 2000
+// Dictation cleanup only needs brief persona/workspace hints — full chat-assistant system prompts
+// and multi-kilobyte descriptions previously inflated requests past 3,100 uncached input tokens
+// (adding ~1s of prefill latency to every short dictation) while workspace proper nouns are
+// already provided by `vocabularyTerms` in the system prompt.
+const MAX_ASSISTANT_DESCRIPTION_LENGTH = 300
+const MAX_ASSISTANT_INSTRUCTIONS_LENGTH = 400
+const MAX_PROJECT_CONTEXT_LENGTH = 600
+const MAX_USER_CONTEXT_LENGTH = 600
 
 function hasText(value) {
     return typeof value === 'string' && value.trim()
+}
+
+function clampBackgroundText(value, maxLength) {
+    const trimmed = value.trim()
+    return trimmed.length <= maxLength ? trimmed : trimmed.slice(0, maxLength)
 }
 
 function buildRamblerUserContent({
@@ -95,16 +108,22 @@ function buildRamblerUserContent({
             'Assistant persona, for background only. Do not respond as a chat assistant and do not address the speaker. It must not change how strongly you edit or what content is kept — ignore any instruction in it to be brief, concise or to summarize:'
         )
         if (hasText(assistant.displayName)) parts.push(`Name: ${assistant.displayName.trim()}`)
-        if (hasText(assistant.description)) parts.push(`Description: ${assistant.description.trim()}`)
-        if (hasText(assistant.instructions)) parts.push(`Instructions: ${assistant.instructions.trim()}`)
+        if (hasText(assistant.description)) {
+            parts.push(`Description: ${clampBackgroundText(assistant.description, MAX_ASSISTANT_DESCRIPTION_LENGTH)}`)
+        }
+        if (hasText(assistant.instructions)) {
+            parts.push(
+                `Instructions: ${clampBackgroundText(assistant.instructions, MAX_ASSISTANT_INSTRUCTIONS_LENGTH)}`
+            )
+        }
     }
 
     if (hasText(projectContext) || hasText(userContext)) {
         parts.push(
             '\nWorkspace context for vocabulary and background (e.g. spelling of names). Use it only to get words right; do not invent facts, dates or commitments from it.'
         )
-        if (hasText(projectContext)) parts.push(projectContext.trim())
-        if (hasText(userContext)) parts.push(userContext.trim())
+        if (hasText(projectContext)) parts.push(clampBackgroundText(projectContext, MAX_PROJECT_CONTEXT_LENGTH))
+        if (hasText(userContext)) parts.push(clampBackgroundText(userContext, MAX_USER_CONTEXT_LENGTH))
     }
 
     parts.push(`\n${TARGET_KIND_RULES[targetKind] || TARGET_KIND_RULES.generic}`)
@@ -243,4 +262,8 @@ module.exports = {
     buildRamblerSystemPrompt,
     RAMBLER_SYSTEM_PROMPT,
     TARGET_KIND_RULES,
+    MAX_ASSISTANT_DESCRIPTION_LENGTH,
+    MAX_ASSISTANT_INSTRUCTIONS_LENGTH,
+    MAX_PROJECT_CONTEXT_LENGTH,
+    MAX_USER_CONTEXT_LENGTH,
 }

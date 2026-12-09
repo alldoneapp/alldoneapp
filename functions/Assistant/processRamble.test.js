@@ -72,9 +72,13 @@ const BASE_DATA = { projectId: 'project-1', audio: 'data:audio/webm;base64,AAAA'
 
 const callHandler = (data = BASE_DATA, auth = AUTH) => processRambleSecondGen({ data, auth })
 
+let originalFetch
+
 beforeEach(() => {
     jest.clearAllMocks()
     clearRambleWarmCachesForTests()
+    originalFetch = globalThis.fetch
+    globalThis.fetch = jest.fn(async () => ({ body: null }))
     mockUserGet.mockResolvedValue({ exists: true, data: () => ({ gold: 50, language: 'de' }) })
     mockProjectGet.mockResolvedValue({ exists: true, data: () => ({ userIds: ['user-1'] }) })
     mockLoadRambleCleanupContext.mockResolvedValue({
@@ -87,6 +91,10 @@ beforeEach(() => {
     mockGetTokensPerGold.mockReturnValue(100)
     mockDeductGold.mockResolvedValue({ success: true })
     mockGetUserVocabularyTerms.mockResolvedValue({ terms: [], cacheState: 'fresh', pendingRebuild: null })
+})
+
+afterEach(() => {
+    globalThis.fetch = originalFetch
 })
 
 describe('processRambleSecondGen', () => {
@@ -255,6 +263,55 @@ describe('processRambleSecondGen', () => {
         expect(mockTranscribeAudioBase64).toHaveBeenCalledWith(
             BASE_DATA.audio,
             expect.objectContaining({ keyterms: expect.arrayContaining(['Alldone', 'Heyflow']) })
+        )
+    })
+
+    test('shares in-flight warmup promises when a short dictation arrives before warmup finishes', async () => {
+        let resolveVocab
+        let resolveContext
+        mockGetUserVocabularyTerms.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    resolveVocab = resolve
+                })
+        )
+        mockLoadRambleCleanupContext.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    resolveContext = resolve
+                })
+        )
+
+        const warmupPromise = callHandler({ warmup: true, projectId: 'project-1' })
+        // Let warmup finish its user/project batch read and register the in-flight vocab/context promises.
+        await new Promise(resolve => setImmediate(resolve))
+
+        const dictationPromise = callHandler()
+        await new Promise(resolve => setImmediate(resolve))
+
+        resolveVocab({ terms: ['Heyflow'], cacheState: 'fresh', pendingRebuild: null })
+        resolveContext({
+            assistant: { uid: 'assistant-1', model: 'MODEL_GPT6_SOL' },
+            projectContext: 'project context',
+            userContext: 'user context',
+        })
+
+        const [, result] = await Promise.all([warmupPromise, dictationPromise])
+        expect(result.text).toBe('cleaned text')
+        expect(mockGetUserVocabularyTerms).toHaveBeenCalledTimes(1)
+        expect(mockLoadRambleCleanupContext).toHaveBeenCalledTimes(1)
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledWith(
+            BASE_DATA.audio,
+            expect.objectContaining({ keyterms: expect.arrayContaining(['Alldone', 'Heyflow']) })
+        )
+        // Warmup also pre-warmed external TLS origins using HEAD requests.
+        expect(globalThis.fetch).toHaveBeenCalledWith(
+            'https://api.eu.deepgram.com',
+            expect.objectContaining({ method: 'HEAD' })
+        )
+        expect(globalThis.fetch).toHaveBeenCalledWith(
+            'https://api.openai.com/v1/models',
+            expect.objectContaining({ method: 'HEAD' })
         )
     })
 
