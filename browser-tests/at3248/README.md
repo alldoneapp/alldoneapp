@@ -1,0 +1,28 @@
+# AT-3248: the comment popup reads like every chat
+
+```bash
+npm test -- --watch=false components/UIComponents/FloatModals/RichCommentModal
+node browser-tests/at3248/run.js [--skip-build] [--shots <dir>]   # PLAYWRIGHT_MODULE=<path> for an external Playwright
+node browser-tests/at3248/run.js --before   # screenshots only, for a build of the old layout
+```
+
+The harness mounts the real `TaskChatPopup` → `RichCommentModal` → `CommentsList` → `EditForm`
+(real Quill) inside the real `AppPopover` / bottom sheet, with synthetic data only. Only data leaves
+are replaced (`setup.js`): the task chat's messages (an in-page thread a send appends to, followed by
+an assistant answer 6s later), the authors and the task document. `run.js` aborts every request that
+does not go to its own local server, so nothing reaches Firebase.
+
+On desktop 1280×900 (dark and light), a 1280×560 window, and 390×844 and 375×600 phones, it checks:
+
+- header on top, then the thread, then the composer with "Chat öffnen" at the bottom, all inside
+  the window;
+- the newest five comments, oldest first, with the newest right above the composer;
+- the thread opens on the newest comment and scrolls on its own, so scrolling it moves neither the
+  header nor the composer;
+- Enter in the composer sends; the question shows at the bottom with the assistant's waiting card
+  under it, then the answer lands below it and the thread follows. The popup stays open;
+- with 2 comments the card fits its content; with none, "Noch keine Kommentare" sits above the
+  composer.
+
+Screenshots land in `.build/screenshots/`. Needs `web-bundler/node_modules`, the
+`replacement_node_modules` overlay and Playwright Chromium, as every harness here does.

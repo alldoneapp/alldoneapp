@@ -966,6 +966,21 @@ opened the popup in place. Pinned by the AT-3244 block of `AnnaShell.test.js`, `
 `AnnaConversation.test.js`, the functions suites above (`noticeReplyTarget.test.js`,
 `workflowStepMove.test.js`) and `browser-tests/at3244`.
 
+**Every comment popup reads like a chat (AT-3248, 2026-12-09).** Decided with the product owner:
+for all comment popups (one component, `RichCommentModal`), not only the one Assistant Mode opens.
+The object header stays on top, the thread runs oldest first with the newest comment right above
+the composer, and the composer with the footer links ("open chat", "All chats") stays at the
+bottom. Only the thread scrolls. It is a `CustomScrollView` that takes its content's height and
+shrinks first when the card reaches its `maxHeight` (grow/shrink only; the basis stays `auto`).
+The card itself (`overflowY: auto`) scrolls only when the header and composer leave the thread less
+than 96px. The thread uses the full chat's `useChatAutoScroll` (AT-2439): it opens on the newest
+comment, follows a streaming answer while the reader stays there, and leaves a reader who scrolled
+up alone. Sending re-pins it. The assistant's waiting placeholder is the last item in the thread.
+The popup now loads the newest **5** comments (was 3, product decision); `useGetMessages` already
+returns them in chat order, so the popup no longer re-sorts. Pinned by
+`RichCommentModal.chatOrder.test.js` and `browser-tests/at3248`: desktop dark/light, a 560px-high
+window, 390px and 375×600 phones, send plus answer, and 2 or 0 comments.
+
 **A lost callable response is not a failed message (AT-2921).** The Anna composer starts each run
 with `askToBotSecondGen`, and a phone drops that connection when the app goes to the background.
 The Firebase callable SDK reports any failed `fetch` (status 0) as `FunctionsError('internal',

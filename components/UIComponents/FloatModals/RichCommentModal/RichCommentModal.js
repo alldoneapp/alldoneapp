@@ -27,7 +27,7 @@ import {
     storeModal,
 } from '../../../ModalsManager/modalsManager'
 import useGetMessages from '../../../../hooks/Chats/useGetMessages'
-import { sortBy } from 'lodash'
+import useChatAutoScroll from '../../../../hooks/Chats/useChatAutoScroll'
 import { DV_TAB_NOTE_EDITOR } from '../../../../utils/TabNavigationConstants'
 import URLTrigger from '../../../../URLSystem/URLTrigger'
 import NavigationService from '../../../../utils/NavigationService'
@@ -77,6 +77,12 @@ import { useAssistantLinePendingSendForChat } from '../../../MyDayView/Assistant
 import { subscribeBotSpinnerWaitEnd } from '../../../ChatsView/Utils/botSpinnerTrigger'
 import { getSafeAreaModalMaxHeight } from '../../../../utils/modalSafeArea'
 import { themed } from '../../../../Themes/colorMode'
+
+// AT-3248: how many of the newest comments the popup shows; "open chat" has the rest.
+export const COMMENT_POPUP_COMMENTS_LIMIT = 5
+// The thread keeps at least this much room when the header and the composer are tall (a workflow
+// bar on a phone); below it the whole card scrolls instead, as it did before AT-3248.
+const COMMENT_LIST_MIN_HEIGHT = 96
 
 export default function RichCommentModal({
     projectId,
@@ -130,7 +136,7 @@ export default function RichCommentModal({
     const [showRunOutGoalModal, setShowRunOutGoalModal] = useState(false)
     const selectedTab = useSelector(state => state.selectedNavItem)
     const editorOpsRef = useRef([])
-    const commentListRef = useRef()
+    const commentsScrollRef = useRef()
     const assistantMessageIdsAtWaitStartRef = useRef(new Set())
     const modalMountedRef = useRef(true)
     const [isThreadAssistantEnabled, setIsThreadAssistantEnabled] = useState(initialAssistantEnabled)
@@ -156,7 +162,7 @@ export default function RichCommentModal({
         projectId,
         objectId,
         objectType === 'users' ? 'contacts' : objectType,
-        3
+        COMMENT_POPUP_COMMENTS_LIMIT
     )
     const pendingLineSend = useAssistantLinePendingSendForChat(projectId, objectId)
 
@@ -171,7 +177,9 @@ export default function RichCommentModal({
         openedFromUnreadComment,
     })
 
-    const comments = sortBy(messages, [item => -item.created])
+    // AT-3248: oldest first, newest right above the composer, like every chat. `useGetMessages`
+    // already orders the thread the way the full chat shows it (queued sends last).
+    const comments = messages
     const newEmailCommentIds = useNewEmailCommentIds(`${projectId}:${objectType}:${objectId}`, chatNotifications)
     const linkedEmails = getLinkedEmailsFromMessages(comments, { projectId, chatId: objectId })
     const unarchivedLinkedEmails = linkedEmails.filter(email => !archivedEmailKeys.includes(email.key))
@@ -197,6 +205,29 @@ export default function RichCommentModal({
         !hasActiveAssistantMessage &&
         ((waitingForBotAnswer && !hasNewAssistantMessage) || (!!pendingLineSend && !lineReplyIsVisible))
     const assistantResponseIsLoading = showBotPlaceholder || hasActiveAssistantMessage
+
+    // AT-3248: the thread is anchored at its bottom with the full chat's own rule (AT-2439): it opens
+    // on the newest comment, follows a streaming answer while the reader stays there, and leaves a
+    // reader who scrolled up where they are.
+    const newestComment = comments[comments.length - 1]
+    const { handleScrollPosition, handleContentSizeChange, handleViewportLayout, pinToBottom } = useChatAutoScroll({
+        scrollViewRef: commentsScrollRef,
+        newestMessageSignal: `${newestComment?.id || ''}:${newestComment?.commentText?.length || 0}:${
+            showBotPlaceholder ? 'waiting' : ''
+        }`,
+    })
+    const [threadContentHeight, setThreadContentHeight] = useState(0)
+    const onThreadContentSizeChange = (contentWidth, contentHeight) => {
+        setThreadContentHeight(contentHeight)
+        handleContentSizeChange(contentWidth, contentHeight)
+    }
+    const handleCommentsScroll = ({ nativeEvent }) => {
+        handleScrollPosition({
+            scrollY: nativeEvent.contentOffset.y,
+            contentHeight: nativeEvent.contentSize.height,
+            viewportHeight: nativeEvent.layoutMeasurement.height,
+        })
+    }
 
     const toggleShowFileSelector = () => {
         if (showFileSelector || !checkIsLimitedByTraffic(projectId)) {
@@ -346,6 +377,8 @@ export default function RichCommentModal({
                 assistantMessageIdsAtWaitStartRef.current = snapshotAssistantMessageIds(comments, getAssistant)
                 setWaitingForBotAnswer(true)
             }
+            // Sending is "show me what happens next", wherever the reader was (as in ChatBoard).
+            pinToBottom({ animated: true })
             const text = inTaskModal ? comment : await updateNewAttachmentsData(projectId, comment)
             await processDone(text.trim(), mentions, privacy, hasKarma, shouldTriggerAssistant)
             clearCommentDraft(draftContext, comment)
@@ -512,22 +545,17 @@ export default function RichCommentModal({
                     projectId={projectId}
                 />
             ) : (
-                <CustomScrollView
+                // AT-3248: laid out like every chat. The object header stays on top, the thread scrolls
+                // on its own (oldest first) and the composer with the footer links stays at the bottom.
+                <View
+                    testID="comment-popup"
                     style={[
                         localStyles.container,
                         applyPopoverWidthV2(isMiddleScreen, smallScreenNavigation, width),
                         { maxHeight: getSafeAreaModalMaxHeight(height, 64) },
                     ]}
-                    showsVerticalScrollIndicator={false}
-                    showIndicator={shouldShowAssistantScrollIndicator(
-                        smallScreenNavigation,
-                        assistantResponseIsLoading
-                    )}
-                    fixedChildren={
-                        <CloseButton closeModal={closeModal} comments={comments} openChat={processShowMore} />
-                    }
                 >
-                    <View style={localStyles.innerContainer}>
+                    <View testID="comment-popup-header" style={localStyles.header}>
                         {customHeader}
                         <CommentPopupObjectHeader
                             projectId={projectId}
@@ -568,7 +596,57 @@ export default function RichCommentModal({
                                 </TouchableOpacity>
                             </View>
                         )}
+                    </View>
 
+                    <CustomScrollView
+                        ref={commentsScrollRef}
+                        nativeID="comment-popup-thread"
+                        containerStyle={[
+                            localStyles.thread,
+                            { minHeight: Math.min(COMMENT_LIST_MIN_HEIGHT, threadContentHeight) },
+                        ]}
+                        showsVerticalScrollIndicator={false}
+                        showIndicator={shouldShowAssistantScrollIndicator(
+                            smallScreenNavigation,
+                            assistantResponseIsLoading
+                        )}
+                        onScroll={handleCommentsScroll}
+                        onContentSizeChange={onThreadContentSizeChange}
+                        scrollOnLayout={handleViewportLayout}
+                    >
+                        {comments && comments.length > 0 && (
+                            <CommentsList
+                                projectId={projectId}
+                                objectType={objectType}
+                                objectId={objectId}
+                                comments={comments}
+                                newEmailCommentIds={newEmailCommentIds}
+                                canArchiveLinkedEmails={canArchiveLinkedEmails}
+                                archivingAllEmails={archivingAllEmails}
+                                archivingEmailKeys={archivingEmailKeys}
+                                archivedEmailKeys={archivedEmailKeys}
+                                onArchiveLinkedEmail={archiveLinkedEmails}
+                                onNavigateAway={closeAfterNavigation}
+                            />
+                        )}
+                        {messages.loaded && comments.length === 0 && !showBotPlaceholder && (
+                            <View style={localStyles.emptyState}>
+                                <Text style={[localStyles.emptyStateTitle, { color: '#FFFFFF' }]}>
+                                    {translate('No comments yet')}
+                                </Text>
+                                <Text style={[localStyles.emptyStateText, { color: colors.UtilityBlue125 }]}>
+                                    {translate('There are no visible comments to show right now.')}
+                                </Text>
+                            </View>
+                        )}
+                        {showBotPlaceholder && (
+                            <View style={comments.length > 0 && localStyles.botPlaceholder}>
+                                <BotMessagePlaceholder projectId={projectId} assistantId={assistantId} />
+                            </View>
+                        )}
+                    </CustomScrollView>
+
+                    <View testID="comment-popup-composer" style={localStyles.composer}>
                         {!!sendError && (
                             <Text accessibilityRole="alert" style={{ color: '#ffffff', marginBottom: 8 }}>
                                 {sendError}
@@ -589,7 +667,6 @@ export default function RichCommentModal({
                                 <EditForm
                                     ref={editForm}
                                     projectId={projectId}
-                                    containerStyle={{ marginBottom: comments && comments.length > 0 ? 16 : 0 }}
                                     onSuccess={done}
                                     currentComment={initialComment}
                                     currentMentions={readCommentDraft(draftContext)?.mentions || currentMentions}
@@ -626,42 +703,14 @@ export default function RichCommentModal({
                                 />
                             </AttachmentDropZone>
                         </DeferredCommentComposer>
-                        {showBotPlaceholder && (
-                            <BotMessagePlaceholder projectId={projectId} assistantId={assistantId} />
-                        )}
-                        <div ref={commentListRef}>
-                            {comments && comments.length > 0 && (
-                                <CommentsList
-                                    projectId={projectId}
-                                    objectType={objectType}
-                                    objectId={objectId}
-                                    comments={comments}
-                                    newEmailCommentIds={newEmailCommentIds}
-                                    canArchiveLinkedEmails={canArchiveLinkedEmails}
-                                    archivingAllEmails={archivingAllEmails}
-                                    archivingEmailKeys={archivingEmailKeys}
-                                    archivedEmailKeys={archivedEmailKeys}
-                                    onArchiveLinkedEmail={archiveLinkedEmails}
-                                    onNavigateAway={closeAfterNavigation}
-                                />
-                            )}
-                            {messages.loaded && comments.length === 0 && (
-                                <View style={localStyles.emptyState}>
-                                    <Text style={[localStyles.emptyStateTitle, { color: '#FFFFFF' }]}>
-                                        {translate('No comments yet')}
-                                    </Text>
-                                    <Text style={[localStyles.emptyStateText, { color: colors.UtilityBlue125 }]}>
-                                        {translate('There are no visible comments to show right now.')}
-                                    </Text>
-                                </View>
-                            )}
-                        </div>
                         <CommentPopupFooter
                             onOpenChat={processShowMore}
                             onOpenAllChats={onOpenAllChats ? openAllChats : null}
                         />
                     </View>
-                </CustomScrollView>
+
+                    <CloseButton closeModal={closeModal} comments={comments} openChat={processShowMore} />
+                </View>
             )}
         </RichCommentDismissSurface>
     )
@@ -670,8 +719,7 @@ export default function RichCommentModal({
 const localStyles = StyleSheet.create({
     container: {
         flexDirection: 'column',
-        paddingHorizontal: 8,
-        paddingVertical: 8,
+        padding: 16,
         borderRadius: 4,
         backgroundColor: colors.Secondary400,
         boxShadow: themed.PopupShadow,
@@ -679,10 +727,25 @@ const localStyles = StyleSheet.create({
         height: 'auto',
         maxWidth: 305,
         minWidth: 305,
+        // Only a safety valve: the thread is the scroller. When the header and the composer alone
+        // leave the thread less than COMMENT_LIST_MIN_HEIGHT, the whole card scrolls as before.
+        overflowY: 'auto',
     },
-    innerContainer: {
-        paddingHorizontal: 8,
-        paddingVertical: 8,
+    header: {
+        flexShrink: 0,
+    },
+    // Takes the height its comments need and gives it up first when the card hits its maxHeight
+    // (grow/shrink only: `flex-basis` stays `auto`, see web-bundler/index.html).
+    thread: {
+        flexGrow: 0,
+        flexShrink: 1,
+    },
+    composer: {
+        flexShrink: 0,
+        marginTop: 16,
+    },
+    botPlaceholder: {
+        marginTop: 8,
     },
     emptyState: {
         borderRadius: 8,

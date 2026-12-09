@@ -80,14 +80,9 @@ export default function CommentsList({
                                     </AssistantProgress>
                                 ) : null
                             }
+                            // AT-3248: oldest first, the newest last, right above the composer.
                             containerStyle={{
-                                marginBottom: showVmInteraction
-                                    ? 0
-                                    : index === 0 && comments.length > 1
-                                      ? 16
-                                      : index > 0 && comments.length > 2
-                                        ? 8
-                                        : 0,
+                                marginBottom: showVmInteraction || index === comments.length - 1 ? 0 : 8,
                             }}
                         />
                         {showVmInteraction && (
