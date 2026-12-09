@@ -37,11 +37,9 @@ jest.mock('../../../../../utils/backends/Chats/chatsComments', () => ({
     createObjectMessage: (...args) => mockCreateObjectMessage(...args),
 }))
 jest.mock('../../../../../utils/connectionState', () => ({ isBrowserOffline: () => mockOffline }))
-const mockDispatch = jest.fn()
 jest.mock('../../../../../redux/store', () => ({
     __esModule: true,
     default: {
-        dispatch: (...args) => mockDispatch(...args),
         getState: () => ({
             loggedUser: { uid: 'u1', gold: mockGold },
             loggedUserProjects: [
@@ -56,11 +54,6 @@ jest.mock('../../../../../redux/store', () => ({
             },
         }),
     },
-}))
-// The app's Postpone popup (DueDateSinglePopup) opens from these two actions (AT-3243).
-jest.mock('../../../../../redux/actions', () => ({
-    showSwipeDueDatePopup: () => ({ type: 'Show swipe due date popup' }),
-    setSwipeDueDatePopupData: data => ({ type: 'Set swipe due date popup data', data }),
 }))
 jest.mock('../../../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
     __esModule: true,
@@ -222,7 +215,6 @@ beforeEach(() => {
     mockUnwatch.mockClear()
     mockProcessUrl.mockClear()
     mockChart.mockClear()
-    mockDispatch.mockClear()
 })
 
 describe('ChatUiCard: answers', () => {
@@ -685,12 +677,7 @@ describe('ChatUiCard: task cards follow the task’s workflow (AT-3241)', () => 
             'chat_ui_action_startTaskWorkflow_to:{"step":"AI: please build"}',
             'chat_ui_action_postponeTask',
         ])
-        // AT-3243 (Karsten, 2026-12-09): no line repeating the task the card shows; the button names
-        // the step, the status line under the task says it is open. A screen reader still hears it.
-        expect(texts(tree)).not.toContain(
-            'chat_ui_host_startTaskWorkflow:{"task":"Release notes","step":"AI: please build"}'
-        )
-        expect(byTestId(tree, 'chat-ui-button')[0].props.accessibilityLabel).toBe(
+        expect(texts(tree)).toContain(
             'chat_ui_host_startTaskWorkflow:{"task":"Release notes","step":"AI: please build"}'
         )
     })
@@ -1000,200 +987,5 @@ describe('chatUiModel', () => {
         expect(linkTarget('//evil.example.com')).toBeNull()
         expect(linkTarget('http://example.com')).toBeNull()
         expect(linkTarget('javascript:alert(1)')).toBeNull()
-    })
-})
-
-describe('ChatUiCard: Postpone picks the date, compact task actions (AT-3243)', () => {
-    const ref = { projectId: 'p1', taskId: 'T1' }
-    const POSTPONE = {
-        name: 'postponeTask',
-        personal: false,
-        ownerUserId: 'u1',
-        ownerName: 'Karsten',
-        host: { kind: 'postponeTask', taskName: 'Release notes', to: 'tomorrow' },
-    }
-    const doneButton = {
-        id: 'done',
-        component: 'Button',
-        child: 'done_label',
-        variant: 'primary',
-        action: { event: { name: 'completeTask', context: ref } },
-    }
-    const postponeButton = {
-        id: 'postpone',
-        component: 'Button',
-        child: 'postpone_label',
-        action: { event: { name: 'postponeTask', context: { ...ref, to: 'tomorrow' } } },
-    }
-    const labels = [
-        { id: 'done_label', component: 'Text', text: 'Erledigt' },
-        { id: 'postpone_label', component: 'Text', text: 'Verschieben' },
-    ]
-    const taskObject = { id: 'task', component: 'ObjectCard', objectType: 'task', objectId: 'T1', projectId: 'p1' }
-    // The card the server attaches to create_task / update_task (chatUiResultCards.js), as stored
-    // before and after this change.
-    const toolCard = () =>
-        ui(
-            [
-                { id: 'root', component: 'Column', children: ['task', 'done', 'postpone'] },
-                taskObject,
-                doneButton,
-                postponeButton,
-                ...labels,
-            ],
-            {},
-            { done: COMPLETE, postpone: POSTPONE }
-        )
-    const DUE = Date.parse('2026-12-09T09:00:00Z')
-    const TASK = { ...OPEN_TASK, dueDate: DUE }
-    const buttons = tree => byTestId(tree, 'chat-ui-button')
-    const postponeOf = tree => buttons(tree).find(node => node.props.accessibilityHint === 'chat_ui_postpone_pick_hint')
-    const feedback = tree =>
-        tree.root
-            .findAll(node => node.type === Text && node.props.testID === 'chat-ui-postponed')
-            .map(node => node.props.children)
-
-    test('Verschieben opens the Postpone popup for this task and writes nothing', async () => {
-        const tree = renderWithTask({ ui: toolCard() }, TASK)
-        await pressOn(postponeOf(tree))
-
-        expect(mockDispatch).toHaveBeenCalledTimes(1)
-        expect(mockDispatch.mock.calls[0][0]).toEqual([
-            { type: 'Show swipe due date popup' },
-            {
-                type: 'Set swipe due date popup data',
-                data: { projectId: 'p1', task: TASK, isObservedTask: false, isToReviewTask: false },
-            },
-        ])
-        // No press on the server (that was the move to tomorrow), no reply, the card stays open.
-        expect(mockCallable).not.toHaveBeenCalled()
-        expect(mockCreateObjectMessage).not.toHaveBeenCalled()
-        expect(buttons(tree).every(node => !node.props.disabled)).toBe(true)
-        expect(byTestId(tree, 'chat-ui-outcome')).toHaveLength(0)
-        expect(texts(tree)).not.toContain('chat_ui_sending')
-    })
-
-    test('cancelling leaves no trace; a picked date is confirmed from the stored task', async () => {
-        const tree = renderWithTask({ ui: toolCard() }, TASK)
-        await pressOn(postponeOf(tree))
-
-        // Cancel: the popup closes, the task keeps its date (another snapshot of the same task).
-        emitTask({ ...TASK })
-        expect(feedback(tree)).toEqual([])
-
-        // A date picked in the popup: the popup's own write lands as a new snapshot.
-        const picked = Date.parse('2026-12-14T09:00:00Z')
-        emitTask({ ...TASK, dueDate: picked })
-        expect(feedback(tree)).toEqual([
-            `chat_ui_postponed_to:{"date":"${require('../../../../../i18n/localizedMoment').localizedMoment(picked).format('ddd, ll')}"}`,
-        ])
-        // Done is still offered: the card recorded no outcome.
-        expect(buttons(tree).map(node => node.props.disabled)).toEqual([false, false])
-        expect(mockCallable).not.toHaveBeenCalled()
-
-        // Someday from the same popup.
-        emitTask({ ...TASK, dueDate: Number.MAX_SAFE_INTEGER })
-        expect(feedback(tree)).toEqual(['chat_ui_postponed_someday'])
-    })
-
-    test('Done still runs on the server with its feedback', async () => {
-        mockCallable.mockResolvedValue({
-            ok: true,
-            status: 'done',
-            state: {
-                status: 'done',
-                kind: 'action',
-                componentId: 'done',
-                by: { uid: 'u1', name: 'Karsten' },
-                at: 3,
-                result: { text: 'Completed "Release notes"' },
-            },
-        })
-        const tree = renderWithTask({ ui: toolCard() }, TASK)
-        await pressOn(buttons(tree)[0])
-        expect(mockCallable.mock.calls[0][1]).toEqual(expect.objectContaining({ componentId: 'done' }))
-        expect(mockDispatch).not.toHaveBeenCalled()
-        expect(texts(tree)).toContain(
-            'chat_ui_done_by:{"name":"Karsten"}: chat_ui_host_completeTask:{"task":"Release notes"}'
-        )
-        expect(buttons(tree).every(node => node.props.disabled)).toBe(true)
-    })
-
-    test('the tool card: no lines repeating the task, Done and Postpone in one wrapping row', () => {
-        const tree = renderWithTask({ ui: toolCard() }, TASK)
-        const all = texts(tree)
-        expect(all.some(text => text.startsWith('chat_ui_host_'))).toBe(false)
-        expect(all.join('\n')).not.toContain('chat_ui_when_tomorrow')
-
-        const rows = tree.root.findAll(node => node.type === View && node.props.testID === 'chat-ui-task-actions')
-        expect(rows).toHaveLength(1)
-        const style = Object.assign({}, ...[].concat(rows[0].props.style))
-        expect(style).toEqual(expect.objectContaining({ flexDirection: 'row', flexWrap: 'wrap' }))
-        expect(rows[0].findAll(node => node.type === TouchableOpacity)).toHaveLength(2)
-
-        // The task row keeps its link to open the task.
-        expect(byTestId(tree, 'chat-ui-object-card')).toHaveLength(1)
-        // A screen reader still hears which task each button acts on, and that Postpone opens a picker.
-        expect(buttons(tree).map(node => node.props.accessibilityLabel)).toEqual([
-            'chat_ui_host_completeTask:{"task":"Release notes"}',
-            'chat_ui_host_postponeTask_pick:{"task":"Release notes"}',
-        ])
-        expect(postponeOf(tree).props.accessibilityRole).toBe('button')
-    })
-
-    test('a card that does not show the task keeps the line that names it, without "tomorrow"', async () => {
-        const card = ui(
-            [
-                { id: 'root', component: 'Column', children: ['q', 'postpone'] },
-                { id: 'q', component: 'Text', text: 'Push it?' },
-                postponeButton,
-                ...labels,
-            ],
-            {},
-            { postpone: POSTPONE }
-        )
-        const tree = renderWithTask({ ui: card }, TASK)
-        expect(texts(tree)).toContain('chat_ui_host_postponeTask_pick:{"task":"Release notes"}')
-        expect(texts(tree).join('\n')).not.toContain('chat_ui_when_tomorrow')
-        expect(tree.root.findAll(node => node.props.testID === 'chat-ui-task-actions')).toHaveLength(0)
-        await pressOn(postponeOf(tree))
-        expect(mockDispatch).toHaveBeenCalledTimes(1)
-        expect(mockCallable).not.toHaveBeenCalled()
-    })
-
-    test('with two tasks on a card each button keeps its line', () => {
-        const card = ui(
-            [
-                { id: 'root', component: 'Column', children: ['task', 'other', 'done'] },
-                taskObject,
-                { ...taskObject, id: 'other', objectId: 'T2' },
-                doneButton,
-                labels[0],
-            ],
-            {},
-            { done: COMPLETE }
-        )
-        const tree = renderWithTask({ ui: card }, TASK)
-        expect(texts(tree)).toContain('chat_ui_host_completeTask:{"task":"Release notes"}')
-    })
-
-    test('a Postpone already pressed on an older card stays as it was pressed', () => {
-        const uiState = {
-            [SURFACE]: {
-                status: 'done',
-                kind: 'action',
-                componentId: 'postpone',
-                by: { uid: 'u1', name: 'Karsten' },
-                at: 4,
-                result: { text: 'Postponed "Release notes" to Thu 10 Dec 2026' },
-            },
-        }
-        const tree = renderWithTask({ ui: toolCard(), uiState }, TASK)
-        expect(texts(tree)).toContain(
-            'chat_ui_done_by:{"name":"Karsten"}: chat_ui_host_postponeTask:{"task":"Release notes","when":"chat_ui_when_tomorrow"}'
-        )
-        expect(buttons(tree).every(node => node.props.disabled)).toBe(true)
-        act(() => postponeOf(tree).props.onPress())
-        expect(mockDispatch).not.toHaveBeenCalled()
     })
 })

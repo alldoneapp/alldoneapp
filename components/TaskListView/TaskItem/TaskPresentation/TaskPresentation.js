@@ -362,7 +362,10 @@ function TaskPresentation(
     )
     // AT-3099 — one execution status chip (workflow step + VM session resolved together), never
     // a second VM tag next to it. Technical VM details live in the chip's tooltip.
-    const leadingVmStatusTag = <TaskExecutionStatusTag projectId={projectId} task={task} />
+    // AT-3244: "Waiting for you" opens the task's comment popup, except inside that popup itself.
+    const leadingVmStatusTag = (
+        <TaskExecutionStatusTag projectId={projectId} task={task} answerInPopup={!inCommentPopup} />
+    )
     // AT-2598 — keep the reminder in the same wrapping flow as the title. When this chip lived
     // beside `TitleContainer`, the title received only the width left after the chip, so every
     // wrapped line started after it. As a leading inline element, only the first line follows the

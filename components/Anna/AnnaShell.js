@@ -45,6 +45,8 @@ import AnnaWorkspaceNavigationContext from './AnnaWorkspaceNavigationContext'
 import BrowserTakeoverPanel from '../ChatsView/ChatDV/EditorView/BrowserTakeoverPanel'
 import { isAnnaNavigationPath, resolveAnnaLink } from './annaNavigation'
 import { getAnnaTargetErrorMessage, resolveAnnaActivityPath } from './annaActivityNavigation'
+import { opensInTaskChatPopup, parseTaskChatPath } from './annaReplyTarget'
+import TaskChatPopup from '../UIComponents/FloatModals/RichCommentModal/TaskChatPopup'
 import getAllProjectsOpenTasksAmount from '../../utils/Tasks/getAllProjectsOpenTasksAmount'
 import { isAnnaWorkspacePath } from '../../functions/Assistant/annaWorkspaceContract'
 import { getAssistantFromState } from '../AdminPanel/Assistants/assistantStateLookup'
@@ -368,6 +370,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const browserRef = useRef(null)
     const nextBrowserRef = useRef(null)
     const requestGeneration = useRef(0)
+    // AT-3244: the task whose comment popup is open over the conversation (reply in place).
+    const [taskChatPopup, setTaskChatPopup] = useState(null)
     const navigationTail = useRef(Promise.resolve())
     const revealGeneration = useRef(0)
     const mobile = useMobilePane()
@@ -974,6 +978,15 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     }
                     path = resolved.path
                 }
+                // AT-3244: a task chat the user is asked to answer in (an activity card about its
+                // messages, or the task link of a notice that waits for an answer) opens its comment
+                // popup over the current view instead of the task: no navigation, no layout change.
+                if (presentation.manual && opensInTaskChatPopup(path, presentation.replyIn)) {
+                    const target = parseTaskChatPath(path)
+                    setTaskChatPopup({ projectId: target.projectId, taskId: target.objectId, key: presentation.id })
+                    acknowledge(presentation, 'opened')
+                    return
+                }
                 // The routes resolve their target asynchronously (they read the object first), so
                 // two quick clicks could otherwise finish in the wrong order and leave the first
                 // one open. Wait for the previous navigation (bounded), then only the latest runs.
@@ -1182,14 +1195,31 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         if (!path) return
         event.preventDefault()
         event.stopPropagation()
+        const activityCard = anchor.hasAttribute('data-anna-activity-link')
+        // AT-3244: the structured reply target of the message the link sits in (never its wording).
+        const replyPath = anchor.closest?.('[data-anna-reply-path]')?.getAttribute('data-anna-reply-path') || ''
+        const replyIn = { activityCard, replyPath }
         present({
             path,
             id: `link-${Date.now()}`,
             view: 'link',
             manual: true,
-            resolveTarget: anchor.hasAttribute('data-anna-activity-link'),
+            // A popup's task is checked first like an activity card's, so a deleted task or a lost
+            // project says so instead of opening an empty popup.
+            resolveTarget: activityCard || (!!replyPath && replyPath === path),
+            replyIn,
         })
     }
+    // "Open chat" inside the reply popup opens the task chat the way Anna's links do (beside the
+    // conversation, or the App view when Both does not fit).
+    const openTaskChatFromPopup = useCallback(
+        path => {
+            setTaskChatPopup(null)
+            present({ path, id: `link-${Date.now()}`, view: 'link', manual: true })
+        },
+        [present]
+    )
+    const closeTaskChatPopup = useCallback(() => setTaskChatPopup(null), [])
     const photo = headerAssistant.photoURL50 || headerAssistant.photoURL300 || headerAssistant.photoURL
     const currentBrowserPage = browserPage?.runId === browser?.runId ? browserPage : browser
     // What the user looks at, for the assistant; in Anna only, a screen picked in its card counts too.
@@ -1858,6 +1888,17 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                         >
                                             <AnnaSidebarModeContext.Provider value={sidebarMode}>
                                                 {content}
+                                                {/* AT-3244: outside the shell's click capture, so a
+                                                    click inside the popup is the popup's own. */}
+                                                {taskChatPopup && (
+                                                    <TaskChatPopup
+                                                        key={taskChatPopup.key}
+                                                        projectId={taskChatPopup.projectId}
+                                                        taskId={taskChatPopup.taskId}
+                                                        onClose={closeTaskChatPopup}
+                                                        onOpenChat={openTaskChatFromPopup}
+                                                    />
+                                                )}
                                             </AnnaSidebarModeContext.Provider>
                                         </AnnaAppShownContext.Provider>
                                     </AnnaViewSwitchContext.Provider>

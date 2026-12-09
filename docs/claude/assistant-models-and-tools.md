@@ -531,7 +531,7 @@ presses on a card and WhatsApp, phone and email runs have no hook or are refused
 and the result goes back unchanged.
 
 - **Task** (`create_task`, `update_task`): the task, "Done" (`completeTask`) and "Postpone"
-  (`postponeTask` to tomorrow; since AT-3243 the app opens the Postpone popup instead, see below). Postpone is offered only while the task is due today or earlier (or
+  (`postponeTask` to tomorrow). Postpone is offered only while the task is due today or earlier (or
   has no date): "tomorrow" would pull a task planned for later forward. Which of them a card carries
   follows the task's workflow (next section, AT-3241). No card for a task that is
   done or that this call completed, a comment-only update, `updateAll`, or a task handed to an
@@ -610,37 +610,6 @@ action fits it for a viewer (`taskCardActionFits`). Product decisions (Karsten, 
 
 Tests: `functions/Assistant/chatUi/chatUiTaskWorkflow.test.js` (rules, prepare, press, tool cards,
 an end-to-end press through the real move), the AT-3241 block of `ChatUi/ChatUiCard.test.js`.
-
-**Postpone picks the date; task actions are compact (AT-3243, 2026-12-09).** Karsten's report: a
-task card under Anna's answer showed the task, then „„<task>“ erledigen“ + Erledigt and „„<task>“ auf
-morgen verschieben“ + Verschieben, stacked, and Verschieben moved the task to tomorrow at once.
-
-- **"Verschieben" on a card Button opens the app's Postpone popup** for that task
-  (`chatUiPostpone.js`: `showSwipeDueDatePopup` + `setSwipeDueDatePopupData({ projectId, task })`
-  with the live task from `ChatUiTaskActionGate`; `DueDateSinglePopup` is mounted globally in
-  `RootView`). Opening and cancelling write nothing; the popup's own flow saves the due date (like a
-  swiped row, due date only, not the observer/review date). The card calls no callable and records
-  no `uiState`, so it stays open (Done still offered) and the history gets no `[… ran: …]` line for
-  it. The stored `to: 'tomorrow'` and the server's `postponeTask` action stay: a ConfirmCard with
-  postponeTask, WhatsApp buttons and cards pressed before still run it, and an old outcome is still
-  worded "auf morgen verschieben". Feedback: "Verschoben auf <date>" / "Nach Irgendwann verschoben"
-  under the card, read from the live task once its due date differs from the one the popup opened
-  with (nothing while open or after cancel).
-- **No line that repeats the task** (Karsten, 2026-12-09, also for "An „<step>“ übergeben"): a task
-  button whose task is the ONE task ObjectCard on the card (the tool card) has no host line; the
-  status line under the task and the button label carry the rest. Its `accessibilityLabel` still
-  names the task. With no ObjectCard, several, or an ObjectList, the line stays: it is what tells
-  which task a model-made button acts on. A Postpone line then reads „„<task>“ verschieben“ (never
-  "tomorrow").
-- **Side by side**: consecutive such buttons in a Column share one row (`chat-ui-task-actions`,
-  `flexWrap: 'wrap'` + `columnGap`/`rowGap`), so they wrap on narrow widths.
-- Not changed: the tool card still offers Postpone only while the task is due today or earlier
-  (`attachTaskCard`). With a picker a task planned for later could get it too; that is a separate
-  decision.
-
-Tests: the AT-3243 block of `ChatUi/ChatUiCard.test.js` (popup opened with the task, nothing
-written, cancel, picked date and Someday feedback, Done unchanged, row layout, accessibility, the
-kept line on model cards and on two-task cards, an old pressed Postpone).
 
 **Cards outside the thread** (2026-12-03). Only the app's thread draws cards; every other surface
 reads text, and an answer may be a card with little or no text. One rule set, in

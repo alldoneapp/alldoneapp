@@ -17,6 +17,7 @@ jest.mock('../../i18n/TranslationService', () => ({
 }))
 jest.mock('../../utils/backends/firestore', () => ({ runHttpsCallableFunction: jest.fn(() => Promise.resolve()) }))
 jest.mock('../../utils/backends/Assistants/vmSessionStatus', () => ({ watchVmSessionStatus: jest.fn() }))
+jest.mock('../UIComponents/FloatModals/RichCommentModal/TaskChatPopup', () => 'TaskChatPopup')
 
 const run = status => ({ id: 'task-1', workflowAiStatus: { runId: 'run-1', stepId: 'build', status } })
 
@@ -193,5 +194,88 @@ describe('TaskExecutionStatusTag', () => {
         )
         const uploadNewTaskBody = tasksSource.slice(tasksSource.indexOf('export async function uploadNewTask'))
         expect(uploadNewTaskBody.slice(0, 600)).toMatch(/delete taskCopy\.workflowAiStatus/)
+    })
+})
+
+// AT-3244: "Waiting for you" is something to answer, so the chip opens the task's comment popup.
+describe('answering from the "Waiting for you" chip (AT-3244)', () => {
+    let emit
+    beforeEach(() => {
+        watchVmSessionStatus.mockImplementation((projectId, taskId, callback) => {
+            emit = callback
+            return jest.fn()
+        })
+    })
+    afterEach(() => jest.clearAllMocks())
+
+    const renderTag = props => {
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <TaskExecutionStatusTag
+                    projectId="project-1"
+                    task={{ ...run('awaiting_vm'), hasVmSession: true }}
+                    {...props}
+                />
+            )
+        })
+        act(() => emit({ status: 'paused', lastRunStatus: 'awaiting_user', blockedByCorrelationId: 'job-1' }))
+        return tree
+    }
+
+    it('opens the comment popup of the task, and closes it again, without retrying anything', () => {
+        const tree = renderTag({ answerInPopup: true })
+        expect(textsOf(tree)).toEqual(['Waiting for you'])
+        expect(chipOf(tree).props.disabled).toBe(false)
+        expect(chipOf(tree).props.accessibilityRole).toBe('button')
+        expect(chipOf(tree).props.accessibilityLabel).toBe('Answer in task chat')
+        expect(tree.root.findAllByType('TaskChatPopup')).toHaveLength(0)
+
+        act(() => chipOf(tree).props.onPress())
+        const popup = tree.root.findByType('TaskChatPopup')
+        expect(popup.props).toMatchObject({ projectId: 'project-1', taskId: 'task-1' })
+        expect(runHttpsCallableFunction).not.toHaveBeenCalled()
+
+        act(() => popup.props.onClose())
+        expect(tree.root.findAllByType('TaskChatPopup')).toHaveLength(0)
+    })
+
+    it('stays a plain label inside the comment popup itself', () => {
+        const tree = renderTag({ answerInPopup: false })
+        expect(chipOf(tree).props.disabled).toBe(true)
+        expect(chipOf(tree).props.accessibilityRole).toBe('text')
+    })
+
+    it('leaves the other states as they were: only a failed step is pressable, and it retries', async () => {
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <TaskExecutionStatusChip
+                    projectId="project-1"
+                    task={run('running')}
+                    session={{ status: 'busy' }}
+                    onAnswer={jest.fn()}
+                />
+            )
+        })
+        expect(chipOf(tree).props.disabled).toBe(true)
+
+        const onAnswer = jest.fn()
+        act(() => {
+            tree = renderer.create(
+                <TaskExecutionStatusChip
+                    projectId="project-1"
+                    task={run('failed')}
+                    session={null}
+                    onAnswer={onAnswer}
+                />
+            )
+        })
+        await act(async () => chipOf(tree).props.onPress())
+        expect(onAnswer).not.toHaveBeenCalled()
+        expect(runHttpsCallableFunction).toHaveBeenCalledWith('retryWorkflowAiRunSecondGen', {
+            projectId: 'project-1',
+            taskId: 'task-1',
+        })
     })
 })
