@@ -84,6 +84,7 @@ describe('functions that have no part in an assistant run do not load the assist
         'whatsAppIncomingMessage',
         'whatsAppIncomingCall',
         'phoneIncomingCall',
+        'processRambleSecondGen',
     ]
 
     it.each(OUTSIDE)('%s', name => {

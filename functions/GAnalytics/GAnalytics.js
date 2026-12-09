@@ -109,21 +109,25 @@ const analyticsIsEnabled = env => {
     )
 }
 
-const getAnalyticsIdentity = async userId => {
+const getAnalyticsIdentity = async (userId, preloadedUserData = null) => {
     if (!userId) return null
 
-    const userDoc = await admin.firestore().doc(`users/${userId}`).get()
-    if (!userDoc.exists) return null
+    let userData = preloadedUserData
+    if (!userData) {
+        const userDoc = await admin.firestore().doc(`users/${userId}`).get()
+        if (!userDoc.exists) return null
+        userData = userDoc.data()
+    }
 
-    const analytics = userDoc.data()?.analytics
+    const analytics = userData?.analytics
     if (analytics?.consent !== 'granted' || typeof analytics.clientId !== 'string' || !analytics.clientId) return null
 
     return { clientId: analytics.clientId, userId }
 }
 
-const postMeasurementEvent = async ({ apiSecret, measurementId, identity, event }) => {
+const postMeasurementEvent = async ({ apiSecret, measurementId, identity, event, timeoutMs = REQUEST_TIMEOUT_MS }) => {
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
     try {
         const response = await fetch(
@@ -149,7 +153,7 @@ const postMeasurementEvent = async ({ apiSecret, measurementId, identity, event 
     }
 }
 
-const logEvent = async (userId, name, params) => {
+const logEvent = async (userId, name, params, options = {}) => {
     try {
         const env = getEnvFunctions()
         if (!analyticsIsEnabled(env)) return false
@@ -157,7 +161,7 @@ const logEvent = async (userId, name, params) => {
         const event = normalizeServerEvent(name, params)
         if (!event) return false
 
-        const identity = await getAnalyticsIdentity(userId)
+        const identity = await getAnalyticsIdentity(userId, options?.userData || null)
         if (!identity) return false
 
         return await postMeasurementEvent({
@@ -165,6 +169,8 @@ const logEvent = async (userId, name, params) => {
             measurementId: env.GOOGLE_ANALYTICS_KEY,
             identity,
             event,
+            timeoutMs:
+                Number.isFinite(options?.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : REQUEST_TIMEOUT_MS,
         })
     } catch (error) {
         functions.logger.error('Google Analytics event delivery failed', {

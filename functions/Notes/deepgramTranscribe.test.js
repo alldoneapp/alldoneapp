@@ -15,11 +15,13 @@ jest.mock('../envFunctionsHelper', () => ({
 
 const {
     transcribeAudioBase64,
+    getDeepgramClient,
     buildTranscriptionOptions,
     formatTranscript,
     extractDetectedLanguages,
     stripDataUrlPrefix,
     isLikelyBadRequestError,
+    DEEPGRAM_EU_BASE_URL,
     DEEPGRAM_TRANSCRIPTION_OPTIONS,
 } = require('./deepgramTranscribe')
 const { getTranscriptionKeyterms } = require('../shared/transcriptionVocabulary')
@@ -162,6 +164,14 @@ describe('wire format', () => {
         expect(params.get('model')).toBe('nova-3')
         expect(params.get('language')).toBe('multi')
         expect(params.get('detect_language')).toBeNull()
+    })
+
+    test('routes requests to the EU endpoint co-located with europe-west1 and caches the client', async () => {
+        await transcribeAudioBase64('AAAA')
+
+        expect(new URL(requestUrls[0]).origin).toBe(DEEPGRAM_EU_BASE_URL)
+        expect(getDeepgramClient('test-key')).toBe(getDeepgramClient('test-key'))
+        expect(getDeepgramClient('test-key')).not.toBe(getDeepgramClient('other-key'))
     })
 })
 

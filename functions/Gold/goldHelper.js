@@ -13,13 +13,18 @@ const {
 const { inProductionEnvironment } = require('../Utils/HelperFunctionsCloud')
 const { FieldValue } = require('firebase-admin/firestore')
 
-function logGoldAnalytics(userId, eventName, amount, source, context = {}) {
-    return logEvent(userId, eventName, {
-        amount,
+function logGoldAnalytics(userId, eventName, amount, source, context = {}, options = undefined) {
+    return logEvent(
         userId,
-        source,
-        ...context,
-    })
+        eventName,
+        {
+            amount,
+            userId,
+            source,
+            ...context,
+        },
+        options
+    )
 }
 
 function getProjectIdsFromUserData(userData = {}) {
@@ -386,6 +391,7 @@ const settleUsageGold = async (userId, cost, context = {}) => {
 
     const userRef = admin.firestore().doc(`users/${userId}`)
     let result = { success: false, message: 'User not found', amount: 0 }
+    let settledUserData = null
 
     await admin.firestore().runTransaction(async transaction => {
         const userDoc = await transaction.get(userRef)
@@ -393,10 +399,11 @@ const settleUsageGold = async (userId, cost, context = {}) => {
             result = { success: false, message: 'User not found', amount: 0 }
             return
         }
+        settledUserData = userDoc.data() || {}
         result = applyGoldChangeInTransaction({
             transaction,
             userRef,
-            userData: userDoc.data() || {},
+            userData: settledUserData,
             delta: -requested,
             direction: 'spend',
             source,
@@ -406,7 +413,12 @@ const settleUsageGold = async (userId, cost, context = {}) => {
     })
 
     if (result.success) {
-        await logGoldAnalytics(userId, 'spend_gold', result.amount, source, context)
+        // Reuse the userData just read by the transaction (saves an extra Firestore read) and keep
+        // the analytics HTTP timeout short so GA4 latency never stalls user-facing responses.
+        await logGoldAnalytics(userId, 'spend_gold', result.amount, source, context, {
+            userData: settledUserData,
+            timeoutMs: 1000,
+        })
         if (result.newBalance < 0) {
             console.warn('[gold] Usage settled into a negative balance', {
                 userId,

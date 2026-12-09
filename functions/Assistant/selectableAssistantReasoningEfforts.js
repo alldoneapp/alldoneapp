@@ -52,6 +52,7 @@ module.exports = {
     SELECTABLE_ASSISTANT_REASONING_EFFORTS,
     VALID_ASSISTANT_REASONING_EFFORTS,
     isValidAssistantReasoningEffort,
+    isSolModel,
     normalizeAssistantReasoningEffort,
     getAssistantReasoningEffortOptions,
     resolveAssistantReasoningEffort,

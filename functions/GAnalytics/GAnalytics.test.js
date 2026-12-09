@@ -155,4 +155,20 @@ describe('GAnalytics', () => {
             expect.objectContaining({ eventName: 'purchase', userId: 'user-1' })
         )
     })
+
+    test('reuses preloaded userData without issuing an extra Firestore read', async () => {
+        admin.firestore.mockClear()
+
+        await expect(
+            logEvent(
+                'user-1',
+                'spend_gold',
+                { amount: 5, source: 'rambler' },
+                { userData: { analytics: { consent: 'granted', clientId: 'cached.cid' } } }
+            )
+        ).resolves.toBe(true)
+
+        expect(admin.firestore).not.toHaveBeenCalled()
+        expect(JSON.parse(global.fetch.mock.calls[0][1].body).client_id).toBe('cached.cid')
+    })
 })

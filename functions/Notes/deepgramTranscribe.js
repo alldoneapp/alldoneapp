@@ -4,6 +4,27 @@ const { DeepgramClient } = require('@deepgram/sdk')
 const { getEnvFunctions } = require('../envFunctionsHelper')
 const { getTranscriptionKeyterms } = require('../shared/transcriptionVocabulary')
 
+// All Cloud Functions run in `europe-west1`; routing Deepgram traffic to the EU regional endpoint
+// eliminates the trans-Atlantic round-trip on every dictation and meeting chunk while keeping EU
+// audio processing inside Europe. Deepgram accepts the standard API key on `api.eu.deepgram.com`
+// and serves Nova-3 (including multilingual + keyterm) there.
+const DEEPGRAM_EU_BASE_URL = 'https://api.eu.deepgram.com'
+
+// Cached per `${baseUrl}:${apiKey}` so repeated dictations reuse the SDK instance and underlying
+// HTTP keep-alive connection pool instead of rebuilding it on every request.
+const deepgramClients = new Map()
+
+function getDeepgramClient(apiKey, baseUrl = DEEPGRAM_EU_BASE_URL) {
+    if (!apiKey) {
+        throw new Error('Deepgram API Key is not configured')
+    }
+    const cacheKey = `${baseUrl}:${apiKey}`
+    if (!deepgramClients.has(cacheKey)) {
+        deepgramClients.set(cacheKey, new DeepgramClient({ apiKey, baseUrl }))
+    }
+    return deepgramClients.get(cacheKey)
+}
+
 // Deepgram accepts the container format embedded in the audio bytes themselves, so the same call
 // serves audio/webm (Chrome/Firefox) and audio/mp4 (Safari/iOS) recordings without a format switch.
 //
@@ -127,11 +148,7 @@ async function transcribeAudioBase64(
 ) {
     const env = getEnvFunctions()
     const apiKey = env.DEEPGRAM_API_KEY
-    if (!apiKey) {
-        throw new Error('Deepgram API Key is not configured')
-    }
-
-    const deepgram = new DeepgramClient({ apiKey })
+    const deepgram = getDeepgramClient(apiKey)
     const buffer = Buffer.from(stripDataUrlPrefix(base64Audio), 'base64')
 
     const requestedKeyterms = Array.isArray(keyterms) ? keyterms : []
@@ -196,10 +213,12 @@ async function transcribeAudioBase64(
 
 module.exports = {
     transcribeAudioBase64,
+    getDeepgramClient,
     buildTranscriptionOptions,
     formatTranscript,
     extractDetectedLanguages,
     stripDataUrlPrefix,
     isLikelyBadRequestError,
+    DEEPGRAM_EU_BASE_URL,
     DEEPGRAM_TRANSCRIPTION_OPTIONS,
 }

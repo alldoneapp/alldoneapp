@@ -430,6 +430,41 @@ line exists to tell apart. Pinned by `functions/shared/voiceVocabularyTerms.test
 repeat the Deepgram call inline with its own copy of the options; it now calls
 `transcribeAudioBase64`, so the model, formatting and vocabulary cannot drift between the two paths.
 
+## Rambler dictation latency optimizations (2026-12-09)
+
+Because no Cloud Function keeps `minInstances` (`cloud-cost.md`), a cold dictation previously paid
+5–10s of Cloud Run cold start + module loading (including the 16k-line `assistantHelper.js` cycle),
+three sequential trans-Atlantic Firestore reads (`europe-west1` → `nam5`), trans-Atlantic Deepgram
+US uploads at default 128–192 kbps audio bitrates, OpenAI default medium reasoning effort on
+`gpt-6-luna`, and an extra Firestore read + up-to-4s GA4 HTTP call inside `settleUsageGold`.
+
+The pipeline now eliminates every layer of that wait without any idle Cloud Run cost:
+
+- **Warmup while speaking (`utils/ramblerWarmup.js`, `RambleButton.js`, `processRamble.js`)**:
+  Starting a recording fires a rate-limited (3 min per project, 5s global floor) authenticated
+  `processRambleSecondGen({ warmup: true, projectId })` call in the background. Warmup boots the
+  container, eagerly requires runtime modules, initializes cached Deepgram/OpenAI clients, and
+  pre-fetches (and rebuilds if stale/cold) the user's vocabulary and cleanup context into a short
+  3-minute in-memory cache while the user is still speaking. Auth, project membership, and Gold
+  balance are NEVER cached and are always verified live on submission via a single batched
+  `db.getAll(userRef, projectRef)`.
+- **Decoupled from `assistantHelper.js` (`functions/Assistant/ramblerContext.js`)**: `processRamble`
+  no longer imports `assistantHelper.js` (`getTokensPerGold` comes from `assistantModelRuntime.js`,
+  context from `ramblerContext.js`, reusing already-fetched `userData`/`projectData` and collapsing
+  assistant + profile reads into one parallel batch). Guarded by `assistantModelRuntime.test.js`.
+- **No hidden reasoning on cleanup (`functions/Assistant/ramblerCleanup.js`)**: `resolveCleanupReasoningEffort`
+  sets `reasoning_effort: 'none'` for Luna and Terra (which accept `none`, AT-3163), `'low'` for Sol
+  (which rejects `none`), and omits the field on OpenRouter.
+- **Deepgram EU endpoint + cached client (`functions/Notes/deepgramTranscribe.js`)**: `getDeepgramClient`
+  caches clients per key and routes to `https://api.eu.deepgram.com` (co-located with `europe-west1`,
+  same API key, full Nova-3 + keyterm support).
+- **32 kbps speech audio (`hooks/useRambleRecorder.js`)**: `MediaRecorder` requests
+  `audioBitsPerSecond: 32000` (with fallback if rejected), shrinking audio uploads ~4x.
+- **Gold analytics reuse (`functions/Gold/goldHelper.js`, `functions/GAnalytics/GAnalytics.js`)**:
+  `settleUsageGold` passes the transaction's already-read `userData` to `logEvent` (skipping a
+  redundant `users/{uid}` read) with a 1s analytics timeout, and `processRamble` runs
+  `drainVocabularyRebuild()` in parallel with `settleUsageGold`.
+
 ## One call UI in both shells (AT-3038)
 
 The main app's floating call panel (`FloatingAssistantVoiceCall.js`, rendered by the provider

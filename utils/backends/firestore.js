@@ -70,6 +70,7 @@ import { startPerformanceTrace } from '../performance/performanceLogger'
 import { awaitWriteAck } from './offlineWriteAck'
 import { isCallableNotFoundError, resolveCallableRoute } from './callableRouting'
 import { primeTypesenseSearchCredentialsFromWarmup, registerAssistantWarmupRunner } from '../assistantWarmup'
+import { registerRamblerWarmupRunner } from '../ramblerWarmup'
 import { isBrowserOffline } from '../connectionState'
 import {
     getIosShareExtensionPlugin,
@@ -8453,6 +8454,17 @@ registerAssistantWarmupRunner(async () => {
     )
     primeTypesenseSearchCredentialsFromWarmup(credentials)
     return credentials
+})
+
+registerRamblerWarmupRunner(async projectId => {
+    if (isBrowserOffline()) return
+    const currentUser = firebase?.auth?.()?.currentUser
+    if (!currentUser?.uid || currentUser.isAnonymous) return
+    return runHttpsCallableFunction(
+        'processRambleSecondGen',
+        { warmup: true, ...(projectId ? { projectId } : {}) },
+        { timeout: 15000 }
+    )
 })
 
 export async function setDefaultGmailConnection(projectId, isDefault) {

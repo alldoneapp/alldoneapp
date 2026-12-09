@@ -30,6 +30,7 @@ const {
     cleanupRamble,
     buildRamblerUserContent,
     resolveCleanupModelKey,
+    resolveCleanupReasoningEffort,
     RAMBLER_SYSTEM_PROMPT,
     TARGET_KIND_RULES,
 } = require('./ramblerCleanup')
@@ -240,11 +241,30 @@ describe('cleanupRamble', () => {
         expect(mockCreate).toHaveBeenCalledTimes(1)
         const request = mockCreate.mock.calls[0][0]
         expect(request.model).toBe('gpt-5.6-terra')
+        expect(request.reasoning_effort).toBe('none')
         expect(request.prompt_cache_key).toBe('cache-key-1')
         expect(request.prompt_cache_options).toEqual({ mode: 'explicit', ttl: '30m' })
         expect(JSON.stringify(request.messages)).not.toContain('prompt_cache_breakpoint')
         expect(request.messages[0]).toEqual({ role: 'system', content: RAMBLER_SYSTEM_PROMPT })
         expect(result).toEqual({ text: 'cleaned text', totalTokens: 321, modelKey: 'MODEL_GPT5_6_TERRA' })
+    })
+
+    test('sets reasoning_effort to none on Luna/Terra, low on Sol, and omits it on OpenRouter', async () => {
+        await cleanupRamble({ transcript: 'raw', userData: {} })
+        expect(mockCreate.mock.calls[0][0].reasoning_effort).toBe('none')
+
+        await cleanupRamble({
+            transcript: 'raw',
+            userData: { featureModelPreferences: { rambler: 'MODEL_GPT6_SOL' } },
+        })
+        expect(mockCreate.mock.calls[1][0].reasoning_effort).toBe('low')
+
+        expect(resolveCleanupReasoningEffort('MODEL_GPT6_LUNA', 'gpt-6-luna', false)).toBe('none')
+        expect(resolveCleanupReasoningEffort('MODEL_GPT5_6_TERRA', 'gpt-6.1-terra', false)).toBe('none')
+        expect(resolveCleanupReasoningEffort('MODEL_GPT6_SOL', 'gpt-6.2-sol', false)).toBe('low')
+        expect(
+            resolveCleanupReasoningEffort('MODEL_DEEPSEEK_V4_FLASH', 'deepseek/deepseek-v4.1-flash-1017', true)
+        ).toBe(null)
     })
 
     test('OpenRouter path uses the routed upstream id and omits prompt_cache_key', async () => {
@@ -261,6 +281,7 @@ describe('cleanupRamble', () => {
 
         const request = mockCreate.mock.calls[0][0]
         expect(request.model).toBe('deepseek/deepseek-v4-flash-0731')
+        expect(request).not.toHaveProperty('reasoning_effort')
         expect(request).not.toHaveProperty('prompt_cache_key')
         expect(request).not.toHaveProperty('prompt_cache_options')
         expect(mockBuildOpenAiPromptCacheKey).not.toHaveBeenCalled()

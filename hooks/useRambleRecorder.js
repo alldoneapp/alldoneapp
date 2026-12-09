@@ -27,6 +27,9 @@ export const RAMBLE_MAX_DURATION_SECONDS = 300
 // The server rejects base64 payloads over 9M chars; 8MB of raw audio stays under that after the
 // ~33% base64 inflation guard is applied server-side to the encoded string.
 export const RAMBLE_MAX_AUDIO_BYTES = 8 * 1024 * 1024
+// Mono speech recognition needs far less than browsers' default 128–192 kbps music bitrates.
+// 32 kbps Opus/AAC stays transparent for Deepgram Nova-3 while shrinking uploads ~4x.
+export const RAMBLE_AUDIO_BITS_PER_SECOND = 32000
 
 // PT-5425: how long a detached take (stopped and promised to `onComplete`, its host already gone)
 // may wait for MediaRecorder's `onstop` before the microphone is force-released and the take is
@@ -241,14 +244,21 @@ export default function useRambleRecorder({ onComplete, onError }) {
 
         const mimeType = pickSupportedMimeType()
         let recorder
+        const preferredOptions = mimeType
+            ? { mimeType, audioBitsPerSecond: RAMBLE_AUDIO_BITS_PER_SECOND }
+            : { audioBitsPerSecond: RAMBLE_AUDIO_BITS_PER_SECOND }
         try {
-            recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
-        } catch (error) {
-            startingRef.current = false
-            monitor?.close()
-            stream.getTracks().forEach(track => track.stop())
-            onErrorRef.current?.('not-supported')
-            return
+            recorder = new MediaRecorder(stream, preferredOptions)
+        } catch (bitrateError) {
+            try {
+                recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+            } catch (error) {
+                startingRef.current = false
+                monitor?.close()
+                stream.getTracks().forEach(track => track.stop())
+                onErrorRef.current?.('not-supported')
+                return
+            }
         }
 
         monitorRef.current = monitor

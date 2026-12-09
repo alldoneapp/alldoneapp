@@ -19,6 +19,7 @@ import {
     resolvePushToTalkRelease,
 } from './pushToTalk'
 import { processRamble } from '../../utils/backends/Rambler/ramblerBackend'
+import { warmRambleBackend } from '../../utils/ramblerWarmup'
 import { runWithLoading } from '../../utils/redux/loadingOperation'
 import { translate } from '../../i18n/TranslationService'
 import { swallowNextClick } from '../../utils/swallowNextClick'
@@ -299,8 +300,11 @@ export function useRambleController({
     const toggle = useCallback(() => {
         if (processing) return
         if (isRecording) stop()
-        else start()
-    }, [processing, isRecording, start, stop])
+        else {
+            warmRambleBackend(projectId)
+            start()
+        }
+    }, [processing, isRecording, projectId, start, stop])
 
     // Read through a ref rather than the `isRecording` state: press-down and release are raw DOM
     // events, so they can both land inside a single React commit and would otherwise both see the
@@ -332,9 +336,11 @@ export function useRambleController({
         }
         pressStartedRecordingRef.current = true
         submitOnCompleteRef.current = false
+        // Warm up the Cloud Run instance, vocabulary and cleanup context while the user speaks.
+        warmRambleBackend(projectId)
         start()
         return true
-    }, [start])
+    }, [projectId, start])
 
     /**
      * The background submit that takes over a submitting release, or `null` for the interactive

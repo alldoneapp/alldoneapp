@@ -24,26 +24,24 @@ jest.mock('firebase-functions/v2/https', () => ({
 }))
 
 const mockTranscribeAudioBase64 = jest.fn()
+const mockGetDeepgramClient = jest.fn()
 jest.mock('../Notes/deepgramTranscribe', () => ({
     transcribeAudioBase64: (...args) => mockTranscribeAudioBase64(...args),
+    getDeepgramClient: (...args) => mockGetDeepgramClient(...args),
 }))
 
-const mockGetAccessibleProjectIds = jest.fn()
-const mockGetAssistantForChat = jest.fn()
-const mockGetProjectContext = jest.fn()
-const mockGetUserContext = jest.fn()
+const mockLoadRambleCleanupContext = jest.fn()
+jest.mock('./ramblerContext', () => ({
+    loadRambleCleanupContext: (...args) => mockLoadRambleCleanupContext(...args),
+}))
+
 const mockGetTokensPerGold = jest.fn()
-jest.mock('./assistantHelper', () => ({
-    getAccessibleProjectIdsFromUserData: (...args) => mockGetAccessibleProjectIds(...args),
-    getAssistantForChat: (...args) => mockGetAssistantForChat(...args),
-    getProjectDescriptionContextMessage: (...args) => mockGetProjectContext(...args),
-    getUserDescriptionContextMessage: (...args) => mockGetUserContext(...args),
+const mockGetCachedEnvFunctions = jest.fn(() => ({}))
+const mockGetOpenAIClient = jest.fn()
+jest.mock('./assistantModelRuntime', () => ({
     getTokensPerGold: (...args) => mockGetTokensPerGold(...args),
-}))
-
-const mockGetDefaultAssistantIdForProject = jest.fn()
-jest.mock('../shared/projectRoutingCommentHelper', () => ({
-    getDefaultAssistantIdForProject: (...args) => mockGetDefaultAssistantIdForProject(...args),
+    getCachedEnvFunctions: (...args) => mockGetCachedEnvFunctions(...args),
+    getOpenAIClient: (...args) => mockGetOpenAIClient(...args),
 }))
 
 const mockCleanupRamble = jest.fn()
@@ -65,6 +63,7 @@ const {
     processRambleSecondGen,
     calculateRambleGoldCost,
     normalizeTargetKind,
+    clearRambleWarmCachesForTests,
     MAX_AUDIO_BASE64_LENGTH,
 } = require('./processRamble')
 
@@ -75,13 +74,14 @@ const callHandler = (data = BASE_DATA, auth = AUTH) => processRambleSecondGen({ 
 
 beforeEach(() => {
     jest.clearAllMocks()
+    clearRambleWarmCachesForTests()
     mockUserGet.mockResolvedValue({ exists: true, data: () => ({ gold: 50, language: 'de' }) })
     mockProjectGet.mockResolvedValue({ exists: true, data: () => ({ userIds: ['user-1'] }) })
-    mockGetAccessibleProjectIds.mockReturnValue(['project-1'])
-    mockGetDefaultAssistantIdForProject.mockResolvedValue('assistant-1')
-    mockGetAssistantForChat.mockResolvedValue({ uid: 'assistant-1', model: 'MODEL_GPT6_SOL' })
-    mockGetProjectContext.mockResolvedValue('project context')
-    mockGetUserContext.mockResolvedValue('user context')
+    mockLoadRambleCleanupContext.mockResolvedValue({
+        assistant: { uid: 'assistant-1', model: 'MODEL_GPT6_SOL' },
+        projectContext: 'project context',
+        userContext: 'user context',
+    })
     mockTranscribeAudioBase64.mockResolvedValue({ transcript: 'raw transcript', durationSeconds: 60 })
     mockCleanupRamble.mockResolvedValue({ text: 'cleaned text', totalTokens: 1000, modelKey: 'MODEL_GPT6_SOL' })
     mockGetTokensPerGold.mockReturnValue(100)
@@ -220,8 +220,8 @@ describe('processRambleSecondGen', () => {
     test('a context-loading crash degrades to an uncontextualized cleanup instead of failing the ramble', async () => {
         // Synchronous throw — the shape of the missing-export production incident, which the
         // per-call .catch() handlers cannot intercept.
-        mockGetAssistantForChat.mockImplementation(() => {
-            throw new TypeError('getAssistantForChat is not a function')
+        mockLoadRambleCleanupContext.mockImplementation(() => {
+            throw new TypeError('loadRambleCleanupContext is not a function')
         })
 
         const result = await callHandler()
@@ -230,6 +230,44 @@ describe('processRambleSecondGen', () => {
         expect(mockCleanupRamble).toHaveBeenCalledWith(
             expect.objectContaining({ assistant: null, projectContext: '', userContext: '' })
         )
+    })
+
+    test('warmup preloads vocabulary and cleanup context so the real dictation hits RAM cache', async () => {
+        mockGetUserVocabularyTerms.mockResolvedValueOnce({
+            terms: ['Heyflow'],
+            cacheState: 'fresh',
+            pendingRebuild: null,
+        })
+
+        const warmup = await callHandler({ warmup: true, projectId: 'project-1' })
+        expect(warmup).toEqual(expect.objectContaining({ warmed: true, projectWarmed: true }))
+        expect(mockTranscribeAudioBase64).not.toHaveBeenCalled()
+        expect(mockDeductGold).not.toHaveBeenCalled()
+        expect(mockGetUserVocabularyTerms).toHaveBeenCalledTimes(1)
+        expect(mockLoadRambleCleanupContext).toHaveBeenCalledTimes(1)
+
+        // The subsequent real dictation reuses the primed vocabulary and context without
+        // re-reading them from Firestore, while still verifying live user/project access.
+        const result = await callHandler()
+        expect(result.text).toBe('cleaned text')
+        expect(mockGetUserVocabularyTerms).toHaveBeenCalledTimes(1)
+        expect(mockLoadRambleCleanupContext).toHaveBeenCalledTimes(1)
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledWith(
+            BASE_DATA.audio,
+            expect.objectContaining({ keyterms: expect.arrayContaining(['Alldone', 'Heyflow']) })
+        )
+    })
+
+    test('warmup still requires authentication and ignores projects the caller cannot access', async () => {
+        await expect(callHandler({ warmup: true, projectId: 'project-1' }, null)).rejects.toMatchObject({
+            code: 'permission-denied',
+        })
+
+        mockProjectGet.mockResolvedValueOnce({ exists: true, data: () => ({ userIds: ['other-user'] }) })
+        const warmup = await callHandler({ warmup: true, projectId: 'project-1' })
+        expect(warmup).toEqual(expect.objectContaining({ warmed: true, projectWarmed: false }))
+        expect(mockGetUserVocabularyTerms).not.toHaveBeenCalled()
+        expect(mockLoadRambleCleanupContext).not.toHaveBeenCalled()
     })
 })
 
@@ -255,33 +293,17 @@ describe('calculateRambleGoldCost', () => {
     })
 })
 
-describe('assistantHelper exports used by the rambler', () => {
-    // The first production failure was exactly this: getUserDescriptionContextMessage existed in
-    // assistantHelper but was missing from its module.exports, and the wholesale jest mock above
-    // hid it. Check the REAL sources: every name the rambler modules destructure from
-    // assistantHelper must appear in its module.exports block.
-    test('every destructured assistantHelper function is actually exported', () => {
+describe('rambler stays decoupled from assistantHelper', () => {
+    // processRamble previously imported assistantHelper (~16k lines, 30-module cycle) for three
+    // context getters and getTokensPerGold. Keeping it out of the assistant core makes cold starts
+    // lighter and avoids redeploying dictation on unrelated assistant changes.
+    test('neither processRamble nor ramblerCleanup nor ramblerContext imports assistantHelper', () => {
         const fs = require('fs')
         const path = require('path')
         const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8')
 
-        const exportsBlock = read('assistantHelper.js').match(/module\.exports = \{([\s\S]*?)\n\}/)[1]
-        const ramblerSources = ['processRamble.js', 'ramblerCleanup.js'].map(read).join('\n')
-
-        const destructured = new Set()
-        const requirePattern = /\{([^{}]+)\}\s*=\s*require\('\.\/assistantHelper'\)/g
-        let match
-        while ((match = requirePattern.exec(ramblerSources))) {
-            match[1]
-                .split(',')
-                .map(name => name.trim())
-                .filter(Boolean)
-                .forEach(name => destructured.add(name))
-        }
-
-        expect(destructured.size).toBeGreaterThan(0)
-        for (const name of destructured) {
-            expect(exportsBlock).toMatch(new RegExp(`\\b${name}\\b`))
+        for (const file of ['processRamble.js', 'ramblerCleanup.js', 'ramblerContext.js']) {
+            expect(read(file)).not.toMatch(/require\(['"][^'"]*assistantHelper['"]\)/)
         }
     })
 })

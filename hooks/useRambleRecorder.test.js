@@ -13,6 +13,7 @@ import useRambleRecorder, {
     isDictationSupported,
     RAMBLE_MAX_DURATION_SECONDS,
     RAMBLE_MAX_AUDIO_BYTES,
+    RAMBLE_AUDIO_BITS_PER_SECOND,
     DETACHED_DELIVERY_TIMEOUT_MS,
 } from './useRambleRecorder'
 
@@ -25,6 +26,7 @@ class MockMediaRecorder {
     }
     constructor(stream, options = {}) {
         this.stream = stream
+        this.options = options
         this.mimeType = options.mimeType || 'audio/default'
         this.state = 'recording'
         recorderInstances.push(this)
@@ -189,6 +191,7 @@ describe('useRambleRecorder', () => {
         expect(hookValue.isRecording).toBe(true)
         const recorder = recorderInstances[0]
         expect(recorder.mimeType).toBe('audio/webm;codecs=opus')
+        expect(recorder.options.audioBitsPerSecond).toBe(RAMBLE_AUDIO_BITS_PER_SECOND)
 
         act(() => {
             recorder.ondataavailable({ data: new Blob(['audio-bytes'], { type: 'audio/webm' }) })
@@ -213,6 +216,30 @@ describe('useRambleRecorder', () => {
         expect(payload.mimeType).toBe('audio/webm;codecs=opus')
         expect(typeof payload.durationSeconds).toBe('number')
         expect(hookValue.isRecording).toBe(false)
+    })
+
+    test('falls back cleanly when a browser rejects audioBitsPerSecond on MediaRecorder', async () => {
+        global.MediaRecorder = class extends MockMediaRecorder {
+            constructor(stream, options = {}) {
+                if (options.audioBitsPerSecond !== undefined) {
+                    throw new Error('audioBitsPerSecond unsupported')
+                }
+                super(stream, options)
+            }
+        }
+        const onError = jest.fn()
+        renderHook({ onComplete: jest.fn(), onError })
+
+        await act(async () => {
+            await hookValue.start()
+        })
+
+        expect(onError).not.toHaveBeenCalled()
+        expect(hookValue.isRecording).toBe(true)
+        expect(recorderInstances).toHaveLength(1)
+        expect(recorderInstances[0].options).toEqual({ mimeType: 'audio/webm;codecs=opus' })
+
+        act(() => hookValue.cancel())
     })
 
     test('cancel discards the recording without completing', async () => {

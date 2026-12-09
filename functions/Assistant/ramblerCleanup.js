@@ -26,6 +26,7 @@
 
 const { resolveClassifierClient } = require('./classifierModelClient')
 const { resolveFeatureModelKey } = require('./featureModelPreferences')
+const { isSolModel } = require('./selectableAssistantReasoningEfforts')
 const { buildVocabularyPromptSection } = require('../shared/transcriptionVocabulary')
 
 /**
@@ -136,6 +137,23 @@ function resolveCleanupModelKey(userData) {
     return resolveFeatureModelKey('rambler', userData)
 }
 
+/**
+ * Dictation cleanup is a straightforward text rewrite, not a multi-step reasoning problem.
+ * Without an explicit `reasoning_effort`, OpenAI's GPT-5/6 reasoning models default to medium
+ * reasoning and spend 1.5–4s generating hidden chain-of-thought tokens on every dictation.
+ *
+ * - Luna and Terra accept `none` (verified against OpenAI's GPT-6 docs, AT-3163).
+ * - Sol rejects `none` (see `selectableAssistantReasoningEfforts.js`), so it gets `low`.
+ * - Non-OpenAI providers (OpenRouter) and non-reasoning models omit the field completely.
+ */
+function resolveCleanupReasoningEffort(modelKey, upstreamModel, isOpenRouter = false) {
+    if (isOpenRouter) return null
+    if (isSolModel(modelKey) || isSolModel(upstreamModel)) return 'low'
+    if (modelKey === 'MODEL_GPT6_LUNA' || modelKey === 'MODEL_GPT5_6_TERRA') return 'none'
+    if (typeof upstreamModel === 'string' && /^gpt-(?:5|6)(?:[.-]|$)/.test(upstreamModel)) return 'low'
+    return null
+}
+
 // Returns { text, totalTokens, modelKey }. Throws when no usable LLM client/key is available or the
 // completion fails — the caller falls back to the raw transcript in that case.
 async function cleanupRamble({
@@ -190,6 +208,8 @@ async function cleanupRamble({
             },
         ],
     }
+    const reasoningEffort = resolveCleanupReasoningEffort(modelKey, upstreamModel, isOpenRouter)
+    if (reasoningEffort) request.reasoning_effort = reasoningEffort
     // prompt_cache_key is an OpenAI extension; other providers reject or ignore it.
     const promptCacheKey = isOpenRouter
         ? null
@@ -219,6 +239,7 @@ module.exports = {
     cleanupRamble,
     buildRamblerUserContent,
     resolveCleanupModelKey,
+    resolveCleanupReasoningEffort,
     buildRamblerSystemPrompt,
     RAMBLER_SYSTEM_PROMPT,
     TARGET_KIND_RULES,

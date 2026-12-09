@@ -34,30 +34,88 @@ const RAMBLER_GOLD_SOURCE = 'rambler'
 // never the user's text.
 const VOCABULARY_REBUILD_DRAIN_MS = 2000
 
+// Warmup during recording primes the user's vocabulary and cleanup context in RAM so the real
+// submission pays zero extra Firestore reads for them. Kept short so edits to project/assistant
+// descriptions take effect promptly, and NEVER used to cache auth, membership or Gold balance.
+const WARM_CACHE_TTL_MS = 3 * 60 * 1000
+const MAX_WARM_CACHE_ENTRIES = 50
+const WARMUP_REBUILD_WAIT_MS = 4000
+
+const warmVocabularyCache = new Map()
+const warmContextCache = new Map()
+
+function readWarmCache(cache, key, now = Date.now()) {
+    const entry = cache.get(key)
+    if (!entry) return null
+    if (now - entry.timestamp > WARM_CACHE_TTL_MS) {
+        cache.delete(key)
+        return null
+    }
+    return entry.value
+}
+
+function writeWarmCache(cache, key, value, now = Date.now()) {
+    if (cache.has(key)) cache.delete(key)
+    cache.set(key, { value, timestamp: now })
+    while (cache.size > MAX_WARM_CACHE_ENTRIES) {
+        const oldestKey = cache.keys().next().value
+        cache.delete(oldestKey)
+    }
+}
+
+function clearRambleWarmCachesForTests() {
+    warmVocabularyCache.clear()
+    warmContextCache.clear()
+}
+
 function normalizeTargetKind(targetKind) {
     return VALID_TARGET_KINDS.includes(targetKind) ? targetKind : 'generic'
 }
 
-// Context makes the cleanup better but is never worth failing the ramble over: ANY error here —
-// including an unexpected synchronous one — degrades to an uncontextualized cleanup. (The first
-// production failure was exactly that: a missing assistantHelper export threw synchronously,
-// escaped the per-call catches, and surfaced to the user as "Failed to transcribe audio".)
-async function loadCleanupContext({ userData, projectId, userId }) {
-    try {
-        const { getDefaultAssistantIdForProject } = require('../shared/projectRoutingCommentHelper')
-        const {
-            getAssistantForChat,
-            getProjectDescriptionContextMessage,
-            getUserDescriptionContextMessage,
-        } = require('./assistantHelper')
+async function fetchUserAndProjectDocs(db, userId, projectId) {
+    const userRef = db.doc(`users/${userId}`)
+    const projectRef = db.doc(`projects/${projectId}`)
+    if (typeof db.getAll === 'function') {
+        return db.getAll(userRef, projectRef)
+    }
+    return Promise.all([userRef.get(), projectRef.get()])
+}
 
-        const assistantId = await getDefaultAssistantIdForProject(userData, projectId).catch(() => null)
-        const [assistant, projectContext, userContext] = await Promise.all([
-            getAssistantForChat(projectId, assistantId, userId).catch(() => null),
-            getProjectDescriptionContextMessage(projectId).catch(() => ''),
-            getUserDescriptionContextMessage(projectId, userId).catch(() => ''),
-        ])
-        return { assistant, projectContext, userContext }
+function preloadRambleRuntimeModules() {
+    const deepgramTranscribe = require('../Notes/deepgramTranscribe')
+    const ramblerCleanup = require('./ramblerCleanup')
+    const assistantModelRuntime = require('./assistantModelRuntime')
+    const classifierModelClient = require('./classifierModelClient')
+    const ramblerContext = require('./ramblerContext')
+    const userVoiceVocabulary = require('../shared/userVoiceVocabulary')
+    const transcriptionVocabulary = require('../shared/transcriptionVocabulary')
+    const goldHelper = require('../Gold/goldHelper')
+
+    // Prime SDK clients/dispatchers best-effort so the first real request reuses them.
+    try {
+        const env = assistantModelRuntime.getCachedEnvFunctions()
+        if (env?.DEEPGRAM_API_KEY) deepgramTranscribe.getDeepgramClient(env.DEEPGRAM_API_KEY)
+        if (env?.OPEN_AI_KEY) assistantModelRuntime.getOpenAIClient(env.OPEN_AI_KEY)
+    } catch (_) {}
+
+    return {
+        deepgramTranscribe,
+        ramblerCleanup,
+        assistantModelRuntime,
+        classifierModelClient,
+        ramblerContext,
+        userVoiceVocabulary,
+        transcriptionVocabulary,
+        goldHelper,
+    }
+}
+
+// Context makes the cleanup better but is never worth failing the ramble over: ANY error here —
+// including an unexpected synchronous one — degrades to an uncontextualized cleanup.
+async function loadCleanupContext({ db, userData, projectData, projectId, userId }) {
+    try {
+        const { loadRambleCleanupContext } = require('./ramblerContext')
+        return await loadRambleCleanupContext({ db, userData, projectData, projectId, userId })
     } catch (error) {
         console.error('[processRamble] Context loading failed, cleaning without context:', error)
         return { assistant: null, projectContext: '', userContext: '' }
@@ -65,12 +123,74 @@ async function loadCleanupContext({ userData, projectId, userId }) {
 }
 
 function calculateRambleGoldCost({ durationSeconds, totalTokens, modelKey }) {
-    const { getTokensPerGold } = require('./assistantHelper')
+    const { getTokensPerGold } = require('./assistantModelRuntime')
     const tokensPerGold = getTokensPerGold(modelKey)
     const effectiveRate = tokensPerGold > 0 ? tokensPerGold : FALLBACK_TOKENS_PER_GOLD
     const transcriptionGold = (durationSeconds > 0 ? durationSeconds : 0) * TRANSCRIPTION_GOLD_PER_SECOND
     const tokenGold = (totalTokens > 0 ? totalTokens : 0) / effectiveRate
     return Math.max(1, Math.round(transcriptionGold + tokenGold))
+}
+
+async function handleRambleWarmup({ auth, projectId }) {
+    const startedAt = Date.now()
+    const { userVoiceVocabulary, transcriptionVocabulary } = preloadRambleRuntimeModules()
+    const db = admin.firestore()
+    let projectWarmed = false
+    let vocabularyCacheState = null
+
+    if (projectId && typeof projectId === 'string') {
+        try {
+            const [userDoc, projectDoc] = await fetchUserAndProjectDocs(db, auth.uid, projectId)
+            const userData = userDoc?.exists ? userDoc.data() || {} : null
+            const projectData = projectDoc?.exists ? projectDoc.data() || {} : null
+            const projectUserIds = Array.isArray(projectData?.userIds) ? projectData.userIds : []
+
+            if (userData && projectData && projectUserIds.includes(auth.uid)) {
+                const contextKey = `${auth.uid}:${projectId}`
+                const [vocabResult, context] = await Promise.all([
+                    (async () => {
+                        const vocab = await userVoiceVocabulary.getUserVocabularyTerms({
+                            db,
+                            userId: auth.uid,
+                            userData,
+                            excludeTerms: transcriptionVocabulary.PRODUCT_KEYTERMS,
+                        })
+                        if (vocab.pendingRebuild) {
+                            const rebuilt = await Promise.race([
+                                vocab.pendingRebuild,
+                                new Promise(resolve => setTimeout(() => resolve(null), WARMUP_REBUILD_WAIT_MS)),
+                            ])
+                            if (rebuilt?.terms) {
+                                return { terms: rebuilt.terms, cacheState: 'fresh', pendingRebuild: null }
+                            }
+                        }
+                        return vocab
+                    })().catch(() => null),
+                    loadCleanupContext({ db, userData, projectData, projectId, userId: auth.uid }),
+                ])
+
+                if (vocabResult) {
+                    vocabularyCacheState = vocabResult.cacheState
+                    if (vocabResult.cacheState === 'fresh' || vocabResult.cacheState === 'cold') {
+                        writeWarmCache(warmVocabularyCache, auth.uid, {
+                            terms: vocabResult.terms,
+                            cacheState: vocabResult.cacheState,
+                        })
+                    }
+                }
+                if (context) {
+                    writeWarmCache(warmContextCache, contextKey, context)
+                }
+                projectWarmed = true
+            }
+        } catch (error) {
+            console.warn('[processRamble] Warmup preload failed (best-effort):', error?.message || error)
+        }
+    }
+
+    const warmupMs = Date.now() - startedAt
+    console.log('[processRamble] warmup', { warmupMs, projectWarmed, vocabularyCacheState })
+    return { warmed: true, warmupMs, projectWarmed }
 }
 
 const processRambleSecondGen = onCall(
@@ -86,6 +206,10 @@ const processRambleSecondGen = onCall(
             throw new HttpsError('permission-denied', 'Authentication required')
         }
 
+        if (data?.warmup === true) {
+            return handleRambleWarmup({ auth, projectId: data?.projectId })
+        }
+
         const { projectId, audio, targetKind, currentText, language } = data || {}
         if (!projectId || typeof projectId !== 'string') {
             throw new HttpsError('invalid-argument', 'projectId is required')
@@ -97,14 +221,19 @@ const processRambleSecondGen = onCall(
             throw new HttpsError('invalid-argument', 'Audio recording is too large')
         }
 
-        const userDoc = await admin.firestore().doc(`users/${auth.uid}`).get()
+        const startedAt = Date.now()
+        const timings = {}
+        const db = admin.firestore()
+
+        const accessStartedAt = Date.now()
+        const [userDoc, projectDoc] = await fetchUserAndProjectDocs(db, auth.uid, projectId)
+        timings.accessMs = Date.now() - accessStartedAt
         if (!userDoc.exists) {
             throw new HttpsError('permission-denied', 'User not found')
         }
         const userData = userDoc.data() || {}
-        const projectDoc = await admin.firestore().doc(`projects/${projectId}`).get()
-        const projectUserIds =
-            projectDoc.exists && Array.isArray(projectDoc.data()?.userIds) ? projectDoc.data().userIds : []
+        const projectData = projectDoc.exists ? projectDoc.data() || {} : null
+        const projectUserIds = Array.isArray(projectData?.userIds) ? projectData.userIds : []
         if (!projectUserIds.includes(auth.uid)) {
             throw new HttpsError('permission-denied', 'No access to project')
         }
@@ -116,34 +245,51 @@ const processRambleSecondGen = onCall(
 
         const normalizedTargetKind = normalizeTargetKind(targetKind)
 
-        const startedAt = Date.now()
-        const timings = {}
-
         const { transcribeAudioBase64 } = require('../Notes/deepgramTranscribe')
+        const contextCacheKey = `${auth.uid}:${projectId}`
+        const cachedContext = readWarmCache(warmContextCache, contextCacheKey)
+        const contextCacheHit = !!cachedContext
         // Context loading never rejects (see loadCleanupContext), so a failure here is transcription.
-        const contextPromise = loadCleanupContext({ userData, projectId, userId: auth.uid })
+        const contextPromise = cachedContext
+            ? Promise.resolve(cachedContext)
+            : loadCleanupContext({ db, userData, projectData, projectId, userId: auth.uid }).then(loaded => {
+                  if (loaded) writeWarmCache(warmContextCache, contextCacheKey, loaded)
+                  return loaded
+              })
 
-        // The per-user dictation vocabulary (PT-4648). This is ONE cached document read on the
-        // common path — the workspace is never scanned here; see `userVoiceVocabulary.js` for why.
+        // The per-user dictation vocabulary (PT-4648). Warmup during recording primes this in RAM
+        // so the common path pays 0ms here; on a cold miss it is ONE cached Firestore document read.
         // It has to resolve BEFORE the Deepgram call, because keyterms are a request parameter.
         // It never rejects: any failure returns an empty dynamic list and the static glossary alone.
-        // The whole block is guarded, INCLUDING the requires. `loadCleanupContext` above carries the
-        // same wrapper for a reason recorded in its comment: a missing export threw synchronously at
-        // module load, escaped the per-call catches, and reached the user as "Failed to transcribe
-        // audio". A bare require of three modules is exactly that shape, and the contract here is
-        // that the vocabulary can never fail a dictation.
         const vocabularyStartedAt = Date.now()
         let userVocabulary = { terms: [], cacheState: 'unavailable', pendingRebuild: null }
         let keyterms = []
+        let vocabularyCacheHit = false
         try {
-            const { getUserVocabularyTerms } = require('../shared/userVoiceVocabulary')
             const { getTranscriptionKeyterms, PRODUCT_KEYTERMS } = require('../shared/transcriptionVocabulary')
-            userVocabulary = await getUserVocabularyTerms({
-                db: admin.firestore(),
-                userId: auth.uid,
-                userData,
-                excludeTerms: PRODUCT_KEYTERMS,
-            })
+            const cachedVocab = readWarmCache(warmVocabularyCache, auth.uid)
+            if (cachedVocab) {
+                vocabularyCacheHit = true
+                userVocabulary = {
+                    terms: cachedVocab.terms,
+                    cacheState: cachedVocab.cacheState,
+                    pendingRebuild: null,
+                }
+            } else {
+                const { getUserVocabularyTerms } = require('../shared/userVoiceVocabulary')
+                userVocabulary = await getUserVocabularyTerms({
+                    db,
+                    userId: auth.uid,
+                    userData,
+                    excludeTerms: PRODUCT_KEYTERMS,
+                })
+                if (userVocabulary.cacheState === 'fresh' || userVocabulary.cacheState === 'cold') {
+                    writeWarmCache(warmVocabularyCache, auth.uid, {
+                        terms: userVocabulary.terms,
+                        cacheState: userVocabulary.cacheState,
+                    })
+                }
+            }
             // The single final list, shared verbatim by the acoustic layer and the cleanup layer.
             keyterms = getTranscriptionKeyterms(userVocabulary.terms)
         } catch (error) {
@@ -255,13 +401,18 @@ const processRambleSecondGen = onCall(
         // check above refuses the next dictation until the user tops up. A short balance used to
         // charge nothing, then only what was left, so a dictation could be repeated nearly for free.
         const { settleUsageGold } = require('../Gold/goldHelper')
-        const goldResult = await settleUsageGold(auth.uid, goldCost, {
-            source: RAMBLER_GOLD_SOURCE,
-            channel: normalizedTargetKind,
-            projectId,
-            // Cleanup model the token half of the ramble price came from (AT-2487).
-            model: modelKey || '',
-        })
+        const [goldResult] = await Promise.all([
+            settleUsageGold(auth.uid, goldCost, {
+                source: RAMBLER_GOLD_SOURCE,
+                channel: normalizedTargetKind,
+                projectId,
+                // Cleanup model the token half of the ramble price came from (AT-2487).
+                model: modelKey || '',
+            }),
+            // Overlap any pending vocabulary rebuild drain with the Gold transaction so it adds
+            // no extra tail latency after settlement finishes.
+            drainVocabularyRebuild(),
+        ])
         if (!goldResult?.success) {
             await failAfterDraining('resource-exhausted', 'Insufficient Gold to process dictation.')
         }
@@ -286,10 +437,9 @@ const processRambleSecondGen = onCall(
             console.error('[processRamble] Vocabulary summary failed:', error)
         }
 
-        await drainVocabularyRebuild()
-
         console.log('[processRamble] timing', {
             ...timings,
+            warmCacheHits: { vocabulary: vocabularyCacheHit, context: contextCacheHit },
             audioSeconds: transcription.durationSeconds,
             payloadChars: audio.length,
             transcriptChars: transcript.length,
@@ -335,8 +485,10 @@ module.exports = {
     processRambleSecondGen,
     calculateRambleGoldCost,
     normalizeTargetKind,
+    clearRambleWarmCachesForTests,
     MAX_AUDIO_BASE64_LENGTH,
     TRANSCRIPTION_GOLD_PER_SECOND,
     RAMBLER_GOLD_SOURCE,
     VALID_TARGET_KINDS,
+    WARM_CACHE_TTL_MS,
 }
