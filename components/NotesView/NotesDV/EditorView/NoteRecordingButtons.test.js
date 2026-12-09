@@ -128,3 +128,50 @@ test('elapsed label has no five-minute or one-hour rollover', () => {
     expect(formatNoteRecordingElapsed(301)).toBe('5:01')
     expect(formatNoteRecordingElapsed(3601)).toBe('60:01')
 })
+
+describe('recording waveform in the note banner (AT-3251)', () => {
+    const waveform = container => container.querySelector('[data-testid="meeting-microphone-waveform"]')
+
+    test('only while the capture really records: starting and stopping keep a still grey dot', () => {
+        for (const phase of ['starting', 'stopping']) {
+            const { container, unmount } = render(
+                <MeetingMicrophoneStatus recorder={{ ...idle, phase, stop: jest.fn() }} elapsedLabel="0:00" />
+            )
+            expect(waveform(container)).toBeNull()
+            expect(container.querySelector('.meeting-microphone-status-indicator-pending')).not.toBeNull()
+            unmount()
+        }
+    })
+
+    test('recording shows the pulsing dot and the live waveform fed by the recorder level', () => {
+        const getInputLevel = jest.fn(() => 0.2)
+        const { container } = render(
+            <MeetingMicrophoneStatus
+                recorder={{ ...idle, phase: 'recording', stop: jest.fn(), getInputLevel }}
+                elapsedLabel="0:04"
+            />
+        )
+        expect(waveform(container)).not.toBeNull()
+        expect(waveform(container).getAttribute('data-level-mode')).toBe('live')
+        expect(getInputLevel).toHaveBeenCalled()
+        expect(container.querySelector('[data-testid="recording-pulse-dot"]')).not.toBeNull()
+        expect(container.querySelector('.meeting-microphone-status-indicator-pending')).toBeNull()
+        // Controls unchanged: Stop stays the one action.
+        expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
+    })
+
+    test('no measurable level is shown as unavailable rather than invented', () => {
+        const { container } = render(
+            <MeetingMicrophoneStatus
+                recorder={{ ...idle, phase: 'recording', stop: jest.fn(), getInputLevel: () => null }}
+                elapsedLabel="0:04"
+            />
+        )
+        expect(waveform(container).getAttribute('data-level-mode')).toBe('unavailable')
+    })
+
+    test('nothing is drawn once the recording has stopped', () => {
+        const { container } = render(<MeetingMicrophoneStatus recorder={idle} elapsedLabel="0:00" />)
+        expect(waveform(container)).toBeNull()
+    })
+})

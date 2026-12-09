@@ -2,6 +2,20 @@ import { acquireDictationStream, rememberLastUsedInputDevice } from '../hooks/ra
 import { keepScreenAwake } from './screenWakeLock'
 import { createMeetingChunker, MEETING_WORKLET } from './meetingAudio'
 
+// The worklet posts 100ms of PCM at a time. A level older than this means the capture stopped
+// delivering samples, and the recording waveform must then stop claiming to hear anything.
+export const MEETING_LEVEL_STALE_MS = 600
+
+/** Peak of one PCM window, 0..1 (16-bit samples). */
+export function meetingPcmPeak(pcm) {
+    let peak = 0
+    for (let index = 0; index < pcm.length; index += 1) {
+        const amplitude = Math.abs(pcm[index])
+        if (amplitude > peak) peak = amplitude
+    }
+    return Math.min(1, peak / 32768)
+}
+
 export function isMeetingCaptureSupported() {
     return (
         typeof window !== 'undefined' &&
@@ -19,6 +33,10 @@ export function createMeetingCapture({ onChunk, onError, onStopped, onLevel }) {
     let stopPromise
     let resolveFlush
     let signal = false
+    // AT-3251: the live level for the recording waveform, read from the PCM the worklet already
+    // posts — no second analyser and no second microphone. `null` until samples arrive.
+    let level = null
+    let levelAt = 0
     const chunker = createMeetingChunker(onChunk)
     const fail = code => {
         onError(code)
@@ -57,6 +75,11 @@ export function createMeetingCapture({ onChunk, onError, onStopped, onLevel }) {
 
     return {
         stop,
+        /** Live peak 0..1 of the last PCM window; `null` when it cannot be known (see above). */
+        getLevel() {
+            if (stopped || level === null || Date.now() - levelAt > MEETING_LEVEL_STALE_MS) return null
+            return level
+        },
         async start() {
             try {
                 context = new window.AudioContext()
@@ -82,6 +105,8 @@ export function createMeetingCapture({ onChunk, onError, onStopped, onLevel }) {
                     const pcm = data.pcm
                     chunker.push(pcm)
                     signal = signal || pcm.some(value => Math.abs(value) > 100)
+                    level = meetingPcmPeak(pcm)
+                    levelAt = Date.now()
                 }
                 node.onprocessorerror = () => fail('capture-interrupted')
                 stream.getAudioTracks().forEach(track => {

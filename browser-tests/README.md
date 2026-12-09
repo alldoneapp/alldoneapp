@@ -831,3 +831,14 @@ Up/Down, Escape, shortcut 7) and the phone bottom sheet. The page loads the app'
 ```bash
 node browser-tests/at3219/run.js [screenshotDir]
 ```
+
+### `at3251/` — live recording waveform on an iPhone-sized screen
+
+Real `RambleButton` (gesture, phases, recording pill, hold overlay), `RecordingWaveform` and
+`MeetingMicrophoneStatus` at 390×844 @3x with touch, light and dark, against a simulated recorder
+(`fakeRambleRecorder.js`, synthetic speech/silence/unavailable levels from `level.js`); the rambler
+backend, warm-up and store are inert stubs, and every non-local request is aborted. Asserts that
+idle, "microphone opening", processing and the note banner's starting/stopping draw no waveform;
+that the bars move with speech and lie flat in silence, with an unknown level and under reduced
+motion; that the hold overlay still appears; and that the pill stays inside a 390px screen.
+`AT3251_VIDEO=1` also records short webm clips of the motion.

@@ -63,6 +63,7 @@ beforeEach(() => {
         let stopped = false
         return {
             start: async () => 'Test mic',
+            getLevel: () => 0.25,
             stop: jest.fn(async () => {
                 if (stopped) return
                 stopped = true
@@ -323,4 +324,19 @@ test('online event recovers an offline backlog in order without restarting the m
     expect(current.error).toBe('')
     expect(current.phase).toBe('idle')
     expect(createMeetingCapture).toHaveBeenCalledTimes(1)
+})
+
+test('getInputLevel reads the running capture only while recording (AT-3251)', async () => {
+    await mount()
+    expect(current.getInputLevel()).toBeNull()
+    await start()
+    expect(current.phase).toBe('recording')
+    expect(current.getInputLevel()).toBe(0.25)
+    await act(async () => {
+        await current.stop()
+        await flush()
+    })
+    expect(current.phase).toBe('idle')
+    // After stop the waveform must not keep reading a capture that no longer records.
+    expect(current.getInputLevel()).toBeNull()
 })

@@ -7,6 +7,7 @@ import useRambleRecorder from '../../hooks/useRambleRecorder'
 import useEscapeKey from '../../hooks/useEscapeKey'
 import usePushToTalkGesture from '../../hooks/usePushToTalkGesture'
 import RambleHoldOverlay from './RambleHoldOverlay'
+import RecordingWaveform, { RecordingPulseDot } from './RecordingWaveform'
 import { HAPTIC_CANCEL_ARMED_MS, HAPTIC_CANCEL_DISARMED_MS, vibrate } from '../../utils/haptics'
 import {
     POINTER_CLICK_SUPPRESSION_MS,
@@ -660,6 +661,25 @@ export default function RambleButton({
             >
                 {phase === RAMBLE_PHASE_PROCESSING ? (
                     <ActivityIndicator size={14} color={colors.Text03} />
+                ) : phase === RAMBLE_PHASE_RECORDING && !cancelArmed ? (
+                    // AT-3251: the live recording pill. Only in RECORDING — the phase starts once the
+                    // MediaRecorder is running and ends on stop — so nothing here can suggest a
+                    // recording before the microphone opened or after it closed. The bars follow the
+                    // measured level and lie flat when there is none (see RecordingWaveform).
+                    <>
+                        <RecordingPulseDot tint={colors.UtilityRed200} size={8} />
+                        <RecordingWaveform
+                            getInputLevel={getInputLevel}
+                            tint={colors.UtilityRed200}
+                            barCount={7}
+                            height={14}
+                            style={localStyles.waveform}
+                            testID={testID ? `${testID}-waveform` : 'ramble-recording-waveform'}
+                        />
+                        <Text style={[styles.caption1, localStyles.elapsedText]}>
+                            {formatRambleElapsed(elapsedSeconds)}
+                        </Text>
+                    </>
                 ) : (
                     <>
                         <Icon
@@ -704,8 +724,14 @@ const localStyles = StyleSheet.create({
     sendContainer: {
         backgroundColor: colors.Primary300,
     },
+    // A red tint rather than the old grey: the whole pill now says "recording", not just the timer.
+    // `UtilityRed100` is a themed token, derived for the dark surface in dark mode.
     recordingContainer: {
-        backgroundColor: colors.Grey100,
+        backgroundColor: colors.UtilityRed100,
+        paddingHorizontal: 8,
+    },
+    waveform: {
+        marginLeft: 6,
     },
     cancelArmedContainer: {
         backgroundColor: colors.UtilityRed100,

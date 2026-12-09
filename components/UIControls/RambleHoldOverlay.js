@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react'
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
+import React, { useEffect, useMemo } from 'react'
+import { Animated, StyleSheet, Text, View } from 'react-native'
 import { createPortal } from 'react-dom'
 
 import Icon from '../Icon'
@@ -10,6 +10,7 @@ import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
 import useWindowSize from '../../utils/useWindowSize'
 import { getWorkspaceViewport, getWorkspaceInsets, getWorkspacePortalInsets } from '../../utils/workspaceViewport'
 import { PUSH_TO_TALK_CANCEL_RADIUS } from './pushToTalk'
+import { RecordingPulseDot } from './RecordingWaveform'
 
 /**
  * What the user sees while they HOLD the dictation mic (AT-2408).
@@ -71,8 +72,6 @@ const METER_GAIN = 1.7
 const METER_BAR_WEIGHTS = [0.55, 0.85, 1, 0.8, 0.5]
 const METER_ATTACK = 0.55
 const METER_RELEASE = 0.18
-
-const DOT_PULSE_MS = 620
 
 const animationsAreDisabled = () => process.env.NODE_ENV === 'test'
 
@@ -150,38 +149,6 @@ function LevelMeter({ getInputLevel, active, tint }) {
     )
 }
 
-function RecordDot({ tint }) {
-    const reducedMotion = useReducedMotion()
-    const pulse = useRef(new Animated.Value(1)).current
-
-    useEffect(() => {
-        if (reducedMotion || animationsAreDisabled()) {
-            pulse.setValue(1)
-            return undefined
-        }
-        const animation = Animated.loop(
-            Animated.sequence([
-                Animated.timing(pulse, {
-                    toValue: 0.35,
-                    duration: DOT_PULSE_MS,
-                    easing: Easing.inOut(Easing.ease),
-                    useNativeDriver: false,
-                }),
-                Animated.timing(pulse, {
-                    toValue: 1,
-                    duration: DOT_PULSE_MS,
-                    easing: Easing.inOut(Easing.ease),
-                    useNativeDriver: false,
-                }),
-            ])
-        )
-        animation.start()
-        return () => animation.stop()
-    }, [reducedMotion, pulse])
-
-    return <Animated.View style={[localStyles.dot, { backgroundColor: tint, opacity: pulse }]} />
-}
-
 /**
  * @param {{
  *   visible: boolean,
@@ -251,7 +218,7 @@ export default function RambleHoldOverlay({
                         {armed ? (
                             <Icon name={'trash-2'} size={20} color={CARD_FOREGROUND} />
                         ) : (
-                            <RecordDot tint={colors.UtilityRed200} />
+                            <RecordingPulseDot tint={colors.UtilityRed200} size={12} />
                         )}
                         <Text style={[styles.title6, localStyles.elapsed]}>{elapsedLabel}</Text>
                         {!armed && (
@@ -337,11 +304,6 @@ const localStyles = StyleSheet.create({
     cardTop: {
         flexDirection: 'row',
         alignItems: 'center',
-    },
-    dot: {
-        width: 12,
-        height: 12,
-        borderRadius: 6,
     },
     elapsed: {
         color: CARD_FOREGROUND,

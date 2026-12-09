@@ -195,12 +195,16 @@ export default function useRambleRecorder({ onComplete, onError }) {
      * alive, and putting that in state would re-render every consumer of this hook ten times a
      * second — including `EditorToolbar`, which is a large tree. The meter instead polls this from
      * its own animation frame and drives `Animated` values, so the cost stays inside the meter.
-     * Returns 0 when there is no monitor (no Web Audio) or no recording, which renders as a
-     * resting meter rather than as an error — the meter is reassurance, never a gate.
+     * Returns `null` when the level cannot be measured — no monitor (no Web Audio), no recording, or
+     * an AudioContext that is not running (iOS can keep it suspended, and a suspended analyser
+     * reads zeros that would look like silence). Consumers render that as a resting meter, never as
+     * an error: the meter is reassurance, never a gate. The recording waveform (AT-3251) also uses
+     * it to tell "quiet" (0) from "unknown" (null), so it never pretends to hear the user.
      */
     const getInputLevel = useCallback(() => {
         const monitor = monitorRef.current
-        if (!monitor || typeof monitor.getLevel !== 'function') return 0
+        if (!monitor || typeof monitor.getLevel !== 'function') return null
+        if (typeof monitor.isRunning === 'function' && !monitor.isRunning()) return null
         return monitor.getLevel()
     }, [])
 

@@ -254,3 +254,42 @@ describe('the overlay is only drawn for a press that owns the recording', () => 
         expect(mockStart).not.toHaveBeenCalled()
     })
 })
+
+describe('the recording pill on the mic itself (AT-3251)', () => {
+    const pillWaveform = () => container.querySelector('[data-testid="ramble-recording-waveform"]')
+
+    test('a resting mic draws no waveform', () => {
+        expect(pillWaveform()).toBeNull()
+        expect(container.querySelector('[data-testid="icon-mic"]')).toBeTruthy()
+    })
+
+    test('a running take turns the mic into dot + live waveform + timer, still the stop control', () => {
+        pressAndHold()
+
+        expect(pillWaveform()).toBeTruthy()
+        expect(pillWaveform().getAttribute('data-level-mode')).toBe('live')
+        expect(mockGetInputLevel).toHaveBeenCalled()
+        expect(container.querySelector('[data-testid="recording-pulse-dot"]')).toBeTruthy()
+        expect(container.querySelector('[data-testid="icon-mic"]')).toBeNull()
+        expect(container.textContent).toContain('0:07')
+        expect(container.querySelector('[aria-label="Stop dictation"]')).toBeTruthy()
+    })
+
+    test('a recorder that cannot measure its level shows the waveform at rest, marked unavailable', () => {
+        mockGetInputLevel.mockReturnValue(null)
+        try {
+            pressAndHold()
+            expect(pillWaveform().getAttribute('data-level-mode')).toBe('unavailable')
+        } finally {
+            mockGetInputLevel.mockReturnValue(0.2)
+        }
+    })
+
+    test('the armed cancel state replaces the waveform with the bin, as before', () => {
+        pressAndHold()
+        slideTo(PRESS.clientX, PRESS.clientY - PUSH_TO_TALK_CANCEL_RADIUS - 10)
+
+        expect(pillWaveform()).toBeNull()
+        expect(container.querySelector('[data-testid="icon-trash-2"]')).toBeTruthy()
+    })
+})

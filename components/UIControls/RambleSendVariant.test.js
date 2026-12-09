@@ -63,11 +63,12 @@ describe('RambleButton send variant (AT-3025)', () => {
         expect(style(tree).backgroundColor).toBe(colors.Primary200)
     })
 
-    it('records with the same red timer chip as the quiet mic', () => {
+    it('records with the same red recording pill as the quiet mic (AT-3251)', () => {
         mockRecording = true
         const tree = render({ variant: 'send', sendIdleStyle: { backgroundColor: colors.Primary200 } })
-        expect(style(tree).backgroundColor).toBe(colors.Grey100)
-        expect(icon(tree).color).toBe(colors.Red200)
+        expect(style(tree).backgroundColor).toBe(colors.UtilityRed100)
+        expect(tree.root.findAllByType('Icon')).toHaveLength(0)
+        expect(tree.root.findAll(node => node.props.testID === 'ramble-recording-waveform').length).toBeGreaterThan(0)
         expect(button(tree).props.accessibilityLabel).toBe('Stop dictation')
     })
 

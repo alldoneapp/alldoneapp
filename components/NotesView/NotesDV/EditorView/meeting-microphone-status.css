@@ -85,3 +85,9 @@
     opacity: 0.5;
     cursor: default;
 }
+
+/* AT-3251: while the microphone is still opening or already closing, the dot is grey. Red is
+   reserved for the phase in which audio is actually being captured. */
+.meeting-microphone-status-indicator-pending {
+    background: var(--ad-Text03, #8a94a6);
+}

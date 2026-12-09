@@ -47,11 +47,12 @@ const buildStream = () => {
 
 // Web Audio stand-in for the AT-2357 tests: `peakByCall` feeds one sample window per acquired
 // stream, so a test can make the first (processed) capture silent and the second (raw) alive.
-const installAudioContext = amplitudesPerContext => {
+const installAudioContext = (amplitudesPerContext, { state = 'running' } = {}) => {
     let contextIndex = -1
     global.window.AudioContext = class {
         constructor() {
             contextIndex += 1
+            this.state = state
             this.amplitude = amplitudesPerContext[Math.min(contextIndex, amplitudesPerContext.length - 1)]
         }
         createMediaStreamSource() {
@@ -905,7 +906,8 @@ describe('useRambleRecorder', () => {
      * The live level for the hold overlay's meter (AT-2408). It is a getter rather than state on
      * purpose — a level in state would re-render every consumer of this hook ten times a second,
      * `EditorToolbar` among them — so the contract worth pinning is that it reads through to the
-     * monitor and answers a harmless 0 whenever there is nothing to read.
+     * monitor and answers `null` whenever there is nothing to read. `null` (not 0) since AT-3251:
+     * the recording waveform has to tell "quiet" from "cannot measure", and a 0 would be a claim.
      */
     describe('getInputLevel', () => {
         test('reads the live window level while recording', async () => {
@@ -913,7 +915,7 @@ describe('useRambleRecorder', () => {
             installAudioContext([0.4])
             renderHook({ onComplete: jest.fn(), onError: jest.fn() })
 
-            expect(hookValue.getInputLevel()).toBe(0)
+            expect(hookValue.getInputLevel()).toBeNull()
 
             await act(async () => {
                 await hookValue.start()
@@ -922,7 +924,7 @@ describe('useRambleRecorder', () => {
             expect(hookValue.getInputLevel()).toBeCloseTo(0.4)
         })
 
-        test('answers 0 rather than throwing when there is no monitor', async () => {
+        test('answers null rather than throwing when there is no monitor', async () => {
             // No Web Audio at all: the meter rests, the recording is unaffected. Reassurance is
             // never allowed to become a gate on dictation working.
             jest.useRealTimers()
@@ -932,10 +934,25 @@ describe('useRambleRecorder', () => {
                 await hookValue.start()
             })
 
-            expect(hookValue.getInputLevel()).toBe(0)
+            expect(hookValue.getInputLevel()).toBeNull()
         })
 
-        test('falls back to 0 once the recording has been torn down', async () => {
+        test('answers null while the AudioContext is not running (AT-3251, iOS suspended context)', async () => {
+            // A suspended analyser reads zeros. Reporting them as 0 would draw "silence" over a
+            // take that may be full of speech; `null` makes the waveform say "cannot measure".
+            jest.useRealTimers()
+            installAudioContext([0.4], { state: 'suspended' })
+            renderHook({ onComplete: jest.fn(), onError: jest.fn() })
+            await act(async () => {
+                await hookValue.start()
+            })
+
+            expect(recorderInstances).toHaveLength(1)
+            expect(hookValue.isRecording).toBe(true)
+            expect(hookValue.getInputLevel()).toBeNull()
+        })
+
+        test('falls back to null once the recording has been torn down', async () => {
             jest.useRealTimers()
             installAudioContext([0.4])
             renderHook({ onComplete: jest.fn(), onError: jest.fn() })
@@ -947,7 +964,7 @@ describe('useRambleRecorder', () => {
                 hookValue.cancel()
             })
 
-            expect(hookValue.getInputLevel()).toBe(0)
+            expect(hookValue.getInputLevel()).toBeNull()
         })
     })
 })

@@ -1,4 +1,4 @@
-import { createMeetingCapture } from './meetingCapture'
+import { createMeetingCapture, MEETING_LEVEL_STALE_MS, meetingPcmPeak } from './meetingCapture'
 import { acquireDictationStream } from '../hooks/rambleMicCapture'
 import { keepScreenAwake } from './screenWakeLock'
 
@@ -127,4 +127,43 @@ test('track loss stops capture visibly and retains the final partial block', asy
     expect(callbacks.onError).toHaveBeenCalledWith('capture-interrupted')
     expect(callbacks.onChunk.mock.calls[0][0].size).toBe(1644)
     expect(track.stop).toHaveBeenCalledTimes(1)
+})
+
+describe('live level for the recording waveform (AT-3251)', () => {
+    test('getLevel is null until PCM arrives, follows each 100ms window, and is null after stop', async () => {
+        const capture = createMeetingCapture(options())
+        expect(capture.getLevel()).toBeNull()
+        await capture.start()
+        expect(capture.getLevel()).toBeNull()
+
+        node.port.onmessage({ data: { pcm: new Int16Array([0, 16384, -8192]) } })
+        expect(capture.getLevel()).toBeCloseTo(0.5)
+        // The level falls again when the speaker pauses — a peak-hold would keep the bars up.
+        node.port.onmessage({ data: { pcm: new Int16Array([0, 328, -100]) } })
+        expect(capture.getLevel()).toBeCloseTo(0.01, 2)
+
+        await capture.stop()
+        expect(capture.getLevel()).toBeNull()
+    })
+
+    test('a level the worklet stopped refreshing is reported as unknown, not as the last value', async () => {
+        const now = jest.spyOn(Date, 'now').mockReturnValue(1000)
+        try {
+            const capture = createMeetingCapture(options())
+            await capture.start()
+            node.port.onmessage({ data: { pcm: new Int16Array([32767]) } })
+            expect(capture.getLevel()).toBeCloseTo(1)
+            now.mockReturnValue(1000 + MEETING_LEVEL_STALE_MS + 1)
+            expect(capture.getLevel()).toBeNull()
+            await capture.stop()
+        } finally {
+            now.mockRestore()
+        }
+    })
+
+    test('meetingPcmPeak reads 16-bit PCM as 0..1', () => {
+        expect(meetingPcmPeak(new Int16Array([]))).toBe(0)
+        expect(meetingPcmPeak(new Int16Array([-32768]))).toBe(1)
+        expect(meetingPcmPeak(new Int16Array([100, -3277]))).toBeCloseTo(0.1, 3)
+    })
 })

@@ -485,3 +485,36 @@ never as a bottom sheet (`settingsUseSheet={false}`), because a sheet at the mod
 open underneath the panel. The old `VoiceCallDevices` dropdown grid is gone; device switching is
 covered by `AnnaCallAudioControls.test.js`, and `AssistantVoiceCallButton.test.js` drives the
 panel through its aria-labelled DOM buttons.
+
+## Live recording waveform (AT-3251)
+
+A running dictation take turns the mic into a red recording pill (`UtilityRed100` tint): pulsing dot,
+a 7-bar live waveform and the timer. The note recording banner (`MeetingMicrophoneStatus`) shows
+the same dot + 9 bars in its heading. Both come from `components/UIControls/RecordingWaveform.js`
+(`RecordingWaveform`, `RecordingPulseDot`; the hold overlay's dot is the same component). Controls
+are unchanged: tap starts/stops, a hold keeps the AT-2408 overlay, the armed cancel state still shows
+the bin, Escape still discards.
+
+**It must stay truthful, and that is the design.** The pill exists only in `RAMBLE_PHASE_RECORDING`
+(set after `MediaRecorder.start()`, cleared on stop), and the banner draws it only in `recording`.
+`starting`/`stopping` keep a still **grey** dot, so nothing shows red before the microphone is
+open or after it closed. The bars move only with measured sound: levels under `NOISE_FLOOR` lie
+flat, and the per-bar wobble is multiplied by the level, so silence cannot animate. A level that
+**cannot be measured** is `null`, never 0. `useRambleRecorder.getInputLevel` returns `null`
+without a monitor or while the AudioContext is not `running` (iOS can keep it suspended, and a
+suspended analyser reads zeros that would draw "silence" over speech). `meetingCapture.getLevel`
+returns `null` before the first PCM window, after stop, or when the last window is older than
+`MEETING_LEVEL_STALE_MS`. A `null` level renders flat and dimmed with
+`data-level-mode="unavailable"`: the dot and timer still say "recording", and nothing pretends to
+hear. Reduced motion (`useReducedMotion`, i.e. `prefers-reduced-motion`, which iOS "Reduce
+Motion" drives) stops the frame loop and the pulse (`data-level-mode="static"`).
+
+The level is polled from an animation frame into `Animated.Value`s, never React state (same rule
+as the hold overlay meter). The note recorder takes its level from the PCM the worklet already
+posts (`meetingPcmPeak`), with no second analyser and no second microphone. Pinned by
+`RecordingWaveform.test.js`, the AT-3251 blocks in `RambleHoldIndicator.test.js`,
+`RambleSendVariant.test.js`, `useRambleRecorder.test.js`, `useMeetingRecorder.test.js`,
+`meetingCapture.test.js`, `NoteRecordingButtons.test.js`, and in real Chromium (iPhone viewport,
+simulated recorder) by `browser-tests/at3251/run.js`. Not verified by any of them: whether a real
+iPhone's AudioContext reports `running` during a dictation. If it does not, the pill shows the
+honest "unavailable" state instead of moving bars.

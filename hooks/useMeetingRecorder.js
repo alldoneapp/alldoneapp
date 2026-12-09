@@ -18,6 +18,10 @@ export default function useMeetingRecorder({ userId, noteId, projectId, enabled,
         signal: false,
     })
     const controller = useRef(null)
+    // AT-3251: the running capture, read by the recording waveform's animation frame. A getter, not
+    // state, so a level polled every frame never re-renders the editor toolbar.
+    const captureRef = useRef(null)
+    const getInputLevelRef = useRef(() => captureRef.current?.getLevel?.() ?? null)
     const persistRef = useRef(persist)
     persistRef.current = persist
     const getInsertionTargetRef = useRef(getInsertionTarget)
@@ -42,6 +46,7 @@ export default function useMeetingRecorder({ userId, noteId, projectId, enabled,
             generation++
             phase = 'stopping'
             update({ phase })
+            captureRef.current = null
             await capture?.stop()
             await writeChain
             releaseRecordingLock?.()
@@ -163,6 +168,7 @@ export default function useMeetingRecorder({ userId, noteId, projectId, enabled,
                         onError: captureError => update({ captureError }),
                         onLevel: signal => update({ signal }),
                         onStopped: () => {
+                            captureRef.current = null
                             clearInterval(timer)
                             phase = 'stopping'
                             update({ phase })
@@ -180,6 +186,7 @@ export default function useMeetingRecorder({ userId, noteId, projectId, enabled,
                     })
                     const device = await capture.start()
                     if (device !== false && active && phase === 'starting' && generation === token) {
+                        captureRef.current = capture
                         phase = 'recording'
                         const started = Date.now()
                         update({ phase, device })
@@ -226,5 +233,6 @@ export default function useMeetingRecorder({ userId, noteId, projectId, enabled,
         start: () => controller.current?.start(),
         stop: () => controller.current?.stop(),
         retry: () => controller.current?.retry(),
+        getInputLevel: getInputLevelRef.current,
     }
 }

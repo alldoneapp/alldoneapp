@@ -1,6 +1,8 @@
 import React from 'react'
 import { translate } from '../../../../i18n/TranslationService'
 import './meeting-microphone-status.css'
+import { colors } from '../../../styles/global'
+import RecordingWaveform, { RecordingPulseDot } from '../../../UIControls/RecordingWaveform'
 
 const ERROR_KEYS = {
     storage: 'Meeting microphone storage error',
@@ -19,6 +21,7 @@ const ERROR_KEYS = {
 
 export default function MeetingMicrophoneStatus({ recorder, elapsedLabel }) {
     const active = ['starting', 'recording', 'stopping'].includes(recorder.phase)
+    const recording = recorder.phase === 'recording'
     const error = recorder.captureError || recorder.error
     const statusKey =
         {
@@ -31,7 +34,28 @@ export default function MeetingMicrophoneStatus({ recorder, elapsedLabel }) {
         <div role="status" className={`meeting-microphone-status${error ? ' meeting-microphone-status-error' : ''}`}>
             <div className="meeting-microphone-status-content">
                 <div className="meeting-microphone-status-heading">
-                    {active && <span className="meeting-microphone-status-indicator" aria-hidden="true" />}
+                    {/* AT-3251: the pulsing dot and the live waveform only while the capture is
+                        really running; starting/stopping keep a still grey dot so the banner never
+                        claims a recording before it begins or after it ends. */}
+                    {recording ? (
+                        <>
+                            <RecordingPulseDot tint={colors.UtilityRed200} size={8} />
+                            <RecordingWaveform
+                                getInputLevel={recorder.getInputLevel}
+                                tint={colors.UtilityRed200}
+                                barCount={9}
+                                height={16}
+                                testID="meeting-microphone-waveform"
+                            />
+                        </>
+                    ) : (
+                        active && (
+                            <span
+                                className="meeting-microphone-status-indicator meeting-microphone-status-indicator-pending"
+                                aria-hidden="true"
+                            />
+                        )
+                    )}
                     <span className="meeting-microphone-status-title">
                         {translate(statusKey)} · {elapsedLabel}
                     </span>
