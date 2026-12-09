@@ -3199,3 +3199,32 @@ describe('templates picked in the chat (AT-3153)', () => {
         expect(createObjectMessage).not.toHaveBeenCalled()
     })
 })
+
+// AT-3244: a notice that asks for an answer in a task chat carries that chat on its message, so
+// AnnaShell can open the task's comment popup from its link; other messages carry nothing.
+it('marks the message of a notice that names a task chat to answer in, and only that one', () => {
+    mockMessages = [
+        {
+            id: 'vm-question',
+            creatorId: 'a1',
+            fromAssistant: true,
+            created: 1,
+            commentText: '💬 Claude braucht deine Antwort zu AT-3243, bevor es weitergeht.',
+            replyTarget: { projectId: 'p1', objectType: 'tasks', objectId: 't1', reason: 'vm_input' },
+        },
+        {
+            id: 'follow-link',
+            creatorId: 'a1',
+            fromAssistant: true,
+            created: 2,
+            commentText: 'Hier geht es mit AT-3243 weiter: https://my.alldone.app/projects/p1/tasks/t1/chat',
+        },
+    ]
+    render()
+    expect(container.querySelector('[data-anna-message-id="vm-question"]').getAttribute('data-anna-reply-path')).toBe(
+        '/projects/p1/tasks/t1/chat'
+    )
+    expect(container.querySelector('[data-anna-message-id="follow-link"]').hasAttribute('data-anna-reply-path')).toBe(
+        false
+    )
+})

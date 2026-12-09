@@ -32,6 +32,7 @@ const {
     noticeText,
     quoteNotice,
 } = require('./noticeLanguage')
+const { replyTargetFields } = require('./noticeReplyTarget')
 
 const RECENT_COMMENTS_TO_SCAN = 10
 
@@ -154,7 +155,10 @@ async function notifyDelegationOriginOnHumanStep({
         text,
         [task.userId],
         [],
-        [task.userId]
+        [task.userId],
+        // AT-3244: the task link opens its comment popup, where feedback goes to the task chat and the
+        // workflow buttons stay the explicit way to approve. Nothing is approved by opening it.
+        replyTargetFields({ projectId, objectId: taskId, reason: 'workflow_review' })
     )
     console.log('[delegationReviewNotice] Announced review in origin conversation', {
         projectId,

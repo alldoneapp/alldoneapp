@@ -931,6 +931,41 @@ actions/links or the red of unread, and never a glyph of the action labels (`che
 cards incl. a note and a topic: badge present, left of and centred on the title, clear of the
 read button, colours; dark/light at 300/380/560px).
 
+**A notification that asks for an answer opens the task's comment popup in place (AT-3244, 2026-12-09).**
+Decided with the product owner. Three entry points open `TaskChatPopup`
+(`components/UIComponents/FloatModals/RichCommentModal/TaskChatPopup.js`) instead of the task detail
+view. It is the same RichCommentModal, `popoverToTop` placement, phone sheet and outside-click
+dismissal as a task row's comment bubble, plus Escape (`useEscapeKey`), with no anchor button. The
+entry points:
+
+1. An Anna activity card about **messages in a task chat**, whose target is `/tasks/{id}/chat`, for
+   every task-chat card including new comments and @mentions. A card about task changes only
+   (`/properties`) still opens the details, and goal, note and topic cards are unchanged.
+2. The task link of a server notice that carries a structured **`replyTarget`**
+   (`functions/Assistant/noticeReplyTarget.js`, stored by `createInitialStatusMessage`'s options).
+   Three notices carry it: VM input, plan review and tool approval (`vmInputNotice`), a template
+   that waits for the user's message (`preConfigOriginNotice`, outcome `waiting` only), and a
+   delegated task ready for review (`delegationReviewNotice`, human step). `AnnaConversation` puts it
+   on the `<article>` as `data-anna-reply-path`, and `AnnaShell.interceptLink` opens the popup only
+   when the clicked link IS that path (`annaReplyTarget.js`). It never matches the localized wording.
+   Every other task link in a message, such as "Follow it here", the step-change notice or links
+   written by the model, keeps opening the details. Notices posted before this change have no
+   marker and keep the old behaviour.
+3. A task row's **"Waiting for you"** chip (`TaskExecutionStatusTag`, `answerInPopup`), which was
+   inert before. It is off inside the comment popup itself.
+
+In AnnaShell the target is still checked first (`resolveAnnaActivityPath`), so a deleted task shows
+the inline error. The popup changes nothing about the layout, the route or the chat's scroll, and
+it is rendered outside the shell's click capture. Its "Open chat" (`RichCommentModal` `onOpenChat`)
+opens the task chat the way Anna's links do. Opening it approves nothing: VM answers, plan and tool
+approvals, and workflow moves stay the explicit buttons inside the popup (or a reply to Anna). Left
+as they were, on purpose: the chats list, Updates, push, email and WhatsApp links (dedicated chat
+surfaces, or a fresh app start with no context to keep), and the assistant line, which already
+opened the popup in place. Pinned by the AT-3244 block of `AnnaShell.test.js`, `annaReplyTarget.test.js`,
+`TaskChatPopup.test.js`, the AT-3244 cases of `TaskExecutionStatusTag.test.js` and
+`AnnaConversation.test.js`, the functions suites above (`noticeReplyTarget.test.js`,
+`workflowStepMove.test.js`) and `browser-tests/at3244`.
+
 **A lost callable response is not a failed message (AT-2921).** The Anna composer starts each run
 with `askToBotSecondGen`, and a phone drops that connection when the app goes to the background.
 The Firebase callable SDK reports any failed `fetch` (status 0) as `FunctionsError('internal',

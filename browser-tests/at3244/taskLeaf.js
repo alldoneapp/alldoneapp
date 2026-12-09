@@ -1,0 +1,18 @@
+// The harness task, shaped by the app's own mapTaskData so every default the task row reads exists.
+import { mapTaskData } from '../../utils/backends/firestore'
+
+export const HARNESS_TASK_ID = 'task-1'
+export const getHarnessTask = () =>
+    mapTaskData(HARNESS_TASK_ID, {
+        name: 'Assistant-Taskkarten: Aktionen kompakter gestalten',
+        extendedName: 'Assistant-Taskkarten: Aktionen kompakter gestalten',
+        userId: 'user-1',
+        userIds: ['user-1'],
+        creatorId: 'user-1',
+        isPublicFor: [0, 'user-1'],
+        assistantId: 'cto',
+        isAssistantEnabled: true,
+        humanReadableId: 'AT-1',
+        commentsData: { amount: 3, lastComment: '💬 Claude needs your input before continuing.' },
+        created: Date.now() - 3600000,
+    })

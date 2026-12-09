@@ -123,6 +123,20 @@ jest.mock('./AnnaBrowserWorkspace', () => {
     })
 })
 jest.mock('./AnnaWorkspaceHighlight', () => () => null)
+// AT-3244: the task's comment popup, as AnnaShell opens it; its own behaviour has its own suite.
+jest.mock('../UIComponents/FloatModals/RichCommentModal/TaskChatPopup', () => ({
+    __esModule: true,
+    default: ({ projectId, taskId, onClose, onOpenChat }) => (
+        <div data-testid="task-chat-popup" data-project-id={projectId} data-task-id={taskId}>
+            <button type="button" data-testid="task-chat-popup-close" onClick={onClose} />
+            <button
+                type="button"
+                data-testid="task-chat-popup-open-chat"
+                onClick={() => onOpenChat(`/projects/${projectId}/tasks/${taskId}/chat`)}
+            />
+        </div>
+    ),
+}))
 // The desktop strip reuses Alldone's top bar controls; their store wiring is not under test here.
 jest.mock('../TopBar/GoldArea', () => () => null)
 let mockPhoneBarPresses = 0
@@ -3242,11 +3256,11 @@ describe('opening an activity row (AT-2906)', () => {
     })
 
     it('opens the resolved object, not the path the row was saved with', async () => {
-        resolveAnnaActivityPath.mockResolvedValueOnce({ path: '/projects/p1/tasks/t1/chat' })
-        const [row] = renderRows(['/projects/p1/chats/t1/chat'])
+        resolveAnnaActivityPath.mockResolvedValueOnce({ path: '/projects/p1/goals/g1/chat' })
+        const [row] = renderRows(['/projects/p1/chats/g1/chat'])
         await act(async () => row.click())
-        expect(resolveAnnaActivityPath).toHaveBeenCalledWith('/projects/p1/chats/t1/chat')
-        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t1/chat')
+        expect(resolveAnnaActivityPath).toHaveBeenCalledWith('/projects/p1/chats/g1/chat')
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/goals/g1/chat')
         expect(document.querySelector('.anna-chat-only')).toBeNull()
     })
 
@@ -3306,6 +3320,137 @@ describe('opening an activity row (AT-2906)', () => {
             '/projects/p1/tasks/a/properties',
             '/projects/p1/notes/b/editor',
         ])
+    })
+})
+
+// AT-3244: a notification that asks for an answer opens the task's comment popup in place.
+describe('answering a task chat in its comment popup (AT-3244)', () => {
+    const popup = () => document.querySelector('[data-testid="task-chat-popup"]')
+    const renderShell = children => {
+        setAnnaLayout('chat')
+        render(<AnnaShell>{children}</AnnaShell>)
+    }
+    afterEach(() => {
+        resolveAnnaActivityPath.mockReset().mockImplementation(async path => ({ path }))
+        URLTrigger.processUrl.mockReset().mockResolvedValue(undefined)
+    })
+
+    it('opens the popup from an activity card about a task chat, without leaving Anna only', async () => {
+        renderShell(
+            <a href="/projects/p1/tasks/t1/chat" data-anna-activity-link="">
+                Claude needs your input before continuing.
+            </a>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+
+        expect(resolveAnnaActivityPath).toHaveBeenCalledWith('/projects/p1/tasks/t1/chat')
+        expect(popup().getAttribute('data-project-id')).toBe('p1')
+        expect(popup().getAttribute('data-task-id')).toBe('t1')
+        // No navigation and no layout change: the conversation and its scroll stay as they were.
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+        expect(document.querySelector('.anna-chat-only')).toBeTruthy()
+        expect(layoutButton('chat').getAttribute('aria-pressed')).toBe('true')
+    })
+
+    it('resolves a card saved with its chat object first, then opens the task popup', async () => {
+        resolveAnnaActivityPath.mockResolvedValueOnce({ path: '/projects/p1/tasks/t1/chat' })
+        renderShell(
+            <a href="/projects/p1/chats/t1/chat" data-anna-activity-link="">
+                row
+            </a>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup().getAttribute('data-task-id')).toBe('t1')
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+    })
+
+    it('keeps opening the task details for a card about task changes only', async () => {
+        renderShell(
+            <a href="/projects/p1/tasks/t1/properties" data-anna-activity-link="">
+                Task completed
+            </a>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t1/properties')
+    })
+
+    it('opens the popup from the task link of a notice that names it as its reply target', async () => {
+        renderShell(
+            <article data-anna-reply-path="/projects/p1/tasks/t1/chat">
+                Antworte im Task-Chat: <a href="https://my.alldone.app/projects/p1/tasks/t1/chat">AT-3243</a>
+            </article>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        // The task is checked like a card's, so a deleted task says so instead of an empty popup.
+        expect(resolveAnnaActivityPath).toHaveBeenCalledWith('/projects/p1/tasks/t1/chat')
+        expect(popup().getAttribute('data-task-id')).toBe('t1')
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+        expect(document.querySelector('.anna-chat-only')).toBeTruthy()
+    })
+
+    it('keeps an ordinary task link in a message as a link to the task', async () => {
+        renderShell(
+            <article>
+                Follow AT-3243 here: <a href="https://my.alldone.app/projects/p1/tasks/t1/chat">AT-3243</a>
+            </article>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeNull()
+        expect(resolveAnnaActivityPath).not.toHaveBeenCalled()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t1/chat')
+    })
+
+    it('opens only the named task: another task link in the same notice stays a link', async () => {
+        renderShell(
+            <article data-anna-reply-path="/projects/p1/tasks/t1/chat">
+                <a href="/projects/p1/tasks/t2/properties">AT-3241</a>
+            </article>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t2/properties')
+    })
+
+    it('says why a deleted task cannot open and opens no popup', async () => {
+        resolveAnnaActivityPath.mockResolvedValueOnce({ error: 'missing' })
+        renderShell(
+            <a href="/projects/p1/tasks/gone/chat" data-anna-activity-link="">
+                row
+            </a>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+        expect(document.querySelector('.anna-error[role="alert"]').textContent).toContain('target:missing')
+    })
+
+    it('closes without navigating, and the conversation stays mounted in Anna only', async () => {
+        const unmountsBefore = mockUnmounts
+        renderShell(
+            <a href="/projects/p1/tasks/t1/chat" data-anna-activity-link="">
+                row
+            </a>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        await act(async () => document.querySelector('[data-testid="task-chat-popup-close"]').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+        expect(document.querySelector('.anna-chat-only')).toBeTruthy()
+        expect(mockUnmounts).toBe(unmountsBefore)
+    })
+
+    it('"Open chat" in the popup opens the task chat the way Anna links do', async () => {
+        renderShell(
+            <a href="/projects/p1/tasks/t1/chat" data-anna-activity-link="">
+                row
+            </a>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        await act(async () => document.querySelector('[data-testid="task-chat-popup-open-chat"]').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t1/chat')
+        expect(document.querySelector('.anna-chat-only')).toBeNull()
     })
 })
 

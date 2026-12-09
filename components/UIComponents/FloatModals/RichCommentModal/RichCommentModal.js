@@ -101,6 +101,9 @@ export default function RichCommentModal({
     initialAssistantEnabled = false,
     openedFromUnreadComment = false,
     onOpenAllChats = null,
+    // AT-3244: a host that is not part of the Alldone pane (Anna's reply popup) opens the full chat
+    // its own way; without it "Open chat" navigates the app as always.
+    onOpenChat = null,
 }) {
     const dispatch = useDispatch()
     const isMiddleScreen = useSelector(state => state.isMiddleScreen)
@@ -473,7 +476,8 @@ export default function RichCommentModal({
         const path = getDvChatTabLink(projectId, objectId, objectType === 'topics' ? 'chats' : objectType)
 
         setTimeout(() => closeModal(), 50)
-        URLTrigger.processUrl(NavigationService, path)
+        if (onOpenChat) onOpenChat(path)
+        else URLTrigger.processUrl(NavigationService, path)
     }
 
     // A link inside a comment (AT-3212: the follow-up reminder) navigates itself; the popover
