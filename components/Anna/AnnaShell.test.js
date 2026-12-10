@@ -126,13 +126,21 @@ jest.mock('./AnnaWorkspaceHighlight', () => () => null)
 // AT-3244: the task's comment popup, as AnnaShell opens it; its own behaviour has its own suite.
 jest.mock('../UIComponents/FloatModals/RichCommentModal/TaskChatPopup', () => ({
     __esModule: true,
-    default: ({ projectId, taskId, onClose, onOpenChat }) => (
-        <div data-testid="task-chat-popup" data-project-id={projectId} data-task-id={taskId}>
+    default: ({ projectId, objectType, objectId, onClose, onOpenChat }) => (
+        <div
+            data-testid="task-chat-popup"
+            data-project-id={projectId}
+            data-object-type={objectType}
+            data-task-id={objectType === 'tasks' ? objectId : undefined}
+            data-object-id={objectId}
+        >
             <button type="button" data-testid="task-chat-popup-close" onClick={onClose} />
             <button
                 type="button"
                 data-testid="task-chat-popup-open-chat"
-                onClick={() => onOpenChat(`/projects/${projectId}/tasks/${taskId}/chat`)}
+                onClick={() =>
+                    onOpenChat(`/projects/${projectId}/${objectType === 'topics' ? 'chats' : 'tasks'}/${objectId}/chat`)
+                }
             />
         </div>
     ),
@@ -3450,6 +3458,115 @@ describe('answering a task chat in its comment popup (AT-3244)', () => {
         await act(async () => document.querySelector('[data-testid="task-chat-popup-open-chat"]').click())
         expect(popup()).toBeNull()
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t1/chat')
+        expect(document.querySelector('.anna-chat-only')).toBeNull()
+    })
+})
+
+// AT-3252: every activity card about a chat topic (e.g. the Daily Briefing) opens the topic's comment
+// popup in place, like the assistant line does, instead of the topic's detail view.
+describe('opening a chat topic card in its comment popup (AT-3252)', () => {
+    const popup = () => document.querySelector('[data-testid="task-chat-popup"]')
+    const BRIEFING = '/projects/p1/chats/DailyBriefing_u1_2026-12-10/chat'
+    const topicCard = (href = BRIEFING, type = 'topics') => (
+        <a href={href} data-anna-activity-link="">
+            <span className="anna-activity-type" data-anna-activity-type={type} />
+            <span className="anna-activity-content">
+                <span className="anna-activity-title">Daily Briefing (10. Dezember 2026)</span>
+                <span className="anna-activity-actions">
+                    <span className="anna-activity-action">Antwort</span>
+                </span>
+            </span>
+        </a>
+    )
+    const renderShell = children => {
+        setAnnaLayout('chat')
+        render(<AnnaShell>{children}</AnnaShell>)
+    }
+    afterEach(() => {
+        resolveAnnaActivityPath.mockReset().mockImplementation(async path => ({ path }))
+        URLTrigger.processUrl.mockReset().mockResolvedValue(undefined)
+    })
+
+    it('opens the Daily Briefing card in the topic popup, without navigating or leaving Anna only', async () => {
+        resolveAnnaActivityPath.mockImplementation(async path => ({ path, objectType: 'topics' }))
+        renderShell(topicCard())
+        await act(async () => testContainer.querySelector('.anna-activity-title').click())
+
+        expect(resolveAnnaActivityPath).toHaveBeenCalledWith(BRIEFING)
+        expect(popup().getAttribute('data-project-id')).toBe('p1')
+        expect(popup().getAttribute('data-object-type')).toBe('topics')
+        expect(popup().getAttribute('data-object-id')).toBe('DailyBriefing_u1_2026-12-10')
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+        expect(document.querySelector('.anna-chat-only')).toBeTruthy()
+    })
+
+    it('opens the same popup from the "Antwort" label, which is part of the card link', async () => {
+        resolveAnnaActivityPath.mockImplementation(async path => ({ path, objectType: 'topics' }))
+        renderShell(topicCard())
+        await act(async () => testContainer.querySelector('.anna-activity-action').click())
+        expect(popup().getAttribute('data-object-id')).toBe('DailyBriefing_u1_2026-12-10')
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+    })
+
+    it('opens any topic card in the popup, also one whose card did not know it was a topic', async () => {
+        resolveAnnaActivityPath.mockImplementation(async path => ({ path, objectType: 'topics' }))
+        renderShell(topicCard('/projects/p1/chats/c1/chat', 'chat'))
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup().getAttribute('data-object-type')).toBe('topics')
+        expect(popup().getAttribute('data-object-id')).toBe('c1')
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+    })
+
+    it('uses the type the card shows when the topic could not be read (offline)', async () => {
+        renderShell(topicCard())
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup().getAttribute('data-object-id')).toBe('DailyBriefing_u1_2026-12-10')
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+    })
+
+    it('keeps navigating when neither the read nor the card says it is a topic', async () => {
+        renderShell(topicCard('/projects/p1/chats/c1/chat', 'chat'))
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/chats/c1/chat')
+    })
+
+    it('keeps goal and note cards opening their object', async () => {
+        resolveAnnaActivityPath.mockResolvedValueOnce({ path: '/projects/p1/goals/g1/chat' })
+        renderShell(topicCard('/projects/p1/chats/g1/chat', 'goals'))
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/goals/g1/chat')
+    })
+
+    it('keeps a topic link inside a message as a link to the topic', async () => {
+        renderShell(
+            <article>
+                <a href="https://my.alldone.app/projects/p1/chats/c1/chat">Thema</a>
+            </article>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/chats/c1/chat')
+    })
+
+    it('says why a deleted topic cannot open and opens no popup', async () => {
+        resolveAnnaActivityPath.mockResolvedValueOnce({ error: 'missing' })
+        renderShell(topicCard())
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+        expect(document.querySelector('.anna-error[role="alert"]').textContent).toContain('target:missing')
+    })
+
+    it('"Open chat" in the topic popup opens the topic the way Anna links do', async () => {
+        resolveAnnaActivityPath.mockImplementation(async path => ({ path, objectType: 'topics' }))
+        renderShell(topicCard())
+        await act(async () => testContainer.querySelector('a').click())
+        resolveAnnaActivityPath.mockClear()
+        await act(async () => document.querySelector('[data-testid="task-chat-popup-open-chat"]').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, BRIEFING)
         expect(document.querySelector('.anna-chat-only')).toBeNull()
     })
 })
