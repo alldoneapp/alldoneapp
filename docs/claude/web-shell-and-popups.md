@@ -966,6 +966,26 @@ opened the popup in place. Pinned by the AT-3244 block of `AnnaShell.test.js`, `
 `AnnaConversation.test.js`, the functions suites above (`noticeReplyTarget.test.js`,
 `workflowStepMove.test.js`) and `browser-tests/at3244`.
 
+**Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
+with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened
+the same briefing in the comment popup, so it read as "sometimes the popup, sometimes the details".
+Cause: AT-3244 gave the popup to task-chat cards only (`opensInTaskChatPopup`); a topic card's target
+`/projects/{p}/chats/{id}/chat` still went to `URLTrigger.processUrl`. Decided with the product owner:
+**every** activity card about a chat topic (Daily Briefing `DailyBriefing_<uid>_<date>`, Gold notice,
+WhatsApp day topic, ordinary topics) opens `TaskChatPopup` with `objectType: 'topics'` (same
+`RichCommentModal` the assistant line uses for a topic; no karma receiver, named by the topic title).
+The decision is `getAnnaChatPopupTarget` (`annaReplyTarget.js`): a task chat as in AT-3244, or an
+activity card whose chat path is a topic, known from the stored chat type `resolveAnnaActivityPath`
+read (it now answers `objectType: 'topics'`), or, when that read could not tell (offline), from the
+card's own type badge (`data-anna-activity-type`). It never matches the title or the `DailyBriefing_`
+id. The "Antwort" label is part of the card link (AT-3046), not an action of its own, so it opens the
+same popup. Unchanged: goal, note, contact, artifact and task-change cards, and topic links inside a
+message. "Open chat" in the popup opens the topic the way Anna links do. Pinned by the AT-3252 block
+of `AnnaShell.test.js`, `annaReplyTarget.test.js`, `annaActivityNavigation.test.js`,
+`TaskChatPopup.test.js` and `browser-tests/at3252`. Known, not changed: reopening a popup within a
+second of its "Open chat" can need a second Escape (the previous popup's layers are still on the
+escape stack for a moment).
+
 **Every comment popup reads like a chat (AT-3248, 2026-12-09).** Decided with the product owner:
 for all comment popups (one component, `RichCommentModal`), not only the one Assistant Mode opens.
 The object header stays on top, the thread runs oldest first with the newest comment right above
