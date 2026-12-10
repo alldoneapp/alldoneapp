@@ -94,11 +94,10 @@ describe('resolveAnnaActivityPath (AT-2906)', () => {
             expect(await resolveAnnaActivityPath('/projects/p1/chats/o1/chat')).toEqual({ path: expected })
         })
 
-        it('keeps a topic on its own chat and says it is a topic (AT-3252: it opens in the popup)', async () => {
+        it('keeps a topic on its own chat', async () => {
             mockDocs['chatObjects/p1/chats/topic1'] = { type: 'topics' }
             expect(await resolveAnnaActivityPath('/projects/p1/chats/topic1/chat')).toEqual({
                 path: '/projects/p1/chats/topic1/chat',
-                objectType: 'topics',
             })
         })
 

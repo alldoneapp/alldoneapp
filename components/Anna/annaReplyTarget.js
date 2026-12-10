@@ -11,18 +11,9 @@
 //   notices carry a structured `replyTarget` (functions/Assistant/noticeReplyTarget.js), so the
 //   decision never depends on the notice's localized wording. Every other task link in a message
 //   keeps opening the detail view.
-//
-// AT-3252 (decided with the product owner, 2026-12-10): every activity card about a chat TOPIC opens
-// that topic's comment popup too, e.g. the Daily Briefing (`DailyBriefing_<uid>_<date>`), the Gold
-// notice or a WhatsApp day topic. The assistant line already opened the same topic in the popup,
-// so the card opening the topic's detail view read as "sometimes the popup, sometimes the details".
-// A topic is recognised by its chat object's stored `type` (checked by resolveAnnaActivityPath),
-// or, when that read could not answer (offline), by the type the card itself shows. Goal, note,
-// contact and artifact cards keep opening their object.
 
 const id = '[a-zA-Z0-9_-]{1,200}'
 const TASK_CHAT_PATH = new RegExp(`^/projects/(${id})/tasks/(${id})/chat$`)
-const TOPIC_CHAT_PATH = new RegExp(`^/projects/(${id})/chats/(${id})/chat$`)
 const validId = value => typeof value === 'string' && new RegExp(`^${id}$`).test(value)
 
 /** `{ projectId, objectType: 'tasks', objectId }` for a task chat path, else null. */
@@ -54,27 +45,4 @@ export function opensInTaskChatPopup(path, { activityCard = false, replyPath = '
     if (!parseTaskChatPath(path)) return false
     if (activityCard) return true
     return !!replyPath && replyPath === path
-}
-
-/** `{ projectId, objectType: 'topics', objectId }` for a chat object path, else null. */
-export function parseTopicChatPath(path) {
-    const match = typeof path === 'string' ? path.match(TOPIC_CHAT_PATH) : null
-    return match ? { projectId: match[1], objectType: 'topics', objectId: match[2] } : null
-}
-
-/**
- * What a click on `path` opens in a comment popup instead of a detail view, or null to navigate.
- * @param {string} path the (resolved) path the link opens
- * @param {{ activityCard?: boolean, replyPath?: string, objectType?: string, cardType?: string }} source
- *        where the link was clicked: `objectType` is the type resolveAnnaActivityPath read from the
- *        target, `cardType` the type the activity card shows (only used when the read could not tell)
- * @returns {{ projectId: string, objectType: 'tasks'|'topics', objectId: string } | null}
- */
-export function getAnnaChatPopupTarget(path, source = {}) {
-    if (opensInTaskChatPopup(path, source)) return parseTaskChatPath(path)
-    if (!source.activityCard) return null
-    const topic = parseTopicChatPath(path)
-    if (!topic) return null
-    const type = source.objectType || source.cardType
-    return type === 'topics' ? topic : null
 }

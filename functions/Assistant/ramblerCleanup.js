@@ -11,8 +11,13 @@
  *     grammar fixes), and users found the result too raw: spoken German stayed spoken German.
  * Now the model may restructure and rephrase sentences, smooth spoken phrasing, fix grammar and
  * punctuation and state a repeated point once, but every statement, detail, nuance and the tone stay,
- * nothing is invented and nothing is summarized away. Do not add length or brevity goals back to any
- * rule here, including the per-target rules below; `ramblerCleanup.test.js` fails if one appears.
+ * nothing is invented and nothing is summarized away. AT-3253 re-confirmed the medium strength and
+ * added two rules: negations and uncertainty stay exactly, and a misrecognized word is corrected only
+ * when the context makes the intended word obvious (otherwise it is left as transcribed). Because a
+ * prompt is not a guarantee, `processRamble` also checks the output with `ramblerOutputGuard.js` and
+ * returns the raw transcript when content was visibly lost. Do not add length or brevity goals back
+ * to any rule here, including the per-target rules below; `ramblerCleanup.test.js` fails if one
+ * appears.
  *
  * Deliberately a standalone module: the transcription half lives in `Notes/deepgramTranscribe.js`
  * and the orchestration in `processRamble.js`, so a future "clean up typed text" callable can reuse
@@ -51,6 +56,8 @@ function buildRamblerSystemPrompt(dynamicTerms = []) {
         'Keep every substantive statement, reason, example, condition, aside and nuance, in the order the speaker made them. Do not summarize, condense into keywords or drop content; the text may only get shorter because disfluencies and repetitions are gone.',
         'Keep the speaker\'s voice, tone and register: first person stays first person, informal stays informal, a question stays a question, and hedges such as "maybe" or "I think" stay.',
         "Preserve the speaker's meaning, intent, facts, names, numbers and dates exactly; do not add information, opinions or commitments the speaker did not express.",
+        'Keep every negation (e.g. "not", "never", "nicht", "kein", "nie") and every expression of uncertainty or condition exactly: never turn a negative statement into a positive one, a guess into a certainty, or an "if" into a fact.',
+        'The transcript comes from speech recognition and can contain misrecognized words. Correct a single word only when it clearly does not fit and the surrounding sentence makes the intended word obvious (e.g. a homophone or near-homophone such as "Meeting mit dem Kunden um drei Uhr" heard as "Meeting mit dem Kunden um drei Ohr"). When you are not sure what was meant, keep the word exactly as transcribed rather than guessing; never replace an unfamiliar name, number or term with a different one.',
         'Detect the language of the dictation and write the output in that same language. Do not default to the user app language.',
         buildVocabularyPromptSection(dynamicTerms),
         'Return ONLY the edited text — no commentary, no quotation marks around the result, no markdown code fences.',

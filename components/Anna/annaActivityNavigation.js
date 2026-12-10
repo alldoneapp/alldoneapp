@@ -70,8 +70,7 @@ const readExists = async docPath => {
 
 /**
  * Resolves the path an activity row should open.
- * @returns {Promise<{ path: string, objectType?: 'topics' } | { error: string }>} `objectType` is
- *          set when the path is a chat object read as a topic
+ * @returns {Promise<{ path: string } | { error: string }>}
  */
 export async function resolveAnnaActivityPath(path) {
     const target = parse(path)
@@ -89,8 +88,7 @@ export async function resolveAnnaActivityPath(path) {
     // check the object itself: a thread can outlive what it was about.
     const build = CHAT_TARGETS[data.type]
     if (!build) return { path: `/projects/${target.projectId}/user/${store.getState().loggedUser?.uid}/chats/followed` }
-    // AT-3252: a topic opens in its comment popup, so say what was read.
-    if (data.type === 'topics') return { path, objectType: 'topics' }
+    if (data.type === 'topics') return { path }
     const object = await readExists(DOCS[data.type](target.projectId, target.objectId))
     if (object === null) return { error: ANNA_TARGET_MISSING }
     return { path: build(target.projectId, target.objectId) }

@@ -144,36 +144,4 @@ describe('TaskChatPopup', () => {
         expect(modalOf(tree).props.externalAssistantId).toBeUndefined()
         expect(modalOf(tree).props.objectId).toBe('t1')
     })
-
-    // AT-3252: an Anna activity card about a chat topic (e.g. the Daily Briefing) opens this popup.
-    it("shows a chat topic's chat, named by its title, and posts the answer to the topic", async () => {
-        getParentObjectData.mockResolvedValue({
-            object: { title: 'Daily Briefing (10. Dezember 2026)', assistantId: 'anna', creatorId: 'karsten' },
-        })
-        const tree = renderPopup({ taskId: undefined, objectType: 'topics', objectId: 'DailyBriefing_u1_2026-12-10' })
-        await act(async () => {})
-        expect(getParentObjectData).toHaveBeenCalledWith('p1', 'DailyBriefing_u1_2026-12-10', 'topics')
-        expect(modalOf(tree).props).toMatchObject({
-            projectId: 'p1',
-            objectType: 'topics',
-            objectId: 'DailyBriefing_u1_2026-12-10',
-            objectName: 'Daily Briefing (10. Dezember 2026)',
-            externalAssistantId: 'anna',
-        })
-        // A topic has no karma receiver, as in the assistant line's topic popup.
-        expect(modalOf(tree).props.userGettingKarmaId).toBeUndefined()
-
-        await act(async () => modalOf(tree).props.processDone('Mehr zu JTL bitte', [], false, false, true))
-        expect(createObjectMessage).toHaveBeenCalledWith(
-            'p1',
-            'DailyBriefing_u1_2026-12-10',
-            'Mehr zu JTL bitte',
-            'topics',
-            'STAYWARD_COMMENT',
-            null,
-            null,
-            false,
-            true
-        )
-    })
 })

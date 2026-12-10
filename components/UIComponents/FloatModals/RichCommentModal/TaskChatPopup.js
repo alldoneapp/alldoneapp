@@ -32,9 +32,7 @@ export const isTaskChatPopupBusy = (state = store.getState()) =>
     !!state.isQuillTagEditorOpen || NESTED_MODAL_IDS.some(modalId => !!state.openModals?.[modalId])
 
 /**
- * AT-3244: a task's comment popup that is not anchored to a comment button. Since AT-3252 it also
- * hosts a chat topic's comment popup (`objectType: 'topics'`, e.g. the Daily Briefing), the same
- * popup the assistant line opens for a topic.
+ * AT-3244: a task's comment popup that is not anchored to a comment button.
  *
  * Opened from a notification that asks for an answer (an Anna activity card about a task chat, the
  * task link in Anna's "answer in the task chat" notice, a task row's "Waiting for you" chip): the
@@ -45,25 +43,13 @@ export const isTaskChatPopupBusy = (state = store.getState()) =>
  *
  * @param {object} props
  * @param {string} props.projectId
- * @param {string} [props.objectId] the task or topic id
- * @param {string} [props.taskId] the task id (AT-3244 callers; same as `objectId`)
- * @param {'tasks'|'topics'} [props.objectType] what the popup shows, a task by default
+ * @param {string} props.taskId
  * @param {() => void} props.onClose called once the popup should disappear
  * @param {() => void} [props.onOpenChat] replaces the popup's own "open chat" navigation (Anna opens
  *        the task chat beside the conversation, as its links do)
  */
-export default function TaskChatPopup({
-    projectId,
-    taskId,
-    objectId: objectIdProp,
-    objectType = 'tasks',
-    onClose,
-    onOpenChat,
-}) {
-    const objectId = objectIdProp || taskId
-    const isTopic = objectType === 'topics'
+export default function TaskChatPopup({ projectId, taskId, onClose, onOpenChat }) {
     const popupLock = useFloatPopupLock()
-    // The task (or topic) itself; the popup works without it.
     const [task, setTask] = useState(null)
     const closedRef = useRef(false)
 
@@ -75,16 +61,16 @@ export default function TaskChatPopup({
     useEffect(() => {
         let active = true
         setTask(null)
-        // The popup works without it; the object only names its assistant and karma receiver.
-        getParentObjectData(projectId, objectId, objectType)
+        // The popup works without it; the task only names its assistant and karma receiver.
+        getParentObjectData(projectId, taskId, 'tasks')
             .then(data => {
-                if (active && data?.object) setTask({ ...data.object, id: objectId })
+                if (active && data?.object) setTask({ ...data.object, id: taskId })
             })
             .catch(() => {})
         return () => {
             active = false
         }
-    }, [projectId, objectId, objectType])
+    }, [projectId, taskId])
 
     const closeModal = useCallback(() => {
         if (closedRef.current || isTaskChatPopupBusy()) return
@@ -101,9 +87,9 @@ export default function TaskChatPopup({
         // RichCommentModal closes itself after a send that does not wait for the assistant.
         await createObjectMessage(
             projectId,
-            objectId,
+            taskId,
             comment,
-            objectType,
+            'tasks',
             STAYWARD_COMMENT,
             null,
             null,
@@ -117,14 +103,13 @@ export default function TaskChatPopup({
             content={
                 <RichCommentModal
                     projectId={projectId}
-                    objectType={objectType}
-                    objectId={objectId}
+                    objectType={'tasks'}
+                    objectId={taskId}
                     closeModal={closeModal}
                     processDone={addComment}
-                    // A topic has no karma receiver (as in the assistant line's topic popup).
-                    userGettingKarmaId={isTopic ? undefined : task?.userId}
+                    userGettingKarmaId={task?.userId}
                     showBotButton={true}
-                    objectName={isTopic ? task?.title : task?.name}
+                    objectName={task?.name}
                     initialObject={task || undefined}
                     externalAssistantId={task?.assistantId}
                     openedFromUnreadComment={true}

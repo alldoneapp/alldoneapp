@@ -1,10 +1,4 @@
-import {
-    getAnnaChatPopupTarget,
-    getAnnaReplyPath,
-    opensInTaskChatPopup,
-    parseTaskChatPath,
-    parseTopicChatPath,
-} from './annaReplyTarget'
+import { getAnnaReplyPath, opensInTaskChatPopup, parseTaskChatPath } from './annaReplyTarget'
 
 // AT-3244: which Anna clicks open a task's comment popup instead of its detail view.
 describe('annaReplyTarget', () => {
@@ -45,50 +39,5 @@ describe('annaReplyTarget', () => {
         expect(opensInTaskChatPopup(chat, { replyPath: '/projects/p1/tasks/t2/chat' })).toBe(false)
         expect(opensInTaskChatPopup(chat, {})).toBe(false)
         expect(opensInTaskChatPopup(chat)).toBe(false)
-    })
-
-    // AT-3252: every activity card about a chat topic (e.g. the Daily Briefing) opens its popup too.
-    describe('getAnnaChatPopupTarget (AT-3252)', () => {
-        const BRIEFING = '/projects/p1/chats/DailyBriefing_u1_2026-12-10/chat'
-        const topic = { projectId: 'p1', objectType: 'topics', objectId: 'DailyBriefing_u1_2026-12-10' }
-
-        it('parses a chat object path', () => {
-            expect(parseTopicChatPath(BRIEFING)).toEqual(topic)
-            expect(parseTopicChatPath('/projects/p1/chats/c1')).toBeNull()
-            expect(parseTopicChatPath('/projects/p1/tasks/t1/chat')).toBeNull()
-            expect(parseTopicChatPath(null)).toBeNull()
-        })
-
-        it('opens a topic card in the popup when the read or the card says it is a topic', () => {
-            expect(getAnnaChatPopupTarget(BRIEFING, { activityCard: true, objectType: 'topics' })).toEqual(topic)
-            expect(getAnnaChatPopupTarget(BRIEFING, { activityCard: true, cardType: 'topics' })).toEqual(topic)
-            // The read wins over what the card showed before it was enriched.
-            expect(
-                getAnnaChatPopupTarget(BRIEFING, { activityCard: true, objectType: 'topics', cardType: 'chat' })
-            ).toEqual(topic)
-        })
-
-        it('keeps navigating for an unknown thread, a link in a message, or other objects', () => {
-            expect(getAnnaChatPopupTarget(BRIEFING, { activityCard: true })).toBeNull()
-            expect(getAnnaChatPopupTarget(BRIEFING, { activityCard: true, cardType: 'chat' })).toBeNull()
-            expect(getAnnaChatPopupTarget(BRIEFING, { objectType: 'topics' })).toBeNull()
-            expect(getAnnaChatPopupTarget(BRIEFING, { replyPath: BRIEFING, objectType: 'topics' })).toBeNull()
-            expect(getAnnaChatPopupTarget('/projects/p1/goals/g1/chat', { activityCard: true })).toBeNull()
-            expect(getAnnaChatPopupTarget('/projects/p1/notes/n1/editor', { activityCard: true })).toBeNull()
-            expect(
-                getAnnaChatPopupTarget('/projects/p1/tasks/t1/properties', { activityCard: true, cardType: 'tasks' })
-            ).toBeNull()
-        })
-
-        it('keeps the AT-3244 task chat targets', () => {
-            const chat = '/projects/p1/tasks/t1/chat'
-            expect(getAnnaChatPopupTarget(chat, { activityCard: true })).toEqual({
-                projectId: 'p1',
-                objectType: 'tasks',
-                objectId: 't1',
-            })
-            expect(getAnnaChatPopupTarget(chat, { replyPath: chat })).toEqual(parseTaskChatPath(chat))
-            expect(getAnnaChatPopupTarget(chat, {})).toBeNull()
-        })
     })
 })

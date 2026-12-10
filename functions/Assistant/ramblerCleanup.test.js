@@ -90,6 +90,30 @@ describe('system prompt contract', () => {
         expect(RAMBLER_SYSTEM_PROMPT).toContain('do not add information')
     })
 
+    test('keeps negations, uncertainty and conditions exactly (AT-3253)', () => {
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('Keep every negation')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('"nicht", "kein"')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain(
+            'never turn a negative statement into a positive one, a guess into a certainty, or an "if" into a fact'
+        )
+    })
+
+    test('corrects a misrecognized word only when context makes it obvious, never by guessing (AT-3253)', () => {
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('can contain misrecognized words')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain(
+            'Correct a single word only when it clearly does not fit and the surrounding sentence makes the intended word obvious'
+        )
+        expect(RAMBLER_SYSTEM_PROMPT).toContain(
+            'When you are not sure what was meant, keep the word exactly as transcribed rather than guessing'
+        )
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('never replace an unfamiliar name, number or term with a different one')
+    })
+
+    test('stays at medium strength: AT-3253 did not reintroduce the verbatim rules (AT-3127)', () => {
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('Edit with medium strength')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('You may restructure and rephrase sentences')
+    })
+
     test('removes disfluencies and states a repeated point once without losing its details (AT-3127)', () => {
         expect(RAMBLER_SYSTEM_PROMPT).toContain('Remove filler words and hesitations')
         expect(RAMBLER_SYSTEM_PROMPT).toContain('when they carry no meaning')

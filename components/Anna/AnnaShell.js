@@ -45,7 +45,7 @@ import AnnaWorkspaceNavigationContext from './AnnaWorkspaceNavigationContext'
 import BrowserTakeoverPanel from '../ChatsView/ChatDV/EditorView/BrowserTakeoverPanel'
 import { isAnnaNavigationPath, resolveAnnaLink } from './annaNavigation'
 import { getAnnaTargetErrorMessage, resolveAnnaActivityPath } from './annaActivityNavigation'
-import { getAnnaChatPopupTarget } from './annaReplyTarget'
+import { opensInTaskChatPopup, parseTaskChatPath } from './annaReplyTarget'
 import TaskChatPopup from '../UIComponents/FloatModals/RichCommentModal/TaskChatPopup'
 import getAllProjectsOpenTasksAmount from '../../utils/Tasks/getAllProjectsOpenTasksAmount'
 import { isAnnaWorkspacePath } from '../../functions/Assistant/annaWorkspaceContract'
@@ -370,8 +370,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const browserRef = useRef(null)
     const nextBrowserRef = useRef(null)
     const requestGeneration = useRef(0)
-    // AT-3244: the task (AT-3252: or chat topic) whose comment popup is open over the conversation
-    // (reply in place): `{ projectId, objectType, objectId, key }`.
+    // AT-3244: the task whose comment popup is open over the conversation (reply in place).
     const [taskChatPopup, setTaskChatPopup] = useState(null)
     const navigationTail = useRef(Promise.resolve())
     const revealGeneration = useRef(0)
@@ -966,7 +965,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             }
             try {
                 let path = presentation.path
-                let resolvedType = ''
                 if (presentation.resolveTarget) {
                     // Activity rows check their target first, so a deleted object or a project the
                     // user cannot open is reported here instead of the router silently landing on
@@ -979,17 +977,13 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                         return
                     }
                     path = resolved.path
-                    resolvedType = resolved.objectType || ''
                 }
                 // AT-3244: a task chat the user is asked to answer in (an activity card about its
                 // messages, or the task link of a notice that waits for an answer) opens its comment
                 // popup over the current view instead of the task: no navigation, no layout change.
-                // AT-3252: so does every activity card about a chat topic (e.g. the Daily Briefing).
-                const popupTarget =
-                    presentation.manual &&
-                    getAnnaChatPopupTarget(path, { ...presentation.replyIn, objectType: resolvedType })
-                if (popupTarget) {
-                    setTaskChatPopup({ ...popupTarget, key: presentation.id })
+                if (presentation.manual && opensInTaskChatPopup(path, presentation.replyIn)) {
+                    const target = parseTaskChatPath(path)
+                    setTaskChatPopup({ projectId: target.projectId, taskId: target.objectId, key: presentation.id })
                     acknowledge(presentation, 'opened')
                     return
                 }
@@ -1204,12 +1198,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         const activityCard = anchor.hasAttribute('data-anna-activity-link')
         // AT-3244: the structured reply target of the message the link sits in (never its wording).
         const replyPath = anchor.closest?.('[data-anna-reply-path]')?.getAttribute('data-anna-reply-path') || ''
-        // AT-3252: the object type the card shows (its type badge), for a topic whose chat object
-        // could not be read when the card is opened (offline).
-        const cardType = activityCard
-            ? anchor.querySelector?.('[data-anna-activity-type]')?.getAttribute('data-anna-activity-type') || ''
-            : ''
-        const replyIn = { activityCard, replyPath, cardType }
+        const replyIn = { activityCard, replyPath }
         present({
             path,
             id: `link-${Date.now()}`,
@@ -1905,8 +1894,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                                     <TaskChatPopup
                                                         key={taskChatPopup.key}
                                                         projectId={taskChatPopup.projectId}
-                                                        objectType={taskChatPopup.objectType}
-                                                        objectId={taskChatPopup.objectId}
+                                                        taskId={taskChatPopup.taskId}
                                                         onClose={closeTaskChatPopup}
                                                         onOpenChat={openTaskChatFromPopup}
                                                     />

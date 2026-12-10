@@ -182,6 +182,29 @@ Meeting transcription (`transcribeMeetingAudio`, the "Transcribe" tag) never had
 unchanged. `ramblerCleanup.test.js` pins the medium-strength rules, fails if the AT-3105 verbatim
 wording returns, and fails if any prompt part asks for brevity.
 
+**The cleaned text is checked before it replaces the transcript (AT-3253).** AT-3253 re-examined the
+edit strength, and the product decision was to keep it medium. Two prompt rules were added: negations,
+uncertainty and conditions stay exactly as spoken, and a misrecognized word is corrected only when the
+surrounding sentence makes the intended word obvious; otherwise it stays as transcribed. A prompt is
+not a guarantee, though. Production logs for Nov 2026 showed dictated task titles coming back at
+23–57% of the raw length, i.e. summarized, and `processRamble` used to fall back to the raw transcript
+only when the completion threw or was empty. `functions/Assistant/ramblerOutputGuard.js`
+(`assessCleanupOutput`, pure) now rejects a clearly damaged output: `content_dropped` (fewer than half
+the raw content words, from 12 content words up; hesitation sounds are not counted),
+`content_added` (more than double, at least 8 words more), `numbers_lost` (a digit run of the raw
+text missing, with thousands separators, zero-only runs and spelled-out 0–20/tens in de/en/es
+tolerated; skipped when the speaker corrected themselves, e.g. "um 3, nein, um 4"),
+`negation_lost` (the raw text negates something, the output negates nothing; a corrective
+"nein"/"no," does not count) and `assistant_reply` (a chat-style opening such as "Sure!"/"Gerne!" that
+the speaker did not dictate, or a code fence). On rejection the callable returns the raw Deepgram
+transcript (already punctuated) with `cleanupFailed: true` and bills transcription only, like a failed
+call. Product decision: no retry. The timing log carries `cleanupFallbackReason` (a reason code or
+`error`, never content), which is how to see how often the guard trips. The checks are tuned to reject
+only the obvious cases, because every false positive costs the user the polish. They cannot see a
+dropped hedge ("ungefähr") or a wrongly "corrected" name; those rules live only in the prompt. Pinned by
+`ramblerOutputGuard.test.js`, which runs the de/en/es fixture table in `ramblerCleanupFixtures.js`
+(accepted edits and rejected damage per case), and by the AT-3253 cases in `processRamble.test.js`.
+
 ## Holding the floating "+" is a hold on the add-task mic (AT-2823)
 
 Pressing and holding the task board's floating "+" (`FloatingAddTaskButton` → `AddTaskTag`
