@@ -12,6 +12,19 @@
 const STORAGE_API_HOST = 'firebasestorage.googleapis.com'
 const GCS_HOST = 'storage.googleapis.com'
 
+const MEDIA_BUCKET_BY_PROJECT_ID = (() => {
+    const map = {}
+    try {
+        const master = require('../firebaseConfigMaster.json')
+        if (master?.storageBucket) map.alldonealeph = String(master.storageBucket)
+    } catch (_) {}
+    try {
+        const develop = require('../firebaseConfigDevelop.json')
+        if (develop?.storageBucket) map.alldonestaging = String(develop.storageBucket)
+    } catch (_) {}
+    return map
+})()
+
 function resolveRuntimeProjectId() {
     let projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || process.env.GOOGLE_CLOUD_PROJECT
     if (!projectId && process.env.FIREBASE_CONFIG) {
@@ -22,13 +35,7 @@ function resolveRuntimeProjectId() {
     return projectId || ''
 }
 
-function resolveConfiguredBucket() {
-    try {
-        if (process.env.FIREBASE_CONFIG) {
-            const bucket = JSON.parse(process.env.FIREBASE_CONFIG).storageBucket
-            if (bucket) return bucket
-        }
-    } catch (_) {}
+function resolveAdminStorageBucket() {
     try {
         const admin = require('firebase-admin')
         return admin.app().options?.storageBucket || ''
@@ -37,13 +44,36 @@ function resolveConfiguredBucket() {
     }
 }
 
+function resolveFirebaseConfigBucket() {
+    try {
+        if (process.env.FIREBASE_CONFIG) {
+            return JSON.parse(process.env.FIREBASE_CONFIG).storageBucket || ''
+        }
+    } catch (_) {}
+    return ''
+}
+
+function resolveConfiguredBuckets() {
+    const buckets = []
+    const adminBucket = resolveAdminStorageBucket()
+    if (adminBucket) buckets.push(adminBucket)
+    const firebaseConfigBucket = resolveFirebaseConfigBucket()
+    if (firebaseConfigBucket) buckets.push(firebaseConfigBucket)
+    return buckets
+}
+
 function getAllowedMediaBuckets({
     projectId = resolveRuntimeProjectId(),
-    configuredBucket = resolveConfiguredBucket(),
+    configuredBucket,
+    configuredBuckets = configuredBucket !== undefined ? [configuredBucket] : resolveConfiguredBuckets(),
 } = {}) {
     const buckets = new Set()
-    if (configuredBucket) buckets.add(String(configuredBucket).toLowerCase())
+    for (const bucket of configuredBuckets || []) {
+        if (bucket) buckets.add(String(bucket).toLowerCase())
+    }
     if (projectId) {
+        const projectMediaBucket = MEDIA_BUCKET_BY_PROJECT_ID[projectId]
+        if (projectMediaBucket) buckets.add(projectMediaBucket.toLowerCase())
         buckets.add(`${projectId}.appspot.com`.toLowerCase())
         buckets.add(`${projectId}.firebasestorage.app`.toLowerCase())
     }

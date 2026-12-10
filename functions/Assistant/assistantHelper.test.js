@@ -4886,6 +4886,46 @@ describe('assistant chat media helpers', () => {
         ])
     })
 
+    test('normalizes WhatsApp document kind to file and deduplicates against inline attachment token', () => {
+        const storageUrl =
+            'https://firebasestorage.googleapis.com/v0/b/demo-project.appspot.com/o/notesAttachments%2F10122026%2Fabc%2FMy%20Invoice.pdf?alt=media&token=tok'
+        expect(
+            normalizeCommentMediaContext({
+                commentText: `My Invoice.pdf EbDsQTD14ahtSR5${storageUrl}EbDsQTD14ahtSR5My_Invoice.pdfEbDsQTD14ahtSR50`,
+                mediaContext: [
+                    {
+                        kind: 'document',
+                        fileName: 'My Invoice.pdf',
+                        mimeType: 'application/pdf',
+                        storageUrl,
+                        extractedText: 'Coworking-Tagespass 13,09 EUR',
+                        extractionStatus: 'ok',
+                    },
+                ],
+                processedMedia: [
+                    {
+                        kind: 'document',
+                        fileName: 'My Invoice.pdf',
+                        contentType: 'application/pdf',
+                        storageUrl,
+                        extractedText: 'Coworking-Tagespass 13,09 EUR',
+                        extractionStatus: 'ok',
+                    },
+                ],
+            })
+        ).toEqual([
+            {
+                kind: 'file',
+                fileName: 'My Invoice.pdf',
+                mimeType: 'application/pdf',
+                storageUrl,
+                previewUrl: '',
+                extractedText: 'Coworking-Tagespass 13,09 EUR',
+                extractionStatus: 'ok',
+            },
+        ])
+    })
+
     test('builds multimodal user content with file context for prior messages', () => {
         expect(
             buildUserMessageContentFromComment('See attached', [

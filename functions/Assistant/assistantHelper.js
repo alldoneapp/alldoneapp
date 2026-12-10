@@ -14980,14 +14980,20 @@ function normalizeCommentMediaContext(messageData = {}) {
     const seen = new Set()
 
     rawMedia.forEach(media => {
-        const kind = media?.kind || 'file'
+        const rawKind = String(media?.kind || 'file')
+            .trim()
+            .toLowerCase()
+        const kind = rawKind === 'document' ? 'file' : rawKind || 'file'
         const fileName = String(media?.fileName || '').trim()
         const storageUrl = String(media?.storageUrl || media?.uri || '').trim()
         const previewUrl = String(media?.previewUrl || '').trim()
         const mimeType = String(media?.mimeType || media?.contentType || inferMimeTypeFromFileName(fileName)).trim()
         if (!storageUrl) return
 
-        const mediaKey = `${kind}|${storageUrl}|${fileName}`
+        // A single upload can appear in both persisted media metadata (WhatsApp's `kind: 'document'`
+        // and original filename) and its inline attachment token (`kind: 'file'` and sanitized name).
+        // Deduplicate by storageUrl so the richer metadata entry wins and never creates duplicates.
+        const mediaKey = storageUrl
         if (seen.has(mediaKey)) return
         seen.add(mediaKey)
 
@@ -15064,7 +15070,7 @@ function scoreAttachmentCandidate(media = {}, lookupText = '', expectedFileName 
  * that contradiction before giving up. The bytes come from the same `storageUrl` whatever the kind,
  * so the kind was never a real constraint on fetching — only on which media the tool admitted to.
  */
-const FETCHABLE_CHAT_ATTACHMENT_KINDS = ['file', 'image', 'video']
+const FETCHABLE_CHAT_ATTACHMENT_KINDS = ['file', 'document', 'image', 'video']
 
 function isFetchableChatAttachment(media = {}) {
     return !!media?.storageUrl && FETCHABLE_CHAT_ATTACHMENT_KINDS.includes(media?.kind || 'file')
@@ -15086,7 +15092,7 @@ function selectRequestedChatAttachments(attachments, expectedFileName = '') {
         if (named.length > 0) return named
     }
 
-    const files = attachments.filter(media => (media.kind || 'file') === 'file')
+    const files = attachments.filter(media => ['file', 'document'].includes(media.kind || 'file'))
     return files.length > 0 ? files : attachments
 }
 

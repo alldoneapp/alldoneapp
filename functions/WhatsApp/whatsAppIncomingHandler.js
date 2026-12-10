@@ -22,6 +22,7 @@ const MAX_WHATSAPP_AUDIO_BYTES = 15 * 1024 * 1024 // 15MB
 const MAX_WHATSAPP_VIDEO_BYTES = 25 * 1024 * 1024 // 25MB
 const MAX_MEDIA_EXTRACTION_TOTAL_CHARS = 24000
 const MEDIA_EXTRACTION_TIMEOUT_MS = 25000
+const TWILIO_MEDIA_DOWNLOAD_RETRY_DELAYS_MS = [500, 1500]
 const VOICE_MIME_HINTS = ['audio/ogg', 'audio/opus', 'audio/amr']
 
 /**
@@ -224,10 +225,12 @@ async function handleIncomingWhatsAppMessage(req, res) {
                 processedImageCount = mediaResult.processedImageCount
                 processedFileCount = processedMedia.length
                 extractedTextCount = mediaResult.extractedTextCount
+                const failedMedia = Array.isArray(mediaResult.failedMedia) ? mediaResult.failedMedia : []
                 mediaProcessingSummary = {
                     totalIncomingMedia: numMedia,
                     acceptedMedia: mediaItems.length,
                     storedMedia: processedMedia.length,
+                    downloadFailureCount: failedMedia.length,
                     unsupportedCount: mediaResult.unsupportedCount,
                     extractionFailureCount: mediaResult.extractionFailureCount,
                     extractionDisabled: !fileExtractionEnabled,
@@ -238,6 +241,7 @@ async function handleIncomingWhatsAppMessage(req, res) {
                     requestedMedia: numMedia,
                     acceptedMedia: mediaItems.length,
                     processedMedia: processedMedia.length,
+                    failedMedia: failedMedia.length,
                     extractedTextCount,
                 })
 
@@ -269,6 +273,18 @@ async function handleIncomingWhatsAppMessage(req, res) {
                         'Sorry, I could not process those files. Please resend in a supported format or add text.'
                     )
                     return res.status(200).send('OK')
+                }
+
+                const failedMediaNotice = buildFailedMediaNotice(failedMedia)
+                if (failedMediaNotice) {
+                    messageText = [messageText, failedMediaNotice].filter(Boolean).join('\n\n')
+                    storedMessageText = [storedMessageText, failedMediaNotice].filter(Boolean).join('\n\n')
+                    if (Array.isArray(userMessageContent) && userMessageContent[0]?.type === 'text') {
+                        userMessageContent[0] = {
+                            ...userMessageContent[0],
+                            text: [userMessageContent[0].text, failedMediaNotice].filter(Boolean).join('\n\n'),
+                        }
+                    }
                 }
             }
 
@@ -651,6 +667,7 @@ function getVoiceMediaCandidate(mediaItems) {
 
 async function processWhatsAppMediaItems(mediaItems, userId, accountSid, authToken, extractionEnabled) {
     const processedMedia = []
+    const failedMedia = []
     let remainingExtractionChars = MAX_MEDIA_EXTRACTION_TOTAL_CHARS
     let extractedTextCount = 0
     let unsupportedCount = 0
@@ -688,16 +705,83 @@ async function processWhatsAppMediaItems(mediaItems, userId, accountSid, authTok
                 contentType: media.contentType,
                 error: error.message,
             })
+            failedMedia.push({
+                index: media.index,
+                contentType: String(media?.contentType || '').trim(),
+                fileName: String(media?.fileName || '').trim(),
+                error: error.message,
+            })
         }
     }
 
     return {
         processedMedia,
+        failedMedia,
         processedImageCount: processedMedia.filter(media => media.kind === 'image').length,
         extractedTextCount,
         unsupportedCount,
         extractionFailureCount,
     }
+}
+
+function buildFailedMediaNotice(failedMedia = []) {
+    if (!Array.isArray(failedMedia) || failedMedia.length === 0) return ''
+    const types = [...new Set(failedMedia.map(item => item.fileName || item.contentType).filter(Boolean))]
+    const details = types.length > 0 ? ` (${types.join(', ')})` : ''
+    const noun = failedMedia.length === 1 ? '1 attachment' : `${failedMedia.length} attachments`
+    return `[${noun}${details} failed to download from WhatsApp. Do not substitute an earlier file; ask the user to resend it.]`
+}
+
+function isRetryableTwilioMediaStatus(status) {
+    return status === 404 || status === 408 || status === 429 || status >= 500
+}
+
+async function fetchTwilioMediaWithRetry(
+    mediaUrl,
+    credentials,
+    { fetchImpl = fetch, retryDelaysMs = TWILIO_MEDIA_DOWNLOAD_RETRY_DELAYS_MS, delayFn = delay } = {}
+) {
+    let lastError = null
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+        let response
+        try {
+            response = await fetchImpl(mediaUrl, {
+                headers: {
+                    Authorization: `Basic ${credentials}`,
+                },
+                redirect: 'follow',
+            })
+        } catch (error) {
+            if (attempt >= retryDelaysMs.length) throw error
+            lastError = error
+            console.warn('WhatsApp Incoming: Twilio media fetch threw, retrying', {
+                attempt: attempt + 1,
+                error: error.message,
+                delayMs: retryDelaysMs[attempt],
+            })
+            await delayFn(retryDelaysMs[attempt])
+            continue
+        }
+
+        if (response.ok) return response
+
+        const error = new Error(`Failed to download media: ${response.status} ${response.statusText}`)
+        if (!isRetryableTwilioMediaStatus(response.status) || attempt >= retryDelaysMs.length) {
+            throw error
+        }
+        lastError = error
+        console.warn('WhatsApp Incoming: Transient Twilio media download error, retrying', {
+            attempt: attempt + 1,
+            status: response.status,
+            delayMs: retryDelaysMs[attempt],
+        })
+        await delayFn(retryDelaysMs[attempt])
+    }
+    throw lastError || new Error('Failed to download media')
+}
+
+function delay(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms))
 }
 
 async function processSingleWhatsAppMedia(
@@ -774,16 +858,7 @@ async function downloadAndStoreTwilioMedia(
     originalFileName
 ) {
     const credentials = Buffer.from(`${accountSid}:${authToken}`).toString('base64')
-    const response = await fetch(mediaUrl, {
-        headers: {
-            Authorization: `Basic ${credentials}`,
-        },
-        redirect: 'follow',
-    })
-
-    if (!response.ok) {
-        throw new Error(`Failed to download media: ${response.status} ${response.statusText}`)
-    }
+    const response = await fetchTwilioMediaWithRetry(mediaUrl, credentials)
 
     const arrayBuffer = await response.arrayBuffer()
     const buffer = Buffer.from(arrayBuffer)
@@ -946,5 +1021,8 @@ module.exports = {
         getFileNameFromMediaResponse,
         sanitizeIncomingMediaFileName,
         buildSharedLocationText,
+        buildFailedMediaNotice,
+        fetchTwilioMediaWithRetry,
+        isRetryableTwilioMediaStatus,
     },
 }
