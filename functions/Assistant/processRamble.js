@@ -117,7 +117,6 @@ async function fetchUserAndProjectDocs(db, userId, projectId) {
 function preloadRambleRuntimeModules() {
     const deepgramTranscribe = require('../Notes/deepgramTranscribe')
     const ramblerCleanup = require('./ramblerCleanup')
-    require('./ramblerOutputGuard')
     const assistantModelRuntime = require('./assistantModelRuntime')
     const classifierModelClient = require('./classifierModelClient')
     const ramblerContext = require('./ramblerContext')
@@ -154,22 +153,6 @@ async function loadCleanupContext({ db, userData, projectData, projectId, userId
         console.error('[processRamble] Context loading failed, cleaning without context:', error)
         return { assistant: null, projectContext: '', userContext: '' }
     }
-}
-
-// The output guard is a safety net, so it must never become the failure: if it throws, the cleaned
-// text is used only when it is non-empty, exactly as before the guard existed.
-function assessCleanupOutputSafely(transcript, cleanedText) {
-    try {
-        const { assessCleanupOutput } = require('./ramblerOutputGuard')
-        return assessCleanupOutput(transcript, cleanedText)
-    } catch (error) {
-        console.error('[processRamble] Output guard failed, using the non-empty cleanup as-is:', error)
-        return hasNonEmptyText(cleanedText) ? { usable: true } : { usable: false, reason: 'empty' }
-    }
-}
-
-function hasNonEmptyText(value) {
-    return typeof value === 'string' && value.trim().length > 0
 }
 
 function calculateRambleGoldCost({ durationSeconds, totalTokens, modelKey }) {
@@ -461,9 +444,6 @@ const processRambleSecondGen = onCall(
         let totalTokens = 0
         let modelKey = null
         let cleanupFailed = false
-        // Why the raw transcript was returned instead of the cleaned text — a reason code only,
-        // never content, so it is safe in the timing log (AT-3253).
-        let cleanupFallbackReason = null
         try {
             const cleaned = await cleanupRamble({
                 transcript,
@@ -477,24 +457,17 @@ const processRambleSecondGen = onCall(
                 cacheScope: `${auth.uid}:${projectId}`,
                 vocabularyTerms: keyterms,
             })
-            // The prompt asks the model to keep every statement; this checks that it did. An output
-            // that visibly lost content (a summary, a dropped number or negation, a chat reply) is
-            // discarded and the raw transcript is returned instead, so nothing the user said is
-            // lost (AT-3253). Like a failed call, a rejected output bills transcription only.
-            const verdict = assessCleanupOutputSafely(transcript, cleaned.text)
-            if (verdict.usable) {
+            if (cleaned.text) {
                 text = cleaned.text
                 totalTokens = cleaned.totalTokens
                 modelKey = cleaned.modelKey
             } else {
                 cleanupFailed = true
-                cleanupFallbackReason = verdict.reason
             }
         } catch (error) {
             // The transcript is still valuable — return it raw rather than failing the whole ramble.
             console.error('[processRamble] Cleanup failed, falling back to raw transcript:', error)
             cleanupFailed = true
-            cleanupFallbackReason = 'error'
         }
 
         timings.cleanupMs = Date.now() - cleanupStartedAt
@@ -555,7 +528,6 @@ const processRambleSecondGen = onCall(
             cleanedChars: text.length,
             totalTokens,
             modelKey,
-            cleanupFallbackReason,
             targetKind: normalizedTargetKind,
             projectId,
             assistantId: context.assistant?.uid || null,

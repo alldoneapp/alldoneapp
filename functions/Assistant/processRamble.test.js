@@ -203,76 +203,6 @@ describe('processRambleSecondGen', () => {
         expect(mockDeductGold).toHaveBeenCalledWith('user-1', 1, expect.objectContaining({ source: 'rambler' }))
     })
 
-    // AT-3253: a cleanup that visibly lost content is not inserted. The user gets the raw transcript,
-    // exactly like a failed call, and is billed for transcription only.
-    test('a cleanup that summarized the dictation falls back to the raw transcript (AT-3253)', async () => {
-        const raw =
-            'Ich muss mit dem Vermieter klären ob die Nebenkostenabrechnung für 2025 stimmt weil die Heizkosten fast doppelt so hoch sind wie letztes Jahr'
-        mockTranscribeAudioBase64.mockResolvedValue({ transcript: raw, durationSeconds: 60 })
-        mockCleanupRamble.mockResolvedValue({
-            text: 'Nebenkostenabrechnung 2025 klären',
-            totalTokens: 1000,
-            modelKey: 'MODEL_GPT6_SOL',
-        })
-
-        const result = await callHandler({ ...BASE_DATA, targetKind: 'title' })
-
-        expect(result).toEqual({
-            text: raw,
-            transcript: raw,
-            goldCharged: 1,
-            cleanupFailed: true,
-            timings: expect.any(Object),
-        })
-        expect(mockDeductGold).toHaveBeenCalledWith('user-1', 1, expect.objectContaining({ model: '' }))
-    })
-
-    test('a cleanup that dropped a negation falls back to the raw transcript (AT-3253)', async () => {
-        const raw = 'bitte die Rechnung noch nicht verschicken'
-        mockTranscribeAudioBase64.mockResolvedValue({ transcript: raw, durationSeconds: 5 })
-        mockCleanupRamble.mockResolvedValue({
-            text: 'Bitte die Rechnung verschicken.',
-            totalTokens: 100,
-            modelKey: 'MODEL_GPT6_SOL',
-        })
-
-        const result = await callHandler()
-
-        expect(result.text).toBe(raw)
-        expect(result.cleanupFailed).toBe(true)
-    })
-
-    test('a cleanup that answered like a chat assistant falls back to the raw transcript (AT-3253)', async () => {
-        mockTranscribeAudioBase64.mockResolvedValue({ transcript: 'remind me to call the dentist', durationSeconds: 5 })
-        mockCleanupRamble.mockResolvedValue({
-            text: "Sure! I'll remind you to call the dentist.",
-            totalTokens: 100,
-            modelKey: 'MODEL_GPT6_SOL',
-        })
-
-        const result = await callHandler()
-
-        expect(result.text).toBe('remind me to call the dentist')
-        expect(result.cleanupFailed).toBe(true)
-    })
-
-    test('a faithful medium-strength cleanup passes the guard unchanged (AT-3253)', async () => {
-        mockTranscribeAudioBase64.mockResolvedValue({
-            transcript: 'ähm also wir sollten nicht vor Freitag launchen, äh, wegen dem Bug in der Zahlung',
-            durationSeconds: 8,
-        })
-        mockCleanupRamble.mockResolvedValue({
-            text: 'Wir sollten nicht vor Freitag launchen, wegen des Bugs in der Zahlung.',
-            totalTokens: 100,
-            modelKey: 'MODEL_GPT6_SOL',
-        })
-
-        const result = await callHandler()
-
-        expect(result.text).toBe('Wir sollten nicht vor Freitag launchen, wegen des Bugs in der Zahlung.')
-        expect(result.cleanupFailed).toBeUndefined()
-    })
-
     test('failed deduct surfaces as resource-exhausted', async () => {
         mockDeductGold.mockResolvedValue({ success: false, message: 'Insufficient balance' })
         await expect(callHandler()).rejects.toMatchObject({ code: 'resource-exhausted' })
@@ -486,27 +416,6 @@ describe('dictation vocabulary observability', () => {
         await callHandler()
 
         expect(loggedPayload().vocabularyTerms.Alldone).toEqual({ raw: 1, cleaned: 1 })
-    })
-
-    test('logs why the raw transcript was returned, as a reason code without content (AT-3253)', async () => {
-        mockTranscribeAudioBase64.mockResolvedValue({ transcript: 'bitte nicht verschicken', durationSeconds: 5 })
-        mockCleanupRamble.mockResolvedValue({ text: 'Bitte verschicken.', totalTokens: 10, modelKey: 'MODEL_GPT6_SOL' })
-
-        await callHandler()
-
-        expect(loggedPayload().cleanupFallbackReason).toBe('negation_lost')
-        expect(JSON.stringify(loggedPayload())).not.toContain('verschicken')
-    })
-
-    test('logs a null fallback reason when the cleanup was used, and "error" when it threw', async () => {
-        await callHandler()
-        expect(loggedPayload().cleanupFallbackReason).toBeNull()
-
-        logSpy.mockClear()
-        jest.spyOn(console, 'error').mockImplementationOnce(() => {})
-        mockCleanupRamble.mockRejectedValueOnce(new Error('llm down'))
-        await callHandler()
-        expect(loggedPayload().cleanupFallbackReason).toBe('error')
     })
 
     test('never logs the dictated content itself', async () => {

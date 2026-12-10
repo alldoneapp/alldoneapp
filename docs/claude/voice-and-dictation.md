@@ -157,7 +157,7 @@ row reading "System default" teaches a mis-pinned user nothing.
 Pinned by `components/UIControls/RambleButton.test.js` (message branch) plus the device blocks in
 the three suites above.
 
-## Dictation is edited with medium strength: clear sentences, nothing cut (AT-3105, AT-3127)
+## Dictation gets a light-to-medium edit, nothing cut (AT-3105, AT-3127, AT-3253)
 
 The rambler's LLM cleanup (`functions/Assistant/ramblerCleanup.js`) has been tuned in both
 directions, and both ends failed. Originally it asked for "clear, coherent, well-written" text,
@@ -166,44 +166,29 @@ readability", and the model condensed and summarized what was said (AT-3105). AT
 near-verbatim transcription (speaker's wording and word order, minimal grammar fixes, no synonyms),
 and users found that too raw: spoken German stayed spoken German (AT-3127).
 
-It now sits in the middle. The model rewrites the speech into clear, grammatical, well-punctuated
-sentences, may restructure and rephrase sentences, split run-ons and replace awkward spoken phrasing,
-and removes fillers (including "also", "halt", "sozusagen" when they carry no meaning), stutters,
-false starts and verbal tics. A point made more than once is stated once, keeping every detail from
-any repetition (product decision). What may not change: every statement, reason, example, condition,
-aside and nuance stays, in the spoken order; voice, tone and register stay (first person, informal,
-questions, hedges); nothing is added; no summary. The text may only get shorter by losing
-disfluencies and repetitions. Every target gets the same edit strength, titles included (still one
-line, never shortened into a summary title). Notes and descriptions get paragraphs where the topic
-changes and a list wherever several separate items, steps or points are named, not only on an
+AT-3127 put it in the middle with a long list of rules: the model could restructure and rephrase
+sentences and split run-ons, with enumerated fillers and enumerated categories that had to stay
+(reasons, examples, conditions, hedges, ...). AT-3253 (below) replaced that list with a short
+light-to-medium instruction. Still true from AT-3127: every target gets the same edit strength,
+titles included (still one line, never shortened into a summary title). Notes and descriptions get
+paragraphs where the topic changes and a list wherever several separate items, steps or points are named, not only on an
 explicit "first, second". The assistant persona is background only and may not change edit strength
 or kept content, because personas such as "concise answers" pulled the cleanup towards brevity.
 Meeting transcription (`transcribeMeetingAudio`, the "Transcribe" tag) never had an LLM step and is
-unchanged. `ramblerCleanup.test.js` pins the medium-strength rules, fails if the AT-3105 verbatim
-wording returns, and fails if any prompt part asks for brevity.
+unchanged.
 
-**The cleaned text is checked before it replaces the transcript (AT-3253).** AT-3253 re-examined the
-edit strength, and the product decision was to keep it medium. Two prompt rules were added: negations,
-uncertainty and conditions stay exactly as spoken, and a misrecognized word is corrected only when the
-surrounding sentence makes the intended word obvious; otherwise it stays as transcribed. A prompt is
-not a guarantee, though. Production logs for Nov 2026 showed dictated task titles coming back at
-23–57% of the raw length, i.e. summarized, and `processRamble` used to fall back to the raw transcript
-only when the completion threw or was empty. `functions/Assistant/ramblerOutputGuard.js`
-(`assessCleanupOutput`, pure) now rejects a clearly damaged output: `content_dropped` (fewer than half
-the raw content words, from 12 content words up; hesitation sounds are not counted),
-`content_added` (more than double, at least 8 words more), `numbers_lost` (a digit run of the raw
-text missing, with thousands separators, zero-only runs and spelled-out 0–20/tens in de/en/es
-tolerated; skipped when the speaker corrected themselves, e.g. "um 3, nein, um 4"),
-`negation_lost` (the raw text negates something, the output negates nothing; a corrective
-"nein"/"no," does not count) and `assistant_reply` (a chat-style opening such as "Sure!"/"Gerne!" that
-the speaker did not dictate, or a code fence). On rejection the callable returns the raw Deepgram
-transcript (already punctuated) with `cleanupFailed: true` and bills transcription only, like a failed
-call. Product decision: no retry. The timing log carries `cleanupFallbackReason` (a reason code or
-`error`, never content), which is how to see how often the guard trips. The checks are tuned to reject
-only the obvious cases, because every false positive costs the user the polish. They cannot see a
-dropped hedge ("ungefähr") or a wrongly "corrected" name; those rules live only in the prompt. Pinned by
-`ramblerOutputGuard.test.js`, which runs the de/en/es fixture table in `ramblerCleanupFixtures.js`
-(accepted edits and rejected damage per case), and by the AT-3253 cases in `processRamble.test.js`.
+**AT-3253 simplified the system prompt to a light-to-medium edit and leaves the judgment to the
+model.** The prompt now says, in a few plain instructions: keep the original structure, order,
+meaning, every substantive detail and the speaker's voice; remove fillers, hesitations and
+accidental repetitions; fix grammar and punctuation and smooth the wording; replace a word speech
+recognition likely misheard with the word the speaker most likely meant in context; do not
+summarize, shorten into keywords or add anything. The AT-3127 permission to restructure sentences
+and its lists of filler words and preserved categories are gone. A rule-based output check
+(rejecting short, number- or negation-losing outputs) was built and then dropped as a product
+decision: no special rules or thresholds. `processRamble` still returns the raw transcript only when
+the cleanup throws or comes back empty (billing transcription only), with no retry. The per-target
+layout rules are unchanged. `ramblerCleanup.test.js` pins the prompt, fails if the AT-3105 verbatim
+wording or the restructuring permission returns, and fails if any prompt part asks for brevity.
 
 ## Holding the floating "+" is a hold on the add-task mic (AT-2823)
 

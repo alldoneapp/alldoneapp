@@ -65,60 +65,39 @@ describe('system prompt contract', () => {
     // PT-4648: the semantic half of the dictation vocabulary. Deepgram's keyterm prompting biases
     // the acoustics towards the brand; only this prompt has the sentence and can tell the product
     // "Alldone" from the ordinary phrase "all done".
-    // AT-3127: AT-3105 made the cleanup near-verbatim and users found the text too raw. The edit
-    // strength is now in the middle: sentences are rewritten for readability, content is not cut.
-    test('edits into clear, well-formulated sentences with medium strength (AT-3127)', () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('clear, well-formulated written text')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('Edit with medium strength')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('You may restructure and rephrase sentences')
+    // AT-3253: a light-to-medium edit, described in a few plain instructions. The model makes the
+    // judgment calls; the prompt carries no special-case rules (AT-3105 was too raw, pre-AT-3105
+    // summarized, AT-3127 allowed restructuring).
+    test('asks for a light-to-medium edit that keeps structure, order, meaning and details (AT-3253)', () => {
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('Make a light-to-medium edit')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain(
+            'Keep the original structure, order, meaning and every substantive detail'
+        )
+        expect(RAMBLER_SYSTEM_PROMPT).toContain("keep the speaker's voice and tone")
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('smooth the wording so it reads naturally')
+        // AT-3127 allowed restructuring; the structure now stays.
+        expect(RAMBLER_SYSTEM_PROMPT).not.toContain('Edit with medium strength')
+        expect(RAMBLER_SYSTEM_PROMPT).not.toMatch(/restructure/i)
         // The AT-3105 wording that held the model to the spoken word order must not come back.
         expect(RAMBLER_SYSTEM_PROMPT).not.toContain('Only make light cleanups')
         expect(RAMBLER_SYSTEM_PROMPT).not.toContain('Do not swap words for synonyms')
         expect(RAMBLER_SYSTEM_PROMPT).not.toMatch(/as close as possible to the speaker's original wording/)
     })
 
-    test('keeps every statement, detail and the tone, and never summarizes (AT-3105, AT-3127)', () => {
+    test('removes fillers and accidental repetitions (AT-3253)', () => {
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('Remove filler words, hesitations and accidental repetitions')
+    })
+
+    test('replaces likely misheard words with what the speaker most likely meant (AT-3253)', () => {
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('speech recognition, which sometimes mishears words')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('replace it with the word the speaker most likely meant in context')
+    })
+
+    test('leaves the judgment calls to the model and never summarizes or adds (AT-3105, AT-3253)', () => {
         expect(RAMBLER_SYSTEM_PROMPT).toContain('not a summary: every statement the speaker made must still be')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('Use your judgment')
         expect(RAMBLER_SYSTEM_PROMPT).toContain(
-            'Keep every substantive statement, reason, example, condition, aside and nuance, in the order'
-        )
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('Do not summarize, condense into keywords or drop content')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain("Keep the speaker's voice, tone and register")
-        expect(RAMBLER_SYSTEM_PROMPT).toContain(
-            "Preserve the speaker's meaning, intent, facts, names, numbers and dates"
-        )
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('do not add information')
-    })
-
-    test('keeps negations, uncertainty and conditions exactly (AT-3253)', () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('Keep every negation')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('"nicht", "kein"')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain(
-            'never turn a negative statement into a positive one, a guess into a certainty, or an "if" into a fact'
-        )
-    })
-
-    test('corrects a misrecognized word only when context makes it obvious, never by guessing (AT-3253)', () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('can contain misrecognized words')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain(
-            'Correct a single word only when it clearly does not fit and the surrounding sentence makes the intended word obvious'
-        )
-        expect(RAMBLER_SYSTEM_PROMPT).toContain(
-            'When you are not sure what was meant, keep the word exactly as transcribed rather than guessing'
-        )
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('never replace an unfamiliar name, number or term with a different one')
-    })
-
-    test('stays at medium strength: AT-3253 did not reintroduce the verbatim rules (AT-3127)', () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('Edit with medium strength')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('You may restructure and rephrase sentences')
-    })
-
-    test('removes disfluencies and states a repeated point once without losing its details (AT-3127)', () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('Remove filler words and hesitations')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('when they carry no meaning')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain(
-            'When the speaker makes the same point more than once, state it once, but keep every detail'
+            'Do not summarize, shorten into keywords or add anything the speaker did not say'
         )
     })
 
@@ -184,7 +163,7 @@ describe('buildRamblerUserContent', () => {
 
     test('the request asks for an edited text with every statement, not a summary (AT-3105, AT-3127)', () => {
         const content = buildRamblerUserContent({ transcript: 'hello', targetKind: 'note' })
-        expect(content).toContain('edit into clear, well-formulated text')
+        expect(content).toContain('Dictated transcript to edit:')
         expect(content).toContain('every statement kept')
         expect(content).toContain('not a summary')
         expect(content).not.toContain('close to its original wording')
