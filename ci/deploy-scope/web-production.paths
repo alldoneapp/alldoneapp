@@ -48,3 +48,8 @@
 ^ci/check-runtime\.js$
 ^ci/writeTestEnv\.js$
 ^ci/deploy-scope/web-production\.paths$
+# The iOS over-the-air zip is produced by the web build (web-bundler runs
+# ci/buildOtaBundle.js after webpack), so a change to it needs a web deploy.
+^ci/buildOtaBundle\.js$
+^ci/buildOtaBundle\.test\.js$
+^ci/lib/simpleZip\.js$

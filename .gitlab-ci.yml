@@ -72,6 +72,9 @@ stages:
               - ci/check-runtime.js
               - ci/writeTestEnv.js
               - ci/deploy-scope/web-production.paths
+              - ci/buildOtaBundle.js
+              - ci/buildOtaBundle.test.js
+              - ci/lib/simpleZip.js
 
 # The images below bake node_modules, and they are rebuilt only on develop and
 # master. A feature branch that changes the dependency tree therefore builds and
