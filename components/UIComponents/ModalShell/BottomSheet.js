@@ -18,7 +18,6 @@ import { highResNow, registerPopupDismiss, shouldIgnorePressFromBeforeOpen } fro
 import { lockBodyScroll, unlockBodyScroll } from '../../../utils/bodyScrollLock'
 import { pushSheetHistoryLayer, releaseSheetHistoryLayer } from '../../../utils/sheetHistoryLayers'
 import { ModalShellContext } from './ModalShellContext'
-import SheetStatusColumn, { useSheetStatusColumn } from './SheetStatusColumn'
 import {
     BOTTOM_SHEET_RELEASE_VELOCITY_WINDOW_MS,
     BOTTOM_SHEET_UPWARD_DRAG_LIMIT,
@@ -47,11 +46,6 @@ const DRAG_SETTLE_MS = 160
 const COMPATIBILITY_MOUSE_SUPPRESSION_MS = 800
 
 const SHELL_CONTEXT_VALUE = { presentation: 'sheet' }
-// Popup palette scope (Themes/colorMode.js). Beside the iPhone Duo's column the card ends at the
-// column's edge, and ShellInsetPainter must not continue it into the column (edgeSurfaceBands.js), so
-// the column keeps showing the page under the scrim behind the sheet's own buttons.
-const SHEET_DATASET = { adPopup: 'true' }
-const SHEET_BESIDE_COLUMN_DATASET = { adPopup: 'true', insetPaint: 'skip' }
 
 const FOCUSABLE_SELECTOR =
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -89,7 +83,7 @@ const prefersReducedMotion = () =>
  * whole <AppPopover> on close simply skip the exit animation, which is the
  * pre-Phase-5 behavior; nothing waits on the animation.
  */
-export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusColumnSlots, children }) {
+export default function BottomSheet({ isOpen, onRequestClose, modalId, children }) {
     const { keyboardInset, safeAreaInsets, windowHeight, portalInsets = {} } = useModalSizing()
     // Kept true for MODAL_EXIT_MS after isOpen flips false so the slide-out
     // can play; the render gate below is this, not isOpen.
@@ -112,15 +106,6 @@ export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusC
     const requestCloseRef = useRef(() => {})
     const handleRef = useRef(null)
     const sheetNodeRef = useRef(null)
-    // iPhone Duo: the card leaves the status-bar column free; its close button and primary action
-    // stand there instead (SheetStatusColumn).
-    const statusColumn = useSheetStatusColumn({ safeAreaInsets, isOpen })
-    // AppPopover renders its content outside this tree (a preserved DOM host): hand it the slots.
-    useEffect(() => {
-        if (!onStatusColumnSlots) return undefined
-        onStatusColumnSlots(statusColumn.value)
-        return () => onStatusColumnSlots(null)
-    }, [statusColumn.value, onStatusColumnSlots])
 
     const animate = (toValue, duration) => {
         Animated.timing(progress, {
@@ -417,59 +402,52 @@ export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusC
 
     return createPortal(
         <ModalShellContext.Provider value={SHELL_CONTEXT_VALUE}>
-            <SheetStatusColumn
-                column={statusColumn}
-                progress={progress}
-                isExiting={isExiting}
-                keyboardInset={keyboardOpen ? keyboardInset : 0}
-                onClose={requestClose}
-            >
-                {/* Plain onClick rather than a Touchable: react-native-web passes it
+            {/* Plain onClick rather than a Touchable: react-native-web passes it
                 through to the DOM, a scrim needs no press feedback or gesture
                 semantics, and the responder system does not deliver presses in
                 jsdom (ModalShell.test.js drives this exact handler). */}
-                <Animated.View
-                    testID={'bottom-sheet-backdrop'}
-                    onClick={onBackdropPress}
-                    style={[
-                        localStyles.backdrop,
-                        portalInsets,
-                        { opacity: progress },
-                        isExiting && NO_POINTER_EVENTS_STYLE,
-                    ]}
-                />
-                <Animated.View
-                    ref={sheetNodeRef}
-                    testID={'bottom-sheet'}
-                    // Popup palette scope (Themes/colorMode.js): the sheet hosts popup content.
-                    dataSet={statusColumn.active ? SHEET_BESIDE_COLUMN_DATASET : SHEET_DATASET}
-                    accessibilityRole={'dialog'}
-                    aria-modal={true}
-                    style={[
-                        localStyles.sheet,
-                        isExiting && NO_POINTER_EVENTS_STYLE,
-                        {
-                            left: portalInsets.left || 0,
-                            right: (portalInsets.right || 0) + (statusColumn.active ? safeAreaInsets.right : 0),
-                            bottom,
-                            maxHeight: sheetMaxHeight,
-                            paddingBottom: bottomPadding,
-                            opacity: progress,
-                            transform: [
-                                {
-                                    translateY: Animated.add(
-                                        progress.interpolate({
-                                            inputRange: [0, 1],
-                                            outputRange: [SLIDE_DISTANCE, 0],
-                                        }),
-                                        dragY
-                                    ),
-                                },
-                            ],
-                        },
-                    ]}
-                >
-                    {/* An upward overdrag (bounded at BOTTOM_SHEET_UPWARD_DRAG_LIMIT)
+            <Animated.View
+                testID={'bottom-sheet-backdrop'}
+                onClick={onBackdropPress}
+                style={[
+                    localStyles.backdrop,
+                    portalInsets,
+                    { opacity: progress },
+                    isExiting && NO_POINTER_EVENTS_STYLE,
+                ]}
+            />
+            <Animated.View
+                ref={sheetNodeRef}
+                testID={'bottom-sheet'}
+                // Popup palette scope (Themes/colorMode.js): the sheet hosts popup content.
+                dataSet={{ adPopup: 'true' }}
+                accessibilityRole={'dialog'}
+                aria-modal={true}
+                style={[
+                    localStyles.sheet,
+                    isExiting && NO_POINTER_EVENTS_STYLE,
+                    {
+                        left: portalInsets.left || 0,
+                        right: portalInsets.right || 0,
+                        bottom,
+                        maxHeight: sheetMaxHeight,
+                        paddingBottom: bottomPadding,
+                        opacity: progress,
+                        transform: [
+                            {
+                                translateY: Animated.add(
+                                    progress.interpolate({
+                                        inputRange: [0, 1],
+                                        outputRange: [SLIDE_DISTANCE, 0],
+                                    }),
+                                    dragY
+                                ),
+                            },
+                        ],
+                    },
+                ]}
+            >
+                {/* An upward overdrag (bounded at BOTTOM_SHEET_UPWARD_DRAG_LIMIT)
                     lifts the whole card and would reveal the page behind its
                     bottom edge; this bleed extends the card color below the
                     card so the gap can never show. It lives outside the
@@ -478,25 +456,24 @@ export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusC
                     lift, so at rest it paints nothing below the sheet: in the
                     assistant workspace the sheet ends at the app's edge and a
                     fixed-height bleed would cover the workspace bezel (AT-2911). */}
-                    <Animated.View style={[localStyles.overdragBleed, { height: overdragBleedHeight }]} />
-                    <View ref={handleRef} testID={'bottom-sheet-handle'} style={localStyles.handleStrip}>
-                        <View style={localStyles.handle} />
-                    </View>
-                    <View
-                        testID={'bottom-sheet-content'}
-                        style={[
-                            localStyles.content,
-                            {
-                                maxHeight: contentMaxHeight,
-                                paddingLeft: MODAL_EDGE_GAP / 2 + safeAreaInsets.left,
-                                paddingRight: MODAL_EDGE_GAP / 2 + (statusColumn.active ? 0 : safeAreaInsets.right),
-                            },
-                        ]}
-                    >
-                        {children}
-                    </View>
-                </Animated.View>
-            </SheetStatusColumn>
+                <Animated.View style={[localStyles.overdragBleed, { height: overdragBleedHeight }]} />
+                <View ref={handleRef} testID={'bottom-sheet-handle'} style={localStyles.handleStrip}>
+                    <View style={localStyles.handle} />
+                </View>
+                <View
+                    testID={'bottom-sheet-content'}
+                    style={[
+                        localStyles.content,
+                        {
+                            maxHeight: contentMaxHeight,
+                            paddingLeft: MODAL_EDGE_GAP / 2 + safeAreaInsets.left,
+                            paddingRight: MODAL_EDGE_GAP / 2 + safeAreaInsets.right,
+                        },
+                    ]}
+                >
+                    {children}
+                </View>
+            </Animated.View>
         </ModalShellContext.Provider>,
         document.body
     )

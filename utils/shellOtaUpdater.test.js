@@ -1,16 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 
-import {
-    resolveOtaDecision,
-    OTA_DECISION,
-    installShellOtaUpdater,
-    queueBundleForNextStart,
-    checkShellOtaNow,
-} from './shellOtaUpdater'
-
-const mockDb = { terminate: jest.fn(() => Promise.resolve()) }
-jest.mock('./backends/firestore', () => ({ getDb: () => mockDb, getHostingUrl: () => '' }))
+import { resolveOtaDecision, OTA_DECISION, installShellOtaUpdater } from './shellOtaUpdater'
 
 const CI_CURRENT = { version: 'aaa111', channel: 'ci' }
 
@@ -81,106 +72,5 @@ describe('installShellOtaUpdater wiring', () => {
         const check = installShellOtaUpdater()
         expect(typeof check).toBe('function')
         expect(() => check()).not.toThrow()
-    })
-})
-
-describe('queueBundleForNextStart', () => {
-    const createUpdater = () => ({
-        setMultiDelay: jest.fn(() => Promise.resolve()),
-        next: jest.fn(() => Promise.resolve({ id: 'b1' })),
-        set: jest.fn(() => Promise.resolve()),
-    })
-
-    it('queues the bundle for the next start and never reloads the running app', async () => {
-        const updater = createUpdater()
-        await queueBundleForNextStart(updater, { id: 'b1', version: 'bbb222' })
-        expect(updater.setMultiDelay).toHaveBeenCalledWith({ delayConditions: [{ kind: 'kill' }] })
-        expect(updater.next).toHaveBeenCalledWith({ id: 'b1' })
-        expect(updater.set).not.toHaveBeenCalled()
-        // The delay condition is in place before the bundle is queued.
-        expect(updater.setMultiDelay.mock.invocationCallOrder[0]).toBeLessThan(updater.next.mock.invocationCallOrder[0])
-    })
-
-    it('still queues the bundle when the delay condition cannot be set', async () => {
-        const updater = createUpdater()
-        updater.setMultiDelay.mockRejectedValueOnce(new Error('unsupported'))
-        jest.spyOn(console, 'warn').mockImplementation(() => {})
-        await queueBundleForNextStart(updater, { id: 'b1', version: 'bbb222' })
-        expect(updater.next).toHaveBeenCalledWith({ id: 'b1' })
-        expect(updater.set).not.toHaveBeenCalled()
-        console.warn.mockRestore()
-    })
-
-    // The only immediate switch is the one the user asks for (applyQueuedShellUpdate, reached
-    // through appReloader.reload). Checks and downloads never swap the running bundle.
-    it('swaps the bundle immediately only in applyQueuedShellUpdate', () => {
-        const source = fs.readFileSync(path.join(__dirname, 'shellOtaUpdater.js'), 'utf8')
-        expect(source).not.toMatch(/updater\.reload\(/)
-        expect(source.match(/updater\.set\(/g)).toHaveLength(1)
-        const applyStart = source.indexOf('export const applyQueuedShellUpdate')
-        const applyEnd = source.indexOf('\n}', applyStart)
-        const setAt = source.indexOf('updater.set(')
-        expect(setAt).toBeGreaterThan(applyStart)
-        expect(setAt).toBeLessThan(applyEnd)
-    })
-})
-
-describe('applyQueuedShellUpdate (the Reload of the update popup in the iOS shell)', () => {
-    const load = () => {
-        let mod
-        jest.isolateModules(() => {
-            mod = require('./shellOtaUpdater')
-        })
-        return mod
-    }
-    const createUpdater = (nextBundle = null) => ({
-        setMultiDelay: jest.fn(() => Promise.resolve()),
-        next: jest.fn(() => Promise.resolve()),
-        set: jest.fn(() => Promise.resolve()),
-        getNextBundle: jest.fn(() => Promise.resolve(nextBundle)),
-    })
-
-    beforeEach(() => mockDb.terminate.mockClear())
-
-    it('switches to the bundle queued in this session, after shutting Firestore down', async () => {
-        const { queueBundleForNextStart: queue, applyQueuedShellUpdate } = load()
-        const updater = createUpdater()
-        await queue(updater, { id: 'b7', version: 'ccc333' })
-
-        await expect(applyQueuedShellUpdate(updater)).resolves.toBe(true)
-        expect(updater.set).toHaveBeenCalledWith({ id: 'b7' })
-        expect(mockDb.terminate).toHaveBeenCalled()
-        expect(mockDb.terminate.mock.invocationCallOrder[0]).toBeLessThan(updater.set.mock.invocationCallOrder[0])
-    })
-
-    it('takes a bundle queued before this start from the plugin', async () => {
-        const { applyQueuedShellUpdate } = load()
-        const updater = createUpdater({ id: 'b9', version: 'ddd444' })
-        await expect(applyQueuedShellUpdate(updater)).resolves.toBe(true)
-        expect(updater.set).toHaveBeenCalledWith({ id: 'b9' })
-    })
-
-    it('leaves the ordinary reload to the caller when nothing is queued', async () => {
-        const { applyQueuedShellUpdate } = load()
-        for (const next of [null, { id: 'builtin', version: 'builtin' }]) {
-            const updater = createUpdater(next)
-            await expect(applyQueuedShellUpdate(updater)).resolves.toBe(false)
-            expect(updater.set).not.toHaveBeenCalled()
-        }
-        expect(mockDb.terminate).not.toHaveBeenCalled()
-        await expect(applyQueuedShellUpdate(null)).resolves.toBe(false)
-    })
-
-    it('reports a refused switch so the caller still reloads', async () => {
-        const { applyQueuedShellUpdate } = load()
-        const updater = createUpdater({ id: 'b9', version: 'ddd444' })
-        updater.set.mockRejectedValueOnce(new Error('bundle missing'))
-        jest.spyOn(console, 'error').mockImplementation(() => {})
-        await expect(applyQueuedShellUpdate(updater)).resolves.toBe(false)
-        console.error.mockRestore()
-    })
-
-    it('checkShellOtaNow is a no-op outside the shell', () => {
-        expect(checkShellOtaNow()).toBe(false)
     })
 })

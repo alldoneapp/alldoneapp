@@ -36,7 +36,6 @@ import openAssistantEditor from '../openAssistantEditor'
 import {
     ASSISTANT_COMPOSER_BOX_PADDING_BOTTOM,
     ASSISTANT_COMPOSER_BOX_PADDING_TOP,
-    ASSISTANT_COMPOSER_COMPACT_PADDING_VERTICAL,
     ASSISTANT_COMPOSER_TOOLBAR_GAP,
     ASSISTANT_HEADER_GAP,
     ASSISTANT_HEADER_HEIGHT,
@@ -48,7 +47,6 @@ import {
 import { assistantComposerHasMedia, getAssistantComposerMaxHeight } from '../assistantComposerMedia'
 import { handleComposerFieldMouseDown } from '../assistantComposerFocus'
 import { warmAssistantChatBackend } from '../../../../utils/assistantWarmup'
-import useCompactAssistantComposer from '../useCompactAssistantComposer'
 
 import { themed } from '../../../../Themes/colorMode'
 
@@ -115,13 +113,6 @@ export default function AssistantOptions({
         const width = event?.nativeEvent?.layout?.width || 0
         if (width > 0) setToolbarWidth(width)
     }, [])
-    // Short viewports (iPhone Duo and smaller): the box rests as one row and grows while in use
-    // (useCompactAssistantComposer.js). The node is state so the hook's listeners attach once it exists.
-    const [composerBoxNode, setComposerBoxNode] = useState(null)
-    const { collapsed: composerCollapsed, release: releaseCompactComposer } = useCompactAssistantComposer({
-        boxNode: composerBoxNode,
-        hasText: message.trim().length > 0,
-    })
     const isSendingRef = useRef(false)
     const inputRef = useRef(null)
     const isShiftPressed = useRef(false)
@@ -184,7 +175,6 @@ export default function AssistantOptions({
             const modelForChat = nextChatModel
             try {
                 setNextChatModel(null)
-                releaseCompactComposer()
                 inputRef.current?.blur()
                 Keyboard.dismiss()
                 setMessage('')
@@ -255,7 +245,7 @@ export default function AssistantOptions({
                 restoreComposer(trimmedMessage, modelForChat)
             }
         },
-        [assistant, conversationProjectId, message, gold, restoreComposer, nextChatModel, releaseCompactComposer]
+        [assistant, conversationProjectId, message, gold, restoreComposer, nextChatModel]
     )
 
     // A composer holding an attachment is allowed to grow past the text cap so the image it is
@@ -393,21 +383,11 @@ export default function AssistantOptions({
                     <RageModeButton color={colors.Text03} size={18} style={localStyles.rageButton} />
                 </View>
             </View>
-            <View
-                testID="assistant-composer-row"
-                ref={setComposerBoxNode}
-                // data-compact: tests and the browser check read the state from the DOM.
-                dataSet={{ compact: composerCollapsed ? 'true' : 'false' }}
-                style={[localStyles.composerBox, composerCollapsed && localStyles.composerBoxCollapsed]}
-            >
+            <View testID="assistant-composer-row" style={localStyles.composerBox}>
                 {/* AT-3028 — the whole two-line field is a click target for typing: the editor
                     fills both lines (assistantInput.css) and this wrapper hands its padding edges
                     to the editor. The toolbar below is outside it and keeps its own clicks. */}
-                <View
-                    testID="assistant-composer-field"
-                    onMouseDown={handleFieldMouseDown}
-                    style={composerCollapsed ? localStyles.fieldCollapsed : null}
-                >
+                <View testID="assistant-composer-field" onMouseDown={handleFieldMouseDown}>
                     <CustomTextInput3
                         ref={inputRef}
                         containerStyle={localStyles.messageInput}
@@ -455,20 +435,8 @@ export default function AssistantOptions({
                         onDictationSubmit={text => text && handleSendMessage(text)}
                     />
                 </View>
-                <View
-                    testID="assistant-composer-toolbar"
-                    style={[localStyles.toolbar, composerCollapsed && localStyles.toolbarCollapsed]}
-                    onLayout={handleToolbarLayout}
-                >
-                    {/* Collapsed, everything but the send slot is hidden, never unmounted: the + and
-                        the mic are portalled into these slots by the text field. */}
-                    <View
-                        style={[
-                            localStyles.toolbarSide,
-                            localStyles.toolbarSideLeft,
-                            composerCollapsed && localStyles.hidden,
-                        ]}
-                    >
+                <View testID="assistant-composer-toolbar" style={localStyles.toolbar} onLayout={handleToolbarLayout}>
+                    <View style={[localStyles.toolbarSide, localStyles.toolbarSideLeft]}>
                         <View ref={setAttachmentSlot} style={localStyles.controlSlot} />
                         <AssistantTaskSearchButtonWrapper
                             preferredAssistantId={assistant.uid}
@@ -498,20 +466,15 @@ export default function AssistantOptions({
                         contentLocation={isMobile ? null : undefined}
                     >
                         <View testID={'assistant-message-controls'} style={localStyles.toolbarSide}>
-                            <View
-                                ref={setDictationSlot}
-                                style={[localStyles.controlSlot, composerCollapsed && localStyles.hidden]}
+                            <View ref={setDictationSlot} style={localStyles.controlSlot} />
+                            <AssistantVoiceCallButton
+                                compact
+                                assistant={assistant}
+                                projectId={conversationProjectId}
+                                skipNavigationOnThreadCreate
+                                buttonStyle={localStyles.voiceButton}
                             />
-                            <View style={composerCollapsed ? localStyles.hidden : localStyles.controlSlot}>
-                                <AssistantVoiceCallButton
-                                    compact
-                                    assistant={assistant}
-                                    projectId={conversationProjectId}
-                                    skipNavigationOnThreadCreate
-                                    buttonStyle={localStyles.voiceButton}
-                                />
-                            </View>
-                            <View style={[localStyles.sendSlot, composerCollapsed && localStyles.sendSlotCollapsed]}>
+                            <View style={localStyles.sendSlot}>
                                 <View ref={setSendDictationSlot} style={localStyles.controlSlot} />
                                 {!micInSendSlot && (
                                     <Button
@@ -611,30 +574,6 @@ const localStyles = StyleSheet.create({
         paddingTop: ASSISTANT_COMPOSER_BOX_PADDING_TOP,
         paddingBottom: ASSISTANT_COMPOSER_BOX_PADDING_BOTTOM,
         paddingHorizontal: 6,
-    },
-    // Short viewports at rest: field and send button on one row (useCompactAssistantComposer.js).
-    composerBoxCollapsed: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingTop: ASSISTANT_COMPOSER_COMPACT_PADDING_VERTICAL,
-        paddingBottom: ASSISTANT_COMPOSER_COMPACT_PADDING_VERTICAL,
-    },
-    // Grow from zero: width 0 + flexGrow (web-bundler/index.html forces flex-basis auto).
-    fieldCollapsed: {
-        width: 0,
-        flexGrow: 1,
-        minWidth: 0,
-    },
-    toolbarCollapsed: {
-        marginTop: 0,
-        marginLeft: 4,
-        flexShrink: 0,
-    },
-    sendSlotCollapsed: {
-        marginLeft: 0,
-    },
-    hidden: {
-        display: 'none',
     },
     messageInput: {
         width: '100%',

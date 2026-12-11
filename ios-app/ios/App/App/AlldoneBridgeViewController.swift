@@ -6,7 +6,6 @@ final class AlldoneBridgeViewController: CAPBridgeViewController {
         installMainFrameBridgeFilter()
         bridge?.registerPluginInstance(IosShareExtensionPlugin())
         bridge?.registerPluginInstance(CallAudioSessionPlugin())
-        bridge?.registerPluginInstance(AppAppearancePlugin())
     }
 
     // security audit 2026-11 (NV-33): Capacitor registers its "bridge" script message handler with

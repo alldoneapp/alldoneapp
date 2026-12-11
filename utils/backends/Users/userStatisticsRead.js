@@ -22,30 +22,14 @@ const boundedRead = async (read, timeoutMs) => {
     }
 }
 
-// `auth/network-request-failed` is the ID-token refresh failing before the read is even sent.
-// After a laptop sleeps past the token's hour it is the first request on wake-up, so it fails
-// exactly while Wi-Fi is still reconnecting (2026-12-14). A gateway answering 5xx or 429 without
-// a Firestore error body arrives as `http-<status>`.
-const TRANSIENT_CODES = [
-    'unavailable',
-    'deadline-exceeded',
-    'internal',
-    'resource-exhausted',
-    'auth/network-request-failed',
-    'http-429',
-]
-
-const isTransient = error => {
-    const code = String(error?.code || '')
-        .toLowerCase()
-        .replace(/_/g, '-')
-    return (
-        TRANSIENT_CODES.includes(code) ||
-        /^http-5\d\d$/.test(code) ||
-        error?.name === 'TypeError' ||
-        error?.name === 'AbortError'
-    )
-}
+const isTransient = error =>
+    ['unavailable', 'deadline-exceeded', 'internal', 'resource-exhausted'].includes(
+        String(error?.code || '')
+            .toLowerCase()
+            .replace(/_/g, '-')
+    ) ||
+    error?.name === 'TypeError' ||
+    error?.name === 'AbortError'
 
 // The new-day summary must not queue behind all the task-board listeners. This
 // authenticated REST read uses the same security rules and existing Auth session;

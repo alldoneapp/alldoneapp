@@ -1,4 +1,4 @@
-import { getLoginInsetBalance, isSideBySideLogin } from './loginLayout'
+import { isSideBySideLogin } from './loginLayout'
 
 describe('isSideBySideLogin', () => {
     it('puts the video beside the sign-in on wide, short windows', () => {
@@ -11,20 +11,5 @@ describe('isSideBySideLogin', () => {
         expect(isSideBySideLogin(466, 678)).toBe(false)
         expect(isSideBySideLogin(669, 951)).toBe(false)
         expect(isSideBySideLogin(1440, 900)).toBe(false)
-    })
-})
-
-describe('getLoginInsetBalance', () => {
-    it('pads the side opposite a one-sided inset, so the login sits in the middle of the screen', () => {
-        // iPhone Duo outer display: status-bar column on the right.
-        expect(getLoginInsetBalance({ left: 0, right: 84 })).toEqual({ paddingLeft: 84, paddingRight: 0 })
-        // Landscape iPhone with the camera on the left.
-        expect(getLoginInsetBalance({ left: 59, right: 0 })).toEqual({ paddingLeft: 0, paddingRight: 59 })
-    })
-
-    it('adds nothing where the insets already match', () => {
-        expect(getLoginInsetBalance({ left: 0, right: 0 })).toBeNull()
-        expect(getLoginInsetBalance({ left: 47, right: 47 })).toBeNull()
-        expect(getLoginInsetBalance()).toBeNull()
     })
 })

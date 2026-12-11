@@ -14,10 +14,6 @@
 		A10000000000000000000001 /* AlldoneBridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* AlldoneBridgeViewController.swift */; };
 		A10000000000000000000002 /* IosShareExtensionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* IosShareExtensionPlugin.swift */; };
 		A10000000000000000000007 /* CallAudioSessionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* CallAudioSessionPlugin.swift */; };
-		A10000000000000000000020 /* AppAppearancePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000020 /* AppAppearancePlugin.swift */; };
-		A10000000000000000000021 /* FirebaseEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000021 /* FirebaseEnvironment.swift */; };
-		A10000000000000000000022 /* GoogleService-Info.staging.plist in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* GoogleService-Info.staging.plist */; };
-		A10000000000000000000023 /* GoogleService-Info.production.plist in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000023 /* GoogleService-Info.production.plist */; };
 		A10000000000000000000003 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* ShareViewController.swift */; };
 		A10000000000000000000004 /* ShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
@@ -67,10 +63,6 @@
 		B10000000000000000000001 /* AlldoneBridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlldoneBridgeViewController.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 /* IosShareExtensionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosShareExtensionPlugin.swift; sourceTree = "<group>"; };
 		B10000000000000000000007 /* CallAudioSessionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudioSessionPlugin.swift; sourceTree = "<group>"; };
-		B10000000000000000000020 /* AppAppearancePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAppearancePlugin.swift; sourceTree = "<group>"; };
-		B10000000000000000000021 /* FirebaseEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseEnvironment.swift; sourceTree = "<group>"; };
-		B10000000000000000000022 /* GoogleService-Info.staging.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.staging.plist"; path = "../../../firebase/GoogleService-Info.staging.plist"; sourceTree = "<group>"; };
-		B10000000000000000000023 /* GoogleService-Info.production.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.production.plist"; path = "../../../firebase/GoogleService-Info.production.plist"; sourceTree = "<group>"; };
 		B10000000000000000000003 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		B10000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000000000000000000005 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
@@ -123,15 +115,11 @@
 				B10000000000000000000001 /* AlldoneBridgeViewController.swift */,
 				B10000000000000000000002 /* IosShareExtensionPlugin.swift */,
 				B10000000000000000000007 /* CallAudioSessionPlugin.swift */,
-				B10000000000000000000020 /* AppAppearancePlugin.swift */,
-				B10000000000000000000021 /* FirebaseEnvironment.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				AB00DDEE00112233445567FF /* GoogleService-Info.plist */,
-				B10000000000000000000022 /* GoogleService-Info.staging.plist */,
-				B10000000000000000000023 /* GoogleService-Info.production.plist */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
@@ -245,8 +233,6 @@
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				AB00DDEE00112233445566FF /* GoogleService-Info.plist in Resources */,
-				A10000000000000000000022 /* GoogleService-Info.staging.plist in Resources */,
-				A10000000000000000000023 /* GoogleService-Info.production.plist in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
@@ -271,8 +257,6 @@
 				A10000000000000000000001 /* AlldoneBridgeViewController.swift in Sources */,
 				A10000000000000000000002 /* IosShareExtensionPlugin.swift in Sources */,
 				A10000000000000000000007 /* CallAudioSessionPlugin.swift in Sources */,
-				A10000000000000000000020 /* AppAppearancePlugin.swift in Sources */,
-				A10000000000000000000021 /* FirebaseEnvironment.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

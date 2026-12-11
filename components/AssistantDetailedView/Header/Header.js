@@ -12,11 +12,6 @@ import { DV_TAB_ASSISTANT_CHAT, DV_TAB_ASSISTANT_NOTE } from '../../../utils/Tab
 import DvBotButton from '../../UIControls/DvBotButton'
 import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import SharedHelper from '../../../utils/SharedHelper'
-import DetailViewStatusColumn, {
-    DETAIL_COLUMN_ACTIONS,
-    DETAIL_COLUMN_BACK,
-    StatusColumnSlot,
-} from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default function Header({
     projectId,
@@ -53,72 +48,60 @@ export default function Header({
     }, [showGlobalSearchPopup])
 
     return (
-        <DetailViewStatusColumn enabled={!isFullscreen}>
-            <View style={[localStyles.container, isFullscreen && { paddingBottom: 8 }]}>
-                <View style={localStyles.upperHeader}>
-                    {inlineBackButton && (
-                        <StatusColumnSlot slot={DETAIL_COLUMN_BACK}>
-                            {columnButtonSize => (
-                                <BackButton assistant={assistant} columnButtonSize={columnButtonSize} />
-                            )}
-                        </StatusColumnSlot>
-                    )}
+        <View style={[localStyles.container, isFullscreen && { paddingBottom: 8 }]}>
+            <View style={localStyles.upperHeader}>
+                {inlineBackButton && <BackButton assistant={assistant} />}
 
-                    {mobile && loggedUser.isAnonymous && (
-                        <View style={localStyles.backButtonMobile}>
-                            <DVHamburgButton navigation={navigation} />
-                        </View>
-                    )}
-
-                    <View style={[localStyles.titleContainer, { maxHeight: maxHeight }]}>
-                        {editionMode ? (
-                            <TitleEdition
-                                projectId={projectId}
-                                assistant={assistant}
-                                closeTitleEdition={closeTitleEdition}
-                            />
-                        ) : (
-                            <TitlePresentation
-                                openTitleEdition={openTitleEdition}
-                                assistant={assistant}
-                                disabled={isGlobalAsisstant || loggedUser.isAnonymous}
-                                hideLastEdited={isFullscreen}
-                                maxHeight={maxHeight}
-                            />
-                        )}
-                    </View>
-                </View>
-                {!isFullscreen && (
-                    <View style={localStyles.bottomHeader}>
-                        <View style={{ flex: 1 }} />
-                        <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
-                            <>
-                                <CopyLinkButton style={{ marginRight: 8 }} />
-                                {accessGranted && (
-                                    <DvBotButton
-                                        navItem={DV_TAB_ASSISTANT_CHAT}
-                                        projectId={projectDetailedId}
-                                        assistantId={assistant.uid}
-                                    />
-                                )}
-                                <OpenInNewWindowButton />
-                            </>
-                        </StatusColumnSlot>
+                {mobile && loggedUser.isAnonymous && (
+                    <View style={localStyles.backButtonMobile}>
+                        <DVHamburgButton navigation={navigation} />
                     </View>
                 )}
-                {isFullscreen && selectedTab === DV_TAB_ASSISTANT_CHAT && accessGranted && (
-                    <View style={localStyles.bottomHeader}>
-                        <BotLine
-                            setFullscreen={setFullscreen}
-                            objectId={assistant.uid}
-                            assistantId={assistant.uid}
-                            projectId={projectDetailedId}
-                            objectType={'assistants'}
+
+                <View style={[localStyles.titleContainer, { maxHeight: maxHeight }]}>
+                    {editionMode ? (
+                        <TitleEdition
+                            projectId={projectId}
+                            assistant={assistant}
+                            closeTitleEdition={closeTitleEdition}
                         />
-                    </View>
-                )}
+                    ) : (
+                        <TitlePresentation
+                            openTitleEdition={openTitleEdition}
+                            assistant={assistant}
+                            disabled={isGlobalAsisstant || loggedUser.isAnonymous}
+                            hideLastEdited={isFullscreen}
+                            maxHeight={maxHeight}
+                        />
+                    )}
+                </View>
             </View>
-        </DetailViewStatusColumn>
+            {!isFullscreen && (
+                <View style={localStyles.bottomHeader}>
+                    <View style={{ flex: 1 }} />
+                    <CopyLinkButton style={{ marginRight: 8 }} />
+                    {accessGranted && (
+                        <DvBotButton
+                            navItem={DV_TAB_ASSISTANT_CHAT}
+                            projectId={projectDetailedId}
+                            assistantId={assistant.uid}
+                        />
+                    )}
+                    <OpenInNewWindowButton />
+                </View>
+            )}
+            {isFullscreen && selectedTab === DV_TAB_ASSISTANT_CHAT && accessGranted && (
+                <View style={localStyles.bottomHeader}>
+                    <BotLine
+                        setFullscreen={setFullscreen}
+                        objectId={assistant.uid}
+                        assistantId={assistant.uid}
+                        projectId={projectDetailedId}
+                        objectType={'assistants'}
+                    />
+                </View>
+            )}
+        </View>
     )
 }
 

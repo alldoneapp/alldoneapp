@@ -41,9 +41,6 @@ const alphaOf = color => {
 export const isOpaqueColor = color => alphaOf(color) >= 0.99
 
 const readSurface = (element, side, edgeX) => {
-    // A surface that must not be continued into the inset: a bottom sheet beside the iPhone Duo's
-    // status-bar column, whose buttons stand there on the page (SheetStatusColumn).
-    if (element.dataset?.insetPaint === 'skip') return null
     const color = window.getComputedStyle(element).backgroundColor
     if (!isOpaqueColor(color)) return null
     const rect = element.getBoundingClientRect()

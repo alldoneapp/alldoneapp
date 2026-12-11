@@ -107,62 +107,6 @@ day with only regular tasks shows no type group and no new filter line (the chip
 everything); when the last calendar/message task leaves the day a selected Regular is dropped with the
 group (`getVisibleTypeCount` in `TaskFiltersLine`).
 
-## Memory footprint on phones (2026-12-13)
-
-A backgrounded phone tab is discarded by the OS under memory pressure, and the next visit is a cold
-boot. Only a smaller footprint helps. Measured in a logged-in production session (12 projects,
-desktop Chrome, "All projects – Open tasks"; JS heap from `performance.memory`, listeners from
-IndexedDB `targets` × localStorage `firestore_clients_*.activeTargetIds`, see the slow-app triage
-steps):
-
-- **Listeners:** 191 active after boot, 195 after 10 minutes. 8 task queries per project
-  (`items/*/tasks`, 96 of them), then `goals/*/items` 24, `assistants/*/items` 13 and one
-  `projects/*`, `goalsMilestones`, `okrs` each per project. They scale with the **project count**,
-  not with items. Zero `vmSessions` listeners: since AT-2907 (`hasVmSession`) only open tasks that
-  ever hosted a VM job are watched, and this account had none open.
-- **Heap:** 76–84 MB used after GC, peaks up to 112 MB, no growth over 10 minutes. The redux
-  store is only ~2 MB as JSON (largest: `goalsByProjectInTasks` 0.5 MB; assistant docs carry up to
-  10 prompt versions each in `heartbeatPromptHistory`/`instructionsHistory`, ~0.75 MB across
-  `defaultAssistant`, `globalAssistants`, `projectAssistants`).
-- **Code:** the boot bundle was **13.78 MB of minified JS** (`main` 8.55 MB + vendor chunk
-  5.24 MB), all parsed and kept in memory on every boot. Now **12.74 MB** (−1.04 MB):
-    - all ~137 moment locales were in the vendor chunk (274 `defineLocale` calls), because moment's
-      loader does `require('./locale/' + name)`. Fixed: `ContextReplacementPlugin` in
-      `web-bundler/webpack.config.js` keeps `de` and `es` (en is built in; `i18n/localizedMoment.js`
-      is the only locale user).
-    - lottie-web (~270 KB) and ~1 MB of unminified Lottie JSON (new-day stars/cloud/coin, gold chain,
-      5 coin counts). A webpack JSON module becomes a live object as soon as the bundle runs. Fixed:
-      `components/UIComponents/LazyLottie` loads lottie and each animation as chunks on first render;
-      `GoldAnimationsContainer` loads the Lottie fallback pair only where the 3D coins do not run.
-      Any new Lottie use goes through `LazyLottie` (or a loader in `loadLottieAnimation.js`), never a
-      static `import 'lottie-react'` or animation JSON.
-    - together: vendor chunk −752 KB, `main` −288 KB.
-    - still in the boot bundle: chart.js (~195 KB, only Statistics and chat chart cards), Firestore and
-      auth, yjs, a **second moment + moment-timezone 0.6.3** pulled from `functions/node_modules` by
-      the shared calendar/recurrence helpers (an alias is not safe: the app runs moment-timezone
-      0.5.34, and two versions would patch one moment), and ~7.7 MB of app code with no route-level
-      splitting. Source-map attribution per package is approximate (unmapped spans get counted to the
-      preceding module); trust the chunk file sizes.
-
-**Per-item listeners and dead watcher entries.** `watchVmSessionStatus` now shares one Firestore
-listener per `vmSessions` document between `TaskFiltersLine` and every row's
-`TaskExecutionStatusTag` (ref-counted, answers a late subscriber from the last snapshot, drops the
-entry with the last unsubscribe, replaces a failed listener for the next subscriber). A
-project-scoped query cannot replace the per-document listeners: the read rule checks the task named
-by `resource.data.objectId` with `get()`, which a list query cannot satisfy, and a membership-only
-list rule would expose sessions of private tasks. The way to zero listeners is a server-side mirror
-of the badge state onto the task (it is already read by the task listener); not built.
-Module-level watcher maps must **delete** their entry on unwatch: the counters registered a fresh
-`v4()` key per effect run in `globalWatcherUnsub` and only called the unsubscribe (fixed via
-`utils/backends/stopGlobalWatcher.js`), and `noteUnsub` / `feedObjectsLastStates` kept one entry per
-note opened / mention tag shown. A kept unsubscribe closure still reaches the component callback and
-with it the unmounted fiber. `skylineStatistics` keeps only the newest past range per project.
-Known and not yet fixed (from the 2026-12-13 audit): `watchChatsMessagesAmount` listens to a chat's
-whole comments collection just to count it; `artifactsLocalCache` and `emailLineMessagesCache` keep
-every project/label ever opened; most module caches only have a `reset*ForTests`, nothing clears
-them on logout. Pinned by `vmSessionStatus.test.js`, `stopGlobalWatcher.test.js`,
-`skylineStatistics.test.js`, `LazyLottie.test.js` and `GoldAnimationsContainer.test.js`.
-
 ## Client performance telemetry
 
 Boot, page readiness, Firestore first snapshots, offline note workers and bulk task operations emit

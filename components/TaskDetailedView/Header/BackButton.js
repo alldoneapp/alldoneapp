@@ -14,9 +14,8 @@ import SharedHelper from '../../../utils/SharedHelper'
 import { TASK_HEADER_TITLE_ROW_HEIGHT, TASK_HEADER_TOP_SPACING } from './headerLayout'
 
 import { themed } from '../../../Themes/colorMode'
-import { StatusColumnIconButton } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-export default function BackButton({ projectId, task, columnButtonSize }) {
+export default function BackButton({ projectId, task }) {
     const dispatch = useDispatch()
 
     const onPress = () => {
@@ -30,10 +29,6 @@ export default function BackButton({ projectId, task, columnButtonSize }) {
             NavigationService.navigate('Root')
             dispatch([hideFloatPopup(), setSelectedSidebarTab(DV_TAB_ROOT_TASKS)])
         }
-    }
-
-    if (columnButtonSize) {
-        return <StatusColumnIconButton icon="arrow-left" size={columnButtonSize} onPress={onPress} testID="dv-back" />
     }
 
     return (

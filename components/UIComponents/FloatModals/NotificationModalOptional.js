@@ -21,12 +21,9 @@ export default function NotificationModalOptional() {
     return (
         <View style={localstyles.container}>
             <Text style={[styles.title7, localstyles.title]}>
-                {/* The iOS shell can offer a downloaded bundle before the release number is known. */}
-                {alldoneNewVersion?.major > 0 || alldoneNewVersion?.minor > 0
-                    ? translate('Version number available', {
-                          number: `${alldoneNewVersion.major}.${alldoneNewVersion.minor}`,
-                      })
-                    : translate('Update available')}
+                {translate('Version number available', {
+                    number: `${alldoneNewVersion.major}.${alldoneNewVersion.minor}`,
+                })}
             </Text>
             <Text style={[styles.body2, { color: colors.Text02 }]}>{translate('Please reload to get updated')}</Text>
             <TouchableOpacity style={localstyles.refreshButton} onPress={deleteCacheAndRefresh}>

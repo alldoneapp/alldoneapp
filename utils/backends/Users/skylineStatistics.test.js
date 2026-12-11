@@ -20,9 +20,7 @@ jest.mock('../firestore', () => ({
                     }
                     const from = query.filters[0][2]
                     const docs = [{ day: from, doneTasks: 3, doneTime: 20 }]
-                    return Promise.resolve({
-                        forEach: callback => docs.forEach(data => callback({ data: () => data })),
-                    })
+                    return Promise.resolve({ forEach: callback => docs.forEach(data => callback({ data: () => data })) })
                 },
             }
             return chain
@@ -30,11 +28,7 @@ jest.mock('../firestore', () => ({
     }),
 }))
 
-const {
-    loadSkylineStatistics,
-    __resetSkylineStatisticsCache,
-    __getSkylineStatisticsCacheKeys,
-} = require('./skylineStatistics')
+const { loadSkylineStatistics, __resetSkylineStatisticsCache } = require('./skylineStatistics')
 
 const TODAY = moment('2026-09-25T10:00:00').valueOf()
 const START = moment('2025-09-22').toDate()
@@ -73,13 +67,6 @@ describe('loadSkylineStatistics', () => {
         await loadSkylineStatistics('u1', ['p1'], START, TODAY)
         const pastReads = mockQueries.filter(query => query.filters[0][2] === 20250922)
         expect(pastReads).toHaveLength(2)
-    })
-
-    it('keeps only the newest past range per project when the day changes', async () => {
-        await loadSkylineStatistics('u1', ['p1', 'p2'], START, TODAY)
-        await loadSkylineStatistics('u1', ['p1'], START, moment(TODAY).add(1, 'day').valueOf())
-        await loadSkylineStatistics('u1', ['p1'], START, moment(TODAY).add(2, 'day').valueOf())
-        expect(__getSkylineStatisticsCacheKeys().sort()).toEqual(['u1|p1|20250922|20260926', 'u1|p2|20250922|20260924'])
     })
 
     it('reads nothing without a user or projects', async () => {

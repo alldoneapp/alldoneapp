@@ -5,7 +5,6 @@ import ProjectMembersTag from '../../Tags/ProjectMembersTag'
 import { size } from 'lodash'
 import { useSelector } from 'react-redux'
 import OpenInNewWindowButton from '../../UIControls/OpenInNewWindowButton'
-import { DETAIL_COLUMN_ACTIONS, StatusColumnSlot } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default function TagList({ project }) {
     const sidebarExpanded = useSelector(state => state.loggedUser.sidebarExpanded)
@@ -21,17 +20,10 @@ export default function TagList({ project }) {
                 </View>
             </View>
 
-            <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
-                {columnButtonSize => {
-                    const buttons = (
-                        <>
-                            <CopyLinkButton style={{ top: 3, marginRight: 8 }} />
-                            <OpenInNewWindowButton style={{ top: 3 }} />
-                        </>
-                    )
-                    return columnButtonSize ? buttons : <View style={{ flexDirection: 'row' }}>{buttons}</View>
-                }}
-            </StatusColumnSlot>
+            <View style={{ flexDirection: 'row' }}>
+                <CopyLinkButton style={{ top: 3, marginRight: 8 }} />
+                <OpenInNewWindowButton style={{ top: 3 }} />
+            </View>
         </View>
     )
 }

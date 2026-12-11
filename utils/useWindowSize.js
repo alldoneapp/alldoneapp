@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { getWorkspaceViewport, WORKSPACE_VIEWPORT_EVENT } from './workspaceViewport'
-import { SAFE_AREA_CHANGE_EVENT, invalidateSafeAreaInsets } from './safeAreaInsets'
+import { invalidateSafeAreaInsets } from './safeAreaInsets'
 
 // App content and popup sizes follow the Alldone pane in assistant mode.
 // Shell-level layout decisions must use the physical browser/media query.
@@ -60,16 +60,7 @@ export default function useWindowSize() {
                 refreshForOrientation()
             }, ORIENTATION_SETTLE_MS)
         }
-        // The safe-area insets settled after the first reading (see safeAreaInsets.js): same size,
-        // new insets, so re-render like a turn.
-        const onSafeAreaChange = () => {
-            const { width, height } = getWorkspaceViewport()
-            const nextSize = [width, height]
-            sizeRef.current = nextSize
-            setSize(nextSize)
-        }
         const screenOrientation = window.screen?.orientation
-        window.addEventListener(SAFE_AREA_CHANGE_EVENT, onSafeAreaChange)
         window.addEventListener('resize', updateSize)
         window.addEventListener(WORKSPACE_VIEWPORT_EVENT, updateSize)
         window.addEventListener('orientationchange', onOrientationChange)
@@ -77,7 +68,6 @@ export default function useWindowSize() {
         updateSize()
 
         return () => {
-            window.removeEventListener(SAFE_AREA_CHANGE_EVENT, onSafeAreaChange)
             window.removeEventListener('resize', updateSize)
             window.removeEventListener(WORKSPACE_VIEWPORT_EVENT, updateSize)
             window.removeEventListener('orientationchange', onOrientationChange)

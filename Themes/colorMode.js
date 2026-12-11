@@ -21,7 +21,6 @@
  *   which delegates here), never through string concatenation.
  */
 import { useSyncExternalStore } from 'react'
-import { syncNativeStatusBar } from '../utils/nativeStatusBar'
 
 export const COLOR_MODE_AUTO = 'auto'
 export const COLOR_MODE_LIGHT = 'light'
@@ -383,7 +382,6 @@ const applyMode = () => {
         // (other code saves and restores its style attribute exactly).
         root.setAttribute('data-theme', mode)
         updateThemeColorMeta()
-        syncNativeStatusBar(mode)
     }
     snapshot = { preference, mode }
     listeners.forEach(listener => listener())

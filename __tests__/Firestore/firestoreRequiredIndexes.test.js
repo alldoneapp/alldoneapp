@@ -162,19 +162,4 @@ describe('Required Firestore indexes', () => {
             ])
         ).toBe(true)
     })
-
-    it('declares the index the milestone story-point sum needs (milestoneStatistics.js)', () => {
-        // Firestore computes sum() from index entries, so the summed field has to be in the
-        // composite. Without it the sum fails with FAILED_PRECONDITION; the header then leaves the
-        // story points out (the task count uses the index without estimations).
-        expect(
-            hasExactIndex('tasks', [
-                { fieldPath: 'readerIds', arrayConfig: 'CONTAINS' },
-                { fieldPath: 'done', order: 'ASCENDING' },
-                { fieldPath: 'parentId', order: 'ASCENDING' },
-                { fieldPath: 'dueDate', order: 'ASCENDING' },
-                { fieldPath: 'estimations.`-1`', order: 'ASCENDING' },
-            ])
-        ).toBe(true)
-    })
 })

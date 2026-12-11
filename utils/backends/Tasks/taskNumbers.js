@@ -2,7 +2,6 @@ import moment from 'moment'
 import { cloneDeep, isEqual } from 'lodash'
 
 import { getDb, globalWatcherUnsub, mapTaskData } from '../firestore'
-import { stopGlobalWatcher } from '../stopGlobalWatcher'
 import { getRoleIdsVisibleToField } from '../firestoreAccess'
 import store from '../../../redux/store'
 import {
@@ -55,7 +54,7 @@ export const watchWorkflowTasksAmount = (projectIds, userId, watcherKeys) => {
 export const unwatchWorkflowTasksAmount = watcherKeys => {
     if (watcherKeys.length > 0) {
         watcherKeys.forEach(watcherKey => {
-            stopGlobalWatcher(watcherKey)
+            globalWatcherUnsub[watcherKey]()
         })
         store.dispatch(setWorkflowTasksAmount(null))
     }
@@ -98,7 +97,7 @@ export const watchDoneTasksAmount = (projectIds, userId, watcherKeys) => {
 export const unwatchDoneTasksAmount = watcherKeys => {
     if (watcherKeys.length > 0) {
         watcherKeys.forEach(watcherKey => {
-            stopGlobalWatcher(watcherKey)
+            globalWatcherUnsub[watcherKey]()
         })
         store.dispatch(setDoneTasksAmount(null))
     }
@@ -193,7 +192,7 @@ export const watchOpenTasksAmount = (
 
 export const unwatchOpenTasksAmount = watcherKeys => {
     watcherKeys.forEach(watcherKey => {
-        stopGlobalWatcher(watcherKey)
+        globalWatcherUnsub[watcherKey]()
     })
     store.dispatch(setOpenTasksAmount(null))
     // AT-2445: the total is about to be rebuilt from zero, so the board must stop trusting it until
@@ -613,7 +612,7 @@ export const clearSidebarTasksAmount = () => store.dispatch(setSidebarNumbers({ 
 
 export const unwatchSidebarTasksAmount = (watcherKeys, { clearNumbers = true } = {}) => {
     watcherKeys.forEach(watcherKey => {
-        stopGlobalWatcher(watcherKey)
+        globalWatcherUnsub[watcherKey]()
     })
     if (clearNumbers) clearSidebarTasksAmount()
 }

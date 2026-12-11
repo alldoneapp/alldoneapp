@@ -4,8 +4,6 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { colors } from '../styles/global'
 import Icon from '../Icon'
 import useEscapeKey from '../../hooks/useEscapeKey'
-import { StatusColumnIconButton, StatusColumnSlot } from '../TopBar/StatusColumn/DetailViewStatusColumn'
-import { SHEET_COLUMN_CLOSE } from '../UIComponents/ModalShell/SheetStatusColumn'
 
 export default function CloseButton({ close, style, disabledEscape }) {
     const onPress = event => {
@@ -20,22 +18,12 @@ export default function CloseButton({ close, style, disabledEscape }) {
     // This upgrades every modal that renders this button at once.
     useEscapeKey(close, { enabled: !disabledEscape })
 
-    // In a bottom sheet beside the iPhone Duo's status-bar column the × stands in the column
-    // (SheetStatusColumn); everywhere else in the popup's corner.
     return (
-        <StatusColumnSlot slot={SHEET_COLUMN_CLOSE}>
-            {columnButtonSize =>
-                columnButtonSize ? (
-                    <StatusColumnIconButton icon="x" size={columnButtonSize} onPress={onPress} testID="modal-close" />
-                ) : (
-                    <View style={[localStyles.closeContainer, style]}>
-                        <TouchableOpacity style={localStyles.closeButton} onPress={onPress}>
-                            <Icon name="x" size={24} color={colors.Text03} />
-                        </TouchableOpacity>
-                    </View>
-                )
-            }
-        </StatusColumnSlot>
+        <View style={[localStyles.closeContainer, style]}>
+            <TouchableOpacity style={localStyles.closeButton} onPress={onPress}>
+                <Icon name="x" size={24} color={colors.Text03} />
+            </TouchableOpacity>
+        </View>
     )
 }
 

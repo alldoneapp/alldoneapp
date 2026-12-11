@@ -8,7 +8,6 @@ import { isOpaqueColor, sameEdgeBands, sampleEdgeBands } from './edgeSurfaceBand
 const installPage = boxes => {
     const entries = boxes.map(box => {
         const element = document.createElement('div')
-        if (box.insetPaint) element.dataset.insetPaint = box.insetPaint
         element.getBoundingClientRect = () => ({
             top: box.top,
             bottom: box.bottom,
@@ -55,17 +54,6 @@ describe('edgeSurfaceBands', () => {
         expect(sampleEdgeBands({ side: 'right', inset: 84, ...DUO_OUTER })).toEqual([
             { top: 0, height: 56, color: TOP_BAR },
             { top: 56, height: 622, color: WHITE },
-        ])
-    })
-
-    it('looks through a bottom sheet that leaves the column to its own buttons', () => {
-        installPage([
-            { top: 380, bottom: 678, left: 0, right: 382, color: NAVY, insetPaint: 'skip' },
-            { top: 0, bottom: 678, left: 0, right: 382, color: WHITE },
-        ])
-
-        expect(sampleEdgeBands({ side: 'right', inset: 84, ...DUO_OUTER })).toEqual([
-            { top: 0, height: 678, color: WHITE },
         ])
     })
 

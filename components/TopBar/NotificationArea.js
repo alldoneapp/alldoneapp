@@ -22,14 +22,6 @@ import {
     useTopBarViewSelected,
 } from './topBarNavSelection'
 import ChatsButton from './ChatsButton'
-import MobileNotificationArea from './TopBarMobile/MobileNotificationArea'
-import StatusColumnBar, { StatusColumnGroup } from './StatusColumn/StatusColumnBar'
-import useStatusColumn from './StatusColumn/useStatusColumn'
-
-// iPhone Duo's inner display: search, chats and updates float in the status-bar column as one glass
-// capsule (StatusColumnBar), the phone bar's own buttons, without its "more". The strip or bar keeps
-// the rest (statistics, the view switch or home button).
-const COLUMN_GROUPS = [{ buttons: 3 }]
 
 export default function NotificationArea() {
     const dispatch = useDispatch()
@@ -41,7 +33,6 @@ export default function NotificationArea() {
     const userIsAnonymous = useSelector(state => state.loggedUser.isAnonymous)
 
     const theme = getTheme(Themes, themeName, 'TopBar.NotificationArea')
-    const column = useStatusColumn({ enabled: !userIsAnonymous, groups: COLUMN_GROUPS })
 
     const onPressSearch = e => {
         e?.preventDefault()
@@ -67,17 +58,6 @@ export default function NotificationArea() {
 
     const feedAmount = followedFeedsAmount === 0 ? allFeedsAmount : followedFeedsAmount
     const activeFeedTab = followedFeedsAmount === 0 && allFeedsAmount > 0 ? ALL_TAB : FOLLOWED_TAB
-
-    if (column.inColumn) {
-        if (!column.owner) return null
-        return (
-            <StatusColumnBar top={column.top} right={column.right} buttonSize={column.buttonSize}>
-                <StatusColumnGroup testID="status-column-notifications">
-                    <MobileNotificationArea columnButtonSize={column.buttonSize} showMore={false} />
-                </StatusColumnGroup>
-            </StatusColumnBar>
-        )
-    }
 
     return (
         <View style={localStyles.container}>

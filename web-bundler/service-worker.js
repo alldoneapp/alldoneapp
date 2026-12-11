@@ -22,38 +22,10 @@ import { registerRoute, NavigationRoute } from 'workbox-routing'
 import { NetworkFirst, CacheFirst } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 
-// A new version WAITS while a page of the previous one is open (2026-12-13). It used to
-// take over at once, which made "serve the shell from the precache" impossible: the
-// running page would lose the precached chunks it still loads lazily. Now:
-// - With no page open (the phone discarded it, all tabs closed) the browser activates
-//   the waiting worker on its own, so the next cold start boots the new release
-//   instantly from the precache.
-// - A deliberate reload (version refresher, daily reload, forced reload) first asks the
-//   waiting worker to take over (`SKIP_WAITING`, utils/serviceWorkerActivation.js) and
-//   then reloads into it.
-// - Once, when the active worker is a pre-2026-12-13 one (it never sends SKIP_WAITING
-//   because its pages do not know the message), take over as before. The marker cache is
-//   named under `workbox-precache` so `deleteCache()` in utils/Observers.js keeps it, and
-//   without the registration scope in its name so workbox's cleanup ignores it.
-const DEFERRED_ACTIVATION_MARKER = 'workbox-precache-alldone-deferred-activation-v1'
-
-self.addEventListener('install', event => {
-    event.waitUntil(
-        caches.has(DEFERRED_ACTIVATION_MARKER).then(knowsDeferredActivation => {
-            if (!knowsDeferredActivation) return self.skipWaiting()
-            return undefined
-        })
-    )
-})
-
-self.addEventListener('activate', event => {
-    event.waitUntil(caches.open(DEFERRED_ACTIVATION_MARKER))
-})
-
-self.addEventListener('message', event => {
-    if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
-})
-
+// Same takeover semantics as the old SW: a new version activates immediately
+// and controls all open tabs. The app's own version banner / reload flow
+// (utils/Observers.js) handles getting the page onto the new bundles.
+self.skipWaiting()
 clientsClaim()
 
 // Same-origin navigations the SW must never answer for. These endpoints reply
@@ -72,24 +44,14 @@ const NAVIGATION_DENYLIST = [
     // cache them as navigations or fall back to index.html for them.
     /^\/api\/booking\//,
     /^\/meet\/[^/]+\/llms\.txt$/,
-    // Every other hosting rewrite to a function (firebase.json): the MCP OAuth endpoints and
-    // the menubar/roadmap APIs. The precache-first shell below would otherwise answer a
-    // top-level navigation to them with index.html.
-    /^\/authorize(?:[/?]|$)/,
-    /^\/token(?:[/?]|$)/,
-    /^\/register(?:[/?]|$)/,
-    /^\/api\//,
 ]
 
-// Navigations are answered from the precache first (2026-12-13): the precached index.html
-// belongs to exactly the chunks this worker precached, so the app boots without waiting
-// for the network, on a bad mobile connection too. It used to be network-first with a 5s
-// timeout, which made every cold start wait for hosting. Newer releases arrive as a new
-// worker (the browser checks on navigation; the page asks again on resume) and take over
-// on the next start, see the activation notes above. Without a precached shell (first
-// install, an evicted cache) the network answers, falling back to the last good copy.
-// Registered BEFORE precacheAndRoute: workbox matches routes in registration order, and
-// the precache route would otherwise serve '/' cache-first via its directoryIndex handling.
+// Navigations stay network-first (hosting serves index.html with no-cache on
+// purpose — deploys land ~11×/day), falling back to the last good copy and
+// finally to the precached shell, which is what makes an offline reload boot
+// at all. Registered BEFORE precacheAndRoute: workbox matches routes in
+// registration order, and the precache route would otherwise serve '/'
+// cache-first via its directoryIndex handling.
 const navigationStrategy = new NetworkFirst({
     cacheName: 'app-navigations',
     networkTimeoutSeconds: 5,
@@ -103,9 +65,13 @@ const navigationStrategy = new NetworkFirst({
 registerRoute(
     new NavigationRoute(
         async options => {
-            const precachedShell = await matchPrecache('/index.html')
-            if (precachedShell) return precachedShell
-            return navigationStrategy.handle(options)
+            try {
+                return await navigationStrategy.handle(options)
+            } catch (error) {
+                const precachedShell = await matchPrecache('/index.html')
+                if (precachedShell) return precachedShell
+                throw error
+            }
         },
         { denylist: NAVIGATION_DENYLIST }
     )

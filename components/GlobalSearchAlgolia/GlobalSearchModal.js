@@ -8,9 +8,6 @@ import styles, { colors, hexColorToRGBa } from '../styles/global'
 import { translate } from '../../i18n/TranslationService'
 import { MODAL_EDGE_GAP } from '../styles/modals'
 import useModalSizing from '../../hooks/useModalSizing'
-import { getGlobalSearchSheetLayout } from './globalSearchSheetLayout'
-import { StatusColumnIconButton, StatusColumnSlot } from '../TopBar/StatusColumn/DetailViewStatusColumn'
-import { SHEET_COLUMN_CLOSE } from '../UIComponents/ModalShell/SheetStatusColumn'
 import store from '../../redux/store'
 import {
     blockBackgroundTabShortcut,
@@ -924,17 +921,8 @@ export default function GlobalSearchModal() {
     // so unlike a short confirmation sheet it uses all of that available
     // height. The previous 512px cap left roughly a third of a modern phone
     // unused while showing only a few results.
-    const {
-        isSheet: isPhone,
-        width: cardWidth,
-        maxHeight: sheetMaxHeight,
-        keyboardInset,
-    } = useModalSizing({ size: 'L' })
-    const { compact: compactMobileLayout, keyboardTight } = getGlobalSearchSheetLayout({
-        isPhone,
-        keyboardInset,
-        sheetMaxHeight,
-    })
+    const { isSheet: isPhone, width: cardWidth, maxHeight: sheetMaxHeight } = useModalSizing({ size: 'L' })
+    const compactMobileLayout = isPhone && sheetMaxHeight < 480
     // The overlay already pads MODAL_EDGE_GAP on every side; add the insets
     // on top so the centered card clears the status bar and home indicator.
     const safeAreaOverlayPadding = useSafeAreaOverlayPadding({
@@ -990,40 +978,34 @@ export default function GlobalSearchModal() {
                 sheetCardStyle,
             ]}
         >
-            {!keyboardTight && (
-                <View style={localStyles.titleContainer}>
-                    <Text style={[styles.title7, localStyles.title]}>Search</Text>
-                </View>
-            )}
-            {!keyboardTight && (
-                <SearchFilterChips
-                    selectedProject={selectedProject}
-                    onOpenScope={() => {
-                        setShowSelectProjectModal(true)
-                    }}
-                    createdByMeOnly={createdByMeOnly}
-                    onToggleCreatedByMe={() => setCreatedByMeOnly(!createdByMeOnly)}
-                    includeArchived={includeArchived}
-                    onToggleArchived={() => setIncludeArchived(!includeArchived)}
-                    showArchivedChip={showArchivedChip}
-                    openTasksOnly={openTasksOnly}
-                    onToggleOpenTasks={() => setOpenTasksOnly(!openTasksOnly)}
-                    showOpenTasksChip={activeTab === MENTION_MODAL_TASKS_TAB}
-                    disabled={projects.length === 0}
-                    mobile={isPhone}
-                    compact={compactMobileLayout}
-                />
-            )}
+            <View style={localStyles.titleContainer}>
+                <Text style={[styles.title7, localStyles.title]}>Search</Text>
+            </View>
+            <SearchFilterChips
+                selectedProject={selectedProject}
+                onOpenScope={() => {
+                    setShowSelectProjectModal(true)
+                }}
+                createdByMeOnly={createdByMeOnly}
+                onToggleCreatedByMe={() => setCreatedByMeOnly(!createdByMeOnly)}
+                includeArchived={includeArchived}
+                onToggleArchived={() => setIncludeArchived(!includeArchived)}
+                showArchivedChip={showArchivedChip}
+                openTasksOnly={openTasksOnly}
+                onToggleOpenTasks={() => setOpenTasksOnly(!openTasksOnly)}
+                showOpenTasksChip={activeTab === MENTION_MODAL_TASKS_TAB}
+                disabled={projects.length === 0}
+                mobile={isPhone}
+                compact={compactMobileLayout}
+            />
 
-            {!keyboardTight && (
-                <Line
-                    style={{
-                        width: '100%',
-                        marginTop: 0,
-                        marginBottom: compactMobileLayout ? 8 : isPhone ? 12 : 16,
-                    }}
-                />
-            )}
+            <Line
+                style={{
+                    width: '100%',
+                    marginTop: 0,
+                    marginBottom: compactMobileLayout ? 8 : isPhone ? 12 : 16,
+                }}
+            />
             <SearchForm
                 searchInputRef={searchInputRef}
                 onPressButton={onSearch}
@@ -1074,23 +1056,11 @@ export default function GlobalSearchModal() {
                 compact={compactMobileLayout}
             />
 
-            {/* Beside the iPhone Duo's status-bar column the × stands in the column (SheetStatusColumn),
-                where it also stays in view with the keyboard up. */}
-            <StatusColumnSlot slot={SHEET_COLUMN_CLOSE}>
-                {columnButtonSize =>
-                    columnButtonSize ? (
-                        <StatusColumnIconButton icon="x" size={columnButtonSize} onPress={hidePopup} />
-                    ) : (
-                        !keyboardTight && (
-                            <View style={localStyles.closeContainer}>
-                                <TouchableOpacity style={localStyles.closeButton} onPress={hidePopup}>
-                                    <Icon name={'x'} size={24} color={colors.Text03} />
-                                </TouchableOpacity>
-                            </View>
-                        )
-                    )
-                }
-            </StatusColumnSlot>
+            <View style={localStyles.closeContainer}>
+                <TouchableOpacity style={localStyles.closeButton} onPress={hidePopup}>
+                    <Icon name={'x'} size={24} color={colors.Text03} />
+                </TouchableOpacity>
+            </View>
         </View>
     )
 

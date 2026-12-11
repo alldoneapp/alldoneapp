@@ -6,13 +6,10 @@ import { useGhostPulse } from '../../UIComponents/Ghosts/ghostAnimation'
 import { LAST_COMMENT_PREVIEW_HEIGHT } from './LastComment/lastCommentLayout'
 import { colors } from '../../styles/global'
 import { useProjectSectionLastCommentTint } from '../../TaskListView/TaskHierarchy'
-import useWindowSize from '../../../utils/useWindowSize'
 import {
-    ASSISTANT_COMPOSER_BOX_COMPACT_HEIGHT,
     ASSISTANT_COMPOSER_BOX_RESTING_HEIGHT,
     ASSISTANT_HEADER_GAP,
     ASSISTANT_HEADER_HEIGHT,
-    isAssistantLineShortViewport,
 } from './assistantInputLayout'
 
 export function LastCommentPreviewSkeleton({ compact = false }) {
@@ -53,11 +50,6 @@ export function LastCommentPreviewSkeleton({ compact = false }) {
 // while the assistant-mode sidebar is open the line is only its Last comment card.
 export default function AssistantLineSkeleton({ showLastComment = true, lastCommentOnly = false }) {
     const { pulse, reducedMotion } = useGhostPulse()
-    // On a short viewport the real composer rests as one row (useCompactAssistantComposer.js).
-    const [, viewportHeight] = useWindowSize()
-    const composerHeight = isAssistantLineShortViewport(viewportHeight)
-        ? ASSISTANT_COMPOSER_BOX_COMPACT_HEIGHT
-        : ASSISTANT_COMPOSER_BOX_RESTING_HEIGHT
 
     if (lastCommentOnly) {
         return (
@@ -76,12 +68,7 @@ export default function AssistantLineSkeleton({ showLastComment = true, lastComm
                 <GhostBlock style={localStyles.avatar} pulse={pulse} reducedMotion={reducedMotion} />
                 <GhostBlock style={localStyles.headerText} pulse={pulse} reducedMotion={reducedMotion} soft />
             </View>
-            <GhostBlock
-                style={[localStyles.composerBox, { height: composerHeight }]}
-                pulse={pulse}
-                reducedMotion={reducedMotion}
-                soft
-            />
+            <GhostBlock style={localStyles.composerBox} pulse={pulse} reducedMotion={reducedMotion} soft />
             {showLastComment && (
                 <View style={localStyles.lastCommentArea}>
                     <GhostBlock style={localStyles.lastCommentLabel} pulse={pulse} reducedMotion={reducedMotion} soft />

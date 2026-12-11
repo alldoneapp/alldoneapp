@@ -5,7 +5,6 @@ import Popover from 'react-tiny-popover'
 import BottomSheet from './BottomSheet'
 import { ModalShellContext } from './ModalShellContext'
 import useModalSizing from '../../../hooks/useModalSizing'
-import { StatusColumnSlotsContext } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 const SHEET_CONTENT_INFO = { position: 'bottom', align: 'center' }
 const SHEET_CONTEXT_VALUE = { presentation: 'sheet' }
@@ -67,9 +66,6 @@ export default function AppPopover({
     const contentNodeRef = useRef(null)
     const [contentHostCount, setContentHostCount] = useState(0)
     const [contentRenderer, setContentRenderer] = useState(null)
-    // The sheet's status-column slots (iPhone Duo: its × and primary action stand in the column,
-    // SheetStatusColumn). Null for a popover, so content never reaches a detail view's column.
-    const [sheetColumnSlots, setSheetColumnSlots] = useState(null)
 
     useLayoutEffect(() => {
         // AT-2660: after the last close animation retires its host, opening
@@ -111,13 +107,6 @@ export default function AppPopover({
             : content
         : null
     const contextValue = isSheet ? SHEET_CONTEXT_VALUE : null
-    const wrapContent = node => (
-        <ModalShellContext.Provider value={contextValue}>
-            <StatusColumnSlotsContext.Provider value={isSheet ? sheetColumnSlots : null}>
-                {node}
-            </StatusColumnSlotsContext.Provider>
-        </ModalShellContext.Provider>
-    )
 
     // Keep both the trigger and popup content under stable React ancestors
     // across the breakpoint. Only the content's DOM container moves between
@@ -144,12 +133,7 @@ export default function AppPopover({
             {/* Legacy content={null} dialogs position their own card. Never
                 cover that card with an empty mobile sheet and backdrop. */}
             {isSheet && !!content && (
-                <BottomSheet
-                    isOpen={!!isOpen}
-                    onRequestClose={onClickOutside}
-                    modalId={modalId}
-                    onStatusColumnSlots={setSheetColumnSlots}
-                >
+                <BottomSheet isOpen={!!isOpen} onRequestClose={onClickOutside} modalId={modalId}>
                     <PreservedContentHost
                         contentNode={contentNodeRef.current}
                         onInlinePresenceChange={onInlinePresenceChange}
@@ -159,11 +143,14 @@ export default function AppPopover({
             )}
             {shouldRenderContent &&
                 contentNodeRef.current &&
-                (contentRenderer === 'portal'
-                    ? createPortal(wrapContent(renderedContent), contentNodeRef.current)
-                    : contentRenderer === 'inline'
-                      ? wrapContent(renderedContent)
-                      : null)}
+                (contentRenderer === 'portal' ? (
+                    createPortal(
+                        <ModalShellContext.Provider value={contextValue}>{renderedContent}</ModalShellContext.Provider>,
+                        contentNodeRef.current
+                    )
+                ) : contentRenderer === 'inline' ? (
+                    <ModalShellContext.Provider value={contextValue}>{renderedContent}</ModalShellContext.Provider>
+                ) : null)}
         </>
     )
 }

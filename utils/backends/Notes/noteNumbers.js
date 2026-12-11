@@ -1,7 +1,6 @@
 import { getCountFromServer } from 'firebase/firestore'
 
 import { getDb, globalWatcherUnsub } from '../firestore'
-import { stopGlobalWatcher } from '../stopGlobalWatcher'
 import store from '../../../redux/store'
 import { FEED_PUBLIC_FOR_ALL } from '../../../components/Feeds/Utils/FeedsConstants'
 import { isBrowserOffline } from '../../connectionState'
@@ -107,7 +106,7 @@ export const watchFollowedNotesAmount = (projectIds, watcherKeys, callback) => {
 export const unwatchNotesAmount = watcherKeys => {
     if (watcherKeys.length > 0) {
         watcherKeys.forEach(watcherKey => {
-            stopGlobalWatcher(watcherKey)
+            globalWatcherUnsub[watcherKey]()
         })
     }
 }

@@ -11,9 +11,8 @@ import { DV_TAB_SETTINGS_PROJECTS } from '../../../utils/TabNavigationConstants'
 import SharedHelper from '../../../utils/SharedHelper'
 
 import { themed } from '../../../Themes/colorMode'
-import { StatusColumnIconButton } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-export default function BackButton({ project, columnButtonSize }) {
+export default function BackButton({ project }) {
     const dispatch = useDispatch()
     const lastVisitedScreen = useSelector(state => state.lastVisitedScreen)
 
@@ -28,10 +27,6 @@ export default function BackButton({ project, columnButtonSize }) {
             NavigationService.navigate('SettingsView')
             dispatch(navigateToSettings({ selectedNavItem: DV_TAB_SETTINGS_PROJECTS }))
         }
-    }
-
-    if (columnButtonSize) {
-        return <StatusColumnIconButton icon="arrow-left" size={columnButtonSize} onPress={onPress} testID="dv-back" />
     }
 
     return (

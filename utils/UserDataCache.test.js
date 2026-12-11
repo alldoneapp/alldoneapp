@@ -29,18 +29,13 @@ describe('UserDataCache offline expiry tolerance (OFFLINE_SUPPORT_PLAN.md Stage 
         expect(UserDataCache.getCachedUserData()).toEqual({ uid: 'user1' })
     })
 
-    it('serves a cache of a few days while online (the background refresh re-stamps it)', () => {
-        seedCache({ ageMs: 3 * DAY_MS })
-        expect(UserDataCache.getCachedUserData()).toEqual({ uid: 'user1' })
-    })
-
     it('rejects an expired cache while online', () => {
-        seedCache({ ageMs: 15 * DAY_MS })
+        seedCache({ ageMs: 2 * DAY_MS })
         expect(UserDataCache.getCachedUserData()).toBeNull()
     })
 
     it('serves an expired cache while offline — stale beats blank', () => {
-        seedCache({ ageMs: 15 * DAY_MS })
+        seedCache({ ageMs: 2 * DAY_MS })
         setNavigatorOnLine(false)
         expect(UserDataCache.getCachedUserData()).toEqual({ uid: 'user1' })
     })

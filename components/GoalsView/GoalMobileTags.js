@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import moment from 'moment'
@@ -42,11 +42,7 @@ export function getMobileGoalTagsAmount(props, currentUserId, focusAreas, projec
     )
 }
 
-// `besideTitle`: the collapsed row sits at the end of the title's last line (GoalItemPresentation),
-// so it keeps its own width instead of filling a row. `rowNativeID` / `onRowLayout` let the header
-// measure that row; `onExpandedChange` tells it when the expanded tags need a row of their own.
 export default function GoalMobileTags(props) {
-    const { besideTitle = false, rowNativeID, onRowLayout, onExpandedChange } = props
     const [expanded, setExpanded] = useState(false)
     const currentUserId = useSelector(state => state.currentUser.uid)
     const focusAreas = useSelector(state => state.loggedUserProjectsMap?.[props.projectId]?.focusAreas)
@@ -59,16 +55,9 @@ export default function GoalMobileTags(props) {
         setExpanded(value => !value)
     }
 
-    // Report every change, and "collapsed" when this row goes away, so the header never keeps a
-    // stale "expanded" from a row that remounted.
-    useEffect(() => {
-        onExpandedChange?.(expanded)
-    }, [expanded])
-    useEffect(() => () => onExpandedChange?.(false), [])
-
     return (
-        <View style={besideTitle ? localStyles.besideTitleContainer : localStyles.container}>
-            <View style={localStyles.collapsedRow} nativeID={rowNativeID} onLayout={onRowLayout}>
+        <View style={localStyles.container}>
+            <View style={localStyles.collapsedRow}>
                 <GoalItemTagsArea {...props} milestoneOnly />
                 {amountTags > 0 && (
                     <TaskSummarizeTags
@@ -96,7 +85,6 @@ export default function GoalMobileTags(props) {
 
 const localStyles = StyleSheet.create({
     container: { flex: 1, minWidth: 0 },
-    besideTitleContainer: { flexShrink: 0 },
     collapsedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
     expandedRow: { marginTop: 8 },
     expandedContent: { flexGrow: 1, justifyContent: 'flex-end', alignItems: 'center', paddingRight: 1 },

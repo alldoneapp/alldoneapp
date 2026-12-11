@@ -5,7 +5,7 @@ import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
 import useWindowSize, { ORIENTATION_SETTLE_MS } from './useWindowSize'
-import { SAFE_AREA_CHANGE_EVENT, SAFE_AREA_GENERATION_GLOBAL } from './safeAreaInsets'
+import { SAFE_AREA_GENERATION_GLOBAL } from './safeAreaInsets'
 
 const setViewport = (width, height) => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -109,26 +109,5 @@ describe('useWindowSize', () => {
         } finally {
             jest.useRealTimers()
         }
-    })
-
-    it('re-renders at the same size when the safe-area insets settle', () => {
-        setViewport(466, 678)
-
-        let tree
-        act(() => {
-            tree = renderer.create(<Probe />)
-        })
-        const before = renders.length
-
-        act(() => {
-            window.dispatchEvent(new Event(SAFE_AREA_CHANGE_EVENT))
-        })
-
-        expect(renders.length).toBe(before + 1)
-        expect(renders[renders.length - 1]).toEqual([466, 678])
-
-        act(() => {
-            tree.unmount()
-        })
     })
 })

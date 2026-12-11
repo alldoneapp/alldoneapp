@@ -11,13 +11,7 @@ const CACHE_KEYS = {
     CACHE_VERSION: 'alldone_cache_version',
 }
 
-// Stale-while-revalidate: every boot that uses the cache also reads the user document in the
-// background and re-stamps the cache (loadGlobalDataAndGetUserResult), so the age bounds how
-// long an UNUSED cache may be served, not how often a daily user waits for the server. It was
-// 24 hours, and because the stamp only moved when the user document had changed, a phone that
-// had not been opened for a day (or whose user document simply had not changed) started with a
-// blocking server read of the user and every project before anything was drawn.
-const CACHE_EXPIRY_HOURS = 14 * 24
+const CACHE_EXPIRY_HOURS = 24 // Cache expires after 24 hours
 const CACHE_VERSION = '1.0' // Increment to invalidate all caches
 
 class UserDataCache {

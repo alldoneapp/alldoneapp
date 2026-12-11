@@ -245,9 +245,6 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         marginRight: 4.3,
-        // A long link chip shortens to the title's width instead of running past the row's edge
-        // (2026-12-14, iPhone Duo outer display); the chip inside already truncates to 100%.
-        maxWidth: '100%',
     },
     text: {
         whiteSpace: 'pre-wrap',

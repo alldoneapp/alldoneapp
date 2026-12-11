@@ -25,7 +25,6 @@ jest.mock('../Icon', () => 'Icon')
 jest.mock('../Feeds/FollowSwitchableTag/AmountTag', () => 'AmountTag')
 jest.mock('../UIControls/Shortcut', () => 'Shortcut')
 jest.mock('./ChatsButton', () => 'ChatsButton')
-jest.mock('./TopBarMobile/StatusColumnMoreButton', () => 'StatusColumnMoreButton')
 jest.mock('../../Themes/Themes', () => ({ getTheme: () => ({ iconColor: 'grey', bellIcon: 'white' }) }))
 
 describe.each([

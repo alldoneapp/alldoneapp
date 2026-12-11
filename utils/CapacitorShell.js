@@ -54,13 +54,6 @@ export function getNativeCallAudioSessionPlugin() {
     return isCapacitorIosShell() ? getShellPlugin('CallAudioSession') : null
 }
 
-// Local native bridge owned by ios-app/ (AppAppearancePlugin.swift). It sets the
-// status bar's text color to the app's own light/dark mode (utils/nativeStatusBar.js).
-// Null on shells built before it, which then keep iOS's choice.
-export function getNativeAppAppearancePlugin() {
-    return isCapacitorIosShell() ? getShellPlugin('AppAppearance') : null
-}
-
 // Provisioning can overlap when auth state changes quickly. Only the newest
 // attempt may publish a token to the App Group; logout invalidates every
 // attempt that was already waiting on the backend.

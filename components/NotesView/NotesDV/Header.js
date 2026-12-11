@@ -11,10 +11,6 @@ import NoteTitlePresentation from './NoteTitlePresentation'
 import { DV_TAB_NOTE_CHAT, DV_TAB_NOTE_EDITOR } from '../../../utils/TabNavigationConstants'
 import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import { updateNoteTitle } from '../../../utils/backends/Notes/notesFirestore'
-import DetailViewStatusColumn, {
-    DETAIL_COLUMN_BACK,
-    StatusColumnSlot,
-} from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default class Header extends Component {
     constructor(props) {
@@ -64,104 +60,90 @@ export default class Header extends Component {
         const compactSharedChat = isFullscreen && selectedTab === DV_TAB_NOTE_CHAT && !accessGranted
 
         return (
-            <DetailViewStatusColumn enabled={!isFullscreen}>
-                <Animated.View
+            <Animated.View
+                style={[
+                    mobile
+                        ? localStyles.containerMobile
+                        : isMiddleScreen
+                          ? localStyles.containerTablet
+                          : localStyles.container,
+                    isFullscreen && localStyles.containerFS,
+                    compactSharedChat && localStyles.sharedChatContainer,
+                ]}
+            >
+                <View
                     style={[
-                        mobile
-                            ? localStyles.containerMobile
-                            : isMiddleScreen
-                              ? localStyles.containerTablet
-                              : localStyles.container,
-                        isFullscreen && localStyles.containerFS,
-                        compactSharedChat && localStyles.sharedChatContainer,
+                        localStyles.upperHeader,
+                        isFullscreen
+                            ? selectedTab === DV_TAB_NOTE_CHAT
+                                ? { paddingBottom: compactSharedChat ? 8 : 16 }
+                                : localStyles.upperHeaderFS
+                            : null,
                     ]}
                 >
-                    <View
-                        style={[
-                            localStyles.upperHeader,
-                            isFullscreen
-                                ? selectedTab === DV_TAB_NOTE_CHAT
-                                    ? { paddingBottom: compactSharedChat ? 8 : 16 }
-                                    : localStyles.upperHeaderFS
-                                : null,
-                        ]}
-                    >
-                        {/* Compact navigation can be active even above the middle-screen breakpoint. */}
-                        {(mobile || isMiddleScreen) && accessGranted && (
-                            <StatusColumnSlot slot={DETAIL_COLUMN_BACK}>
-                                {columnButtonSize =>
-                                    columnButtonSize ? (
-                                        <BackButton
-                                            projectId={projectId}
-                                            note={note}
-                                            columnButtonSize={columnButtonSize}
-                                        />
-                                    ) : (
-                                        <View style={localStyles.backButtonMobile}>
-                                            <BackButton projectId={projectId} note={note} />
-                                        </View>
-                                    )
-                                }
-                            </StatusColumnSlot>
-                        )}
-
-                        {mobile && loggedUser.isAnonymous && (
-                            <View style={localStyles.backButtonMobile}>
-                                <DVHamburgButton navigation={navigation} />
-                            </View>
-                        )}
-
-                        <View style={[localStyles.titleContainer, { maxHeight: maxHeight }]}>
-                            {editionMode ? (
-                                <NoteTitleEdition
-                                    projectId={projectId}
-                                    note={note}
-                                    onSubmit={title => {
-                                        updateNoteTitle(projectId, note.id, title, note)
-                                    }}
-                                    numberOfLines={10}
-                                    closeTitleEdition={this.closeTitleEdition}
-                                />
-                            ) : (
-                                <NoteTitlePresentation
-                                    projectId={projectId}
-                                    openTitleEdition={this.openTitleEdition}
-                                    note={note}
-                                    disabled={!accessGranted || disabled}
-                                    hideLastEdited={isFullscreen}
-                                    maxHeight={maxHeight}
-                                />
-                            )}
+                    {/* Compact navigation can be active even above the middle-screen breakpoint. */}
+                    {(mobile || isMiddleScreen) && accessGranted && (
+                        <View style={localStyles.backButtonMobile}>
+                            <BackButton projectId={projectId} note={note} />
                         </View>
+                    )}
+
+                    {mobile && loggedUser.isAnonymous && (
+                        <View style={localStyles.backButtonMobile}>
+                            <DVHamburgButton navigation={navigation} />
+                        </View>
+                    )}
+
+                    <View style={[localStyles.titleContainer, { maxHeight: maxHeight }]}>
+                        {editionMode ? (
+                            <NoteTitleEdition
+                                projectId={projectId}
+                                note={note}
+                                onSubmit={title => {
+                                    updateNoteTitle(projectId, note.id, title, note)
+                                }}
+                                numberOfLines={10}
+                                closeTitleEdition={this.closeTitleEdition}
+                            />
+                        ) : (
+                            <NoteTitlePresentation
+                                projectId={projectId}
+                                openTitleEdition={this.openTitleEdition}
+                                note={note}
+                                disabled={!accessGranted || disabled}
+                                hideLastEdited={isFullscreen}
+                                maxHeight={maxHeight}
+                            />
+                        )}
                     </View>
+                </View>
 
-                    {!isFullscreen && accessGranted && (
-                        <View style={localStyles.bottomHeader}>
-                            <TagList
-                                projectId={projectId}
-                                note={this.props.note}
-                                assistantId={assistantId}
-                                setAssistantId={setAssistantId}
-                                disabled={disabled}
-                                updateObjectState={this.props.updateObjectState}
-                                onOpenSideChat={onOpenSideChat}
-                            />
-                        </View>
-                    )}
-                    {isFullscreen && selectedTab === DV_TAB_NOTE_CHAT && accessGranted && (
-                        <View style={localStyles.bottomHeader}>
-                            <BotLine
-                                setFullscreen={setFullscreen}
-                                objectId={note.id}
-                                assistantId={assistantId}
-                                setAssistantId={setAssistantId}
-                                projectId={projectId}
-                                objectType={'notes'}
-                            />
-                        </View>
-                    )}
-                </Animated.View>
-            </DetailViewStatusColumn>
+                {!isFullscreen && accessGranted && (
+                    <View style={localStyles.bottomHeader}>
+                        <TagList
+                            projectId={projectId}
+                            note={this.props.note}
+                            assistantId={assistantId}
+                            setAssistantId={setAssistantId}
+                            disabled={disabled}
+                            updateObjectState={this.props.updateObjectState}
+                            onOpenSideChat={onOpenSideChat}
+                        />
+                    </View>
+                )}
+                {isFullscreen && selectedTab === DV_TAB_NOTE_CHAT && accessGranted && (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={note.id}
+                            assistantId={assistantId}
+                            setAssistantId={setAssistantId}
+                            projectId={projectId}
+                            objectType={'notes'}
+                        />
+                    </View>
+                )}
+            </Animated.View>
         )
     }
 
