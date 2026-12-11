@@ -2272,10 +2272,9 @@ it('shows connecting feedback until ready and returns to the duration on success
     expect(container.querySelector('[data-testid="voice-call-connecting"]').textContent).toContain(
         'Connecting with Existing assistant…'
     )
-    expect(container.querySelector('.anna-composer-footer').textContent).not.toContain('0:00')
+    expect(container.querySelector('.anna-call-duration')).toBeNull()
     render({ call: { status: 'connected', voiceSeconds: 12 } })
     expect(container.querySelector('[data-testid="voice-call-connecting"]')).toBeNull()
-    expect(container.querySelector('.anna-composer-footer').style.visibility).toBe('hidden')
     expect(container.querySelector('.anna-call-duration').textContent).toContain('0:12')
     render({ call: { status: 'idle', error: 'Could not start assistant call' } })
     expect(container.querySelector('[role="alert"]').textContent).toContain('Could not start assistant call')
@@ -2294,7 +2293,6 @@ it('replaces the editor with audio controls during a call and restores the same 
     expect(container.querySelector('.anna-composer-field .anna-call-audio')).not.toBeNull()
     expect(container.querySelectorAll('[role="progressbar"]')).toHaveLength(2)
     expect(container.querySelector('.anna-call-duration').textContent).toContain('1:05')
-    expect(container.querySelector('.anna-composer-footer').style.visibility).toBe('hidden')
     expect(container.querySelector('[aria-label="Select kind of file to add"]').closest('[inert]')).not.toBeNull()
     expect(container.querySelector('[aria-label="Send message"]').closest('[inert]')).not.toBeNull()
     await act(async () => container.querySelector('[aria-label="Mute assistant call"]').click())

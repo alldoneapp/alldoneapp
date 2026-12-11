@@ -31,7 +31,7 @@ describe('AssistantLineSkeleton', () => {
             ])
         )
         // 1px border + 8 padding + 56 field (two lines) + 4 gap + 36 toolbar + 6 padding + 1px border.
-        expect(ASSISTANT_COMPOSER_BOX_RESTING_HEIGHT).toBe(112)
+        expect(ASSISTANT_COMPOSER_BOX_RESTING_HEIGHT).toBe(88)
     })
 
     // AT-3034 follow-up: while the assistant-mode sidebar is open the line is only its Last comment.

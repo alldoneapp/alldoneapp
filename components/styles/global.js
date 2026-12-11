@@ -229,6 +229,11 @@ export const POPOVER_TABLET_WIDTH = 368
 export const POPOVER_DESKTOP_WIDTH = 432
 export const SIDEBAR_MENU_WIDTH = 263
 export const SIDEBAR_MENU_COLLAPSED_WIDTH = 56
+// Sidebar row heights (2026-12-11, iPhone Duo P2): 4px less per section and link item and 8px less
+// per project-level row (All projects, a project, Settings, the collapse button) than before (48 / 56),
+// so more of the sidebar shows at once on every screen. Items keep Apple's 44pt touch target.
+export const SIDEBAR_ITEM_HEIGHT = 44
+export const SIDEBAR_ROW_HEIGHT = 48
 // The main views' side margins on desktop (104) and on a middle screen (56), as CSS variables with
 // those numbers as fallback: AnnaShell lets Alldone beside the chat use its pane's full width
 // (AT-3121, anna.css) without each view knowing about the pane.
@@ -238,6 +243,12 @@ export const SCREEN_BREAKPOINT_MIDDLE = 1052
 export const SCREEN_BREAKPOINT = 970
 export const SCREEN_BREAKPOINT_NAV = 818
 export const SCREEN_BREAKPOINT_NAV_SIDEBAR_COLLAPSED = 611
+// Above this width and up to SCREEN_BREAKPOINT_NAV an expanded sidebar is docked beside the phone
+// layout instead of floating over it (`sidebarDocked`, responsiveLayout.js): the iPhone Duo's
+// portrait inner display (669px) and small tablets keep the sidebar open next to a content area of
+// phone width (2026-12-11). It matches MODAL_SHEET_BREAKPOINT (modals.js), where popups stop being
+// bottom sheets.
+export const SCREEN_BREAKPOINT_SIDEBAR_DOCKED = 640
 export const SCREEN_SMALL_BREAKPOINT_NAV = 459
 
 // Geometry of the icon-only action pills on the project lines (`AddTaskTag`,

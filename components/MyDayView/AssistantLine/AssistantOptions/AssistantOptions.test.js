@@ -229,10 +229,11 @@ describe('AssistantOptions layout', () => {
         expect(tree.root.findByProps({ testID: 'assistant-composer-toolbar' })).toBeTruthy()
     })
 
-    it('rests at two lines', async () => {
+    // One line since 2026-12-11 (two before), so the list views show more of their content.
+    it('rests at one line', async () => {
         const tree = await renderOptions()
 
-        expect(tree.root.findByType(TextInput).props.fixedHeight).toBe(56)
+        expect(tree.root.findByType(TextInput).props.fixedHeight).toBe(32)
     })
 
     it('shows the plain name without a switch scope, and the switcher with the name as its label with one', async () => {

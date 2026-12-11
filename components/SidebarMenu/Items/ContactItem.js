@@ -29,6 +29,7 @@ import useOnHover from '../../../hooks/UseOnHover'
 import Amount from './Common/Amount'
 import ProjectHelper from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import ContactData from './Common/ContactData'
+import { SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
 
 export default function ContactItem({ contact, projectType, projectId, projectColor, isShared, navItem }) {
     const dispatch = useDispatch()
@@ -127,7 +128,7 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         flexDirection: 'row',
-        height: 48,
+        height: SIDEBAR_ITEM_HEIGHT,
         paddingLeft: 26,
     },
     containerCollapsed: {

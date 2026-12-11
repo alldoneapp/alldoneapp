@@ -18,7 +18,7 @@ import {
     storeLoggedUser,
 } from '../../../../redux/actions'
 import { updateShowAllProjectsByTime } from '../../../../utils/backends/Users/usersFirestore'
-import styles from '../../../styles/global'
+import styles, { SIDEBAR_ROW_HEIGHT } from '../../../styles/global'
 import NavigationService from '../../../../utils/NavigationService'
 import { FOLLOWED_TAB } from '../../../Feeds/Utils/FeedsConstants'
 import { DV_TAB_ROOT_TASKS, ROOT_ROUTES } from '../../../../utils/TabNavigationConstants'
@@ -201,7 +201,7 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
         paddingLeft: 24,
     },
     containerCollapsed: {

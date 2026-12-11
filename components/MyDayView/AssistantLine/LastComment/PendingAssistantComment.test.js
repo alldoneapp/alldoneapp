@@ -87,9 +87,10 @@ describe('PendingAssistantComment (AT-2504)', () => {
         const bodyContainers = tree.root
             .findAllByType(View)
             .map(node => StyleSheet.flatten(node.props.style))
-            .filter(style => style?.height === PREVIEW_BODY_HEIGHT)
+            // The body is the clipped box: since 2026-12-11 it is one line, as tall as the title row.
+            .filter(style => style?.height === PREVIEW_BODY_HEIGHT && style.overflow === 'hidden')
         expect(title.props.numberOfLines).toBe(1)
-        // One clipped title line plus two clipped body lines, same as the real preview.
+        // One clipped title line plus one clipped body line, same as the real preview.
         expect(bodyContainers).toHaveLength(1)
         expect(bodyContainers[0].overflow).toBe('hidden')
         expect(PREVIEW_TITLE_HEIGHT + PREVIEW_BODY_HEIGHT).toBeLessThan(LAST_COMMENT_PREVIEW_HEIGHT)

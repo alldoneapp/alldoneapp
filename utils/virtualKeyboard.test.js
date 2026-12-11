@@ -1,4 +1,5 @@
 import {
+    opensOnScreenKeyboard,
     KEYBOARD_OPEN_CLASS,
     KEYBOARD_INSET_CSS_VAR,
     KEYBOARD_REVEAL_MARGIN_PX,
@@ -744,5 +745,43 @@ describe('startVirtualKeyboardViewport', () => {
         expect(document.documentElement.style.getPropertyValue(KEYBOARD_INSET_CSS_VAR)).toBe('0px')
         expect(viewport.listenerCount('resize')).toBe(0)
         expect(viewport.listenerCount('scroll')).toBe(0)
+    })
+})
+
+describe('opensOnScreenKeyboard', () => {
+    const originalMatchMedia = window.matchMedia
+    const mediaMatching = queries => query => ({ matches: queries.includes(query), media: query })
+
+    afterEach(() => {
+        window.matchMedia = originalMatchMedia
+    })
+
+    it('is true where the primary pointer is touch (phone, iPhone Duo, tablet)', () => {
+        window.matchMedia = mediaMatching(['(pointer: coarse)'])
+        expect(opensOnScreenKeyboard()).toBe(true)
+    })
+
+    // What the iOS shell reported on the iPhone Duo simulator (2026-12-11): touch first, yet a fine
+    // pointer and hover "available". Checking `any-pointer: fine` let the keyboard open there.
+    it('is true in the iOS shell, which also reports a fine pointer and hover as available', () => {
+        window.matchMedia = mediaMatching([
+            '(pointer: coarse)',
+            '(hover: none)',
+            '(any-pointer: fine)',
+            '(any-hover: hover)',
+        ])
+        expect(opensOnScreenKeyboard()).toBe(true)
+    })
+
+    it('is false with a mouse or trackpad as the primary pointer, also beside a touch screen', () => {
+        window.matchMedia = mediaMatching(['(pointer: fine)', '(any-pointer: fine)'])
+        expect(opensOnScreenKeyboard()).toBe(false)
+        window.matchMedia = mediaMatching(['(pointer: fine)', '(any-pointer: fine)', '(any-pointer: coarse)'])
+        expect(opensOnScreenKeyboard()).toBe(false)
+    })
+
+    it('is false where media queries are not available', () => {
+        window.matchMedia = undefined
+        expect(opensOnScreenKeyboard()).toBe(false)
     })
 })

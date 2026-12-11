@@ -1,17 +1,18 @@
-import React, { useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { Animated } from 'react-native'
 import { useSelector, useDispatch } from 'react-redux'
-import { selectSidebarExpanded } from '../Collapsible/UseCollapsibleSidebar'
+import { useSidebarShownExpanded } from '../Collapsible/UseCollapsibleSidebar'
 
 import LoggedUserSidebarHeader from './LoggedUserSidebarHeader'
 import LoggedUserSidebarBody from './LoggedUserSidebarBody'
 import { setHoverSidebar } from '../../../redux/actions'
+import { listenForTouchFloatDismiss } from './touchFloatDismiss'
 
 export default function LoggedUserSidebar({ navigation, expanded, containerStyle }) {
     const dispatch = useDispatch()
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const sidebarHovered = useSelector(state => state.sidebarHovered)
-    const sidebarExpanded = useSelector(selectSidebarExpanded)
+    const sidebarExpanded = useSidebarShownExpanded()
     const scrollView = useRef()
 
     const handleMouseEnter = e => {
@@ -21,6 +22,15 @@ export default function LoggedUserSidebar({ navigation, expanded, containerStyle
     const handleMouseLeave = e => {
         dispatch(setHoverSidebar(false))
     }
+
+    // A touch screen never sends the mouseleave that ends the float (touchFloatDismiss.js).
+    useEffect(() => {
+        if (!sidebarHovered) return
+        return listenForTouchFloatDismiss(
+            () => document.getElementById('app-sidebar'),
+            () => dispatch(setHoverSidebar(false))
+        )
+    }, [sidebarHovered, dispatch])
 
     return (
         <Animated.View

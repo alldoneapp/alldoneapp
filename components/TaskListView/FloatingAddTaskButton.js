@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { StyleSheet, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
@@ -7,6 +8,8 @@ import { clearStoredWebShareTarget } from '../../utils/webShareTarget'
 import SharedHelper from '../../utils/SharedHelper'
 import useModalSizing from '../../hooks/useModalSizing'
 import useVirtualKeyboardVisible from '../../hooks/useVirtualKeyboardVisible'
+import useWorkspaceViewport from '../../hooks/useWorkspaceViewport'
+import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
 import { useVoiceCall } from '../UIComponents/AssistantVoiceCallProvider'
 import { AUTOMATIC_PROJECT_OPTION } from '../UIComponents/FloatModals/SelectProjectModal/projectPickerConstants'
 import { FEED_TASK_OBJECT_TYPE } from '../Feeds/Utils/FeedsConstants'
@@ -19,18 +22,26 @@ import { getMostVisibleTaskProjectId } from './visibleTaskProject'
 import { colors } from '../styles/global'
 import {
     FLOATING_ACTION_SIZE,
-    FLOATING_ACTION_VIEWPORT_GAP,
     getFloatingActionBottom,
+    getFloatingActionInsetRight,
+    getFloatingActionPlacement,
 } from '../UIComponents/floatingActionLayout'
+import { SYSTEM_INSET_PAINT_Z_INDEX } from '../CapacitorShell/ShellInsetPainter'
 
 /**
  * AT-2575 — the task board owns one add-task action, independent of the active
  * board tab and of whichever project lines happen to be rendered in it.
+ *
+ * iPhone Duo P2 (2026-12-11): where a right inset holds the action (the Duo's status-bar column), it
+ * sits there on every screen, not only on the task board. Two instances share the job and exactly one
+ * shows: the board's (`slot="board"`, MainViewsContainer) below the task list, and the app-wide one
+ * (`slot="column"`, AppNavigator) in the column.
  */
-export default function FloatingAddTaskButton() {
+export default function FloatingAddTaskButton({ slot = 'board' }) {
     const dispatch = useDispatch()
     const voiceCall = useVoiceCall()
     const { safeAreaInsets } = useModalSizing()
+    const workspaceViewport = useWorkspaceViewport()
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
     const selectedProject = useSelector(state => state.loggedUserProjects[selectedProjectIndex])
     const loggedUser = useSelector(state => state.loggedUser)
@@ -76,18 +87,29 @@ export default function FloatingAddTaskButton() {
     // hides it too, because the "+" otherwise floats over (or rides on top of) the
     // keyboard while the user types in any other field.
     const hidden = taskEditorCount > 0 || keyboardVisible
+    // Bottom right of the task viewport, or centred in a right inset wide enough for the button (the
+    // iPhone Duo's status-bar column; see getFloatingActionPlacement).
+    const placement = getFloatingActionPlacement(
+        getFloatingActionInsetRight({
+            paneInsetRight: safeAreaInsets.right,
+            screenInsetRight: getSafeAreaInsets().right,
+            viewport: workspaceViewport,
+            windowWidth: window.innerWidth,
+        })
+    )
+    const inInsetColumn = placement.position === 'fixed'
+    if (inInsetColumn !== (slot === 'column')) return null
 
-    return (
+    const button = (
         <View
             testID="floating-add-task-button"
             style={[
                 localStyles.floating,
+                inInsetColumn && localStyles.inInsetColumn,
                 hidden && localStyles.hidden,
                 {
-                    // No right inset: this sits inside the app tree, which <body>
-                    // already pads by the side safe-area insets. Only the bottom
-                    // (home indicator) is left to each control.
-                    right: FLOATING_ACTION_VIEWPORT_GAP,
+                    ...placement,
+                    // The bottom (home indicator) is left to each control.
                     bottom: getFloatingActionBottom(safeAreaInsets.bottom),
                 },
             ]}
@@ -122,6 +144,10 @@ export default function FloatingAddTaskButton() {
             />
         </View>
     )
+    // In the column the button belongs to the physical screen's layer, with the inset paint that would
+    // otherwise cover the app tree there (ShellInsetPainter). Moving in or out of it (a fold or a
+    // rotation) remounts the button.
+    return inInsetColumn && typeof document !== 'undefined' ? createPortal(button, document.body) : button
 }
 
 const localStyles = StyleSheet.create({
@@ -142,6 +168,10 @@ const localStyles = StyleSheet.create({
         backgroundColor: colors.Primary100,
         borderColor: colors.Primary100,
         boxShadow: '0px 6px 16px rgba(4,20,47,0.24)',
+    },
+    // Just above the inset paint, below every overlay that covers the screen (modals, sheets).
+    inInsetColumn: {
+        zIndex: SYSTEM_INSET_PAINT_Z_INDEX + 1,
     },
     hidden: {
         opacity: 0,

@@ -64,14 +64,15 @@ export default function LoggedUserSidebarHeader({ navigation, expanded, scrollVi
 }
 
 const styles = StyleSheet.create({
-    // Match the top bar's 48px row (56px on mobile), preserving the space before projects.
+    // Match the top bar's 48px row (56px on mobile), with a little space before projects (24px, 16px
+    // on mobile, until 2026-12-11: the sidebar is more compact since iPhone Duo P2).
     container: {
         flexDirection: 'row',
         flex: 1,
-        height: 72,
-        minHeight: 72,
-        maxHeight: 72,
-        paddingBottom: 24,
+        height: 64,
+        minHeight: 64,
+        maxHeight: 64,
+        paddingBottom: 16,
         paddingLeft: 24,
         // Matches the left inset of the logo.
         paddingRight: 16,
@@ -79,7 +80,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
     },
     containerMobile: {
-        paddingBottom: 16,
+        paddingBottom: 8,
     },
     containerCollapsed: {
         paddingLeft: 16,

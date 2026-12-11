@@ -164,6 +164,10 @@ export const toggleSmallScreenNavSidebarCollapsed = smallScreenNavSidebarCollaps
 // Below the desktop assistant strip, where the expanded sidebar does not fit (see responsiveLayout.js).
 export const toggleSidebarCompact = sidebarCompact => ({ type: 'Toggle sidebar compact', sidebarCompact })
 
+// Between the popups' sheet breakpoint and the navigation breakpoint, where an expanded sidebar is
+// docked beside the phone layout (see responsiveLayout.js).
+export const toggleSidebarDocked = sidebarDocked => ({ type: 'Toggle sidebar docked', sidebarDocked })
+
 export const showProjectColorPicker = () => {
     const action = {
         type: 'Show project color picker',

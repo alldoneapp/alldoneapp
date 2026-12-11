@@ -86,7 +86,11 @@ const useSideEdgeBands = ({ enabled, insets, windowSize, routeName }) => {
     return bands
 }
 
-const stripStyle = style => ({ position: 'fixed', zIndex: 1, pointerEvents: 'none', ...style })
+// On the physical screen's layer (<body>), above the app tree's whole stacking context. A control that
+// sits in an inset itself (the task action in the iPhone Duo's status-bar column) goes one above.
+export const SYSTEM_INSET_PAINT_Z_INDEX = 1
+
+const stripStyle = style => ({ position: 'fixed', zIndex: SYSTEM_INSET_PAINT_Z_INDEX, pointerEvents: 'none', ...style })
 
 export default function ShellInsetPainter({ routeName }) {
     const themeName = useSelector(state => state.loggedUser?.themeName)

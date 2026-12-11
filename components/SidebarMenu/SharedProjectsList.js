@@ -6,7 +6,7 @@ import { isEqual } from 'lodash'
 import ProjectList from './ProjectList'
 import { PROJECT_TYPE_SHARED } from '../SettingsView/ProjectsSettings/ProjectsSettings'
 import ProjectHelper from '../SettingsView/ProjectsSettings/ProjectHelper'
-import styles from '../styles/global'
+import styles, { SIDEBAR_ROW_HEIGHT } from '../styles/global'
 import { getTheme } from '../../Themes/Themes'
 import { Themes } from './Themes'
 import { translate } from '../../i18n/TranslationService'
@@ -57,7 +57,7 @@ const localStyles = StyleSheet.create({
         paddingLeft: 24,
         alignItems: 'center',
         flexDirection: 'row',
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
         justifyContent: 'flex-start',
     },
     containerCollapsed: {

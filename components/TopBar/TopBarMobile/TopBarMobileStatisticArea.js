@@ -13,6 +13,8 @@ export default function TopBarMobileStatisticArea({ expandSecondaryBar, showMenu
     const dispatch = useDispatch()
     const themeName = useSelector(state => state.loggedUser.themeName)
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
+    // Beside a docked sidebar (responsiveLayout.js) there is no drawer for the menu button to open.
+    const sidebarDocked = useSelector(state => state.sidebarDocked)
 
     const theme = getTheme(Themes, themeName, 'TopBarMobile.TopBarMobileStatisticArea')
 
@@ -24,7 +26,7 @@ export default function TopBarMobileStatisticArea({ expandSecondaryBar, showMenu
 
     return (
         <View style={localStyle.container}>
-            {showMenu && (
+            {showMenu && !sidebarDocked && (
                 <TouchableOpacity style={localStyle.menu} onPress={showSideBar} accessible={false}>
                     <Icon name={'menu'} size={24} color={theme.menuIcon} />
                 </TouchableOpacity>

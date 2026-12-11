@@ -4,7 +4,7 @@ import { useSelector, useDispatch } from 'react-redux'
 
 import Icon from '../Icon'
 import { translate } from '../../i18n/TranslationService'
-import styles from '../styles/global'
+import styles, { SIDEBAR_ROW_HEIGHT } from '../styles/global'
 import useCollapsibleSidebar from './Collapsible/UseCollapsibleSidebar'
 import { getTheme } from '../../Themes/Themes'
 import { Themes } from './Themes'
@@ -57,7 +57,7 @@ const localStyles = StyleSheet.create({
         paddingLeft: 24,
         alignItems: 'center',
         flexDirection: 'row',
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
         justifyContent: 'space-between',
     },
     containerCollapsed: {

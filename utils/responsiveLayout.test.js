@@ -1,4 +1,8 @@
-import { SCREEN_BREAKPOINT_NAV, SCREEN_BREAKPOINT_NAV_SIDEBAR_COLLAPSED } from '../components/styles/global'
+import {
+    SCREEN_BREAKPOINT_NAV,
+    SCREEN_BREAKPOINT_NAV_SIDEBAR_COLLAPSED,
+    SCREEN_BREAKPOINT_SIDEBAR_DOCKED,
+} from '../components/styles/global'
 import { getResponsiveLayoutState } from './responsiveLayout'
 
 describe('getResponsiveLayoutState', () => {
@@ -17,7 +21,50 @@ describe('getResponsiveLayoutState', () => {
             reallySmallScreenNavigation: true,
             smallScreenNavSidebarCollapsed: true,
             sidebarCompact: false,
+            sidebarDocked: false,
         })
+    })
+
+    // iPhone Duo inner display, portrait, and small tablets (2026-12-11): the expanded sidebar is
+    // docked beside the phone layout instead of the window switching to a drawer.
+    it('docks an expanded sidebar beside the phone layout between 640 and 818px', () => {
+        expect(getResponsiveLayoutState({ width: 669, sidebarExpanded: true })).toEqual({
+            isMiddleScreen: true,
+            isMiddleScreenNoteDV: false,
+            smallScreen: true,
+            smallScreenNavigation: true,
+            reallySmallScreenNavigation: false,
+            smallScreenNavSidebarCollapsed: true,
+            sidebarCompact: false,
+            sidebarDocked: true,
+        })
+        expect(getResponsiveLayoutState({ width: SCREEN_BREAKPOINT_NAV, sidebarExpanded: true }).sidebarDocked).toBe(
+            true
+        )
+        expect(
+            getResponsiveLayoutState({ width: SCREEN_BREAKPOINT_SIDEBAR_DOCKED + 1, sidebarExpanded: true })
+                .sidebarDocked
+        ).toBe(true)
+    })
+
+    it('keeps the drawer on phones, the desktop sidebar above 818px, and Anna its own navigation', () => {
+        expect(getResponsiveLayoutState({ width: 382, sidebarExpanded: true }).sidebarDocked).toBe(false)
+        expect(
+            getResponsiveLayoutState({ width: SCREEN_BREAKPOINT_SIDEBAR_DOCKED, sidebarExpanded: true }).sidebarDocked
+        ).toBe(false)
+        expect(getResponsiveLayoutState({ width: SCREEN_BREAKPOINT_NAV + 1, sidebarExpanded: true })).toEqual(
+            expect.objectContaining({ smallScreenNavigation: false, sidebarDocked: false })
+        )
+        // A collapsed sidebar already keeps the desktop layout from 612px.
+        expect(getResponsiveLayoutState({ width: 669, sidebarExpanded: false })).toEqual(
+            expect.objectContaining({ smallScreenNavigation: false, sidebarDocked: false })
+        )
+        expect(
+            getResponsiveLayoutState({ width: 669, sidebarExpanded: true, preferCompactNavigation: true }).sidebarDocked
+        ).toBe(false)
+        expect(getResponsiveLayoutState({ width: 669, sidebarExpanded: true, underStrip: true }).sidebarDocked).toBe(
+            false
+        )
     })
 
     it('uses the same sidebar-dependent navigation breakpoint as AppNavigator', () => {

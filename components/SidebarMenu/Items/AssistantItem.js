@@ -25,7 +25,7 @@ import useOnHover from '../../../hooks/UseOnHover'
 import AssistantData from './Common/AssistantData'
 import { GLOBAL_PROJECT_ID } from '../../AdminPanel/Assistants/assistantsHelper'
 import Icon from '../../Icon'
-import { colors } from '../../styles/global'
+import { colors, SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
 import { setAssistantLastVisitedBoardDate } from '../../../utils/backends/Assistants/assistantsFirestore'
 import {
     getAssistantTemplateReviewCount,
@@ -156,7 +156,7 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         flexDirection: 'row',
-        height: 48,
+        height: SIDEBAR_ITEM_HEIGHT,
         paddingLeft: 26,
     },
     containerCollapsed: {

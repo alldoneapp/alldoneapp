@@ -508,9 +508,9 @@ Pinned by `knowledgeNewsModel.test.js`, `knowledgeNewsScreening.test.js`, the AT
 news screening above: from 07:00 of the user's own day (`getUserLocalDayStart`), at most once per
 local day, the user's default assistant posts in the user's DEFAULT project, as a private topic of its
 own per day (`DailyBriefing_<uid>_<date>`, unread badge, assistant line, `source: 'daily_briefing'`),
-per project up to 3 HIGH entries created since the last check (first time: 24 h, at most 3 days back),
-each with its source link, plus a link to the project's `external-news` page. Decisions by Karsten
-(2026-12-05) and defaults chosen with him:
+the 1-3 most relevant entries per project that were created or got a new source since the last check
+(first time: 24 h, at most 3 days back), each with its source link, plus a link to the project's
+`external-news` page. Decisions by Karsten (2026-12-05) and defaults chosen with him:
 
 - **One user setting, on by default**: `users/{uid}.dailyBriefingEnabled`, a missing field is on
   (no migration). Settings → Customizations, `DailyBriefing.js`; the owner writes it directly.
@@ -524,17 +524,5 @@ each with its source link, plus a link to the project's `external-news` page. De
 - The topic is private, so it is never a wiki source: other projects' names cannot reach the default
   project's wiki or its members. State per user in `dailyNewsBriefings/{uid}` (functions only; the
   rules' catch-all denies clients). The topic helpers are shared with `knowledgeBaseCapNotice.js`.
-- **Reading time first, zero items per project is normal (AT-3258, Karsten 2026-12-11).** Observed:
-  every project showed 1-3 items every day (12 projects, 28 items on 2026-12-11) although no code
-  forced a minimum. Cause: the screening keeps "medium" (2) and the model rates 3-5 candidates a night
-  as 2 for almost every project; the briefing took the top 3 of them without a bar of its own. And a
-  further source for an older entry (`sameEventAs` moves `updatedAt`) re-sent it on later days. Now
-  the briefing takes only `relevance >= MIN_BRIEFING_RELEVANCE` (3) and only entries CREATED since
-  the last check; "medium" stays on the wiki page, whose threshold is unchanged. Projects whose
-  screening ran since the last check (`knowledgeBases/{pid}.newsScreeningState.lastRunAt` > since,
-  `lastResult` `published`/`quiet`, screening active) but have nothing that qualifies share ONE line
-  naming them ("Okay, nichts Spannendes passiert in: A, B."); projects with the screening off or not
-  run are not mentioned. When no project qualifies, nothing is sent (Karsten chose this over a
-  "nothing happened" message).
 
-Pinned by `dailyNewsBriefing.test.js` (the AT-3258 block) and `DailyBriefing.test.js`.
+Pinned by `dailyNewsBriefing.test.js` and `DailyBriefing.test.js`.

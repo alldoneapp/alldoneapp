@@ -2,7 +2,7 @@ import React from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
-import styles from '../../styles/global'
+import styles, { SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
 import Icon from '../../Icon'
 import { getTheme } from '../../../Themes/Themes'
 import { Themes } from '../Themes'
@@ -90,9 +90,9 @@ const localStyles = StyleSheet.create({
         justifyContent: 'space-between',
         flexDirection: 'row',
         paddingLeft: 26,
-        height: 48,
-        minHeight: 48,
-        maxHeight: 48,
+        height: SIDEBAR_ITEM_HEIGHT,
+        minHeight: SIDEBAR_ITEM_HEIGHT,
+        maxHeight: SIDEBAR_ITEM_HEIGHT,
     },
     containerCollapsed: {
         paddingLeft: 18,

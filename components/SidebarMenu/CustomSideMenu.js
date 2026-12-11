@@ -22,7 +22,9 @@ export default function CustomSideMenu(props) {
 
 function SideMenu({ navigation }) {
     const dispatch = useDispatch()
-    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
+    // Docked beside the phone layout (responsiveLayout.js) the sidebar sits in the row like the desktop
+    // one, without the drawer's backdrop, and the content beside it narrows.
+    const floating = useSelector(state => state.smallScreenNavigation && !state.sidebarDocked)
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
     const themeName = useSelector(state => state.loggedUser.themeName)
 
@@ -32,9 +34,9 @@ function SideMenu({ navigation }) {
     const floatingWidth = useRef(new Animated.Value(0)).current
 
     const theme = getTheme(Themes, themeName, 'CustomSideMenu')
-    const backdropStl = smallScreenNavigation ? [styles.backdrop, theme.backdrop] : theme.backdropDesktop
+    const backdropStl = floating ? [styles.backdrop, theme.backdrop] : theme.backdropDesktop
     const backdropOverlayStl = [styles.backdropOverlay, { width: floatingWidth }]
-    const floatingContainerStl = smallScreenNavigation
+    const floatingContainerStl = floating
         ? [styles.floatingContainer, { width: floatingWidth }, theme.floatingContainer]
         : overlay
           ? [
@@ -66,7 +68,7 @@ function SideMenu({ navigation }) {
     return (
         <>
             <Animated.View ref={customSideMenu} style={[backdropStl, overlay && backdropOverlayStl]}>
-                {smallScreenNavigation && <Backdrop />}
+                {floating && <Backdrop />}
                 {isAnonymous ? (
                     <AnonymousUserSidebar containerStyle={floatingContainerStl} />
                 ) : (

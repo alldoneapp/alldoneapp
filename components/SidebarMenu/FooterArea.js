@@ -7,6 +7,7 @@ import ImpressumLink from './ImpressumLink'
 import { getTheme } from '../../Themes/Themes'
 import { Themes } from './Themes/index'
 import Icon from '../Icon'
+import { SIDEBAR_ROW_HEIGHT } from '../styles/global'
 
 export default function FooterArea({ expanded }) {
     const themeName = useSelector(state => state.loggedUser.themeName)
@@ -27,8 +28,8 @@ export default function FooterArea({ expanded }) {
 
 const styles = StyleSheet.create({
     infoContainer: {
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
         paddingLeft: 17,
-        paddingVertical: 17,
+        paddingVertical: (SIDEBAR_ROW_HEIGHT - 22) / 2,
     },
 })

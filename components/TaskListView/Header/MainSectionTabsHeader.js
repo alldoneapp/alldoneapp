@@ -326,12 +326,14 @@ MainSectionTabsHeader.propTypes = {
 }
 
 const localStyles = StyleSheet.create({
+    // Was 24 above and 26 below; tightened on 2026-12-11 so the list views show more of their
+    // content above the fold on every screen (iPhone Duo P2).
     container: {
         width: '100%',
         justifyContent: 'center',
         alignItems: 'stretch',
-        paddingTop: 24,
-        paddingBottom: 26,
+        paddingTop: 14,
+        paddingBottom: 16,
     },
     controlsRow: {
         width: '100%',

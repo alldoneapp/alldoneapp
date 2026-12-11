@@ -26,6 +26,12 @@ const MeetingTime = ({ mobile, lineWidth }) => {
     return <AllProjectsMeetingTime mobile={mobile} lineWidth={lineWidth} />
 }
 
+// 2026-12-11 (iPhone Duo P2): below this line width the desktop row (title, grouping, time to work,
+// "Plan my day", menu) no longer fits and the time display was drawn over the title. Alldone beside
+// the chat in Both can be that narrow while it keeps desktop navigation (the Anna workspace never
+// switches to phone navigation), so a line this narrow takes the mobile row.
+export const NARROW_MEETING_LINE_WIDTH = 560
+
 // AT-3136: `showMeetingTime` is passed by the task boards and My Day only (the line also heads
 // Notes, Chats, Contacts and Goals, where the meeting figures are not wanted).
 export default function AllProjectsLine({
@@ -57,13 +63,14 @@ export default function AllProjectsLine({
         const next = Math.floor(nativeEvent?.layout?.width || 0)
         setLineWidth(previous => (previous === next ? previous : next))
     }, [])
+    const compact = mobile || (showMeetingTime && lineWidth > 0 && lineWidth < NARROW_MEETING_LINE_WIDTH)
 
     return (
         <>
             <HeaderActionsContext.Provider value={true}>
                 <View
                     style={[localStyles.container, localStyles.hierarchyHeader, { marginBottom: bottomSpacing }]}
-                    onLayout={showMeetingTime && mobile ? onLineLayout : undefined}
+                    onLayout={showMeetingTime ? onLineLayout : undefined}
                 >
                     {centerTitle && <MirroredActionsSpacer width={actionsWidth} testID="all-projects-line-mirror" />}
                     <View
@@ -77,14 +84,14 @@ export default function AllProjectsLine({
                             size={22}
                             externalStyle={localStyles.avatar}
                         />
-                        <View style={[localStyles.titleAndGrouping, mobile && localStyles.mobileTitleAndGrouping]}>
+                        <View style={[localStyles.titleAndGrouping, compact && localStyles.mobileTitleAndGrouping]}>
                             {/* Bounded, so a narrow line truncates "All projects" instead of drawing it under
                                 the time display (the mobile column aligns its children at their own width). */}
                             <View style={localStyles.titleBound}>
                                 <AllProjectData />
                             </View>
                             <ToggleByTime
-                                containerStyle={[localStyles.toggleByTimeInline, mobile && localStyles.mobileGrouping]}
+                                containerStyle={[localStyles.toggleByTimeInline, compact && localStyles.mobileGrouping]}
                             />
                         </View>
                     </View>
@@ -93,18 +100,18 @@ export default function AllProjectsLine({
                         onLayout={centerTitle ? onActionsLayout : undefined}
                         style={[
                             localStyles.leftContainer,
-                            { height: mobile ? 36 : 32, maxHeight: mobile ? 36 : 32 },
+                            { height: compact ? 36 : 32, maxHeight: compact ? 36 : 32 },
                             showMeetingTime && localStyles.actionsWithMeetingTime,
                         ]}
                     >
-                        {showMeetingTime && <MeetingTime mobile={mobile} lineWidth={lineWidth} />}
+                        {showMeetingTime && <MeetingTime mobile={compact} lineWidth={lineWidth} />}
                         {customRight}
                         {showActions && inOpenSection && (
                             <TaskHeaderMoreButton
                                 projectIdOverride={null}
                                 userId={loggedUserId}
                                 wrapperStyle={localStyles.taskMoreWrapper}
-                                buttonStyle={[localStyles.taskMoreButton, mobile && { width: 36, height: 36 }]}
+                                buttonStyle={[localStyles.taskMoreButton, compact && { width: 36, height: 36 }]}
                                 iconSize={16}
                                 iconColor={colors.Text02}
                             />

@@ -9,7 +9,7 @@ import {
     setGlobalSearchResults,
     updateFeedActiveTab,
 } from '../../../redux/actions'
-import styles, { em2px } from '../../styles/global'
+import styles, { em2px, SIDEBAR_ROW_HEIGHT } from '../../styles/global'
 import { PROJECT_TYPE_ACTIVE, PROJECT_TYPE_GUIDE } from '../../SettingsView/ProjectsSettings/ProjectsSettings'
 import { checkIfSelectedAllProjects } from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import NavigationService from '../../../utils/NavigationService'
@@ -141,7 +141,7 @@ const localStyles = StyleSheet.create({
         paddingLeft: 24,
         alignItems: 'center',
         flexDirection: 'row',
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
         justifyContent: 'space-between',
     },
     containerInactive: {
@@ -149,7 +149,7 @@ const localStyles = StyleSheet.create({
         opacity: 0.8,
         alignItems: 'center',
         flexDirection: 'row',
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
         justifyContent: 'space-between',
     },
 

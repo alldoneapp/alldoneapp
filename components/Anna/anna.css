@@ -1191,27 +1191,6 @@
     color: #a12f36;
     background: var(--ad-hl-FBEFEF, #fbefef);
 }
-.anna-composer-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    font-size: 11px;
-    color: var(--anna-muted);
-    padding: 8px 4px 2px;
-    white-space: nowrap;
-    min-width: 0;
-}
-.anna-composer-footer > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.anna-composer-shortcut {
-    flex: none;
-}
-.anna-composer-footer-idle {
-    justify-content: flex-end;
-}
 .anna-call-audio {
     position: absolute;
     inset: 0;
@@ -1490,9 +1469,6 @@
     line-height: 16px;
 }
 @container anna-composer (max-width: 420px) {
-    .anna-composer-footer-idle {
-        display: none;
-    }
     .anna-call-devices {
         grid-template-columns: minmax(0, 1fr);
         gap: 10px;
@@ -1899,9 +1875,6 @@
     }
     .anna-composer {
         margin: 0 14px;
-    }
-    .anna-composer-shortcut {
-        display: none;
     }
     .anna-has-workspace .anna-stage {
         flex: 1;
@@ -3257,6 +3230,18 @@
     }
     .anna-zoom-active:not(.anna-chat-only) .anna-stage {
         margin: 0 10px 10px 0;
+    }
+    /* iPhone Duo (2026-12-11): Both split at the screen's fold (useAnnaChatWidth). The divider's
+       middle is on the fold and does not drag. The strip's home button, centred, would sit on the
+       hinge, so it starts Alldone's half instead, in line with Alldone's card: the first column ends
+       the strip's 12px gap before it, counted from the strip's 16px left padding. The strip and the
+       layout share their left edge, from which --anna-fold-offset is measured. */
+    .anna-zoom-active.anna-on-fold .anna-divider {
+        cursor: default;
+        pointer-events: none;
+    }
+    .anna-zoom-active.anna-on-fold .anna-strip {
+        grid-template-columns: minmax(0, calc(var(--anna-fold-offset) + 7px - 16px - 12px)) auto minmax(0, 1fr);
     }
     .anna-zoom-active .anna-divider,
     .anna-zoom-active .anna-divider:hover,

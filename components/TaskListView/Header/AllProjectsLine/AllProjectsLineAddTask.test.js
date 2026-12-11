@@ -112,3 +112,35 @@ describe('AllProjectsLine task actions', () => {
         ).toHaveLength(1)
     })
 })
+
+// 2026-12-11 (iPhone Duo P2): Alldone beside the chat in Both keeps desktop navigation at a phone's
+// width; the time to work was drawn over the title there.
+describe('AllProjectsLine in a narrow desktop pane', () => {
+    const { act } = renderer
+    beforeEach(() => {
+        const state = {
+            smallScreenNavigation: false,
+            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'simple' },
+            taskViewToggleSection: 'Open',
+        }
+        useSelector.mockImplementation(selector => selector(state))
+    })
+    const layoutLine = (tree, width) =>
+        act(() =>
+            tree.root
+                .findAll(node => typeof node.props.onLayout === 'function')[0]
+                .props.onLayout({ nativeEvent: { layout: { width } } })
+        )
+
+    it('takes the mobile row below the width the desktop row needs', () => {
+        let tree
+        act(() => {
+            tree = renderer.create(<AllProjectsLine showMeetingTime />)
+        })
+        expect(tree.root.findByType('AllProjectsMeetingTime').props.mobile).toBe(false)
+        layoutLine(tree, 380)
+        expect(tree.root.findByType('AllProjectsMeetingTime').props).toMatchObject({ mobile: true, lineWidth: 380 })
+        layoutLine(tree, 900)
+        expect(tree.root.findByType('AllProjectsMeetingTime').props.mobile).toBe(false)
+    })
+})

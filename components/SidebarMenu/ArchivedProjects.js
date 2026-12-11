@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 
 import store from '../../redux/store'
 import { PROJECT_TYPE_ARCHIVED } from '../SettingsView/ProjectsSettings/ProjectsSettings'
-import styles from '../styles/global'
+import styles, { SIDEBAR_ROW_HEIGHT } from '../styles/global'
 import {
     setSelectedSidebarTab,
     setSelectedTypeOfProject,
@@ -122,7 +122,7 @@ const localStyles = StyleSheet.create({
     container: {
         paddingLeft: 24,
         justifyContent: 'center',
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
     },
     containerCollapsed: {
         paddingLeft: 17,

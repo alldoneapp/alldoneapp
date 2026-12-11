@@ -15,8 +15,19 @@ const mockDispatch = jest.fn()
 const mockClearStoredWebShareTarget = jest.fn()
 
 jest.mock('react-redux', () => ({ useDispatch: () => mockDispatch, useSelector: jest.fn() }))
-jest.mock('../../hooks/useModalSizing', () => () => ({ safeAreaInsets: { right: 3, bottom: 5 } }))
+// react-test-renderer has no DOM to portal into; the column test checks the portal's target.
+const mockCreatePortal = jest.fn(node => node)
+jest.mock('react-dom', () => ({
+    ...jest.requireActual('react-dom'),
+    createPortal: (...args) => mockCreatePortal(...args),
+}))
+let mockSafeAreaInsets = { right: 3, bottom: 5 }
+jest.mock('../../hooks/useModalSizing', () => () => ({ safeAreaInsets: mockSafeAreaInsets }))
 jest.mock('../../hooks/useVirtualKeyboardVisible', () => jest.fn(() => false))
+let mockWorkspaceViewport = { active: false }
+let mockScreenInsets = { right: 0, bottom: 0 }
+jest.mock('../../hooks/useWorkspaceViewport', () => () => mockWorkspaceViewport)
+jest.mock('../../utils/safeAreaInsets', () => ({ getSafeAreaInsets: () => mockScreenInsets }))
 jest.mock('../UIComponents/AssistantVoiceCallProvider', () => ({ useVoiceCall: jest.fn() }))
 jest.mock('../../utils/SharedHelper', () => ({ accessGranted: jest.fn(() => true) }))
 jest.mock('../SettingsView/ProjectsSettings/ProjectHelper', () => ({
@@ -48,11 +59,11 @@ const baseState = {
     blockShortcuts: false,
 }
 
-const renderButton = (overrides = {}, callStatus = 'idle') => {
+const renderButton = (overrides = {}, callStatus = 'idle', slot = 'board') => {
     const state = { ...baseState, ...overrides }
     useSelector.mockImplementation(selector => selector(state))
     useVoiceCall.mockReturnValue({ status: callStatus })
-    return renderer.create(<FloatingAddTaskButton />)
+    return renderer.create(<FloatingAddTaskButton slot={slot} />)
 }
 
 describe('FloatingAddTaskButton (AT-2575)', () => {
@@ -164,9 +175,75 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
         const styles = StyleSheet.flatten(wrapper.props.style)
         const addTask = tree.root.findByType('AddTaskTag')
 
-        expect(styles).toMatchObject({ position: 'absolute', right: 24, bottom: 29 })
+        expect(styles).toMatchObject({ position: 'absolute', right: 24, bottom: 29, zIndex: 9000 })
+        expect(mockCreatePortal).not.toHaveBeenCalled()
         expect(addTask.props.floating).toBe(true)
         expect(addTask.props.plusShortcutEnabled).toBe(true)
+    })
+
+    // iPhone Duo, 2026-12-11: the outer display's status-bar column (84px) is empty below the clock.
+    it('sits centred in a right inset column wide enough for it', () => {
+        mockSafeAreaInsets = { right: 84, bottom: 5 }
+        try {
+            const tree = renderButton({}, 'idle', 'column')
+            const wrapper = tree.root.findByProps({ testID: 'floating-add-task-button' })
+            // Above the inset paint (z-index 1) on <body>, which covers the app tree in the column.
+            expect(StyleSheet.flatten(wrapper.props.style)).toMatchObject({
+                position: 'fixed',
+                right: 14,
+                bottom: 29,
+                zIndex: 2,
+            })
+            expect(mockCreatePortal).toHaveBeenLastCalledWith(expect.anything(), document.body)
+        } finally {
+            mockSafeAreaInsets = { right: 3, bottom: 5 }
+        }
+    })
+
+    // iPhone Duo P2, 2026-12-11: in the column the "+" shows on every screen (AppNavigator's instance),
+    // so the board's instance steps aside there, and the app-wide one stays away from the board.
+    it('shows exactly one instance: the board below the list, the app-wide one in the column', () => {
+        const findButton = tree => tree.root.findAllByProps({ testID: 'floating-add-task-button' })
+        expect(findButton(renderButton())).toHaveLength(1)
+        expect(findButton(renderButton({}, 'idle', 'column'))).toHaveLength(0)
+        mockSafeAreaInsets = { right: 84, bottom: 5 }
+        try {
+            expect(findButton(renderButton())).toHaveLength(0)
+            expect(findButton(renderButton({}, 'idle', 'column'))).toHaveLength(1)
+        } finally {
+            mockSafeAreaInsets = { right: 3, bottom: 5 }
+        }
+    })
+
+    // In Both, Anna's workspace takes the right inset off Alldone's pane; the pane still ends at the
+    // column (only its 19px frame between), so the "+" takes the column, as it does beside the chat
+    // alone (a hidden pane). Without a column it stays in the pane, out of sight with it.
+    it("takes the screen's column beside the chat when Alldone's pane reaches it", () => {
+        const findButton = tree => tree.root.findAllByProps({ testID: 'floating-add-task-button' })
+        const innerWidth = window.innerWidth
+        mockSafeAreaInsets = { right: 0, bottom: 5 }
+        mockScreenInsets = { right: 84, bottom: 5 }
+        window.innerWidth = 951
+        try {
+            mockWorkspaceViewport = { active: true, right: 848 }
+            const tree = renderButton({}, 'idle', 'column')
+            expect(StyleSheet.flatten(findButton(tree)[0].props.style)).toMatchObject({
+                position: 'fixed',
+                right: 14,
+            })
+            expect(findButton(renderButton())).toHaveLength(0)
+            mockWorkspaceViewport = { active: true, right: 848, hidden: true }
+            expect(findButton(renderButton({}, 'idle', 'column'))).toHaveLength(1)
+            expect(findButton(renderButton())).toHaveLength(0)
+            mockScreenInsets = { right: 0, bottom: 5 }
+            expect(findButton(renderButton({}, 'idle', 'column'))).toHaveLength(0)
+            expect(findButton(renderButton())).toHaveLength(1)
+        } finally {
+            window.innerWidth = innerWidth
+            mockWorkspaceViewport = { active: false }
+            mockScreenInsets = { right: 0, bottom: 0 }
+            mockSafeAreaInsets = { right: 3, bottom: 5 }
+        }
     })
 
     it('draws the shadow on the circular action itself', () => {

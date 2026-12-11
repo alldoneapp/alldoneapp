@@ -45,6 +45,15 @@ describe('UndoActionBar layout', () => {
         expect(undoActionBarStyles.container.maxWidth).toBe(560)
     })
 
+    // iPhone Duo, 2026-12-11: the task action sits in the status-bar column, so the bar takes its room.
+    it('runs to the right gap when the task action sits in the right inset column', () => {
+        expect(getUndoOverlayPosition({ right: 84, bottom: 20 })).toEqual({
+            left: FLOATING_ACTION_VIEWPORT_GAP,
+            right: FLOATING_ACTION_VIEWPORT_GAP,
+            bottom: FLOATING_ACTION_VIEWPORT_GAP + 20,
+        })
+    })
+
     it('makes only the banner background 20% transparent', () => {
         expect(undoActionBarStyles.container.backgroundColor).toBe(themed.Snackbar)
         expect(resolveColor(undoActionBarStyles.container.backgroundColor, 'light')).toBe('rgba(4, 20, 47, 0.8)')

@@ -1,4 +1,6 @@
 import {
+    getFloatingActionPlacement,
+    isFloatingActionInInsetColumn,
     FLOATING_ACTION_CLEARANCE,
     FLOATING_ACTION_POPOVER_GAP,
     FLOATING_ACTION_SIZE,
@@ -32,5 +34,55 @@ describe('floating action layout', () => {
         expect(FLOATING_ACTION_CLEARANCE).toBe(
             FLOATING_ACTION_VIEWPORT_GAP + FLOATING_ACTION_SIZE + FLOATING_ACTION_STACK_GAP
         )
+    })
+
+    // iPhone Duo, 2026-12-11: the outer display's status-bar column (about 84px) holds the action.
+    it('moves the task action into a right inset wide enough for it, centred', () => {
+        expect(isFloatingActionInInsetColumn(84)).toBe(true)
+        // Fixed to the viewport, because the app tree's scroll containers clip at the inset's edge:
+        // 14px from the screen's right edge puts its centre in the middle of the 84px column.
+        expect(getFloatingActionPlacement(84)).toEqual({ position: 'fixed', right: 14 })
+        expect(isFloatingActionInInsetColumn(FLOATING_ACTION_SIZE + 16)).toBe(true)
+    })
+
+    it('keeps the task action in place for no inset or a landscape camera inset', () => {
+        const inPlace = { position: 'absolute', right: FLOATING_ACTION_VIEWPORT_GAP }
+        expect(getFloatingActionPlacement()).toEqual(inPlace)
+        expect(getFloatingActionPlacement(0)).toEqual(inPlace)
+        expect(getFloatingActionPlacement(59)).toEqual(inPlace)
+        expect(isFloatingActionInInsetColumn(FLOATING_ACTION_SIZE + 15)).toBe(false)
+    })
+})
+
+// iPhone Duo P2 (2026-12-11): beside the chat, Alldone's pane is the app's viewport and has no right
+// inset of its own; the measured pane ends 19px (its frame) before the 84px column.
+describe('getFloatingActionInsetRight', () => {
+    const { getFloatingActionInsetRight } = require('./floatingActionLayout')
+    const both = { paneInsetRight: 0, screenInsetRight: 84, windowWidth: 951 }
+
+    it('keeps the inset as it is outside the assistant workspace', () => {
+        expect(
+            getFloatingActionInsetRight({ paneInsetRight: 84, screenInsetRight: 84, viewport: { active: false } })
+        ).toBe(84)
+    })
+
+    it("gives the screen's column to a shown pane that reaches it", () => {
+        expect(getFloatingActionInsetRight({ ...both, viewport: { active: true, right: 848 } })).toBe(84)
+    })
+
+    it("gives the screen's column beside the chat alone, whose pane is hidden", () => {
+        expect(getFloatingActionInsetRight({ ...both, viewport: { active: true, right: 848, hidden: true } })).toBe(84)
+        expect(
+            getFloatingActionInsetRight({
+                paneInsetRight: 0,
+                screenInsetRight: 0,
+                windowWidth: 390,
+                viewport: { active: true, right: 390, hidden: true },
+            })
+        ).toBe(0)
+    })
+
+    it('keeps the pane inset for a pane that ends further in', () => {
+        expect(getFloatingActionInsetRight({ ...both, viewport: { active: true, right: 600 } })).toBe(0)
     })
 })

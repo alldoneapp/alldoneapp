@@ -13,6 +13,13 @@ import { themed } from '../../Themes/colorMode'
 export const NARROW_HUD_WIDTH = 460
 // The gap every overlay keeps to the screen edge (on top of the safe-area insets).
 const EDGE = 12
+// The width between the side safe-area insets. A `position: fixed` overlay ignores `<body>`'s
+// padding, so on the iPhone Duo's outer display (an 84px status-bar column on the right, which the
+// system keeps for itself: a tap there opens Control Center) a pill centred on the whole width ran
+// its ✕ under the camera (2026-12-11). Overlays are centred in, and capped by, this width.
+const SAFE_WIDTH = '(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))'
+const safeCentre = width =>
+    `calc(env(safe-area-inset-left, 0px) + (${width}px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2)`
 
 /**
  * The width the user can actually SEE. On a phone a page that overflows sideways widens the layout
@@ -163,7 +170,7 @@ export const buildRaidHud = ({ strings, zIndex, touch, muted, narrow, actions })
         // Sized to its content, capped at the screen: a fixed element at left: 50% would otherwise
         // only be offered half the screen and wrap far too early.
         width: 'max-content',
-        maxWidth: `calc(100vw - ${EDGE * 2}px)`,
+        maxWidth: `calc(${SAFE_WIDTH} - ${EDGE * 2}px)`,
         boxSizing: 'border-box',
         borderRadius: narrow ? '16px' : '20px',
         background: NAVY,
@@ -303,7 +310,7 @@ export const buildRaidHud = ({ strings, zIndex, touch, muted, narrow, actions })
         color: '#fff',
         font: `400 13px ${FONT}`,
         whiteSpace: narrow ? 'normal' : 'nowrap',
-        maxWidth: 'calc(100vw - 32px)',
+        maxWidth: `calc(${SAFE_WIDTH} - 32px)`,
         boxSizing: 'border-box',
         textAlign: 'center',
         pointerEvents: 'none',
@@ -320,7 +327,7 @@ export const buildRaidHud = ({ strings, zIndex, touch, muted, narrow, actions })
         // Sized to its content, capped at the screen: a fixed element at left: 50% would otherwise
         // only be offered half the screen and wrap far too early.
         width: 'max-content',
-        maxWidth: `calc(100vw - ${EDGE * 2}px)`,
+        maxWidth: `calc(${SAFE_WIDTH} - ${EDGE * 2}px)`,
         boxSizing: 'border-box',
         gap: narrow ? '4px' : '6px',
         padding: '5px',
@@ -351,7 +358,7 @@ export const buildRaidHud = ({ strings, zIndex, touch, muted, narrow, actions })
 
     const bossBar = fixedCentre(zIndex + 2, {
         top: 'calc(env(safe-area-inset-top, 0px) + 56px)',
-        width: 'min(420px, calc(100vw - 32px))',
+        width: `min(420px, calc(${SAFE_WIDTH} - 32px))`,
         display: 'none',
         flexDirection: 'column',
         gap: '4px',
@@ -395,7 +402,7 @@ export const buildRaidHud = ({ strings, zIndex, touch, muted, narrow, actions })
         pointerEvents: 'none',
         // Long announcements wrap instead of being cut off at the screen edge.
         width: 'max-content',
-        maxWidth: `min(460px, calc(100vw - ${EDGE * 4}px))`,
+        maxWidth: `min(460px, calc(${SAFE_WIDTH} - ${EDGE * 4}px))`,
         boxSizing: 'border-box',
         textAlign: 'center',
         lineHeight: '1.3',
@@ -475,7 +482,7 @@ export const buildRaidHud = ({ strings, zIndex, touch, muted, narrow, actions })
     // Everything bottom-anchored is placed against the VISIBLE height, which may be shorter than
     // the layout viewport on a phone.
     const layout = () => {
-        const centre = `${visibleWidth() / 2}px`
+        const centre = safeCentre(visibleWidth())
         ;[hud, help, weaponBar, bossBar, toast].forEach(node => {
             node.style.left = centre
         })

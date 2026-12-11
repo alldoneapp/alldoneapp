@@ -24,6 +24,7 @@ import useOnHover from '../../../hooks/UseOnHover'
 import UserData from './Common/UserData'
 import Indicator from './Common/Indicator'
 import Amount from './Common/Amount'
+import { SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
 
 export default function UserItem({
     user,
@@ -127,7 +128,7 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         flexDirection: 'row',
-        height: 48,
+        height: SIDEBAR_ITEM_HEIGHT,
         paddingLeft: 26,
     },
     containerCollapsed: {

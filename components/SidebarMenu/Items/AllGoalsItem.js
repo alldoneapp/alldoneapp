@@ -20,6 +20,7 @@ import useOnHover from '../../../hooks/UseOnHover'
 import AllGoalsData from './AllGoalsData'
 import { ALL_GOALS_ID } from '../../AllSections/allSectionHelper'
 import Indicator from './Common/Indicator'
+import { SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
 
 export default function AllGoalsItem({ section, projectType, projectColor, isShared }) {
     const dispatch = useDispatch()
@@ -83,7 +84,7 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         flexDirection: 'row',
-        height: 48,
+        height: SIDEBAR_ITEM_HEIGHT,
         paddingLeft: 26,
     },
     containerCollapsed: {

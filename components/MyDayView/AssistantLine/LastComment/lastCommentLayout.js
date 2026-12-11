@@ -5,7 +5,9 @@ import { StyleSheet } from 'react-native'
 // the complete comment rendering and navigation graph.
 export const PREVIEW_LINE_HEIGHT = 22
 export const PREVIEW_TITLE_HEIGHT = PREVIEW_LINE_HEIGHT
-export const PREVIEW_BODY_HEIGHT = PREVIEW_LINE_HEIGHT * 2
+// One body line under the title: two lines in all (three until 2026-12-11, when the list views were
+// tightened so more of the list shows above the fold).
+export const PREVIEW_BODY_HEIGHT = PREVIEW_LINE_HEIGHT
 export const PREVIEW_VERTICAL_PADDING = 12
 export const LAST_COMMENT_PREVIEW_HEIGHT = PREVIEW_TITLE_HEIGHT + PREVIEW_BODY_HEIGHT + PREVIEW_VERTICAL_PADDING * 2
 

@@ -1,5 +1,6 @@
 import React, { useContext, useEffect } from 'react'
 import { Dimensions, View } from 'react-native'
+import { useSelector } from 'react-redux'
 
 import store from './redux/store'
 import NavigationService from './utils/NavigationService'
@@ -27,6 +28,7 @@ import {
     toggleSmallScreenNavigation,
     toggleSmallScreenNavSidebarCollapsed,
     toggleSidebarCompact,
+    toggleSidebarDocked,
 } from './redux/actions'
 import DismissibleModal from './components/UIComponents/DismissibleModal'
 import SettingsView from './components/SettingsView/SettingsView'
@@ -47,6 +49,7 @@ import { installConnectionHealthMonitor } from './utils/connectionHealth'
 import { installAppResumeListener } from './utils/appResume'
 import { installPassiveVirtualizedListWheel } from './utils/passiveVirtualizedListWheel'
 import ShellInsetPainter from './components/CapacitorShell/ShellInsetPainter'
+import FloatingAddTaskButton from './components/TaskListView/FloatingAddTaskButton'
 import AnnaShell from './components/Anna/AnnaShell'
 import CustomSideMenu from './components/SidebarMenu/CustomSideMenu'
 import AnnaTopStripContext, { isAnnaPhoneWindow } from './components/Anna/AnnaTopStripContext'
@@ -85,7 +88,11 @@ export const initializeResponsiveLayout = () => {
     })
     const dispatches = []
 
-    if (current.showWebSideBar.visible && next.smallScreenNavigation) dispatches.push(hideWebSideBar())
+    // The docked flag goes first: while it is set, hiding the drawer is a no-op (store.js).
+    if (current.sidebarDocked !== next.sidebarDocked) dispatches.push(toggleSidebarDocked(next.sidebarDocked))
+    if (next.sidebarDocked) {
+        if (!current.showWebSideBar.visible) dispatches.push(setShowWebSideBar())
+    } else if (current.showWebSideBar.visible && next.smallScreenNavigation) dispatches.push(hideWebSideBar())
     if (current.isMiddleScreen !== next.isMiddleScreen) dispatches.push(toggleMiddleScreen(next.isMiddleScreen))
     if (current.isMiddleScreenNoteDV !== next.isMiddleScreenNoteDV) {
         dispatches.push(toggleMiddleScreenNoteDV(next.isMiddleScreenNoteDV))
@@ -126,13 +133,21 @@ const applyResponsiveLayout = (widthScreenNavigation, underStrip) => {
         isMiddleScreenNoteDV,
         showWebSideBar,
         sidebarCompact,
+        sidebarDocked,
     } = store.getState()
 
     const next = getCurrentResponsiveLayout(widthScreenNavigation, underStrip)
 
-    if (next.smallScreenNavigation) {
-        //This conditional is to avoid setting the state every time the layout changes while the condition is false
-        if (showWebSideBar.visible && !smallScreenNavigation) {
+    // The docked flag goes first: while it is set, hiding the drawer is a no-op (store.js).
+    if (next.sidebarDocked !== sidebarDocked) store.dispatch(toggleSidebarDocked(next.sidebarDocked))
+
+    if (next.sidebarDocked) {
+        // Docked beside the phone layout (responsiveLayout.js): shown like the desktop sidebar.
+        if (!showWebSideBar.visible) store.dispatch(setShowWebSideBar())
+    } else if (next.smallScreenNavigation) {
+        //This conditional is to avoid setting the state every time the layout changes while the condition is false.
+        // Coming from the docked sidebar the phone layout starts with the drawer closed, as from desktop.
+        if (showWebSideBar.visible && (!smallScreenNavigation || sidebarDocked)) {
             store.dispatch(hideWebSideBar())
         }
     }
@@ -215,9 +230,12 @@ const applyResponsiveLayout = (widthScreenNavigation, underStrip) => {
 // so a change of the strip alone recomputes the flags too.
 const ScreenWrapper = ({ children }) => {
     const underStrip = useContext(AnnaTopStripContext)
+    // Expanding or collapsing the sidebar moves the navigation breakpoint (818 or 611px) and decides
+    // whether it is docked beside the phone layout, without any change of width.
+    const sidebarExpanded = useSelector(state => !!state.loggedUser.sidebarExpanded)
     useEffect(() => {
         if (lastLayoutWidth) applyResponsiveLayout(lastLayoutWidth, underStrip)
-    }, [underStrip])
+    }, [underStrip, sidebarExpanded])
     return (
         <View style={{ flex: 1 }} onLayout={event => onLayoutChange(event, underStrip)}>
             <View onStartShouldSetResponder={notifyClickObservers} style={{ flex: 1 }}>
@@ -377,6 +395,8 @@ export class AppContainer extends React.Component {
                     <React.Fragment key={id}>
                         {route.wrapped ? <ScreenWrapper>{content}</ScreenWrapper> : content}
                         <ShellInsetPainter routeName={routeName} />
+                        {/* iPhone Duo P2: the task action in the right inset column, on every screen. */}
+                        <FloatingAddTaskButton slot="column" />
                     </React.Fragment>
                 </AnnaShell>
             )

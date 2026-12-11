@@ -112,6 +112,7 @@ export const initialState = {
     reallySmallScreenNavigation: false,
     smallScreenNavSidebarCollapsed: false,
     sidebarCompact: false,
+    sidebarDocked: false,
     showProjectColorPicker: {
         visible: false,
         layout: { x: 0, y: 0, width: 0, height: 0 },
@@ -688,6 +689,11 @@ export const theReducer = (state = initialState, action) => {
                 ...state,
                 sidebarCompact: action.sidebarCompact,
             }
+        case 'Toggle sidebar docked':
+            return {
+                ...state,
+                sidebarDocked: action.sidebarDocked,
+            }
         case 'Show project color picker':
             return {
                 ...state,
@@ -868,6 +874,9 @@ export const theReducer = (state = initialState, action) => {
         case 'Set web side bar layout':
             return { ...state, showWebSideBar: { ...state.showWebSideBar, layout: action.layout } }
         case 'Hide web side bar':
+            // A docked sidebar (responsiveLayout.js) stays: the phone views close the drawer after a
+            // tap on a link, which must not take away the sidebar beside them.
+            if (state.sidebarDocked) return state
             return { ...state, showWebSideBar: { ...state.showWebSideBar, visible: false } }
         case 'Show assignee picker':
             return { ...state, showAssigneePicker: { ...state.showAssigneePicker, visible: true } }

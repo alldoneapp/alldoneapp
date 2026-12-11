@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useContext } from 'react'
 import { StyleSheet, Text, TouchableOpacity, Animated } from 'react-native'
 import { useSelector, useDispatch } from 'react-redux'
 
@@ -7,7 +7,8 @@ import { translate } from '../../../../i18n/TranslationService'
 import { getTheme } from '../../../../Themes/Themes'
 import { Themes } from '../../Themes'
 import useCollapsibleSidebar from '../../Collapsible/UseCollapsibleSidebar'
-import { em2px } from '../../../styles/global'
+import { AnnaShellSidebarRoomContext } from '../../../Anna/AnnaShellSidebarContext'
+import { em2px, SIDEBAR_ROW_HEIGHT } from '../../../styles/global'
 import store from '../../../../redux/store'
 import Backend from '../../../../utils/BackendBridge'
 import { storeLoggedUser } from '../../../../redux/actions'
@@ -19,12 +20,15 @@ export default function CollapseButton({ targetWidth }) {
     const themeName = useSelector(state => state.loggedUser.themeName)
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
     // Too narrow for the expanded sidebar below the assistant strip: the preference would change
-    // nothing visible, so there is nothing to toggle.
-    const sidebarCompact = useSelector(state => state.sidebarCompact)
+    // nothing visible, so there is nothing to toggle. Beside Anna alone the shell has the room.
+    const shellRoom = useContext(AnnaShellSidebarRoomContext)
+    const sidebarCompact = useSelector(state => state.sidebarCompact) && !shellRoom
     const { expanded, overlay } = useCollapsibleSidebar()
 
     const theme = getTheme(Themes, themeName, 'CustomSideMenu.CollapseButton')
-    const isFloating = smallScreenNavigation || (overlay && expanded)
+    // A sidebar docked beside the phone layout sits in the row (responsiveLayout.js).
+    const sidebarDocked = useSelector(state => state.sidebarDocked)
+    const isFloating = (smallScreenNavigation && !sidebarDocked) || (overlay && expanded)
 
     const parentStyles = [
         localStyles.parent,
@@ -65,7 +69,7 @@ const localStyles = StyleSheet.create({
     parent: {
         position: 'absolute',
         bottom: 0,
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
         flexDirection: 'row',
     },
     parentFloating: {
@@ -77,9 +81,9 @@ const localStyles = StyleSheet.create({
     },
     container: {
         width: '100%',
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
         flexDirection: 'row',
-        paddingVertical: 16,
+        paddingVertical: (SIDEBAR_ROW_HEIGHT - 24) / 2,
         paddingHorizontal: 24,
         overflow: 'hidden',
         opacity: 0.64,

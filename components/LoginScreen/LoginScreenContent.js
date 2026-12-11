@@ -13,6 +13,7 @@ import { setInitialUrl, setNavigationRoute } from '../../redux/actions'
 import { openAnalyticsConsentSettings } from '../../utils/analytics/analytics'
 import { translate } from '../../i18n/TranslationService'
 import { resolveLoginBootstrap } from './loginBootstrap'
+import { isSideBySideLogin } from './loginLayout'
 
 const LOADING_LOGIN = 'LOADING_LOGIN'
 const NORMAL_LOGIN = 'NORMAL_LOGIN'
@@ -26,11 +27,11 @@ export default function LoginScreenContent() {
     const [loginType, setLoginType] = useState(
         window.location.pathname.startsWith('/login') || window.location === '/' ? NORMAL_LOGIN : LOADING_LOGIN
     )
-    const [windowWidth, setWindowWidth] = useState(Dimensions.get('window').width)
+    const [{ width: windowWidth, height: windowHeight }, setWindowSize] = useState(() => Dimensions.get('window'))
 
     useEffect(() => {
         const updateDimensions = () => {
-            setWindowWidth(Dimensions.get('window').width)
+            setWindowSize(Dimensions.get('window'))
         }
         Dimensions.addEventListener('change', updateDimensions)
         return () => {
@@ -38,9 +39,13 @@ export default function LoginScreenContent() {
         }
     }, [])
 
-    const isMobile = windowWidth < 768
-    const videoWidth = isMobile ? 180 : 270
-    const videoHeight = isMobile ? 320 : 480
+    // iPhone Duo P2 (2026-12-11): a wide, short window (the Duo's inner display in landscape, 951×669,
+    // a phone or tablet in landscape, a low laptop window) shows the video left of the sign-in instead of
+    // above it, so the Google button is in view without scrolling. The video keeps its 9:16 shape.
+    const sideBySide = isSideBySideLogin(windowWidth, windowHeight)
+    const isMobile = windowWidth < 768 && !sideBySide
+    const videoHeight = sideBySide ? Math.min(480, Math.max(240, windowHeight - 96)) : isMobile ? 320 : 480
+    const videoWidth = Math.round((videoHeight * 9) / 16)
 
     const getProjectIdFromUrl = url => {
         return url.split('/')[2]
@@ -95,86 +100,115 @@ export default function LoginScreenContent() {
         dispatch(setNavigationRoute('LoginScreen'))
     }, [])
 
+    const logo = (
+        <a href="/" style={{ top: 64, textDecoration: 'none' }}>
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+                <Icon size={24} name={'logo'} color={Colors.Primary100} />
+                <Icon style={localStyles.logoText} size={24} name={'logo-name'} color={Colors.Primary100} />
+            </View>
+        </a>
+    )
+    const media = (
+        <>
+            {loginType === NORMAL_LOGIN && (
+                <View
+                    style={{
+                        width: videoWidth,
+                        height: videoHeight,
+                        borderRadius: 20,
+                        overflow: 'hidden',
+                        marginBottom: sideBySide ? 0 : 20,
+                        marginTop: sideBySide ? 0 : 20,
+                        backgroundColor: '#000',
+                        // Fix for Safari border-radius clipping
+                        transform: 'translateZ(0)',
+                        WebkitMaskImage: '-webkit-radial-gradient(white, black)',
+                    }}
+                >
+                    <div
+                        style={{
+                            width: '100%',
+                            height: '100%',
+                        }}
+                        dangerouslySetInnerHTML={{
+                            __html: `<video 
+                        style="width: 100%; height: 100%; object-fit: cover; display: block;"
+                        autoplay
+                        loop
+                        muted
+                        playsinline
+                        webkit-playsinline
+                    >
+                        <source src="${require('../../assets/annasmile.mp4')}" type="video/mp4">
+                    </video>`,
+                        }}
+                    />
+                </View>
+            )}
+            {loginType === GUIDE_LOGIN && (
+                <Image
+                    source={{ uri: templateImage }}
+                    style={{ marginTop: 16, width: 600 * 0.51, height: 692 * 0.51 }}
+                    width={600}
+                    height={692}
+                />
+            )}
+        </>
+    )
+    const signIn = (
+        <>
+            {loginType === NORMAL_LOGIN && <Text style={localStyles.title}>Sign in with Google</Text>}
+            {loginType === GUIDE_LOGIN && <Text style={localStyles.title}>{templateTitle}</Text>}
+            <LogInButton />
+            <Text style={localStyles.subtitle}>
+                When you sign in you accept the{' '}
+                <a
+                    href="https://alldone.app/privacy"
+                    target={'_blank'}
+                    style={{ color: Colors.Primary100, textDecoration: 'none' }}
+                >
+                    Privacy Policy
+                </a>{' '}
+                and the{' '}
+                <a
+                    href="https://alldone.app/terms"
+                    target={'_blank'}
+                    style={{ color: Colors.Primary100, textDecoration: 'none' }}
+                >
+                    Terms of Service
+                </a>{' '}
+            </Text>
+            <TouchableOpacity onPress={openAnalyticsConsentSettings}>
+                <Text style={[localStyles.subtitle, { color: Colors.Primary100 }]}>{translate('Cookie settings')}</Text>
+            </TouchableOpacity>
+        </>
+    )
+
     return (
         <ImageBackground source={require('../../web/images/illustrations/LoginBg.svg')} style={localStyles.container}>
             <ScrollView showsVerticalScrollIndicator={false} style={localStyles.scrollContainer}>
-                <View style={localStyles.scrollSubContainer}>
-                    <a href="/" style={{ top: 64, textDecoration: 'none' }}>
-                        <View style={{ flex: 1, flexDirection: 'row' }}>
-                            <Icon size={24} name={'logo'} color={Colors.Primary100} />
-                            <Icon style={localStyles.logoText} size={24} name={'logo-name'} color={Colors.Primary100} />
+                <View
+                    style={[
+                        localStyles.scrollSubContainer,
+                        // Centred in the window; the scroll view's content does not stretch to it by itself.
+                        sideBySide && [localStyles.sideBySideContainer, { minHeight: windowHeight }],
+                    ]}
+                >
+                    {sideBySide ? (
+                        <View style={localStyles.sideBySide}>
+                            <View style={localStyles.sideMedia}>{media}</View>
+                            <View style={localStyles.sideSignIn}>
+                                {logo}
+                                {signIn}
+                            </View>
                         </View>
-                    </a>
-                    {loginType === NORMAL_LOGIN && (
-                        <View
-                            style={{
-                                width: videoWidth,
-                                height: videoHeight,
-                                borderRadius: 20,
-                                overflow: 'hidden',
-                                marginBottom: 20,
-                                marginTop: 20,
-                                backgroundColor: '#000',
-                                // Fix for Safari border-radius clipping
-                                transform: 'translateZ(0)',
-                                WebkitMaskImage: '-webkit-radial-gradient(white, black)',
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: '100%',
-                                    height: '100%',
-                                }}
-                                dangerouslySetInnerHTML={{
-                                    __html: `<video 
-                                        style="width: 100%; height: 100%; object-fit: cover; display: block;"
-                                        autoplay
-                                        loop
-                                        muted
-                                        playsinline
-                                        webkit-playsinline
-                                    >
-                                        <source src="${require('../../assets/annasmile.mp4')}" type="video/mp4">
-                                    </video>`,
-                                }}
-                            />
-                        </View>
+                    ) : (
+                        <>
+                            {logo}
+                            {media}
+                            {signIn}
+                        </>
                     )}
-                    {loginType === GUIDE_LOGIN && (
-                        <Image
-                            source={{ uri: templateImage }}
-                            style={{ marginTop: 16, width: 600 * 0.51, height: 692 * 0.51 }}
-                            width={600}
-                            height={692}
-                        />
-                    )}
-
-                    {loginType === NORMAL_LOGIN && <Text style={localStyles.title}>Sign in with Google</Text>}
-                    {loginType === GUIDE_LOGIN && <Text style={localStyles.title}>{templateTitle}</Text>}
-                    <LogInButton />
-                    <Text style={localStyles.subtitle}>
-                        When you sign in you accept the{' '}
-                        <a
-                            href="https://alldone.app/privacy"
-                            target={'_blank'}
-                            style={{ color: Colors.Primary100, textDecoration: 'none' }}
-                        >
-                            Privacy Policy
-                        </a>{' '}
-                        and the{' '}
-                        <a
-                            href="https://alldone.app/terms"
-                            target={'_blank'}
-                            style={{ color: Colors.Primary100, textDecoration: 'none' }}
-                        >
-                            Terms of Service
-                        </a>{' '}
-                    </Text>
-                    <TouchableOpacity onPress={openAnalyticsConsentSettings}>
-                        <Text style={[localStyles.subtitle, { color: Colors.Primary100 }]}>
-                            {translate('Cookie settings')}
-                        </Text>
-                    </TouchableOpacity>
                 </View>
             </ScrollView>
         </ImageBackground>
@@ -218,5 +252,22 @@ const localStyles = StyleSheet.create({
     },
     logoText: {
         marginLeft: 9,
+    },
+    sideBySideContainer: {
+        paddingTop: 24,
+        paddingBottom: 24,
+    },
+    sideBySide: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 24,
+    },
+    sideMedia: {
+        marginRight: 48,
+    },
+    sideSignIn: {
+        alignItems: 'center',
+        maxWidth: 420,
     },
 })

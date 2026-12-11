@@ -92,8 +92,8 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         marginHorizontal: 10,
         marginTop: 4,
-        marginBottom: 12,
-        paddingVertical: 8,
+        marginBottom: 8,
+        paddingVertical: 6,
         paddingHorizontal: 8,
         borderRadius: 12,
         // Kept transparent at rest, so marking it does not move anything.

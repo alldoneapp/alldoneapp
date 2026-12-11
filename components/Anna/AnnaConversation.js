@@ -917,13 +917,8 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                         </div>
                     )}
                 </div>
-                <div
-                    className="anna-composer-footer anna-composer-footer-idle"
-                    style={voiceActive ? { visibility: 'hidden' } : undefined}
-                    aria-hidden={voiceActive || undefined}
-                >
-                    <span className="anna-composer-shortcut">{translate('Shift + Enter for a new line')}</span>
-                </div>
+                {/* No "Shift + Enter for a new line" line under the composer since 2026-12-11: it took a
+                    line of height from the conversation on every screen (iPhone Duo P2). */}
             </form>
         </>
     )

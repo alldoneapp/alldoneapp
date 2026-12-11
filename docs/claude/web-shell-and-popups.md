@@ -1404,8 +1404,104 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   which pushed its project chip off the card into the Duo's status-bar column; the column now grows
   from zero and the chip is gone (the Last comment header names the project).
 
+### Layout between phone and desktop (iPhone Duo P2, 2026-12-11)
+
+- **A docked sidebar from 641 to 818px.** With the sidebar expanded, Alldone used to switch to the
+  phone drawer below 818px, so the Duo's portrait inner display (669px) had a drawer. Desktop
+  content at 406px beside the sidebar breaks (headers overlap), so the content keeps its phone
+  presentation and the expanded sidebar docks beside it: `getResponsiveLayoutState` returns
+  `sidebarDocked` (with `smallScreenNavigation` still true) when the width is above
+  `SCREEN_BREAKPOINT_SIDEBAR_DOCKED` (640, the popups' sheet breakpoint), the sidebar is expanded
+  and neither the Anna workspace's compact navigation nor the strip applies. AppNavigator
+  dispatches the flag before any visibility change, keeps `showWebSideBar.visible` true while docked
+  and closes the drawer when the width drops to a phone. While docked, `hideWebSideBar()` is a
+  no-op in the reducer (42 call sites close the drawer after a tap). `CustomSideMenu` and
+  `CollapseButton` place it in the row without the backdrop, and TopBarMobile hides its menu
+  button. Collapsing the sidebar there gives the desktop layout with the 56px rail (the collapsed
+  breakpoint is 611), so `ScreenWrapper` re-applies the layout when `loggedUser.sidebarExpanded`
+  changes, not only on a width change.
+- **The shell's sidebar beside Anna alone follows the preference.** In assistant mode with "Sections
+  on top" the shell draws the sidebar (`anna-shell-owns-sidebar`). `sidebarCompact` measures
+  Alldone's pane, which is hidden behind the chat then (781px at a 951px window), so the sidebar
+  stayed a rail and a tap floated it over the chat. With the chat alone, `AnnaShellSidebarRoomContext`
+  lets the sidebar show as the person left it (`useSidebarShownExpanded`), and kept open it moves
+  the chat over (`--anna-shell-sidebar-width`). Both, and the screen alone, keep the compact rule.
+- **No composer focus on entry on a touch screen.** Entering assistant mode focused the composer
+  synchronously so a phone opened its keyboard, which then covered the conversation that just
+  opened. `focusChatInput` now focuses only the conversation where `opensOnScreenKeyboard()`
+  (`utils/virtualKeyboard.js`: `pointer: coarse` without any fine pointer) holds; a tablet with a
+  trackpad keeps the focus. Focus after sending a message is unchanged.
+- **The "+" in the status-bar column.** Where the right inset holds the 56px task action with 8px
+  on each side (`isFloatingActionInInsetColumn`, 72px; a landscape iPhone's camera inset is 47–59px),
+  the action sits centred in it and the undo bar runs to the right gap. The app tree ends where
+  `<body>`'s padding starts and its scroll containers clip anything reaching past, so the action is
+  `position: fixed` and portaled into `<body>`. There it sits at `SYSTEM_INSET_PAINT_Z_INDEX + 1`:
+  above the inset paint, which is on `<body>` at z-index 1 and covers the app tree's whole
+  stacking context, and below every overlay. Moving into or out of the column (a fold, a rotation)
+  remounts the button.
+- **Tighter list views on every screen.** The section card (`MainSectionTabsHeader`) keeps 14px
+  above and 16px below (24/26 before), and the assistant line's composer rests at one line
+  (`ASSISTANT_INPUT_MIN_HEIGHT` 32, CSS `min-height: 24px`; two lines before) and grows as the text
+  wraps. Together about 44px more of the list above the fold. The last-comment preview shows two
+  lines (title and one body line; `PREVIEW_BODY_HEIGHT` in `lastCommentLayout.js`), and Anna's
+  composer has no footer ("Shift+Enter for a new line" and its idle hint are gone in all three
+  languages).
+- **A compact sidebar on every screen.** Sidebar items are `SIDEBAR_ITEM_HEIGHT` (44, was 48) and the
+  section rows (projects, archived, templates, settings, admin, footer, collapse button)
+  `SIDEBAR_ROW_HEIGHT` (48, was 56), both in `styles/global.js`; the header is 64px (was 72) with
+  16px below it, and the Anna button 6px/8px. On the Duo's inner display Settings ends about 58pt
+  higher. `InvitePeopleButton` and `Version` keep their own heights.
+- **Both from about 800px.** Beside the chat Alldone may take its phone layout in its pane, so
+  `MIN_ALLDONE_WIDTH` is 360 (a small phone) plus the frame anna.css really draws (10 + 2 + two
+  gutters of 8 or 12px); it was 612 plus the old AT-2911 frame, so Both opened from about 1036px
+  only, never on the Duo. `AnnaShell.test.js` pins the narrowest window (`NARROW_FOR_BOTH`, 737
+  beside the collapsed rail's layout).
+- **A narrow pane gives the meeting header its compact row.** `AllProjectsLine` measured nothing:
+  `mobile` decided the compact row, so in Both on desktop layout the meeting time overlapped the
+  title. With a meeting time shown, the line measures itself and takes the compact row below
+  `NARROW_MEETING_LINE_WIDTH` (560).
+- **A touch on the rail does not leave the sidebar floating.** WebKit turns a tap into `mouseenter`
+  and never sends `mouseleave`, so the hover float stayed open over the content.
+  `touchFloatDismiss.js` closes it on a touch outside it, or on a touch inside it that navigates.
+  Mouse hover is unchanged.
+- **Rage mode's HUD centres between the side insets.** Its pills are `position: fixed`, which ignores
+  `<body>`'s padding, so on the outer display the ✕ ran under the camera column. `raidHud.js` centres
+  and caps them by the width between `env(safe-area-inset-left/right)`.
+- **Login side by side on wide, short screens.** `isSideBySideLogin` (`LoginScreen/loginLayout.js`:
+  width from 640, landscape, height under 760) puts the video on the left and the sign-in on the
+  right, the video sized to the height; it is kept out of `LoginScreenContent` so its test does not
+  load Firestore.
+
+### At the fold (iPhone Duo P2, 2026-12-11)
+
+- **WebKit on the Duo tells nothing about the fold.** A probe in the shell found no
+  `window.viewport.segments`, no `horizontal-viewport-segments` media query, no
+  `devicePosture`, and `screen` reporting the outer display (466×678) while the window is the
+  inner one (951×669). `utils/viewportFold.js` (`getViewportFold`) uses the segments API where a
+  browser has it (two side-by-side segments) and otherwise recognises the Duo's inner display by its
+  window (951 wide, at most 669 high, a touch-only primary pointer); the hinge is its middle
+  (475.5). Everywhere else it returns `null` and nothing changes.
+- **Both splits at the fold.** `useAnnaChatWidth` measures the layout's left edge and, where a fold
+  is found, the chat ends half a divider before it (`onFold`, `foldOffset`) as long as the chat keeps
+  `MIN_CHAT_WIDTH` and Alldone `MIN_FOLD_WORKSPACE_WIDTH` (320). `AnnaShell` adds `anna-on-fold`
+  and `--anna-fold-offset`: the divider stops dragging (no tab stop, `aria-disabled`), and the
+  strip's home button, which centred would sit on the hinge, starts Alldone's half. Unfolding
+  resizes the layout before WebKit publishes the new `innerWidth`, so the hook measures again 300ms
+  after a `resize` or `orientationchange`.
+- **The "+" lives in the status-bar column on every screen.** `FloatingAddTaskButton` renders in two
+  places: the task board (`slot="board"`, as before) and AppNavigator's logged-in Anna shell
+  (`slot="column"`), and exactly one shows. `getFloatingActionInsetRight`
+  (`floatingActionLayout.js`) decides the column: in Both, Anna's workspace takes the right inset off
+  Alldone's pane, but a pane that ends within `PANE_FRAME_SLACK` (24px; 19px measured) of the column
+  still counts as reaching it, and beside the chat alone (hidden pane) the column is the screen's.
+  Without a column the action stays in the pane.
+- **What a fold keeps.** Checked in the simulator: Both, the open route and the "+" survive closing
+  and opening. The note side chat needs 970px of content (`SIDE_CHAT_MIN_CONTENT_WIDTH`), so it never
+  opens on the Duo.
+
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at
 `http://localhost:19006/?emulator=true`. The shell never switches to the emulators on its own
 (`isLocalBrowser` excludes it), and a previous OTA bundle on the simulator overrides `server.url`
-until the app is uninstalled.
+until the app is uninstalled. A webpack live reload inside the simulator's shell often blanks the
+app or opens Safari with the error overlay: relaunch the installed app after an edit instead.

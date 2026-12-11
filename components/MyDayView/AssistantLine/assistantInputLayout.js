@@ -1,9 +1,11 @@
-// The assistant line's text field: two 24px lines plus 4px padding above and below at rest, six
-// lines before it scrolls. The + / mic / call / send controls live in a toolbar below the text, so
+// The assistant line's text field: one 24px line plus 4px padding above and below at rest, six
+// lines before it scrolls. It rested at two lines until 2026-12-11; the blank second line cost the
+// list views 24px above their content on every screen (iPhone Duo P2), and the field grows as soon
+// as the text wraps. The + / mic / call / send controls live in a toolbar below the text, so
 // the field's height never depends on them and nothing beside it has to stack.
 export const ASSISTANT_INPUT_LINE_HEIGHT = 24
 export const ASSISTANT_INPUT_VERTICAL_PADDING = 8
-export const ASSISTANT_INPUT_MIN_HEIGHT = ASSISTANT_INPUT_LINE_HEIGHT * 2 + ASSISTANT_INPUT_VERTICAL_PADDING
+export const ASSISTANT_INPUT_MIN_HEIGHT = ASSISTANT_INPUT_LINE_HEIGHT + ASSISTANT_INPUT_VERTICAL_PADDING
 export const ASSISTANT_INPUT_MAX_HEIGHT = ASSISTANT_INPUT_LINE_HEIGHT * 6 + ASSISTANT_INPUT_VERTICAL_PADDING
 
 // The composer box around the field: the toolbar's 36px controls, the gaps and the box's own

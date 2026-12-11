@@ -4,8 +4,8 @@ import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 import Icon from '../Icon'
 import { colors, SIDEBAR_MENU_COLLAPSED_WIDTH, SIDEBAR_MENU_WIDTH } from '../styles/global'
 import { isSectionsTopSidebarNavigation } from '../../utils/SidebarNavigationModes'
-import { selectSidebarExpanded } from '../SidebarMenu/Collapsible/UseCollapsibleSidebar'
-import { AnnaShellSidebarContext, AnnaSidebarModeContext } from './AnnaShellSidebarContext'
+import { opensOnScreenKeyboard } from '../../utils/virtualKeyboard'
+import { AnnaShellSidebarContext, AnnaShellSidebarRoomContext, AnnaSidebarModeContext } from './AnnaShellSidebarContext'
 import useAnnaConversation from './useAnnaConversation'
 import AnnaConversationSkeleton from './AnnaConversationSkeleton'
 import useAnnaProjectSelection from './useAnnaProjectSelection'
@@ -363,6 +363,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         resize: setChatWidth,
         splitFits,
         windowWidth,
+        onFold,
+        foldOffset,
     } = useAnnaChatWidth(user.uid, layout)
     const presentationSeen = useRef(new Set())
     const browserSeen = useRef(null)
@@ -387,6 +389,9 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     // shows in that card below the row instead of opening Both.
     const oneCard = narrow || (chatOnly && !mobile)
     const singlePane = mobile || oneCard
+    // iPhone Duo (2026-12-11): the two cards split at the screen's fold (useAnnaChatWidth), so the
+    // divider stays put and the strip keeps its home button off the hinge (anna.css, .anna-on-fold).
+    const splitOnFold = onFold && active && !singlePane
     // What is in front of a single pane: the chat or the screen (`mobilePane`); null beside each other.
     // A phone's chat only layout always shows the chat.
     const frontPane = !active ? null : chatOnly && mobile ? 'chat' : singlePane ? mobilePane : null
@@ -402,7 +407,16 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     // a narrow window (Alldone's own phone layout) keep the layout as it was.
     const sectionsTop = useSelector(state => isSectionsTopSidebarNavigation(state.loggedUser.sidebarNavigationMode))
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
-    const sidebarShownExpanded = useSelector(selectSidebarExpanded)
+    // The desktop layout classes: the chat alone (chat only, or a narrow window with the chat in
+    // front), the screen alone (a narrow window with the screen in front), both, or plain Alldone.
+    // Phones lay out their single pane through `anna-mobile-*`.
+    const chatAlone = active && (oneCard ? mobilePane === 'chat' : chatOnly)
+    const screenAlone = active && oneCard && mobilePane !== 'chat'
+    // Beside Anna alone the shell's sidebar shows as the person left it (AnnaShellSidebarRoomContext):
+    // Alldone's compact rule measures its pane, which is hidden then.
+    const sidebarShownExpanded = useSelector(
+        state => !!state.loggedUser.sidebarExpanded && (!state.sidebarCompact || chatAlone)
+    )
     // Alldone's side margins right of its sidebar (TopBar, the content cards), which Anna alone keeps
     // beside the shell's sidebar (anna.css): those of plain Alldone in this window. The store's
     // `isMiddleScreen` follows Alldone's own pane, which Anna alone narrows to her card.
@@ -435,6 +449,12 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     )
     const focusChatInput = useCallback(() => {
         chatPane.current?.focus({ preventScroll: true })
+        // On a touch screen the composer's keyboard would cover the conversation that just opened
+        // (iPhone Duo, 2026-12-11): the chat takes focus, and the person taps the composer to type.
+        if (opensOnScreenKeyboard()) {
+            awaitingChatInputFocus.current = false
+            return
+        }
         awaitingChatInputFocus.current = !chatConversation.current
         chatConversation.current?.focusInput()
     }, [])
@@ -1467,11 +1487,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             </div>
         </header>
     )
-    // The desktop layout classes: the chat alone (chat only, or a narrow window with the chat in
-    // front), the screen alone (a narrow window with the screen in front), both, or plain Alldone.
-    // Phones lay out their single pane through `anna-mobile-*`.
-    const chatAlone = active && (oneCard ? mobilePane === 'chat' : chatOnly)
-    const screenAlone = active && oneCard && mobilePane !== 'chat'
     // Alldone's own phone bar carries the same switch as the chat header (TopBarMobile). AT-3121: not
     // with the "Sections on top" sidebar, whose Anna card (in the phone menu) switches instead; the
     // bar then has its home button in the middle again, which leaves the chat for the open tasks.
@@ -1538,9 +1553,10 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
 
     const content = (
         <div
-            className={`anna-shell anna-zoom-shell ${!active ? 'anna-fullscreen' : chatAlone ? 'anna-zoom-active anna-chat-only' : screenAlone ? 'anna-zoom-active anna-screen-only' : 'anna-zoom-active'} anna-mobile-${chatOnly ? 'chat' : mobilePane}${assistantWorking ? ' anna-workspace-busy' : ''}${showTopStrip ? ' anna-has-strip' : ''}${oneCard ? ' anna-one-card' : ''}${shellSidebar ? ' anna-shell-owns-sidebar' : ''}`}
+            className={`anna-shell anna-zoom-shell ${!active ? 'anna-fullscreen' : chatAlone ? 'anna-zoom-active anna-chat-only' : screenAlone ? 'anna-zoom-active anna-screen-only' : 'anna-zoom-active'} anna-mobile-${chatOnly ? 'chat' : mobilePane}${assistantWorking ? ' anna-workspace-busy' : ''}${showTopStrip ? ' anna-has-strip' : ''}${oneCard ? ' anna-one-card' : ''}${shellSidebar ? ' anna-shell-owns-sidebar' : ''}${splitOnFold ? ' anna-on-fold' : ''}`}
             style={{
                 '--anna-chat-width': `${chatWidth}px`,
+                ...(splitOnFold ? { '--anna-fold-offset': `${foldOffset}px` } : {}),
                 '--anna-shell-sidebar-width': `${sidebarShownExpanded ? SIDEBAR_MENU_WIDTH : SIDEBAR_MENU_COLLAPSED_WIDTH}px`,
                 '--anna-shell-content-margin': `${contentMargin}px`,
                 ...ANNA_THEME_VARIABLES,
@@ -1560,7 +1576,9 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             {stripAboveEverything && topStrip}
             {shellSidebar && (
                 <div className="anna-shell-sidebar" data-testid="anna-shell-sidebar">
-                    {sidebar}
+                    <AnnaShellSidebarRoomContext.Provider value={chatAlone}>
+                        {sidebar}
+                    </AnnaShellSidebarRoomContext.Provider>
                 </div>
             )}
             <main className="anna-layout" ref={layout}>
@@ -1655,8 +1673,11 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     aria-valuemax={maxChatWidth}
                     aria-valuenow={chatWidth}
                     aria-valuetext={`${Math.round(chatWidth)}px`}
-                    tabIndex={active && !chatOnly && !singlePane ? 0 : -1}
-                    onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
+                    tabIndex={active && !chatOnly && !singlePane && !splitOnFold ? 0 : -1}
+                    aria-disabled={splitOnFold || undefined}
+                    onPointerDown={event => {
+                        if (!splitOnFold) event.currentTarget.setPointerCapture(event.pointerId)
+                    }}
                     onPointerMove={event => {
                         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
                             const bounds = layout.current.getBoundingClientRect()
@@ -1665,6 +1686,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     }}
                     onPointerUp={event => event.currentTarget.releasePointerCapture(event.pointerId)}
                     onKeyDown={event => {
+                        if (splitOnFold) return
                         if (['Home', 'End'].includes(event.key)) {
                             event.preventDefault()
                             setChatWidth(event.key === 'Home' ? MIN_CHAT_WIDTH : maxChatWidth)

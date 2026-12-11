@@ -150,6 +150,19 @@ export const isKeyboardVisible = () =>
     document.documentElement.classList.contains(KEYBOARD_VISIBLE_CLASS)
 
 /**
+ * Whether focusing a field would open the on-screen keyboard: the primary pointer is touch (phone,
+ * iPhone Duo, tablet). The keyboard then covers what just opened, so a view that focuses its input on
+ * entry leaves it to a tap there (Anna's composer, 2026-12-11). Only the primary pointer counts:
+ * WebKit in the iOS shell also reports `any-pointer: fine` and `any-hover: hover` on an iPhone (at
+ * least in the simulator), so "no fine pointer anywhere" let the keyboard open there. A laptop with a
+ * touch screen has a fine primary pointer and keeps the focus.
+ */
+export const opensOnScreenKeyboard = () => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+    return window.matchMedia('(pointer: coarse)').matches
+}
+
+/**
  * `isContentEditable` alone is not enough: it is the inherited, computed flag and
  * the attribute is the declared one. Quill's focus target (`.ql-editor`) carries
  * the attribute directly, and jsdom implements the attribute but not the

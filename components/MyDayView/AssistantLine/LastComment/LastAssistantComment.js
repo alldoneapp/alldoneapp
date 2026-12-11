@@ -15,7 +15,8 @@ export {
 
 /**
  * The preview reserves a constant height so the assistant line (and everything below it) never
- * reflows when the last comment changes length: one clipped title line plus two clipped body lines.
+ * reflows when the last comment changes length: one clipped title line plus one clipped body line
+ * (two body lines until 2026-12-11).
  *
  * AT-2511 — `arrivalId` is a fresh number whenever this slot starts showing a comment it has not
  * shown before (see `lastCommentArrival.js`), and it drives the ticker roll: the previous comment

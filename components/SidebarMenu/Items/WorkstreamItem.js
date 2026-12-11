@@ -26,6 +26,7 @@ import Amount from './Common/Amount'
 import WorkstreamData from './Common/WorkstreamData'
 import Indicator from './Common/Indicator'
 import ActiveMilestoneTagCapacityDot from '../../Tags/ActiveMilestoneTagCapacityDot'
+import { SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
 
 export default function WorkstreamItem({
     workstream,
@@ -136,7 +137,7 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         flexDirection: 'row',
-        height: 48,
+        height: SIDEBAR_ITEM_HEIGHT,
         paddingLeft: 26,
     },
     containerCollapsed: {

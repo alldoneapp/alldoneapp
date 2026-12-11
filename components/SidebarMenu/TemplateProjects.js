@@ -5,7 +5,7 @@ import v4 from 'uuid/v4'
 
 import ProjectList from './ProjectList'
 import { PROJECT_TYPE_TEMPLATE } from '../SettingsView/ProjectsSettings/ProjectsSettings'
-import styles from '../styles/global'
+import styles, { SIDEBAR_ROW_HEIGHT } from '../styles/global'
 import { getTheme } from '../../Themes/Themes'
 import { Themes } from './Themes'
 import { translate } from '../../i18n/TranslationService'
@@ -106,7 +106,7 @@ const localStyles = StyleSheet.create({
     container: {
         paddingLeft: 24,
         justifyContent: 'center',
-        height: 56,
+        height: SIDEBAR_ROW_HEIGHT,
     },
     containerCollapsed: {
         paddingLeft: 17,

@@ -470,12 +470,15 @@ it.each(
         if (previousChat) previousChat.value = 'Keep my chat draft'
         mockScrollToLatest.mockClear()
         const button = document.querySelector('[data-testid="top-bar-assistant-mode"]')
+        // A touch screen focuses the conversation only (no keyboard over the chat, 2026-12-11).
+        const focused = () =>
+            mobile ? document.querySelector('.anna-conversation') : screen.getByLabelText('Persistent conversation')
         act(() => {
             button.click()
             // Assert before React flushes work at the end of act: focus must
             // happen inside the actual handler, while iOS allows the keyboard.
             const chat = screen.getByLabelText('Persistent conversation')
-            expect(document.activeElement).toBe(chat)
+            expect(document.activeElement).toBe(focused())
             expect(chat.closest('section').hasAttribute('inert')).toBe(false)
             expect(mockScrollToLatest).toHaveBeenCalledTimes(1)
         })
@@ -486,7 +489,7 @@ it.each(
         expect(screen.getByLabelText('Real workspace editor')).toBe(workspace)
         expect(workspace.value).toBe('Keep my note')
         expect(mockUnmounts).toBe(0)
-        expect(document.activeElement).toBe(screen.getByLabelText('Persistent conversation'))
+        expect(document.activeElement).toBe(focused())
     } finally {
         window.matchMedia = originalMatchMedia
     }
@@ -510,7 +513,11 @@ it.each([
         if (!retainFocus) act(() => workspace.focus())
         useAnnaConversation.mockReturnValue(state)
         view.rerender(content(1))
-        expect(document.activeElement).toBe(retainFocus ? screen.getByLabelText('Persistent conversation') : workspace)
+        // A touch screen leaves the composer to a tap, so the conversation keeps the focus.
+        const chatFocus = mobile
+            ? document.querySelector('.anna-conversation')
+            : screen.getByLabelText('Persistent conversation')
+        expect(document.activeElement).toBe(retainFocus ? chatFocus : workspace)
         // Async scrolling belongs to the real conversation's activation lifecycle,
         // tested in AnnaConversation.test.js; focus remains guarded here.
     } finally {
@@ -836,7 +843,7 @@ afterEach(() => {
 })
 
 beforeEach(() => {
-    // Wide enough for the chat beside Alldone; jsdom's 1024px is not (useAnnaChatWidth's splitFits).
+    // Wide enough for the chat beside Alldone at a desktop's usual size (useAnnaChatWidth's splitFits).
     window.innerWidth = 1440
     mockWorkspaceState = {}
     mockMobileNavigation = false
@@ -1258,6 +1265,32 @@ it('shows Alldone in front on a phone under its own bar, whose switch brings the
     }
 })
 
+// iPhone Duo, 2026-12-11: on a touch screen the composer's keyboard would cover the conversation
+// that just opened, so entering focuses the conversation and leaves the composer to a tap.
+// The queries are what the iOS shell answered on the iPhone Duo simulator: touch first, with a fine
+// pointer and hover reported as available too.
+it('leaves the composer unfocused when entering on a touch screen, at every width', () => {
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = query => ({
+        matches: ['(pointer: coarse)', '(hover: none)', '(any-pointer: fine)', '(any-hover: hover)'].includes(query),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+    })
+    try {
+        setAnnaMode(false)
+        render(content(1))
+        fireEvent.click(document.querySelector('[data-testid="top-bar-assistant-mode"]'))
+        expect(document.querySelector('.anna-zoom-active')).toBeTruthy()
+        expect(document.activeElement).toBe(document.querySelector('.anna-conversation'))
+        expect(document.activeElement).not.toBe(screen.getByLabelText('Persistent conversation'))
+    } finally {
+        if (originalMatchMedia) window.matchMedia = originalMatchMedia
+        else delete window.matchMedia
+    }
+})
+
+// Since 2026-12-11 a phone no longer types right away: the keyboard covered the chat it opened
+// (`opensOnScreenKeyboard`), so the conversation takes the focus and the composer waits for a tap.
 it('enters the assistant on a phone from App with the chat in front, like the assistant line', () => {
     const originalMatchMedia = window.matchMedia
     window.matchMedia = () => ({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() })
@@ -1268,7 +1301,7 @@ it('enters the assistant on a phone from App with the chat in front, like the as
         fireEvent.click(phoneSwitch('chat'))
         expect(document.querySelector('.anna-zoom-active.anna-mobile-chat')).toBeTruthy()
         expect(window.location.search).toContain('assistant=1')
-        expect(document.activeElement).toBe(screen.getByLabelText('Persistent conversation'))
+        expect(document.activeElement).toBe(document.querySelector('.anna-conversation'))
     } finally {
         if (originalMatchMedia) window.matchMedia = originalMatchMedia
         else delete window.matchMedia
@@ -1780,7 +1813,8 @@ it('switches mobile browser, VM and chat through the top dropdown without losing
             )
         ).toBe(true)
         showChat()
-        expect(document.activeElement).toBe(chat)
+        // Back on a touch screen: the conversation takes the focus, the composer waits for a tap.
+        expect(document.activeElement).toBe(document.querySelector('.anna-conversation'))
         expect(chat.closest('section').getAttribute('aria-hidden')).toBe('false')
         expect(screen.getByLabelText('Alldone workspace').hasAttribute('inert')).toBe(true)
         chooseSurface('vms')
@@ -2242,6 +2276,11 @@ describe('the strip in plain Alldone (desktop)', () => {
 
 // Too narrow for Alldone (with its collapsed sidebar) beside the chat, the desktop shows one or the
 // other: the strip offers Tasks and the assistant, and the split layout waits for a wider window.
+// jsdom lays nothing out, so the window's width stands in for the chat's room (useAnnaChatWidth).
+// 737px is that room in a 1000px window beside the expanded sidebar (263px): too narrow for Both since
+// Alldone may take its phone layout beside the chat (2026-12-11), when a plain 1000px window fits.
+const NARROW_FOR_BOTH = 737
+
 describe('a desktop window too narrow for both', () => {
     const resizeTo = width =>
         act(() => {
@@ -2253,7 +2292,7 @@ describe('a desktop window too narrow for both', () => {
     const stage = () => document.querySelector('.anna-stage')
 
     beforeEach(() => {
-        window.innerWidth = 1000
+        window.innerWidth = NARROW_FOR_BOTH
     })
 
     it('shows the chat alone and offers Tasks and the assistant only', () => {
@@ -2338,7 +2377,7 @@ describe('a desktop window too narrow for both', () => {
         expect(shell().contains('anna-one-card')).toBe(false)
         expect(layoutButton('split').getAttribute('aria-pressed')).toBe('true')
 
-        resizeTo(1000)
+        resizeTo(NARROW_FOR_BOTH)
         expect(shell().contains('anna-chat-only')).toBe(true)
         expect(layoutButton('split')).toBeNull()
 
@@ -2580,7 +2619,7 @@ describe('navigation dividers in the chat only in Both (AT-3079)', () => {
     })
 
     it('hides them in a desktop window too narrow for Both, where the chat stands alone', () => {
-        window.innerWidth = 1000
+        window.innerWidth = NARROW_FOR_BOTH
         setAnnaLayout('split')
         render(content(1))
         expect(document.querySelector('.anna-chat-only')).toBeTruthy()
@@ -3307,7 +3346,7 @@ describe('opening an activity row (AT-2906)', () => {
     // 2026-11-16: in a desktop window too narrow for Both, a card opens the App view, as a link in
     // Alldone does, instead of the screen in the chat's card below the chat's row.
     it('opens the App view in a desktop window too narrow for both', async () => {
-        window.innerWidth = 1000
+        window.innerWidth = NARROW_FOR_BOTH
         const [row] = renderRows(['/projects/p1/notes/n1/editor'])
         await act(async () => row.click())
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/notes/n1/editor')

@@ -7,6 +7,7 @@ import {
     FLOATING_ACTION_STACK_GAP,
     FLOATING_ACTION_VIEWPORT_GAP,
     getFloatingActionBottom,
+    isFloatingActionInInsetColumn,
 } from '../UIComponents/floatingActionLayout'
 
 // Leave the same edge gap as the task action, and reserve its width plus a gap
@@ -18,9 +19,13 @@ import {
 // insets again moved the bar a whole inset in from a landscape iPhone's camera
 // side and from the iPhone Duo's status-bar column, and out of line with the
 // task action, which follows the same rule.
-export const getUndoOverlayPosition = ({ bottom = 0 } = {}) => ({
+// With the task action in the iPhone Duo's status-bar column (floatingActionLayout.js), the bar
+// keeps no room for it and runs to the same gap on both sides.
+export const getUndoOverlayPosition = ({ bottom = 0, right: safeAreaRight = 0 } = {}) => ({
     left: FLOATING_ACTION_VIEWPORT_GAP,
-    right: FLOATING_ACTION_VIEWPORT_GAP + FLOATING_ACTION_SIZE + FLOATING_ACTION_STACK_GAP,
+    right: isFloatingActionInInsetColumn(safeAreaRight)
+        ? FLOATING_ACTION_VIEWPORT_GAP
+        : FLOATING_ACTION_VIEWPORT_GAP + FLOATING_ACTION_SIZE + FLOATING_ACTION_STACK_GAP,
     bottom: getFloatingActionBottom(bottom),
 })
 

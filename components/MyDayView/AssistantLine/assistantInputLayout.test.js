@@ -6,10 +6,11 @@ import {
 } from './assistantInputLayout'
 
 describe('assistant input layout', () => {
-    it('rests at two lines and scrolls after six', () => {
-        expect(ASSISTANT_INPUT_MIN_HEIGHT).toBe(56)
+    // One line at rest since 2026-12-11 (two before): the list views show more of their content.
+    it('rests at one line and scrolls after six', () => {
+        expect(ASSISTANT_INPUT_MIN_HEIGHT).toBe(32)
         expect(ASSISTANT_INPUT_MAX_HEIGHT).toBe(152)
-        expect(INITIAL_ASSISTANT_INPUT_LAYOUT).toEqual({ height: 56, scrollEnabled: false })
+        expect(INITIAL_ASSISTANT_INPUT_LAYOUT).toEqual({ height: 32, scrollEnabled: false })
     })
 
     it('expands to the measured content height and caps at the maximum', () => {

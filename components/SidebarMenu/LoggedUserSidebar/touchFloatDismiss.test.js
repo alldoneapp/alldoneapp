@@ -1,0 +1,64 @@
+import { listenForTouchFloatDismiss } from './touchFloatDismiss'
+
+// jsdom has no PointerEvent: a plain event carries the pointer type the handlers read.
+const pointerDown = (target, pointerType) => {
+    const event = new Event('pointerdown', { bubbles: true })
+    Object.defineProperty(event, 'pointerType', { value: pointerType })
+    target.dispatchEvent(event)
+}
+
+describe('listenForTouchFloatDismiss', () => {
+    let sidebar
+    let item
+    let content
+    let close
+    let stop
+
+    beforeEach(() => {
+        jest.useFakeTimers()
+        document.body.innerHTML =
+            '<div id="app-sidebar"><button id="item">Anna</button></div><main id="content"></main>'
+        sidebar = document.getElementById('app-sidebar')
+        item = document.getElementById('item')
+        content = document.getElementById('content')
+        close = jest.fn()
+        stop = listenForTouchFloatDismiss(() => sidebar, close)
+        window.history.replaceState(null, '', '/projects/tasks/open')
+    })
+
+    afterEach(() => {
+        stop()
+        jest.useRealTimers()
+    })
+
+    it('closes on a touch outside the sidebar', () => {
+        pointerDown(content, 'touch')
+        expect(close).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves mouse hover alone: the mouse sends its own mouseleave', () => {
+        pointerDown(content, 'mouse')
+        expect(close).not.toHaveBeenCalled()
+    })
+
+    it('closes after a touch pick inside that navigates, such as entering the assistant', () => {
+        pointerDown(item, 'touch')
+        item.click()
+        window.history.pushState(null, '', '/projects/tasks/open?assistant=1')
+        jest.runAllTimers()
+        expect(close).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays open after a touch inside that does not navigate (folding a project, a menu)', () => {
+        pointerDown(item, 'touch')
+        item.click()
+        jest.runAllTimers()
+        expect(close).not.toHaveBeenCalled()
+    })
+
+    it('stops listening once the float has ended', () => {
+        stop()
+        pointerDown(content, 'touch')
+        expect(close).not.toHaveBeenCalled()
+    })
+})

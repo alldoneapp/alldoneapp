@@ -10,5 +10,38 @@ export const LOADING_DATA_CONTAINER_SIZE = 24
 
 export const getFloatingActionBottom = safeAreaBottom => FLOATING_ACTION_VIEWPORT_GAP + safeAreaBottom
 
+// The smallest margin left on each side of the task action when it sits in a side inset of its own.
+export const FLOATING_ACTION_COLUMN_GAP = 8
+
+// iPhone Duo (2026-12-11): the status bar takes a column at the right edge of the outer display, empty
+// below the clock. Where the right inset holds the task action with that margin, the action sits in
+// it, centred, and leaves the whole width to the content. A landscape iPhone's camera inset (47–59px)
+// is narrower and keeps the action where it was.
+export const isFloatingActionInInsetColumn = (safeAreaRight = 0) =>
+    safeAreaRight >= FLOATING_ACTION_SIZE + 2 * FLOATING_ACTION_COLUMN_GAP
+
+// iPhone Duo P2 (2026-12-11): beside the chat, Anna's workspace publishes Alldone's pane as the app's
+// viewport and takes the right inset off Alldone's insets (getWorkspaceInsets), so in Both the task
+// action never saw the inner display's status-bar column. The column is still the action's while
+// Alldone's pane is shown and only its frame separates it from the column (10px margin, 1px bezel,
+// 8px gutter: 19px, measured on the Duo). Beside the chat alone (a hidden pane) the column is the
+// screen's too, so the action shows there as well; without a column it stays hidden with the pane.
+export const PANE_FRAME_SLACK = 24
+
+export const getFloatingActionInsetRight = ({ paneInsetRight = 0, screenInsetRight = 0, viewport, windowWidth }) => {
+    if (!viewport?.active) return paneInsetRight
+    if (viewport.hidden) return screenInsetRight
+    const frame = windowWidth - viewport.right - screenInsetRight
+    return frame >= 0 && frame <= PANE_FRAME_SLACK ? screenInsetRight : paneInsetRight
+}
+
+// The task action's horizontal placement. It sits inside the app tree, which <body> pads by the side
+// insets, so the right inset is not added again. In the column it is fixed to the viewport instead:
+// the tree ends where the padding starts, and its scroll containers clip whatever reaches past that.
+export const getFloatingActionPlacement = (safeAreaRight = 0) =>
+    isFloatingActionInInsetColumn(safeAreaRight)
+        ? { position: 'fixed', right: (safeAreaRight - FLOATING_ACTION_SIZE) / 2 }
+        : { position: 'absolute', right: FLOATING_ACTION_VIEWPORT_GAP }
+
 export const getLoadingDataBottom = safeAreaBottom =>
     getFloatingActionBottom(safeAreaBottom) + (FLOATING_ACTION_SIZE - LOADING_DATA_CONTAINER_SIZE) / 2

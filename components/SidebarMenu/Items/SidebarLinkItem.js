@@ -2,7 +2,7 @@ import React from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
-import styles from '../../styles/global'
+import styles, { SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
 import Icon from '../../Icon'
 import { getUserItemTheme } from '../Themes'
 import useCollapsibleSidebar from '../Collapsible/UseCollapsibleSidebar'
@@ -58,7 +58,7 @@ const localStyles = StyleSheet.create({
     container: {
         alignItems: 'center',
         flexDirection: 'row',
-        height: 48,
+        height: SIDEBAR_ITEM_HEIGHT,
         paddingLeft: 26,
     },
     containerCollapsed: {
