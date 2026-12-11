@@ -1367,3 +1367,45 @@ frame (6s) and a halo that breathes (3.2s)**, and the **workspace frame glows to
 Pinned by `assistantProgressGlow.test.js`, the dark-card case in `AssistantProgress.test.js` and
 `browser-tests/at3238` (Assistant Mode, task chat and popup; light/dark; with and without reduced
 motion; geometry, keyframe properties, contrast, aria).
+
+## Side safe-area insets and resizing screens (iPhone Duo, 2026-12-11)
+
+The iPhone Duo's outer display puts its status-bar column down the **right** edge (about 84pt of
+466), and a landscape iPhone has a camera inset on one side. These rules came out of preparing
+for it. They hold in Safari, the installed web app and the iOS shell alike.
+
+- **Side insets are already reserved by `<body>`** (`padding-left/right: env(safe-area-inset-*)`).
+  A control positioned inside the app tree (absolute, or in a `display: contents` overlay layer)
+  adds only the bottom inset. `FloatingAddTaskButton` and `getUndoOverlayPosition` used to add
+  the right inset again and sat a whole inset too far in. Only `position: fixed` portals, which
+  ignore body padding, add side insets themselves (`LoadingData`, `FloatingAssistantVoiceCall`,
+  the bottom sheet).
+- **Side strips are painted from the page** (`ShellInsetPainter` + `utils/edgeSurfaceBands.js`).
+  The strip beside each side inset copies the opaque surface that reaches that edge, in bands
+  from top to bottom (top bar, content, sidebar, an open sheet). It looks through elements that do
+  not reach the edge, that reach less than 32px into the content (an overflowing chip, a scroll
+  track) and translucent overlays, and re-samples 120ms after the DOM settles
+  (MutationObserver), so routes, drawers and dark mode follow without a hard-coded layout. Login-
+  like routes use the LoginBg gradient instead. The top strip stays shell-only.
+- **Same-size orientation changes.** A 180° turn keeps `innerWidth/innerHeight` but swaps the side
+  insets. `useWindowSize` therefore re-renders on `orientationchange` / `screen.orientation`
+  `change` (again after 300ms, because WebKit can publish the new `env()` values late) and calls
+  `invalidateSafeAreaInsets()`. That bumps `window.__alldoneSafeAreaGeneration`, which the
+  vendored popover's copy of the cache also checks.
+- **A width change is a new screen for the keyboard tracker.** `utils/virtualKeyboard.js` resets
+  its height baseline when `innerWidth` changes, even while a field has focus. Otherwise folding
+  from the inner to the outer display (867 to about 618 CSS px) read as an open keyboard and hid
+  the "+" until blur. Trade-off: rotating an Android phone with the keyboard already up reports it
+  closed until it next opens or the field blurs (only the "+" reads the signal).
+- **Never size from a module-load `Dimensions` reading**; the screen changes while the app runs.
+  `TaskItemTags` uses `calc(100vw - 24px)`.
+- **Content that overflows past the right edge is invisible on a plain phone but shows in a side
+  inset.** Anna's empty-chat card (`NoComment`) had a `width: '100%'` text column beside its icon,
+  which pushed its project chip off the card into the Duo's status-bar column; the column now grows
+  from zero and the chip is gone (the Last comment header names the project).
+
+Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
+(gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at
+`http://localhost:19006/?emulator=true`. The shell never switches to the emulators on its own
+(`isLocalBrowser` excludes it), and a previous OTA bundle on the simulator overrides `server.url`
+until the app is uninstalled.

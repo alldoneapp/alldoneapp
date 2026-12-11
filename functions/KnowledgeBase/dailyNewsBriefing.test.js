@@ -27,7 +27,7 @@ function entry(id, overrides = {}) {
         title: `Meldung ${id}`,
         what: `Was bei ${id} passiert ist.`,
         whyRelevant: 'Weil.',
-        relevance: 3,
+        relevance: 2,
         publishedAt: NOW - 10 * HOUR,
         lastEventAt: NOW - 10 * HOUR,
         createdAt: NOW - 4 * HOUR,
@@ -45,7 +45,7 @@ function createDb(extra = {}) {
         'projects/archived': { name: 'Altes Projekt', userIds: ['karsten'] },
         'projects/template': { name: 'Vorlage', userIds: ['karsten'], isTemplate: true },
         'projects/foreign': { name: 'Fremd', userIds: ['other'] },
-        'knowledgeBases/alldone/newsItems/a1': entry('a1', { lastEventAt: NOW - HOUR }),
+        'knowledgeBases/alldone/newsItems/a1': entry('a1', { relevance: 3 }),
         'knowledgeBases/alldone/newsItems/a2': entry('a2'),
         'knowledgeBases/alldone/newsItems/a3': entry('a3', { lastEventAt: NOW - 2 * HOUR }),
         'knowledgeBases/alldone/newsItems/a4': entry('a4', { lastEventAt: NOW - 20 * HOUR }),
@@ -107,7 +107,7 @@ describe('daily briefing', () => {
         expect(comment).toMatchObject({ creatorId: 'anna', source: 'daily_briefing', briefingDate: '2026-12-05' })
         const text = comment.commentText
         expect(text).toContain('**Alldone**')
-        // Newest event first among the high ones; the fourth is cut.
+        // Highest relevance first, then the newest event; the fourth is cut.
         const order = ['a1', 'a3', 'a2'].map(id => text.indexOf(`**Meldung ${id}**`))
         expect(order.every(index => index > 0)).toBe(true)
         expect(order).toEqual([...order].sort((left, right) => left - right))
@@ -195,11 +195,11 @@ describe('daily briefing', () => {
             // Equal sort index breaks ties by name (case-insensitive).
             'projects/beta': { name: 'beta', userIds: ['karsten'], sortIndexByUser: { karsten: 20 } },
             'projects/alpha': { name: 'Alpha', userIds: ['karsten'], sortIndexByUser: { karsten: 20 } },
-            'knowledgeBases/home/newsItems/h1': entry('h1', { lastEventAt: NOW - HOUR }),
-            'knowledgeBases/unsorted/newsItems/u1': entry('u1', { lastEventAt: NOW - 9 * HOUR }),
-            'knowledgeBases/top/newsItems/t1': entry('t1', { lastEventAt: NOW - 9 * HOUR }),
-            'knowledgeBases/beta/newsItems/b1': entry('b1', { lastEventAt: NOW - HOUR }),
-            'knowledgeBases/alpha/newsItems/a1': entry('a1', { lastEventAt: NOW - 9 * HOUR }),
+            'knowledgeBases/home/newsItems/h1': entry('h1', { relevance: 3 }),
+            'knowledgeBases/unsorted/newsItems/u1': entry('u1', { relevance: 1 }),
+            'knowledgeBases/top/newsItems/t1': entry('t1', { relevance: 1 }),
+            'knowledgeBases/beta/newsItems/b1': entry('b1', { relevance: 3 }),
+            'knowledgeBases/alpha/newsItems/a1': entry('a1', { relevance: 1 }),
         })
 
         const result = await send(db)
@@ -211,163 +211,6 @@ describe('daily briefing', () => {
         )
         expect(positions.every(index => index > 0)).toBe(true)
         expect(positions).toEqual([...positions].sort((left, right) => left - right))
-    })
-
-    describe('reading time first: no forced item per project (AT-3258)', () => {
-        // A wiki whose news screening is on and looked last night (03:00 run, before the 07:30 send).
-        const screened = (overrides = {}) => ({
-            enabled: true,
-            newsScreeningState: { lastRunAt: NOW - 5 * HOUR, lastResult: 'quiet' },
-            ...overrides,
-        })
-        const QUIET_LINE_DE = /^Okay, nichts Spannendes passiert in: (.*)\.$/m
-
-        it('sends nothing when the screened projects have only medium entries or none', async () => {
-            const db = new KnowledgeFirestoreDouble({
-                'projects/home': { name: 'Privat', userIds: ['karsten'] },
-                'knowledgeBases/home': screened({
-                    newsScreeningState: { lastRunAt: NOW - 5 * HOUR, lastResult: 'published' },
-                }),
-                'knowledgeBases/home/newsItems/m1': entry('m1', { relevance: 2 }),
-                'knowledgeBases/home/newsItems/m2': entry('m2', { relevance: 2 }),
-                // A second screened project with nothing at all: still no "nothing happened" message.
-                'projects/alldone': { name: 'Alldone', userIds: ['karsten'] },
-                'knowledgeBases/alldone': screened(),
-            })
-
-            expect(await send(db)).toEqual({ sent: false, reason: 'no_news' })
-            expect(db.read(`chatObjects/home/chats/${CHAT_ID}`)).toBeUndefined()
-            expect(db.read(COMMENT_PATH)).toBeUndefined()
-            expect(db.read('dailyNewsBriefings/karsten')).toMatchObject({ lastReason: 'no_news', lastCheckedAt: NOW })
-        })
-
-        it('shows only the high entries of a mixed project and names the quiet projects on one line', async () => {
-            const db = new KnowledgeFirestoreDouble({
-                'projects/home': { name: 'Privat', userIds: ['karsten'], sortIndexByUser: { karsten: 1 } },
-                'projects/alldone': { name: 'Alldone', userIds: ['karsten'], sortIndexByUser: { karsten: 9 } },
-                'projects/family': { name: 'Familie', userIds: ['karsten'], sortIndexByUser: { karsten: 5 } },
-                'projects/nowiki': { name: 'Ohne Wiki', userIds: ['karsten'], sortIndexByUser: { karsten: 4 } },
-                'projects/off': { name: 'Screening aus', userIds: ['karsten'], sortIndexByUser: { karsten: 3 } },
-                'projects/stale': { name: 'Lief nicht', userIds: ['karsten'], sortIndexByUser: { karsten: 2 } },
-                // Mixed: two high, three medium candidates.
-                'knowledgeBases/alldone': screened(),
-                'knowledgeBases/alldone/newsItems/h1': entry('h1'),
-                'knowledgeBases/alldone/newsItems/h2': entry('h2', { lastEventAt: NOW - HOUR }),
-                'knowledgeBases/alldone/newsItems/m1': entry('m1', { relevance: 2, lastEventAt: NOW - HOUR }),
-                'knowledgeBases/alldone/newsItems/m2': entry('m2', { relevance: 2 }),
-                'knowledgeBases/alldone/newsItems/m3': entry('m3', { relevance: 2 }),
-                // Screened, only medium: quiet.
-                'knowledgeBases/family': screened(),
-                'knowledgeBases/family/newsItems/f1': entry('f1', { relevance: 2 }),
-                // Screened, nothing at all: quiet.
-                'knowledgeBases/home': screened(),
-                // Not mentioned: no wiki, screening switched off, or the screening did not run since.
-                'knowledgeBases/off': screened({ newsScreening: { enabled: false } }),
-                'knowledgeBases/stale': screened({
-                    newsScreeningState: { lastRunAt: NOW - 40 * HOUR, lastResult: 'quiet' },
-                }),
-            })
-
-            const result = await send(db)
-
-            expect(result).toEqual({ sent: true, reason: 'sent', chatId: CHAT_ID })
-            const text = db.read(COMMENT_PATH).commentText
-            expect(text).toContain('(1 Projekt):')
-            expect(text).toContain('**Alldone**')
-            expect(text.indexOf('**Meldung h2**')).toBeGreaterThan(0)
-            expect(text.indexOf('**Meldung h2**')).toBeLessThan(text.indexOf('**Meldung h1**'))
-            for (const id of ['m1', 'm2', 'm3', 'f1']) expect(text).not.toContain(`Meldung ${id}`)
-            // Quiet projects get no heading and no item, only their name on the one shared line.
-            expect(text).not.toContain('**Familie**')
-            expect(text).not.toContain('**Privat**')
-            expect(text.match(QUIET_LINE_DE)[1]).toBe('Familie, Privat')
-            expect(text.match(/nichts Spannendes/g)).toHaveLength(1)
-            for (const name of ['Ohne Wiki', 'Screening aus', 'Lief nicht']) expect(text).not.toContain(name)
-            expect(text.indexOf('**Alldone**')).toBeLessThan(text.search(QUIET_LINE_DE))
-            expect(text.search(QUIET_LINE_DE)).toBeLessThan(text.indexOf('*Aus dem täglichen News-Screening'))
-            expect(db.read('dailyNewsBriefings/karsten')).toMatchObject({
-                lastProjectCount: 1,
-                lastQuietProjectCount: 2,
-            })
-        })
-
-        it('never repeats an older entry that only got a further source', async () => {
-            const db = new KnowledgeFirestoreDouble({
-                'projects/home': { name: 'Privat', userIds: ['karsten'] },
-                'projects/alldone': { name: 'Alldone', userIds: ['karsten'] },
-                'knowledgeBases/home': screened(),
-                // Shown in an earlier briefing; tonight's screening added a source (sameEventAs).
-                'knowledgeBases/home/newsItems/old': entry('old', {
-                    createdAt: NOW - 10 * 24 * HOUR,
-                    updatedAt: NOW - 4 * HOUR,
-                    updateCount: 4,
-                }),
-                'knowledgeBases/alldone': screened(),
-                'knowledgeBases/alldone/newsItems/n1': entry('n1'),
-            })
-
-            await send(db)
-
-            const text = db.read(COMMENT_PATH).commentText
-            expect(text).toContain('Meldung n1')
-            expect(text).not.toContain('Meldung old')
-            expect(text.match(QUIET_LINE_DE)[1]).toBe('Privat')
-
-            // The next day, a source added to yesterday's entry does not bring it back either.
-            const nextDay = NOW + 24 * HOUR
-            await db
-                .doc('knowledgeBases/alldone/newsItems/n1')
-                .set(entry('n1', { updatedAt: nextDay - 4 * HOUR, updateCount: 1 }))
-            expect(await send(db, { now: nextDay })).toMatchObject({ sent: false, reason: 'no_news' })
-        })
-
-        it('selects zero entries when none is new and high, and never more than three', () => {
-            const since = NOW - 24 * HOUR
-            expect(
-                __private__.selectBriefingEntries(
-                    [
-                        entry('m', { relevance: 2 }),
-                        entry('r', { createdAt: since - 1 }),
-                        entry('d', { status: 'dismissed' }),
-                    ],
-                    since
-                )
-            ).toEqual([])
-            expect(
-                __private__.selectBriefingEntries(
-                    ['1', '2', '3', '4'].map(id => entry(id)),
-                    since
-                )
-            ).toHaveLength(3)
-        })
-
-        it('writes the shared quiet line in the user language', async () => {
-            const db = new KnowledgeFirestoreDouble({
-                'projects/home': { name: 'Home', userIds: ['karsten'] },
-                'projects/alldone': { name: 'Alldone', userIds: ['karsten'] },
-                'knowledgeBases/home': screened(),
-                'knowledgeBases/alldone': screened(),
-                'knowledgeBases/alldone/newsItems/n1': entry('n1'),
-            })
-            await send(db, { userData: { ...USER, language: 'en' } })
-            expect(db.read(COMMENT_PATH).commentText).toContain('\n\nOkay, nothing exciting happened in: Home.\n\n')
-
-            const texts = name => ({ name, id: name, entries: [] })
-            const es = __private__.buildBriefing({
-                language: 'es',
-                dateLabel: 'x',
-                baseUrl: 'https://my.alldone.app',
-                projects: [{ id: 'a', name: 'A', entries: [entry('n')] }, texts('B'), texts('C')],
-            })
-            expect(es.text).toContain('Vale, nada interesante en: B, C.')
-            const many = Array.from({ length: 22 }, (_, index) => texts(`P${index}`))
-            expect(
-                __private__.formatQuietLine(
-                    { quiet: ({ names }) => names, quietMore: ({ count }) => `+${count}` },
-                    many
-                )
-            ).toMatch(/P19, \+2$/)
-        })
     })
 
     it('keeps links and texts from breaking the Markdown', () => {

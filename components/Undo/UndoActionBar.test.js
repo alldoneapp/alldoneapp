@@ -32,11 +32,13 @@ describe('UndoActionBar layout', () => {
         expect(undoActionBarStyles.container.marginBottom).toBeUndefined()
     })
 
+    // <body> already pads the side insets; only the home indicator is added here,
+    // exactly as for the task action beside it.
     it('keeps the banner in the safe area and leaves room for the task action in a narrow viewport', () => {
         const position = getUndoOverlayPosition({ left: 47, right: 12, bottom: 34 })
         expect(position).toEqual({
-            left: FLOATING_ACTION_VIEWPORT_GAP + 47,
-            right: FLOATING_ACTION_VIEWPORT_GAP + FLOATING_ACTION_SIZE + FLOATING_ACTION_STACK_GAP + 12,
+            left: FLOATING_ACTION_VIEWPORT_GAP,
+            right: FLOATING_ACTION_VIEWPORT_GAP + FLOATING_ACTION_SIZE + FLOATING_ACTION_STACK_GAP,
             bottom: FLOATING_ACTION_VIEWPORT_GAP + 34,
         })
         expect(undoActionBarStyles.container.width).toBe('100%')

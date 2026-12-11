@@ -628,6 +628,39 @@ describe('startVirtualKeyboardViewport', () => {
             stop()
         })
 
+        // iPhone Duo / foldables: folding from the inner to the outer display while a
+        // field has focus shrinks the layout viewport by far more than a URL bar,
+        // but it changes the width too, which a keyboard never does.
+        it('does not mistake folding to a smaller display while typing for a keyboard', () => {
+            const innerWidth = window.innerWidth
+            const setLayoutWidth = width =>
+                Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
+            try {
+                setLayoutWidth(669)
+                setLayoutHeight(867)
+                const viewport = installVisualViewport({ height: 867 })
+                const { field } = buildSurface()
+                const stop = startVirtualKeyboardViewport()
+
+                field.focus()
+                setLayoutWidth(382)
+                setLayoutHeight(618)
+                viewport.height = 618
+                viewport.emit('resize')
+                expect(visible()).toBe(false)
+
+                // A keyboard opening on the outer display is still recognised.
+                setLayoutHeight(618 - KEYBOARD_HEIGHT)
+                viewport.height = 618 - KEYBOARD_HEIGHT
+                viewport.emit('resize')
+                expect(visible()).toBe(true)
+                stop()
+            } finally {
+                setLayoutWidth(innerWidth)
+                setLayoutHeight(LAYOUT_HEIGHT)
+            }
+        })
+
         it('ignores a URL-bar-sized viewport change', () => {
             const viewport = installVisualViewport()
             const { field } = buildSurface()

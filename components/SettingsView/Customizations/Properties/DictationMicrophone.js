@@ -203,8 +203,6 @@ export default function DictationMicrophone() {
                         icon={'edit-2'}
                         type={'ghost'}
                         title={currentLabel}
-                        buttonStyle={localStyles.valueButton}
-                        titleStyle={localStyles.valueTitle}
                         onPress={() => {
                             // Re-read on open: automatic may have learned something since mount, and
                             // devices come and go while Settings stays mounted.
@@ -234,27 +232,9 @@ const localStyles = StyleSheet.create({
         flex: 1,
         justifyContent: 'flex-start',
     },
-    // Unlike its neighbours, this row's value is long ("System default (chosen by the browser)"
-    // plus the resolved device), so the value side has to give way too. A react-native-web View
-    // does not shrink by default (flex-shrink: 0): without the shrink chain below — section, then
-    // button, then title — the button keeps its full text width, overflows its capped section
-    // towards the start and paints over the label on a narrow phone. Now the value keeps at most
-    // 65% of the row, the label the rest, and each truncates with an ellipsis. No flexBasis here:
-    // index.html forces `flex-basis: auto` on every element.
     settingRowRight: {
         justifyContent: 'flex-end',
         maxWidth: '65%',
-        flexShrink: 1,
-        minWidth: 0,
-    },
-    valueButton: {
-        flexShrink: 1,
-        minWidth: 0,
-        maxWidth: '100%',
-    },
-    valueTitle: {
-        flexShrink: 1,
-        minWidth: 0,
     },
     optionsContainer: {
         backgroundColor: colors.Secondary400,

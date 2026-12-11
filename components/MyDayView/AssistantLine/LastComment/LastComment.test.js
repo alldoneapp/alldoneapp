@@ -69,9 +69,7 @@ describe('LastComment', () => {
         const assistant = { uid: 'assistant-1' }
         const tree = renderer.create(<LastComment project={project} assistant={assistant} />)
 
-        expect(tree.root.findByType(NoComment).props).toMatchObject({
-            projectId: 'project-1',
-            assistant,
-        })
+        // The header above names the project, so the empty card gets none (2026-12-11).
+        expect(tree.root.findByType(NoComment).props).toEqual({ assistant })
     })
 })

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Dimensions, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import TaskSummarizeTags from '../Tags/TaskSummarizeTags'
 import { useSelector } from 'react-redux'
 import { checkIfInMyDay } from '../MyDayView/MyDayTasks/MyDayOpenTasks/myDayOpenTasksHelper'
@@ -184,7 +184,9 @@ const localStyles = StyleSheet.create({
     tagsGroup: {
         position: 'absolute',
         right: 0,
-        width: Dimensions.get('screen').width - 24,
+        // Live viewport width, not a module-load reading: the screen changes when
+        // an iPhone Duo is folded or unfolded, a phone turns, or a window resizes.
+        width: 'calc(100vw - 24px)',
         alignContent: 'flex-end',
         justifyContent: 'flex-end',
         flexDirection: 'row',

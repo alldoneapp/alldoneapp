@@ -1,11 +1,9 @@
 import React from 'react'
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, SafeAreaView, Dimensions } from 'react-native'
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, SafeAreaView } from 'react-native'
 import Icon from '../Icon'
 import Colors from '../../Themes/Colors'
 
 import { adaptiveColor, themed } from '../../Themes/colorMode'
-
-const { width } = Dimensions.get('window')
 
 export default function WebAppMockup({ onContinue, taskName = 'Prepare meeting with Claudia', style }) {
     return (

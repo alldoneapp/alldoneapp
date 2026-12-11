@@ -293,6 +293,7 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
     let keyboardOpen = false
     let revealFrame = null
     let baselineLayoutHeight = window.innerHeight
+    let baselineLayoutWidth = window.innerWidth
     const timers = new Set()
 
     const revealNow = () => {
@@ -327,8 +328,20 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
 
         const editing = isEditableElement(document.activeElement)
         // With nothing focused there is no keyboard, so this is the honest
-        // full-height reading to compare later shrinks against.
-        if (!editing) baselineLayoutHeight = window.innerHeight
+        // full-height reading to compare later shrinks against. A software
+        // keyboard never changes the width, so a new width (folding an iPhone
+        // Duo or another foldable, a rotation, a desktop window resized while
+        // typing) is a new screen whose height cannot be compared with the old
+        // one: take it as the baseline even while a field has focus. Otherwise
+        // folding from the inner to the outer display (867 to about 618 CSS px)
+        // reads as an open keyboard, and the "+" stays hidden until the field
+        // blurs. Trade-off: rotating an Android phone while its keyboard is
+        // already up reports the keyboard closed until it next opens or the
+        // field blurs.
+        if (!editing || window.innerWidth !== baselineLayoutWidth) {
+            baselineLayoutHeight = window.innerHeight
+            baselineLayoutWidth = window.innerWidth
+        }
 
         const wasOpen = keyboardOpen
         const insetOpen = applyKeyboardInset(measureKeyboardInset())

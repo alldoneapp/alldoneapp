@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet, TouchableOpacity } from 'react-native'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import renderer, { act } from 'react-test-renderer'
 
 import NoComment from './NoComment'
@@ -7,16 +7,9 @@ import { ProjectSectionLastCommentTintContext } from '../../../TaskListView/Task
 import { colors } from '../../../styles/global'
 import { createBotQuickTopic } from '../../../../utils/assistantHelper'
 
-jest.mock('react-redux', () => ({
-    useSelector: selector => selector({ selectedProjectIndex: 0 }),
-}))
 jest.mock('../../../../utils/assistantHelper', () => ({ createBotQuickTopic: jest.fn() }))
 jest.mock('../../../../i18n/TranslationService', () => ({ translate: key => key }))
-jest.mock('../../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
-    checkIfSelectedAllProjects: () => false,
-}))
 jest.mock('../../../Icon', () => 'Icon')
-jest.mock('../LastComment/ProjectTagIndicator', () => 'ProjectTagIndicator')
 
 const backgroundColorOf = tree => StyleSheet.flatten(tree.root.findByType(TouchableOpacity).props.style).backgroundColor
 
@@ -49,6 +42,26 @@ describe('NoComment new topic (AT-3249)', () => {
         act(() => tree.root.findByType(TouchableOpacity).props.onPress())
 
         expect(createBotQuickTopic).toHaveBeenCalledWith(assistant, '', { autoTitle: true })
+        act(() => tree.unmount())
+    })
+})
+
+describe('NoComment layout (iPhone Duo, 2026-12-11)', () => {
+    it('keeps its text inside the card: the column grows from zero next to the icon', () => {
+        const tree = renderer.create(<NoComment assistant={{ uid: 'assistant-1' }} />)
+        const card = tree.root.findByType(TouchableOpacity)
+        const textColumn = card.findAllByType(View).find(view => StyleSheet.flatten(view.props.style)?.flexGrow === 1)
+
+        // width: '100%' beside the icon pushed whatever followed it past the card and the
+        // screen edge (web-bundler/index.html sizes nothing by flex-basis).
+        expect(StyleSheet.flatten(textColumn.props.style)).toEqual(expect.objectContaining({ width: 0, flexGrow: 1 }))
+        act(() => tree.unmount())
+    })
+
+    it('names no project of its own; the Last comment header above it does', () => {
+        const tree = renderer.create(<NoComment assistant={{ uid: 'assistant-1' }} />)
+
+        expect(tree.root.findAll(node => node.props.testID === 'last-comment-project-tag')).toHaveLength(0)
         act(() => tree.unmount())
     })
 })

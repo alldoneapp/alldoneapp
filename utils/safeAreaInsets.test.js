@@ -1,6 +1,11 @@
 /** @jest-environment jsdom */
 
-import { getSafeAreaBottomInset, getSafeAreaInsets } from './safeAreaInsets'
+import {
+    SAFE_AREA_GENERATION_GLOBAL,
+    getSafeAreaBottomInset,
+    getSafeAreaInsets,
+    invalidateSafeAreaInsets,
+} from './safeAreaInsets'
 
 describe('safeAreaInsets', () => {
     afterEach(() => jest.restoreAllMocks())
@@ -28,5 +33,23 @@ describe('safeAreaInsets', () => {
         })
 
         expect(getSafeAreaInsets()).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+    })
+
+    // Landscape-left to landscape-right (or the iPhone Duo's outer display) keeps
+    // the size but moves the inset to the other side.
+    it('keeps the measurement at the same size until an orientation change invalidates it', () => {
+        let insets = { paddingTop: '0px', paddingRight: '0px', paddingBottom: '21px', paddingLeft: '59px' }
+        jest.spyOn(window, 'getComputedStyle').mockImplementation(() => insets)
+        invalidateSafeAreaInsets()
+
+        expect(getSafeAreaInsets()).toEqual({ top: 0, right: 0, bottom: 21, left: 59 })
+
+        insets = { paddingTop: '0px', paddingRight: '59px', paddingBottom: '21px', paddingLeft: '0px' }
+        expect(getSafeAreaInsets()).toEqual({ top: 0, right: 0, bottom: 21, left: 59 })
+
+        const generation = window[SAFE_AREA_GENERATION_GLOBAL]
+        invalidateSafeAreaInsets()
+        expect(window[SAFE_AREA_GENERATION_GLOBAL]).toBe(generation + 1)
+        expect(getSafeAreaInsets()).toEqual({ top: 0, right: 59, bottom: 21, left: 0 })
     })
 })

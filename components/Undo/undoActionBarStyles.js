@@ -11,9 +11,16 @@ import {
 
 // Leave the same edge gap as the task action, and reserve its width plus a gap
 // so the two controls can share a row even on a narrow phone.
-export const getUndoOverlayPosition = ({ bottom = 0, left = 0, right = 0 } = {}) => ({
-    left: FLOATING_ACTION_VIEWPORT_GAP + left,
-    right: FLOATING_ACTION_VIEWPORT_GAP + right + FLOATING_ACTION_SIZE + FLOATING_ACTION_STACK_GAP,
+//
+// Only the bottom inset is added. The bar is positioned inside the app tree,
+// which <body> already pads by the left and right safe-area insets (AT-2314),
+// while the bottom (home indicator) is deliberately not reserved. Adding the side
+// insets again moved the bar a whole inset in from a landscape iPhone's camera
+// side and from the iPhone Duo's status-bar column, and out of line with the
+// task action, which follows the same rule.
+export const getUndoOverlayPosition = ({ bottom = 0 } = {}) => ({
+    left: FLOATING_ACTION_VIEWPORT_GAP,
+    right: FLOATING_ACTION_VIEWPORT_GAP + FLOATING_ACTION_SIZE + FLOATING_ACTION_STACK_GAP,
     bottom: getFloatingActionBottom(bottom),
 })
 

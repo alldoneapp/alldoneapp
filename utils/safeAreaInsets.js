@@ -6,6 +6,21 @@
 const ZERO_INSETS = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 })
 let cachedMeasurement = null
 
+// A turn by 180 degrees (landscape-left to landscape-right, or the iPhone Duo's
+// outer display moving its status-bar column to the opposite edge) keeps the
+// viewport size but swaps the left and right insets, so the size alone cannot key
+// the cache. useWindowSize invalidates it on every orientation change. The
+// generation counter is global so that the vendored popover library's copy of
+// this cache (replacement_node_modules) drops its measurement as well.
+export const SAFE_AREA_GENERATION_GLOBAL = '__alldoneSafeAreaGeneration'
+
+const getGeneration = () => (typeof window !== 'undefined' && window[SAFE_AREA_GENERATION_GLOBAL]) || 0
+
+export const invalidateSafeAreaInsets = () => {
+    cachedMeasurement = null
+    if (typeof window !== 'undefined') window[SAFE_AREA_GENERATION_GLOBAL] = getGeneration() + 1
+}
+
 const toPixels = value => {
     const parsed = Number.parseFloat(value)
     return Number.isFinite(parsed) ? parsed : 0
@@ -19,13 +34,15 @@ export const getSafeAreaInsets = () => {
         width: window.innerWidth,
         height: window.innerHeight,
         getComputedStyle: window.getComputedStyle,
+        generation: getGeneration(),
     }
     if (
         cachedMeasurement &&
         cachedMeasurement.body === cacheKey.body &&
         cachedMeasurement.width === cacheKey.width &&
         cachedMeasurement.height === cacheKey.height &&
-        cachedMeasurement.getComputedStyle === cacheKey.getComputedStyle
+        cachedMeasurement.getComputedStyle === cacheKey.getComputedStyle &&
+        cachedMeasurement.generation === cacheKey.generation
     ) {
         return cachedMeasurement.insets
     }

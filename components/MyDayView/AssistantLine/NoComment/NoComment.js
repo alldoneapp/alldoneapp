@@ -1,25 +1,23 @@
 import React from 'react'
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native'
-import { useSelector } from 'react-redux'
 
 import styles, { colors } from '../../../styles/global'
 import Icon from '../../../Icon'
 import { translate } from '../../../../i18n/TranslationService'
 import { createBotQuickTopic } from '../../../../utils/assistantHelper'
-import { checkIfSelectedAllProjects } from '../../../SettingsView/ProjectsSettings/ProjectHelper'
-import ProjectTagIndicator from '../LastComment/ProjectTagIndicator'
 import { LAST_COMMENT_PREVIEW_HEIGHT } from '../LastComment/lastCommentLayout'
 import { useProjectSectionLastCommentTint } from '../../../TaskListView/TaskHierarchy'
 
-export default function NoComment({ projectId, assistant }) {
-    const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
+// The card names no project: on the All projects line the header above it already says "Last
+// comment in ● Project" (LastCommentArea, 2026-11-13). Its old project chip sat after a text column
+// that took the card's full width, so it was pushed past the card and the screen edge, where it
+// showed only in a side safe-area inset (the iPhone Duo's status-bar column, 2026-12-11).
+export default function NoComment({ assistant }) {
     const projectLastCommentTint = useProjectSectionLastCommentTint()
 
     const createNewChat = () => {
         createBotQuickTopic(assistant, '', { autoTitle: true })
     }
-
-    const inAllProjects = checkIfSelectedAllProjects(selectedProjectIndex)
 
     return (
         <View style={localStyles.container}>
@@ -36,7 +34,6 @@ export default function NoComment({ projectId, assistant }) {
                         {translate('Click here to start a new chat')}
                     </Text>
                 </View>
-                {inAllProjects && <ProjectTagIndicator projectId={projectId} />}
             </TouchableOpacity>
         </View>
     )
@@ -56,7 +53,8 @@ const localStyles = StyleSheet.create({
         paddingVertical: 12,
     },
     textContainer: {
-        width: '100%',
+        width: 0,
+        flexGrow: 1,
         paddingRight: 20,
         justifyContent: 'center',
     },

@@ -26,7 +26,7 @@ export default function LastComment({
     if (!hasNotification && !hasValidLastCommentData) {
         return compact ? null : (
             <View style={localStyles.container}>
-                <NoComment projectId={project.id} assistant={assistant} />
+                <NoComment assistant={assistant} />
             </View>
         )
     }

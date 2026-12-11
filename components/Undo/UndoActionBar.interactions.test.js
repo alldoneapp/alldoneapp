@@ -73,7 +73,8 @@ describe('UndoActionBar interactions', () => {
         const tree = renderActionBar()
         const overlayStyle = tree.root.findByProps({ testID: 'undo-action-overlay' }).props.style
 
-        expect(overlayStyle[1]).toEqual({ left: 71, right: 104, bottom: 58 })
+        // Side insets come from <body>'s padding; only the home indicator is added.
+        expect(overlayStyle[1]).toEqual({ left: 24, right: 92, bottom: 58 })
     })
 
     it('dismisses when the notification background is pressed without undoing', () => {

@@ -155,13 +155,16 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
         expect(mockDispatch).toHaveBeenCalledWith({ type: 'Clear pending web share target' })
     })
 
-    it('is anchored to the safe bottom-right corner of the screen', () => {
+    // The side insets come from <body>'s padding; adding them here doubled them
+    // (a whole inset in from the iPhone Duo's status-bar column). The mocked
+    // right inset of 3 must therefore not show up.
+    it('is anchored to the safe bottom-right corner of the screen, adding only the bottom inset', () => {
         const tree = renderButton()
         const wrapper = tree.root.findByProps({ testID: 'floating-add-task-button' })
         const styles = StyleSheet.flatten(wrapper.props.style)
         const addTask = tree.root.findByType('AddTaskTag')
 
-        expect(styles).toMatchObject({ position: 'absolute', right: 27, bottom: 29 })
+        expect(styles).toMatchObject({ position: 'absolute', right: 24, bottom: 29 })
         expect(addTask.props.floating).toBe(true)
         expect(addTask.props.plusShortcutEnabled).toBe(true)
     })
@@ -229,7 +232,7 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
             const styles = StyleSheet.flatten(wrapper.props.style)
 
             expect(styles.opacity).toBeUndefined()
-            expect(styles).toMatchObject({ position: 'absolute', right: 27, bottom: 29 })
+            expect(styles).toMatchObject({ position: 'absolute', right: 24, bottom: 29 })
             expect(wrapper.props.pointerEvents).toBe('auto')
             expect(wrapper.props.accessibilityElementsHidden).toBe(false)
             expect(tree.root.findByType('AddTaskTag').props.plusShortcutEnabled).toBe(true)

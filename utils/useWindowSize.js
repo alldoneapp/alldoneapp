@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { getWorkspaceViewport, WORKSPACE_VIEWPORT_EVENT } from './workspaceViewport'
+import { invalidateSafeAreaInsets } from './safeAreaInsets'
 
 // App content and popup sizes follow the Alldone pane in assistant mode.
 // Shell-level layout decisions must use the physical browser/media query.
@@ -14,6 +15,13 @@ import { getWorkspaceViewport, WORKSPACE_VIEWPORT_EVENT } from './workspaceViewp
 // Seeding with the real viewport keeps the first measured layout the correct
 // one. Consumers that already guarded with `windowSize?.[1] || <fallback>` are
 // unaffected.
+// A 180-degree turn keeps the size but moves the safe-area insets to the other
+// side (the camera of a landscape iPhone, the iPhone Duo's status-bar column on
+// its outer display). An orientation change therefore drops the cached insets
+// and re-renders even at an unchanged size. WebKit can publish the new
+// env(safe-area-inset-*) values a moment after the event, hence a second pass.
+export const ORIENTATION_SETTLE_MS = 300
+
 const getInitialWindowSize = () => {
     if (typeof window === 'undefined') return [0, 0]
     const { width, height } = getWorkspaceViewport()
@@ -36,13 +44,35 @@ export default function useWindowSize() {
             sizeRef.current = nextSize
             setSize(nextSize)
         }
+        let settleTimer = null
+        const refreshForOrientation = () => {
+            invalidateSafeAreaInsets()
+            const { width, height } = getWorkspaceViewport()
+            const nextSize = [width, height]
+            sizeRef.current = nextSize
+            setSize(nextSize)
+        }
+        const onOrientationChange = () => {
+            refreshForOrientation()
+            if (settleTimer) clearTimeout(settleTimer)
+            settleTimer = setTimeout(() => {
+                settleTimer = null
+                refreshForOrientation()
+            }, ORIENTATION_SETTLE_MS)
+        }
+        const screenOrientation = window.screen?.orientation
         window.addEventListener('resize', updateSize)
         window.addEventListener(WORKSPACE_VIEWPORT_EVENT, updateSize)
+        window.addEventListener('orientationchange', onOrientationChange)
+        screenOrientation?.addEventListener?.('change', onOrientationChange)
         updateSize()
 
         return () => {
             window.removeEventListener('resize', updateSize)
             window.removeEventListener(WORKSPACE_VIEWPORT_EVENT, updateSize)
+            window.removeEventListener('orientationchange', onOrientationChange)
+            screenOrientation?.removeEventListener?.('change', onOrientationChange)
+            if (settleTimer) clearTimeout(settleTimer)
         }
     }, [])
 

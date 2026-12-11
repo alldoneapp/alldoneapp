@@ -4,7 +4,8 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
-import useWindowSize from './useWindowSize'
+import useWindowSize, { ORIENTATION_SETTLE_MS } from './useWindowSize'
+import { SAFE_AREA_GENERATION_GLOBAL } from './safeAreaInsets'
 
 const setViewport = (width, height) => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -68,5 +69,45 @@ describe('useWindowSize', () => {
         act(() => {
             tree.unmount()
         })
+    })
+
+    // A 180-degree turn (landscape-left to landscape-right, the iPhone Duo's outer
+    // display) keeps the size but moves the safe-area insets to the other side.
+    it('re-renders and drops the cached safe-area insets on an orientation change at the same size', () => {
+        jest.useFakeTimers()
+        try {
+            setViewport(844, 390)
+
+            let tree
+            act(() => {
+                tree = renderer.create(<Probe />)
+            })
+            const generation = window[SAFE_AREA_GENERATION_GLOBAL] || 0
+            const renderCount = renders.length
+
+            act(() => {
+                window.dispatchEvent(new Event('orientationchange'))
+            })
+            expect(renders).toHaveLength(renderCount + 1)
+            expect(renders[renders.length - 1]).toEqual([844, 390])
+            expect(window[SAFE_AREA_GENERATION_GLOBAL]).toBeGreaterThan(generation)
+
+            // WebKit may publish the new insets a moment later: one more pass.
+            act(() => {
+                jest.advanceTimersByTime(ORIENTATION_SETTLE_MS)
+            })
+            expect(renders).toHaveLength(renderCount + 2)
+
+            act(() => {
+                tree.unmount()
+            })
+            act(() => {
+                window.dispatchEvent(new Event('orientationchange'))
+                jest.advanceTimersByTime(ORIENTATION_SETTLE_MS)
+            })
+            expect(renders).toHaveLength(renderCount + 2)
+        } finally {
+            jest.useRealTimers()
+        }
     })
 })

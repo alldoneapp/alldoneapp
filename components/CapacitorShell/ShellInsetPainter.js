@@ -1,61 +1,160 @@
-import React from 'react'
+import React, { useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Platform, StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
 import { isCapacitorShell } from '../../utils/CapacitorShell'
 import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
+import { sameEdgeBands, sampleEdgeBands } from '../../utils/edgeSurfaceBands'
 import { getTheme } from '../../Themes/Themes'
 import { Themes } from '../TopBar/Themes'
 import useWindowSize from '../../utils/useWindowSize'
 
 // The web shell keeps the AT-2314 strategy: <body> is padded by the safe-area
-// insets, so the status-bar and home-indicator regions show the body
-// background (white). Fine for the PWA; in the native Capacitor shell it reads
-// as unfinished chrome. This paints ONLY those inset strips with colors
-// matching the adjacent UI — layout is untouched, so the web/PWA rendering
-// cannot regress (the component renders nothing outside the shell).
+// insets, so the inset regions show the body background. This paints those
+// strips with the colours of the adjacent UI. Layout is untouched: the strips are
+// fixed, pointer-transparent and sit only inside the insets.
+//
+// - Top strip (status bar): only in the native Capacitor shell, where a white bar
+//   reads as unfinished chrome. The PWA keeps its light status bar on the body
+//   background, as AT-2314 signed off.
+// - Side strips: everywhere a side inset exists, i.e. a landscape iPhone in
+//   Safari, the installed web app and the shell, and the iPhone Duo's outer
+//   display with its status-bar column on the right. Desktop and most phones in
+//   portrait have none, so nothing renders there.
 //
 // The login screen's background is web/images/illustrations/LoginBg.svg, a
-// vertical radial gradient; these are its edge colors.
+// radial gradient that runs almost purely from top to bottom; these are its
+// edge colours.
 const LOGIN_TOP_COLOR = '#ADCCFF'
+const LOGIN_BOTTOM_COLOR = '#EBF5FF'
+const LOGIN_SIDE_GRADIENT = `linear-gradient(to bottom, ${LOGIN_TOP_COLOR}, ${LOGIN_BOTTOM_COLOR})`
 
-const LOGIN_LIKE_ROUTES = new Set(['LoginScreen', 'Onboarding', 'WhatsAppOnboarding'])
+const LOGIN_LIKE_ROUTES = new Set(['LoginScreen', 'Onboarding', 'WhatsAppOnboarding', 'PaymentSuccess'])
+
+// After the page stops changing (a route mounting, data arriving, a drawer or
+// sheet finishing its animation, the colour mode switching), sample the edges
+// again.
+const RESAMPLE_DELAY_MS = 120
+const OBSERVED_ATTRIBUTES = ['class', 'style', 'data-theme']
+
+const NO_BANDS = Object.freeze({ left: null, right: null })
+
+const sampleBothEdges = insets => {
+    const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
+    return {
+        left: sampleEdgeBands({ side: 'left', inset: insets.left, viewportWidth, viewportHeight, top: insets.top }),
+        right: sampleEdgeBands({ side: 'right', inset: insets.right, viewportWidth, viewportHeight, top: insets.top }),
+    }
+}
+
+const useSideEdgeBands = ({ enabled, insets, windowSize, routeName }) => {
+    const [bands, setBands] = useState(NO_BANDS)
+
+    useLayoutEffect(() => {
+        if (!enabled) {
+            setBands(NO_BANDS)
+            return undefined
+        }
+
+        let timer = null
+        const measure = () => {
+            timer = null
+            const next = sampleBothEdges(insets)
+            setBands(current => (sameEdgeBands(current, next) ? current : next))
+        }
+        const schedule = () => {
+            if (timer) clearTimeout(timer)
+            timer = setTimeout(measure, RESAMPLE_DELAY_MS)
+        }
+
+        measure()
+        const observer = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : null
+        observer?.observe(document.documentElement, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: OBSERVED_ATTRIBUTES,
+        })
+        return () => {
+            observer?.disconnect()
+            if (timer) clearTimeout(timer)
+        }
+        // windowSize is only a trigger: a rotation or a fold moves every surface.
+    }, [enabled, insets.top, insets.left, insets.right, windowSize[0], windowSize[1], routeName])
+
+    return bands
+}
+
+const stripStyle = style => ({ position: 'fixed', zIndex: 1, pointerEvents: 'none', ...style })
 
 export default function ShellInsetPainter({ routeName }) {
     const themeName = useSelector(state => state.loggedUser?.themeName)
-    // Re-render on rotation/resize so the re-measured insets apply.
-    useWindowSize()
-
-    if (!isCapacitorShell()) return null
+    // Re-render on rotation, folding and resizing so the re-measured insets apply.
+    const windowSize = useWindowSize()
 
     const insets = getSafeAreaInsets()
-    // Only the TOP inset is painted (behind the status bar, matching the
-    // header). The bottom home-indicator region is not reserved at all
-    // anymore — content flows under it (see the #root comment in the HTML
-    // templates), so painting it would cover real content.
-    if (!insets.top) return null
-
     const isLoginLike = LOGIN_LIKE_ROUTES.has(routeName)
-    const topColor = isLoginLike ? LOGIN_TOP_COLOR : getTheme(Themes, themeName, 'TopBar').container.backgroundColor
+    const hasSideInset = insets.left > 0 || insets.right > 0
+    const bands = useSideEdgeBands({ enabled: hasSideInset && !isLoginLike, insets, windowSize, routeName })
 
+    const strips = []
+
+    // Only the TOP inset is painted at the top (behind the status bar, matching
+    // the header). The bottom home-indicator region is not reserved at all —
+    // content flows under it (see the #root comment in the HTML templates), so
+    // painting it would cover real content.
+    if (isCapacitorShell() && insets.top) {
+        const topColor = isLoginLike ? LOGIN_TOP_COLOR : getTheme(Themes, themeName, 'TopBar').container.backgroundColor
+        strips.push(
+            <div
+                key="top"
+                data-testid="system-inset-paint"
+                style={stripStyle({ top: 0, left: 0, right: 0, height: insets.top, backgroundColor: topColor })}
+            />
+        )
+    }
+
+    ;['left', 'right'].forEach(side => {
+        const width = insets[side]
+        if (!width) return
+        if (isLoginLike) {
+            strips.push(
+                <div
+                    key={side}
+                    data-testid={`system-inset-paint-${side}`}
+                    style={stripStyle({
+                        [side]: 0,
+                        width,
+                        top: insets.top,
+                        bottom: 0,
+                        backgroundImage: LOGIN_SIDE_GRADIENT,
+                    })}
+                />
+            )
+            return
+        }
+        ;(bands[side] || []).forEach(band => {
+            // No opaque surface beside this stretch: the body background shows
+            // there as well, so the strip already matches.
+            if (!band.color) return
+            strips.push(
+                <div
+                    key={`${side}-${band.top}`}
+                    data-testid={`system-inset-paint-${side}`}
+                    style={stripStyle({
+                        [side]: 0,
+                        width,
+                        top: band.top,
+                        height: band.height,
+                        backgroundColor: band.color,
+                    })}
+                />
+            )
+        })
+    })
+
+    if (!strips.length) return null
     // System inset paint belongs to the physical screen, outside the workspace.
-    return createPortal(
-        <View
-            testID="system-inset-paint"
-            pointerEvents="none"
-            style={[localStyles.strip, { top: 0, height: insets.top, backgroundColor: topColor }]}
-        />,
-        document.body
-    )
+    return createPortal(strips, document.body)
 }
-
-const localStyles = StyleSheet.create({
-    strip: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        zIndex: 1,
-        ...Platform.select({ web: { position: 'fixed' } }),
-    },
-})

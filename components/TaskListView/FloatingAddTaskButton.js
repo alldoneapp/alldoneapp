@@ -84,7 +84,10 @@ export default function FloatingAddTaskButton() {
                 localStyles.floating,
                 hidden && localStyles.hidden,
                 {
-                    right: FLOATING_ACTION_VIEWPORT_GAP + safeAreaInsets.right,
+                    // No right inset: this sits inside the app tree, which <body>
+                    // already pads by the side safe-area insets. Only the bottom
+                    // (home indicator) is left to each control.
+                    right: FLOATING_ACTION_VIEWPORT_GAP,
                     bottom: getFloatingActionBottom(safeAreaInsets.bottom),
                 },
             ]}
