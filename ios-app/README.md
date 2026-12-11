@@ -106,6 +106,20 @@ loses on slow boots and produces an endless download→revert loop — and the
 E2E was verified in the simulator including an update applied while logged
 in. Store releases are now only needed for native shell changes.
 
+**The download has a hard deadline (2026-12-11).** The plugin waits
+`responseTimeout + 5` seconds for the WHOLE zip (`performDownloadRequest` in
+`CapgoUpdater.swift`), then cancels it, marks the bundle `error` and tries
+again on the next launch, with the same result. With the default
+`responseTimeout` of 20 s that was 25 s for a 25.8 MB zip: the iPhone Duo
+simulator got 21 MB in, and any phone below roughly 8 Mbit/s never updates.
+Two fixes: `ci/buildOtaBundle.js` leaves the source maps out of the zip (42% of
+it; down to 14.9 MB) and `capacitor.config.json` sets `responseTimeout: 120`
+(seconds; also the idle timeout of the plugin's other requests). The timeout
+is native config: shells built before it keep the 25 s deadline and only gain
+from the smaller zip. Diagnose a stuck shell from the simulator log
+(`CapgoUpdater … timed out after 25s`) or from the app's preferences, where
+`<id>_info` shows the bundle's `status`.
+
 ## Assistant voice calls in the background (AT-2496)
 
 The assistant call is a WebRTC connection inside the WKWebView
