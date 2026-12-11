@@ -9,9 +9,10 @@
  */
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
-import { Text, TouchableOpacity } from 'react-native'
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 
 import DictationMicrophone, { SYSTEM_DEFAULT_OPTION_LABEL } from './DictationMicrophone'
+import Button from '../../../UIControls/Button'
 import {
     MIC_MODE_AUTO,
     MIC_MODE_COMPATIBILITY,
@@ -42,8 +43,10 @@ jest.mock('../../../UIComponents/ModalShell/AppPopover', () => {
 jest.mock('../../../UIControls/Button', () => {
     const React = require('react')
     const { Text, TouchableOpacity } = require('react-native')
-    return ({ title, onPress }) =>
+    // A named component, so a test can find it and read the layout props the row passes it.
+    const MockButton = ({ title, onPress }) =>
         React.createElement(TouchableOpacity, { onPress }, React.createElement(Text, null, title))
+    return MockButton
 })
 
 const renderRow = () => renderer.create(<DictationMicrophone />).root
@@ -162,6 +165,40 @@ describe('DictationMicrophone', () => {
 
         expect(readLearnedInputDevice()).toBeNull()
         expect(readLearnedCaptureMode()).toBeNull()
+    })
+
+    test('a long value shrinks and truncates instead of painting over the label', () => {
+        // Seen on the iPhone Duo's 466pt outer display: the value button kept its full text width,
+        // overflowed its capped section and drew over "Dictation microphone". A react-native-web
+        // View does not shrink by default, so every box between the row and the text must opt in.
+        rememberLastUsedInputDevice({ deviceId: 'webcam-1', label: 'Logitech BRIO 4K Stream Edition Webcam' })
+        const tree = renderRow()
+
+        const valueButton = tree.findByType(Button)
+        expect(valueButton.props.title).toContain(SYSTEM_DEFAULT_OPTION_LABEL)
+        // One line, truncated with an ellipsis: the button's default, which must not be overridden.
+        expect(valueButton.props.numberTitleLines).toBeUndefined()
+        expect(StyleSheet.flatten(valueButton.props.buttonStyle)).toEqual(
+            expect.objectContaining({ flexShrink: 1, minWidth: 0, maxWidth: '100%' })
+        )
+        expect(StyleSheet.flatten(valueButton.props.titleStyle)).toEqual(
+            expect.objectContaining({ flexShrink: 1, minWidth: 0 })
+        )
+
+        // The section holding the button stays capped and may shrink below its content width.
+        const valueSection = tree
+            .findAllByType(View)
+            .filter(view => view.findAllByType(Button).length > 0)
+            .map(view => StyleSheet.flatten(view.props.style) || {})
+            .find(style => style.maxWidth === '65%')
+        expect(valueSection).toEqual(expect.objectContaining({ flexShrink: 1, minWidth: 0 }))
+
+        // index.html forces `flex-basis: auto !important` on every element; a flexBasis here would
+        // look right in tests and do nothing in the app.
+        const styles = [valueButton.props.buttonStyle, valueButton.props.titleStyle]
+            .concat(tree.findAllByType(View).map(view => view.props.style))
+            .map(style => StyleSheet.flatten(style) || {})
+        styles.forEach(style => expect(style).not.toHaveProperty('flexBasis'))
     })
 
     test('compatibility can be forced, and Automatic can be restored', () => {

@@ -428,6 +428,19 @@ its HTML did not load the template's CSS.
   centred on the checkbox. Pinned in Jest by `Content.test.js` (no `flexBasis`) and `GoalItemPresentationSwipeGuard.test.js` (title grows from `width: 0` when the
   chips take their own line).
 
+### Related: a capped `maxWidth` does not stop an overflow (Settings rows, 2026-12-11)
+
+A react-native-web `View` defaults to `flex-shrink: 0`. Settings → Customizations rows put a ghost
+`Button` in a right-hand section; the Dictation microphone row capped that section at
+`maxWidth: '65%'`, but the button inside kept its full text width ("System default (chosen by the
+browser)" plus the resolved device). On the iPhone Duo's 466 pt outer display it overflowed the
+section towards the start and drew over the label and its icon. A long value needs the whole chain to
+opt in: section `flexShrink: 1, minWidth: 0`, button (`buttonStyle`) `flexShrink: 1, minWidth: 0,
+maxWidth: '100%'`, title (`titleStyle`) `flexShrink: 1, minWidth: 0`. The button's default
+`numberTitleLines: 1` then truncates with an ellipsis. The value keeps at most 65%, the label the
+rest; both truncate down to 320 pt. Neighbouring rows with short values never hit this. Pinned by
+`DictationMicrophone.test.js` ("a long value shrinks and truncates…").
+
 ### Follow-up 2: wrapped email titles start under the Email badge
 
 After !985 the owner reported a dark-mode Messages (Nachrichten) row (~570 CSS px): line two of an

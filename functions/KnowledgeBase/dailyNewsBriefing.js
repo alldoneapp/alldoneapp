@@ -2,8 +2,9 @@
 
 // The daily briefing: once a day, in the morning of the user's own day, the user's default assistant
 // posts in the user's default project what the news screening of the project wikis (AT-3126,
-// knowledgeNewsScreening.js) found across ALL the user's projects: per project the 1-3 most relevant
-// new entries, each with its source link, and a link to the project's "External environment" page.
+// knowledgeNewsScreening.js) found across ALL the user's projects: per project up to 3 new entries that
+// clearly matter to it, each with its source link, and a link to the project's "External environment"
+// page.
 //
 // Decisions (2026-12-05):
 // - One user setting, `users/{uid}.dailyBriefingEnabled`, ON by default: a missing field is on, so
@@ -21,11 +22,23 @@
 // - Only projects the user may read the wiki of: member by `projects/{pid}.userIds`, not archived by
 //   the user, not a template or guide, `active !== false`. Entries a member marked "Not relevant" are
 //   left out.
+//
+// Reading time first (AT-3258, Karsten 2026-12-11). The screening keeps "medium" (2) entries for the wiki
+// page, and it found some for nearly every project every night, so the briefing used to show every
+// project with 1-3 points, many of them filler. Now:
+// - Only entries the screening rated "high" (3, MIN_BRIEFING_RELEVANCE) reach the chat; "medium"
+//   stays on the wiki page. There is no minimum per project: zero is the normal case.
+// - Only entries CREATED since the last check. An older entry that just got a further source about the
+//   same event (`sameEventAs`, which moves `updatedAt`) is a repeat and stays out.
+// - Projects whose screening ran since the last check but brought nothing that qualifies share ONE
+//   short line naming them ("Okay, nichts Spannendes passiert in: A, B."). Projects whose screening is
+//   off or did not run are not mentioned.
+// - When no project has anything that qualifies, nothing is sent at all (no topic, no badge), as before.
 
 const admin = require('firebase-admin')
 const { FieldValue } = require('firebase-admin/firestore')
 
-const { DAY_MS, NEWS_PAGE_SLUG, getKnowledgeNewsItemsPath } = require('./knowledgeNewsModel')
+const { DAY_MS, NEWS_PAGE_SLUG, getKnowledgeNewsItemsPath, isNewsScreeningActive } = require('./knowledgeNewsModel')
 const { cleanEntryText } = require('./knowledgeNewsScreening')
 const { isKnowledgeBaseOwnerActive } = require('./knowledgeBaseSchedule')
 const { ACTIVE_USER_WINDOW_MS } = require('../Assistant/assistantHeartbeatSchedule')
@@ -36,6 +49,11 @@ const { sortProjectsInListOrder } = require('../shared/projectListOrder')
 
 const BRIEFING_HOUR = 7
 const MAX_ENTRIES_PER_PROJECT = 3
+// The screening's "high": directly affects the project. "Medium" (2) is kept for the wiki page only.
+const MIN_BRIEFING_RELEVANCE = 3
+// Screening results that mean "it ran and looked" (not skipped or failed).
+const SCREENED_RESULTS = ['published', 'quiet']
+const MAX_QUIET_PROJECT_NAMES = 20
 const MAX_PROJECTS_IN_BRIEFING = 20
 const MAX_PROJECTS_PER_USER = 300
 const MAX_USERS_PER_SWEEP = 500
@@ -55,6 +73,8 @@ const BRIEFING_TEXTS = {
             }):`,
         more: 'All news in the wiki',
         moreProjects: ({ count }) => `…and news in ${count} more ${count === 1 ? 'project' : 'projects'}.`,
+        quiet: ({ names }) => `Okay, nothing exciting happened in: ${names}.`,
+        quietMore: ({ count }) => `${count} more`,
         footer: ({ settingsUrl }) =>
             `From the daily news screening of your project wikis. You can switch the briefing off in Settings → Customizations: ${settingsUrl}`,
     },
@@ -67,6 +87,8 @@ const BRIEFING_TEXTS = {
             }):`,
         more: 'Alle Meldungen im Wiki',
         moreProjects: ({ count }) => `…und Neuigkeiten in ${count} weiteren ${count === 1 ? 'Projekt' : 'Projekten'}.`,
+        quiet: ({ names }) => `Okay, nichts Spannendes passiert in: ${names}.`,
+        quietMore: ({ count }) => `${count} ${count === 1 ? 'weiteres' : 'weiteren'}`,
         footer: ({ settingsUrl }) =>
             `Aus dem täglichen News-Screening deiner Projekt-Wikis. Abschalten kannst du das Briefing unter Einstellungen → Anpassungen: ${settingsUrl}`,
     },
@@ -79,6 +101,8 @@ const BRIEFING_TEXTS = {
             }):`,
         more: 'Todas las noticias en la wiki',
         moreProjects: ({ count }) => `…y noticias en ${count} ${count === 1 ? 'proyecto' : 'proyectos'} más.`,
+        quiet: ({ names }) => `Vale, nada interesante en: ${names}.`,
+        quietMore: ({ count }) => `${count} más`,
         footer: ({ settingsUrl }) =>
             `Del análisis diario de noticias de las wikis de tus proyectos. Puedes desactivar el resumen en Ajustes → Personalizaciones: ${settingsUrl}`,
     },
@@ -115,11 +139,13 @@ function getEntryTime(item) {
     return Number(item.lastEventAt) || Number(item.publishedAt) || 0
 }
 
-// New since the last briefing: created, or given a further source, after `since`.
+// New since the last briefing and clearly relevant: created after `since` (a further source for an older
+// entry is the same event again, not news) and rated high. May well be empty.
 function selectBriefingEntries(items, since) {
     return (Array.isArray(items) ? items : [])
         .filter(item => item && item.status !== 'dismissed')
-        .filter(item => Math.max(Number(item.createdAt) || 0, Number(item.updatedAt) || 0) > since)
+        .filter(item => (Number(item.createdAt) || 0) > since)
+        .filter(item => (Number(item.relevance) || 0) >= MIN_BRIEFING_RELEVANCE)
         .filter(item => Array.isArray(item.sources) && item.sources.some(source => source && source.url))
         .sort(
             (left, right) =>
@@ -144,14 +170,24 @@ function formatEntry(item) {
     return `- **${title}**${what ? `: ${what}` : ''}${link}`
 }
 
+// One line for all screened projects without anything that qualifies, naming each of them.
+function formatQuietLine(texts, quietProjects) {
+    const names = quietProjects.map(project => cleanEntryText(project.name, 120) || project.id)
+    const shown = names.slice(0, MAX_QUIET_PROJECT_NAMES)
+    if (names.length > shown.length) shown.push(texts.quietMore({ count: names.length - shown.length }))
+    return texts.quiet({ names: shown.join(', ') })
+}
+
 /**
- * The briefing text, or null when no project has anything new. Deterministic: the same entries give
- * the same text.
+ * The briefing text, or null when no project has anything that qualifies. Projects with
+ * `entries: []` (screened, nothing relevant) share one short line. Deterministic: the same entries
+ * give the same text.
  */
 function buildBriefing({ language, dateLabel, projects, baseUrl }) {
     const texts = BRIEFING_TEXTS[resolveNoticeLanguage(language)]
     const withNews = projects.filter(project => project.entries.length)
     if (!withNews.length) return null
+    const quiet = projects.filter(project => !project.entries.length)
     const shown = withNews.slice(0, MAX_PROJECTS_IN_BRIEFING)
     const parts = [texts.intro({ count: withNews.length })]
     for (const project of shown) {
@@ -164,6 +200,7 @@ function buildBriefing({ language, dateLabel, projects, baseUrl }) {
         )
     }
     if (withNews.length > shown.length) parts.push(texts.moreProjects({ count: withNews.length - shown.length }))
+    if (quiet.length) parts.push(formatQuietLine(texts, quiet))
     parts.push(`*${texts.footer({ settingsUrl: getCustomizationsUrl(baseUrl) })}*`)
     return { title: texts.title({ date: dateLabel }), text: parts.join('\n\n') }
 }
@@ -185,6 +222,16 @@ async function loadMemberProjects(db, userId) {
         .limit(MAX_PROJECTS_PER_USER)
         .get()
     return snapshot.docs.map(doc => ({ ...(doc.data() || {}), id: doc.id }))
+}
+
+// The project's screening ran (and looked) since the last check: only then may the briefing say that
+// nothing exciting happened there.
+async function wasScreenedSince(db, projectId, since) {
+    const snapshot = await db.doc(`knowledgeBases/${projectId}`).get()
+    const knowledgeBase = snapshot.exists ? snapshot.data() || {} : null
+    if (!knowledgeBase || !isNewsScreeningActive(knowledgeBase)) return false
+    const state = knowledgeBase.newsScreeningState || {}
+    return (Number(state.lastRunAt) || 0) > since && SCREENED_RESULTS.includes(state.lastResult)
 }
 
 async function loadNewEntries(db, projectId, since) {
@@ -241,16 +288,25 @@ async function sendDailyBriefingForUser({
         }
 
         const since = Math.max(Number(state.lastCheckedAt) || now - FIRST_BRIEFING_LOOKBACK_MS, now - MAX_LOOKBACK_MS)
-        const withEntries = []
+        const loaded = []
         for (const project of projects) {
-            const entries = await loadNewEntries(db, project.id, since)
-            if (entries.length) withEntries.push({ id: project.id, name: project.name, entries })
+            loaded.push({ id: project.id, name: project.name, entries: await loadNewEntries(db, project.id, since) })
+        }
+        const withEntries = loaded.filter(project => project.entries.length)
+        // Quiet projects only matter when something is sent at all; then keep those that were screened.
+        const briefingProjects = []
+        if (withEntries.length) {
+            for (const project of loaded) {
+                if (project.entries.length || (await wasScreenedSince(db, project.id, since))) {
+                    briefingProjects.push(project)
+                }
+            }
         }
 
         const briefing = buildBriefing({
             language: userData.language,
             dateLabel: formatDateLabel(dayStart, userData.language),
-            projects: withEntries,
+            projects: briefingProjects,
             baseUrl: getBaseUrl(),
         })
         if (!briefing) {
@@ -311,6 +367,7 @@ async function sendDailyBriefingForUser({
                 lastSentAt: now,
                 lastReason: 'sent',
                 lastProjectCount: withEntries.length,
+                lastQuietProjectCount: briefingProjects.length - withEntries.length,
             },
             { merge: true }
         )
@@ -350,12 +407,14 @@ async function sendDueDailyBriefings({
 
 module.exports = {
     BRIEFING_HOUR,
+    MIN_BRIEFING_RELEVANCE,
     isDailyBriefingEnabled,
     sendDailyBriefingForUser,
     sendDueDailyBriefings,
     __private__: {
         buildBriefing,
         buildBriefingChatId,
+        formatQuietLine,
         isBriefingProjectEligible,
         selectBriefingEntries,
         formatEntry,
