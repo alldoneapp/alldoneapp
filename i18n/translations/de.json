@@ -2821,7 +2821,7 @@
     "Analytics disabled": "Analytics deaktiviert",
     "Cookie settings": "Cookie-Einstellungen",
     "Daily briefing": "Daily Briefing",
-    "Daily briefing description": "Jeden Morgen ab 7 Uhr fasst dein Standard-Assistent in deinem Standardprojekt zusammen, was rund um jedes deiner Projekte Wichtiges passiert ist (1–3 Punkte mit Links), aus dem täglichen News-Screening der Projekt-Wikis.",
+    "Daily briefing description": "Jeden Morgen ab 7 Uhr fasst dein Standard-Assistent in deinem Standardprojekt zusammen, was rund um jedes deiner Projekte Wichtiges passiert ist (bis zu 3 klar relevante Punkte mit Links; ein Projekt ohne Wichtiges bekommt höchstens eine kurze Zeile, ein ruhiger Tag gar keine Nachricht), aus dem täglichen News-Screening der Projekt-Wikis.",
     "Daily briefing enabled": "An",
     "Daily briefing disabled": "Aus",
     "Priority": "Priorität",
