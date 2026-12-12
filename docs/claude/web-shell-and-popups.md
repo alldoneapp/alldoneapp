@@ -355,8 +355,9 @@ Pinned by `AnnaShell.test.js` ("Anna on top"), `SidebarAnnaButton.test.js`,
 **The whole two-line field takes a click (AT-3028).** Auto-expand sets Quill's container and
 editor to `height: auto`, so the contenteditable was one line tall inside the 56px field and the
 blank line under "Start a new chat" was dead frame. `assistantInput.css` gives the composer's
-`.ql-editor` a 48px `min-height` (the two resting lines; the Anna composer does the same in
-`anna.css`), which leaves the measured resting height at 48 + 8 = 56. The field's few pixels of
+`.ql-editor` a `min-height` of the resting lines (two, 48px, until 2026-12-11; one, 24px, since
+then; the Anna composer follows in `anna.css`, AT-3262), which leaves the measured resting height
+at min-height + 8. The field's few pixels of
 padding go through `assistantComposerFocus.js`: a `mousedown` on the `assistant-composer-field`
 wrapper (the field only, never the toolbar) focuses the editor at the end of its text. It must
 check `field.contains(target)`: the + and the mic are portalled out of the field, and React
@@ -1038,6 +1039,18 @@ name, so the row fits at 320px. Anna passes it `position` (open upwards) and a w
 `getPopoverViewport`. Without a viewport, any popover is clamped to `window.__alldoneWorkspaceViewport`
 and the list opened inside the workspace pane, away from its button. The same applies to any other
 popup put in the Anna chat pane: pass a viewport.
+
+**The Anna composer rests at one line (AT-3262, 2026-12-12).** Product owner feedback (iPhone,
+keyboard open): the blank second line under the placeholder cost height. `ANNA_COMPOSER_MIN_HEIGHT`
+(24, `AnnaChatComposer.js`) and the `.anna-rich-composer .ql-editor` `min-height` in `anna.css`
+must stay equal: the editor's `scrollHeight` (which includes the CSS min-height) feeds
+`fixedHeight`. Wrapping still grows the field up to `min(240px, 35dvh)`; the empty box is 98px
+(was 122px). A call's `.anna-call-audio` covers exactly that resting box (AT-2779: no layout jump
+when a call starts or ends), so inside `.anna-composer-field` its summary is ONE 24px row (22px
+meters, label beside the clock); decided with the product owner instead of letting the box grow
+during calls. The floating call panel (AT-3038) keeps the roomy two-row summary. Pinned by
+`AnnaChatComposer.test.js` ("resting height") and `CALL_AUDIO_ONLY=1 node
+browser-tests/anna-workspace/run.js` (98px box and 22px meters at 1440/1024/390/320, no jump).
 
 **No project chip in the Anna composer (AT-3055, 2026-11-16).** The composer used to carry a
 project chip (AT-2903; on the field's top edge since AT-3032). The product owner removed it:

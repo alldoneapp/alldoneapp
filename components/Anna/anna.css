@@ -1113,8 +1113,9 @@
     font-size: 16px !important;
     line-height: 24px !important;
 }
+/* AT-3262: one resting line (ANNA_COMPOSER_MIN_HEIGHT); the field grows as the text wraps. */
 .anna-rich-composer .ql-editor {
-    min-height: 48px;
+    min-height: 24px;
     padding: 0 4px !important;
     overflow-y: visible !important;
 }
@@ -1396,6 +1397,27 @@
     line-height: 24px;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.5px;
+}
+/* AT-3262: in the composer a call takes exactly the resting box (one 24px text line above the
+   toolbar), so starting or ending a call never moves the chat. The summary is one 24px row: shorter
+   meters, the label beside the clock. The floating call panel (AT-3038) keeps the roomy layout. */
+.anna-composer-field > .anna-call-audio .anna-call-summary {
+    min-height: 24px;
+    height: 24px;
+}
+.anna-composer-field > .anna-call-audio .anna-call-level {
+    padding: 0 8px;
+}
+.anna-composer-field > .anna-call-audio .anna-call-meter {
+    height: 22px;
+}
+.anna-composer-field > .anna-call-audio .anna-call-duration {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+.anna-composer-field > .anna-call-audio .anna-call-clock {
+    font-size: 16px;
 }
 .anna-call-settings .anna-call-hint,
 .anna-call-settings .anna-call-device-name {
