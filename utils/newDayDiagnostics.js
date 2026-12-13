@@ -1,5 +1,6 @@
 import firebase from 'firebase/compat/app'
 import { reportNewDayStatisticsError } from './backends/Users/reportNewDayStatisticsError'
+import { markAppReload } from './bootDiagnostics'
 
 const KEY = 'alldone.newDayDiagnostics.v1'
 const inflight = new Set()
@@ -30,7 +31,7 @@ export const flushNewDayDiagnostics = async userId => {
                 inflight.add(entry.eventId)
                 try {
                     const sent = await reportNewDayStatisticsError(
-                        { code: entry.errorCode || 'lifecycle', message: entry.stage },
+                        { code: entry.errorCode || 'lifecycle', message: entry.detail || entry.stage },
                         entry
                     )
                     if (sent) save(read().filter(candidate => candidate.eventId !== entry.eventId))
@@ -44,6 +45,9 @@ export const flushNewDayDiagnostics = async userId => {
 }
 
 export const recordNewDayEvent = (stage, context = {}) => {
+    // Tell the replacement page that this reload is the app's own doing (bootDiagnostics.js).
+    // Before the user check: a reload is worth classifying even without a signed-in user.
+    if (stage === 'reload') markAppReload(context.reason)
     let userId = context.userId
     try {
         userId = userId || firebase.auth().currentUser?.uid
@@ -59,6 +63,8 @@ export const recordNewDayEvent = (stage, context = {}) => {
         acknowledgedDate: context.acknowledgedDate,
         previousDate: context.previousDate,
         errorCode: context.errorCode,
+        elapsedMs: context.elapsedMs,
+        detail: context.detail,
         connectionState: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
     }
     save([...read(), entry])

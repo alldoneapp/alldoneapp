@@ -98,17 +98,24 @@ describe('ConnectionStatusChip', () => {
         act(() => tree.unmount())
     })
 
-    it('keeps the slow status actionable below the header', () => {
+    it('keeps the slow status actionable in the floating overlay', () => {
         setMobile(true)
-        const tree = renderChip({ belowHeader: true })
+        const tree = renderChip({ overlay: true })
         setHealth('slow')
 
         const chip = tree.root.findByProps({ testID: 'connection-status-chip-slow' })
         expect(chip.props.accessibilityLabel).toBe('Slow loading')
         expect(treeText(tree)).toContain('Slow loading')
-        expect(
-            StyleSheet.flatten(tree.root.findByProps({ testID: 'connection-status-below-header' }).props.style)
-        ).toMatchObject({ paddingTop: 16, paddingBottom: 4, paddingHorizontal: 16 })
+        // Floats over the content: absolutely positioned, and taps outside the pill
+        // fall through to whatever is underneath.
+        const overlay = tree.root.findByProps({ testID: 'connection-status-overlay' })
+        expect(StyleSheet.flatten(overlay.props.style)).toMatchObject({
+            position: 'absolute',
+            top: 12,
+            left: 0,
+            right: 0,
+        })
+        expect(overlay.props.pointerEvents).toBe('box-none')
 
         act(() => {
             chip.props.onPress()
@@ -183,12 +190,29 @@ describe('ConnectionStatusChip', () => {
     // circle says nothing a user can act on.
     it.each([
         ['in the header', {}],
-        ['below the header', { belowHeader: true }],
+        ['in the overlay', { overlay: true }],
     ])('labels the chip %s', (_placement, props) => {
         const tree = renderChip(props)
         setHealth('slow')
 
         expect(treeText(tree)).toContain('Slow loading')
         act(() => tree.unmount())
+    })
+
+    it('says "Syncing" without a menu while an optimistic boot waits for Firebase Auth', () => {
+        const session = require('../../utils/optimisticSession')
+        session.resetOptimisticSessionForTests()
+        const tree = renderChip({ overlay: true })
+        expect(tree.toJSON()).toBeNull()
+
+        act(() => session.beginOptimisticSession('user-1'))
+        const chip = tree.root.findByProps({ testID: 'connection-status-chip-syncing' })
+        expect(treeText(tree)).toContain('Syncing')
+        expect(chip.props.onPress).toBeUndefined()
+
+        act(() => session.confirmOptimisticSession())
+        expect(tree.root.findAllByProps({ testID: 'connection-status-chip-syncing' })).toHaveLength(0)
+        act(() => tree.unmount())
+        session.resetOptimisticSessionForTests()
     })
 })

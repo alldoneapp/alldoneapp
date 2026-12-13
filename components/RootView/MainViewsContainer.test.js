@@ -1,5 +1,6 @@
 import React from 'react'
 import renderer from 'react-test-renderer'
+import { View } from 'react-native'
 import { useSelector } from 'react-redux'
 
 import MainViewsContainer from './MainViewsContainer'
@@ -38,6 +39,12 @@ const renderWithState = responsiveState => {
     return tree.root.findByType('CustomScrollView')
 }
 
+// CustomScrollView is mocked away, so its pinned children are rendered on their own.
+const findPinned = (scrollView, type) =>
+    scrollView.props.fixedChildren
+        ? renderer.create(<View>{scrollView.props.fixedChildren}</View>).root.findAllByType(type)
+        : []
+
 describe('MainViewsContainer popup scroll lock', () => {
     test.each([
         ['phone', { smallScreen: true, smallScreenNavigation: true, isMiddleScreen: true }],
@@ -46,11 +53,22 @@ describe('MainViewsContainer popup scroll lock', () => {
     ])('%s pins the task action outside the scrolling content', (_mode, state) => {
         const scrollView = renderWithState({ ...state, showFloatPopup: 0 })
 
-        expect(scrollView.props.fixedChildren.type).toBe('FloatingAddTaskButton')
+        expect(findPinned(scrollView, 'FloatingAddTaskButton')).toHaveLength(1)
     })
 
     it('does not render the floating task action outside the Tasks screen', () => {
         const scrollView = renderWithState({ selectedSidebarTab: DV_TAB_ROOT_CONTACTS, showFloatPopup: 0 })
+
+        expect(findPinned(scrollView, 'FloatingAddTaskButton')).toHaveLength(0)
+    })
+
+    it('pins nothing over a desktop screen without the task action', () => {
+        const scrollView = renderWithState({
+            selectedSidebarTab: DV_TAB_ROOT_CONTACTS,
+            smallScreen: false,
+            smallScreenNavigation: false,
+            showFloatPopup: 0,
+        })
 
         expect(scrollView.props.fixedChildren).toBeNull()
     })
@@ -85,10 +103,15 @@ describe('MainViewsContainer popup scroll lock', () => {
         // iPad Air / Pro 11 landscape: `smallScreen` but NOT `isMiddleScreen`. Measured
         // to overflow the header in German, which is why the band is `smallScreen`.
         ['tablet landscape', { smallScreen: true, smallScreenNavigation: false, isMiddleScreen: false }],
-    ])('%s stacks the connection chip in the scrollable content below the header', (_mode, state) => {
+    ])('%s floats the connection chip over the viewport instead of giving it a row', (_mode, state) => {
         const scrollView = renderWithState({ ...state, showFloatPopup: 0 })
 
-        expect(scrollView.findByType('ConnectionStatusChip').props.belowHeader).toBe(true)
+        // Pinned with the fixed children, outside the scrolling content, so it never
+        // pushes the list down when it appears.
+        const pinned = findPinned(scrollView, 'ConnectionStatusChip')
+        expect(pinned).toHaveLength(1)
+        expect(pinned[0].props.overlay).toBe(true)
+        expect(scrollView.findAllByType('ConnectionStatusChip')).toHaveLength(0)
     })
 
     it('keeps the connection chip out of the page content on desktop', () => {
@@ -100,6 +123,7 @@ describe('MainViewsContainer popup scroll lock', () => {
         })
 
         expect(scrollView.findAllByType('ConnectionStatusChip')).toHaveLength(0)
+        expect(findPinned(scrollView, 'ConnectionStatusChip')).toHaveLength(0)
     })
 })
 
