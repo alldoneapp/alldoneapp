@@ -15,7 +15,8 @@
  * appears inside it. So the chip is never budgeted for, and what actually pays for it is
  * the XP bar being squeezed toward a degenerate width.
  *
- * Hence the mobile treatment — below the header, stacked, with a row to itself — extends
+ * Hence the mobile treatment — below the header, floating over the top of the content
+ * (since 2026-12-13; it used to take a row of its own and push the list down) — extends
  * to tablets. `smallScreen` is the band: content width <= `SCREEN_BREAKPOINT` (970),
  * i.e. roughly a <= 1233px window with the sidebar expanded. It is the app's existing
  * tablet flag — `TopBarStatisticArea` already switches to `XP_BAR_TABLET` on it — and it

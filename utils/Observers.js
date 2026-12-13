@@ -13,6 +13,7 @@ import {
 import Backend from './BackendBridge'
 import { selectRandomSomedayTask } from './backends/Tasks/randomSomedayTask'
 import { settleWithinBudget } from './promiseBudget'
+import { checkRunningBundleIsDeployed, RUNNING_BUNDLE_CURRENT } from './runningBundle'
 
 const clickObvserversCallbacks = {}
 
@@ -220,6 +221,14 @@ export const deleteCacheAndRefresh = async (reloadingToVersion, reason = 'reques
     appReloader.reload()
 }
 
+/**
+ * Seam for the "is this page already on the deployed bundle?" check, for the same
+ * reason as `appReloader`. Nothing in the app should replace it.
+ */
+export const versionCheckDeps = {
+    checkRunningBundle: () => checkRunningBundleIsDeployed(),
+}
+
 const updateVersion = async serverVersion => {
     try {
         // A malformed/missing `info/version` doc must never be able to start a
@@ -253,10 +262,17 @@ const updateVersion = async serverVersion => {
             // the baseline instead of reloading a perfectly current bundle.
             await persistLocalVersion(serverVersion)
             linkVersion(serverVersion)
+        } else if ((await versionCheckDeps.checkRunningBundle()) === RUNNING_BUNDLE_CURRENT) {
+            // The marker is behind, but this page already runs the deployed bundle:
+            // a cold start after a deploy (the phone discarded the page in the
+            // background, the app was swiped away). Reloading would boot the very
+            // same files a second time, so record the version and stay.
+            await persistLocalVersion(serverVersion)
+            linkVersion(serverVersion)
         } else {
-            // A stale bundle really is running: bust the caches and reload.
-            // The marker is written for the version we are reloading into, so
-            // the replacement page sees a match and stays put.
+            // A stale bundle is running (or the check could not tell): bust the
+            // caches and reload. The marker is written for the version we are
+            // reloading into, so the replacement page sees a match and stays put.
             await deleteCacheAndRefresh(serverVersion, 'version-change')
         }
     } catch (error) {

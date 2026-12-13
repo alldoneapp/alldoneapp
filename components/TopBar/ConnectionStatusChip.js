@@ -14,6 +14,8 @@ import {
     CONNECTION_HEALTH_STALE,
 } from '../../utils/connectionHealth'
 import { translate } from '../../i18n/TranslationService'
+import { themed } from '../../Themes/colorMode'
+import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
 
 /**
  * The visible half of connection health (PT-4660).
@@ -26,6 +28,13 @@ import { translate } from '../../i18n/TranslationService'
  * Tapping it opens the explanation and the manual reconnect, so the user never has
  * to reload the page to recover — a reload costs every open editor, scroll position
  * and modal in the session.
+ *
+ * Two placements: inline in the desktop header, or `overlay`: a pill floating over
+ * the top of the content (phones, tablets, loading screens). The overlay used to be a
+ * row of its own above the content, which pushed the whole list down whenever the
+ * connection was slow and back up when it recovered. Floating, it reports the same
+ * state without moving anything the user is looking at or about to tap.
+ * `safeAreaTop` adds the device's top inset, for screens with no header above them.
  */
 export const CONNECTION_CHIP_PRESENTATION = {
     [CONNECTION_HEALTH_SLOW]: {
@@ -50,7 +59,7 @@ export const CONNECTION_CHIP_PRESENTATION = {
     },
 }
 
-export default function ConnectionStatusChip({ belowHeader = false }) {
+export default function ConnectionStatusChip({ overlay = false, safeAreaTop = false }) {
     const connectionHealth = useSelector(state => state.connectionHealth)
     const [isOpen, setIsOpen] = useState(false)
 
@@ -67,7 +76,7 @@ export default function ConnectionStatusChip({ belowHeader = false }) {
             content={<ConnectionStatusModal connectionHealth={connectionHealth} closeModal={() => setIsOpen(false)} />}
         >
             <TouchableOpacity
-                style={[localStyles.chip, belowHeader && localStyles.belowHeaderChip]}
+                style={[localStyles.chip, overlay && localStyles.overlayChip]}
                 onPress={() => setIsOpen(open => !open)}
                 accessibilityLabel={translate(presentation.label)}
                 testID={`connection-status-chip-${connectionHealth}`}
@@ -85,14 +94,20 @@ export default function ConnectionStatusChip({ belowHeader = false }) {
         </AppPopover>
     )
 
-    if (!belowHeader) return chip
+    if (!overlay) return chip
 
     return (
-        <View style={localStyles.belowHeaderContainer} testID={'connection-status-below-header'}>
+        <View
+            pointerEvents={'box-none'}
+            style={[localStyles.overlayContainer, safeAreaTop && { top: OVERLAY_TOP + getSafeAreaInsets().top }]}
+            testID={'connection-status-overlay'}
+        >
             {chip}
         </View>
     )
 }
+
+const OVERLAY_TOP = 12
 
 const localStyles = StyleSheet.create({
     chip: {
@@ -109,14 +124,21 @@ const localStyles = StyleSheet.create({
         ...styles.subtitle2,
         marginLeft: 6,
     },
-    belowHeaderChip: {
+    overlayChip: {
         alignSelf: 'center',
         marginLeft: 0,
+        height: 32,
+        paddingHorizontal: 12,
+        borderRadius: 16,
+        boxShadow: themed.PopupShadow,
     },
-    belowHeaderContainer: {
+    overlayContainer: {
+        position: 'absolute',
+        top: OVERLAY_TOP,
+        left: 0,
+        right: 0,
         alignItems: 'center',
-        paddingTop: 16,
-        paddingBottom: 4,
         paddingHorizontal: 16,
+        zIndex: 20,
     },
 })

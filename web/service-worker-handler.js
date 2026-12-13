@@ -50,6 +50,14 @@ if ('serviceWorker' in navigator) {
             await registration.update().catch(function () {})
             await waitForWorkerActivation(registration)
             sessionStorage.setItem(STALE_SHELL_RELOAD_KEY, reloadTarget)
+            // Same marker as utils/bootDiagnostics.js markAppReload: the replacement page
+            // records its boot as this app reload instead of as a user reload.
+            try {
+                localStorage.setItem(
+                    'alldone.pendingAppReload.v1',
+                    JSON.stringify({ reason: 'stale-shell', at: Date.now() })
+                )
+            } catch (markerError) {}
             window.location.reload()
         } catch (error) {
             // Offline and privacy-restricted browsers keep the cached shell. This check is an

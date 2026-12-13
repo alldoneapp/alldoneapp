@@ -170,6 +170,39 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
   this; `__tests__/utils/DailyAppReload.test.js` pins that the daily reload defers while
   offline and catches up on the `online` event.
 
+**A cold start must not load the app twice (2026-12-13).** On a phone, most returns to the app
+are cold starts: the system discards a background page (Chrome tab discard, an Android TWA that
+was swiped away, the iOS WebView process ending). Two app reloads used to stack a second full
+load on top of that:
+
+- `updateVersion` (`utils/Observers.js`): `info/version` is bumped on every web deploy (~11/day)
+  and the stored marker moves only on a deliberate reload, so a cold start that had already
+  booted the new bundle (navigations are network-first) still saw a mismatch and reloaded. On a
+  mismatch it now asks `utils/runningBundle.js` whether the running `main.<hash>.js` is the one
+  hosting serves (`/index.html` fetched with `no-store`, 4s cap): `current` persists the marker
+  and stays, `stale`/`unknown` reload as before. In the Capacitor shell the answer is always
+  `current`, because `location.reload()` there boots the same local OTA bundle again.
+- `startDailyAppReload` no longer reloads a page that is booting on a new day: the boot already
+  is today's full load, so it only moves the marker forward. Pages kept alive across midnight
+  still reload through the midnight timer and focus/visibility/pageshow.
+  `web/service-worker-handler.js`'s stale-shell reload is unchanged (a page booted from an old
+  cached shell really runs old code). Pinned by `ObserversVersionReload.test.js`,
+  `utils/runningBundle.test.js` and `DailyAppReload.test.js`.
+
+**Every boot says why it happened** (`utils/bootDiagnostics.js`). `startBootDiagnostics` (App.js)
+reads what the previous page left in localStorage before overwriting it: the
+`alldone.pendingAppReload.v1` marker that every deliberate reload writes (through
+`recordNewDayEvent('reload', …)`, `reloadApp` for forced reloads, and the stale-shell reload in
+`web/service-worker-handler.js`, which writes the same key by hand), and the last
+hidden/visible times. Once the user is known (`loadInitialDataForLoggedUser`) one `runtimeErrors`
+record goes out: `source: 'new-day-lifecycle'`, `stage: 'boot'`, `reason` one of
+`app-reload:<reason>`, `os-discarded` (`document.wasDiscarded`), `user-reload`, `back-forward`,
+`cold-start-after-background`, `fresh-start`; `elapsedMs` = how long the previous page was
+hidden, `errorCode` = navigation type, `errorMessage` = `mode=twa|ios-shell|standalone|browser
+nav=… discarded=… endedHidden=… visibility=…`. The visibility record is shared by all tabs of the
+origin, so on desktop with several tabs `cold-start-after-background` is noisy; on a phone it is
+the useful one. Query by `userId` + `source` + `stage == 'boot'` and bucket by `reason`.
+
 **Logout takes the account's local copies and push token with it (security audit NV-41/NV-42).**
 `logoutWeb` releases this browser's FCM token before `signOut()` (`arrayRemove` from
 `users/{uid}.fcmToken`, then `messaging.deleteToken()`; never prompts for permission), and after it

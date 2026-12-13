@@ -16,6 +16,7 @@ import ConnectedVoiceCallProvider from './components/UIComponents/AssistantVoice
 import { getSentryVariables, initTimeProvider } from './utils/backends/firestore'
 import HelperFunctions from './utils/HelperFunctions'
 import { startDailyAppReload } from './utils/DailyAppReload'
+import { startBootDiagnostics } from './utils/bootDiagnostics'
 import { installBrowserPerformanceObservers, startNamedPerformanceTrace } from './utils/performance/performanceLogger'
 import { installStorePerformanceObserver } from './utils/performance/storePerformanceObserver'
 import { configureLastUnreadRedirect } from './components/ChatsView/lastUnreadRedirect'
@@ -74,6 +75,7 @@ export default function App() {
         HelperFunctions.setRootStyles()
     }, [])
 
+    useEffect(() => startBootDiagnostics(), [])
     useEffect(() => startDailyAppReload(), [])
 
     return (

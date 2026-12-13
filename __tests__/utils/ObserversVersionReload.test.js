@@ -52,6 +52,7 @@ const defaultSetItem = AsyncStorage.setItem.getMockImplementation()
 const Backend = require('../../utils/BackendBridge')
 const {
     appReloader,
+    versionCheckDeps,
     deleteCacheAndRefresh,
     storeVersion,
     LOCAL_VERSION_STORAGE_KEYS,
@@ -84,10 +85,13 @@ const bootPage = async serverVersion => {
 }
 
 let reload
+let checkRunningBundle
 const originalReload = appReloader.reload
+const originalCheckRunningBundle = versionCheckDeps.checkRunningBundle
 
 afterAll(() => {
     appReloader.reload = originalReload
+    versionCheckDeps.checkRunningBundle = originalCheckRunningBundle
 })
 
 beforeEach(() => {
@@ -99,6 +103,9 @@ beforeEach(() => {
 
     reload = jest.fn()
     appReloader.reload = reload
+    // Default: hosting serves a newer bundle than the one running (the stale case).
+    checkRunningBundle = jest.fn(() => Promise.resolve('stale'))
+    versionCheckDeps.checkRunningBundle = checkRunningBundle
 
     mockStoreState.loggedUser = { uid: 'user-1' }
     mockStoreState.alldoneVersion = { ...PLACEHOLDER_VERSION }
@@ -284,5 +291,38 @@ describe('storeVersion / updateVersion', () => {
         await bootPage({ major: '1', minor: '4', patch: '0' })
 
         expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('does not reload a cold start that already runs the deployed bundle', async () => {
+        // The phone discarded the page; the next start booted the freshly deployed
+        // bundle while the marker still names the release before it.
+        setStoredVersion(V1)
+        checkRunningBundle.mockResolvedValue('current')
+
+        await bootPage(V2)
+
+        expect(reload).not.toHaveBeenCalled()
+        expect(readStoredVersion()).toEqual({ major: '1', minor: '5', patch: '0' })
+
+        await bootPage(V2)
+        expect(reload).not.toHaveBeenCalled()
+        expect(checkRunningBundle).toHaveBeenCalledTimes(1)
+    })
+
+    it('still reloads when it cannot tell which bundle is deployed', async () => {
+        setStoredVersion(V1)
+        checkRunningBundle.mockResolvedValue('unknown')
+
+        await bootPage(V2)
+
+        expect(reload).toHaveBeenCalledTimes(1)
+    })
+
+    it('only checks the bundle when the marker is behind', async () => {
+        setStoredVersion(V2)
+
+        await bootPage(V2)
+
+        expect(checkRunningBundle).not.toHaveBeenCalled()
     })
 })

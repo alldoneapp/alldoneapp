@@ -1,4 +1,5 @@
 import { runWithLoading, subscribeWithLoading } from '../redux/loadingOperation'
+import { markAppReload } from '../bootDiagnostics'
 
 import { readHappinessForSave } from './Projects/happinessRecoveryRead'
 // Config file
@@ -1557,6 +1558,7 @@ export async function createDefaultProject(user) {
 }
 
 export const reloadApp = () => {
+    markAppReload('force-reload')
     URLTrigger.processUrl(NavigationService, '/projects/tasks/open')
     setTimeout(() => {
         window.location.reload()

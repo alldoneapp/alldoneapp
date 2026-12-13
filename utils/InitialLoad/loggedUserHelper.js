@@ -4,6 +4,8 @@ import { readEmbeddedToolWindow } from '../embeddedToolWindowUrl'
 import { resolveAppAuthReturnUrl } from '../../components/AppAuth/appAuthState'
 
 import store from '../../redux/store'
+import { recordBootDiagnostics } from '../bootDiagnostics'
+import { recordNewDayEvent } from '../newDayDiagnostics'
 import { fetchUserDataResult, updateUserDataDirectly } from '../backends/Users/usersFirestore'
 import {
     initFCMonLoad,
@@ -502,6 +504,8 @@ export async function loadInitialDataForLoggedUser(loggedUser) {
     trackEvent('login', { method: 'google' })
     watchForceReload(loggedUser.uid, true)
     storeVersion()
+    // Why this page booted (cold start after background, OS discard, app reload, ...).
+    recordBootDiagnostics(loggedUser.uid, recordNewDayEvent)
 
     ProjectHelper.processInactiveProjectsWhenLoginUser(loggedUser)
 
