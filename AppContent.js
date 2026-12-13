@@ -119,6 +119,8 @@ export default function AppContent() {
     const loginInProgressUid = useRef(null)
     const authSettledRef = useRef(false)
     const optimisticAbandonedRef = useRef(false)
+    // The Firebase user that confirmed an optimistic boot while its login was still running.
+    const confirmedWhileOptimisticRef = useRef(null)
 
     const logoutUser = async () => {
         const currentUrl = getCurrentUrl()
@@ -369,6 +371,18 @@ export default function AppContent() {
         } finally {
             if (loginInProgressUid.current === user.uid) loginInProgressUid.current = null
         }
+        // Auth confirmed the account while this login ran and skipped its own; if this one then
+        // stepped aside, nobody else will log in: run the normal login now.
+        const confirmedUser = confirmedWhileOptimisticRef.current
+        if (optimisticAbandonedRef.current && confirmedUser && !store.getState().loggedIn) {
+            confirmedWhileOptimisticRef.current = null
+            loginInProgressUid.current = confirmedUser.uid
+            try {
+                await tryLogIn(confirmedUser, 0)
+            } finally {
+                loginInProgressUid.current = null
+            }
+        }
         window.onpopstate = withSheetHistoryLayers(SharedHelper.onHistoryPop)
     }
 
@@ -397,6 +411,7 @@ export default function AppContent() {
         confirmOptimisticSession()
         markNamedPerformanceTrace('app_boot', 'optimistic_boot_confirmed')
         flushNewDayDiagnostics(firebaseUser.uid).catch(() => {})
+        if (outcome === 'confirmed-skip') confirmedWhileOptimisticRef.current = firebaseUser
         return outcome === 'confirmed-skip'
     }
 
