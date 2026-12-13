@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import styles, { colors } from '../styles/global'
 import Backend from '../../utils/BackendBridge'
 import { translate } from '../../i18n/TranslationService'
+import { subscribePageVisible } from '../../utils/appResume'
 
 // The numbers come from an aggregation query, not a live listener, so they are re-asked
 // periodically while the page is visible and whenever it becomes visible again.
@@ -73,17 +74,13 @@ export default function MilestoneStatistics({
 
         refresh()
         const intervalId = setInterval(refresh, MILESTONE_STATISTICS_REFRESH_MS)
-        const onVisibilityChange = () => {
-            if (document.visibilityState === 'visible') refresh()
-        }
-        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange)
+        // The app's single lifecycle owner reports a return to the page (PT-4660).
+        const unsubscribeVisible = subscribePageVisible(refresh)
 
         return () => {
             cancelled = true
             clearInterval(intervalId)
-            if (typeof document !== 'undefined') {
-                document.removeEventListener('visibilitychange', onVisibilityChange)
-            }
+            unsubscribeVisible()
         }
     }, [projectId, milestoneInitialTimestamp, milestoneEndTimestamp, inDone])
 

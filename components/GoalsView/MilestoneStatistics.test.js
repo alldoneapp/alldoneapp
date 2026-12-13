@@ -7,6 +7,14 @@ jest.mock('../../utils/BackendBridge', () => ({
     default: { getMilestoneTasksStatistics: jest.fn() },
 }))
 jest.mock('../../i18n/TranslationService', () => ({ translate: value => value }))
+const mockPageVisibleSubscribers = new Set()
+jest.mock('../../utils/appResume', () => ({
+    subscribePageVisible: callback => {
+        mockPageVisibleSubscribers.add(callback)
+        return () => mockPageVisibleSubscribers.delete(callback)
+    },
+}))
+const returnToPage = () => mockPageVisibleSubscribers.forEach(callback => callback({ hiddenMs: 1000 }))
 
 import Backend from '../../utils/BackendBridge'
 import MilestoneStatistics, { MILESTONE_STATISTICS_REFRESH_MS } from './MilestoneStatistics'
@@ -61,7 +69,7 @@ describe('MilestoneStatistics', () => {
         expect(Backend.getMilestoneTasksStatistics).toHaveBeenCalledTimes(2)
 
         setVisibility('visible')
-        await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+        await act(async () => returnToPage())
         expect(Backend.getMilestoneTasksStatistics).toHaveBeenCalledTimes(3)
     })
 
@@ -97,7 +105,7 @@ describe('MilestoneStatistics', () => {
         tree = null
 
         await act(async () => jest.advanceTimersByTime(MILESTONE_STATISTICS_REFRESH_MS * 3))
-        await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+        await act(async () => returnToPage())
         expect(Backend.getMilestoneTasksStatistics).toHaveBeenCalledTimes(1)
     })
 })
