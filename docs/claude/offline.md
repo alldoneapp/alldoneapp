@@ -209,6 +209,20 @@ for a newer bundle is gone. Pinned by `ObserversVersionReload.test.js`,
 `utils/runningBundle.test.js`, `DailyAppReload.test.js`, `utils/serviceWorkerActivation.test.js`
 and `__tests__/ServiceWorkerPrecache.test.js`.
 
+**The iOS shell takes a new web bundle on the next start, never mid-session** (2026-12-13,
+`utils/shellOtaUpdater.js`). The OTA updater used `updater.set()`, which reloads the webview at
+once: a few seconds after the user opened the app, it loaded again. Production the same evening
+(boot records `mode=ios-shell` in `runtimeErrors`, Cloud Run request timeline per device IP): the
+page born from that in-place reload never got its tasks or Anna's conversation from Firestore
+(no task readiness, so no deferred startup work and no Typesense warm-up; callables and Auth were
+fine), while two later cold starts of the same bundle were. It now downloads, sets the capgo delay
+condition `kill` and queues the bundle with `next()`: it becomes active when the app is ended and
+started again. `next()` alone would apply it on the next background, the same in-place reload out
+of sight. Never call `updater.set()` or `updater.reload()` here (pinned in
+`utils/shellOtaUpdater.test.js`). Shell triage recipe: request timeline via
+`gcloud logging read 'httpRequest.remoteIp="<ip>"'` (two `syncCalendarEvents` batches within a
+minute = two page loads, its per-project cooldown is in memory), plus the `stage: boot` records.
+
 **Optimistic boot: draw the device's last state before Firebase Auth answers** (2026-12-13,
 `utils/optimisticSession.js`, wired in `AppContent.js`). Auth's first `onAuthStateChanged` waits
 for the network on a cold start (token refresh plus `accounts:lookup`, and on mobile browsers the

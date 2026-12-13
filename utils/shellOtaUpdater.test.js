@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 
-import { resolveOtaDecision, OTA_DECISION, installShellOtaUpdater } from './shellOtaUpdater'
+import { resolveOtaDecision, OTA_DECISION, installShellOtaUpdater, queueBundleForNextStart } from './shellOtaUpdater'
 
 const CI_CURRENT = { version: 'aaa111', channel: 'ci' }
 
@@ -72,5 +72,39 @@ describe('installShellOtaUpdater wiring', () => {
         const check = installShellOtaUpdater()
         expect(typeof check).toBe('function')
         expect(() => check()).not.toThrow()
+    })
+})
+
+describe('queueBundleForNextStart', () => {
+    const createUpdater = () => ({
+        setMultiDelay: jest.fn(() => Promise.resolve()),
+        next: jest.fn(() => Promise.resolve({ id: 'b1' })),
+        set: jest.fn(() => Promise.resolve()),
+    })
+
+    it('queues the bundle for the next start and never reloads the running app', async () => {
+        const updater = createUpdater()
+        await queueBundleForNextStart(updater, { id: 'b1', version: 'bbb222' })
+        expect(updater.setMultiDelay).toHaveBeenCalledWith({ delayConditions: [{ kind: 'kill' }] })
+        expect(updater.next).toHaveBeenCalledWith({ id: 'b1' })
+        expect(updater.set).not.toHaveBeenCalled()
+        // The delay condition is in place before the bundle is queued.
+        expect(updater.setMultiDelay.mock.invocationCallOrder[0]).toBeLessThan(updater.next.mock.invocationCallOrder[0])
+    })
+
+    it('still queues the bundle when the delay condition cannot be set', async () => {
+        const updater = createUpdater()
+        updater.setMultiDelay.mockRejectedValueOnce(new Error('unsupported'))
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+        await queueBundleForNextStart(updater, { id: 'b1', version: 'bbb222' })
+        expect(updater.next).toHaveBeenCalledWith({ id: 'b1' })
+        expect(updater.set).not.toHaveBeenCalled()
+        console.warn.mockRestore()
+    })
+
+    it('has no code path that swaps the bundle immediately', () => {
+        const source = fs.readFileSync(path.join(__dirname, 'shellOtaUpdater.js'), 'utf8')
+        expect(source).not.toMatch(/updater\.set\(/)
+        expect(source).not.toMatch(/updater\.reload\(/)
     })
 })

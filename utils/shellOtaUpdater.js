@@ -7,8 +7,9 @@ import { isCapacitorShell } from './CapacitorShell'
 // ci/buildOtaBundle.js; the /ota/** CORS header in firebase.json is what lets
 // a capacitor:// origin read the manifest). The shell checks that manifest on
 // boot and whenever it returns to the foreground, downloads a differing
-// version through @capgo/capacitor-updater, and applies it — so an installed
-// iOS app tracks web deploys without an App Store release.
+// version through @capgo/capacitor-updater, and queues it for the next start of
+// the app (never a reload while it is in use) — so an installed iOS app tracks
+// web deploys without an App Store release.
 //
 // Update policy: only bundles whose ota-version.json carries channel 'ci' ever
 // self-update, and only TO a latest.json also carrying channel 'ci'. A locally
@@ -95,6 +96,43 @@ const readJson = async url => {
     return await response.json()
 }
 
+// The version already downloaded and queued for the next start in this JS context.
+let queuedVersion = null
+
+/**
+ * Queues a downloaded bundle for the NEXT START of the app, never for now.
+ *
+ * `set()` used to swap the bundle at once: the webview reloaded a few seconds after the user
+ * opened the app, under their hands. Worse, that in-place reload could leave the new page's
+ * Firestore stuck (2026-12-13, production: the reloaded page never got its tasks or Anna's
+ * conversation, while two later cold starts of the same bundle were fine). `next()` keeps this
+ * session running; the `kill` delay condition keeps the plugin from swapping on the next
+ * background too, which would be the same in-place reload, only out of sight. The bundle becomes
+ * active when iOS or the user ends the app and it starts again, the same rule the web app
+ * follows since its service worker waits for the next start (docs/claude/offline.md).
+ */
+export const queueBundleForNextStart = async (updater, bundle) => {
+    try {
+        await updater.setMultiDelay({ delayConditions: [{ kind: 'kill' }] })
+    } catch (error) {
+        // Without the condition the plugin applies the bundle on the next background, which
+        // is still better than reloading in the foreground.
+        console.warn('[shellOta] could not hold the update until the next start:', error)
+    }
+    await updater.next({ id: bundle.id })
+    queuedVersion = bundle.version
+}
+
+const isAlreadyQueued = async (updater, version) => {
+    if (queuedVersion === version) return true
+    try {
+        const next = await updater.getNextBundle()
+        return !!next && next.version === version
+    } catch (error) {
+        return false
+    }
+}
+
 const checkAndApply = async updater => {
     if (applying) return
     const now = Date.now()
@@ -121,6 +159,7 @@ const checkAndApply = async updater => {
             }
             return
         }
+        if (await isAlreadyQueued(updater, latestInfo.version)) return
 
         applying = true
         console.log(`[shellOta] downloading web bundle ${latestInfo.version.slice(0, 12)}`)
@@ -128,12 +167,13 @@ const checkAndApply = async updater => {
             url: `${hostingUrl}${latestInfo.url}`,
             version: latestInfo.version,
         })
-        console.log('[shellOta] applying update (webview will reload)')
-        // set() reloads the webview into the new bundle; if that boot never
-        // reaches notifyAppReady, the plugin restores the previous bundle.
-        await updater.set(bundle)
+        // Active from the next start on; if that boot never reaches notifyAppReady,
+        // the plugin restores the previous bundle.
+        await queueBundleForNextStart(updater, bundle)
+        console.log('[shellOta] update queued for the next start')
     } catch (error) {
         console.error('[shellOta] update check failed:', error)
+    } finally {
         applying = false
     }
 }
