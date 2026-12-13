@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useSyncExternalStore } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
@@ -16,6 +16,7 @@ import {
 import { translate } from '../../i18n/TranslationService'
 import { themed } from '../../Themes/colorMode'
 import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
+import { getOptimisticSession, OPTIMISTIC_PENDING, subscribeOptimisticSession } from '../../utils/optimisticSession'
 
 /**
  * The visible half of connection health (PT-4660).
@@ -59,13 +60,47 @@ export const CONNECTION_CHIP_PRESENTATION = {
     },
 }
 
+// While an optimistic boot waits for Firebase Auth the app shows this device's last state: say
+// so quietly. Not tappable: there is nothing to decide, it ends by itself.
+export const SYNCING_PRESENTATION = { icon: 'refresh-cw', color: colors.Text03, label: 'Syncing' }
+
+const isOptimisticSessionPending = () => getOptimisticSession().status === OPTIMISTIC_PENDING
+
 export default function ConnectionStatusChip({ overlay = false, safeAreaTop = false }) {
     const connectionHealth = useSelector(state => state.connectionHealth)
+    const syncing = useSyncExternalStore(subscribeOptimisticSession, isOptimisticSessionPending)
     const [isOpen, setIsOpen] = useState(false)
 
     const presentation = CONNECTION_CHIP_PRESENTATION[connectionHealth]
+    const wrap = chip =>
+        overlay ? (
+            <View
+                pointerEvents={'box-none'}
+                style={[localStyles.overlayContainer, safeAreaTop && { top: OVERLAY_TOP + getSafeAreaInsets().top }]}
+                testID={'connection-status-overlay'}
+            >
+                {chip}
+            </View>
+        ) : (
+            chip
+        )
+
     // Live (and any unknown future state) is silent by design.
-    if (!presentation || connectionHealth === CONNECTION_HEALTH_LIVE) return null
+    if (!presentation || connectionHealth === CONNECTION_HEALTH_LIVE) {
+        if (!syncing) return null
+        return wrap(
+            <View
+                style={[localStyles.chip, overlay && localStyles.overlayChip]}
+                accessibilityLabel={translate(SYNCING_PRESENTATION.label)}
+                testID={'connection-status-chip-syncing'}
+            >
+                <Icon name={SYNCING_PRESENTATION.icon} size={20} color={SYNCING_PRESENTATION.color} />
+                <Text style={[localStyles.label, { color: SYNCING_PRESENTATION.color }]} numberOfLines={1}>
+                    {translate(SYNCING_PRESENTATION.label)}
+                </Text>
+            </View>
+        )
+    }
 
     const chip = (
         <AppPopover
@@ -94,17 +129,7 @@ export default function ConnectionStatusChip({ overlay = false, safeAreaTop = fa
         </AppPopover>
     )
 
-    if (!overlay) return chip
-
-    return (
-        <View
-            pointerEvents={'box-none'}
-            style={[localStyles.overlayContainer, safeAreaTop && { top: OVERLAY_TOP + getSafeAreaInsets().top }]}
-            testID={'connection-status-overlay'}
-        >
-            {chip}
-        </View>
-    )
+    return wrap(chip)
 }
 
 const OVERLAY_TOP = 12

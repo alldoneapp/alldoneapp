@@ -577,8 +577,12 @@ export const loadGlobalDataAndGetUserResult = async userId => {
         // boot; a slow read is handed to AppContent so it can reconcile additions through the
         // boot integrity healer after cached projects are already visible.
         const freshResultPromise = fetchUserDataResult(userId, true).then(freshResult => {
-            if (freshResult.user && !isEqual(freshResult.user, cachedUserData)) {
-                if (__DEV__) console.log('Updating cached user data from the background refresh')
+            // Re-stamp the cache on every confirmed read, changed or not: its age limit is
+            // meant to bound an unused cache, not to expire one that is confirmed every boot.
+            if (freshResult.user) {
+                if (__DEV__ && !isEqual(freshResult.user, cachedUserData)) {
+                    console.log('Updating cached user data from the background refresh')
+                }
                 UserDataCache.setCachedUserData(freshResult.user)
             }
             return freshResult

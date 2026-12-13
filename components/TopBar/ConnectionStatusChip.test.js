@@ -198,4 +198,21 @@ describe('ConnectionStatusChip', () => {
         expect(treeText(tree)).toContain('Slow loading')
         act(() => tree.unmount())
     })
+
+    it('says "Syncing" without a menu while an optimistic boot waits for Firebase Auth', () => {
+        const session = require('../../utils/optimisticSession')
+        session.resetOptimisticSessionForTests()
+        const tree = renderChip({ overlay: true })
+        expect(tree.toJSON()).toBeNull()
+
+        act(() => session.beginOptimisticSession('user-1'))
+        const chip = tree.root.findByProps({ testID: 'connection-status-chip-syncing' })
+        expect(treeText(tree)).toContain('Syncing')
+        expect(chip.props.onPress).toBeUndefined()
+
+        act(() => session.confirmOptimisticSession())
+        expect(tree.root.findAllByProps({ testID: 'connection-status-chip-syncing' })).toHaveLength(0)
+        act(() => tree.unmount())
+        session.resetOptimisticSessionForTests()
+    })
 })

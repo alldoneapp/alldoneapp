@@ -10,6 +10,16 @@ import {
 } from './redux/actions'
 import store from './redux/store'
 import LoadingScreen from './components/LoadingScreen'
+import {
+    beginOptimisticSession,
+    confirmOptimisticSession,
+    decideOptimisticAuthOutcome,
+    getOptimisticBootUser,
+    rejectOptimisticSession,
+} from './utils/optimisticSession'
+import { markAppReload } from './utils/bootDiagnostics'
+import { flushNewDayDiagnostics } from './utils/newDayDiagnostics'
+import UserDataCache from './utils/UserDataCache'
 import ProgressiveLoadingScreen from './components/ProgressiveLoadingScreen'
 import Backend from './utils/BackendBridge'
 import NavigationService from './utils/NavigationService'
@@ -97,11 +107,18 @@ export default function AppContent() {
     const [publicPageUrl] = useState(resolvePublicPageUrl)
     const [connectingMessage] = useState(() => getConnectingMessage())
     const initialTaskDataPublished = useInitialTaskDataPublished()
-    const deferredStartupWorkReady = useDeferredStartupWork({ enabled: loggedIn && processedInitialURL })
+    // Background startup work (callables, maintenance, FCM) waits for Firebase Auth's answer
+    // too: an optimistic boot (utils/optimisticSession.js) paints the board before it.
+    const [authSettled, setAuthSettled] = useState(false)
+    const deferredStartupWorkReady = useDeferredStartupWork({
+        enabled: loggedIn && processedInitialURL && authSettled,
+    })
     // onAuthStateChanged can fire again while an initial load (incl. its retries) is still
     // running. Two concurrent loads race on the same watchers and redux state, so the second one
     // for the same user is ignored.
     const loginInProgressUid = useRef(null)
+    const authSettledRef = useRef(false)
+    const optimisticAbandonedRef = useRef(false)
 
     const logoutUser = async () => {
         const currentUrl = getCurrentUrl()
@@ -238,15 +255,21 @@ export default function AppContent() {
         if (shouldReload) window.location.reload()
     }
 
-    const tryLogIn = async (firebaseUser, wait, attempt = 0) => {
+    const tryLogIn = async (firebaseUser, wait, attempt = 0, { optimistic = false } = {}) => {
         const { registeredNewUser } = store.getState()
         const { uid: userId } = firebaseUser
 
+        if (optimistic && registeredNewUser) return
         if (registeredNewUser) {
             await processNewUser(firebaseUser)
         } else {
             try {
                 const { user, missing, error, deferredUserResult } = await loadGlobalDataAndGetUserResult(userId)
+                if (optimistic && !user) {
+                    // Nothing usable on the device after all: let the confirmed login handle it.
+                    optimisticAbandonedRef.current = true
+                    return
+                }
 
                 if (user) {
                     markNamedPerformanceTrace('app_boot', 'user_loaded', {
@@ -311,15 +334,81 @@ export default function AppContent() {
                     throw new Error('User data could not be loaded')
                 }
             } catch (error) {
+                // An optimistic boot never runs the failure handling (sign-out, retries, the
+                // reload prompt) on its own: Firebase Auth has not answered yet. It steps
+                // aside and the confirmed login runs the normal path.
+                if (optimistic) {
+                    console.warn('Optimistic boot could not finish; waiting for Firebase Auth.', error)
+                    optimisticAbandonedRef.current = true
+                    return
+                }
                 await handleLoginFailure(firebaseUser, error, attempt)
             }
         }
+    }
+
+    /**
+     * Draws the last state of this device before Firebase Auth answers, when the cached user and
+     * Auth's own persisted user name the same account (utils/optimisticSession.js).
+     */
+    const startOptimisticBoot = async () => {
+        let apiKey
+        try {
+            apiKey = Backend.getFirebaseApiKey()
+        } catch (error) {
+            return
+        }
+        const user = await getOptimisticBootUser({ apiKey })
+        if (!user || authSettledRef.current || loginInProgressUid.current || store.getState().loggedIn) return
+
+        beginOptimisticSession(user.uid)
+        markNamedPerformanceTrace('app_boot', 'optimistic_boot_started')
+        loginInProgressUid.current = user.uid
+        try {
+            await tryLogIn(user, 0, 0, { optimistic: true })
+        } finally {
+            if (loginInProgressUid.current === user.uid) loginInProgressUid.current = null
+        }
+        window.onpopstate = withSheetHistoryLayers(SharedHelper.onHistoryPop)
+    }
+
+    /** True when the auth answer was handled here and the normal path must not run. */
+    const settleOptimisticBoot = firebaseUser => {
+        const state = store.getState()
+        const outcome = decideOptimisticAuthOutcome({
+            firebaseUser,
+            abandoned: optimisticAbandonedRef.current,
+            loginInProgressUid: loginInProgressUid.current,
+            loggedIn: !!state.loggedIn,
+            loggedUserUid: state.loggedUser?.uid,
+        })
+        if (outcome === 'normal') return false
+
+        if (outcome === 'reject') {
+            // The device's cached session was wrong (signed out or switched elsewhere, revoked).
+            // Start over into the normal login; this tab will not boot optimistically again.
+            rejectOptimisticSession()
+            UserDataCache.clearCache()
+            markAppReload('optimistic-session-rejected')
+            window.location.reload()
+            return true
+        }
+
+        confirmOptimisticSession()
+        markNamedPerformanceTrace('app_boot', 'optimistic_boot_confirmed')
+        flushNewDayDiagnostics(firebaseUser.uid).catch(() => {})
+        return outcome === 'confirmed-skip'
     }
 
     const onInitFirabase = async firebaseUser => {
         markNamedPerformanceTrace('app_boot', 'auth_resolved', {
             outcome: firebaseUser && !firebaseUser.isAnonymous ? 'signed_in' : 'signed_out',
         })
+        if (!authSettledRef.current) {
+            authSettledRef.current = true
+            setAuthSettled(true)
+        }
+        if (settleOptimisticBoot(firebaseUser)) return
         if (firebaseUser && !firebaseUser.isAnonymous) {
             if (loginInProgressUid.current === firebaseUser.uid) {
                 console.log('Login already in progress for this user, ignoring the repeated auth event')
@@ -345,6 +434,7 @@ export default function AppContent() {
             // sheet is open a pop closes it instead of navigating.
             window.onpopstate = withSheetHistoryLayers(SharedHelper.onHistoryPop)
         })
+        startOptimisticBoot().catch(error => console.warn('Optimistic boot failed to start', error))
     }
 
     useEffect(() => {

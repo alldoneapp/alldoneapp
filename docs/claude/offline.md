@@ -209,6 +209,36 @@ for a newer bundle is gone. Pinned by `ObserversVersionReload.test.js`,
 `utils/runningBundle.test.js`, `DailyAppReload.test.js`, `utils/serviceWorkerActivation.test.js`
 and `__tests__/ServiceWorkerPrecache.test.js`.
 
+**Optimistic boot: draw the device's last state before Firebase Auth answers** (2026-12-13,
+`utils/optimisticSession.js`, wired in `AppContent.js`). Auth's first `onAuthStateChanged` waits
+for the network on a cold start (token refresh plus `accounts:lookup`, and on mobile browsers the
+gapi iframe first), up to Auth's 30s request timeout on a weak link; the loading screen used to
+wait behind it although `UserDataCache` and the task cold-start cache had everything to draw.
+`startOptimisticBoot` (right after `Backend.initFirebase`) runs the normal `tryLogIn` with the
+cached user when the cached user document and Auth's OWN persisted user (read from
+`firebaseLocalStorageDb`/`firebaseLocalStorage` under `firebase:authUser:<apiKey>:[DEFAULT]`, or
+the localStorage copy; never created when missing) name the same non-anonymous account. Why this
+is safe: Firestore's `FirebaseAuthCredentialsProvider` blocks its async queue until Auth's first
+token callback, so no read, listener or write runs before Auth has answered, and none runs as
+anyone else. Rules for the window before that answer:
+
+- `tryLogIn(…, { optimistic: true })` never runs the failure handling (sign-out, retries, reload
+  prompt); it steps aside (`optimisticAbandonedRef`) and the confirmed login runs normally.
+- `decideOptimisticAuthOutcome` settles the FIRST auth answer: same account → confirm (skip the
+  second login if the optimistic one runs or is done); none, another or anonymous → clear
+  `UserDataCache`, mark `optimistic-session-rejected`, reload; `sessionStorage`
+  `alldone.optimisticBootRejected` keeps this tab from trying again (no reload loop).
+- `runHttpsCallableFunction` awaits `whenOptimisticSessionSettled()` (a callable sent before
+  would carry no ID token); deferred startup work waits for `authSettled` in `AppContent`.
+- The connection chip shows a non-tappable "Syncing" pill while the session is pending.
+- Per-device kill switch: localStorage `alldone.optimisticBoot` = `off`.
+- Still waits for Auth: a project deep link (its route bundle is awaited for URL resolution, up to
+  `FIRST_SNAPSHOT_TIMEOUT_MS`), a user without `dateFormat` (callable), and any boot without a
+  usable cache. `UserDataCache` now expires after 14 days unused and is re-stamped on every
+  confirmed background read (it used to expire 24h after the user document last CHANGED).
+  Pinned by `utils/optimisticSession.test.js`, `UserDataCache.test.js` and the syncing case in
+  `ConnectionStatusChip.test.js`.
+
 **Every boot says why it happened** (`utils/bootDiagnostics.js`). `startBootDiagnostics` (App.js)
 reads what the previous page left in localStorage before overwriting it: the
 `alldone.pendingAppReload.v1` marker that every deliberate reload writes (through

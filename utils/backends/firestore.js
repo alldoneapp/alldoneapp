@@ -1,6 +1,7 @@
 import { runWithLoading, subscribeWithLoading } from '../redux/loadingOperation'
 import { markAppReload } from '../bootDiagnostics'
 import { reloadIntoLatestBundle } from '../serviceWorkerActivation'
+import { whenOptimisticSessionSettled } from '../optimisticSession'
 
 import { readHappinessForSave } from './Projects/happinessRecoveryRead'
 // Config file
@@ -1557,6 +1558,9 @@ export async function createDefaultProject(user) {
     workProject.userIds = [user.uid]
     await uploadNewProject(workProject, user, [user.uid], false, false)
 }
+
+/** The initialised app's API key: names Firebase Auth's persisted user record. */
+export const getFirebaseApiKey = () => firebase.app().options.apiKey
 
 export const reloadApp = () => {
     markAppReload('force-reload')
@@ -8405,6 +8409,11 @@ export async function runHttpsCallableFunction(functionName, data, options = {})
         offlineError.code = 'offline'
         throw offlineError
     }
+
+    // An optimistic boot (utils/optimisticSession.js) shows the app before Firebase Auth has
+    // answered; a callable sent then would carry no ID token. Wait for the answer (at once when
+    // no optimistic boot is pending).
+    await whenOptimisticSessionSettled()
 
     const route = resolveCallableRoute(functionName, data, options)
 
