@@ -4500,6 +4500,17 @@
             "queryScope": "COLLECTION",
             "fields": [
                 { "fieldPath": "readerIds", "arrayConfig": "CONTAINS" },
+                { "fieldPath": "done", "order": "ASCENDING" },
+                { "fieldPath": "parentId", "order": "ASCENDING" },
+                { "fieldPath": "dueDate", "order": "ASCENDING" },
+                { "fieldPath": "estimations.`-1`", "order": "ASCENDING" }
+            ]
+        },
+        {
+            "collectionGroup": "tasks",
+            "queryScope": "COLLECTION",
+            "fields": [
+                { "fieldPath": "readerIds", "arrayConfig": "CONTAINS" },
                 { "fieldPath": "inDone", "order": "ASCENDING" },
                 { "fieldPath": "userId", "order": "ASCENDING" },
                 { "fieldPath": "dueDate", "order": "DESCENDING" }
