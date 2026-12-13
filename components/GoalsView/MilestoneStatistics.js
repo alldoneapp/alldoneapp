@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import moment from 'moment'
-import v4 from 'uuid/v4'
 
 import { StyleSheet, Text, View } from 'react-native'
 import styles, { colors } from '../styles/global'
 import Backend from '../../utils/BackendBridge'
 import { translate } from '../../i18n/TranslationService'
+
+// The numbers come from an aggregation query, not a live listener, so they are re-asked
+// periodically while the page is visible and whenever it becomes visible again.
+export const MILESTONE_STATISTICS_REFRESH_MS = 2 * 60 * 1000
 
 export default function MilestoneStatistics({
     projectId,
@@ -39,23 +42,48 @@ export default function MilestoneStatistics({
         return 0
     }
 
-    const updateStatistics = (amountOfTasks, amountOfPoints) => {
-        setTasksAmount(amountOfTasks)
-        setStoryPointsAmount(amountOfPoints)
-    }
+    const requestIdRef = useRef(0)
 
     useEffect(() => {
-        const watcherKey = v4()
-        Backend.watchMilestoneTasksStatistics(
-            projectId,
-            milestoneInitialTimestamp,
-            milestoneEndTimestamp,
-            inDone,
-            watcherKey,
-            updateStatistics
-        )
+        let cancelled = false
+
+        const refresh = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+            const requestId = ++requestIdRef.current
+            Backend.getMilestoneTasksStatistics(
+                projectId,
+                milestoneInitialTimestamp,
+                milestoneEndTimestamp,
+                inDone
+            ).then(
+                statistics => {
+                    // A slower earlier request must not overwrite a newer answer.
+                    if (cancelled || requestId !== requestIdRef.current) return
+                    setTasksAmount(statistics.tasksAmount)
+                    setStoryPointsAmount(statistics.storyPointsAmount)
+                },
+                error => {
+                    // Offline or a failed read keeps the last numbers rather than showing 0.
+                    if (error?.code !== 'offline' && process.env.NODE_ENV !== 'production') {
+                        console.warn('Milestone statistics failed:', error)
+                    }
+                }
+            )
+        }
+
+        refresh()
+        const intervalId = setInterval(refresh, MILESTONE_STATISTICS_REFRESH_MS)
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'visible') refresh()
+        }
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange)
+
         return () => {
-            Backend.unwatch(watcherKey)
+            cancelled = true
+            clearInterval(intervalId)
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', onVisibilityChange)
+            }
         }
     }, [projectId, milestoneInitialTimestamp, milestoneEndTimestamp, inDone])
 

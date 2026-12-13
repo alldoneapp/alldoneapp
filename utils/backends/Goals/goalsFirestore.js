@@ -417,48 +417,6 @@ export function watchMilestones(projectId, callback, milestonesInDone, watcherKe
     })
 }
 
-export function watchMilestoneTasksStatistics(
-    projectId,
-    milestoneInitalDate,
-    milestoneEndDate,
-    inDone,
-    watcherKey,
-    callback
-) {
-    const loggedUserId = store.getState().loggedUser.uid
-
-    globalWatcherUnsub[watcherKey] = getDb()
-        .collection(`items/${projectId}/tasks`)
-        .where('readerIds', 'array-contains', loggedUserId)
-        .where('dueDate', '>', milestoneInitalDate)
-        .where('dueDate', '<=', milestoneEndDate)
-        .where('done', '==', inDone)
-        .where('parentId', '==', null)
-        .onSnapshot(
-            tasksData => {
-                let amountOfTasks = 0
-                let amountOfPoints = 0
-                tasksData.forEach(doc => {
-                    const task = mapTaskData(doc.id, doc.data())
-                    const { isPublicFor, estimations } = task
-                    const loggedUserHaveAccess =
-                        !isPublicFor ||
-                        isPublicFor.length === 0 ||
-                        isPublicFor.includes(FEED_PUBLIC_FOR_ALL) ||
-                        isPublicFor.includes(loggedUserId)
-                    if (loggedUserHaveAccess) {
-                        amountOfTasks++
-                        if (estimations && estimations[OPEN_STEP]) {
-                            amountOfPoints += estimations[OPEN_STEP]
-                        }
-                    }
-                })
-                callback(amountOfTasks, amountOfPoints)
-            },
-            error => handleOptionalSnapshotError('milestone task statistics', error, () => callback(0, 0))
-        )
-}
-
 export async function getMilestoneData(projectId, milestoneId) {
     const milestone = (await getDb().doc(`/goalsMilestones/${projectId}/milestonesItems/${milestoneId}`).get()).data()
     return milestone ? mapMilestoneData(milestoneId, milestone) : null

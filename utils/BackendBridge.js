@@ -1,5 +1,6 @@
 import * as bridge from './backends/firestore'
 import * as goalsBridge from './backends/Goals/goalsFirestore'
+import { getMilestoneTasksStatistics } from './backends/Goals/milestoneStatistics'
 import * as projectsBridge from './backends/Projects/projectsFirestore'
 import * as skillsBridge from './backends/Skills/skillsFirestore'
 
@@ -622,22 +623,8 @@ export default class Backend {
         return goalsBridge.watchActiveMilestone(projectId, watcherKey, callback, ownerId)
     }
 
-    static watchMilestoneTasksStatistics(
-        projectId,
-        milestoneInitalDate,
-        milestoneEndDate,
-        inDone,
-        watcherKey,
-        callback
-    ) {
-        return goalsBridge.watchMilestoneTasksStatistics(
-            projectId,
-            milestoneInitalDate,
-            milestoneEndDate,
-            inDone,
-            watcherKey,
-            callback
-        )
+    static getMilestoneTasksStatistics(projectId, milestoneInitialDate, milestoneEndDate, inDone) {
+        return getMilestoneTasksStatistics(projectId, milestoneInitialDate, milestoneEndDate, inDone)
     }
 
     static updateGoalMilestoneAssigneesCapacity(projectId, milestoneId, newCapacity, assigneeId) {
