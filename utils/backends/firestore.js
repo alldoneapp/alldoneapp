@@ -1,5 +1,6 @@
 import { runWithLoading, subscribeWithLoading } from '../redux/loadingOperation'
 import { markAppReload } from '../bootDiagnostics'
+import { reloadIntoLatestBundle } from '../serviceWorkerActivation'
 
 import { readHappinessForSave } from './Projects/happinessRecoveryRead'
 // Config file
@@ -1561,7 +1562,7 @@ export const reloadApp = () => {
     markAppReload('force-reload')
     URLTrigger.processUrl(NavigationService, '/projects/tasks/open')
     setTimeout(() => {
-        window.location.reload()
+        reloadIntoLatestBundle()
     })
 }
 

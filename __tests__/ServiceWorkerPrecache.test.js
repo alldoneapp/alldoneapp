@@ -103,96 +103,80 @@ describe('service worker files', () => {
         expect(handlerSource).toContain("register('/service-worker.js'")
     })
 
-    it('reloads a stale boot shell once after the current worker activates', () => {
-        expect(handlerSource).toContain('startup-shell-check=')
-        expect(handlerSource).toContain("{ cache: 'no-store' }")
-        expect(handlerSource).toContain('waitForWorkerActivation')
-        expect(handlerSource).toContain('window.location.reload()')
-        expect(handlerSource).toContain('alldone_stale_shell_reload_target')
+    it('never reloads the booting page for a newer release, it only asks for the new worker', () => {
+        expect(handlerSource).not.toContain('location.reload')
+        expect(handlerSource).toContain('registration.update()')
     })
 
-    it('detects and reloads a stale hashed bundle while online', async () => {
+    const runHandler = registration => {
         let onLoad
         const reload = jest.fn()
+        const register = jest.fn(() => Promise.resolve({}))
+        const context = {
+            Promise,
+            console,
+            navigator: { serviceWorker: { getRegistration: () => Promise.resolve(registration), register } },
+            window: {
+                addEventListener: (event, callback) => {
+                    if (event === 'load') onLoad = callback
+                },
+                location: { reload },
+            },
+        }
+        vm.runInNewContext(handlerSource, context)
+        return { load: () => onLoad(), reload, register }
+    }
+
+    it('checks for a newer worker on load without touching the running page', async () => {
         const update = jest.fn(() => Promise.resolve())
-        const storage = new Map()
-        const context = {
-            Array,
-            Date,
-            Promise,
-            String,
-            clearTimeout,
-            console,
-            document: { scripts: [{ src: 'https://my.alldone.app/static/js/main.old.js' }] },
-            fetch: jest.fn(() =>
-                Promise.resolve({
-                    ok: true,
-                    text: () => Promise.resolve('<script src="/static/js/main.new.js"></script>'),
-                })
-            ),
-            navigator: {
-                serviceWorker: {
-                    getRegistration: () => Promise.resolve({ update, installing: null, waiting: null }),
-                    register: jest.fn(),
-                },
-            },
-            sessionStorage: {
-                getItem: key => storage.get(key) || null,
-                removeItem: key => storage.delete(key),
-                setItem: (key, value) => storage.set(key, value),
-            },
-            setTimeout,
-            window: {
-                addEventListener: (event, callback) => {
-                    if (event === 'load') onLoad = callback
-                },
-                location: { reload },
-            },
-        }
+        const page = runHandler({ update })
 
-        vm.runInNewContext(handlerSource, context)
-        await onLoad()
+        await page.load()
 
-        expect(context.fetch).toHaveBeenCalledWith(expect.stringContaining('startup-shell-check='), {
-            cache: 'no-store',
-        })
         expect(update).toHaveBeenCalledTimes(1)
-        expect(storage.get('alldone_stale_shell_reload_target')).toBe('/static/js/main.old.js->/static/js/main.new.js')
-        expect(reload).toHaveBeenCalledTimes(1)
+        expect(page.reload).not.toHaveBeenCalled()
+        expect(page.register).not.toHaveBeenCalled()
     })
 
-    it('keeps the cached shell when the startup version check is offline', async () => {
-        let onLoad
-        const reload = jest.fn()
-        const context = {
-            Array,
-            Date,
-            Promise,
-            String,
-            clearTimeout,
-            console,
-            document: { scripts: [{ src: 'https://my.alldone.app/static/js/main.cached.js' }] },
-            fetch: jest.fn(() => Promise.reject(new Error('offline'))),
-            navigator: {
-                serviceWorker: {
-                    getRegistration: () => Promise.resolve({ update: jest.fn() }),
-                    register: jest.fn(),
-                },
-            },
-            sessionStorage: { getItem: jest.fn(), removeItem: jest.fn(), setItem: jest.fn() },
-            setTimeout,
-            window: {
-                addEventListener: (event, callback) => {
-                    if (event === 'load') onLoad = callback
-                },
-                location: { reload },
-            },
-        }
+    it('keeps the cached shell when the update check is offline', async () => {
+        const page = runHandler({ update: jest.fn(() => Promise.reject(new Error('offline'))) })
 
-        vm.runInNewContext(handlerSource, context)
-        await onLoad()
+        await expect(page.load()).resolves.toBeUndefined()
+        expect(page.reload).not.toHaveBeenCalled()
+    })
 
-        expect(reload).not.toHaveBeenCalled()
+    it('registers the worker on a first visit', async () => {
+        const page = runHandler(undefined)
+        await page.load()
+        expect(page.register).toHaveBeenCalledWith('/service-worker.js', { scope: '/' })
+    })
+
+    it('serves navigations from the precached shell before the network', () => {
+        const handler = swSource.slice(swSource.indexOf('new NavigationRoute('))
+        expect(handler.indexOf("matchPrecache('/index.html')")).toBeLessThan(
+            handler.indexOf('navigationStrategy.handle')
+        )
+    })
+
+    it('lets a new worker wait for the open page and take over only when asked', () => {
+        expect(swSource).not.toMatch(/^self\.skipWaiting\(\)/m)
+        expect(swSource).toContain("event.data.type === 'SKIP_WAITING'")
+        expect(swSource).toContain('DEFERRED_ACTIVATION_MARKER')
+    })
+
+    it('keeps every hosting rewrite to a function out of the shell navigation route', () => {
+        const config = JSON.parse(fs.readFileSync(path.join(rootDir, 'firebase.json'), 'utf8'))
+        const hosting = Array.isArray(config.hosting) ? config.hosting[0] : config.hosting
+        const denylistSource = swSource.slice(
+            swSource.indexOf('const NAVIGATION_DENYLIST'),
+            swSource.indexOf('// Navigations are answered')
+        )
+        // eslint-disable-next-line no-eval
+        const denylist = eval(denylistSource.replace('const NAVIGATION_DENYLIST =', '(').replace(/\]\s*$/, '])'))
+        hosting.rewrites
+            .filter(rewrite => rewrite.function)
+            .map(rewrite => rewrite.source.replace(/\*\*?/g, 'x'))
+            .forEach(source => expect([source, denylist.some(pattern => pattern.test(source))]).toEqual([source, true]))
     })
 
     it('keeps deleteCache away from the workbox precache', () => {

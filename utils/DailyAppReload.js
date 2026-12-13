@@ -1,5 +1,6 @@
 import { DAILY_APP_LOAD_DATE_STORAGE_KEY, dayReloadCoordinator } from './dayReloadCoordinator'
 import { recordNewDayEvent } from './newDayDiagnostics'
+import { reloadIntoLatestBundle } from './serviceWorkerActivation'
 export { DAILY_APP_LOAD_DATE_STORAGE_KEY } from './dayReloadCoordinator'
 
 const MIDNIGHT_GRACE_PERIOD = 1000
@@ -77,7 +78,7 @@ export function startDailyAppReload({
     }
 
     const loadedDate = getLocalCalendarDate(now())
-    const reloadPage = reload || (() => windowObject.location.reload())
+    const reloadPage = reload || (() => reloadIntoLatestBundle({ windowObject }))
     // Reloading while offline gains nothing (with the service worker precache the
     // shell would boot, but the day's fresh data cannot load) and loses the page
     // state the user still has. Defer to the 'online' listener below instead. A

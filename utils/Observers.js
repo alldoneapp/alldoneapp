@@ -13,7 +13,8 @@ import {
 import Backend from './BackendBridge'
 import { selectRandomSomedayTask } from './backends/Tasks/randomSomedayTask'
 import { settleWithinBudget } from './promiseBudget'
-import { checkRunningBundleIsDeployed, RUNNING_BUNDLE_CURRENT } from './runningBundle'
+import { checkRunningBundleIsDeployed, RUNNING_BUNDLE_CURRENT, RUNNING_BUNDLE_STALE } from './runningBundle'
+import { reloadIntoLatestBundle } from './serviceWorkerActivation'
 
 const clickObvserversCallbacks = {}
 
@@ -70,6 +71,7 @@ export function storeVersion() {
             major: version.major,
             minor: version.minor,
             patch: version.patch,
+            isMandatory: !!version.isMandatory,
             // No version record (a local emulator): the sidebar says "local" (Version.js).
             ...(version.missing ? { missing: true } : {}),
         }
@@ -124,7 +126,9 @@ const persistLocalVersion = async version => {
  * `reload`. Nothing in the app should replace this.
  */
 export const appReloader = {
-    reload: () => window.location.reload(),
+    // Through the waiting service worker, if there is one: the shell is served from the
+    // precache, so a plain reload would boot the release this page already runs.
+    reload: () => reloadIntoLatestBundle(),
 }
 
 export const deleteCache = async () => {
@@ -262,23 +266,34 @@ const updateVersion = async serverVersion => {
             // the baseline instead of reloading a perfectly current bundle.
             await persistLocalVersion(serverVersion)
             linkVersion(serverVersion)
-        } else if ((await versionCheckDeps.checkRunningBundle()) === RUNNING_BUNDLE_CURRENT) {
-            // The marker is behind, but this page already runs the deployed bundle:
-            // a cold start after a deploy (the phone discarded the page in the
-            // background, the app was swiped away). Reloading would boot the very
-            // same files a second time, so record the version and stay.
-            await persistLocalVersion(serverVersion)
-            linkVersion(serverVersion)
         } else {
-            // A stale bundle is running (or the check could not tell): bust the
-            // caches and reload. The marker is written for the version we are
-            // reloading into, so the replacement page sees a match and stays put.
-            await deleteCacheAndRefresh(serverVersion, 'version-change')
+            const bundle = await versionCheckDeps.checkRunningBundle()
+            if (bundle === RUNNING_BUNDLE_CURRENT) {
+                // The marker is behind, but this page already runs the deployed bundle:
+                // a cold start after a deploy. Record the version and stay.
+                await persistLocalVersion(serverVersion)
+                linkVersion(serverVersion)
+            } else if (bundle === RUNNING_BUNDLE_STALE && serverVersion.isMandatory) {
+                // A release flagged mandatory must not wait for the next start.
+                await deleteCacheAndRefresh(serverVersion, 'version-change-mandatory')
+            } else {
+                // The page booted instantly from the precached shell and a newer release
+                // exists (or hosting could not be asked). Do not load the app a second
+                // time: the new service worker installs in the background and serves the
+                // next start; the sidebar offers the refresh in the meantime. The marker
+                // stays behind so the next boot checks again.
+                linkVersion(serverVersion)
+                if (bundle === RUNNING_BUNDLE_STALE) offerNewerRelease(serverVersion)
+            }
         }
     } catch (error) {
         console.log(error)
         linkVersion(serverVersion)
     }
+}
+
+const offerNewerRelease = version => {
+    store.dispatch([setNewVersion(version), setShowSideBarVersionRefresher(true)])
 }
 
 const linkVersion = version => {

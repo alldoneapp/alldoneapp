@@ -159,7 +159,8 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
 - **Service worker**: production builds emit a **workbox** SW via `InjectManifest` in
   `web-bundler/webpack.config.js` (source: `web-bundler/service-worker.js`; workbox deps
   live in web-bundler's own package). It precaches the app shell (hashed chunks,
-  index.html, fonts) so an offline reload boots; navigations stay network-first;
+  index.html, fonts) so an offline reload boots; since 2026-12-13 navigations are answered
+  from the precached shell first (see "The shell comes from the precache" below);
   cross-origin SDK traffic is untouched (workbox only intercepts registered routes). Dev
   builds copy the no-op `service-worker.dev.js` to the same URL. The legacy
   `web/service-worker.js` (which deleted **every** cache on activate — do not resurrect
@@ -176,24 +177,42 @@ was swiped away, the iOS WebView process ending). Two app reloads used to stack 
 load on top of that:
 
 - `updateVersion` (`utils/Observers.js`): `info/version` is bumped on every web deploy (~11/day)
-  and the stored marker moves only on a deliberate reload, so a cold start that had already
-  booted the new bundle (navigations are network-first) still saw a mismatch and reloaded. On a
-  mismatch it now asks `utils/runningBundle.js` whether the running `main.<hash>.js` is the one
-  hosting serves (`/index.html` fetched with `no-store`, 4s cap): `current` persists the marker
-  and stays, `stale`/`unknown` reload as before. In the Capacitor shell the answer is always
-  `current`, because `location.reload()` there boots the same local OTA bundle again.
+  and the stored marker moves only when a boot confirms its bundle. On a mismatch it asks
+  `utils/runningBundle.js` whether the running `main.<hash>.js` is the one hosting serves
+  (`/index.html` fetched with `no-store`, 4s cap). `current` persists the marker and stays.
+  `stale` does NOT reload (the page booted from the precache on purpose): it offers the sidebar
+  refresher and leaves the marker behind so the next boot checks again; only a release with
+  `isMandatory` reloads at once. `unknown` (offline, slow hosting) does nothing. In the Capacitor
+  shell the answer is always `current`, because `location.reload()` there boots the same local
+  OTA bundle again.
 - `startDailyAppReload` no longer reloads a page that is booting on a new day: the boot already
   is today's full load, so it only moves the marker forward. Pages kept alive across midnight
   still reload through the midnight timer and focus/visibility/pageshow.
-  `web/service-worker-handler.js`'s stale-shell reload is unchanged (a page booted from an old
-  cached shell really runs old code). Pinned by `ObserversVersionReload.test.js`,
-  `utils/runningBundle.test.js` and `DailyAppReload.test.js`.
+
+**The shell comes from the precache, releases apply on the next start** (2026-12-13,
+`web-bundler/service-worker.js`). Navigations are answered with the precached `index.html`
+(consistent with the chunks the same worker precached) and fall back to the network only
+without a precache; the old network-first route made every cold start wait for hosting (5s
+timeout). A new release's worker no longer calls `skipWaiting()` on install: it waits while a
+page of the old one is open (taking over mid-session deleted the precached chunks the open page
+still loads lazily), and the browser activates it once no page is left, i.e. on a phone the start
+after the system discarded the page. Deliberate reloads go through
+`utils/serviceWorkerActivation.js` `reloadIntoLatestBundle()` (`appReloader.reload`, the daily
+reload, `reloadApp`): let an installing worker finish, post `SKIP_WAITING`, await
+`controllerchange` (3s caps each), then reload. A worker whose active predecessor predates this
+(no `workbox-precache-alldone-deferred-activation-v1` marker cache) still takes over at once, so
+the rollout is not stuck behind pages that cannot send the message. The navigation denylist must
+cover every hosting rewrite to a function (`/authorize`, `/token`, `/register`, `/api/`, OAuth
+callbacks); a test derives this from `firebase.json`. `web/service-worker-handler.js` only
+registers the worker and calls `registration.update()`; its startup check that reloaded the page
+for a newer bundle is gone. Pinned by `ObserversVersionReload.test.js`,
+`utils/runningBundle.test.js`, `DailyAppReload.test.js`, `utils/serviceWorkerActivation.test.js`
+and `__tests__/ServiceWorkerPrecache.test.js`.
 
 **Every boot says why it happened** (`utils/bootDiagnostics.js`). `startBootDiagnostics` (App.js)
 reads what the previous page left in localStorage before overwriting it: the
 `alldone.pendingAppReload.v1` marker that every deliberate reload writes (through
-`recordNewDayEvent('reload', …)`, `reloadApp` for forced reloads, and the stale-shell reload in
-`web/service-worker-handler.js`, which writes the same key by hand), and the last
+`recordNewDayEvent('reload', …)` and `reloadApp` for forced reloads), and the last
 hidden/visible times. Once the user is known (`loadInitialDataForLoggedUser`) one `runtimeErrors`
 record goes out: `source: 'new-day-lifecycle'`, `stage: 'boot'`, `reason` one of
 `app-reload:<reason>`, `os-discarded` (`document.wasDiscarded`), `user-reload`, `back-forward`,
