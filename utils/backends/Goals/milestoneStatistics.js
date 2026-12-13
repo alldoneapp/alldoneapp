@@ -1,4 +1,4 @@
-import { count, FieldPath, getAggregateFromServer, sum } from 'firebase/firestore'
+import { FieldPath, getAggregateFromServer, getCountFromServer, sum } from 'firebase/firestore'
 
 import { getDb } from '../firestore'
 import store from '../../../redux/store'
@@ -35,13 +35,38 @@ export const getMilestoneTasksStatistics = async (projectId, milestoneInitialDat
 
     // Keep using the compat instance's delegate: it is the client that owns the app's cache and
     // connection. Never create a second Firestore instance for modular helpers (see CLAUDE.md).
-    const snapshot = await getAggregateFromServer(query._delegate, {
-        tasksAmount: count(),
-        storyPointsAmount: sum(new FieldPath('estimations', String(OPEN_STEP))),
-    })
-    const { tasksAmount, storyPointsAmount } = snapshot.data()
-    return {
-        tasksAmount: tasksAmount || 0,
-        storyPointsAmount: Number.isFinite(storyPointsAmount) ? storyPointsAmount : 0,
+    //
+    // Count and sum are TWO requests on purpose. Firestore computes sum() from index entries, so
+    // with these filters it needs a composite index that also holds `estimations.-1`, while the
+    // count only needs the index the old listener used. Asked together, a missing sum index failed
+    // the whole request and every header showed "0 Tasks". Now the task count never depends on it,
+    // and story points are null (not 0) when the sum cannot be answered.
+    const [countResult, sumResult] = await Promise.allSettled([
+        getCountFromServer(query._delegate),
+        getAggregateFromServer(query._delegate, {
+            storyPointsAmount: sum(new FieldPath('estimations', String(OPEN_STEP))),
+        }),
+    ])
+
+    if (countResult.status === 'rejected') throw countResult.reason
+
+    let storyPointsAmount = null
+    if (sumResult.status === 'fulfilled') {
+        const value = sumResult.value.data().storyPointsAmount
+        storyPointsAmount = Number.isFinite(value) ? value : 0
+    } else {
+        warnStoryPointsUnavailableOnce(sumResult.reason)
     }
+
+    return { tasksAmount: countResult.value.data().count || 0, storyPointsAmount }
+}
+
+let storyPointsWarningShown = false
+
+// Logged in production too, once per page: a missing index answers FAILED_PRECONDITION with the
+// link that creates it, and swallowing that is how the first version shipped "0 Tasks" unnoticed.
+const warnStoryPointsUnavailableOnce = error => {
+    if (storyPointsWarningShown) return
+    storyPointsWarningShown = true
+    console.warn('[Milestone statistics] Story points unavailable:', error)
 }

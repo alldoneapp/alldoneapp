@@ -76,11 +76,14 @@ describe('MilestoneStatistics', () => {
     it('keeps the last numbers when a refresh fails, e.g. offline', async () => {
         await render()
         Backend.getMilestoneTasksStatistics.mockRejectedValue(Object.assign(new Error('offline'), { code: 'offline' }))
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
 
         await act(async () => jest.advanceTimersByTime(MILESTONE_STATISTICS_REFRESH_MS))
         await flush()
 
         expect(textOf(tree)).toBe('3 Tasks · 8 Story Points')
+        expect(warn).not.toHaveBeenCalled()
+        warn.mockRestore()
     })
 
     it('does not let a slower earlier answer overwrite a newer one', async () => {
@@ -97,6 +100,13 @@ describe('MilestoneStatistics', () => {
 
         await act(async () => resolveFirst({ tasksAmount: 99, storyPointsAmount: 99 }))
         expect(textOf(tree)).toBe('5 Tasks · 1 Story Point')
+    })
+
+    it('leaves story points out while they are unknown instead of claiming 0', async () => {
+        Backend.getMilestoneTasksStatistics.mockResolvedValue({ tasksAmount: 4, storyPointsAmount: null })
+        await render()
+
+        expect(textOf(tree)).toBe('4 Tasks')
     })
 
     it('stops refreshing after unmount', async () => {

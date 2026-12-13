@@ -19,7 +19,8 @@ export default function MilestoneStatistics({
     inBacklog,
 }) {
     const [tasksAmount, setTasksAmount] = useState(0)
-    const [storyPointsAmount, setStoryPointsAmount] = useState(0)
+    // null = unknown (the sum could not be answered); the segment is then left out, never shown as 0.
+    const [storyPointsAmount, setStoryPointsAmount] = useState(null)
 
     const todayDate = moment().startOf('day')
     const todayTimestampStartOfDay = todayDate.valueOf()
@@ -65,9 +66,9 @@ export default function MilestoneStatistics({
                 },
                 error => {
                     // Offline or a failed read keeps the last numbers rather than showing 0.
-                    if (error?.code !== 'offline' && process.env.NODE_ENV !== 'production') {
-                        console.warn('Milestone statistics failed:', error)
-                    }
+                    // Logged in production too: the first version swallowed a failing query here
+                    // and every header silently read "0 Tasks".
+                    if (error?.code !== 'offline') console.warn('[Milestone statistics] failed:', error)
                 }
             )
         }
@@ -87,12 +88,13 @@ export default function MilestoneStatistics({
     const daysLeft = inDone ? 0 : getDaysLeft()
     const amountTasks = tasksAmount + ` ${translate(tasksAmount !== 1 ? 'Tasks' : 'Task')}`
     const amountStoryPoints =
-        storyPointsAmount + ` ${translate(storyPointsAmount !== 1 ? 'Story Points' : 'Story Point')}`
+        storyPointsAmount === null
+            ? null
+            : storyPointsAmount + ` ${translate(storyPointsAmount !== 1 ? 'Story Points' : 'Story Point')}`
     const amountDaysLeft = daysLeft + ` ${translate(daysLeft !== 1 ? 'Days Left' : 'Day Left')}`
-    const text =
-        inDone || inBacklog
-            ? `${amountTasks} · ${amountStoryPoints}`
-            : `${amountTasks} · ${amountStoryPoints} · ${amountDaysLeft}`
+    const text = [amountTasks, amountStoryPoints, inDone || inBacklog ? null : amountDaysLeft]
+        .filter(Boolean)
+        .join(' · ')
     return (
         <View style={[localStyles.container, inBacklog && { marginLeft: 0 }]}>
             <Text style={localStyles.text}>{text}</Text>

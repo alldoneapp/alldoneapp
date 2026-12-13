@@ -1,11 +1,11 @@
-import { count, FieldPath, getAggregateFromServer, sum } from 'firebase/firestore'
+import { FieldPath, getAggregateFromServer, getCountFromServer, sum } from 'firebase/firestore'
 
 import store from '../../../redux/store'
 import { getDb } from '../firestore'
 import { getMilestoneTasksStatistics } from './milestoneStatistics'
 
 jest.mock('firebase/firestore', () => ({
-    count: jest.fn(() => ({ kind: 'count' })),
+    getCountFromServer: jest.fn(),
     sum: jest.fn(field => ({ kind: 'sum', field })),
     FieldPath: jest.fn(function FieldPath(...segments) {
         this.segments = segments
@@ -36,7 +36,9 @@ describe('milestone task statistics', () => {
         chain.where = where
         collection = jest.fn(() => chain)
         getDb.mockReturnValue({ collection })
-        getAggregateFromServer.mockResolvedValue(aggregateSnapshot({ tasksAmount: 7, storyPointsAmount: 13 }))
+        getCountFromServer.mockResolvedValue(aggregateSnapshot({ count: 7 }))
+        getAggregateFromServer.mockResolvedValue(aggregateSnapshot({ storyPointsAmount: 13 }))
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
     })
 
     it('counts and sums on the server instead of downloading the tasks', async () => {
@@ -54,11 +56,10 @@ describe('milestone task statistics', () => {
             ['parentId', '==', null],
         ])
         // The compat client's own delegate, never a second Firestore instance.
+        expect(getCountFromServer).toHaveBeenCalledWith(delegate)
         expect(getAggregateFromServer).toHaveBeenCalledWith(delegate, {
-            tasksAmount: { kind: 'count' },
             storyPointsAmount: { kind: 'sum', field: expect.any(FieldPath) },
         })
-        expect(count).toHaveBeenCalledTimes(1)
         // Story points are the open-step estimation, stored under the map key "-1".
         expect(sum.mock.calls[0][0].segments).toEqual(['estimations', '-1'])
     })
@@ -72,12 +73,33 @@ describe('milestone task statistics', () => {
     })
 
     it('reports zero story points when no task carries an estimation', async () => {
-        getAggregateFromServer.mockResolvedValue(aggregateSnapshot({ tasksAmount: 2, storyPointsAmount: null }))
+        getCountFromServer.mockResolvedValue(aggregateSnapshot({ count: 2 }))
+        getAggregateFromServer.mockResolvedValue(aggregateSnapshot({ storyPointsAmount: null }))
 
         await expect(getMilestoneTasksStatistics('project-1', 0, 200, false)).resolves.toEqual({
             tasksAmount: 2,
             storyPointsAmount: 0,
         })
+    })
+
+    it('still counts the tasks when the story-point sum has no index', async () => {
+        // The production failure: sum() needs a composite index holding estimations.-1; asked in
+        // the same request as the count, its FAILED_PRECONDITION turned every header into "0 Tasks".
+        getAggregateFromServer.mockRejectedValue(
+            Object.assign(new Error('The query requires an index'), { code: 'failed-precondition' })
+        )
+
+        await expect(getMilestoneTasksStatistics('project-1', 0, 200, false)).resolves.toEqual({
+            tasksAmount: 7,
+            storyPointsAmount: null,
+        })
+        expect(console.warn).toHaveBeenCalledTimes(1)
+    })
+
+    it('rejects when the count itself fails, so the header keeps its last numbers', async () => {
+        getCountFromServer.mockRejectedValue(new Error('permission-denied'))
+
+        await expect(getMilestoneTasksStatistics('project-1', 0, 200, false)).rejects.toThrow('permission-denied')
     })
 
     it('fails fast offline instead of waiting for a server that cannot answer', async () => {
@@ -86,6 +108,7 @@ describe('milestone task statistics', () => {
         await expect(getMilestoneTasksStatistics('project-1', 0, 200, false)).rejects.toMatchObject({
             code: 'offline',
         })
+        expect(getCountFromServer).not.toHaveBeenCalled()
         expect(getAggregateFromServer).not.toHaveBeenCalled()
     })
 })
