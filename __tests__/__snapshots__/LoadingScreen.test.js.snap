@@ -61,8 +61,7 @@ exports[`LoadingScreen component LoadingScreen snapshot test should render corre
     }
   />
   <ConnectionStatusChip
-    overlay={true}
-    safeAreaTop={true}
+    belowHeader={true}
   />
 </div>
 `;

@@ -42,19 +42,6 @@ const TABS_WITH_ALL_PROJECTS_LINE = [
 
 export const isMainViewScrollEnabled = state => !(state.smallScreen && state.showFloatPopup > 0)
 
-// Children pinned over the scrolling viewport: the add-task button and, where the header
-// has no room for it, the connection status overlay.
-const getFixedChildren = (showAddTaskButton, showConnectionOverlay) => {
-    const addTaskButton = showAddTaskButton ? <FloatingAddTaskButton /> : null
-    if (!showConnectionOverlay) return addTaskButton
-    return (
-        <>
-            <ConnectionStatusChip overlay />
-            {addTaskButton}
-        </>
-    )
-}
-
 export default function MainViewsContainer() {
     const selectedTab = useSelector(state => state.selectedSidebarTab)
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
@@ -62,9 +49,7 @@ export default function MainViewsContainer() {
     // smallScreen is the <= 970px content breakpoint, which covers phone, tablet,
     // and compact desktop layouts. React Native Web blocks touch/wheel events here.
     // The connection chip uses its own, narrower band (AT-2426) — see
-    // `showConnectionChipBelowHeader`. There it floats over the top of the viewport
-    // instead of taking a row of the content, so a slow or lost connection never
-    // shifts the list.
+    // `showConnectionChipBelowHeader`.
     const chipBelowHeader = useSelector(showConnectionChipBelowHeader)
 
     const { overlay } = useCollapsibleSidebar()
@@ -78,9 +63,10 @@ export default function MainViewsContainer() {
             nativeID="main-task-list-viewport"
             style={[localStyles.subContainer, overlay && { marginLeft: SIDEBAR_MENU_COLLAPSED_WIDTH }]}
             scrollEnabled={enableScroll}
-            fixedChildren={getFixedChildren(selectedTab === DV_TAB_ROOT_TASKS, chipBelowHeader)}
+            fixedChildren={selectedTab === DV_TAB_ROOT_TASKS ? <FloatingAddTaskButton /> : null}
         >
             <View>
+                {chipBelowHeader && <ConnectionStatusChip belowHeader />}
                 {showGlobalRootSectionNavigation && <RootSectionNavigation />}
                 {/* The gap the card's own top padding left above the All projects line, as above a
                     project's line. */}

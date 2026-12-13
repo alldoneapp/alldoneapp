@@ -1,7 +1,4 @@
 import { runWithLoading, subscribeWithLoading } from '../redux/loadingOperation'
-import { markAppReload } from '../bootDiagnostics'
-import { reloadIntoLatestBundle } from '../serviceWorkerActivation'
-import { whenOptimisticSessionSettled } from '../optimisticSession'
 
 import { readHappinessForSave } from './Projects/happinessRecoveryRead'
 // Config file
@@ -1559,14 +1556,10 @@ export async function createDefaultProject(user) {
     await uploadNewProject(workProject, user, [user.uid], false, false)
 }
 
-/** The initialised app's API key: names Firebase Auth's persisted user record. */
-export const getFirebaseApiKey = () => firebase.app().options.apiKey
-
 export const reloadApp = () => {
-    markAppReload('force-reload')
     URLTrigger.processUrl(NavigationService, '/projects/tasks/open')
     setTimeout(() => {
-        reloadIntoLatestBundle()
+        window.location.reload()
     })
 }
 
@@ -5509,7 +5502,12 @@ export async function watchNote(objectId, noteId, callback) {
 
 export async function unwatchNote(projectId, noteId) {
     if (noteUnsub && noteUnsub[projectId] != null && noteUnsub[projectId][noteId] != null) {
-        noteUnsub[projectId][noteId]()
+        const unsubscribe = noteUnsub[projectId][noteId]
+        // Forget the entry, or every note ever opened keeps its dead listener (and the callback
+        // that reaches the unmounted view) for the life of the tab.
+        delete noteUnsub[projectId][noteId]
+        if (Object.keys(noteUnsub[projectId]).length === 0) delete noteUnsub[projectId]
+        unsubscribe()
     }
 }
 
@@ -5556,7 +5554,10 @@ export function watchFeedObjectLastState(watchId, projectId, objectType, objectI
 }
 
 export function unwatchFeedObjectLastState(watchId) {
-    feedObjectsLastStates[watchId] ? feedObjectsLastStates[watchId]() : null
+    const unsubscribe = feedObjectsLastStates[watchId]
+    // watchId is new for every mounted mention tag: keeping the entry leaked one per tag ever shown.
+    delete feedObjectsLastStates[watchId]
+    if (unsubscribe) unsubscribe()
 }
 
 export function watchLinkedNotes(projectId, uid, linkedParentObject, callback) {
@@ -8409,11 +8410,6 @@ export async function runHttpsCallableFunction(functionName, data, options = {})
         offlineError.code = 'offline'
         throw offlineError
     }
-
-    // An optimistic boot (utils/optimisticSession.js) shows the app before Firebase Auth has
-    // answered; a callable sent then would carry no ID token. Wait for the answer (at once when
-    // no optimistic boot is pending).
-    await whenOptimisticSessionSettled()
 
     const route = resolveCallableRoute(functionName, data, options)
 

@@ -54,3 +54,94 @@ describe('VM session status', () => {
         expect(getVmSessionDocId('project-1', 'task-1')).toBe('project-1__task-1')
     })
 })
+
+describe('watchVmSessionStatus shared listeners', () => {
+    const { getDb } = require('../firestore')
+    const { watchVmSessionStatus, getActiveVmSessionWatcherCount } = require('./vmSessionStatus')
+    let listeners
+
+    beforeEach(() => {
+        listeners = []
+        getDb.mockReturnValue({
+            doc: path => ({
+                onSnapshot: (next, error) => {
+                    const listener = { path, next, error, unsubscribe: jest.fn() }
+                    listeners.push(listener)
+                    return listener.unsubscribe
+                },
+            }),
+        })
+    })
+
+    const snapshot = data => ({ exists: !!data, data: () => data })
+
+    test('two subscribers of one session share a single Firestore listener', () => {
+        const filterLine = jest.fn()
+        const rowChip = jest.fn()
+        const stopFilterLine = watchVmSessionStatus('p1', 't1', filterLine)
+        const stopRowChip = watchVmSessionStatus('p1', 't1', rowChip)
+
+        expect(listeners).toHaveLength(1)
+        expect(listeners[0].path).toBe('vmSessions/p1__t1')
+        listeners[0].next(snapshot({ status: 'busy' }))
+        expect(filterLine).toHaveBeenLastCalledWith({ status: 'busy' })
+        expect(rowChip).toHaveBeenLastCalledWith({ status: 'busy' })
+
+        stopRowChip()
+        expect(listeners[0].unsubscribe).not.toHaveBeenCalled()
+        stopFilterLine()
+        expect(listeners[0].unsubscribe).toHaveBeenCalledTimes(1)
+        expect(getActiveVmSessionWatcherCount()).toBe(0)
+    })
+
+    test('a late subscriber gets the last snapshot at once, including a missing session', () => {
+        const stopFirst = watchVmSessionStatus('p1', 't2', jest.fn())
+        listeners[0].next(snapshot(null))
+        const late = jest.fn()
+        const stopLate = watchVmSessionStatus('p1', 't2', late)
+        expect(late).toHaveBeenCalledWith(null)
+        expect(listeners).toHaveLength(1)
+        stopFirst()
+        stopLate()
+    })
+
+    test('unsubscribing twice does not drop another subscriber', () => {
+        const stay = jest.fn()
+        const stopLeaving = watchVmSessionStatus('p1', 't3', jest.fn())
+        const stopStaying = watchVmSessionStatus('p1', 't3', stay)
+        stopLeaving()
+        stopLeaving()
+        expect(listeners[0].unsubscribe).not.toHaveBeenCalled()
+        listeners[0].next(snapshot({ status: 'paused' }))
+        expect(stay).toHaveBeenLastCalledWith({ status: 'paused' })
+        stopStaying()
+        expect(listeners[0].unsubscribe).toHaveBeenCalledTimes(1)
+    })
+
+    test('a failed listener reports no session and is replaced for the next subscriber', () => {
+        const first = jest.fn()
+        const stopFirst = watchVmSessionStatus('p1', 't4', first)
+        listeners[0].error(new Error('permission-denied'))
+        expect(first).toHaveBeenLastCalledWith(null)
+        expect(getActiveVmSessionWatcherCount()).toBe(0)
+
+        const second = jest.fn()
+        const stopSecond = watchVmSessionStatus('p1', 't4', second)
+        expect(listeners).toHaveLength(2)
+        listeners[1].next(snapshot({ status: 'busy' }))
+        expect(second).toHaveBeenLastCalledWith({ status: 'busy' })
+        expect(first).toHaveBeenCalledTimes(1)
+
+        stopFirst()
+        expect(listeners[1].unsubscribe).not.toHaveBeenCalled()
+        stopSecond()
+        expect(listeners[1].unsubscribe).toHaveBeenCalledTimes(1)
+    })
+
+    test('different sessions keep separate listeners', () => {
+        const stops = [watchVmSessionStatus('p1', 'a', jest.fn()), watchVmSessionStatus('p2', 'a', jest.fn())]
+        expect(listeners.map(listener => listener.path)).toEqual(['vmSessions/p1__a', 'vmSessions/p2__a'])
+        stops.forEach(stop => stop())
+        expect(getActiveVmSessionWatcherCount()).toBe(0)
+    })
+})

@@ -155,7 +155,7 @@ function Harness() {
                 {/* Stands in for MainViewsContainer's scrollable page content, which is
                     where the stacked chip lives. */}
                 <View nativeID={'content-slot'} style={{ flex: 1 }}>
-                    {belowHeader && <ConnectionStatusChip overlay />}
+                    {belowHeader && <ConnectionStatusChip belowHeader />}
                 </View>
             </View>
             {/* Off-layout probe: the chip's intrinsic width, so `run.js` can compare what

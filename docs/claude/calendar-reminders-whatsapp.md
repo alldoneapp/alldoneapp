@@ -203,7 +203,7 @@ Rules live in `utils/meetingTimeToday.js` and are pinned by `utils/meetingTimeTo
       needed for the figure to move; no listener is re-opened by a tick.
     - Day rollover: the same clock gives the local day key. A new day re-opens the listeners and
       the line shows "…" until they answer (`tasksState.key` mismatch), never yesterday's figures.
-      `utils/DailyAppReload.js` then reloads a page kept alive across midnight (deferred while offline); a page booting on the new day is not reloaded again.
+      `utils/DailyAppReload.js` then reloads the page as usual (deferred while offline).
     - `dailyPlanModel.computePlanCapacity` (AT-3142) still reads `windowMinutes − meetingMinutes`
       (whole day) and ignores `freeMinutes`; it was deliberately not changed with this (open product
       question whether Plan my day should plan against the remaining time).

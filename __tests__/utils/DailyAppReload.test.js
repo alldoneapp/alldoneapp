@@ -81,19 +81,18 @@ describe('DailyAppReload', () => {
         expect(guard.storage.value(DAILY_APP_LOAD_DATE_STORAGE_KEY)).toBe('2026-07-10')
     })
 
-    it('never reloads a page that is booting on a new day, it only moves the marker forward', () => {
-        // The phone discarded yesterday's page; this boot already is today's full load.
+    it('reloads on startup when this device was last loaded on an earlier day without looping', () => {
         const storage = createStorage({ [DAILY_APP_LOAD_DATE_STORAGE_KEY]: '2026-07-10' })
         const firstLoad = createGuard('2026-07-11T09:00:00', { storage })
 
-        firstLoad.windowObject.dispatch('focus')
-        firstLoad.windowObject.dispatch('pageshow')
-
-        expect(firstLoad.reload).not.toHaveBeenCalled()
         expect(storage.value(DAILY_APP_LOAD_DATE_STORAGE_KEY)).toBe('2026-07-11')
+        expect(firstLoad.reload).toHaveBeenCalledTimes(1)
+
+        const replacementLoad = createGuard('2026-07-11T09:00:01', { storage })
+        expect(replacementLoad.reload).not.toHaveBeenCalled()
     })
 
-    it('does not reload a background-restored tab that booted today when it becomes visible', () => {
+    it('defers a startup reload until a background-restored tab becomes active', () => {
         const storage = createStorage({ [DAILY_APP_LOAD_DATE_STORAGE_KEY]: '2026-07-10' })
         const documentObject = createEventTarget({ visibilityState: 'hidden' })
         const windowObject = createEventTarget()
@@ -108,10 +107,12 @@ describe('DailyAppReload', () => {
             reload,
         })
 
+        expect(reload).not.toHaveBeenCalled()
+        expect(storage.value(DAILY_APP_LOAD_DATE_STORAGE_KEY)).toBe('2026-07-10')
+
         documentObject.visibilityState = 'visible'
         documentObject.dispatch('visibilitychange')
-        expect(reload).not.toHaveBeenCalled()
-        expect(storage.value(DAILY_APP_LOAD_DATE_STORAGE_KEY)).toBe('2026-07-11')
+        expect(reload).toHaveBeenCalledTimes(1)
         stop()
     })
 
@@ -208,16 +209,18 @@ describe('DailyAppReload', () => {
         expect(guard.reload).toHaveBeenCalledTimes(1)
     })
 
-    it('does not reload an offline boot with a stale marker when the connection returns', () => {
+    it('defers a stale-marker startup reload while offline instead of reloading into a dead page', () => {
         const storage = createStorage({ [DAILY_APP_LOAD_DATE_STORAGE_KEY]: '2026-07-09' })
         const guard = createGuard('2026-07-10T09:00:00', {
             storage,
             windowProperties: { navigator: { onLine: false } },
         })
 
+        expect(guard.reload).not.toHaveBeenCalled()
+
         guard.windowObject.navigator.onLine = true
         guard.windowObject.dispatch('online')
-        expect(guard.reload).not.toHaveBeenCalled()
+        expect(guard.reload).toHaveBeenCalledTimes(1)
     })
 })
 

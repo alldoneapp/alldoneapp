@@ -10,16 +10,13 @@ import {
     View,
 } from 'react-native'
 import { useSelector } from 'react-redux'
-import Lottie from 'lottie-react'
+import LazyLottie from '../LazyLottie/LazyLottie'
 import moment from 'moment'
 
 import styles, { colors, em2px, hexColorToRGBa } from '../../styles/global'
 import Icon from '../../Icon'
 import { deleteCacheAndRefresh } from '../../../utils/Observers'
 import { applyPopoverWidth } from '../../../utils/HelperFunctions'
-import starsAnimation from '../../../assets/animations/stars.json'
-import cloudAnimation from '../../../assets/animations/cloud.json'
-import goldAnimation from '../../../assets/animations/coin-gold.json'
 import Backend from '../../../utils/BackendBridge'
 import { getDateFormat } from './DateFormatPickerModal'
 import { translate } from '../../../i18n/TranslationService'
@@ -875,7 +872,7 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
         renderStatItem('xp', <Icon name="trending-up" size={24} color="#ffffff" />, translate('XP earned:'), xp),
         renderStatItem(
             'gold',
-            <Lottie animationData={goldAnimation} autoplay={false} style={{ width: 24, height: 24 }} />,
+            <LazyLottie animation="goldCoin" autoplay={false} style={{ width: 24, height: 24 }} />,
             translate('Gold earned:'),
             Math.floor(gold)
         ),
@@ -911,8 +908,8 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
                                         style={{ width: 132, height: 86 }}
                                     />
                                 ) : (
-                                    <Lottie
-                                        animationData={showStatisticsPlaceholder ? cloudAnimation : starsAnimation}
+                                    <LazyLottie
+                                        animation={showStatisticsPlaceholder ? 'newDayCloud' : 'newDayStars'}
                                         autoplay={true}
                                         initialSegment={showStatisticsPlaceholder ? [0, 144] : getAnimationSegment()}
                                         style={{ width: 132, height: 86 }}

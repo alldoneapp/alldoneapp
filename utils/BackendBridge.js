@@ -229,10 +229,6 @@ export default class Backend {
         bridge.initGAPIWeb()
     }
 
-    static getFirebaseApiKey() {
-        return bridge.getFirebaseApiKey()
-    }
-
     static initFirebase(onComplete) {
         bridge.initFirebase(onComplete)
     }

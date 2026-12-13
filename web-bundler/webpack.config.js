@@ -79,6 +79,11 @@ module.exports = (env, argv) => {
             process: processBrowser,
             Buffer: ['buffer', 'Buffer'],
         }),
+        // moment's loader does `require('./locale/' + name)`, which made webpack put all ~137
+        // locales (about 1.5 MB of the 13 MB boot bundle) into the vendor chunk that every phone
+        // parses and keeps in memory. The app ships en (built in), de and es only
+        // (i18n/localizedMoment.js), so only those two locale files may enter the bundle.
+        new webpack.ContextReplacementPlugin(/moment[/\\]locale$/, /^\.\/(de|es)(\.js)?$/),
         new HtmlWebpackPlugin({
             template: path.join(__dirname, 'index.html'),
             inject: 'body',
