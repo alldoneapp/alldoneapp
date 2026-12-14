@@ -361,3 +361,34 @@ the write paths import. Wrappers whose callers read `result.data` keep the envel
 (`asCallableEnvelope`) instead of silently changing their contract, and any newly
 fail-fast call site needs a `catch` — an offline rejection where there was previously a
 70-second hang is an unhandled rejection otherwise.
+
+**The new-day popup reads failed projects again on its own (2026-12-14).** The popup
+(`EndDayStatisticsModal`) reads yesterday's summary per project through the REST read in
+`utils/backends/Users/userStatisticsRead.js`. It usually opens the moment a laptop wakes, before
+Wi-Fi is back, and the browser often never reports being offline, so neither `connectionState`
+nor `connectionHealth` changes. On 2026-12-14 13 of 14 projects stayed on "Could not load
+statistics for:" until the user pressed reconnect; only the day-rate project recovered, because
+its post-reconciliation refresh is a second read. Three rules since then:
+
+- `createNewDayProjectLoader` retries a failed read itself on `NEW_DAY_STATISTICS_RETRY_DELAYS_MS`
+  (5 s up to 5 min, about ten minutes in total). The retries are **quiet**: no `onReadStart`, so
+  the project stays on the failed list until an answer arrives and the card does not flicker.
+  `canRetry` postpones an attempt without spending it while the browser or manual mode is
+  offline. A page return (`subscribePageVisible`) calls `loader.retry()`, which reads at once
+  unless a read is running or the last one started less than the first pause ago. After day-rate
+  corrections every retry stays server-verified (`refreshNeeded`).
+- `auth/network-request-failed` (the ID-token refresh, the first request after more than an hour
+  asleep), `http-429` and `http-5xx` count as transient in `userStatisticsRead`: second attempt
+  and cache fallback instead of an immediate failure.
+- Read failures go through `recordNewDayStatisticsError` in `utils/newDayDiagnostics.js`, the same
+  localStorage journal as the lifecycle events, and are sent when the server accepts them (next
+  connection change, page return, successful read). Sending them directly failed for the same
+  reason as the read, so the incident left nothing in `runtimeErrors`. One entry per account,
+  project, day, code and stage every five minutes (kept in localStorage, so also across reloads);
+  `datetime` is the time of the failure. `reportNewDayStatisticsError` releases its five-minute
+  claim when a send did not get through, so the journal can resend at once.
+
+Pinned by the "waking without a connection signal" cases in
+`__tests__/FloatModals/EndDayStatisticsModalReconnect.test.js`, the automatic-retry cases in
+`utils/newDayProjectLoader.test.js`, and `userStatisticsRead.test.js`, `newDayDiagnostics.test.js`
+and `reportNewDayStatisticsError.test.js`.
