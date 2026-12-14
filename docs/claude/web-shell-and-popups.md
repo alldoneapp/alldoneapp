@@ -1479,7 +1479,10 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   not reach the edge, that reach less than 32px into the content (an overflowing chip, a scroll
   track) and translucent overlays, and re-samples 120ms after the DOM settles
   (MutationObserver), so routes, drawers and dark mode follow without a hard-coded layout. Login-
-  like routes use the LoginBg gradient instead. The top strip stays shell-only.
+  like routes use the LoginBg gradient instead; `LoginScreen` counts only while it shows the login
+  page itself (`useLoginLikeScreen`). Every reload starts on that route with the white "Loading your
+  info…" screen, and the gradient beside it flashed the iPhone Duo's column blue (2026-12-14). The
+  top strip stays shell-only.
 - **Same-size orientation changes.** A 180° turn keeps `innerWidth/innerHeight` but swaps the side
   insets. `useWindowSize` therefore re-renders on `orientationchange` / `screen.orientation`
   `change` (again after 300ms, because WebKit can publish the new `env()` values late) and calls
