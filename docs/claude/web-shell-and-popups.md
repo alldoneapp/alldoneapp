@@ -451,6 +451,12 @@ a press outside the line, but not on a press inside an open popover, sheet or mo
 is open: the Templates and model pickers open from the hidden toolbar. A send also collapses it.
 The header row is unchanged. The skeleton reserves the compact height on a short viewport. The box
 carries `data-compact`. Pinned by `AssistantOptionsCompact.test.js` and `AssistantLineSkeleton.test.js`.
+The press that grows it also puts the caret in the field (2026-12-14, Karsten: "man sollte auch
+direkt anfangen können zu tippen"). On a phone the growth changes the page under the finger, and
+WebKit then drops the tap's click, so the editor never took focus and a second tap was needed. The
+hook takes `focusField` (`focusComposerAtEnd`) and calls it when that press ends (pointerup /
+mouseup / touchend, on the document, since the box grows under the finger), still inside the tap,
+as iOS needs to raise the keyboard. Only a press that started while it rested as one row does this.
 
 **The composer box outline (AT-3031).** The assistant line's composer box rests on a 1px
 `colors.UtilityBlue150` border (adaptive: light pastel blue / blue mixed into the dark surface;

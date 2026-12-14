@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import useWindowSize from '../../../utils/useWindowSize'
 import { POPOVER_CONTAINER_SELECTOR } from '../../../utils/popupDismissGuard'
@@ -30,21 +30,41 @@ export const isAssistantComposerCollapsed = ({ shortViewport, engaged, focused, 
  * - It goes back on a press outside the line (not inside an open popover, sheet or modal, and not
  *   while one is open: that press closes the overlay first), and after a send.
  *
+ * - The press that grows it from one row also puts the caret in the field (`focusField`), so the
+ *   person can type at once (Karsten, 2026-12-14). On a phone the growth changes the page under the
+ *   finger, and WebKit then drops the tap's click, so the editor never took focus by itself and a
+ *   second tap was needed. The focus runs when the press ends (pointerup / touchend), still inside
+ *   the tap, which iOS needs to raise the keyboard.
+ *
  * `boxNode` is the composer box's DOM node (react-native-web View ref). Without DOM nodes (the
  * react-test-renderer suites) the hook only reports the viewport rule.
  */
-export default function useCompactAssistantComposer({ boxNode, hasText }) {
+export default function useCompactAssistantComposer({ boxNode, hasText, focusField }) {
     const [, viewportHeight] = useWindowSize()
     const shortViewport = isAssistantLineShortViewport(viewportHeight)
     const [engaged, setEngaged] = useState(false)
     const [focused, setFocused] = useState(false)
+    // Read by the listeners, which are attached once per box: whether it rests as one row right now,
+    // and the latest focus callback.
+    const collapsedRef = useRef(false)
+    const focusFieldRef = useRef(focusField)
+    focusFieldRef.current = focusField
 
     useEffect(() => {
         if (!shortViewport || !boxNode || typeof boxNode.addEventListener !== 'function') return undefined
 
+        // Set by a press in the field while the box rests as one row; the press's end focuses it.
+        let focusOnRelease = false
         const onBoxPress = event => {
             const field = boxNode.querySelector(FIELD_SELECTOR)
-            if (field && field.contains(event.target)) setEngaged(true)
+            if (!field || !field.contains(event.target)) return
+            if (collapsedRef.current) focusOnRelease = true
+            setEngaged(true)
+        }
+        const onBoxRelease = () => {
+            if (!focusOnRelease) return
+            focusOnRelease = false
+            focusFieldRef.current?.()
         }
         const onDocumentPress = event => {
             if (boxNode.contains(event.target)) return
@@ -60,10 +80,13 @@ export default function useCompactAssistantComposer({ boxNode, hasText }) {
         // pointerdown where it exists; mousedown/touchstart for older WebViews. Setting the same
         // state twice is harmless.
         const pressEvents = ['pointerdown', 'mousedown', 'touchstart']
+        const releaseEvents = ['pointerup', 'mouseup', 'touchend']
         pressEvents.forEach(type => {
             boxNode.addEventListener(type, onBoxPress)
             document.addEventListener(type, onDocumentPress, true)
         })
+        // On the document: the box grows under the finger, so the press may end outside the field.
+        releaseEvents.forEach(type => document.addEventListener(type, onBoxRelease, true))
         boxNode.addEventListener('focusin', onFocusIn)
         boxNode.addEventListener('focusout', onFocusOut)
         return () => {
@@ -71,6 +94,7 @@ export default function useCompactAssistantComposer({ boxNode, hasText }) {
                 boxNode.removeEventListener(type, onBoxPress)
                 document.removeEventListener(type, onDocumentPress, true)
             })
+            releaseEvents.forEach(type => document.removeEventListener(type, onBoxRelease, true))
             boxNode.removeEventListener('focusin', onFocusIn)
             boxNode.removeEventListener('focusout', onFocusOut)
         }
@@ -82,9 +106,7 @@ export default function useCompactAssistantComposer({ boxNode, hasText }) {
         setFocused(false)
     }, [])
 
-    return {
-        shortViewport,
-        collapsed: isAssistantComposerCollapsed({ shortViewport, engaged, focused, hasText }),
-        release,
-    }
+    const collapsed = isAssistantComposerCollapsed({ shortViewport, engaged, focused, hasText })
+    collapsedRef.current = collapsed
+    return { shortViewport, collapsed, release }
 }
