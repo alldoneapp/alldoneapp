@@ -1,7 +1,7 @@
 import { createContext } from 'react'
 
 /**
- * AT-3121, the "Anna on top" sidebar (the only navigation since AT-3281; stored as `sectionsTop`). With
+ * AT-3121, the "Anna on top" sidebar (Settings -> Sidebar navigation; stored as `sectionsTop`). With
  * the chat open on a wide desktop window AnnaShell draws the one sidebar itself, left of the chat
  * (sidebar | chat | Alldone), so it stays on screen with the chat alone too. Inside the workspace this
  * is true and the screens leave their own sidebar out (CustomSideMenu).

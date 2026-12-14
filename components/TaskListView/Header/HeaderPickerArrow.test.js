@@ -104,17 +104,10 @@ describe('HeaderPickerArrow', () => {
         expect(arrows(<AllProjectsButton onPress={jest.fn()} />)).toBe(1)
     })
 
-    it('is not drawn in the simple sidebar of shared links', () => {
-        setState({ mode: 'sharedLinkSimple' })
+    it.each(['simple', 'advanced'])('is not drawn in the %s sidebar', mode => {
+        setState({ mode })
         expect(arrows(<ProjectLine projectIndex={0} user={person} />)).toBe(0)
         expect(arrows(<UserLine projectIndex={0} projectId="p0" user={person} />)).toBe(0)
         expect(arrows(<AllProjectsButton onPress={jest.fn()} />)).toBe(0)
-    })
-
-    // AT-3281: a retired pick still stored on an account gets "Anna on top" and its arrows.
-    it.each(['simple', 'advanced', undefined])('is drawn for an account with a stored %p mode', mode => {
-        setState({ mode })
-        expect(arrows(<ProjectLine projectIndex={0} user={person} />)).toBe(1)
-        expect(arrows(<UserLine projectIndex={0} projectId="p0" user={person} />)).toBe(1)
     })
 })

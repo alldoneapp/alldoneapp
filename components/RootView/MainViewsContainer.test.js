@@ -137,11 +137,9 @@ describe('the section card in All projects', () => {
         ).length > 0
 
     it.each([
-        // Anonymous viewers of shared links keep the simple sidebar (AT-3281).
-        [DV_TAB_ROOT_TASKS, 'sharedLinkSimple', true],
-        // AT-3281: "Anna on top" for every account, whatever it has stored.
-        [DV_TAB_ROOT_TASKS, 'simple', false],
-        [DV_TAB_ROOT_TASKS, 'advanced', false],
+        [DV_TAB_ROOT_TASKS, 'simple', true],
+        [DV_TAB_ROOT_TASKS, 'advanced', true],
+        // AT-3122: a user who never picked a sidebar gets "Anna on top".
         [DV_TAB_ROOT_TASKS, undefined, false],
         [DV_TAB_ROOT_TASKS, 'sectionsTop', false],
         [DV_TAB_ROOT_CONTACTS, 'sectionsTop', false],

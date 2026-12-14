@@ -31,24 +31,18 @@ export default function StatusColumnMoreButton({ style, selectedStyle, color }) 
         // Both statistics navigate when pressed; the click then bubbles here and closes the panel.
         // The panel is glass like the column's capsules, so its tokens keep their page meaning: a popover
         // otherwise hands its content the light palette in dark mode (Themes/colorMode.js).
-        // The outer frame is transparent room for the glass's shadow: the popover container clips to
-        // its own box (overflow: hidden), and in WebKit, so on the iPhone, a shadow cut at that box
-        // showed the round panel inside a grey square (2026-12-14). The frame also is the 12px gap
-        // to the button, which is why the popover itself has no padding.
         <div
-            className="status-column-more-frame"
+            className="status-column-more-panel"
             data-testid="status-column-more-panel"
             {...{ [PAGE_PALETTE_SCOPE_ATTRIBUTE]: 'true' }}
             onClick={close}
         >
-            <div className="status-column-more-panel">
-                <TasksStatisticsArea compact />
-                {premiumStatus === PLAN_STATUS_PREMIUM ? (
-                    <PremiumBar size={QUOTA_BAR_MOBILE} />
-                ) : (
-                    <QuotaBar size={QUOTA_BAR_MOBILE} compact />
-                )}
-            </div>
+            <TasksStatisticsArea compact />
+            {premiumStatus === PLAN_STATUS_PREMIUM ? (
+                <PremiumBar size={QUOTA_BAR_MOBILE} />
+            ) : (
+                <QuotaBar size={QUOTA_BAR_MOBILE} compact />
+            )}
         </div>
     )
 
@@ -59,7 +53,7 @@ export default function StatusColumnMoreButton({ style, selectedStyle, color }) 
             onClickOutside={close}
             position={['left']}
             align="center"
-            padding={0}
+            padding={12}
             useSheet={false}
         >
             <TouchableOpacity

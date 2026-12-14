@@ -842,13 +842,3 @@ idle, "microphone opening", processing and the note banner's starting/stopping d
 that the bars move with speech and lie flat in silence, with an unknown level and under reduced
 motion; that the hold overlay still appears; and that the pill stays inside a 390px screen.
 `AT3251_VIDEO=1` also records short webm clips of the motion.
-
-### `at3281/` — "Anna on top" is the only navigation
-
-Real `LoggedUserSidebarBody` (inside the `AnnaSidebarModeContext` AnnaShell provides) and the real
-Settings → Customizations screen on the real redux store, for an account with no stored
-`sidebarNavigationMode`, with the retired `'simple'` / `'advanced'`, with `'sectionsTop'` and with an
-invalid value, plus the anonymous shared-link viewer, in de and en. Every account gets the Anna button
-and the project settings row; the anonymous viewer keeps the simple sidebar; Settings has no
-"Sidebar navigation" row. `initFirebase()` runs with the placeholder env and every request that
-leaves the harness server is aborted. On master the same run fails 18 of its 34 checks.
