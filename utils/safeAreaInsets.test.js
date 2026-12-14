@@ -82,7 +82,7 @@ describe('safeAreaInsets', () => {
             window.removeEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
         })
 
-        it('checks again for a few seconds after start and when the page comes back into view', () => {
+        it('checks again for a few seconds after start and on load', () => {
             jest.useFakeTimers()
             try {
                 getSafeAreaInsets()
@@ -99,7 +99,7 @@ describe('safeAreaInsets', () => {
                 expect(onChange).toHaveBeenCalledTimes(1)
 
                 insets = { ...insets, paddingRight: '0px', paddingLeft: '84px' }
-                window.dispatchEvent(new Event('pageshow'))
+                window.dispatchEvent(new Event('load'))
                 expect(onChange).toHaveBeenCalledTimes(2)
 
                 stop()

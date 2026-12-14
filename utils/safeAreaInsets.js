@@ -1,3 +1,5 @@
+import { subscribePageVisible } from './appResume'
+
 // env(safe-area-inset-*) is CSS-only; React Native Web styles cannot express
 // it and body padding does not constrain position:fixed portals. Measure the
 // resolved values through a probe element instead. Cache by viewport/body — a
@@ -94,17 +96,14 @@ export const checkSafeAreaInsetsChanged = () => {
 export const watchSafeAreaSettling = () => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
     const timers = SAFE_AREA_SETTLE_CHECKS_MS.map(delay => setTimeout(checkSafeAreaInsetsChanged, delay))
-    const onVisible = () => {
-        if (document.visibilityState === 'visible') checkSafeAreaInsetsChanged()
-    }
     window.addEventListener('load', checkSafeAreaInsetsChanged)
-    window.addEventListener('pageshow', checkSafeAreaInsetsChanged)
-    document.addEventListener('visibilitychange', onVisible)
+    // Visible again (tab shown, bfcache restore, iOS shell back from the background): appResume owns
+    // those signals (PT-4660).
+    const unsubscribeVisible = subscribePageVisible(() => checkSafeAreaInsetsChanged())
     return () => {
         timers.forEach(clearTimeout)
         window.removeEventListener('load', checkSafeAreaInsetsChanged)
-        window.removeEventListener('pageshow', checkSafeAreaInsetsChanged)
-        document.removeEventListener('visibilitychange', onVisible)
+        unsubscribeVisible()
     }
 }
 
