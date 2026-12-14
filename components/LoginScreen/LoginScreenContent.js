@@ -158,7 +158,6 @@ export default function LoginScreenContent() {
     )
     const signIn = (
         <>
-            {loginType === NORMAL_LOGIN && <Text style={localStyles.title}>Sign in with Google</Text>}
             {loginType === GUIDE_LOGIN && <Text style={localStyles.title}>{templateTitle}</Text>}
             <LogInButton />
             <Text style={localStyles.subtitle}>
