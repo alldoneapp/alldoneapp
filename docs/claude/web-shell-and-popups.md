@@ -1479,10 +1479,7 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   not reach the edge, that reach less than 32px into the content (an overflowing chip, a scroll
   track) and translucent overlays, and re-samples 120ms after the DOM settles
   (MutationObserver), so routes, drawers and dark mode follow without a hard-coded layout. Login-
-  like routes use the LoginBg gradient instead; `LoginScreen` counts only while it shows the login
-  page itself (`useLoginLikeScreen`). Every reload starts on that route with the white "Loading your
-  info…" screen, and the gradient beside it flashed the iPhone Duo's column blue (2026-12-14). The
-  top strip stays shell-only.
+  like routes use the LoginBg gradient instead. The top strip stays shell-only.
 - **Same-size orientation changes.** A 180° turn keeps `innerWidth/innerHeight` but swaps the side
   insets. `useWindowSize` therefore re-renders on `orientationchange` / `screen.orientation`
   `change` (again after 300ms, because WebKit can publish the new `env()` values late) and calls
@@ -1706,9 +1703,11 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
 - **Global search with the keyboard on a short screen.** The outer display (678 high, keyboard and
   accessory bar about 372) leaves the sheet under 300px. The title, two rows of chips and the
   divider filled it, and no result showed while typing. `globalSearchSheetLayout.js`
-  `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, chips, divider and ×
-  (beside the column the × stays, in the column). The scrim, a swipe and Escape still close the
-  sheet, and the chips return when the keyboard goes.
+  `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, divider and × (beside
+  the column the × stays, in the column) and shows the chips as one horizontally scrolling row
+  (`SearchFilterChips singleRow`). Hiding the chips as well left Karsten no way to reach "Include
+  archived" and the other filters while typing (2026-12-14). The scrim, a swipe and Escape still
+  close the sheet, and the full layout returns when the keyboard goes.
   Add Task fits as it is (title, project row, input and buttons in about 265px).
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`

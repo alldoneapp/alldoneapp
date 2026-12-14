@@ -997,25 +997,25 @@ export default function GlobalSearchModal() {
                     <Text style={[styles.title7, localStyles.title]}>Search</Text>
                 </View>
             )}
-            {!keyboardTight && (
-                <SearchFilterChips
-                    selectedProject={selectedProject}
-                    onOpenScope={() => {
-                        setShowSelectProjectModal(true)
-                    }}
-                    createdByMeOnly={createdByMeOnly}
-                    onToggleCreatedByMe={() => setCreatedByMeOnly(!createdByMeOnly)}
-                    includeArchived={includeArchived}
-                    onToggleArchived={() => setIncludeArchived(!includeArchived)}
-                    showArchivedChip={showArchivedChip}
-                    openTasksOnly={openTasksOnly}
-                    onToggleOpenTasks={() => setOpenTasksOnly(!openTasksOnly)}
-                    showOpenTasksChip={activeTab === MENTION_MODAL_TASKS_TAB}
-                    disabled={projects.length === 0}
-                    mobile={isPhone}
-                    compact={compactMobileLayout}
-                />
-            )}
+            {/* With the keyboard up on a short sheet the chips stay, as one scrolling row. */}
+            <SearchFilterChips
+                selectedProject={selectedProject}
+                onOpenScope={() => {
+                    setShowSelectProjectModal(true)
+                }}
+                createdByMeOnly={createdByMeOnly}
+                onToggleCreatedByMe={() => setCreatedByMeOnly(!createdByMeOnly)}
+                includeArchived={includeArchived}
+                onToggleArchived={() => setIncludeArchived(!includeArchived)}
+                showArchivedChip={showArchivedChip}
+                openTasksOnly={openTasksOnly}
+                onToggleOpenTasks={() => setOpenTasksOnly(!openTasksOnly)}
+                showOpenTasksChip={activeTab === MENTION_MODAL_TASKS_TAB}
+                disabled={projects.length === 0}
+                mobile={isPhone}
+                compact={compactMobileLayout || keyboardTight}
+                singleRow={keyboardTight}
+            />
 
             {!keyboardTight && (
                 <Line

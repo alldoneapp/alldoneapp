@@ -1,7 +1,7 @@
 import { getGlobalSearchSheetLayout } from './globalSearchSheetLayout'
 
 describe('getGlobalSearchSheetLayout', () => {
-    it('drops the title and chips while the keyboard is up on a short sheet (Duo outer display)', () => {
+    it('tightens the layout (no title, one row of chips) while the keyboard is up on a short sheet (Duo outer display)', () => {
         // Measured: 678 high, keyboard and accessory bar 372, maxHeight 274.
         expect(getGlobalSearchSheetLayout({ isPhone: true, keyboardInset: 372, sheetMaxHeight: 274 })).toEqual({
             compact: true,

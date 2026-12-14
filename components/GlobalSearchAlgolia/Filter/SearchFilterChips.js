@@ -1,5 +1,5 @@
 import React from 'react'
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Hotkeys from 'react-hot-keys'
 import { useSelector } from 'react-redux'
 
@@ -49,7 +49,11 @@ export const OPEN_TASKS_CHIP_LABEL = 'Only open tasks'
  * not merely inert — whenever it could not mean anything: with one specific
  * project as the scope (a picked project is always searched, archived or not)
  * and for a user with no archived projects at all. `showArchivedChip` is
- * resolved by the modal, which owns both facts.
+ * resolved by the modal, which owns both facts. *
+ * `singleRow`: one horizontally scrolling row instead of wrapping. Global search uses it with the
+ * keyboard up on a short sheet (the iPhone Duo's outer display), where the wrapped rows left no room
+ * for results and the chips were hidden altogether, so the filters could not be reached while typing
+ * (2026-12-14).
  */
 export default function SearchFilterChips({
     selectedProject,
@@ -65,7 +69,38 @@ export default function SearchFilterChips({
     disabled,
     mobile,
     compact,
+    singleRow = false,
 }) {
+    const chips = (
+        <>
+            <ScopeChip selectedProject={selectedProject} onPress={onOpenScope} disabled={disabled} />
+            <ToggleChip
+                label={CREATED_BY_ME_CHIP_LABEL}
+                selected={createdByMeOnly}
+                onPress={onToggleCreatedByMe}
+                disabled={disabled}
+                testID={'search-filter-created-by-me'}
+            />
+            {showArchivedChip && (
+                <ToggleChip
+                    label={ARCHIVED_CHIP_LABEL}
+                    selected={includeArchived}
+                    onPress={onToggleArchived}
+                    disabled={disabled}
+                    testID={'search-filter-archived'}
+                />
+            )}
+            {showOpenTasksChip && (
+                <ToggleChip
+                    label={OPEN_TASKS_CHIP_LABEL}
+                    selected={openTasksOnly}
+                    onPress={onToggleOpenTasks}
+                    disabled={disabled}
+                    testID={'search-filter-open-tasks'}
+                />
+            )}
+        </>
+    )
     return (
         <View
             testID="global-search-filters"
@@ -73,36 +108,25 @@ export default function SearchFilterChips({
                 localStyles.container,
                 mobile && localStyles.mobileContainer,
                 compact && localStyles.compactContainer,
+                singleRow && localStyles.singleRowContainer,
             ]}
         >
-            <View testID="global-search-filter-chip-row" style={localStyles.chipsRow}>
-                <ScopeChip selectedProject={selectedProject} onPress={onOpenScope} disabled={disabled} />
-                <ToggleChip
-                    label={CREATED_BY_ME_CHIP_LABEL}
-                    selected={createdByMeOnly}
-                    onPress={onToggleCreatedByMe}
-                    disabled={disabled}
-                    testID={'search-filter-created-by-me'}
-                />
-                {showArchivedChip && (
-                    <ToggleChip
-                        label={ARCHIVED_CHIP_LABEL}
-                        selected={includeArchived}
-                        onPress={onToggleArchived}
-                        disabled={disabled}
-                        testID={'search-filter-archived'}
-                    />
-                )}
-                {showOpenTasksChip && (
-                    <ToggleChip
-                        label={OPEN_TASKS_CHIP_LABEL}
-                        selected={openTasksOnly}
-                        onPress={onToggleOpenTasks}
-                        disabled={disabled}
-                        testID={'search-filter-open-tasks'}
-                    />
-                )}
-            </View>
+            {singleRow ? (
+                <ScrollView
+                    testID="global-search-filter-chip-row"
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    keyboardShouldPersistTaps="always"
+                    style={localStyles.singleRowScroller}
+                    contentContainerStyle={localStyles.singleRow}
+                >
+                    {chips}
+                </ScrollView>
+            ) : (
+                <View testID="global-search-filter-chip-row" style={localStyles.chipsRow}>
+                    {chips}
+                </View>
+            )}
         </View>
     )
 }
@@ -179,6 +203,22 @@ const localStyles = StyleSheet.create({
     compactContainer: {
         marginTop: 8,
         marginBottom: 8,
+    },
+    // The scroller runs to the card's edges, so a chip scrolls out under them, not under the padding.
+    singleRowContainer: {
+        paddingHorizontal: 0,
+    },
+    singleRowScroller: {
+        flexGrow: 0,
+    },
+    singleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        // The last chip's 8px gutter is part of the scrolled width; cancel it so the end lines up with 16.
+        paddingRight: 8,
+        // Each chip owns an 8px bottom gutter (wrapping layout); one row does not need it.
+        marginBottom: -8,
     },
     chipsRow: {
         flexDirection: 'row',
