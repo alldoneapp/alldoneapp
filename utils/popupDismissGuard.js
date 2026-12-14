@@ -112,11 +112,15 @@ const consumeDismissGestureEvent = event => {
     event?.stopImmediatePropagation?.()
 }
 
+// The class react-tiny-popover puts on every popover's portal container. Exported so other code can
+// recognise an open popover without naming the library again (ModalSystemGuardrails ratchet).
+export const POPOVER_CONTAINER_SELECTOR = '.react-tiny-popover-container'
+
 const isInNewerPopover = (popupElement, target) => {
     if (!popupElement?.closest || !target?.closest) return false
 
-    const popupContainer = popupElement.closest('.react-tiny-popover-container')
-    const targetContainer = target.closest('.react-tiny-popover-container')
+    const popupContainer = popupElement.closest(POPOVER_CONTAINER_SELECTOR)
+    const targetContainer = target.closest(POPOVER_CONTAINER_SELECTOR)
     if (!targetContainer || popupContainer === targetContainer) return false
 
     const nodeApi = popupElement.ownerDocument?.defaultView?.Node

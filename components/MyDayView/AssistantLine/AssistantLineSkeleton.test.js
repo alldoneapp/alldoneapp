@@ -8,6 +8,7 @@ import renderer from 'react-test-renderer'
 
 import AssistantLineSkeleton, { LastCommentPreviewSkeleton } from './AssistantLineSkeleton'
 import {
+    ASSISTANT_COMPOSER_BOX_COMPACT_HEIGHT,
     ASSISTANT_COMPOSER_BOX_RESTING_HEIGHT,
     ASSISTANT_HEADER_GAP,
     ASSISTANT_HEADER_HEIGHT,
@@ -32,6 +33,21 @@ describe('AssistantLineSkeleton', () => {
         )
         // 1px border + 8 padding + 56 field (two lines) + 4 gap + 36 toolbar + 6 padding + 1px border.
         expect(ASSISTANT_COMPOSER_BOX_RESTING_HEIGHT).toBe(88)
+    })
+
+    // Short viewports (iPhone Duo and smaller): the real composer rests as one row, so the ghost
+    // reserves that height and the line does not jump when it loads.
+    it('reserves the one-row composer on a short viewport', () => {
+        const height = window.innerHeight
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 678 })
+        try {
+            const tree = renderer.create(<AssistantLineSkeleton />)
+            const styles = tree.root.findAllByType(View).map(node => StyleSheet.flatten(node.props.style) || {})
+            expect(styles.some(style => style.height === ASSISTANT_COMPOSER_BOX_COMPACT_HEIGHT)).toBe(true)
+            expect(styles.some(style => style.height === ASSISTANT_COMPOSER_BOX_RESTING_HEIGHT)).toBe(false)
+        } finally {
+            Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+        }
     })
 
     // AT-3034 follow-up: while the assistant-mode sidebar is open the line is only its Last comment.
