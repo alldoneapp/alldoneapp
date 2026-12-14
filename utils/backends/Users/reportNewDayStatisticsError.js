@@ -9,36 +9,23 @@ const shortText = (value, limit = 1000) => String(value || '').slice(0, limit)
 // Use the existing create-only runtimeErrors collection, independently of the
 // Firestore SDK queue that may have caused the failure. Reporting is best effort:
 // neither token refresh nor an unreachable server may hold up the popup. Repeated
-// taps report once per user/project/day/error/stage every five minutes. A report
-// that did not reach the server does not count, so the journal in
-// `utils/newDayDiagnostics.js` can send it as soon as the connection is back.
+// taps report once per user/project/day/error/stage every five minutes.
 export const reportNewDayStatisticsError = async (error, context) => {
     let timer
     let controller
-    let key
-    let sent = false
     try {
         const user = firebase.auth().currentUser
         if (!user || user.uid !== context.userId) return false
         const now = Date.now()
         const code = shortText(error?.code || 'unknown', 100)
         const stage = shortText(context.stage || 'statistics-read', 100)
-        const reportKey = JSON.stringify([
-            user.uid,
-            context.projectId,
-            context.statisticsDate,
-            code,
-            stage,
-            context.eventId,
-        ])
-        for (const [recentKey, at] of recentReports) {
-            if (now - at >= STATISTICS_ERROR_REPORT_COOLDOWN_MS) recentReports.delete(recentKey)
+        const key = JSON.stringify([user.uid, context.projectId, context.statisticsDate, code, stage, context.eventId])
+        for (const [reportKey, at] of recentReports) {
+            if (now - at >= STATISTICS_ERROR_REPORT_COOLDOWN_MS) recentReports.delete(reportKey)
         }
-        if (recentReports.has(reportKey)) return false
+        if (recentReports.has(key)) return false
         if (recentReports.size >= 100) recentReports.delete(recentReports.keys().next().value)
-        recentReports.set(reportKey, now)
-        // Only the call that claimed the key may release it again.
-        key = reportKey
+        recentReports.set(key, now)
 
         const values = {
             source: context.source === 'new-day-lifecycle' ? 'new-day-lifecycle' : 'new-day-statistics',
@@ -49,8 +36,8 @@ export const reportNewDayStatisticsError = async (error, context) => {
             userId: user.uid,
             projectId: shortText(context.projectId),
             statisticsDate: shortText(context.statisticsDate, 20),
-            // A replayed journal entry keeps the time it happened.
-            datetime: Number.isFinite(context.eventTime) ? context.eventTime : now,
+            datetime:
+                context.source === 'new-day-lifecycle' && Number.isFinite(context.eventTime) ? context.eventTime : now,
             errorCode: code,
             errorMessage: shortText(error?.message || 'Statistics could not be loaded'),
             errorStackTrace: shortText(error?.stack, 4000),
@@ -86,21 +73,18 @@ export const reportNewDayStatisticsError = async (error, context) => {
             })
             return response.ok
         }
-        sent =
-            (await Promise.race([
-                send(),
-                new Promise(resolve => {
-                    timer = setTimeout(() => {
-                        controller.abort()
-                        resolve(false)
-                    }, STATISTICS_ERROR_REPORT_TIMEOUT_MS)
-                }),
-            ])) === true
-        return sent
+        return await Promise.race([
+            send(),
+            new Promise(resolve => {
+                timer = setTimeout(() => {
+                    controller.abort()
+                    resolve(false)
+                }, STATISTICS_ERROR_REPORT_TIMEOUT_MS)
+            }),
+        ])
     } catch (reportError) {
         return false
     } finally {
         clearTimeout(timer)
-        if (!sent && key !== undefined) recentReports.delete(key)
     }
 }

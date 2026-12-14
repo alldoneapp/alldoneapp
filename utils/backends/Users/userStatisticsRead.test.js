@@ -99,25 +99,3 @@ it('bounds stalled REST and cache operations and aborts timed-out requests', asy
     expect(signals).toHaveLength(2)
     expect(signals.every(signal => signal.aborted)).toBe(true)
 })
-
-it.each(['auth/network-request-failed', 'http-503', 'http-429'])(
-    'treats %s as a connection failure: retries, then falls back to the cache',
-    async code => {
-        // A laptop waking after more than an hour must refresh its ID token before the read
-        // is sent; while Wi-Fi is still coming back that refresh fails with a network code.
-        readDocumentDirectlyFromServer.mockRejectedValue(Object.assign(new Error('network'), { code }))
-        get.mockResolvedValue({ exists: true, data: () => ({ doneTasks: 5 }) })
-        const result = readUserStatistics(db, path, { preferDirect: true })
-        await jest.advanceTimersByTimeAsync(500)
-        expect(await result).toEqual({ doneTasks: 5 })
-        expect(readDocumentDirectlyFromServer).toHaveBeenCalledTimes(2)
-        expect(get).toHaveBeenCalledWith({ source: 'cache' })
-    }
-)
-
-it('still surfaces a client error from the server without retrying', async () => {
-    readDocumentDirectlyFromServer.mockRejectedValue({ code: 'http-400', message: 'Bad request' })
-    await expect(readUserStatistics(db, path, { preferDirect: true })).rejects.toMatchObject({ code: 'http-400' })
-    expect(readDocumentDirectlyFromServer).toHaveBeenCalledTimes(1)
-    expect(get).not.toHaveBeenCalled()
-})

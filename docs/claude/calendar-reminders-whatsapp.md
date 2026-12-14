@@ -72,6 +72,20 @@ slow (32s for 7 events on the reporting account), so the meetings land a beat af
 paints. Deploying this adds a Cloud Scheduler job; per the runtime note above, confirm the
 function actually exists after the deploy rather than trusting the deploy summary.
 
+## The owner follows their calendar tasks (2026-12-14)
+
+The sync writes calendar tasks straight into `items/`, not through `TaskService` or the client's
+create flow, which are what make a task's creator and assignees followers. Until 2026-12-14 a
+calendar task therefore had no `followers/{projectId}/tasks/{taskId}` entry for its owner, so every
+Updates entry on it written by someone else (Anna's "linked task to goal" from `taskGoalRouting.js`,
+whose feed user is the assistant) reached the owner as an unfollowed entry: grey dot, All tab only,
+never in Followed. The routing comment does put the owner in the task chat's `usersFollowing`, but
+Updates reads the `followers/` document, not the chat. `writeNewCalendarTask` now queues the owner as
+follower (`followers/…` + `usersFollowing/{projectId}/entries/{uid}`) in the transaction that creates
+the task, so it exists before the onCreate goal routing writes its feed; a sync move into another
+project does the same in its batch. Tasks created before the fix stay unfollowed until the user
+follows them. Pinned by `functions/GoogleCalendarTasks/calendarTasks.test.js`.
+
 ## Meeting time and time to work in the All projects line (AT-3136)
 
 The task boards and My Day show the time to work on the right of the All projects line, as a large

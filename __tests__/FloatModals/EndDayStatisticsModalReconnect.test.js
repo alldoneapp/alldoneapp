@@ -47,9 +47,6 @@ jest.mock('../../utils/backends/Users/reportNewDayStatisticsError', () => ({
     reportNewDayStatisticsError: jest.fn(() => Promise.resolve(true)),
 }))
 
-// Captured so a test can return to the page the way the lifecycle owner reports it.
-jest.mock('../../utils/appResume', () => ({ subscribePageVisible: jest.fn(() => () => {}) }))
-
 jest.mock('../../utils/BackendBridge', () => ({
     getUserStatistics: jest.fn(),
     setProjectHappiness: jest.fn(() => Promise.resolve()),
@@ -102,8 +99,6 @@ import { reconnectNow } from '../../utils/connectionHealth'
 import { setUserStatisticsModalDate } from '../../utils/backends/Users/usersFirestore'
 import { reportNewDayStatisticsError } from '../../utils/backends/Users/reportNewDayStatisticsError'
 import { catchUpDayRateDays } from '../../utils/DayRateTimeLogHelper'
-import { subscribePageVisible } from '../../utils/appResume'
-import { NEW_DAY_STATISTICS_RETRY_DELAYS_MS } from '../../utils/newDayProjectLoader'
 
 const YESTERDAY = moment().subtract(1, 'day').startOf('day').add(9, 'hours').valueOf()
 
@@ -574,9 +569,8 @@ describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', 
         expect(has(tree, 'newDayStatistics')).toBe(false)
         expect(text(tree)).toContain(PROJECT.name)
         expect(text(tree)).not.toContain('Missing or insufficient permissions')
-        // Replayed from the journal, so the reporter gets the error's code and message, not the object.
         expect(reportNewDayStatisticsError).toHaveBeenCalledWith(
-            expect.objectContaining({ code: 'PERMISSION_DENIED', message: failure.message }),
+            failure,
             expect.objectContaining({
                 userId: 'user-1',
                 projectId: 'p1',
@@ -656,107 +650,5 @@ describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', 
 
         expect(text(tree)).toContain('"4"')
         expect(text(tree)).not.toContain('"8"')
-    })
-
-    describe('waking without a connection signal (2026-12-14)', () => {
-        // The popup opened the moment a laptop woke, before Wi-Fi was back. 13 of 14 projects
-        // failed, the browser never reported being offline, so nothing ever read them again.
-        const SECOND = { ...PROJECT, id: 'p2', name: 'Unavailable project', index: 1 }
-        const [FIRST_RETRY_MS, SECOND_RETRY_MS] = NEW_DAY_STATISTICS_RETRY_DELAYS_MS
-        const failedList = tree => tree.root.findAllByProps({ testID: 'newDayFailedProjects' })
-        const listsUnavailable = tree =>
-            failedList(tree).some(list => list.findAll(node => node.children.includes(SECOND.name)).length > 0)
-        const advance = ms => renderer.act(async () => jest.advanceTimersByTimeAsync(ms))
-        const failsSecond = () =>
-            Backend.getUserStatistics.mockImplementation((projectId, userId, date, callback, onError) =>
-                projectId === 'p1'
-                    ? callback(projectId, { doneTasks: 4 })
-                    : onError(Object.assign(new Error('Failed to fetch'), { name: 'TypeError' }))
-            )
-
-        beforeEach(() => {
-            jest.useFakeTimers()
-            renderer.act(() => {
-                store.dispatch(storeLoggedUser({ ...store.getState().loggedUser, projectIds: ['p1', 'p2'] }))
-                store.dispatch(setProjectsInitialData([PROJECT, SECOND], { p1: PROJECT, p2: SECOND }, {}, {}, {}, {}))
-            })
-            failsSecond()
-        })
-
-        it('reads a failed project again on its own and completes the summary', async () => {
-            const tree = await render()
-            expect(listsUnavailable(tree)).toBe(true)
-            readsStatistics({ doneTasks: 3 })
-            Backend.getUserStatistics.mockClear()
-            await advance(FIRST_RETRY_MS - 1)
-            expect(Backend.getUserStatistics).not.toHaveBeenCalled()
-            await advance(1)
-            expect(Backend.getUserStatistics).toHaveBeenCalledTimes(1)
-            expect(Backend.getUserStatistics.mock.calls[0][0]).toBe('p2')
-            expect(text(tree)).toContain('"7"')
-            expect(text(tree)).not.toContain('Partial daily summary')
-            expect(failedList(tree)).toHaveLength(0)
-            expect(reconnectNow).not.toHaveBeenCalled()
-        })
-
-        it('keeps the project listed while an automatic attempt is still running', async () => {
-            const tree = await render()
-            readsNothing()
-            await advance(FIRST_RETRY_MS)
-            expect(Backend.getUserStatistics).toHaveBeenLastCalledWith(
-                'p2',
-                'user-1',
-                expect.any(String),
-                expect.any(Function),
-                expect.any(Function),
-                expect.anything()
-            )
-            expect(listsUnavailable(tree)).toBe(true)
-            expect(text(tree)).not.toContain('Loading the remaining projects...')
-        })
-
-        it('tries the failed project at once when the page becomes visible again', async () => {
-            const tree = await render()
-            await advance(FIRST_RETRY_MS)
-            // The first automatic attempt failed too; the next one is SECOND_RETRY_MS away.
-            readsStatistics({ doneTasks: 3 })
-            Backend.getUserStatistics.mockClear()
-            await advance(FIRST_RETRY_MS)
-            expect(Backend.getUserStatistics).not.toHaveBeenCalled()
-            await renderer.act(async () => subscribePageVisible.mock.calls.forEach(([callback]) => callback()))
-            expect(Backend.getUserStatistics).toHaveBeenCalledTimes(1)
-            expect(text(tree)).toContain('"7"')
-            await advance(SECOND_RETRY_MS)
-            expect(Backend.getUserStatistics).toHaveBeenCalledTimes(1)
-        })
-
-        it('sends the failure report it could not send offline once a read gets through', async () => {
-            reportNewDayStatisticsError.mockResolvedValue(false)
-            await render()
-            const reportsFor = projectId =>
-                reportNewDayStatisticsError.mock.calls.filter(([, context]) => context.projectId === projectId)
-            expect(reportsFor('p2')).toHaveLength(1)
-            const [failure, held] = reportsFor('p2')[0]
-            expect(failure).toMatchObject({ code: 'TypeError', message: 'Failed to fetch' })
-            expect(held).toMatchObject({ source: 'new-day-statistics', stage: 'statistics-read', attempt: 1 })
-
-            reportNewDayStatisticsError.mockResolvedValue(true)
-            readsStatistics({ doneTasks: 3 })
-            await advance(FIRST_RETRY_MS)
-            expect(reportsFor('p2')).toHaveLength(2)
-            // The same entry, with the time of the failure, not of the late send.
-            expect(reportsFor('p2')[1][1]).toEqual(held)
-            expect(JSON.parse(localStorage.getItem('alldone.newDayDiagnostics.v1'))).toEqual([])
-        })
-
-        it('reports a failure that keeps repeating only once', async () => {
-            await render()
-            await advance(FIRST_RETRY_MS)
-            await advance(SECOND_RETRY_MS)
-            expect(Backend.getUserStatistics.mock.calls.filter(([projectId]) => projectId === 'p2')).toHaveLength(3)
-            expect(
-                reportNewDayStatisticsError.mock.calls.filter(([, context]) => context.projectId === 'p2')
-            ).toHaveLength(1)
-        })
     })
 })

@@ -248,8 +248,7 @@ it('checks another device confirmation again when the Mac resumes', async () => 
     signIn()
     const tree = render()
     await renderer.act(async () => {})
-    // Every subscriber, as the real lifecycle owner does: the popup also retries failed projects there.
-    const resume = () => subscribePageVisible.mock.calls.forEach(([callback]) => callback())
+    const resume = subscribePageVisible.mock.calls.at(-1)[0]
     readNewDayAcknowledgement.mockResolvedValue({
         statisticsModalDate: Date.now(),
         previousStatisticsModalDate: YESTERDAY,
