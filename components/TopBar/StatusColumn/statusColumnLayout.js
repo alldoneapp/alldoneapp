@@ -1,0 +1,65 @@
+import {
+    FLOATING_ACTION_SIZE,
+    FLOATING_ACTION_STACK_GAP,
+    getFloatingActionBottom,
+    isFloatingActionInInsetColumn,
+} from '../../UIComponents/floatingActionLayout'
+
+// iPhone Duo (2026-12-14): the status bar takes a column down the right edge of both displays, empty
+// below its clock and Wi-Fi ring. Apple's own apps put their bar buttons there as floating glass
+// buttons (Settings: the back button right below the Wi-Fi ring, search at the bottom; Safari: back
+// and reader on top, a capsule with new tab and tabs at the bottom) and leave the rest of the screen
+// to the content, without a navigation bar. Alldone does the same: where the right inset holds a
+// button with room to spare (the column that also holds the "+", isFloatingActionInInsetColumn), the
+// top bar's buttons float there and the bar itself goes.
+
+// The buttons' size: the largest that lets every capsule fit between the top of the column and the
+// "+" below it. 44 is the touch target Apple asks for; the outer display (678px high, 34px home
+// indicator) needs 40 once the Anna | App switch adds a button.
+export const STATUS_COLUMN_BUTTON_SIZES = [44, 40, 36]
+export const STATUS_COLUMN_BUTTON_SIZE = STATUS_COLUMN_BUTTON_SIZES[0]
+// Inside a glass capsule: 2px around the buttons and between them, inside a 1px border.
+export const STATUS_COLUMN_CAPSULE_PADDING = 2
+export const STATUS_COLUMN_CAPSULE_BORDER = 1
+export const STATUS_COLUMN_BUTTON_GAP = 2
+export const STATUS_COLUMN_GROUP_GAP = 10
+// Gold: the coin over its amount (GoldArea `vertical`), whatever the button size.
+export const STATUS_COLUMN_GOLD_HEIGHT = 52
+
+// Where the buttons start: below what the system draws at the top of the column. Measured in the
+// iPhone Duo simulator (iOS 27.2). The outer display (portrait, 466x678) has the front camera, the
+// clock and the Wi-Fi ring there and ends them at 150px (Settings puts its back button at 174; 168
+// leaves room for the Anna | App switch at 40px). The inner display (landscape, 951x669) has only the
+// clock and the ring, which end at 98.
+export const STATUS_COLUMN_TOP_PORTRAIT = 168
+export const STATUS_COLUMN_TOP_LANDSCAPE = 120
+
+export const hasStatusColumn = (safeAreaRight = 0) => isFloatingActionInInsetColumn(safeAreaRight)
+
+export const getStatusColumnTop = (windowWidth, windowHeight) =>
+    windowHeight > windowWidth ? STATUS_COLUMN_TOP_PORTRAIT : STATUS_COLUMN_TOP_LANDSCAPE
+
+const CAPSULE_CHROME = 2 * (STATUS_COLUMN_CAPSULE_PADDING + STATUS_COLUMN_CAPSULE_BORDER)
+
+export const getStatusColumnCapsuleWidth = buttonSize => buttonSize + CAPSULE_CHROME
+
+// `groups`: one entry per capsule, either `{ buttons: n }` or `{ height }` for a capsule of its own size.
+export const getStatusColumnHeight = (groups, buttonSize) =>
+    groups.reduce((total, group, index) => {
+        const content =
+            group.height ?? group.buttons * buttonSize + Math.max(0, group.buttons - 1) * STATUS_COLUMN_BUTTON_GAP
+        return total + content + CAPSULE_CHROME + (index > 0 ? STATUS_COLUMN_GROUP_GAP : 0)
+    }, 0)
+
+// The lowest the capsules may reach: a stack gap above the "+" in the column.
+export const getStatusColumnBottomLimit = (windowHeight, safeAreaBottom = 0) =>
+    windowHeight - getFloatingActionBottom(safeAreaBottom) - FLOATING_ACTION_SIZE - FLOATING_ACTION_STACK_GAP
+
+export const getStatusColumnButtonSize = ({ groups, top, bottomLimit }) =>
+    STATUS_COLUMN_BUTTON_SIZES.find(size => top + getStatusColumnHeight(groups, size) <= bottomLimit) ??
+    STATUS_COLUMN_BUTTON_SIZES[STATUS_COLUMN_BUTTON_SIZES.length - 1]
+
+// The capsules sit centred in the column, which is the right inset itself: <body> pads the app tree
+// by it, so the bar is fixed to the viewport (like the "+" in getFloatingActionPlacement).
+export const getStatusColumnRight = (safeAreaRight, buttonSize = STATUS_COLUMN_BUTTON_SIZE) =>
+    (safeAreaRight - getStatusColumnCapsuleWidth(buttonSize)) / 2

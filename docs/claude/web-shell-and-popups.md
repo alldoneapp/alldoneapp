@@ -1512,6 +1512,43 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   and opening. The note side chat needs 970px of content (`SIDE_CHAT_MIN_CONTENT_WIDTH`), so it never
   opens on the Duo.
 
+### Top bar buttons in the status-bar column (iPhone Duo P3, 2026-12-14)
+
+Apple's own apps use the column for their bar buttons (Settings: back right below the Wi-Fi ring,
+search at the bottom; Safari: back and reader on top, new tab and tabs in a capsule at the bottom)
+and drop the navigation bar. Alldone does the same wherever the right inset holds a column
+(`hasStatusColumn` = `isFloatingActionInInsetColumn`, the same rule as the "+"):
+
+- **Outer display (phone bar).** `TopBarMobile` drops its row and floats three glass capsules
+  (`StatusColumnBar`): menu (not beside a docked sidebar) with home or the Anna | App switch standing on
+  its end; search, chats, updates and more; gold (`GoldArea vertical`, the coin over its amount, still
+  `nativeID="goldArea"` for the flying coins). The expanded statistics (more) still open under the
+  empty bar. The content gains the row's 56px.
+- **Inner display (desktop strip/bar).** `NotificationArea` moves search, chats and updates into one
+  capsule (`MobileNotificationArea` with `columnButtonSize`, `showMore={false}`); the strip keeps gold,
+  statistics and the view switch or home button.
+- **Geometry** (`statusColumnLayout.js`, measured in the simulator): the capsules start at 168
+  (portrait, below camera, clock and ring, which end at 150) or 120 (landscape, below the ring at 98)
+  and end a stack gap above the "+", whose bottom includes the 34px home indicator. The button size is
+  the largest of 44/40/36 that fits (`getStatusColumnButtonSize`): 44 with menu and home, 40 with the
+  Anna | App switch. A change to the capsules' padding, border or gaps must change the model too
+  (`statusColumn.css` and `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
+- **One owner.** On a phone AnnaShell shows its own `TopBarMobile` above the chat while Alldone's stays
+  mounted behind it. `useStatusColumn` lets the last mounted bar own the column (a claim stack); every
+  bar in the column hides its row, only the owner draws. Clicks inside the portal still bubble through
+  the React tree, so AnnaShell's `onClickCapture` (leave the chat first) applies as before.
+- **Portal like the "+".** The bar is `position: fixed` in `<body>` at `SYSTEM_INSET_PAINT_Z_INDEX + 1`,
+  so drawers, sheets and modals cover it. `<body>` is outside `.anna-shell`, so the bar carries
+  `ANNA_THEME_VARIABLES` itself for the view switch. The glass is `color-mix` of `--ad-Surface` with
+  `backdrop-filter`, so it flips with dark mode.
+- **Status bar text follows the app's colour mode** (2026-12-14). iOS colours the clock, Wi-Fi and
+  battery from the device's appearance, so with Alldone set to Dark on a light phone (or Light on a
+  dark one) they were dark on the dark page; on the Duo they sit in the column in plain view.
+  `Themes/colorMode.js` `applyMode` calls `utils/nativeStatusBar.js`, which sends the resolved mode
+  to `AppAppearancePlugin.swift` (`setMode` → `bridge.statusBarStyle` `.lightContent` /
+  `.darkContent`). Native, so only shells built with the plugin get it; older shells have no
+  `AppAppearance` plugin and keep iOS's choice.
+
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at
 `http://localhost:19006/?emulator=true`. The shell never switches to the emulators on its own
