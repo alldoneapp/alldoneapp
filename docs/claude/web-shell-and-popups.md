@@ -1702,7 +1702,10 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   the close capsule right below the system glyphs (a popup's own `FollowUp/CloseButton`, and global
   search's ×, portal there through `SHEET_COLUMN_CLOSE`; without one a plain × closes like the
   scrim), and the `SHEET_COLUMN_PRIMARY` slot where the "+" sits (just above the keyboard when it is
-  up). Add task's `DoneButton` stands there as a blue ✓; Enter still adds. Gotchas:
+  up). Add task's `DoneButton` stands there as a blue ✓; Enter still adds. The ✓ is a round button
+  as wide as the × capsule (`SHEET_COLUMN_PRIMARY_SIZE`, 50) on the same centre line
+  (`getStatusColumnRight`), centred where the 56px "+" is centred; it used to be the "+"'s size,
+  centred in the inset 6px right of the × (Karsten, 2026-12-14). Gotchas:
     - `AppPopover` renders popup content outside the sheet's React tree (a preserved DOM host), so the
       sheet hands its slots up through `onStatusColumnSlots` and `AppPopover` provides them to the
       content (`null` for popovers, so popover content never reaches a detail view's column).
@@ -1710,6 +1713,11 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
       the sheet, its Animated views detached from `progress`, which stops the running animation: the
       search sheet stayed at opacity 0 (`SheetStatusColumn.test.js` pins one mount).
     - The list's "+" stays under the light scrim beside other popups, as on every phone.
+- **The column's menu button toggles the drawer** (2026-12-14). It stays visible beside the open
+  drawer, unlike the top bar's. `DismissibleModal`'s pointer-down handler closed the drawer for a
+  press there (outside the drawer), and the button's press opened it again at once, so the drawer never
+  closed. The handler now leaves presses on `[data-testid="top-bar-menu-button"]` alone, and
+  `MobileMenuButton` hides an open drawer (`MobileMenuButton.test.js`).
 - **Global search with the keyboard on a short screen.** The outer display (678 high, keyboard and
   accessory bar about 372) leaves the sheet under 300px. The title, two rows of chips and the
   divider filled it, and no result showed while typing. `globalSearchSheetLayout.js`

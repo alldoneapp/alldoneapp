@@ -34,6 +34,9 @@ import '../../TopBar/StatusColumn/statusColumn.css'
 //   keyboard up it rides just above it.
 // Nothing changes where there is no column.
 
+// The primary ✓ is a round button as wide as the × capsule: the × button plus the capsule's chrome.
+export const SHEET_COLUMN_PRIMARY_SIZE = getStatusColumnCapsuleWidth(STATUS_COLUMN_BUTTON_SIZE)
+
 export const SHEET_COLUMN_CLOSE = 'close'
 export const SHEET_COLUMN_PRIMARY = 'primary'
 
@@ -69,7 +72,9 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
     const primaryBottom =
         keyboardInset > 0
             ? keyboardInset + FLOATING_ACTION_STACK_GAP
-            : getFloatingActionBottom(column.safeAreaInsets.bottom || 0)
+            : // Centred where the "+" is centred, which is larger.
+              getFloatingActionBottom(column.safeAreaInsets.bottom || 0) +
+              (FLOATING_ACTION_SIZE - SHEET_COLUMN_PRIMARY_SIZE) / 2
 
     return (
         <>
@@ -109,8 +114,12 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
                             localStyles.fixed,
                             {
                                 bottom: primaryBottom,
-                                right: (insetRight - FLOATING_ACTION_SIZE) / 2,
-                                width: FLOATING_ACTION_SIZE,
+                                // Same width and centre line as the × capsule above it. The ✓ used to be
+                                // the "+"'s 56px and centred in the inset (42 from the edge), 6px right of
+                                // the × and the system glyphs (Karsten: "dont have same size and are not
+                                // aligned", 2026-12-14).
+                                right: getStatusColumnRight(insetRight, buttonSize),
+                                width: SHEET_COLUMN_PRIMARY_SIZE,
                             },
                             layer,
                             !column.filled[SHEET_COLUMN_PRIMARY] && HIDDEN_SLOT_STYLE,
@@ -136,7 +145,7 @@ export function SheetColumnPrimaryButton({ icon, onPress, disabled, testID, acce
             testID={testID}
             accessibilityLabel={accessibilityLabel}
         >
-            <Icon name={icon} size={24} color={'#ffffff'} />
+            <Icon name={icon} size={22} color={'#ffffff'} />
         </TouchableOpacity>
     )
 }
@@ -149,9 +158,9 @@ const localStyles = StyleSheet.create({
         pointerEvents: 'none',
     },
     primary: {
-        width: FLOATING_ACTION_SIZE,
-        height: FLOATING_ACTION_SIZE,
-        borderRadius: FLOATING_ACTION_SIZE / 2,
+        width: SHEET_COLUMN_PRIMARY_SIZE,
+        height: SHEET_COLUMN_PRIMARY_SIZE,
+        borderRadius: SHEET_COLUMN_PRIMARY_SIZE / 2,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: colors.Primary100,
