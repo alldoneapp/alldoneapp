@@ -9,7 +9,7 @@ const { updateStatistics } = require('../Utils/statisticsHelper')
 const { isEqual } = require('lodash')
 const { getUserData } = require('../Users/usersFirestore')
 const { addProjectRoutingReasonComment } = require('../shared/projectRoutingCommentHelper')
-const { FieldPath } = require('firebase-admin/firestore')
+const { FieldPath, FieldValue } = require('firebase-admin/firestore')
 const {
     MEETING_REVIEWS_COLLECTION,
     isMeetingCategory,
@@ -531,12 +531,14 @@ const addOrUpdateCalendarTask = async (
                 newTaskData.sortIndex = generateCalendarTaskSortIndex()
             }
 
-            // Create in new project, delete from old. If the reschedule also reopens a completed
-            // task, roll its historical completion statistics back in the same batch.
+            // Create in new project, delete from old, and keep the owner following it there. If
+            // the reschedule also reopens a completed task, roll its historical completion
+            // statistics back in the same batch.
+            const batch = new BatchWrapper(admin.firestore())
+            batch.set(newRef, newTaskData, { merge: true })
+            batch.delete(oldRef)
+            queueOwnerFollowsCalendarTask(batch, admin.firestore(), targetProjectId, taskId, task.userId || userId)
             if (reopenData) {
-                const batch = new BatchWrapper(admin.firestore())
-                batch.set(newRef, newTaskData, { merge: true })
-                batch.delete(oldRef)
                 await updateStatistics(
                     task.projectId,
                     task.userId || userId,
@@ -546,11 +548,8 @@ const addOrUpdateCalendarTask = async (
                     task.completed,
                     batch
                 )
-                await batch.commit()
-            } else {
-                await newRef.set(newTaskData, { merge: true })
-                await oldRef.delete()
             }
+            await batch.commit()
             await addCalendarRoutingCommentIfNeeded({
                 userData,
                 projectId: targetProjectId,
@@ -628,6 +627,24 @@ const addOrUpdateCalendarTask = async (
 }
 
 /**
+ * The owner follows their calendar task, as they follow any task they create in the app or that
+ * TaskService creates for them. The sync writes the task document directly, so without this the
+ * owner was not in `followers/{projectId}/tasks/{taskId}` and every later Updates entry on the
+ * task (Anna linking it to a goal, a routing move) reached them as an unfollowed, grey entry in
+ * the All tab only. Queued on the writer that creates the task, so the follower exists before
+ * the task's onCreate trigger (goal routing) writes its feed.
+ */
+const queueOwnerFollowsCalendarTask = (writer, db, projectId, taskId, userId) => {
+    if (!projectId || !taskId || !userId) return
+    writer.set(
+        db.doc(`followers/${projectId}/tasks/${taskId}`),
+        { usersFollowing: FieldValue.arrayUnion(userId) },
+        { merge: true }
+    )
+    writer.set(db.doc(`usersFollowing/${projectId}/entries/${userId}`), { tasks: { [taskId]: true } }, { merge: true })
+}
+
+/**
  * Security audit 2026-11: the task id is the provider's event id, which a calendar's owner can
  * choose. The lookup for an existing task only covers the syncing user's own tasks, so an
  * unconditional set() could replace another user's task that happens to carry that id. A new
@@ -641,6 +658,8 @@ const writeNewCalendarTask = async (db, taskRef, newTask, userId) =>
             return false
         }
         transaction.set(taskRef, newTask)
+        const [, projectId, , taskId] = taskRef.path.split('/')
+        queueOwnerFollowsCalendarTask(transaction, db, projectId, taskId, userId)
         return true
     })
 
