@@ -40,6 +40,15 @@ function PreservedContentHost({ contentNode, onPresenceChange, onInlinePresenceC
     return <div ref={hostRef} style={{ display: 'contents' }} />
 }
 
+// The sheet's veil behind a popover in dark mode (Karsten, 2026-12-14: "Auch im Popup-Fall ohne
+// Bottom Sheet im Dark Mode die Bottom-Sheet-Farben übernehmen"). A popup that would be a sheet on a
+// phone (`useSheet`) gets this class beside the library's own on its container, and
+// web-bundler/index.html draws the veil as a spread shadow of that container: a shadow takes no
+// clicks, so a click beside the card still reaches the page and closes the popover as before. Light
+// mode keeps popovers without a veil.
+export const POPOVER_CONTAINER_CLASS = 'react-tiny-popover-container'
+export const POPOVER_SCRIM_CLASS = 'ad-popover-scrim'
+
 /**
  * Drop-in replacement for a direct react-tiny-popover usage
  * (MODAL_IMPROVEMENT_PLAN.md, Phase 2): below MODAL_SHEET_BREAKPOINT the
@@ -130,6 +139,10 @@ export default function AppPopover({
         <>
             <Popover
                 {...popoverProps}
+                containerClassName={
+                    popoverProps.containerClassName ||
+                    (useSheet ? `${POPOVER_CONTAINER_CLASS} ${POPOVER_SCRIM_CLASS}` : POPOVER_CONTAINER_CLASS)
+                }
                 viewport={getViewport ? getViewport() : popoverProps.viewport}
                 content={
                     isSheet ? null : (

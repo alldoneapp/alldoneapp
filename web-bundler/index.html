@@ -299,6 +299,15 @@
             html[data-theme='dark'] .react-tiny-popover-container {
                 box-shadow: 0px 4px 16px rgba(0, 0, 0, 0.6);
             }
+
+            /* A popup that would be a bottom sheet on a phone gets the sheet's lighter veil in dark
+               mode (POPOVER_SCRIM_CLASS, ModalShell/AppPopover.js). A spread shadow takes no
+               clicks, so a click beside the card still closes the popover. */
+            html[data-theme='dark'] .react-tiny-popover-container.ad-popover-scrim {
+                box-shadow:
+                    0px 4px 16px rgba(0, 0, 0, 0.6),
+                    0 0 0 200vmax var(--ad-ModalScrim, rgba(160, 172, 194, 0.34));
+            }
         </style>
     </head>
 

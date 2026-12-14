@@ -105,7 +105,13 @@ describe('ModalShell', () => {
     }
 
     beforeEach(() => {
-        window.matchMedia = jest.fn(() => ({ matches: true, addListener: () => {}, removeListener: () => {} }))
+        // Reduced motion (no sheet animation to wait for), on a mouse device: a touch screen as short
+        // as the landscape cases below takes the sheet at any width (isSheetPresentation).
+        window.matchMedia = jest.fn(query => ({
+            matches: query.includes('reduced-motion'),
+            addListener: () => {},
+            removeListener: () => {},
+        }))
         resetEscapeStack()
         resetSheetHistoryLayers()
         uninstallEscape = installEscapeStack()
@@ -256,6 +262,31 @@ describe('ModalShell', () => {
             await settle()
             expect(sheetNode()).toBeNull()
             expect(document.body.textContent).toContain('TRIGGER')
+        })
+
+        it("marks the popover's container for the sheet's veil, keeping the library's class", async () => {
+            // web-bundler/index.html draws the dark-mode veil from this class (2026-12-14).
+            window.innerWidth = 1024
+            window.innerHeight = 768
+            renderShell()
+            await settle()
+            const popover = document.querySelector('.react-tiny-popover-container')
+            expect(popover).toBeTruthy()
+            expect(popover.classList.contains('ad-popover-scrim')).toBe(true)
+        })
+
+        it('renders the sheet on a short touch screen of any width (iPhone Duo inner display)', async () => {
+            window.matchMedia = jest.fn(query => ({
+                matches: query.includes('reduced-motion') || query === '(pointer: coarse)',
+                addListener: () => {},
+                removeListener: () => {},
+            }))
+            window.innerWidth = 951
+            window.innerHeight = 669
+            renderShell()
+            await settle()
+            expect(sheetNode()).toBeTruthy()
+            expect(backdropNode()).toBeTruthy()
         })
 
         it('renders nothing extra while closed', () => {

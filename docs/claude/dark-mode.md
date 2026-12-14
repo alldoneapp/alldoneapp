@@ -62,6 +62,11 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
   = `themed.ModalScrim`) is a lighter grey in dark mode (`rgba(160,172,194,0.34)`), so the page
   under it is lighter than the card. Light mode keeps its veil (Text03 at 24%). Pinned by
   `colorMode.test.js`.
+  Popovers (no sheet) get the same veil in dark mode (Karsten, same day): `AppPopover` adds
+  `ad-popover-scrim` to the container of every popup that would be a sheet on a phone (`useSheet`),
+  and `web-bundler/index.html` draws `var(--ad-ModalScrim)` as a 200vmax spread shadow of that
+  container. A shadow takes no clicks, so a click beside the card still closes the popover; nested
+  popovers stack their veils like nested sheets. Light mode keeps popovers without a veil.
   three.js / canvas code that wants the navy uses the hex.
 - Popup content keeps the LIGHT palette in dark mode. It was designed for a navy card, so it
   uses light tokens (`Text04`, `Grey400`, `UtilityBlue125`) as text. `colorMode.js` re-declares

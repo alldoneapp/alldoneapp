@@ -1579,13 +1579,10 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   `mobile` decided the compact row, so in Both on desktop layout the meeting time overlapped the
   title. With a meeting time shown, the line measures itself and takes the compact row below
   `NARROW_MEETING_LINE_WIDTH` (560).
-- **A first tap on the collapsed rail must keep it at 56px** (AT-3282).
-  `LoggedUserSidebar` handles pointer enter/leave only for `pointerType === 'mouse'` (including
-  trackpads). A tap can synthesize mouseover after pointerdown. Opening the float then installs
-  its listener too late to see that pointerdown, so the first tap left the 263px overlay open
-  even when the pick succeeded. Test from the collapsed state (`LoggedUserSidebar.test.js`).
-  If a mouse already opened the float, `touchFloatDismiss.js` still closes it on a tap outside
-  or a touch pick inside that navigates.
+- **A touch on the rail does not leave the sidebar floating.** WebKit turns a tap into `mouseenter`
+  and never sends `mouseleave`, so the hover float stayed open over the content.
+  `touchFloatDismiss.js` closes it on a touch outside it, or on a touch inside it that navigates.
+  Mouse hover is unchanged.
 - **All projects and the assistant button close the navigation like a project does** (2026-12-14).
   Neither need change the URL (All projects while it is already shown), so the URL check above
   missed them. They carry `dataSet={SIDEBAR_PICK_DATASET}`, and a touch on a marked pick closes the
@@ -1774,6 +1771,19 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   archived" and the other filters while typing (2026-12-14). The scrim, a swipe and Escape still
   close the sheet, and the full layout returns when the keyboard goes.
   Add Task fits as it is (title, project row, input and buttons in about 265px).
+- **Popups on the inner display take the sheet too** (2026-12-14, Karsten: "Bei Popups auch in
+  diesem Fall besser den vertikalen Platz nutzen"). The inner display (951x669) is above
+  `MODAL_SHEET_BREAKPOINT`, so the comment popup stayed a desktop popover anchored to its trigger:
+  with the keyboard up it kept only the strip between the top bar and the keyboard, its title and
+  composer cut off. `useModalSizing`'s `isSheet` is now `isSheetPresentation(windowWidth)`: below the
+  breakpoint, or a touch primary pointer (`opensOnScreenKeyboard`) on a screen at most
+  `MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT` (720) high, which also takes landscape phones and leaves out
+  every iPad (the mini is 744 in landscape) and every short laptop window. The height is
+  `getLayoutHeightWithoutKeyboard()`, never the height with the keyboard: a presentation that switched
+  on the keyboard would move the content's DOM, blur the field and close the keyboard again. Every
+  `AppPopover` popup, global search and the other `isSheet` readers follow. Tests that stub
+  `matchMedia` to match every query now describe a short touch screen: `ModalShell.test.js` matches
+  only `reduced-motion`. Pinned in `hooks/useModalSizing.test.js` and `ModalShell.test.js`.
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at

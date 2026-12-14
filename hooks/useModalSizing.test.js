@@ -1,7 +1,7 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
-import useModalSizing from './useModalSizing'
+import useModalSizing, { isSheetPresentation } from './useModalSizing'
 import { MODAL_EDGE_GAP, MODAL_SHEET_BREAKPOINT, MODAL_WIDTH_M, MODAL_WIDTH_S } from '../components/styles/modals'
 
 let latest
@@ -177,5 +177,46 @@ describe('useModalSizing', () => {
         expect(latest.keyboardInset).toBe(0)
         expect(latest.maxHeight).toBe(800 - MODAL_EDGE_GAP * 2)
         tree.unmount()
+    })
+})
+
+// Popups take the sheet on a phone-width window, and on a short touch screen of any width: the
+// iPhone Duo's inner display (951x669) kept a desktop popover there, which the keyboard cut off at
+// both ends (2026-12-14).
+describe('isSheetPresentation', () => {
+    const originalMatchMedia = window.matchMedia
+    const originalInnerHeight = window.innerHeight
+
+    const setScreen = ({ touch, height }) => {
+        window.matchMedia = query => ({ matches: touch && query === '(pointer: coarse)' })
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+    }
+
+    afterEach(() => {
+        if (originalMatchMedia) window.matchMedia = originalMatchMedia
+        else delete window.matchMedia
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
+    })
+
+    it('takes the sheet below the width breakpoint on any device', () => {
+        setScreen({ touch: false, height: 900 })
+        expect(isSheetPresentation(600)).toBe(true)
+    })
+
+    it('takes the sheet on the iPhone Duo inner display and on a landscape phone', () => {
+        setScreen({ touch: true, height: 669 })
+        expect(isSheetPresentation(951)).toBe(true)
+        setScreen({ touch: true, height: 430 })
+        expect(isSheetPresentation(932)).toBe(true)
+    })
+
+    it('keeps the popover on an iPad in landscape', () => {
+        setScreen({ touch: true, height: 744 })
+        expect(isSheetPresentation(1133)).toBe(false)
+    })
+
+    it('keeps the popover in a short window with a mouse', () => {
+        setScreen({ touch: false, height: 600 })
+        expect(isSheetPresentation(1200)).toBe(false)
     })
 })

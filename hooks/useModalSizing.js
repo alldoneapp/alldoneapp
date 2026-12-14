@@ -2,10 +2,29 @@ import { useEffect, useState } from 'react'
 
 import useWindowSize from '../utils/useWindowSize'
 import useVirtualKeyboardVisible from './useVirtualKeyboardVisible'
-import { isKeyboardInsetOpen, measureKeyboardInset } from '../utils/virtualKeyboard'
+import {
+    getLayoutHeightWithoutKeyboard,
+    isKeyboardInsetOpen,
+    measureKeyboardInset,
+    opensOnScreenKeyboard,
+} from '../utils/virtualKeyboard'
 import { getSafeAreaInsets } from '../utils/safeAreaInsets'
 import { getWorkspaceInsets, getWorkspaceKeyboardInset, getWorkspacePortalInsets } from '../utils/workspaceViewport'
-import { MODAL_EDGE_GAP, MODAL_SHEET_BREAKPOINT, MODAL_WIDTHS } from '../components/styles/modals'
+import {
+    MODAL_EDGE_GAP,
+    MODAL_SHEET_BREAKPOINT,
+    MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT,
+    MODAL_WIDTHS,
+} from '../components/styles/modals'
+
+/**
+ * Whether popups take the sheet: a phone-width window, or a short touch screen of any width (the
+ * iPhone Duo's inner display, a landscape phone; see MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT). The
+ * height is the one from before a keyboard, so the keyboard never switches the presentation.
+ */
+export const isSheetPresentation = windowWidth =>
+    windowWidth < MODAL_SHEET_BREAKPOINT ||
+    (opensOnScreenKeyboard() && getLayoutHeightWithoutKeyboard() <= MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT)
 
 const getOpenKeyboardInset = () => {
     const inset = measureKeyboardInset()
@@ -16,7 +35,8 @@ const getOpenKeyboardInset = () => {
  * Reactive, keyboard-aware popup sizing (MODAL_IMPROVEMENT_PLAN.md, Phase 1).
  *
  * Returns popup dimensions plus keyboard and safe-area insets.
- * - `isSheet`: window is below MODAL_SHEET_BREAKPOINT — mobile presentation.
+ * - `isSheet`: window is below MODAL_SHEET_BREAKPOINT, or a short touch screen
+ *   (`isSheetPresentation`) — mobile presentation.
  * - `width`: full window width minus the edge gap when `isSheet`, otherwise the
  *   requested size from the MODAL_WIDTHS scale, always clamped to the window.
  * - `maxHeight` fits inside the safe area and subtracts the *visual*-viewport keyboard inset: the app shell's
@@ -50,7 +70,7 @@ export default function useModalSizing({ size = 'M' } = {}) {
 
     const keyboardVisible = useVirtualKeyboardVisible()
 
-    const isSheet = windowWidth < MODAL_SHEET_BREAKPOINT
+    const isSheet = isSheetPresentation(windowWidth)
     const workspaceInsets = getWorkspaceInsets(getSafeAreaInsets())
     // A keyboard that shrank the layout viewport itself (Android; iOS 27.3 with the shell's
     // `interactive-widget=resizes-content`) reports no inset, yet it covers the home indicator just

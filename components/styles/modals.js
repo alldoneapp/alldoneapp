@@ -42,11 +42,23 @@ export const HEADER_POPOVER_HEIGHT_FRACTION = 0.8
 // decision based on it changes with user state, not viewport size.
 export const MODAL_SHEET_BREAKPOINT = 640
 
+// A touch screen this short (layout height without the keyboard) also takes the sheet, however
+// wide: the iPhone Duo's inner display (951x669) and landscape phones. There a desktop popover
+// anchored to its trigger kept only the strip between the top bar and the keyboard, cut off at both
+// ends, while the sheet uses the whole height above the keyboard and puts its × in the status-bar
+// column (Karsten, 2026-12-14). 720 leaves out every iPad (the iPad mini is 744 high in landscape).
+// Only the primary pointer counts (`opensOnScreenKeyboard`), so a short laptop window keeps popovers;
+// and the height is the one from before the keyboard, so opening it never swaps the presentation
+// (moving the content would blur the field and close the keyboard again).
+export const MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT = 720
+
 export const MODAL_RADIUS = 4 // the dominant FloatModals container radius
 export const MODAL_SHEET_RADIUS = 16 // top corners of the Phase 2 bottom sheet
 
 // The veil behind sheets and modals; lighter in dark mode (Themes/colorMode.js `ModalScrim`).
 export const MODAL_BACKDROP_COLOR = themed.ModalScrim
+
+// Dark mode draws the same veil behind a popover (`POPOVER_SCRIM_CLASS` in ModalShell/AppPopover.js).
 
 export const MODAL_ENTER_MS = 180
 export const MODAL_EXIT_MS = 120
