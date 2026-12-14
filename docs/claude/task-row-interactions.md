@@ -374,6 +374,14 @@ line of their own. Rules in `TitleContainer/titleBadgeLayout.js`:
   only the spacer follows the live width.
 - The by-time (My Day) layout has its own tags column and gets no spacer.
 
+Follow-up (2026-12-14, iPhone Duo outer display, "the badges are wiggling"): a link chip as wide as
+the title pushed the zero-width end marker onto a line of its own, and that line's height came from
+the badge spacer beside it (30px with it, 0px without). The marker read 105 → "overflows" → spacer
+off, "..." on → marker at 90 → "fits" → spacer on, every frame. `measureEndMarkerOffsetTop` now
+reads the vertical centre of the last VISIBLE element before the marker, which the spacer cannot
+move. And `WordsList`'s link/email wrapper (`centeredRow`) got `maxWidth: '100%'`: the chip's own
+`maxWidth: 100%` referred to a wrapper that sized to the chip, so long links ran past the row.
+
 Pinned by `titleBadgeLayout.test.js`, `TitleContainer.test.js`, `SocialText/Content.test.js`, and in
 real Chromium by `browser-tests/at3206/run.js` (360/560/1000px, de/en, links, several badges, an
 over-long title, live resize, stability).
@@ -397,6 +405,14 @@ badge. Decided with the product owner:
   and its outline grow with them; the old 32px spacer is gone. The beside/own-line decision
   (`goalHeaderTagsLayout.js`) uses the chips' ONE-ROW width (`measureUnwrappedRowWidth`); the
   wrapped box would flip the decision back on every layout.
+- **Goal header chips on phones** (`smallScreenNavigation`, 2026-12-14, iPhone Duo outer display):
+  the collapsed summary row (`GoalMobileTags`: milestone date + tag count) used to take a row of
+  its own under the title even beside a short last line ("…Standup &" / "Co"), a needless third
+  line. It now sits absolutely at the end of the title's last line (the desktop `tagsArea`, right 8
+  / bottom 8) when `shouldPutMobileGoalTagsBesideTitle` says it fits: last-line width + 12px gap +
+  the row's one-row width (`measureUnwrappedRowWidth` of `mobile_goal_tags_…`) + 8 ≤ header width.
+  Otherwise, and while the tags are expanded (`onExpandedChange`), it keeps its own row as before.
+  Moving it never re-wraps the title, so the decision cannot flip.
 - **"General tasks" header: SUPERSEDED by AT-3235 below** (no frame, no goal inset). AT-3217 removed
   the empty progress box and tinted panel; a real 0% goal still shows its "0%" box and fill column.
 

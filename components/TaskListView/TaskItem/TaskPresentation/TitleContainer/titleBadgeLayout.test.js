@@ -121,6 +121,42 @@ describe('titleBadgeLayout', () => {
             expect(measureEndMarkerOffsetTop('social_text_p_t_false')).toBe(75)
         })
 
+        // iPhone Duo, 2026-12-14: a link chip filling the third line pushed the marker onto a fourth
+        // line whose height came from the badge spacer, and the overflow decision flipped every frame.
+        it('reads the last visible element before the marker, not a marker that wrapped alone', () => {
+            const row = document.createElement('div')
+            const word = document.createElement('div')
+            const link = document.createElement('div')
+            const marker = document.createElement('div')
+            marker.id = 'social_text_p_t_false'
+            row.append(word, link, marker)
+            document.body.appendChild(row)
+            row.getBoundingClientRect = () => ({ top: 100 })
+            word.getBoundingClientRect = () => ({ top: 133, bottom: 157, width: 32, height: 24 })
+            link.getBoundingClientRect = () => ({ top: 160, bottom: 190, width: 280, height: 30 })
+            // With the spacer beside it (line 4 is 30px tall) and without it (0px): same answer.
+            marker.getBoundingClientRect = () => ({ top: 205 })
+            expect(measureEndMarkerOffsetTop('social_text_p_t_false')).toBe(75)
+            marker.getBoundingClientRect = () => ({ top: 190 })
+            expect(measureEndMarkerOffsetTop('social_text_p_t_false')).toBe(75)
+            expect(doesTitleTextOverflow(measureEndMarkerOffsetTop('social_text_p_t_false'))).toBe(false)
+        })
+
+        it('skips zero-size elements such as the start marker', () => {
+            const row = document.createElement('div')
+            const chip = document.createElement('div')
+            const start = document.createElement('div')
+            const marker = document.createElement('div')
+            marker.id = 'social_text_p_t_false'
+            row.append(chip, start, marker)
+            document.body.appendChild(row)
+            row.getBoundingClientRect = () => ({ top: 0 })
+            chip.getBoundingClientRect = () => ({ top: 3, bottom: 27, width: 50, height: 24 })
+            start.getBoundingClientRect = () => ({ top: 15, bottom: 15, width: 0, height: 0 })
+            marker.getBoundingClientRect = () => ({ top: 15 })
+            expect(measureEndMarkerOffsetTop('social_text_p_t_false')).toBe(15)
+        })
+
         it('returns null when the marker is not mounted', () => {
             expect(measureEndMarkerOffsetTop('missing')).toBeNull()
             expect(measureEndMarkerOffsetTop(undefined)).toBeNull()
