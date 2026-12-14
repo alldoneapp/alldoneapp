@@ -1,7 +1,5 @@
-// The collapsed sidebar floats open on hover (`sidebarHovered`). A touch screen has no hover: WebKit
-// turns a tap into `mouseenter` (and drops that tap's click, because the content changed), so the
-// first tap on the rail floats it open, but no `mouseleave` ever comes, and it stayed over the
-// content for good (iPhone Duo, 2026-12-11). While it floats, a touch outside the sidebar closes it,
+// The collapsed sidebar floats open on mouse hover (`sidebarHovered`). On devices with both a
+// mouse and a touch screen, a tap may arrive while it floats. A touch outside the sidebar closes it,
 // and so does a touch pick inside it that navigates (the URL changes, which includes entering the
 // assistant). Folding a project or opening a menu inside it keeps it open. Mouse hover is untouched.
 //

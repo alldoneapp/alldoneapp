@@ -1579,10 +1579,13 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   `mobile` decided the compact row, so in Both on desktop layout the meeting time overlapped the
   title. With a meeting time shown, the line measures itself and takes the compact row below
   `NARROW_MEETING_LINE_WIDTH` (560).
-- **A touch on the rail does not leave the sidebar floating.** WebKit turns a tap into `mouseenter`
-  and never sends `mouseleave`, so the hover float stayed open over the content.
-  `touchFloatDismiss.js` closes it on a touch outside it, or on a touch inside it that navigates.
-  Mouse hover is unchanged.
+- **A first tap on the collapsed rail must keep it at 56px** (AT-3282).
+  `LoggedUserSidebar` handles pointer enter/leave only for `pointerType === 'mouse'` (including
+  trackpads). A tap can synthesize mouseover after pointerdown. Opening the float then installs
+  its listener too late to see that pointerdown, so the first tap left the 263px overlay open
+  even when the pick succeeded. Test from the collapsed state (`LoggedUserSidebar.test.js`).
+  If a mouse already opened the float, `touchFloatDismiss.js` still closes it on a tap outside
+  or a touch pick inside that navigates.
 - **All projects and the assistant button close the navigation like a project does** (2026-12-14).
   Neither need change the URL (All projects while it is already shown), so the URL check above
   missed them. They carry `dataSet={SIDEBAR_PICK_DATASET}`, and a touch on a marked pick closes the
