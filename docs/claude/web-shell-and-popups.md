@@ -164,6 +164,31 @@ view is inspectable over the simulator's `com.apple.webinspectord_sim.socket` (W
 inspector protocol), but only while the app is in front. Read-only `Runtime.evaluate` is enough to
 read `innerHeight`, `visualViewport`, `scrollY` and element rects.
 
+### iOS 27.3 shrinks the layout viewport for the keyboard, silently (iPhone Duo, 2026-12-14)
+
+The shell's viewport tag carries `interactive-widget=resizes-content` (for Android). From iOS 27.3
+on, WebKit honours it: on the Duo's outer display `window.innerHeight` went from 678 to 306 with
+the keyboard up, the visual viewport equal to it, so the keyboard inset reads 0 (the Android
+path). The iOS 27.2 simulator does not do this: it keeps 678 and only shrinks the visual viewport,
+which is why global search looked fine there and broken on Karsten's phone. Three things followed,
+each fixed separately:
+
+- **No window `resize`.** WebKit fired only the visual viewport's `resize`. `useWindowSize` and
+  react-native-web's `Dimensions` kept 678, so the search sheet stayed 662px high with its top
+  336px above the screen. `startVirtualKeyboardViewport` now dispatches a window `resize` when the
+  layout size changed without one (`announceSilentLayoutResize`; test "announces a layout resize
+  the browser did not, once").
+- **Portrait read as landscape.** 466x306 is wider than high, so `getStatusColumnTop` gave the
+  landscape top (120) and the column's × sat over the Wi-Fi ring. Orientation decisions use
+  `getLayoutHeightWithoutKeyboard()` (the height from before a layout-resize keyboard).
+- **Keyboard-tight search never engaged**: it required an inset > 0. `getGlobalSearchSheetLayout`
+  also takes `keyboardVisible` (`useVirtualKeyboardVisible`).
+
+Anything new that asks "is the keyboard up" must not rely on the inset alone, and anything that
+asks "portrait or landscape" must not use `innerHeight` while a keyboard is up. The simulator
+cannot show this path; on a device, a Debug shell can log page values (`evaluateJavaScript` from
+the bridge view controller) to the device console (`devicectl device process launch --console`).
+
 ## Modals and Popups
 
 Handle event propagation carefully. Set proper z-index and container `<div>` elements.

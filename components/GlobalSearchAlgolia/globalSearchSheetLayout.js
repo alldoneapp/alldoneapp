@@ -8,8 +8,12 @@ export const KEYBOARD_TIGHT_SHEET_MAX_HEIGHT = 400
 // Below this the sheet only trims its paddings (it fits the chips, but just).
 export const COMPACT_SHEET_MAX_HEIGHT = 480
 
-export const getGlobalSearchSheetLayout = ({ isPhone, keyboardInset = 0, sheetMaxHeight }) => {
+// `keyboardVisible` covers a keyboard that shrank the layout viewport itself: the inset is then 0
+// (Android, and iOS 27.3 with the shell's `interactive-widget=resizes-content`; see
+// utils/virtualKeyboard.js).
+export const getGlobalSearchSheetLayout = ({ isPhone, keyboardInset = 0, keyboardVisible = false, sheetMaxHeight }) => {
     const compact = !!isPhone && sheetMaxHeight < COMPACT_SHEET_MAX_HEIGHT
-    const keyboardTight = !!isPhone && keyboardInset > 0 && sheetMaxHeight < KEYBOARD_TIGHT_SHEET_MAX_HEIGHT
+    const keyboardUp = keyboardInset > 0 || !!keyboardVisible
+    const keyboardTight = !!isPhone && keyboardUp && sheetMaxHeight < KEYBOARD_TIGHT_SHEET_MAX_HEIGHT
     return { compact, keyboardTight }
 }

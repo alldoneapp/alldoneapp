@@ -20,6 +20,7 @@ import {
     useStatusColumnSlots,
 } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 import { translate } from '../../../i18n/TranslationService'
+import { getLayoutHeightWithoutKeyboard } from '../../../utils/virtualKeyboard'
 import useStatusColumn from '../../TopBar/StatusColumn/useStatusColumn'
 import '../../TopBar/StatusColumn/statusColumn.css'
 
@@ -79,7 +80,7 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
                         style={[
                             localStyles.fixed,
                             {
-                                top: getStatusColumnTop(window.innerWidth, window.innerHeight),
+                                top: getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard()),
                                 right: getStatusColumnRight(insetRight, buttonSize),
                                 width: getStatusColumnCapsuleWidth(buttonSize),
                             },

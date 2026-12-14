@@ -160,6 +160,25 @@ export const isKeyboardVisible = () =>
     !!document.documentElement &&
     document.documentElement.classList.contains(KEYBOARD_VISIBLE_CLASS)
 
+// The layout height from before a keyboard that shrank the layout viewport itself (see
+// `isLayoutViewportShrunk`), or null while no such keyboard is up.
+let layoutHeightBeforeKeyboard = null
+
+/**
+ * The layout viewport's height without the keyboard. Equal to `window.innerHeight`, except while
+ * a keyboard has shrunk the layout viewport itself: then the height from before it opened.
+ *
+ * For decisions that must not change when a keyboard opens, such as whether the screen is portrait.
+ * The shell's viewport tag asks for `interactive-widget=resizes-content` (for Android), and iOS 27.3
+ * honours it too (iPhone Duo, 2026-12-14): the outer display's 678px became 306 with the keyboard
+ * up, so 466x306 read as landscape and the status-bar column's buttons moved up from 168 to 120,
+ * over the Wi-Fi ring. The iOS 27.2 simulator still keeps 678 and only shrinks the visual viewport.
+ */
+export const getLayoutHeightWithoutKeyboard = () => {
+    if (typeof window === 'undefined') return 0
+    return layoutHeightBeforeKeyboard && isKeyboardVisible() ? layoutHeightBeforeKeyboard : window.innerHeight
+}
+
 /**
  * Whether focusing a field would open the on-screen keyboard: the primary pointer is touch (phone,
  * iPhone Duo, tablet). The keyboard then covers what just opened, so a view that focuses its input on
@@ -348,8 +367,25 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
         })
     }
 
+    // iOS 27.3 shrinks the layout viewport for the keyboard (the shell's
+    // `interactive-widget=resizes-content`) but fires no window `resize`, only the visual viewport's
+    // (iPhone Duo, 2026-12-14). Everything sized from the window (useWindowSize, react-native-web's
+    // Dimensions) then kept the full height: global search's sheet stayed 662px high on a 306px page,
+    // its top far above the screen. A layout size that changed without a window `resize` gets one.
+    let lastResizedLayout = `${window.innerWidth}x${window.innerHeight}`
+    const onWindowResize = () => {
+        lastResizedLayout = `${window.innerWidth}x${window.innerHeight}`
+    }
+    const announceSilentLayoutResize = () => {
+        const layout = `${window.innerWidth}x${window.innerHeight}`
+        if (layout === lastResizedLayout) return
+        lastResizedLayout = layout
+        window.dispatchEvent(new Event('resize'))
+    }
+
     const syncViewport = () => {
         if (disposed) return
+        announceSilentLayoutResize()
 
         const editing = isEditableElement(document.activeElement)
         // With nothing focused there is no keyboard, so this is the honest
@@ -382,7 +418,9 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
 
         const wasOpen = keyboardOpen
         const insetOpen = applyKeyboardInset(measureKeyboardInset())
-        keyboardOpen = insetOpen || (editing && isLayoutViewportShrunk(baselineLayoutHeight, window.innerHeight))
+        const layoutShrunk = editing && isLayoutViewportShrunk(baselineLayoutHeight, window.innerHeight)
+        keyboardOpen = insetOpen || layoutShrunk
+        layoutHeightBeforeKeyboard = layoutShrunk ? baselineLayoutHeight : null
         applyKeyboardVisible(keyboardOpen)
         if (!keyboardOpen) return
 
@@ -425,11 +463,13 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
             if (disposed || !keyboardOpen || isEditableElement(document.activeElement)) return
             if (isKeyboardInsetOpen(measureKeyboardInset())) return
             keyboardOpen = false
+            layoutHeightBeforeKeyboard = null
             applyKeyboardVisible(false)
         }, 0)
         timers.add(timer)
     }
 
+    window.addEventListener('resize', onWindowResize)
     viewport.addEventListener('resize', syncViewport)
     viewport.addEventListener('scroll', syncViewport)
     document.addEventListener('focusin', onFocusIn, true)
@@ -445,6 +485,7 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
     return () => {
         if (disposed) return
         disposed = true
+        window.removeEventListener('resize', onWindowResize)
         viewport.removeEventListener('resize', syncViewport)
         viewport.removeEventListener('scroll', syncViewport)
         document.removeEventListener('focusin', onFocusIn, true)
@@ -457,6 +498,7 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
             window.cancelAnimationFrame(revealFrame)
         }
         revealFrame = null
+        layoutHeightBeforeKeyboard = null
         applyKeyboardInset(0)
         applyKeyboardVisible(false)
     }

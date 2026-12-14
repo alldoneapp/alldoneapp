@@ -9,6 +9,7 @@ import { translate } from '../../i18n/TranslationService'
 import { MODAL_EDGE_GAP } from '../styles/modals'
 import useModalSizing from '../../hooks/useModalSizing'
 import { getGlobalSearchSheetLayout } from './globalSearchSheetLayout'
+import useVirtualKeyboardVisible from '../../hooks/useVirtualKeyboardVisible'
 import { StatusColumnIconButton, StatusColumnSlot } from '../TopBar/StatusColumn/DetailViewStatusColumn'
 import { SHEET_COLUMN_CLOSE } from '../UIComponents/ModalShell/SheetStatusColumn'
 import store from '../../redux/store'
@@ -930,9 +931,11 @@ export default function GlobalSearchModal() {
         maxHeight: sheetMaxHeight,
         keyboardInset,
     } = useModalSizing({ size: 'L' })
+    const keyboardVisible = useVirtualKeyboardVisible()
     const { compact: compactMobileLayout, keyboardTight } = getGlobalSearchSheetLayout({
         isPhone,
         keyboardInset,
+        keyboardVisible,
         sheetMaxHeight,
     })
     // The overlay already pads MODAL_EDGE_GAP on every side; add the insets

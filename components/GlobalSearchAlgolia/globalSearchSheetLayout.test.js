@@ -9,6 +9,16 @@ describe('getGlobalSearchSheetLayout', () => {
         })
     })
 
+    it('also hides them when the keyboard shrank the layout itself (iOS 27.3 iPhone Duo)', () => {
+        // The web view becomes 306 high, so the inset reads 0 while the keyboard is up.
+        expect(
+            getGlobalSearchSheetLayout({ isPhone: true, keyboardInset: 0, keyboardVisible: true, sheetMaxHeight: 290 })
+        ).toEqual({
+            compact: true,
+            keyboardTight: true,
+        })
+    })
+
     it('keeps everything once the keyboard is down', () => {
         expect(getGlobalSearchSheetLayout({ isPhone: true, keyboardInset: 0, sheetMaxHeight: 612 })).toEqual({
             compact: false,

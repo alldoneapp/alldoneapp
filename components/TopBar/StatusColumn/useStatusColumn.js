@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import useWindowSize from '../../../utils/useWindowSize'
 import { getSafeAreaInsets } from '../../../utils/safeAreaInsets'
+import { getLayoutHeightWithoutKeyboard } from '../../../utils/virtualKeyboard'
 import {
     getStatusColumnBottomLimit,
     getStatusColumnButtonSize,
@@ -58,7 +59,7 @@ export default function useStatusColumn({ enabled = true, groups = [] } = {}) {
     const inColumn = enabled && !!insets && hasStatusColumn(insets.right)
     const owner = useColumnClaim(inColumn)
     if (!inColumn) return { inColumn: false, owner: false }
-    const top = getStatusColumnTop(window.innerWidth, window.innerHeight)
+    const top = getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard())
     const buttonSize = getStatusColumnButtonSize({
         groups,
         top,

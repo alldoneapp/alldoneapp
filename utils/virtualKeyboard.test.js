@@ -7,6 +7,7 @@ import {
     NEW_SCREEN_SETTLE_MS,
     applyKeyboardInset,
     getCaretRect,
+    getLayoutHeightWithoutKeyboard,
     getKeyboardRevealTarget,
     isEditableElement,
     isLayoutViewportShrunk,
@@ -678,6 +679,60 @@ describe('startVirtualKeyboardViewport', () => {
             viewport.height = LAYOUT_HEIGHT
             viewport.emit('resize')
             expect(visible()).toBe(false)
+            stop()
+        })
+
+        it('announces a layout resize the browser did not, once', () => {
+            const viewport = installVisualViewport()
+            const { field } = buildSurface()
+            const stop = startVirtualKeyboardViewport()
+            const onResize = jest.fn()
+            window.addEventListener('resize', onResize)
+            try {
+                field.focus()
+                // iOS 27.3: the layout viewport shrinks, only the visual viewport reports it.
+                setLayoutHeight(LAYOUT_HEIGHT - KEYBOARD_HEIGHT)
+                viewport.height = LAYOUT_HEIGHT - KEYBOARD_HEIGHT
+                viewport.emit('resize')
+                expect(onResize).toHaveBeenCalledTimes(1)
+                viewport.emit('scroll')
+                expect(onResize).toHaveBeenCalledTimes(1)
+
+                // Android fires its own window resize: no second one.
+                setLayoutHeight(LAYOUT_HEIGHT)
+                window.dispatchEvent(new Event('resize'))
+                viewport.height = LAYOUT_HEIGHT
+                viewport.emit('resize')
+                expect(onResize).toHaveBeenCalledTimes(2)
+            } finally {
+                window.removeEventListener('resize', onResize)
+                setLayoutHeight(LAYOUT_HEIGHT)
+                stop()
+            }
+        })
+
+        // iOS 27.3 honours the shell's interactive-widget=resizes-content as well (iPhone Duo outer
+        // display, 2026-12-14: 678 became 306). Portrait/landscape decisions use the height from before.
+        it('keeps reporting the height from before a layout-resize keyboard until it closes', () => {
+            const viewport = installVisualViewport()
+            const { field } = buildSurface()
+            const stop = startVirtualKeyboardViewport()
+            expect(getLayoutHeightWithoutKeyboard()).toBe(LAYOUT_HEIGHT)
+
+            field.focus()
+            setLayoutHeight(LAYOUT_HEIGHT - KEYBOARD_HEIGHT)
+            viewport.height = LAYOUT_HEIGHT - KEYBOARD_HEIGHT
+            viewport.emit('resize')
+            expect(getLayoutHeightWithoutKeyboard()).toBe(LAYOUT_HEIGHT)
+
+            field.blur()
+            jest.runAllTimers()
+            expect(getLayoutHeightWithoutKeyboard()).toBe(LAYOUT_HEIGHT - KEYBOARD_HEIGHT)
+
+            setLayoutHeight(LAYOUT_HEIGHT)
+            viewport.height = LAYOUT_HEIGHT
+            viewport.emit('resize')
+            expect(getLayoutHeightWithoutKeyboard()).toBe(LAYOUT_HEIGHT)
             stop()
         })
 
