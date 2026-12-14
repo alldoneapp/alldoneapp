@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { useSelector } from 'react-redux'
 
 import { AnnaShellSidebarContext, AnnaShellSidebarRoomContext } from '../../Anna/AnnaShellSidebarContext'
+import { isCapacitorIosShell } from '../../../utils/CapacitorShell'
 
 // The sidebar as shown: the user's preference, except below the desktop assistant strip where the
 // expanded sidebar does not fit (`sidebarCompact`, responsiveLayout.js). There it stays collapsed
@@ -17,7 +18,9 @@ export const useSidebarShownExpanded = () => {
 
 export default function useCollapsibleSidebar() {
     const sidebarExpanded = useSidebarShownExpanded()
-    const sidebarHovered = useSelector(state => state.sidebarHovered)
+    // Both Anna and the workspace read the same hover flag across a sidebar remount.
+    // In the iOS app an old hover must never override a collapsed rail (AT-3282).
+    const sidebarHovered = useSelector(state => state.sidebarHovered) && !isCapacitorIosShell()
     const mobile = useSelector(state => state.smallScreenNavigation)
     const addProjectIsOpen = useSelector(state => state.addProjectIsOpen)
     const addContactIsOpen = useSelector(state => state.addContactIsOpen)

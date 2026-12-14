@@ -49,6 +49,22 @@ describe('the sidebar below the assistant strip', () => {
             overlay: true,
         })
     })
+
+    it('ignores stale hover on iOS while keeping explicit expansion and the phone drawer', () => {
+        const { Capacitor } = window
+        try {
+            window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' }
+            const state = stateWith({ sidebarHovered: true })
+            expect(run(state).expanded).toBe(false)
+            expect(run(stateWith({ sidebarExpanded: true })).expanded).toBe(true)
+            expect(run({ ...state, smallScreenNavigation: true }).expanded).toBe(true)
+            expect(run(stateWith({ sidebarExpanded: true, sidebarCompact: true, sidebarHovered: true })).expanded).toBe(
+                false
+            )
+        } finally {
+            window.Capacitor = Capacitor
+        }
+    })
 })
 
 // AT-3121: in Both with the "Anna on top" sidebar AnnaShell draws the sidebar left of the chat, so

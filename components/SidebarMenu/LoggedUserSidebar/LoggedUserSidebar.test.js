@@ -50,3 +50,24 @@ it('still floats on mouse entry and collapses on mouse exit', () => {
     pointer('pointerout', 'mouse')
     expect(hovered()).toBe(false)
 })
+
+it.each(['iOS app', 'touch browser'])('ignores a late mouse entry after a tap in the %s', environment => {
+    const { Capacitor, matchMedia } = window
+    try {
+        if (environment === 'iOS app') {
+            window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' }
+        }
+        window.matchMedia = query => ({ matches: environment === 'touch browser' && query === '(hover: none)' })
+        const { pick, pointer, hovered } = mountSidebar()
+        mockPick.mockClear()
+        pointer('pointerdown', 'touch')
+        pointer('pointerup', 'touch')
+        fireEvent.click(pick)
+        pointer('pointerover', 'mouse')
+        expect(mockPick).toHaveBeenCalledTimes(1)
+        expect(hovered()).toBe(false)
+    } finally {
+        window.Capacitor = Capacitor
+        window.matchMedia = matchMedia
+    }
+})

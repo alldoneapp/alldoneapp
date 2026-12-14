@@ -1580,8 +1580,13 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   title. With a meeting time shown, the line measures itself and takes the compact row below
   `NARROW_MEETING_LINE_WIDTH` (560).
 - **A first tap on the collapsed rail must keep it at 56px** (AT-3282).
-  `LoggedUserSidebar` handles pointer enter/leave only for `pointerType === 'mouse'` (including
-  trackpads). A tap can synthesize mouseover after pointerdown. Opening the float then installs
+  `LoggedUserSidebar` opens on mouse or trackpad entry only when the primary input supports hover.
+  The iOS app disables hover expansion entirely, including when a mouse event arrives after a tap.
+  `useCollapsibleSidebar` also ignores stale hover state there when switching between Anna and
+  Alldone. Explicit expansion and the phone drawer still work. The original pointer-type check
+  alone did not resolve the report on iOS 27.3. A late mouse pointer entry reproduces it in the
+  browser harness, but the physical device's event sequence is unknown.
+  A tap can synthesize mouseover after pointerdown. Opening the float then installs
   its listener too late to see that pointerdown, so the first tap left the 263px overlay open
   even when the pick succeeded. Test from the collapsed state (`LoggedUserSidebar.test.js`).
   If a mouse already opened the float, `touchFloatDismiss.js` still closes it on a tap outside
