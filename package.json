@@ -29,6 +29,7 @@
     },
     "jest": {
         "testEnvironment": "jsdom",
+        "globalSetup": "<rootDir>/ci/jestTimezone.js",
         "transform": {
             "^.+\\.(js|jsx|ts|tsx)$": "babel-jest"
         },
