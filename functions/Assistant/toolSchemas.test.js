@@ -307,6 +307,7 @@ describe('User memory assistant tool schemas', () => {
         expect(toolSchemas.update_heartbeat_settings.function.parameters.required).toEqual([])
         expect(toolSchemas.update_heartbeat_settings.function.parameters.properties.model.enum).toEqual([
             'MODEL_GPT6_ASTRA',
+            'MODEL_GEMINI4_NEON',
             'MODEL_GPT6_SOL',
             'MODEL_GPT5_6_TERRA',
             'MODEL_GPT6_LUNA',

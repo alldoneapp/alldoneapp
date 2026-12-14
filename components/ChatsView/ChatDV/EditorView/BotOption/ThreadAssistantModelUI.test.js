@@ -197,6 +197,7 @@ describe('the per-thread model UI (AT-2502)', () => {
             expect(options.map(option => option.props.modelData.model)).toEqual([
                 'INHERIT_ASSISTANT_MODEL',
                 'MODEL_GPT6_ASTRA',
+                'MODEL_GEMINI4_NEON',
                 'MODEL_GPT6_SOL',
                 'MODEL_GPT5_6_TERRA',
                 'MODEL_GPT6_LUNA',
@@ -234,6 +235,7 @@ describe('the per-thread model UI (AT-2502)', () => {
 
             it.each([
                 ['MODEL_GPT6_ASTRA', 'GPT 6.3 Astra'],
+                ['MODEL_GEMINI4_NEON', 'Gemini 4 Neon'],
                 ['MODEL_GPT6_SOL', 'GPT 6.2 Sol'],
                 ['MODEL_GPT5_6_TERRA', 'GPT 6.1 Terra'],
                 ['MODEL_GPT6_LUNA', 'GPT 6 Luna'],

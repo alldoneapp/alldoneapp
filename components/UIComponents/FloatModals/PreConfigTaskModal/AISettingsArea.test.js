@@ -30,6 +30,7 @@ describe('pre-configured task advanced AI settings', () => {
         expect(getModelOptions().map(option => option.label)).toEqual([
             'Use assistant model',
             'GPT 6.3 Astra · 1 Gold = 50 tokens',
+            'Gemini 4 Neon · 1 Gold = 133 tokens',
             'GPT 6.2 Sol · 1 Gold = 200 tokens',
             'GPT 6.1 Terra · 1 Gold = 400 tokens',
             'GPT 6 Luna · 1 Gold = 1,000 tokens',

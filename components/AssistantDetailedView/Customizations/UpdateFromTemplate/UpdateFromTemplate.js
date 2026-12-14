@@ -17,6 +17,7 @@ export { formatTemplateConflictField }
 
 const MODEL_LABELS = {
     MODEL_GPT6_ASTRA: 'GPT 6.3 Astra',
+    MODEL_GEMINI4_NEON: 'Gemini 4 Neon',
     MODEL_GPT6_SOL: 'GPT 6.2 Sol',
     MODEL_GPT5_6_TERRA: 'GPT 6.1 Terra',
     MODEL_GPT6_LUNA: 'GPT 6 Luna',

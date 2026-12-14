@@ -41,6 +41,27 @@ entry (`InboundEmailModelProperty`, `HeartbeatModelProperty`) now use `ASSISTANT
 moving an entry to the top never changes what an unset assistant shows. Sol's description became
 "Strong default for everyday work"; "Most capable" moved to Astra.
 
+**Gemini 4 Neon joined the menu on 2026-12-14** as the second OpenRouter model, `MODEL_GEMINI4_NEON` →
+`google/gemini-4-neon` ("Gemini 4 Neon", second in the menu, **133 tokens/Gold**: it lists at exactly
+1.5 times Sol, $3 / $15 per 1M, $0.15 cached; prompts above 200K tokens list at $5.40 / $27). It rides
+the DeepSeek transport unchanged (`assistantModelRouting.js` table, image support `true`, no tool
+search, no reasoning effort, no explicit caching), with three Gemini-specific rules:
+
+- **Thought signatures must go back.** Gemini returns its reasoning, including encrypted thought
+  signatures, in `reasoning_details`, and rejects the next tool round with a 400 when they are missing
+  from the assistant message that made the calls. `convertChatCompletionsStream` collects them
+  (fragments joined by `index`, order kept) onto the tool-call chunk as
+  `additional_kwargs.reasoning_details`; both tool loops (`collectAssistantTextWithToolCalls` and the
+  comment stream loop) hand them to `buildConversationAfterToolExecution(s)`, which puts them on that
+  assistant message; `toChatCompletionsMessages` sends them. The Responses path rebuilds messages field
+  by field and never sees them.
+- **No custom temperature.** Google recommends Gemini's default 1.0 (lower values can make its
+  reasoning loop), so `modelSupportsCustomTemperature` is false for Neon and both classifiers list it in
+  `GPT5_REASONING_MODEL_KEYS`, which only controls skipping the 0.1 temperature.
+- **No dated snapshot exists yet**, so the plain release id is pinned; `~google/gemini-neon-latest` is
+  avoided like DeepSeek's floating alias. VM tasks could already pick `openrouter:google/gemini-4-neon`
+  from the live catalog; `vmTokenPricing.js` now has a reference price for it.
+
 **Code that only needs a model client, the environment, a model id or a Gold rate imports
 `functions/Assistant/assistantModelRuntime.js`, never `assistantHelper.js` (2026-11-18).** That
 module holds the model keys, `getCachedEnvFunctions`, `getOpenAIClient`, `normalizeModelKey`,

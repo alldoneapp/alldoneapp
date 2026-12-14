@@ -35,6 +35,7 @@ describe('pre-configured task model selection', () => {
         expect(values).toEqual(SELECTABLE_ASSISTANT_MODELS.map(option => option.model))
         expect(values).toEqual([
             'MODEL_GPT6_ASTRA',
+            'MODEL_GEMINI4_NEON',
             'MODEL_GPT6_SOL',
             'MODEL_GPT5_6_TERRA',
             'MODEL_GPT6_LUNA',
@@ -42,6 +43,7 @@ describe('pre-configured task model selection', () => {
         ])
         expect(SELECTABLE_ASSISTANT_MODELS.map(option => option.name)).toEqual([
             'Astra',
+            'Neon',
             'Sol',
             'Terra',
             'Luna',
