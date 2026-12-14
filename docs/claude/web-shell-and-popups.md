@@ -1410,6 +1410,16 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   from the inner to the outer display (867 to about 618 CSS px) read as an open keyboard and hid
   the "+" until blur. Trade-off: rotating an Android phone with the keyboard already up reports it
   closed until it next opens or the field blurs (only the "+" reads the signal).
+- **Insets can settle after the first reading** (2026-12-14). On some cold starts of the iOS shell
+  the first `getSafeAreaInsets()` returned 0 and WebKit published the Duo column's 84px a moment
+  later at the same size, so the cache kept 0: the login sat off centre and the column lost its paint
+  until the next rotation. `safeAreaInsets.js` re-reads for 5s after start (and on `load`,
+  `pageshow`, visible again); a difference drops the cache and fires `SAFE_AREA_CHANGE_EVENT`, on
+  which `useWindowSize` re-renders. A component that reads the insets must re-render through
+  `useWindowSize`.
+- **The login centres on the physical screen.** `<body>` pads each side by its own inset, so with
+  the Duo column the login sat 42px left of the middle; `getLoginInsetBalance` pads the opposite
+  side by the difference.
 - **Never size from a module-load `Dimensions` reading**; the screen changes while the app runs.
   `TaskItemTags` uses `calc(100vw - 24px)`.
 - **Content that overflows past the right edge is invisible on a plain phone but shows in a side

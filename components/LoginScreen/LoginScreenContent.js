@@ -15,6 +15,7 @@ import { translate } from '../../i18n/TranslationService'
 import { resolveLoginBootstrap } from './loginBootstrap'
 import { getLoginInsetBalance, isSideBySideLogin } from './loginLayout'
 import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
+import useWindowSize from '../../utils/useWindowSize'
 
 const LOADING_LOGIN = 'LOADING_LOGIN'
 const NORMAL_LOGIN = 'NORMAL_LOGIN'
@@ -29,6 +30,8 @@ export default function LoginScreenContent() {
         window.location.pathname.startsWith('/login') || window.location === '/' ? NORMAL_LOGIN : LOADING_LOGIN
     )
     const [{ width: windowWidth, height: windowHeight }, setWindowSize] = useState(() => Dimensions.get('window'))
+    // Re-renders when the safe-area insets settle or turn (getLoginInsetBalance below).
+    useWindowSize()
 
     useEffect(() => {
         const updateDimensions = () => {
