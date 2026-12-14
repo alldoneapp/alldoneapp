@@ -65,24 +65,12 @@ export function useStatusColumnSlots({ active, buttonSize }) {
 
 export default function DetailViewStatusColumn({ enabled = true, children }) {
     const column = useStatusColumn({ enabled, groups: DETAIL_COLUMN_GROUPS })
-    // The capsules stay mounted, only hidden, while another owner holds the column. A header button
-    // that opens a bottom sheet (the ⋯, the assistant) on the outer display hands the column to that
-    // sheet (SheetStatusColumn); unmounting the capsules then unmounted the button, whose sheet closed
-    // at once, so the buttons seemed to do nothing (2026-12-14).
-    const { value, setNode, filled } = useStatusColumnSlots({
-        active: column.inColumn,
-        buttonSize: column.buttonSize,
-    })
+    const { value, setNode, filled } = useStatusColumnSlots({ active: column.owner, buttonSize: column.buttonSize })
 
     return (
         <DetailColumnContext.Provider value={value}>
-            {column.inColumn && (
-                <StatusColumnBar
-                    top={column.top}
-                    right={column.right}
-                    buttonSize={column.buttonSize}
-                    hidden={!column.owner}
-                >
+            {column.owner && (
+                <StatusColumnBar top={column.top} right={column.right} buttonSize={column.buttonSize}>
                     {[DETAIL_COLUMN_BACK, DETAIL_COLUMN_ACTIONS].map(slot => (
                         // Kept mounted while empty (the slot portals into it), hidden until filled.
                         <div

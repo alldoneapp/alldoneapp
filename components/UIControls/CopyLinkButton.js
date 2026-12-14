@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { StyleSheet, Text, TouchableOpacity } from 'react-native'
 import Icon from '../Icon'
 import styles, { colors } from '../styles/global'
@@ -7,8 +7,6 @@ import { useSelector } from 'react-redux'
 import { copyTextToClipboard } from '../../utils/HelperFunctions'
 import { translate } from '../../i18n/TranslationService'
 import { useInStatusColumnSlot } from '../TopBar/StatusColumn/statusColumnSlotContext'
-
-export const COPIED_FEEDBACK_MS = 1500
 
 export default function CopyLinkButton({ style }) {
     const sidebarExpanded = useSelector(state => state.loggedUser.sidebarExpanded)
@@ -20,19 +18,8 @@ export default function CopyLinkButton({ style }) {
     const inColumn = useInStatusColumnSlot()
     const isMobile = (sidebarExpanded ? tablet || tabletNoteDV : mobile || mobileCollapsed) || inColumn
 
-    // A short ✓ in place of the link icon confirms the copy. The "Link copied" tooltip opens on a mouse
-    // click only and never showed in the iPhone Duo's column, where the tap then looked like it did
-    // nothing (2026-12-14).
-    const [copied, setCopied] = useState(false)
-    useEffect(() => {
-        if (!copied) return undefined
-        const timer = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
-        return () => clearTimeout(timer)
-    }, [copied])
-
     const copyLink = () => {
         copyTextToClipboard(window.location)
-        setCopied(true)
     }
 
     return (
@@ -41,9 +28,8 @@ export default function CopyLinkButton({ style }) {
             style={[localStyles.container, style]}
             data-tip={translate('Link copied to clipboard')}
             accessible={false}
-            testID="copy-link-button"
         >
-            <Icon name={copied ? 'check' : 'link'} size={18} color={copied ? colors.UtilityGreen200 : colors.Text03} />
+            <Icon name={'link'} size={18} color={colors.Text03} />
             {!isMobile && <Text style={localStyles.text}>{translate('Copy link')}</Text>}
             <ReactTooltip
                 className={'ad-global-tooltip'}

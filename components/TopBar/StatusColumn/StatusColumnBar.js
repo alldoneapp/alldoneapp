@@ -14,16 +14,13 @@ import './statusColumn.css'
  * app tree ends where <body>'s right padding starts. It sits just above the inset paint
  * (ShellInsetPainter) and below every overlay, so the drawer, sheets and modals cover it.
  */
-// `hidden`: kept in the DOM but not shown, while another bar or a sheet owns the column.
-export default function StatusColumnBar({ top, right, buttonSize, hidden = false, children }) {
+export default function StatusColumnBar({ top, right, buttonSize, children }) {
     if (typeof document === 'undefined') return null
     return createPortal(
         <div
             className="status-column-bar"
             data-testid="status-column-bar"
-            aria-hidden={hidden || undefined}
             style={{
-                display: hidden ? 'none' : undefined,
                 top,
                 right,
                 width: getStatusColumnCapsuleWidth(buttonSize),

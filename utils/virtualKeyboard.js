@@ -62,6 +62,17 @@ export const KEYBOARD_REVEAL_TARGET_ATTRIBUTE = 'data-keyboard-reveal-target'
 // fits, so the extra passes cost nothing and cannot over-scroll.
 const SETTLE_DELAYS_MS = [0, 120, 300]
 
+// iPhone Duo (2026-12-14): folding to the outer display with a field focused keeps the keyboard up, and
+// WebKit scrolls the document by itself to reveal the field on the new screen (25px, measured in the
+// simulator: scrollY 25, a 653px innerHeight on the 678px display). The keyboard never closed, so the
+// once-per-opening reset below did not run: the top bar stayed cut off, the measured inset came out
+// 25px short and a bottom sheet ran behind the keyboard's accessory bar, its column button over the
+// Wi-Fi ring. For this long after a new screen the document scroll is undone on every viewport event,
+// and on a few timed passes: WebKit animates its scroll over ~300ms after the new size, and its last
+// step arrives only as a window scroll.
+export const NEW_SCREEN_SETTLE_MS = 1000
+const NEW_SCREEN_RESYNC_DELAYS_MS = [150, 400, 700, 950]
+
 // One scroll container is usually enough, but a caret can live inside a nested
 // scroller (Quill's own `.ql-editor` inside a `CustomScrollView`). Walk a couple
 // of levels so both get the minimal correction; bounded so a pathological DOM
@@ -307,6 +318,7 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
     let revealFrame = null
     let baselineLayoutHeight = window.innerHeight
     let baselineLayoutWidth = window.innerWidth
+    let newScreenAt = -Infinity
     const timers = new Set()
 
     const revealNow = () => {
@@ -351,7 +363,19 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
         // blurs. Trade-off: rotating an Android phone while its keyboard is
         // already up reports the keyboard closed until it next opens or the
         // field blurs.
-        if (!editing || window.innerWidth !== baselineLayoutWidth) {
+        const newScreen = window.innerWidth !== baselineLayoutWidth
+        if (newScreen) {
+            newScreenAt = Date.now()
+            // The browser's scroll lands over the next ~300ms, its last step without a viewport event.
+            NEW_SCREEN_RESYNC_DELAYS_MS.forEach(delay => {
+                const timer = setTimeout(() => {
+                    timers.delete(timer)
+                    syncViewport()
+                }, delay)
+                timers.add(timer)
+            })
+        }
+        if (!editing || newScreen) {
             baselineLayoutHeight = window.innerHeight
             baselineLayoutWidth = window.innerWidth
         }
@@ -368,7 +392,10 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
         // would fight a user scrolling a screen that has no inner scroller (the
         // `body { overflow-y: auto }` safety valve). If the browser resized the
         // layout viewport itself it is managing that scroll, so leave it alone.
-        if (insetOpen && !wasOpen) resetDocumentScrollForKeyboard()
+        // Right after a new screen (a fold or a rotation with the keyboard up) the browser scrolls the
+        // document again without the keyboard closing (NEW_SCREEN_SETTLE_MS).
+        const settlingOnNewScreen = Date.now() - newScreenAt <= NEW_SCREEN_SETTLE_MS
+        if (insetOpen && (!wasOpen || settlingOnNewScreen)) resetDocumentScrollForKeyboard()
         scheduleSettlingReveals()
     }
 

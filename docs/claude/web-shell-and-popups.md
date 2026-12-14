@@ -145,6 +145,25 @@ column. It is native, so it reaches a phone only with a new shell build, never w
 Safari and the PWA still show the bar. Checked in the simulator: Return still searches, and the
 search sheet now ends directly on the keyboard.
 
+### Document scroll after a fold with the keyboard up (iPhone Duo, 2026-12-14)
+
+The document scroll that iOS adds for a focused field is undone once per keyboard opening
+(`resetDocumentScrollForKeyboard`, AT-2177). Folding the Duo with a field focused keeps the
+keyboard up, and WebKit then scrolls the document again on the outer display. The simulator showed
+it animating from 0 to 25px over about 300ms after the new width. Its last step arrives only as a
+window `scroll`, with no `visualViewport` event. The page then had `scrollY` 25, an `innerHeight` of
+653 on the 678px display, and a `visualViewport.offsetTop` of 25. As a result the top bar was cut
+off and the measured keyboard inset came out 25px short. Global search's bottom sheet ran behind the
+keyboard's accessory bar, and its column ×
+sat over the Wi-Fi ring. A new width now counts as a new screen. For `NEW_SCREEN_SETTLE_MS` after it,
+the document scroll is undone on every viewport event and on a few timed passes. After that window,
+a scroll belongs to the person again. Pinned in `utils/virtualKeyboard.test.js`.
+
+To check such things on the simulator: the iOS shell's simulator build is a Debug build, so its web
+view is inspectable over the simulator's `com.apple.webinspectord_sim.socket` (WebKit remote
+inspector protocol), but only while the app is in front. Read-only `Runtime.evaluate` is enough to
+read `innerHeight`, `visualViewport`, `scrollY` and element rects.
+
 ## Modals and Popups
 
 Handle event propagation carefully. Set proper z-index and container `<div>` elements.
@@ -1628,11 +1647,6 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   buttons with a label drop it there: "Copy link" (`CopyLinkButton`, `NoteCopyLinkButton`) hid its
   text only in the mobile layout, so on the inner display's desktop layout "Link kopieren" overflowed
   the capsule (2026-12-14).
-  While another owner holds the column (a bottom sheet a header button opened: the ⋯ menu, the
-  assistant), `DetailViewStatusColumn` keeps its capsules mounted and only hides them
-  (`StatusColumnBar hidden`): unmounting them unmounted the button and closed its sheet at once, so
-  Karsten saw "nothing happens" (2026-12-14). `CopyLinkButton` shows a ✓ for 1.5s after copying: its
-  "Link copied" tooltip only opens on a mouse click.
 - **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
   beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
   marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the
