@@ -135,16 +135,6 @@ the add-task popup and the web-share auto-open. Pinned by the AT-3076 blocks in
 `utils/virtualKeyboard.test.js`, `FloatingAddTaskButton.test.js` and
 `hooks/useVirtualKeyboardVisible.test.js`.
 
-### No form accessory bar in the iOS shell (2026-12-14)
-
-The iOS shell hides WebKit's "^ v ✓" bar above the keyboard (`ios-app/ios/App/App/FormAccessoryBar.swift`,
-called from `AlldoneBridgeViewController.capacitorDidLoad`). On the iPhone Duo's outer display it
-floated between bottom sheets and the keyboard. Nothing in the app needs it: Return submits (global
-search's `onSubmitEditing`), popups close through their own ×, and Add task's ✓ is in the status-bar
-column. It is native, so it reaches a phone only with a new shell build, never with an OTA bundle;
-Safari and the PWA still show the bar. Checked in the simulator: Return still searches, and the
-search sheet now ends directly on the keyboard.
-
 ## Modals and Popups
 
 Handle event propagation carefully. Set proper z-index and container `<div>` elements.
@@ -1628,6 +1618,11 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   buttons with a label drop it there: "Copy link" (`CopyLinkButton`, `NoteCopyLinkButton`) hid its
   text only in the mobile layout, so on the inner display's desktop layout "Link kopieren" overflowed
   the capsule (2026-12-14).
+  While another owner holds the column (a bottom sheet a header button opened: the ⋯ menu, the
+  assistant), `DetailViewStatusColumn` keeps its capsules mounted and only hides them
+  (`StatusColumnBar hidden`): unmounting them unmounted the button and closed its sheet at once, so
+  Karsten saw "nothing happens" (2026-12-14). `CopyLinkButton` shows a ✓ for 1.5s after copying: its
+  "Link copied" tooltip only opens on a mouse click.
 - **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
   beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
   marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the
