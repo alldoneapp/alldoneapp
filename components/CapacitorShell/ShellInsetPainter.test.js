@@ -1,8 +1,9 @@
 import React from 'react'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 
+let mockState = { loggedUser: { themeName: undefined }, loggedIn: null }
 jest.mock('react-redux', () => ({
-    useSelector: fn => fn({ loggedUser: { themeName: undefined } }),
+    useSelector: fn => fn(mockState),
 }))
 jest.mock('../../utils/safeAreaInsets', () => ({
     getSafeAreaInsets: jest.fn(() => ({ top: 0, right: 0, bottom: 0, left: 0 })),
@@ -22,6 +23,7 @@ const DUO_OUTER_INSETS = { top: 0, right: 84, bottom: 21, left: 0 }
 describe('ShellInsetPainter', () => {
     afterEach(() => {
         cleanup()
+        mockState = { loggedUser: { themeName: undefined }, loggedIn: null }
         delete window.Capacitor
         sampleEdgeBands.mockReset()
         sampleEdgeBands.mockReturnValue(null)
@@ -71,6 +73,28 @@ describe('ShellInsetPainter', () => {
             expect(strip.style.backgroundImage).toContain('linear-gradient')
             expect(screen.queryByTestId('system-inset-paint-left')).toBeNull()
             expect(sampleEdgeBands).not.toHaveBeenCalled()
+        })
+
+        // Every reload starts on the login route, which shows the plain loading screen while a
+        // signed-in user's data loads. The column flashed the login gradient there (2026-12-14).
+        it('does not paint the login gradient beside the loading screen of a signed-in reload', () => {
+            mockState = { ...mockState, loggedIn: true }
+            getSafeAreaInsets.mockReturnValue(DUO_OUTER_INSETS)
+            sampleEdgeBands.mockImplementation(({ side }) =>
+                side === 'right' ? [{ top: 0, height: 678, color: 'rgb(255, 255, 255)' }] : null
+            )
+            render(<ShellInsetPainter routeName={'LoginScreen'} />)
+
+            const strip = screen.getByTestId('system-inset-paint-right')
+            expect(strip.style.backgroundImage).toBe('')
+            expect(strip.style.backgroundColor).toBe('rgb(255, 255, 255)')
+        })
+
+        it('does not paint the login gradient while a shared link is being resolved', () => {
+            mockState = { ...mockState, loggedIn: false, resolvingSharedResource: true }
+            getSafeAreaInsets.mockReturnValue(DUO_OUTER_INSETS)
+            render(<ShellInsetPainter routeName={'LoginScreen'} />)
+            expect(screen.queryByTestId('system-inset-paint-right')).toBeNull()
         })
 
         it('paints the sampled surfaces beside the edge on app routes, skipping unpainted stretches', () => {
