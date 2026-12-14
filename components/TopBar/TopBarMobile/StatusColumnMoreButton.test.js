@@ -98,48 +98,6 @@ describe('StatusColumnMoreButton', () => {
         fireEvent.click(screen.getByTestId('tasks-statistics'))
         expect(panel()).toBeNull()
     })
-
-    it('keeps the glass and its shadow inside the popover box (WebKit grey square, 2026-12-14)', () => {
-        const fs = require('fs')
-        const path = require('path')
-        render(<StatusColumnMoreButton />)
-        fireEvent.click(screen.getByTestId('top-bar-more-button'))
-        // The popover container clips to its box: the glass sits in a transparent frame whose padding
-        // is the gap to the button, so the popover adds none of its own.
-        expect(panel().className).toBe('status-column-more-frame')
-        expect(panel().firstChild.className).toBe('status-column-more-panel')
-        expect(mockPopoverProps.padding).toBe(0)
-
-        const css = fs.readFileSync(path.join(__dirname, 'statusColumnMorePanel.css'), 'utf8')
-        const rule = selector => css.match(new RegExp(`\\.${selector} \\{([^}]*)\\}`))[1]
-        const framePadding = parseFloat(rule('status-column-more-frame').match(/padding:\s*([\d.]+)px/)[1])
-        // Every outer shadow of the glass ends inside the frame: offset + blur + spread <= padding.
-        // Split the list at its top-level commas only (colours nest commas in parentheses).
-        const shadows = []
-        let depth = 0
-        let current = ''
-        for (const char of rule('status-column-more-panel').match(/box-shadow:([^;]*);/)[1]) {
-            if (char === ',' && depth === 0) {
-                shadows.push(current.trim())
-                current = ''
-                continue
-            }
-            if (char === '(') depth += 1
-            if (char === ')') depth -= 1
-            current += char
-        }
-        shadows.push(current.trim())
-        const outerShadows = shadows.filter(shadow => !shadow.startsWith('inset'))
-        expect(outerShadows.length).toBeGreaterThan(0)
-        outerShadows.forEach(shadow => {
-            const lengths = shadow
-                .split(/\s+/)
-                .filter(token => /^-?[\d.]+(px)?$/.test(token))
-                .map(parseFloat)
-            const [x, y, blur = 0, spread = 0] = lengths
-            expect(Math.max(Math.abs(x), Math.abs(y)) + blur + spread).toBeLessThanOrEqual(framePadding)
-        })
-    })
 })
 
 describe('MobileNotificationArea ⋯', () => {

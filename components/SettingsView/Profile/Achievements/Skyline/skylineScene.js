@@ -40,7 +40,6 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { colors } from '../../../../styles/global'
-import { COLOR_MODE_LIGHT, getColorMode, resolveColor, subscribeColorMode } from '../../../../../Themes/colorMode'
 import {
     ASTEROID_BIG_BLAST_RADIUS,
     ASTEROID_BLAST_RADIUS,
@@ -116,17 +115,6 @@ const SPIRE = 0.7
 const TALLEST = SKYLINE_MAX_HEIGHT * 1.15 + 0.1 + SPIRE + 0.12
 const FROZEN_TIME = 20
 
-// three.js and the 2D canvas cannot read the app's CSS variables: `new Color('var(--ad-…)')` warns
-// "Unknown color model" and stays white, and a canvas silently keeps its previous fill. So every
-// palette token is resolved to a hex here (`resolveColor`), in one of two ways.
-// Lights, fire and dust are physical and look the same on either card, so they take the token's
-// light value. (In dark mode a *100…*150 tint is the accent mixed into the dark surface: a lamp in
-// that colour would glow brown.)
-const lightValue = token => resolveColor(token, COLOR_MODE_LIGHT)
-// What is drawn against the card itself (the calendar legends, the birds in its sky, the thin flag
-// poles) reads like the card's own text, so it follows light and dark mode, live.
-const cardInk = mode => ({ label: resolveColor(colors.Text03, mode), line: resolveColor(colors.Text02, mode) })
-
 // Ground. Light, slightly warm concrete for pavements, a pale asphalt, real grass — muted enough to
 // sit on the white card, realistic enough to read as a city.
 const PLOT = '#ECEAE5'
@@ -136,7 +124,9 @@ const ASPHALT_SPECKLE = 'rgba(90,96,104,0.06)'
 const LANE = '#FFFFFF'
 const PARK = '#B9D3A6'
 const PARK_SPECKLE = 'rgba(70,120,60,0.10)'
+const LABEL = colors.Text03
 const FLAG = colors.UtilityYellow200
+const FLAG_POLE = colors.Text02
 const FLAG_POLE_HEIGHT = 0.55
 const HIGHLIGHT = colors.UtilityYellow200
 // Today is the app's blue — the colour the 2D grid already rings today's square in — so it can never
@@ -149,15 +139,16 @@ const ROOF_CAP = '#A7ADB3'
 const WATER_TANK = '#8F7F70'
 const COPPER = '#7FA697'
 const BEACON = colors.UtilityOrange200
+const BIRD = colors.Text02
 const BALLOON = colors.UtilityYellow200
 const BALLOON_STRIPE = colors.UtilityOrange200
 const BASKET = '#152560'
 const AIRPLANE = '#1A3289'
 const AIRPLANE_TAIL = colors.Primary100
 const LAMP_POST = '#6E757C'
-const LAMP_LIGHT = lightValue(colors.UtilityYellow150)
+const LAMP_LIGHT = colors.UtilityYellow150
 // Night lights. Warm white for lamps and headlights, red for tail and port lights, green starboard.
-const WARM_LIGHT = lightValue(colors.UtilityYellow100)
+const WARM_LIGHT = colors.UtilityYellow100
 const TAIL_LIGHT = colors.Red200
 const PORT_LIGHT = colors.Red200
 const STARBOARD_LIGHT = colors.UtilityGreen200
@@ -184,7 +175,7 @@ const ROCK = '#4A3F38'
 const ROCK_HEAT = colors.UtilityOrange300
 const FIRE_RAMP = [
     '#FFFBEA',
-    lightValue(colors.UtilityYellow150),
+    colors.UtilityYellow150,
     colors.UtilityYellow200,
     colors.UtilityOrange200,
     colors.UtilityOrange300,
@@ -194,8 +185,6 @@ const FIRE_RAMP = [
 const SMOKE_DARK = '#46413E'
 const SMOKE_LIGHT = '#A8A29C'
 const SCORCH = '#2A2420'
-// The pale cloud a collapsing building leaves; masonry dust, so the same in both modes.
-const DUST = lightValue(colors.Grey300)
 const TARGET_MARK = colors.UtilityRed200
 const SHOCKWAVE = colors.UtilityOrange200
 const BLAST_FLASH = '#FFF7E0'
@@ -260,7 +249,7 @@ const FACADE_SURFACE = `
 const WINDOW_GLOW_FRAGMENT = `
     totalEmissiveRadiance += uWindowColor * windowMask * windowLit * uWindowGlow * 1.4;`
 const windowGlow = { value: 0 }
-const windowColor = { value: new Color(LAMP_LIGHT) }
+const windowColor = { value: new Color(colors.UtilityYellow150) }
 const withFacadeDetail = (material, style) => {
     material.onBeforeCompile = shader => {
         shader.uniforms.uWindowGlow = windowGlow
@@ -336,9 +325,6 @@ export function createSkylineScene(
         disposables.push(item)
         return item
     }
-    // The card's ink (legends, birds, flag poles) for the current mode; `applyColorMode` repaints it.
-    let colorMode = getColorMode()
-    let ink = cardInk(colorMode)
 
     // ---------------------------------------------------------------- shared geometry & materials
     const unitBox = track(new BoxGeometry(1, 1, 1))
@@ -367,7 +353,6 @@ export function createSkylineScene(
     unitFlag.translate(0.5, 0.5, 0)
     const fanMaterial = basic(METAL)
     const beaconMaterial = basic(BEACON)
-    const flagPoleMaterial = basic(ink.line)
 
     // ---------------------------------------------------------------- ground
     const groundWidth = CITY_HALF_WIDTH * 2 + MARGIN_X * 2
@@ -577,7 +562,7 @@ export function createSkylineScene(
         context.textBaseline = 'middle'
         const font = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
         const legendStyle = (isToday, size) => {
-            context.fillStyle = isToday ? TODAY : ink.label
+            context.fillStyle = isToday ? TODAY : LABEL
             context.font = `${isToday ? 700 : 500} ${size * px}px ${font}`
         }
         context.textAlign = 'center'
@@ -609,7 +594,7 @@ export function createSkylineScene(
         trunk: { geometry: unitCylinder, material: propMaterial, colored: true },
         spire: { geometry: unitCylinder, material: propMaterial, colored: true },
         tank: { geometry: unitCylinder, material: propMaterial, colored: true },
-        flagPole: { geometry: unitCylinder, material: flagPoleMaterial },
+        flagPole: { geometry: unitCylinder, material: basic(FLAG_POLE) },
         flag: {
             geometry: unitFlag,
             material: track(new MeshBasicMaterial({ color: new Color(FLAG), side: DoubleSide })),
@@ -1166,7 +1151,7 @@ export function createSkylineScene(
         unitSphere,
         track(
             new MeshBasicMaterial({
-                color: new Color(DUST),
+                color: new Color(colors.Grey300),
                 transparent: true,
                 opacity: 0.6,
                 depthWrite: false,
@@ -2207,7 +2192,7 @@ export function createSkylineScene(
         'position',
         new BufferAttribute(new Float32Array([0, 0, 0, 0.26, 0, 0.05, 0.05, 0, 0.13]), 3)
     )
-    const birdMaterial = track(new MeshBasicMaterial({ color: new Color(ink.line), side: DoubleSide }))
+    const birdMaterial = track(new MeshBasicMaterial({ color: new Color(BIRD), side: DoubleSide }))
     const birdRandom = seeded(211)
     // Deliberately sparse: the sky is the quiet part of the scene, the city is the busy one.
     const flocks = [0].map(f => {
@@ -2700,20 +2685,6 @@ export function createSkylineScene(
     if (resizeObserver) resizeObserver.observe(container)
     resize()
 
-    // Light/dark mode, live (also when the OS switches at sunset). The city's own materials are the
-    // same in both modes; only the card's ink changes, so the legends are repainted and the poles
-    // and birds recoloured. The running loop shows it on its next frame.
-    const applyColorMode = () => {
-        const next = getColorMode()
-        if (next === colorMode) return
-        colorMode = next
-        ink = cardInk(next)
-        flagPoleMaterial.color.set(ink.line)
-        birdMaterial.color.set(ink.line)
-        if (days.length) drawGround()
-    }
-    const unsubscribeColorMode = subscribeColorMode(applyColorMode)
-
     // ---------------------------------------------------------------- loop
     // Only runs while the card is on screen: every frame reads the scroll position and moves the
     // traffic, which is exactly the work to skip when nobody can see the city.
@@ -2825,7 +2796,6 @@ export function createSkylineScene(
         },
         destroy() {
             disposed = true
-            unsubscribeColorMode()
             if (frameId) cancelAnimationFrame(frameId)
             if (resizeObserver) resizeObserver.disconnect()
             if (intersectionObserver) intersectionObserver.disconnect()

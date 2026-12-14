@@ -2,7 +2,6 @@ import {
     FLOATING_ACTION_SIZE,
     FLOATING_ACTION_STACK_GAP,
     getFloatingActionBottom,
-    getInsetColumnRight,
     isFloatingActionInInsetColumn,
 } from '../../UIComponents/floatingActionLayout'
 
@@ -60,8 +59,7 @@ export const getStatusColumnButtonSize = ({ groups, top, bottomLimit }) =>
     STATUS_COLUMN_BUTTON_SIZES.find(size => top + getStatusColumnHeight(groups, size) <= bottomLimit) ??
     STATUS_COLUMN_BUTTON_SIZES[STATUS_COLUMN_BUTTON_SIZES.length - 1]
 
-// The capsules sit in the column, which is the right inset itself, centred under the system's clock
-// and Wi-Fi ring like the "+" (getInsetColumnRight): <body> pads the app tree by the inset, so the bar
-// is fixed to the viewport (like the "+" in getFloatingActionPlacement).
+// The capsules sit centred in the column, which is the right inset itself: <body> pads the app tree
+// by it, so the bar is fixed to the viewport (like the "+" in getFloatingActionPlacement).
 export const getStatusColumnRight = (safeAreaRight, buttonSize = STATUS_COLUMN_BUTTON_SIZE) =>
-    getInsetColumnRight(safeAreaRight, getStatusColumnCapsuleWidth(buttonSize))
+    (safeAreaRight - getStatusColumnCapsuleWidth(buttonSize)) / 2

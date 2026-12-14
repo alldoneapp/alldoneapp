@@ -38,16 +38,6 @@ seeded by date so a day always looks the same, and the palette picks are always 
 project appearing never changes the design. Every design tops out at exactly the day's height. A night sky and cloud shadows were each tried and removed (they revealed the edge of the canvas). Days sit `PITCH` apart with roads between every
 row and column. Nothing may be drawn on the ground outside the city.
 
-**Colours and dark mode.** three.js and the ground canvas cannot read the app's `var(--ad-…)`
-tokens (three paints them white, the canvas keeps its previous fill), so the scene resolves every
-token to hex. Lamps, window glow, headlights, fire and dust take the token's light value
-(`lightValue`) and are the same in both modes. The card's own ink (the calendar legends, the birds
-and the flag poles, `cardInk`) follows the mode: the scene listens with `subscribeColorMode`,
-recolours the poles and birds and repaints the ground, with no remount. The ground, roads and
-buildings are hex and identical in both modes, so in dark mode the city is a lit model on the dark
-card. Pinned by the `colours` tests in `skylineScene.test.js`, which record every colour string handed
-to three.js and the canvas.
-
 **Light and materials.** Physically based (`MeshStandardMaterial`): masonry (stone, plaster, brick)
 and tinted glass for towers, whose windows are real low-roughness, slightly metallic glass that
 reflects a prefiltered `RoomEnvironment` (skipped gracefully where float render targets are

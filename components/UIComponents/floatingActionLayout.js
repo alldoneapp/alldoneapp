@@ -35,28 +35,12 @@ export const getFloatingActionInsetRight = ({ paneInsetRight = 0, screenInsetRig
     return frame >= 0 && frame <= PANE_FRAME_SLACK ? screenInsetRight : paneInsetRight
 }
 
-// Where a control sits across the status-bar column: under the system's own column, not in the inset's
-// middle. Measured in the iPhone Duo simulator (iOS 27.2, 2026-12-14, Karsten: the buttons felt "ein
-// Tick zu weit rechts und nicht richtig mittig unter dem Wifi symbol"): on both displays the inset is
-// 84px and the camera, clock, Wi-Fi ring and the system's own search button are centred 48px from the
-// screen's right edge, 6px left of the inset's middle. Centred in the inset, the "+" and the capsules
-// sat those 6px right of the ring. The shift never leaves less than the column gap on the left.
-export const STATUS_COLUMN_CENTER_SHIFT = 6
-
-export const getInsetColumnRight = (safeAreaRight, width) => {
-    const centre = Math.min(
-        safeAreaRight / 2 + STATUS_COLUMN_CENTER_SHIFT,
-        safeAreaRight - FLOATING_ACTION_COLUMN_GAP - width / 2
-    )
-    return Math.max(safeAreaRight / 2, centre) - width / 2
-}
-
 // The task action's horizontal placement. It sits inside the app tree, which <body> pads by the side
 // insets, so the right inset is not added again. In the column it is fixed to the viewport instead:
 // the tree ends where the padding starts, and its scroll containers clip whatever reaches past that.
 export const getFloatingActionPlacement = (safeAreaRight = 0) =>
     isFloatingActionInInsetColumn(safeAreaRight)
-        ? { position: 'fixed', right: getInsetColumnRight(safeAreaRight, FLOATING_ACTION_SIZE) }
+        ? { position: 'fixed', right: (safeAreaRight - FLOATING_ACTION_SIZE) / 2 }
         : { position: 'absolute', right: FLOATING_ACTION_VIEWPORT_GAP }
 
 export const getLoadingDataBottom = safeAreaBottom =>

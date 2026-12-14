@@ -225,23 +225,29 @@ for a guest of a shared project. Chats opens the same tab as the advanced sideba
 (`SidebarMenu/openSidebarChats.js`): Followed, unless only unfollowed chats have unread comments.
 Pinned by `ChatsItem.test.js`, `openSidebarChats.test.js` and `TasksBoards.test.js`.
 
-**"Anna on top" sidebar (AT-3121; the default since AT-3122).** A third value of
-`loggedUser.sidebarNavigationMode`, labelled "Anna on top" (Settings → Sidebar navigation) next to
-simple and advanced; it is stored as `'sectionsTop'` and read through `isSectionsTopSidebarNavigation`,
-names from its first version, which had the sections fixed at the top. The other two modes are unchanged.
+**"Anna on top" sidebar (AT-3121; the default since AT-3122; the only navigation since AT-3281).**
+`loggedUser.sidebarNavigationMode` used to offer simple, advanced and "Anna on top" in Settings →
+Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
+`isSectionsTopSidebarNavigation`, names from its first version, which had the sections fixed at the top.
 
-- **Default (AT-3122, 2026-11-23)**: `DEFAULT_SIDEBAR_NAVIGATION_MODE` in `utils/SidebarNavigationModes.js`
-  is "Anna on top" (it was simple). `users/{uid}.sidebarNavigationMode` is written only by the Settings
-  pick (`setUserSidebarNavigationMode`); new user documents carry no value and `mapUserData` keeps a
-  missing one `null`. So unset means "never picked" and follows the default, and a stored value
-  (any of the three) is a deliberate pick that is kept. Never stamp the default into user documents
-  (no migration): it would become indistinguishable from a pick. Read the mode only through
-  `getSidebarNavigationMode` / the `is…SidebarNavigation` helpers, never compare the raw value. In
-  production on 2026-11-23, 2 of 4,392 users had a stored value (one advanced, one sectionsTop, no
-  simple). Anonymous viewers of shared links keep an explicit simple sidebar from
-  `ANONYMOUS_USER_DATA` (decided 2026-11-23). Tests that cover simple-mode behaviour pin
-  `sidebarNavigationMode: 'simple'` in their fixtures. Pinned by `utils/SidebarNavigationModes.test.js`
-  and `Customizations/Properties/SidebarNavigation.test.js`.
+- **Only navigation (AT-3281, 2026-12-14, decided with the user)**: the Settings row
+  (`Properties/SidebarNavigation.js`), its writer `setUserSidebarNavigationMode` and the four
+  translation keys are gone. `getSidebarNavigationMode` in `utils/SidebarNavigationModes.js` resolves
+  every stored value (missing, invalid, the retired `'simple'` / `'advanced'`, `'sectionsTop'`) to
+  "Anna on top". **Runtime only, no migration and no Firestore rule** (the user's choice): stored values
+  stay in `users/{uid}` and are simply ignored, so an old client writing a retired pick changes nothing
+  for a current client; only that old client itself still shows its old mode until it updates. In
+  production on 2026-12-14 one account had `'advanced'`, one `'sectionsTop'`, none `'simple'`.
+  The simple sidebar survives only for anonymous viewers of shared links: `ANONYMOUS_USER_DATA` sets
+  the internal `SIDEBAR_NAVIGATION_SIMPLE` (`'sharedLinkSimple'`), deliberately not `'simple'`, so no
+  stored account value can reach it. Tests that cover simple-mode behaviour pin
+  `sidebarNavigationMode: 'sharedLinkSimple'`. The advanced-only branches (people under Tasks/Goals,
+  chat media) are now unreachable but were left in place (no layout change in AT-3281); remove them in
+  a separate cleanup. Read the mode only through `getSidebarNavigationMode` / the
+  `is…SidebarNavigation` helpers, never compare the raw value. Pinned by
+  `utils/SidebarNavigationModes.test.js` and `browser-tests/at3281/`.
+- **History (AT-3122, 2026-11-23)**: the default became "Anna on top" (it was simple) and the value
+  was written only by the Settings pick, never stamped into user documents.
 
 - **Anna button** (`SectionsTop/SidebarAnnaButton.js`, through `AnnaSidebarModeContext`): one big
   button at the very top. It opens the chat as it was last shown (alone the first time,
@@ -1551,32 +1557,10 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   It used to toggle the strip under the top bar, which in the column is gone: the strip opened alone
   at the page's top edge, a screen above the button, and Karsten read it as "the ⋯ does nothing".
   A second tap, a tap outside, Escape or opening a statistic closes the panel. Outside the column the
-  ⋯ still opens the strip. **Glass in a popover:** react-tiny-popover's container clips to its box
-  (`overflow: hidden`). With the shadow reaching past that box, WebKit (the iPhone) drew the round
-  panel inside a grey square; Chrome hid it. So the glass sits in a transparent
-  `.status-column-more-frame` whose 12px padding holds the whole shadow and is also the gap to the
-  button (popover `padding={0}`). A test checks shadow offset + blur ≤ that padding. Any glass or
-  shadowed content inside an `AppPopover` needs the same room.
-  **Checking it on the simulator:** a Karsten report "still the old behaviour" right after a deploy
-  was the old bundle. The shell queues an OTA bundle with Capgo's `kill` delay. Capgo clears that
-  delay at launch but installs only in `appMovedToBackground`, so a queued bundle goes live after a
-  kill, a relaunch and then a background. Before judging a fix there, check
-  `Library/Preferences/app.alldone.ios.plist` in the app's data container (`nextVersion` still set
-  means it is not live) or look for the change's class name in the running bundle.
-- **Inner display (desktop strip/bar).** The strip goes too (2026-12-14, Karsten: "im aufgeklappten
-  Modus gibts immer noch die Top-Bar zu sehen"; until then only search, chats and updates moved and the
-  row stayed). `AnnaTopStrip` takes the column (`getStripColumnGroups`) and floats three capsules: the
-  view switch standing on its end (Anna, App and Both, icons only), or the home button where the
-  "Anna on top" sidebar has no switch; search, chats, updates and the ⋯ with the statistics panel;
-  gold. Everything but the switch leaves the chat first, as the strip's sides do. The logo stays out
-  (the sidebar has it). The plain desktop `TopBar` (outside AnnaShell) still keeps its row and moves
-  only search, chats and updates (`NotificationArea`).
-- **Centred under the system's column, not the inset** (2026-12-14, Karsten: "ein Tick zu weit
-  rechts und nicht richtig mittig unter dem Wifi symbol"). On both displays the inset is 84px, but iOS
-  centres the camera, clock, Wi-Fi ring and its own buttons 48px from the right edge, 6px left of the
-  inset's middle (measured from simulator screenshots: 811.75/905 on the outer, 1248/1314 on the inner
-  display). `getInsetColumnRight` (`floatingActionLayout.js`, `STATUS_COLUMN_CENTER_SHIFT`) places the
-  "+", the capsules and the sheet column there, never closer than the column gap to the content.
+  ⋯ still opens the strip.
+- **Inner display (desktop strip/bar).** `NotificationArea` moves search, chats and updates into one
+  capsule (`MobileNotificationArea` with `columnButtonSize`, `showMore={false}`); the strip keeps gold,
+  statistics and the view switch or home button.
 - **Geometry** (`statusColumnLayout.js`, measured in the simulator): the capsules start at 168
   (portrait, below camera, clock and ring, which end at 150) or 120 (landscape, below the ring at 98)
   and end a stack gap above the "+", whose bottom includes the 34px home indicator. The button size is
@@ -1608,10 +1592,6 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   The back buttons take `columnButtonSize` and turn into round icon buttons
   (`StatusColumnIconButton`); `statusColumn.css` makes the header's bordered action boxes round. A
   capsule nothing fills stays hidden. Fullscreen views keep their row (`enabled={!isFullscreen}`).
-  A slot in the column provides `InStatusColumnSlotContext` (`statusColumnSlotContext.js`), and
-  buttons with a label drop it there: "Copy link" (`CopyLinkButton`, `NoteCopyLinkButton`) hid its
-  text only in the mobile layout, so on the inner display's desktop layout "Link kopieren" overflowed
-  the capsule (2026-12-14).
 - **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
   beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
   marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the

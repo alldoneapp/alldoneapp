@@ -36,9 +36,9 @@ export default function StatusColumnBar({ top, right, buttonSize, children }) {
     )
 }
 
-export function StatusColumnGroup({ children, testID, onClickCapture }) {
+export function StatusColumnGroup({ children, testID }) {
     return (
-        <div className="status-column-capsule" data-testid={testID} onClickCapture={onClickCapture}>
+        <div className="status-column-capsule" data-testid={testID}>
             {children}
         </div>
     )
