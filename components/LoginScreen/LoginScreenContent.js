@@ -13,7 +13,8 @@ import { setInitialUrl, setNavigationRoute } from '../../redux/actions'
 import { openAnalyticsConsentSettings } from '../../utils/analytics/analytics'
 import { translate } from '../../i18n/TranslationService'
 import { resolveLoginBootstrap } from './loginBootstrap'
-import { isSideBySideLogin } from './loginLayout'
+import { getLoginInsetBalance, isSideBySideLogin } from './loginLayout'
+import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
 
 const LOADING_LOGIN = 'LOADING_LOGIN'
 const NORMAL_LOGIN = 'NORMAL_LOGIN'
@@ -190,6 +191,8 @@ export default function LoginScreenContent() {
                 <View
                     style={[
                         localStyles.scrollSubContainer,
+                        // Centred on the physical screen, not beside a one-sided inset (iPhone Duo column).
+                        getLoginInsetBalance(getSafeAreaInsets()),
                         // Centred in the window; the scroll view's content does not stretch to it by itself.
                         sideBySide && [localStyles.sideBySideContainer, { minHeight: windowHeight }],
                     ]}

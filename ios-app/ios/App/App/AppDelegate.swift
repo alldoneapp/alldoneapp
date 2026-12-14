@@ -9,9 +9,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // The @capacitor-firebase/authentication Apple sign-in path requires
-        // the native Firebase app to be configured (Google sign-in does not,
-        // which is why it worked before this line existed).
-        FirebaseApp.configure()
+        // the native Firebase app to be configured, and Google sign-in takes its
+        // OAuth client from it. It must belong to the same Firebase project as
+        // the web bundle that loads, so it is picked from that bundle.
+        FirebaseEnvironment.configure()
         return true
     }
 

@@ -39,14 +39,19 @@ in natively:
   then calls `signInWithCredential` — same session, persistence, and
   `isNewUser` handling as the web popup path. Cancelling the native sheet
   resolves to `null` (not an error).
-- Native side needs two per-environment pieces, switched together by
-  **`./set-env.sh staging|production`**: the bundled
-  `ios/App/App/GoogleService-Info.plist` (from `firebase/`, client configs —
-  same publicness class as the web Firebase config) and the matching
-  `REVERSED_CLIENT_ID` URL scheme in `Info.plist`. Staging is the committed
-  default. Note the web bundle is switched separately: a production shell
-  build needs the CI-built production web bundle, not a local
-  `build-web-webpack` (which uses the root `.env` = staging).
+- Native side: the native Firebase app supplies the Google OAuth client, so it
+  must belong to the same Firebase project as the web bundle. Both configs ship
+  in the app (`firebase/GoogleService-Info.{staging,production}.plist`), both
+  `REVERSED_CLIENT_ID` URL schemes are in `Info.plist`, and
+  `FirebaseEnvironment.swift` picks at launch the config whose
+  `GCM_SENDER_ID` appears in the web bundle that is about to load (the current
+  OTA bundle or the built-in `public/`). A production web bundle in a shell
+  built "for staging" therefore signs in fine; before 2026-12-14 that mix failed
+  with "Google sign-in could not be started". `./set-env.sh` now only picks the
+  fallback `GoogleService-Info.plist`, used when no web bundle can be read. The
+  web bundle is still chosen separately: a production shell build needs the
+  CI-built production web bundle, not a local `build-web-webpack` (which uses
+  the root `.env` = staging).
 
 The plist is referenced in `App.xcodeproj/project.pbxproj` as a bundled
 resource (ids `AB00DDEE...FF`).
