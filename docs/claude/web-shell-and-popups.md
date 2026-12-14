@@ -135,6 +135,16 @@ the add-task popup and the web-share auto-open. Pinned by the AT-3076 blocks in
 `utils/virtualKeyboard.test.js`, `FloatingAddTaskButton.test.js` and
 `hooks/useVirtualKeyboardVisible.test.js`.
 
+### No form accessory bar in the iOS shell (2026-12-14)
+
+The iOS shell hides WebKit's "^ v ✓" bar above the keyboard (`ios-app/ios/App/App/FormAccessoryBar.swift`,
+called from `AlldoneBridgeViewController.capacitorDidLoad`). On the iPhone Duo's outer display it
+floated between bottom sheets and the keyboard. Nothing in the app needs it: Return submits (global
+search's `onSubmitEditing`), popups close through their own ×, and Add task's ✓ is in the status-bar
+column. It is native, so it reaches a phone only with a new shell build, never with an OTA bundle;
+Safari and the PWA still show the bar. Checked in the simulator: Return still searches, and the
+search sheet now ends directly on the keyboard.
+
 ## Modals and Popups
 
 Handle event propagation carefully. Set proper z-index and container `<div>` elements.
