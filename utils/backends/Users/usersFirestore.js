@@ -1316,6 +1316,10 @@ export async function setUserAutoArchiveProjectsAfterDays(userId, autoArchivePro
     getDb().doc(`users/${userId}`).update({ autoArchiveProjectsAfterDays })
 }
 
+export async function setUserSidebarNavigationMode(userId, sidebarNavigationMode) {
+    getDb().doc(`users/${userId}`).update({ sidebarNavigationMode })
+}
+
 export async function setUserSidebarExpanded(userId, expanded) {
     getDb().doc(`users/${userId}`).update({ sidebarExpanded: expanded })
 }

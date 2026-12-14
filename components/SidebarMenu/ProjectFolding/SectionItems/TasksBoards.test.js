@@ -2,7 +2,7 @@ import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
 const mockState = {
-    loggedUser: { uid: 'me', themeName: 'modern', numberUsersSidebar: 0, sidebarNavigationMode: 'sharedLinkSimple' },
+    loggedUser: { uid: 'me', themeName: 'modern', numberUsersSidebar: 0, sidebarNavigationMode: 'simple' },
     currentUser: { uid: 'me' },
     projectUsers: {},
     projectContacts: {},
@@ -113,7 +113,7 @@ describe('TasksBoards', () => {
             try {
                 expect(rows(mount())).toEqual(['user:me', 'user:derek', 'user:luis', 'settings'])
             } finally {
-                mockState.loggedUser.sidebarNavigationMode = 'sharedLinkSimple'
+                mockState.loggedUser.sidebarNavigationMode = 'simple'
             }
         }
     )

@@ -28,7 +28,6 @@ import AnnaTopStripContext, {
     AnnaAppShownContext,
     AnnaStripSlotContext,
     isAnnaPhoneWindow,
-    AnnaPhoneBarContext,
 } from './AnnaTopStripContext'
 import AnnaScreenPicker from './AnnaScreenPicker'
 import AnnaFocusTask from './AnnaFocusTask'
@@ -1552,8 +1551,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         />
     )
 
-    // Phones show Alldone's own bar above the chat while Alldone is not in front (AnnaPhoneBarContext).
-    const phoneBarShown = mobile && active && !(visibleWorkspace && surface === 'alldone')
     const content = (
         <div
             className={`anna-shell anna-zoom-shell ${!active ? 'anna-fullscreen' : chatAlone ? 'anna-zoom-active anna-chat-only' : screenAlone ? 'anna-zoom-active anna-screen-only' : 'anna-zoom-active'} anna-mobile-${chatOnly ? 'chat' : mobilePane}${assistantWorking ? ' anna-workspace-busy' : ''}${showTopStrip ? ' anna-has-strip' : ''}${oneCard ? ' anna-one-card' : ''}${shellSidebar ? ' anna-shell-owns-sidebar' : ''}${splitOnFold ? ' anna-on-fold' : ''}`}
@@ -1568,12 +1565,10 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         >
             {/* Phones show Alldone's own bar on top in every view, with the Anna | App switch, and the
                 chat header as the second line. With Alldone in front, Alldone's bar is already there. */}
-            {phoneBarShown && (
+            {mobile && active && !(visibleWorkspace && surface === 'alldone') && (
                 <>
                     <div className="anna-phone-bar" onClickCapture={leaveChatFromPhoneBar}>
-                        <AnnaPhoneBarContext.Provider value="shell">
-                            <TopBarMobile />
-                        </AnnaPhoneBarContext.Provider>
+                        <TopBarMobile />
                     </div>
                     {header}
                 </>
@@ -1925,21 +1920,19 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                             value={!active || (visibleWorkspace && surface === 'alldone')}
                                         >
                                             <AnnaSidebarModeContext.Provider value={sidebarMode}>
-                                                <AnnaPhoneBarContext.Provider value={phoneBarShown ? 'behind' : null}>
-                                                    {content}
-                                                    {/* AT-3244: outside the shell's click capture, so a
+                                                {content}
+                                                {/* AT-3244: outside the shell's click capture, so a
                                                     click inside the popup is the popup's own. */}
-                                                    {taskChatPopup && (
-                                                        <TaskChatPopup
-                                                            key={taskChatPopup.key}
-                                                            projectId={taskChatPopup.projectId}
-                                                            objectType={taskChatPopup.objectType}
-                                                            objectId={taskChatPopup.objectId}
-                                                            onClose={closeTaskChatPopup}
-                                                            onOpenChat={openTaskChatFromPopup}
-                                                        />
-                                                    )}
-                                                </AnnaPhoneBarContext.Provider>
+                                                {taskChatPopup && (
+                                                    <TaskChatPopup
+                                                        key={taskChatPopup.key}
+                                                        projectId={taskChatPopup.projectId}
+                                                        objectType={taskChatPopup.objectType}
+                                                        objectId={taskChatPopup.objectId}
+                                                        onClose={closeTaskChatPopup}
+                                                        onOpenChat={openTaskChatFromPopup}
+                                                    />
+                                                )}
                                             </AnnaSidebarModeContext.Provider>
                                         </AnnaAppShownContext.Provider>
                                     </AnnaViewSwitchContext.Provider>

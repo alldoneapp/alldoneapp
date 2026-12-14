@@ -4,10 +4,8 @@ import {
     KEYBOARD_INSET_CSS_VAR,
     KEYBOARD_REVEAL_MARGIN_PX,
     KEYBOARD_VISIBLE_CLASS,
-    NEW_SCREEN_SETTLE_MS,
     applyKeyboardInset,
     getCaretRect,
-    getLayoutHeightWithoutKeyboard,
     getKeyboardRevealTarget,
     isEditableElement,
     isLayoutViewportShrunk,
@@ -591,57 +589,6 @@ describe('startVirtualKeyboardViewport', () => {
         stop()
     })
 
-    // iPhone Duo, measured in the simulator: folding with search open keeps the keyboard up, and WebKit
-    // scrolls the document 25px on the outer display. Without the reset the sheet ran behind the
-    // keyboard's accessory bar and the top bar was cut off.
-    it("undoes the browser's scroll after a fold with the keyboard up, then leaves the page alone again", () => {
-        const innerWidth = window.innerWidth
-        const setLayoutWidth = width =>
-            Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
-        try {
-            setLayoutWidth(952)
-            setLayoutHeight(669)
-            const viewport = installVisualViewport({ height: 669 })
-            const { field } = buildSurface()
-            const stop = startVirtualKeyboardViewport()
-
-            field.focus()
-            viewport.height = 337
-            viewport.emit('resize')
-            jest.runAllTimers()
-
-            // Folded: a new width, the keyboard still up, and the document scrolled by the browser.
-            setLayoutWidth(466)
-            setLayoutHeight(653)
-            viewport.height = 306
-            viewport.offsetTop = 25
-            document.documentElement.scrollTop = 25
-            viewport.emit('resize')
-            expect(document.documentElement.scrollTop).toBe(0)
-
-            // The browser's scroll can also arrive a moment after the new size.
-            document.documentElement.scrollTop = 25
-            viewport.emit('scroll')
-            expect(document.documentElement.scrollTop).toBe(0)
-
-            // Its last step arrives without a viewport event at all (seen in the simulator).
-            document.documentElement.scrollTop = 25
-            jest.advanceTimersByTime(400)
-            expect(document.documentElement.scrollTop).toBe(0)
-
-            // Once the screen has settled, a scroll is the person's own again.
-            jest.advanceTimersByTime(NEW_SCREEN_SETTLE_MS + 1)
-            document.documentElement.scrollTop = 40
-            viewport.emit('scroll')
-            expect(document.documentElement.scrollTop).toBe(40)
-            stop()
-        } finally {
-            document.documentElement.scrollTop = 0
-            setLayoutWidth(innerWidth)
-            setLayoutHeight(LAYOUT_HEIGHT)
-        }
-    })
-
     describe('keyboard visible signal (AT-3076)', () => {
         const visible = () => document.documentElement.classList.contains(KEYBOARD_VISIBLE_CLASS)
 
@@ -679,72 +626,6 @@ describe('startVirtualKeyboardViewport', () => {
             viewport.height = LAYOUT_HEIGHT
             viewport.emit('resize')
             expect(visible()).toBe(false)
-            stop()
-        })
-
-        it('announces a layout resize the browser did not, once', () => {
-            const viewport = installVisualViewport()
-            const { field } = buildSurface()
-            const stop = startVirtualKeyboardViewport()
-            const onResize = jest.fn()
-            window.addEventListener('resize', onResize)
-            try {
-                field.focus()
-                // iOS 27.3: the layout viewport shrinks, only the visual viewport reports it.
-                setLayoutHeight(LAYOUT_HEIGHT - KEYBOARD_HEIGHT)
-                viewport.height = LAYOUT_HEIGHT - KEYBOARD_HEIGHT
-                viewport.emit('resize')
-                expect(onResize).toHaveBeenCalledTimes(1)
-                viewport.emit('scroll')
-                expect(onResize).toHaveBeenCalledTimes(1)
-
-                // Android fires its own window resize: no second one.
-                setLayoutHeight(LAYOUT_HEIGHT)
-                window.dispatchEvent(new Event('resize'))
-                viewport.height = LAYOUT_HEIGHT
-                viewport.emit('resize')
-                expect(onResize).toHaveBeenCalledTimes(2)
-
-                // A fold changes the width: the browser's own resize follows, none is added.
-                const innerWidth = window.innerWidth
-                Object.defineProperty(window, 'innerWidth', {
-                    value: innerWidth + 300,
-                    configurable: true,
-                    writable: true,
-                })
-                setLayoutHeight(LAYOUT_HEIGHT - 100)
-                viewport.emit('resize')
-                expect(onResize).toHaveBeenCalledTimes(2)
-                Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true, writable: true })
-            } finally {
-                window.removeEventListener('resize', onResize)
-                setLayoutHeight(LAYOUT_HEIGHT)
-                stop()
-            }
-        })
-
-        // iOS 27.3 honours the shell's interactive-widget=resizes-content as well (iPhone Duo outer
-        // display, 2026-12-14: 678 became 306). Portrait/landscape decisions use the height from before.
-        it('keeps reporting the height from before a layout-resize keyboard until it closes', () => {
-            const viewport = installVisualViewport()
-            const { field } = buildSurface()
-            const stop = startVirtualKeyboardViewport()
-            expect(getLayoutHeightWithoutKeyboard()).toBe(LAYOUT_HEIGHT)
-
-            field.focus()
-            setLayoutHeight(LAYOUT_HEIGHT - KEYBOARD_HEIGHT)
-            viewport.height = LAYOUT_HEIGHT - KEYBOARD_HEIGHT
-            viewport.emit('resize')
-            expect(getLayoutHeightWithoutKeyboard()).toBe(LAYOUT_HEIGHT)
-
-            field.blur()
-            jest.runAllTimers()
-            expect(getLayoutHeightWithoutKeyboard()).toBe(LAYOUT_HEIGHT - KEYBOARD_HEIGHT)
-
-            setLayoutHeight(LAYOUT_HEIGHT)
-            viewport.height = LAYOUT_HEIGHT
-            viewport.emit('resize')
-            expect(getLayoutHeightWithoutKeyboard()).toBe(LAYOUT_HEIGHT)
             stop()
         })
 

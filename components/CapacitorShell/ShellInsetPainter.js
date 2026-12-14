@@ -31,16 +31,6 @@ const LOGIN_SIDE_GRADIENT = `linear-gradient(to bottom, ${LOGIN_TOP_COLOR}, ${LO
 
 const LOGIN_LIKE_ROUTES = new Set(['LoginScreen', 'Onboarding', 'WhatsAppOnboarding', 'PaymentSuccess'])
 
-// The login route also shows the plain loading screen ("Loading your info…") while a signed-in user's
-// data loads, which is every reload. It only looks like the login page while LoginScreen renders its
-// content, so the strips follow LoginScreen's own choice; painting the gradient beside the white
-// loading screen flashed the iPhone Duo's status-bar column blue on every reload (2026-12-14).
-export const useLoginLikeScreen = routeName => {
-    const showsLoadingScreen = useSelector(state => !!(state.loggedIn || state.resolvingSharedResource))
-    if (routeName === 'LoginScreen') return !showsLoadingScreen
-    return LOGIN_LIKE_ROUTES.has(routeName)
-}
-
 // After the page stops changing (a route mounting, data arriving, a drawer or
 // sheet finishing its animation, the colour mode switching), sample the edges
 // again.
@@ -108,7 +98,7 @@ export default function ShellInsetPainter({ routeName }) {
     const windowSize = useWindowSize()
 
     const insets = getSafeAreaInsets()
-    const isLoginLike = useLoginLikeScreen(routeName)
+    const isLoginLike = LOGIN_LIKE_ROUTES.has(routeName)
     const hasSideInset = insets.left > 0 || insets.right > 0
     const bands = useSideEdgeBands({ enabled: hasSideInset && !isLoginLike, insets, windowSize, routeName })
 

@@ -1,5 +1,5 @@
 import { runWithLoading } from '../../../../utils/redux/loadingOperation'
-import React, { useContext, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import v4 from 'uuid/v4'
 
@@ -15,13 +15,7 @@ import { taskUsesWorkflowOutsideSteps } from './commentPopupWorkflowState'
 import { isOpenStepId } from '../../../WorkflowView/workflowStepHelper'
 import MainButtons from '../../../WorkflowModal/MainButtons'
 import WorkflowBarButtons from '../../../WorkflowModal/WorkflowBarButtons'
-import { WORKFLOW_BACKWARD, WORKFLOW_FORWARD } from '../../../WorkflowModal/workflowDirections'
-import {
-    StatusColumnIconButton,
-    StatusColumnSlot,
-    StatusColumnSlotsContext,
-} from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
-import { SHEET_COLUMN_ACTIONS } from '../../ModalShell/SheetStatusColumn'
+import { WORKFLOW_BACKWARD } from '../../../WorkflowModal/workflowDirections'
 import { getWorkflowStepName } from '../../../WorkflowModal/workflowNavigation'
 import Icon from '../../../Icon'
 import styles, { colors } from '../../../styles/global'
@@ -175,11 +169,6 @@ export default function CommentPopupWorkflowControls({
     const currentStepId = task?.stepHistory?.[task.stepHistory.length - 1]
     const chatAppearance = appearance === CHAT_APPEARANCE
     const barLayout = layout === WORKFLOW_CONTROLS_LAYOUT_BAR
-    // iPhone Duo, comment popup as a bottom sheet beside the status column: the step list, Back and
-    // Forward are round buttons in the column, under its close button, and only the list (when
-    // opened) takes room in the popup (2026-12-14, Karsten: more room for the comments).
-    const columnSlots = useContext(StatusColumnSlotsContext)
-    const inSheetColumn = !barLayout && !chatAppearance && !!columnSlots?.nodes?.[SHEET_COLUMN_ACTIONS]
 
     useEffect(() => {
         submittingRef.current = false
@@ -368,57 +357,6 @@ export default function CommentPopupWorkflowControls({
             ))}
         </ScrollView>
     )
-
-    if (inSheetColumn) {
-        return (
-            <>
-                <StatusColumnSlot slot={SHEET_COLUMN_ACTIONS}>
-                    {buttonSize =>
-                        buttonSize ? (
-                            <>
-                                <StatusColumnIconButton
-                                    icon={selectorOpen ? 'chevron-up' : 'list'}
-                                    size={buttonSize}
-                                    onPress={() => setSelectorOpen(open => !open)}
-                                    disabled={controlsDisabled}
-                                    testID="comment-popup-workflow-selector"
-                                    accessibilityLabel={translate('Select workflow step with name', {
-                                        step: currentStepLabel,
-                                    })}
-                                />
-                                {targets.backwardStepId != null && (
-                                    <StatusColumnIconButton
-                                        icon="arrow-left"
-                                        size={buttonSize}
-                                        onPress={() => moveTask(WORKFLOW_BACKWARD)}
-                                        disabled={controlsDisabled}
-                                        testID="comment-popup-workflow-backward"
-                                        accessibilityLabel={`${translate('Send back')}: ${backwardStepName}`}
-                                    />
-                                )}
-                                {targets.forwardStepId != null && (
-                                    <StatusColumnIconButton
-                                        icon={targets.forwardStepId === DONE_STEP ? 'check' : 'arrow-right'}
-                                        size={buttonSize}
-                                        onPress={() => moveTask(WORKFLOW_FORWARD)}
-                                        disabled={controlsDisabled}
-                                        color={colors.Primary100}
-                                        testID="comment-popup-workflow-forward"
-                                        accessibilityLabel={`${translate('Send forward')}: ${forwardStepName}`}
-                                    />
-                                )}
-                            </>
-                        ) : null
-                    }
-                </StatusColumnSlot>
-                {stepList ? (
-                    <View testID="comment-popup-workflow-controls" style={localStyles.container}>
-                        {stepList}
-                    </View>
-                ) : null}
-            </>
-        )
-    }
 
     if (barLayout) {
         return (

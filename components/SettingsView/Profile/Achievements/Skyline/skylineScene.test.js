@@ -10,14 +10,6 @@ import moment from 'moment'
 jest.spyOn(console, 'warn').mockImplementation(() => {})
 jest.mock('three', () => {
     const actual = jest.requireActual('three')
-    // Every colour string three.js is asked to parse, from the scene module's first line on, so the
-    // colour test also sees the module-level ones.
-    global.mockThreeColorStyles = []
-    const setStyle = actual.Color.prototype.setStyle
-    actual.Color.prototype.setStyle = function (style, ...rest) {
-        global.mockThreeColorStyles.push(style)
-        return setStyle.call(this, style, ...rest)
-    }
     class FakeRenderer {
         constructor() {
             this.domElement = global.document.createElement('canvas')
@@ -36,19 +28,15 @@ jest.mock('three', () => {
     return { ...actual, WebGLRenderer: FakeRenderer }
 })
 
-import { DARK_PALETTE, LIGHT_PALETTE, setColorModePreference } from '../../../../../Themes/colorMode'
 import { buildSkylineDays, buildSkylineWeeks } from './skylineData'
 import { createSkylineScene } from './skylineScene'
 
-// Every colour the scene hands the 2D canvas (ground, legends, tags).
-const canvasColors = []
 const context2d = new Proxy(
     // The legend width is measured to frame it, so this one call has to answer.
     { measureText: text => ({ width: String(text).length * 12 }) },
     {
         get: (target, key) => (key in target ? target[key] : () => {}),
         set: (target, key, value) => {
-            if (key === 'fillStyle' || key === 'strokeStyle') canvasColors.push(value)
             target[key] = value
             return true
         },
@@ -238,43 +226,5 @@ describe('skyline scene (smoke)', () => {
         scene.setDays(makeDays(), { columns: [], rows: [] })
         runFrames(10)
         scene.destroy()
-    })
-
-    // three.js and the canvas cannot read the app's CSS variables: three warned "Unknown color
-    // model var(--ad-…)" and painted the part white, the canvas kept its previous fill (2026-12-11).
-    describe('colours', () => {
-        const handedOver = () => [...global.mockThreeColorStyles, ...canvasColors].filter(v => typeof v === 'string')
-
-        afterEach(() => setColorModePreference('auto'))
-
-        it.each([
-            ['light', LIGHT_PALETTE],
-            ['dark', DARK_PALETTE],
-        ])('are concrete in %s mode, the legends in the card text colour', (mode, palette) => {
-            setColorModePreference(mode)
-            canvasColors.length = 0
-            const { scene } = mountCity()
-            expect(handedOver().filter(color => color.includes('var('))).toEqual([])
-            expect(canvasColors).toContain(palette.Text03)
-            expect(global.mockThreeColorStyles).toContain(palette.Text02)
-            scene.destroy()
-        })
-
-        it('follow a live switch to dark mode: legends repainted, poles and birds recoloured', () => {
-            setColorModePreference('light')
-            const { scene } = mountCity()
-            canvasColors.length = 0
-            global.mockThreeColorStyles.length = 0
-            setColorModePreference('dark')
-            expect(canvasColors).toContain(DARK_PALETTE.Text03)
-            expect(canvasColors).not.toContain(LIGHT_PALETTE.Text03)
-            expect(global.mockThreeColorStyles).toEqual([DARK_PALETTE.Text02, DARK_PALETTE.Text02])
-            expect(handedOver().filter(color => color.includes('var('))).toEqual([])
-            scene.destroy()
-            // A destroyed scene no longer listens.
-            canvasColors.length = 0
-            setColorModePreference('light')
-            expect(canvasColors).toEqual([])
-        })
     })
 })

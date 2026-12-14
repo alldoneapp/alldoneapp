@@ -112,4 +112,19 @@ describe('storageMediaUrl', () => {
         await fetchStorageMedia(prodUrl, { fetchImpl })
         expect(fetchImpl).toHaveBeenCalledWith(prodUrl, expect.objectContaining({ method: 'GET', redirect: 'error' }))
     })
+
+    test('fetches a link into the retired bucket from the bucket its object moved to (AT-3231)', async () => {
+        process.env.GCLOUD_PROJECT = 'alldonealeph'
+        admin.app.mockReturnValue({ options: { storageBucket: 'alldoneprod-media-eu' } })
+        const fetchImpl = jest.fn().mockResolvedValue({ ok: true })
+
+        await fetchStorageMedia(
+            'https://firebasestorage.googleapis.com/v0/b/alldonealeph.appspot.com/o/feedAttachments%2Fd%2Fid%2Fa.pdf?alt=media&token=tok',
+            { fetchImpl }
+        )
+        expect(fetchImpl).toHaveBeenCalledWith(
+            'https://firebasestorage.googleapis.com/v0/b/alldoneprod-media-eu/o/feedAttachments%2Fd%2Fid%2Fa.pdf?alt=media&token=tok',
+            expect.objectContaining({ method: 'GET', redirect: 'error' })
+        )
+    })
 })

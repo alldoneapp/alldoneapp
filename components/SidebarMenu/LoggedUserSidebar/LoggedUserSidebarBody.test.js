@@ -46,16 +46,9 @@ describe('the logged-in sidebar', () => {
         expect(shown).not.toContain('settings')
     })
 
-    it('keeps the Settings item in the simple sidebar of shared links', () => {
-        const shown = items('sharedLinkSimple')
+    it.each(['simple', 'advanced'])('keeps the Settings item in the %s sidebar', mode => {
+        const shown = items(mode)
         expect(shown).toContain('settings')
         expect(shown).not.toContain('anna')
-    })
-
-    // AT-3281: "Anna on top" is the only navigation; a retired pick still stored changes nothing.
-    it.each(['simple', 'advanced', undefined])('gives an account with a stored %p mode Anna on top', mode => {
-        const shown = items(mode)
-        expect(shown[0]).toBe('anna')
-        expect(shown).not.toContain('settings')
     })
 })

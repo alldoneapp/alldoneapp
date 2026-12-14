@@ -69,9 +69,6 @@ export default function usePushToTalkGesture(node, { enabled = true, onPressStar
         // button" is a hair-trigger the user cannot see. Travel from where they actually pressed is
         // the thing they can feel. See `pushToTalk.js` for the thresholds.
         let origin = null
-        // The element the finger went down on (see watchTouchTarget). Touch events always go to it.
-        let touchTarget = null
-        let lastTouchEvent = null
 
         const travelFrom = point => {
             if (!origin || !point || point.clientX == null) return { dx: 0, dy: 0, distance: 0 }
@@ -113,7 +110,6 @@ export default function usePushToTalkGesture(node, { enabled = true, onPressStar
         const finishGesture = (kind, id, point, cancelled) => {
             if (activeGesture?.kind !== kind || activeGesture.id !== id) return
             activeGesture = null
-            releaseTouchTarget()
             const heldMs = highResNow() - pressedAt
             const releasedInside = cancelled ? false : isReleaseInsideRect(node.getBoundingClientRect(), point)
             const travel = travelFrom(point)
@@ -147,34 +143,6 @@ export default function usePushToTalkGesture(node, { enabled = true, onPressStar
         const onPointerUp = event => finishGesture('pointer', pointerId(event), pointFromMouse(event), false)
         const onPointerCancel = event => finishGesture('pointer', pointerId(event), null, true)
 
-        // A touch's move, end and cancel events go to the element the finger went down on, even
-        // once that element has left the page, and then they no longer bubble to `window`. The mic's
-        // innermost element under the finger is its icon, and the icon is swapped for the recording
-        // pill as soon as the take starts: on an iPhone the release then never arrived and the take
-        // kept running until it was stopped by hand (2026-12-14, comment popup on the iPhone Duo).
-        // So the touch is also followed on that element itself. Both listeners can see one event
-        // while the element is still on the page; `lastTouchEvent` makes the second one a no-op.
-        const watchTouchTarget = target => {
-            releaseTouchTarget()
-            if (!target || target === node || typeof target.addEventListener !== 'function') return
-            touchTarget = target
-            target.addEventListener('touchmove', onTouchMove, { passive: false })
-            target.addEventListener('touchend', onTouchEnd)
-            target.addEventListener('touchcancel', onTouchCancel)
-        }
-        function releaseTouchTarget() {
-            if (!touchTarget) return
-            touchTarget.removeEventListener('touchmove', onTouchMove)
-            touchTarget.removeEventListener('touchend', onTouchEnd)
-            touchTarget.removeEventListener('touchcancel', onTouchCancel)
-            touchTarget = null
-        }
-        const isRepeatedTouchEvent = event => {
-            if (event === lastTouchEvent) return true
-            lastTouchEvent = event
-            return false
-        }
-
         const onTouchStart = event => {
             const touch = findTouch(event.changedTouches)
             if (!touch) return
@@ -186,17 +154,16 @@ export default function usePushToTalkGesture(node, { enabled = true, onPressStar
             // a second onPressStart and open the microphone twice for one finger.
             if (activeGesture?.kind === 'pointer') {
                 activeGesture = { kind: 'touch', id: touch.identifier }
-                watchTouchTarget(event.target)
                 if (event.cancelable) event.preventDefault()
                 event.stopPropagation()
                 // The handover keeps the pointer gesture's origin: it is the same finger, and
                 // re-seeding from touchstart would zero out any travel already reported.
                 return
             }
-            if (beginGesture('touch', touch.identifier, event, pointFromMouse(touch))) watchTouchTarget(event.target)
+            beginGesture('touch', touch.identifier, event, pointFromMouse(touch))
         }
-        function onTouchMove(event) {
-            if (activeGesture?.kind !== 'touch' || isRepeatedTouchEvent(event)) return
+        const onTouchMove = event => {
+            if (activeGesture?.kind !== 'touch') return
             const moved =
                 findTouch(event.changedTouches, activeGesture.id) || findTouch(event.touches, activeGesture.id)
             if (!moved) return
@@ -206,15 +173,15 @@ export default function usePushToTalkGesture(node, { enabled = true, onPressStar
             if (event.cancelable) event.preventDefault()
             reportTravel(pointFromMouse(moved))
         }
-        function onTouchEnd(event) {
-            if (activeGesture?.kind !== 'touch' || isRepeatedTouchEvent(event)) return
+        const onTouchEnd = event => {
+            if (activeGesture?.kind !== 'touch') return
             const touch = findTouch(event.changedTouches, activeGesture.id)
             if (!touch) return
             suppressMouseUntil = highResNow() + COMPATIBILITY_MOUSE_SUPPRESSION_MS
             finishGesture('touch', activeGesture.id, pointFromMouse(touch), false)
         }
-        function onTouchCancel(event) {
-            if (activeGesture?.kind !== 'touch' || isRepeatedTouchEvent(event)) return
+        const onTouchCancel = event => {
+            if (activeGesture?.kind !== 'touch') return
             finishGesture('touch', activeGesture.id, null, true)
         }
 

@@ -64,6 +64,27 @@ describe('the window.open guard', () => {
         warn.mockRestore()
     })
 
+    test('opens a link into the bucket the EU migration retired from the current bucket (AT-3231)', () => {
+        const legacy =
+            'https://firebasestorage.googleapis.com/v0/b/alldonealeph.appspot.com/o/notesAttachments%2Fd%2Fid%2Fa.pdf?alt=media&token=t'
+        const current =
+            'https://firebasestorage.googleapis.com/v0/b/alldoneprod-media-eu/o/notesAttachments%2Fd%2Fid%2Fa.pdf?alt=media&token=t'
+        jest.isolateModules(() => {
+            const original = jest.fn(() => 'window')
+            window.open = original
+            require('./safeUrl').installWindowOpenGuard()
+            window.open(legacy, '_blank')
+            window.open('https://example.com/a.pdf', '_blank')
+            expect(original.mock.calls).toEqual([
+                [current, '_blank'],
+                ['https://example.com/a.pdf', '_blank'],
+            ])
+        })
+        expect(getSafeNavigationUrl(` ${legacy} `)).toBe(current)
+        expect(getSafeFrameUrl(legacy)).toBe(current)
+        expect(getSafeNavigationUrl('https://example.com/a.pdf')).toBe('https://example.com/a.pdf')
+    })
+
     test('the app installs it at start', () => {
         expect(read('AppNavigator.js')).toMatch(/installWindowOpenGuard\(\)/)
     })

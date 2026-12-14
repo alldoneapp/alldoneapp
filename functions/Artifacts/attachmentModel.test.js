@@ -117,3 +117,16 @@ it('treats missing content and unrelated Quill formats as empty', () => {
         extractAttachmentReferences([{ insert: { mention: { uri: urlFor('attachments/a/x.pdf') } } }], BUCKET)
     ).toEqual([])
 })
+
+it('reads a link written before the EU migration as a link of the bucket its object moved to (AT-3231)', () => {
+    const path = 'notesAttachments/04122026/id/Meldebesta\u0308tigung.pdf'
+    const legacy = urlFor(path, 'token-1', 'alldonealeph.appspot.com')
+    const current = urlFor(path, 'token-1', 'alldoneprod-media-eu')
+
+    expect(parseAttachmentUrl(legacy, 'alldoneprod-media-eu')).toEqual({ path, token: 'token-1' })
+    expect(
+        extractAttachmentReferences(buildAttachmentToken(legacy, 'Meldebestätigung.pdf'), 'alldoneprod-media-eu')
+    ).toEqual([{ path, url: current, fileName: 'Meldebestätigung.pdf' }])
+    // Any other foreign bucket is still not ours.
+    expect(parseAttachmentUrl(urlFor(path, 'token-1', 'other-bucket'), 'alldoneprod-media-eu')).toBeNull()
+})

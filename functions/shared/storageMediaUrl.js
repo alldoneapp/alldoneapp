@@ -9,6 +9,8 @@
 // A chat attachment always lives in this project's own Firebase Storage bucket, so that is all
 // that is fetched, and redirects are refused rather than followed.
 
+const { resolveLegacyStorageUrl } = require('./legacyStorageUrl')
+
 const STORAGE_API_HOST = 'firebasestorage.googleapis.com'
 const GCS_HOST = 'storage.googleapis.com'
 
@@ -111,8 +113,10 @@ function assertAllowedStorageMediaUrl(url, buckets) {
     }
 }
 
-// fetch() for a chat attachment: this project's bucket only, never a redirect.
-async function fetchStorageMedia(url, { fetchImpl = fetch, buckets, timeoutMs = 30000 } = {}) {
+// fetch() for a chat attachment: this project's bucket only, never a redirect. A link written before
+// the EU migration names the retired bucket and is fetched from the one its file moved to (AT-3231).
+async function fetchStorageMedia(rawUrl, { fetchImpl = fetch, buckets, timeoutMs = 30000 } = {}) {
+    const url = resolveLegacyStorageUrl(rawUrl)
     assertAllowedStorageMediaUrl(url, buckets)
     return fetchImpl(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(timeoutMs) })
 }

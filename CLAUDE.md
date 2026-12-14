@@ -38,12 +38,12 @@ npm run format-code          # Format with Prettier
 
 **Required versions**: Node 22.23.5 or newer within Node 22 (repo-wide, `.nvmrc`, also
 `cloudflare/email-worker/`), npm 10, firebase-tools 13.29.3. The whole repo runs on Node 22; the
-Expo/Metro era is over. `react-native` imports resolve to `react-native-web` in webpack and Jest;
-do not restore native tooling. Details: `docs/claude/tooling.md`.
+Expo/Metro era is over. `react-native` imports resolve to `react-native-web` in webpack (through
+`utils/WebShims/reactNative.js`, which wraps `Image`) and Jest; do not restore native tooling. Details: `docs/claude/tooling.md`.
 
 **Verifying a change compiles**: `npm run build-web-webpack`. A clean compile ends with
-`webpack compiled with 3 warnings` (the three RNGH DrawerLayoutAndroid warnings); anything else is
-a real finding. A clean compile proves little about runtime: boot it in a browser before trusting a
+`webpack compiled successfully` (the three RNGH DrawerLayoutAndroid warnings went away with the
+`react-native` shim, AT-3231); anything else is a real finding. A clean compile proves little about runtime: boot it in a browser before trusting a
 bigger change.
 
 ## Architecture Overview

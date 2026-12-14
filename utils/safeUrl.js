@@ -14,6 +14,8 @@
  * cannot sneak `javascript:` past it.
  */
 
+import { resolveLegacyStorageUrl } from '../functions/shared/legacyStorageUrl'
+
 const NAVIGABLE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:', 'blob:'])
 const FRAMEABLE_PROTOCOLS = new Set(['https:'])
 
@@ -45,16 +47,17 @@ export function isSafeNavigationUrl(value) {
     return !!url && NAVIGABLE_PROTOCOLS.has(url.protocol)
 }
 
-// The URL to navigate to, or '' when it is not safe to open.
+// The URL to navigate to, or '' when it is not safe to open. A link into the Storage bucket the EU
+// migration retired is pointed at the bucket its file moved to (AT-3231).
 export function getSafeNavigationUrl(value) {
-    return isSafeNavigationUrl(value) ? String(value).trim() : ''
+    return isSafeNavigationUrl(value) ? resolveLegacyStorageUrl(String(value).trim()) : ''
 }
 
 // Frames get a stricter rule: https only (an iframe of a `data:`/`blob:`/`javascript:` URL can run
 // script with the app's origin, and plain http is mixed content anyway).
 export function getSafeFrameUrl(value) {
     const url = parseUrl(value)
-    return url && FRAMEABLE_PROTOCOLS.has(url.protocol) ? String(value).trim() : ''
+    return url && FRAMEABLE_PROTOCOLS.has(url.protocol) ? resolveLegacyStorageUrl(String(value).trim()) : ''
 }
 
 let installed = false
@@ -62,7 +65,9 @@ let installed = false
 /**
  * Wraps `window.open` once so that no call site in the app (there are dozens, plus react-native-web's
  * `Linking.openURL`) can open a script URL, whatever field it reads. Explicit checks at the known
- * sinks stay; this is the backstop for the ones nobody remembered.
+ * sinks stay; this is the backstop for the ones nobody remembered. For the same reason it is also
+ * where a stored link into the retired Storage bucket is moved to the current one (AT-3231): an
+ * attachment or image opened from any call site lands on the file instead of a 404.
  */
 export function installWindowOpenGuard() {
     if (installed || typeof window === 'undefined' || typeof window.open !== 'function') return
@@ -73,6 +78,6 @@ export function installWindowOpenGuard() {
             console.warn('[safeUrl] Refused to open a URL with an unsafe scheme')
             return null
         }
-        return originalOpen(url, ...rest)
+        return originalOpen(typeof url === 'string' ? resolveLegacyStorageUrl(url) : url, ...rest)
     }
 }

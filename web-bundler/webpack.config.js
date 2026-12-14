@@ -199,7 +199,9 @@ module.exports = (env, argv) => {
             // from the app root, while the shim belongs to this standalone
             // bundler package. Point both request forms at that exact file.
             alias: {
-                'react-native$': 'react-native-web',
+                // react-native-web, with `Image` resolving links into the Storage bucket the EU
+                // migration retired (AT-3231). The shim itself imports 'react-native-web'.
+                'react-native$': path.join(rootDir, 'utils/WebShims/reactNative.js'),
                 'process/browser$': processBrowser,
                 'process/browser.js$': processBrowser,
                 // The app's Babel config compiles `import` to `require`, which makes webpack pick

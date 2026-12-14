@@ -131,33 +131,16 @@ export const queueBundleForNextStart = async (updater, bundle) => {
 // refresher. Their Reload goes through deleteCacheAndRefresh -> appReloader.reload ->
 // applyQueuedShellUpdate below. Once per JS context, so a dismissed popup does not come back on
 // every resume. Redux is required lazily for the evaluation-order reason in the header.
-//
-// A release flagged mandatory (`info/version.isMandatory`, set by hand for a release the old bundle
-// must not keep running past) gets the blocking "needs to reload" popup instead, once its bundle is
-// here: utils/Observers.js leaves it to this module in the shell, because a Reload before the
-// download restarted the old bundle (2026-12-14). It is shown even after the optional one.
 let announced = false
-let announcedMandatory = false
 const announceQueuedUpdate = () => {
+    if (announced) return
+    announced = true
     try {
         // eslint-disable-next-line global-require
         const store = require('../redux/store').default
         // eslint-disable-next-line global-require
         const actions = require('../redux/actions')
         const { alldoneNewVersion, alldoneVersion } = store.getState()
-        if (alldoneNewVersion && alldoneNewVersion.isMandatory) {
-            if (announcedMandatory) return
-            announcedMandatory = true
-            announced = true
-            store.dispatch([
-                actions.setShowSideBarVersionRefresher(false),
-                actions.setShowOptionalVersionNotification(false),
-                actions.showConfirmPopup({ trigger: 'CONFIRM POPUP MANDATORY NOTIFICATION', object: {} }),
-            ])
-            return
-        }
-        if (announced) return
-        announced = true
         const hasNewVersionNumber = !!alldoneNewVersion && (alldoneNewVersion.major > 0 || alldoneNewVersion.minor > 0)
         const hasVersionNumber = !!alldoneVersion && (alldoneVersion.major > 0 || alldoneVersion.minor > 0)
         store.dispatch([

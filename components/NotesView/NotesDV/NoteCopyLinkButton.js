@@ -18,7 +18,6 @@ import { getAppLinkOrigin } from '../../../utils/LinkingHelper'
 import { setNotePublicLink } from '../../../utils/backends/Notes/notesFirestore'
 import { hideFloatPopup, showFloatPopup } from '../../../redux/actions'
 import { translate } from '../../../i18n/TranslationService'
-import { useInStatusColumnSlot } from '../../TopBar/StatusColumn/statusColumnSlotContext'
 
 export const getNoteEditorLink = (projectId, noteId) =>
     `${getAppLinkOrigin()}/projects/${projectId}/notes/${noteId}/editor`
@@ -35,9 +34,7 @@ export default function NoteCopyLinkButton({ projectId, note, project, canEdit, 
     const sidebarExpanded = useSelector(state => state.loggedUser.sidebarExpanded)
     const tablet = useSelector(state => state.isMiddleScreenNoteDV)
     const mobile = useSelector(state => state.smallScreenNavigation)
-    // In the iPhone Duo's status-bar column the button is a round icon of the column's size.
-    const inColumn = useInStatusColumnSlot()
-    const isMobile = (sidebarExpanded ? tablet : mobile) || inColumn
+    const isMobile = sidebarExpanded ? tablet : mobile
     const [open, setOpen] = useState(false)
 
     if (!shouldAskBeforeCopyingNoteLink({ project, note, canEdit })) return <CopyLinkButton style={style} />

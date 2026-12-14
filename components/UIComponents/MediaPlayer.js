@@ -11,6 +11,7 @@ import {
 import { getFileSize, getPopoverWidth } from '../../utils/HelperFunctions'
 import { checkIsLimitedByTraffic, PLAN_STATUS_FREE } from '../Premium/PremiumHelper'
 import useTrafficQuota from '../../hooks/useTrafficQuota'
+import { resolveLegacyStorageUrl } from '../../functions/shared/legacyStorageUrl'
 
 export default function MediaPlayer({ projectId, src }) {
     const virtualQuillLoaded = useSelector(state => state.virtualQuillLoaded)
@@ -76,7 +77,8 @@ export default function MediaPlayer({ projectId, src }) {
                         width="100%"
                         controls={!limitedByTraffic}
                         playsInline
-                        src={src}
+                        // A video uploaded before the EU migration names the retired bucket (AT-3231).
+                        src={resolveLegacyStorageUrl(src)}
                         style={{ borderRadius: 8 }}
                         onContextMenu={e => (limitedByTraffic ? e.preventDefault() : false)}
                     />

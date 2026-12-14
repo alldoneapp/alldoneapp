@@ -5,7 +5,7 @@ import { colors } from '../../../styles/global'
 import Icon from '../../../Icon'
 import { protectModalDismissFromClickThrough } from '../../../../utils/popupDismissGuard'
 
-export default function CloseButton({ closeModal, comments, openChat, top = 0, right = 0 }) {
+export default function CloseButton({ closeModal, comments, openChat }) {
     const onKeyDown = event => {
         const { key } = event
 
@@ -27,7 +27,7 @@ export default function CloseButton({ closeModal, comments, openChat, top = 0, r
     }
 
     return (
-        <View style={[localStyles.closeContainer, { top, right }]}>
+        <View style={localStyles.closeContainer}>
             {openChat && (
                 <TouchableOpacity
                     accessibilityLabel={'open-chat'}

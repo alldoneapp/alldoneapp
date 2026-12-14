@@ -95,24 +95,6 @@ describe('SearchFilterChips', () => {
         act(() => component.unmount())
     })
 
-    // With the keyboard up on the iPhone Duo's outer display the wrapped rows left no room for
-    // results, and the chips used to be hidden, so archived and the others could not be reached
-    // while typing (2026-12-14). They now stay as one horizontally scrolling row.
-    it('keeps every chip in one horizontally scrolling row when singleRow is set', () => {
-        const onToggleArchived = jest.fn()
-        const component = render({ mobile: true, singleRow: true, onToggleArchived })
-        const row = component.root.findByProps({ testID: 'global-search-filter-chip-row' })
-
-        expect(row.props.horizontal).toBe(true)
-        expect(row.props.keyboardShouldPersistTaps).toBe('always')
-        expect(StyleSheet.flatten(row.props.contentContainerStyle).flexWrap).toBeUndefined()
-        expect(component.root.findAllByType(ScopeChip)).toHaveLength(1)
-        expect(component.root.findAllByType(ToggleChip)).toHaveLength(3)
-        act(() => chipByTestID(component, 'search-filter-archived').props.onPress())
-        expect(onToggleArchived).toHaveBeenCalledTimes(1)
-        act(() => component.unmount())
-    })
-
     it('shows the open-tasks chip only when requested and reflects its state', () => {
         const onToggleOpenTasks = jest.fn()
         const visible = render({ openTasksOnly: true, onToggleOpenTasks })

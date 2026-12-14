@@ -33,31 +33,25 @@ export const setWorkspaceViewport = (rect, visible = true) => {
     window.dispatchEvent(new Event(WORKSPACE_VIEWPORT_EVENT))
 }
 
-// The pane can only take away from what the screen's insets cover, never add to it. While the window
-// and the pane disagree for a moment (iOS 27.3 grows the web view back after the keyboard, iPhone Duo
-// inner display, 2026-12-14: pane 669 high, window still 391), the difference used to be added: the
-// column's "+" took a 312px bottom inset and stayed that high after Add task was cancelled.
-const overlap = (inset, gap) => Math.min(inset, Math.max(0, inset - gap))
-
 export const getWorkspaceInsets = (insets, viewport = getWorkspaceViewport()) => {
     if (!viewport.active) return insets
     return {
-        top: overlap(insets.top, viewport.top),
-        left: overlap(insets.left, viewport.left),
-        right: overlap(insets.right, window.innerWidth - viewport.right),
-        bottom: overlap(insets.bottom, window.innerHeight - viewport.bottom),
+        top: Math.max(0, insets.top - viewport.top),
+        left: Math.max(0, insets.left - viewport.left),
+        right: Math.max(0, insets.right - (window.innerWidth - viewport.right)),
+        bottom: Math.max(0, insets.bottom - (window.innerHeight - viewport.bottom)),
     }
 }
 
 export const getWorkspaceKeyboardInset = (inset, viewport = getWorkspaceViewport()) =>
-    viewport.active ? overlap(inset, window.innerHeight - viewport.bottom) : inset
+    viewport.active ? Math.max(0, inset - (window.innerHeight - viewport.bottom)) : inset
 
 export const getWorkspacePortalInsets = (viewport = getWorkspaceViewport()) =>
     viewport.active
         ? {
               top: viewport.top,
               left: viewport.left,
-              right: Math.max(0, window.innerWidth - viewport.right),
-              bottom: Math.max(0, window.innerHeight - viewport.bottom),
+              right: window.innerWidth - viewport.right,
+              bottom: window.innerHeight - viewport.bottom,
           }
         : { top: 0, left: 0, right: 0, bottom: 0 }

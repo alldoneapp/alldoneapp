@@ -2,13 +2,17 @@
 
 // Attachment identity is the stored object, not its download token or its display name.
 // Keep this module free of Firebase dependencies so indexing and the client can share it.
+const { resolveLegacyStorageUrl } = require('../shared/legacyStorageUrl')
+
 const ATTACHMENT_PREFIXES = ['attachments/', 'feedAttachments/', 'notesAttachments/']
 const STORAGE_HOST = 'firebasestorage.googleapis.com'
 
+// A link written before the EU migration names the retired bucket; its object now lives, under the
+// same path and token, in the current one (AT-3231), so it is read as a link of that bucket.
 function parseAttachmentUrl(url, bucketName) {
     let parsed
     try {
-        parsed = new URL(String(url || ''))
+        parsed = new URL(resolveLegacyStorageUrl(String(url || '')))
     } catch (_) {
         return null
     }
@@ -38,7 +42,9 @@ const TOKEN_FORMATS = [
 // stored thumbnail (an image's 300px copy) only rides along as `thumbnailUrl` for a list preview.
 function extractAttachmentReferences(content, bucketName) {
     const references = new Map()
-    const add = (url, fileName, thumbnailUrl) => {
+    const add = (storedUrl, fileName, storedThumbnailUrl) => {
+        const url = resolveLegacyStorageUrl(storedUrl)
+        const thumbnailUrl = resolveLegacyStorageUrl(storedThumbnailUrl)
         const attachment = parseAttachmentUrl(url, bucketName)
         if (!attachment) return
         const thumbnail = thumbnailUrl && parseAttachmentUrl(thumbnailUrl, bucketName) ? thumbnailUrl : null

@@ -62,17 +62,6 @@ export const KEYBOARD_REVEAL_TARGET_ATTRIBUTE = 'data-keyboard-reveal-target'
 // fits, so the extra passes cost nothing and cannot over-scroll.
 const SETTLE_DELAYS_MS = [0, 120, 300]
 
-// iPhone Duo (2026-12-14): folding to the outer display with a field focused keeps the keyboard up, and
-// WebKit scrolls the document by itself to reveal the field on the new screen (25px, measured in the
-// simulator: scrollY 25, a 653px innerHeight on the 678px display). The keyboard never closed, so the
-// once-per-opening reset below did not run: the top bar stayed cut off, the measured inset came out
-// 25px short and a bottom sheet ran behind the keyboard's accessory bar, its column button over the
-// Wi-Fi ring. For this long after a new screen the document scroll is undone on every viewport event,
-// and on a few timed passes: WebKit animates its scroll over ~300ms after the new size, and its last
-// step arrives only as a window scroll.
-export const NEW_SCREEN_SETTLE_MS = 1000
-const NEW_SCREEN_RESYNC_DELAYS_MS = [150, 400, 700, 950]
-
 // One scroll container is usually enough, but a caret can live inside a nested
 // scroller (Quill's own `.ql-editor` inside a `CustomScrollView`). Walk a couple
 // of levels so both get the minimal correction; bounded so a pathological DOM
@@ -159,25 +148,6 @@ export const isKeyboardVisible = () =>
     typeof document !== 'undefined' &&
     !!document.documentElement &&
     document.documentElement.classList.contains(KEYBOARD_VISIBLE_CLASS)
-
-// The layout height from before a keyboard that shrank the layout viewport itself (see
-// `isLayoutViewportShrunk`), or null while no such keyboard is up.
-let layoutHeightBeforeKeyboard = null
-
-/**
- * The layout viewport's height without the keyboard. Equal to `window.innerHeight`, except while
- * a keyboard has shrunk the layout viewport itself: then the height from before it opened.
- *
- * For decisions that must not change when a keyboard opens, such as whether the screen is portrait.
- * The shell's viewport tag asks for `interactive-widget=resizes-content` (for Android), and iOS 27.3
- * honours it too (iPhone Duo, 2026-12-14): the outer display's 678px became 306 with the keyboard
- * up, so 466x306 read as landscape and the status-bar column's buttons moved up from 168 to 120,
- * over the Wi-Fi ring. The iOS 27.2 simulator still keeps 678 and only shrinks the visual viewport.
- */
-export const getLayoutHeightWithoutKeyboard = () => {
-    if (typeof window === 'undefined') return 0
-    return layoutHeightBeforeKeyboard && isKeyboardVisible() ? layoutHeightBeforeKeyboard : window.innerHeight
-}
 
 /**
  * Whether focusing a field would open the on-screen keyboard: the primary pointer is touch (phone,
@@ -337,7 +307,6 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
     let revealFrame = null
     let baselineLayoutHeight = window.innerHeight
     let baselineLayoutWidth = window.innerWidth
-    let newScreenAt = -Infinity
     const timers = new Set()
 
     const revealNow = () => {
@@ -367,26 +336,8 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
         })
     }
 
-    // iOS 27.3 shrinks the layout viewport for the keyboard (the shell's
-    // `interactive-widget=resizes-content`) but fires no window `resize`, only the visual viewport's
-    // (iPhone Duo, 2026-12-14). Everything sized from the window (useWindowSize, react-native-web's
-    // Dimensions) then kept the full height: global search's sheet stayed 662px high on a 306px page,
-    // its top far above the screen. A layout height that changed without a window `resize` gets one.
-    // Only the height: a keyboard never changes the width, and on a fold or a rotation the visual
-    // viewport reports the new size a moment before the browser's own `resize` (iOS 27.2 simulator).
-    let lastResized = { width: window.innerWidth, height: window.innerHeight }
-    const onWindowResize = () => {
-        lastResized = { width: window.innerWidth, height: window.innerHeight }
-    }
-    const announceSilentLayoutResize = () => {
-        if (window.innerWidth !== lastResized.width || window.innerHeight === lastResized.height) return
-        lastResized = { width: window.innerWidth, height: window.innerHeight }
-        window.dispatchEvent(new Event('resize'))
-    }
-
     const syncViewport = () => {
         if (disposed) return
-        announceSilentLayoutResize()
 
         const editing = isEditableElement(document.activeElement)
         // With nothing focused there is no keyboard, so this is the honest
@@ -400,28 +351,14 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
         // blurs. Trade-off: rotating an Android phone while its keyboard is
         // already up reports the keyboard closed until it next opens or the
         // field blurs.
-        const newScreen = window.innerWidth !== baselineLayoutWidth
-        if (newScreen) {
-            newScreenAt = Date.now()
-            // The browser's scroll lands over the next ~300ms, its last step without a viewport event.
-            NEW_SCREEN_RESYNC_DELAYS_MS.forEach(delay => {
-                const timer = setTimeout(() => {
-                    timers.delete(timer)
-                    syncViewport()
-                }, delay)
-                timers.add(timer)
-            })
-        }
-        if (!editing || newScreen) {
+        if (!editing || window.innerWidth !== baselineLayoutWidth) {
             baselineLayoutHeight = window.innerHeight
             baselineLayoutWidth = window.innerWidth
         }
 
         const wasOpen = keyboardOpen
         const insetOpen = applyKeyboardInset(measureKeyboardInset())
-        const layoutShrunk = editing && isLayoutViewportShrunk(baselineLayoutHeight, window.innerHeight)
-        keyboardOpen = insetOpen || layoutShrunk
-        layoutHeightBeforeKeyboard = layoutShrunk ? baselineLayoutHeight : null
+        keyboardOpen = insetOpen || (editing && isLayoutViewportShrunk(baselineLayoutHeight, window.innerHeight))
         applyKeyboardVisible(keyboardOpen)
         if (!keyboardOpen) return
 
@@ -431,10 +368,7 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
         // would fight a user scrolling a screen that has no inner scroller (the
         // `body { overflow-y: auto }` safety valve). If the browser resized the
         // layout viewport itself it is managing that scroll, so leave it alone.
-        // Right after a new screen (a fold or a rotation with the keyboard up) the browser scrolls the
-        // document again without the keyboard closing (NEW_SCREEN_SETTLE_MS).
-        const settlingOnNewScreen = Date.now() - newScreenAt <= NEW_SCREEN_SETTLE_MS
-        if (insetOpen && (!wasOpen || settlingOnNewScreen)) resetDocumentScrollForKeyboard()
+        if (insetOpen && !wasOpen) resetDocumentScrollForKeyboard()
         scheduleSettlingReveals()
     }
 
@@ -464,13 +398,11 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
             if (disposed || !keyboardOpen || isEditableElement(document.activeElement)) return
             if (isKeyboardInsetOpen(measureKeyboardInset())) return
             keyboardOpen = false
-            layoutHeightBeforeKeyboard = null
             applyKeyboardVisible(false)
         }, 0)
         timers.add(timer)
     }
 
-    window.addEventListener('resize', onWindowResize)
     viewport.addEventListener('resize', syncViewport)
     viewport.addEventListener('scroll', syncViewport)
     document.addEventListener('focusin', onFocusIn, true)
@@ -486,7 +418,6 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
     return () => {
         if (disposed) return
         disposed = true
-        window.removeEventListener('resize', onWindowResize)
         viewport.removeEventListener('resize', syncViewport)
         viewport.removeEventListener('scroll', syncViewport)
         document.removeEventListener('focusin', onFocusIn, true)
@@ -499,7 +430,6 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
             window.cancelAnimationFrame(revealFrame)
         }
         revealFrame = null
-        layoutHeightBeforeKeyboard = null
         applyKeyboardInset(0)
         applyKeyboardVisible(false)
     }

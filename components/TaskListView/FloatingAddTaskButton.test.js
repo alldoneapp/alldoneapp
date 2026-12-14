@@ -190,7 +190,7 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
             // Above the inset paint (z-index 1) on <body>, which covers the app tree in the column.
             expect(StyleSheet.flatten(wrapper.props.style)).toMatchObject({
                 position: 'fixed',
-                right: 20,
+                right: 14,
                 bottom: 29,
                 zIndex: 2,
             })
@@ -229,7 +229,7 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
             const tree = renderButton({}, 'idle', 'column')
             expect(StyleSheet.flatten(findButton(tree)[0].props.style)).toMatchObject({
                 position: 'fixed',
-                right: 20,
+                right: 14,
             })
             expect(findButton(renderButton())).toHaveLength(0)
             mockWorkspaceViewport = { active: true, right: 848, hidden: true }

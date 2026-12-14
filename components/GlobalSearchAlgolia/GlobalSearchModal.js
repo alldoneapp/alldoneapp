@@ -929,12 +929,10 @@ export default function GlobalSearchModal() {
         width: cardWidth,
         maxHeight: sheetMaxHeight,
         keyboardInset,
-        keyboardVisible,
     } = useModalSizing({ size: 'L' })
     const { compact: compactMobileLayout, keyboardTight } = getGlobalSearchSheetLayout({
         isPhone,
         keyboardInset,
-        keyboardVisible,
         sheetMaxHeight,
     })
     // The overlay already pads MODAL_EDGE_GAP on every side; add the insets
@@ -997,25 +995,25 @@ export default function GlobalSearchModal() {
                     <Text style={[styles.title7, localStyles.title]}>Search</Text>
                 </View>
             )}
-            {/* With the keyboard up on a short sheet the chips stay, as one scrolling row. */}
-            <SearchFilterChips
-                selectedProject={selectedProject}
-                onOpenScope={() => {
-                    setShowSelectProjectModal(true)
-                }}
-                createdByMeOnly={createdByMeOnly}
-                onToggleCreatedByMe={() => setCreatedByMeOnly(!createdByMeOnly)}
-                includeArchived={includeArchived}
-                onToggleArchived={() => setIncludeArchived(!includeArchived)}
-                showArchivedChip={showArchivedChip}
-                openTasksOnly={openTasksOnly}
-                onToggleOpenTasks={() => setOpenTasksOnly(!openTasksOnly)}
-                showOpenTasksChip={activeTab === MENTION_MODAL_TASKS_TAB}
-                disabled={projects.length === 0}
-                mobile={isPhone}
-                compact={compactMobileLayout || keyboardTight}
-                singleRow={keyboardTight}
-            />
+            {!keyboardTight && (
+                <SearchFilterChips
+                    selectedProject={selectedProject}
+                    onOpenScope={() => {
+                        setShowSelectProjectModal(true)
+                    }}
+                    createdByMeOnly={createdByMeOnly}
+                    onToggleCreatedByMe={() => setCreatedByMeOnly(!createdByMeOnly)}
+                    includeArchived={includeArchived}
+                    onToggleArchived={() => setIncludeArchived(!includeArchived)}
+                    showArchivedChip={showArchivedChip}
+                    openTasksOnly={openTasksOnly}
+                    onToggleOpenTasks={() => setOpenTasksOnly(!openTasksOnly)}
+                    showOpenTasksChip={activeTab === MENTION_MODAL_TASKS_TAB}
+                    disabled={projects.length === 0}
+                    mobile={isPhone}
+                    compact={compactMobileLayout}
+                />
+            )}
 
             {!keyboardTight && (
                 <Line

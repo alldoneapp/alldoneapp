@@ -15393,8 +15393,10 @@ function buildMultimodalUserContent(text, imageUrls = []) {
     const normalizedText = (text || '').trim() || `User attached ${imageUrls.length} image(s).`
     content.push({ type: 'text', text: normalizedText })
 
-    imageUrls.forEach(url => {
-        if (!url) return
+    imageUrls.forEach(storedUrl => {
+        if (!storedUrl) return
+        // The model provider fetches the URL itself: a pre-migration link would 404 (AT-3231).
+        const url = require('../shared/legacyStorageUrl').resolveLegacyStorageUrl(storedUrl)
         content.push({
             type: 'image_url',
             image_url: { url },

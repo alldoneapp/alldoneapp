@@ -7,9 +7,6 @@ final class AlldoneBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(IosShareExtensionPlugin())
         bridge?.registerPluginInstance(CallAudioSessionPlugin())
         bridge?.registerPluginInstance(AppAppearancePlugin())
-        if let webView = webView {
-            FormAccessoryBar.hide(in: webView)
-        }
     }
 
     // security audit 2026-11 (NV-33): Capacitor registers its "bridge" script message handler with

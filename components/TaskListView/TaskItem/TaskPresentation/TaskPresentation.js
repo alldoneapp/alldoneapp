@@ -519,9 +519,7 @@ function TaskPresentation(
                                             paddingBottom:
                                                 tagsExpandedHeight +
                                                 getOverflowBadgeLineHeight({
-                                                    // The comment popup keeps the badges on the
-                                                    // title's third line (clampPopupTitleBeforeBadges).
-                                                    titleTextOverflows: titleTextOverflows && !inCommentPopup,
+                                                    titleTextOverflows,
                                                     inMyDayAndNotSubtask,
                                                     isSubtask: task.isSubtask,
                                                 }),

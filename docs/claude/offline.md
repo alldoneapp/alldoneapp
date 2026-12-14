@@ -238,14 +238,6 @@ checks and downloads never swap the running bundle (pinned in `shellOtaUpdater.t
 bundle, `set()` after terminate, the new bundle booted. A device running a release from before
 this receives it silently once; only after that one restart do later releases show the popup.
 
-**A mandatory release waits for its bundle in the shell too** (2026-12-14). `info/version.isMandatory`
-is only ever set by hand (deploys bump the version without it); in browsers it still raises the
-blocking "needs to reload" popup at once. In the shell `Observers.js` used to do the same, and its
-Reload restarted the OLD bundle because nothing was queued yet. Now the shell path runs first
-(`checkShellOtaNow()`), and `announceQueuedUpdate` shows the mandatory popup instead of the optional
-one when `alldoneNewVersion.isMandatory`, also after the optional one was already offered. Pinned in
-`utils/shellOtaUpdater.mandatory.test.js` and `ObserversShellUpdate.test.js`.
-
 **Optimistic boot: draw the device's last state before Firebase Auth answers** (2026-12-13,
 `utils/optimisticSession.js`, wired in `AppContent.js`). Auth's first `onAuthStateChanged` waits
 for the network on a cold start (token refresh plus `accounts:lookup`, and on mobile browsers the

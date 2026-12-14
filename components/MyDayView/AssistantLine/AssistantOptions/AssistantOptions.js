@@ -46,7 +46,7 @@ import {
     INITIAL_ASSISTANT_INPUT_LAYOUT,
 } from '../assistantInputLayout'
 import { assistantComposerHasMedia, getAssistantComposerMaxHeight } from '../assistantComposerMedia'
-import { focusComposerAtEnd, handleComposerFieldMouseDown } from '../assistantComposerFocus'
+import { handleComposerFieldMouseDown } from '../assistantComposerFocus'
 import { warmAssistantChatBackend } from '../../../../utils/assistantWarmup'
 import useCompactAssistantComposer from '../useCompactAssistantComposer'
 
@@ -118,14 +118,12 @@ export default function AssistantOptions({
     // Short viewports (iPhone Duo and smaller): the box rests as one row and grows while in use
     // (useCompactAssistantComposer.js). The node is state so the hook's listeners attach once it exists.
     const [composerBoxNode, setComposerBoxNode] = useState(null)
-    const inputRef = useRef(null)
-    const focusComposerField = useCallback(() => focusComposerAtEnd(inputRef.current), [])
     const { collapsed: composerCollapsed, release: releaseCompactComposer } = useCompactAssistantComposer({
         boxNode: composerBoxNode,
         hasText: message.trim().length > 0,
-        focusField: focusComposerField,
     })
     const isSendingRef = useRef(false)
+    const inputRef = useRef(null)
     const isShiftPressed = useRef(false)
 
     const assistantId = assistantIdOverride || defaultAssistantId

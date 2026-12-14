@@ -206,6 +206,29 @@ URI must also be registered with the provider (Google Cloud console / Microsoft 
 
 ## Storage rules (`storage.rules`, `storage.notes.rules`)
 
+**Links into the retired production bucket resolve to the EU bucket (AT-3231, 2026-12-14).** The EU
+migration on 2026-12-08 copied every object of `alldonealeph.appspot.com` into
+`alldoneprod-media-eu` (same paths, same `firebaseStorageDownloadTokens`) and deleted the old
+bucket, but every link stored before that day (comment/description/chat tokens, Yjs note bodies,
+photo fields) still names the old bucket and gets a bare 404 `{"error":{"code":404,"message":"Not
+Found."}}`. Stored data is deliberately NOT rewritten: each place that shows, opens or fetches a
+stored link resolves it through `functions/shared/legacyStorageUrl.js` (one dependency-free module
+the client imports too), which swaps only the bucket segment. Client sinks: `getSafeNavigationUrl`,
+`getSafeFrameUrl` and the `window.open` guard (`utils/safeUrl.js`, so every attachment and image
+opened from any call site), every react-native `Image` (webpack aliases `react-native` to
+`utils/WebShims/reactNative.js`, which wraps `source`/`defaultSource` and the uri statics; code
+importing `Image` from `react-native-web` directly bypasses it), `MediaPlayer`'s `<video>` and
+`getFileSize`. Server sinks: `fetchStorageMedia` (assistant reads of attachments),
+`parseAttachmentUrl`/`extractAttachmentReferences` (linked uploads, saving an attachment as an
+artifact; they compared the bucket and dropped every old link) and `buildMultimodalUserContent`
+(the model provider fetches image URLs itself). A new sink for a stored media URL must resolve it
+too. Not covered: link text the MCP/assistant returns verbatim (e.g. `get_notes` content) still
+shows the old bucket. 157 migrated PDFs carry `application/octet-stream` and download instead of
+opening inline; whether that came from the copy or the original upload is unknown (the old bucket is
+gone). Pinned by `functions/shared/legacyStorageUrl.test.js`, `utils/WebShims/reactNative.test.js`
+and the AT-3231 cases in `utils/safeUrl.test.js`, `functions/shared/storageMediaUrl.test.js` and
+`functions/Artifacts/attachmentModel.test.js`.
+
 **Before these files, both buckets let any signed-in account read, list and write every object**
 (`allow read, write: if request.auth != null`, console-managed since 2021/2024): every note body in
 `notescontentprod`, every contact/assistant avatar, invoice logo and artifact in the default bucket,

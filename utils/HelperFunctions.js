@@ -1,4 +1,5 @@
 import * as ImgManipulator from './WebShims/ImageManipulator'
+import { resolveLegacyStorageUrl } from '../functions/shared/legacyStorageUrl'
 import moment from 'moment'
 import { Dimensions } from 'react-native-web'
 import dom from 'react-dom'
@@ -589,7 +590,7 @@ export const copyTextToClipboard = text => {
 export function getFileSize(projectId, url, uid) {
     let fileSize = ''
     let http = new XMLHttpRequest()
-    http.open('GET', url, true) // true = Asynchronous
+    http.open('GET', resolveLegacyStorageUrl(url), true) // true = Asynchronous (AT-3231: retired bucket)
     http.onreadystatechange = function () {
         if (this.readyState == this.DONE) {
             if (this.status === 200) {

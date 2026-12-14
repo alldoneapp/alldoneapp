@@ -70,37 +70,6 @@ it('counts only system UI and keyboard space that actually overlaps the pane', (
     expect(getWorkspaceKeyboardInset(350)).toBe(50)
 })
 
-// iPhone Duo inner display, iOS 27.3 (2026-12-14): the keyboard shrinks the web view to 391; as it
-// closes, the pane is back to 669 a moment before the window. The "+" in the column took
-// 34 + 278 as its bottom inset then, and kept it after Add task was cancelled.
-it('never adds to the screen insets while window and pane disagree', () => {
-    window.innerWidth = 951
-    window.innerHeight = 391
-    setWorkspaceViewport({ left: 0, top: 0, width: 867, height: 669 })
-    expect(getWorkspaceInsets({ top: 0, left: 0, bottom: 34, right: 84 })).toEqual({
-        top: 0,
-        left: 0,
-        bottom: 34,
-        right: 0,
-    })
-    expect(getWorkspaceKeyboardInset(0)).toBe(0)
-    expect(getWorkspaceKeyboardInset(100)).toBe(100)
-})
-
-it('re-renders when the window changes around an unchanged pane', () => {
-    window.innerWidth = 951
-    window.innerHeight = 391
-    setWorkspaceViewport({ left: 0, top: 0, width: 867, height: 669 })
-    render(<Probe />)
-    const before = sizing
-    window.innerHeight = 669
-    act(() => {
-        window.dispatchEvent(new Event('resize'))
-    })
-    expect(sizing).not.toBe(before)
-    expect(sizing.windowHeight).toBe(669)
-})
-
 it('observes the actual pane and releases its geometry on zoom-in or unmount', () => {
     let resize
     const originalObserver = global.ResizeObserver

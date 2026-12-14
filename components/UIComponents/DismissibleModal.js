@@ -158,8 +158,7 @@ class DismissibleModal extends Component {
                     y: sideBarLayout.y,
                     width: sideBarLayout.width,
                     height: sideBarLayout.height,
-                }) &&
-                !isOnSidebarMenuButton(pageX, pageY)
+                })
             ) {
                 store.dispatch(hideWebSideBar())
             }
@@ -211,18 +210,6 @@ DismissibleModal.propTypes = {
 
 DismissibleModal.defaultProps = {
     visibleModal: false,
-}
-// The menu button toggles the drawer itself (MobileMenuButton). In the iPhone Duo's status-bar column
-// it stays visible beside the open drawer; a press there closed the drawer here on pointer-down, and
-// the button's own press opened it again at once, so it never closed (2026-12-14).
-const isOnSidebarMenuButton = (pageX, pageY) => {
-    if (typeof document === 'undefined') return false
-    return Array.from(document.querySelectorAll('[data-testid="top-bar-menu-button"]')).some(button => {
-        const rect = button.getBoundingClientRect()
-        const x = pageX - window.scrollX
-        const y = pageY - window.scrollY
-        return rect.width > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
-    })
 }
 
 export default DismissibleModal

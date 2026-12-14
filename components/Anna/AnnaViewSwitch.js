@@ -73,13 +73,11 @@ export default function AnnaViewSwitch({
                 <button
                     type="button"
                     aria-pressed={layout === 'split'}
-                    aria-label={iconsOnly ? translate('Both') : undefined}
-                    title={iconsOnly ? translate('Both') : undefined}
                     data-anna-layout="split"
                     onClick={() => onSelect('split')}
                 >
-                    <Icon name="columns" size={iconsOnly ? 20 : 16} color="currentColor" />
-                    {!iconsOnly && <span>{translate('Both')}</span>}
+                    <Icon name="columns" size={16} color="currentColor" />
+                    <span>{translate('Both')}</span>
                 </button>
             )}
         </div>

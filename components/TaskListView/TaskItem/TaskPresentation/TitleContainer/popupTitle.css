@@ -1,5 +1,0 @@
-/* The comment popup's cut task title ends in "…" before its badges (clampPopupTitleBeforeBadges in
-   titleBadgeLayout.js). */
-[data-title-cut='true']::after {
-    content: '\2026';
-}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, View, Keyboard, Text, TouchableOpacity } from 'react-native'
 import { useSelector, useDispatch } from 'react-redux'
 
@@ -76,8 +76,6 @@ import {
 import { useAssistantLinePendingSendForChat } from '../../../MyDayView/AssistantLine/assistantLinePendingSend'
 import { subscribeBotSpinnerWaitEnd } from '../../../ChatsView/Utils/botSpinnerTrigger'
 import { getSafeAreaModalMaxHeight } from '../../../../utils/modalSafeArea'
-import { useModalShellContentMaxHeight, useModalShellPresentation } from '../../ModalShell/ModalShellContext'
-import useCompactAssistantComposer from '../../../MyDayView/AssistantLine/useCompactAssistantComposer'
 import { themed } from '../../../../Themes/colorMode'
 
 // AT-3248: how many of the newest comments the popup shows; "open chat" has the rest.
@@ -85,8 +83,6 @@ export const COMMENT_POPUP_COMMENTS_LIMIT = 5
 // The thread keeps at least this much room when the header and the composer are tall (a workflow
 // bar on a phone); below it the whole card scrolls instead, as it did before AT-3248.
 const COMMENT_LIST_MIN_HEIGHT = 96
-const CONTAINER_PADDING = 16
-const COMMENT_COMPOSER_FIELD_SELECTOR = '[data-testid="comment-composer-field"]'
 
 export default function RichCommentModal({
     projectId,
@@ -131,11 +127,6 @@ export default function RichCommentModal({
     const assistantEnabled = useSelector(state => state.assistantEnabled)
     const showNotificationAboutTheBotBehavior = useSelector(state => state.showNotificationAboutTheBotBehavior)
     const [width, height] = useWindowSize()
-    // On a phone the popup is a bottom sheet: it may take all the room the sheet has (on the iPhone
-    // Duo up to just below the top edge), and the links to the full chat go (2026-12-14, Karsten:
-    // more room for the comments). The ⤢ button beside the close button still opens the chat.
-    const inSheet = useModalShellPresentation() === 'sheet'
-    const sheetContentMaxHeight = useModalShellContentMaxHeight()
     const editForm = useRef()
     const [assistantId, setAssistantId] = useState(externalAssistantId)
     const [showFileSelector, setShowFileSelector] = useState(false)
@@ -156,17 +147,6 @@ export default function RichCommentModal({
     const [sendError, setSendError] = useState('')
     const [isSending, setIsSending] = useState(false)
     const sendingRef = useRef(false)
-    // Short viewports (iPhone Duo and smaller): the composer rests as one row, the field and the
-    // send/mic button, and grows to its full layout while in use, as the assistant line's does
-    // (useCompactAssistantComposer.js, 2026-12-14).
-    const [composerBoxNode, setComposerBoxNode] = useState(null)
-    const focusComposerField = useCallback(() => editForm.current?.focusAtEnd?.(), [])
-    const { collapsed: composerCollapsed, release: releaseCompactComposer } = useCompactAssistantComposer({
-        boxNode: composerBoxNode,
-        hasText: !!initialComment?.trim(),
-        focusField: focusComposerField,
-        fieldSelector: COMMENT_COMPOSER_FIELD_SELECTOR,
-    })
     const persistDraft = comment => {
         setInitialComment(comment)
         if (!saveCommentDraft(draftContext, { ...readCommentDraft(draftContext), comment })) {
@@ -406,7 +386,6 @@ export default function RichCommentModal({
                 editor?.setText('')
                 editor?.setSelection(0)
                 setInitialComment('')
-                releaseCompactComposer()
                 if (!inNotesEditor && !shouldTriggerAssistant) closeModal()
             }
         } catch (error) {
@@ -572,13 +551,8 @@ export default function RichCommentModal({
                     testID="comment-popup"
                     style={[
                         localStyles.container,
-                        inSheet && localStyles.containerInSheet,
                         applyPopoverWidthV2(isMiddleScreen, smallScreenNavigation, width),
-                        // In a sheet the card takes all of its height, so the thread has the room
-                        // and the composer does not move as comments load or the composer grows.
-                        inSheet && sheetContentMaxHeight
-                            ? { height: sheetContentMaxHeight, maxHeight: sheetContentMaxHeight }
-                            : { maxHeight: getSafeAreaModalMaxHeight(height, 64) },
+                        { maxHeight: getSafeAreaModalMaxHeight(height, 64) },
                     ]}
                 >
                     <View testID="comment-popup-header" style={localStyles.header}>
@@ -629,7 +603,6 @@ export default function RichCommentModal({
                         nativeID="comment-popup-thread"
                         containerStyle={[
                             localStyles.thread,
-                            inSheet && sheetContentMaxHeight && localStyles.threadInSheet,
                             { minHeight: Math.min(COMMENT_LIST_MIN_HEIGHT, threadContentHeight) },
                         ]}
                         showsVerticalScrollIndicator={false}
@@ -673,12 +646,7 @@ export default function RichCommentModal({
                         )}
                     </CustomScrollView>
 
-                    <View
-                        testID="comment-popup-composer"
-                        ref={setComposerBoxNode}
-                        dataSet={{ compact: composerCollapsed ? 'true' : 'false' }}
-                        style={[localStyles.composer, inSheet && localStyles.composerInSheet]}
-                    >
+                    <View testID="comment-popup-composer" style={localStyles.composer}>
                         {!!sendError && (
                             <Text accessibilityRole="alert" style={{ color: '#ffffff', marginBottom: 8 }}>
                                 {sendError}
@@ -732,26 +700,16 @@ export default function RichCommentModal({
                                     isAssistantEnabled={isThreadAssistantEnabled}
                                     updateObjectState={updateObjectState}
                                     autoFocus={shouldAutoFocusInput}
-                                    compact={composerCollapsed}
                                 />
                             </AttachmentDropZone>
                         </DeferredCommentComposer>
-                        {!inSheet && (
-                            <CommentPopupFooter
-                                onOpenChat={processShowMore}
-                                onOpenAllChats={onOpenAllChats ? openAllChats : null}
-                            />
-                        )}
+                        <CommentPopupFooter
+                            onOpenChat={processShowMore}
+                            onOpenAllChats={onOpenAllChats ? openAllChats : null}
+                        />
                     </View>
 
-                    <CloseButton
-                        closeModal={closeModal}
-                        comments={comments}
-                        openChat={processShowMore}
-                        // On the project line (CommentPopupProjectLine): the card's top padding.
-                        top={inSheet ? 0 : CONTAINER_PADDING}
-                        right={CONTAINER_PADDING}
-                    />
+                    <CloseButton closeModal={closeModal} comments={comments} openChat={processShowMore} />
                 </View>
             )}
         </RichCommentDismissSurface>
@@ -761,7 +719,7 @@ export default function RichCommentModal({
 const localStyles = StyleSheet.create({
     container: {
         flexDirection: 'column',
-        padding: CONTAINER_PADDING,
+        padding: 16,
         borderRadius: 4,
         backgroundColor: colors.Secondary400,
         boxShadow: themed.PopupShadow,
@@ -773,10 +731,6 @@ const localStyles = StyleSheet.create({
         // leave the thread less than COMMENT_LIST_MIN_HEIGHT, the whole card scrolls as before.
         overflowY: 'auto',
     },
-    // The sheet's handle strip above already sets the card apart from its top edge.
-    containerInSheet: {
-        paddingTop: 0,
-    },
     header: {
         flexShrink: 0,
     },
@@ -786,15 +740,9 @@ const localStyles = StyleSheet.create({
         flexGrow: 0,
         flexShrink: 1,
     },
-    threadInSheet: {
-        flexGrow: 1,
-    },
     composer: {
         flexShrink: 0,
         marginTop: 16,
-    },
-    composerInSheet: {
-        marginTop: 8,
     },
     botPlaceholder: {
         marginTop: 8,

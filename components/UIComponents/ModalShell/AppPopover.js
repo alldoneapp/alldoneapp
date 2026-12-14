@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Popover from 'react-tiny-popover'
 
@@ -8,6 +8,7 @@ import useModalSizing from '../../../hooks/useModalSizing'
 import { StatusColumnSlotsContext } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 const SHEET_CONTENT_INFO = { position: 'bottom', align: 'center' }
+const SHEET_CONTEXT_VALUE = { presentation: 'sheet' }
 
 /**
  * AppPopover owns the content tree; this host only chooses where its stable
@@ -69,11 +70,6 @@ export default function AppPopover({
     // The sheet's status-column slots (iPhone Duo: its × and primary action stand in the column,
     // SheetStatusColumn). Null for a popover, so content never reaches a detail view's column.
     const [sheetColumnSlots, setSheetColumnSlots] = useState(null)
-    const [sheetContentMaxHeight, setSheetContentMaxHeight] = useState(null)
-    const sheetContextValue = useMemo(
-        () => ({ presentation: 'sheet', contentMaxHeight: sheetContentMaxHeight }),
-        [sheetContentMaxHeight]
-    )
 
     useLayoutEffect(() => {
         // AT-2660: after the last close animation retires its host, opening
@@ -114,7 +110,7 @@ export default function AppPopover({
             ? content(contentInfo)
             : content
         : null
-    const contextValue = isSheet ? sheetContextValue : null
+    const contextValue = isSheet ? SHEET_CONTEXT_VALUE : null
     const wrapContent = node => (
         <ModalShellContext.Provider value={contextValue}>
             <StatusColumnSlotsContext.Provider value={isSheet ? sheetColumnSlots : null}>
@@ -153,7 +149,6 @@ export default function AppPopover({
                     onRequestClose={onClickOutside}
                     modalId={modalId}
                     onStatusColumnSlots={setSheetColumnSlots}
-                    onContentMaxHeight={setSheetContentMaxHeight}
                 >
                     <PreservedContentHost
                         contentNode={contentNodeRef.current}
