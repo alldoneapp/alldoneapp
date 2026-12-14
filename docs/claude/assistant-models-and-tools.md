@@ -31,6 +31,16 @@ files. Keep the old translation keys: Updates entries store the label text they 
 `selectableAssistantModels.test.js` pins the whole menu. Sources, prices and the VM side are in
 `docs/assistant-models-2026-11-upgrade.md`.
 
+**GPT 6.3 Astra joined the menu on 2026-12-14** as a new key, `MODEL_GPT6_ASTRA` → `gpt-6.3-astra`
+("GPT 6.3 Astra", first in the menu, **50 tokens/Gold**). It lists at exactly four times Sol ($8 / $0.40
+cached / $10 cache write / $40 output per 1M, long context in the same ratio), so it gets a quarter
+of Sol's rate, the same 1:1 rule Terra got. Like Sol it rejects reasoning effort `none`
+(`isAstraModel` / `modelRejectsNoReasoning` in `selectableAssistantReasoningEfforts.js`, and
+`AISettingsArea`). The default stays Sol: the two settings rows that fell back to the first menu
+entry (`InboundEmailModelProperty`, `HeartbeatModelProperty`) now use `ASSISTANT_FALLBACK_MODEL`, so
+moving an entry to the top never changes what an unset assistant shows. Sol's description became
+"Strong default for everyday work"; "Most capable" moved to Astra.
+
 **Code that only needs a model client, the environment, a model id or a Gold rate imports
 `functions/Assistant/assistantModelRuntime.js`, never `assistantHelper.js` (2026-11-18).** That
 module holds the model keys, `getCachedEnvFunctions`, `getOpenAIClient`, `normalizeModelKey`,

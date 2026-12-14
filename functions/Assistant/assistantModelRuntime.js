@@ -28,6 +28,7 @@ const MODEL_GPT4O = 'MODEL_GPT4O'
 const MODEL_GPT5 = 'MODEL_GPT5' // Deprecated, maps to MODEL_GPT5_1
 const MODEL_GPT5_1 = 'MODEL_GPT5_1'
 const MODEL_GPT5_5 = 'MODEL_GPT5_5'
+const MODEL_GPT6_ASTRA = 'MODEL_GPT6_ASTRA'
 const MODEL_GPT6_SOL = 'MODEL_GPT6_SOL'
 const MODEL_GPT5_6_TERRA = 'MODEL_GPT5_6_TERRA'
 const MODEL_GPT6_LUNA = 'MODEL_GPT6_LUNA'
@@ -89,6 +90,7 @@ const getModel = modelKey => {
     if (normalizedKey === MODEL_GPT4O) return 'gpt-4o'
     if (normalizedKey === MODEL_GPT5_1) return 'gpt-5.1'
     if (normalizedKey === MODEL_GPT5_5) return 'gpt-5.5'
+    if (normalizedKey === MODEL_GPT6_ASTRA) return 'gpt-6.3-astra'
     if (normalizedKey === MODEL_GPT6_SOL) return 'gpt-6.2-sol'
     // The key predates GPT-6.1 Terra; saved Terra choices follow the current release (AT-3163).
     if (normalizedKey === MODEL_GPT5_6_TERRA) return 'gpt-6.1-terra'
@@ -210,6 +212,7 @@ module.exports = {
     MODEL_GPT5,
     MODEL_GPT5_1,
     MODEL_GPT5_5,
+    MODEL_GPT6_ASTRA,
     MODEL_GPT6_SOL,
     MODEL_GPT5_6_TERRA,
     MODEL_GPT6_LUNA,

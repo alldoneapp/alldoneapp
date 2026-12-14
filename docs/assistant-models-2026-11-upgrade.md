@@ -25,13 +25,14 @@ accepts images, so `assistantModelSupportsImageInput` now answers `true` for it.
 
 ## Verified upstream prices (2026-11-26, USD per 1M tokens, Standard, ≤272K input)
 
-| Model                               |  Input | Cached input | Cache write | Output |
-| ----------------------------------- | -----: | -----------: | ----------: | -----: |
-| `gpt-6.2-astra` (VM only)           |   8.00 |         0.40 |       10.00 |  40.00 |
-| `gpt-6.2-sol`                       |   2.00 |         0.10 |        2.50 |  10.00 |
-| `gpt-6.1-terra`                     |   1.00 |         0.05 |        1.25 |   5.00 |
-| `gpt-6-luna`                        |   0.10 |         0.01 |       0.125 |   0.50 |
-| `deepseek/deepseek-v4.1-flash-1017` | 0.30\* |      0.006\* |           – | 1.20\* |
+| Model                                   |  Input | Cached input | Cache write | Output |
+| --------------------------------------- | -----: | -----------: | ----------: | -----: |
+| `gpt-6.2-astra` (VM only)               |   8.00 |         0.40 |       10.00 |  40.00 |
+| `gpt-6.3-astra` (assistant, 2026-12-14) |   8.00 |         0.40 |       10.00 |  40.00 |
+| `gpt-6.2-sol`                           |   2.00 |         0.10 |        2.50 |  10.00 |
+| `gpt-6.1-terra`                         |   1.00 |         0.05 |        1.25 |   5.00 |
+| `gpt-6-luna`                            |   0.10 |         0.01 |       0.125 |   0.50 |
+| `deepseek/deepseek-v4.1-flash-1017`     | 0.30\* |      0.006\* |           – | 1.20\* |
 
 Above 272K input tokens OpenAI doubles input and cache rates and charges 1.5x output for the whole
 request (unchanged, `solModelPricing.js`). \*OpenRouter's headline for the 1017 snapshot is DeepSeek's

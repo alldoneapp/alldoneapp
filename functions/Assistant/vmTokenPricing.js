@@ -149,6 +149,8 @@ const CODEX_LEGACY_REFERENCE_PRICES = Object.freeze({
     'gpt-5.6-luna': Object.freeze({ input: 0.2, cachedInput: 0.02, output: 1.2 }),
 })
 const CODEX_CURRENT_MODEL_REFERENCE_PRICES = Object.freeze({
+    // Same list price as 6.2 Astra (verified 2026-12-14); the in-app assistant runs on 6.3.
+    'gpt-6.3-astra': CODEX_REFERENCE_PRICES.astra,
     'gpt-6.2-astra': CODEX_REFERENCE_PRICES.astra,
     'gpt-6.2-sol': CODEX_REFERENCE_PRICES.sol,
     // Same list price as 6.2 Sol (verified 2026-11-26), so it shares the entry.

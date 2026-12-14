@@ -9,6 +9,7 @@ jest.mock('../../i18n/TranslationService', () => ({
 
 describe('AssistantModelGoldRate', () => {
     test.each([
+        ['MODEL_GPT6_ASTRA', '1 Gold = 50 tokens'],
         ['MODEL_GPT6_SOL', '1 Gold = 200 tokens'],
         ['MODEL_GPT5_6_TERRA', '1 Gold = 400 tokens'],
         ['MODEL_GPT6_LUNA', '1 Gold = 1,000 tokens'],

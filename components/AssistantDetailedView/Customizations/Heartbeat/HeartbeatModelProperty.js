@@ -9,6 +9,7 @@ import Button from '../../../UIControls/Button'
 import { updateAssistantHeartbeatSettings } from '../../../../utils/backends/Assistants/assistantsFirestore'
 import { translate } from '../../../../i18n/TranslationService'
 import { SELECTABLE_ASSISTANT_MODELS } from '../../../../functions/Assistant/selectableAssistantModels'
+import { ASSISTANT_FALLBACK_MODEL } from '../../../ChatsView/ChatDV/EditorView/BotOption/assistantDefaultModel'
 import AssistantModelGoldRate from '../../../UIComponents/AssistantModelGoldRate'
 import { themed } from '../../../../Themes/colorMode'
 
@@ -22,7 +23,7 @@ const HEARTBEAT_MODELS = SELECTABLE_ASSISTANT_MODELS.map(({ model, name, descrip
 export default function HeartbeatModelProperty({ disabled, projectId, assistant }) {
     const mobile = useSelector(state => state.smallScreen)
     const [open, setOpen] = useState(false)
-    const currentModel = assistant.heartbeatModel || assistant.model || SELECTABLE_ASSISTANT_MODELS[0].model
+    const currentModel = assistant.heartbeatModel || assistant.model || ASSISTANT_FALLBACK_MODEL
     const currentOption = HEARTBEAT_MODELS.find(option => option.key === currentModel)
 
     const onSelectModel = model => {

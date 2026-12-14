@@ -3,6 +3,7 @@
  *
  * Verified against provider documentation on 2026-11-26:
  *   - developers.openai.com/api/docs/models (gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna)
+ *   - developers.openai.com/api/docs/models/gpt-6.3-astra (added 2026-12-14)
  *   - openrouter.ai/api/v1/models (deepseek/deepseek-v4.1-flash-1017)
  *
  * The keys stay as they were (they are persisted on assistants, chats, Gmail and calendar
@@ -24,6 +25,7 @@ const { mapAssistantModelToOpenAIModel: mapCalendarModel } = require('../GoogleC
 const { ASSISTANT_MODEL_UPSTREAM } = require('../Growth/growthCostModel')
 
 const CURRENT_UPSTREAM = {
+    MODEL_GPT6_ASTRA: 'gpt-6.3-astra',
     MODEL_GPT6_SOL: 'gpt-6.2-sol',
     MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
     MODEL_GPT6_LUNA: 'gpt-6-luna',
@@ -40,6 +42,8 @@ describe('assistant model menu (AT-3163)', () => {
                 tokensPerGold,
             }))
         ).toEqual([
+            // Four times Sol's list price ($8/$40 vs $2/$10), so a quarter of Sol's tokens per Gold.
+            { model: 'MODEL_GPT6_ASTRA', labelKey: 'GPT 6.3 Astra', name: 'Astra', tokensPerGold: 50 },
             { model: 'MODEL_GPT6_SOL', labelKey: 'GPT 6.2 Sol', name: 'Sol', tokensPerGold: 200 },
             // Half of Sol's list price ($1/$5 vs $2/$10), so twice Sol's tokens per Gold.
             { model: 'MODEL_GPT5_6_TERRA', labelKey: 'GPT 6.1 Terra', name: 'Terra', tokensPerGold: 400 },
@@ -83,6 +87,7 @@ describe('assistant model menu (AT-3163)', () => {
 
     test('the growth cost model prices each key at the release it runs on', () => {
         expect(ASSISTANT_MODEL_UPSTREAM).toEqual({
+            MODEL_GPT6_ASTRA: 'gpt-6.3-astra',
             MODEL_GPT6_SOL: 'gpt-6.2-sol',
             MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
             MODEL_GPT6_LUNA: 'gpt-6-luna',
@@ -105,5 +110,22 @@ describe('assistant model menu (AT-3163)', () => {
         expect(normalizeAssistantReasoningEffort('none', 'MODEL_GPT6_SOL')).toBe('high')
         expect(values('MODEL_GPT5_6_TERRA')).toEqual([null, 'none', 'low', 'medium', 'high', 'xhigh', 'max'])
         expect(values('MODEL_GPT6_LUNA')).toEqual([null, 'none', 'low', 'medium', 'high', 'xhigh', 'max'])
+    })
+
+    test('Astra 6.3 takes low to max but not none, like Sol', () => {
+        const values = model => getAssistantReasoningEffortOptions(model).map(option => option.value)
+        expect(values('MODEL_GPT6_ASTRA')).toEqual([null, 'low', 'medium', 'high', 'xhigh', 'max'])
+        expect(values('gpt-6.3-astra')).not.toContain('none')
+        expect(normalizeAssistantReasoningEffort('none', 'MODEL_GPT6_ASTRA')).toBe('high')
+        expect(normalizeAssistantReasoningEffort('max', 'MODEL_GPT6_ASTRA')).toBe('max')
+    })
+
+    test('Astra 6.3 is billed at 50 tokens per Gold and gets every GPT-6 capability', () => {
+        const { calculateGoldCostFromTokens } = require('./assistantModelRuntime')
+        expect(calculateGoldCostFromTokens(5000, 'MODEL_GPT6_ASTRA')).toBe(100)
+        // A quarter of what the same run costs on Sol.
+        expect(calculateGoldCostFromTokens(5000, 'MODEL_GPT6_SOL')).toBe(25)
+        expect(resolveAssistantModelProvider('MODEL_GPT6_ASTRA')).toMatchObject({ provider: 'openai' })
+        expect(assistantModelSupportsImageInput('MODEL_GPT6_ASTRA')).toBe(true)
     })
 })

@@ -79,6 +79,7 @@ function coerceMeetingCategorySuggestion(result) {
 const INCONSISTENT_ROUTING_REASON = 'Classifier returned inconsistent project routing details.'
 
 const GPT5_REASONING_MODEL_KEYS = new Set([
+    'MODEL_GPT6_ASTRA',
     'MODEL_GPT6_SOL',
     'MODEL_GPT5_6_TERRA',
     'MODEL_GPT6_LUNA',
@@ -101,6 +102,7 @@ function mapAssistantModelToOpenAIModel(modelKey) {
     if (normalizedKey === 'MODEL_GPT4O') return 'gpt-4o'
     if (normalizedKey === 'MODEL_GPT5_1') return 'gpt-5.1'
     if (normalizedKey === 'MODEL_GPT5_5') return 'gpt-5.5'
+    if (normalizedKey === 'MODEL_GPT6_ASTRA') return 'gpt-6.3-astra'
     if (normalizedKey === 'MODEL_GPT6_SOL') return 'gpt-6.2-sol'
     if (normalizedKey === 'MODEL_GPT5_6_TERRA') return 'gpt-6.1-terra'
     if (normalizedKey === 'MODEL_GPT6_LUNA') return 'gpt-6-luna'

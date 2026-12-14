@@ -9,13 +9,14 @@ import Button from '../../../UIControls/Button'
 import { updateAssistantEmailModel } from '../../../../utils/backends/Assistants/assistantsFirestore'
 import { translate } from '../../../../i18n/TranslationService'
 import { SELECTABLE_ASSISTANT_MODELS } from '../../../../functions/Assistant/selectableAssistantModels'
+import { ASSISTANT_FALLBACK_MODEL } from '../../../ChatsView/ChatDV/EditorView/BotOption/assistantDefaultModel'
 import AssistantModelGoldRate from '../../../UIComponents/AssistantModelGoldRate'
 import { themed } from '../../../../Themes/colorMode'
 
 export default function InboundEmailModelProperty({ disabled, projectId, assistant }) {
     const mobile = useSelector(state => state.smallScreen)
     const [open, setOpen] = useState(false)
-    const inheritedModel = assistant.model || SELECTABLE_ASSISTANT_MODELS[0].model
+    const inheritedModel = assistant.model || ASSISTANT_FALLBACK_MODEL
     const selectedModel = typeof assistant.emailModel === 'string' ? assistant.emailModel : ''
     const inheritedOption = SELECTABLE_ASSISTANT_MODELS.find(option => option.model === inheritedModel)
     const effectiveOption = SELECTABLE_ASSISTANT_MODELS.find(

@@ -27,7 +27,7 @@ export const getModelOptions = () => {
 
 export const getReasoningEffortOptions = model =>
     PRE_CONFIG_TASK_REASONING_EFFORT_OPTIONS.filter(
-        option => !['MODEL_GPT6_SOL', 'MODEL_GPT5_6_SOL'].includes(model) || option.value !== 'none'
+        option => !['MODEL_GPT6_ASTRA', 'MODEL_GPT6_SOL', 'MODEL_GPT5_6_SOL'].includes(model) || option.value !== 'none'
     ).map(option => ({
         ...option,
         label: translate(option.labelKey),

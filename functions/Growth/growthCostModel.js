@@ -42,6 +42,7 @@ const {
 // The in-app assistant's product keys and the upstream model each one runs on
 // (assistantHelper.getModel / assistantModelRouting.js).
 const ASSISTANT_MODEL_UPSTREAM = Object.freeze({
+    MODEL_GPT6_ASTRA: 'gpt-6.3-astra',
     MODEL_GPT6_SOL: 'gpt-6.2-sol',
     MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
     MODEL_GPT6_LUNA: 'gpt-6-luna',

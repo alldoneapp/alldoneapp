@@ -1,9 +1,18 @@
 const SELECTABLE_ASSISTANT_MODELS = [
     {
+        model: 'MODEL_GPT6_ASTRA',
+        labelKey: 'GPT 6.3 Astra',
+        name: 'Astra',
+        descriptionKey: 'Most capable',
+        // GPT-6.3 Astra lists at exactly four times Sol ($8/$40 vs $2/$10 per 1M tokens, cache and
+        // long-context rates in the same ratio), so it is billed at a quarter of Sol's 200 tokens/Gold.
+        tokensPerGold: 50,
+    },
+    {
         model: 'MODEL_GPT6_SOL',
         labelKey: 'GPT 6.2 Sol',
         name: 'Sol',
-        descriptionKey: 'Most capable',
+        descriptionKey: 'Strong default for everyday work',
         tokensPerGold: 200,
     },
     {

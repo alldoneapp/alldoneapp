@@ -26,15 +26,22 @@ const isValidAssistantReasoningEffort = value => VALID_ASSISTANT_REASONING_EFFOR
 const isSolModel = model =>
     !model || ['MODEL_GPT6_SOL', 'MODEL_GPT5_6_SOL', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.2-sol'].includes(model)
 
+// GPT-6.3 Astra accepts low, medium, high, xhigh and max, but not `none`
+// (developers.openai.com/api/docs/models/gpt-6.3-astra).
+const isAstraModel = model => ['MODEL_GPT6_ASTRA', 'gpt-6.3-astra'].includes(model)
+
+// Sol (and an unset model, which runs on Sol) and Astra reject reasoning effort `none`.
+const modelRejectsNoReasoning = model => isSolModel(model) || isAstraModel(model)
+
 const normalizeAssistantReasoningEffort = (value, model) =>
-    value === 'none' && isSolModel(model) && model !== undefined
+    value === 'none' && modelRejectsNoReasoning(model) && model !== undefined
         ? 'high'
         : isValidAssistantReasoningEffort(value)
           ? value
           : null
 
 const getAssistantReasoningEffortOptions = model =>
-    isSolModel(model)
+    modelRejectsNoReasoning(model)
         ? SELECTABLE_ASSISTANT_REASONING_EFFORTS.filter(option => option.value !== 'none')
         : SELECTABLE_ASSISTANT_REASONING_EFFORTS
 
@@ -53,6 +60,8 @@ module.exports = {
     VALID_ASSISTANT_REASONING_EFFORTS,
     isValidAssistantReasoningEffort,
     isSolModel,
+    isAstraModel,
+    modelRejectsNoReasoning,
     normalizeAssistantReasoningEffort,
     getAssistantReasoningEffortOptions,
     resolveAssistantReasoningEffort,

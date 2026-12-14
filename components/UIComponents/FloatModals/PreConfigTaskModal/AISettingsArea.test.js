@@ -1,6 +1,7 @@
 import { getModelOptions, getReasoningEffortOptions } from './AISettingsArea'
 
-test('Sol overrides omit none; other model overrides keep it', () => {
+test('Sol and Astra overrides omit none; other model overrides keep it', () => {
+    expect(getReasoningEffortOptions('MODEL_GPT6_ASTRA').map(option => option.value)).not.toContain('none')
     expect(getReasoningEffortOptions('MODEL_GPT6_SOL').map(option => option.value)).not.toContain('none')
     expect(getReasoningEffortOptions('MODEL_GPT5_6_TERRA').map(option => option.value)).toContain('none')
 })
@@ -28,6 +29,7 @@ describe('pre-configured task advanced AI settings', () => {
     test('shows Gold pricing on every explicit model choice', () => {
         expect(getModelOptions().map(option => option.label)).toEqual([
             'Use assistant model',
+            'GPT 6.3 Astra · 1 Gold = 50 tokens',
             'GPT 6.2 Sol · 1 Gold = 200 tokens',
             'GPT 6.1 Terra · 1 Gold = 400 tokens',
             'GPT 6 Luna · 1 Gold = 1,000 tokens',

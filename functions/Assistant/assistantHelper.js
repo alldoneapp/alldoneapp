@@ -183,6 +183,7 @@ const {
     MODEL_GPT4O,
     MODEL_GPT5_1,
     MODEL_GPT5_5,
+    MODEL_GPT6_ASTRA,
     MODEL_GPT6_SOL,
     MODEL_GPT5_6_TERRA,
     MODEL_GPT6_LUNA,
@@ -1079,6 +1080,7 @@ const modelSupportsNativeTools = modelKey => {
         modelKey === MODEL_GPT4O ||
         modelKey === MODEL_GPT5_1 ||
         modelKey === MODEL_GPT5_5 ||
+        modelKey === MODEL_GPT6_ASTRA ||
         modelKey === MODEL_GPT6_SOL ||
         modelKey === MODEL_GPT5_6_TERRA ||
         modelKey === MODEL_GPT6_LUNA ||
@@ -1098,6 +1100,7 @@ const modelSupportsToolSearch = modelKey => {
     const normalizedKey = normalizeModelKey(modelKey)
     return (
         normalizedKey === MODEL_GPT5_5 ||
+        normalizedKey === MODEL_GPT6_ASTRA ||
         normalizedKey === MODEL_GPT6_SOL ||
         normalizedKey === MODEL_GPT5_6_TERRA ||
         normalizedKey === MODEL_GPT6_LUNA ||
@@ -1111,12 +1114,22 @@ const modelSupportsToolSearch = modelKey => {
 // capability added to older models cannot accidentally receive unsupported values.
 const modelSupportsAssistantReasoningEffort = modelKey => {
     const normalizedKey = normalizeModelKey(modelKey)
-    return normalizedKey === MODEL_GPT6_SOL || normalizedKey === MODEL_GPT5_6_TERRA || normalizedKey === MODEL_GPT6_LUNA
+    return (
+        normalizedKey === MODEL_GPT6_ASTRA ||
+        normalizedKey === MODEL_GPT6_SOL ||
+        normalizedKey === MODEL_GPT5_6_TERRA ||
+        normalizedKey === MODEL_GPT6_LUNA
+    )
 }
 
 const modelSupportsExplicitPromptCaching = modelKey => {
     const normalizedKey = normalizeModelKey(modelKey)
-    return normalizedKey === MODEL_GPT6_SOL || normalizedKey === MODEL_GPT5_6_TERRA || normalizedKey === MODEL_GPT6_LUNA
+    return (
+        normalizedKey === MODEL_GPT6_ASTRA ||
+        normalizedKey === MODEL_GPT6_SOL ||
+        normalizedKey === MODEL_GPT5_6_TERRA ||
+        normalizedKey === MODEL_GPT6_LUNA
+    )
 }
 
 /**
@@ -1130,6 +1143,7 @@ const modelSupportsCustomTemperature = modelKey => {
     if (
         modelKey === MODEL_GPT5_1 ||
         modelKey === MODEL_GPT5_5 ||
+        modelKey === MODEL_GPT6_ASTRA ||
         modelKey === MODEL_GPT6_SOL ||
         modelKey === MODEL_GPT5_6_TERRA ||
         modelKey === MODEL_GPT6_LUNA ||
@@ -1152,6 +1166,7 @@ const getMaxTokensForModel = modelKey => {
     if (modelKey === MODEL_GPT4O) return 128000
     if (modelKey === MODEL_GPT5_1) return 128000
     if (modelKey === MODEL_GPT5_5) return 128000
+    if (modelKey === MODEL_GPT6_ASTRA) return 1050000
     if (modelKey === MODEL_GPT6_SOL) return 1050000
     if (modelKey === MODEL_GPT5_6_TERRA) return 1050000
     if (modelKey === MODEL_GPT6_LUNA) return 1050000

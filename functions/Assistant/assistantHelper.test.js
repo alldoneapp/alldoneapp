@@ -1203,7 +1203,7 @@ describe('Responses API compatibility helpers', () => {
         expect(mockResponsesCreate.mock.calls[0][0]).not.toHaveProperty('reasoning')
     })
 
-    test.each(['MODEL_GPT6_SOL', 'MODEL_GPT5_6_TERRA', 'MODEL_GPT6_LUNA'])(
+    test.each(['MODEL_GPT6_ASTRA', 'MODEL_GPT6_SOL', 'MODEL_GPT5_6_TERRA', 'MODEL_GPT6_LUNA'])(
         'sends max effort to compatible %s assistants',
         async model => {
             mockResponsesCreate.mockResolvedValue([
@@ -1950,7 +1950,7 @@ describe('Responses API compatibility helpers', () => {
         expect(nextRequest.tools).toEqual(firstRequest.tools)
     })
 
-    test.each(['MODEL_GPT6_SOL', 'MODEL_GPT5_6_TERRA', 'MODEL_GPT6_LUNA', 'MODEL_GPT5_5'])(
+    test.each(['MODEL_GPT6_ASTRA', 'MODEL_GPT6_SOL', 'MODEL_GPT5_6_TERRA', 'MODEL_GPT6_LUNA', 'MODEL_GPT5_5'])(
         'disables one-off prompt caching only on supported models: %s',
         async model => {
             mockResponsesCreate.mockResolvedValue([{ type: 'response.output_text.delta', delta: 'Summary' }])
@@ -2851,6 +2851,8 @@ describe('assistant attachment handoff helpers', () => {
         expect(calculateGoldCostFromTokens(500, 'MODEL_GPT6_LUNA')).toBe(1)
         expect(calculateGoldCostFromTokens(400, 'MODEL_GPT5_6_TERRA')).toBe(1)
         expect(calculateGoldCostFromTokens(4000, 'MODEL_GPT5_6_TERRA')).toBe(10)
+        expect(calculateGoldCostFromTokens(50, 'MODEL_GPT6_ASTRA')).toBe(1)
+        expect(calculateGoldCostFromTokens(4000, 'MODEL_GPT6_ASTRA')).toBe(80)
     })
 
     test('defaults missing models to GPT-6 Sol and upgrades stored Sol and Luna keys', () => {
@@ -2859,6 +2861,7 @@ describe('assistant attachment handoff helpers', () => {
         expect(normalizeModelKey('MODEL_GPT5_6_LUNA')).toBe('MODEL_GPT6_LUNA')
         expect(getTokensPerGold('MODEL_GPT5_6_SOL')).toBe(200)
         expect(getTokensPerGold('MODEL_GPT5_6_LUNA')).toBe(1000)
+        expect(getMaxTokensForModel('MODEL_GPT6_ASTRA')).toBe(1050000)
         expect(getMaxTokensForModel('MODEL_GPT6_SOL')).toBe(1050000)
         expect(getMaxTokensForModel('MODEL_GPT5_6_TERRA')).toBe(1050000)
         expect(getMaxTokensForModel('MODEL_GPT6_LUNA')).toBe(1050000)

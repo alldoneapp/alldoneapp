@@ -27,6 +27,7 @@ function getOpenAIModelFromAssistantModel(modelKey) {
     if (modelKey === 'MODEL_GPT4O') return 'gpt-4o'
     if (modelKey === 'MODEL_GPT5_1' || modelKey === 'MODEL_GPT5') return 'gpt-5.1'
     if (modelKey === 'MODEL_GPT5_5') return 'gpt-5.5'
+    if (modelKey === 'MODEL_GPT6_ASTRA') return 'gpt-6.3-astra'
     if (modelKey === 'MODEL_GPT6_SOL') return 'gpt-6.2-sol'
     if (modelKey === 'MODEL_GPT5_4_MINI') return 'gpt-5.4-mini'
     if (modelKey === 'MODEL_GPT5_4_NANO') return 'gpt-5.4-nano'
