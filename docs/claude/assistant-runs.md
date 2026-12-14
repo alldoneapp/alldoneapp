@@ -44,6 +44,28 @@ recorded original title. Product decisions (Karsten, 2026-12-09):
   optimistic transactions) and the AT-3249 cases in `createBotQuickTopic.test.js`,
   `assistantHelper.quickTopicModel.test.js`, `AssistantOptions.test.js`, `NoComment.test.js`.
 
+## A task asked for in a chat stays in the chat's project (2026-12-14)
+
+Karsten asked Anna in a chat of the new project DCDS to summarise a 172-page PDF. Anna called
+`execute_task_in_vm` without a target task, and the host task (PT-5779) was created in **Privat**,
+his default project. `ensureVmJobThread` and `create_task` without `projectId`/`projectName` both
+choose the project through `resolveCreateTaskTargetProject` (`createTaskProjectResolver.js`), which
+took the chat's project only where `assistants/{pid}/items/{assistantId}` existed. Anna's document
+lives in the default project and she answers in every project's chats (`getAssistantForChat` falls
+back to the default project), so any project without its own assistant lost its tasks to the
+default project.
+
+Now the chat's project wins on membership alone (`projects/{pid}.userIds`, through
+`filterMemberProjectIds`), before any assistant lookup; the work still runs with the same assistant
+(`resolveAnnaTaskAssistant` keeps the caller for its own project). Unchanged: an explicit project id
+or a matching project name, the default-project fallback for a project name that matched nothing,
+the global assistant project as context, and a chat project whose members omit the creator (the old
+assistant-document order decides). MCP pins its context project as an explicit `projectId`, so it is
+not affected. The `create_task` schema now says "the project of the current conversation".
+
+Coverage: the "chat project of a member" cases under `resolveCreateTaskTargetProject` in
+`assistantHelper.test.js`.
+
 ## The commissioning chat always links the task the work continues in (AT-3096, 2026-11-18)
 
 Karsten asked in a CTO chat for weekly project-description updates; the reply was "Die Umsetzung

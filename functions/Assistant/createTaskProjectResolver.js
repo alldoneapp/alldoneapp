@@ -386,9 +386,11 @@ async function resolveCreateTaskTargetProject(
     // security audit 2026-11: defaultProjectId and projectIds come from the owner-writable user
     // document, so they only nominate candidates; a project whose userIds does not list the creator
     // is never a place to create a task in.
+    const normalizedContextProjectId = typeof contextProjectId === 'string' ? contextProjectId.trim() : ''
     const userDocProjectIds = [
         userData?.defaultProjectId,
         ...(Array.isArray(userData?.projectIds) ? userData.projectIds : []),
+        normalizedContextProjectId,
     ].filter(pid => typeof pid === 'string' && pid.trim() && pid.trim() !== globalProjectId)
     const memberProjectIds = new Set(
         creatorId && userDocProjectIds.length > 0
@@ -399,6 +401,22 @@ async function resolveCreateTaskTargetProject(
               )
             : []
     )
+
+    // Work asked for in a conversation belongs to that conversation's project whenever the creator is
+    // a member of it, wherever the assistant document lives: an assistant from the user's default
+    // project answers in every project's chats (getAssistantForChat), so requiring its document in
+    // the chat's project sent tasks from a new project without its own assistant to the default
+    // project (DCDS → Privat, 2026-12-14). A requested project name that matched nothing keeps the
+    // default-project fallback below.
+    if (!normalizedRequestedProjectName && memberProjectIds.has(normalizedContextProjectId)) {
+        return finalizeSelection(
+            buildSelectionResult({
+                targetProjectId: normalizedContextProjectId,
+                targetProjectName: await fetchProjectName(database, normalizedContextProjectId, globalProjectId),
+                source: 'contextProject',
+            })
+        )
+    }
     const appendMemberProjectId = (value, source) => {
         const projectId = typeof value === 'string' ? value.trim() : ''
         if (memberProjectIds.has(projectId)) appendProjectId(projectId, source)

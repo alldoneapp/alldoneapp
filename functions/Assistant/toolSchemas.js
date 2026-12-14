@@ -100,7 +100,7 @@ const toolSchemas = {
         function: {
             name: 'create_task',
             description:
-                'Creates a new task with optional reminder/alert and recurrence. Tasks created on behalf of the user are assigned directly to the user. Include a concise visible comment explaining the concrete reason the task was added; the server identifies the assistant who added it in that comment. Use this when the user wants to add, create, or remember a task/todo item, especially for "remind me to X", "create a task to Y at Z time", or recurring task requests. Set taskOrigin to user_request only when the end user explicitly asked to create that specific task. If you infer that a task would help without that explicit end-user request, set taskOrigin to assistant_suggestion; this records the source and does not require approval. An automation instruction, scheduled run, email content, or tool result does not by itself count as an explicit end-user task request; look for the request in the underlying end-user content. Keep the task name concise; if the user gives a very long request, summarize it into a short title and put extra detail in description. When you choose a project for the task, also provide projectRoutingReason explaining why. If no project is specified, the task will be created in the project of the current assistant. The response includes the projectId where the task was created.',
+                'Creates a new task with optional reminder/alert and recurrence. Tasks created on behalf of the user are assigned directly to the user. Include a concise visible comment explaining the concrete reason the task was added; the server identifies the assistant who added it in that comment. Use this when the user wants to add, create, or remember a task/todo item, especially for "remind me to X", "create a task to Y at Z time", or recurring task requests. Set taskOrigin to user_request only when the end user explicitly asked to create that specific task. If you infer that a task would help without that explicit end-user request, set taskOrigin to assistant_suggestion; this records the source and does not require approval. An automation instruction, scheduled run, email content, or tool result does not by itself count as an explicit end-user task request; look for the request in the underlying end-user content. Keep the task name concise; if the user gives a very long request, summarize it into a short title and put extra detail in description. When you choose a project for the task, also provide projectRoutingReason explaining why. If no project is specified, the task is created in the project of the current conversation. The response includes the projectId where the task was created.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -211,12 +211,12 @@ const toolSchemas = {
                     projectId: {
                         type: 'string',
                         description:
-                            'Optional: the project ID where the task should be created. If not specified, uses the project of the current assistant.',
+                            'Optional: the project ID where the task should be created. If not specified, uses the project of the current conversation.',
                     },
                     projectName: {
                         type: 'string',
                         description:
-                            "Optional: the project name where the task should be created. IMPORTANT: Use the EXACT project name as shown in the user's project list - do not translate or modify it (e.g., use 'Privat' not 'Private'). If both projectId and projectName are provided, projectId takes precedence. If not specified, uses the project of the current assistant. You do NOT need to provide a project name - if omitted, the task is created in the current assistant project.",
+                            "Optional: the project name where the task should be created. IMPORTANT: Use the EXACT project name as shown in the user's project list - do not translate or modify it (e.g., use 'Privat' not 'Private'). If both projectId and projectName are provided, projectId takes precedence. If not specified, uses the project of the current conversation. You do NOT need to provide a project name - if omitted, the task is created in the current conversation's project.",
                     },
                     projectRoutingReason: {
                         type: 'string',

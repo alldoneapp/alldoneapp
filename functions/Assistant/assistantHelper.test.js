@@ -5434,6 +5434,83 @@ describe('resolveCreateTaskTargetProject', () => {
         ).resolves.toMatchObject({ targetProjectId: 'p-own' })
     })
 
+    // 2026-12-14: Anna lives in the default project and answers in every project's chats. A task (or
+    // VM host task) asked for in a chat of a new project without its own assistant landed in the
+    // default project, because the context project only counted where the assistant document was.
+    describe('chat project of a member', () => {
+        const buildDb = ({ projects, assistantPaths }) => ({
+            collection: jest.fn(collectionName => ({
+                doc: jest.fn(docId => ({
+                    get: jest.fn().mockResolvedValue(
+                        collectionName === 'users'
+                            ? {
+                                  exists: true,
+                                  data: () => ({ defaultProjectId: 'p-default', projectIds: Object.keys(projects) }),
+                              }
+                            : collectionName === 'projects' && projects[docId]
+                              ? { exists: true, data: () => projects[docId] }
+                              : { exists: false, data: () => ({}) }
+                    ),
+                })),
+            })),
+            doc: jest.fn(path => ({ path })),
+            getAll: jest.fn(async (...refs) => refs.map(ref => ({ exists: assistantPaths.includes(ref.path) }))),
+        })
+
+        beforeEach(() => {
+            ProjectService.mockImplementation(() => ({
+                initialize: jest.fn().mockResolvedValue(undefined),
+                getUserProjects: jest.fn().mockResolvedValue([]),
+            }))
+        })
+
+        test('keeps the task in the chat project when the assistant lives only in the default project', async () => {
+            const fakeDb = buildDb({
+                projects: {
+                    'p-default': { name: 'Privat', userIds: ['u-1'] },
+                    'p-chat': { name: 'DCDS', userIds: ['u-1'] },
+                },
+                assistantPaths: ['assistants/p-default/items/anna'],
+            })
+
+            await expect(
+                resolveCreateTaskTargetProject(fakeDb, {
+                    creatorId: 'u-1',
+                    contextProjectId: 'p-chat',
+                    assistantId: 'anna',
+                    globalProjectId: 'global',
+                })
+            ).resolves.toEqual({
+                targetProjectId: 'p-chat',
+                targetProjectName: 'DCDS',
+                source: 'contextProject',
+                reasoning:
+                    'The task creation request did not specify a project, so I used the current chat project DCDS.',
+            })
+            // The chat project wins on membership alone; no assistant lookup decides it.
+            expect(fakeDb.getAll).not.toHaveBeenCalled()
+        })
+
+        test('does not use a chat project whose members omit the creator', async () => {
+            const fakeDb = buildDb({
+                projects: {
+                    'p-default': { name: 'Privat', userIds: ['u-1'] },
+                    'p-chat': { name: 'Foreign', userIds: ['someone-else'] },
+                },
+                assistantPaths: ['assistants/p-default/items/anna'],
+            })
+
+            await expect(
+                resolveCreateTaskTargetProject(fakeDb, {
+                    creatorId: 'u-1',
+                    contextProjectId: 'p-chat',
+                    assistantId: 'anna',
+                    globalProjectId: 'global',
+                })
+            ).resolves.toMatchObject({ targetProjectId: 'p-default', source: 'defaultProject' })
+        })
+    })
+
     test('explains exact project-name matches', async () => {
         const getUserProjects = jest.fn().mockResolvedValue([{ id: 'p-client', name: 'Client Work' }])
         ProjectService.mockImplementation(() => ({
