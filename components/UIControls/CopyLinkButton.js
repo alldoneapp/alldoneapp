@@ -6,6 +6,7 @@ import ReactTooltip from 'react-tooltip'
 import { useSelector } from 'react-redux'
 import { copyTextToClipboard } from '../../utils/HelperFunctions'
 import { translate } from '../../i18n/TranslationService'
+import { useInStatusColumnSlot } from '../TopBar/StatusColumn/statusColumnSlotContext'
 
 export default function CopyLinkButton({ style }) {
     const sidebarExpanded = useSelector(state => state.loggedUser.sidebarExpanded)
@@ -13,7 +14,9 @@ export default function CopyLinkButton({ style }) {
     const tabletNoteDV = useSelector(state => state.isMiddleScreenNoteDV)
     const mobile = useSelector(state => state.smallScreenNavigation)
     const mobileCollapsed = useSelector(state => state.smallScreenNavSidebarCollapsed)
-    const isMobile = sidebarExpanded ? tablet || tabletNoteDV : mobile || mobileCollapsed
+    // In the iPhone Duo's status-bar column the button is a round icon of the column's size.
+    const inColumn = useInStatusColumnSlot()
+    const isMobile = (sidebarExpanded ? tablet || tabletNoteDV : mobile || mobileCollapsed) || inColumn
 
     const copyLink = () => {
         copyTextToClipboard(window.location)

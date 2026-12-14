@@ -6,6 +6,7 @@ import Icon from '../../Icon'
 import { colors } from '../../styles/global'
 import StatusColumnBar, { StatusColumnGroup } from './StatusColumnBar'
 import useStatusColumn from './useStatusColumn'
+import { InStatusColumnSlotContext } from './statusColumnSlotContext'
 
 // iPhone Duo (2026-12-14, Karsten: "Bei Popups und Detail Views sollten wir die Seitenleiste auf dem
 // iPhone Duo auch besser nutzen"): in a detail view the status-bar column holds the view's own bar
@@ -110,7 +111,10 @@ export function StatusColumnSlot({ slot, children }) {
 
     const content = typeof children === 'function' ? children(inColumn ? column.buttonSize : undefined) : children
     if (!inColumn) return content
-    return createPortal(content, node)
+    return createPortal(
+        <InStatusColumnSlotContext.Provider value={true}>{content}</InStatusColumnSlotContext.Provider>,
+        node
+    )
 }
 
 /** Whether the header's slots are drawn in the column (the header can then drop their room). */

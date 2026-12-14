@@ -1597,6 +1597,10 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   The back buttons take `columnButtonSize` and turn into round icon buttons
   (`StatusColumnIconButton`); `statusColumn.css` makes the header's bordered action boxes round. A
   capsule nothing fills stays hidden. Fullscreen views keep their row (`enabled={!isFullscreen}`).
+  A slot in the column provides `InStatusColumnSlotContext` (`statusColumnSlotContext.js`), and
+  buttons with a label drop it there: "Copy link" (`CopyLinkButton`, `NoteCopyLinkButton`) hid its
+  text only in the mobile layout, so on the inner display's desktop layout "Link kopieren" overflowed
+  the capsule (2026-12-14).
 - **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
   beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
   marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the
