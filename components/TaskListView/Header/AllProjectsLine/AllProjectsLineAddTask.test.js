@@ -20,7 +20,7 @@ describe('AllProjectsLine task actions', () => {
                 uid: 'user-1',
                 photoURL: '',
                 defaultProjectId: 'project-default',
-                sidebarNavigationMode: 'simple',
+                sidebarNavigationMode: 'sharedLinkSimple',
             },
             taskViewToggleSection: 'Open',
         }
@@ -41,7 +41,7 @@ describe('AllProjectsLine task actions', () => {
                 uid: 'user-1',
                 photoURL: '',
                 defaultProjectId: 'project-default',
-                sidebarNavigationMode: 'simple',
+                sidebarNavigationMode: 'sharedLinkSimple',
             },
             taskViewToggleSection: 'Done',
         }
@@ -63,7 +63,7 @@ describe('AllProjectsLine task actions', () => {
     it('on mobile keeps the meeting time in the same row, right aligned, with a left aligned title (AT-3136)', () => {
         const state = {
             smallScreenNavigation: true,
-            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'simple' },
+            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'sharedLinkSimple' },
             taskViewToggleSection: 'Open',
         }
         useSelector.mockImplementation(selector => selector(state))
@@ -90,7 +90,7 @@ describe('AllProjectsLine task actions', () => {
     it('on mobile keeps the centred title where the meeting time is not shown (AT-3132)', () => {
         const state = {
             smallScreenNavigation: true,
-            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'simple' },
+            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'sharedLinkSimple' },
             taskViewToggleSection: 'Open',
         }
         useSelector.mockImplementation(selector => selector(state))
@@ -120,7 +120,7 @@ describe('AllProjectsLine in a narrow desktop pane', () => {
     beforeEach(() => {
         const state = {
             smallScreenNavigation: false,
-            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'simple' },
+            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'sharedLinkSimple' },
             taskViewToggleSection: 'Open',
         }
         useSelector.mockImplementation(selector => selector(state))

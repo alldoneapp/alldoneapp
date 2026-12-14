@@ -135,6 +135,74 @@ the add-task popup and the web-share auto-open. Pinned by the AT-3076 blocks in
 `utils/virtualKeyboard.test.js`, `FloatingAddTaskButton.test.js` and
 `hooks/useVirtualKeyboardVisible.test.js`.
 
+### No form accessory bar in the iOS shell (2026-12-14)
+
+The iOS shell hides WebKit's "^ v ✓" bar above the keyboard (`ios-app/ios/App/App/FormAccessoryBar.swift`,
+called from `AlldoneBridgeViewController.capacitorDidLoad`). On the iPhone Duo's outer display it
+floated between bottom sheets and the keyboard. Nothing in the app needs it: Return submits (global
+search's `onSubmitEditing`), popups close through their own ×, and Add task's ✓ is in the status-bar
+column. It is native, so it reaches a phone only with a new shell build, never with an OTA bundle;
+Safari and the PWA still show the bar. Checked in the simulator: Return still searches, and the
+search sheet now ends directly on the keyboard.
+
+### Document scroll after a fold with the keyboard up (iPhone Duo, 2026-12-14)
+
+The document scroll that iOS adds for a focused field is undone once per keyboard opening
+(`resetDocumentScrollForKeyboard`, AT-2177). Folding the Duo with a field focused keeps the
+keyboard up, and WebKit then scrolls the document again on the outer display. The simulator showed
+it animating from 0 to 25px over about 300ms after the new width. Its last step arrives only as a
+window `scroll`, with no `visualViewport` event. The page then had `scrollY` 25, an `innerHeight` of
+653 on the 678px display, and a `visualViewport.offsetTop` of 25. As a result the top bar was cut
+off and the measured keyboard inset came out 25px short. Global search's bottom sheet ran behind the
+keyboard's accessory bar, and its column ×
+sat over the Wi-Fi ring. A new width now counts as a new screen. For `NEW_SCREEN_SETTLE_MS` after it,
+the document scroll is undone on every viewport event and on a few timed passes. After that window,
+a scroll belongs to the person again. Pinned in `utils/virtualKeyboard.test.js`.
+
+To check such things on the simulator: the iOS shell's simulator build is a Debug build, so its web
+view is inspectable over the simulator's `com.apple.webinspectord_sim.socket` (WebKit remote
+inspector protocol), but only while the app is in front. Read-only `Runtime.evaluate` is enough to
+read `innerHeight`, `visualViewport`, `scrollY` and element rects.
+
+### iOS 27.3 shrinks the layout viewport for the keyboard, silently (iPhone Duo, 2026-12-14)
+
+The shell's viewport tag carries `interactive-widget=resizes-content` (for Android). From iOS 27.3
+on, WebKit honours it: on the Duo's outer display `window.innerHeight` went from 678 to 306 with
+the keyboard up, the visual viewport equal to it, so the keyboard inset reads 0 (the Android
+path). The iOS 27.2 simulator does not do this: it keeps 678 and only shrinks the visual viewport,
+which is why global search looked fine there and broken on Karsten's phone. Three things followed,
+each fixed separately:
+
+- **No window `resize`.** WebKit fired only the visual viewport's `resize`. `useWindowSize` and
+  react-native-web's `Dimensions` kept 678, so the search sheet stayed 662px high with its top
+  336px above the screen. `startVirtualKeyboardViewport` now dispatches a window `resize` when the
+  layout size changed without one (`announceSilentLayoutResize`; test "announces a layout resize
+  the browser did not, once").
+- **Portrait read as landscape.** 466x306 is wider than high, so `getStatusColumnTop` gave the
+  landscape top (120) and the column's × sat over the Wi-Fi ring. Orientation decisions use
+  `getLayoutHeightWithoutKeyboard()` (the height from before a layout-resize keyboard).
+- **Keyboard-tight search never engaged**: it required an inset > 0. `getGlobalSearchSheetLayout`
+  also takes `keyboardVisible` (from `useModalSizing`).
+- **The bottom safe area stayed.** With the inset at 0, sheets kept the 34px home-indicator padding
+  above the keyboard, and Add task's ✓ in the column sat that far too high ("the ok button is too
+  high"). `useModalSizing` reports `bottom: 0` while a keyboard is visible without an inset.
+
+- **The "+" stayed high after Add task was cancelled (inner display, Anna split view).** As the
+  keyboard closed, the Alldone pane was 669 high a moment before `innerHeight` left 391, and
+  `getWorkspaceInsets` added that difference to the bottom inset (34 + 278): `bottom: 336px`, read
+  on the phone. Nothing re-rendered afterwards because the pane's size did not change again.
+  Workspace insets are now clamped to the screen's (`overlap`), and `useWindowSize` re-renders
+  when the window changes around an unchanged pane.
+
+The synthetic `resize` is only for a new height at the same width: on a fold the visual viewport
+reports the new size a moment before the browser's own `resize` (seen in the 27.2 simulator), and
+that one should not be doubled.
+
+Anything new that asks "is the keyboard up" must not rely on the inset alone, and anything that
+asks "portrait or landscape" must not use `innerHeight` while a keyboard is up. The simulator
+cannot show this path; on a device, a Debug shell can log page values (`evaluateJavaScript` from
+the bridge view controller) to the device console (`devicectl device process launch --console`).
+
 ## Modals and Popups
 
 Handle event propagation carefully. Set proper z-index and container `<div>` elements.
@@ -225,23 +293,29 @@ for a guest of a shared project. Chats opens the same tab as the advanced sideba
 (`SidebarMenu/openSidebarChats.js`): Followed, unless only unfollowed chats have unread comments.
 Pinned by `ChatsItem.test.js`, `openSidebarChats.test.js` and `TasksBoards.test.js`.
 
-**"Anna on top" sidebar (AT-3121; the default since AT-3122).** A third value of
-`loggedUser.sidebarNavigationMode`, labelled "Anna on top" (Settings → Sidebar navigation) next to
-simple and advanced; it is stored as `'sectionsTop'` and read through `isSectionsTopSidebarNavigation`,
-names from its first version, which had the sections fixed at the top. The other two modes are unchanged.
+**"Anna on top" sidebar (AT-3121; the default since AT-3122; the only navigation since AT-3281).**
+`loggedUser.sidebarNavigationMode` used to offer simple, advanced and "Anna on top" in Settings →
+Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
+`isSectionsTopSidebarNavigation`, names from its first version, which had the sections fixed at the top.
 
-- **Default (AT-3122, 2026-11-23)**: `DEFAULT_SIDEBAR_NAVIGATION_MODE` in `utils/SidebarNavigationModes.js`
-  is "Anna on top" (it was simple). `users/{uid}.sidebarNavigationMode` is written only by the Settings
-  pick (`setUserSidebarNavigationMode`); new user documents carry no value and `mapUserData` keeps a
-  missing one `null`. So unset means "never picked" and follows the default, and a stored value
-  (any of the three) is a deliberate pick that is kept. Never stamp the default into user documents
-  (no migration): it would become indistinguishable from a pick. Read the mode only through
-  `getSidebarNavigationMode` / the `is…SidebarNavigation` helpers, never compare the raw value. In
-  production on 2026-11-23, 2 of 4,392 users had a stored value (one advanced, one sectionsTop, no
-  simple). Anonymous viewers of shared links keep an explicit simple sidebar from
-  `ANONYMOUS_USER_DATA` (decided 2026-11-23). Tests that cover simple-mode behaviour pin
-  `sidebarNavigationMode: 'simple'` in their fixtures. Pinned by `utils/SidebarNavigationModes.test.js`
-  and `Customizations/Properties/SidebarNavigation.test.js`.
+- **Only navigation (AT-3281, 2026-12-14, decided with the user)**: the Settings row
+  (`Properties/SidebarNavigation.js`), its writer `setUserSidebarNavigationMode` and the four
+  translation keys are gone. `getSidebarNavigationMode` in `utils/SidebarNavigationModes.js` resolves
+  every stored value (missing, invalid, the retired `'simple'` / `'advanced'`, `'sectionsTop'`) to
+  "Anna on top". **Runtime only, no migration and no Firestore rule** (the user's choice): stored values
+  stay in `users/{uid}` and are simply ignored, so an old client writing a retired pick changes nothing
+  for a current client; only that old client itself still shows its old mode until it updates. In
+  production on 2026-12-14 one account had `'advanced'`, one `'sectionsTop'`, none `'simple'`.
+  The simple sidebar survives only for anonymous viewers of shared links: `ANONYMOUS_USER_DATA` sets
+  the internal `SIDEBAR_NAVIGATION_SIMPLE` (`'sharedLinkSimple'`), deliberately not `'simple'`, so no
+  stored account value can reach it. Tests that cover simple-mode behaviour pin
+  `sidebarNavigationMode: 'sharedLinkSimple'`. The advanced-only branches (people under Tasks/Goals,
+  chat media) are now unreachable but were left in place (no layout change in AT-3281); remove them in
+  a separate cleanup. Read the mode only through `getSidebarNavigationMode` / the
+  `is…SidebarNavigation` helpers, never compare the raw value. Pinned by
+  `utils/SidebarNavigationModes.test.js` and `browser-tests/at3281/`.
+- **History (AT-3122, 2026-11-23)**: the default became "Anna on top" (it was simple) and the value
+  was written only by the Settings pick, never stamped into user documents.
 
 - **Anna button** (`SectionsTop/SidebarAnnaButton.js`, through `AnnaSidebarModeContext`): one big
   button at the very top. It opens the chat as it was last shown (alone the first time,
@@ -377,6 +451,12 @@ a press outside the line, but not on a press inside an open popover, sheet or mo
 is open: the Templates and model pickers open from the hidden toolbar. A send also collapses it.
 The header row is unchanged. The skeleton reserves the compact height on a short viewport. The box
 carries `data-compact`. Pinned by `AssistantOptionsCompact.test.js` and `AssistantLineSkeleton.test.js`.
+The press that grows it also puts the caret in the field (2026-12-14, Karsten: "man sollte auch
+direkt anfangen können zu tippen"). On a phone the growth changes the page under the finger, and
+WebKit then drops the tap's click, so the editor never took focus and a second tap was needed. The
+hook takes `focusField` (`focusComposerAtEnd`) and calls it when that press ends (pointerup /
+mouseup / touchend, on the document, since the box grows under the finger), still inside the tap,
+as iOS needs to raise the keyboard. Only a press that started while it rested as one row does this.
 
 **The composer box outline (AT-3031).** The assistant line's composer box rests on a 1px
 `colors.UtilityBlue150` border (adaptive: light pastel blue / blue mixed into the dark surface;
@@ -1412,7 +1492,10 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   not reach the edge, that reach less than 32px into the content (an overflowing chip, a scroll
   track) and translucent overlays, and re-samples 120ms after the DOM settles
   (MutationObserver), so routes, drawers and dark mode follow without a hard-coded layout. Login-
-  like routes use the LoginBg gradient instead. The top strip stays shell-only.
+  like routes use the LoginBg gradient instead; `LoginScreen` counts only while it shows the login
+  page itself (`useLoginLikeScreen`). Every reload starts on that route with the white "Loading your
+  info…" screen, and the gradient beside it flashed the iPhone Duo's column blue (2026-12-14). The
+  top strip stays shell-only.
 - **Same-size orientation changes.** A 180° turn keeps `innerWidth/innerHeight` but swaps the side
   insets. `useWindowSize` therefore re-renders on `orientationchange` / `screen.orientation`
   `change` (again after 300ms, because WebKit can publish the new `env()` values late) and calls
@@ -1500,6 +1583,17 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   and never sends `mouseleave`, so the hover float stayed open over the content.
   `touchFloatDismiss.js` closes it on a touch outside it, or on a touch inside it that navigates.
   Mouse hover is unchanged.
+- **All projects and the assistant button close the navigation like a project does** (2026-12-14).
+  Neither need change the URL (All projects while it is already shown), so the URL check above
+  missed them. They carry `dataSet={SIDEBAR_PICK_DATASET}`, and a touch on a marked pick closes the
+  float in a zero-delay timer, not after the 60ms URL check. Never close it in the click's capture
+  phase: that collapses the sidebar before the click reaches the row, the tapped label is gone, and
+  React never runs the row's press, so the sidebar closed but All projects or the assistant did not
+  open (the first version of this fix, seen with real touches in Safari on the iPhone Duo
+  simulator). Switching between the assistant and the app redraws the sidebar, which ends the
+  listener; a close or check still pending then closes the float in the cleanup (also a project
+  picked beside the assistant).
+  On the phone drawer, `AllProjectsButton` dispatches `hideWebSideBar` like `ProjectItem`.
 - **Rage mode's HUD centres between the side insets.** Its pills are `position: fixed`, which ignores
   `<body>`'s padding, so on the outer display the ✕ ran under the camera column. `raidHud.js` centres
   and caps them by the width between `env(safe-area-inset-left/right)`.
@@ -1551,10 +1645,32 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   It used to toggle the strip under the top bar, which in the column is gone: the strip opened alone
   at the page's top edge, a screen above the button, and Karsten read it as "the ⋯ does nothing".
   A second tap, a tap outside, Escape or opening a statistic closes the panel. Outside the column the
-  ⋯ still opens the strip.
-- **Inner display (desktop strip/bar).** `NotificationArea` moves search, chats and updates into one
-  capsule (`MobileNotificationArea` with `columnButtonSize`, `showMore={false}`); the strip keeps gold,
-  statistics and the view switch or home button.
+  ⋯ still opens the strip. **Glass in a popover:** react-tiny-popover's container clips to its box
+  (`overflow: hidden`). With the shadow reaching past that box, WebKit (the iPhone) drew the round
+  panel inside a grey square; Chrome hid it. So the glass sits in a transparent
+  `.status-column-more-frame` whose 12px padding holds the whole shadow and is also the gap to the
+  button (popover `padding={0}`). A test checks shadow offset + blur ≤ that padding. Any glass or
+  shadowed content inside an `AppPopover` needs the same room.
+  **Checking it on the simulator:** a Karsten report "still the old behaviour" right after a deploy
+  was the old bundle. The shell queues an OTA bundle with Capgo's `kill` delay. Capgo clears that
+  delay at launch but installs only in `appMovedToBackground`, so a queued bundle goes live after a
+  kill, a relaunch and then a background. Before judging a fix there, check
+  `Library/Preferences/app.alldone.ios.plist` in the app's data container (`nextVersion` still set
+  means it is not live) or look for the change's class name in the running bundle.
+- **Inner display (desktop strip/bar).** The strip goes too (2026-12-14, Karsten: "im aufgeklappten
+  Modus gibts immer noch die Top-Bar zu sehen"; until then only search, chats and updates moved and the
+  row stayed). `AnnaTopStrip` takes the column (`getStripColumnGroups`) and floats three capsules: the
+  view switch standing on its end (Anna, App and Both, icons only), or the home button where the
+  "Anna on top" sidebar has no switch; search, chats, updates and the ⋯ with the statistics panel;
+  gold. Everything but the switch leaves the chat first, as the strip's sides do. The logo stays out
+  (the sidebar has it). The plain desktop `TopBar` (outside AnnaShell) still keeps its row and moves
+  only search, chats and updates (`NotificationArea`).
+- **Centred under the system's column, not the inset** (2026-12-14, Karsten: "ein Tick zu weit
+  rechts und nicht richtig mittig unter dem Wifi symbol"). On both displays the inset is 84px, but iOS
+  centres the camera, clock, Wi-Fi ring and its own buttons 48px from the right edge, 6px left of the
+  inset's middle (measured from simulator screenshots: 811.75/905 on the outer, 1248/1314 on the inner
+  display). `getInsetColumnRight` (`floatingActionLayout.js`, `STATUS_COLUMN_CENTER_SHIFT`) places the
+  "+", the capsules and the sheet column there, never closer than the column gap to the content.
 - **Geometry** (`statusColumnLayout.js`, measured in the simulator): the capsules start at 168
   (portrait, below camera, clock and ring, which end at 150) or 120 (landscape, below the ring at 98)
   and end a stack gap above the "+", whose bottom includes the 34px home indicator. The button size is
@@ -1565,6 +1681,15 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   mounted behind it. `useStatusColumn` lets the last mounted bar own the column (a claim stack); every
   bar in the column hides its row, only the owner draws. Clicks inside the portal still bubble through
   the React tree, so AnnaShell's `onClickCapture` (leave the chat first) applies as before.
+- **The bar behind the chat does not claim the column** (2026-12-14, Karsten: in assistant mode the
+  column's menu and chats did nothing). Mounted in one render (the app opening with the chat in
+  front, a fold, the column appearing), both bars claimed in tree order, and Alldone's hidden bar
+  comes after AnnaShell's, so it owned the column: its drawer and popups opened in the hidden pane.
+  AnnaShell now passes `AnnaPhoneBarContext`: `'behind'` around its content while its phone bar
+  shows, `'shell'` around that bar; `TopBarMobile` with `'behind'` stays out of the column. Do not
+  make the hidden bar leave the chat itself before the press: AnnaShell's phone bar leaves only after
+  the control's handler (`leaveChatFromPhoneBar`), because leaving first swaps the bars under the
+  finger and the press is lost. Test: `TopBarMobile.column.test.js`.
 - **Portal like the "+".** The bar is `position: fixed` in `<body>` at `SYSTEM_INSET_PAINT_Z_INDEX + 1`,
   so drawers, sheets and modals cover it. `<body>` is outside `.anna-shell`, so the bar carries
   `ANNA_THEME_VARIABLES` itself for the view switch. The glass is `color-mix` of `--ad-Surface` with
@@ -1586,6 +1711,15 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   The back buttons take `columnButtonSize` and turn into round icon buttons
   (`StatusColumnIconButton`); `statusColumn.css` makes the header's bordered action boxes round. A
   capsule nothing fills stays hidden. Fullscreen views keep their row (`enabled={!isFullscreen}`).
+  A slot in the column provides `InStatusColumnSlotContext` (`statusColumnSlotContext.js`), and
+  buttons with a label drop it there: "Copy link" (`CopyLinkButton`, `NoteCopyLinkButton`) hid its
+  text only in the mobile layout, so on the inner display's desktop layout "Link kopieren" overflowed
+  the capsule (2026-12-14).
+  While another owner holds the column (a bottom sheet a header button opened: the ⋯ menu, the
+  assistant), `DetailViewStatusColumn` keeps its capsules mounted and only hides them
+  (`StatusColumnBar hidden`): unmounting them unmounted the button and closed its sheet at once, so
+  Karsten saw "nothing happens" (2026-12-14). `CopyLinkButton` shows a ✓ for 1.5s after copying: its
+  "Link copied" tooltip only opens on a mouse click.
 - **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
   beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
   marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the
@@ -1594,7 +1728,10 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   the close capsule right below the system glyphs (a popup's own `FollowUp/CloseButton`, and global
   search's ×, portal there through `SHEET_COLUMN_CLOSE`; without one a plain × closes like the
   scrim), and the `SHEET_COLUMN_PRIMARY` slot where the "+" sits (just above the keyboard when it is
-  up). Add task's `DoneButton` stands there as a blue ✓; Enter still adds. Gotchas:
+  up). Add task's `DoneButton` stands there as a blue ✓; Enter still adds. The ✓ is a round button
+  as wide as the × capsule (`SHEET_COLUMN_PRIMARY_SIZE`, 50) on the same centre line
+  (`getStatusColumnRight`), centred where the 56px "+" is centred; it used to be the "+"'s size,
+  centred in the inset 6px right of the × (Karsten, 2026-12-14). Gotchas:
     - `AppPopover` renders popup content outside the sheet's React tree (a preserved DOM host), so the
       sheet hands its slots up through `onStatusColumnSlots` and `AppPopover` provides them to the
       content (`null` for popovers, so popover content never reaches a detail view's column).
@@ -1602,12 +1739,37 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
       the sheet, its Animated views detached from `progress`, which stops the running animation: the
       search sheet stayed at opacity 0 (`SheetStatusColumn.test.js` pins one mount).
     - The list's "+" stays under the light scrim beside other popups, as on every phone.
+- **The comment popup on the outer display** (2026-12-14, Karsten: more room for the comments,
+  above all with workflow steps). Beside the column a sheet may grow to 8px below the top
+  (`SHEET_BESIDE_COLUMN_TOP_GAP`, elsewhere `MODAL_EDGE_GAP`). `BottomSheet` hands its content's
+  max height down (`ModalShellContext.contentMaxHeight`, through `AppPopover`'s
+  `onContentMaxHeight`; read with `useModalShellContentMaxHeight`), and `RichCommentModal` in a
+  sheet takes all of it (`height`, the thread grows), drops its top padding (the handle strip
+  separates it) and the "Chat öffnen" / "Alle Chats" footer (the ⤢ beside the × still opens the
+  chat). The ⤢ and × stand on the project line in every layout (`CloseButton top/right` = the
+  card's padding; `CommentPopupProjectLine` keeps an empty row when there is no project). The
+  workflow's step list, Back and Forward are round buttons in a second capsule under the column's
+  ×, `SHEET_COLUMN_ACTIONS` (hidden while empty); only the opened list takes room in the popup, and
+  the current step is named on the project line ("Private life › Review"). The task title is cut
+  at three lines with its badges on the third (`clampPopupTitleBeforeBadges`: hides, with
+  `visibility`, the words under the badges and after them and adds "…"; it looks the marker up
+  inside the popup's own title, because the list row underneath has the same element id). The
+  composer rests as one row on short viewports, as the assistant line's does
+  (`useCompactAssistantComposer` with a `fieldSelector`; an overlay that holds the composer is not
+  "an overlay open over it"). The desktop popover keeps the footer and the stacked workflow panel.
+- **The column's menu button toggles the drawer** (2026-12-14). It stays visible beside the open
+  drawer, unlike the top bar's. `DismissibleModal`'s pointer-down handler closed the drawer for a
+  press there (outside the drawer), and the button's press opened it again at once, so the drawer never
+  closed. The handler now leaves presses on `[data-testid="top-bar-menu-button"]` alone, and
+  `MobileMenuButton` hides an open drawer (`MobileMenuButton.test.js`).
 - **Global search with the keyboard on a short screen.** The outer display (678 high, keyboard and
   accessory bar about 372) leaves the sheet under 300px. The title, two rows of chips and the
   divider filled it, and no result showed while typing. `globalSearchSheetLayout.js`
-  `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, chips, divider and ×
-  (beside the column the × stays, in the column). The scrim, a swipe and Escape still close the
-  sheet, and the chips return when the keyboard goes.
+  `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, divider and × (beside
+  the column the × stays, in the column) and shows the chips as one horizontally scrolling row
+  (`SearchFilterChips singleRow`). Hiding the chips as well left Karsten no way to reach "Include
+  archived" and the other filters while typing (2026-12-14). The scrim, a swipe and Escape still
+  close the sheet, and the full layout returns when the keyboard goes.
   Add Task fits as it is (title, project row, input and buttons in about 265px).
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`

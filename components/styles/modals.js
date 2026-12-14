@@ -4,7 +4,7 @@
 // tokens rather than applyPopoverWidth()/MODAL_MAX_HEIGHT_GAP, which remain
 // only for the not-yet-migrated call sites.
 
-import { colors, hexColorToRGBa } from './global'
+import { themed } from '../../Themes/colorMode'
 
 // Desktop width scale. Mobile ignores it — below MODAL_SHEET_BREAKPOINT every
 // popup takes the full window width minus the edge gap.
@@ -45,7 +45,8 @@ export const MODAL_SHEET_BREAKPOINT = 640
 export const MODAL_RADIUS = 4 // the dominant FloatModals container radius
 export const MODAL_SHEET_RADIUS = 16 // top corners of the Phase 2 bottom sheet
 
-export const MODAL_BACKDROP_COLOR = hexColorToRGBa(colors.Text03, 0.24)
+// The veil behind sheets and modals; lighter in dark mode (Themes/colorMode.js `ModalScrim`).
+export const MODAL_BACKDROP_COLOR = themed.ModalScrim
 
 export const MODAL_ENTER_MS = 180
 export const MODAL_EXIT_MS = 120

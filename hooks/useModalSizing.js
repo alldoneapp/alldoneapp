@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import useWindowSize from '../utils/useWindowSize'
+import useVirtualKeyboardVisible from './useVirtualKeyboardVisible'
 import { isKeyboardInsetOpen, measureKeyboardInset } from '../utils/virtualKeyboard'
 import { getSafeAreaInsets } from '../utils/safeAreaInsets'
 import { getWorkspaceInsets, getWorkspaceKeyboardInset, getWorkspacePortalInsets } from '../utils/workspaceViewport'
@@ -47,8 +48,16 @@ export default function useModalSizing({ size = 'M' } = {}) {
         }
     }, [])
 
+    const keyboardVisible = useVirtualKeyboardVisible()
+
     const isSheet = windowWidth < MODAL_SHEET_BREAKPOINT
-    const safeAreaInsets = getWorkspaceInsets(getSafeAreaInsets())
+    const workspaceInsets = getWorkspaceInsets(getSafeAreaInsets())
+    // A keyboard that shrank the layout viewport itself (Android; iOS 27.3 with the shell's
+    // `interactive-widget=resizes-content`) reports no inset, yet it covers the home indicator just
+    // the same: the page now ends at the keyboard. Keeping the bottom inset there left a 34px strip
+    // under every sheet and lifted Add task's ✓ in the iPhone Duo's column that far above the
+    // keyboard (2026-12-14).
+    const safeAreaInsets = keyboardVisible && keyboardInset === 0 ? { ...workspaceInsets, bottom: 0 } : workspaceInsets
     // An open software keyboard already covers the bottom safe area; counting
     // both would leave an unnecessary gap above it.
     const bottomInset = keyboardInset > 0 ? keyboardInset : safeAreaInsets.bottom
@@ -64,6 +73,7 @@ export default function useModalSizing({ size = 'M' } = {}) {
         windowWidth,
         windowHeight,
         keyboardInset,
+        keyboardVisible,
         safeAreaInsets,
         portalInsets: getWorkspacePortalInsets(),
     }

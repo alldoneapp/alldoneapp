@@ -661,6 +661,11 @@ export default function RambleButton({
             >
                 {phase === RAMBLE_PHASE_PROCESSING ? (
                     <ActivityIndicator size={14} color={colors.Text03} />
+                ) : phase === RAMBLE_PHASE_RECORDING && !cancelArmed && hold ? (
+                    // A held take keeps the button's size: the hold overlay around the finger already
+                    // shows the timer and the level. The full pill grew the button under the finger,
+                    // so it jumped away from it (2026-12-14, comment popup on the iPhone Duo).
+                    <RecordingPulseDot tint={colors.UtilityRed200} size={8} />
                 ) : phase === RAMBLE_PHASE_RECORDING && !cancelArmed ? (
                     // AT-3251: the live recording pill. Only in RECORDING — the phase starts once the
                     // MediaRecorder is running and ends on stop — so nothing here can suggest a

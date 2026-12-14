@@ -186,6 +186,8 @@ jest.mock('../TopBar/NotificationArea', () => () => (
     />
 ))
 jest.mock('../TopBar/ConnectionStatusChip', () => () => null)
+// The strip's buttons in the iPhone Duo's status-bar column (AnnaTopStrip); no column in these tests.
+jest.mock('../TopBar/TopBarMobile/MobileNotificationArea', () => () => null)
 // Alldone's home button, which the strip carries in place of the view switch in the "Anna on top" sidebar.
 let mockHomeLayout = null
 jest.mock('../TopBar/HomeButton', () => () => (
@@ -206,14 +208,15 @@ jest.mock('../ChatsView/ChatDV/EditorView/BrowserTakeoverPanel', () => props => 
     return <input aria-label="Private login input" />
 })
 const mockUpdate = jest.fn().mockResolvedValue(undefined)
-// Pinned to the simple sidebar: since AT-3122 a user who never picked one gets "Anna on top", and
-// most of these tests are about the plain strip. The "Anna on top" block sets its own mode.
+// Pinned to the simple sidebar (since AT-3281 only the internal shared-link mode reaches it; every
+// account gets "Anna on top"): most of these tests are about the plain strip. The "Anna on top" block
+// sets its own mode.
 const mockUser = {
     uid: 'u1',
     gold: 100,
     displayName: 'Test user',
     sidebarExpanded: true,
-    sidebarNavigationMode: 'simple',
+    sidebarNavigationMode: 'sharedLinkSimple',
 }
 const mockDispatch = jest.fn()
 let mockMobileNavigation = false
@@ -4139,7 +4142,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         mockUser.sidebarNavigationMode = 'sectionsTop'
     })
     afterEach(() => {
-        mockUser.sidebarNavigationMode = 'simple'
+        mockUser.sidebarNavigationMode = 'sharedLinkSimple'
     })
 
     it.each(['split', 'chat'])('draws the sidebar left of the chat (%s), and the screens leave theirs out', layout => {
@@ -4323,9 +4326,10 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
 
     it.each([
         ['sectionsTop', false],
-        ['simple', true],
-        ['advanced', true],
-        // AT-3122: a user who never picked a sidebar gets "Anna on top".
+        ['sharedLinkSimple', true],
+        // AT-3281: "Anna on top" for every account, a retired stored pick included.
+        ['simple', false],
+        ['advanced', false],
         [undefined, false],
     ])('on a phone (%s) shows the Anna | App switch in the bars: %s', (mode, shown) => {
         if (mode) mockUser.sidebarNavigationMode = mode
@@ -4343,8 +4347,19 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         }
     })
 
-    it.each(['simple', 'advanced'])('changes nothing in the %s sidebar', mode => {
+    // AT-3281: an account with a retired pick still stored gets the "Anna on top" shell.
+    it.each(['simple', 'advanced'])('treats a stored %s mode as Anna on top', mode => {
         mockUser.sidebarNavigationMode = mode
+        setAnnaLayout('split')
+        render(shellWithSidebar())
+
+        expect(shell().contains('anna-shell-owns-sidebar')).toBe(true)
+        expect(probe().dataset.shellDraws).toBe('true')
+        expect(document.querySelector('.anna-strip-switch')).toBeNull()
+    })
+
+    it('changes nothing in the simple sidebar of shared links', () => {
+        mockUser.sidebarNavigationMode = 'sharedLinkSimple'
         setAnnaLayout('split')
         render(shellWithSidebar())
 

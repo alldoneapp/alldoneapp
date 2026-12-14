@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, StyleSheet, View } from 'react-native'
 import { createPortal } from 'react-dom'
 
@@ -46,7 +46,10 @@ const SHEET_BOTTOM_PADDING = 8
 const DRAG_SETTLE_MS = 160
 const COMPATIBILITY_MOUSE_SUPPRESSION_MS = 800
 
-const SHELL_CONTEXT_VALUE = { presentation: 'sheet' }
+// iPhone Duo: beside the status column a sheet may grow to just below the top edge; the small gap
+// still shows it is a popup over the page (2026-12-14, Karsten: "Nutzen der vollen Höhe (mit oben
+// nur ein kleiner Abstand)"). Elsewhere the usual MODAL_EDGE_GAP.
+export const SHEET_BESIDE_COLUMN_TOP_GAP = 8
 // Popup palette scope (Themes/colorMode.js). Beside the iPhone Duo's column the card ends at the
 // column's edge, and ShellInsetPainter must not continue it into the column (edgeSurfaceBands.js), so
 // the column keeps showing the page under the scrim behind the sheet's own buttons.
@@ -89,7 +92,14 @@ const prefersReducedMotion = () =>
  * whole <AppPopover> on close simply skip the exit animation, which is the
  * pre-Phase-5 behavior; nothing waits on the animation.
  */
-export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusColumnSlots, children }) {
+export default function BottomSheet({
+    isOpen,
+    onRequestClose,
+    modalId,
+    onStatusColumnSlots,
+    onContentMaxHeight,
+    children,
+}) {
     const { keyboardInset, safeAreaInsets, windowHeight, portalInsets = {} } = useModalSizing()
     // Kept true for MODAL_EXIT_MS after isOpen flips false so the slide-out
     // can play; the render gate below is this, not isOpen.
@@ -121,6 +131,8 @@ export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusC
         onStatusColumnSlots(statusColumn.value)
         return () => onStatusColumnSlots(null)
     }, [statusColumn.value, onStatusColumnSlots])
+
+    const topGap = statusColumn.active ? SHEET_BESIDE_COLUMN_TOP_GAP : MODAL_EDGE_GAP
 
     const animate = (toValue, duration) => {
         Animated.timing(progress, {
@@ -180,7 +192,7 @@ export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusC
                 bottomInset: keyboardInset > 0 ? keyboardInset : 0,
                 sheetHeight,
                 safeAreaTop: safeAreaInsets.top,
-                topGap: MODAL_EDGE_GAP,
+                topGap,
             })
             samples = [{ time: highResNow(), y: clientY }]
             return true
@@ -302,7 +314,7 @@ export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusC
         // isMounted matters: on a reopen after a full (deferred) unmount the
         // first isOpen flush runs before the handle node exists — the effect
         // must re-run once the sheet has actually rendered.
-    }, [isOpen, isMounted, keyboardInset, safeAreaInsets.top, windowHeight])
+    }, [isOpen, isMounted, keyboardInset, safeAreaInsets.top, windowHeight, topGap])
 
     useEscapeKey(() => requestClose(), { enabled: !!isOpen })
 
@@ -394,21 +406,30 @@ export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusC
         }
     }, [isOpen])
 
+    const keyboardOpen = keyboardInset > 0
+    // With no keyboard the card paints through the home-indicator area and
+    // pads its content above it. That avoids exposing a detached strip of the
+    // page/backdrop below the sheet. When the keyboard is open it already
+    // covers that safe area, so the whole sheet rides above the keyboard.
+    const bottomPadding = SHEET_BOTTOM_PADDING + (keyboardOpen ? 0 : safeAreaInsets.bottom)
+    const sheetMaxHeight = Math.max(windowHeight - keyboardInset - safeAreaInsets.top - topGap, 0)
+    const contentMaxHeight = Math.max(sheetMaxHeight - HANDLE_STRIP_HEIGHT - bottomPadding, 0)
+    // Content that sizes itself (the comment popup) reads the room it has from the shell context;
+    // AppPopover renders its content outside this tree, so it is handed the number too.
+    const shellContextValue = useMemo(() => ({ presentation: 'sheet', contentMaxHeight }), [contentMaxHeight])
+    useEffect(() => {
+        if (!onContentMaxHeight) return undefined
+        onContentMaxHeight(contentMaxHeight)
+        return undefined
+    }, [contentMaxHeight, onContentMaxHeight])
+
     if (!isMounted || typeof document === 'undefined') return null
 
     // While exiting, the dying sheet must neither swallow the user's next tap
     // nor deliver one to its own rows — pointer events fall through to
     // nothing (the dismiss-replay guard already covers the row underneath).
     const isExiting = !isOpen
-    const keyboardOpen = keyboardInset > 0
-    // With no keyboard the card paints through the home-indicator area and
-    // pads its content above it. That avoids exposing a detached strip of the
-    // page/backdrop below the sheet. When the keyboard is open it already
-    // covers that safe area, so the whole sheet rides above the keyboard.
     const bottom = (portalInsets.bottom || 0) + (keyboardOpen ? keyboardInset : 0)
-    const bottomPadding = SHEET_BOTTOM_PADDING + (keyboardOpen ? 0 : safeAreaInsets.bottom)
-    const sheetMaxHeight = Math.max(windowHeight - keyboardInset - safeAreaInsets.top - MODAL_EDGE_GAP, 0)
-    const contentMaxHeight = Math.max(sheetMaxHeight - HANDLE_STRIP_HEIGHT - bottomPadding, 0)
     const overdragBleedHeight = dragY.interpolate({
         inputRange: [-BOTTOM_SHEET_UPWARD_DRAG_LIMIT, 0],
         outputRange: [BOTTOM_SHEET_UPWARD_DRAG_LIMIT, 0],
@@ -416,7 +437,7 @@ export default function BottomSheet({ isOpen, onRequestClose, modalId, onStatusC
     })
 
     return createPortal(
-        <ModalShellContext.Provider value={SHELL_CONTEXT_VALUE}>
+        <ModalShellContext.Provider value={shellContextValue}>
             <SheetStatusColumn
                 column={statusColumn}
                 progress={progress}

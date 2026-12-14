@@ -21,6 +21,7 @@ import GoldArea from '../GoldArea'
 import StatusColumnBar, { StatusColumnGroup } from '../StatusColumn/StatusColumnBar'
 import useStatusColumn from '../StatusColumn/useStatusColumn'
 import { STATUS_COLUMN_GOLD_HEIGHT } from '../StatusColumn/statusColumnLayout'
+import { AnnaPhoneBarContext } from '../../Anna/AnnaTopStripContext'
 
 const SECONDARY_BAR_MOBILE = 36
 const TOP_ROW_PADDING = 16
@@ -64,8 +65,10 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     // Its capsules: menu (unless the sidebar is docked) with home or the Anna | App switch; search,
     // chats, updates and more; gold.
     const navigationButtons = (showMenu && !sidebarDocked ? 1 : 0) + (viewSwitch ? 2 : 1)
+    // Behind the chat on a phone, AnnaShell's copy of this bar above the chat takes the column.
+    const behindChat = useContext(AnnaPhoneBarContext) === 'behind'
     const column = useStatusColumn({
-        enabled: !isAnonymous,
+        enabled: !isAnonymous && !behindChat,
         groups: [{ buttons: navigationButtons }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
     })
     const columnButtonStyle = column.inColumn && {

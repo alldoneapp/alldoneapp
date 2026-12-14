@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useDispatch } from 'react-redux'
 
 import store from '../../../redux/store'
+import { SIDEBAR_PICK_DATASET } from '../LoggedUserSidebar/touchFloatDismiss'
 import { hideWebSideBar } from '../../../redux/actions'
 import { translate } from '../../../i18n/TranslationService'
 import { dismissAllPopups } from '../../../utils/HelperFunctions'
@@ -49,6 +50,7 @@ function AnnaButton({ anna: { name, photo, chatShown, onOpenChat } }) {
             accessibilityLabel={`${name} – ${translate('How can I help?')}`}
             nativeID="sidebar-anna-button"
             testID="sidebar-anna-button"
+            dataSet={SIDEBAR_PICK_DATASET}
         >
             <View
                 style={[

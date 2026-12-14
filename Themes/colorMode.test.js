@@ -146,6 +146,21 @@ describe('popup surfaces', () => {
         expect(lum(DARK_PALETTE.PopupControl)).toBeGreaterThan(lum(DARK_PALETTE.PopupRaised))
     })
 
+    // 2026-12-14: the card went back to the page's card colour (a lighter card had been tried for
+    // one release); instead the veil behind a sheet or modal lifts the page, so the card stands out.
+    it('stand out in dark mode against the page under the lighter scrim', () => {
+        const { LIGHT_PALETTE, DARK_PALETTE } = require('./colorMode')
+        const rgb = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16))
+        const scrim = DARK_PALETTE.ModalScrim.match(/[\d.]+/g).map(Number)
+        const veiled = hex => rgb(hex).map((channel, index) => channel * (1 - scrim[3]) + scrim[index] * scrim[3])
+        const sum = values => values.reduce((total, value) => total + value, 0)
+        expect(sum(veiled(DARK_PALETTE.AppBackground))).toBeGreaterThan(sum(rgb(DARK_PALETTE.Popup)) + 30)
+        expect(sum(veiled(DARK_PALETTE.SurfaceRaised))).toBeGreaterThan(sum(rgb(DARK_PALETTE.Popup)) + 60)
+        // Light mode keeps the old veil, Text03 at 24%.
+        expect(LIGHT_PALETTE.ModalScrim).toBe('rgba(138, 148, 166, 0.24)')
+        expect(rgb(LIGHT_PALETTE.Text03)).toEqual([138, 148, 166])
+    })
+
     it('are what colors.Secondary200/300/400 point at', () => {
         const { colors } = require('../components/styles/global')
         const { themed } = require('./colorMode')

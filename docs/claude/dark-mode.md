@@ -39,6 +39,12 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
 - Anything that needs a concrete color (Animated color `interpolate`, canvas, three.js,
   chart libraries) must call `resolveColor` / `resolveColors` / `resolveSurfaceColor` and
   re-render through `useColorMode()`. Animated interpolation of a `var(...)` breaks.
+  A token fails quietly elsewhere too: three.js warns `Unknown color model var(--ad-…)` and paints
+  white, and a 2D canvas ignores the assignment and keeps its previous fill (the skyline's legends
+  were white or took today's blue until 2026-12-11). Imperative code that cannot re-render listens
+  with `subscribeColorMode`. A light source (lamp, glow, fire) resolves against the light palette,
+  `resolveColor(token, COLOR_MODE_LIGHT)`: in dark mode a `*100…*150` tint is the accent mixed into
+  the dark surface, so a lamp in it glows brown.
 - Alpha: `alphaColor(token, a)` or `hexColorToRGBa(token, a)` (delegates). Never
   concatenate (`colors.Text03 + '33'`) on a token.
 - Plain CSS files use `var(--ad-<Token>, <light fallback>)`. A light background without a
@@ -50,6 +56,12 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
   is `themed.PopupFieldBorder` + `PopupFieldFill`, its button bar `themed.PopupField` (recessed,
   darker than the card in dark mode); the card shadow is `themed.PopupShadow` (adds a hairline
   ring in dark mode). Never hardcode `'#091540'` / `'#162764'` or the shadow literal.
+  For one release (!1041) the dark card was a step lighter (`#2A3141`) so a menu stood out from
+  the page's cards; on 2026-12-14 Karsten chose "Backdrop heller, Popup dunkel" instead: the card
+  is the dark `SurfaceRaised` again and the veil behind sheets and modals (`MODAL_BACKDROP_COLOR`
+  = `themed.ModalScrim`) is a lighter grey in dark mode (`rgba(160,172,194,0.34)`), so the page
+  under it is lighter than the card. Light mode keeps its veil (Text03 at 24%). Pinned by
+  `colorMode.test.js`.
   three.js / canvas code that wants the navy uses the hex.
 - Popup content keeps the LIGHT palette in dark mode. It was designed for a navy card, so it
   uses light tokens (`Text04`, `Grey400`, `UtilityBlue125`) as text. `colorMode.js` re-declares

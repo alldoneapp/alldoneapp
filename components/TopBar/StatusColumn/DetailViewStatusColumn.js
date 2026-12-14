@@ -6,6 +6,7 @@ import Icon from '../../Icon'
 import { colors } from '../../styles/global'
 import StatusColumnBar, { StatusColumnGroup } from './StatusColumnBar'
 import useStatusColumn from './useStatusColumn'
+import { InStatusColumnSlotContext } from './statusColumnSlotContext'
 
 // iPhone Duo (2026-12-14, Karsten: "Bei Popups und Detail Views sollten wir die Seitenleiste auf dem
 // iPhone Duo auch besser nutzen"): in a detail view the status-bar column holds the view's own bar
@@ -64,12 +65,24 @@ export function useStatusColumnSlots({ active, buttonSize }) {
 
 export default function DetailViewStatusColumn({ enabled = true, children }) {
     const column = useStatusColumn({ enabled, groups: DETAIL_COLUMN_GROUPS })
-    const { value, setNode, filled } = useStatusColumnSlots({ active: column.owner, buttonSize: column.buttonSize })
+    // The capsules stay mounted, only hidden, while another owner holds the column. A header button
+    // that opens a bottom sheet (the ⋯, the assistant) on the outer display hands the column to that
+    // sheet (SheetStatusColumn); unmounting the capsules then unmounted the button, whose sheet closed
+    // at once, so the buttons seemed to do nothing (2026-12-14).
+    const { value, setNode, filled } = useStatusColumnSlots({
+        active: column.inColumn,
+        buttonSize: column.buttonSize,
+    })
 
     return (
         <DetailColumnContext.Provider value={value}>
-            {column.owner && (
-                <StatusColumnBar top={column.top} right={column.right} buttonSize={column.buttonSize}>
+            {column.inColumn && (
+                <StatusColumnBar
+                    top={column.top}
+                    right={column.right}
+                    buttonSize={column.buttonSize}
+                    hidden={!column.owner}
+                >
                     {[DETAIL_COLUMN_BACK, DETAIL_COLUMN_ACTIONS].map(slot => (
                         // Kept mounted while empty (the slot portals into it), hidden until filled.
                         <div
@@ -110,18 +123,34 @@ export function StatusColumnSlot({ slot, children }) {
 
     const content = typeof children === 'function' ? children(inColumn ? column.buttonSize : undefined) : children
     if (!inColumn) return content
-    return createPortal(content, node)
+    return createPortal(
+        <InStatusColumnSlotContext.Provider value={true}>{content}</InStatusColumnSlotContext.Provider>,
+        node
+    )
 }
 
 /** Whether the header's slots are drawn in the column (the header can then drop their room). */
 export const useDetailViewInColumn = () => !!useContext(DetailColumnContext)
 
 /** A round icon button of the column's size. */
-export function StatusColumnIconButton({ icon, size, onPress, testID, accessibilityLabel, color = colors.Text03 }) {
+export function StatusColumnIconButton({
+    icon,
+    size,
+    onPress,
+    testID,
+    accessibilityLabel,
+    color = colors.Text03,
+    disabled = false,
+}) {
     return (
         <TouchableOpacity
-            style={[localStyles.button, { width: size, height: size, borderRadius: size / 2 }]}
+            style={[
+                localStyles.button,
+                { width: size, height: size, borderRadius: size / 2 },
+                disabled && localStyles.disabled,
+            ]}
             onPress={onPress}
+            disabled={disabled}
             testID={testID}
             accessibilityLabel={accessibilityLabel}
         >
@@ -134,5 +163,8 @@ const localStyles = StyleSheet.create({
     button: {
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    disabled: {
+        opacity: 0.4,
     },
 })

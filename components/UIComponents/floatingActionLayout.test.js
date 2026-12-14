@@ -1,5 +1,6 @@
 import {
     getFloatingActionPlacement,
+    getInsetColumnRight,
     isFloatingActionInInsetColumn,
     FLOATING_ACTION_CLEARANCE,
     FLOATING_ACTION_POPOVER_GAP,
@@ -41,7 +42,7 @@ describe('floating action layout', () => {
         expect(isFloatingActionInInsetColumn(84)).toBe(true)
         // Fixed to the viewport, because the app tree's scroll containers clip at the inset's edge:
         // 14px from the screen's right edge puts its centre in the middle of the 84px column.
-        expect(getFloatingActionPlacement(84)).toEqual({ position: 'fixed', right: 14 })
+        expect(getFloatingActionPlacement(84)).toEqual({ position: 'fixed', right: 20 })
         expect(isFloatingActionInInsetColumn(FLOATING_ACTION_SIZE + 16)).toBe(true)
     })
 
@@ -84,5 +85,20 @@ describe('getFloatingActionInsetRight', () => {
 
     it('keeps the pane inset for a pane that ends further in', () => {
         expect(getFloatingActionInsetRight({ ...both, viewport: { active: true, right: 600 } })).toBe(0)
+    })
+})
+
+// iPhone Duo (2026-12-14): the system centres its column 48px from the right edge, 6px left of the 84px
+// inset's middle; the "+" and the capsules sit under it, not in the inset's middle.
+describe('getInsetColumnRight', () => {
+    it('centres a control 48px from the edge in the Duo’s 84px column', () => {
+        expect(getInsetColumnRight(84, 56) + 56 / 2).toBe(48)
+        expect(getInsetColumnRight(84, 50) + 50 / 2).toBe(48)
+    })
+
+    it('keeps the column gap on the left in a narrower column, and never goes right of the middle', () => {
+        expect(72 - getInsetColumnRight(72, 56) - 56).toBe(8)
+        expect(getInsetColumnRight(72, 56)).toBe(8)
+        expect(getInsetColumnRight(60, 56)).toBe(2)
     })
 })

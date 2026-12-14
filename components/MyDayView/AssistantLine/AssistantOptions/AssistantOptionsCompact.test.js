@@ -253,6 +253,44 @@ describe('on a short viewport (iPhone Duo outer display)', () => {
         expect(compactState()).toBe('true')
     })
 
+    // Karsten (2026-12-14): a tap grew the field but did not put the caret in it. On a phone the
+    // growth changes the page under the finger and WebKit drops the tap's click, so the press's end
+    // focuses the editor itself. Here: a touch on the editor's text, pointerdown and pointerup only.
+    it('puts the caret in the field when a tap grows it, even when the tap brings no click', async () => {
+        const paragraph = byTestId('editor-paragraph')
+        await act(async () => {
+            paragraph.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
+        })
+        expect(mockEditor.focus).not.toHaveBeenCalled()
+        await act(async () => {
+            paragraph.dispatchEvent(new Event('pointerup', { bubbles: true, cancelable: true }))
+        })
+        expect(compactState()).toBe('false')
+        expect(mockEditor.focus).toHaveBeenCalledTimes(1)
+        expect(mockEditor.setSelection).toHaveBeenCalledWith(0, 0)
+    })
+
+    it('does not move the caret on a press in the field once it has grown', async () => {
+        const paragraph = byTestId('editor-paragraph')
+        const tap = async () =>
+            act(async () => {
+                paragraph.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
+                paragraph.dispatchEvent(new Event('pointerup', { bubbles: true, cancelable: true }))
+            })
+        await tap()
+        mockFocused = true
+        await tap()
+        expect(mockEditor.focus).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not focus the field on a press on the send slot', async () => {
+        await act(async () => {
+            byTestId('send-button').dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
+            byTestId('send-button').dispatchEvent(new Event('pointerup', { bubbles: true, cancelable: true }))
+        })
+        expect(mockEditor.focus).not.toHaveBeenCalled()
+    })
+
     it('grows when the editor takes focus (keyboard, programmatic focus)', async () => {
         await act(async () => byTestId('editor').focus())
         expect(compactState()).toBe('false')

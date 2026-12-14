@@ -103,6 +103,29 @@ describe('useModalSizing', () => {
         tree.unmount()
     })
 
+    it('drops the bottom safe area under a keyboard that shrank the layout itself (iOS 27.3)', async () => {
+        window.innerWidth = 466
+        window.innerHeight = 306
+        mockSafeAreaInsets({ top: 0, right: 84, bottom: 34, left: 0 })
+        document.documentElement.classList.add('app-keyboard-visible')
+        try {
+            const tree = renderProbe()
+            expect(latest.keyboardInset).toBe(0)
+            expect(latest.keyboardVisible).toBe(true)
+            expect(latest.safeAreaInsets).toEqual({ top: 0, right: 84, bottom: 0, left: 0 })
+            expect(latest.maxHeight).toBe(306 - MODAL_EDGE_GAP * 2)
+
+            // Keyboard closed: the home indicator is back.
+            await act(async () => {
+                document.documentElement.classList.remove('app-keyboard-visible')
+            })
+            expect(latest.safeAreaInsets.bottom).toBe(34)
+            tree.unmount()
+        } finally {
+            document.documentElement.classList.remove('app-keyboard-visible')
+        }
+    })
+
     it('reacts to window resize', () => {
         window.innerWidth = 1024
         window.innerHeight = 768

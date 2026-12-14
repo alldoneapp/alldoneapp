@@ -142,6 +142,10 @@ const LIGHT_BASE = {
     SidebarSelected: '#D6EBFF',
     // Generic overlay used behind modals
     Backdrop: 'rgba(4, 20, 47, 0.24)',
+    // The veil behind a sheet or modal (MODAL_BACKDROP_COLOR): Text03 at 24% in light mode, as it
+    // always was. In dark mode a lighter veil, so the dark popup card stands out against the page
+    // behind it rather than sinking into it (Karsten, 2026-12-14: "Backdrop heller, Popup dunkel").
+    ModalScrim: 'rgba(138, 148, 166, 0.24)',
     Shadow: 'rgba(4, 20, 47, 0.24)',
     // Floating notification bars (the Undo bar) carry white text. Navy on the light page; in
     // dark mode the same raised card as popups, never the near-white of Text01.
@@ -185,6 +189,7 @@ const DARK_BASE = {
     SecondaryButton_Default_Occlusion: '#313B4E',
     SidebarSelected: '#1B3555',
     Backdrop: 'rgba(0, 0, 0, 0.55)',
+    ModalScrim: 'rgba(160, 172, 194, 0.34)',
     Shadow: 'rgba(0, 0, 0, 0.6)',
     Snackbar: '#1C2230',
     SnackbarShadow: '0px 0px 0px 1px rgba(255,255,255,0.08), 0px 8px 24px rgba(0,0,0,0.55)',
@@ -252,6 +257,7 @@ const POPUP_OWN_TOKENS = new Set([
     'Snackbar',
     'SnackbarShadow',
     'Backdrop',
+    'ModalScrim',
     'Shadow',
 ])
 export const isPopupScopedToken = name => !POPUP_OWN_TOKENS.has(name)

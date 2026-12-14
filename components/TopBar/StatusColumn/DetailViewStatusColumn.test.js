@@ -17,7 +17,8 @@ import DetailViewStatusColumn, {
     StatusColumnSlot,
     useDetailViewInColumn,
 } from './DetailViewStatusColumn'
-import { resetStatusColumnClaims } from './useStatusColumn'
+import useStatusColumn, { resetStatusColumnClaims } from './useStatusColumn'
+import { useInStatusColumnSlot } from './statusColumnSlotContext'
 
 const DUO = { top: 0, right: 84, bottom: 34, left: 0 }
 
@@ -78,5 +79,72 @@ describe('DetailViewStatusColumn', () => {
         render(<Header enabled={false} />)
 
         expect(screen.getByTestId('back-in-header')).toBeTruthy()
+    })
+
+    // "Link kopieren" did not fit the 50px capsule (2026-12-14): buttons drop their labels there.
+    const LabelProbe = () => <span data-testid={useInStatusColumnSlot() ? 'icon-only' : 'with-label'} />
+    const Actions = () => (
+        <DetailViewStatusColumn>
+            <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
+                <LabelProbe />
+            </StatusColumnSlot>
+        </DetailViewStatusColumn>
+    )
+
+    it('tells the buttons in a column capsule to drop their labels', () => {
+        mockInsets = DUO
+        render(<Actions />)
+
+        expect(
+            screen.getByTestId(`status-column-${DETAIL_COLUMN_ACTIONS}`).contains(screen.getByTestId('icon-only'))
+        ).toBe(true)
+    })
+
+    it('keeps the labels in the header row', () => {
+        render(<Actions />)
+
+        expect(screen.getByTestId('with-label')).toBeTruthy()
+    })
+
+    // A header button that opens a bottom sheet hands the column to the sheet (SheetStatusColumn).
+    // Unmounting the capsules then unmounted the button and closed its sheet at once (2026-12-14).
+    const Sheet = () => {
+        useStatusColumn()
+        return null
+    }
+    let mounts = 0
+    const Counted = () => {
+        React.useEffect(() => {
+            mounts += 1
+        }, [])
+        return <button type="button" data-testid="sheet-opener" />
+    }
+    const WithSheet = ({ sheet }) => (
+        <>
+            <DetailViewStatusColumn>
+                <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
+                    <Counted />
+                </StatusColumnSlot>
+            </DetailViewStatusColumn>
+            {sheet && <Sheet />}
+        </>
+    )
+
+    it('keeps its buttons mounted, only hidden, while a sheet holds the column', () => {
+        mockInsets = DUO
+        mounts = 0
+        const { rerender } = render(<WithSheet sheet={false} />)
+        const bar = () => screen.getByTestId('status-column-bar')
+        expect(bar().style.display).not.toBe('none')
+        // The first render puts the button in place and then moves it into the column.
+        const mountsInColumn = mounts
+
+        rerender(<WithSheet sheet />)
+        expect(bar().style.display).toBe('none')
+        expect(bar().contains(screen.getByTestId('sheet-opener'))).toBe(true)
+
+        rerender(<WithSheet sheet={false} />)
+        expect(bar().style.display).not.toBe('none')
+        expect(mounts).toBe(mountsInColumn)
     })
 })

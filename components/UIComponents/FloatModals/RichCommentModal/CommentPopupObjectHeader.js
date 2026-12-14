@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useContext, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import v4 from 'uuid/v4'
@@ -24,6 +24,26 @@ import AssistantPresentation from '../../../AdminPanel/Assistants/AssistantPrese
 import Header from './Header'
 import CommentPopupProjectLine from './CommentPopupProjectLine'
 import { getCommentPopupObjectStringKey } from './commentPopupObjectStrings'
+import { StatusColumnSlotsContext } from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
+import { SHEET_COLUMN_ACTIONS } from '../../ModalShell/SheetStatusColumn'
+
+/**
+ * The task's current workflow step, for the project line while the step buttons stand in the
+ * sheet's status column (CommentPopupWorkflowControls): the column has no room for the name.
+ * Null when the task shows no workflow.
+ */
+export const getCommentPopupWorkflowStepLabel = (task, projectId) => {
+    if (!task) return null
+    // Lazy: the workflow controls pull in the task backends, which this header and its tests do
+    // not otherwise load. Only runs in the sheet beside the iPhone Duo's status column.
+    const { getCommentPopupWorkflowTargets } = require('./CommentPopupWorkflowControls')
+    const { getWorkflowStepName } = require('../../../WorkflowModal/workflowNavigation')
+    const { getDelegatedTaskWorkflow } = require('../../../../utils/delegatedTaskWorkflow')
+    const owner = TasksHelper.getTaskOwner(task.userId, projectId)
+    const workflow = getDelegatedTaskWorkflow(owner?.workflow?.[projectId] || {}, task)
+    const targets = getCommentPopupWorkflowTargets(task, workflow)
+    return targets ? getWorkflowStepName(workflow, targets.currentStepId) : null
+}
 
 const WATCHED_OBJECT_TYPES = {
     tasks: watchTask,
@@ -133,7 +153,12 @@ export default function CommentPopupObjectHeader({
 
     // The popup's projectId is the project that owns the object (its comments live under it),
     // so the line names the object's real project, never merely the selected one (AT-2867).
-    const projectLine = <CommentPopupProjectLine projectId={projectId} />
+    const columnSlots = useContext(StatusColumnSlotsContext)
+    const workflowStepLabel =
+        objectType === 'tasks' && object && columnSlots?.nodes?.[SHEET_COLUMN_ACTIONS]
+            ? getCommentPopupWorkflowStepLabel(object, projectId)
+            : null
+    const projectLine = <CommentPopupProjectLine projectId={projectId} detail={workflowStepLabel} />
 
     if (loading) {
         return (

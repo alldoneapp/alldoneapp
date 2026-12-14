@@ -90,6 +90,20 @@ describe('a release published while the app is open', () => {
         expect(dispatchedTypes()).toEqual(['setNewVersion'])
     })
 
+    // A mandatory release's popup used to come at once in the shell too, and its Reload restarted
+    // the old bundle (2026-12-14). The updater shows it once the bundle is here.
+    it('in the shell fetches the bundle first for a mandatory release too', async () => {
+        mockCheckNow.mockReturnValue(true)
+        await watchFires({ major: 1, minor: 5, patch: 0, isMandatory: true })
+        expect(dispatchedTypes()).toEqual(['setNewVersion'])
+    })
+
+    it('in a browser shows the mandatory popup at once, as before', async () => {
+        mockCheckNow.mockReturnValue(false)
+        await watchFires({ major: 1, minor: 5, patch: 0, isMandatory: true })
+        expect(dispatchedTypes()).toContain('showConfirmPopup')
+    })
+
     it('in a browser shows the popup at once, as before', async () => {
         mockCheckNow.mockReturnValue(false)
         await watchFires({ major: 1, minor: 5, patch: 0 })

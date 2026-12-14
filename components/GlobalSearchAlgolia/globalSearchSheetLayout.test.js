@@ -1,9 +1,19 @@
 import { getGlobalSearchSheetLayout } from './globalSearchSheetLayout'
 
 describe('getGlobalSearchSheetLayout', () => {
-    it('drops the title and chips while the keyboard is up on a short sheet (Duo outer display)', () => {
+    it('tightens the layout (no title, one row of chips) while the keyboard is up on a short sheet (Duo outer display)', () => {
         // Measured: 678 high, keyboard and accessory bar 372, maxHeight 274.
         expect(getGlobalSearchSheetLayout({ isPhone: true, keyboardInset: 372, sheetMaxHeight: 274 })).toEqual({
+            compact: true,
+            keyboardTight: true,
+        })
+    })
+
+    it('also hides them when the keyboard shrank the layout itself (iOS 27.3 iPhone Duo)', () => {
+        // The web view becomes 306 high, so the inset reads 0 while the keyboard is up.
+        expect(
+            getGlobalSearchSheetLayout({ isPhone: true, keyboardInset: 0, keyboardVisible: true, sheetMaxHeight: 290 })
+        ).toEqual({
             compact: true,
             keyboardTight: true,
         })

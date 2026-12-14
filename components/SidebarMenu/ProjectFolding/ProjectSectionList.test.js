@@ -63,12 +63,16 @@ beforeEach(() => {
 })
 
 describe('ProjectSectionList', () => {
+    // AT-3281: "Anna on top" is the only navigation. A retired pick an account still has stored
+    // ('advanced', 'simple') gets the same rows, without the people or media the advanced one unfolded.
     it.each([
-        ['ROOT_TASKS', 'people under tasks'],
-        ['ROOT_GOALS', 'people under goals'],
-        ['ROOT_CHATS', 'chat media'],
-    ])('in the advanced sidebar unfolds what belongs to %s below its row', (tab, below) => {
-        expect(rows(tab, 'advanced')).toContain(below)
+        ['ROOT_TASKS', 'people under tasks', 'advanced'],
+        ['ROOT_GOALS', 'people under goals', 'advanced'],
+        ['ROOT_CHATS', 'chat media', 'advanced'],
+        ['ROOT_TASKS', 'people under tasks', 'simple'],
+    ])('on %s leaves out the %s of a stored %s mode (AT-3281)', (tab, below, mode) => {
+        expect(rows(tab, mode)).not.toContain(below)
+        expect(rows(tab, mode)).toEqual(rows(tab, 'sectionsTop'))
     })
 
     // AT-3121: "Anna on top" stops at the sections; people are picked in the project line on the right.
@@ -93,7 +97,7 @@ describe('ProjectSectionList', () => {
         const marked = rowsWithMarks('ProjectDetailedView', 'sectionsTop', 'ROOT_TASKS')
         expect(marked[marked.length - 1]).toBe('section:Project Settings *')
         expect(marked.filter(row => row.endsWith('*'))).toHaveLength(1)
-        expect(rows('ROOT_TASKS', 'advanced')).not.toContain('section:Project Settings')
+        expect(rows('ROOT_TASKS', 'sharedLinkSimple')).not.toContain('section:Project Settings')
     })
 
     // AT-3121: All projects has the same rows as a project, with the general settings last (the
@@ -119,8 +123,8 @@ describe('ProjectSectionList', () => {
                 'section:Settings *',
             ])
         }
-        // The advanced sidebar keeps its All projects rows as they were.
-        expect(rowsWithMarks('ROOT_TASKS', 'advanced', 'ROOT_TASKS', { allProjects: true })).not.toContain(
+        // The shared-link simple sidebar keeps its All projects rows as they were.
+        expect(rowsWithMarks('ROOT_TASKS', 'sharedLinkSimple', 'ROOT_TASKS', { allProjects: true })).not.toContain(
             'section:Wiki'
         )
     })
@@ -129,10 +133,11 @@ describe('ProjectSectionList', () => {
     // settings, in a project and in All projects; where nothing follows Chats there is no line.
     it('draws the divider right below Chats only where further rows follow', () => {
         const below = list => list[list.indexOf('section:Chats') + 1]
-        expect(below(rows('ROOT_TASKS', 'advanced'))).toBe('---')
         expect(below(rows('ROOT_TASKS', 'sectionsTop'))).toBe('---')
         expect(below(rowsWithMarks('ROOT_TASKS', 'sectionsTop', 'ROOT_TASKS', { allProjects: true }))).toBe('---')
-        expect(rowsWithMarks('ROOT_TASKS', 'advanced', 'ROOT_TASKS', { allProjects: true })).not.toContain('---')
+        expect(rowsWithMarks('ROOT_TASKS', 'sharedLinkSimple', 'ROOT_TASKS', { allProjects: true })).not.toContain(
+            '---'
+        )
         expect(rowsWithMarks('ROOT_TASKS', 'sectionsTop', 'ROOT_TASKS', { shared: true })).not.toContain('---')
     })
 

@@ -3,7 +3,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
 import Icon from '../../Icon'
-import { setShowWebSideBar } from '../../../redux/actions'
+import { hideWebSideBar, setShowWebSideBar } from '../../../redux/actions'
 import store from '../../../redux/store'
 import { getTheme } from '../../../Themes/Themes'
 import { Themes } from '../Themes'
@@ -17,8 +17,15 @@ export function MobileMenuButton({ expandSecondaryBar, style }) {
     const sidebarDocked = useSelector(state => state.sidebarDocked)
     const theme = getTheme(Themes, themeName, 'TopBarMobile.TopBarMobileStatisticArea')
 
-    const showSideBar = e => {
+    // A toggle: in the iPhone Duo's status-bar column the button stays visible beside the open drawer,
+    // and a second press closes it again (2026-12-14). DismissibleModal leaves presses on it alone.
+    const toggleSideBar = e => {
         e?.preventDefault()
+        const { showWebSideBar, smallScreenNavigation } = store.getState()
+        if (smallScreenNavigation && showWebSideBar?.visible) {
+            dispatch(hideWebSideBar())
+            return
+        }
         dispatch(setShowWebSideBar())
         if (store.getState().expandedNavPicker) expandSecondaryBar?.()
     }
@@ -27,7 +34,7 @@ export function MobileMenuButton({ expandSecondaryBar, style }) {
     return (
         <TouchableOpacity
             style={[localStyle.menu, style]}
-            onPress={showSideBar}
+            onPress={toggleSideBar}
             accessible={false}
             testID="top-bar-menu-button"
         >

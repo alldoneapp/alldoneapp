@@ -139,6 +139,37 @@ describe('usePushToTalkGesture', () => {
         expect(events[1]).toMatchObject({ type: 'end', releasedInside: true })
     })
 
+    // 2026-12-14, comment popup on the iPhone Duo: the icon under the finger is swapped for the
+    // recording pill when the take starts. A touch's end goes to the element it started on, which is
+    // then off the page and no longer bubbles to window, so the take never ended.
+    test('the release still ends the take when the element the finger went down on was removed', () => {
+        const node = mount()
+        giveRect(node)
+        const icon = document.createElement('span')
+        node.appendChild(icon)
+
+        dispatch(icon, 'touchstart', { changedTouches: [touch(1, 10, 10)] })
+        act(() => icon.remove())
+        dispatch(icon, 'touchmove', { changedTouches: [touch(1, 12, 10)] })
+        dispatch(icon, 'touchend', { changedTouches: [touch(1, 12, 10)] })
+
+        expect(events.map(event => event.type)).toEqual(['start', 'move', 'end'])
+        expect(events[2]).toMatchObject({ releasedInside: true, cancelled: false })
+    })
+
+    test('a release seen on both the touched element and window ends the take once', () => {
+        const node = mount()
+        giveRect(node)
+        const icon = document.createElement('span')
+        node.appendChild(icon)
+
+        dispatch(icon, 'touchstart', { changedTouches: [touch(1, 10, 10)] })
+        dispatch(icon, 'touchmove', { changedTouches: [touch(1, 14, 10)] })
+        dispatch(icon, 'touchend', { changedTouches: [touch(1, 14, 10)] })
+
+        expect(events.map(event => event.type)).toEqual(['start', 'move', 'end'])
+    })
+
     test('touchcancel ends the take instead of leaving the microphone running', () => {
         const node = mount()
         giveRect(node)

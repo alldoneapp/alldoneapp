@@ -268,6 +268,20 @@ read-only, editing a chat message, a popup with `hideDoneButton`) the old greyed
 Pinned by `composerMicSlot.test.js`, `RambleSendVariant.test.js`, the AT-3025 blocks in the four
 hosts' tests, both `SubmitButton.test.js` files and the wiring guard in `dictationVisibility.test.js`.
 
+## Holding the mic: the release follows the touched element (2026-12-14)
+
+On an iPhone, holding the comment popup's blue mic started a take that never ended, and the mic
+jumped sideways. A touch's move/end/cancel events go to the element the finger went down on, even
+after it left the page, and a detached element's events no longer bubble to `window`. The
+innermost element under the finger was the mic icon, which the recording pill replaces as soon as
+the take starts, so `usePushToTalkGesture`'s window listeners never saw the release. The hook now
+also listens on the touched element itself (`watchTouchTarget`; `lastTouchEvent` keeps one event
+from counting twice while the element is still attached). And a held take keeps the button's size:
+`RambleButton` draws only the pulsing dot while `hold` is set (the hold overlay shows timer and
+level); the wide pill is for a take started with a tap. Pinned by `usePushToTalkGesture.test.js`
+(release on a removed element) and `RambleHoldIndicator.test.js`. Not verified with a real
+microphone on a phone.
+
 ## Dictation vocabulary — "Alldone" is a homophone of "all done" (PT-4648)
 
 Transcription biases towards a curated product glossary in **two** places, and both are required.
