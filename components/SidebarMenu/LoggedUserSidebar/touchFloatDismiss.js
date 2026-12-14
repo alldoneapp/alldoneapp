@@ -4,6 +4,13 @@
 // content for good (iPhone Duo, 2026-12-11). While it floats, a touch outside the sidebar closes it,
 // and so does a touch pick inside it that navigates (the URL changes, which includes entering the
 // assistant). Folding a project or opening a menu inside it keeps it open. Mouse hover is untouched.
+//
+// A pick that need not change the URL (All projects, the assistant button) is marked
+// `dataSet={SIDEBAR_PICK_DATASET}` and closes the float as well: without the mark the sidebar stayed
+// open after it, unlike after a project (Karsten, 2026-12-14).
+
+export const SIDEBAR_PICK_DATASET = { sidebarPick: 'true' }
+const SIDEBAR_PICK_SELECTOR = '[data-sidebar-pick="true"]'
 
 const NAVIGATION_SETTLE_MS = 60
 
@@ -35,9 +42,17 @@ export function listenForTouchFloatDismiss(getSidebar, close) {
         if (!touchInside) return
         const sidebar = getSidebar()
         if (!sidebar || !(event.target instanceof Node) || !sidebar.contains(event.target)) return
+        // At once, before the pick's own press: switching between the assistant and the app redraws the
+        // sidebar, which ends this listener and with it a delayed close.
+        if (event.target.closest && event.target.closest(SIDEBAR_PICK_SELECTOR)) {
+            clearTimeout(timer)
+            close()
+            return
+        }
         const before = hrefAtTouch
         clearTimeout(timer)
         timer = setTimeout(() => {
+            timer = null
             if (window.location.href !== before) close()
         }, NAVIGATION_SETTLE_MS)
     }
@@ -46,7 +61,12 @@ export function listenForTouchFloatDismiss(getSidebar, close) {
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('click', onClick, true)
     return () => {
+        // A pick inside was still being checked: the sidebar is being redrawn for it (a project picked
+        // beside the assistant leaves it, which redraws the sidebar), so it navigated. Close instead of
+        // dropping the check, which left the sidebar open over the project (2026-12-14).
+        if (timer) close()
         clearTimeout(timer)
+        timer = null
         document.removeEventListener('pointerdown', onPointerDown, true)
         document.removeEventListener('click', onClick, true)
     }

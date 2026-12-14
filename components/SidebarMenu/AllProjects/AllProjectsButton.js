@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import {
     hideFloatPopup,
     hideGlobalSearchPopup,
+    hideWebSideBar,
     navigateToAllProjectsTasks,
     setGlobalSearchResults,
     updateFeedActiveTab,
@@ -13,6 +14,8 @@ import styles, { em2px, SIDEBAR_ROW_HEIGHT } from '../../styles/global'
 import { PROJECT_TYPE_ACTIVE, PROJECT_TYPE_GUIDE } from '../../SettingsView/ProjectsSettings/ProjectsSettings'
 import { checkIfSelectedAllProjects } from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import NavigationService from '../../../utils/NavigationService'
+import store from '../../../redux/store'
+import { SIDEBAR_PICK_DATASET } from '../LoggedUserSidebar/touchFloatDismiss'
 import { FOLLOWED_TAB } from '../../Feeds/Utils/FeedsConstants'
 import { ROOT_ROUTES } from '../../../utils/TabNavigationConstants'
 import { exitsOpenModals } from '../../ModalsManager/modalsManager'
@@ -88,6 +91,8 @@ export default function AllProjectsButton() {
             setGlobalSearchResults(null),
             // In every sidebar mode All projects opens its tasks (AT-3121 kept the section for a while).
             navigateToAllProjectsTasks(),
+            // Like a project: the phone drawer closes after the pick (2026-12-14).
+            ...(store.getState().smallScreenNavigation ? [hideWebSideBar()] : []),
         ])
     }
 
@@ -103,6 +108,7 @@ export default function AllProjectsButton() {
             onPress={onPress}
             onMouseEnter={onHover}
             onMouseLeave={offHover}
+            dataSet={SIDEBAR_PICK_DATASET}
         >
             {showShortcut && <ItemShortcut shortcut={'0'} />}
 

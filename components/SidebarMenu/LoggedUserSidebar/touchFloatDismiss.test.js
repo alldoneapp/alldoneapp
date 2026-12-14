@@ -56,6 +56,28 @@ describe('listenForTouchFloatDismiss', () => {
         expect(close).not.toHaveBeenCalled()
     })
 
+    // Karsten (2026-12-14): after All projects or the assistant button the sidebar stayed open, unlike
+    // after a project, because that pick need not change the URL.
+    it('closes after a marked pick even when the URL does not change (All projects, the assistant)', () => {
+        sidebar.innerHTML = '<div data-sidebar-pick="true"><span id="pick">All projects</span></div>'
+        const pick = document.getElementById('pick')
+        pointerDown(pick, 'touch')
+        pick.click()
+        // At once: switching between the assistant and the app redraws the sidebar and ends this
+        // listener, so a delayed close never came.
+        expect(close).toHaveBeenCalledTimes(1)
+        stop()
+        jest.runAllTimers()
+        expect(close).toHaveBeenCalledTimes(1)
+    })
+
+    it('closes when the sidebar is redrawn while a pick inside is still being checked', () => {
+        pointerDown(item, 'touch')
+        item.click()
+        stop()
+        expect(close).toHaveBeenCalledTimes(1)
+    })
+
     it('stops listening once the float has ended', () => {
         stop()
         pointerDown(content, 'touch')
