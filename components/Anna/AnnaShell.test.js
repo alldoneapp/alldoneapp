@@ -186,6 +186,8 @@ jest.mock('../TopBar/NotificationArea', () => () => (
     />
 ))
 jest.mock('../TopBar/ConnectionStatusChip', () => () => null)
+// The strip's buttons in the iPhone Duo's status-bar column (AnnaTopStrip); no column in these tests.
+jest.mock('../TopBar/TopBarMobile/MobileNotificationArea', () => () => null)
 // Alldone's home button, which the strip carries in place of the view switch in the "Anna on top" sidebar.
 let mockHomeLayout = null
 jest.mock('../TopBar/HomeButton', () => () => (

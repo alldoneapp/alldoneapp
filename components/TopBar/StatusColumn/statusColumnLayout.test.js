@@ -63,9 +63,9 @@ describe('statusColumnLayout', () => {
         })
     })
 
-    it('centres the capsule in the column', () => {
+    it('centres the capsule under the system’s clock and Wi-Fi ring, 48px from the edge', () => {
         expect(getStatusColumnCapsuleWidth(44)).toBe(50)
-        expect(getStatusColumnRight(84, 44)).toBe(17)
-        expect(getStatusColumnRight(84, 40)).toBe(19)
+        expect(getStatusColumnRight(84, 44)).toBe(23)
+        expect(getStatusColumnRight(84, 40)).toBe(25)
     })
 })

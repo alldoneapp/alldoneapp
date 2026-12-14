@@ -102,7 +102,7 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
             expect(tree.root.findAllByProps({ testID: 'top-bar-mobile' })).toHaveLength(0)
 
             const bar = tree.root.findByType('StatusColumnBar')
-            expect(bar.props).toEqual(expect.objectContaining({ top: 168, buttonSize: 44, right: 17 }))
+            expect(bar.props).toEqual(expect.objectContaining({ top: 168, buttonSize: 44, right: 23 }))
             const groups = bar.findAllByType('StatusColumnGroup').map(group => group.props.testID)
             expect(groups).toEqual(['status-column-navigation', 'status-column-notifications', 'status-column-gold'])
             expect(bar.findByType('MobileMenuButton')).toBeTruthy()

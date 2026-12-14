@@ -1557,10 +1557,32 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   It used to toggle the strip under the top bar, which in the column is gone: the strip opened alone
   at the page's top edge, a screen above the button, and Karsten read it as "the ⋯ does nothing".
   A second tap, a tap outside, Escape or opening a statistic closes the panel. Outside the column the
-  ⋯ still opens the strip.
-- **Inner display (desktop strip/bar).** `NotificationArea` moves search, chats and updates into one
-  capsule (`MobileNotificationArea` with `columnButtonSize`, `showMore={false}`); the strip keeps gold,
-  statistics and the view switch or home button.
+  ⋯ still opens the strip. **Glass in a popover:** react-tiny-popover's container clips to its box
+  (`overflow: hidden`). With the shadow reaching past that box, WebKit (the iPhone) drew the round
+  panel inside a grey square; Chrome hid it. So the glass sits in a transparent
+  `.status-column-more-frame` whose 12px padding holds the whole shadow and is also the gap to the
+  button (popover `padding={0}`). A test checks shadow offset + blur ≤ that padding. Any glass or
+  shadowed content inside an `AppPopover` needs the same room.
+  **Checking it on the simulator:** a Karsten report "still the old behaviour" right after a deploy
+  was the old bundle. The shell queues an OTA bundle with Capgo's `kill` delay. Capgo clears that
+  delay at launch but installs only in `appMovedToBackground`, so a queued bundle goes live after a
+  kill, a relaunch and then a background. Before judging a fix there, check
+  `Library/Preferences/app.alldone.ios.plist` in the app's data container (`nextVersion` still set
+  means it is not live) or look for the change's class name in the running bundle.
+- **Inner display (desktop strip/bar).** The strip goes too (2026-12-14, Karsten: "im aufgeklappten
+  Modus gibts immer noch die Top-Bar zu sehen"; until then only search, chats and updates moved and the
+  row stayed). `AnnaTopStrip` takes the column (`getStripColumnGroups`) and floats three capsules: the
+  view switch standing on its end (Anna, App and Both, icons only), or the home button where the
+  "Anna on top" sidebar has no switch; search, chats, updates and the ⋯ with the statistics panel;
+  gold. Everything but the switch leaves the chat first, as the strip's sides do. The logo stays out
+  (the sidebar has it). The plain desktop `TopBar` (outside AnnaShell) still keeps its row and moves
+  only search, chats and updates (`NotificationArea`).
+- **Centred under the system's column, not the inset** (2026-12-14, Karsten: "ein Tick zu weit
+  rechts und nicht richtig mittig unter dem Wifi symbol"). On both displays the inset is 84px, but iOS
+  centres the camera, clock, Wi-Fi ring and its own buttons 48px from the right edge, 6px left of the
+  inset's middle (measured from simulator screenshots: 811.75/905 on the outer, 1248/1314 on the inner
+  display). `getInsetColumnRight` (`floatingActionLayout.js`, `STATUS_COLUMN_CENTER_SHIFT`) places the
+  "+", the capsules and the sheet column there, never closer than the column gap to the content.
 - **Geometry** (`statusColumnLayout.js`, measured in the simulator): the capsules start at 168
   (portrait, below camera, clock and ring, which end at 150) or 120 (landscape, below the ring at 98)
   and end a stack gap above the "+", whose bottom includes the 34px home indicator. The button size is
@@ -1592,6 +1614,10 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   The back buttons take `columnButtonSize` and turn into round icon buttons
   (`StatusColumnIconButton`); `statusColumn.css` makes the header's bordered action boxes round. A
   capsule nothing fills stays hidden. Fullscreen views keep their row (`enabled={!isFullscreen}`).
+  A slot in the column provides `InStatusColumnSlotContext` (`statusColumnSlotContext.js`), and
+  buttons with a label drop it there: "Copy link" (`CopyLinkButton`, `NoteCopyLinkButton`) hid its
+  text only in the mobile layout, so on the inner display's desktop layout "Link kopieren" overflowed
+  the capsule (2026-12-14).
 - **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
   beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
   marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the

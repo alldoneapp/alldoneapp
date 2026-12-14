@@ -39,6 +39,12 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
 - Anything that needs a concrete color (Animated color `interpolate`, canvas, three.js,
   chart libraries) must call `resolveColor` / `resolveColors` / `resolveSurfaceColor` and
   re-render through `useColorMode()`. Animated interpolation of a `var(...)` breaks.
+  A token fails quietly elsewhere too: three.js warns `Unknown color model var(--ad-…)` and paints
+  white, and a 2D canvas ignores the assignment and keeps its previous fill (the skyline's legends
+  were white or took today's blue until 2026-12-11). Imperative code that cannot re-render listens
+  with `subscribeColorMode`. A light source (lamp, glow, fire) resolves against the light palette,
+  `resolveColor(token, COLOR_MODE_LIGHT)`: in dark mode a `*100…*150` tint is the accent mixed into
+  the dark surface, so a lamp in it glows brown.
 - Alpha: `alphaColor(token, a)` or `hexColorToRGBa(token, a)` (delegates). Never
   concatenate (`colors.Text03 + '33'`) on a token.
 - Plain CSS files use `var(--ad-<Token>, <light fallback>)`. A light background without a
