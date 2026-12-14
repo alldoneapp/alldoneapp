@@ -16,7 +16,8 @@ import {
     subscribeToGoldCounter,
 } from '../RootView/GoldCoins/goldCounterBridge'
 
-export default function GoldArea({ containerStyle }) {
+// `vertical`: the amount below the coin, for the iPhone Duo's status-bar column (TopBarMobile).
+export default function GoldArea({ containerStyle, vertical = false }) {
     const dispatch = useDispatch()
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const smallScreen = useSelector(state => state.smallScreen)
@@ -58,8 +59,10 @@ export default function GoldArea({ containerStyle }) {
                     marginRight: 8,
                 },
                 smallScreenNavigation ? theme.containerMobile : theme.container,
+                vertical && localStyle.vertical,
                 containerStyle,
             ]}
+            testID="gold-area"
             onPress={navigateToUserProfile}
         >
             <Animated.View
@@ -72,7 +75,7 @@ export default function GoldArea({ containerStyle }) {
             >
                 <Gold width={21.43} height={21.43} id="goldArea" />
             </Animated.View>
-            <Text style={[localStyle.text, theme.text]} numberOfLines={1}>
+            <Text style={[localStyle.text, theme.text, vertical && localStyle.verticalText]} numberOfLines={1}>
                 {parseNumberToUseThousand(displayedGold)}
             </Text>
         </TouchableOpacity>
@@ -93,5 +96,22 @@ const localStyle = StyleSheet.create({
         ...styles.caption2,
         marginLeft: 8,
         flexShrink: 1,
+    },
+    vertical: {
+        flexDirection: 'column',
+        justifyContent: 'center',
+        height: 'auto',
+        paddingTop: 6,
+        paddingBottom: 6,
+        paddingLeft: 0,
+        paddingRight: 0,
+        marginRight: 0,
+        backgroundColor: 'transparent',
+    },
+    verticalText: {
+        marginLeft: 0,
+        marginTop: 2,
+        fontSize: 11,
+        lineHeight: 14,
     },
 })

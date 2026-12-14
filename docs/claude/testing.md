@@ -20,6 +20,10 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
   to var, set-semantics class fields, flow without pragma, classic JSX — plus
   transform-runtime with the real runtime version so `import * as X` namespace objects are
   shared across modules (suites that mutate a mock through a namespace import rely on it).
+- **Every Jest run is in UTC** (`ci/jestTimezone.js`, the root config's `globalSetup`; the functions
+  config sets it at load). Tests are written for UTC; a direct `npx jest` used to inherit the
+  machine's zone, and on a Berlin laptop 10 date-dependent tests failed (2026-12-14). Do not rely
+  on `TZ=UTC` in the npm scripts alone.
 - **`setImmediate` in tests is guarded against outliving its file** (`ci/jestPolyfills.js`).
   jest's jsdom environment has no `setImmediate`, so the polyfill hands tests Node's real one —
   which, unlike jsdom's own timers, is not cancelled when a file's environment is torn down.

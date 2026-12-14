@@ -1,7 +1,9 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import Delta from 'quill-delta'
-import AnnaChatComposer from './AnnaChatComposer'
+import fs from 'fs'
+import path from 'path'
+import AnnaChatComposer, { ANNA_COMPOSER_MIN_HEIGHT } from './AnnaChatComposer'
 import { insertAttachmentInsideEditor, insertFilesAsAttachments } from '../Feeds/CommentsTextInput/textInputHelper'
 
 let mockInputProps, mockEditor
@@ -218,5 +220,48 @@ describe('addFiles (AT-2928)', () => {
         mockTrafficLimited = true
         expect(composer.current.addFiles(files)).toEqual([])
         expect(insertFilesAsAttachments).not.toHaveBeenCalled()
+    })
+})
+
+// AT-3262: the field rests at one line and still grows and shrinks with the text.
+describe('resting height', () => {
+    const css = fs.readFileSync(path.join(__dirname, 'anna.css'), 'utf8')
+    // The rule whose whole selector is `selector` (not a selector list that ends with it).
+    const minHeightOf = selector => {
+        const rule = css.split('}').find(block =>
+            block
+                .replace(/\/\*[\s\S]*?\*\//g, '')
+                .trim()
+                .startsWith(`${selector} {`)
+        )
+        expect(rule).toBeDefined()
+        return Number(rule.match(/min-height:\s*(\d+)px/)[1])
+    }
+
+    it('rests at one 24px line and follows the text up and down', () => {
+        render()
+        expect(ANNA_COMPOSER_MIN_HEIGHT).toBe(24)
+        expect(mockInputProps.fixedHeight).toBe(24)
+        expect(mockInputProps.autoExpand).toBe(true)
+        expect(mockInputProps.maxHeight).toBe('min(240px, 35dvh)')
+        act(() => mockInputProps.onContentSizeChange(300, 72))
+        expect(mockInputProps.fixedHeight).toBe(72)
+        act(() => mockInputProps.onContentSizeChange(300, 24))
+        expect(mockInputProps.fixedHeight).toBe(24)
+        // Never below one line, whatever the editor reports.
+        act(() => mockInputProps.onContentSizeChange(300, 0))
+        expect(mockInputProps.fixedHeight).toBe(24)
+    })
+
+    it('gives the editor the same one-line min-height in anna.css', () => {
+        expect(minHeightOf('.anna-rich-composer .ql-editor')).toBe(ANNA_COMPOSER_MIN_HEIGHT)
+    })
+
+    it('fits a call into the same one-line box, so a call never moves the chat', () => {
+        // .anna-call-audio covers the resting field: its summary row takes the text line's place.
+        expect(minHeightOf('.anna-composer-field > .anna-call-audio .anna-call-summary')).toBe(ANNA_COMPOSER_MIN_HEIGHT)
+        expect(css).not.toMatch(/\.anna-composer-slot-voice \.anna-rich-composer/)
+        // The floating call panel (AT-3038) keeps its roomy summary.
+        expect(minHeightOf('.anna-call-summary')).toBe(48)
     })
 })

@@ -17,6 +17,10 @@ import { TASK_HEADER_BOTTOM_PADDING, TASK_HEADER_TITLE_GAP } from './headerLayou
 import { useTaskChatShowsWorkflowBar } from '../TaskChatWorkflowControls'
 
 import { themed } from '../../../Themes/colorMode'
+import DetailViewStatusColumn, {
+    DETAIL_COLUMN_BACK,
+    StatusColumnSlot,
+} from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 const Header = ({
     projectId,
@@ -40,74 +44,84 @@ const Header = ({
     // right under it: with workflow buttons there, the header is just the title.
     const showAssistantLine = isFullscreen && selectedTab === DV_TAB_TASK_CHAT && accessGranted && !showsWorkflowBar
     return (
-        <View
-            style={[
-                localStyles.container,
-                isFullscreen && { paddingBottom: 8 },
-                // AT-3081: only the fullscreen assistant line still reserves its height; the regular
-                // header is exactly as tall as its two rows.
-                showAssistantLine && localStyles.fullscreenAssistantContainer,
-            ]}
-        >
-            <View style={[localStyles.upperHeader, isFullscreen && { paddingBottom: showAssistantLine ? 16 : 8 }]}>
-                {inlineBackButton && accessGranted && (
-                    <View style={localStyles.backButtonMobile}>
-                        <BackButton projectId={projectId} task={task} />
-                    </View>
-                )}
+        <DetailViewStatusColumn enabled={!isFullscreen}>
+            <View
+                style={[
+                    localStyles.container,
+                    isFullscreen && { paddingBottom: 8 },
+                    // AT-3081: only the fullscreen assistant line still reserves its height; the regular
+                    // header is exactly as tall as its two rows.
+                    showAssistantLine && localStyles.fullscreenAssistantContainer,
+                ]}
+            >
+                <View style={[localStyles.upperHeader, isFullscreen && { paddingBottom: showAssistantLine ? 16 : 8 }]}>
+                    {inlineBackButton && accessGranted && (
+                        <StatusColumnSlot slot={DETAIL_COLUMN_BACK}>
+                            {columnButtonSize =>
+                                columnButtonSize ? (
+                                    <BackButton projectId={projectId} task={task} columnButtonSize={columnButtonSize} />
+                                ) : (
+                                    <View style={localStyles.backButtonMobile}>
+                                        <BackButton projectId={projectId} task={task} />
+                                    </View>
+                                )
+                            }
+                        </StatusColumnSlot>
+                    )}
 
-                {mobile && loggedUser.isAnonymous && (
-                    <View style={localStyles.backButtonMobile}>
-                        <DVHamburgButton navigation={navigation} />
-                    </View>
-                )}
-
-                <View style={{ marginRight: 'auto', flex: 1 }}>
-                    <TaskTitle
-                        projectId={projectId}
-                        task={task}
-                        title={task.extendedName || task.name}
-                        object={task}
-                        titleType={TITLE_TASK}
-                    />
-                </View>
-                <View>{!taskTitleInEditMode ? <Indicator isSubtask={task.parentId} /> : null}</View>
-            </View>
-
-            {!isFullscreen && (
-                <View style={localStyles.bottomHeader}>
-                    {task?.userId?.startsWith(WORKSTREAM_ID_PREFIX) ? (
-                        <Icon size={24} name="workstream" color={colors.Text03} style={localStyles.userImage} />
-                    ) : photoURL != null && photoURL !== '' ? (
-                        <Image style={localStyles.userImage} source={{ uri: photoURL }} />
-                    ) : (
-                        <View style={localStyles.userImage}>
-                            <SVGGenericUser width={24} height={24} svgid={`ci_p_task_h_${projectId}`} />
+                    {mobile && loggedUser.isAnonymous && (
+                        <View style={localStyles.backButtonMobile}>
+                            <DVHamburgButton navigation={navigation} />
                         </View>
                     )}
-                    <TagList
-                        projectId={projectId}
-                        task={task}
-                        assistantId={assistantId}
-                        setAssistantId={setAssistantId}
-                        updateObjectState={updateObjectState}
-                    />
+
+                    <View style={{ marginRight: 'auto', flex: 1 }}>
+                        <TaskTitle
+                            projectId={projectId}
+                            task={task}
+                            title={task.extendedName || task.name}
+                            object={task}
+                            titleType={TITLE_TASK}
+                        />
+                    </View>
+                    <View>{!taskTitleInEditMode ? <Indicator isSubtask={task.parentId} /> : null}</View>
                 </View>
-            )}
-            {showAssistantLine && (
-                <View style={localStyles.bottomHeader}>
-                    <BotLine
-                        setFullscreen={setFullscreen}
-                        objectId={task.id}
-                        assistantId={assistantId}
-                        setAssistantId={setAssistantId}
-                        projectId={projectId}
-                        objectType={'tasks'}
-                        parentObject={task}
-                    />
-                </View>
-            )}
-        </View>
+
+                {!isFullscreen && (
+                    <View style={localStyles.bottomHeader}>
+                        {task?.userId?.startsWith(WORKSTREAM_ID_PREFIX) ? (
+                            <Icon size={24} name="workstream" color={colors.Text03} style={localStyles.userImage} />
+                        ) : photoURL != null && photoURL !== '' ? (
+                            <Image style={localStyles.userImage} source={{ uri: photoURL }} />
+                        ) : (
+                            <View style={localStyles.userImage}>
+                                <SVGGenericUser width={24} height={24} svgid={`ci_p_task_h_${projectId}`} />
+                            </View>
+                        )}
+                        <TagList
+                            projectId={projectId}
+                            task={task}
+                            assistantId={assistantId}
+                            setAssistantId={setAssistantId}
+                            updateObjectState={updateObjectState}
+                        />
+                    </View>
+                )}
+                {showAssistantLine && (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={task.id}
+                            assistantId={assistantId}
+                            setAssistantId={setAssistantId}
+                            projectId={projectId}
+                            objectType={'tasks'}
+                            parentObject={task}
+                        />
+                    </View>
+                )}
+            </View>
+        </DetailViewStatusColumn>
     )
 }
 

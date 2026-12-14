@@ -8,7 +8,7 @@ import { getAnnaHistoryWindow } from '../../functions/Assistant/annaHistoryWindo
 export const useDispatch = () => () => {}
 // AT-3032: the composer's Templates button (assistant line) imports modules that connect() at load.
 export const connect = () => Component => Component
-const user = { uid: 'demo', displayName: 'Alex', defaultProjectId: 'p1', gold: 1000 }
+const user = { uid: 'demo', displayName: 'Alex', defaultProjectId: 'p1', gold: 1000, premium: { status: 'free' } }
 const assistant = { uid: 'a1', displayName: 'Carl Code Mentor' }
 // AT-2903 `?projects`: three member projects, one with its own assistant.
 const projectAssistant = { uid: 'cto', displayName: 'Alldone CTO' }

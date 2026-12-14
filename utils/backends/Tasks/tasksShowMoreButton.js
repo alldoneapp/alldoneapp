@@ -1,6 +1,7 @@
 import moment from 'moment'
 
 import { getDb, globalWatcherUnsub, mapGoalData, mapTaskData } from '../firestore'
+import { stopGlobalWatcher } from '../stopGlobalWatcher'
 import { getRoleIdsVisibleToField } from '../firestoreAccess'
 import store from '../../../redux/store'
 import {
@@ -166,7 +167,7 @@ export const watchIfNeedShowLaterOpenTasksButton = (
 
 export const unwatchIfNeedShowLaterOpenTasksButton = (projectId, watcherKeys, checkLaterTasks, checkSomedayTasks) => {
     watcherKeys.forEach(watcherKey => {
-        if (globalWatcherUnsub[watcherKey]) globalWatcherUnsub[watcherKey]()
+        stopGlobalWatcher(watcherKey)
     })
 
     if (checkLaterTasks) store.dispatch(removeThereAreLaterOpenTasks(projectId))
@@ -222,7 +223,7 @@ export const watchIfNeedShowLaterEmptyGoalsButton = (
 }
 
 export const unwatchIfNeedShowLaterEmptyGoalsButton = (projectId, watcherKey, checkLaterGoals, checkSomedayGoals) => {
-    if (globalWatcherUnsub[watcherKey]) globalWatcherUnsub[watcherKey]()
+    stopGlobalWatcher(watcherKey)
     if (checkLaterGoals) store.dispatch(removeThereAreLaterEmptyGoals(projectId))
     else if (checkSomedayGoals) store.dispatch(removeThereAreSomedayEmptyGoals(projectId))
 }

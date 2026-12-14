@@ -1,5 +1,6 @@
 import { DAILY_APP_LOAD_DATE_STORAGE_KEY, dayReloadCoordinator } from './dayReloadCoordinator'
 import { recordNewDayEvent } from './newDayDiagnostics'
+import { reloadIntoLatestBundle } from './serviceWorkerActivation'
 export { DAILY_APP_LOAD_DATE_STORAGE_KEY } from './dayReloadCoordinator'
 
 const MIDNIGHT_GRACE_PERIOD = 1000
@@ -45,12 +46,15 @@ function storeAppLoadDate(storage, date) {
  * Reloads a browser page once when a page that was loaded on an earlier local
  * calendar day becomes active.
  *
- * On first use it records the current date as a baseline. On later days an
- * older marker triggers a reload even if the browser was fully closed
- * overnight. A page kept alive across midnight reloads from the midnight
- * timer, or from focus/visibility/pageshow when the browser resumes it later.
- * The persisted marker is browser/device-local and deliberately has no user
- * ID; account-scoped new-day acknowledgement remains independent in Firestore.
+ * A page kept alive across midnight reloads from the midnight timer, or from
+ * focus/visibility/pageshow when the browser resumes it later. A page that is
+ * booting right now is already today's full load, whatever the stored marker
+ * says: it used to reload a second time when the device was last loaded on an
+ * earlier day, which on a phone meant that the first open of every day (the
+ * system had long discarded yesterday's page) loaded the app twice. The boot
+ * only moves the marker forward. The persisted marker is browser/device-local
+ * and deliberately has no user ID; account-scoped new-day acknowledgement
+ * remains independent in Firestore.
  */
 export function startDailyAppReload({
     windowObject = typeof window === 'undefined' ? undefined : window,
@@ -74,7 +78,7 @@ export function startDailyAppReload({
     }
 
     const loadedDate = getLocalCalendarDate(now())
-    const reloadPage = reload || (() => windowObject.location.reload())
+    const reloadPage = reload || (() => reloadIntoLatestBundle({ windowObject }))
     // Reloading while offline gains nothing (with the service worker precache the
     // shell would boot, but the day's fresh data cannot load) and loses the page
     // state the user still has. Defer to the 'online' listener below instead. A
@@ -83,18 +87,14 @@ export function startDailyAppReload({
     let reloadStarted = false
     let timerId
 
-    const previousAppLoadDate = getStoredAppLoadDate(localStorage)
-    const needsStartupReload = previousAppLoadDate && previousAppLoadDate < loadedDate
-
-    // No marker means this is the first observed load on this browser/device,
-    // so use it as the baseline rather than immediately loading it twice.
-    if (!needsStartupReload) storeAppLoadDate(localStorage, loadedDate)
+    // This boot is today's full load: record it, never reload it again.
+    storeAppLoadDate(localStorage, loadedDate)
 
     const reloadIfNewLocalDay = () => {
         if (reloadStarted || documentObject.visibilityState === 'hidden' || isOffline()) return
 
         const currentDate = getLocalCalendarDate(now())
-        if (!needsStartupReload && currentDate <= loadedDate) return
+        if (currentDate <= loadedDate) return
 
         // Mark before navigating and latch in memory. Both are intentional:
         // navigation can be delayed, while storage can be unavailable.
@@ -119,15 +119,6 @@ export function startDailyAppReload({
 
     const handleVisibilityChange = () => {
         if (documentObject.visibilityState !== 'hidden') reloadIfNewLocalDay()
-    }
-
-    // Mark before navigating. The replacement document reads today's marker,
-    // which is the persisted half of the reload-loop guard. A browser-restored
-    // background tab waits until it actually becomes visible; an offline one
-    // falls through to the listeners below and reloads when connectivity is back.
-    if (needsStartupReload && documentObject.visibilityState !== 'hidden' && !isOffline()) {
-        reloadIfNewLocalDay()
-        if (reloadStarted) return () => {}
     }
 
     documentObject.addEventListener('visibilitychange', handleVisibilityChange)

@@ -13,7 +13,9 @@ import { setInitialUrl, setNavigationRoute } from '../../redux/actions'
 import { openAnalyticsConsentSettings } from '../../utils/analytics/analytics'
 import { translate } from '../../i18n/TranslationService'
 import { resolveLoginBootstrap } from './loginBootstrap'
-import { isSideBySideLogin } from './loginLayout'
+import { getLoginInsetBalance, isSideBySideLogin } from './loginLayout'
+import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
+import useWindowSize from '../../utils/useWindowSize'
 
 const LOADING_LOGIN = 'LOADING_LOGIN'
 const NORMAL_LOGIN = 'NORMAL_LOGIN'
@@ -28,6 +30,8 @@ export default function LoginScreenContent() {
         window.location.pathname.startsWith('/login') || window.location === '/' ? NORMAL_LOGIN : LOADING_LOGIN
     )
     const [{ width: windowWidth, height: windowHeight }, setWindowSize] = useState(() => Dimensions.get('window'))
+    // Re-renders when the safe-area insets settle or turn (getLoginInsetBalance below).
+    useWindowSize()
 
     useEffect(() => {
         const updateDimensions = () => {
@@ -157,7 +161,6 @@ export default function LoginScreenContent() {
     )
     const signIn = (
         <>
-            {loginType === NORMAL_LOGIN && <Text style={localStyles.title}>Sign in with Google</Text>}
             {loginType === GUIDE_LOGIN && <Text style={localStyles.title}>{templateTitle}</Text>}
             <LogInButton />
             <Text style={localStyles.subtitle}>
@@ -190,6 +193,8 @@ export default function LoginScreenContent() {
                 <View
                     style={[
                         localStyles.scrollSubContainer,
+                        // Centred on the physical screen, not beside a one-sided inset (iPhone Duo column).
+                        getLoginInsetBalance(getSafeAreaInsets()),
                         // Centred in the window; the scroll view's content does not stretch to it by itself.
                         sideBySide && [localStyles.sideBySideContainer, { minHeight: windowHeight }],
                     ]}

@@ -51,3 +51,23 @@ export const shouldPutGoalTagsOnOwnLine = ({ containerPos, titleEndPos, tagsWidt
         titleEndPos.bottom - containerPos.top > GOAL_TITLE_MULTILINE_BOTTOM
     )
 }
+
+// Phones (2026-12-14, Karsten, iPhone Duo outer display): the summary chips (milestone date and the
+// tag count) always took a row of their own under the title, even beside a short last line such as
+// "Co". They now sit at the right of the title's last line when they fit there with this gap to the
+// text; otherwise they keep their own row. Absolutely placed, so moving them never re-wraps the
+// title and the decision cannot flip back and forth.
+export const GOAL_MOBILE_TAGS_GAP = 12
+// The chips' distance from the header's right edge (`tagsArea` right: 8).
+export const GOAL_TAGS_RIGHT_OFFSET = 8
+
+/**
+ * @param containerPos  the header's client rect
+ * @param titleEndPos   the title's end-of-text marker's client rect
+ * @param tagsWidth     `measureUnwrappedRowWidth` of the collapsed chip row
+ */
+export const shouldPutMobileGoalTagsBesideTitle = ({ containerPos, titleEndPos, tagsWidth }) => {
+    if (!containerPos || !titleEndPos || !(tagsWidth > 0)) return false
+    const lastLineWidth = titleEndPos.x - containerPos.x
+    return lastLineWidth + GOAL_MOBILE_TAGS_GAP + tagsWidth + GOAL_TAGS_RIGHT_OFFSET <= containerPos.width
+}

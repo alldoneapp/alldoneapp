@@ -45,7 +45,12 @@ import {
     ProjectSectionBorderContext,
 } from '../TaskListView/TaskHierarchy'
 import ProjectMoveIndicator from '../UIComponents/ProjectMoveIndicator'
-import { GOAL_TAGS_OWN_LINE_INSET, measureUnwrappedRowWidth, shouldPutGoalTagsOnOwnLine } from './goalHeaderTagsLayout'
+import {
+    GOAL_TAGS_OWN_LINE_INSET,
+    measureUnwrappedRowWidth,
+    shouldPutGoalTagsOnOwnLine,
+    shouldPutMobileGoalTagsBesideTitle,
+} from './goalHeaderTagsLayout'
 
 export default class GoalItemPresentation extends PureComponent {
     static contextType = TaskHierarchyBackgroundContext
@@ -66,6 +71,8 @@ export default class GoalItemPresentation extends PureComponent {
             openMilestoneModal: false,
             showTagsSummarizeArea: false,
             showTagsInNextLine: false,
+            mobileTagsBesideTitle: false,
+            mobileTagsExpanded: false,
             backlinksTasksCount: 0,
             backlinkTaskObject: null,
             backlinksNotesCount: 0,
@@ -369,8 +376,10 @@ export default class GoalItemPresentation extends PureComponent {
     }
 
     needRenderTagsInNextLine = () => {
-        // The mobile summary and its expanded row determine their own height.
-        if (this.state.smallScreenNavigation) return
+        if (this.state.smallScreenNavigation) {
+            this.needRenderMobileTagsBesideTitle()
+            return
+        }
         const { showSummarizeTag } = this.getTagsData()
         if (showSummarizeTag) {
             this.setStateIfMounted({ showTagsInNextLine: false })
@@ -391,6 +400,26 @@ export default class GoalItemPresentation extends PureComponent {
                 showTagsInNextLine: shouldPutGoalTagsOnOwnLine({ containerPos, titleEndPos: elemPos, tagsWidth }),
             })
         }
+    }
+
+    // Phones: the collapsed chips go to the end of the title's last line when they fit there
+    // (goalHeaderTagsLayout.js). The expanded tags always keep their own row.
+    needRenderMobileTagsBesideTitle = () => {
+        const { projectId, goal } = this.props
+        const row = document.getElementById(`mobile_goal_tags_${projectId}_${goal.id}`)
+        const titleEnd = document.getElementById(`social_text_${projectId}_${goal.id}`)
+        const container = document.getElementById(`goal_container_${projectId}_${goal.id}`)
+        const mobileTagsBesideTitle = shouldPutMobileGoalTagsBesideTitle({
+            containerPos: container?.getBoundingClientRect(),
+            titleEndPos: titleEnd?.getBoundingClientRect(),
+            tagsWidth: measureUnwrappedRowWidth(row),
+        })
+        if (mobileTagsBesideTitle !== this.state.mobileTagsBesideTitle)
+            this.setStateIfMounted({ mobileTagsBesideTitle })
+    }
+
+    onMobileTagsExpandedChange = mobileTagsExpanded => {
+        this.setStateIfMounted({ mobileTagsExpanded })
     }
 
     onLayoutContainers = () => {
@@ -421,6 +450,8 @@ export default class GoalItemPresentation extends PureComponent {
             openMilestoneModal,
             showTagsSummarizeArea,
             showTagsInNextLine,
+            mobileTagsBesideTitle,
+            mobileTagsExpanded,
             isAnonymous,
             parentMilestonesData,
             tasksAmount,
@@ -510,6 +541,7 @@ export default class GoalItemPresentation extends PureComponent {
         // them), wrapping right-aligned with 8px between rows, instead of one absolutely
         // positioned row that ran out past the header's left border at narrow widths.
         const tagsOnOwnLine = !smallScreenNavigation && !showSummarizeTag && showTagsInNextLine
+        const mobileTagsBeside = smallScreenNavigation && mobileTagsBesideTitle && !mobileTagsExpanded
 
         return (
             <View style={[localStyles.globalContainer, inHierarchyCard && isInTaskList && { paddingTop: 0 }]}>
@@ -621,13 +653,17 @@ export default class GoalItemPresentation extends PureComponent {
                             <View
                                 style={[
                                     localStyles.tagsArea,
-                                    smallScreenNavigation && localStyles.mobileTagsArea,
+                                    smallScreenNavigation && !mobileTagsBeside && localStyles.mobileTagsArea,
                                     tagsOnOwnLine && localStyles.tagsOwnLineArea,
                                     activeDragGoalMode && { paddingRight: 28 },
                                 ]}
                             >
                                 {smallScreenNavigation ? (
                                     <GoalMobileTags
+                                        besideTitle={mobileTagsBeside}
+                                        rowNativeID={`mobile_goal_tags_${projectId}_${goal.id}`}
+                                        onRowLayout={this.onLayoutContainers}
+                                        onExpandedChange={this.onMobileTagsExpandedChange}
                                         projectId={projectId}
                                         goal={goal}
                                         assigneesIds={assigneesIds}

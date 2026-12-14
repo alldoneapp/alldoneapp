@@ -1,23 +1,20 @@
 #!/bin/sh
-# Switches the iOS shell's native config between staging and production:
-# the bundled GoogleService-Info.plist AND the matching Google sign-in URL
-# scheme (REVERSED_CLIENT_ID) in Info.plist. Both must always agree — a
-# mismatched pair breaks native Google sign-in silently.
+# Picks the FALLBACK native Firebase config (ios/App/App/GoogleService-Info.plist).
 #
-# The WEB bundle is a separate concern: a local `npm run build-web-webpack`
-# uses the root .env (staging). A production shell build needs a
-# production-env web bundle (the CI `build_web_production` artifact).
+# Since 2026-12-14 the shell no longer depends on this script: both configs ship in the app
+# (firebase/GoogleService-Info.{staging,production}.plist), Info.plist registers both Google
+# sign-in URL schemes, and AppDelegate picks at launch the config whose sender id the web bundle
+# carries (ios/App/App/FirebaseEnvironment.swift). The file written here applies only when no web
+# bundle can be read. Staging is the committed default.
+#
+# The WEB bundle decides the backend: a local `npm run build-web-webpack` uses the root .env
+# (staging); a production shell build needs the CI-built production bundle (see README).
 set -e
 cd "$(dirname "$0")"
 
 ENV="$1"
 case "$ENV" in
-    staging)
-        SCHEME="com.googleusercontent.apps.155167128714-kpc7he8kl25uvocvotnjsgpm8fblr8kg"
-        ;;
-    production)
-        SCHEME="com.googleusercontent.apps.432871424856-9chat3jb95e11snr7cf2f1vnkj2msdmq"
-        ;;
+    staging | production) ;;
     *)
         echo "usage: ./set-env.sh staging|production" >&2
         exit 1
@@ -26,15 +23,5 @@ esac
 
 cp "firebase/GoogleService-Info.$ENV.plist" ios/App/App/GoogleService-Info.plist
 
-PLIST=ios/App/App/Info.plist
-/usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" "$PLIST" 2>/dev/null || true
-/usr/libexec/PlistBuddy \
-    -c "Add :CFBundleURLTypes array" \
-    -c "Add :CFBundleURLTypes:0 dict" \
-    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
-    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $SCHEME" \
-    "$PLIST"
-
-echo "iOS shell configured for $ENV"
-echo "  plist:      firebase/GoogleService-Info.$ENV.plist -> ios/App/App/GoogleService-Info.plist"
-echo "  URL scheme: $SCHEME"
+echo "Fallback native Firebase config: firebase/GoogleService-Info.$ENV.plist -> ios/App/App/GoogleService-Info.plist"
+echo "(the shell picks the config that matches its web bundle at launch)"

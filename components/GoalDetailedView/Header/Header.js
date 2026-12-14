@@ -14,6 +14,11 @@ import ProjectHelper from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import DvBotButton from '../../UIControls/DvBotButton'
 import DvSearchButton from '../../UIControls/DvSearchButton'
 import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
+import DetailViewStatusColumn, {
+    DETAIL_COLUMN_ACTIONS,
+    DETAIL_COLUMN_BACK,
+    StatusColumnSlot,
+} from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default function Header({ goal, projectId, navigation, accessGranted, isFullscreen, setFullscreen }) {
     const showGlobalSearchPopup = useSelector(state => state.showGlobalSearchPopup)
@@ -45,66 +50,78 @@ export default function Header({ goal, projectId, navigation, accessGranted, isF
         loggedUserIsGoalOwner || !ProjectHelper.checkIfLoggedUserIsNormalUserInGuide(projectId)
 
     return (
-        <View style={[localStyles.container, isFullscreen && { paddingBottom: 8 }]}>
-            <View style={localStyles.upperHeader}>
-                {inlineBackButton && accessGranted && <BackButton projectId={projectId} goal={goal} />}
+        <DetailViewStatusColumn enabled={!isFullscreen}>
+            <View style={[localStyles.container, isFullscreen && { paddingBottom: 8 }]}>
+                <View style={localStyles.upperHeader}>
+                    {inlineBackButton && accessGranted && (
+                        <StatusColumnSlot slot={DETAIL_COLUMN_BACK}>
+                            {columnButtonSize => (
+                                <BackButton projectId={projectId} goal={goal} columnButtonSize={columnButtonSize} />
+                            )}
+                        </StatusColumnSlot>
+                    )}
 
-                {mobile && loggedUser.isAnonymous && (
-                    <View style={localStyles.backButtonMobile}>
-                        <DVHamburgButton navigation={navigation} />
+                    {mobile && loggedUser.isAnonymous && (
+                        <View style={localStyles.backButtonMobile}>
+                            <DVHamburgButton navigation={navigation} />
+                        </View>
+                    )}
+
+                    <View style={[localStyles.titleContainer, { maxHeight: maxHeight }]}>
+                        {editionMode ? (
+                            <TitleEdition goal={goal} projectId={projectId} closeTitleEdition={closeTitleEdition} />
+                        ) : (
+                            <TitlePresentation
+                                projectId={projectId}
+                                openTitleEdition={openTitleEdition}
+                                goal={goal}
+                                disabled={!accessGranted || !loggedUserCanUpdateObject}
+                                hideLastEdited={isFullscreen}
+                                maxHeight={maxHeight}
+                            />
+                        )}
+                    </View>
+                </View>
+                {!isFullscreen && (
+                    <View style={localStyles.bottomHeader}>
+                        <TagList
+                            completionMilestoneDate={completionMilestoneDate}
+                            goal={goal}
+                            projectId={projectId}
+                            accessGranted={accessGranted}
+                            loggedUserCanUpdateObject={loggedUserCanUpdateObject}
+                        />
+                        <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
+                            <>
+                                <CopyLinkButton style={{ marginRight: 8 }} />
+                                {accessGranted && (
+                                    <>
+                                        <DvSearchButton />
+                                        <DvBotButton
+                                            navItem={DV_TAB_GOAL_CHAT}
+                                            projectId={projectId}
+                                            assistantId={goal.assistantId}
+                                        />
+                                    </>
+                                )}
+                                <OpenInNewWindowButton />
+                            </>
+                        </StatusColumnSlot>
                     </View>
                 )}
-
-                <View style={[localStyles.titleContainer, { maxHeight: maxHeight }]}>
-                    {editionMode ? (
-                        <TitleEdition goal={goal} projectId={projectId} closeTitleEdition={closeTitleEdition} />
-                    ) : (
-                        <TitlePresentation
+                {isFullscreen && selectedTab === DV_TAB_GOAL_CHAT && accessGranted && (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={goal.id}
+                            assistantId={goal.assistantId}
                             projectId={projectId}
-                            openTitleEdition={openTitleEdition}
-                            goal={goal}
-                            disabled={!accessGranted || !loggedUserCanUpdateObject}
-                            hideLastEdited={isFullscreen}
-                            maxHeight={maxHeight}
+                            objectType={'goals'}
                         />
-                    )}
-                </View>
+                    </View>
+                )}
             </View>
-            {!isFullscreen && (
-                <View style={localStyles.bottomHeader}>
-                    <TagList
-                        completionMilestoneDate={completionMilestoneDate}
-                        goal={goal}
-                        projectId={projectId}
-                        accessGranted={accessGranted}
-                        loggedUserCanUpdateObject={loggedUserCanUpdateObject}
-                    />
-                    <CopyLinkButton style={{ marginRight: 8 }} />
-                    {accessGranted && (
-                        <>
-                            <DvSearchButton />
-                            <DvBotButton
-                                navItem={DV_TAB_GOAL_CHAT}
-                                projectId={projectId}
-                                assistantId={goal.assistantId}
-                            />
-                        </>
-                    )}
-                    <OpenInNewWindowButton />
-                </View>
-            )}
-            {isFullscreen && selectedTab === DV_TAB_GOAL_CHAT && accessGranted && (
-                <View style={localStyles.bottomHeader}>
-                    <BotLine
-                        setFullscreen={setFullscreen}
-                        objectId={goal.id}
-                        assistantId={goal.assistantId}
-                        projectId={projectId}
-                        objectType={'goals'}
-                    />
-                </View>
-            )}
-        </View>
+        </DetailViewStatusColumn>
     )
 }
 

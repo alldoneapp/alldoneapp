@@ -2,7 +2,7 @@ import React, { useContext, useRef, useEffect, useState } from 'react'
 import { Animated, ScrollView, StyleSheet, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
-import TopBarMobileStatisticArea from './TopBarMobileStatisticArea'
+import TopBarMobileStatisticArea, { MobileMenuButton } from './TopBarMobileStatisticArea'
 import MobileNotificationArea from './MobileNotificationArea'
 import { toggleNavPicker } from '../../../redux/actions'
 import QuotaBar, { QUOTA_BAR_MOBILE } from '../QuotaBar/QuotaBar'
@@ -17,6 +17,10 @@ import AnnaViewSwitch, {
     ANNA_VIEW_SWITCH_WIDTH,
     AnnaViewSwitchContext,
 } from '../../Anna/AnnaViewSwitch'
+import GoldArea from '../GoldArea'
+import StatusColumnBar, { StatusColumnGroup } from '../StatusColumn/StatusColumnBar'
+import useStatusColumn from '../StatusColumn/useStatusColumn'
+import { STATUS_COLUMN_GOLD_HEIGHT } from '../StatusColumn/statusColumnLayout'
 
 const SECONDARY_BAR_MOBILE = 36
 const TOP_ROW_PADDING = 16
@@ -42,6 +46,7 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     const premiumStatus = useSelector(state => state.loggedUser.premium.status)
     const expandedNavPicker = useSelector(state => state.expandedNavPicker)
     const reallySmallScreenNavigation = useSelector(state => state.reallySmallScreenNavigation)
+    const sidebarDocked = useSelector(state => state.sidebarDocked)
     const compact = compactOverride ?? reallySmallScreenNavigation
     const height = useRef(new Animated.Value(0)).current
     const [rowWidth, setRowWidth] = useState(0)
@@ -54,6 +59,20 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         rowWidth > 0 ? { left: getCenterLeft(rowWidth, centerWidth, rightWidth), marginLeft: 0 } : null
 
     const theme = getTheme(Themes, themeName, 'TopBarMobile')
+    // iPhone Duo: where the status bar takes a column on the right, the buttons float there as glass
+    // capsules (statusColumnLayout.js) and the row goes; the statistics below it stay.
+    // Its capsules: menu (unless the sidebar is docked) with home or the Anna | App switch; search,
+    // chats, updates and more; gold.
+    const navigationButtons = (showMenu && !sidebarDocked ? 1 : 0) + (viewSwitch ? 2 : 1)
+    const column = useStatusColumn({
+        enabled: !isAnonymous,
+        groups: [{ buttons: navigationButtons }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
+    })
+    const columnButtonStyle = column.inColumn && {
+        width: column.buttonSize,
+        height: column.buttonSize,
+        borderRadius: column.buttonSize / 2,
+    }
 
     const expandSecondaryBar = () => {
         dispatch(toggleNavPicker(!expandedNavPicker))
@@ -84,50 +103,79 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         </>
     )
 
-    return (
-        <View>
-            <View
-                testID="top-bar-mobile"
-                style={[localStyles.container, theme.container]}
-                onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}
-            >
-                <View
-                    testID="top-bar-mobile-left"
-                    style={[
-                        localStyles.statisticArea,
-                        leftAreaMaxWidth !== undefined && { maxWidth: leftAreaMaxWidth },
-                    ]}
-                >
-                    <TopBarMobileStatisticArea expandSecondaryBar={expandSecondaryBar} showMenu={showMenu} />
-                </View>
-                <View
-                    testID="top-bar-mobile-right"
-                    style={localStyles.notificationArea}
-                    onLayout={({ nativeEvent }) => setRightWidth(nativeEvent.layout.width)}
-                >
-                    {!isAnonymous && (
-                        <MobileNotificationArea expandSecondaryBar={expandSecondaryBar} compact={compact} />
-                    )}
-                </View>
+    const selectView = next => {
+        if (expandedNavPicker) expandSecondaryBar()
+        viewSwitch.onSelect(next)
+    }
+
+    const columnBar = column.owner && (
+        <StatusColumnBar top={column.top} right={column.right} buttonSize={column.buttonSize}>
+            <StatusColumnGroup testID="status-column-navigation">
+                {showMenu && !sidebarDocked && (
+                    <MobileMenuButton
+                        expandSecondaryBar={expandSecondaryBar}
+                        style={[localStyles.columnButton, columnButtonStyle]}
+                    />
+                )}
                 {viewSwitch ? (
-                    <View style={[localStyles.viewSwitch, centerPosition]} testID="top-bar-mobile-view-switch">
-                        <AnnaViewSwitch
-                            {...viewSwitch}
-                            iconsOnly
-                            onSelect={next => {
-                                if (expandedNavPicker) expandSecondaryBar()
-                                viewSwitch.onSelect(next)
-                            }}
-                        />
-                    </View>
+                    <AnnaViewSwitch {...viewSwitch} iconsOnly onSelect={selectView} />
                 ) : (
                     <HomeButton
                         color={theme.homeIcon}
-                        style={[localStyles.homeButton, centerPosition]}
+                        style={[localStyles.columnHomeButton, columnButtonStyle]}
                         expandSecondaryBar={expandSecondaryBar}
                     />
                 )}
-            </View>
+            </StatusColumnGroup>
+            <StatusColumnGroup testID="status-column-notifications">
+                <MobileNotificationArea expandSecondaryBar={expandSecondaryBar} columnButtonSize={column.buttonSize} />
+            </StatusColumnGroup>
+            <StatusColumnGroup testID="status-column-gold">
+                <GoldArea vertical />
+            </StatusColumnGroup>
+        </StatusColumnBar>
+    )
+
+    return (
+        <View>
+            {columnBar}
+            {!column.inColumn && (
+                <View
+                    testID="top-bar-mobile"
+                    style={[localStyles.container, theme.container]}
+                    onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}
+                >
+                    <View
+                        testID="top-bar-mobile-left"
+                        style={[
+                            localStyles.statisticArea,
+                            leftAreaMaxWidth !== undefined && { maxWidth: leftAreaMaxWidth },
+                        ]}
+                    >
+                        <TopBarMobileStatisticArea expandSecondaryBar={expandSecondaryBar} showMenu={showMenu} />
+                    </View>
+                    <View
+                        testID="top-bar-mobile-right"
+                        style={localStyles.notificationArea}
+                        onLayout={({ nativeEvent }) => setRightWidth(nativeEvent.layout.width)}
+                    >
+                        {!isAnonymous && (
+                            <MobileNotificationArea expandSecondaryBar={expandSecondaryBar} compact={compact} />
+                        )}
+                    </View>
+                    {viewSwitch ? (
+                        <View style={[localStyles.viewSwitch, centerPosition]} testID="top-bar-mobile-view-switch">
+                            <AnnaViewSwitch {...viewSwitch} iconsOnly onSelect={selectView} />
+                        </View>
+                    ) : (
+                        <HomeButton
+                            color={theme.homeIcon}
+                            style={[localStyles.homeButton, centerPosition]}
+                            expandSecondaryBar={expandSecondaryBar}
+                        />
+                    )}
+                </View>
+            )}
 
             {!isAnonymous && (
                 <Animated.View
@@ -188,6 +236,12 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 16,
         marginLeft: -18,
         overflow: 'hidden',
+    },
+    columnButton: {
+        marginRight: 0,
+    },
+    columnHomeButton: {
+        backgroundColor: 'transparent',
     },
     compactStatistics: {
         flex: 1,

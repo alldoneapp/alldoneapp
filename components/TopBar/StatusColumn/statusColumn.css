@@ -1,0 +1,77 @@
+/* iPhone Duo: the top bar's buttons as floating glass capsules in the status-bar column
+   (StatusColumnBar, statusColumnLayout.js). The surface tokens flip with the colour mode
+   (dark-mode.md), so the glass is light on a light page and dark on a dark one. */
+.status-column-bar {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px; /* STATUS_COLUMN_GROUP_GAP */
+    pointer-events: none;
+}
+.status-column-capsule {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 2px;
+    border-radius: 24px;
+    pointer-events: auto;
+    background: color-mix(in srgb, var(--ad-Surface, #ffffff) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ad-Text01, #04142f) 10%, transparent);
+    box-shadow:
+        0 6px 18px rgba(4, 20, 47, 0.14),
+        inset 0 1px 0 color-mix(in srgb, var(--ad-Surface, #ffffff) 70%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(18px) saturate(180%);
+}
+/* Every button in a capsule is a circle of the bar's button size (getStatusColumnButtonSize). */
+.status-column-capsule > * {
+    flex-shrink: 0;
+}
+/* The Anna | App switch stands on its end in the column. */
+.status-column-capsule .anna-view-switch-icons {
+    flex-direction: column;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.status-column-capsule .anna-view-switch-icons button {
+    width: var(--status-column-button-size, 44px);
+    height: var(--status-column-button-size, 44px);
+    border-radius: 50%;
+}
+/* Its open-task count on the task icon's top right, not on the gap between the buttons. */
+.status-column-capsule .anna-view-switch-icons .anna-strip-count {
+    top: 2px;
+    left: auto;
+    right: -4px;
+    transform: none;
+}
+/* A detail view's header actions in the column (DetailViewStatusColumn): the header's own buttons
+   (copy link, the assistant, more …), drawn as round icon buttons of the column's size instead of the
+   bordered boxes of the header row. */
+.status-column-detail-back,
+.status-column-detail-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+.status-column-detail-actions > * {
+    width: var(--status-column-button-size, 44px) !important;
+    height: var(--status-column-button-size, 44px) !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    top: 0 !important;
+    border-width: 0 !important;
+    border-radius: 50% !important;
+    background-color: transparent !important;
+    align-items: center !important;
+    justify-content: center !important;
+}

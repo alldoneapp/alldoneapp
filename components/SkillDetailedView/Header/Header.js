@@ -15,6 +15,11 @@ import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import { setDvIsFullScreen } from '../../../redux/actions'
 
 import { themed } from '../../../Themes/colorMode'
+import DetailViewStatusColumn, {
+    DETAIL_COLUMN_ACTIONS,
+    DETAIL_COLUMN_BACK,
+    StatusColumnSlot,
+} from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default function Header({ projectId, userHasAccessToProject }) {
     const dispatch = useDispatch()
@@ -31,39 +36,55 @@ export default function Header({ projectId, userHasAccessToProject }) {
     }
 
     return (
-        <View style={[localStyles.container, isFullScreen && { paddingBottom: 8 }]}>
-            <View style={localStyles.upperHeader}>
-                {inlineBackButton && userHasAccessToProject && <BackButton projectId={projectId} />}
+        <DetailViewStatusColumn enabled={!isFullScreen}>
+            <View style={[localStyles.container, isFullScreen && { paddingBottom: 8 }]}>
+                <View style={localStyles.upperHeader}>
+                    {inlineBackButton && userHasAccessToProject && (
+                        <StatusColumnSlot slot={DETAIL_COLUMN_BACK}>
+                            {columnButtonSize => (
+                                <BackButton projectId={projectId} columnButtonSize={columnButtonSize} />
+                            )}
+                        </StatusColumnSlot>
+                    )}
 
-                {smallScreenNavigation && isAnonymous && (
-                    <View style={localStyles.backButtonMobile}>
-                        <DVHamburgButton />
+                    {smallScreenNavigation && isAnonymous && (
+                        <View style={localStyles.backButtonMobile}>
+                            <DVHamburgButton />
+                        </View>
+                    )}
+                    <Title projectId={projectId} />
+                </View>
+                {!isFullScreen && (
+                    <View style={localStyles.bottomHeader}>
+                        <TagList projectId={projectId} />
+                        <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
+                            <>
+                                <CopyLinkButton style={{ marginRight: 8 }} />
+                                {userHasAccessToProject && (
+                                    <DvBotButton
+                                        navItem={DV_TAB_SKILL_CHAT}
+                                        projectId={projectId}
+                                        assistantId={assistantId}
+                                    />
+                                )}
+                                <OpenInNewWindowButton />
+                            </>
+                        </StatusColumnSlot>
                     </View>
                 )}
-                <Title projectId={projectId} />
+                {isFullScreen && selectedNavItem === DV_TAB_SKILL_CHAT && userHasAccessToProject && (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={skillId}
+                            assistantId={assistantId}
+                            projectId={projectId}
+                            objectType={'skills'}
+                        />
+                    </View>
+                )}
             </View>
-            {!isFullScreen && (
-                <View style={localStyles.bottomHeader}>
-                    <TagList projectId={projectId} />
-                    <CopyLinkButton style={{ marginRight: 8 }} />
-                    {userHasAccessToProject && (
-                        <DvBotButton navItem={DV_TAB_SKILL_CHAT} projectId={projectId} assistantId={assistantId} />
-                    )}
-                    <OpenInNewWindowButton />
-                </View>
-            )}
-            {isFullScreen && selectedNavItem === DV_TAB_SKILL_CHAT && userHasAccessToProject && (
-                <View style={localStyles.bottomHeader}>
-                    <BotLine
-                        setFullscreen={setFullscreen}
-                        objectId={skillId}
-                        assistantId={assistantId}
-                        projectId={projectId}
-                        objectType={'skills'}
-                    />
-                </View>
-            )}
-        </View>
+        </DetailViewStatusColumn>
     )
 }
 

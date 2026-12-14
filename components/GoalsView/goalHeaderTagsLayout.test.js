@@ -3,6 +3,9 @@ import {
     GOAL_TITLE_MULTILINE_BOTTOM,
     measureUnwrappedRowWidth,
     shouldPutGoalTagsOnOwnLine,
+    shouldPutMobileGoalTagsBesideTitle,
+    GOAL_MOBILE_TAGS_GAP,
+    GOAL_TAGS_RIGHT_OFFSET,
 } from './goalHeaderTagsLayout'
 
 /**
@@ -84,5 +87,48 @@ describe('shouldPutGoalTagsOnOwnLine', () => {
 
     it('keeps the own-line chips right of the 52px progress box and its 8px margin', () => {
         expect(GOAL_TAGS_OWN_LINE_INSET).toBe(60)
+    })
+})
+
+// iPhone Duo outer display, 2026-12-14: "Product Management for Daily Standup & Co" wrapped to two
+// lines and its milestone date and tag count took a third line although "Co" left most of the
+// second line free.
+describe('shouldPutMobileGoalTagsBesideTitle', () => {
+    const header = rect(16, 360, 0, 120)
+
+    it('puts the chips beside a short last title line', () => {
+        const titleEnd = rect(16 + 40, 0, 70, 24)
+        expect(
+            shouldPutMobileGoalTagsBesideTitle({ containerPos: header, titleEndPos: titleEnd, tagsWidth: 200 })
+        ).toBe(true)
+    })
+
+    it('keeps their own row when they would touch the text', () => {
+        const titleEnd = rect(16 + 200, 0, 70, 24)
+        expect(
+            shouldPutMobileGoalTagsBesideTitle({ containerPos: header, titleEndPos: titleEnd, tagsWidth: 200 })
+        ).toBe(false)
+    })
+
+    it('fits exactly with the gap and the right offset', () => {
+        const tagsWidth = 200
+        const room = 360 - GOAL_MOBILE_TAGS_GAP - tagsWidth - GOAL_TAGS_RIGHT_OFFSET
+        const fits = rect(16 + room, 0, 70, 24)
+        const tooFar = rect(16 + room + 1, 0, 70, 24)
+        expect(shouldPutMobileGoalTagsBesideTitle({ containerPos: header, titleEndPos: fits, tagsWidth })).toBe(true)
+        expect(shouldPutMobileGoalTagsBesideTitle({ containerPos: header, titleEndPos: tooFar, tagsWidth })).toBe(false)
+    })
+
+    it('does nothing without chips or measurements', () => {
+        const titleEnd = rect(56, 0, 70, 24)
+        expect(shouldPutMobileGoalTagsBesideTitle({ containerPos: header, titleEndPos: titleEnd, tagsWidth: 0 })).toBe(
+            false
+        )
+        expect(shouldPutMobileGoalTagsBesideTitle({ containerPos: null, titleEndPos: titleEnd, tagsWidth: 100 })).toBe(
+            false
+        )
+        expect(shouldPutMobileGoalTagsBesideTitle({ containerPos: header, titleEndPos: null, tagsWidth: 100 })).toBe(
+            false
+        )
     })
 })

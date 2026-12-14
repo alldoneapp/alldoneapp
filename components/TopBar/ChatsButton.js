@@ -21,7 +21,7 @@ import {
     useTopBarViewSelected,
 } from './topBarNavSelection'
 
-export default function ChatsButton({ color, style, onNavigate }) {
+export default function ChatsButton({ color, style, selectedStyle, badgeStyle, onNavigate }) {
     const dispatch = useDispatch()
     const archivedProjectIds = useSelector(state => state.loggedUser.archivedProjectIds)
     const templateProjectIds = useSelector(state => state.loggedUser.templateProjectIds)
@@ -56,7 +56,7 @@ export default function ChatsButton({ color, style, onNavigate }) {
 
     return (
         <TouchableOpacity
-            style={[localStyles.button, style, selected && selectedTopBarButtonStyle]}
+            style={[localStyles.button, style, selected && selectedTopBarButtonStyle, selected && selectedStyle]}
             onPress={onPress}
             accessible={false}
             testID="top-bar-chats-button"
@@ -64,7 +64,7 @@ export default function ChatsButton({ color, style, onNavigate }) {
             <Icon size={24} name={'message-circle'} color={selected ? SELECTED_TOP_BAR_ICON_COLOR : color} />
 
             {badge.amount > 0 && (
-                <View style={localStyles.badge}>
+                <View style={badgeStyle || localStyles.badge}>
                     <AmountTag feedAmount={badge.amount} isFollowedButton={badge.isFollowed} />
                 </View>
             )}

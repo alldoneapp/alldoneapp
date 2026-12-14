@@ -355,14 +355,28 @@ Pinned by `AnnaShell.test.js` ("Anna on top"), `SidebarAnnaButton.test.js`,
 **The whole two-line field takes a click (AT-3028).** Auto-expand sets Quill's container and
 editor to `height: auto`, so the contenteditable was one line tall inside the 56px field and the
 blank line under "Start a new chat" was dead frame. `assistantInput.css` gives the composer's
-`.ql-editor` a 48px `min-height` (the two resting lines; the Anna composer does the same in
-`anna.css`), which leaves the measured resting height at 48 + 8 = 56. The field's few pixels of
+`.ql-editor` a `min-height` of the resting lines (two, 48px, until 2026-12-11; one, 24px, since
+then; the Anna composer follows in `anna.css`, AT-3262), which leaves the measured resting height
+at min-height + 8. The field's few pixels of
 padding go through `assistantComposerFocus.js`: a `mousedown` on the `assistant-composer-field`
 wrapper (the field only, never the toolbar) focuses the editor at the end of its text. It must
 check `field.contains(target)`: the + and the mic are portalled out of the field, and React
 bubbles their presses through it. Pinned by `assistantComposerFocus.test.js` (also the CSS value
 against `assistantInputLayout.js`), `AssistantOptionsFocus.test.js` and `browser-tests/at3028`
 (real Chromium: click, tap, padding, toolbar controls, and a control run with the old CSS).
+
+**The assistant line rests as one row on short viewports (2026-12-14).** At a viewport height of
+720px or less (`ASSISTANT_LINE_SHORT_VIEWPORT_MAX_HEIGHT`: the iPhone Duo's 678/669, an iPhone SE,
+phones in landscape) the composer box rests as ONE row, the text field plus the send slot (the blue
+mic while empty), 46px instead of 88px. The rest of the toolbar is hidden with `display: none`,
+never unmounted: the + and the mic are portalled into its slots. `useCompactAssistantComposer.js`
+grows it back to the full box on a press in the FIELD or when anything in the box takes focus. A
+press on the send slot does not grow it: push-to-talk holds that button and the growth would move
+it from under the finger. It stays grown while the field holds text or has focus, and goes back on
+a press outside the line, but not on a press inside an open popover, sheet or modal, nor while one
+is open: the Templates and model pickers open from the hidden toolbar. A send also collapses it.
+The header row is unchanged. The skeleton reserves the compact height on a short viewport. The box
+carries `data-compact`. Pinned by `AssistantOptionsCompact.test.js` and `AssistantLineSkeleton.test.js`.
 
 **The composer box outline (AT-3031).** The assistant line's composer box rests on a 1px
 `colors.UtilityBlue150` border (adaptive: light pastel blue / blue mixed into the dark surface;
@@ -1039,6 +1053,18 @@ name, so the row fits at 320px. Anna passes it `position` (open upwards) and a w
 and the list opened inside the workspace pane, away from its button. The same applies to any other
 popup put in the Anna chat pane: pass a viewport.
 
+**The Anna composer rests at one line (AT-3262, 2026-12-12).** Product owner feedback (iPhone,
+keyboard open): the blank second line under the placeholder cost height. `ANNA_COMPOSER_MIN_HEIGHT`
+(24, `AnnaChatComposer.js`) and the `.anna-rich-composer .ql-editor` `min-height` in `anna.css`
+must stay equal: the editor's `scrollHeight` (which includes the CSS min-height) feeds
+`fixedHeight`. Wrapping still grows the field up to `min(240px, 35dvh)`; the empty box is 98px
+(was 122px). A call's `.anna-call-audio` covers exactly that resting box (AT-2779: no layout jump
+when a call starts or ends), so inside `.anna-composer-field` its summary is ONE 24px row (22px
+meters, label beside the clock); decided with the product owner instead of letting the box grow
+during calls. The floating call panel (AT-3038) keeps the roomy two-row summary. Pinned by
+`AnnaChatComposer.test.js` ("resting height") and `CALL_AUDIO_ONLY=1 node
+browser-tests/anna-workspace/run.js` (98px box and 22px meters at 1440/1024/390/320, no jump).
+
 **No project chip in the Anna composer (AT-3055, 2026-11-16).** The composer used to carry a
 project chip (AT-2903; on the field's top edge since AT-3032). The product owner removed it:
 "Dont show the project tag in the assistant mode chat input field. Its enough to just select the
@@ -1397,6 +1423,16 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   from the inner to the outer display (867 to about 618 CSS px) read as an open keyboard and hid
   the "+" until blur. Trade-off: rotating an Android phone with the keyboard already up reports it
   closed until it next opens or the field blurs (only the "+" reads the signal).
+- **Insets can settle after the first reading** (2026-12-14). On some cold starts of the iOS shell
+  the first `getSafeAreaInsets()` returned 0 and WebKit published the Duo column's 84px a moment
+  later at the same size, so the cache kept 0: the login sat off centre and the column lost its paint
+  until the next rotation. `safeAreaInsets.js` re-reads for 5s after start (and on `load`,
+  `pageshow`, visible again); a difference drops the cache and fires `SAFE_AREA_CHANGE_EVENT`, on
+  which `useWindowSize` re-renders. A component that reads the insets must re-render through
+  `useWindowSize`.
+- **The login centres on the physical screen.** `<body>` pads each side by its own inset, so with
+  the Duo column the login sat 42px left of the middle; `getLoginInsetBalance` pads the opposite
+  side by the difference.
 - **Never size from a module-load `Dimensions` reading**; the screen changes while the app runs.
   `TaskItemTags` uses `calc(100vw - 24px)`.
 - **Content that overflows past the right edge is invisible on a plain phone but shows in a side
@@ -1498,6 +1534,81 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
 - **What a fold keeps.** Checked in the simulator: Both, the open route and the "+" survive closing
   and opening. The note side chat needs 970px of content (`SIDE_CHAT_MIN_CONTENT_WIDTH`), so it never
   opens on the Duo.
+
+### Top bar buttons in the status-bar column (iPhone Duo P3, 2026-12-14)
+
+Apple's own apps use the column for their bar buttons (Settings: back right below the Wi-Fi ring,
+search at the bottom; Safari: back and reader on top, new tab and tabs in a capsule at the bottom)
+and drop the navigation bar. Alldone does the same wherever the right inset holds a column
+(`hasStatusColumn` = `isFloatingActionInInsetColumn`, the same rule as the "+"):
+
+- **Outer display (phone bar).** `TopBarMobile` drops its row and floats three glass capsules
+  (`StatusColumnBar`): menu (not beside a docked sidebar) with home or the Anna | App switch standing on
+  its end; search, chats, updates and more; gold (`GoldArea vertical`, the coin over its amount, still
+  `nativeID="goldArea"` for the flying coins). The content gains the row's 56px.
+- **The column's ⋯** (2026-12-14) opens the statistics (done tasks, quota or premium) as a glass panel
+  beside the button (`StatusColumnMoreButton`: `AppPopover` with `useSheet={false}`, position left).
+  It used to toggle the strip under the top bar, which in the column is gone: the strip opened alone
+  at the page's top edge, a screen above the button, and Karsten read it as "the ⋯ does nothing".
+  A second tap, a tap outside, Escape or opening a statistic closes the panel. Outside the column the
+  ⋯ still opens the strip.
+- **Inner display (desktop strip/bar).** `NotificationArea` moves search, chats and updates into one
+  capsule (`MobileNotificationArea` with `columnButtonSize`, `showMore={false}`); the strip keeps gold,
+  statistics and the view switch or home button.
+- **Geometry** (`statusColumnLayout.js`, measured in the simulator): the capsules start at 168
+  (portrait, below camera, clock and ring, which end at 150) or 120 (landscape, below the ring at 98)
+  and end a stack gap above the "+", whose bottom includes the 34px home indicator. The button size is
+  the largest of 44/40/36 that fits (`getStatusColumnButtonSize`): 44 with menu and home, 40 with the
+  Anna | App switch. A change to the capsules' padding, border or gaps must change the model too
+  (`statusColumn.css` and `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
+- **One owner.** On a phone AnnaShell shows its own `TopBarMobile` above the chat while Alldone's stays
+  mounted behind it. `useStatusColumn` lets the last mounted bar own the column (a claim stack); every
+  bar in the column hides its row, only the owner draws. Clicks inside the portal still bubble through
+  the React tree, so AnnaShell's `onClickCapture` (leave the chat first) applies as before.
+- **Portal like the "+".** The bar is `position: fixed` in `<body>` at `SYSTEM_INSET_PAINT_Z_INDEX + 1`,
+  so drawers, sheets and modals cover it. `<body>` is outside `.anna-shell`, so the bar carries
+  `ANNA_THEME_VARIABLES` itself for the view switch. The glass is `color-mix` of `--ad-Surface` with
+  `backdrop-filter`, so it flips with dark mode.
+- **Status bar text follows the app's colour mode** (2026-12-14). iOS colours the clock, Wi-Fi and
+  battery from the device's appearance, so with Alldone set to Dark on a light phone (or Light on a
+  dark one) they were dark on the dark page; on the Duo they sit in the column in plain view.
+  `Themes/colorMode.js` `applyMode` calls `utils/nativeStatusBar.js`, which sends the resolved mode
+  to `AppAppearancePlugin.swift` (`setMode` → `bridge.statusBarStyle` `.lightContent` /
+  `.darkContent`). Native, so only shells built with the plugin get it; older shells have no
+  `AppAppearance` plugin and keep iOS's choice.
+- **Detail views use the column** (2026-12-14, Karsten: "Bei Popups und Detail Views sollten wir
+  die Seitenleiste auf dem iPhone Duo auch besser nutzen"). Every `[Entity]DetailedView` header
+  (task, goal, project, assistant, skill, contact, user, note, chat) wraps itself in
+  `DetailViewStatusColumn`, which claims the column like a bar and draws two capsules: back (←) and
+  the header's actions (copy link, assistant, ⋯ …). The header puts the buttons in
+  `StatusColumnSlot`s (`DETAIL_COLUMN_BACK` / `DETAIL_COLUMN_ACTIONS`); a slot portals into its
+  capsule when the column is there and renders in place otherwise, so the title gets the full width.
+  The back buttons take `columnButtonSize` and turn into round icon buttons
+  (`StatusColumnIconButton`); `statusColumn.css` makes the header's bordered action boxes round. A
+  capsule nothing fills stays hidden. Fullscreen views keep their row (`enabled={!isFullscreen}`).
+- **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
+  beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
+  marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the
+  column shows the page under the scrim, and the clock and Wi-Fi ring keep the page's colour.
+  `SheetStatusColumn` (inside `BottomSheet`) claims the column while the sheet is open and draws:
+  the close capsule right below the system glyphs (a popup's own `FollowUp/CloseButton`, and global
+  search's ×, portal there through `SHEET_COLUMN_CLOSE`; without one a plain × closes like the
+  scrim), and the `SHEET_COLUMN_PRIMARY` slot where the "+" sits (just above the keyboard when it is
+  up). Add task's `DoneButton` stands there as a blue ✓; Enter still adds. Gotchas:
+    - `AppPopover` renders popup content outside the sheet's React tree (a preserved DOM host), so the
+      sheet hands its slots up through `onStatusColumnSlots` and `AppPopover` provides them to the
+      content (`null` for popovers, so popover content never reaches a detail view's column).
+    - `SheetStatusColumn` renders one tree shape with and without the column. Switching shape remounted
+      the sheet, its Animated views detached from `progress`, which stops the running animation: the
+      search sheet stayed at opacity 0 (`SheetStatusColumn.test.js` pins one mount).
+    - The list's "+" stays under the light scrim beside other popups, as on every phone.
+- **Global search with the keyboard on a short screen.** The outer display (678 high, keyboard and
+  accessory bar about 372) leaves the sheet under 300px. The title, two rows of chips and the
+  divider filled it, and no result showed while typing. `globalSearchSheetLayout.js`
+  `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, chips, divider and ×
+  (beside the column the × stays, in the column). The scrim, a swipe and Escape still close the
+  sheet, and the chips return when the keyboard goes.
+  Add Task fits as it is (title, project row, input and buttons in about 265px).
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at

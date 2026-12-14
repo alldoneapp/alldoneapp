@@ -58,6 +58,12 @@ export async function loadSkylineStatistics(userId, projectIds, startDate, today
         projectIds.map(async projectId => {
             const cacheKey = `${userId}|${projectId}|${fromDay}|${yesterdayDay}`
             if (!pastRangeCache.has(cacheKey)) {
+                // A new day makes a new key. Drop this project's older ranges first, or a tab kept
+                // open for N days holds N copies of the year per project.
+                const projectPrefix = `${userId}|${projectId}|`
+                pastRangeCache.forEach((_, key) => {
+                    if (key.startsWith(projectPrefix)) pastRangeCache.delete(key)
+                })
                 // A failed read is not remembered, so the next mount (e.g. after reconnecting)
                 // tries again instead of showing a flat year for the rest of the session.
                 const pending = safeRead(projectId, userId, fromDay, yesterdayDay, () =>
@@ -77,3 +83,4 @@ export async function loadSkylineStatistics(userId, projectIds, startDate, today
 }
 
 export const __resetSkylineStatisticsCache = () => pastRangeCache.clear()
+export const __getSkylineStatisticsCacheKeys = () => Array.from(pastRangeCache.keys())

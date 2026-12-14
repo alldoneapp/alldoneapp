@@ -17,6 +17,10 @@ import { DV_TAB_CONTACT_CHAT } from '../../../utils/TabNavigationConstants'
 import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import { setProjectContactName } from '../../../utils/backends/Contacts/contactsFirestore'
 import ProjectMoveIndicator from '../../UIComponents/ProjectMoveIndicator'
+import DetailViewStatusColumn, {
+    DETAIL_COLUMN_BACK,
+    StatusColumnSlot,
+} from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default function Header({ contact, disabled, isFullscreen, setFullscreen, projectId }) {
     const loggedUser = useSelector(state => state.loggedUser)
@@ -89,102 +93,121 @@ export default function Header({ contact, disabled, isFullscreen, setFullscreen,
     const disabledBtn = contact.displayName === contactName || contactName === ''
 
     return (
-        <View
-            style={[localStyles.container, isFullscreen && !accessGranted && localStyles.sharedChatContainer]}
-            dataSet={{ annaObjectType: 'contact', annaObjectId: contact.uid, annaProjectId: projectId }}
-        >
-            <View style={[localStyles.upperHeader, isFullscreen && { paddingBottom: accessGranted ? 16 : 8 }]}>
-                {inlineBackButton && accessGranted && (
-                    <View style={localStyles.backButtonMobile}>
-                        <BackButton user={contact} projectIndex={project.index} />
-                    </View>
-                )}
+        <DetailViewStatusColumn enabled={!isFullscreen}>
+            <View
+                style={[localStyles.container, isFullscreen && !accessGranted && localStyles.sharedChatContainer]}
+                dataSet={{ annaObjectType: 'contact', annaObjectId: contact.uid, annaProjectId: projectId }}
+            >
+                <View style={[localStyles.upperHeader, isFullscreen && { paddingBottom: accessGranted ? 16 : 8 }]}>
+                    {inlineBackButton && accessGranted && (
+                        <StatusColumnSlot slot={DETAIL_COLUMN_BACK}>
+                            {columnButtonSize =>
+                                columnButtonSize ? (
+                                    <BackButton
+                                        user={contact}
+                                        projectIndex={project.index}
+                                        columnButtonSize={columnButtonSize}
+                                    />
+                                ) : (
+                                    <View style={localStyles.backButtonMobile}>
+                                        <BackButton user={contact} projectIndex={project.index} />
+                                    </View>
+                                )
+                            }
+                        </StatusColumnSlot>
+                    )}
 
-                {!editContactName ? (
-                    <TouchableOpacity
-                        style={[localStyles.upperHeader, { flex: 1 }]}
-                        onPress={toggleEditContactName}
-                        disabled={!accessGranted || disabled}
-                    >
-                        <View style={[localStyles.upperHeader, { flex: 1 }]}>
-                            <View style={{ marginRight: 'auto', flex: 1 }}>
-                                <UserTitle contact={contact} project={project} isContact={true} />
-                            </View>
-                            <View>
-                                <Indicator />
-                            </View>
-                        </View>
-                    </TouchableOpacity>
-                ) : (
-                    <View ref={mainContainer} style={[localStyles.inputContainer]} onLayout={updateInputWidth}>
-                        <View
-                            style={[
-                                localStyles.textInputContainer,
-                                focused ? localStyles.inputContainerFocused : localStyles.inputContainerBlurred,
-                                { width: inputWidth },
-                            ]}
+                    {!editContactName ? (
+                        <TouchableOpacity
+                            style={[localStyles.upperHeader, { flex: 1 }]}
+                            onPress={toggleEditContactName}
+                            disabled={!accessGranted || disabled}
                         >
-                            <Dismissible
-                                disabled={exitsOpenModals()}
-                                click={true}
-                                escape={true}
-                                onDismiss={cancelEditForm}
+                            <View style={[localStyles.upperHeader, { flex: 1 }]}>
+                                <View style={{ marginRight: 'auto', flex: 1 }}>
+                                    <UserTitle contact={contact} project={project} isContact={true} />
+                                </View>
+                                <View>
+                                    <Indicator />
+                                </View>
+                            </View>
+                        </TouchableOpacity>
+                    ) : (
+                        <View ref={mainContainer} style={[localStyles.inputContainer]} onLayout={updateInputWidth}>
+                            <View
+                                style={[
+                                    localStyles.textInputContainer,
+                                    focused ? localStyles.inputContainerFocused : localStyles.inputContainerBlurred,
+                                    { width: inputWidth },
+                                ]}
                             >
-                                <CustomTextInput3
-                                    ref={inputText}
-                                    numberOfLines={1}
-                                    autoFocus={true}
-                                    initialTextExtended={contactName}
-                                    onKeyPress={onInputKeyPress}
-                                    placeholderTextColor={colors.Text03}
-                                    containerStyle={[
-                                        localStyles.textInput,
-                                        !focused ? localStyles.inputTextBlurred : undefined,
-                                        { width: inputWidth },
-                                    ]}
-                                    onFocus={onFocus}
-                                    onBlur={onBlur}
-                                    onChangeText={onChangeText}
-                                    projectId={projectId}
-                                    projectIndex={project.index}
-                                    placeholder="Write the name of the contact"
-                                    singleLine={true}
-                                    forceTriggerEnterActionForBreakLines={applyTitleChanges}
-                                />
-                            </Dismissible>
-                        </View>
+                                <Dismissible
+                                    disabled={exitsOpenModals()}
+                                    click={true}
+                                    escape={true}
+                                    onDismiss={cancelEditForm}
+                                >
+                                    <CustomTextInput3
+                                        ref={inputText}
+                                        numberOfLines={1}
+                                        autoFocus={true}
+                                        initialTextExtended={contactName}
+                                        onKeyPress={onInputKeyPress}
+                                        placeholderTextColor={colors.Text03}
+                                        containerStyle={[
+                                            localStyles.textInput,
+                                            !focused ? localStyles.inputTextBlurred : undefined,
+                                            { width: inputWidth },
+                                        ]}
+                                        onFocus={onFocus}
+                                        onBlur={onBlur}
+                                        onChangeText={onChangeText}
+                                        projectId={projectId}
+                                        projectIndex={project.index}
+                                        placeholder="Write the name of the contact"
+                                        singleLine={true}
+                                        forceTriggerEnterActionForBreakLines={applyTitleChanges}
+                                    />
+                                </Dismissible>
+                            </View>
 
-                        <View ref={buttonsContainer} style={localStyles.buttonsContainer}>
-                            <Button
-                                type={'secondary'}
-                                icon={'x'}
-                                buttonStyle={localStyles.secondaryBtn}
-                                onPress={cancelEditForm}
-                            />
-                            <Button type={'primary'} icon={'save'} disabled={disabledBtn} onPress={applyTitleChanges} />
+                            <View ref={buttonsContainer} style={localStyles.buttonsContainer}>
+                                <Button
+                                    type={'secondary'}
+                                    icon={'x'}
+                                    buttonStyle={localStyles.secondaryBtn}
+                                    onPress={cancelEditForm}
+                                />
+                                <Button
+                                    type={'primary'}
+                                    icon={'save'}
+                                    disabled={disabledBtn}
+                                    onPress={applyTitleChanges}
+                                />
+                            </View>
                         </View>
+                    )}
+                    <ProjectMoveIndicator object={contact} projectId={projectId} showLabel />
+                </View>
+
+                {!isFullscreen && (
+                    <View style={localStyles.bottomHeader}>
+                        <TagList project={project} contact={contact} />
                     </View>
                 )}
-                <ProjectMoveIndicator object={contact} projectId={projectId} showLabel />
+                {isFullscreen && selectedNavItem === DV_TAB_CONTACT_CHAT && accessGranted && (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={contact.uid}
+                            assistantId={contact.assistantId}
+                            projectId={projectId}
+                            objectType={'contacts'}
+                        />
+                    </View>
+                )}
             </View>
-
-            {!isFullscreen && (
-                <View style={localStyles.bottomHeader}>
-                    <TagList project={project} contact={contact} />
-                </View>
-            )}
-            {isFullscreen && selectedNavItem === DV_TAB_CONTACT_CHAT && accessGranted && (
-                <View style={localStyles.bottomHeader}>
-                    <BotLine
-                        setFullscreen={setFullscreen}
-                        objectId={contact.uid}
-                        assistantId={contact.assistantId}
-                        projectId={projectId}
-                        objectType={'contacts'}
-                    />
-                </View>
-            )}
-        </View>
+        </DetailViewStatusColumn>
     )
 }
 

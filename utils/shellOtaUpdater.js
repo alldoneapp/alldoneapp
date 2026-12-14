@@ -7,8 +7,10 @@ import { isCapacitorShell } from './CapacitorShell'
 // ci/buildOtaBundle.js; the /ota/** CORS header in firebase.json is what lets
 // a capacitor:// origin read the manifest). The shell checks that manifest on
 // boot and whenever it returns to the foreground, downloads a differing
-// version through @capgo/capacitor-updater, and applies it — so an installed
-// iOS app tracks web deploys without an App Store release.
+// version through @capgo/capacitor-updater, and queues it for the next start of
+// the app (never a reload while it is in use) — so an installed iOS app tracks
+// web deploys without an App Store release. A queued bundle is offered through the
+// update popup; its Reload switches at once (applyQueuedShellUpdate).
 //
 // Update policy: only bundles whose ota-version.json carries channel 'ci' ever
 // self-update, and only TO a latest.json also carrying channel 'ci'. A locally
@@ -95,6 +97,123 @@ const readJson = async url => {
     return await response.json()
 }
 
+// The version (and bundle id) already downloaded and queued for the next start in this JS context.
+let queuedVersion = null
+let queuedBundleId = null
+
+/**
+ * Queues a downloaded bundle for the NEXT START of the app, never for now.
+ *
+ * `set()` used to swap the bundle at once: the webview reloaded a few seconds after the user
+ * opened the app, under their hands. Worse, that in-place reload could leave the new page's
+ * Firestore stuck (2026-12-13, production: the reloaded page never got its tasks or Anna's
+ * conversation, while two later cold starts of the same bundle were fine). `next()` keeps this
+ * session running; the `kill` delay condition keeps the plugin from swapping on the next
+ * background too, which would be the same in-place reload, only out of sight. The bundle becomes
+ * active when iOS or the user ends the app and it starts again, the same rule the web app
+ * follows since its service worker waits for the next start (docs/claude/offline.md).
+ */
+export const queueBundleForNextStart = async (updater, bundle) => {
+    try {
+        await updater.setMultiDelay({ delayConditions: [{ kind: 'kill' }] })
+    } catch (error) {
+        // Without the condition the plugin applies the bundle on the next background, which
+        // is still better than reloading in the foreground.
+        console.warn('[shellOta] could not hold the update until the next start:', error)
+    }
+    await updater.next({ id: bundle.id })
+    queuedVersion = bundle.version
+    queuedBundleId = bundle.id
+}
+
+// A queued bundle is announced like a web release (2026-12-14, Karsten: "Wenn es ein Update gibt
+// sollte es wieder das Reload needed popup geben"): the optional-version popup and the sidebar
+// refresher. Their Reload goes through deleteCacheAndRefresh -> appReloader.reload ->
+// applyQueuedShellUpdate below. Once per JS context, so a dismissed popup does not come back on
+// every resume. Redux is required lazily for the evaluation-order reason in the header.
+let announced = false
+const announceQueuedUpdate = () => {
+    if (announced) return
+    announced = true
+    try {
+        // eslint-disable-next-line global-require
+        const store = require('../redux/store').default
+        // eslint-disable-next-line global-require
+        const actions = require('../redux/actions')
+        const { alldoneNewVersion, alldoneVersion } = store.getState()
+        const hasNewVersionNumber = !!alldoneNewVersion && (alldoneNewVersion.major > 0 || alldoneNewVersion.minor > 0)
+        const hasVersionNumber = !!alldoneVersion && (alldoneVersion.major > 0 || alldoneVersion.minor > 0)
+        store.dispatch([
+            // In the shell the running bundle always counts as current (runningBundle.js), so the
+            // stored release number is the one hosting serves, i.e. the one queued here.
+            ...(!hasNewVersionNumber && hasVersionNumber ? [actions.setNewVersion(alldoneVersion)] : []),
+            actions.setShowSideBarVersionRefresher(true),
+            actions.setShowOptionalVersionNotification(true),
+        ])
+    } catch (error) {
+        console.warn('[shellOta] could not offer the update:', error)
+    }
+}
+
+// How long the switch waits for Firestore to shut down. The in-place reload of 2026-12-13 left the
+// new page's Firestore stuck while the old page's client was still running; terminating it first
+// releases its IndexedDB lease and listeners. Best effort: the switch happens either way.
+export const SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS = 1500
+
+const shutDownFirestore = async () => {
+    try {
+        // eslint-disable-next-line global-require
+        const db = require('./backends/firestore').getDb()
+        if (!db || typeof db.terminate !== 'function') return
+        await Promise.race([
+            db.terminate(),
+            new Promise(resolve => setTimeout(resolve, SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS)),
+        ])
+    } catch (error) {
+        // The switch must happen anyway.
+    }
+}
+
+/**
+ * Switches to the queued bundle NOW. Only for a reload the user asked for (the Reload of the
+ * update popup or the sidebar refresher, the daily reload, the error boundary): all of them reload
+ * the page anyway, and in the shell `location.reload()` would boot the old bundle again.
+ * Resolves false when there is nothing to switch to (outside the shell, no queued bundle, or the
+ * plugin refused), so the caller reloads the ordinary way.
+ */
+export const applyQueuedShellUpdate = async (updater = getUpdaterPlugin()) => {
+    if (!updater) return false
+    let bundleId = queuedBundleId
+    if (!bundleId) {
+        try {
+            const next = await updater.getNextBundle()
+            bundleId = next && next.id && next.id !== 'builtin' ? next.id : null
+        } catch (error) {
+            bundleId = null
+        }
+    }
+    if (!bundleId) return false
+
+    await shutDownFirestore()
+    try {
+        await updater.set({ id: bundleId })
+        return true
+    } catch (error) {
+        console.error('[shellOta] could not switch to the queued bundle:', error)
+        return false
+    }
+}
+
+const isAlreadyQueued = async (updater, version) => {
+    if (queuedVersion === version) return true
+    try {
+        const next = await updater.getNextBundle()
+        return !!next && next.version === version
+    } catch (error) {
+        return false
+    }
+}
+
 const checkAndApply = async updater => {
     if (applying) return
     const now = Date.now()
@@ -121,6 +240,10 @@ const checkAndApply = async updater => {
             }
             return
         }
+        if (await isAlreadyQueued(updater, latestInfo.version)) {
+            announceQueuedUpdate()
+            return
+        }
 
         applying = true
         console.log(`[shellOta] downloading web bundle ${latestInfo.version.slice(0, 12)}`)
@@ -128,14 +251,26 @@ const checkAndApply = async updater => {
             url: `${hostingUrl}${latestInfo.url}`,
             version: latestInfo.version,
         })
-        console.log('[shellOta] applying update (webview will reload)')
-        // set() reloads the webview into the new bundle; if that boot never
-        // reaches notifyAppReady, the plugin restores the previous bundle.
-        await updater.set(bundle)
+        // Active from the next start on; if that boot never reaches notifyAppReady,
+        // the plugin restores the previous bundle.
+        await queueBundleForNextStart(updater, bundle)
+        console.log('[shellOta] update queued for the next start')
+        announceQueuedUpdate()
     } catch (error) {
         console.error('[shellOta] update check failed:', error)
+    } finally {
         applying = false
     }
+}
+
+// A release was published while the app is open (utils/Observers.js, `info/version`): look for its
+// bundle now instead of at the next resume, so the popup appears once the bundle is here.
+export const checkShellOtaNow = () => {
+    const updater = getUpdaterPlugin()
+    if (!updater) return false
+    lastCheckAt = 0
+    checkAndApply(updater)
+    return true
 }
 
 // Returns the "check now" callback for the resume signal, or a no-op outside the

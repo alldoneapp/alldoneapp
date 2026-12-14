@@ -27,8 +27,11 @@ import {
     useTopBarViewSelected,
 } from '../topBarNavSelection'
 import ChatsButton from '../ChatsButton'
+import StatusColumnMoreButton from './StatusColumnMoreButton'
 
-export default function MobileNotificationArea({ expandSecondaryBar, compact }) {
+// `columnButtonSize`: in the iPhone Duo's status-bar column (StatusColumnBar), the buttons stacked as
+// circles of that size.
+export default function MobileNotificationArea({ expandSecondaryBar, compact, columnButtonSize, showMore = true }) {
     const dispatch = useDispatch()
     const themeName = useSelector(state => state.loggedUser.themeName)
     const followedFeedsAmount = useSelector(getFollowedFeedAmount)
@@ -70,18 +73,39 @@ export default function MobileNotificationArea({ expandSecondaryBar, compact }) 
 
     const feedAmount = followedFeedsAmount === 0 ? allFeedsAmount : followedFeedsAmount
     const activeFeedTab = followedFeedsAmount === 0 && allFeedsAmount > 0 ? ALL_TAB : FOLLOWED_TAB
-    const buttonStyle = [localStyles.button, compact && { marginLeft: 4 }]
+    const column = !!columnButtonSize
+    const columnSize = column && {
+        width: columnButtonSize,
+        height: columnButtonSize,
+        borderRadius: columnButtonSize / 2,
+    }
+    const buttonStyle = column
+        ? [localStyles.columnButton, columnSize]
+        : [localStyles.button, compact && { marginLeft: 4 }]
+    const badgeStyle = column ? localStyles.columnBadge : localStyles.updatesBadge
+    const selectedStyle = column ? [selectedTopBarButtonStyle, columnSize] : selectedTopBarButtonStyle
 
     return (
-        <View style={localStyles.container}>
-            <TouchableOpacity style={[buttonStyle, { marginLeft: 0 }]} onPress={onPressSearch} accessible={false}>
+        <View style={column ? localStyles.columnContainer : localStyles.container}>
+            <TouchableOpacity
+                style={[buttonStyle, { marginLeft: 0 }]}
+                onPress={onPressSearch}
+                accessible={false}
+                testID="top-bar-search-button"
+            >
                 <Icon size={24} name={'search'} color={theme.searchIcon} />
             </TouchableOpacity>
 
-            <ChatsButton color={theme.searchIcon} style={buttonStyle} onNavigate={collapseSecondaryBar} />
+            <ChatsButton
+                color={theme.searchIcon}
+                style={buttonStyle}
+                selectedStyle={column ? columnSize : undefined}
+                badgeStyle={column ? localStyles.columnBadge : undefined}
+                onNavigate={collapseSecondaryBar}
+            />
 
             <TouchableOpacity
-                style={[buttonStyle, updatesSelected && selectedTopBarButtonStyle]}
+                style={[buttonStyle, updatesSelected && selectedStyle]}
                 onPress={onPressUpdates}
                 accessible={false}
                 testID="top-bar-updates-button"
@@ -89,15 +113,29 @@ export default function MobileNotificationArea({ expandSecondaryBar, compact }) 
                 <Icon size={24} name={'bell'} color={updatesSelected ? SELECTED_TOP_BAR_ICON_COLOR : theme.bellIcon} />
 
                 {feedAmount > 0 && (
-                    <View style={localStyles.updatesBadge}>
+                    <View style={badgeStyle}>
                         <AmountTag feedAmount={feedAmount} isFollowedButton={activeFeedTab === FOLLOWED_TAB} />
                     </View>
                 )}
             </TouchableOpacity>
 
-            <TouchableOpacity style={buttonStyle} onPress={expandSecondaryBar} accessible={false}>
-                <Icon size={24} name={'more-vertical'} color={theme.moreVerticalIcon} />
-            </TouchableOpacity>
+            {showMore && column && (
+                <StatusColumnMoreButton
+                    style={buttonStyle}
+                    selectedStyle={selectedStyle}
+                    color={theme.moreVerticalIcon}
+                />
+            )}
+            {showMore && !column && (
+                <TouchableOpacity
+                    style={buttonStyle}
+                    onPress={expandSecondaryBar}
+                    accessible={false}
+                    testID="top-bar-more-button"
+                >
+                    <Icon size={24} name={'more-vertical'} color={theme.moreVerticalIcon} />
+                </TouchableOpacity>
+            )}
         </View>
     )
 }
@@ -134,5 +172,20 @@ const localStyles = StyleSheet.create({
         position: 'absolute',
         top: -3,
         left: 14,
+    },
+    columnContainer: {
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 2,
+    },
+    columnButton: {
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    // On the icon's top right, as in the row, but inside the circle.
+    columnBadge: {
+        position: 'absolute',
+        top: '8%',
+        left: '52%',
     },
 })

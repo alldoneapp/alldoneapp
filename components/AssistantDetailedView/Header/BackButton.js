@@ -11,8 +11,9 @@ import { MIN_URLS_IN_HISTORY } from '../../../URLSystem/URLTrigger'
 import SharedHelper from '../../../utils/SharedHelper'
 
 import { themed } from '../../../Themes/colorMode'
+import { StatusColumnIconButton } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-export default function BackButton({ assistant }) {
+export default function BackButton({ assistant, columnButtonSize }) {
     const dispatch = useDispatch()
     const lastVisitedScreen = useSelector(state => state.lastVisitedScreen)
     const inlineBackButton = useSelector(state => state.isMiddleScreen || state.smallScreenNavigation)
@@ -26,6 +27,10 @@ export default function BackButton({ assistant }) {
             NavigationService.navigate('Root')
             dispatch([resetFloatPopup(), navigateToAllProjectsTasks()])
         }
+    }
+
+    if (columnButtonSize) {
+        return <StatusColumnIconButton icon="arrow-left" size={columnButtonSize} onPress={onPress} testID="dv-back" />
     }
 
     return (

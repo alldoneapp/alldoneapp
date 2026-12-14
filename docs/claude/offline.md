@@ -159,7 +159,8 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
 - **Service worker**: production builds emit a **workbox** SW via `InjectManifest` in
   `web-bundler/webpack.config.js` (source: `web-bundler/service-worker.js`; workbox deps
   live in web-bundler's own package). It precaches the app shell (hashed chunks,
-  index.html, fonts) so an offline reload boots; navigations stay network-first;
+  index.html, fonts) so an offline reload boots; since 2026-12-13 navigations are answered
+  from the precached shell first (see "The shell comes from the precache" below);
   cross-origin SDK traffic is untouched (workbox only intercepts registered routes). Dev
   builds copy the no-op `service-worker.dev.js` to the same URL. The legacy
   `web/service-worker.js` (which deleted **every** cache on activate — do not resurrect
@@ -169,6 +170,116 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
   `registration.update()` instead. `__tests__/ServiceWorkerPrecache.test.js` pins all of
   this; `__tests__/utils/DailyAppReload.test.js` pins that the daily reload defers while
   offline and catches up on the `online` event.
+
+**A cold start must not load the app twice (2026-12-13).** On a phone, most returns to the app
+are cold starts: the system discards a background page (Chrome tab discard, an Android TWA that
+was swiped away, the iOS WebView process ending). Two app reloads used to stack a second full
+load on top of that:
+
+- `updateVersion` (`utils/Observers.js`): `info/version` is bumped on every web deploy (~11/day)
+  and the stored marker moves only when a boot confirms its bundle. On a mismatch it asks
+  `utils/runningBundle.js` whether the running `main.<hash>.js` is the one hosting serves
+  (`/index.html` fetched with `no-store`, 4s cap). `current` persists the marker and stays.
+  `stale` does NOT reload (the page booted from the precache on purpose): it offers the sidebar
+  refresher and leaves the marker behind so the next boot checks again; only a release with
+  `isMandatory` reloads at once. `unknown` (offline, slow hosting) does nothing. In the Capacitor
+  shell the answer is always `current`, because `location.reload()` there boots the same local
+  OTA bundle again.
+- `startDailyAppReload` no longer reloads a page that is booting on a new day: the boot already
+  is today's full load, so it only moves the marker forward. Pages kept alive across midnight
+  still reload through the midnight timer and focus/visibility/pageshow.
+
+**The shell comes from the precache, releases apply on the next start** (2026-12-13,
+`web-bundler/service-worker.js`). Navigations are answered with the precached `index.html`
+(consistent with the chunks the same worker precached) and fall back to the network only
+without a precache; the old network-first route made every cold start wait for hosting (5s
+timeout). A new release's worker no longer calls `skipWaiting()` on install: it waits while a
+page of the old one is open (taking over mid-session deleted the precached chunks the open page
+still loads lazily), and the browser activates it once no page is left, i.e. on a phone the start
+after the system discarded the page. Deliberate reloads go through
+`utils/serviceWorkerActivation.js` `reloadIntoLatestBundle()` (`appReloader.reload`, the daily
+reload, `reloadApp`): let an installing worker finish, post `SKIP_WAITING`, await
+`controllerchange` (3s caps each), then reload. A worker whose active predecessor predates this
+(no `workbox-precache-alldone-deferred-activation-v1` marker cache) still takes over at once, so
+the rollout is not stuck behind pages that cannot send the message. The navigation denylist must
+cover every hosting rewrite to a function (`/authorize`, `/token`, `/register`, `/api/`, OAuth
+callbacks); a test derives this from `firebase.json`. `web/service-worker-handler.js` only
+registers the worker and calls `registration.update()`; its startup check that reloaded the page
+for a newer bundle is gone. Pinned by `ObserversVersionReload.test.js`,
+`utils/runningBundle.test.js`, `DailyAppReload.test.js`, `utils/serviceWorkerActivation.test.js`
+and `__tests__/ServiceWorkerPrecache.test.js`.
+
+**The iOS shell takes a new web bundle on the next start, never mid-session** (2026-12-13,
+`utils/shellOtaUpdater.js`). The OTA updater used `updater.set()`, which reloads the webview at
+once: a few seconds after the user opened the app, it loaded again. Production the same evening
+(boot records `mode=ios-shell` in `runtimeErrors`, Cloud Run request timeline per device IP): the
+page born from that in-place reload never got its tasks or Anna's conversation from Firestore
+(no task readiness, so no deferred startup work and no Typesense warm-up; callables and Auth were
+fine), while two later cold starts of the same bundle were. It now downloads, sets the capgo delay
+condition `kill` and queues the bundle with `next()`: it becomes active when the app is ended and
+started again. `next()` alone would apply it on the next background, the same in-place reload out
+of sight. Never call `updater.set()` or `updater.reload()` here (pinned in
+`utils/shellOtaUpdater.test.js`). Shell triage recipe: request timeline via
+`gcloud logging read 'httpRequest.remoteIp="<ip>"'` (two `syncCalendarEvents` batches within a
+minute = two page loads, its per-project cooldown is in memory), plus the `stage: boot` records.
+
+**A queued shell bundle is offered through the update popup; its Reload switches at once**
+(2026-12-14, Karsten: no more killing the app by hand). Once a bundle is downloaded and queued (or
+found queued at boot), `announceQueuedUpdate` raises the optional-version popup and the sidebar
+refresher, once per JS context. A release published mid-session (`info/version` watch in
+`Observers.js`) no longer raises the popup at once in the shell: `checkShellOtaNow()` fetches the
+bundle first, the popup follows when it is queued (a Reload before that would boot the old bundle
+again). Every deliberate reload goes through `appReloader.reload`, which in the shell first calls
+`applyQueuedShellUpdate()`: terminate Firestore (1.5s cap, releases the old page's client before
+the in-place reload that stalled the 2026-12-13 page), then `updater.set()`. Without a queued
+bundle (and in browsers) it falls back to `reloadIntoLatestBundle()`. `set()` exists only there:
+checks and downloads never swap the running bundle (pinned in `shellOtaUpdater.test.js`; also
+`__tests__/utils/ObserversShellUpdate.test.js`). Checked in the iPhone Duo simulator: a queued
+bundle, `set()` after terminate, the new bundle booted. A device running a release from before
+this receives it silently once; only after that one restart do later releases show the popup.
+
+**Optimistic boot: draw the device's last state before Firebase Auth answers** (2026-12-13,
+`utils/optimisticSession.js`, wired in `AppContent.js`). Auth's first `onAuthStateChanged` waits
+for the network on a cold start (token refresh plus `accounts:lookup`, and on mobile browsers the
+gapi iframe first), up to Auth's 30s request timeout on a weak link; the loading screen used to
+wait behind it although `UserDataCache` and the task cold-start cache had everything to draw.
+`startOptimisticBoot` (right after `Backend.initFirebase`) runs the normal `tryLogIn` with the
+cached user when the cached user document and Auth's OWN persisted user (read from
+`firebaseLocalStorageDb`/`firebaseLocalStorage` under `firebase:authUser:<apiKey>:[DEFAULT]`, or
+the localStorage copy; never created when missing) name the same non-anonymous account. Why this
+is safe: Firestore's `FirebaseAuthCredentialsProvider` blocks its async queue until Auth's first
+token callback, so no read, listener or write runs before Auth has answered, and none runs as
+anyone else. Rules for the window before that answer:
+
+- `tryLogIn(…, { optimistic: true })` never runs the failure handling (sign-out, retries, reload
+  prompt); it steps aside (`optimisticAbandonedRef`) and the confirmed login runs normally.
+- `decideOptimisticAuthOutcome` settles the FIRST auth answer: same account → confirm (skip the
+  second login if the optimistic one runs or is done); none, another or anonymous → clear
+  `UserDataCache`, mark `optimistic-session-rejected`, reload; `sessionStorage`
+  `alldone.optimisticBootRejected` keeps this tab from trying again (no reload loop).
+- `runHttpsCallableFunction` awaits `whenOptimisticSessionSettled()` (a callable sent before
+  would carry no ID token); deferred startup work waits for `authSettled` in `AppContent`.
+- The connection chip shows a non-tappable "Syncing" pill while the session is pending.
+- Per-device kill switch: localStorage `alldone.optimisticBoot` = `off`.
+- Still waits for Auth: a project deep link (its route bundle is awaited for URL resolution, up to
+  `FIRST_SNAPSHOT_TIMEOUT_MS`), a user without `dateFormat` (callable), and any boot without a
+  usable cache. `UserDataCache` now expires after 14 days unused and is re-stamped on every
+  confirmed background read (it used to expire 24h after the user document last CHANGED).
+  Pinned by `utils/optimisticSession.test.js`, `UserDataCache.test.js` and the syncing case in
+  `ConnectionStatusChip.test.js`.
+
+**Every boot says why it happened** (`utils/bootDiagnostics.js`). `startBootDiagnostics` (App.js)
+reads what the previous page left in localStorage before overwriting it: the
+`alldone.pendingAppReload.v1` marker that every deliberate reload writes (through
+`recordNewDayEvent('reload', …)` and `reloadApp` for forced reloads), and the last
+hidden/visible times. Once the user is known (`loadInitialDataForLoggedUser`) one `runtimeErrors`
+record goes out: `source: 'new-day-lifecycle'`, `stage: 'boot'`, `reason` one of
+`app-reload:<reason>`, `os-discarded` (`document.wasDiscarded`), `user-reload`, `back-forward`,
+`cold-start-after-background`, `fresh-start`; `elapsedMs` = how long the previous page was
+hidden, `errorCode` = navigation type, `errorMessage` = `mode=twa|ios-shell|standalone|browser
+nav=… discarded=… endedHidden=… visibility=…`. The visibility record is shared by all tabs of the
+origin, so on desktop with several tabs `cold-start-after-background` is noisy; on a phone it is
+the useful one. Query by `userId` + `source` + `stage == 'boot'` and bucket by `reason`.
 
 **Logout takes the account's local copies and push token with it (security audit NV-41/NV-42).**
 `logoutWeb` releases this browser's FCM token before `signOut()` (`arrayRemove` from
@@ -265,3 +376,34 @@ the write paths import. Wrappers whose callers read `result.data` keep the envel
 (`asCallableEnvelope`) instead of silently changing their contract, and any newly
 fail-fast call site needs a `catch` — an offline rejection where there was previously a
 70-second hang is an unhandled rejection otherwise.
+
+**The new-day popup reads failed projects again on its own (2026-12-14).** The popup
+(`EndDayStatisticsModal`) reads yesterday's summary per project through the REST read in
+`utils/backends/Users/userStatisticsRead.js`. It usually opens the moment a laptop wakes, before
+Wi-Fi is back, and the browser often never reports being offline, so neither `connectionState`
+nor `connectionHealth` changes. On 2026-12-14 13 of 14 projects stayed on "Could not load
+statistics for:" until the user pressed reconnect; only the day-rate project recovered, because
+its post-reconciliation refresh is a second read. Three rules since then:
+
+- `createNewDayProjectLoader` retries a failed read itself on `NEW_DAY_STATISTICS_RETRY_DELAYS_MS`
+  (5 s up to 5 min, about ten minutes in total). The retries are **quiet**: no `onReadStart`, so
+  the project stays on the failed list until an answer arrives and the card does not flicker.
+  `canRetry` postpones an attempt without spending it while the browser or manual mode is
+  offline. A page return (`subscribePageVisible`) calls `loader.retry()`, which reads at once
+  unless a read is running or the last one started less than the first pause ago. After day-rate
+  corrections every retry stays server-verified (`refreshNeeded`).
+- `auth/network-request-failed` (the ID-token refresh, the first request after more than an hour
+  asleep), `http-429` and `http-5xx` count as transient in `userStatisticsRead`: second attempt
+  and cache fallback instead of an immediate failure.
+- Read failures go through `recordNewDayStatisticsError` in `utils/newDayDiagnostics.js`, the same
+  localStorage journal as the lifecycle events, and are sent when the server accepts them (next
+  connection change, page return, successful read). Sending them directly failed for the same
+  reason as the read, so the incident left nothing in `runtimeErrors`. One entry per account,
+  project, day, code and stage every five minutes (kept in localStorage, so also across reloads);
+  `datetime` is the time of the failure. `reportNewDayStatisticsError` releases its five-minute
+  claim when a send did not get through, so the journal can resend at once.
+
+Pinned by the "waking without a connection signal" cases in
+`__tests__/FloatModals/EndDayStatisticsModalReconnect.test.js`, the automatic-retry cases in
+`utils/newDayProjectLoader.test.js`, and `userStatisticsRead.test.js`, `newDayDiagnostics.test.js`
+and `reportNewDayStatisticsError.test.js`.

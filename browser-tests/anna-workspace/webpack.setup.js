@@ -50,7 +50,7 @@ module.exports = (config, webpack) => ({
             path.join(__dirname, '../at2718/dependencies.js')
         ),
         new webpack.NormalModuleReplacementPlugin(
-            /(AnnaWorkspaceHighlight|useAnnaMessageReadState|VoiceMicrophoneStatus|AssistantVoiceCallButton|MentionsModal\/GoalProgress)$/,
+            /(AnnaWorkspaceHighlight|useAnnaMessageReadState|VoiceMicrophoneStatus|AssistantVoiceCallButton|MentionsModal\/GoalProgress|TopBar\/TopBarStatisticArea|TopBar\/NotificationArea|\/ChatsButton)$/,
             path.join(__dirname, 'empty.js')
         ),
         new webpack.NormalModuleReplacementPlugin(

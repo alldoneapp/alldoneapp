@@ -12,6 +12,10 @@ import { warmAssistantChatBackend } from '../../utils/assistantWarmup'
 
 const Delta = ReactQuill.Quill.import('delta')
 
+// AT-3262: the field rests at one 24px line (it rested at two until 2026-12-11) and grows as the
+// text wraps, up to `maxHeight`. anna.css gives the editor the same `min-height`.
+export const ANNA_COMPOSER_MIN_HEIGHT = 24
+
 // Reuse the chat editor's picker, embeds and serialization. Anna keeps its own
 // dictation controls and send lifecycle, including concurrent messages/retries.
 const AnnaChatComposer = forwardRef(function AnnaChatComposer(
@@ -19,7 +23,7 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
     ref
 ) {
     const initialDraft = useRef(initialText)
-    const [height, setHeight] = useState(48)
+    const [height, setHeight] = useState(ANNA_COMPOSER_MIN_HEIGHT)
     const input = useRef(null)
     const editor = useRef(null)
     const selection = useRef({ index: 0, length: 0 })
@@ -119,7 +123,7 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
                 autoExpand
                 fixedHeight={height}
                 maxHeight="min(240px, 35dvh)"
-                onContentSizeChange={(_, naturalHeight) => setHeight(Math.max(48, naturalHeight))}
+                onContentSizeChange={(_, naturalHeight) => setHeight(Math.max(ANNA_COMPOSER_MIN_HEIGHT, naturalHeight))}
                 characterLimit={CHAT_INPUT_LIMIT_IN_CHARACTERS}
                 otherFormats={['image', 'attachment', 'customImageFormat', 'videoFormat']}
                 disabledEdition={disabled}

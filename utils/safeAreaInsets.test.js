@@ -1,7 +1,11 @@
 /** @jest-environment jsdom */
 
 import {
+    SAFE_AREA_CHANGE_EVENT,
     SAFE_AREA_GENERATION_GLOBAL,
+    SAFE_AREA_SETTLE_CHECKS_MS,
+    checkSafeAreaInsetsChanged,
+    watchSafeAreaSettling,
     getSafeAreaBottomInset,
     getSafeAreaInsets,
     invalidateSafeAreaInsets,
@@ -51,5 +55,62 @@ describe('safeAreaInsets', () => {
         invalidateSafeAreaInsets()
         expect(window[SAFE_AREA_GENERATION_GLOBAL]).toBe(generation + 1)
         expect(getSafeAreaInsets()).toEqual({ top: 0, right: 59, bottom: 21, left: 0 })
+    })
+
+    // iPhone Duo cold start in the iOS shell: the first reading was 0, WebKit published the status-bar
+    // column's 84px a moment later at the same size.
+    describe('insets that settle after the first reading', () => {
+        let insets
+        beforeEach(() => {
+            insets = { paddingTop: '0px', paddingRight: '0px', paddingBottom: '0px', paddingLeft: '0px' }
+            jest.spyOn(window, 'getComputedStyle').mockImplementation(() => insets)
+            invalidateSafeAreaInsets()
+        })
+
+        it('drops the cached reading and announces the change', () => {
+            expect(getSafeAreaInsets().right).toBe(0)
+            const onChange = jest.fn()
+            window.addEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
+
+            insets = { ...insets, paddingRight: '84px', paddingBottom: '34px' }
+            expect(checkSafeAreaInsetsChanged()).toBe(true)
+            expect(onChange).toHaveBeenCalledTimes(1)
+            expect(getSafeAreaInsets()).toEqual({ top: 0, right: 84, bottom: 34, left: 0 })
+
+            expect(checkSafeAreaInsetsChanged()).toBe(false)
+            expect(onChange).toHaveBeenCalledTimes(1)
+            window.removeEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
+        })
+
+        it('checks again for a few seconds after start and on load', () => {
+            jest.useFakeTimers()
+            try {
+                getSafeAreaInsets()
+                const onChange = jest.fn()
+                window.addEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
+                const stop = watchSafeAreaSettling()
+
+                insets = { ...insets, paddingRight: '84px' }
+                jest.advanceTimersByTime(SAFE_AREA_SETTLE_CHECKS_MS[0])
+                expect(onChange).toHaveBeenCalledTimes(1)
+                getSafeAreaInsets()
+
+                jest.advanceTimersByTime(SAFE_AREA_SETTLE_CHECKS_MS[SAFE_AREA_SETTLE_CHECKS_MS.length - 1])
+                expect(onChange).toHaveBeenCalledTimes(1)
+
+                insets = { ...insets, paddingRight: '0px', paddingLeft: '84px' }
+                window.dispatchEvent(new Event('load'))
+                expect(onChange).toHaveBeenCalledTimes(2)
+
+                stop()
+                window.removeEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
+            } finally {
+                jest.useRealTimers()
+            }
+        })
+
+        it('does nothing before anything was measured', () => {
+            expect(checkSafeAreaInsetsChanged()).toBe(false)
+        })
     })
 })

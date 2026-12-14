@@ -8,7 +8,7 @@ export default function Leaf({ children }) {
 }
 Leaf.checkIfLoggedUserIsNormalUserInGuide = () => false
 Leaf.showWrappedTaskEllipsis = () => false
-Leaf.watchMilestoneTasksStatistics = () => {}
+Leaf.getMilestoneTasksStatistics = async () => ({ tasksAmount: 0, storyPointsAmount: 0 })
 Leaf.unwatch = () => {}
 export const calculateAutomaticCapacity = () => 0
 export const getGoalsAndAssigneesId = () => ({})

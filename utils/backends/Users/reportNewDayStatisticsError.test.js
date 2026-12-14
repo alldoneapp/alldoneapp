@@ -136,3 +136,36 @@ it('reports a replayed lifecycle event using its original timestamp and stable e
         reason: { stringValue: 'daily-lifecycle' },
     })
 })
+
+it('lets a report that did not get through be sent again at once', async () => {
+    global.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    expect(await reportNewDayStatisticsError(failure, context)).toBe(false)
+    expect(await reportNewDayStatisticsError(failure, context)).toBe(true)
+    expect(global.fetch).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the claim of a report in flight when a duplicate is turned away', async () => {
+    let answer
+    global.fetch.mockImplementationOnce(
+        () =>
+            new Promise(resolve => {
+                answer = resolve
+            })
+    )
+    const first = reportNewDayStatisticsError(failure, context)
+    expect(await reportNewDayStatisticsError(failure, context)).toBe(false)
+    await Promise.resolve()
+    answer({ ok: true })
+    expect(await first).toBe(true)
+    expect(await reportNewDayStatisticsError(failure, context)).toBe(false)
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+})
+
+it('dates a replayed statistics failure by when it happened', async () => {
+    expect(await reportNewDayStatisticsError(failure, { ...context, eventId: 'e-2', eventTime: 987654321 })).toBe(true)
+    const { fields } = JSON.parse(global.fetch.mock.calls[0][1].body)
+    expect(fields).toMatchObject({
+        source: { stringValue: 'new-day-statistics' },
+        datetime: { integerValue: '987654321' },
+    })
+})

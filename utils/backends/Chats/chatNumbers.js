@@ -1,4 +1,5 @@
 import { getDb, globalWatcherUnsub } from '../firestore'
+import { stopGlobalWatcher } from '../stopGlobalWatcher'
 import store from '../../../redux/store'
 import { getChatAccessQueryArgs } from './chatAccessQuery'
 
@@ -51,7 +52,7 @@ export const watchChatsAmount = (projectId, watcherKey, callback, activeTab, vis
 }
 
 export const unwatchChatsAmount = watcherKey => {
-    globalWatcherUnsub[watcherKey]()
+    stopGlobalWatcher(watcherKey)
 }
 
 export const watchChatsMessagesAmount = (projectId, chatType, objectId, watcherKey, callback) => {
@@ -63,5 +64,5 @@ export const watchChatsMessagesAmount = (projectId, chatType, objectId, watcherK
 }
 
 export const unwatchChatsMessagesAmount = watcherKey => {
-    globalWatcherUnsub[watcherKey]()
+    stopGlobalWatcher(watcherKey)
 }

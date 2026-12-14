@@ -1125,7 +1125,8 @@ async function checkCallAudioControls(page, width) {
         if (!draft) {
             const meterBoxes = await Promise.all([inputMeter.boundingBox(), outputMeter.boundingBox()])
             meterBoxes.forEach(box =>
-                assert.deepEqual({ width: box.width, height: box.height }, { width: 7, height: 32 })
+                // AT-3262: the composer's call summary is one 24px row, so its meters are 22px.
+                assert.deepEqual({ width: box.width, height: box.height }, { width: 7, height: 22 })
             )
             for (const node of await page.locator('.anna-call-audio button, .anna-call-meter').all()) {
                 const box = await node.boundingBox()
@@ -1218,7 +1219,9 @@ async function checkCallAudioControls(page, width) {
         await sameGeometry(before, 'ended')
     }
     if (width === 1440) {
-        await page.getByRole('button', { name: 'Hide workspace — chat only', exact: true }).click()
+        // The "Hide workspace — chat only" button is gone (the top strip's view switch replaced it).
+        await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=chat`)
+        await editor.waitFor()
         await page.locator('.anna-chat-only').waitFor()
         await page.waitForTimeout(300)
         const wideBefore = await geometry()

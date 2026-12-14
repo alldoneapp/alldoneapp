@@ -10,16 +10,13 @@ import {
     View,
 } from 'react-native'
 import { useSelector } from 'react-redux'
-import Lottie from 'lottie-react'
+import LazyLottie from '../LazyLottie/LazyLottie'
 import moment from 'moment'
 
 import styles, { colors, em2px, hexColorToRGBa } from '../../styles/global'
 import Icon from '../../Icon'
 import { deleteCacheAndRefresh } from '../../../utils/Observers'
 import { applyPopoverWidth } from '../../../utils/HelperFunctions'
-import starsAnimation from '../../../assets/animations/stars.json'
-import cloudAnimation from '../../../assets/animations/cloud.json'
-import goldAnimation from '../../../assets/animations/coin-gold.json'
 import Backend from '../../../utils/BackendBridge'
 import { getDateFormat } from './DateFormatPickerModal'
 import { translate } from '../../../i18n/TranslationService'
@@ -40,7 +37,11 @@ import { createNewDayAcknowledgementRetry } from '../../../utils/newDayAcknowled
 import { subscribePageVisible } from '../../../utils/appResume'
 import { isBrowserOffline } from '../../../utils/connectionState'
 import { dayReloadCoordinator, markDailyReload } from '../../../utils/dayReloadCoordinator'
-import { recordNewDayEvent, flushNewDayDiagnostics } from '../../../utils/newDayDiagnostics'
+import {
+    recordNewDayEvent,
+    recordNewDayStatisticsError,
+    flushNewDayDiagnostics,
+} from '../../../utils/newDayDiagnostics'
 import { catchUpDayRateDays, normalizeDayRateTimeLogConfig } from '../../../utils/DayRateTimeLogHelper'
 import ProjectDayActivity from '../../ProjectHappiness/ProjectDayActivity'
 import ProjectHappinessRatingList from '../../ProjectHappiness/ProjectHappinessRatingList'
@@ -48,8 +49,7 @@ import useProjectHappinessEditor from '../../ProjectHappiness/useProjectHappines
 import { getHappinessProjects } from '../../ProjectHappiness/happinessProjects'
 import { getSafeStatisticNumber } from '../../../utils/StatisticDataHelper'
 import { getEndDayMoneyEarnedSummary } from './EndDayStatisticsHelper'
-import { createNewDayProjectLoader } from '../../../utils/newDayProjectLoader'
-import { reportNewDayStatisticsError } from '../../../utils/backends/Users/reportNewDayStatisticsError'
+import { createNewDayProjectLoader, NEW_DAY_STATISTICS_RETRY_DELAYS_MS } from '../../../utils/newDayProjectLoader'
 import useSafeAreaOverlayPadding from '../../../hooks/useSafeAreaOverlayPadding'
 import { getSafeAreaInsets } from '../../../utils/safeAreaInsets'
 import { getNewDayFullWindowLayout } from './newDayPopupScope'
@@ -497,15 +497,18 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
         statisticsUnavailableRef.current = statisticsFailuresRef.current.size > 0
         setStatisticsUnavailable(statisticsUnavailableRef.current)
         setDataLoaded(loaded => ({ ...loaded, [projectId]: true }))
+        // A read just reached the server, so reports kept back while it could not are sent now.
+        void flushNewDayDiagnostics(loggedUserId)
     }
 
     const markStatisticsUnavailable = (projectId, error, context = {}) => {
         if (projectId) {
             statisticsFailuresRef.current.add(projectId)
             setFailedStatisticsProjectIds(ids => (ids.includes(projectId) ? ids : [...ids, projectId]))
-            // Reporting owns its deadline and handles failures; never await it in the UI.
+            // Journaled until the server accepts it: the failure is usually a missing
+            // connection, which would also swallow an immediate report. Never awaited.
             const { connectionHealth, connectionState } = store.getState()
-            void reportNewDayStatisticsError(error, {
+            recordNewDayStatisticsError(error, {
                 userId: loggedUserId,
                 projectId,
                 statisticsDate: moment(statisticsModalDate).format('DDMMYYYY'),
@@ -551,6 +554,10 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
                 const loader = createNewDayProjectLoader({
                     isCurrent,
                     timeoutMs: RECONNECT_STATISTICS_TIMEOUT_MS,
+                    // Nothing may announce that the network is back (the browser often never
+                    // reported it gone), so a failed project is read again on its own.
+                    retryDelaysMs: NEW_DAY_STATISTICS_RETRY_DELAYS_MS,
+                    canRetry: () => !isBrowserOffline() && !isManualOfflineMode(),
                     read: (onSuccess, onError, { refresh }) =>
                         Backend.getUserStatistics(
                             project.id,
@@ -576,7 +583,7 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
                     onDayRateState: status => setDayRateStates(states => ({ ...states, [project.id]: status })),
                     onMaintenanceError: (error, context) => {
                         const { connectionHealth, connectionState } = store.getState()
-                        void reportNewDayStatisticsError(error, {
+                        recordNewDayStatisticsError(error, {
                             userId: loggedUser.uid,
                             projectId: project.id,
                             statisticsDate,
@@ -745,6 +752,16 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
         }
     }, [connectionState, connectionHealth])
 
+    // Coming back to the page is the moment a woken laptop has its network again: try the
+    // failed projects now (quietly, see `createNewDayProjectLoader`) and send held-back reports.
+    useEffect(() => {
+        if (!loggedUserId || isAnonymous) return
+        return subscribePageVisible(() => {
+            if (statisticsUnavailableRef.current) projectLoadersRef.current.forEach(loader => loader.retry())
+            void flushNewDayDiagnostics(loggedUserId)
+        })
+    }, [loggedUserId, isAnonymous])
+
     useEffect(
         () => () => {
             clearReconnectTimeout()
@@ -875,7 +892,7 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
         renderStatItem('xp', <Icon name="trending-up" size={24} color="#ffffff" />, translate('XP earned:'), xp),
         renderStatItem(
             'gold',
-            <Lottie animationData={goldAnimation} autoplay={false} style={{ width: 24, height: 24 }} />,
+            <LazyLottie animation="goldCoin" autoplay={false} style={{ width: 24, height: 24 }} />,
             translate('Gold earned:'),
             Math.floor(gold)
         ),
@@ -911,8 +928,8 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
                                         style={{ width: 132, height: 86 }}
                                     />
                                 ) : (
-                                    <Lottie
-                                        animationData={showStatisticsPlaceholder ? cloudAnimation : starsAnimation}
+                                    <LazyLottie
+                                        animation={showStatisticsPlaceholder ? 'newDayCloud' : 'newDayStars'}
                                         autoplay={true}
                                         initialSegment={showStatisticsPlaceholder ? [0, 144] : getAnimationSegment()}
                                         style={{ width: 132, height: 86 }}

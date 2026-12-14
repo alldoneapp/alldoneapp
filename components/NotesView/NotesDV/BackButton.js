@@ -14,8 +14,9 @@ import { getDvLink } from '../../../utils/LinkingHelper'
 import SharedHelper from '../../../utils/SharedHelper'
 
 import { themed } from '../../../Themes/colorMode'
+import { StatusColumnIconButton } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-export default function BackButton({ parentStyle, upperStyle, buttonStyle, projectId, note }) {
+export default function BackButton({ parentStyle, upperStyle, buttonStyle, projectId, note, columnButtonSize }) {
     const dispatch = useDispatch()
 
     const onPress = () => {
@@ -29,6 +30,10 @@ export default function BackButton({ parentStyle, upperStyle, buttonStyle, proje
             NavigationService.navigate('Root')
             dispatch(setSelectedSidebarTab(DV_TAB_ROOT_NOTES))
         }
+    }
+
+    if (columnButtonSize) {
+        return <StatusColumnIconButton icon="arrow-left" size={columnButtonSize} onPress={onPress} testID="dv-back" />
     }
 
     return (

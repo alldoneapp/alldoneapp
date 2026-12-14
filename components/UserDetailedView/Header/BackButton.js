@@ -13,8 +13,9 @@ import { getDvLink } from '../../../utils/LinkingHelper'
 import SharedHelper from '../../../utils/SharedHelper'
 
 import { themed } from '../../../Themes/colorMode'
+import { StatusColumnIconButton } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-export default function ({ user, projectIndex }) {
+export default function ({ user, projectIndex, columnButtonSize }) {
     const dispatch = useDispatch()
 
     const onPress = () => {
@@ -30,6 +31,10 @@ export default function ({ user, projectIndex }) {
             NavigationService.navigate('Root')
             dispatch([hideFloatPopup(), setSelectedNavItem(DV_TAB_ROOT_CONTACTS)])
         }
+    }
+
+    if (columnButtonSize) {
+        return <StatusColumnIconButton icon="arrow-left" size={columnButtonSize} onPress={onPress} testID="dv-back" />
     }
 
     return (
