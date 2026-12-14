@@ -15,15 +15,18 @@ export default function LoggedUserSidebar({ navigation, expanded, containerStyle
     const sidebarExpanded = useSidebarShownExpanded()
     const scrollView = useRef()
 
-    const handleMouseEnter = e => {
-        dispatch(setHoverSidebar(true))
+    // A tap can synthesize mouseenter after pointerdown, before the float's dismiss listener exists.
+    // Only a mouse or trackpad should open the rail. Let touch presses reach the collapsed icons.
+    const canHover = !sidebarExpanded && !smallScreenNavigation
+    const handlePointerEnter = event => {
+        if (event.pointerType === 'mouse') dispatch(setHoverSidebar(true))
     }
 
-    const handleMouseLeave = e => {
-        dispatch(setHoverSidebar(false))
+    const handlePointerLeave = event => {
+        if (event.pointerType === 'mouse') dispatch(setHoverSidebar(false))
     }
 
-    // A touch screen never sends the mouseleave that ends the float (touchFloatDismiss.js).
+    // A user can still switch to touch while the mouse is over the sidebar.
     useEffect(() => {
         if (!sidebarHovered) return
         return listenForTouchFloatDismiss(
@@ -36,8 +39,8 @@ export default function LoggedUserSidebar({ navigation, expanded, containerStyle
         <Animated.View
             nativeID="app-sidebar"
             style={containerStyle}
-            onMouseEnter={!sidebarExpanded && !smallScreenNavigation && !sidebarHovered ? handleMouseEnter : undefined}
-            onMouseLeave={!sidebarExpanded && !smallScreenNavigation && sidebarHovered ? handleMouseLeave : undefined}
+            onPointerEnter={canHover && !sidebarHovered ? handlePointerEnter : undefined}
+            onPointerLeave={canHover && sidebarHovered ? handlePointerLeave : undefined}
         >
             <LoggedUserSidebarHeader expanded={expanded} navigation={navigation} scrollView={scrollView} />
             <LoggedUserSidebarBody expanded={expanded} navigation={navigation} scrollView={scrollView} />
