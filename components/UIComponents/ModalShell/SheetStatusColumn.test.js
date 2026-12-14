@@ -94,6 +94,22 @@ describe('SheetStatusColumn', () => {
         expect(primary.style.display).not.toBe('none')
     })
 
+    // Karsten (2026-12-14): the × and the ✓ "dont have same size and are not aligned". The ✓ was the
+    // "+"'s 56px, centred 42px from the edge; the × capsule is 50px wide, centred at 48 under the
+    // system glyphs.
+    it("gives the ✓ the × capsule's width and centre line", () => {
+        render(
+            <Sheet insets={DUO}>
+                <StatusColumnSlot slot={SHEET_COLUMN_PRIMARY}>{() => <span />}</StatusColumnSlot>
+            </Sheet>
+        )
+        const close = screen.getByTestId('sheet-status-column-close').style
+        const primary = screen.getByTestId('sheet-status-column-primary').style
+        expect(primary.width).toBe(close.width)
+        expect(primary.right).toBe(close.right)
+        expect(parseFloat(close.right) + parseFloat(close.width) / 2).toBe(48)
+    })
+
     it('gives the column to the sheet opened last and back when it closes', () => {
         const Two = ({ innerOpen }) => (
             <>
