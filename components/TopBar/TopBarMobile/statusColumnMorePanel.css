@@ -1,5 +1,13 @@
 /* iPhone Duo: the statistics the column's ⋯ opens (StatusColumnMoreButton), in the same glass as the
    column's capsules (StatusColumn/statusColumn.css). The surface tokens flip with the colour mode. */
+
+/* Transparent room around the glass. The popover container clips to its box (overflow: hidden), so
+   the panel's shadow has to end inside this padding: cut at the box, WebKit drew it as a grey square
+   around the round panel. The shadow below reaches 3px + 9px = 12px down, the padding is 12px. */
+.status-column-more-frame {
+    padding: 12px;
+}
+
 .status-column-more-panel {
     display: flex;
     flex-direction: row;
@@ -10,7 +18,7 @@
     background: color-mix(in srgb, var(--ad-Surface, #ffffff) 62%, transparent);
     border: 1px solid color-mix(in srgb, var(--ad-Text01, #04142f) 10%, transparent);
     box-shadow:
-        0 6px 18px rgba(4, 20, 47, 0.14),
+        0 3px 9px rgba(4, 20, 47, 0.16),
         inset 0 1px 0 color-mix(in srgb, var(--ad-Surface, #ffffff) 70%, transparent);
     -webkit-backdrop-filter: blur(18px) saturate(180%);
     backdrop-filter: blur(18px) saturate(180%);

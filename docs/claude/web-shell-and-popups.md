@@ -1551,7 +1551,18 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   It used to toggle the strip under the top bar, which in the column is gone: the strip opened alone
   at the page's top edge, a screen above the button, and Karsten read it as "the ⋯ does nothing".
   A second tap, a tap outside, Escape or opening a statistic closes the panel. Outside the column the
-  ⋯ still opens the strip.
+  ⋯ still opens the strip. **Glass in a popover:** react-tiny-popover's container clips to its box
+  (`overflow: hidden`). With the shadow reaching past that box, WebKit (the iPhone) drew the round
+  panel inside a grey square; Chrome hid it. So the glass sits in a transparent
+  `.status-column-more-frame` whose 12px padding holds the whole shadow and is also the gap to the
+  button (popover `padding={0}`). A test checks shadow offset + blur ≤ that padding. Any glass or
+  shadowed content inside an `AppPopover` needs the same room.
+  **Checking it on the simulator:** a Karsten report "still the old behaviour" right after a deploy
+  was the old bundle. The shell queues an OTA bundle with Capgo's `kill` delay. Capgo clears that
+  delay at launch but installs only in `appMovedToBackground`, so a queued bundle goes live after a
+  kill, a relaunch and then a background. Before judging a fix there, check
+  `Library/Preferences/app.alldone.ios.plist` in the app's data container (`nextVersion` still set
+  means it is not live) or look for the change's class name in the running bundle.
 - **Inner display (desktop strip/bar).** The strip goes too (2026-12-14, Karsten: "im aufgeklappten
   Modus gibts immer noch die Top-Bar zu sehen"; until then only search, chats and updates moved and the
   row stayed). `AnnaTopStrip` takes the column (`getStripColumnGroups`) and floats three capsules: the
