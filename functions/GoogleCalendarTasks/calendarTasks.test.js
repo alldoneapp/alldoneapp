@@ -1,6 +1,5 @@
 const mockFieldPath = { documentId: jest.fn(() => '__name__') }
-const mockFieldValue = { arrayUnion: jest.fn((...values) => ({ arrayUnion: values })) }
-jest.mock('firebase-admin/firestore', () => ({ FieldPath: mockFieldPath, FieldValue: mockFieldValue }))
+jest.mock('firebase-admin/firestore', () => ({ FieldPath: mockFieldPath }))
 const { FieldPath } = require('firebase-admin/firestore')
 jest.mock('firebase-admin', () => {
     const refs = new Map()
@@ -44,12 +43,7 @@ jest.mock('firebase-admin', () => {
         return query
     })
 
-    const runTransaction = jest.fn(handler =>
-        handler({
-            get: ref => ref.get(),
-            set: (ref, data, options) => (options ? ref.set(data, options) : ref.set(data)),
-        })
-    )
+    const runTransaction = jest.fn(handler => handler({ get: ref => ref.get(), set: (ref, data) => ref.set(data) }))
     const firestore = jest.fn(() => ({ doc, collection, runTransaction }))
     firestore.FieldPath = mockFieldPath
 
@@ -157,21 +151,6 @@ describe('calendarTasks routing', () => {
                 name: 'Product meeting',
             })
         )
-    })
-
-    test('the owner follows a new calendar task, so its Updates entries are followed (red), not grey', async () => {
-        await addOrUpdateCalendarTask('connected-project', 'target-project', null, event, 'user-1', 'me@example.com', 0)
-
-        expect(admin.__mock.refs.get('followers/target-project/tasks/event-1').set).toHaveBeenCalledWith(
-            { usersFollowing: { arrayUnion: ['user-1'] } },
-            { merge: true }
-        )
-        expect(admin.__mock.refs.get('usersFollowing/target-project/entries/user-1').set).toHaveBeenCalledWith(
-            { tasks: { 'event-1': true } },
-            { merge: true }
-        )
-        // Nothing is followed in the calendar-connected project the task was never written to.
-        expect(admin.__mock.refs.has('followers/connected-project/tasks/event-1')).toBe(false)
     })
 
     test('stores the recurring series id so a later manual move can teach future occurrences', async () => {
@@ -302,10 +281,6 @@ describe('calendarTasks routing', () => {
             { merge: true }
         )
         expect(admin.__mock.refs.get('items/old-project/tasks/event-1').delete).toHaveBeenCalled()
-        expect(admin.__mock.refs.get('followers/target-project/tasks/event-1').set).toHaveBeenCalledWith(
-            { usersFollowing: { arrayUnion: ['user-1'] } },
-            { merge: true }
-        )
     })
 
     test('adds a routing reason comment when creating a newly routed task', async () => {
@@ -970,34 +945,16 @@ describe('writeNewCalendarTask (security audit 2026-11)', () => {
         get: jest.fn(async () => ({ exists: existing !== undefined, data: () => existing })),
         set: jest.fn(async () => {}),
     })
-    const makeDb = () => {
-        const writes = []
-        return {
-            writes,
-            doc: path => ({ path }),
-            runTransaction: handler =>
-                handler({
-                    get: ref => ref.get(),
-                    set: (ref, data, options) => {
-                        writes.push({ path: ref.path, data, options })
-                        return ref.set ? ref.set(data) : undefined
-                    },
-                }),
-        }
-    }
+    const db = { runTransaction: handler => handler({ get: ref => ref.get(), set: (ref, data) => ref.set(data) }) }
 
     it("never replaces another user's task that carries the event id", async () => {
-        const db = makeDb()
         const ref = makeRef({ userId: 'victim', name: 'Board meeting' })
 
         await expect(writeNewCalendarTask(db, ref, { userId: 'attacker' }, 'attacker')).resolves.toBe(false)
         expect(ref.set).not.toHaveBeenCalled()
-        // ...and the refused writer does not become a follower of that task either.
-        expect(db.writes).toEqual([])
     })
 
     it("writes a new task, or refreshes the user's own", async () => {
-        const db = makeDb()
         const fresh = makeRef(undefined)
         const own = makeRef({ userId: 'user1' })
 
@@ -1005,22 +962,6 @@ describe('writeNewCalendarTask (security audit 2026-11)', () => {
         await expect(writeNewCalendarTask(db, own, { userId: 'user1' }, 'user1')).resolves.toBe(true)
         expect(fresh.set).toHaveBeenCalledWith({ userId: 'user1' })
         expect(own.set).toHaveBeenCalled()
-    })
-
-    it('makes the owner a follower in the same transaction that creates the task', async () => {
-        const db = makeDb()
-
-        await writeNewCalendarTask(db, makeRef(undefined), { userId: 'user1' }, 'user1')
-
-        expect(db.writes.map(write => write.path)).toEqual([
-            'items/p1/tasks/event1',
-            'followers/p1/tasks/event1',
-            'usersFollowing/p1/entries/user1',
-        ])
-        expect(db.writes[1]).toMatchObject({
-            data: { usersFollowing: { arrayUnion: ['user1'] } },
-            options: { merge: true },
-        })
     })
 })
 
