@@ -9,16 +9,6 @@ const SELECTABLE_ASSISTANT_MODELS = [
         tokensPerGold: 50,
     },
     {
-        // Google's Gemini 4 Neon, served through OpenRouter like DeepSeek Flash (assistantModelRouting.js).
-        model: 'MODEL_GEMINI4_NEON',
-        labelKey: 'Gemini 4 Neon',
-        name: 'Neon',
-        descriptionKey: 'Google model for deep analysis',
-        // Gemini 4 Neon lists at exactly 1.5 times Sol ($3/$15 vs $2/$10 per 1M tokens), so it is
-        // billed at Sol's 200 tokens/Gold divided by 1.5.
-        tokensPerGold: 133,
-    },
-    {
         model: 'MODEL_GPT6_SOL',
         labelKey: 'GPT 6.2 Sol',
         name: 'Sol',

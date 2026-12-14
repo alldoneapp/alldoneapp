@@ -58,7 +58,6 @@ import {
     MODEL_SONAR_REASONING_PRO,
     MODEL_SONAR_DEEP_RESEARCH,
     MODEL_DEEPSEEK_V4_FLASH,
-    MODEL_GEMINI4_NEON,
 } from '../../../components/AdminPanel/Assistants/assistantsHelper'
 import { shrinkTagText } from '../../../functions/Utils/parseTextUtils'
 
@@ -489,7 +488,6 @@ const getModelText = modelKey => {
     if (modelKey === MODEL_SONAR_REASONING_PRO) return 'Sonar Reasoning Pro'
     if (modelKey === MODEL_SONAR_DEEP_RESEARCH) return 'Sonar Deep Research'
     if (modelKey === MODEL_DEEPSEEK_V4_FLASH) return 'DeepSeek V4.1 Flash'
-    if (modelKey === MODEL_GEMINI4_NEON) return 'Gemini 4 Neon'
 
     return modelKey || ''
 }

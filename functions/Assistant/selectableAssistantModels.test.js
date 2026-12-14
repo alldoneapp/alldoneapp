@@ -5,7 +5,6 @@
  *   - developers.openai.com/api/docs/models (gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna)
  *   - developers.openai.com/api/docs/models/gpt-6.3-astra (added 2026-12-14)
  *   - openrouter.ai/api/v1/models (deepseek/deepseek-v4.1-flash-1017)
- *   - openrouter.ai/api/v1/models/google/gemini-4-neon/endpoints (added 2026-12-14)
  *
  * The keys stay as they were (they are persisted on assistants, chats, Gmail and calendar
  * configs), so every saved selection follows the new release without a Firestore migration.
@@ -31,7 +30,6 @@ const CURRENT_UPSTREAM = {
     MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
     MODEL_GPT6_LUNA: 'gpt-6-luna',
     MODEL_DEEPSEEK_V4_FLASH: 'deepseek/deepseek-v4.1-flash-1017',
-    MODEL_GEMINI4_NEON: 'google/gemini-4-neon',
 }
 
 describe('assistant model menu (AT-3163)', () => {
@@ -46,8 +44,6 @@ describe('assistant model menu (AT-3163)', () => {
         ).toEqual([
             // Four times Sol's list price ($8/$40 vs $2/$10), so a quarter of Sol's tokens per Gold.
             { model: 'MODEL_GPT6_ASTRA', labelKey: 'GPT 6.3 Astra', name: 'Astra', tokensPerGold: 50 },
-            // 1.5 times Sol's list price ($3/$15 vs $2/$10), so Sol's tokens per Gold divided by 1.5.
-            { model: 'MODEL_GEMINI4_NEON', labelKey: 'Gemini 4 Neon', name: 'Neon', tokensPerGold: 133 },
             { model: 'MODEL_GPT6_SOL', labelKey: 'GPT 6.2 Sol', name: 'Sol', tokensPerGold: 200 },
             // Half of Sol's list price ($1/$5 vs $2/$10), so twice Sol's tokens per Gold.
             { model: 'MODEL_GPT5_6_TERRA', labelKey: 'GPT 6.1 Terra', name: 'Terra', tokensPerGold: 400 },
@@ -96,7 +92,6 @@ describe('assistant model menu (AT-3163)', () => {
             MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
             MODEL_GPT6_LUNA: 'gpt-6-luna',
             MODEL_DEEPSEEK_V4_FLASH: 'openrouter:deepseek/deepseek-v4.1-flash-1017',
-            MODEL_GEMINI4_NEON: 'openrouter:google/gemini-4-neon',
         })
     })
 
@@ -106,18 +101,6 @@ describe('assistant model menu (AT-3163)', () => {
             model: 'deepseek/deepseek-v4.1-flash-1017',
         })
         expect(assistantModelSupportsImageInput('MODEL_DEEPSEEK_V4_FLASH')).toBe(true)
-    })
-
-    test('Gemini 4 Neon goes to OpenRouter, may be sent images and is billed at 133 tokens per Gold', () => {
-        const { calculateGoldCostFromTokens } = require('./assistantModelRuntime')
-        expect(resolveAssistantModelProvider('MODEL_GEMINI4_NEON')).toEqual({
-            provider: 'openrouter',
-            model: 'google/gemini-4-neon',
-            modelKey: 'MODEL_GEMINI4_NEON',
-        })
-        expect(assistantModelSupportsImageInput('MODEL_GEMINI4_NEON')).toBe(true)
-        // 13,300 tokens cost 100 Gold on Neon and 67 on Sol.
-        expect(calculateGoldCostFromTokens(13300, 'MODEL_GEMINI4_NEON')).toBe(100)
     })
 
     test('Sol 6.2 still rejects reasoning effort none; Terra and Luna keep it', () => {

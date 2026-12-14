@@ -49,9 +49,6 @@
  */
 const MODEL_DEEPSEEK_V4_FLASH = 'MODEL_DEEPSEEK_V4_FLASH'
 
-/** Product key for Google's Gemini 4 Neon, served through OpenRouter (added 2026-12-14). */
-const MODEL_GEMINI4_NEON = 'MODEL_GEMINI4_NEON'
-
 /**
  * Product key → OpenRouter model id.
  *
@@ -70,12 +67,6 @@ const MODEL_GEMINI4_NEON = 'MODEL_GEMINI4_NEON'
  */
 const OPENROUTER_ASSISTANT_MODEL_IDS = Object.freeze({
     [MODEL_DEEPSEEK_V4_FLASH]: 'deepseek/deepseek-v4.1-flash-1017',
-    // Verified against `/models/google/gemini-4-neon/endpoints` on 2026-12-14: 1,048,576 context,
-    // `tools`, `structured_outputs` and `reasoning` in `supported_parameters`, text/image/file/audio/
-    // video input, $3 / $15 per 1M tokens (above 200K prompt tokens $5.40 / $27). Google publishes no
-    // dated snapshot of Neon yet, so this is the plain release id; the floating
-    // `~google/gemini-neon-latest` alias is avoided for the same reason as DeepSeek's.
-    [MODEL_GEMINI4_NEON]: 'google/gemini-4-neon',
 })
 
 /**
@@ -89,7 +80,6 @@ const OPENROUTER_ASSISTANT_MODEL_IDS = Object.freeze({
  */
 const OPENROUTER_ASSISTANT_MODEL_IMAGE_SUPPORT = Object.freeze({
     [MODEL_DEEPSEEK_V4_FLASH]: true,
-    [MODEL_GEMINI4_NEON]: true,
 })
 
 const PROVIDER_OPENAI = 'openai'
@@ -162,7 +152,6 @@ function resolveAssistantModelProvider(modelKey) {
 
 module.exports = {
     MODEL_DEEPSEEK_V4_FLASH,
-    MODEL_GEMINI4_NEON,
     OPENROUTER_ASSISTANT_MODEL_IDS,
     OPENROUTER_ASSISTANT_MODEL_IMAGE_SUPPORT,
     PROVIDER_OPENAI,

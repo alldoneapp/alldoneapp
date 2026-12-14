@@ -19,7 +19,7 @@
 const crypto = require('crypto')
 const OpenAI = require('openai')
 const { getEnvFunctions } = require('../envFunctionsHelper')
-const { isOpenRouterAssistantModel, getOpenRouterAssistantModelId } = require('./assistantModelRouting')
+const { MODEL_DEEPSEEK_V4_FLASH, getOpenRouterAssistantModelId } = require('./assistantModelRouting')
 const { getAssistantModelTokensPerGold } = require('./selectableAssistantModels')
 
 const MODEL_GPT3_5 = 'MODEL_GPT3_5'
@@ -98,9 +98,9 @@ const getModel = modelKey => {
     if (normalizedKey === MODEL_GPT5_4_MINI) return 'gpt-5.4-mini'
     if (normalizedKey === MODEL_GPT5_4_NANO) return 'gpt-5.4-nano'
     if (normalizedKey === MODEL_GPT5_2) return 'gpt-5.2'
-    // DeepSeek Flash and Gemini 4 Neon are served through OpenRouter, so their ids come from the
-    // shared routing table rather than being spelled out again here — one place to bump a release.
-    if (isOpenRouterAssistantModel(normalizedKey)) return getOpenRouterAssistantModelId(normalizedKey)
+    // Served through OpenRouter, so the id comes from the shared routing table rather than being
+    // spelled out again here — one place to bump when DeepSeek ships the next Flash release.
+    if (normalizedKey === MODEL_DEEPSEEK_V4_FLASH) return getOpenRouterAssistantModelId(normalizedKey)
     if (normalizedKey === MODEL_SONAR) return 'sonar'
     if (normalizedKey === MODEL_SONAR_PRO) return 'sonar-pro'
     if (normalizedKey === MODEL_SONAR_REASONING) return 'sonar-reasoning'

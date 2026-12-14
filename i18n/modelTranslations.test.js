@@ -13,8 +13,6 @@ describe('assistant model translations', () => {
         expect(translations['GPT 5_6 Luna']).toBeTruthy()
         // The current menu (AT-3163); the older keys stay for Updates entries written before it.
         expect(translations['GPT 6.3 Astra']).toBe('GPT 6.3 Astra')
-        expect(translations['Gemini 4 Neon']).toBe('Gemini 4 Neon')
-        expect(translations['Google model for deep analysis']).toBeTruthy()
         expect(translations['GPT 6.2 Sol']).toBe('GPT 6.2 Sol')
         expect(translations['Strong default for everyday work']).toBeTruthy()
         expect(translations['GPT 6.1 Terra']).toBe('GPT 6.1 Terra')

@@ -543,26 +543,6 @@ describe('DeepSeek V4 Flash assistant model (AT-2238)', () => {
     })
 })
 
-describe('Gemini 4 Neon assistant model', () => {
-    const MODEL_GEMINI4_NEON = 'MODEL_GEMINI4_NEON'
-
-    test('is offered in the shared model list and billed, not free', () => {
-        expect(SELECTABLE_ASSISTANT_MODELS.map(option => option.model)).toContain(MODEL_GEMINI4_NEON)
-        expect(calculateGoldCostFromTokens(1330, MODEL_GEMINI4_NEON)).toBe(10)
-    })
-
-    test('advertises the 1M context window it actually has', () => {
-        expect(getMaxTokensForModel(MODEL_GEMINI4_NEON)).toBe(1000000)
-    })
-
-    test('calls tools over OpenRouter without the OpenAI-only Responses capabilities', () => {
-        expect(modelSupportsNativeTools(MODEL_GEMINI4_NEON)).toBe(true)
-        expect(modelSupportsToolSearch(MODEL_GEMINI4_NEON)).toBe(false)
-        expect(modelSupportsAssistantReasoningEffort(MODEL_GEMINI4_NEON)).toBe(false)
-        expect(modelSupportsExplicitPromptCaching(MODEL_GEMINI4_NEON)).toBe(false)
-    })
-})
-
 describe('selectable assistant model Gold pricing', () => {
     test('the shared picker rate is the exact divisor used by billing', () => {
         for (const option of SELECTABLE_ASSISTANT_MODELS) {
@@ -11734,50 +11714,6 @@ test('includes voice controls for the configured OpenRouter model even without o
     }
 })
 
-test('a Gemini 4 Neon tool round sends its reasoning_details back in the next request', async () => {
-    const { collectAssistantTextWithToolCalls } = require('./assistantHelper')
-    const client = require('./openRouterChatClient')
-    const mockStream = jest
-        .spyOn(client, 'streamOpenRouterChat')
-        .mockResolvedValue([{ content: 'All done.', additional_kwargs: {} }])
-    const reasoningDetails = [{ type: 'reasoning.encrypted', data: 'c2lnbmF0dXJl', id: 'call-1', index: 0 }]
-    const schema = {
-        type: 'function',
-        function: { name: 'end_call', description: 'End', parameters: { type: 'object', properties: {} } },
-    }
-    try {
-        const result = await collectAssistantTextWithToolCalls({
-            stream: [
-                {
-                    content: '',
-                    additional_kwargs: {
-                        tool_calls: [
-                            { id: 'call-1', type: 'function', function: { name: 'end_call', arguments: '{}' } },
-                        ],
-                        reasoning_details: reasoningDetails,
-                    },
-                },
-            ],
-            conversationHistory: [['user', 'Goodbye']],
-            modelKey: 'MODEL_GEMINI4_NEON',
-            temperatureKey: 'TEMPERATURE_NORMAL',
-            allowedTools: [],
-            toolRuntimeContext: { additionalToolSchemas: [schema] },
-            localTools: { end_call: { execute: jest.fn(async () => ({ success: true })) } },
-        })
-        expect(result.finalResponseText).toBe('All done.')
-        const request = mockStream.mock.calls[0][0]
-        expect(request.model).toBe('google/gemini-4-neon')
-        // Gemini keeps its default temperature.
-        expect(request.temperature).toBeNull()
-        const assistantMessage = request.messages.find(message => message.role === 'assistant')
-        expect(assistantMessage.reasoning_details).toEqual(reasoningDetails)
-        expect(assistantMessage.tool_calls[0].id).toBe('call-1')
-    } finally {
-        mockStream.mockRestore()
-    }
-})
-
 test('lets only a run that streams to nobody buffer the OpenRouter answer for retries (AT-2870)', async () => {
     const client = require('./openRouterChatClient')
     const mockStream = jest.spyOn(client, 'streamOpenRouterChat').mockResolvedValue([])
@@ -12417,38 +12353,6 @@ test('a multi-call round keeps attachment handoff ordered and strips binary data
         'attachment',
         'use-file',
     ])
-})
-
-test.each([
-    [
-        'one tool call',
-        [{ toolName: 'get_tasks', toolArgs: {}, toolCallId: 'a', conversationSafeToolResult: { success: true } }],
-    ],
-    [
-        'parallel tool calls',
-        [
-            { toolName: 'get_tasks', toolArgs: {}, toolCallId: 'a', conversationSafeToolResult: { success: true } },
-            { toolName: 'get_notes', toolArgs: {}, toolCallId: 'b', conversationSafeToolResult: { success: true } },
-        ],
-    ],
-])('returns reasoning_details on the assistant message of %s (Gemini thought signatures)', (_, toolExecutions) => {
-    const reasoningDetails = [{ type: 'reasoning.encrypted', data: 'ZW5j', index: 0 }]
-    const result = buildConversationAfterToolExecutions({
-        currentConversation: [['user', 'What is open?']],
-        responseText: '',
-        toolExecutions,
-        reasoningDetails,
-    })
-    const assistantMessage = result.find(message => message.role === 'assistant')
-    expect(assistantMessage.reasoning_details).toEqual(reasoningDetails)
-    expect(assistantMessage.tool_calls).toHaveLength(toolExecutions.length)
-
-    const withoutReasoning = buildConversationAfterToolExecutions({
-        currentConversation: [['user', 'What is open?']],
-        responseText: '',
-        toolExecutions,
-    })
-    expect(withoutReasoning.find(message => message.role === 'assistant')).not.toHaveProperty('reasoning_details')
 })
 
 test('compaction within a batch preserves every current result while removing obsolete context', () => {

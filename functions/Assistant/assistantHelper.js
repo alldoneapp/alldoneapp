@@ -170,7 +170,6 @@ const {
 } = require('./selectableAssistantReasoningEfforts')
 const {
     MODEL_DEEPSEEK_V4_FLASH,
-    MODEL_GEMINI4_NEON,
     PROVIDER_OPENROUTER,
     resolveAssistantModelProvider,
     assistantModelSupportsImageInput,
@@ -441,15 +440,6 @@ function filterTasksByRecentHours(tasks, recentHours, now = Date.now()) {
     })
 }
 
-/**
- * The `reasoning_details` an OpenRouter model returned with its tool calls (openRouterChatClient.js),
- * as a field for the assistant message that carries those calls. Gemini requires them back on that
- * message, unchanged; the OpenAI Responses path rebuilds messages field by field and drops it.
- */
-function buildReasoningDetailsField(reasoningDetails) {
-    return Array.isArray(reasoningDetails) && reasoningDetails.length > 0 ? { reasoning_details: reasoningDetails } : {}
-}
-
 function cloneConversationEntry(entry) {
     if (Array.isArray(entry)) {
         return { role: entry[0], content: entry[1] }
@@ -712,10 +702,8 @@ function buildConversationAfterToolExecution({
     toolCallId,
     conversationSafeToolResult,
     userContext = null,
-    reasoningDetails = null,
 }) {
     const conversationSafeToolArgs = buildConversationSafeToolArgs(toolName, toolArgs, null)
-    const reasoningDetailsField = buildReasoningDetailsField(reasoningDetails)
 
     if (
         toolName === COMPACT_THREAD_CONTEXT_TOOL_KEY &&
@@ -737,7 +725,6 @@ function buildConversationAfterToolExecution({
             {
                 role: 'assistant',
                 content: '',
-                ...reasoningDetailsField,
                 tool_calls: [
                     {
                         id: toolCallId,
@@ -766,7 +753,6 @@ function buildConversationAfterToolExecution({
         {
             role: 'assistant',
             content: sanitizeAssistantResponseText(responseText),
-            ...reasoningDetailsField,
             tool_calls: [
                 {
                     id: toolCallId,
@@ -795,7 +781,6 @@ function buildConversationAfterToolExecutions({
     responseText,
     toolExecutions,
     userContext = null,
-    reasoningDetails = null,
 }) {
     const executions = Array.isArray(toolExecutions) ? toolExecutions.filter(Boolean) : []
     if (executions.length === 1) {
@@ -803,7 +788,6 @@ function buildConversationAfterToolExecutions({
             currentConversation,
             responseText,
             userContext,
-            reasoningDetails,
             ...executions[0],
         })
     }
@@ -834,7 +818,6 @@ function buildConversationAfterToolExecutions({
         {
             role: 'assistant',
             content: sanitizeAssistantResponseText(responseText),
-            ...buildReasoningDetailsField(reasoningDetails),
             tool_calls: executions.map(execution => ({
                 id: execution.toolCallId,
                 type: 'function',
@@ -1106,9 +1089,7 @@ const modelSupportsNativeTools = modelKey => {
         modelKey === MODEL_GPT5_2 ||
         // DeepSeek V4.1 Flash lists `tools` in its OpenRouter `supported_parameters`, and OpenRouter
         // serves them over the same Chat Completions tool-calling shape `getToolSchemas` produces.
-        modelKey === MODEL_DEEPSEEK_V4_FLASH ||
-        // So does Gemini 4 Neon; its tool rounds also need their `reasoning_details` sent back.
-        modelKey === MODEL_GEMINI4_NEON
+        modelKey === MODEL_DEEPSEEK_V4_FLASH
     )
 }
 
@@ -1168,10 +1149,7 @@ const modelSupportsCustomTemperature = modelKey => {
         modelKey === MODEL_GPT6_LUNA ||
         modelKey === MODEL_GPT5_4_MINI ||
         modelKey === MODEL_GPT5_4_NANO ||
-        modelKey === MODEL_GPT5_2 ||
-        // Google recommends keeping Gemini's default temperature of 1.0: lower values can make its
-        // reasoning loop or degrade.
-        modelKey === MODEL_GEMINI4_NEON
+        modelKey === MODEL_GPT5_2
     ) {
         return false
     }
@@ -1198,8 +1176,6 @@ const getMaxTokensForModel = modelKey => {
     // DeepSeek V4.1 Flash advertises a 1,048,576-token window on OpenRouter. Held slightly under that
     // so the assistant's own context budgeting never builds a prompt the provider will reject.
     if (modelKey === MODEL_DEEPSEEK_V4_FLASH) return 1000000
-    // Gemini 4 Neon also advertises 1,048,576 tokens on OpenRouter; held under it the same way.
-    if (modelKey === MODEL_GEMINI4_NEON) return 1000000
 
     // Perplexity/Sonar models (generally high context)
     if (modelKey && modelKey.startsWith('MODEL_SONAR')) return 128000
@@ -2545,12 +2521,10 @@ async function collectAssistantTextWithToolCalls({
 
     const collectStreamContent = async activeStream => {
         let nextToolCalls = null
-        let nextReasoningDetails = null
         let assistantText = ''
         for await (const chunk of activeStream) {
             if (chunk.additional_kwargs?.tool_calls && Array.isArray(chunk.additional_kwargs.tool_calls)) {
                 nextToolCalls = chunk.additional_kwargs.tool_calls
-                nextReasoningDetails = chunk.additional_kwargs.reasoning_details || null
             } else if (chunk.content) {
                 responseText += chunk.content
                 assistantText += chunk.content
@@ -2560,7 +2534,7 @@ async function collectAssistantTextWithToolCalls({
         responseText = sanitizeAssistantResponseText(responseText)
         if (onRoundComplete)
             await onRoundComplete({ assistantText, conversation: currentConversation, round: toolCallRound })
-        return { toolCalls: nextToolCalls, reasoningDetails: nextReasoningDetails, assistantText }
+        return { toolCalls: nextToolCalls, assistantText }
     }
 
     let collectedStream = await collectStreamContent(stream)
@@ -2683,7 +2657,6 @@ async function collectAssistantTextWithToolCalls({
             responseText: collectedStream.assistantText,
             toolExecutions,
             userContext,
-            reasoningDetails: collectedStream.reasoningDetails,
         })
 
         if (assertActive) await assertActive()
@@ -12620,7 +12593,6 @@ async function storeChunks(
                 // Execute tool calls in a loop to support multi-step tool calling
                 let currentConversation = conversationHistory
                 let currentToolCalls = chunk.additional_kwargs.tool_calls
-                let currentReasoningDetails = chunk.additional_kwargs.reasoning_details || null
                 let toolCallIteration = 0
                 let pendingAttachmentPayload = null
                 let pendingContinuation = null
@@ -12903,7 +12875,6 @@ async function storeChunks(
                               responseText: commentText.replace(toolStatusMessage, '').trim(),
                               toolExecutions,
                               userContext,
-                              reasoningDetails: currentReasoningDetails,
                           })
 
                     pendingContinuation = null
@@ -12969,7 +12940,6 @@ async function storeChunks(
                     let resumedChunkCount = 0
                     let totalContentReceived = 0
                     let nextToolCalls = null
-                    let nextReasoningDetails = null
                     let resumedChunksSinceLastUpdate = 0
 
                     const hasStoredCard = () => !!answerCards.ui || answerCards.toolCards.length > 0
@@ -13002,7 +12972,6 @@ async function storeChunks(
                             }
                             // Store the tool calls to execute in next iteration
                             nextToolCalls = newChunk.additional_kwargs.tool_calls
-                            nextReasoningDetails = newChunk.additional_kwargs.reasoning_details || null
                             // Don't break yet - let the stream finish
                         } else {
                             if (ENABLE_DETAILED_LOGGING) {
@@ -13064,7 +13033,6 @@ async function storeChunks(
                             })
                         }
                         currentToolCalls = nextToolCalls
-                        currentReasoningDetails = nextReasoningDetails
                         // Continue the while loop
                     } else {
                         if (runtimeContextForTools.trackWorkflowProgress) {

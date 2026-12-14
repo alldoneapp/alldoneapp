@@ -223,9 +223,13 @@ importing `Image` from `react-native-web` directly bypasses it), `MediaPlayer`'s
 artifact; they compared the bucket and dropped every old link) and `buildMultimodalUserContent`
 (the model provider fetches image URLs itself). A new sink for a stored media URL must resolve it
 too. Not covered: link text the MCP/assistant returns verbatim (e.g. `get_notes` content) still
-shows the old bucket. 157 migrated PDFs carry `application/octet-stream` and download instead of
-opening inline; whether that came from the copy or the original upload is unknown (the old bucket is
-gone). Pinned by `functions/shared/legacyStorageUrl.test.js`, `utils/WebShims/reactNative.test.js`
+shows the old bucket. 157 migrated PDFs (108 `notesAttachments/`, 49 `feedAttachments/`, all copied
+on 2026-12-08) carried `application/octet-stream` and downloaded instead of opening inline; whether
+the copy or the original upload caused it is unknown (the old bucket is gone). On 2026-12-14 each was
+checked for a `%PDF-` header and patched to `application/pdf` through the JSON API (`contentType`
+only, so `firebaseStorageDownloadTokens` and every stored link stay valid); every PDF in
+`alldoneprod-media-eu` is now `application/pdf`. Patch by exact object name (JSON API): `gcloud
+storage` reads `[`/`]` in a name as a wildcard. Pinned by `functions/shared/legacyStorageUrl.test.js`, `utils/WebShims/reactNative.test.js`
 and the AT-3231 cases in `utils/safeUrl.test.js`, `functions/shared/storageMediaUrl.test.js` and
 `functions/Artifacts/attachmentModel.test.js`.
 

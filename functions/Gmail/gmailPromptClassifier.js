@@ -49,9 +49,6 @@ const GPT5_REASONING_MODEL_KEYS = new Set([
     'MODEL_GPT5_5',
     'MODEL_GPT5_4_MINI',
     'MODEL_GPT5_4_NANO',
-    // Not a GPT model: listed so the classifier keeps Gemini's recommended default temperature (1.0)
-    // instead of sending 0.1, which can make Gemini's reasoning loop.
-    'MODEL_GEMINI4_NEON',
 ])
 function mapAssistantModelToOpenAIModel(modelKey) {
     const normalizedKey = normalizeModelKey(modelKey || DEFAULT_GMAIL_LABELING_MODEL)
