@@ -365,19 +365,6 @@ bubbles their presses through it. Pinned by `assistantComposerFocus.test.js` (al
 against `assistantInputLayout.js`), `AssistantOptionsFocus.test.js` and `browser-tests/at3028`
 (real Chromium: click, tap, padding, toolbar controls, and a control run with the old CSS).
 
-**The assistant line rests as one row on short viewports (2026-12-14).** At a viewport height of
-720px or less (`ASSISTANT_LINE_SHORT_VIEWPORT_MAX_HEIGHT`: the iPhone Duo's 678/669, an iPhone SE,
-phones in landscape) the composer box rests as ONE row, the text field plus the send slot (the blue
-mic while empty), 46px instead of 88px. The rest of the toolbar is hidden with `display: none`,
-never unmounted: the + and the mic are portalled into its slots. `useCompactAssistantComposer.js`
-grows it back to the full box on a press in the FIELD or when anything in the box takes focus. A
-press on the send slot does not grow it: push-to-talk holds that button and the growth would move
-it from under the finger. It stays grown while the field holds text or has focus, and goes back on
-a press outside the line, but not on a press inside an open popover, sheet or modal, nor while one
-is open: the Templates and model pickers open from the hidden toolbar. A send also collapses it.
-The header row is unchanged. The skeleton reserves the compact height on a short viewport. The box
-carries `data-compact`. Pinned by `AssistantOptionsCompact.test.js` and `AssistantLineSkeleton.test.js`.
-
 **The composer box outline (AT-3031).** The assistant line's composer box rests on a 1px
 `colors.UtilityBlue150` border (adaptive: light pastel blue / blue mixed into the dark surface;
 `Grey300` vanished on the `Grey200` card). While the editor has focus, `assistantInput.css` turns

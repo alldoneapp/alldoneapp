@@ -23,22 +23,6 @@ export const ASSISTANT_COMPOSER_BOX_RESTING_HEIGHT =
     ASSISTANT_COMPOSER_BOX_PADDING_BOTTOM +
     1
 
-// Short viewports (2026-12-14): on the iPhone Duo (outer display 678px high, inner 669), an iPhone
-// SE (667) and every phone in landscape the composer box rests as ONE row: the text field and the
-// send button (the blue mic while empty) side by side, without the toolbar row. It grows back to the
-// box above as soon as the person uses it (useCompactAssistantComposer.js). 46px instead of 88px.
-export const ASSISTANT_LINE_SHORT_VIEWPORT_MAX_HEIGHT = 720
-export const ASSISTANT_COMPOSER_COMPACT_PADDING_VERTICAL = 4
-export const ASSISTANT_COMPOSER_BOX_COMPACT_HEIGHT =
-    1 +
-    ASSISTANT_COMPOSER_COMPACT_PADDING_VERTICAL +
-    Math.max(ASSISTANT_INPUT_MIN_HEIGHT, ASSISTANT_TOOLBAR_CONTROL_SIZE) +
-    ASSISTANT_COMPOSER_COMPACT_PADDING_VERTICAL +
-    1
-
-export const isAssistantLineShortViewport = viewportHeight =>
-    Number.isFinite(viewportHeight) && viewportHeight > 0 && viewportHeight <= ASSISTANT_LINE_SHORT_VIEWPORT_MAX_HEIGHT
-
 // The compact header: a 32px avatar on one line with the name and greeting.
 export const ASSISTANT_HEADER_HEIGHT = 32
 export const ASSISTANT_HEADER_GAP = 12

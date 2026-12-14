@@ -223,6 +223,21 @@ of sight. Never call `updater.set()` or `updater.reload()` here (pinned in
 `gcloud logging read 'httpRequest.remoteIp="<ip>"'` (two `syncCalendarEvents` batches within a
 minute = two page loads, its per-project cooldown is in memory), plus the `stage: boot` records.
 
+**A queued shell bundle is offered through the update popup; its Reload switches at once**
+(2026-12-14, Karsten: no more killing the app by hand). Once a bundle is downloaded and queued (or
+found queued at boot), `announceQueuedUpdate` raises the optional-version popup and the sidebar
+refresher, once per JS context. A release published mid-session (`info/version` watch in
+`Observers.js`) no longer raises the popup at once in the shell: `checkShellOtaNow()` fetches the
+bundle first, the popup follows when it is queued (a Reload before that would boot the old bundle
+again). Every deliberate reload goes through `appReloader.reload`, which in the shell first calls
+`applyQueuedShellUpdate()`: terminate Firestore (1.5s cap, releases the old page's client before
+the in-place reload that stalled the 2026-12-13 page), then `updater.set()`. Without a queued
+bundle (and in browsers) it falls back to `reloadIntoLatestBundle()`. `set()` exists only there:
+checks and downloads never swap the running bundle (pinned in `shellOtaUpdater.test.js`; also
+`__tests__/utils/ObserversShellUpdate.test.js`). Checked in the iPhone Duo simulator: a queued
+bundle, `set()` after terminate, the new bundle booted. A device running a release from before
+this receives it silently once; only after that one restart do later releases show the popup.
+
 **Optimistic boot: draw the device's last state before Firebase Auth answers** (2026-12-13,
 `utils/optimisticSession.js`, wired in `AppContent.js`). Auth's first `onAuthStateChanged` waits
 for the network on a cold start (token refresh plus `accounts:lookup`, and on mobile browsers the

@@ -15,6 +15,7 @@ import { selectRandomSomedayTask } from './backends/Tasks/randomSomedayTask'
 import { settleWithinBudget } from './promiseBudget'
 import { checkRunningBundleIsDeployed, RUNNING_BUNDLE_CURRENT, RUNNING_BUNDLE_STALE } from './runningBundle'
 import { reloadIntoLatestBundle } from './serviceWorkerActivation'
+import { applyQueuedShellUpdate, checkShellOtaNow } from './shellOtaUpdater'
 
 const clickObvserversCallbacks = {}
 
@@ -127,8 +128,12 @@ const persistLocalVersion = async version => {
  */
 export const appReloader = {
     // Through the waiting service worker, if there is one: the shell is served from the
-    // precache, so a plain reload would boot the release this page already runs.
-    reload: () => reloadIntoLatestBundle(),
+    // precache, so a plain reload would boot the release this page already runs. In the iOS
+    // shell a downloaded web bundle takes the place of the worker: switching to it is the reload.
+    reload: async () => {
+        if (await applyQueuedShellUpdate()) return
+        return reloadIntoLatestBundle()
+    },
 }
 
 export const deleteCache = async () => {
@@ -306,6 +311,10 @@ const selectVersionNotification = newVersion => {
     if (newVersion && (currentVersion.major !== newVersion.major || currentVersion.minor !== newVersion.minor)) {
         if (newVersion.isMandatory) {
             distpachVersionNotificationData(false, false, newVersion, true)
+        } else if (checkShellOtaNow()) {
+            // iOS shell: a reload now would boot the old bundle again. Fetch the new one; the
+            // popup appears once it is downloaded (shellOtaUpdater.js).
+            store.dispatch(setNewVersion(newVersion))
         } else {
             distpachVersionNotificationData(true, true, newVersion, false)
         }
