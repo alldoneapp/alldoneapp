@@ -371,15 +371,16 @@ export const startVirtualKeyboardViewport = ({ margin = KEYBOARD_REVEAL_MARGIN_P
     // `interactive-widget=resizes-content`) but fires no window `resize`, only the visual viewport's
     // (iPhone Duo, 2026-12-14). Everything sized from the window (useWindowSize, react-native-web's
     // Dimensions) then kept the full height: global search's sheet stayed 662px high on a 306px page,
-    // its top far above the screen. A layout size that changed without a window `resize` gets one.
-    let lastResizedLayout = `${window.innerWidth}x${window.innerHeight}`
+    // its top far above the screen. A layout height that changed without a window `resize` gets one.
+    // Only the height: a keyboard never changes the width, and on a fold or a rotation the visual
+    // viewport reports the new size a moment before the browser's own `resize` (iOS 27.2 simulator).
+    let lastResized = { width: window.innerWidth, height: window.innerHeight }
     const onWindowResize = () => {
-        lastResizedLayout = `${window.innerWidth}x${window.innerHeight}`
+        lastResized = { width: window.innerWidth, height: window.innerHeight }
     }
     const announceSilentLayoutResize = () => {
-        const layout = `${window.innerWidth}x${window.innerHeight}`
-        if (layout === lastResizedLayout) return
-        lastResizedLayout = layout
+        if (window.innerWidth !== lastResized.width || window.innerHeight === lastResized.height) return
+        lastResized = { width: window.innerWidth, height: window.innerHeight }
         window.dispatchEvent(new Event('resize'))
     }
 

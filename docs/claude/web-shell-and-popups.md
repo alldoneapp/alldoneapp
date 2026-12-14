@@ -182,7 +182,14 @@ each fixed separately:
   landscape top (120) and the column's × sat over the Wi-Fi ring. Orientation decisions use
   `getLayoutHeightWithoutKeyboard()` (the height from before a layout-resize keyboard).
 - **Keyboard-tight search never engaged**: it required an inset > 0. `getGlobalSearchSheetLayout`
-  also takes `keyboardVisible` (`useVirtualKeyboardVisible`).
+  also takes `keyboardVisible` (from `useModalSizing`).
+- **The bottom safe area stayed.** With the inset at 0, sheets kept the 34px home-indicator padding
+  above the keyboard, and Add task's ✓ in the column sat that far too high ("the ok button is too
+  high"). `useModalSizing` reports `bottom: 0` while a keyboard is visible without an inset.
+
+The synthetic `resize` is only for a new height at the same width: on a fold the visual viewport
+reports the new size a moment before the browser's own `resize` (seen in the 27.2 simulator), and
+that one should not be doubled.
 
 Anything new that asks "is the keyboard up" must not rely on the inset alone, and anything that
 asks "portrait or landscape" must not use `innerHeight` while a keyboard is up. The simulator

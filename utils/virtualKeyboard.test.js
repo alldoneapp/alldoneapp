@@ -704,6 +704,18 @@ describe('startVirtualKeyboardViewport', () => {
                 viewport.height = LAYOUT_HEIGHT
                 viewport.emit('resize')
                 expect(onResize).toHaveBeenCalledTimes(2)
+
+                // A fold changes the width: the browser's own resize follows, none is added.
+                const innerWidth = window.innerWidth
+                Object.defineProperty(window, 'innerWidth', {
+                    value: innerWidth + 300,
+                    configurable: true,
+                    writable: true,
+                })
+                setLayoutHeight(LAYOUT_HEIGHT - 100)
+                viewport.emit('resize')
+                expect(onResize).toHaveBeenCalledTimes(2)
+                Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true, writable: true })
             } finally {
                 window.removeEventListener('resize', onResize)
                 setLayoutHeight(LAYOUT_HEIGHT)
