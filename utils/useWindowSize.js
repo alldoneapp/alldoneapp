@@ -31,13 +31,26 @@ const getInitialWindowSize = () => {
 export default function useWindowSize() {
     const [size, setSize] = useState(getInitialWindowSize)
     const sizeRef = useRef(size)
+    const windowRef = useRef(null)
     useLayoutEffect(() => {
+        windowRef.current = `${window.innerWidth}x${window.innerHeight}`
         const updateSize = event => {
             const { width, height } = getWorkspaceViewport()
             const currentSize = sizeRef.current
             // Position-only changes also move portals and change safe-area
-            // overlap, even when the available width/height stay the same.
-            if (currentSize[0] === width && currentSize[1] === height && event?.type !== WORKSPACE_VIEWPORT_EVENT)
+            // overlap, even when the available width/height stay the same. So does
+            // a new window size around an unchanged Alldone pane: the insets are the
+            // part of the screen's that overlaps the pane (iOS 27.3 keyboard, see
+            // getWorkspaceInsets).
+            const windowSize = `${window.innerWidth}x${window.innerHeight}`
+            const windowChanged = windowSize !== windowRef.current
+            windowRef.current = windowSize
+            if (
+                currentSize[0] === width &&
+                currentSize[1] === height &&
+                !windowChanged &&
+                event?.type !== WORKSPACE_VIEWPORT_EVENT
+            )
                 return
 
             const nextSize = [width, height]

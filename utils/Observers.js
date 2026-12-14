@@ -309,15 +309,12 @@ const linkVersion = version => {
 const selectVersionNotification = newVersion => {
     const currentVersion = store.getState().alldoneVersion
     if (newVersion && (currentVersion.major !== newVersion.major || currentVersion.minor !== newVersion.minor)) {
-        if (checkShellOtaNow()) {
-            // iOS shell: a reload now would boot the old bundle again. Fetch the new one; the
-            // popup appears once it is downloaded (shellOtaUpdater.js). That holds for a mandatory
-            // release too: its Reload used to come at once and restart the OLD bundle, so the
-            // release it was meant to force never arrived (2026-12-14). The updater shows the
-            // mandatory popup instead of the optional one when the release is flagged so.
-            store.dispatch(setNewVersion(newVersion))
-        } else if (newVersion.isMandatory) {
+        if (newVersion.isMandatory) {
             distpachVersionNotificationData(false, false, newVersion, true)
+        } else if (checkShellOtaNow()) {
+            // iOS shell: a reload now would boot the old bundle again. Fetch the new one; the
+            // popup appears once it is downloaded (shellOtaUpdater.js).
+            store.dispatch(setNewVersion(newVersion))
         } else {
             distpachVersionNotificationData(true, true, newVersion, false)
         }
