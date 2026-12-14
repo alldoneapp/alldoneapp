@@ -51,3 +51,27 @@
     right: -4px;
     transform: none;
 }
+/* A detail view's header actions in the column (DetailViewStatusColumn): the header's own buttons
+   (copy link, the assistant, more …), drawn as round icon buttons of the column's size instead of the
+   bordered boxes of the header row. */
+.status-column-detail-back,
+.status-column-detail-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+.status-column-detail-actions > * {
+    width: var(--status-column-button-size, 44px) !important;
+    height: var(--status-column-button-size, 44px) !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    top: 0 !important;
+    border-width: 0 !important;
+    border-radius: 50% !important;
+    background-color: transparent !important;
+    align-items: center !important;
+    justify-content: center !important;
+}

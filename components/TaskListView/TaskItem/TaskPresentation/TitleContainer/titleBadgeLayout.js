@@ -84,27 +84,13 @@ export const getOverflowBadgeLineHeight = ({ titleTextOverflows, inMyDayAndNotSu
     titleTextOverflows && !inMyDayAndNotSubtask ? getTitleLinePitch(isSubtask) : 0
 
 /**
- * Where the title TEXT ends, as an offset inside the title's flex row: the vertical centre of the
- * last visible element before the end-of-text marker (a word, a link chip…), which is where the
- * marker sits whenever it shares that element's line. Web-only; returns null when either node is
- * missing (native, tests, not mounted yet), which callers treat as "fits".
- *
- * Not the marker itself (2026-12-14, iPhone Duo outer display, "the badges are wiggling"): a link
- * chip that fills its line pushes the zero-width marker onto a line of its own, and that line's
- * height comes from the badge spacer beside it: 30px with the spacer (marker at 105 → "overflows",
- * so the spacer goes and "..." appears) and 0px without it (marker at 90 → "fits", so the spacer
- * comes back). That flipped every frame. The last visible element does not move with the spacer,
- * which comes after the marker.
+ * Reads the end-of-text marker's offset inside the title's flex row from the DOM. Web-only; returns
+ * null when either node is missing (native, tests, not mounted yet), which callers treat as "fits".
  */
 export const measureEndMarkerOffsetTop = elementId => {
     if (typeof document === 'undefined' || !elementId) return null
     const marker = document.getElementById(elementId)
     const row = marker?.parentElement
     if (!marker?.getBoundingClientRect || !row?.getBoundingClientRect) return null
-    const rowTop = row.getBoundingClientRect().top
-    for (let node = marker.previousElementSibling; node; node = node.previousElementSibling) {
-        const rect = node.getBoundingClientRect?.()
-        if (rect && rect.width > 0 && rect.height > 0) return (rect.top + rect.bottom) / 2 - rowTop
-    }
-    return marker.getBoundingClientRect().top - rowTop
+    return marker.getBoundingClientRect().top - row.getBoundingClientRect().top
 }

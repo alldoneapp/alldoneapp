@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { View } from 'react-native'
 import styles from './detailViewHeaderStyles'
+import { DETAIL_COLUMN_ACTIONS, StatusColumnSlot } from '../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default function DetailViewHeaderTags({ projectTag, privacyTag, children, actions }) {
     const [privacyWidth, setPrivacyWidth] = useState(24)
@@ -24,7 +25,10 @@ export default function DetailViewHeaderTags({ projectTag, privacyTag, children,
                 </View>
                 {children}
             </View>
-            <View style={styles.actions}>{actions}</View>
+            {/* On the iPhone Duo the actions go to the status-bar column (DetailViewStatusColumn). */}
+            <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
+                {columnButtonSize => (columnButtonSize ? actions : <View style={styles.actions}>{actions}</View>)}
+            </StatusColumnSlot>
         </View>
     )
 }

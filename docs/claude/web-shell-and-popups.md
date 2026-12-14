@@ -1576,6 +1576,39 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   to `AppAppearancePlugin.swift` (`setMode` → `bridge.statusBarStyle` `.lightContent` /
   `.darkContent`). Native, so only shells built with the plugin get it; older shells have no
   `AppAppearance` plugin and keep iOS's choice.
+- **Detail views use the column** (2026-12-14, Karsten: "Bei Popups und Detail Views sollten wir
+  die Seitenleiste auf dem iPhone Duo auch besser nutzen"). Every `[Entity]DetailedView` header
+  (task, goal, project, assistant, skill, contact, user, note, chat) wraps itself in
+  `DetailViewStatusColumn`, which claims the column like a bar and draws two capsules: back (←) and
+  the header's actions (copy link, assistant, ⋯ …). The header puts the buttons in
+  `StatusColumnSlot`s (`DETAIL_COLUMN_BACK` / `DETAIL_COLUMN_ACTIONS`); a slot portals into its
+  capsule when the column is there and renders in place otherwise, so the title gets the full width.
+  The back buttons take `columnButtonSize` and turn into round icon buttons
+  (`StatusColumnIconButton`); `statusColumn.css` makes the header's bordered action boxes round. A
+  capsule nothing fills stays hidden. Fullscreen views keep their row (`enabled={!isFullscreen}`).
+- **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
+  beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
+  marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the
+  column shows the page under the scrim, and the clock and Wi-Fi ring keep the page's colour.
+  `SheetStatusColumn` (inside `BottomSheet`) claims the column while the sheet is open and draws:
+  the close capsule right below the system glyphs (a popup's own `FollowUp/CloseButton`, and global
+  search's ×, portal there through `SHEET_COLUMN_CLOSE`; without one a plain × closes like the
+  scrim), and the `SHEET_COLUMN_PRIMARY` slot where the "+" sits (just above the keyboard when it is
+  up). Add task's `DoneButton` stands there as a blue ✓; Enter still adds. Gotchas:
+    - `AppPopover` renders popup content outside the sheet's React tree (a preserved DOM host), so the
+      sheet hands its slots up through `onStatusColumnSlots` and `AppPopover` provides them to the
+      content (`null` for popovers, so popover content never reaches a detail view's column).
+    - `SheetStatusColumn` renders one tree shape with and without the column. Switching shape remounted
+      the sheet, its Animated views detached from `progress`, which stops the running animation: the
+      search sheet stayed at opacity 0 (`SheetStatusColumn.test.js` pins one mount).
+    - The list's "+" stays under the light scrim beside other popups, as on every phone.
+- **Global search with the keyboard on a short screen.** The outer display (678 high, keyboard and
+  accessory bar about 372) leaves the sheet under 300px. The title, two rows of chips and the
+  divider filled it, and no result showed while typing. `globalSearchSheetLayout.js`
+  `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, chips, divider and ×
+  (beside the column the × stays, in the column). The scrim, a swipe and Escape still close the
+  sheet, and the chips return when the keyboard goes.
+  Add Task fits as it is (title, project row, input and buttons in about 265px).
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at

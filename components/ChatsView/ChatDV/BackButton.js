@@ -8,8 +8,9 @@ import { DV_TAB_CHAT_BOARD, DV_TAB_ROOT_CHATS, DV_TAB_ROOT_NOTES } from '../../.
 import { useDispatch, useSelector } from 'react-redux'
 
 import { themed } from '../../../Themes/colorMode'
+import { StatusColumnIconButton } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-export default function BackButton({ isFullscreen }) {
+export default function BackButton({ isFullscreen, columnButtonSize }) {
     const dispatch = useDispatch()
     const lastVisitedScreen = useSelector(state => state.lastVisitedScreen)
     const selectedTab = useSelector(state => state.selectedNavItem)
@@ -23,6 +24,10 @@ export default function BackButton({ isFullscreen }) {
                     : DV_TAB_ROOT_CHATS
             )
         )
+    }
+
+    if (columnButtonSize) {
+        return <StatusColumnIconButton icon="arrow-left" size={columnButtonSize} onPress={onPress} testID="dv-back" />
     }
 
     return (
