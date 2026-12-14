@@ -1545,8 +1545,13 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
 - **Outer display (phone bar).** `TopBarMobile` drops its row and floats three glass capsules
   (`StatusColumnBar`): menu (not beside a docked sidebar) with home or the Anna | App switch standing on
   its end; search, chats, updates and more; gold (`GoldArea vertical`, the coin over its amount, still
-  `nativeID="goldArea"` for the flying coins). The expanded statistics (more) still open under the
-  empty bar. The content gains the row's 56px.
+  `nativeID="goldArea"` for the flying coins). The content gains the row's 56px.
+- **The column's ⋯** (2026-12-14) opens the statistics (done tasks, quota or premium) as a glass panel
+  beside the button (`StatusColumnMoreButton`: `AppPopover` with `useSheet={false}`, position left).
+  It used to toggle the strip under the top bar, which in the column is gone: the strip opened alone
+  at the page's top edge, a screen above the button, and Karsten read it as "the ⋯ does nothing".
+  A second tap, a tap outside, Escape or opening a statistic closes the panel. Outside the column the
+  ⋯ still opens the strip.
 - **Inner display (desktop strip/bar).** `NotificationArea` moves search, chats and updates into one
   capsule (`MobileNotificationArea` with `columnButtonSize`, `showMore={false}`); the strip keeps gold,
   statistics and the view switch or home button.

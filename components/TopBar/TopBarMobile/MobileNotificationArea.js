@@ -27,6 +27,7 @@ import {
     useTopBarViewSelected,
 } from '../topBarNavSelection'
 import ChatsButton from '../ChatsButton'
+import StatusColumnMoreButton from './StatusColumnMoreButton'
 
 // `columnButtonSize`: in the iPhone Duo's status-bar column (StatusColumnBar), the buttons stacked as
 // circles of that size.
@@ -118,7 +119,14 @@ export default function MobileNotificationArea({ expandSecondaryBar, compact, co
                 )}
             </TouchableOpacity>
 
-            {showMore && (
+            {showMore && column && (
+                <StatusColumnMoreButton
+                    style={buttonStyle}
+                    selectedStyle={selectedStyle}
+                    color={theme.moreVerticalIcon}
+                />
+            )}
+            {showMore && !column && (
                 <TouchableOpacity
                     style={buttonStyle}
                     onPress={expandSecondaryBar}
