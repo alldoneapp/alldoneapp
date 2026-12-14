@@ -17,7 +17,7 @@ import DetailViewStatusColumn, {
     StatusColumnSlot,
     useDetailViewInColumn,
 } from './DetailViewStatusColumn'
-import { resetStatusColumnClaims } from './useStatusColumn'
+import useStatusColumn, { resetStatusColumnClaims } from './useStatusColumn'
 import { useInStatusColumnSlot } from './statusColumnSlotContext'
 
 const DUO = { top: 0, right: 84, bottom: 34, left: 0 }
@@ -104,5 +104,47 @@ describe('DetailViewStatusColumn', () => {
         render(<Actions />)
 
         expect(screen.getByTestId('with-label')).toBeTruthy()
+    })
+
+    // A header button that opens a bottom sheet hands the column to the sheet (SheetStatusColumn).
+    // Unmounting the capsules then unmounted the button and closed its sheet at once (2026-12-14).
+    const Sheet = () => {
+        useStatusColumn()
+        return null
+    }
+    let mounts = 0
+    const Counted = () => {
+        React.useEffect(() => {
+            mounts += 1
+        }, [])
+        return <button type="button" data-testid="sheet-opener" />
+    }
+    const WithSheet = ({ sheet }) => (
+        <>
+            <DetailViewStatusColumn>
+                <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
+                    <Counted />
+                </StatusColumnSlot>
+            </DetailViewStatusColumn>
+            {sheet && <Sheet />}
+        </>
+    )
+
+    it('keeps its buttons mounted, only hidden, while a sheet holds the column', () => {
+        mockInsets = DUO
+        mounts = 0
+        const { rerender } = render(<WithSheet sheet={false} />)
+        const bar = () => screen.getByTestId('status-column-bar')
+        expect(bar().style.display).not.toBe('none')
+        // The first render puts the button in place and then moves it into the column.
+        const mountsInColumn = mounts
+
+        rerender(<WithSheet sheet />)
+        expect(bar().style.display).toBe('none')
+        expect(bar().contains(screen.getByTestId('sheet-opener'))).toBe(true)
+
+        rerender(<WithSheet sheet={false} />)
+        expect(bar().style.display).not.toBe('none')
+        expect(mounts).toBe(mountsInColumn)
     })
 })

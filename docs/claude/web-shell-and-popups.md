@@ -1679,6 +1679,11 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   buttons with a label drop it there: "Copy link" (`CopyLinkButton`, `NoteCopyLinkButton`) hid its
   text only in the mobile layout, so on the inner display's desktop layout "Link kopieren" overflowed
   the capsule (2026-12-14).
+  While another owner holds the column (a bottom sheet a header button opened: the ⋯ menu, the
+  assistant), `DetailViewStatusColumn` keeps its capsules mounted and only hides them
+  (`StatusColumnBar hidden`): unmounting them unmounted the button and closed its sheet at once, so
+  Karsten saw "nothing happens" (2026-12-14). `CopyLinkButton` shows a ✓ for 1.5s after copying: its
+  "Link copied" tooltip only opens on a mouse click.
 - **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
   beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
   marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the
