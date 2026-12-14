@@ -16,6 +16,7 @@ describe('heartbeatSettingsHelper', () => {
         expect(HEARTBEAT_MODEL_OPTIONS).toEqual(SELECTABLE_ASSISTANT_MODELS.map(option => option.model))
         expect(HEARTBEAT_MODEL_OPTIONS).toEqual([
             'MODEL_GPT6_ASTRA',
+            'MODEL_GEMINI4_NEON',
             'MODEL_GPT6_SOL',
             'MODEL_GPT5_6_TERRA',
             'MODEL_GPT6_LUNA',

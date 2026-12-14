@@ -27,7 +27,7 @@
  * produced a run:
  *
  *     { content: '<text delta>', additional_kwargs: {} }                       // 0..n times
- *     { content: '', additional_kwargs: { tool_calls: [...] } }                // once, if any
+ *     { content: '', additional_kwargs: { tool_calls: [...], reasoning_details? } } // once, if any
  *
  * where each tool call is `{ id, type: 'function', function: { name, arguments } }` — which is
  * already the Chat Completions shape, so tool calls need accumulation but no translation.
@@ -155,6 +155,11 @@ function toChatCompletionsMessages(messages, { supportsImages = false, stats = n
                     : normalizeContentForChatCompletions(msg.content, { supportsImages, stats }),
         }
         if (msg.tool_calls) converted.tool_calls = msg.tool_calls
+        // Sent back unchanged on the assistant message that made the tool calls: Gemini rejects the
+        // next round with a 400 when the thought signatures inside them are missing.
+        if (Array.isArray(msg.reasoning_details) && msg.reasoning_details.length > 0) {
+            converted.reasoning_details = msg.reasoning_details
+        }
         if (msg.tool_call_id) converted.tool_call_id = msg.tool_call_id
         if (msg.name) converted.name = msg.name
         return converted
@@ -182,6 +187,36 @@ function accumulateToolCallDeltas(accumulator, toolCallDeltas) {
         if (delta.function?.arguments) existing.function.arguments += delta.function.arguments
 
         accumulator.set(index, existing)
+    }
+}
+
+/**
+ * Streamed `reasoning_details` items (OpenRouter's carrier for a model's reasoning, including
+ * Gemini's encrypted thought signatures). An item may arrive in fragments that share an `index`;
+ * their text is joined and fields that arrive later (a `signature`) are filled in. An item without
+ * an index is kept as it came. The order is the model's own, which the provider requires back.
+ */
+const REASONING_DETAIL_TEXT_FIELDS = ['text', 'summary', 'data']
+
+function accumulateReasoningDetails(accumulator, items) {
+    for (const item of items) {
+        if (!item || typeof item !== 'object') continue
+        const existing =
+            typeof item.index === 'number'
+                ? accumulator.find(entry => entry.index === item.index && entry.type === item.type)
+                : null
+        if (!existing) {
+            accumulator.push({ ...item })
+            continue
+        }
+        for (const [key, value] of Object.entries(item)) {
+            if (value === null || value === undefined) continue
+            if (REASONING_DETAIL_TEXT_FIELDS.includes(key) && typeof value === 'string') {
+                existing[key] = typeof existing[key] === 'string' ? existing[key] + value : value
+            } else if (existing[key] === null || existing[key] === undefined) {
+                existing[key] = value
+            }
+        }
     }
 }
 
@@ -246,6 +281,7 @@ function reportToolCallFragments(usageContext, accumulator, toolCallDeltas, star
  */
 async function* convertChatCompletionsStream(stream, usageContext = {}) {
     const accumulatedToolCalls = new Map()
+    const reasoningDetails = []
     // Calls whose start was reported to `usageContext.onToolCallEvent` (MCP Apps partial input).
     const startedToolCalls = new Map()
     const toolCallKeyPrefix = `stream-${++convertedStreamCount}`
@@ -275,6 +311,10 @@ async function* convertChatCompletionsStream(stream, usageContext = {}) {
         if (delta.content) {
             totalContentLength += delta.content.length
             yield { content: delta.content, additional_kwargs: {} }
+        }
+
+        if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length > 0) {
+            accumulateReasoningDetails(reasoningDetails, delta.reasoning_details)
         }
 
         if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
@@ -314,7 +354,15 @@ async function* convertChatCompletionsStream(stream, usageContext = {}) {
     }
 
     if (completedToolCalls.length > 0) {
-        yield { content: '', additional_kwargs: { tool_calls: completedToolCalls } }
+        // The reasoning travels with the tool calls because that is the one message it must be
+        // returned on (see toChatCompletionsMessages). Without tool calls it is not needed again.
+        yield {
+            content: '',
+            additional_kwargs: {
+                tool_calls: completedToolCalls,
+                ...(reasoningDetails.length > 0 ? { reasoning_details: reasoningDetails } : {}),
+            },
+        }
     }
 
     // A stream can end because the provider hit its max-token ceiling for this call. That is a

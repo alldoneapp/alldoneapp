@@ -47,6 +47,7 @@ const ASSISTANT_MODEL_UPSTREAM = Object.freeze({
     MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
     MODEL_GPT6_LUNA: 'gpt-6-luna',
     MODEL_DEEPSEEK_V4_FLASH: 'openrouter:deepseek/deepseek-v4.1-flash-1017',
+    MODEL_GEMINI4_NEON: 'openrouter:google/gemini-4-neon',
 })
 
 const VM_INFRA_USD_PER_GOLD = (E2B_SANDBOX_USD_PER_MINUTE + VM_RUNNER_USD_PER_MINUTE) / VM_GOLD_PER_MINUTE

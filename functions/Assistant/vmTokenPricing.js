@@ -239,6 +239,9 @@ const OPENROUTER_REFERENCE_PRICES = Object.freeze({
     'deepseek/deepseek-v3.2': Object.freeze({ input: 0.269, cachedInput: 0.1345, output: 0.4 }),
     'deepseek/deepseek-chat': Object.freeze({ input: 0.2574, cachedInput: null, output: 1.0287 }),
     'deepseek/deepseek-r1': Object.freeze({ input: 0.7, cachedInput: null, output: 2.5 }),
+    // Gemini 4 Neon (retrieved 2026-12-14) at its standard rate; prompts above 200K tokens list at
+    // $5.40 / $27, which a live catalog price covers when one is available.
+    'google/gemini-4-neon': Object.freeze({ input: 3, cachedInput: 0.15, output: 15 }),
     'qwen/qwen3-coder': Object.freeze({ input: 0.3, cachedInput: 0.1, output: 1 }),
     'moonshotai/kimi-k2-thinking': Object.freeze({ input: 0.6, cachedInput: 0.15, output: 2.5 }),
     'z-ai/glm-4.6': Object.freeze({ input: 0.5, cachedInput: 0.1, output: 2 }),

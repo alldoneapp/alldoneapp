@@ -42,6 +42,22 @@ describe('toChatCompletionsMessages', () => {
         ])
     })
 
+    test('sends reasoning_details back on the assistant message that made the tool calls', () => {
+        // Gemini rejects the next tool round with a 400 when its thought signatures are missing.
+        const toolCalls = [{ id: 'call_1', type: 'function', function: { name: 'create_task', arguments: '{}' } }]
+        const reasoningDetails = [{ type: 'reasoning.encrypted', data: 'c2lnbmF0dXJl', id: 'call_1', index: 0 }]
+
+        expect(
+            toChatCompletionsMessages([
+                { role: 'assistant', content: '', tool_calls: toolCalls, reasoning_details: reasoningDetails },
+                { role: 'user', content: 'hi', reasoning_details: [] },
+            ])
+        ).toEqual([
+            { role: 'assistant', content: '', tool_calls: toolCalls, reasoning_details: reasoningDetails },
+            { role: 'user', content: 'hi' },
+        ])
+    })
+
     test('stringifies a non-string tool result, matching the Responses path', () => {
         const [message] = toChatCompletionsMessages([{ role: 'tool', tool_call_id: 'c1', content: { tasks: 2 } }])
 
@@ -168,6 +184,76 @@ describe('convertChatCompletionsStream', () => {
                 },
             },
         ])
+    })
+
+    test('hands the streamed reasoning_details on with the tool calls, fragments joined in order', async () => {
+        const events = await collect(
+            convertChatCompletionsStream(
+                asStream([
+                    {
+                        choices: [
+                            {
+                                delta: {
+                                    reasoning_details: [
+                                        { type: 'reasoning.text', text: 'Look up ', signature: null, index: 0 },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        choices: [
+                            {
+                                delta: {
+                                    reasoning_details: [
+                                        { type: 'reasoning.text', text: 'the task', signature: 'sig-1', index: 0 },
+                                        { type: 'reasoning.encrypted', data: 'ZW5j', id: 'call_a', index: 1 },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        choices: [
+                            {
+                                delta: {
+                                    tool_calls: [
+                                        { index: 0, id: 'call_a', function: { name: 'get_tasks', arguments: '{}' } },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                    { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+                ])
+            )
+        )
+
+        expect(events).toEqual([
+            {
+                content: '',
+                additional_kwargs: {
+                    tool_calls: [{ id: 'call_a', type: 'function', function: { name: 'get_tasks', arguments: '{}' } }],
+                    reasoning_details: [
+                        { type: 'reasoning.text', text: 'Look up the task', signature: 'sig-1', index: 0 },
+                        { type: 'reasoning.encrypted', data: 'ZW5j', id: 'call_a', index: 1 },
+                    ],
+                },
+            },
+        ])
+    })
+
+    test('does not emit reasoning_details for a turn without tool calls', async () => {
+        const events = await collect(
+            convertChatCompletionsStream(
+                asStream([
+                    { choices: [{ delta: { reasoning_details: [{ type: 'reasoning.text', text: 'x', index: 0 }] } }] },
+                    textDelta('Done.'),
+                ])
+            )
+        )
+
+        expect(events).toEqual([{ content: 'Done.', additional_kwargs: {} }])
     })
 
     test('keeps parallel tool calls separate', async () => {
