@@ -125,16 +125,14 @@ export default function AddProjectForm({ closeForm, scrollToBottom, addingTempla
                         setColor={setProjectColor}
                         style={{ marginRight: 4 }}
                         scrollToBottom={scrollToBottom}
-                        disabled={inProgress}
                     />
-                    <PrivacyButton value={privacy} setPrivacy={setProjectPrivacy} disabled={inProgress} />
+                    <PrivacyButton value={privacy} setPrivacy={setProjectPrivacy} />
                 </View>
                 <View style={localStyles.subBtn}>
                     <AddButton
                         successAction={name && name.trim() !== ''}
                         onPress={name && name.trim() !== '' ? addNewProject : closeForm}
                         style={theme.addButton}
-                        disabled={inProgress}
                     />
                 </View>
             </View>
