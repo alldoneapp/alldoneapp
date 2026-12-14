@@ -49,8 +49,10 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
   concatenate (`colors.Text03 + '33'`) on a token.
 - Plain CSS files use `var(--ad-<Token>, <light fallback>)`. A light background without a
   token uses `var(--ad-hl-RRGGBB, #RRGGBB)` and must be listed in `CSS_ADAPTIVE_COLORS`.
-- Popups are navy in light mode and one raised neutral card (`#1C2230`, the dark
-  `SurfaceRaised`) in dark mode, and the Undo bar uses the same card. Tokens:
+- Popups are navy in light mode and one raised neutral card (`#2A3141`) in dark mode, and the
+  Undo bar uses the same card. The card is a step lighter than the page's own cards
+  (`SurfaceRaised`, `#1C2230`): until 2026-12-14 it was that same colour, and a menu opened over a
+  card did not stand out from it. It stays neutral, so blue still means focus or the primary action. Tokens:
   `colors.Secondary400` (card), `Secondary300` (rows, hover, dividers) and `Secondary200`
   (chips, inner buttons) are `Popup`, `PopupRaised` and `PopupControl`; an edit form's field
   is `themed.PopupFieldBorder` + `PopupFieldFill`, its button bar `themed.PopupField` (recessed,

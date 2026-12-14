@@ -1586,13 +1586,9 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
 - **All projects and the assistant button close the navigation like a project does** (2026-12-14).
   Neither need change the URL (All projects while it is already shown), so the URL check above
   missed them. They carry `dataSet={SIDEBAR_PICK_DATASET}`, and a touch on a marked pick closes the
-  float in a zero-delay timer, not after the 60ms URL check. Never close it in the click's capture
-  phase: that collapses the sidebar before the click reaches the row, the tapped label is gone, and
-  React never runs the row's press, so the sidebar closed but All projects or the assistant did not
-  open (the first version of this fix, seen with real touches in Safari on the iPhone Duo
-  simulator). Switching between the assistant and the app redraws the sidebar, which ends the
-  listener; a close or check still pending then closes the float in the cleanup (also a project
-  picked beside the assistant).
+  float at once, not after the 60ms URL check: switching between the assistant and the app redraws
+  the sidebar, which ends the listener and dropped the pending check. For the same reason a check
+  still pending when the listener ends now closes the float (a project picked beside the assistant).
   On the phone drawer, `AllProjectsButton` dispatches `hideWebSideBar` like `ProjectItem`.
 - **Rage mode's HUD centres between the side insets.** Its pills are `position: fixed`, which ignores
   `<body>`'s padding, so on the outer display the ✕ ran under the camera column. `raidHud.js` centres

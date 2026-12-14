@@ -126,11 +126,13 @@ describe('popup surfaces', () => {
         expect(LIGHT_PALETTE.Popup).toBe('#091540')
         expect(LIGHT_PALETTE.PopupRaised).toBe('#152560')
         expect(LIGHT_PALETTE.PopupControl).toBe('#1A3289')
-        expect(DARK_PALETTE.Popup).toBe(DARK_PALETTE.SurfaceRaised)
         expect(DARK_PALETTE.Snackbar).toBe(DARK_PALETTE.Popup)
-        // The input field is recessed: darker than the card it sits on.
         const lumOf = hex =>
             parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16)
+        // A popup stands out from the page's own cards: it was the same colour as SurfaceRaised, and
+        // a menu over a card did not separate from it (2026-12-14).
+        expect(lumOf(DARK_PALETTE.Popup)).toBeGreaterThan(lumOf(DARK_PALETTE.SurfaceRaised) + 30)
+        // The input field is recessed: darker than the card it sits on.
         expect(lumOf(DARK_PALETTE.PopupField)).toBeLessThan(lumOf(DARK_PALETTE.Popup))
         expect(DARK_PALETTE.PopupFieldFill).toBe(DARK_PALETTE.PopupField)
         // Light mode keeps the navy field and its old shadow, unchanged.

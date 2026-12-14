@@ -151,7 +151,9 @@ const LIGHT_BASE = {
     AccentText: '#0D55CF',
     // Popups (FloatModals, sheets, the add-task card) and the Undo bar: navy on the light page.
     // In dark mode one raised neutral card with a hairline ring, a recessed input field and grey
-    // controls, so the only blue left is the focus and the primary action.
+    // controls, so the only blue left is the focus and the primary action. The card is a step
+    // lighter than the page's own cards (SurfaceRaised): at the same colour a menu over a card did
+    // not stand out from it (Karsten, 2026-12-14).
     Popup: '#091540',
     PopupRaised: '#152560',
     PopupControl: '#1A3289',
@@ -186,14 +188,14 @@ const DARK_BASE = {
     SidebarSelected: '#1B3555',
     Backdrop: 'rgba(0, 0, 0, 0.55)',
     Shadow: 'rgba(0, 0, 0, 0.6)',
-    Snackbar: '#1C2230',
+    Snackbar: '#2A3141',
     SnackbarShadow: '0px 0px 0px 1px rgba(255,255,255,0.08), 0px 8px 24px rgba(0,0,0,0.55)',
     AccentText: '#6EA8FF',
-    Popup: '#1C2230',
-    PopupRaised: '#252C3A',
-    PopupControl: '#2C3546',
-    PopupField: '#141923',
-    PopupFieldFill: '#141923',
+    Popup: '#2A3141',
+    PopupRaised: '#343C4E',
+    PopupControl: '#3E475B',
+    PopupField: '#1E2430',
+    PopupFieldFill: '#1E2430',
     PopupFieldBorder: 'rgba(255, 255, 255, 0.10)',
     PopupShadow: '0px 0px 0px 1px rgba(255,255,255,0.08), 0px 12px 32px rgba(0,0,0,0.55)',
 }

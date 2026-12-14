@@ -42,17 +42,11 @@ export function listenForTouchFloatDismiss(getSidebar, close) {
         if (!touchInside) return
         const sidebar = getSidebar()
         if (!sidebar || !(event.target instanceof Node) || !sidebar.contains(event.target)) return
-        // Right after the pick's own press, never before it: closing collapses the sidebar, which drops
-        // the row's label, and a click whose target left the page never reaches the row's press, so
-        // the tap on "All projects" or the assistant closed the sidebar but went nowhere (iPhone Duo,
-        // 2026-12-14). When the press redraws the sidebar (between the assistant and the app), that ends
-        // this listener, and the cleanup closes it instead.
+        // At once, before the pick's own press: switching between the assistant and the app redraws the
+        // sidebar, which ends this listener and with it a delayed close.
         if (event.target.closest && event.target.closest(SIDEBAR_PICK_SELECTOR)) {
             clearTimeout(timer)
-            timer = setTimeout(() => {
-                timer = null
-                close()
-            }, 0)
+            close()
             return
         }
         const before = hrefAtTouch
@@ -67,9 +61,9 @@ export function listenForTouchFloatDismiss(getSidebar, close) {
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('click', onClick, true)
     return () => {
-        // A pick inside was still pending: the sidebar is being redrawn for it (a project picked beside
-        // the assistant leaves it, which redraws the sidebar), so it navigated, or it is a marked pick.
-        // Close instead of dropping it, which left the sidebar open over the project (2026-12-14).
+        // A pick inside was still being checked: the sidebar is being redrawn for it (a project picked
+        // beside the assistant leaves it, which redraws the sidebar), so it navigated. Close instead of
+        // dropping the check, which left the sidebar open over the project (2026-12-14).
         if (timer) close()
         clearTimeout(timer)
         timer = null

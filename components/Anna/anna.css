@@ -3396,13 +3396,13 @@
    keeps its light value (popup scope, dark-mode.md), so dark mode spells out its own card. */
 :root[data-theme='dark'] .anna-project-menu {
     border-color: rgba(255, 255, 255, 0.1);
-    background: var(--ad-Popup, #1c2230);
+    background: var(--ad-Popup, #2a3141);
     box-shadow: var(--ad-PopupShadow, 0 12px 32px rgba(0, 0, 0, 0.55));
     color: #e6eaf1;
 }
 :root[data-theme='dark'] .anna-project-search {
     border-color: rgba(255, 255, 255, 0.1);
-    background: var(--ad-PopupField, #141923);
+    background: var(--ad-PopupField, #1e2430);
     color: #e6eaf1;
 }
 :root[data-theme='dark'] .anna-project-option:hover,
