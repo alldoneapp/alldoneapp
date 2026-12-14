@@ -38,7 +38,7 @@ const buildState = () => ({
     selectedSidebarTab: 'Tasks',
     selectedProjectIndex: -1,
     loggedUserProjects: [],
-    loggedUser: { realProjectIds: [], isAnonymous: false, sidebarNavigationMode: 'simple' },
+    loggedUser: { realProjectIds: [], isAnonymous: false, sidebarNavigationMode: 'sharedLinkSimple' },
 })
 
 const setViewportWidth = width => {
@@ -256,7 +256,7 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
     })
 
     it('keeps the plain tabs, without icons or the group, in the other sidebar modes', () => {
-        mockState = { ...mockState, loggedUser: { ...mockState.loggedUser, sidebarNavigationMode: 'simple' } }
+        mockState = { ...mockState, loggedUser: { ...mockState.loggedUser, sidebarNavigationMode: 'sharedLinkSimple' } }
         setViewportWidth(1440)
         const tree = renderHeader()
 

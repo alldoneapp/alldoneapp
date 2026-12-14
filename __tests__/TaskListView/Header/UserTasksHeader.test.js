@@ -8,7 +8,7 @@ import renderer from 'react-test-renderer'
 
 describe('UserTasksHeader component', () => {
     // These snapshots show the simple sidebar; since AT-3122 a user without a stored mode gets "Anna on top".
-    beforeEach(() => store.dispatch(storeLoggedUser({ sidebarNavigationMode: 'simple' })))
+    beforeEach(() => store.dispatch(storeLoggedUser({ sidebarNavigationMode: 'sharedLinkSimple' })))
 
     describe('UserTasksHeader empty snapshot test', () => {
         it('should render correctly for basic header', () => {

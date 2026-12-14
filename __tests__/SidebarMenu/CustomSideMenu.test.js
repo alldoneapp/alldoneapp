@@ -10,7 +10,7 @@ describe('CustomSideMenu component', () => {
     beforeEach(() => {
         jest.useFakeTimers()
         // The snapshots show the simple sidebar; since AT-3122 a user without a stored mode gets "Anna on top".
-        store.dispatch(storeLoggedUser({ displayName: 'Pepe el loco', sidebarNavigationMode: 'simple' }))
+        store.dispatch(storeLoggedUser({ displayName: 'Pepe el loco', sidebarNavigationMode: 'sharedLinkSimple' }))
     })
 
     describe('CustomSideMenu empty snapshot test', () => {

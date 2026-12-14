@@ -23,7 +23,6 @@ import AutoPostponeAfterDaysOverdue from './Properties/AutoPostponeAfterDaysOver
 import { useTranslator } from '../../../i18n/TranslationService'
 import Header from './Header'
 import DefaultProject from './Properties/DefaultProject/DefaultProject'
-import SidebarNavigation from './Properties/SidebarNavigation'
 import PublicBookingSettings from './Properties/PublicBookingSettings'
 import ConnectedAppsSection from './Properties/ConnectedAppsSection'
 import AnalyticsConsent from './Properties/AnalyticsConsent'
@@ -75,10 +74,6 @@ const Customizations = () => {
                     <AutoArchiveProjectsAfterDays
                         userId={loggedUser.uid}
                         autoArchiveProjectsAfterDays={loggedUser.autoArchiveProjectsAfterDays}
-                    />
-                    <SidebarNavigation
-                        userId={loggedUser.uid}
-                        sidebarNavigationMode={loggedUser.sidebarNavigationMode}
                     />
                     <DefaultProject user={loggedUser} />
                     <Language userId={loggedUser.uid} language={loggedUser.language} />
