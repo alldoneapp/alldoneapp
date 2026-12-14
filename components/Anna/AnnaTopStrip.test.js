@@ -1,12 +1,56 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
-import AnnaTopStrip from './AnnaTopStrip'
+import AnnaTopStrip, { getStripColumnGroups } from './AnnaTopStrip'
+import { resetStatusColumnClaims } from '../TopBar/StatusColumn/useStatusColumn'
+import {
+    getStatusColumnBottomLimit,
+    getStatusColumnButtonSize,
+    STATUS_COLUMN_BUTTON_SIZE,
+    STATUS_COLUMN_TOP_LANDSCAPE,
+} from '../TopBar/StatusColumn/statusColumnLayout'
 
-jest.mock('react-redux', () => ({ useDispatch: () => jest.fn() }))
+jest.mock('react-redux', () => ({
+    connect: () => component => component,
+    useDispatch: () => jest.fn(),
+    useSelector: selector => selector({ loggedUser: { isAnonymous: false } }),
+}))
+let mockInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+jest.mock('../../utils/safeAreaInsets', () => ({
+    getSafeAreaInsets: () => mockInsets,
+    invalidateSafeAreaInsets: jest.fn(),
+}))
+// The real bar portals into <body> above the inset paint; in place is enough here.
+jest.mock('../TopBar/StatusColumn/StatusColumnBar', () => ({
+    __esModule: true,
+    default: ({ children }) => <div data-testid="status-column-bar">{children}</div>,
+    StatusColumnGroup: ({ children, testID, onClickCapture }) => (
+        <div data-testid={testID} onClickCapture={onClickCapture}>
+            {children}
+        </div>
+    ),
+}))
+const mockAppPresses = []
+jest.mock('../TopBar/TopBarMobile/MobileNotificationArea', () => props => (
+    <button
+        type="button"
+        data-testid="column-notifications"
+        data-size={props.columnButtonSize}
+        onClick={() => mockAppPresses.push('search')}
+    />
+))
+jest.mock('../TopBar/GoldArea', () => props => <div data-testid="gold" data-vertical={String(!!props.vertical)} />)
 jest.mock('../TopBar/ConnectionStatusChip', () => () => null)
 jest.mock('../TopBar/NotificationArea', () => () => null)
-jest.mock('./AnnaViewSwitch', () => () => <div data-testid="view-switch" />)
+const mockSwitchPresses = []
+jest.mock('./AnnaViewSwitch', () => props => (
+    <button
+        type="button"
+        data-testid="view-switch"
+        data-icons-only={String(!!props.iconsOnly)}
+        onClick={() => mockSwitchPresses.push('switch')}
+    />
+))
 const mockHomePresses = []
 jest.mock('../TopBar/HomeButton', () => () => (
     <button type="button" data-testid="home-button" onClick={() => mockHomePresses.push('home')} />
@@ -54,6 +98,8 @@ const render = () =>
 
 beforeEach(() => {
     global.IS_REACT_ACT_ENVIRONMENT = true
+    mockInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+    resetStatusColumnClaims()
     resizeCallbacks = []
     global.ResizeObserver = FakeResizeObserver
     jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function () {
@@ -183,5 +229,76 @@ describe('the view switch', () => {
         )
         act(() => container.querySelector('[data-testid="home-button"]').click())
         expect(mockHomePresses).toEqual(['leave', 'home'])
+    })
+})
+
+// iPhone Duo's inner display (2026-12-14): the status bar's column on the right takes the strip's
+// buttons, and the row goes, as the phone bar does on the outer display.
+describe('in the status-bar column', () => {
+    const setWindow = (width, height) => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+    }
+    const renderStrip = props =>
+        act(() =>
+            root.render(<AnnaTopStrip layout="chat" canSplit assistantName="Anna" onSelect={() => {}} {...props} />)
+        )
+    beforeEach(() => {
+        setWindow(951, 669)
+        mockInsets = { top: 0, right: 84, bottom: 20, left: 0 }
+        mockSwitchPresses.length = 0
+        mockAppPresses.length = 0
+    })
+
+    it('drops the row and floats the switch, the notifications with ⋯ and gold', () => {
+        renderStrip()
+        expect(container.querySelector('.anna-strip')).toBeNull()
+        const groups = [...container.querySelectorAll('[data-testid="status-column-bar"] > div')]
+        expect(groups.map(group => group.dataset.testid)).toEqual([
+            'status-column-navigation',
+            'status-column-notifications',
+            'status-column-gold',
+        ])
+        expect(container.querySelector('[data-testid="view-switch"]').dataset.iconsOnly).toBe('true')
+        expect(container.querySelector('[data-testid="column-notifications"]').dataset.size).toBe(
+            String(STATUS_COLUMN_BUTTON_SIZE)
+        )
+        expect(container.querySelector('[data-testid="gold"]').dataset.vertical).toBe('true')
+    })
+
+    it('leaves the chat for the app buttons, not for the switch', () => {
+        const onLeaveChat = jest.fn(() => mockAppPresses.push('leave'))
+        renderStrip({ onLeaveChat })
+        act(() => container.querySelector('[data-testid="view-switch"]').click())
+        expect(onLeaveChat).not.toHaveBeenCalled()
+        act(() => container.querySelector('[data-testid="column-notifications"]').click())
+        expect(mockAppPresses).toEqual(['leave', 'search'])
+    })
+
+    it('puts the home button in the switch’s place without a switch, and leaves the chat first', () => {
+        mockHomePresses.length = 0
+        const onLeaveChat = jest.fn(() => mockHomePresses.push('leave'))
+        renderStrip({ showSwitch: false, onLeaveChat })
+        expect(container.querySelector('[data-testid="view-switch"]')).toBeNull()
+        act(() =>
+            container.querySelector('[data-testid="status-column-navigation"] [data-testid="home-button"]').click()
+        )
+        expect(mockHomePresses).toEqual(['leave', 'home'])
+    })
+
+    it('keeps the row without the column', () => {
+        mockInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+        renderStrip()
+        expect(container.querySelector('.anna-strip')).not.toBeNull()
+        expect(container.querySelector('[data-testid="status-column-bar"]')).toBeNull()
+    })
+
+    it('fits the full-size buttons above the "+" on the inner display, Both included', () => {
+        const size = getStatusColumnButtonSize({
+            groups: getStripColumnGroups({ canSplit: true }),
+            top: STATUS_COLUMN_TOP_LANDSCAPE,
+            bottomLimit: getStatusColumnBottomLimit(669, 20),
+        })
+        expect(size).toBe(STATUS_COLUMN_BUTTON_SIZE)
     })
 })

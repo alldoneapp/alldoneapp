@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { useDispatch } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import ConnectionStatusChip from '../TopBar/ConnectionStatusChip'
 import NotificationArea from '../TopBar/NotificationArea'
 import TopBarStatisticArea from '../TopBar/TopBarStatisticArea'
@@ -10,6 +10,11 @@ import navigateToHome from '../../utils/navigateToHome'
 import AnnaViewSwitch from './AnnaViewSwitch'
 import HomeButton from '../TopBar/HomeButton'
 import ThemedColors from '../../Themes/ThemedColors'
+import GoldArea from '../TopBar/GoldArea'
+import MobileNotificationArea from '../TopBar/TopBarMobile/MobileNotificationArea'
+import StatusColumnBar, { StatusColumnGroup } from '../TopBar/StatusColumn/StatusColumnBar'
+import useStatusColumn from '../TopBar/StatusColumn/useStatusColumn'
+import { STATUS_COLUMN_GOLD_HEIGHT } from '../TopBar/StatusColumn/statusColumnLayout'
 
 /**
  * Desktop: one row above Alldone and, in assistant mode, above the chat. It replaces Alldone's own
@@ -30,7 +35,71 @@ import ThemedColors from '../../Themes/ThemedColors'
 // How many things the statistics can give up when short of room (see `squeeze`).
 const STATISTICS_STEPS = 2
 
-export default function AnnaTopStrip({
+// iPhone Duo's inner display (2026-12-14, Karsten: "im aufgeklappten Modus gibts immer noch die
+// Top-Bar zu sehen"): where the status bar takes a column on the right, the strip goes like the phone
+// bar on the outer display and its buttons float there as glass capsules: the view switch standing on
+// its end (or the home button); search, chats, updates and ⋯ (the statistics, in a panel beside it);
+// gold. Until then only search, chats and updates moved (NotificationArea) and the row stayed.
+export const getStripColumnGroups = ({ showSwitch = true, canSplit = false } = {}) => [
+    { buttons: showSwitch ? (canSplit ? 3 : 2) : 1 },
+    { buttons: 4 },
+    { height: STATUS_COLUMN_GOLD_HEIGHT },
+]
+
+export default function AnnaTopStrip(props) {
+    const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
+    const column = useStatusColumn({ enabled: !isAnonymous, groups: getStripColumnGroups(props) })
+    if (column.inColumn) return column.owner ? <AnnaStripColumn {...props} column={column} /> : null
+    return <AnnaStripRow {...props} />
+}
+
+// In the column: everything but the switch belongs to the app, so in assistant mode it leaves the chat
+// first, as the strip's sides do. The logo stays out: the sidebar has it, and the switch's App goes there.
+function AnnaStripColumn({
+    column,
+    layout,
+    canSplit,
+    assistantName,
+    photo,
+    openTasksAmount,
+    onSelect,
+    onLeaveChat,
+    showSwitch = true,
+}) {
+    const buttonStyle = {
+        width: column.buttonSize,
+        height: column.buttonSize,
+        borderRadius: column.buttonSize / 2,
+        backgroundColor: 'transparent',
+    }
+    return (
+        <StatusColumnBar top={column.top} right={column.right} buttonSize={column.buttonSize}>
+            <StatusColumnGroup testID="status-column-navigation" onClickCapture={showSwitch ? undefined : onLeaveChat}>
+                {showSwitch ? (
+                    <AnnaViewSwitch
+                        layout={layout}
+                        canSplit={canSplit}
+                        assistantName={assistantName}
+                        photo={photo}
+                        openTasksAmount={openTasksAmount}
+                        onSelect={onSelect}
+                        iconsOnly
+                    />
+                ) : (
+                    <HomeButton color={ThemedColors.Primary300} style={buttonStyle} />
+                )}
+            </StatusColumnGroup>
+            <StatusColumnGroup testID="status-column-notifications" onClickCapture={onLeaveChat}>
+                <MobileNotificationArea columnButtonSize={column.buttonSize} />
+            </StatusColumnGroup>
+            <StatusColumnGroup testID="status-column-gold" onClickCapture={onLeaveChat}>
+                <GoldArea vertical />
+            </StatusColumnGroup>
+        </StatusColumnBar>
+    )
+}
+
+function AnnaStripRow({
     showLogo = false,
     layout,
     canSplit,

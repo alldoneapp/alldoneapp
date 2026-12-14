@@ -1552,9 +1552,20 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   at the page's top edge, a screen above the button, and Karsten read it as "the ⋯ does nothing".
   A second tap, a tap outside, Escape or opening a statistic closes the panel. Outside the column the
   ⋯ still opens the strip.
-- **Inner display (desktop strip/bar).** `NotificationArea` moves search, chats and updates into one
-  capsule (`MobileNotificationArea` with `columnButtonSize`, `showMore={false}`); the strip keeps gold,
-  statistics and the view switch or home button.
+- **Inner display (desktop strip/bar).** The strip goes too (2026-12-14, Karsten: "im aufgeklappten
+  Modus gibts immer noch die Top-Bar zu sehen"; until then only search, chats and updates moved and the
+  row stayed). `AnnaTopStrip` takes the column (`getStripColumnGroups`) and floats three capsules: the
+  view switch standing on its end (Anna, App and Both, icons only), or the home button where the
+  "Anna on top" sidebar has no switch; search, chats, updates and the ⋯ with the statistics panel;
+  gold. Everything but the switch leaves the chat first, as the strip's sides do. The logo stays out
+  (the sidebar has it). The plain desktop `TopBar` (outside AnnaShell) still keeps its row and moves
+  only search, chats and updates (`NotificationArea`).
+- **Centred under the system's column, not the inset** (2026-12-14, Karsten: "ein Tick zu weit
+  rechts und nicht richtig mittig unter dem Wifi symbol"). On both displays the inset is 84px, but iOS
+  centres the camera, clock, Wi-Fi ring and its own buttons 48px from the right edge, 6px left of the
+  inset's middle (measured from simulator screenshots: 811.75/905 on the outer, 1248/1314 on the inner
+  display). `getInsetColumnRight` (`floatingActionLayout.js`, `STATUS_COLUMN_CENTER_SHIFT`) places the
+  "+", the capsules and the sheet column there, never closer than the column gap to the content.
 - **Geometry** (`statusColumnLayout.js`, measured in the simulator): the capsules start at 168
   (portrait, below camera, clock and ring, which end at 150) or 120 (landscape, below the ring at 98)
   and end a stack gap above the "+", whose bottom includes the 34px home indicator. The button size is
