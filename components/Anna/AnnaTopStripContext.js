@@ -22,4 +22,12 @@ export const AnnaStripSlotContext = createContext(null)
 // in front, where the views behind it are not what the user looks at (topBarNavSelection.js).
 export const AnnaAppShownContext = createContext(true)
 
+// Phones, with the chat in front: AnnaShell shows Alldone's phone bar above the chat ('shell'), while
+// Alldone's own bar stays mounted, hidden behind the chat ('behind'). In the iPhone Duo's status-bar
+// column the bar that claims last owns the column, and when both claimed in one render (the app
+// opening with the chat in front, a fold) the hidden one won: its buttons floated over the chat and
+// opened the drawer and popups in the hidden app, so they seemed to do nothing (2026-12-14). The one
+// behind the chat leaves the column to the shell's (TopBarMobile). Null elsewhere.
+export const AnnaPhoneBarContext = createContext(null)
+
 export default AnnaTopStripContext

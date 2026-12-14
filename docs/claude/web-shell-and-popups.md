@@ -1671,6 +1671,15 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   mounted behind it. `useStatusColumn` lets the last mounted bar own the column (a claim stack); every
   bar in the column hides its row, only the owner draws. Clicks inside the portal still bubble through
   the React tree, so AnnaShell's `onClickCapture` (leave the chat first) applies as before.
+- **The bar behind the chat does not claim the column** (2026-12-14, Karsten: in assistant mode the
+  column's menu and chats did nothing). Mounted in one render (the app opening with the chat in
+  front, a fold, the column appearing), both bars claimed in tree order, and Alldone's hidden bar
+  comes after AnnaShell's, so it owned the column: its drawer and popups opened in the hidden pane.
+  AnnaShell now passes `AnnaPhoneBarContext`: `'behind'` around its content while its phone bar
+  shows, `'shell'` around that bar; `TopBarMobile` with `'behind'` stays out of the column. Do not
+  make the hidden bar leave the chat itself before the press: AnnaShell's phone bar leaves only after
+  the control's handler (`leaveChatFromPhoneBar`), because leaving first swaps the bars under the
+  finger and the press is lost. Test: `TopBarMobile.column.test.js`.
 - **Portal like the "+".** The bar is `position: fixed` in `<body>` at `SYSTEM_INSET_PAINT_Z_INDEX + 1`,
   so drawers, sheets and modals cover it. `<body>` is outside `.anna-shell`, so the bar carries
   `ANNA_THEME_VARIABLES` itself for the view switch. The glass is `color-mix` of `--ad-Surface` with
