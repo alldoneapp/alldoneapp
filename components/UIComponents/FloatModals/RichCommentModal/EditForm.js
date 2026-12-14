@@ -16,6 +16,7 @@ import BotButtonWrapper from '../../../ChatsView/ChatDV/EditorView/BotOption/Bot
 import SubmitButton from './SubmitButton'
 import { isComposerTextEmpty } from '../../../UIControls/composerMicSlot'
 import { themed } from '../../../../Themes/colorMode'
+import { focusComposerAtEnd } from '../../../MyDayView/AssistantLine/assistantComposerFocus'
 
 export default class EditForm extends Component {
     constructor(props) {
@@ -49,6 +50,11 @@ export default class EditForm extends Component {
 
     focus = () => {
         this.inputTask?.current?.focus()
+    }
+
+    // The press that grows the compact composer puts the caret at the end of the draft.
+    focusAtEnd = () => {
+        focusComposerAtEnd(this.inputTask?.current)
     }
 
     componentWillUnmount() {
@@ -206,12 +212,18 @@ export default class EditForm extends Component {
             isAssistantEnabled,
             updateObjectState,
             autoFocus = true,
+            // Short viewports at rest: the field and the send/mic button on one row; the other
+            // buttons come back while the composer is in use (RichCommentModal).
+            compact = false,
         } = this.props
 
         return (
-            <View style={[localStyles.container, containerStyle]}>
-                <View style={localStyles.inputContainer}>
-                    <View style={{ marginBottom: 8, minHeight: 38 }}>
+            <View style={[localStyles.container, compact && localStyles.containerCompact, containerStyle]}>
+                <View
+                    testID="comment-composer-field"
+                    style={[localStyles.inputContainer, compact && localStyles.inputContainerCompact]}
+                >
+                    <View style={compact ? localStyles.fieldCompact : localStyles.field}>
                         <CustomTextInput3
                             ref={this.inputTask}
                             placeholder={translate('Type to add a comment')}
@@ -254,8 +266,8 @@ export default class EditForm extends Component {
                         />
                     </View>
                 </View>
-                <View style={localStyles.buttonsContainer}>
-                    <View style={localStyles.buttonsLeft}>
+                <View style={[localStyles.buttonsContainer, compact && localStyles.buttonsContainerCompact]}>
+                    <View style={compact ? localStyles.hidden : localStyles.buttonsLeft}>
                         {userGettingKarmaId ? (
                             <Hotkeys
                                 keyName={'alt+1'}
@@ -346,6 +358,34 @@ const localStyles = StyleSheet.create({
         borderColor: themed.PopupFieldBorder,
         backgroundColor: themed.PopupFieldFill,
         borderRadius: 4,
+    },
+    // Compact: one row. Grow from zero: width 0 + flexGrow (web-bundler/index.html forces
+    // flex-basis auto).
+    containerCompact: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    inputContainerCompact: {
+        width: 0,
+        flexGrow: 1,
+        minWidth: 0,
+        paddingBottom: 3,
+    },
+    field: {
+        marginBottom: 8,
+        minHeight: 38,
+    },
+    fieldCompact: {
+        minHeight: 38,
+    },
+    buttonsContainerCompact: {
+        flexShrink: 0,
+        backgroundColor: 'transparent',
+        paddingVertical: 4,
+        paddingHorizontal: 4,
+    },
+    hidden: {
+        display: 'none',
     },
     inputContainer: {
         paddingTop: 3,

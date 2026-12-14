@@ -142,6 +142,10 @@ const LIGHT_BASE = {
     SidebarSelected: '#D6EBFF',
     // Generic overlay used behind modals
     Backdrop: 'rgba(4, 20, 47, 0.24)',
+    // The veil behind a sheet or modal (MODAL_BACKDROP_COLOR): Text03 at 24% in light mode, as it
+    // always was. In dark mode a lighter veil, so the dark popup card stands out against the page
+    // behind it rather than sinking into it (Karsten, 2026-12-14: "Backdrop heller, Popup dunkel").
+    ModalScrim: 'rgba(138, 148, 166, 0.24)',
     Shadow: 'rgba(4, 20, 47, 0.24)',
     // Floating notification bars (the Undo bar) carry white text. Navy on the light page; in
     // dark mode the same raised card as popups, never the near-white of Text01.
@@ -151,9 +155,7 @@ const LIGHT_BASE = {
     AccentText: '#0D55CF',
     // Popups (FloatModals, sheets, the add-task card) and the Undo bar: navy on the light page.
     // In dark mode one raised neutral card with a hairline ring, a recessed input field and grey
-    // controls, so the only blue left is the focus and the primary action. The card is a step
-    // lighter than the page's own cards (SurfaceRaised): at the same colour a menu over a card did
-    // not stand out from it (Karsten, 2026-12-14).
+    // controls, so the only blue left is the focus and the primary action.
     Popup: '#091540',
     PopupRaised: '#152560',
     PopupControl: '#1A3289',
@@ -187,15 +189,16 @@ const DARK_BASE = {
     SecondaryButton_Default_Occlusion: '#313B4E',
     SidebarSelected: '#1B3555',
     Backdrop: 'rgba(0, 0, 0, 0.55)',
+    ModalScrim: 'rgba(160, 172, 194, 0.34)',
     Shadow: 'rgba(0, 0, 0, 0.6)',
-    Snackbar: '#2A3141',
+    Snackbar: '#1C2230',
     SnackbarShadow: '0px 0px 0px 1px rgba(255,255,255,0.08), 0px 8px 24px rgba(0,0,0,0.55)',
     AccentText: '#6EA8FF',
-    Popup: '#2A3141',
-    PopupRaised: '#343C4E',
-    PopupControl: '#3E475B',
-    PopupField: '#1E2430',
-    PopupFieldFill: '#1E2430',
+    Popup: '#1C2230',
+    PopupRaised: '#252C3A',
+    PopupControl: '#2C3546',
+    PopupField: '#141923',
+    PopupFieldFill: '#141923',
     PopupFieldBorder: 'rgba(255, 255, 255, 0.10)',
     PopupShadow: '0px 0px 0px 1px rgba(255,255,255,0.08), 0px 12px 32px rgba(0,0,0,0.55)',
 }
@@ -254,6 +257,7 @@ const POPUP_OWN_TOKENS = new Set([
     'Snackbar',
     'SnackbarShadow',
     'Backdrop',
+    'ModalScrim',
     'Shadow',
 ])
 export const isPopupScopedToken = name => !POPUP_OWN_TOKENS.has(name)

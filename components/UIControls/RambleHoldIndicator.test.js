@@ -263,8 +263,28 @@ describe('the recording pill on the mic itself (AT-3251)', () => {
         expect(container.querySelector('[data-testid="icon-mic"]')).toBeTruthy()
     })
 
-    test('a running take turns the mic into dot + live waveform + timer, still the stop control', () => {
+    // A tap starts a take that keeps running after the finger lifts; that take shows the pill.
+    const tapToStart = () => {
+        dispatch(mic(), 'mousedown', { button: 0, ...PRESS })
+        mockRecording = true
+        act(() => {
+            jest.advanceTimersByTime(60)
+        })
+        releaseAt(PRESS.clientX, PRESS.clientY)
+    }
+
+    test('a held take keeps the button its size: only the dot, the overlay has timer and level', () => {
         pressAndHold()
+
+        expect(overlay()).toBeTruthy()
+        expect(pillWaveform()).toBeNull()
+        expect(container.querySelector('[data-testid="recording-pulse-dot"]')).toBeTruthy()
+        expect(container.textContent).not.toContain('0:07')
+        expect(container.querySelector('[aria-label="Stop dictation"]')).toBeTruthy()
+    })
+
+    test('a running take turns the mic into dot + live waveform + timer, still the stop control', () => {
+        tapToStart()
 
         expect(pillWaveform()).toBeTruthy()
         expect(pillWaveform().getAttribute('data-level-mode')).toBe('live')
@@ -278,7 +298,7 @@ describe('the recording pill on the mic itself (AT-3251)', () => {
     test('a recorder that cannot measure its level shows the waveform at rest, marked unavailable', () => {
         mockGetInputLevel.mockReturnValue(null)
         try {
-            pressAndHold()
+            tapToStart()
             expect(pillWaveform().getAttribute('data-level-mode')).toBe('unavailable')
         } finally {
             mockGetInputLevel.mockReturnValue(0.2)

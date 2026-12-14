@@ -7,6 +7,8 @@ import { isGmailLabelFollowUpTask, isInboxSummaryGmailTask } from '../../../../.
 import GmailTag from '../../../../Tags/GmailTag'
 import TaskCompletionProgress from './TaskCompletionProgress'
 import {
+    TITLE_TEXT_MAX_HEIGHT,
+    clampPopupTitleBeforeBadges,
     doesTitleTextOverflow,
     getTitleLinePitch,
     getTitleMaxHeight,
@@ -14,6 +16,7 @@ import {
     isTitleTextMultiline,
     measureEndMarkerOffsetTop,
 } from './titleBadgeLayout'
+import './popupTitle.css'
 
 export default function TitleContainer({
     task,
@@ -71,6 +74,7 @@ export default function TitleContainer({
     // which is itself a re-render, so the latest measurement is always available by then. Holding
     // it in state instead would re-render every title on every reflow to serve a 700ms effect.
     const titleHeightRef = useRef(0)
+    const titleContainerRef = useRef(null)
 
     const elementId = `social_text_${projectId}_${task.id}_${isObservedTask}`
 
@@ -83,6 +87,18 @@ export default function TitleContainer({
         const endMarkerOffsetTop = measureEndMarkerOffsetTop(elementId)
         setTaskTitleIsMultiline(isTitleTextMultiline({ endMarkerOffsetTop, boxHeight, isSubtask: task.isSubtask }))
         setTitleTextOverflows?.(!inMyDayAndNotSubtask && doesTitleTextOverflow(endMarkerOffsetTop))
+        clampInPopup()
+    }
+
+    // The comment popup: three lines at most, the badges on the third (`clampPopupTitleBeforeBadges`).
+    const clampInPopup = () => {
+        if (!useCommentPopupTextColor || inMyDayAndNotSubtask) return
+        clampPopupTitleBeforeBadges({
+            root: titleContainerRef.current,
+            elementId,
+            badgeWidth: trailingTagsWidth,
+            isSubtask: task.isSubtask,
+        })
     }
 
     const onTaskTitleLayout = ({ nativeEvent: { layout } }) => {
@@ -101,6 +117,11 @@ export default function TitleContainer({
         if (titleHeightRef.current > 0) measureTitleText(titleHeightRef.current)
     }, [titleText, inMyDayAndNotSubtask])
 
+    // The badges' width and whether their spacer is in the title decide where the popup title is cut.
+    useEffect(() => {
+        if (titleHeightRef.current > 0) clampInPopup()
+    }, [trailingTagsWidth, titleTextOverflows])
+
     // AT-3206 — the trailing badges' place at the end of the title (0 when they are elsewhere).
     const trailingSpacerWidth = getTrailingBadgeSpacerWidth({
         trailingTagsWidth,
@@ -110,6 +131,7 @@ export default function TitleContainer({
 
     return (
         <View
+            ref={titleContainerRef}
             style={[
                 localStyles.descriptionContainer,
                 task.isSubtask ? localStyles.descriptionContainerSubtask : undefined,
@@ -124,7 +146,11 @@ export default function TitleContainer({
                     task.isSubtask ? localStyles.descriptionTextSubtask : undefined,
                     task.isSubtask && task.done ? { color: colors.Text03 } : undefined,
                     useCommentPopupTextColor ? { color: colors.UtilityBlue100 } : undefined,
-                    { maxHeight: getTitleMaxHeight({ spacerWidth: trailingSpacerWidth, isSubtask: task.isSubtask }) },
+                    {
+                        maxHeight: useCommentPopupTextColor
+                            ? TITLE_TEXT_MAX_HEIGHT
+                            : getTitleMaxHeight({ spacerWidth: trailingSpacerWidth, isSubtask: task.isSubtask }),
+                    },
                 ]}
                 onPress={toggleModal}
                 numberOfLines={3}

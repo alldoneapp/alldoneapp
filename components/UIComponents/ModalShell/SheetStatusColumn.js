@@ -8,6 +8,7 @@ import { MODAL_Z_CONTENT } from '../../styles/modals'
 import { FLOATING_ACTION_SIZE, FLOATING_ACTION_STACK_GAP, getFloatingActionBottom } from '../floatingActionLayout'
 import {
     STATUS_COLUMN_BUTTON_SIZE,
+    STATUS_COLUMN_GROUP_GAP,
     getStatusColumnCapsuleWidth,
     getStatusColumnRight,
     getStatusColumnTop,
@@ -39,6 +40,12 @@ export const SHEET_COLUMN_PRIMARY_SIZE = getStatusColumnCapsuleWidth(STATUS_COLU
 
 export const SHEET_COLUMN_CLOSE = 'close'
 export const SHEET_COLUMN_PRIMARY = 'primary'
+// A capsule under the close button for the popup's own actions, hidden while empty: the comment
+// popup's workflow step buttons (CommentPopupWorkflowControls).
+export const SHEET_COLUMN_ACTIONS = 'actions'
+
+// A plain DOM style (a div): the close capsule with the actions capsule under it.
+const CAPSULE_STACK_STYLE = { display: 'flex', flexDirection: 'column', gap: STATUS_COLUMN_GROUP_GAP }
 
 export function useSheetStatusColumn({ safeAreaInsets, isOpen }) {
     // The open sheet claims the column like a bar (useStatusColumn), so the list's or the detail view's
@@ -92,20 +99,35 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
                             layer,
                         ]}
                     >
-                        <div
-                            className="status-column-capsule"
-                            style={{ '--status-column-button-size': `${buttonSize}px` }}
-                        >
-                            <div ref={column.setNode(SHEET_COLUMN_CLOSE)} className="status-column-detail-back" />
-                            {!column.filled[SHEET_COLUMN_CLOSE] && (
-                                <StatusColumnIconButton
-                                    icon="x"
-                                    size={buttonSize}
-                                    onPress={onClose}
-                                    testID="sheet-status-column-close-button"
-                                    accessibilityLabel={translate('Close')}
+                        <div style={CAPSULE_STACK_STYLE}>
+                            <div
+                                className="status-column-capsule"
+                                style={{ '--status-column-button-size': `${buttonSize}px` }}
+                            >
+                                <div ref={column.setNode(SHEET_COLUMN_CLOSE)} className="status-column-detail-back" />
+                                {!column.filled[SHEET_COLUMN_CLOSE] && (
+                                    <StatusColumnIconButton
+                                        icon="x"
+                                        size={buttonSize}
+                                        onPress={onClose}
+                                        testID="sheet-status-column-close-button"
+                                        accessibilityLabel={translate('Close')}
+                                    />
+                                )}
+                            </div>
+                            <div
+                                data-testid="sheet-status-column-actions"
+                                className="status-column-capsule"
+                                style={{
+                                    '--status-column-button-size': `${buttonSize}px`,
+                                    ...(column.filled[SHEET_COLUMN_ACTIONS] ? null : HIDDEN_SLOT_STYLE),
+                                }}
+                            >
+                                <div
+                                    ref={column.setNode(SHEET_COLUMN_ACTIONS)}
+                                    className="status-column-detail-actions"
                                 />
-                            )}
+                            </div>
                         </div>
                     </Animated.View>
                     <Animated.View

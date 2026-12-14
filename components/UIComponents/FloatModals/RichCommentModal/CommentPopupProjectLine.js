@@ -9,7 +9,8 @@ import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 
 // Width the popup's fixed expand + close buttons (CloseButton: 28 + 8 + 28, anchored to the
 // popup's outer corner) reach into the content area, which starts 16px in from that corner.
-const CLOSE_BUTTONS_CLEARANCE = 56
+// The ⤢ and × buttons (28 + 8 + 28) stand on this line, at the card's right padding.
+const CLOSE_BUTTONS_CLEARANCE = 72
 
 /**
  * The owning project's name, shown above the object row at the top of a comment popup (AT-2867).
@@ -18,10 +19,11 @@ const CLOSE_BUTTONS_CLEARANCE = 56
  * the popup for unrelated project writes. Renders nothing when the project is not one of the
  * user's projects (e.g. a global assistant), rather than an empty line.
  */
-export default function CommentPopupProjectLine({ projectId }) {
+export default function CommentPopupProjectLine({ projectId, detail = null }) {
     const project = useSelector(state => (projectId ? state.loggedUserProjectsMap?.[projectId] : undefined))
 
-    if (!project || !project.name) return null
+    // Without a project the line stays as the row the close buttons stand on.
+    if (!project || !project.name) return <View testID="comment-popup-project-line" style={localStyles.container} />
 
     const color = ProjectHelper.getProjectColorById(projectId)
 
@@ -40,7 +42,14 @@ export default function CommentPopupProjectLine({ projectId }) {
                 containerStyle={localStyles.dot}
             />
             <Text style={localStyles.name} numberOfLines={1} ellipsizeMode="tail">
-                {project.name}
+                {detail ? (
+                    <>
+                        {project.name}
+                        <Text style={localStyles.detail}>{` › ${detail}`}</Text>
+                    </>
+                ) : (
+                    project.name
+                )}
             </Text>
         </View>
     )
@@ -58,6 +67,10 @@ const localStyles = StyleSheet.create({
     dot: {
         flexShrink: 0,
         marginRight: 8,
+    },
+    // The current workflow step while its buttons stand in the status column.
+    detail: {
+        color: colors.Text02,
     },
     name: {
         ...styles.caption1,

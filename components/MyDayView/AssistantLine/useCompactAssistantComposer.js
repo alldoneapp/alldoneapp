@@ -11,9 +11,16 @@ export const ASSISTANT_COMPOSER_OVERLAY_SELECTOR = `${POPOVER_CONTAINER_SELECTOR
 
 const FIELD_SELECTOR = '[data-testid="assistant-composer-field"]'
 
-const isInsideOverlay = target => !!target?.closest?.(ASSISTANT_COMPOSER_OVERLAY_SELECTOR)
-const isOverlayOpen = () =>
-    typeof document !== 'undefined' && !!document.querySelector(ASSISTANT_COMPOSER_OVERLAY_SELECTOR)
+// An overlay that holds the composer itself (the comment popup's sheet) is where the composer
+// lives, not one that is open over it.
+const isForeignOverlay = (overlay, boxNode) => !!overlay && !overlay.contains(boxNode)
+const isInsideOverlay = (target, boxNode) =>
+    isForeignOverlay(target?.closest?.(ASSISTANT_COMPOSER_OVERLAY_SELECTOR), boxNode)
+const isOverlayOpen = boxNode =>
+    typeof document !== 'undefined' &&
+    Array.from(document.querySelectorAll(ASSISTANT_COMPOSER_OVERLAY_SELECTOR)).some(overlay =>
+        isForeignOverlay(overlay, boxNode)
+    )
 
 /** Pure: whether the composer rests as one row. Exported for tests. */
 export const isAssistantComposerCollapsed = ({ shortViewport, engaged, focused, hasText }) =>
@@ -36,10 +43,12 @@ export const isAssistantComposerCollapsed = ({ shortViewport, engaged, focused, 
  *   second tap was needed. The focus runs when the press ends (pointerup / touchend), still inside
  *   the tap, which iOS needs to raise the keyboard.
  *
+ * Also the comment popup's composer (RichCommentModal, 2026-12-14), with its own `fieldSelector`.
+ *
  * `boxNode` is the composer box's DOM node (react-native-web View ref). Without DOM nodes (the
  * react-test-renderer suites) the hook only reports the viewport rule.
  */
-export default function useCompactAssistantComposer({ boxNode, hasText, focusField }) {
+export default function useCompactAssistantComposer({ boxNode, hasText, focusField, fieldSelector = FIELD_SELECTOR }) {
     const [, viewportHeight] = useWindowSize()
     const shortViewport = isAssistantLineShortViewport(viewportHeight)
     const [engaged, setEngaged] = useState(false)
@@ -56,7 +65,7 @@ export default function useCompactAssistantComposer({ boxNode, hasText, focusFie
         // Set by a press in the field while the box rests as one row; the press's end focuses it.
         let focusOnRelease = false
         const onBoxPress = event => {
-            const field = boxNode.querySelector(FIELD_SELECTOR)
+            const field = boxNode.querySelector(fieldSelector)
             if (!field || !field.contains(event.target)) return
             if (collapsedRef.current) focusOnRelease = true
             setEngaged(true)
@@ -68,7 +77,7 @@ export default function useCompactAssistantComposer({ boxNode, hasText, focusFie
         }
         const onDocumentPress = event => {
             if (boxNode.contains(event.target)) return
-            if (isInsideOverlay(event.target) || isOverlayOpen()) return
+            if (isInsideOverlay(event.target, boxNode) || isOverlayOpen(boxNode)) return
             setEngaged(false)
         }
         const onFocusIn = () => {
@@ -98,7 +107,7 @@ export default function useCompactAssistantComposer({ boxNode, hasText, focusFie
             boxNode.removeEventListener('focusin', onFocusIn)
             boxNode.removeEventListener('focusout', onFocusOut)
         }
-    }, [shortViewport, boxNode])
+    }, [shortViewport, boxNode, fieldSelector])
 
     // After a send the composer is empty and blurred: back to one row.
     const release = useCallback(() => {

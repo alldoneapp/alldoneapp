@@ -133,11 +133,24 @@ export function StatusColumnSlot({ slot, children }) {
 export const useDetailViewInColumn = () => !!useContext(DetailColumnContext)
 
 /** A round icon button of the column's size. */
-export function StatusColumnIconButton({ icon, size, onPress, testID, accessibilityLabel, color = colors.Text03 }) {
+export function StatusColumnIconButton({
+    icon,
+    size,
+    onPress,
+    testID,
+    accessibilityLabel,
+    color = colors.Text03,
+    disabled = false,
+}) {
     return (
         <TouchableOpacity
-            style={[localStyles.button, { width: size, height: size, borderRadius: size / 2 }]}
+            style={[
+                localStyles.button,
+                { width: size, height: size, borderRadius: size / 2 },
+                disabled && localStyles.disabled,
+            ]}
             onPress={onPress}
+            disabled={disabled}
             testID={testID}
             accessibilityLabel={accessibilityLabel}
         >
@@ -150,5 +163,8 @@ const localStyles = StyleSheet.create({
     button: {
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    disabled: {
+        opacity: 0.4,
     },
 })

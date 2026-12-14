@@ -63,8 +63,8 @@ describe('CommentPopupProjectLine (AT-2867)', () => {
         expect(tree.root.findByType('ColoredCircleSmall').props.isGuide).toBe(true)
     })
 
-    it('renders nothing for a project the user does not have', () => {
-        expect(render('unknown-project').toJSON()).toBeNull()
-        expect(render(undefined).toJSON()).toBeNull()
+    it('keeps an empty row for the close buttons for a project the user does not have', () => {
+        expect(render('unknown-project').root.findAll(node => node.type === Text)).toHaveLength(0)
+        expect(render(undefined).toJSON()).not.toBeNull()
     })
 })

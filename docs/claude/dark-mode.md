@@ -49,15 +49,19 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
   concatenate (`colors.Text03 + '33'`) on a token.
 - Plain CSS files use `var(--ad-<Token>, <light fallback>)`. A light background without a
   token uses `var(--ad-hl-RRGGBB, #RRGGBB)` and must be listed in `CSS_ADAPTIVE_COLORS`.
-- Popups are navy in light mode and one raised neutral card (`#2A3141`) in dark mode, and the
-  Undo bar uses the same card. The card is a step lighter than the page's own cards
-  (`SurfaceRaised`, `#1C2230`): until 2026-12-14 it was that same colour, and a menu opened over a
-  card did not stand out from it. It stays neutral, so blue still means focus or the primary action. Tokens:
+- Popups are navy in light mode and one raised neutral card (`#1C2230`, the dark
+  `SurfaceRaised`) in dark mode, and the Undo bar uses the same card. Tokens:
   `colors.Secondary400` (card), `Secondary300` (rows, hover, dividers) and `Secondary200`
   (chips, inner buttons) are `Popup`, `PopupRaised` and `PopupControl`; an edit form's field
   is `themed.PopupFieldBorder` + `PopupFieldFill`, its button bar `themed.PopupField` (recessed,
   darker than the card in dark mode); the card shadow is `themed.PopupShadow` (adds a hairline
   ring in dark mode). Never hardcode `'#091540'` / `'#162764'` or the shadow literal.
+  For one release (!1041) the dark card was a step lighter (`#2A3141`) so a menu stood out from
+  the page's cards; on 2026-12-14 Karsten chose "Backdrop heller, Popup dunkel" instead: the card
+  is the dark `SurfaceRaised` again and the veil behind sheets and modals (`MODAL_BACKDROP_COLOR`
+  = `themed.ModalScrim`) is a lighter grey in dark mode (`rgba(160,172,194,0.34)`), so the page
+  under it is lighter than the card. Light mode keeps its veil (Text03 at 24%). Pinned by
+  `colorMode.test.js`.
   three.js / canvas code that wants the navy uses the hex.
 - Popup content keeps the LIGHT palette in dark mode. It was designed for a navy card, so it
   uses light tokens (`Text04`, `Grey400`, `UtilityBlue125`) as text. `colorMode.js` re-declares

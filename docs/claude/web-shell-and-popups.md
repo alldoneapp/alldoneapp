@@ -1739,6 +1739,24 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
       the sheet, its Animated views detached from `progress`, which stops the running animation: the
       search sheet stayed at opacity 0 (`SheetStatusColumn.test.js` pins one mount).
     - The list's "+" stays under the light scrim beside other popups, as on every phone.
+- **The comment popup on the outer display** (2026-12-14, Karsten: more room for the comments,
+  above all with workflow steps). Beside the column a sheet may grow to 8px below the top
+  (`SHEET_BESIDE_COLUMN_TOP_GAP`, elsewhere `MODAL_EDGE_GAP`). `BottomSheet` hands its content's
+  max height down (`ModalShellContext.contentMaxHeight`, through `AppPopover`'s
+  `onContentMaxHeight`; read with `useModalShellContentMaxHeight`), and `RichCommentModal` in a
+  sheet takes all of it (`height`, the thread grows), drops its top padding (the handle strip
+  separates it) and the "Chat öffnen" / "Alle Chats" footer (the ⤢ beside the × still opens the
+  chat). The ⤢ and × stand on the project line in every layout (`CloseButton top/right` = the
+  card's padding; `CommentPopupProjectLine` keeps an empty row when there is no project). The
+  workflow's step list, Back and Forward are round buttons in a second capsule under the column's
+  ×, `SHEET_COLUMN_ACTIONS` (hidden while empty); only the opened list takes room in the popup, and
+  the current step is named on the project line ("Private life › Review"). The task title is cut
+  at three lines with its badges on the third (`clampPopupTitleBeforeBadges`: hides, with
+  `visibility`, the words under the badges and after them and adds "…"; it looks the marker up
+  inside the popup's own title, because the list row underneath has the same element id). The
+  composer rests as one row on short viewports, as the assistant line's does
+  (`useCompactAssistantComposer` with a `fieldSelector`; an overlay that holds the composer is not
+  "an overlay open over it"). The desktop popover keeps the footer and the stacked workflow panel.
 - **The column's menu button toggles the drawer** (2026-12-14). It stays visible beside the open
   drawer, unlike the top bar's. `DismissibleModal`'s pointer-down handler closed the drawer for a
   press there (outside the drawer), and the button's press opened it again at once, so the drawer never
