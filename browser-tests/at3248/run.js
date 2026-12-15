@@ -59,7 +59,7 @@ if (!process.argv.includes('--skip-build')) {
 fs.mkdirSync(SHOTS, { recursive: true })
 fs.writeFileSync(path.join(BUILD_DIR, 'index.html'), HTML)
 
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.ttf': 'font/ttf', '.png': 'image/png' }
 const serve = () =>
@@ -107,7 +107,8 @@ const layout = page =>
             header: rect(document.querySelector('[data-testid="comment-popup-header"]')),
             thread: rect(thread),
             composer: rect(document.querySelector('[data-testid="comment-popup-composer"]')),
-            editor: rect(editor),
+            // The Quill document may be longer than its own scrollable input frame.
+            editor: rect(editor?.closest('[id^="ql-scroll-boundary-"]') || editor),
             scroll: scroller
                 ? {
                       top: scroller.scrollTop,
@@ -127,7 +128,11 @@ const check = (condition, message) => {
     if (!BEFORE) assert.ok(condition, message)
 }
 
-const openPopup = async (browser, base, { viewport, mode = 'dark', comments, touch = false }) => {
+const openPopup = async (
+    browser,
+    base,
+    { viewport, mode = 'dark', comments, touch = false, inset = 0, workflow = false }
+) => {
     const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: 'de-DE' })
     const page = await context.newPage()
     const errors = []
@@ -136,6 +141,13 @@ const openPopup = async (browser, base, { viewport, mode = 'dark', comments, tou
         route.request().url().startsWith(base) ? route.continue() : route.abort('blockedbyclient')
     )
     const query = new URLSearchParams({ mode, ...(comments != null ? { comments: String(comments) } : {}) })
+    if (workflow) query.set('workflow', '1')
+    if (inset)
+        await page.addInitScript(right => {
+            const style = document.createElement('style')
+            style.textContent = '[data-safe-area-inset-probe]{padding-right:' + right + 'px!important}'
+            document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style), { once: true })
+        }, inset)
     await page.goto(`${base}/?${query}`)
     await page.waitForFunction(() => window.harnessReady && document.querySelector('[data-testid="open-popup"]'))
     await page.click('[data-testid="open-popup"]')
@@ -174,6 +186,81 @@ const assertChatLayout = (box, name) => {
     check(box.popup.bottom - box.composer.bottom < 24, `${name}: composer at the bottom of the popup`)
     check(box.popup.top >= -1 && box.popup.bottom <= box.window.height + 1, `${name}: popup inside the window`)
     check(box.editor && box.editor.bottom <= box.window.height, `${name}: input visible`)
+}
+
+// AT-3294: reproduce iOS 27.3 shrinking the layout viewport while typing.
+async function duoCase(browser, base, { name, width, height, keyboardHeight, inset = 0, workflow = false }) {
+    const { context, page, errors } = await openPopup(browser, base, {
+        viewport: { width, height },
+        touch: true,
+        inset,
+        workflow,
+    })
+    try {
+        const initial = await layout(page)
+        assertChatLayout(initial, name)
+        check(
+            initial.popup.left <= 9 && Math.abs(initial.popup.right - (width - inset - 8)) <= 1,
+            name + ' fills safe width ' + JSON.stringify(initial.popup)
+        )
+        check(initial.composer.height <= 52, name + ' opens with one input row')
+        check((await page.locator('.ql-editor:focus').count()) === 0, name + ' lets the user read first')
+        if (workflow) {
+            check((await page.locator('[data-testid="workflow-step-bar"]').count()) === 1, name + ' slim workflow')
+            check(initial.header.height < 100, name + ' project and task share a row')
+        }
+        await shot(page, name + '-open')
+        await page.tap('[data-testid="comment-composer-field"] .ql-editor')
+        await page.setViewportSize({ width, height: height - keyboardHeight })
+        await page.waitForTimeout(300)
+        await page.keyboard.type('Neue Frage')
+        const send = page.locator('[check-box-id="buttonContainerId"]')
+        const checkVisible = async () => {
+            const box = await layout(page)
+            assertChatLayout(box, name)
+            const button = await send.boundingBox()
+            check(
+                button && button.y + button.height <= box.popup.bottom && button.x + button.width <= box.popup.right,
+                name + ' send reachable'
+            )
+            check(
+                box.thread.height >= 39 && box.composer.bottom <= box.popup.bottom + 1,
+                name + ' thread and composer fit'
+            )
+            check(
+                await page
+                    .locator('[data-testid="comment-popup"]')
+                    .evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1),
+                name + ' no popup overflow'
+            )
+            return box
+        }
+        check((await checkVisible()).composer.height <= 52, name + ' types in one row')
+        await shot(page, name + '-typing')
+        await page.keyboard.insertText(' Ein längerer Kommentar.'.repeat(35) + ' Ende')
+        await page.waitForTimeout(200)
+        await checkVisible()
+        await shot(page, name + '-long')
+        const caretVisible = await page.locator('.ql-editor').evaluate(editor => {
+            const frame = editor.closest('[id^="ql-scroll-boundary-"]').getBoundingClientRect()
+            const caret = window.getSelection().getRangeAt(0).getBoundingClientRect()
+            return caret.top >= frame.top - 1 && caret.bottom <= frame.bottom + 1
+        })
+        check(caretVisible, name + ' keeps the caret in the input after paste')
+        if (inset) {
+            const tools = page.locator('[data-testid="comment-composer-tools"]')
+            await tools.tap({ timeout: 3000 })
+            check((await checkVisible()).composer.height > 52, name + ' tools expanded')
+            await tools.tap()
+            await checkVisible()
+        }
+        await send.tap({ timeout: 3000 })
+        await page.waitForFunction(() => window.__sent?.length === 1, null, { timeout: 3000 })
+        check(await page.evaluate(() => window.__sent[0].includes('Ende')), name + ' entire draft sent')
+        assert.deepEqual(errors, [], name + ' page errors')
+    } finally {
+        await context.close()
+    }
 }
 
 async function fullCase(browser, base, { name, viewport, mode, touch }) {
@@ -287,11 +374,23 @@ async function shortThreadCase(browser, base, { name, comments }) {
 ;(async () => {
     const server = await serve()
     const base = `http://127.0.0.1:${server.address().port}`
-    const browser = await chromium.launch(
+    const browser = await (process.argv.includes('--webkit') ? webkit : chromium).launch(
         process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH } : {}
     )
     try {
         const results = []
+        if (!BEFORE) {
+            await duoCase(browser, base, {
+                name: 'duo-inner',
+                width: 951,
+                height: 669,
+                keyboardHeight: 372,
+                workflow: true,
+            })
+            await duoCase(browser, base, { name: 'duo-outer', width: 466, height: 678, keyboardHeight: 372, inset: 84 })
+            console.log('Duo comment sheets passed')
+            if (process.argv.includes('--duo-only')) return
+        }
         results.push(
             await fullCase(browser, base, {
                 name: 'desktop-dark',

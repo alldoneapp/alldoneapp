@@ -5,7 +5,7 @@ import { Platform, View } from 'react-native'
 import { installPopupOutsideDismissGuard } from '../../utils/popupDismissGuard'
 import { useModalShellPresentation } from './ModalShell/ModalShellContext'
 
-export default function PopupDismissSurface({ children, disabled, onDismiss }) {
+export default function PopupDismissSurface({ children, disabled, onDismiss, style }) {
     const surfaceRef = useRef()
     // Inside a bottom sheet the shell chrome (handle strip, backdrop) sits
     // OUTSIDE this surface, so the window-capture guard would swallow the
@@ -33,5 +33,9 @@ export default function PopupDismissSurface({ children, disabled, onDismiss }) {
         }
     }, [disabled, inSheet, onDismiss])
 
-    return <View ref={surfaceRef}>{children}</View>
+    return (
+        <View ref={surfaceRef} style={style}>
+            {children}
+        </View>
+    )
 }

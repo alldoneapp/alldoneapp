@@ -21,6 +21,7 @@ import {
     StatusColumnSlot,
     StatusColumnSlotsContext,
 } from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
+import { useModalShellPresentation } from '../../ModalShell/ModalShellContext'
 import { SHEET_COLUMN_ACTIONS } from '../../ModalShell/SheetStatusColumn'
 import { getWorkflowStepName } from '../../../WorkflowModal/workflowNavigation'
 import Icon from '../../../Icon'
@@ -161,7 +162,7 @@ export default function CommentPopupWorkflowControls({
     /**
      * AT-3081 — `'bar'` collapses the controls into one slim row for the task detailed view:
      * the current-step selector (which expands the step list below it) with compact Back /
-     * Forward buttons beside it. The comment popup keeps the default stacked panel.
+     * Forward buttons beside it. A sheet without a status column uses the same row.
      */
     layout,
 }) {
@@ -174,12 +175,14 @@ export default function CommentPopupWorkflowControls({
     const selectableSteps = getCommentPopupSelectableSteps(task, workflow)
     const currentStepId = task?.stepHistory?.[task.stepHistory.length - 1]
     const chatAppearance = appearance === CHAT_APPEARANCE
-    const barLayout = layout === WORKFLOW_CONTROLS_LAYOUT_BAR
+    const inSheet = useModalShellPresentation() === 'sheet'
     // iPhone Duo, comment popup as a bottom sheet beside the status column: the step list, Back and
     // Forward are round buttons in the column, under its close button, and only the list (when
     // opened) takes room in the popup (2026-12-14, Karsten: more room for the comments).
     const columnSlots = useContext(StatusColumnSlotsContext)
-    const inSheetColumn = !barLayout && !chatAppearance && !!columnSlots?.nodes?.[SHEET_COLUMN_ACTIONS]
+    const inSheetColumn =
+        layout !== WORKFLOW_CONTROLS_LAYOUT_BAR && !chatAppearance && !!columnSlots?.nodes?.[SHEET_COLUMN_ACTIONS]
+    const barLayout = layout === WORKFLOW_CONTROLS_LAYOUT_BAR || (inSheet && !chatAppearance && !inSheetColumn)
 
     useEffect(() => {
         submittingRef.current = false

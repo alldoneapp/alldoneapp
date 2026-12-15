@@ -34,6 +34,7 @@ export default class EditForm extends Component {
             // AT-3025: the submit button's slot, which holds a blue mic while the comment is empty.
             sendDictationSlot: null,
             micInSendSlot: false,
+            toolsExpanded: false,
         }
 
         this.inputTask = React.createRef()
@@ -150,6 +151,13 @@ export default class EditForm extends Component {
         }
     }
 
+    // WebKit can leave the first line showing after pasting a long draft. Quill's
+    // scroll boundary keeps this correction inside the editor (AT-2220).
+    revealCaret = () => {
+        const { editor } = this.props
+        if (editor?.hasFocus?.() && editor.scrollBoundaryElement) editor.scrollSelectionIntoView()
+    }
+
     setComment = value => {
         const { editor, setInitialComment } = this.props
 
@@ -182,6 +190,7 @@ export default class EditForm extends Component {
             privacy: isPrivate,
             hasKarma: hasKarma,
         }
+        if (this.state.toolsExpanded) this.setState({ toolsExpanded: false })
         if (onSuccess != null) onSuccess(data)
     }
 
@@ -215,21 +224,31 @@ export default class EditForm extends Component {
             // Short viewports at rest: the field and the send/mic button on one row; the other
             // buttons come back while the composer is in use (RichCommentModal).
             compact = false,
+            inlineTools = false,
+            narrowTools = false,
         } = this.props
 
+        // Keep Quill and all tool anchors mounted. Wide sheets fit the tools next to the
+        // text. Narrow sheets reveal the second row only when explicitly requested.
+        const toggleTools = narrowTools && !compact
+        const hideTools = compact || (toggleTools && !this.state.toolsExpanded)
+        const oneRow = compact || (inlineTools && (!toggleTools || hideTools))
         return (
-            <View style={[localStyles.container, compact && localStyles.containerCompact, containerStyle]}>
+            <View style={[localStyles.container, oneRow && localStyles.containerCompact, containerStyle]}>
                 <View
                     testID="comment-composer-field"
-                    style={[localStyles.inputContainer, compact && localStyles.inputContainerCompact]}
+                    style={[localStyles.inputContainer, oneRow && localStyles.inputContainerCompact]}
                 >
-                    <View style={compact ? localStyles.fieldCompact : localStyles.field}>
+                    <View style={oneRow ? localStyles.fieldCompact : localStyles.field}>
                         <CustomTextInput3
                             ref={this.inputTask}
                             placeholder={translate('Type to add a comment')}
                             placeholderTextColor={colors.Text03}
                             onChangeText={this.setComment}
                             multiline={true}
+                            // Keep long drafts inside Quill's own caret-following scroll boundary.
+                            maxHeight={inlineTools ? 72 : undefined}
+                            onContentSizeChange={inlineTools ? this.revealCaret : undefined}
                             externalTextStyle={localStyles.textInputText}
                             caretColor="white"
                             autoFocus={autoFocus}
@@ -266,8 +285,16 @@ export default class EditForm extends Component {
                         />
                     </View>
                 </View>
-                <View style={[localStyles.buttonsContainer, compact && localStyles.buttonsContainerCompact]}>
-                    <View style={compact ? localStyles.hidden : localStyles.buttonsLeft}>
+                <View style={[localStyles.buttonsContainer, oneRow && localStyles.buttonsContainerCompact]}>
+                    <View
+                        style={
+                            hideTools
+                                ? localStyles.hidden
+                                : oneRow
+                                  ? localStyles.inlineButtons
+                                  : localStyles.buttonsLeft
+                        }
+                    >
                         {userGettingKarmaId ? (
                             <Hotkeys
                                 keyName={'alt+1'}
@@ -334,6 +361,18 @@ export default class EditForm extends Component {
                             />
                         )}
                     </View>
+                    {toggleTools && (
+                        <Button
+                            testID="comment-composer-tools"
+                            icon={this.state.toolsExpanded ? 'chevron-down' : 'more-vertical'}
+                            iconColor={colors.Text04}
+                            accessibilityRole="button"
+                            accessibilityLabel={translate('More options')}
+                            accessibilityState={{ expanded: this.state.toolsExpanded }}
+                            buttonStyle={{ backgroundColor: 'transparent', marginRight: 4 }}
+                            onPress={() => this.setState(state => ({ toolsExpanded: !state.toolsExpanded }))}
+                        />
+                    )}
                     {!hideDoneButton && (
                         <View style={localStyles.buttonsRight}>
                             <SubmitButton
@@ -370,6 +409,10 @@ const localStyles = StyleSheet.create({
         flexGrow: 1,
         minWidth: 0,
         paddingBottom: 3,
+    },
+    inlineButtons: {
+        flexDirection: 'row',
+        marginRight: 4,
     },
     field: {
         marginBottom: 8,

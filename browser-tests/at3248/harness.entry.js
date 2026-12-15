@@ -44,6 +44,9 @@ const TASK_ID = 'task-1'
 const UID = 'user-1'
 const user = {
     uid: UID,
+    workflow: params.has('workflow')
+        ? { [PROJECT_ID]: { review: { description: 'Review', sortIndex: 1, reviewerUid: UID } } }
+        : {},
     displayName: 'Demo User',
     email: 'demo@example.com',
     photoURL: '',

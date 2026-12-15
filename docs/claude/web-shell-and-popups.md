@@ -1803,6 +1803,14 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   `AppPopover` popup, global search and the other `isSheet` readers follow. Tests that stub
   `matchMedia` to match every query now describe a short touch screen: `ModalShell.test.js` matches
   only `reduced-motion`. Pinned in `hooks/useModalSizing.test.js` and `ModalShell.test.js`.
+- **Comment sheets on short displays (AT-3294).** The sheet owns the safe width and background.
+  `RichCommentModal` stretches its dismiss surface and skips the desktop width and shadow. Its
+  focus and deferral rules use the sheet presentation even on a wide display, so an unread chat
+  opens for reading. At 760px and wider the project shares a line with the task. Without a status
+  column a workflow uses the slim bar. Short sheets keep a single input row while typing, with
+  tools beside it from 600px and under More below that width. Below 400px of available sheet
+  content height the header and thread can scroll independently to keep Send visible. The Duo
+  cases in `browser-tests/at3248` exercise an unread chat, the keyboard and sending by touch.
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at

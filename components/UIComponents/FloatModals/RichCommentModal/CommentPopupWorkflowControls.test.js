@@ -1,5 +1,6 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
+import { ModalShellContext } from '../../ModalShell/ModalShellContext'
 import { StyleSheet, Text } from 'react-native'
 
 import CommentPopupWorkflowControls, {
@@ -71,6 +72,17 @@ describe('CommentPopupWorkflowControls', () => {
         moveTasksFromDone.mockResolvedValue(undefined)
         moveTasksFromMiddleOfWorkflow.mockResolvedValue(undefined)
         moveTasksFromOpen.mockResolvedValue(undefined)
+    })
+
+    it('offers the one-row workflow in a sheet without a status column', () => {
+        const tree = renderer.create(
+            <ModalShellContext.Provider value={{ presentation: 'sheet', contentMaxHeight: 237 }}>
+                <CommentPopupWorkflowControls projectId="project-1" task={task} workflow={workflow} />
+            </ModalShellContext.Provider>
+        )
+        expect(tree.root.findByType('WorkflowBarButtons').props.forwardStepName).toBe('Second review')
+        expect(tree.root.findAllByType('MainButtons')).toHaveLength(0)
+        tree.unmount()
     })
 
     it('lets the owner approve delegated work or send the same task back to the assistant', async () => {

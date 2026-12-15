@@ -4,6 +4,7 @@
 npm test -- --watch=false components/UIComponents/FloatModals/RichCommentModal
 node browser-tests/at3248/run.js [--skip-build] [--shots <dir>]   # PLAYWRIGHT_MODULE=<path> for an external Playwright
 node browser-tests/at3248/run.js --before   # screenshots only, for a build of the old layout
+node browser-tests/at3248/run.js --webkit --duo-only  # iPhone Duo sizes with simulated keyboard
 ```
 
 The harness mounts the real `TaskChatPopup` → `RichCommentModal` → `CommentsList` → `EditForm`
@@ -14,7 +15,7 @@ does not go to its own local server, so nothing reaches Firebase.
 
 On desktop 1280×900 (dark and light), a 1280×560 window, and 390×844 and 375×600 phones, it checks:
 
-- header on top, then the thread, then the composer with "Chat öffnen" at the bottom, all inside
+- header on top, then the thread, then the composer (with "Chat öffnen" on desktop), all inside
   the window;
 - the newest five comments, oldest first, with the newest right above the composer;
 - the thread opens on the newest comment and scrolls on its own, so scrolling it moves neither the
@@ -23,6 +24,10 @@ On desktop 1280×900 (dark and light), a 1280×560 window, and 390×844 and 375�
   under it, then the answer lands below it and the thread follows. The popup stays open;
 - with 2 comments the card fits its content; with none, "Noch keine Kommentare" sits above the
   composer.
+
+The Duo cases also simulate the keyboard shrinking the layout viewport by 372px on the
+951×669 inner display with a workflow and the 466×678 outer display with an 84px status column.
+They check the safe width, one-row input, tool access and sending a long draft by touch.
 
 Screenshots land in `.build/screenshots/`. Needs `web-bundler/node_modules`, the
 `replacement_node_modules` overlay and Playwright Chromium, as every harness here does.

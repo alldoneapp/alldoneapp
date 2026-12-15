@@ -136,6 +136,11 @@ export default function RichCommentModal({
     // more room for the comments). The ⤢ button beside the close button still opens the chat.
     const inSheet = useModalShellPresentation() === 'sheet'
     const sheetContentMaxHeight = useModalShellContentMaxHeight()
+    // The Duo's inner display is wide enough for desktop navigation but uses a touch sheet.
+    // Keep focus and the first paint on the same rules as the outer display.
+    const mobileComposer = inSheet || smallScreenNavigation
+    const tightSheet = inSheet && sheetContentMaxHeight != null && sheetContentMaxHeight < 400
+    const inlineHeader = inSheet && width >= 760 && objectType === 'tasks' && !customHeader
     const editForm = useRef()
     const [assistantId, setAssistantId] = useState(externalAssistantId)
     const [showFileSelector, setShowFileSelector] = useState(false)
@@ -156,17 +161,21 @@ export default function RichCommentModal({
     const [sendError, setSendError] = useState('')
     const [isSending, setIsSending] = useState(false)
     const sendingRef = useRef(false)
-    // Short viewports (iPhone Duo and smaller): the composer rests as one row, the field and the
-    // send/mic button, and grows to its full layout while in use, as the assistant line's does
-    // (useCompactAssistantComposer.js, 2026-12-14).
+    // Use the assistant line's one-tap focus and compact resting state. Short sheets
+    // also keep the tools beside the field while typing, or behind More on narrow phones.
     const [composerBoxNode, setComposerBoxNode] = useState(null)
     const focusComposerField = useCallback(() => editForm.current?.focusAtEnd?.(), [])
-    const { collapsed: composerCollapsed, release: releaseCompactComposer } = useCompactAssistantComposer({
+    const {
+        shortViewport,
+        collapsed: composerCollapsed,
+        release: releaseCompactComposer,
+    } = useCompactAssistantComposer({
         boxNode: composerBoxNode,
         hasText: !!initialComment?.trim(),
         focusField: focusComposerField,
         fieldSelector: COMMENT_COMPOSER_FIELD_SELECTOR,
     })
+    const inlineComposer = inSheet && (shortViewport || tightSheet)
     const persistDraft = comment => {
         setInitialComment(comment)
         if (!saveCommentDraft(draftContext, { ...readCommentDraft(draftContext), comment })) {
@@ -192,7 +201,7 @@ export default function RichCommentModal({
     const totalUnfollowed = chatNotifications ? chatNotifications.totalUnfollowed : 0
     const chatNotificationsAmount = totalFollowed || totalUnfollowed
     const shouldAutoFocusInput = useCommentPopupAutoFocus({
-        mobile: smallScreenNavigation,
+        mobile: mobileComposer,
         chatNotifications,
         openedFromUnreadComment,
     })
@@ -475,7 +484,7 @@ export default function RichCommentModal({
         const focusAction = resolveCommentPopupFocusAction({
             inSuggested,
             shouldAutoFocus: shouldAutoFocusInput,
-            mobile: smallScreenNavigation,
+            mobile: mobileComposer,
         })
 
         if (focusAction === COMMENT_POPUP_FOCUS_BLUR) {
@@ -492,7 +501,7 @@ export default function RichCommentModal({
             editForm?.current?.focus()
         }, 1000)
         return () => clearTimeout(focusTimeout)
-    }, [inSuggested, shouldAutoFocusInput, smallScreenNavigation])
+    }, [inSuggested, shouldAutoFocusInput, mobileComposer])
 
     useEffect(() => {
         storeModal(COMMENT_MODAL_ID)
@@ -558,7 +567,11 @@ export default function RichCommentModal({
         showRunOutGoalModal
 
     return showNotificationAboutTheBotBehavior ? null : (
-        <RichCommentDismissSurface disabled={!!nestedPopupIsOpen} onDismiss={closeModal}>
+        <RichCommentDismissSurface
+            disabled={!!nestedPopupIsOpen}
+            onDismiss={closeModal}
+            style={inSheet && !showFileSelector && localStyles.sheetSurface}
+        >
             {showFileSelector ? (
                 <AttachmentsSelectorModal
                     closeModal={toggleShowFileSelector}
@@ -572,8 +585,9 @@ export default function RichCommentModal({
                     testID="comment-popup"
                     style={[
                         localStyles.container,
-                        inSheet && localStyles.containerInSheet,
-                        applyPopoverWidthV2(isMiddleScreen, smallScreenNavigation, width),
+                        inSheet
+                            ? localStyles.containerInSheet
+                            : applyPopoverWidthV2(isMiddleScreen, smallScreenNavigation, width),
                         // In a sheet the card takes all of its height, so the thread has the room
                         // and the composer does not move as comments load or the composer grows.
                         inSheet && sheetContentMaxHeight
@@ -581,9 +595,14 @@ export default function RichCommentModal({
                             : { maxHeight: getSafeAreaModalMaxHeight(height, 64) },
                     ]}
                 >
-                    <View testID="comment-popup-header" style={localStyles.header}>
+                    <View
+                        testID="comment-popup-header"
+                        style={[localStyles.header, tightSheet && localStyles.tightHeader]}
+                    >
                         {customHeader}
                         <CommentPopupObjectHeader
+                            compact={inSheet}
+                            inline={inlineHeader}
                             projectId={projectId}
                             objectType={objectType}
                             objectId={objectId}
@@ -630,7 +649,9 @@ export default function RichCommentModal({
                         containerStyle={[
                             localStyles.thread,
                             inSheet && sheetContentMaxHeight && localStyles.threadInSheet,
-                            { minHeight: Math.min(COMMENT_LIST_MIN_HEIGHT, threadContentHeight) },
+                            tightSheet
+                                ? localStyles.tightThread
+                                : { minHeight: Math.min(COMMENT_LIST_MIN_HEIGHT, threadContentHeight) },
                         ]}
                         showsVerticalScrollIndicator={false}
                         showIndicator={shouldShowAssistantScrollIndicator(
@@ -685,7 +706,7 @@ export default function RichCommentModal({
                             </Text>
                         )}
                         <DeferredCommentComposer
-                            defer={!smallScreenNavigation}
+                            defer={!mobileComposer}
                             resetKey={`${projectId}:${objectType}:${objectId}`}
                         >
                             <AttachmentDropZone
@@ -733,6 +754,8 @@ export default function RichCommentModal({
                                     updateObjectState={updateObjectState}
                                     autoFocus={shouldAutoFocusInput}
                                     compact={composerCollapsed}
+                                    inlineTools={inlineComposer}
+                                    narrowTools={inlineComposer && width < 600}
                                 />
                             </AttachmentDropZone>
                         </DeferredCommentComposer>
@@ -749,8 +772,8 @@ export default function RichCommentModal({
                         comments={comments}
                         openChat={processShowMore}
                         // On the project line (CommentPopupProjectLine): the card's top padding.
-                        top={inSheet ? 0 : CONTAINER_PADDING}
-                        right={CONTAINER_PADDING}
+                        top={inlineHeader ? 6 : inSheet ? 0 : CONTAINER_PADDING}
+                        right={inSheet ? 8 : CONTAINER_PADDING}
                     />
                 </View>
             )}
@@ -773,9 +796,32 @@ const localStyles = StyleSheet.create({
         // leave the thread less than COMMENT_LIST_MIN_HEIGHT, the whole card scrolls as before.
         overflowY: 'auto',
     },
-    // The sheet's handle strip above already sets the card apart from its top edge.
+    // BottomSheet already paints the background and accounts for side insets and edge gaps.
+    sheetSurface: { alignSelf: 'stretch' },
     containerInSheet: {
+        minWidth: 0,
+        maxWidth: '100%',
+        width: '100%',
         paddingTop: 0,
+        paddingHorizontal: 8,
+        paddingBottom: 6,
+        borderRadius: 0,
+        boxShadow: 'none',
+        elevation: 0,
+    },
+    // With a keyboard, reserve the composer first. A long header or an expanded workflow
+    // can scroll independently instead of pushing the send button out of the sheet.
+    tightHeader: {
+        flexShrink: 1,
+        minHeight: 28,
+        // The task row extends 8px into the card padding on each side.
+        marginHorizontal: -8,
+        paddingHorizontal: 8,
+        overflowY: 'auto',
+    },
+    tightThread: {
+        height: 0,
+        minHeight: 40,
     },
     header: {
         flexShrink: 0,

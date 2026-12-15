@@ -60,6 +60,8 @@ export default function CommentPopupObjectHeader({
     objectType,
     objectName,
     initialObject,
+    compact = false,
+    inline = false,
     onOpen,
     onWorkflowTransitionSuccess,
 }) {
@@ -201,12 +203,17 @@ export default function CommentPopupObjectHeader({
             onClick={stopEventPropagation}
             onMouseDown={stopEventPropagation}
             onTouchStart={stopEventPropagation}
-            style={{ width: '100%' }}
+            style={inline ? inlineHeaderStyle : { width: '100%' }}
         >
-            {projectLine}
+            {inline ? <CommentPopupProjectLine projectId={projectId} detail={workflowStepLabel} inline /> : projectLine}
             <View
                 testID={`comment-popup-object-surface-${normalizedObjectType}`}
-                style={[localStyles.objectContainer, { backgroundColor }]}
+                style={[
+                    localStyles.objectContainer,
+                    compact && localStyles.compactObject,
+                    inline && localStyles.inlineObject,
+                    { backgroundColor },
+                ]}
             >
                 {renderObject({
                     isMember,
@@ -333,12 +340,17 @@ const RecoveringObject = ({ objectName, objectType }) => (
     </View>
 )
 
+// Keep the project, task and two fixed 28px buttons on the same line on wide sheets.
+const inlineHeaderStyle = { display: 'flex', alignItems: 'flex-start', gap: 16, marginRight: 80 }
+
 const localStyles = StyleSheet.create({
+    inlineObject: { width: 0, flexGrow: 1, minWidth: 0 },
     objectContainer: {
         borderRadius: 4,
         marginBottom: 20,
         width: '100%',
     },
+    compactObject: { marginBottom: 8 },
     loadingContainer: {
         alignItems: 'flex-start',
         minHeight: 38,
