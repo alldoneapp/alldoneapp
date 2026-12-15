@@ -45,9 +45,9 @@ function useAnnaActivityContents(notices, onChange) {
     }, [userId, ids, contentsKey, connectionState])
 
     useLayoutEffect(() => {
-        // Enrichment can add several wrapped lines. Use the conversation's existing follow/anchor
-        // policy so readers at the bottom see them without pulling readers out of older messages.
-        onChange?.()
+        // Cards mount together but their previews resolve independently. Correct the bottom
+        // before paint so every late title or preview doesn't restart a scroll animation.
+        onChange?.({ immediate: true })
     }, [contentsKey, onChange])
 
     useEffect(() => {

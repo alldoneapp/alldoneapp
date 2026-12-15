@@ -114,6 +114,28 @@ it.each(['open chat', 'archived project', 'disabled', 'account switch', 'unmount
     }
 )
 
+it('confirms a backlog together, skipping individual chats read during the wait', () => {
+    render()
+    render({ enabled: false })
+    const messages = Array.from({ length: 60 }, (_, i) => ({ commentId: String(i), date: 2000 + i }))
+    const unread = followedNotifications => ({
+        p1: {
+            totalFollowed: followedNotifications.length,
+            other: { totalFollowed: followedNotifications.length, followedNotifications },
+        },
+    })
+    mockState.projectChatNotifications = unread(messages)
+    const before = jest.getTimerCount()
+    render()
+    expect(jest.getTimerCount() - before).toBe(1)
+    mockState.projectChatNotifications = unread(messages.slice(1))
+    render()
+    act(() => jest.advanceTimersByTime(299))
+    expect(notices).toEqual([])
+    act(() => jest.advanceTimersByTime(1))
+    expect(notices.map(item => item.id)).toEqual(messages.slice(1).map(item => 'chat/p1/other/' + item.commentId))
+})
+
 it('does not postpone an earlier unread message when newer messages arrive', () => {
     render()
     const update = ids => {

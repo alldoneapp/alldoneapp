@@ -151,6 +151,29 @@ async function readAnnaActivityContent(notice, userId) {
 const pending = new Map()
 const queue = []
 let running = 0
+// The timeline mounts oldest first. Start each render's reads at the visible end,
+// without letting later renders jump ahead of work already queued.
+const incoming = []
+const enqueue = run => {
+    if (!incoming.length)
+        Promise.resolve().then(() => {
+            queue.push(...incoming.reverse())
+            incoming.length = 0
+            drain()
+        })
+    incoming.push(run)
+}
+
+// Publish completed previews together, so a busy screen doesn't grow one line at a time.
+// A single result is immediate when idle. A slow read cannot hold up ready cards indefinitely.
+const ready = []
+let flushTimer
+const flush = () => {
+    clearTimeout(flushTimer)
+    flushTimer = null
+    ready.splice(0).forEach(publish => publish())
+}
+
 const drain = () => {
     while (running < 4 && queue.length) {
         running++
@@ -158,6 +181,8 @@ const drain = () => {
         run().finally(() => {
             running--
             drain()
+            if (!running) flush()
+            else if (!flushTimer) flushTimer = setTimeout(flush, 180)
         })
     }
 }
@@ -165,18 +190,18 @@ export function loadAnnaActivityContent(notice, userId) {
     const key = `${userId}/${notice.id}`
     if (!pending.has(key)) {
         const request = new Promise(resolve => {
-            queue.push(async () => {
+            enqueue(async () => {
+                let content = null
                 try {
-                    resolve(await readAnnaActivityContent(notice, userId))
+                    content = await readAnnaActivityContent(notice, userId)
                 } catch (_) {
                     // Missing, private, or temporarily offline content leaves the useful fallback
                     // intact. Reopening/reconnecting can try again; never lose the arrival itself.
-                    resolve(null)
                 }
+                ready.push(() => resolve(content))
             })
         }).finally(() => pending.delete(key))
         pending.set(key, request)
-        drain()
     }
     return pending.get(key)
 }

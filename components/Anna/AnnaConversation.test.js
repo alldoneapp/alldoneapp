@@ -6,6 +6,7 @@ import { getId, runHttpsCallableFunction } from '../../utils/backends/firestore'
 import { commentOutbox } from '../../utils/backends/Chats/commentOutbox'
 import { threadRunGate } from '../../utils/backends/Chats/threadRunGate'
 import { setAnnaWorkspaceContext } from '../../utils/annaWorkspaceContext'
+import { loadAnnaActivityContent } from './annaActivityContent'
 import { publishAnnaActivityContext } from './annaActivityContext'
 import { markAnnaActivityRead } from './annaActivityReadState'
 import { updateNewAttachmentsData } from '../Feeds/Utils/HelperFunctions'
@@ -14,10 +15,11 @@ import { installAppResumeListener } from '../../utils/appResume'
 import { generateTaskFromPreConfig } from '../../utils/assistantHelper'
 jest.mock('../UIComponents/Ghosts/ghostAnimation', () => ({
     ...jest.requireActual('../UIComponents/Ghosts/ghostAnimation'),
-    useReducedMotion: () => true,
+    useReducedMotion: () => mockReducedMotion,
 }))
 jest.mock('./annaActivityContent', () => ({ loadAnnaActivityContent: jest.fn().mockResolvedValue(null) }))
 jest.mock('../../utils/connectionState', () => ({ isBrowserOffline: () => false }))
+let mockReducedMotion = true
 let mockActivityState
 const mockDispatch = jest.fn()
 jest.mock('react-redux', () => ({
@@ -328,6 +330,92 @@ it.each(['mode', 'pane'])('returns to the bottom on every %s activation after re
         render({ ref })
         expect(log.scrollTop).toBe(1500)
         Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 1200 })
+    }
+})
+
+it('settles returning activity and late previews before paint while keeping live motion and manual reading', async () => {
+    jest.useFakeTimers()
+    mockReducedMotion = false
+    const details = deferred()
+    loadAnnaActivityContent.mockReturnValueOnce(details.promise)
+    render()
+    const log = container.querySelector('[role="log"]')
+    // JSDOM does not clamp scrollTop to the bottom like a browser.
+    let top = 0
+    Object.defineProperty(log, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: value => {
+            top = Math.min(value, log.scrollHeight - log.clientHeight)
+        },
+    })
+    let height = 900
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: 300 })
+    Object.defineProperty(log, 'scrollHeight', {
+        configurable: true,
+        get: () =>
+            height +
+            log.querySelectorAll('.anna-activity-notice').length * 100 +
+            log.querySelectorAll('.anna-activity-preview').length * 36,
+    })
+    render({ active: false, visible: false })
+    mockActivityState.followedFeedsAmount = 8
+    mockActivityState.followedFeedsData = {
+        p1: Array.from({ length: 8 }, (_, i) => ({
+            id: 'event' + i,
+            objectId: 'item' + i,
+            objectTypes: 'tasks',
+            lastChangeDate: Date.now(),
+        })),
+    }
+    render()
+    expect(log.scrollHeight).toBe(1700)
+    expect(log.scrollTop).toBe(1400)
+    await act(async () => details.resolve({ version: 1, objectName: 'Item', preview: 'A preview', actorName: '' }))
+    expect(log.scrollTop).toBe(1436)
+
+    height += 40
+    mockMessages = [{ id: 'live', creatorId: 'u1', created: Date.now(), commentText: 'New' }]
+    render()
+    expect(log.scrollTop).toBe(1436)
+    act(() => jest.advanceTimersByTime(32))
+    expect(log.scrollTop).toBeGreaterThan(1436)
+    log.scrollTop = 100
+    act(() => log.dispatchEvent(new Event('scroll', { bubbles: true })))
+    mockActivityState.followedFeedsData = {
+        p1: [
+            ...mockActivityState.followedFeedsData.p1,
+            { id: 'late', objectId: 'later', objectTypes: 'tasks', lastChangeDate: Date.now() },
+        ],
+    }
+    render()
+    act(() => jest.advanceTimersByTime(500))
+    expect(log.scrollTop).toBe(100)
+    expect(container.querySelector('.anna-latest')).not.toBeNull()
+})
+
+it('snaps when the first history or a different full page arrives after opening', () => {
+    jest.useFakeTimers()
+    mockReducedMotion = false
+    mockUnloadedThreads.add('anna_u1')
+    const ref = React.createRef()
+    render({ ref })
+    const log = container.querySelector('[role="log"]')
+    let height = 900
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: 300 })
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => height })
+    act(() => ref.current.scrollToLatest())
+    mockUnloadedThreads.clear()
+    for (const page of [1, 2]) {
+        height += 1000
+        mockMessages = Array.from({ length: 50 }, (_, i) => ({
+            id: 'm' + page + '-' + i,
+            creatorId: 'u1',
+            created: page * 100 + i,
+            commentText: 'History',
+        }))
+        render({ ref })
+        expect(log.scrollTop).toBe(height)
     }
 })
 
@@ -705,6 +793,7 @@ it.each([
 afterEach(() => {
     act(() => root.unmount())
     container.remove()
+    mockReducedMotion = true
     jest.restoreAllMocks()
     jest.useRealTimers()
     delete global.IS_REACT_ACT_ENVIRONMENT

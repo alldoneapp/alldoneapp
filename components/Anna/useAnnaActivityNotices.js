@@ -8,6 +8,16 @@ const EMPTY = {}
 // Visible messages can be acknowledged as read just after the unread snapshot arrives.
 // Let that local reconciliation finish before turning a fleeting badge into permanent history.
 const CHAT_NOTICE_SETTLE_MS = 300
+// All chat ids in one snapshot share a deadline. A read or a copy from another device
+// removes only that id. The remaining messages still settle at the original deadline.
+function cancelPending(pending, id) {
+    const batch = pending.get(id)
+    if (!batch) return
+    pending.delete(id)
+    batch.ids.delete(id)
+    if (!batch.ids.size) clearTimeout(batch.timer)
+}
+
 const timestamp = value => {
     const number = value?.toMillis ? value.toMillis() : Number(value)
     return Number.isFinite(number) ? number : 0
@@ -116,7 +126,7 @@ export default function useAnnaActivityNotices(
 
     useEffect(
         () => () => {
-            tracker.current?.pending.forEach(clearTimeout)
+            tracker.current?.pending.forEach(batch => clearTimeout(batch.timer))
             tracker.current = null
         },
         []
@@ -138,10 +148,7 @@ export default function useAnnaActivityNotices(
                 if (local?.userId !== userId) return
                 // Recorded elsewhere: this session must not file a second copy of it.
                 local.seen.add(notice.id)
-                if (local.pending.has(notice.id)) {
-                    clearTimeout(local.pending.get(notice.id))
-                    local.pending.delete(notice.id)
-                }
+                cancelPending(local.pending, notice.id)
             })
             setState(previous => {
                 const base = previous.userId === userId ? previous.notices : history.read(userId)
@@ -168,14 +175,14 @@ export default function useAnnaActivityNotices(
                 // AT-3239: elsewhere in the app (App view). Keep the baseline so what arrives meanwhile
                 // and is still unread on return becomes a card then, instead of being swallowed by a
                 // new baseline. Unconfirmed chat arrivals are reconsidered on return.
-                current.pending.forEach((timer, id) => {
-                    clearTimeout(timer)
+                current.pending.forEach((batch, id) => {
+                    clearTimeout(batch.timer)
                     current.seen.delete(id)
                 })
                 current.pending.clear()
                 return
             }
-            current?.pending.forEach(clearTimeout)
+            current?.pending.forEach(batch => clearTimeout(batch.timer))
             tracker.current = null
             return
         }
@@ -190,7 +197,7 @@ export default function useAnnaActivityNotices(
         if (!tracker.current || tracker.current.userId !== userId) {
             // Baseline existing unread activity. Also ignore old items arriving
             // in a delayed first snapshot, instead of replaying the inbox.
-            tracker.current?.pending.forEach(clearTimeout)
+            tracker.current?.pending.forEach(batch => clearTimeout(batch.timer))
             const known = shared.current.userId === userId ? [...shared.current.ids] : []
             tracker.current = {
                 userId,
@@ -203,11 +210,8 @@ export default function useAnnaActivityNotices(
         }
         const current = tracker.current
         const eligibleIds = new Set(events.map(event => event.id))
-        current.pending.forEach((timer, id) => {
-            if (!eligibleIds.has(id)) {
-                clearTimeout(timer)
-                current.pending.delete(id)
-            }
+        current.pending.forEach((_, id) => {
+            if (!eligibleIds.has(id)) cancelPending(current.pending, id)
         })
         // AT-3239: without a thread to place them in, arrivals stay unseen until the conversation is
         // there (they used to be marked seen here and were lost).
@@ -238,23 +242,20 @@ export default function useAnnaActivityNotices(
             }))
         }
         saveArrivals(incoming.filter(event => event.kind !== 'chat'))
-        incoming
-            .filter(event => event.kind === 'chat')
-            .forEach(event => {
-                // Each message gets its own deadline: a busy inbox cannot postpone earlier arrivals.
-                current.pending.set(
-                    event.id,
-                    setTimeout(() => {
-                        current.pending.delete(event.id)
-                        if (tracker.current !== current || latest.current.user?.uid !== userId) return
-                        if (shared.current.ids.has(event.id)) return
-                        const confirmed = collectAnnaActivity(latest.current).find(
-                            candidate => candidate.id === event.id
-                        )
-                        if (confirmed) saveArrivals([confirmed])
-                    }, CHAT_NOTICE_SETTLE_MS)
+        const ids = new Set(incoming.filter(event => event.kind === 'chat').map(event => event.id))
+        if (!ids.size) return
+        const batch = {
+            ids,
+            timer: setTimeout(() => {
+                if (tracker.current !== current || latest.current.user?.uid !== userId) return
+                ids.forEach(id => current.pending.delete(id))
+                const confirmed = collectAnnaActivity(latest.current).filter(
+                    event => ids.has(event.id) && !shared.current.ids.has(event.id)
                 )
-            })
+                saveArrivals(confirmed)
+            }, CHAT_NOTICE_SETTLE_MS),
+        }
+        ids.forEach(id => current.pending.set(id, batch))
     }, [
         userId,
         signedIn,

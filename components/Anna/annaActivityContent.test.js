@@ -32,6 +32,34 @@ beforeEach(() => {
 })
 afterEach(() => setLanguage('en'))
 
+it('loads the newest cards first and releases ready previews together even if one read stalls', async () => {
+    jest.useFakeTimers()
+    let finish
+    const stalled = new Promise(resolve => {
+        finish = resolve
+    })
+    mockGet.mockImplementationOnce(() => stalled)
+    try {
+        const rendered = []
+        const requests = Array.from({ length: 8 }, (_, i) =>
+            loadAnnaActivityContent({ ...feed, id: 'feed/p1/tasks/task' + i + '/feed' + i }, 'u1').then(() =>
+                rendered.push(i)
+            )
+        )
+        await jest.advanceTimersByTimeAsync(0)
+        expect(mockGet.mock.calls[0][0]).toBe('projectsFeeds/p1/12102026/task7')
+        expect(rendered).toEqual([])
+        await jest.advanceTimersByTimeAsync(180)
+        expect(rendered.sort()).toEqual([0, 1, 2, 3, 4, 5, 6])
+        finish({ data: () => ({ name: 'Final card' }) })
+        await Promise.all(requests)
+        expect(rendered.at(-1)).toBe(7)
+    } finally {
+        finish({ data: () => null })
+        jest.useRealTimers()
+    }
+})
+
 it('names the exact feed object and actor, using the stored action in the current language', async () => {
     const content = await loadAnnaActivityContent(feed, 'u1')
     expect(content).toMatchObject({ objectName: 'Daniela von Volkers Besuch erzählen', actorName: 'Anna Alldone' })

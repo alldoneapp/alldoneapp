@@ -321,17 +321,20 @@ const AnnaConversation = forwardRef(function AnnaConversation(
             }
         }
     }
-    const messagesChanged = useCallback(() => {
-        const element = scroll.current
-        if (!element) return
-        const anchor = scrollAnchor.current
-        if (anchor?.element.isConnected) {
-            element.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top
-            return
-        }
-        if (follow.current) updateScroll()
-        else setNewMessages(true)
-    }, [updateScroll])
+    const messagesChanged = useCallback(
+        options => {
+            const element = scroll.current
+            if (!element) return
+            const anchor = scrollAnchor.current
+            if (anchor?.element.isConnected) {
+                element.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top
+                return
+            }
+            if (follow.current) updateScroll(options)
+            else setNewMessages(true)
+        },
+        [updateScroll]
+    )
     const preservePosition = () => {
         stopFollowing()
         const top = scroll.current?.getBoundingClientRect().top || 0
@@ -1025,8 +1028,17 @@ function AnnaThreadMessages({
             })),
     ]
     const last = displayedMessages[displayedMessages.length - 1]
+    // Historical rows can land after the initial snap (cache, then server). Only live
+    // additions and streaming text should travel through the viewport.
+    // Compare the tail because the latest 50 rows can change without growing in count.
+    const previousTail = useRef(null)
     useLayoutEffect(() => {
-        onChange()
+        const history =
+            messages.loaded &&
+            (previousTail.current === null ||
+                (previousTail.current !== last?.id && previousTail.current !== displayedMessages.at(-2)?.id))
+        previousTail.current = messages.loaded ? last?.id : null
+        onChange({ immediate: history })
     }, [
         displayedMessages.length,
         messages.loaded,

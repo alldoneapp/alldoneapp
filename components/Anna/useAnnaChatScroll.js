@@ -17,38 +17,42 @@ export default function useAnnaChatScroll(scroll, content, visible) {
         follow.current = false
         cancel()
     }, [cancel])
-    const update = useCallback(() => {
-        const element = scroll.current
-        if (!follow.current || !element || !visible || !element.clientHeight) return
-        if (reducedMotion || !initialized.current) {
-            element.scrollTop = element.scrollHeight
-            lastTop.current = element.scrollTop
-            initialized.current = true
-            return
-        }
-        if (frame.current !== null) return
-        let previousTime
-        const tick = time => {
-            frame.current = null
-            if (!follow.current || !element.isConnected) return
-            const target = Math.max(0, element.scrollHeight - element.clientHeight)
-            const distance = target - element.scrollTop
-            const elapsed = Math.min(64, previousTime === undefined ? 16 : time - previousTime)
-            previousTime = time
-            const step = Math.max(1, Math.abs(distance) * (1 - Math.exp(-elapsed / 65)))
-            element.scrollTop = Math.abs(distance) <= 2 ? target : element.scrollTop + Math.sign(distance) * step
-            lastTop.current = element.scrollTop
-            if (Math.abs(target - element.scrollTop) >= 1) frame.current = requestAnimationFrame(tick)
-        }
-        frame.current = requestAnimationFrame(tick)
-    }, [scroll, reducedMotion, visible])
+    const update = useCallback(
+        ({ immediate = false } = {}) => {
+            const element = scroll.current
+            if (!follow.current || !element || !visible || !element.clientHeight) return
+            if (immediate || reducedMotion || !initialized.current) {
+                cancel()
+                element.scrollTop = element.scrollHeight
+                lastTop.current = element.scrollTop
+                initialized.current = true
+                return
+            }
+            if (frame.current !== null || element.scrollHeight - element.clientHeight - element.scrollTop <= 0) return
+            let previousTime
+            const tick = time => {
+                frame.current = null
+                if (!follow.current || !element.isConnected) return
+                const target = Math.max(0, element.scrollHeight - element.clientHeight)
+                const distance = target - element.scrollTop
+                const elapsed = Math.min(64, previousTime === undefined ? 16 : time - previousTime)
+                previousTime = time
+                const step = Math.max(1, Math.abs(distance) * (1 - Math.exp(-elapsed / 65)))
+                element.scrollTop = Math.abs(distance) <= 2 ? target : element.scrollTop + Math.sign(distance) * step
+                lastTop.current = element.scrollTop
+                if (Math.abs(target - element.scrollTop) >= 1) frame.current = requestAnimationFrame(tick)
+            }
+            frame.current = requestAnimationFrame(tick)
+        },
+        [scroll, reducedMotion, visible, cancel]
+    )
 
     useLayoutEffect(() => {
         // Observe both: streamed markdown/images resize content, keyboards and the composer
         // resize the viewport. Neither necessarily changes a message prop.
         update()
         if (typeof ResizeObserver === 'undefined') return cancel
-        const observer = new ResizeObserver(update)
+        const observer = new ResizeObserver(() => update())
         if (scroll.current) observer.observe(scroll.current)
         if (content.current) observer.observe(content.current)
         return () => {

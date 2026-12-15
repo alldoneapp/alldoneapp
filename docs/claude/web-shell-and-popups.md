@@ -1006,6 +1006,17 @@ the rules case in `firestoreRules.emulator.test.js`. Verified once (not in CI) w
 `authenticatedContext('u1')` clients against the Firestore emulator and the real rules: the session
 elsewhere in the app had the cards ~80ms after the other, a fresh session caught up, a race converged.
 
+**Returning to a busy Assistant Mode (AT-3293).** In `useAnnaActivityNotices`, chat arrivals
+from one snapshot share one 300ms check of the unread list and one state update. Individual reads
+and shared copies still cancel just their own ids. Each later snapshot gets its own deadline.
+`annaActivityContent` starts each set of preview reads at the newest card, keeps the four-read
+limit and publishes ready previews together when idle or after at most 180ms.
+`AnnaActivityNotice` and `AnnaConversation` request immediate bottom alignment for cards, preview
+changes, initial history and backlogs, including a full page whose size stayed the same.
+`useAnnaChatScroll` cancels any pending animation before aligning. The reader's manual scroll
+and the earlier-message anchor still take precedence. Single live messages and streamed replies
+keep smooth following. Covered by the activity hook, content and conversation tests.
+
 **Every activity card has a type icon (AT-3087, 2026-11-18).** Decided with the product owner: the
 icon names the card's **object type** (task, note, goal, chat topic, contact, member, skill,
 assistant, artifact, project), not the source (update vs. chat message). A card bundles both, and
