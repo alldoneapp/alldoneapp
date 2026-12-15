@@ -13,18 +13,16 @@ import { getWorkspaceInsets, getWorkspaceKeyboardInset, getWorkspacePortalInsets
 import {
     MODAL_EDGE_GAP,
     MODAL_SHEET_BREAKPOINT,
-    MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT,
+    MODAL_SHEET_MAX_SHORT_SIDE,
     MODAL_WIDTHS,
 } from '../components/styles/modals'
 
-/**
- * Whether popups take the sheet: a phone-width window, or a short touch screen of any width (the
- * iPhone Duo's inner display, a landscape phone; see MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT). The
- * height is the one from before a keyboard, so the keyboard never switches the presentation.
- */
+// Use the short side on touch devices so turning the Duo keeps the same sheet.
+// Measure before the keyboard opens: switching presentations on focus would
+// reparent the input, blur it and immediately close the keyboard again.
 export const isSheetPresentation = windowWidth =>
     windowWidth < MODAL_SHEET_BREAKPOINT ||
-    (opensOnScreenKeyboard() && getLayoutHeightWithoutKeyboard() <= MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT)
+    (opensOnScreenKeyboard() && Math.min(windowWidth, getLayoutHeightWithoutKeyboard()) <= MODAL_SHEET_MAX_SHORT_SIDE)
 
 const getOpenKeyboardInset = () => {
     const inset = measureKeyboardInset()
@@ -35,7 +33,7 @@ const getOpenKeyboardInset = () => {
  * Reactive, keyboard-aware popup sizing (MODAL_IMPROVEMENT_PLAN.md, Phase 1).
  *
  * Returns popup dimensions plus keyboard and safe-area insets.
- * - `isSheet`: window is below MODAL_SHEET_BREAKPOINT, or a short touch screen
+ * - `isSheet`: window is below MODAL_SHEET_BREAKPOINT, or a compact touch viewport
  *   (`isSheetPresentation`) — mobile presentation.
  * - `width`: full window width minus the edge gap when `isSheet`, otherwise the
  *   requested size from the MODAL_WIDTHS scale, always clamped to the window.

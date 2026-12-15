@@ -98,6 +98,7 @@ function Page() {
                 <TaskChatPopup
                     projectId={PROJECT_ID}
                     taskId={TASK_ID}
+                    objectType={params.has('topic') ? 'topics' : 'tasks'}
                     onClose={() => setOpen(false)}
                     onOpenChat={path => {
                         window.__navigated = [...(window.__navigated || []), path]

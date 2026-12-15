@@ -27,7 +27,11 @@ On desktop 1280×900 (dark and light), a 1280×560 window, and 390×844 and 375�
 
 The Duo cases also simulate the keyboard shrinking the layout viewport by 372px on the
 951×669 inner display with a workflow and the 466×678 outer display with an 84px status column.
-They check the safe width, one-row input, tool access and sending a long draft by touch.
+In portrait (669×951) the tests reserve 82px at the top and simulate 585px of remaining height
+with the keyboard open. They cover a task with workflow controls and a chat with a linked email,
+including a rotation with the editor focused. They check safe width, a one-row input, tool access
+and sending a long draft by touch. A long discussion title on the outer display also checks
+that the open topic keeps the thread visible without repeating a message preview under its title.
 
 Screenshots land in `.build/screenshots/`. Needs `web-bundler/node_modules`, the
 `replacement_node_modules` overlay and Playwright Chromium, as every harness here does.

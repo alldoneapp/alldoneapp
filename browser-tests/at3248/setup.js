@@ -9,6 +9,10 @@ module.exports = (config, webpack) => ({
     plugins: [
         ...config.plugins,
         new webpack.NormalModuleReplacementPlugin(
+            /backends\/Chats\/chatsFirestore$/,
+            path.join(__dirname, 'chatsFirestoreLeaf.js')
+        ),
+        new webpack.NormalModuleReplacementPlugin(
             /ContactsView\/Utils\/useGetUserPresentationData$/,
             path.join(__dirname, '..', 'at3236', 'userLeaf.js')
         ),

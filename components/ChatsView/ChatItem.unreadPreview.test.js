@@ -133,11 +133,15 @@ describe('ChatItem unread message preview (AT-2256)', () => {
         expect(previewProps().unreadCommentIds).toEqual(['u1'])
     })
 
-    it('previews nothing inside the comment popup', () => {
-        // That popup is a compact chat picker and renders the thread it points at anyway.
-        renderChatItem(buildState(UNREAD), { inCommentPopup: true, onPress: jest.fn() })
+    it.each([
+        [true, READ],
+        [true, UNREAD],
+        [false, READ],
+        [false, UNREAD],
+    ])('omits both previews in an open topic (compact=%s, notifications=%j)', (compact, notifications) => {
+        renderChatItem(buildState(notifications), { inCommentPopup: true, compact, onPress: jest.fn() })
 
         expect(ChatItemUnreadMessages).not.toHaveBeenCalled()
-        expect(ChatItemLastComment).toHaveBeenCalled()
+        expect(ChatItemLastComment).not.toHaveBeenCalled()
     })
 })

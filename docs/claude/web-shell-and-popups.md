@@ -1818,23 +1818,20 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   archived" and the other filters while typing (2026-12-14). The scrim, a swipe and Escape still
   close the sheet, and the full layout returns when the keyboard goes.
   Add Task fits as it is (title, project row, input and buttons in about 265px).
-- **Popups on the inner display take the sheet too** (2026-12-14, Karsten: "Bei Popups auch in
-  diesem Fall besser den vertikalen Platz nutzen"). The inner display (951x669) is above
-  `MODAL_SHEET_BREAKPOINT`, so the comment popup stayed a desktop popover anchored to its trigger:
-  with the keyboard up it kept only the strip between the top bar and the keyboard, its title and
-  composer cut off. `useModalSizing`'s `isSheet` is now `isSheetPresentation(windowWidth)`: below the
-  breakpoint, or a touch primary pointer (`opensOnScreenKeyboard`) on a screen at most
-  `MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT` (720) high, which also takes landscape phones and leaves out
-  every iPad (the mini is 744 in landscape) and every short laptop window. The height is
-  `getLayoutHeightWithoutKeyboard()`, never the height with the keyboard: a presentation that switched
-  on the keyboard would move the content's DOM, blur the field and close the keyboard again. Every
-  `AppPopover` popup, global search and the other `isSheet` readers follow. Tests that stub
-  `matchMedia` to match every query now describe a short touch screen: `ModalShell.test.js` matches
-  only `reduced-motion`. Pinned in `hooks/useModalSizing.test.js` and `ModalShell.test.js`.
+- **Popup presentation on both Duo orientations (AT-3296).** `isSheetPresentation` uses the
+  standard width breakpoint for all devices. With a primary touch pointer it also uses the sheet
+  when the shorter side is at most 720px (`MODAL_SHEET_MAX_SHORT_SIDE`). This covers the 951×669
+  and 669×951 inner display, while a full-screen iPad mini has a 744px short side. Measure the
+  pane width and `getLayoutHeightWithoutKeyboard()` so a keyboard resize cannot switch
+  presentations and blur the editor. Both `AppPopover` and `BottomSheet` pass the width into
+  `ModalShellContext` so wide sheets already use the full safe width before the keyboard opens.
+  In tests, match the specific pointer query instead of returning true for every media query.
+  See `hooks/useModalSizing.test.js` and `ModalShell.test.js`.
 - **Comment sheets on short displays (AT-3294).** The sheet owns the safe width and background.
   `RichCommentModal` stretches its dismiss surface and skips the desktop width and shadow. Its
   focus and deferral rules use the sheet presentation even on a wide display, so an unread chat
-  opens for reading. At 760px and wider the project shares a line with the task. Without a status
+  opens for reading. Open topic headers omit the last comment and unread previews at every size.
+  From 640px the project shares a line with the task or topic. Without a status
   column a workflow uses the slim bar. Short sheets keep a single input row while typing, with
   tools beside it from 600px and under More below that width. Below 400px of available sheet
   content height the header and thread can scroll independently to keep Send visible. The Duo
@@ -1845,6 +1842,8 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   sit beside the input. Keep the editor mounted when the keyboard changes the available height.
   `node browser-tests/at2911/run.js --duo-only` checks both Duo displays and a 375px phone in
   WebKit with German labels, a long title, the status column and the task pickers.
+  The date picker uses a list on the outer display, two columns on the portrait inner display
+  and three columns at 900px and above.
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at

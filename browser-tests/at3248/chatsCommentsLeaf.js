@@ -2,8 +2,27 @@
 // a sent comment lands in the in-page thread and, as the assistant is on, an answer follows.
 import { appendToThread } from './thread'
 
+import { getParentObjectData as getTask } from '../at3244/chatsCommentsLeaf'
+
 export * from '../../utils/backends/Chats/chatsComments.js'
-export { getParentObjectData } from '../at3244/chatsCommentsLeaf'
+
+export const getParentObjectData = async (projectId, objectId, type) => {
+    if (type !== 'topics') return getTask(projectId, objectId, type)
+    const object = {
+        id: objectId,
+        title:
+            new URLSearchParams(window.location.search).get('topic') === 'discussion'
+                ? 'Projektplanung für Dezember und nächste Schritte für das gesamte Team'
+                : 'Tägliche Zusammenfassung',
+        type: 'topics',
+        members: ['user-1', 'cto'],
+        stickyData: { days: 0 },
+        lastEditionDate: Date.now(),
+        assistantId: 'cto',
+        commentsData: { lastCommentOwnerId: 'cto', lastComment: 'Vorschautext zum Ausblenden' },
+    }
+    return { object, title: object.title, assistantId: object.assistantId }
+}
 
 export const markChatMessagesAsRead = async () => {}
 

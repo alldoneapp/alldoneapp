@@ -277,14 +277,17 @@ describe('ModalShell', () => {
             expect(popover.classList.contains('ad-popover-scrim')).toBe(true)
         })
 
-        it('renders the sheet on a short touch screen of any width (iPhone Duo inner display)', async () => {
+        it.each([
+            [951, 669],
+            [669, 951],
+        ])('renders the sheet on the Duo inner display at %i × %i', async (width, height) => {
             window.matchMedia = jest.fn(query => ({
                 matches: query.includes('reduced-motion') || query === '(pointer: coarse)',
                 addListener: () => {},
                 removeListener: () => {},
             }))
-            window.innerWidth = 951
-            window.innerHeight = 669
+            window.innerWidth = width
+            window.innerHeight = height
             renderShell()
             await settle()
             expect(sheetNode()).toBeTruthy()

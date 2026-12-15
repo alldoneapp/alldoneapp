@@ -216,6 +216,7 @@ export default function CommentPopupObjectHeader({
                 ]}
             >
                 {renderObject({
+                    compact,
                     isMember,
                     object,
                     objectType: normalizedObjectType,
@@ -231,6 +232,7 @@ export default function CommentPopupObjectHeader({
 }
 
 const renderObject = ({
+    compact,
     isMember,
     object,
     objectType,
@@ -283,7 +285,7 @@ const renderObject = ({
             )
         case 'topics':
             return project ? (
-                <ChatItem project={project} chat={object} inCommentPopup onPress={onOpen} />
+                <ChatItem project={project} chat={object} inCommentPopup compact={compact} onPress={onOpen} />
             ) : (
                 <UnavailableObject objectName={object.title} objectType={objectType} />
             )

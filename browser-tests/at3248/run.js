@@ -131,7 +131,7 @@ const check = (condition, message) => {
 const openPopup = async (
     browser,
     base,
-    { viewport, mode = 'dark', comments, touch = false, inset = 0, workflow = false }
+    { viewport, mode = 'dark', comments, touch = false, inset = 0, top = 0, workflow = false, topic = false }
 ) => {
     const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: 'de-DE' })
     const page = await context.newPage()
@@ -142,12 +142,22 @@ const openPopup = async (
     )
     const query = new URLSearchParams({ mode, ...(comments != null ? { comments: String(comments) } : {}) })
     if (workflow) query.set('workflow', '1')
-    if (inset)
-        await page.addInitScript(right => {
-            const style = document.createElement('style')
-            style.textContent = '[data-safe-area-inset-probe]{padding-right:' + right + 'px!important}'
-            document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style), { once: true })
-        }, inset)
+    if (topic) query.set('topic', topic)
+    if (inset || top)
+        await page.addInitScript(
+            ({ right, top }) => {
+                const style = document.createElement('style')
+                style.textContent =
+                    '[data-safe-area-inset-probe]{padding-right:' +
+                    right +
+                    'px!important}' +
+                    '@media(max-width:720px){[data-safe-area-inset-probe]{padding-top:' +
+                    top +
+                    'px!important}}'
+                document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style), { once: true })
+            },
+            { right: inset, top }
+        )
     await page.goto(`${base}/?${query}`)
     await page.waitForFunction(() => window.harnessReady && document.querySelector('[data-testid="open-popup"]'))
     await page.click('[data-testid="open-popup"]')
@@ -189,11 +199,17 @@ const assertChatLayout = (box, name) => {
 }
 
 // AT-3294: reproduce iOS 27.3 shrinking the layout viewport while typing.
-async function duoCase(browser, base, { name, width, height, keyboardHeight, inset = 0, workflow = false }) {
+async function duoCase(
+    browser,
+    base,
+    { name, width, height, keyboardHeight, inset = 0, top = 0, workflow = false, topic = false }
+) {
     const { context, page, errors } = await openPopup(browser, base, {
         viewport: { width, height },
         touch: true,
         inset,
+        top,
+        topic,
         workflow,
     })
     try {
@@ -203,13 +219,33 @@ async function duoCase(browser, base, { name, width, height, keyboardHeight, ins
             initial.popup.left <= 9 && Math.abs(initial.popup.right - (width - inset - 8)) <= 1,
             name + ' fills safe width ' + JSON.stringify(initial.popup)
         )
+        await shot(page, name + '-open')
+        if (topic) {
+            const header = await page.getByTestId('comment-popup-object-topics').textContent()
+            check(header.includes(topic === 'email' ? 'Tägliche' : 'Projektplanung'), name + ' topic title')
+            check(!header.includes('Vorschautext'), name + ' no duplicate preview under the title')
+            check(
+                (await page.locator('#comment-popup-thread').innerText()).includes('Siebter'),
+                name + ' thread visible'
+            )
+        }
+        if (topic === 'email') {
+            check(initial.header.height <= 112, name + ' compact topic and archive controls')
+            check((await page.getByText('Alle E-Mails archivieren').count()) > 0, name + ' archive action')
+        }
         check(initial.composer.height <= 52, name + ' opens with one input row')
         check((await page.locator('.ql-editor:focus').count()) === 0, name + ' lets the user read first')
         if (workflow) {
             check((await page.locator('[data-testid="workflow-step-bar"]').count()) === 1, name + ' slim workflow')
-            check(initial.header.height < 100, name + ' project and task share a row')
+            const project = await page.getByTestId('comment-popup-project-line').boundingBox()
+            const task = await page.getByTestId('comment-popup-object-surface-tasks').boundingBox()
+            check(
+                Math.abs(project.y - task.y) <= 1 && project.x + project.width <= task.x,
+                name + ' project and task share a row'
+            )
+            // The task tag may wrap once on the narrower inner display.
+            check(initial.header.height < (width < 760 ? 124 : 100), name + ' compact workflow header')
         }
-        await shot(page, name + '-open')
         await page.tap('[data-testid="comment-composer-field"] .ql-editor')
         await page.setViewportSize({ width, height: height - keyboardHeight })
         await page.waitForTimeout(300)
@@ -218,6 +254,8 @@ async function duoCase(browser, base, { name, width, height, keyboardHeight, ins
         const checkVisible = async () => {
             const box = await layout(page)
             assertChatLayout(box, name)
+            check(box.window.height - box.composer.bottom <= 18, name + ' composer directly above the keyboard')
+            check(box.popup.top >= top, name + ' clears status area')
             const button = await send.boundingBox()
             check(
                 button && button.y + button.height <= box.popup.bottom && button.x + button.width <= box.popup.right,
@@ -237,6 +275,24 @@ async function duoCase(browser, base, { name, width, height, keyboardHeight, ins
         }
         check((await checkVisible()).composer.height <= 52, name + ' types in one row')
         await shot(page, name + '-typing')
+        if (topic === 'email') {
+            // Rotate the open sheet with the keyboard up and come back to portrait.
+            for (const viewport of [
+                { width: 951, height: 297 },
+                { width, height: height - keyboardHeight },
+            ]) {
+                await page.setViewportSize(viewport)
+                await page.waitForTimeout(350)
+                const rotated = await layout(page)
+                check(Math.abs(rotated.popup.right - (viewport.width - 8)) <= 1, name + ' sheet follows rotation')
+                check((await page.locator('.ql-editor:focus').count()) === 1, name + ' editor keeps focus')
+                check(
+                    (await page.locator('.ql-editor').innerText()).includes('Neue Frage'),
+                    name + ' draft survives rotation'
+                )
+            }
+            await checkVisible()
+        }
         await page.keyboard.insertText(' Ein längerer Kommentar.'.repeat(35) + ' Ende')
         await page.waitForTimeout(200)
         await checkVisible()
@@ -381,11 +437,35 @@ async function shortThreadCase(browser, base, { name, comments }) {
         const results = []
         if (!BEFORE) {
             await duoCase(browser, base, {
+                name: 'duo-portrait-topic',
+                width: 669,
+                height: 951,
+                keyboardHeight: 366,
+                top: 82,
+                topic: 'email',
+            })
+            await duoCase(browser, base, {
+                name: 'duo-portrait-task',
+                width: 669,
+                height: 951,
+                keyboardHeight: 366,
+                top: 82,
+                workflow: true,
+            })
+            await duoCase(browser, base, {
                 name: 'duo-inner',
                 width: 951,
                 height: 669,
                 keyboardHeight: 372,
                 workflow: true,
+            })
+            await duoCase(browser, base, {
+                name: 'duo-outer-topic',
+                width: 466,
+                height: 678,
+                keyboardHeight: 372,
+                inset: 84,
+                topic: 'discussion',
             })
             await duoCase(browser, base, { name: 'duo-outer', width: 466, height: 678, keyboardHeight: 372, inset: 84 })
             console.log('Duo comment sheets passed')

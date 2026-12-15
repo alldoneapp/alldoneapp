@@ -16,6 +16,9 @@ const SEED = [
 const params = new URLSearchParams(window.location.search)
 const count = params.has('comments') ? Number(params.get('comments')) : SEED.length
 let messages = SEED.slice(SEED.length - count).map(([creatorId, commentText], index, list) => ({
+    ...(params.get('topic') === 'email' && index === list.length - 1
+        ? { gmailData: { messageId: 'demo-1', connectionId: 'test-mail' } }
+        : {}),
     id: `c${index + 1}`,
     creatorId,
     fromAssistant: creatorId === 'cto',

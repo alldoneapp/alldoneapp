@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT } from '../../styles/modals'
+import { MODAL_SHEET_BREAKPOINT, MODAL_SHEET_MAX_SHORT_SIDE } from '../../styles/modals'
 
 // Lets modal content ask which shell presentation it is rendered in
 // ('sheet' for the mobile bottom sheet; null outside a shell). Migrated
@@ -29,7 +29,9 @@ export function shortSheetStyle(shell) {
     if (
         shell?.presentation !== 'sheet' ||
         !Number.isFinite(shell.contentMaxHeight) ||
-        shell.contentMaxHeight > MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT
+        // Beyond the regular breakpoint only compact touch devices use sheets.
+        // Keep their full-width layout even before the portrait keyboard opens.
+        (shell.contentMaxHeight > MODAL_SHEET_MAX_SHORT_SIDE && (shell.sheetWidth ?? 0) < MODAL_SHEET_BREAKPOINT)
     )
         return null
 

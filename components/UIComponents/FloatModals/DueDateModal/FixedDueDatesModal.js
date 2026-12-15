@@ -17,7 +17,7 @@ import { themed } from '../../../../Themes/colorMode'
 
 export default function FixedDueDatesModal({
     compact,
-    columns,
+    columns = 1,
     children,
     task,
     inParentGoal,
@@ -102,7 +102,7 @@ export default function FixedDueDatesModal({
     }, [showThirdGroup, parentGoal])
 
     const divider = <View style={[localStyles.sectionSeparator, compact && { marginVertical: 2 }]} />
-    const groupDivider = columns ? <View style={localStyles.columnDivider} /> : divider
+    const groupDivider = columns === 3 ? <View style={localStyles.columnDivider} /> : divider
     const renderDate = dateData => (
         <DateItemSection
             key={dateData.text}
@@ -121,15 +121,13 @@ export default function FixedDueDatesModal({
         />
     )
 
+    const weekdays = datesFirstGroup.map(renderDate)
+    const intervals = datesSecondGroup.map(renderDate)
     const dateGroups = (
         <>
-            <View style={[localStyles.estimationSection, columns && localStyles.weekdays]}>
-                {datesFirstGroup.map(renderDate)}
-            </View>
+            <View style={[localStyles.estimationSection, columns === 3 && localStyles.weekdays]}>{weekdays}</View>
             {groupDivider}
-            <View style={[localStyles.estimationSection, columns && localStyles.intervals]}>
-                {datesSecondGroup.map(renderDate)}
-            </View>
+            <View style={[localStyles.estimationSection, columns === 3 && localStyles.intervals]}>{intervals}</View>
             {groupDivider}
         </>
     )
@@ -159,7 +157,7 @@ export default function FixedDueDatesModal({
                             </TouchableOpacity>
                         </Hotkeys>
                     </View>
-                    {!columns && divider}
+                    {columns === 1 && divider}
                 </>
             )}
 
@@ -180,7 +178,25 @@ export default function FixedDueDatesModal({
         </>
     )
 
-    return columns ? (
+    if (columns === 2) {
+        return (
+            <View style={localStyles.columns}>
+                <View style={localStyles.weekdays}>
+                    <View style={localStyles.estimationSection}>{weekdays}</View>
+                    {divider}
+                    {children}
+                </View>
+                <View style={localStyles.columnDivider} />
+                <View style={localStyles.intervals}>
+                    <View style={localStyles.estimationSection}>{intervals}</View>
+                    {divider}
+                    {actions}
+                </View>
+            </View>
+        )
+    }
+
+    return columns === 3 ? (
         <View style={localStyles.columns}>
             {dateGroups}
             <View style={localStyles.actions}>

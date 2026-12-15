@@ -6,6 +6,7 @@ import styles, { colors } from '../../../styles/global'
 import CustomScrollView from '../../../UIControls/CustomScrollView'
 import EditForm from './EditForm'
 import { applyPopoverWidthV2 } from '../../../../utils/HelperFunctions'
+import { MODAL_SHEET_BREAKPOINT } from '../../../styles/modals'
 import useWindowSize from '../../../../utils/useWindowSize'
 import CloseButton from './CloseButton'
 import CommentsList from './CommentsList'
@@ -140,7 +141,8 @@ export default function RichCommentModal({
     // Keep focus and the first paint on the same rules as the outer display.
     const mobileComposer = inSheet || smallScreenNavigation
     const tightSheet = inSheet && sheetContentMaxHeight != null && sheetContentMaxHeight < 400
-    const inlineHeader = inSheet && width >= 760 && objectType === 'tasks' && !customHeader
+    const wideSheet = inSheet && width >= MODAL_SHEET_BREAKPOINT
+    const inlineHeader = wideSheet && (objectType === 'tasks' || objectType === 'topics') && !customHeader
     const editForm = useRef()
     const [assistantId, setAssistantId] = useState(externalAssistantId)
     const [showFileSelector, setShowFileSelector] = useState(false)
@@ -175,7 +177,7 @@ export default function RichCommentModal({
         focusField: focusComposerField,
         fieldSelector: COMMENT_COMPOSER_FIELD_SELECTOR,
     })
-    const inlineComposer = inSheet && (shortViewport || tightSheet)
+    const inlineComposer = wideSheet || (inSheet && (shortViewport || tightSheet))
     const persistDraft = comment => {
         setInitialComment(comment)
         if (!saveCommentDraft(draftContext, { ...readCommentDraft(draftContext), comment })) {

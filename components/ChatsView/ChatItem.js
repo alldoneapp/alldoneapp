@@ -25,7 +25,7 @@ import { getUnreadCommentIds } from './Utils/unreadChatFilter'
 import ChatItemUnreadMessages from './ChatItemUnreadMessages'
 import ProjectMoveIndicator from '../UIComponents/ProjectMoveIndicator'
 
-export default function ChatItem({ chat, project, openEditModal, inCommentPopup, onPress }) {
+export default function ChatItem({ chat, project, openEditModal, inCommentPopup, compact = false, onPress }) {
     const loggedUser = useSelector(state => state.loggedUser)
     // Select the *boolean*, not the counter. `state.isLoadingData` is a reference count that the
     // chats screen moves once per project listener: "All Projects" mounts one ChatsByProject per
@@ -74,6 +74,7 @@ export default function ChatItem({ chat, project, openEditModal, inCommentPopup,
         <View
             style={[
                 localStyles.container,
+                compact && localStyles.compact,
                 isSticky && !inCommentPopup && [localStyles.containerSticky, theme.containerSticky(project.color)],
                 { backgroundColor },
             ]}
@@ -140,14 +141,12 @@ export default function ChatItem({ chat, project, openEditModal, inCommentPopup,
                             </View>
                         </View>
                     </View>
-                    {/* The one-line teaser would repeat the newest unread message that is already
-                        rendered in full just below, so it stands down while a preview is shown. */}
-                    {!!chat.commentsData && !hasUnreadPreview && (
+                    {/* The popup shows the thread below. Only list rows without unread previews need a teaser. */}
+                    {!!chat.commentsData && !inCommentPopup && !hasUnreadPreview && (
                         <ChatItemLastComment
                             projectId={project.id}
                             commentOwnerId={chat.commentsData.lastCommentOwnerId}
                             comment={chat.commentsData.lastComment}
-                            inCommentPopup={usesCommentPopupBackground}
                         />
                     )}
                 </TouchableOpacity>
@@ -198,6 +197,11 @@ const localStyles = StyleSheet.create({
         paddingVertical: 18,
         paddingHorizontal: 8,
         marginHorizontal: -8,
+    },
+    // In a comment sheet the thread already shows the newest message.
+    compact: {
+        paddingVertical: 6,
+        alignItems: 'center',
     },
     content: {
         flexDirection: 'row',

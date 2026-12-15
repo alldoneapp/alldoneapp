@@ -240,7 +240,8 @@ async function checkMenus(page, width, label) {
 // AT-3282: exercise the real Add Task entry point and the menus it swaps in.
 // Model iOS's layout resize and the outer display's separate status column.
 async function checkShortSheets(browser) {
-    for (const [width, height, keyboardHeight, right] of [
+    for (const [width, height, keyboardHeight, right, top = 0] of [
+        [669, 951, 585, 0, 82],
         [466, 678, 306, 84],
         [375, 600, 246, 0],
         [951, 669, 297, 0],
@@ -251,20 +252,28 @@ async function checkShortSheets(browser) {
         page.on('pageerror', error => errors.push(error.message))
         await page.route(/https?:\/\/(?!127\.0\.0\.1)/, route => route.abort())
         await page.addInitScript(
-            inset =>
+            ({ right, top }) =>
                 document.addEventListener('DOMContentLoaded', () => {
                     const style = document.createElement('style')
-                    style.textContent = '[data-safe-area-inset-probe]{padding-right:' + inset + 'px!important}'
+                    style.textContent =
+                        '[data-safe-area-inset-probe]{padding-right:' +
+                        right +
+                        'px!important;padding-top:' +
+                        top +
+                        'px!important}'
                     document.head.appendChild(style)
                 }),
-            right
+            { right, top }
         )
         const editor = page.locator('.ql-editor')
         const content = page.getByTestId('bottom-sheet-content')
         const screenshot = name => page.screenshot({ path: path.join(BUILD, 'sheet-' + width + '-' + name + '.png') })
         const checkSheet = async label => {
             const box = await content.boundingBox()
-            assert.ok(near(box.width, width - right) && box.y + box.height <= page.viewportSize().height, label)
+            assert.ok(
+                near(box.width, width - right) && box.y >= top && box.y + box.height <= page.viewportSize().height,
+                label
+            )
             const clipped = await content.evaluate(root =>
                 [root, ...root.querySelectorAll('div')].some(
                     node =>
@@ -336,8 +345,10 @@ async function checkShortSheets(browser) {
                 .getByText(/^Automatisch verschieben/)
                 .first()
                 .boundingBox()
-            if (width >= 900) {
-                assert.ok(today.x < interval.x && interval.x < auto.x, 'Separate date, interval and action columns')
+            if (width >= 640) {
+                assert.ok(today.x < interval.x, 'Separate date and interval columns')
+                if (width >= 900) assert.ok(interval.x < auto.x, 'Third column for more actions')
+                else assert.ok(near(today.x, auto.x) && auto.y > today.y, 'Actions below weekday choices')
                 for (const item of [today, interval, auto]) {
                     assert.ok(
                         item.y >= box.y &&

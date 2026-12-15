@@ -180,7 +180,7 @@ describe('useModalSizing', () => {
     })
 })
 
-// Popups take the sheet on a phone-width window, and on a short touch screen of any width: the
+// Popups take the sheet on a phone-width window, and on compact touch displays: the
 // iPhone Duo's inner display (951x669) kept a desktop popover there, which the keyboard cut off at
 // both ends (2026-12-14).
 describe('isSheetPresentation', () => {
@@ -208,6 +208,20 @@ describe('isSheetPresentation', () => {
         expect(isSheetPresentation(951)).toBe(true)
         setScreen({ touch: true, height: 430 })
         expect(isSheetPresentation(932)).toBe(true)
+    })
+
+    it('keeps the unfolded Duo in a sheet in portrait before and during typing', () => {
+        setScreen({ touch: true, height: 951 })
+        expect(isSheetPresentation(669)).toBe(true)
+        setScreen({ touch: true, height: 585 })
+        expect(isSheetPresentation(669)).toBe(true)
+    })
+
+    it('keeps a mouse window and iPad mini in portrait on the popover path', () => {
+        setScreen({ touch: false, height: 951 })
+        expect(isSheetPresentation(669)).toBe(false)
+        setScreen({ touch: true, height: 1133 })
+        expect(isSheetPresentation(744)).toBe(false)
     })
 
     it('keeps the popover on an iPad in landscape', () => {

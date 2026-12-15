@@ -4,6 +4,7 @@ import v4 from 'uuid/v4'
 import moment from 'moment'
 
 import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
+import { MODAL_SHEET_BREAKPOINT } from '../../../styles/modals'
 import { colors } from '../../../styles/global'
 import DueDateCalendarModal from './../DueDateCalendarModal/DueDateCalendarModal'
 import { applyPopoverWidth } from '../../../../utils/HelperFunctions'
@@ -55,8 +56,8 @@ function DueDateModal({
 }) {
     const currentUser = useSelector(state => state.currentUser)
     const sheetStyle = useShortSheetStyle()
-    // A wide, short sheet fits the two date groups and the other actions side by side.
-    const columns = !!sheetStyle && windowSize[0] >= 900
+    // On the unfolded Duo the dates fit in two columns in portrait and three in landscape.
+    const columns = !sheetStyle || windowSize[0] < MODAL_SHEET_BREAKPOINT ? 1 : windowSize[0] >= 900 ? 3 : 2
     const projectApplying = useRef(false)
     const [parentGoal, setParentGoal] = useState(null)
     const [visibleCalendar, setVisibleCalendar] = useState(false)
@@ -242,7 +243,7 @@ function DueDateModal({
                 applyPopoverWidth(),
                 { maxHeight: getSafeAreaModalMaxHeight(windowSize[1]) },
                 sheetStyle,
-                columns && { paddingVertical: 3 },
+                columns === 3 && { paddingVertical: 3 },
             ]}
         >
             <CustomScrollView showsVerticalScrollIndicator={false}>
