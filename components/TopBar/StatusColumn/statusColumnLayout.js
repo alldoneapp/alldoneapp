@@ -1,9 +1,10 @@
 import {
-    FLOATING_ACTION_COLUMN_BOTTOM,
     FLOATING_ACTION_SIZE,
     FLOATING_ACTION_STACK_GAP,
+    getInsetColumnFloatingActionBottom,
     getInsetColumnRight,
     isFloatingActionInInsetColumn,
+    isShortLandscapeStatusColumn,
 } from '../../UIComponents/floatingActionLayout'
 
 // iPhone Duo (2026-12-14): the status bar takes a column down the right edge of both displays, empty
@@ -40,6 +41,10 @@ export const STATUS_COLUMN_GOLD_HEIGHT = 52
 // STATUS_COLUMN_TOP_CHANGE_EVENT. Safari, the PWA and older shells fall back to the constants below.
 export const STATUS_COLUMN_TOP_PORTRAIT = 168
 export const STATUS_COLUMN_TOP_LANDSCAPE = 120
+// Outer display rotated to landscape (678x466): the clock and signal ring still end around 98pt at
+// the top while the camera cutout occupies the bottom-right corner, so start the capsules right
+// below the ring to keep the whole column clear of the camera cutout.
+export const STATUS_COLUMN_TOP_SHORT_LANDSCAPE = 104
 export const NATIVE_STATUS_COLUMN_TOP_GLOBAL = '__alldoneStatusColumnTop'
 export const STATUS_COLUMN_TOP_CHANGE_EVENT = 'alldone:status-column-top-change'
 
@@ -58,7 +63,9 @@ export const getStatusColumnTop = (windowWidth, windowHeight, nativeTop = getNat
         ? nativeTop
         : windowHeight > windowWidth
           ? STATUS_COLUMN_TOP_PORTRAIT
-          : STATUS_COLUMN_TOP_LANDSCAPE
+          : isShortLandscapeStatusColumn(windowWidth, windowHeight)
+            ? STATUS_COLUMN_TOP_SHORT_LANDSCAPE
+            : STATUS_COLUMN_TOP_LANDSCAPE
 
 const CAPSULE_CHROME = 2 * (STATUS_COLUMN_CAPSULE_PADDING + STATUS_COLUMN_CAPSULE_BORDER)
 
@@ -73,8 +80,11 @@ export const getStatusColumnHeight = (groups, buttonSize) =>
     }, 0)
 
 // The lowest the capsules may reach: a stack gap above the "+" in the column.
-export const getStatusColumnBottomLimit = windowHeight =>
-    windowHeight - FLOATING_ACTION_COLUMN_BOTTOM - FLOATING_ACTION_SIZE - FLOATING_ACTION_STACK_GAP
+export const getStatusColumnBottomLimit = (windowHeight, windowWidth = 0) =>
+    windowHeight -
+    getInsetColumnFloatingActionBottom(windowWidth, windowHeight) -
+    FLOATING_ACTION_SIZE -
+    FLOATING_ACTION_STACK_GAP
 
 export const getStatusColumnButtonSize = ({ groups, top, bottomLimit }) =>
     STATUS_COLUMN_BUTTON_SIZES.find(size => top + getStatusColumnHeight(groups, size) <= bottomLimit) ??

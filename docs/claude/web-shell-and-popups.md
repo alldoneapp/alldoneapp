@@ -1691,16 +1691,17 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   display). `getInsetColumnRight` (`floatingActionLayout.js`, `STATUS_COLUMN_CENTER_SHIFT`) places the
   "+", the capsules and the sheet column there, never closer than the column gap to the content.
 - **Geometry** (`statusColumnLayout.js`, measured in the simulator): the capsules start at 168
-  (portrait, below camera, clock and ring, which end at 150) or 120 (landscape, below the ring at 98)
-  and end a stack gap above the "+", which sits at a fixed `FLOATING_ACTION_COLUMN_BOTTOM` (18px)
-  corner offset in the column on both displays (the home indicator is centred under the content, not
-  in the column; 2026-12-15). The button size is the largest of 44/40/36/32 that fits
-  (`resolveStatusColumnLayout`): 44px now fits on both portrait outer display and landscape inner
-  display (including the Anna | App switch). On short landscape heights (outer display rotated,
-  678x466), Gold folds into the ⋯ glass panel (`goldInMore`, `StatusColumnMoreButton showGold`) when
-  all three capsules cannot fit at 36px, and if even the trimmed stack overflows (e.g. with a Live
-  Activity in landscape) `StatusColumnBar` caps `maxHeight` to scroll above the "+". A change to the
-  capsules' padding, border or gaps must change the model too (`statusColumn.css` and
+  (portrait, below camera, clock and ring, which end at 150), 120 (inner landscape, below the ring
+  at 98), or 104 (outer display rotated to landscape, 678x466), and end a stack gap above the "+",
+  which sits at `FLOATING_ACTION_COLUMN_BOTTOM` (18px) on portrait outer and landscape inner
+  displays, and lifts to `FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE` (68px) on short landscape
+  (678x466) so it clears the physical front camera cutout in the bottom-right corner (2026-12-15).
+  The button size is the largest of 44/40/36/32 that fits (`resolveStatusColumnLayout`): 44px fits
+  on both portrait outer display and landscape inner display (including the Anna | App switch). On
+  short landscape (678x466), Gold folds into the ⋯ glass panel (`goldInMore`, `StatusColumnMoreButton
+showGold`) so navigation + notifications fit at 32px above the lifted "+", and if a 3-button switch
+  or Live Activity still overflows, `StatusColumnBar` caps `maxHeight` to scroll above the "+". A
+  change to the capsules' padding, border or gaps must change the model too (`statusColumn.css` and
   `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
 - **Live Activity clearance in the iOS shell** (2026-12-15). When a Live Activity runs in the Duo's
   right status-bar column, iOS places its pill above the clock and pushes the clock and 4G/Wi-Fi ring

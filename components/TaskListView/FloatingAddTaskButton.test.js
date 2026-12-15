@@ -22,7 +22,11 @@ jest.mock('react-dom', () => ({
     createPortal: (...args) => mockCreatePortal(...args),
 }))
 let mockSafeAreaInsets = { right: 3, bottom: 5 }
-jest.mock('../../hooks/useModalSizing', () => () => ({ safeAreaInsets: mockSafeAreaInsets }))
+let mockWindowSize = { windowWidth: 466, windowHeight: 678 }
+jest.mock('../../hooks/useModalSizing', () => () => ({
+    safeAreaInsets: mockSafeAreaInsets,
+    ...mockWindowSize,
+}))
 jest.mock('../../hooks/useVirtualKeyboardVisible', () => jest.fn(() => false))
 let mockWorkspaceViewport = { active: false }
 let mockScreenInsets = { right: 0, bottom: 0 }
@@ -199,6 +203,26 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
             expect(mockCreatePortal).toHaveBeenLastCalledWith(expect.anything(), document.body)
         } finally {
             mockSafeAreaInsets = { right: 3, bottom: 5 }
+        }
+    })
+
+    // iPhone Duo outer display rotated to landscape (678x466): the front camera cutout sits in the
+    // bottom-right corner of the right status-bar column, so the "+" lifts above it to 68px.
+    it('lifts the "+" above the bottom-right camera cutout in short landscape (678x466)', () => {
+        mockSafeAreaInsets = { right: 84, bottom: 21 }
+        mockWindowSize = { windowWidth: 678, windowHeight: 466 }
+        try {
+            const tree = renderButton({}, 'idle', 'column')
+            const wrapper = tree.root.findByProps({ testID: 'floating-add-task-button' })
+            expect(StyleSheet.flatten(wrapper.props.style)).toMatchObject({
+                position: 'fixed',
+                right: 20,
+                bottom: 68,
+                zIndex: 2,
+            })
+        } finally {
+            mockSafeAreaInsets = { right: 3, bottom: 5 }
+            mockWindowSize = { windowWidth: 466, windowHeight: 678 }
         }
     })
 

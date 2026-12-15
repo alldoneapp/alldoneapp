@@ -131,15 +131,15 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
             expect(onSelect).toHaveBeenCalledWith('chat')
         })
 
-        it('folds gold into the more panel in landscape (678x466) so capsules stay clear of the "+"', () => {
+        it('folds gold into the more panel and lifts the column clear of the bottom-right camera cutout in landscape (678x466)', () => {
             setWindow(678, 466)
             const tree = create(<TopBarMobile />)
             const bar = tree.root.findByType('StatusColumnBar')
-            expect(bar.props).toEqual(expect.objectContaining({ top: 120, buttonSize: 36, maxHeight: null }))
+            expect(bar.props).toEqual(expect.objectContaining({ top: 104, buttonSize: 32, maxHeight: null }))
             const groups = bar.findAllByType('StatusColumnGroup').map(group => group.props.testID)
             expect(groups).toEqual(['status-column-navigation', 'status-column-notifications'])
             expect(bar.findByType('MobileNotificationArea').props).toEqual(
-                expect.objectContaining({ columnButtonSize: 36, showGoldInMore: true })
+                expect.objectContaining({ columnButtonSize: 32, showGoldInMore: true })
             )
             expect(bar.findAllByType('GoldArea')).toHaveLength(0)
         })

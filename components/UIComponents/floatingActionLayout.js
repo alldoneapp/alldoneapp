@@ -17,8 +17,22 @@ export const FLOATING_ACTION_COLUMN_GAP = 8
 // content, not in the column — only the display's rounded corner lies below the "+". Adding
 // FLOATING_ACTION_VIEWPORT_GAP (24) on top of the 34px bottom safe area left a 48–58px gap under
 // the "+" (and varied by 10px between Anna and App via workspace insets). A fixed 18px bottom gap
-// sits concentrically in the corner on both displays and gives the capsules above ~30–40px more room.
+// sits concentrically in the corner on portrait outer and landscape inner displays and gives the
+// capsules above ~30–40px more room.
+// When the outer display is rotated to landscape (678x466) with the column on the right, however,
+// the physical front camera cutout sits in the bottom-right corner (~20–56pt from the bottom edge)
+// and overlaps an 18px "+". Lift the "+" to 68px there so it clears the camera cutout cleanly.
 export const FLOATING_ACTION_COLUMN_BOTTOM = 18
+export const FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE = 68
+export const FLOATING_ACTION_COLUMN_SHORT_LANDSCAPE_MAX_HEIGHT = 500
+
+export const isShortLandscapeStatusColumn = (windowWidth = 0, windowHeight = 0) =>
+    windowWidth > windowHeight && windowHeight > 0 && windowHeight <= FLOATING_ACTION_COLUMN_SHORT_LANDSCAPE_MAX_HEIGHT
+
+export const getInsetColumnFloatingActionBottom = (windowWidth = 0, windowHeight = 0) =>
+    isShortLandscapeStatusColumn(windowWidth, windowHeight)
+        ? FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE
+        : FLOATING_ACTION_COLUMN_BOTTOM
 
 // iPhone Duo (2026-12-11): the status bar takes a column at the right edge of the outer display, empty
 // below the clock. Where the right inset holds the task action with that margin, the action sits in

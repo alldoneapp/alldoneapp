@@ -21,11 +21,11 @@ import AddTaskTag from '../Tags/AddTaskTag'
 import { getMostVisibleTaskProjectId } from './visibleTaskProject'
 import { colors } from '../styles/global'
 import {
-    FLOATING_ACTION_COLUMN_BOTTOM,
     FLOATING_ACTION_SIZE,
     getFloatingActionBottom,
     getFloatingActionInsetRight,
     getFloatingActionPlacement,
+    getInsetColumnFloatingActionBottom,
 } from '../UIComponents/floatingActionLayout'
 import { SYSTEM_INSET_PAINT_Z_INDEX } from '../CapacitorShell/ShellInsetPainter'
 
@@ -41,7 +41,7 @@ import { SYSTEM_INSET_PAINT_Z_INDEX } from '../CapacitorShell/ShellInsetPainter'
 export default function FloatingAddTaskButton({ slot = 'board' }) {
     const dispatch = useDispatch()
     const voiceCall = useVoiceCall()
-    const { safeAreaInsets } = useModalSizing()
+    const { safeAreaInsets, windowWidth, windowHeight } = useModalSizing()
     const workspaceViewport = useWorkspaceViewport()
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
     const selectedProject = useSelector(state => state.loggedUserProjects[selectedProjectIndex])
@@ -111,9 +111,10 @@ export default function FloatingAddTaskButton({ slot = 'board' }) {
                 {
                     ...placement,
                     // In the status-bar column the home indicator sits under the content, not under
-                    // the column, so the "+" keeps a fixed corner offset across both displays.
+                    // the column; on the outer display in landscape (678x466) the bottom-right
+                    // camera cutout sits there, so lift the "+" above it.
                     bottom: inInsetColumn
-                        ? FLOATING_ACTION_COLUMN_BOTTOM
+                        ? getInsetColumnFloatingActionBottom(windowWidth, windowHeight)
                         : getFloatingActionBottom(safeAreaInsets.bottom),
                 },
             ]}

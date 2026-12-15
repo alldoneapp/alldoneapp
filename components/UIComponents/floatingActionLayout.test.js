@@ -4,7 +4,9 @@ import {
     isFloatingActionInInsetColumn,
     FLOATING_ACTION_CLEARANCE,
     FLOATING_ACTION_COLUMN_BOTTOM,
+    FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE,
     FLOATING_ACTION_POPOVER_GAP,
+    getInsetColumnFloatingActionBottom,
     FLOATING_ACTION_SIZE,
     FLOATING_ACTION_STACK_GAP,
     FLOATING_ACTION_VIEWPORT_GAP,
@@ -45,6 +47,11 @@ describe('floating action layout', () => {
         // 14px from the screen's right edge puts its centre in the middle of the 84px column.
         expect(getFloatingActionPlacement(84)).toEqual({ position: 'fixed', right: 20 })
         expect(FLOATING_ACTION_COLUMN_BOTTOM).toBe(18)
+        expect(FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE).toBe(68)
+        expect(getInsetColumnFloatingActionBottom(466, 678)).toBe(18)
+        expect(getInsetColumnFloatingActionBottom(951, 669)).toBe(18)
+        // Outer display rotated to landscape (678x466): bottom-right camera cutout sits below "+".
+        expect(getInsetColumnFloatingActionBottom(678, 466)).toBe(68)
         expect(isFloatingActionInInsetColumn(FLOATING_ACTION_SIZE + 16)).toBe(true)
     })
 

@@ -74,7 +74,7 @@ export default function useStatusColumn({ enabled = true, groups = [], collapsib
     const { buttonSize, goldInMore, maxHeight } = resolveStatusColumnLayout({
         groups,
         top,
-        bottomLimit: getStatusColumnBottomLimit(window.innerHeight),
+        bottomLimit: getStatusColumnBottomLimit(window.innerHeight, window.innerWidth),
         collapsibleGold,
     })
     return {

@@ -12,6 +12,7 @@ import {
     STATUS_COLUMN_GOLD_HEIGHT,
     STATUS_COLUMN_TOP_LANDSCAPE,
     STATUS_COLUMN_TOP_PORTRAIT,
+    STATUS_COLUMN_TOP_SHORT_LANDSCAPE,
 } from './statusColumnLayout'
 
 // The iPhone Duo as measured in the simulator (iOS 27.2): outer display 466x678 with an 84px column,
@@ -61,9 +62,10 @@ describe('statusColumnLayout', () => {
         expect(getStatusColumnHeight([{ buttons: 2 }, { height: 52 }], 40)).toBe(2 * 40 + 2 + 6 + 10 + 52 + 6)
     })
 
-    it('ends a stack gap above the "+" in the column (18px from the bottom, 56px high, 12px gap)', () => {
-        expect(getStatusColumnBottomLimit(OUTER.height)).toBe(678 - 18 - 56 - 12)
-        expect(getStatusColumnBottomLimit(OUTER.height, 34)).toBe(678 - 18 - 56 - 12)
+    it('ends a stack gap above the "+" in the column (18px portrait/inner, 68px short landscape above camera cutout)', () => {
+        expect(getStatusColumnBottomLimit(OUTER.height, OUTER.width)).toBe(678 - 18 - 56 - 12)
+        expect(getStatusColumnBottomLimit(INNER.height, INNER.width)).toBe(669 - 18 - 56 - 12)
+        expect(getStatusColumnBottomLimit(466, 678)).toBe(466 - 68 - 56 - 12)
     })
 
     describe('button size on the outer display', () => {
@@ -89,43 +91,36 @@ describe('statusColumnLayout', () => {
         })
     })
 
-    describe('short landscape outer display (678x466)', () => {
-        const bottomLimit = getStatusColumnBottomLimit(466)
+    describe('short landscape outer display (678x466, camera cutout at bottom-right)', () => {
+        const top = getStatusColumnTop(678, 466)
+        const bottomLimit = getStatusColumnBottomLimit(466, 678)
 
-        it('folds Gold into the more panel so the navigation and notification capsules stay clear of the "+"', () => {
-            const layout = resolveStatusColumnLayout({
-                groups: [{ buttons: 2 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
-                top: STATUS_COLUMN_TOP_LANDSCAPE,
-                bottomLimit,
-                collapsibleGold: true,
-            })
-            expect(layout).toEqual({ buttonSize: 36, goldInMore: true, maxHeight: null })
-            expect(
-                STATUS_COLUMN_TOP_LANDSCAPE + getStatusColumnHeight([{ buttons: 2 }, { buttons: 4 }], layout.buttonSize)
-            ).toBeLessThanOrEqual(bottomLimit)
+        it('starts higher (104px) right below the signal ring and clears the bottom-right camera cutout', () => {
+            expect(top).toBe(STATUS_COLUMN_TOP_SHORT_LANDSCAPE)
+            expect(bottomLimit).toBe(466 - 68 - 56 - 12)
         })
 
-        it('fits the 3-button Anna | App switch in landscape at 32px without overlapping the "+"', () => {
+        it('folds Gold into the more panel and fits menu, home and notifications at 32px above the lifted "+"', () => {
             const layout = resolveStatusColumnLayout({
-                groups: [{ buttons: 3 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
-                top: STATUS_COLUMN_TOP_LANDSCAPE,
+                groups: [{ buttons: 2 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
+                top,
                 bottomLimit,
                 collapsibleGold: true,
             })
             expect(layout).toEqual({ buttonSize: 32, goldInMore: true, maxHeight: null })
             expect(
-                STATUS_COLUMN_TOP_LANDSCAPE + getStatusColumnHeight([{ buttons: 3 }, { buttons: 4 }], layout.buttonSize)
+                top + getStatusColumnHeight([{ buttons: 2 }, { buttons: 4 }], layout.buttonSize)
             ).toBeLessThanOrEqual(bottomLimit)
         })
 
-        it('caps maxHeight when a Live Activity also runs in landscape so capsules scroll above the "+"', () => {
+        it('caps maxHeight when a 3-button switch or Live Activity needs scrolling above the lifted "+"', () => {
             const layout = resolveStatusColumnLayout({
-                groups: [{ buttons: 2 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
-                top: 200,
+                groups: [{ buttons: 3 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
+                top,
                 bottomLimit,
                 collapsibleGold: true,
             })
-            expect(layout).toEqual({ buttonSize: 32, goldInMore: true, maxHeight: bottomLimit - 200 })
+            expect(layout).toEqual({ buttonSize: 32, goldInMore: true, maxHeight: bottomLimit - top })
         })
     })
 
