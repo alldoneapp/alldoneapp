@@ -3,6 +3,7 @@ import { enableFirestorePersistence } from './firestorePersistence'
 jest.mock('firebase/firestore', () => ({
     persistentLocalCache: jest.fn(options => ({ kind: 'persistent', options })),
     persistentMultipleTabManager: jest.fn(() => ({ kind: 'multi-tab' })),
+    persistentSingleTabManager: jest.fn(options => ({ kind: 'single-tab', options })),
 }))
 
 describe('enableFirestorePersistence', () => {
@@ -15,6 +16,7 @@ describe('enableFirestorePersistence', () => {
     })
 
     afterEach(() => {
+        delete window.Capacitor
         consoleWarn.mockRestore()
     })
 
@@ -29,6 +31,23 @@ describe('enableFirestorePersistence', () => {
                 options: {
                     cacheSizeBytes: 100 * 1024 * 1024,
                     tabManager: { kind: 'multi-tab' },
+                },
+            },
+        })
+    })
+
+    it('uses single-tab persistence with forceOwnership inside the Capacitor shell', async () => {
+        window.Capacitor = { isNativePlatform: () => true }
+        const db = { settings: jest.fn() }
+
+        await expect(enableFirestorePersistence(db)).resolves.toBe(true)
+        expect(db.settings).toHaveBeenCalledWith({
+            merge: true,
+            localCache: {
+                kind: 'persistent',
+                options: {
+                    cacheSizeBytes: 100 * 1024 * 1024,
+                    tabManager: { kind: 'single-tab', options: { forceOwnership: true } },
                 },
             },
         })

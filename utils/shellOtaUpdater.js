@@ -172,15 +172,36 @@ const announceQueuedUpdate = () => {
     }
 }
 
-// How long the switch waits for Firestore to shut down. The in-place reload of 2026-12-13 left the
-// new page's Firestore stuck while the old page's client was still running; terminating it first
-// releases its IndexedDB lease and listeners. Best effort: the switch happens either way.
-export const SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS = 1500
+// How long the switch waits for Firestore to shut down. The in-place reload of 2026-12-13 (and
+// again on 2026-12-15 when a 1.5s cap timed out mid-boot) left the new page's Firestore deadlocked
+// on WebKit's IndexedDB (`firestore-restart_timeout`) because `terminate()` had not finished
+// removing its `pagehide` handler and closing its IDB handle before `WKWebView.load()`. Detaching
+// active watchers stops new callbacks from queueing work, and a 5s ceiling lets `terminate()` finish
+// cleanly (it returns in ~50–300ms when idle) while still never hanging forever.
+export const SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS = 5000
+
+const unwatchActiveFirestoreListeners = firestoreModule => {
+    const watchers = firestoreModule?.globalWatcherUnsub
+    if (!watchers || typeof watchers !== 'object') return
+    Object.keys(watchers).forEach(key => {
+        const unsub = watchers[key]
+        delete watchers[key]
+        if (typeof unsub === 'function') {
+            try {
+                unsub()
+            } catch (error) {
+                // Best effort teardown.
+            }
+        }
+    })
+}
 
 const shutDownFirestore = async () => {
     try {
         // eslint-disable-next-line global-require
-        const db = require('./backends/firestore').getDb()
+        const firestoreModule = require('./backends/firestore')
+        unwatchActiveFirestoreListeners(firestoreModule)
+        const db = typeof firestoreModule.getDb === 'function' ? firestoreModule.getDb() : null
         if (!db || typeof db.terminate !== 'function') return
         await Promise.race([
             db.terminate(),
@@ -191,6 +212,8 @@ const shutDownFirestore = async () => {
     }
 }
 
+let switchingBundle = false
+
 /**
  * Switches to the queued bundle NOW. Only for a reload the user asked for (the Reload of the
  * update popup or the sidebar refresher, the daily reload, the error boundary): all of them reload
@@ -200,6 +223,7 @@ const shutDownFirestore = async () => {
  */
 export const applyQueuedShellUpdate = async (updater = getUpdaterPlugin()) => {
     if (!updater) return false
+    if (switchingBundle) return true
     let bundleId = queuedBundleId
     if (!bundleId) {
         try {
@@ -211,11 +235,13 @@ export const applyQueuedShellUpdate = async (updater = getUpdaterPlugin()) => {
     }
     if (!bundleId) return false
 
+    switchingBundle = true
     await shutDownFirestore()
     try {
         await updater.set({ id: bundleId })
         return true
     } catch (error) {
+        switchingBundle = false
         console.error('[shellOta] could not switch to the queued bundle:', error)
         return false
     }

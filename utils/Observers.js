@@ -16,6 +16,7 @@ import { settleWithinBudget } from './promiseBudget'
 import { checkRunningBundleIsDeployed, RUNNING_BUNDLE_CURRENT, RUNNING_BUNDLE_STALE } from './runningBundle'
 import { reloadIntoLatestBundle } from './serviceWorkerActivation'
 import { applyQueuedShellUpdate, checkShellOtaNow } from './shellOtaUpdater'
+import { isCapacitorShell } from './CapacitorShell'
 
 const clickObvserversCallbacks = {}
 
@@ -220,7 +221,13 @@ export const deleteCacheAndRefresh = async (reloadingToVersion, reason = 'reques
         const reloadedVersion = [reloadingToVersion, alldoneNewVersion, alldoneVersion].find(isUsableVersion)
         if (reloadedVersion) await persistLocalVersion(reloadedVersion)
 
-        await settleWithinBudget(preReloadHousekeeping(), PRE_RELOAD_BUDGET_MS)
+        // In the iOS Capacitor shell there is no service worker cache to clear, and starting
+        // selectRandomSomedayTask's sequential Firestore queries right before applyQueuedShellUpdate
+        // terminates Firestore clogs the SDK's AsyncQueue and prevents a clean IndexedDB close
+        // before WKWebView navigates (2026-12-15: 6-minute firestore-restart_timeout after Reload).
+        if (!isCapacitorShell()) {
+            await settleWithinBudget(preReloadHousekeeping(), PRE_RELOAD_BUDGET_MS)
+        }
     } catch (error) {
         // A reload the user explicitly asked for must happen no matter what.
         console.warn('Pre-reload housekeeping failed', error)

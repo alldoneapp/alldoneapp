@@ -79,6 +79,7 @@ import {
     getIosShareExtensionPlugin,
     getNativeGoogleAuthPlugin,
     invalidateIosShareCredentialProvisioning,
+    isCapacitorShell,
 } from '../CapacitorShell'
 import { getServerTimestampNow } from '../serverClock'
 import { writeLinkedParentsIfChanged } from './linkedParentsWrite'
@@ -531,8 +532,11 @@ export async function initFirebase(onComplete) {
             if (!enabled) return
             scheduleFirestoreCacheResetCheck(db, { projectId: firebase.app().options.projectId })
             // Only the multi-tab cache shares one connection between tabs, so only it needs
-            // a hidden tab to hand that connection to a visible one (AT-2907).
-            installFirestoreTabHandoff(db, { isParked: () => isFirestoreNetworkParked() })
+            // a hidden tab to hand that connection to a visible one (AT-2907). The Capacitor
+            // shell uses single-tab persistence (`forceOwnership: true`).
+            if (!isCapacitorShell()) {
+                installFirestoreTabHandoff(db, { isParked: () => isFirestoreNetworkParked() })
+            }
         })
         // Offline is a designed state now, not an error: silence the SDK's WARN
         // chatter (`WebChannelConnection RPC 'Listen' transport errored` on every

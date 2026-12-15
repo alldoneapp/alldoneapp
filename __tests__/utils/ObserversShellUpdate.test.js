@@ -46,14 +46,21 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     setItem: jest.fn(() => Promise.resolve()),
 }))
 
+const mockSelectRandomSomedayTask = jest.fn(() => Promise.resolve(null))
+jest.mock('../../utils/backends/Tasks/randomSomedayTask', () => ({
+    selectRandomSomedayTask: (...args) => mockSelectRandomSomedayTask(...args),
+}))
+
 const store = require('../../redux/store')
-const { appReloader, storeVersion } = require('../../utils/Observers')
+const { appReloader, deleteCacheAndRefresh, storeVersion } = require('../../utils/Observers')
 const Backend = require('../../utils/BackendBridge')
 
 beforeEach(() => {
+    delete window.Capacitor
     mockApply.mockReset()
     mockCheckNow.mockReset()
     mockReloadIntoLatest.mockClear()
+    mockSelectRandomSomedayTask.mockClear()
     store.dispatch.mockClear()
 })
 
@@ -69,6 +76,18 @@ describe('appReloader.reload in the iOS shell', () => {
         mockApply.mockResolvedValue(false)
         await appReloader.reload()
         expect(mockReloadIntoLatest).toHaveBeenCalled()
+    })
+
+    it('skips pre-reload Someday Firestore queries inside the Capacitor shell before switching bundles', async () => {
+        window.Capacitor = { isNativePlatform: () => true }
+        mockStoreState.loggedUser = { uid: 'u1' }
+        mockApply.mockResolvedValue(true)
+
+        await deleteCacheAndRefresh()
+
+        expect(mockSelectRandomSomedayTask).not.toHaveBeenCalled()
+        expect(mockApply).toHaveBeenCalled()
+        delete mockStoreState.loggedUser
     })
 })
 

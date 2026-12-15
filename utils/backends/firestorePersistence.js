@@ -19,11 +19,12 @@
  */
 import { getPerformanceDiagnostics } from '../performance/performanceDiagnostics'
 import { markNamedPerformanceTrace, startPerformanceTrace } from '../performance/performanceLogger'
-import { persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore'
+import { isCapacitorShell } from '../CapacitorShell'
+import { persistentLocalCache, persistentMultipleTabManager, persistentSingleTabManager } from 'firebase/firestore'
 
 const FIRESTORE_CACHE_SIZE_BYTES = 100 * 1024 * 1024
 
-export const enableFirestorePersistence = (db, { useEmulator = false } = {}) => {
+export const enableFirestorePersistence = (db, { useEmulator = false, singleTab = isCapacitorShell() } = {}) => {
     const diagnostics = getPerformanceDiagnostics()
     const trace = startPerformanceTrace('firestore_persistence', {
         diagnostic_mode: diagnostics.disableFirestorePersistence,
@@ -43,11 +44,17 @@ export const enableFirestorePersistence = (db, { useEmulator = false } = {}) => 
     }
 
     try {
+        // Inside the Capacitor iOS shell (single scene / single WKWebView), multi-tab lease
+        // coordination has no peer tab to serve and can leave a newly reloaded OTA page waiting
+        // behind an un-released lease. `forceOwnership` claims the cache immediately on boot.
+        const tabManager = singleTab
+            ? persistentSingleTabManager({ forceOwnership: true })
+            : persistentMultipleTabManager()
         db.settings({
             merge: true,
             localCache: persistentLocalCache({
                 cacheSizeBytes: FIRESTORE_CACHE_SIZE_BYTES,
-                tabManager: persistentMultipleTabManager(),
+                tabManager,
             }),
         })
     } catch (error) {

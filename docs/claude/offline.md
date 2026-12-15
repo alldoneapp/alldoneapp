@@ -230,9 +230,17 @@ refresher, once per JS context. A release published mid-session (`info/version` 
 `Observers.js`) no longer raises the popup at once in the shell: `checkShellOtaNow()` fetches the
 bundle first, the popup follows when it is queued (a Reload before that would boot the old bundle
 again). Every deliberate reload goes through `appReloader.reload`, which in the shell first calls
-`applyQueuedShellUpdate()`: terminate Firestore (1.5s cap, releases the old page's client before
-the in-place reload that stalled the 2026-12-13 page), then `updater.set()`. Without a queued
-bundle (and in browsers) it falls back to `reloadIntoLatestBundle()`. `set()` exists only there:
+`applyQueuedShellUpdate()`: detach active Firestore watchers, terminate Firestore (5s cap, so
+`IndexedDbPersistence.shutdown()` removes its `pagehide` handler and closes its IndexedDB handle
+before `WKWebView` navigates — on 2026-12-15 a 1.5s cap timed out mid-boot behind
+`selectRandomSomedayTask`'s pre-reload queries and deadlocked the new page's Firestore for 6 minutes
+until `firestore-restart_timeout`), then `updater.set()` (guarded against double taps). In the
+single-window Capacitor shell (`isCapacitorShell()`), `deleteCacheAndRefresh` skips
+`preReloadHousekeeping()` (no service-worker cache, no Someday queries right before terminate), and
+`enableFirestorePersistence` uses `persistentSingleTabManager({ forceOwnership: true })` instead of
+multi-tab lease negotiation (and skips `installFirestoreTabHandoff`), so the reloaded page claims
+IndexedDB ownership at once. Without a queued bundle (and in browsers) it falls back to
+`reloadIntoLatestBundle()`. `set()` exists only there:
 checks and downloads never swap the running bundle (pinned in `shellOtaUpdater.test.js`; also
 `__tests__/utils/ObserversShellUpdate.test.js`). Checked in the iPhone Duo simulator: a queued
 bundle, `set()` after terminate, the new bundle booted. A device running a release from before

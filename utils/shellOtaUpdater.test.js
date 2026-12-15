@@ -10,7 +10,12 @@ import {
 } from './shellOtaUpdater'
 
 const mockDb = { terminate: jest.fn(() => Promise.resolve()) }
-jest.mock('./backends/firestore', () => ({ getDb: () => mockDb, getHostingUrl: () => '' }))
+const mockGlobalWatcherUnsub = {}
+jest.mock('./backends/firestore', () => ({
+    getDb: () => mockDb,
+    getHostingUrl: () => '',
+    globalWatcherUnsub: mockGlobalWatcherUnsub,
+}))
 
 const CI_CURRENT = { version: 'aaa111', channel: 'ci' }
 
@@ -140,17 +145,46 @@ describe('applyQueuedShellUpdate (the Reload of the update popup in the iOS shel
         getNextBundle: jest.fn(() => Promise.resolve(nextBundle)),
     })
 
-    beforeEach(() => mockDb.terminate.mockClear())
+    beforeEach(() => {
+        mockDb.terminate.mockClear()
+        Object.keys(mockGlobalWatcherUnsub).forEach(key => delete mockGlobalWatcherUnsub[key])
+    })
 
-    it('switches to the bundle queued in this session, after shutting Firestore down', async () => {
+    it('switches to the bundle queued in this session, after detaching watchers and shutting Firestore down', async () => {
         const { queueBundleForNextStart: queue, applyQueuedShellUpdate } = load()
         const updater = createUpdater()
+        const unsub = jest.fn()
+        mockGlobalWatcherUnsub.tasks = unsub
         await queue(updater, { id: 'b7', version: 'ccc333' })
 
         await expect(applyQueuedShellUpdate(updater)).resolves.toBe(true)
+        expect(unsub).toHaveBeenCalledTimes(1)
+        expect(mockGlobalWatcherUnsub.tasks).toBeUndefined()
         expect(updater.set).toHaveBeenCalledWith({ id: 'b7' })
         expect(mockDb.terminate).toHaveBeenCalled()
+        expect(unsub.mock.invocationCallOrder[0]).toBeLessThan(mockDb.terminate.mock.invocationCallOrder[0])
         expect(mockDb.terminate.mock.invocationCallOrder[0]).toBeLessThan(updater.set.mock.invocationCallOrder[0])
+    })
+
+    it('ignores a second Reload tap while the bundle switch is already in flight', async () => {
+        const { applyQueuedShellUpdate } = load()
+        let finishTerminate
+        mockDb.terminate.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    finishTerminate = resolve
+                })
+        )
+        const updater = createUpdater({ id: 'b9', version: 'ddd444' })
+
+        const first = applyQueuedShellUpdate(updater)
+        await Promise.resolve()
+        const second = applyQueuedShellUpdate(updater)
+        finishTerminate()
+
+        await expect(Promise.all([first, second])).resolves.toEqual([true, true])
+        expect(mockDb.terminate).toHaveBeenCalledTimes(1)
+        expect(updater.set).toHaveBeenCalledTimes(1)
     })
 
     it('takes a bundle queued before this start from the plugin', async () => {
