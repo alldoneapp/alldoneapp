@@ -9,6 +9,10 @@ module.exports = (config, webpack) => ({
     plugins: [
         ...config.plugins,
         new webpack.NormalModuleReplacementPlugin(
+            /ChatDV\/linkedEmailActions$/,
+            path.join(__dirname, 'linkedEmailActionsLeaf.js')
+        ),
+        new webpack.NormalModuleReplacementPlugin(
             /backends\/Chats\/chatsFirestore$/,
             path.join(__dirname, 'chatsFirestoreLeaf.js')
         ),

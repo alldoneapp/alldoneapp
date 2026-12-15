@@ -1793,10 +1793,11 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   `onContentMaxHeight`; read with `useModalShellContentMaxHeight`), and `RichCommentModal` in a
   sheet takes all of it (`height`, the thread grows), drops its top padding (the handle strip
   separates it) and the "Chat öffnen" / "Alle Chats" footer (the ⤢ beside the × still opens the
-  chat). The ⤢ and × stand on the project line in every layout (`CloseButton top/right` = the
-  card's padding; `CommentPopupProjectLine` keeps an empty row when there is no project). The
-  workflow's step list, Back and Forward are round buttons in a second capsule under the column's
-  ×, `SHEET_COLUMN_ACTIONS` (hidden while empty); only the opened list takes room in the popup, and
+  chat). With a right status column, × and ⤢ share the top capsule (`SHEET_COLUMN_CLOSE` and
+  `SHEET_COLUMN_OPEN`). Archive all emails (`SHEET_COLUMN_ARCHIVE`) and workflow actions
+  (`SHEET_COLUMN_ACTIONS`) share the second capsule. Single-email actions stay on the message.
+  Without a column the project line reserves space for × and ⤢ and archive stays in the header.
+  Only the opened workflow list takes room in the popup, and
   the current step is named on the project line ("Private life › Review"). The task title is cut
   at three lines with its badges on the third (`clampPopupTitleBeforeBadges`: hides, with
   `visibility`, the words under the badges and after them and adds "…"; it looks the marker up

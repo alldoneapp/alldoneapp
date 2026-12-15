@@ -15,6 +15,7 @@ import {
     STATUS_COLUMN_GROUP_GAP,
     getStatusColumnCapsuleWidth,
     getStatusColumnRight,
+    resolveStatusColumnLayout,
     getStatusColumnTop,
     hasStatusColumn,
 } from '../../TopBar/StatusColumn/statusColumnLayout'
@@ -43,6 +44,8 @@ import '../../TopBar/StatusColumn/statusColumn.css'
 export const SHEET_COLUMN_PRIMARY_SIZE = getStatusColumnCapsuleWidth(STATUS_COLUMN_BUTTON_SIZE)
 
 export const SHEET_COLUMN_CLOSE = 'close'
+export const SHEET_COLUMN_OPEN = 'open'
+export const SHEET_COLUMN_ARCHIVE = 'archive'
 export const SHEET_COLUMN_PRIMARY = 'primary'
 // A capsule under the close button for the popup's own actions, hidden while empty: the comment
 // popup's workflow step buttons (CommentPopupWorkflowControls).
@@ -51,7 +54,7 @@ export const SHEET_COLUMN_ACTIONS = 'actions'
 // A plain DOM style (a div): the close capsule with the actions capsule under it.
 const CAPSULE_STACK_STYLE = { display: 'flex', flexDirection: 'column', gap: STATUS_COLUMN_GROUP_GAP }
 
-export function useSheetStatusColumn({ safeAreaInsets, isOpen }) {
+export function useSheetStatusColumn({ safeAreaInsets, isOpen, keyboardInset = 0 }) {
     // The open sheet claims the column like a bar (useStatusColumn), so the list's or the detail view's
     // capsules give way while it is up and come back as it closes.
     const claim = useStatusColumn({ enabled: !!isOpen })
@@ -59,7 +62,22 @@ export function useSheetStatusColumn({ safeAreaInsets, isOpen }) {
     // Through the exit animation the sheet keeps its layout and buttons; they fade with it.
     const showButtons = active && (claim.owner || !isOpen)
     const slots = useStatusColumnSlots({ active: showButtons, buttonSize: STATUS_COLUMN_BUTTON_SIZE })
-    return { active, showButtons, safeAreaInsets, ...slots }
+    // Keep navigation and actions in separate capsules. The actions can include up to three
+    // workflow controls in addition to the email action. A resized viewport already excludes
+    // the keyboard, whereas an overlay keyboard still needs its inset subtracted.
+    const top = showButtons ? getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard()) : 0
+    const groups = [{ buttons: slots.filled[SHEET_COLUMN_OPEN] ? 2 : 1 }]
+    const actions = (slots.filled[SHEET_COLUMN_ARCHIVE] ? 1 : 0) + (slots.filled[SHEET_COLUMN_ACTIONS] ? 3 : 0)
+    if (actions) groups.push({ buttons: actions })
+    const { buttonSize, maxHeight } = showButtons
+        ? resolveStatusColumnLayout({
+              groups,
+              top,
+              bottomLimit: window.innerHeight - keyboardInset - FLOATING_ACTION_STACK_GAP,
+          })
+        : {}
+    const value = React.useMemo(() => slots.value && { ...slots.value, buttonSize }, [slots.value, buttonSize])
+    return { active, showButtons, safeAreaInsets, ...slots, value, top, maxHeight }
 }
 
 export default function SheetStatusColumn({ column, progress, isExiting, keyboardInset, onClose, children }) {
@@ -78,7 +96,7 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
     }
 
     const insetRight = column.safeAreaInsets.right
-    const buttonSize = STATUS_COLUMN_BUTTON_SIZE
+    const { buttonSize } = column.value
     const layer = [{ opacity: progress, zIndex: MODAL_Z_CONTENT + 1 }, isExiting && localStyles.noPointer]
     const layoutHeight = getLayoutHeightWithoutKeyboard()
     const primaryBottom =
@@ -97,14 +115,21 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
                         style={[
                             localStyles.fixed,
                             {
-                                top: getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard()),
+                                top: column.top,
                                 right: getStatusColumnRight(insetRight, buttonSize),
                                 width: getStatusColumnCapsuleWidth(buttonSize),
                             },
                             layer,
                         ]}
                     >
-                        <div style={CAPSULE_STACK_STYLE}>
+                        <div
+                            className={column.maxHeight != null ? 'status-column-bar-scrollable' : undefined}
+                            style={{
+                                ...CAPSULE_STACK_STYLE,
+                                maxHeight: column.maxHeight,
+                                marginLeft: column.maxHeight != null ? -12 : 0,
+                            }}
+                        >
                             <div
                                 className="status-column-capsule"
                                 style={{ '--status-column-button-size': `${buttonSize}px` }}
@@ -119,16 +144,29 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
                                         accessibilityLabel={translate('Close')}
                                     />
                                 )}
+                                <div
+                                    ref={column.setNode(SHEET_COLUMN_OPEN)}
+                                    className="status-column-detail-actions"
+                                    style={column.filled[SHEET_COLUMN_OPEN] ? undefined : HIDDEN_SLOT_STYLE}
+                                />
                             </div>
                             <div
                                 data-testid="sheet-status-column-actions"
                                 className="status-column-capsule"
                                 style={{
                                     '--status-column-button-size': `${buttonSize}px`,
-                                    ...(column.filled[SHEET_COLUMN_ACTIONS] ? null : HIDDEN_SLOT_STYLE),
+                                    ...(column.filled[SHEET_COLUMN_ACTIONS] || column.filled[SHEET_COLUMN_ARCHIVE]
+                                        ? null
+                                        : HIDDEN_SLOT_STYLE),
                                 }}
                             >
                                 <div
+                                    ref={column.setNode(SHEET_COLUMN_ARCHIVE)}
+                                    className="status-column-detail-actions"
+                                    style={column.filled[SHEET_COLUMN_ARCHIVE] ? undefined : HIDDEN_SLOT_STYLE}
+                                />
+                                <div
+                                    style={column.filled[SHEET_COLUMN_ACTIONS] ? undefined : HIDDEN_SLOT_STYLE}
                                     ref={column.setNode(SHEET_COLUMN_ACTIONS)}
                                     className="status-column-detail-actions"
                                 />
@@ -145,7 +183,7 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
                                 // the "+"'s 56px and centred in the inset (42 from the edge), 6px right of
                                 // the × and the system glyphs (Karsten: "dont have same size and are not
                                 // aligned", 2026-12-14).
-                                right: getStatusColumnRight(insetRight, buttonSize),
+                                right: getStatusColumnRight(insetRight, STATUS_COLUMN_BUTTON_SIZE),
                                 width: SHEET_COLUMN_PRIMARY_SIZE,
                             },
                             layer,

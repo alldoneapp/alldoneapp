@@ -143,6 +143,7 @@ export default function BottomSheet({
     // display AnnaShell's workspace viewport strips the right inset off safeAreaInsets.
     const statusColumn = useSheetStatusColumn({
         safeAreaInsets: { ...safeAreaInsets, right: columnInsetRight },
+        keyboardInset,
         isOpen,
     })
     // AppPopover renders its content outside this tree (a preserved DOM host): hand it the slots.

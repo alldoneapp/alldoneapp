@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, View, Keyboard, Text, TouchableOpacity } from 'react-native'
 import { useSelector, useDispatch } from 'react-redux'
 
@@ -9,6 +9,12 @@ import { applyPopoverWidthV2 } from '../../../../utils/HelperFunctions'
 import { MODAL_SHEET_BREAKPOINT } from '../../../styles/modals'
 import useWindowSize from '../../../../utils/useWindowSize'
 import CloseButton from './CloseButton'
+import {
+    StatusColumnIconButton,
+    StatusColumnSlot,
+    StatusColumnSlotsContext,
+} from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
+import { SHEET_COLUMN_ARCHIVE } from '../../ModalShell/SheetStatusColumn'
 import CommentsList from './CommentsList'
 import AttachmentsSelectorModal from '../AttachmentsSelectorModal'
 import {
@@ -215,6 +221,11 @@ export default function RichCommentModal({
     const linkedEmails = getLinkedEmailsFromMessages(comments, { projectId, chatId: objectId })
     const unarchivedLinkedEmails = linkedEmails.filter(email => !archivedEmailKeys.includes(email.key))
     const canArchiveLinkedEmails = SharedHelper.accessGranted(loggedUser, projectId)
+    const column = useContext(StatusColumnSlotsContext)
+    const archiveInColumn = !!column?.nodes?.[SHEET_COLUMN_ARCHIVE]
+    const allArchived = unarchivedLinkedEmails.length === 0
+    const archiving = archivingEmailKeys.length > 0 || archivingAllEmails
+    const archiveLabel = translate(allArchived ? 'Archived' : 'Archive all emails')
     const hasNewAssistantMessage = hasNewVisibleAssistantMessage(
         comments,
         assistantMessageIdsAtWaitStartRef.current,
@@ -614,35 +625,42 @@ export default function RichCommentModal({
                             onWorkflowTransitionSuccess={closeModal}
                         />
 
-                        {canArchiveLinkedEmails && linkedEmails.length > 0 && (
-                            <View style={localStyles.emailActionsBar}>
-                                <TouchableOpacity
-                                    style={localStyles.emailActionButton}
-                                    onPress={archiveAllLinkedEmails}
-                                    disabled={
-                                        unarchivedLinkedEmails.length === 0 ||
-                                        archivingEmailKeys.length > 0 ||
-                                        archivingAllEmails
-                                    }
-                                    accessibilityLabel={translate('Archive all emails')}
-                                >
-                                    {archivingEmailKeys.length > 0 || archivingAllEmails ? (
-                                        <ActivityIndicator size="small" color={colors.UtilityBlue125} />
-                                    ) : (
-                                        <Icon
-                                            name={unarchivedLinkedEmails.length === 0 ? 'check' : 'archive'}
-                                            size={14}
-                                            color={colors.UtilityBlue125}
+                        {canArchiveLinkedEmails &&
+                            linkedEmails.length > 0 &&
+                            (archiveInColumn ? (
+                                <StatusColumnSlot slot={SHEET_COLUMN_ARCHIVE}>
+                                    {size => (
+                                        <StatusColumnIconButton
+                                            icon={allArchived ? 'check' : 'archive'}
+                                            size={size}
+                                            onPress={archiveAllLinkedEmails}
+                                            disabled={allArchived || archiving}
+                                            testID="comment-popup-archive-all"
+                                            accessibilityLabel={archiveLabel}
                                         />
                                     )}
-                                    <Text style={localStyles.emailActionText}>
-                                        {translate(
-                                            unarchivedLinkedEmails.length === 0 ? 'Archived' : 'Archive all emails'
+                                </StatusColumnSlot>
+                            ) : (
+                                <View style={localStyles.emailActionsBar}>
+                                    <TouchableOpacity
+                                        style={localStyles.emailActionButton}
+                                        onPress={archiveAllLinkedEmails}
+                                        disabled={allArchived || archiving}
+                                        accessibilityLabel={archiveLabel}
+                                    >
+                                        {archiving ? (
+                                            <ActivityIndicator size="small" color={colors.UtilityBlue125} />
+                                        ) : (
+                                            <Icon
+                                                name={allArchived ? 'check' : 'archive'}
+                                                size={14}
+                                                color={colors.UtilityBlue125}
+                                            />
                                         )}
-                                    </Text>
-                                </TouchableOpacity>
-                            </View>
-                        )}
+                                        <Text style={localStyles.emailActionText}>{archiveLabel}</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            ))}
                     </View>
 
                     <CustomScrollView

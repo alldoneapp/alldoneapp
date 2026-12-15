@@ -35,3 +35,7 @@ that the open topic keeps the thread visible without repeating a message preview
 
 Screenshots land in `.build/screenshots/`. Needs `web-bundler/node_modules`, the
 `replacement_node_modules` overlay and Playwright Chromium, as every harness here does.
+
+With the right status column, the Duo tests tap Close, Open chat and Archive all emails.
+The archive fixture includes one older message outside the visible thread. A local stub
+captures message IDs instead of contacting a mailbox.

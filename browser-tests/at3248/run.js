@@ -146,6 +146,8 @@ const openPopup = async (
     if (inset || top)
         await page.addInitScript(
             ({ right, top }) => {
+                // iOS reports the same system glyphs when the keyboard shrinks the viewport.
+                if (right) window.__alldoneStatusColumnTop = window.innerHeight > window.innerWidth ? 168 : 120
                 const style = document.createElement('style')
                 style.textContent =
                     '[data-safe-area-inset-probe]{padding-right:' +
@@ -219,6 +221,28 @@ async function duoCase(
             initial.popup.left <= 9 && Math.abs(initial.popup.right - (width - inset - 8)) <= 1,
             name + ' fills safe width ' + JSON.stringify(initial.popup)
         )
+        const checkColumn = async () => {
+            if (!inset) return
+            const buttons = ['comment-popup-close', 'comment-popup-open-chat']
+            if (topic === 'email') buttons.push('comment-popup-archive-all')
+            if (workflow) buttons.push('comment-popup-workflow-selector')
+            let bottom = width < height ? 168 : 120
+            for (const id of buttons) {
+                const button = await page.getByTestId(id).boundingBox({ timeout: 2000 })
+                check(button && button.x >= width - inset && button.x + button.width <= width, name + ' column ' + id)
+                check(
+                    button.y >= bottom && button.y + button.height <= page.viewportSize().height,
+                    name + ' visible ' + id
+                )
+                bottom = button.y + button.height
+            }
+            check(
+                (await page.getByTestId('sheet-status-column-close-button').count()) === 0,
+                name + ' no duplicate close'
+            )
+            check((await page.locator('[aria-label="open-chat"]').count()) === 0, name + ' no duplicate expand')
+        }
+        await checkColumn()
         await shot(page, name + '-open')
         if (topic) {
             const header = await page.getByTestId('comment-popup-object-topics').textContent()
@@ -230,12 +254,21 @@ async function duoCase(
             )
         }
         if (topic === 'email') {
-            check(initial.header.height <= 112, name + ' compact topic and archive controls')
-            check((await page.getByText('Alle E-Mails archivieren').count()) > 0, name + ' archive action')
+            check(initial.header.height <= (inset ? 122 : 112), name + ' compact topic and archive controls')
+            check(
+                (await page.getByText('Alle E-Mails archivieren').count()) === (inset ? 0 : 1),
+                name + ' archive label only without a column'
+            )
+            if (inset)
+                check(
+                    (await page.getByTestId('comment-popup-archive-all').getAttribute('aria-label')) ===
+                        'Alle E-Mails archivieren',
+                    name + ' accessible archive action'
+                )
         }
         check(initial.composer.height <= 52, name + ' opens with one input row')
         check((await page.locator('.ql-editor:focus').count()) === 0, name + ' lets the user read first')
-        if (workflow) {
+        if (workflow && !inset) {
             check((await page.locator('[data-testid="workflow-step-bar"]').count()) === 1, name + ' slim workflow')
             const project = await page.getByTestId('comment-popup-project-line').boundingBox()
             const task = await page.getByTestId('comment-popup-object-surface-tasks').boundingBox()
@@ -274,8 +307,9 @@ async function duoCase(
             return box
         }
         check((await checkVisible()).composer.height <= 52, name + ' types in one row')
+        await checkColumn()
         await shot(page, name + '-typing')
-        if (topic === 'email') {
+        if (topic === 'email' && !inset) {
             // Rotate the open sheet with the keyboard up and come back to portrait.
             for (const viewport of [
                 { width: 951, height: 297 },
@@ -303,7 +337,7 @@ async function duoCase(
             return caret.top >= frame.top - 1 && caret.bottom <= frame.bottom + 1
         })
         check(caretVisible, name + ' keeps the caret in the input after paste')
-        if (inset) {
+        if (inset && width < 640) {
             const tools = page.locator('[data-testid="comment-composer-tools"]')
             await tools.tap({ timeout: 3000 })
             check((await checkVisible()).composer.height > 52, name + ' tools expanded')
@@ -316,6 +350,33 @@ async function duoCase(
         assert.deepEqual(errors, [], name + ' page errors')
     } finally {
         await context.close()
+    }
+}
+
+async function checkColumnActions(browser, base) {
+    for (const topic of ['email', 'discussion', false]) {
+        const { context, page, errors } = await openPopup(browser, base, {
+            viewport: { width: 466, height: 678 },
+            touch: true,
+            inset: 84,
+            topic,
+        })
+        try {
+            if (topic === 'email') {
+                await page.getByTestId('comment-popup-archive-all').tap({ timeout: 3000 })
+                await page.waitForFunction(() => window.__archived?.length === 2, null, { timeout: 3000 })
+                assert.deepEqual(await page.evaluate(() => window.__archived.sort()), ['demo-1', 'older-email'])
+            } else if (topic) {
+                await page.getByTestId('comment-popup-open-chat').tap({ timeout: 3000 })
+                await page.waitForFunction(() => window.__navigated?.length === 1, null, { timeout: 3000 })
+            } else {
+                await page.getByTestId('comment-popup-close').tap({ timeout: 3000 })
+            }
+            await page.getByTestId('comment-popup').waitFor({ state: 'hidden', timeout: 3000 })
+            assert.deepEqual(errors, [], 'column action errors')
+        } finally {
+            await context.close()
+        }
     }
 }
 
@@ -436,6 +497,7 @@ async function shortThreadCase(browser, base, { name, comments }) {
     try {
         const results = []
         if (!BEFORE) {
+            await checkColumnActions(browser, base)
             await duoCase(browser, base, {
                 name: 'duo-portrait-topic',
                 width: 669,
@@ -466,6 +528,22 @@ async function shortThreadCase(browser, base, { name, comments }) {
                 keyboardHeight: 372,
                 inset: 84,
                 topic: 'discussion',
+            })
+            await duoCase(browser, base, {
+                name: 'duo-outer-email',
+                width: 466,
+                height: 678,
+                keyboardHeight: 372,
+                inset: 84,
+                topic: 'email',
+            })
+            await duoCase(browser, base, {
+                name: 'duo-inner-workflow',
+                width: 951,
+                height: 669,
+                keyboardHeight: 372,
+                inset: 84,
+                workflow: true,
             })
             await duoCase(browser, base, { name: 'duo-outer', width: 466, height: 678, keyboardHeight: 372, inset: 84 })
             console.log('Duo comment sheets passed')

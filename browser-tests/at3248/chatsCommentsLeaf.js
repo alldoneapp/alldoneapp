@@ -1,6 +1,6 @@
 // The real chats backend, except the parent object read (the synthetic AT-3244 task) and the write:
 // a sent comment lands in the in-page thread and, as the assistant is on, an answer follows.
-import { appendToThread } from './thread'
+import { appendToThread, getThread } from './thread'
 
 import { getParentObjectData as getTask } from '../at3244/chatsCommentsLeaf'
 
@@ -25,6 +25,12 @@ export const getParentObjectData = async (projectId, objectId, type) => {
 }
 
 export const markChatMessagesAsRead = async () => {}
+
+// The bulk action must include mail older than the five messages rendered in the popup.
+export const getChatCommentsWithLinkedEmails = async () => [
+    { id: 'older', gmailData: { messageId: 'older-email', connectionId: 'test-mail' } },
+    ...getThread(),
+]
 
 export const createObjectMessage = async (projectId, objectId, comment, objectType, type, x, y, z, assistant) => {
     window.__sent = [...(window.__sent || []), comment]

@@ -25,7 +25,7 @@ import Header from './Header'
 import CommentPopupProjectLine from './CommentPopupProjectLine'
 import { getCommentPopupObjectStringKey } from './commentPopupObjectStrings'
 import { StatusColumnSlotsContext } from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
-import { SHEET_COLUMN_ACTIONS } from '../../ModalShell/SheetStatusColumn'
+import { SHEET_COLUMN_ACTIONS, SHEET_COLUMN_OPEN } from '../../ModalShell/SheetStatusColumn'
 
 /**
  * The task's current workflow step, for the project line while the step buttons stand in the
@@ -156,11 +156,14 @@ export default function CommentPopupObjectHeader({
     // The popup's projectId is the project that owns the object (its comments live under it),
     // so the line names the object's real project, never merely the selected one (AT-2867).
     const columnSlots = useContext(StatusColumnSlotsContext)
+    const buttonsInColumn = !!columnSlots?.nodes?.[SHEET_COLUMN_OPEN]
     const workflowStepLabel =
         objectType === 'tasks' && object && columnSlots?.nodes?.[SHEET_COLUMN_ACTIONS]
             ? getCommentPopupWorkflowStepLabel(object, projectId)
             : null
-    const projectLine = <CommentPopupProjectLine projectId={projectId} detail={workflowStepLabel} />
+    const projectLine = (
+        <CommentPopupProjectLine projectId={projectId} detail={workflowStepLabel} buttonsInColumn={buttonsInColumn} />
+    )
 
     if (loading) {
         return (
@@ -203,7 +206,7 @@ export default function CommentPopupObjectHeader({
             onClick={stopEventPropagation}
             onMouseDown={stopEventPropagation}
             onTouchStart={stopEventPropagation}
-            style={inline ? inlineHeaderStyle : { width: '100%' }}
+            style={inline ? { ...inlineHeaderStyle, marginRight: buttonsInColumn ? 0 : 80 } : { width: '100%' }}
         >
             {inline ? <CommentPopupProjectLine projectId={projectId} detail={workflowStepLabel} inline /> : projectLine}
             <View
@@ -343,7 +346,7 @@ const RecoveringObject = ({ objectName, objectType }) => (
 )
 
 // Keep the project, task and two fixed 28px buttons on the same line on wide sheets.
-const inlineHeaderStyle = { display: 'flex', alignItems: 'flex-start', gap: 16, marginRight: 80 }
+const inlineHeaderStyle = { display: 'flex', alignItems: 'flex-start', gap: 16 }
 
 const localStyles = StyleSheet.create({
     inlineObject: { width: 0, flexGrow: 1, minWidth: 0 },

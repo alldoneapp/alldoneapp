@@ -1,8 +1,15 @@
-import React, { useEffect } from 'react'
+import React, { useContext, useEffect } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 
 import { colors } from '../../../styles/global'
 import Icon from '../../../Icon'
+import { translate } from '../../../../i18n/TranslationService'
+import {
+    StatusColumnIconButton,
+    StatusColumnSlot,
+    StatusColumnSlotsContext,
+} from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
+import { SHEET_COLUMN_CLOSE, SHEET_COLUMN_OPEN } from '../../ModalShell/SheetStatusColumn'
 import { protectModalDismissFromClickThrough } from '../../../../utils/popupDismissGuard'
 
 export default function CloseButton({ closeModal, comments, openChat, top = 0, right = 0 }) {
@@ -24,6 +31,38 @@ export default function CloseButton({ closeModal, comments, openChat, top = 0, r
     const closeFromButton = event => {
         protectModalDismissFromClickThrough(event)
         closeModal(comments && comments.length > 0 ? event : false)
+    }
+
+    const column = useContext(StatusColumnSlotsContext)
+    if (column?.nodes?.[SHEET_COLUMN_OPEN]) {
+        return (
+            <>
+                <StatusColumnSlot slot={SHEET_COLUMN_CLOSE}>
+                    {size => (
+                        <StatusColumnIconButton
+                            icon="x"
+                            size={size}
+                            testID="comment-popup-close"
+                            onPress={closeFromButton}
+                            accessibilityLabel={translate('Close')}
+                        />
+                    )}
+                </StatusColumnSlot>
+                {openChat && (
+                    <StatusColumnSlot slot={SHEET_COLUMN_OPEN}>
+                        {size => (
+                            <StatusColumnIconButton
+                                icon="maximize-2"
+                                size={size}
+                                testID="comment-popup-open-chat"
+                                onPress={openChat}
+                                accessibilityLabel={translate('Open chat')}
+                            />
+                        )}
+                    </StatusColumnSlot>
+                )}
+            </>
+        )
     }
 
     return (

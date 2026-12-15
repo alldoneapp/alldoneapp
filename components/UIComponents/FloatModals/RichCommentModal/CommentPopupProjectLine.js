@@ -19,11 +19,11 @@ const CLOSE_BUTTONS_CLEARANCE = 72
  * the popup for unrelated project writes. Renders nothing when the project is not one of the
  * user's projects (e.g. a global assistant), rather than an empty line.
  */
-export default function CommentPopupProjectLine({ projectId, detail = null, inline = false }) {
+export default function CommentPopupProjectLine({ projectId, detail = null, inline = false, buttonsInColumn = false }) {
     const project = useSelector(state => (projectId ? state.loggedUserProjectsMap?.[projectId] : undefined))
 
     // Without a project the line stays as the row the close buttons stand on.
-    if (inline && !project?.name) return null
+    if ((inline || buttonsInColumn) && !project?.name) return null
     if (!project || !project.name) return <View testID="comment-popup-project-line" style={localStyles.container} />
 
     const color = ProjectHelper.getProjectColorById(projectId)
@@ -31,7 +31,13 @@ export default function CommentPopupProjectLine({ projectId, detail = null, inli
     return (
         <View
             testID="comment-popup-project-line"
-            style={inline ? [localStyles.container, localStyles.inline] : localStyles.container}
+            style={
+                inline
+                    ? [localStyles.container, localStyles.inline]
+                    : buttonsInColumn
+                      ? [localStyles.container, { paddingRight: 0 }]
+                      : localStyles.container
+            }
             accessibilityLabel={`${translate('Project')}: ${project.name}`}
         >
             <ColoredCircleSmall
