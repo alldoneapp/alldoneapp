@@ -46,7 +46,9 @@ const ASSISTANT_MODEL_UPSTREAM = Object.freeze({
     MODEL_GPT6_SOL: 'gpt-6.2-sol',
     MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
     MODEL_GPT6_LUNA: 'gpt-6-luna',
-    MODEL_DEEPSEEK_V4_FLASH: 'openrouter:deepseek/deepseek-v4.1-flash-1017',
+    // `MODEL_DEEPSEEK_V4_FLASH` routes to `~deepseek/deepseek-flash-latest` (currently 1214);
+    // cost estimation anchors to that current underlying release so `vmTokenPricing` can price it.
+    MODEL_DEEPSEEK_V4_FLASH: 'openrouter:deepseek/deepseek-v4.1-flash-1214',
     MODEL_GEMINI4_NEON: 'openrouter:google/gemini-4-neon',
 })
 

@@ -55,37 +55,34 @@ const MODEL_GEMINI4_NEON = 'MODEL_GEMINI4_NEON'
 /**
  * Product key → OpenRouter model id.
  *
- * `deepseek/deepseek-v4.1-flash-1017` is the pinned dated release (the October 17, 2026 snapshot of
- * DeepSeek V4.1 Flash), verified against `GET https://openrouter.ai/api/v1/models` and
- * `/models/deepseek/deepseek-v4.1-flash-1017/endpoints` on 2026-11-26: 1,048,576 context, `tools` +
- * `structured_outputs` in `supported_parameters`, `input_modalities: ['text', 'image']`. It replaced
- * `deepseek/deepseek-v4-flash-0731` (AT-3163): DeepSeek's own pricing page lists V4 Flash as retired
- * and serves the legacy `deepseek-v4-flash` name with V4.1-Flash-1017.
- *
- * Pinned rather than floating on purpose. OpenRouter does publish an auto-following alias
- * (`~deepseek/deepseek-flash-latest`), but it would swap the model under live assistants,
- * heartbeats and labeling configs with no review of the quality or pricing change — and its `~`
- * prefix is not a legal `vendor/model` id anywhere else in this codebase. A new Flash release is a
- * one-line bump here instead.
+ * `~deepseek/deepseek-flash-latest` is OpenRouter's auto-following alias for the DeepSeek Flash
+ * family, verified against `GET https://openrouter.ai/api/v1/models` and its current target's
+ * `/models/deepseek/deepseek-v4.1-flash-1214/endpoints` on 2026-12-15: currently resolves to
+ * `deepseek/deepseek-v4.1-flash-1214`, 1,048,576 context, `tools` + `structured_outputs` in
+ * `supported_parameters`, `input_modalities: ['text', 'image']`, 31 active endpoints. Chosen
+ * deliberately so in-app DeepSeek assistants automatically follow new DeepSeek Flash releases
+ * without manual snapshot bumps (previously pinned to `deepseek/deepseek-v4.1-flash-1017` after
+ * AT-3163 and `deepseek/deepseek-v4-flash-0731` before that).
  */
 const OPENROUTER_ASSISTANT_MODEL_IDS = Object.freeze({
-    [MODEL_DEEPSEEK_V4_FLASH]: 'deepseek/deepseek-v4.1-flash-1017',
+    [MODEL_DEEPSEEK_V4_FLASH]: '~deepseek/deepseek-flash-latest',
     // Verified against `/models/google/gemini-4-neon/endpoints` on 2026-12-14: 1,048,576 context,
     // `tools`, `structured_outputs` and `reasoning` in `supported_parameters`, text/image/file/audio/
     // video input, $3 / $15 per 1M tokens (above 200K prompt tokens $5.40 / $27). Google publishes no
     // dated snapshot of Neon yet, so this is the plain release id; the floating
-    // `~google/gemini-neon-latest` alias is avoided for the same reason as DeepSeek's.
+    // `~google/gemini-neon-latest` alias is avoided so Neon stays pinned to this release.
     [MODEL_GEMINI4_NEON]: 'google/gemini-4-neon',
 })
 
 /**
  * Product key → whether the upstream model accepts image input.
  *
- * Modality lives next to the pinned id because it is a fact about that exact upstream release, not
+ * Modality lives next to the upstream id because it is a fact about that upstream target, not
  * about the product name: `deepseek/deepseek-v4-flash-0731` reported `input_modalities: ['text']`,
- * while `deepseek/deepseek-v4.1-flash-1017` reports `['text', 'image']`. An unlisted OpenRouter model is treated as
- * text-only, which is the safe direction — a stripped image degrades to a placeholder the model can
- * explain, while sending an image to a text-only model fails the entire request.
+ * while `~deepseek/deepseek-flash-latest` (currently `deepseek/deepseek-v4.1-flash-1214`) reports
+ * `['text', 'image']`. An unlisted OpenRouter model is treated as text-only, which is the safe
+ * direction — a stripped image degrades to a placeholder the model can explain, while sending an
+ * image to a text-only model fails the entire request.
  */
 const OPENROUTER_ASSISTANT_MODEL_IMAGE_SUPPORT = Object.freeze({
     [MODEL_DEEPSEEK_V4_FLASH]: true,

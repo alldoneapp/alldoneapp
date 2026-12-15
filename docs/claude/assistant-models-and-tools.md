@@ -22,7 +22,9 @@ upstream id. Adding a model means setting `tokensPerGold` in the shared entry, t
 without a migration: `MODEL_GPT6_SOL` → `gpt-6.2-sol` ("GPT 6.2 Sol", 200 tokens/Gold),
 `MODEL_GPT5_6_TERRA` → `gpt-6.1-terra` ("GPT 6.1 Terra", **400**: half of Sol's list price),
 `MODEL_GPT6_LUNA` → `gpt-6-luna` (still OpenAI's newest Luna, 1000) and `MODEL_DEEPSEEK_V4_FLASH` →
-`deepseek/deepseek-v4.1-flash-1017` ("DeepSeek V4.1 Flash", 2000, now image-capable). A key name is
+`~deepseek/deepseek-flash-latest` ("DeepSeek V4.1 Flash", 2000, image-capable; switched on
+2026-12-15 from the pinned `deepseek/deepseek-v4.1-flash-1017` snapshot so DeepSeek Flash follows
+new releases automatically, currently resolving to `deepseek/deepseek-v4.1-flash-1214`). A key name is
 not a version: `MODEL_GPT5_6_TERRA` runs 6.1 Terra and `MODEL_DEEPSEEK_V4_FLASH` runs V4.1. To bump a
 tier, change its upstream id in `getModel`, both classifier mappers, `growthCostModel.js` and
 `performanceConfig.js` (or the OpenRouter table), the label key in the menu, `ModelWrapper.js`,
@@ -91,9 +93,13 @@ table (`assistantModelRouting.js`). That is what lets the pinned DeepSeek releas
 line without a data migration.
 
 **DeepSeek Flash via OpenRouter (AT-2238)** is the first non-OpenAI, non-Perplexity assistant
-model, pinned to a dated release (`deepseek/deepseek-v4-flash-0731` until AT-3163, now
-`deepseek/deepseek-v4.1-flash-1017`) rather than the floating `~deepseek/deepseek-flash-latest` alias, which would swap the model under live assistants and
-labeling configs with no review. The load-bearing constraint is the **wire protocol**: chat and
+model. Originally pinned to dated releases (`deepseek/deepseek-v4-flash-0731` until AT-3163, then
+`deepseek/deepseek-v4.1-flash-1017`), it was switched on 2026-12-15 to OpenRouter's auto-following
+`~deepseek/deepseek-flash-latest` alias (currently resolving to `deepseek/deepseek-v4.1-flash-1214`)
+so in-app DeepSeek assistants pick up new Flash updates automatically. `growthCostModel.js` anchors
+its cost estimate to the current concrete target (`openrouter:deepseek/deepseek-v4.1-flash-1214`)
+because `vmModelRouting.js` keeps its strict `vendor/model` pattern without `~` for the VM Codex
+shell/TOML path. The load-bearing constraint is the **wire protocol**: chat and
 heartbeats run on OpenAI's **Responses** API (`openai.responses.create`), and OpenRouter serves only
 the OpenAI-_compatible_ **Chat Completions** surface — the same split `vmJobRunner` already handles
 for Codex with `wire_api = "chat"`. So OpenRouter chat takes a second transport,

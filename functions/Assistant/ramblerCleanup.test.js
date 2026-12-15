@@ -287,9 +287,9 @@ describe('cleanupRamble', () => {
         expect(resolveCleanupReasoningEffort('MODEL_GPT6_LUNA', 'gpt-6-luna', false)).toBe('none')
         expect(resolveCleanupReasoningEffort('MODEL_GPT5_6_TERRA', 'gpt-6.1-terra', false)).toBe('none')
         expect(resolveCleanupReasoningEffort('MODEL_GPT6_SOL', 'gpt-6.2-sol', false)).toBe('low')
-        expect(
-            resolveCleanupReasoningEffort('MODEL_DEEPSEEK_V4_FLASH', 'deepseek/deepseek-v4.1-flash-1017', true)
-        ).toBe(null)
+        expect(resolveCleanupReasoningEffort('MODEL_DEEPSEEK_V4_FLASH', '~deepseek/deepseek-flash-latest', true)).toBe(
+            null
+        )
     })
 
     test('OpenRouter path uses the routed upstream id and omits prompt_cache_key', async () => {

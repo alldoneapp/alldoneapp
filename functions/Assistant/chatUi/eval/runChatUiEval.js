@@ -57,7 +57,7 @@ const MODELS = {
     sol: { label: 'GPT 6.2 Sol', provider: 'openai', id: 'gpt-6.2-sol' },
     terra: { label: 'GPT 6.1 Terra', provider: 'openai', id: 'gpt-6.1-terra' },
     luna: { label: 'GPT 6 Luna', provider: 'openai', id: 'gpt-6-luna' },
-    flash: { label: 'DeepSeek V4.1 Flash', provider: 'openrouter', id: 'deepseek/deepseek-v4.1-flash-1017' },
+    flash: { label: 'DeepSeek V4.1 Flash', provider: 'openrouter', id: '~deepseek/deepseek-flash-latest' },
 }
 const REPEATS = Number(option('repeats', '2'))
 const MODEL_KEYS = option('models', Object.keys(MODELS).join(',')).split(',')

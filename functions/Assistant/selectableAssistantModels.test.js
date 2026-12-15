@@ -4,7 +4,7 @@
  * Verified against provider documentation on 2026-11-26:
  *   - developers.openai.com/api/docs/models (gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna)
  *   - developers.openai.com/api/docs/models/gpt-6.3-astra (added 2026-12-14)
- *   - openrouter.ai/api/v1/models (deepseek/deepseek-v4.1-flash-1017)
+ *   - openrouter.ai/api/v1/models (~deepseek/deepseek-flash-latest → deepseek/deepseek-v4.1-flash-1214, switched 2026-12-15)
  *   - openrouter.ai/api/v1/models/google/gemini-4-neon/endpoints (added 2026-12-14)
  *
  * The keys stay as they were (they are persisted on assistants, chats, Gmail and calendar
@@ -30,7 +30,7 @@ const CURRENT_UPSTREAM = {
     MODEL_GPT6_SOL: 'gpt-6.2-sol',
     MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
     MODEL_GPT6_LUNA: 'gpt-6-luna',
-    MODEL_DEEPSEEK_V4_FLASH: 'deepseek/deepseek-v4.1-flash-1017',
+    MODEL_DEEPSEEK_V4_FLASH: '~deepseek/deepseek-flash-latest',
     MODEL_GEMINI4_NEON: 'google/gemini-4-neon',
 }
 
@@ -95,7 +95,7 @@ describe('assistant model menu (AT-3163)', () => {
             MODEL_GPT6_SOL: 'gpt-6.2-sol',
             MODEL_GPT5_6_TERRA: 'gpt-6.1-terra',
             MODEL_GPT6_LUNA: 'gpt-6-luna',
-            MODEL_DEEPSEEK_V4_FLASH: 'openrouter:deepseek/deepseek-v4.1-flash-1017',
+            MODEL_DEEPSEEK_V4_FLASH: 'openrouter:deepseek/deepseek-v4.1-flash-1214',
             MODEL_GEMINI4_NEON: 'openrouter:google/gemini-4-neon',
         })
     })
@@ -103,7 +103,7 @@ describe('assistant model menu (AT-3163)', () => {
     test('DeepSeek V4.1 Flash goes to OpenRouter and may be sent images', () => {
         expect(resolveAssistantModelProvider('MODEL_DEEPSEEK_V4_FLASH')).toMatchObject({
             provider: 'openrouter',
-            model: 'deepseek/deepseek-v4.1-flash-1017',
+            model: '~deepseek/deepseek-flash-latest',
         })
         expect(assistantModelSupportsImageInput('MODEL_DEEPSEEK_V4_FLASH')).toBe(true)
     })

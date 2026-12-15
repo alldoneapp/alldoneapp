@@ -13,19 +13,17 @@ const {
 const { SELECTABLE_ASSISTANT_MODELS } = require('./selectableAssistantModels')
 
 describe('assistantModelRouting', () => {
-    test('pins DeepSeek Flash to the dated OpenRouter release rather than a floating alias', () => {
-        // The floating `~deepseek/deepseek-flash-latest` alias would swap the model under live
-        // assistants and labeling configs with no review. A dated id makes that an explicit change.
-        // AT-3163: V4.1 Flash's October 17, 2026 snapshot replaced the retired V4 Flash 0731.
-        expect(OPENROUTER_ASSISTANT_MODEL_IDS[MODEL_DEEPSEEK_V4_FLASH]).toBe('deepseek/deepseek-v4.1-flash-1017')
-        expect(getOpenRouterAssistantModelId(MODEL_DEEPSEEK_V4_FLASH)).toBe('deepseek/deepseek-v4.1-flash-1017')
-        expect(OPENROUTER_ASSISTANT_MODEL_IDS[MODEL_DEEPSEEK_V4_FLASH]).not.toMatch(/^~|latest/)
+    test('routes DeepSeek Flash through OpenRouter auto-following flash-latest alias', () => {
+        // Verified against openrouter.ai/api/v1/models on 2026-12-15: `~deepseek/deepseek-flash-latest`
+        // currently resolves to `deepseek/deepseek-v4.1-flash-1214` (1M context, tools + image input).
+        expect(OPENROUTER_ASSISTANT_MODEL_IDS[MODEL_DEEPSEEK_V4_FLASH]).toBe('~deepseek/deepseek-flash-latest')
+        expect(getOpenRouterAssistantModelId(MODEL_DEEPSEEK_V4_FLASH)).toBe('~deepseek/deepseek-flash-latest')
     })
 
     test('routes the DeepSeek key to OpenRouter with a ready-to-send model id', () => {
         expect(resolveAssistantModelProvider(MODEL_DEEPSEEK_V4_FLASH)).toEqual({
             provider: PROVIDER_OPENROUTER,
-            model: 'deepseek/deepseek-v4.1-flash-1017',
+            model: '~deepseek/deepseek-flash-latest',
             modelKey: MODEL_DEEPSEEK_V4_FLASH,
         })
         expect(isOpenRouterAssistantModel(MODEL_DEEPSEEK_V4_FLASH)).toBe(true)
@@ -76,8 +74,9 @@ describe('assistantModelRouting', () => {
     })
 
     test('reports DeepSeek V4.1 Flash as able to read images', () => {
-        // The pinned V4.1 Flash 1017 release advertises `input_modalities: ['text', 'image']` on
-        // OpenRouter (checked 2026-11-26), so images are sent rather than replaced by a note.
+        // `~deepseek/deepseek-flash-latest` (currently V4.1 Flash 1214) advertises
+        // `input_modalities: ['text', 'image']` on OpenRouter (checked 2026-12-15), so images are
+        // sent rather than replaced by a note.
         expect(assistantModelSupportsImageInput(MODEL_DEEPSEEK_V4_FLASH)).toBe(true)
     })
 
@@ -89,11 +88,11 @@ describe('assistantModelRouting', () => {
         expect(assistantModelSupportsImageInput('MODEL_GPT6_SOL')).toBe(true)
     })
 
-    test('every OpenRouter id is a legal vendor/model string', () => {
-        // The id is interpolated into request bodies and logs; keep it to the same shape the VM
-        // harness enforces so the two systems cannot disagree about what a valid id looks like.
+    test('every OpenRouter id is a legal vendor/model or ~vendor/model alias string', () => {
+        // The id is sent in JSON request bodies and logs; allow OpenRouter's optional leading `~`
+        // prefix used by auto-following aliases (`~deepseek/deepseek-flash-latest`).
         Object.values(OPENROUTER_ASSISTANT_MODEL_IDS).forEach(id => {
-            expect(id).toMatch(/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i)
+            expect(id).toMatch(/^~?[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i)
         })
     })
 })

@@ -230,8 +230,9 @@ const CLAUDE_MODEL_REFERENCE_PRICES = Object.freeze({
  */
 const OPENROUTER_REFERENCE_PRICES = Object.freeze({
     'deepseek/deepseek-v4-pro': Object.freeze({ input: 0.435, cachedInput: 0.003625, output: 0.87 }),
-    // V4.1 Flash (retrieved 2026-11-26). The dated 1017 snapshot lists DeepSeek's own peak-hour price
-    // as its headline; cheaper hosts exist, so this fallback errs on the expensive side.
+    // V4.1 Flash (1214 verified 2026-12-15; 1017 retrieved 2026-11-26). Both snapshots use
+    // DeepSeek's own peak-hour price as the conservative fallback; cheaper hosts exist.
+    'deepseek/deepseek-v4.1-flash-1214': Object.freeze({ input: 0.3, cachedInput: 0.006, output: 1.2 }),
     'deepseek/deepseek-v4.1-flash-1017': Object.freeze({ input: 0.3, cachedInput: 0.006, output: 1.2 }),
     'deepseek/deepseek-v4.1-flash': Object.freeze({ input: 0.14, cachedInput: 0.0042, output: 0.42 }),
     'deepseek/deepseek-v4-flash-0731': Object.freeze({ input: 0.08, cachedInput: 0.016, output: 0.18 }),
