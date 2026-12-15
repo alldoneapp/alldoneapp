@@ -1,7 +1,7 @@
 import {
+    FLOATING_ACTION_COLUMN_BOTTOM,
     FLOATING_ACTION_SIZE,
     FLOATING_ACTION_STACK_GAP,
-    getFloatingActionBottom,
     getInsetColumnRight,
     isFloatingActionInInsetColumn,
 } from '../../UIComponents/floatingActionLayout'
@@ -15,10 +15,13 @@ import {
 // top bar's buttons float there and the bar itself goes.
 
 // The buttons' size: the largest that lets every capsule fit between the top of the column and the
-// "+" below it. 44 is the touch target Apple asks for; the outer display (678px high, 34px home
-// indicator) needs 40 once the Anna | App switch adds a button.
-export const STATUS_COLUMN_BUTTON_SIZES = [44, 40, 36]
+// "+" below it. 44 is the touch target Apple asks for; 40, 36 and 32 kick in on shorter heights
+// (e.g. outer display in landscape 678x466, or when a Live Activity pushes the system glyphs lower).
+export const STATUS_COLUMN_BUTTON_SIZES = [44, 40, 36, 32]
 export const STATUS_COLUMN_BUTTON_SIZE = STATUS_COLUMN_BUTTON_SIZES[0]
+// Keep Gold as its own capsule whenever all capsules fit at >= 36px; on shorter screens (outer
+// display in landscape) Gold folds into the "⋯" glass panel so the capsules stay clear of the "+".
+export const STATUS_COLUMN_GOLD_MIN_BUTTON_SIZE = 36
 // Inside a glass capsule: 2px around the buttons and between them, inside a 1px border.
 export const STATUS_COLUMN_CAPSULE_PADDING = 2
 export const STATUS_COLUMN_CAPSULE_BORDER = 1
@@ -70,12 +73,38 @@ export const getStatusColumnHeight = (groups, buttonSize) =>
     }, 0)
 
 // The lowest the capsules may reach: a stack gap above the "+" in the column.
-export const getStatusColumnBottomLimit = (windowHeight, safeAreaBottom = 0) =>
-    windowHeight - getFloatingActionBottom(safeAreaBottom) - FLOATING_ACTION_SIZE - FLOATING_ACTION_STACK_GAP
+export const getStatusColumnBottomLimit = windowHeight =>
+    windowHeight - FLOATING_ACTION_COLUMN_BOTTOM - FLOATING_ACTION_SIZE - FLOATING_ACTION_STACK_GAP
 
 export const getStatusColumnButtonSize = ({ groups, top, bottomLimit }) =>
     STATUS_COLUMN_BUTTON_SIZES.find(size => top + getStatusColumnHeight(groups, size) <= bottomLimit) ??
     STATUS_COLUMN_BUTTON_SIZES[STATUS_COLUMN_BUTTON_SIZES.length - 1]
+
+export const resolveStatusColumnLayout = ({ groups = [], top, bottomLimit, collapsibleGold = false }) => {
+    const available = Math.max(0, bottomLimit - top)
+    const fullSizes = collapsibleGold
+        ? STATUS_COLUMN_BUTTON_SIZES.filter(size => size >= STATUS_COLUMN_GOLD_MIN_BUTTON_SIZE)
+        : STATUS_COLUMN_BUTTON_SIZES
+    const fullMatch = fullSizes.find(size => getStatusColumnHeight(groups, size) <= available)
+    if (fullMatch !== undefined) {
+        return { buttonSize: fullMatch, goldInMore: false, maxHeight: null }
+    }
+    if (collapsibleGold && groups.length > 1) {
+        const trimmed = groups.slice(0, -1)
+        const trimmedMatch = STATUS_COLUMN_BUTTON_SIZES.find(size => getStatusColumnHeight(trimmed, size) <= available)
+        if (trimmedMatch !== undefined) {
+            return { buttonSize: trimmedMatch, goldInMore: true, maxHeight: null }
+        }
+        const smallest = STATUS_COLUMN_BUTTON_SIZES[STATUS_COLUMN_BUTTON_SIZES.length - 1]
+        return { buttonSize: smallest, goldInMore: true, maxHeight: available }
+    }
+    const smallest = STATUS_COLUMN_BUTTON_SIZES[STATUS_COLUMN_BUTTON_SIZES.length - 1]
+    return {
+        buttonSize: smallest,
+        goldInMore: false,
+        maxHeight: getStatusColumnHeight(groups, smallest) > available ? available : null,
+    }
+}
 
 // The capsules sit in the column, which is the right inset itself, centred under the system's clock
 // and Wi-Fi ring like the "+" (getInsetColumnRight): <body> pads the app tree by the inset, so the bar

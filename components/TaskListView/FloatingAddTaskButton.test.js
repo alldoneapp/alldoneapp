@@ -181,9 +181,11 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
         expect(addTask.props.plusShortcutEnabled).toBe(true)
     })
 
-    // iPhone Duo, 2026-12-11: the outer display's status-bar column (84px) is empty below the clock.
+    // iPhone Duo, 2026-12-11 / 2026-12-15: the outer display's status-bar column (84px) is empty below
+    // the clock, and the home indicator sits under the content rather than under the column, so the
+    // "+" uses the fixed 18px corner offset regardless of safeAreaInsets.bottom.
     it('sits centred in a right inset column wide enough for it', () => {
-        mockSafeAreaInsets = { right: 84, bottom: 5 }
+        mockSafeAreaInsets = { right: 84, bottom: 34 }
         try {
             const tree = renderButton({}, 'idle', 'column')
             const wrapper = tree.root.findByProps({ testID: 'floating-add-task-button' })
@@ -191,7 +193,7 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
             expect(StyleSheet.flatten(wrapper.props.style)).toMatchObject({
                 position: 'fixed',
                 right: 20,
-                bottom: 29,
+                bottom: 18,
                 zIndex: 2,
             })
             expect(mockCreatePortal).toHaveBeenLastCalledWith(expect.anything(), document.body)
@@ -230,6 +232,7 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
             expect(StyleSheet.flatten(findButton(tree)[0].props.style)).toMatchObject({
                 position: 'fixed',
                 right: 20,
+                bottom: 18,
             })
             expect(findButton(renderButton())).toHaveLength(0)
             mockWorkspaceViewport = { active: true, right: 848, hidden: true }

@@ -20,12 +20,14 @@ import { act, Simulate } from 'react-dom/test-utils'
 import { createRoot } from 'react-dom/client'
 
 import AppPopover from './AppPopover'
-import { useModalShellPresentation } from './ModalShellContext'
+import { useModalShellPresentation, useModalShellWide } from './ModalShellContext'
 import { highResNow } from '../../../utils/popupDismissGuard'
 import { installEscapeStack, resetEscapeStack } from '../../../utils/escapeStack'
 import { consumePopstateForSheetLayers, resetSheetHistoryLayers } from '../../../utils/sheetHistoryLayers'
 import { isBodyScrollLocked } from '../../../utils/bodyScrollLock'
 import { MODAL_EDGE_GAP, MODAL_SHEET_BREAKPOINT } from '../../styles/modals'
+import { setWorkspaceViewport } from '../../../utils/workspaceViewport'
+import { invalidateSafeAreaInsets } from '../../../utils/safeAreaInsets'
 
 const pressWith = (node, timeStamp) => {
     const events = ['mousedown', 'mouseup', 'click'].map(type => {
@@ -610,6 +612,67 @@ describe('ModalShell', () => {
             expect(sheetNode().style.maxHeight).toBe(`${844 - 47 - MODAL_EDGE_GAP}px`)
             expect(sheetContentNode().style.paddingLeft).toBe(`${MODAL_EDGE_GAP / 2 + 11}px`)
             expect(sheetContentNode().style.paddingRight).toBe(`${MODAL_EDGE_GAP / 2 + 7}px`)
+        })
+    })
+
+    describe('iPhone Duo inner display status column', () => {
+        const mockDuoInnerDisplay = () => {
+            window.matchMedia = jest.fn(query => ({
+                matches: query.includes('reduced-motion') || query === '(pointer: coarse)',
+                addListener: () => {},
+                removeListener: () => {},
+            }))
+            window.innerWidth = 951
+            window.innerHeight = 669
+            const nativeGetComputedStyle = window.getComputedStyle.bind(window)
+            jest.spyOn(window, 'getComputedStyle').mockImplementation(element => {
+                if (element.hasAttribute('data-safe-area-inset-probe')) {
+                    return { paddingTop: '0px', paddingRight: '84px', paddingBottom: '34px', paddingLeft: '0px' }
+                }
+                return nativeGetComputedStyle(element)
+            })
+            invalidateSafeAreaInsets()
+        }
+
+        afterEach(() => {
+            setWorkspaceViewport(null)
+            invalidateSafeAreaInsets()
+        })
+
+        it('keeps the right status-bar column free and activates SheetStatusColumn even when AnnaShell workspace viewport strips safeAreaInsets.right', async () => {
+            mockDuoInnerDisplay()
+            // App mode inside AnnaShell on the inner display: body pads 84px right so workspace ends at 867.
+            setWorkspaceViewport({ top: 0, left: 0, width: 867, height: 669 }, true)
+
+            function WideProbe() {
+                const wide = useModalShellWide()
+                return <span data-testid="sheet-wide-flag">{wide ? 'wide' : 'narrow'}</span>
+            }
+
+            renderShell({ content: <WideProbe /> })
+            await settle()
+
+            expect(sheetNode().style.left).toBe('0px')
+            expect(sheetNode().style.right).toBe('84px')
+            expect(sheetNode().dataset.insetPaint).toBe('skip')
+            expect(backdropNode().style.right).toBe('0px')
+            expect(document.querySelector('[data-testid="sheet-status-column-close"]')).toBeTruthy()
+            expect(document.querySelector('[data-testid="sheet-wide-flag"]').textContent).toBe('wide')
+        })
+
+        it('uses the full screen beside the right column when the workspace pane is hidden (Anna chat-only mode)', async () => {
+            mockDuoInnerDisplay()
+            // Anna chat-only mode: hidden workspace sits inside the centered chat card margins.
+            setWorkspaceViewport({ top: 24, left: 112, width: 699, height: 635 }, false)
+
+            renderShell()
+            await settle()
+
+            expect(sheetNode().style.left).toBe('0px')
+            expect(sheetNode().style.right).toBe('84px')
+            expect(sheetNode().style.bottom).toBe('0px')
+            expect(sheetNode().dataset.insetPaint).toBe('skip')
+            expect(document.querySelector('[data-testid="sheet-status-column-close"]')).toBeTruthy()
         })
     })
 })

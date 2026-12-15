@@ -21,6 +21,7 @@ import AddTaskTag from '../Tags/AddTaskTag'
 import { getMostVisibleTaskProjectId } from './visibleTaskProject'
 import { colors } from '../styles/global'
 import {
+    FLOATING_ACTION_COLUMN_BOTTOM,
     FLOATING_ACTION_SIZE,
     getFloatingActionBottom,
     getFloatingActionInsetRight,
@@ -109,8 +110,11 @@ export default function FloatingAddTaskButton({ slot = 'board' }) {
                 hidden && localStyles.hidden,
                 {
                     ...placement,
-                    // The bottom (home indicator) is left to each control.
-                    bottom: getFloatingActionBottom(safeAreaInsets.bottom),
+                    // In the status-bar column the home indicator sits under the content, not under
+                    // the column, so the "+" keeps a fixed corner offset across both displays.
+                    bottom: inInsetColumn
+                        ? FLOATING_ACTION_COLUMN_BOTTOM
+                        : getFloatingActionBottom(safeAreaInsets.bottom),
                 },
             ]}
             pointerEvents={hidden ? 'none' : 'auto'}

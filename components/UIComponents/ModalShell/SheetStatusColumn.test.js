@@ -115,6 +115,8 @@ describe('SheetStatusColumn', () => {
         expect(primary.width).toBe(close.width)
         expect(primary.right).toBe(close.right)
         expect(parseFloat(close.right) + parseFloat(close.width) / 2).toBe(48)
+        // Centred vertically where the lowered 56px "+" sits (18 + (56 - 50) / 2 = 21px).
+        expect(primary.bottom).toBe('21px')
     })
 
     it('gives the column to the sheet opened last and back when it closes', () => {

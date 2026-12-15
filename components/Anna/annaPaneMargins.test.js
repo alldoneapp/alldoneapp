@@ -27,4 +27,10 @@ describe('the main views’ side margins', () => {
         expect(rule('.anna-stage-bar')).toMatch(/flex:\s*none;/)
         expect(rule('.anna-stage-close')).not.toMatch(/position:\s*absolute/)
     })
+
+    it('caps the framed chat card composer bottom padding at 12px instead of stacking full safe-area-inset-bottom on top of the card margin', () => {
+        expect(css).toMatch(
+            /\.anna-zoom-active \.anna-composer\s*\{[^}]*padding-bottom:\s*min\(12px,\s*max\(8px,\s*env\(safe-area-inset-bottom,\s*0px\)\)\);/
+        )
+    })
 })

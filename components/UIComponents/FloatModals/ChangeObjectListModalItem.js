@@ -22,12 +22,14 @@ import ProjectHelper, {
     checkIfSelectedProject,
 } from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import { allGoals } from '../../AllSections/allSectionHelper'
+import { useModalShellPresentation } from '../ModalShell/ModalShellContext'
 
 function ChangeObjectListModalItem({ sectionItem, closePopover }, ref) {
     const dispatch = useDispatch()
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
+    const inSheet = useModalShellPresentation() === 'sheet'
 
     const selected = sectionItem.value === selectedSidebarTab
 
@@ -90,7 +92,7 @@ function ChangeObjectListModalItem({ sectionItem, closePopover }, ref) {
                         </View>
                         <View style={localStyles.sectionItemCheck}>
                             {selected && <Icon name={'check'} size={24} color={'#ffffff'} />}
-                            {!smallScreenNavigation && (
+                            {!smallScreenNavigation && !inSheet && (
                                 <Shortcut
                                     text={sectionItem.shortcut}
                                     theme={SHORTCUT_LIGHT}

@@ -45,4 +45,16 @@ export function shortSheetStyle(shell) {
     }
 }
 
+export const WIDE_SHEET_MIN_WIDTH = 560
+
+export const useModalShellWide = () => {
+    const value = useContext(ModalShellContext)
+    return (
+        !!value &&
+        value.presentation === 'sheet' &&
+        Number.isFinite(value.sheetWidth) &&
+        value.sheetWidth >= WIDE_SHEET_MIN_WIDTH
+    )
+}
+
 export const useShortSheetStyle = () => shortSheetStyle(useContext(ModalShellContext))

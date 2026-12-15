@@ -8,9 +8,11 @@ import styles from '../../../../styles/global'
 import Shortcut, { SHORTCUT_LIGHT } from '../../../../UIControls/Shortcut'
 import Icon from '../../../../Icon'
 import { translate } from '../../../../../i18n/TranslationService'
+import { useModalShellPresentation } from '../../../ModalShell/ModalShellContext'
 
 export default function ModalItem({ icon, text, notTranslatedText, shortcut, onPress, disabled }) {
     const mobile = useSelector(state => state.smallScreenNavigation)
+    const inSheet = useModalShellPresentation() === 'sheet'
 
     return (
         <View>
@@ -29,7 +31,7 @@ export default function ModalItem({ icon, text, notTranslatedText, shortcut, onP
                             </Text>
                         </View>
                         <View style={localStyles.sectionItemShortcut}>
-                            {!mobile && <Shortcut text={shortcut} theme={SHORTCUT_LIGHT} />}
+                            {!mobile && !inSheet && <Shortcut text={shortcut} theme={SHORTCUT_LIGHT} />}
                         </View>
                     </View>
                 </TouchableOpacity>

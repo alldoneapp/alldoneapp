@@ -3,6 +3,7 @@ import {
     getInsetColumnRight,
     isFloatingActionInInsetColumn,
     FLOATING_ACTION_CLEARANCE,
+    FLOATING_ACTION_COLUMN_BOTTOM,
     FLOATING_ACTION_POPOVER_GAP,
     FLOATING_ACTION_SIZE,
     FLOATING_ACTION_STACK_GAP,
@@ -38,11 +39,12 @@ describe('floating action layout', () => {
     })
 
     // iPhone Duo, 2026-12-11: the outer display's status-bar column (about 84px) holds the action.
-    it('moves the task action into a right inset wide enough for it, centred', () => {
+    it('moves the task action into a right inset wide enough for it, centred, with a fixed corner bottom gap', () => {
         expect(isFloatingActionInInsetColumn(84)).toBe(true)
         // Fixed to the viewport, because the app tree's scroll containers clip at the inset's edge:
         // 14px from the screen's right edge puts its centre in the middle of the 84px column.
         expect(getFloatingActionPlacement(84)).toEqual({ position: 'fixed', right: 20 })
+        expect(FLOATING_ACTION_COLUMN_BOTTOM).toBe(18)
         expect(isFloatingActionInInsetColumn(FLOATING_ACTION_SIZE + 16)).toBe(true)
     })
 

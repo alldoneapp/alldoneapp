@@ -13,6 +13,13 @@ export const getFloatingActionBottom = safeAreaBottom => FLOATING_ACTION_VIEWPOR
 // The smallest margin left on each side of the task action when it sits in a side inset of its own.
 export const FLOATING_ACTION_COLUMN_GAP = 8
 
+// iPhone Duo (2026-12-15): in the right status-bar column the home indicator sits centred under the
+// content, not in the column — only the display's rounded corner lies below the "+". Adding
+// FLOATING_ACTION_VIEWPORT_GAP (24) on top of the 34px bottom safe area left a 48–58px gap under
+// the "+" (and varied by 10px between Anna and App via workspace insets). A fixed 18px bottom gap
+// sits concentrically in the corner on both displays and gives the capsules above ~30–40px more room.
+export const FLOATING_ACTION_COLUMN_BOTTOM = 18
+
 // iPhone Duo (2026-12-11): the status bar takes a column at the right edge of the outer display, empty
 // below the clock. Where the right inset holds the task action with that margin, the action sits in
 // it, centred, and leaves the whole width to the content. A landscape iPhone's camera inset (47–59px)

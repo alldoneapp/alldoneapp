@@ -79,9 +79,10 @@ export default function AppPopover({
     // SheetStatusColumn). Null for a popover, so content never reaches a detail view's column.
     const [sheetColumnSlots, setSheetColumnSlots] = useState(null)
     const [sheetContentMaxHeight, setSheetContentMaxHeight] = useState(null)
+    const [sheetWidth, setSheetWidth] = useState(null)
     const sheetContextValue = useMemo(
-        () => ({ presentation: 'sheet', contentMaxHeight: sheetContentMaxHeight }),
-        [sheetContentMaxHeight]
+        () => ({ presentation: 'sheet', contentMaxHeight: sheetContentMaxHeight, sheetWidth }),
+        [sheetContentMaxHeight, sheetWidth]
     )
 
     useLayoutEffect(() => {
@@ -167,6 +168,7 @@ export default function AppPopover({
                     modalId={modalId}
                     onStatusColumnSlots={setSheetColumnSlots}
                     onContentMaxHeight={setSheetContentMaxHeight}
+                    onSheetWidth={setSheetWidth}
                 >
                     <PreservedContentHost
                         contentNode={contentNodeRef.current}

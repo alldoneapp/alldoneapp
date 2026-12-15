@@ -15,11 +15,12 @@ import './statusColumn.css'
  * (ShellInsetPainter) and below every overlay, so the drawer, sheets and modals cover it.
  */
 // `hidden`: kept in the DOM but not shown, while another bar or a sheet owns the column.
-export default function StatusColumnBar({ top, right, buttonSize, hidden = false, children }) {
+export default function StatusColumnBar({ top, right, buttonSize, maxHeight = null, hidden = false, children }) {
     if (typeof document === 'undefined') return null
+    const scrollable = maxHeight != null
     return createPortal(
         <div
-            className="status-column-bar"
+            className={scrollable ? 'status-column-bar status-column-bar-scrollable' : 'status-column-bar'}
             data-testid="status-column-bar"
             aria-hidden={hidden || undefined}
             style={{
@@ -27,6 +28,7 @@ export default function StatusColumnBar({ top, right, buttonSize, hidden = false
                 top,
                 right,
                 width: getStatusColumnCapsuleWidth(buttonSize),
+                ...(scrollable ? { maxHeight } : null),
                 '--status-column-button-size': `${buttonSize}px`,
                 zIndex: SYSTEM_INSET_PAINT_Z_INDEX + 1,
                 // The Anna | App switch reads AnnaShell's colours, and <body> is outside the shell.

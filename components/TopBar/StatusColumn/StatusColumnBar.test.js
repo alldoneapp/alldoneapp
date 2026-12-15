@@ -115,7 +115,7 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
             expect(tree.root.findByProps({ testID: 'top-bar-mobile-statistics' })).toBeTruthy()
         })
 
-        it('stands the Anna | App switch on its end and takes 40px buttons so gold clears the "+"', () => {
+        it('stands the Anna | App switch on its end and keeps 44px buttons above the lowered "+"', () => {
             const onSelect = jest.fn()
             const tree = create(
                 <AnnaViewSwitchContext.Provider value={{ layout: 'alldone', assistantName: 'Anna', onSelect }}>
@@ -123,12 +123,25 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
                 </AnnaViewSwitchContext.Provider>
             )
             const bar = tree.root.findByType('StatusColumnBar')
-            expect(bar.props.buttonSize).toBe(40)
+            expect(bar.props.buttonSize).toBe(44)
             expect(bar.findAllByType('HomeButton')).toHaveLength(0)
             const switchNode = bar.findByType('AnnaViewSwitch')
             expect(switchNode.props.iconsOnly).toBe(true)
             act(() => switchNode.props.onSelect('chat'))
             expect(onSelect).toHaveBeenCalledWith('chat')
+        })
+
+        it('folds gold into the more panel in landscape (678x466) so capsules stay clear of the "+"', () => {
+            setWindow(678, 466)
+            const tree = create(<TopBarMobile />)
+            const bar = tree.root.findByType('StatusColumnBar')
+            expect(bar.props).toEqual(expect.objectContaining({ top: 120, buttonSize: 36, maxHeight: null }))
+            const groups = bar.findAllByType('StatusColumnGroup').map(group => group.props.testID)
+            expect(groups).toEqual(['status-column-navigation', 'status-column-notifications'])
+            expect(bar.findByType('MobileNotificationArea').props).toEqual(
+                expect.objectContaining({ columnButtonSize: 36, showGoldInMore: true })
+            )
+            expect(bar.findAllByType('GoldArea')).toHaveLength(0)
         })
 
         it('leaves the menu out beside a docked sidebar', () => {

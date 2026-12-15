@@ -21,6 +21,13 @@ import { themed } from '../../../../Themes/colorMode'
 import TabsHeader from '../GoalAssigneesModal/TabsHeader'
 import EmptyResults from '../EmptyResults'
 import { OTHER_CONTACTS_TAB, PROJECT_MEMBERS_TAB, partitionSwitcherUsers, sortPickerUsers } from './userSwitcherTabs'
+import {
+    useModalShellContentMaxHeight,
+    useModalShellPresentation,
+    useModalShellWide,
+} from '../../ModalShell/ModalShellContext'
+import { SHEET_COLUMN_CLOSE } from '../../ModalShell/SheetStatusColumn'
+import { StatusColumnIconButton, StatusColumnSlot } from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 // AT-2386: shared identity so a not-yet-loaded slice does not hand `useSelector` a fresh
 // array on every render.
@@ -57,7 +64,10 @@ export default function AssigneePickerModal({
     // AT-3190: the "Switch user" popup always opens on Project members.
     const [activeTab, setActiveTab] = useState(PROJECT_MEMBERS_TAB)
 
-    const [width, height] = useWindowSize()
+    const [, height] = useWindowSize()
+    const inSheet = useModalShellPresentation() === 'sheet'
+    const sheetMaxHeight = useModalShellContentMaxHeight()
+    const wideSheet = useModalShellWide()
 
     const isGuide = !!parentTemplateId
 
@@ -177,14 +187,19 @@ export default function AssigneePickerModal({
         }
     }, [])
 
+    const containerSizing = inSheet
+        ? [localStyles.sheetContainer, sheetMaxHeight != null && { maxHeight: sheetMaxHeight }]
+        : [applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]
+
     return (
         allUsersCount > 0 && (
-            <View
-                style={[localStyles.container, applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]}
-            >
-                <CustomScrollView style={localStyles.scroll} showsVerticalScrollIndicator={false}>
+            <View style={[localStyles.container, containerSizing]}>
+                <CustomScrollView
+                    style={[localStyles.scroll, inSheet && localStyles.sheetScroll]}
+                    showsVerticalScrollIndicator={false}
+                >
                     <Hotkeys keyName={'up,down,enter,esc'} onKeyDown={onKeyPress} filter={e => true}>
-                        <View style={{ marginBottom: 20 }}>
+                        <View style={inSheet ? localStyles.sheetHeader : localStyles.header}>
                             <Text style={[styles.title7, { color: '#ffffff' }]}>{header}</Text>
                             <Text style={[styles.body2, { color: colors.Text03 }]}>{subheader}</Text>
                         </View>
@@ -212,23 +227,33 @@ export default function AssigneePickerModal({
                         />
                     )}
 
-                    {sortedUsers.map((user, i) => {
-                        return (
-                            <ModalUserItem
-                                key={i}
-                                user={user}
-                                onPress={e => onClickUser(e, user)}
-                                selectedUserId={selectedUserId}
-                                hoverUserId={hoverUserId}
-                            />
-                        )
-                    })}
-
-                    <View style={localStyles.closeContainer}>
-                        <TouchableOpacity style={localStyles.closeButton} onPress={delayClosePopover}>
-                            <Icon name="x" size={24} color={colors.Text03} />
-                        </TouchableOpacity>
+                    <View style={wideSheet ? localStyles.wideGrid : undefined}>
+                        {sortedUsers.map((user, i) => {
+                            return (
+                                <ModalUserItem
+                                    key={i}
+                                    user={user}
+                                    onPress={e => onClickUser(e, user)}
+                                    selectedUserId={selectedUserId}
+                                    hoverUserId={hoverUserId}
+                                />
+                            )
+                        })}
                     </View>
+
+                    <StatusColumnSlot slot={SHEET_COLUMN_CLOSE}>
+                        {columnButtonSize =>
+                            columnButtonSize ? (
+                                <StatusColumnIconButton icon="x" size={columnButtonSize} onPress={delayClosePopover} />
+                            ) : (
+                                <View style={localStyles.closeContainer}>
+                                    <TouchableOpacity style={localStyles.closeButton} onPress={delayClosePopover}>
+                                        <Icon name="x" size={24} color={colors.Text03} />
+                                    </TouchableOpacity>
+                                </View>
+                            )
+                        }
+                    </StatusColumnSlot>
                 </CustomScrollView>
             </View>
         )
@@ -242,11 +267,35 @@ const localStyles = StyleSheet.create({
         boxShadow: themed.PopupShadow,
         elevation: 3,
     },
+    sheetContainer: {
+        width: '100%',
+        minWidth: 0,
+        maxWidth: '100%',
+        backgroundColor: 'transparent',
+        borderRadius: 0,
+        boxShadow: 'none',
+        elevation: 0,
+    },
     scroll: {
         paddingTop: 16,
         paddingLeft: 16,
         paddingRight: 16,
         paddingBottom: 8,
+    },
+    sheetScroll: {
+        paddingTop: 4,
+    },
+    header: {
+        marginBottom: 20,
+    },
+    sheetHeader: {
+        marginBottom: 12,
+    },
+    wideGrid: {
+        display: 'grid',
+        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        columnGap: 20,
+        rowGap: 4,
     },
     tabs: {
         marginTop: -12,

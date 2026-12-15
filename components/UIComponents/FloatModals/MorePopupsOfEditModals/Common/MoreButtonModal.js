@@ -8,6 +8,13 @@ import useWindowSize from '../../../../../utils/useWindowSize'
 import { translate } from '../../../../../i18n/TranslationService'
 import { getSafeAreaModalMaxHeight } from '../../../../../utils/modalSafeArea'
 import { themed } from '../../../../../Themes/colorMode'
+import {
+    useModalShellContentMaxHeight,
+    useModalShellPresentation,
+    useModalShellWide,
+} from '../../../ModalShell/ModalShellContext'
+import { SHEET_COLUMN_CLOSE } from '../../../ModalShell/SheetStatusColumn'
+import { StatusColumnIconButton, StatusColumnSlot } from '../../../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default function MoreButtonModal({
     children,
@@ -18,7 +25,10 @@ export default function MoreButtonModal({
     closePopover,
     delayClosePopover,
 }) {
-    const [width, height] = useWindowSize()
+    const [, height] = useWindowSize()
+    const inSheet = useModalShellPresentation() === 'sheet'
+    const sheetMaxHeight = useModalShellContentMaxHeight()
+    const wideSheet = useModalShellWide()
 
     useEffect(() => {
         document.addEventListener('keydown', onKeyDown)
@@ -34,20 +44,35 @@ export default function MoreButtonModal({
         }
     }
 
+    const containerSizing = inSheet
+        ? [localStyles.sheetContainer, sheetMaxHeight != null && { maxHeight: sheetMaxHeight }]
+        : [applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]
+
     return (
-        <View style={[localStyles.container, applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]}>
-            <CustomScrollView style={localStyles.scroll} showsVerticalScrollIndicator={false}>
-                <View style={{ marginBottom: 20 }}>
+        <View style={[localStyles.container, containerSizing]}>
+            <CustomScrollView
+                style={[localStyles.scroll, inSheet && localStyles.sheetScroll]}
+                showsVerticalScrollIndicator={false}
+            >
+                <View style={inSheet ? localStyles.sheetHeader : localStyles.header}>
                     <Text style={[styles.title7, { color: '#ffffff' }]}>{translate('More options')}</Text>
                 </View>
 
-                {children}
+                <View style={wideSheet ? localStyles.wideGrid : undefined}>{children}</View>
 
-                <View style={localStyles.closeContainer}>
-                    <TouchableOpacity style={localStyles.closeButton} onPress={delayClosePopover}>
-                        <Icon name="x" size={24} color={colors.Text03} />
-                    </TouchableOpacity>
-                </View>
+                <StatusColumnSlot slot={SHEET_COLUMN_CLOSE}>
+                    {columnButtonSize =>
+                        columnButtonSize ? (
+                            <StatusColumnIconButton icon="x" size={columnButtonSize} onPress={delayClosePopover} />
+                        ) : (
+                            <View style={localStyles.closeContainer}>
+                                <TouchableOpacity style={localStyles.closeButton} onPress={delayClosePopover}>
+                                    <Icon name="x" size={24} color={colors.Text03} />
+                                </TouchableOpacity>
+                            </View>
+                        )
+                    }
+                </StatusColumnSlot>
             </CustomScrollView>
         </View>
     )
@@ -60,11 +85,35 @@ const localStyles = StyleSheet.create({
         boxShadow: themed.PopupShadow,
         elevation: 3,
     },
+    sheetContainer: {
+        width: '100%',
+        minWidth: 0,
+        maxWidth: '100%',
+        backgroundColor: 'transparent',
+        borderRadius: 0,
+        boxShadow: 'none',
+        elevation: 0,
+    },
     scroll: {
         paddingTop: 16,
         paddingLeft: 16,
         paddingRight: 16,
         paddingBottom: 8,
+    },
+    sheetScroll: {
+        paddingTop: 4,
+    },
+    header: {
+        marginBottom: 20,
+    },
+    sheetHeader: {
+        marginBottom: 12,
+    },
+    wideGrid: {
+        display: 'grid',
+        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        columnGap: 20,
+        rowGap: 4,
     },
     closeContainer: {
         position: 'absolute',

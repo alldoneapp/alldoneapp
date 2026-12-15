@@ -5,7 +5,7 @@ import { Animated, StyleSheet, TouchableOpacity } from 'react-native'
 import Icon from '../../Icon'
 import { colors } from '../../styles/global'
 import { MODAL_Z_CONTENT } from '../../styles/modals'
-import { FLOATING_ACTION_SIZE, FLOATING_ACTION_STACK_GAP, getFloatingActionBottom } from '../floatingActionLayout'
+import { FLOATING_ACTION_COLUMN_BOTTOM, FLOATING_ACTION_SIZE, FLOATING_ACTION_STACK_GAP } from '../floatingActionLayout'
 import {
     STATUS_COLUMN_BUTTON_SIZE,
     STATUS_COLUMN_GROUP_GAP,
@@ -80,8 +80,7 @@ export default function SheetStatusColumn({ column, progress, isExiting, keyboar
         keyboardInset > 0
             ? keyboardInset + FLOATING_ACTION_STACK_GAP
             : // Centred where the "+" is centred, which is larger.
-              getFloatingActionBottom(column.safeAreaInsets.bottom || 0) +
-              (FLOATING_ACTION_SIZE - SHEET_COLUMN_PRIMARY_SIZE) / 2
+              FLOATING_ACTION_COLUMN_BOTTOM + (FLOATING_ACTION_SIZE - SHEET_COLUMN_PRIMARY_SIZE) / 2
 
     return (
         <>

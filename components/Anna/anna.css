@@ -3250,6 +3250,13 @@
     .anna-zoom-active .anna-conversation > .anna-header {
         border-radius: 13px 13px 0 0;
     }
+    /* The framed chat card already leaves 10px + 1px border below it; adding the full
+       safe-area-inset-bottom (34px on iPhone Duo) inside the card left a ~45px gap under the
+       composer. Cap it at 12px inside the card (~23px from the screen edge, clearing the home
+       indicator) while leaving desktop (inset 0 -> 8px) unchanged (2026-12-15). */
+    .anna-zoom-active .anna-composer {
+        padding-bottom: min(12px, max(8px, env(safe-area-inset-bottom, 0px)));
+    }
     .anna-zoom-active:not(.anna-chat-only) .anna-stage {
         margin: 0 10px 10px 0;
     }

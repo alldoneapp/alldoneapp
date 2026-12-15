@@ -22,6 +22,13 @@ import { getSafeAreaModalMaxHeight } from '../../../utils/modalSafeArea'
 import { themed } from '../../../Themes/colorMode'
 import { SECTION_ICONS } from '../../../utils/sectionIcons'
 import { useSelector } from 'react-redux'
+import {
+    useModalShellContentMaxHeight,
+    useModalShellPresentation,
+    useModalShellWide,
+} from '../ModalShell/ModalShellContext'
+import { SHEET_COLUMN_CLOSE } from '../ModalShell/SheetStatusColumn'
+import { StatusColumnIconButton, StatusColumnSlot } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 // `withArtifacts`, `withWiki`: the two sections the Updates header does not offer, for the section
 // picker in the "Anna on top" card (MainSectionTabsHeader, AT-3121); Wiki only inside a project.
@@ -35,9 +42,12 @@ export default function ChangeObjectListModal({
     sectionValues = null,
     focusOnOpen = false,
 }) {
-    const [width, height] = useWindowSize()
+    const [, height] = useWindowSize()
     const itemRefs = useRef([])
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
+    const inSheet = useModalShellPresentation() === 'sheet'
+    const sheetMaxHeight = useModalShellContentMaxHeight()
+    const wideSheet = useModalShellWide()
 
     const section = [
         { text: 'Tasks', icon: SECTION_ICONS[DV_TAB_ROOT_TASKS], value: DV_TAB_ROOT_TASKS, shortcut: '1' },
@@ -86,14 +96,18 @@ export default function ChangeObjectListModal({
         if (event.preventDefault) event.preventDefault()
     }
 
+    const containerSizing = inSheet
+        ? [localStyles.sheetContainer, sheetMaxHeight != null && { maxHeight: sheetMaxHeight }]
+        : [applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]
+
     return (
-        <View
-            style={[localStyles.container, applyPopoverWidth(), { maxHeight: getSafeAreaModalMaxHeight(height) }]}
-            onKeyDown={onKeyDown}
-        >
-            <CustomScrollView style={localStyles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={[localStyles.container, containerSizing]} onKeyDown={onKeyDown}>
+            <CustomScrollView
+                style={[localStyles.scroll, inSheet && localStyles.sheetScroll]}
+                showsVerticalScrollIndicator={false}
+            >
                 <Hotkeys keyName={'esc'} onKeyDown={closePopover} filter={e => true}>
-                    <View style={{ marginBottom: 20 }}>
+                    <View style={inSheet ? localStyles.sheetHeader : localStyles.header}>
                         <Text style={[styles.title7, { color: '#ffffff' }]}>{translate('Switch section')}</Text>
                         <Text style={[styles.body2, { color: colors.Text03 }]}>
                             {translate('Select the section you want to switch to')}
@@ -101,20 +115,30 @@ export default function ChangeObjectListModal({
                     </View>
                 </Hotkeys>
 
-                {section.map((item, index) => (
-                    <ChangeObjectListModalItem
-                        key={item.text}
-                        ref={node => (itemRefs.current[index] = node)}
-                        sectionItem={item}
-                        closePopover={closePopover}
-                    />
-                ))}
-
-                <View style={localStyles.closeContainer}>
-                    <TouchableOpacity style={localStyles.closeButton} onPress={closePopover}>
-                        <Icon name="x" size={24} color={colors.Text03} />
-                    </TouchableOpacity>
+                <View style={wideSheet ? localStyles.wideGrid : undefined}>
+                    {section.map((item, index) => (
+                        <ChangeObjectListModalItem
+                            key={item.text}
+                            ref={node => (itemRefs.current[index] = node)}
+                            sectionItem={item}
+                            closePopover={closePopover}
+                        />
+                    ))}
                 </View>
+
+                <StatusColumnSlot slot={SHEET_COLUMN_CLOSE}>
+                    {columnButtonSize =>
+                        columnButtonSize ? (
+                            <StatusColumnIconButton icon="x" size={columnButtonSize} onPress={closePopover} />
+                        ) : (
+                            <View style={localStyles.closeContainer}>
+                                <TouchableOpacity style={localStyles.closeButton} onPress={closePopover}>
+                                    <Icon name="x" size={24} color={colors.Text03} />
+                                </TouchableOpacity>
+                            </View>
+                        )
+                    }
+                </StatusColumnSlot>
             </CustomScrollView>
         </View>
     )
@@ -127,9 +151,33 @@ const localStyles = StyleSheet.create({
         boxShadow: themed.PopupShadow,
         elevation: 3,
     },
+    sheetContainer: {
+        width: '100%',
+        minWidth: 0,
+        maxWidth: '100%',
+        backgroundColor: 'transparent',
+        borderRadius: 0,
+        boxShadow: 'none',
+        elevation: 0,
+    },
     scroll: {
         padding: 16,
         paddingBottom: 8,
+    },
+    sheetScroll: {
+        paddingTop: 4,
+    },
+    header: {
+        marginBottom: 20,
+    },
+    sheetHeader: {
+        marginBottom: 12,
+    },
+    wideGrid: {
+        display: 'grid',
+        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        columnGap: 20,
+        rowGap: 4,
     },
     closeContainer: {
         position: 'absolute',

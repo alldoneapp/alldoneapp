@@ -31,6 +31,7 @@ jest.mock('react-redux', () => ({
         }),
 }))
 jest.mock('../TasksStatisticsArea', () => () => <button data-testid="tasks-statistics">tasks</button>)
+jest.mock('../GoldArea', () => () => <div data-testid="gold-area" />)
 jest.mock('../QuotaBar/QuotaBar', () => ({
     __esModule: true,
     default: () => <div data-testid="quota-bar" />,
@@ -73,9 +74,17 @@ describe('StatusColumnMoreButton', () => {
         expect(panel()).not.toBeNull()
         expect(screen.getByTestId('tasks-statistics')).toBeTruthy()
         expect(screen.getByTestId('quota-bar')).toBeTruthy()
+        expect(screen.queryByTestId('gold-area')).toBeNull()
         expect(mockPopoverProps).toMatchObject({ useSheet: false, position: ['left'] })
         // Glass like the column: dark mode keeps the page's tokens, not a popover's light palette.
         expect(panel().getAttribute('data-ad-page-palette')).toBe('true')
+    })
+
+    it('includes gold in the glass panel when the column folds gold on short landscape displays', () => {
+        render(<StatusColumnMoreButton showGold />)
+        fireEvent.click(screen.getByTestId('top-bar-more-button'))
+        expect(screen.getByTestId('gold-area')).toBeTruthy()
+        expect(screen.getByTestId('tasks-statistics')).toBeTruthy()
     })
 
     it('closes on a second tap, a tap outside, Escape, and after opening a statistic', () => {

@@ -1692,10 +1692,16 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   "+", the capsules and the sheet column there, never closer than the column gap to the content.
 - **Geometry** (`statusColumnLayout.js`, measured in the simulator): the capsules start at 168
   (portrait, below camera, clock and ring, which end at 150) or 120 (landscape, below the ring at 98)
-  and end a stack gap above the "+", whose bottom includes the 34px home indicator. The button size is
-  the largest of 44/40/36 that fits (`getStatusColumnButtonSize`): 44 with menu and home, 40 with the
-  Anna | App switch. A change to the capsules' padding, border or gaps must change the model too
-  (`statusColumn.css` and `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
+  and end a stack gap above the "+", which sits at a fixed `FLOATING_ACTION_COLUMN_BOTTOM` (18px)
+  corner offset in the column on both displays (the home indicator is centred under the content, not
+  in the column; 2026-12-15). The button size is the largest of 44/40/36/32 that fits
+  (`resolveStatusColumnLayout`): 44px now fits on both portrait outer display and landscape inner
+  display (including the Anna | App switch). On short landscape heights (outer display rotated,
+  678x466), Gold folds into the ⋯ glass panel (`goldInMore`, `StatusColumnMoreButton showGold`) when
+  all three capsules cannot fit at 36px, and if even the trimmed stack overflows (e.g. with a Live
+  Activity in landscape) `StatusColumnBar` caps `maxHeight` to scroll above the "+". A change to the
+  capsules' padding, border or gaps must change the model too (`statusColumn.css` and
+  `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
 - **Live Activity clearance in the iOS shell** (2026-12-15). When a Live Activity runs in the Duo's
   right status-bar column, iOS places its pill above the clock and pushes the clock and 4G/Wi-Fi ring
   down by ~95pt (to ~193–202pt on the inner display), burying the Home capsule behind the clock and
@@ -1753,10 +1759,17 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   (`StatusColumnBar hidden`): unmounting them unmounted the button and closed its sheet at once, so
   Karsten saw "nothing happens" (2026-12-14). `CopyLinkButton` shows a ✓ for 1.5s after copying: its
   "Link copied" tooltip only opens on a mouse click.
-- **Bottom sheets beside the column** (same day; replaces a first fix that held the status bar light
-  beside a dark sheet). The card ends at the column's edge (`right += safeAreaInsets.right`) and is
-  marked `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the
-  column shows the page under the scrim, and the clock and Wi-Fi ring keep the page's colour.
+- **Bottom sheets beside the column** (same day; updated 2026-12-15 for the inner display). The card
+  ends at the column's edge (`Math.max(portalInsets.right, columnInsetRight)`) and is marked
+  `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the column shows
+  the page under the scrim, and the clock and Wi-Fi ring keep the page's colour. `BottomSheet`
+  resolves `columnInsetRight` through `getFloatingActionInsetRight` (so AnnaShell's workspace viewport
+  stripping `safeAreaInsets.right` on the inner display no longer disables `SheetStatusColumn` or
+  lets `ShellInsetPainter` paint the dark sheet colour across the right column), ignores hidden
+  workspace `portalInsets` in Anna chat-only mode, and publishes `sheetWidth` via `ModalShellContext`
+  (`useModalShellWide`, `>= 560px`) so `MoreButtonModal`, `ChangeObjectListModal` and
+  `AssigneePickerModal` drop their 305px card chrome, move × into `SHEET_COLUMN_CLOSE`, and lay out
+  items in a 2-column grid on wide sheets.
   `SheetStatusColumn` (inside `BottomSheet`) claims the column while the sheet is open and draws:
   the close capsule right below the system glyphs (a popup's own `FollowUp/CloseButton`, and global
   search's ×, portal there through `SHEET_COLUMN_CLOSE`; without one a plain × closes like the

@@ -31,7 +31,13 @@ import StatusColumnMoreButton from './StatusColumnMoreButton'
 
 // `columnButtonSize`: in the iPhone Duo's status-bar column (StatusColumnBar), the buttons stacked as
 // circles of that size.
-export default function MobileNotificationArea({ expandSecondaryBar, compact, columnButtonSize, showMore = true }) {
+export default function MobileNotificationArea({
+    expandSecondaryBar,
+    compact,
+    columnButtonSize,
+    showMore = true,
+    showGoldInMore = false,
+}) {
     const dispatch = useDispatch()
     const themeName = useSelector(state => state.loggedUser.themeName)
     const followedFeedsAmount = useSelector(getFollowedFeedAmount)
@@ -124,6 +130,7 @@ export default function MobileNotificationArea({ expandSecondaryBar, compact, co
                     style={buttonStyle}
                     selectedStyle={selectedStyle}
                     color={theme.moreVerticalIcon}
+                    showGold={showGoldInMore}
                 />
             )}
             {showMore && !column && (

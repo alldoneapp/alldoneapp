@@ -7,10 +7,10 @@ import '../../../utils/nativeStatusColumn'
 import {
     getNativeStatusColumnTop,
     getStatusColumnBottomLimit,
-    getStatusColumnButtonSize,
     getStatusColumnRight,
     getStatusColumnTop,
     hasStatusColumn,
+    resolveStatusColumnLayout,
     STATUS_COLUMN_TOP_CHANGE_EVENT,
 } from './statusColumnLayout'
 
@@ -63,7 +63,7 @@ const subscribeNativeTop = listener => {
  * or remove the column (a fold, a 180° turn), and when the native iOS shell reports a new occlusion
  * top (e.g. a Live Activity appearing or ending in the column).
  */
-export default function useStatusColumn({ enabled = true, groups = [] } = {}) {
+export default function useStatusColumn({ enabled = true, groups = [], collapsibleGold = false } = {}) {
     useWindowSize()
     const nativeTop = useSyncExternalStore(subscribeNativeTop, getNativeStatusColumnTop, () => null)
     const insets = typeof window === 'undefined' ? null : getSafeAreaInsets()
@@ -71,10 +71,19 @@ export default function useStatusColumn({ enabled = true, groups = [] } = {}) {
     const owner = useColumnClaim(inColumn)
     if (!inColumn) return { inColumn: false, owner: false }
     const top = getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard(), nativeTop)
-    const buttonSize = getStatusColumnButtonSize({
+    const { buttonSize, goldInMore, maxHeight } = resolveStatusColumnLayout({
         groups,
         top,
-        bottomLimit: getStatusColumnBottomLimit(window.innerHeight, insets.bottom),
+        bottomLimit: getStatusColumnBottomLimit(window.innerHeight),
+        collapsibleGold,
     })
-    return { inColumn: true, owner, top, buttonSize, right: getStatusColumnRight(insets.right, buttonSize) }
+    return {
+        inColumn: true,
+        owner,
+        top,
+        buttonSize,
+        goldInMore,
+        maxHeight,
+        right: getStatusColumnRight(insets.right, buttonSize),
+    }
 }

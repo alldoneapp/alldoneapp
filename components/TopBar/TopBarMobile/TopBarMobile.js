@@ -70,6 +70,7 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     const column = useStatusColumn({
         enabled: !isAnonymous && !behindChat,
         groups: [{ buttons: navigationButtons }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
+        collapsibleGold: true,
     })
     const columnButtonStyle = column.inColumn && {
         width: column.buttonSize,
@@ -112,7 +113,12 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     }
 
     const columnBar = column.owner && (
-        <StatusColumnBar top={column.top} right={column.right} buttonSize={column.buttonSize}>
+        <StatusColumnBar
+            top={column.top}
+            right={column.right}
+            buttonSize={column.buttonSize}
+            maxHeight={column.maxHeight}
+        >
             <StatusColumnGroup testID="status-column-navigation">
                 {showMenu && !sidebarDocked && (
                     <MobileMenuButton
@@ -131,11 +137,17 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
                 )}
             </StatusColumnGroup>
             <StatusColumnGroup testID="status-column-notifications">
-                <MobileNotificationArea expandSecondaryBar={expandSecondaryBar} columnButtonSize={column.buttonSize} />
+                <MobileNotificationArea
+                    expandSecondaryBar={expandSecondaryBar}
+                    columnButtonSize={column.buttonSize}
+                    showGoldInMore={column.goldInMore}
+                />
             </StatusColumnGroup>
-            <StatusColumnGroup testID="status-column-gold">
-                <GoldArea vertical />
-            </StatusColumnGroup>
+            {!column.goldInMore && (
+                <StatusColumnGroup testID="status-column-gold">
+                    <GoldArea vertical />
+                </StatusColumnGroup>
+            )}
         </StatusColumnBar>
     )
 

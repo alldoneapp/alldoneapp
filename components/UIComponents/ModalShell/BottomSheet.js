@@ -13,7 +13,10 @@ import {
     MODAL_Z_CONTENT,
 } from '../../styles/modals'
 import useModalSizing from '../../../hooks/useModalSizing'
+import useWorkspaceViewport from '../../../hooks/useWorkspaceViewport'
 import useEscapeKey from '../../../hooks/useEscapeKey'
+import { getSafeAreaInsets } from '../../../utils/safeAreaInsets'
+import { getFloatingActionInsetRight } from '../floatingActionLayout'
 import { highResNow, registerPopupDismiss, shouldIgnorePressFromBeforeOpen } from '../../../utils/popupDismissGuard'
 import { lockBodyScroll, unlockBodyScroll } from '../../../utils/bodyScrollLock'
 import { pushSheetHistoryLayer, releaseSheetHistoryLayer } from '../../../utils/sheetHistoryLayers'
@@ -55,6 +58,7 @@ export const SHEET_BESIDE_COLUMN_TOP_GAP = 8
 // the column keeps showing the page under the scrim behind the sheet's own buttons.
 const SHEET_DATASET = { adPopup: 'true' }
 const SHEET_BESIDE_COLUMN_DATASET = { adPopup: 'true', insetPaint: 'skip' }
+const EMPTY_PORTAL_INSETS = Object.freeze({})
 
 const FOCUSABLE_SELECTOR =
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -98,9 +102,21 @@ export default function BottomSheet({
     modalId,
     onStatusColumnSlots,
     onContentMaxHeight,
+    onSheetWidth,
     children,
 }) {
-    const { keyboardInset, safeAreaInsets, windowHeight, portalInsets = {} } = useModalSizing()
+    const { keyboardInset, safeAreaInsets, windowWidth, windowHeight, portalInsets = {} } = useModalSizing()
+    const workspaceViewport = useWorkspaceViewport()
+    // When the Alldone workspace pane is hidden (Anna chat-only mode on the iPhone Duo), a sheet
+    // opened from the status-bar column (e.g. "+") belongs to the whole screen, not the hidden pane.
+    const effectivePortalInsets = workspaceViewport?.hidden ? EMPTY_PORTAL_INSETS : portalInsets
+    const screenInsets = getSafeAreaInsets()
+    const columnInsetRight = getFloatingActionInsetRight({
+        paneInsetRight: safeAreaInsets.right,
+        screenInsetRight: screenInsets.right,
+        viewport: workspaceViewport,
+        windowWidth: typeof window !== 'undefined' ? window.innerWidth : 0,
+    })
     // Kept true for MODAL_EXIT_MS after isOpen flips false so the slide-out
     // can play; the render gate below is this, not isOpen.
     const [isMounted, setIsMounted] = useState(!!isOpen)
@@ -123,8 +139,12 @@ export default function BottomSheet({
     const handleRef = useRef(null)
     const sheetNodeRef = useRef(null)
     // iPhone Duo: the card leaves the status-bar column free; its close button and primary action
-    // stand there instead (SheetStatusColumn).
-    const statusColumn = useSheetStatusColumn({ safeAreaInsets, isOpen })
+    // stand there instead (SheetStatusColumn). Pass the resolved column inset because on the inner
+    // display AnnaShell's workspace viewport strips the right inset off safeAreaInsets.
+    const statusColumn = useSheetStatusColumn({
+        safeAreaInsets: { ...safeAreaInsets, right: columnInsetRight },
+        isOpen,
+    })
     // AppPopover renders its content outside this tree (a preserved DOM host): hand it the slots.
     useEffect(() => {
         if (!onStatusColumnSlots) return undefined
@@ -411,17 +431,29 @@ export default function BottomSheet({
     // pads its content above it. That avoids exposing a detached strip of the
     // page/backdrop below the sheet. When the keyboard is open it already
     // covers that safe area, so the whole sheet rides above the keyboard.
-    const bottomPadding = SHEET_BOTTOM_PADDING + (keyboardOpen ? 0 : safeAreaInsets.bottom)
+    const bottomSafeArea =
+        workspaceViewport?.hidden && safeAreaInsets.bottom > 0 ? screenInsets.bottom : safeAreaInsets.bottom
+    const bottomPadding = SHEET_BOTTOM_PADDING + (keyboardOpen ? 0 : bottomSafeArea)
     const sheetMaxHeight = Math.max(windowHeight - keyboardInset - safeAreaInsets.top - topGap, 0)
     const contentMaxHeight = Math.max(sheetMaxHeight - HANDLE_STRIP_HEIGHT - bottomPadding, 0)
-    // Content that sizes itself (the comment popup) reads the room it has from the shell context;
-    // AppPopover renders its content outside this tree, so it is handed the number too.
-    const shellContextValue = useMemo(() => ({ presentation: 'sheet', contentMaxHeight }), [contentMaxHeight])
+    const sheetRight = Math.max(effectivePortalInsets.right || 0, statusColumn.active ? columnInsetRight : 0)
+    const sheetWidth = Math.max(windowWidth - (effectivePortalInsets.left || 0) - sheetRight, 0)
+    // Content that sizes itself (the comment popup, wide menu sheets) reads the room it has from
+    // the shell context; AppPopover renders its content outside this tree, so it is handed both.
+    const shellContextValue = useMemo(
+        () => ({ presentation: 'sheet', contentMaxHeight, sheetWidth }),
+        [contentMaxHeight, sheetWidth]
+    )
     useEffect(() => {
         if (!onContentMaxHeight) return undefined
         onContentMaxHeight(contentMaxHeight)
         return undefined
     }, [contentMaxHeight, onContentMaxHeight])
+    useEffect(() => {
+        if (!onSheetWidth) return undefined
+        onSheetWidth(sheetWidth)
+        return undefined
+    }, [sheetWidth, onSheetWidth])
 
     if (!isMounted || typeof document === 'undefined') return null
 
@@ -429,7 +461,8 @@ export default function BottomSheet({
     // nor deliver one to its own rows — pointer events fall through to
     // nothing (the dismiss-replay guard already covers the row underneath).
     const isExiting = !isOpen
-    const bottom = (portalInsets.bottom || 0) + (keyboardOpen ? keyboardInset : 0)
+    const bottom = (effectivePortalInsets.bottom || 0) + (keyboardOpen ? keyboardInset : 0)
+    const backdropInsets = statusColumn.active ? { ...effectivePortalInsets, right: 0 } : effectivePortalInsets
     const overdragBleedHeight = dragY.interpolate({
         inputRange: [-BOTTOM_SHEET_UPWARD_DRAG_LIMIT, 0],
         outputRange: [BOTTOM_SHEET_UPWARD_DRAG_LIMIT, 0],
@@ -454,7 +487,7 @@ export default function BottomSheet({
                     onClick={onBackdropPress}
                     style={[
                         localStyles.backdrop,
-                        portalInsets,
+                        backdropInsets,
                         { opacity: progress },
                         isExiting && NO_POINTER_EVENTS_STYLE,
                     ]}
@@ -470,8 +503,8 @@ export default function BottomSheet({
                         localStyles.sheet,
                         isExiting && NO_POINTER_EVENTS_STYLE,
                         {
-                            left: portalInsets.left || 0,
-                            right: (portalInsets.right || 0) + (statusColumn.active ? safeAreaInsets.right : 0),
+                            left: effectivePortalInsets.left || 0,
+                            right: sheetRight,
                             bottom,
                             maxHeight: sheetMaxHeight,
                             paddingBottom: bottomPadding,

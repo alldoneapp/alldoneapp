@@ -8,6 +8,7 @@ import Icon from '../../Icon'
 import QuotaBar, { QUOTA_BAR_MOBILE } from '../QuotaBar/QuotaBar'
 import PremiumBar from '../PremiumBar/PremiumBar'
 import TasksStatisticsArea from '../TasksStatisticsArea'
+import GoldArea from '../GoldArea'
 import { PLAN_STATUS_PREMIUM } from '../../Premium/PremiumHelper'
 import { SELECTED_TOP_BAR_ICON_COLOR } from '../topBarNavSelection'
 import { PAGE_PALETTE_SCOPE_ATTRIBUTE } from '../../../Themes/colorMode'
@@ -21,7 +22,7 @@ import './statusColumnMorePanel.css'
  * panel right beside the button instead. A second tap, a tap outside, Escape, or opening one of the
  * statistics closes it.
  */
-export default function StatusColumnMoreButton({ style, selectedStyle, color }) {
+export default function StatusColumnMoreButton({ style, selectedStyle, color, showGold = false }) {
     const premiumStatus = useSelector(state => state.loggedUser.premium.status)
     const [open, setOpen] = useState(false)
     const close = () => setOpen(false)
@@ -42,6 +43,7 @@ export default function StatusColumnMoreButton({ style, selectedStyle, color }) 
             onClick={close}
         >
             <div className="status-column-more-panel">
+                {showGold && <GoldArea />}
                 <TasksStatisticsArea compact />
                 {premiumStatus === PLAN_STATUS_PREMIUM ? (
                     <PremiumBar size={QUOTA_BAR_MOBILE} />

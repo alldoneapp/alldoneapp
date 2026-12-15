@@ -48,7 +48,11 @@ export const getStripColumnGroups = ({ showSwitch = true, canSplit = false } = {
 
 export default function AnnaTopStrip(props) {
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
-    const column = useStatusColumn({ enabled: !isAnonymous, groups: getStripColumnGroups(props) })
+    const column = useStatusColumn({
+        enabled: !isAnonymous,
+        groups: getStripColumnGroups(props),
+        collapsibleGold: true,
+    })
     if (column.inColumn) return column.owner ? <AnnaStripColumn {...props} column={column} /> : null
     return <AnnaStripRow {...props} />
 }
@@ -73,7 +77,12 @@ function AnnaStripColumn({
         backgroundColor: 'transparent',
     }
     return (
-        <StatusColumnBar top={column.top} right={column.right} buttonSize={column.buttonSize}>
+        <StatusColumnBar
+            top={column.top}
+            right={column.right}
+            buttonSize={column.buttonSize}
+            maxHeight={column.maxHeight}
+        >
             <StatusColumnGroup testID="status-column-navigation" onClickCapture={showSwitch ? undefined : onLeaveChat}>
                 {showSwitch ? (
                     <AnnaViewSwitch
@@ -90,11 +99,13 @@ function AnnaStripColumn({
                 )}
             </StatusColumnGroup>
             <StatusColumnGroup testID="status-column-notifications" onClickCapture={onLeaveChat}>
-                <MobileNotificationArea columnButtonSize={column.buttonSize} />
+                <MobileNotificationArea columnButtonSize={column.buttonSize} showGoldInMore={column.goldInMore} />
             </StatusColumnGroup>
-            <StatusColumnGroup testID="status-column-gold" onClickCapture={onLeaveChat}>
-                <GoldArea vertical />
-            </StatusColumnGroup>
+            {!column.goldInMore && (
+                <StatusColumnGroup testID="status-column-gold" onClickCapture={onLeaveChat}>
+                    <GoldArea vertical />
+                </StatusColumnGroup>
+            )}
         </StatusColumnBar>
     )
 }

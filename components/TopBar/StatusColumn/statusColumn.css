@@ -9,6 +9,17 @@
     gap: 10px; /* STATUS_COLUMN_GROUP_GAP */
     pointer-events: none;
 }
+.status-column-bar-scrollable {
+    overflow-y: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+    box-sizing: content-box;
+    padding-inline: 12px;
+    margin-right: -12px;
+}
+.status-column-bar-scrollable::-webkit-scrollbar {
+    display: none;
+}
 .status-column-capsule {
     display: flex;
     flex-direction: column;
