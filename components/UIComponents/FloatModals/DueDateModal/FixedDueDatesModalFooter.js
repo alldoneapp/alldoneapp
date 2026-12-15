@@ -9,6 +9,7 @@ import AutoPostpone from './AutoPostpone'
 import { BACKLOG_DATE_NUMERIC } from '../../../TaskListView/Utils/TasksHelper'
 
 export default function FixedDueDatesModalFooter({
+    compact,
     task,
     inParentGoal,
     projectId,
@@ -29,8 +30,9 @@ export default function FixedDueDatesModalFooter({
     const lastSelectedDueDate = useSelector(state => state.lastSelectedDueDate)
 
     return (
-        <View style={[localStyles.estimationSection, localStyles.estimationLastSection]}>
+        <View style={[localStyles.estimationSection, !compact && localStyles.estimationLastSection]}>
             <DateItemSection
+                compact={compact}
                 dateData={{
                     text: 'Last selected',
                     date:
@@ -50,9 +52,10 @@ export default function FixedDueDatesModalFooter({
                 closePopover={closePopover}
                 updateParentGoalReminderDate={updateParentGoalReminderDate}
             />
-            <CustomDate setVisibleCalendar={setVisibleCalendar} />
+            <CustomDate compact={compact} setVisibleCalendar={setVisibleCalendar} />
             {showAutoPostpone && (
                 <AutoPostpone
+                    compact={compact}
                     projectId={projectId}
                     task={task}
                     tasks={tasks}

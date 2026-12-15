@@ -10,7 +10,15 @@ import medium from '../../assets/fonts/Roboto-Medium.ttf'
 import Backend from '../../utils/BackendBridge'
 import { setLanguage } from '../../i18n/TranslationService'
 import store from '../../redux/store'
-import { startLoadingData, toggleSmallScreen, toggleSmallScreenNavigation, storeCurrentUser } from '../../redux/actions'
+import DueDateSinglePopup from '../../components/UIComponents/DueDateSinglePopup'
+import {
+    showSwipeDueDatePopup,
+    setSwipeDueDatePopupData,
+    startLoadingData,
+    toggleSmallScreen,
+    toggleSmallScreenNavigation,
+    storeCurrentUser,
+} from '../../redux/actions'
 import '../../components/Anna/anna.css'
 import { colors } from '../../components/styles/global'
 import { useWorkspaceViewportOwner } from '../../hooks/useWorkspaceViewport'
@@ -85,6 +93,9 @@ store.dispatch({ type: 'Switch project', index: params.has('allProjects') ? ALL_
 // LoadingData shares the "+" baseline; keep it visible for the geometry checks.
 store.dispatch(startLoadingData())
 installEscapeStack()
+if (params.has('postpone')) {
+    store.dispatch([showSwipeDueDatePopup(), setSwipeDueDatePopupData({ projectId, isProjectPostpone: true })])
+}
 
 // Same inputs as AppNavigator's responsive flags (outer view width, compact nav in assistant mode).
 const syncResponsive = () => {
@@ -207,6 +218,7 @@ function WorkspaceColumn() {
 createRoot(document.getElementById('root')).render(
     <Provider store={store}>
         <WorkspaceColumn />
+        {params.has('postpone') && <DueDateSinglePopup />}
         <FloatingAddTaskButton slot="column" />
     </Provider>
 )

@@ -322,6 +322,34 @@ async function checkShortSheets(browser) {
             'Only the title scrolls and its end stays visible'
         )
         await submit.tap({ trial: true })
+        const checkDates = async () => {
+            const box = await content.boundingBox()
+            const today = await content
+                .getByText(/^Heute/)
+                .first()
+                .boundingBox()
+            const interval = await content
+                .getByText(/^In 30 Tagen/)
+                .first()
+                .boundingBox()
+            const auto = await content
+                .getByText(/^Automatisch verschieben/)
+                .first()
+                .boundingBox()
+            if (width >= 900) {
+                assert.ok(today.x < interval.x && interval.x < auto.x, 'Separate date, interval and action columns')
+                for (const item of [today, interval, auto]) {
+                    assert.ok(
+                        item.y >= box.y &&
+                            item.y + item.height <= box.y + box.height &&
+                            item.x + item.width <= box.x + box.width,
+                        'Postpone choices fit without scrolling'
+                    )
+                }
+            } else {
+                assert.ok(today.y < interval.y && interval.y < auto.y, 'Single list on a narrow phone')
+            }
+        }
         const controls =
             width === 375
                 ? ['assignee', 'privacy']
@@ -341,6 +369,7 @@ async function checkShortSheets(browser) {
             await page.waitForTimeout(350)
             await screenshot(control)
             await checkSheet(control)
+            if (control === 'due-date') await checkDates()
             if (control === 'assignee' || control === 'privacy') {
                 const action = page.getByText(control === 'assignee' ? 'Zuweisen' : 'Privatsphäre einstellen', {
                     exact: true,
@@ -358,6 +387,13 @@ async function checkShortSheets(browser) {
             await page.keyboard.press('Escape')
             await editor.waitFor()
         }
+        await page.setViewportSize({ width, height })
+        await page.goto('http://127.0.0.1:' + server.address().port + '/?fullscreen=1&de=1&postpone=1')
+        await content.getByText('Projekt-Tasks verschieben').waitFor()
+        await page.waitForTimeout(350)
+        await screenshot('postpone')
+        await checkSheet('project postpone')
+        await checkDates()
         assert.deepEqual(errors, [])
         console.log('PASS short sheets', width, controls.join(', '))
         await page.close()

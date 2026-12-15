@@ -25,6 +25,7 @@ import { postponeGoalWithMotion } from '../../../TaskListView/OpenTasksView/goal
 import { postponeTaskWithMotion } from '../../../TaskListView/TaskItem/TaskPresentation/taskPostponeMotion'
 
 export default function AutoPostpone({
+    compact,
     projectId,
     task,
     tasks,
@@ -40,7 +41,7 @@ export default function AutoPostpone({
 }) {
     const dispatch = useDispatch()
     const currentUserId = useSelector(state => state.currentUser.uid)
-    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
+    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation) || compact
     const [applying, setApplying] = useState(false)
 
     const autoPostpone = async () => {
@@ -167,8 +168,8 @@ export default function AutoPostpone({
         >
             <Hotkeys key={9} keyName={'A'} onKeyDown={(sht, event) => autoPostpone(event)} filter={e => true}>
                 <View style={localStyles.dateSectionItem}>
-                    <View style={localStyles.sectionItemText}>
-                        <Text style={[styles.subtitle1, { color: '#ffffff' }]}>
+                    <View style={[localStyles.sectionItemText, compact && { flexShrink: 1, minWidth: 0 }]}>
+                        <Text style={[styles.subtitle1, { color: '#ffffff' }, compact && { flexShrink: 1 }]}>
                             {translate('Auto postpone')}{' '}
                             {date ? (
                                 date === BACKLOG_DATE_NUMERIC ? (

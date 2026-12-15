@@ -55,6 +55,8 @@ function DueDateModal({
 }) {
     const currentUser = useSelector(state => state.currentUser)
     const sheetStyle = useShortSheetStyle()
+    // A wide, short sheet fits the two date groups and the other actions side by side.
+    const columns = !!sheetStyle && windowSize[0] >= 900
     const projectApplying = useRef(false)
     const [parentGoal, setParentGoal] = useState(null)
     const [visibleCalendar, setVisibleCalendar] = useState(false)
@@ -240,6 +242,7 @@ function DueDateModal({
                 applyPopoverWidth(),
                 { maxHeight: getSafeAreaModalMaxHeight(windowSize[1]) },
                 sheetStyle,
+                columns && { paddingVertical: 3 },
             ]}
         >
             <CustomScrollView showsVerticalScrollIndicator={false}>
@@ -293,26 +296,27 @@ function DueDateModal({
                         previousMilestoneDate={previousMilestoneDate}
                     />
                 ) : (
-                    <View>
-                        <FixedDueDatesModal
-                            inParentGoal={inParentGoal}
-                            task={task}
-                            projectId={projectId}
-                            closePopover={closePopover}
-                            delayClosePopover={postponeProject ? () => {} : delayClosePopover}
-                            saveDueDateBeforeSaveTask={wrappedSaveDueDate}
-                            multipleTasks={multipleTasks}
-                            tasks={taskList}
-                            isObservedTabActive={activeTab === OBSERVERS_TAB}
-                            setToBacklogBeforeSaveTask={wrappedSetToBacklog}
-                            updateParentGoalReminderDate={updateParentGoalReminderDate}
-                            goalCompletionDate={parentGoal ? parentGoal.completionMilestoneDate : goalCompletionDate}
-                            setShowGoalBasedOptions={setShowGoalBasedOptions}
-                            parentGoal={parentGoal || goal}
-                            setPreviousMilestoneDate={setPreviousMilestoneDate}
-                        />
-                        <View style={localStyles.sectionSeparator} />
+                    <FixedDueDatesModal
+                        compact={!!sheetStyle}
+                        columns={columns}
+                        inParentGoal={inParentGoal}
+                        task={task}
+                        projectId={projectId}
+                        closePopover={closePopover}
+                        delayClosePopover={postponeProject ? () => {} : delayClosePopover}
+                        saveDueDateBeforeSaveTask={wrappedSaveDueDate}
+                        multipleTasks={multipleTasks}
+                        tasks={taskList}
+                        isObservedTabActive={activeTab === OBSERVERS_TAB}
+                        setToBacklogBeforeSaveTask={wrappedSetToBacklog}
+                        updateParentGoalReminderDate={updateParentGoalReminderDate}
+                        goalCompletionDate={parentGoal ? parentGoal.completionMilestoneDate : goalCompletionDate}
+                        setShowGoalBasedOptions={setShowGoalBasedOptions}
+                        parentGoal={parentGoal || goal}
+                        setPreviousMilestoneDate={setPreviousMilestoneDate}
+                    >
                         <FixedDueDatesModalFooter
+                            compact={!!sheetStyle}
                             inParentGoal={inParentGoal}
                             task={task}
                             projectId={projectId}
@@ -330,7 +334,7 @@ function DueDateModal({
                             postponeProject={postponeProject ? () => runProjectPostpone(undefined, 'auto') : undefined}
                             wrapSingleTaskPostpone={withEmailArchive}
                         />
-                    </View>
+                    </FixedDueDatesModal>
                 )}
             </CustomScrollView>
         </View>

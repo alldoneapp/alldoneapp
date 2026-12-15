@@ -16,6 +16,9 @@ import { setTaskToBacklog } from '../../../../utils/backends/Tasks/tasksFirestor
 import { themed } from '../../../../Themes/colorMode'
 
 export default function FixedDueDatesModal({
+    compact,
+    columns,
+    children,
     task,
     inParentGoal,
     projectId,
@@ -98,56 +101,42 @@ export default function FixedDueDatesModal({
         if (parentGoal) getPreviousMilestoneDate()
     }, [showThirdGroup, parentGoal])
 
-    return (
-        <View>
-            <View style={localStyles.estimationSection}>
-                {datesFirstGroup.map(dateData => {
-                    return (
-                        <DateItemSection
-                            inParentGoal={inParentGoal}
-                            key={dateData.text}
-                            dateData={dateData}
-                            task={task}
-                            delayClosePopover={delayClosePopover}
-                            saveDueDateBeforeSaveTask={saveDueDateBeforeSaveTask}
-                            isObservedTabActive={isObservedTabActive}
-                            multipleTasks={multipleTasks}
-                            tasks={tasks}
-                            projectId={projectId}
-                            closePopover={closePopover}
-                            updateParentGoalReminderDate={updateParentGoalReminderDate}
-                        />
-                    )
-                })}
+    const divider = <View style={[localStyles.sectionSeparator, compact && { marginVertical: 2 }]} />
+    const groupDivider = columns ? <View style={localStyles.columnDivider} /> : divider
+    const renderDate = dateData => (
+        <DateItemSection
+            key={dateData.text}
+            compact={compact}
+            dateData={dateData}
+            task={task}
+            delayClosePopover={delayClosePopover}
+            saveDueDateBeforeSaveTask={saveDueDateBeforeSaveTask}
+            isObservedTabActive={isObservedTabActive}
+            multipleTasks={multipleTasks}
+            tasks={tasks}
+            inParentGoal={inParentGoal}
+            projectId={projectId}
+            closePopover={closePopover}
+            updateParentGoalReminderDate={updateParentGoalReminderDate}
+        />
+    )
+
+    const dateGroups = (
+        <>
+            <View style={[localStyles.estimationSection, columns && localStyles.weekdays]}>
+                {datesFirstGroup.map(renderDate)}
             </View>
-
-            <>
-                <View style={localStyles.sectionSeparator} />
-                <View style={localStyles.estimationSection}>
-                    {datesSecondGroup.map(dateData => {
-                        return (
-                            <DateItemSection
-                                inParentGoal={inParentGoal}
-                                key={dateData.text}
-                                dateData={dateData}
-                                task={task}
-                                delayClosePopover={delayClosePopover}
-                                saveDueDateBeforeSaveTask={saveDueDateBeforeSaveTask}
-                                isObservedTabActive={isObservedTabActive}
-                                multipleTasks={multipleTasks}
-                                tasks={tasks}
-                                projectId={projectId}
-                                closePopover={closePopover}
-                                updateParentGoalReminderDate={updateParentGoalReminderDate}
-                            />
-                        )
-                    })}
-                </View>
-            </>
-
+            {groupDivider}
+            <View style={[localStyles.estimationSection, columns && localStyles.intervals]}>
+                {datesSecondGroup.map(renderDate)}
+            </View>
+            {groupDivider}
+        </>
+    )
+    const actions = (
+        <>
             {showThirdGroup && (
                 <>
-                    <View style={localStyles.sectionSeparator} />
                     <View style={localStyles.estimationSection}>
                         <Hotkeys keyName={'G'} onKeyDown={(sht, event) => openGoalBasedModal(event)} filter={e => true}>
                             <TouchableOpacity
@@ -162,16 +151,17 @@ export default function FixedDueDatesModal({
                                         </Text>
                                     </View>
                                     <View style={localStyles.sectionItemCheck}>
-                                        {!smallScreenNavigation && <Shortcut text={'G'} theme={SHORTCUT_LIGHT} />}
+                                        {!compact && !smallScreenNavigation && (
+                                            <Shortcut text={'G'} theme={SHORTCUT_LIGHT} />
+                                        )}
                                     </View>
                                 </View>
                             </TouchableOpacity>
                         </Hotkeys>
                     </View>
+                    {!columns && divider}
                 </>
             )}
-
-            <View style={localStyles.sectionSeparator} />
 
             <View style={localStyles.estimationSection}>
                 <Hotkeys keyName={'0'} onKeyDown={(sht, event) => sendToBacklog(event)} filter={e => true}>
@@ -181,17 +171,49 @@ export default function FixedDueDatesModal({
                                 <Text style={[styles.subtitle1, { color: '#ffffff' }]}>{translate('Someday')}</Text>
                             </View>
                             <View style={localStyles.sectionItemCheck}>
-                                {!smallScreenNavigation && <Shortcut text={'0'} theme={SHORTCUT_LIGHT} />}
+                                {!compact && !smallScreenNavigation && <Shortcut text={'0'} theme={SHORTCUT_LIGHT} />}
                             </View>
                         </View>
                     </TouchableOpacity>
                 </Hotkeys>
             </View>
+        </>
+    )
+
+    return columns ? (
+        <View style={localStyles.columns}>
+            {dateGroups}
+            <View style={localStyles.actions}>
+                {actions}
+                {children}
+            </View>
+        </View>
+    ) : (
+        <View>
+            <View>
+                {dateGroups}
+                {actions}
+            </View>
+            {divider}
+            {children}
         </View>
     )
 }
 
 const localStyles = StyleSheet.create({
+    columns: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+    },
+    weekdays: { flex: 1.05 },
+    intervals: { flex: 0.8 },
+    actions: { flex: 1.3 },
+    columnDivider: {
+        width: 1,
+        alignSelf: 'stretch',
+        backgroundColor: themed.Surface,
+        opacity: 0.2,
+    },
     estimationSection: {
         flex: 1,
         justifyContent: 'space-around',

@@ -8,8 +8,8 @@ import Icon from '../../../Icon'
 import Shortcut, { SHORTCUT_LIGHT } from '../../../UIControls/Shortcut'
 import { translate } from '../../../../i18n/TranslationService'
 
-export default function CustomDate({ setVisibleCalendar }) {
-    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
+export default function CustomDate({ compact, setVisibleCalendar }) {
+    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation) || compact
 
     const calendarShortcut = event => {
         event.preventDefault()

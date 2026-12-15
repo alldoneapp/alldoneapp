@@ -13,6 +13,7 @@ import { translate } from '../../../../i18n/TranslationService'
 import { setTaskDueDate } from '../../../../utils/backends/Tasks/tasksFirestore'
 
 export default function DateItemSection({
+    compact,
     dateData,
     task,
     delayClosePopover,
@@ -72,7 +73,7 @@ export default function DateItemSection({
                         </View>
                         <View style={localStyles.sectionItemCheck}>
                             {selected && <Icon name={'check'} size={24} color={'#ffffff'} />}
-                            {!mobile && (
+                            {!compact && !mobile && (
                                 <Shortcut text={shortcut} theme={SHORTCUT_LIGHT} containerStyle={{ marginLeft: 4 }} />
                             )}
                         </View>
