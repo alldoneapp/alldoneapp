@@ -10,7 +10,7 @@ import AssigneeShortcut from './AssigneeShortcut'
 import AssigneeIcon from './AssigneeIcon'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 
-export default function AssigneeArea({ projectId, task, showAssignee, containerStyle }) {
+export default function AssigneeArea({ projectId, task, showAssignee, containerStyle, compact }) {
     const showShortcuts = useSelector(state => state.showShortcuts)
     const buttonRef = useRef(null)
 
@@ -32,7 +32,14 @@ export default function AssigneeArea({ projectId, task, showAssignee, containerS
                 filter={e => true}
                 disabled={isGuide}
             >
-                <TouchableOpacity ref={buttonRef} onPress={showAssignee} accessible={false} disabled={isGuide}>
+                <TouchableOpacity
+                    ref={buttonRef}
+                    testID="task-assignee"
+                    style={compact && { padding: 8 }}
+                    onPress={showAssignee}
+                    accessible={false}
+                    disabled={isGuide}
+                >
                     {showShortcuts ? <AssigneeShortcut /> : <AssigneeIcon projectId={projectId} userId={task.userId} />}
                 </TouchableOpacity>
             </Hotkeys>

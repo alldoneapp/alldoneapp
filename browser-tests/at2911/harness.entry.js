@@ -4,6 +4,11 @@ import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 import 'quill/dist/quill.snow.css'
 
+import AllDoneFont from '../../assets/fonts/alldone.ttf'
+import regular from '../../assets/fonts/Roboto-Regular.ttf'
+import medium from '../../assets/fonts/Roboto-Medium.ttf'
+import Backend from '../../utils/BackendBridge'
+import { setLanguage } from '../../i18n/TranslationService'
 import store from '../../redux/store'
 import { startLoadingData, toggleSmallScreen, toggleSmallScreenNavigation, storeCurrentUser } from '../../redux/actions'
 import '../../components/Anna/anna.css'
@@ -22,7 +27,18 @@ import { ALL_PROJECTS_INDEX } from '../../components/SettingsView/ProjectsSettin
 // AnnaShell markup (same class names, same CSS file, same viewport owner hook); the shell
 // itself needs the chat transport and is exercised by browser-tests/anna-workspace.
 
+for (const [family, url] of [
+    ['alldone', AllDoneFont],
+    ['Roboto-Regular', regular],
+    ['Roboto-Medium', medium],
+]) {
+    document.fonts.add(new FontFace(family, 'url(' + url + ')'))
+}
 const params = new URLSearchParams(window.location.search)
+if (params.has('de')) setLanguage('de')
+// The goal picker normally subscribes to Firestore. Keep this fixture offline.
+Backend.watchActiveMilestone = () => {}
+Backend.getId = () => 'test-modal-id'
 const projectId = 'project-1'
 const user = {
     uid: 'user-1',
@@ -55,6 +71,7 @@ store.dispatch({
         color: '#0D55CF',
         isShared: false,
         parentTemplateId: null,
+        workstreamIds: [],
         userIds: [user.uid],
         usersData: { [user.uid]: { role: '', company: '' } },
         sortIndexByUser: { [user.uid]: 0 },
@@ -190,6 +207,7 @@ function WorkspaceColumn() {
 createRoot(document.getElementById('root')).render(
     <Provider store={store}>
         <WorkspaceColumn />
+        <FloatingAddTaskButton slot="column" />
     </Provider>
 )
 window.__ready = true

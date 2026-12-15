@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import v4 from 'uuid/v4'
 import moment from 'moment'
 
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import { colors } from '../../../styles/global'
 import DueDateCalendarModal from './../DueDateCalendarModal/DueDateCalendarModal'
 import { applyPopoverWidth } from '../../../../utils/HelperFunctions'
@@ -53,6 +54,7 @@ function DueDateModal({
     postponeProject,
 }) {
     const currentUser = useSelector(state => state.currentUser)
+    const sheetStyle = useShortSheetStyle()
     const projectApplying = useRef(false)
     const [parentGoal, setParentGoal] = useState(null)
     const [visibleCalendar, setVisibleCalendar] = useState(false)
@@ -237,6 +239,7 @@ function DueDateModal({
                 localStyles.container,
                 applyPopoverWidth(),
                 { maxHeight: getSafeAreaModalMaxHeight(windowSize[1]) },
+                sheetStyle,
             ]}
         >
             <CustomScrollView showsVerticalScrollIndicator={false}>
@@ -245,7 +248,8 @@ function DueDateModal({
                     activeTab={activeTab}
                     delayClosePopover={delayClosePopover}
                     title={title}
-                    description={description}
+                    compact={!!sheetStyle}
+                    description={sheetStyle && !postponeProject && !inParentGoal ? null : description}
                     showTabs={showTabs}
                 />
                 {emailArchiveOption.visible && (

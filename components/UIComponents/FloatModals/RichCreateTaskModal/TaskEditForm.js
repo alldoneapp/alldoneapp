@@ -11,6 +11,8 @@ import DraftAttachmentStatus from './DraftAttachmentStatus'
 import { themed } from '../../../../Themes/colorMode'
 
 export default function TaskEditForm({
+    compact,
+    inline,
     projectId,
     isAssigneeVisible,
     task,
@@ -146,26 +148,31 @@ export default function TaskEditForm({
     })
 
     return (
-        <View style={localStyles.container}>
-            <InputArea
-                projectId={projectId}
-                task={task}
-                mentions={mentions}
-                setMentions={setMentions}
-                onChangeInputText={onChangeInputText}
-                enterKeyAction={enterKeyAction}
-                setMentionsModalActive={setMentionsModalActive}
-                pushToTalkHandoff={pushToTalkHandoff}
-                claimDictationBackgroundSubmit={
-                    claimDictatedTaskInBackground ? claimDictationBackgroundSubmit : undefined
-                }
-            />
-            <DraftAttachmentStatus
-                uploadingDraft={uploadingDraft}
-                uploadFailed={draftUploadFailed}
-                description={task.description}
-            />
+        <View style={[localStyles.container, inline && { flexDirection: 'row', alignItems: 'center' }]}>
+            <View style={inline && { flex: 1, minWidth: 0 }}>
+                <InputArea
+                    compact={compact}
+                    projectId={projectId}
+                    task={task}
+                    mentions={mentions}
+                    setMentions={setMentions}
+                    onChangeInputText={onChangeInputText}
+                    enterKeyAction={enterKeyAction}
+                    setMentionsModalActive={setMentionsModalActive}
+                    pushToTalkHandoff={pushToTalkHandoff}
+                    claimDictationBackgroundSubmit={
+                        claimDictatedTaskInBackground ? claimDictationBackgroundSubmit : undefined
+                    }
+                />
+                <DraftAttachmentStatus
+                    uploadingDraft={uploadingDraft}
+                    uploadFailed={draftUploadFailed}
+                    description={task.description}
+                />
+            </View>
             <ButtonsArea
+                compact={compact}
+                inline={inline}
                 projectId={projectId}
                 task={task}
                 showDueDate={showDueDate}

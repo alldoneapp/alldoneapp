@@ -6,7 +6,7 @@ import TasksHelper from '../../../TaskListView/Utils/TasksHelper'
 import styles, { colors } from '../../../styles/global'
 import { translate } from '../../../../i18n/TranslationService'
 
-export default function SelectedGoalRow({ activeGoal, showParentGoal }) {
+export default function SelectedGoalRow({ activeGoal, showParentGoal, compact }) {
     if (!activeGoal) return null
 
     const goalName = TasksHelper.getTaskNameWithoutMeta(activeGoal.extendedName || activeGoal.name || '')
@@ -15,7 +15,7 @@ export default function SelectedGoalRow({ activeGoal, showParentGoal }) {
         <TouchableOpacity
             accessibilityRole="button"
             onPress={showParentGoal}
-            style={localStyles.container}
+            style={[localStyles.container, compact && { marginBottom: 0 }]}
             testID="selected-goal-row"
         >
             <View style={localStyles.label}>

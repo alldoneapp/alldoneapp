@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT } from '../../styles/modals'
 
 // Lets modal content ask which shell presentation it is rendered in
 // ('sheet' for the mobile bottom sheet; null outside a shell). Migrated
@@ -21,3 +22,27 @@ export const useModalShellContentMaxHeight = () => {
         ? value.contentMaxHeight
         : null
 }
+
+// The shell has already subtracted the keyboard, handle and safe areas. A short
+// sheet can occur on a wide foldable too, even when the layout viewport stays tall.
+export function shortSheetStyle(shell) {
+    if (
+        shell?.presentation !== 'sheet' ||
+        !Number.isFinite(shell.contentMaxHeight) ||
+        shell.contentMaxHeight > MODAL_SHEET_SHORT_SCREEN_MAX_HEIGHT
+    )
+        return null
+
+    return {
+        width: '100%',
+        minWidth: 0,
+        maxWidth: '100%',
+        maxHeight: shell.contentMaxHeight,
+        paddingVertical: 6,
+        borderRadius: 0,
+        boxShadow: 'none',
+        elevation: 0,
+    }
+}
+
+export const useShortSheetStyle = () => shortSheetStyle(useContext(ModalShellContext))

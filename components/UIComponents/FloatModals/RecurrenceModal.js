@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native'
 import styles, { colors } from '../../styles/global'
 import { TouchableOpacity } from 'react-native-gesture-handler'
 import PropTypes from 'prop-types'
+import CloseButton from '../../FollowUp/CloseButton'
 import Icon from '../../Icon'
 import store from '../../../redux/store'
 import Button from '../../UIControls/Button'
@@ -34,9 +35,12 @@ import {
 import { setTaskRecurrence } from '../../../utils/backends/Tasks/tasksFirestore'
 import { getSafeAreaModalMaxHeight } from '../../../utils/modalSafeArea'
 
+import { ModalShellContext, shortSheetStyle } from '../ModalShell/ModalShellContext'
 import { themed } from '../../../Themes/colorMode'
 
 class RecurrenceModal extends Component {
+    static contextType = ModalShellContext
+
     constructor(props) {
         super(props)
         const storeState = store.getState()
@@ -206,7 +210,24 @@ class RecurrenceModal extends Component {
         closePopover()
     }
 
+    renderCloseButton() {
+        // The shared close button moves into the sheet's status column on Duo.
+        if (this.context?.presentation === 'sheet') {
+            return <CloseButton style={localStyles.closeContainer} close={this.closePopup} />
+        }
+        return (
+            <View style={localStyles.closeContainer}>
+                <Hotkeys keyName={'esc'} onKeyDown={(s, e) => this.closePopup(e)} filter={this.hotkeysEnabled}>
+                    <TouchableOpacity style={localStyles.closeButton} onPress={this.closePopup}>
+                        <Icon name="x" size={24} color={colors.Text03} />
+                    </TouchableOpacity>
+                </Hotkeys>
+            </View>
+        )
+    }
+
     renderRecurrenceListView() {
+        const sheetStyle = shortSheetStyle(this.context)
         const { showBackButton, windowSize } = this.props
         const { smallScreenNavigation } = this.state
 
@@ -216,14 +237,17 @@ class RecurrenceModal extends Component {
                     localStyles.container,
                     applyPopoverWidth(),
                     { maxHeight: getSafeAreaModalMaxHeight(windowSize[1]) },
+                    sheetStyle,
                 ]}
             >
                 <CustomScrollView showsVerticalScrollIndicator={false}>
-                    <View style={localStyles.title}>
+                    <View style={[localStyles.title, sheetStyle && { marginBottom: 4 }]}>
                         <Text style={[styles.title7, { color: '#ffffff' }]}>{translate('Recurring')}</Text>
-                        <Text style={[styles.body2, { color: colors.Text03 }]}>
-                            {translate('Select the recurrence for this task')}
-                        </Text>
+                        {!sheetStyle && (
+                            <Text style={[styles.body2, { color: colors.Text03 }]}>
+                                {translate('Select the recurrence for this task')}
+                            </Text>
+                        )}
                     </View>
 
                     <View style={localStyles.recurrenceSection}>
@@ -251,19 +275,14 @@ class RecurrenceModal extends Component {
                         </Hotkeys>
                     )}
 
-                    <View style={localStyles.closeContainer}>
-                        <Hotkeys keyName={'esc'} onKeyDown={(s, e) => this.closePopup(e)} filter={this.hotkeysEnabled}>
-                            <TouchableOpacity style={localStyles.closeButton} onPress={this.closePopup}>
-                                <Icon name="x" size={24} color={colors.Text03} />
-                            </TouchableOpacity>
-                        </Hotkeys>
-                    </View>
+                    {this.renderCloseButton()}
                 </CustomScrollView>
             </View>
         )
     }
 
     renderCustomDaysView() {
+        const sheetStyle = shortSheetStyle(this.context)
         const { windowSize } = this.props
         const { smallScreenNavigation, customDays } = this.state
 
@@ -276,10 +295,11 @@ class RecurrenceModal extends Component {
                     localStyles.container,
                     applyPopoverWidth(),
                     { maxHeight: getSafeAreaModalMaxHeight(windowSize[1]) },
+                    sheetStyle,
                 ]}
             >
                 <CustomScrollView showsVerticalScrollIndicator={false}>
-                    <View style={localStyles.title}>
+                    <View style={[localStyles.title, sheetStyle && { marginBottom: 4 }]}>
                         <Text style={[styles.title7, { color: '#ffffff' }]}>{translate('Custom')}</Text>
                         <Text style={[styles.body2, { color: colors.Text03 }]}>
                             {translate('Enter the number of days')}
@@ -328,13 +348,7 @@ class RecurrenceModal extends Component {
                         </TouchableOpacity>
                     </Hotkeys>
 
-                    <View style={localStyles.closeContainer}>
-                        <Hotkeys keyName={'esc'} onKeyDown={(s, e) => this.closePopup(e)} filter={this.hotkeysEnabled}>
-                            <TouchableOpacity style={localStyles.closeButton} onPress={this.closePopup}>
-                                <Icon name="x" size={24} color={colors.Text03} />
-                            </TouchableOpacity>
-                        </Hotkeys>
-                    </View>
+                    {this.renderCloseButton()}
                 </CustomScrollView>
             </View>
         )

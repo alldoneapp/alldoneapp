@@ -328,7 +328,7 @@ function AddTaskTag({
                         // Keeping a second floor here would fight that sizing
                         // on narrow windows.
                         ...(isSheet
-                            ? {}
+                            ? { display: 'contents' }
                             : {
                                   // Keyboard-aware cap: taller content scrolls
                                   // inside the modal's own CustomScrollView.

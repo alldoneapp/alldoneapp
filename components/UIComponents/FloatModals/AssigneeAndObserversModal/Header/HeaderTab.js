@@ -5,12 +5,28 @@ import Shortcut, { SHORTCUT_LIGHT } from '../../../../UIControls/Shortcut'
 import { useSelector } from 'react-redux'
 import Badge from '../../../../GlobalSearchAlgolia/Header/Badge'
 
-export default function HeaderTab({ text, badgeValue = 0, onPress, isActive, isNextShortcutTab, containerStyle }) {
+export default function HeaderTab({
+    compact,
+    text,
+    badgeValue = 0,
+    onPress,
+    isActive,
+    isNextShortcutTab,
+    containerStyle,
+}) {
     const showShortcuts = useSelector(state => state.showShortcuts)
     return (
         <View style={[localStyles.container, containerStyle]}>
             <TouchableOpacity style={localStyles.container} onPress={onPress} accessible={false}>
-                <Text style={[localStyles.text, isActive ? localStyles.activeText : null]}>{text}</Text>
+                <Text
+                    style={[
+                        localStyles.text,
+                        compact && { paddingVertical: 7, height: 36 },
+                        isActive ? localStyles.activeText : null,
+                    ]}
+                >
+                    {text}
+                </Text>
                 <View style={[localStyles.firstLine, isActive ? localStyles.activeLine : null]} />
             </TouchableOpacity>
             <View style={[localStyles.lastLine, isActive ? localStyles.activeLine : null]} />

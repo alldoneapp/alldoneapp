@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 import v4 from 'uuid/v4'
 
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import { colors } from '../../../styles/global'
 import { MENTION_MODAL_GOALS_TAB } from '../../../Feeds/CommentsTextInput/textInputHelper'
 import { TASK_PARENT_GOAL_MODAL_ID, removeModal, storeModal } from '../../../ModalsManager/modalsManager'
@@ -113,6 +114,7 @@ export default function TaskParentGoalModal({
     const activeGoalRef = useRef(null)
 
     const [width, height] = useWindowSize()
+    const sheetStyle = useShortSheetStyle()
     const tmpHeight = getSafeAreaModalMaxHeight(height)
     const finalHeight = tmpHeight < 548 ? tmpHeight : 548
 
@@ -146,9 +148,10 @@ export default function TaskParentGoalModal({
         }
     }
 
+    const sheetHeaderHeight = useRef(0)
     const scrollToFocusItem = currentIndex => {
         const textHeight = smallScreenNavigation ? 134 : 112
-        const headerHeight = 64 + textHeight
+        const headerHeight = (sheetStyle && sheetHeaderHeight.current) || 64 + textHeight
 
         if (currentIndex === ADD_GOALS_FORM_INDEX) {
             if (offsets.current.top > headerHeight) scrollRef.current.scrollTo({ y: headerHeight, animated: false })
@@ -372,7 +375,7 @@ export default function TaskParentGoalModal({
 
     return (
         <View
-            style={[localStyles.container, applyPopoverWidth(), { maxHeight: finalHeight }]}
+            style={[localStyles.container, applyPopoverWidth(), { maxHeight: finalHeight }, sheetStyle]}
             onClick={stopPropagation}
             onMouseDown={stopPropagation}
             onTouchStart={stopPropagation}
@@ -391,36 +394,45 @@ export default function TaskParentGoalModal({
                 }}
                 indicatorStyle={{ right: -6 }}
             >
-                <ModalHeader
-                    closeModal={closeModal}
-                    title={translate('Choose the goal to link this task')}
-                    description={translate('Choose the goal to link this task description')}
-                    containerStyle={localStyles.header}
-                    disabledEscape={newForm.current?.isOpen()}
-                />
-
-                <SearchForm
-                    searchInputRef={searchInputRef}
-                    onPressButton={clearFilter}
-                    localText={filterText}
-                    setLocalText={setFilterText}
-                    containerStyle={localStyles.textFilter}
-                    placeholder={`${translate('Filter')}...`}
-                    buttonIcon="x"
-                />
-                <View style={{ paddingHorizontal: 8 }}>
-                    <TabsHeader
-                        setActiveTab={setActiveTab}
-                        activeTab={activeTab}
-                        currentMilestoneGoalsAmount={
-                            isActiveGoalInCurrentMilestoneTab
-                                ? currentMilestoneGoals.length + 1
-                                : currentMilestoneGoals.length
-                        }
-                        allMilestonesGoalsAmount={
-                            isActiveGoalInAllMilestonesTab ? allMilestonesGoals.length + 1 : allMilestonesGoals.length
-                        }
+                <View
+                    onLayout={event => {
+                        sheetHeaderHeight.current = event.nativeEvent.layout.height
+                    }}
+                >
+                    <ModalHeader
+                        closeModal={closeModal}
+                        title={translate('Choose the goal to link this task')}
+                        description={!sheetStyle && translate('Choose the goal to link this task description')}
+                        containerStyle={[localStyles.header, sheetStyle && { marginTop: 0, marginBottom: 4 }]}
+                        disabledEscape={newForm.current?.isOpen()}
                     />
+
+                    <SearchForm
+                        searchInputRef={searchInputRef}
+                        onPressButton={clearFilter}
+                        localText={filterText}
+                        setLocalText={setFilterText}
+                        containerStyle={localStyles.textFilter}
+                        placeholder={`${translate('Filter')}...`}
+                        buttonIcon="x"
+                    />
+                    <View style={{ paddingHorizontal: 8 }}>
+                        <TabsHeader
+                            compact={!!sheetStyle}
+                            setActiveTab={setActiveTab}
+                            activeTab={activeTab}
+                            currentMilestoneGoalsAmount={
+                                isActiveGoalInCurrentMilestoneTab
+                                    ? currentMilestoneGoals.length + 1
+                                    : currentMilestoneGoals.length
+                            }
+                            allMilestonesGoalsAmount={
+                                isActiveGoalInAllMilestonesTab
+                                    ? allMilestonesGoals.length + 1
+                                    : allMilestonesGoals.length
+                            }
+                        />
+                    </View>
                 </View>
                 {currentProject && (
                     <MentionProjectHeader

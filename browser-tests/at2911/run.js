@@ -2,6 +2,7 @@
 // Usage (repo root, Node 22, web-bundler deps + Playwright installed):
 //   node browser-tests/at2911/run.js            # build + run
 //   node browser-tests/at2911/run.js --skip-build
+//   node browser-tests/at2911/run.js --duo-only  # WebKit, German, both Duo displays + 375px
 const path = require('path')
 const fs = require('fs')
 const http = require('http')
@@ -14,6 +15,7 @@ const GAP = 24 // FLOATING_ACTION_VIEWPORT_GAP
 const BEZEL = 1 // AT-3065: the chat card's fine line
 const BEZEL_COLOR = 'rgb(231, 236, 239)' // colors.Grey300 (--anna-border)
 const HEIGHT = 900
+const STAGE_MARGIN = 10 // anna.css positions the workspace card 10px from the right and bottom
 
 if (!process.argv.includes('--skip-build'))
     execFileSync(
@@ -112,11 +114,19 @@ function checkPlus(m, label) {
 function checkBezel(m, label) {
     assert.deepEqual(m.border, [BEZEL, BEZEL, BEZEL, BEZEL], `${label}: even bezel`)
     assert.ok(near(m.stage.left, m.divider.right), `${label}: bezel starts at the divider`)
-    assert.ok(near(m.stage.right, m.window.width) && near(m.stage.top, 0) && near(m.stage.bottom, HEIGHT), label)
+    assert.ok(
+        near(m.stage.right, m.window.width - STAGE_MARGIN) &&
+            near(m.stage.top, 0) &&
+            near(m.stage.bottom, HEIGHT - STAGE_MARGIN),
+        label
+    )
     assert.equal(m.padding[0], 0, `${label}: no top padding`)
     assert.equal(m.padding[2], 0, `${label}: no bottom padding`)
     assert.ok(m.padding[1] > 0 && m.padding[1] === m.padding[3], `${label}: even horizontal padding`)
-    assert.ok(near(m.content.top, BEZEL) && near(m.content.bottom, HEIGHT - BEZEL), `${label}: app touches bezel`)
+    assert.ok(
+        near(m.content.top, BEZEL) && near(m.content.bottom, m.stage.bottom - BEZEL),
+        `${label}: app touches bezel`
+    )
     assert.ok(near(m.content.left, m.stage.left + BEZEL + m.padding[3]), `${label}: left padding inside bezel`)
     assert.ok(near(m.content.right, m.stage.right - BEZEL - m.padding[1]), `${label}: right padding inside bezel`)
     for (const key of ['left', 'top', 'right', 'bottom'])
@@ -135,9 +145,13 @@ const tagControls = page =>
                 getComputedStyle(node).cursor === 'pointer' &&
                 !(node.parentElement && getComputedStyle(node.parentElement).cursor === 'pointer')
         )
-        const dictate = clickable.findIndex(node => node.getAttribute('aria-label') === 'Dictate')
+        const dictate = clickable.findIndex(node => /^(Dictate|Diktieren)$/i.test(node.getAttribute('aria-label')))
         clickable[dictate - 1]?.setAttribute('data-at2911', 'assignee')
         clickable[dictate + 1]?.setAttribute('data-at2911', 'due-date')
+        clickable[dictate + 2]?.setAttribute('data-at2911', 'privacy')
+        clickable[dictate + 3]?.setAttribute('data-at2911', 'goal')
+        clickable[dictate + 5]?.setAttribute('data-at2911', 'more')
+        clickable[dictate + 6]?.setAttribute('data-at2911', 'submit')
         clickable[dictate + 4]?.setAttribute('data-at2911', 'recurring')
         return dictate
     })
@@ -223,9 +237,146 @@ async function checkMenus(page, width, label) {
     }
 }
 
+// AT-3282: exercise the real Add Task entry point and the menus it swaps in.
+// Model iOS's layout resize and the outer display's separate status column.
+async function checkShortSheets(browser) {
+    for (const [width, height, keyboardHeight, right] of [
+        [466, 678, 306, 84],
+        [375, 600, 246, 0],
+        [951, 669, 297, 0],
+    ]) {
+        const page = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true })
+        page.setDefaultTimeout(6000)
+        const errors = []
+        page.on('pageerror', error => errors.push(error.message))
+        await page.route(/https?:\/\/(?!127\.0\.0\.1)/, route => route.abort())
+        await page.addInitScript(
+            inset =>
+                document.addEventListener('DOMContentLoaded', () => {
+                    const style = document.createElement('style')
+                    style.textContent = '[data-safe-area-inset-probe]{padding-right:' + inset + 'px!important}'
+                    document.head.appendChild(style)
+                }),
+            right
+        )
+        const editor = page.locator('.ql-editor')
+        const content = page.getByTestId('bottom-sheet-content')
+        const screenshot = name => page.screenshot({ path: path.join(BUILD, 'sheet-' + width + '-' + name + '.png') })
+        const checkSheet = async label => {
+            const box = await content.boundingBox()
+            assert.ok(near(box.width, width - right) && box.y + box.height <= page.viewportSize().height, label)
+            const clipped = await content.evaluate(root =>
+                [root, ...root.querySelectorAll('div')].some(
+                    node =>
+                        // The capped editor scrolls inside its own boundary. Its last line is checked below.
+                        !node.id.startsWith('ql-scroll-boundary-') &&
+                        node.clientWidth > 100 &&
+                        node.clientHeight > 0 &&
+                        node.scrollHeight > node.clientHeight + 1 &&
+                        getComputedStyle(node).overflowY === 'hidden'
+                )
+            )
+            assert.ok(!clipped, label + ' clipped vertically')
+        }
+        const checkForm = async () => {
+            const card = await page.locator('[data-testid="create-task-file-drop-zone"] > div').first().boundingBox()
+            assert.ok(near(card.width, width - right - 16), 'Add Task fills the space between the sheet gutters')
+            await checkSheet('Add Task')
+        }
+        await page.goto('http://127.0.0.1:' + server.address().port + '/?fullscreen=1&allProjects=1&de=1')
+        await page.waitForFunction(() => window.__ready)
+        await openCreateTask(page)
+        await checkForm()
+        await editor.fill('Präsentation vorbereiten')
+        await page.setViewportSize({ width, height: keyboardHeight })
+        await page.waitForTimeout(350)
+        await checkForm()
+        await screenshot('task')
+        assert.ok((await tagControls(page)) > 0)
+        const date = await page.locator('[data-at2911="due-date"]').boundingBox()
+        const field = await editor.boundingBox()
+        assert.equal(
+            date.y < field.y + field.height,
+            width >= 640,
+            'Tools share the input row only on the wide display'
+        )
+        const submit = right ? page.getByTestId('sheet-column-done') : page.locator('[data-at2911="submit"]')
+        await submit.tap({ trial: true })
+        await editor.fill('Aufgabe '.repeat(100) + 'ENDE')
+        await page.waitForTimeout(350)
+        await screenshot('long')
+        await checkForm()
+        assert.ok(
+            await editor.evaluate(el => {
+                for (let node = el; node; node = node.parentElement) {
+                    if (node.scrollHeight > node.clientHeight + 1 && getComputedStyle(node).overflowY === 'auto') {
+                        const range = document.createRange()
+                        range.selectNodeContents(el)
+                        const end = Array.from(range.getClientRects()).pop()
+                        const box = node.getBoundingClientRect()
+                        return node.clientHeight <= 66 && end.top >= box.top - 1 && end.bottom <= box.bottom + 1
+                    }
+                }
+                return false
+            }),
+            'Only the title scrolls and its end stays visible'
+        )
+        await submit.tap({ trial: true })
+        const controls =
+            width === 375
+                ? ['assignee', 'privacy']
+                : ['assignee', 'privacy', 'due-date', 'goal', 'recurring', 'more', 'project']
+        for (const control of controls) {
+            await editor.fill('Präsentation vorbereiten')
+            await page.waitForTimeout(150)
+            await tagControls(page)
+            const target =
+                control === 'project'
+                    ? page.getByTestId('project-filter')
+                    : control === 'assignee'
+                      ? page.getByTestId('task-assignee')
+                      : page.locator('[data-at2911="' + control + '"]')
+            await target.tap()
+            await editor.waitFor({ state: 'detached' })
+            await page.waitForTimeout(350)
+            await screenshot(control)
+            await checkSheet(control)
+            if (control === 'assignee' || control === 'privacy') {
+                const action = page.getByText(control === 'assignee' ? 'Zuweisen' : 'Privatsphäre einstellen', {
+                    exact: true,
+                })
+                await action.tap({ trial: true })
+                const firstRow = await page
+                    .getByText(control === 'assignee' ? /Test/i : 'Projektweit')
+                    .first()
+                    .boundingBox()
+                assert.ok(
+                    firstRow.y + firstRow.height <= (await action.boundingBox()).y,
+                    control + ' first row visible above confirmation'
+                )
+            }
+            await page.keyboard.press('Escape')
+            await editor.waitFor()
+        }
+        assert.deepEqual(errors, [])
+        console.log('PASS short sheets', width, controls.join(', '))
+        await page.close()
+    }
+}
+
 async function main() {
-    const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+    const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    if (process.argv.includes('--duo-only')) {
+        const mobile = await webkit.launch({ headless: true })
+        try {
+            await checkShortSheets(mobile)
+        } finally {
+            await mobile.close()
+            server.close()
+        }
+        return
+    }
     const browser = await chromium.launch({ headless: true })
     const page = await browser.newPage({ viewport: { width: 1440, height: HEIGHT } })
     const errors = []
@@ -308,17 +459,20 @@ async function main() {
         await page.getByTestId('bottom-sheet').waitFor({ state: 'visible' })
         await page.waitForTimeout(400)
         const sheetPaint = () =>
-            page.evaluate(() => {
+            page.evaluate(bezel => {
                 const sheet = document.querySelector('[data-testid="bottom-sheet"]')
                 const box = sheet.getBoundingClientRect()
                 const stage = document.querySelector('.anna-stage').getBoundingClientRect()
                 const x = box.left + box.width / 2
-                const below = document.elementFromPoint(x, stage.bottom - 3)
+                const below = document.elementFromPoint(x, stage.bottom - bezel / 2)
                 const bleed = sheet.firstElementChild.getBoundingClientRect()
                 return { box: box.toJSON(), bezelVisible: !sheet.contains(below), bleed: bleed.toJSON() }
-            })
+            }, BEZEL)
         const rest = await sheetPaint()
-        assert.ok(rest.box.bottom <= HEIGHT - BEZEL + 1, `sheet ends at the app edge ${JSON.stringify(rest)}`)
+        assert.ok(
+            rest.box.bottom <= HEIGHT - STAGE_MARGIN - BEZEL + 1,
+            `sheet ends at the app edge ${JSON.stringify(rest)}`
+        )
         assert.ok(rest.bezelVisible, `bottom bezel stays visible under the sheet ${JSON.stringify(rest)}`)
         await page.screenshot({ path: path.join(BUILD, 'sheet-rest-900.png') })
         const handle = await page.getByTestId('bottom-sheet-handle').boundingBox()

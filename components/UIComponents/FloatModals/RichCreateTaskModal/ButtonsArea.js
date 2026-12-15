@@ -10,6 +10,8 @@ import Recurring from './Recurring'
 import { themed } from '../../../../Themes/colorMode'
 
 export default function ButtonsArea({
+    compact,
+    inline,
     projectId,
     task,
     showDueDate,
@@ -27,15 +29,21 @@ export default function ButtonsArea({
     const disabled = name.trim() === ''
 
     return (
-        <View style={localStyles.buttonsContainer}>
-            <View style={localStyles.buttonsLeft}>
+        <View
+            style={[
+                localStyles.buttonsContainer,
+                compact && { paddingVertical: 4 },
+                inline && { backgroundColor: 'transparent' },
+            ]}
+        >
+            <View style={inline ? { flexDirection: 'row' } : localStyles.buttonsLeft}>
                 <DueDate showDueDate={showDueDate} disabled={disabled} />
                 <Privacy isPrivate={isPrivate} showPrivacy={showPrivacy} disabled={disabled} />
                 <ParentGoal parentGoalId={parentGoalId} showParentGoal={showParentGoal} disabled={disabled} />
                 <Recurring showRecurring={showRecurring} disabled={disabled} />
                 <MoreOptions showMoreOptions={showMoreOptions} disabled={disabled} />
             </View>
-            <View style={localStyles.buttonsRight}>
+            <View style={inline && { marginLeft: 8 }}>
                 <DoneButton done={done} disabled={disabled} uploading={uploadingDraft} />
             </View>
         </View>

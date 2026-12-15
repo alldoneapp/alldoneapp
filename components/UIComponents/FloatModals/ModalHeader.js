@@ -12,13 +12,24 @@ export default function ModalHeader({
     containerStyle,
     disabledEscape,
     hideCloseButton,
+    titleActions,
 }) {
     return (
-        <View style={containerStyle}>
+        <View style={[containerStyle, titleActions && localStyles.titleRow]}>
             {!hideCloseButton && (
-                <CloseButton style={localStyles.closeButton} close={closeModal} disabledEscape={disabledEscape} />
+                <CloseButton
+                    style={[localStyles.closeButton, titleActions && { top: 8 }]}
+                    close={closeModal}
+                    disabledEscape={disabledEscape}
+                />
             )}
-            <Text style={localStyles.title}>{title}</Text>
+            <Text
+                style={[localStyles.title, titleActions && { flexShrink: 1 }]}
+                numberOfLines={titleActions ? 1 : undefined}
+            >
+                {title}
+            </Text>
+            {titleActions}
             {!!description && (
                 <Text style={[localStyles.description, description2 && { marginBottom: 16 }]}>{description}</Text>
             )}
@@ -28,6 +39,12 @@ export default function ModalHeader({
 }
 
 const localStyles = StyleSheet.create({
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 40,
+        paddingRight: 36,
+    },
     title: {
         ...styles.title7,
         color: '#ffffff',

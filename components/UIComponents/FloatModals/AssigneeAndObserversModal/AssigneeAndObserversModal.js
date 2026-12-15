@@ -3,10 +3,13 @@ import { StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import { sortBy } from 'lodash'
 
+import { MODAL_WIDTH_L } from '../../../styles/modals'
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import useWindowSize from '../../../../utils/useWindowSize'
 import { applyPopoverWidth } from '../../../../utils/HelperFunctions'
 import { colors } from '../../../styles/global'
 import Header, { ASSIGNEE_TAB, OBSERVERS_TAB } from './Header/Header'
+import CloseButton from '../../../FollowUp/CloseButton'
 import SearchForm from './Form/SearchForm'
 import ContactList from './List/ContactList'
 import EmptyResults from '../EmptyResults'
@@ -95,6 +98,12 @@ export default function AssigneeAndObserversModal({
               ? translate('Select here the observer subheader')
               : translate('Select here the assignee and observers subheader'))
 
+    const sheetStyle = useShortSheetStyle()
+    const showTabs = !isSubtask && !isGuide
+    const inlineSearch = sheetStyle && width >= MODAL_WIDTH_L && showTabs
+    // At keyboard height the two tabs already name the choices. Give their
+    // duplicate heading's space to the contact list on the narrow screen.
+    const tabsAsTitle = showTabs && !headerText && !subheaderText && !inlineSearch && sheetStyle?.maxHeight < 270
     const tmpHeight = getSafeAreaModalMaxHeight(height)
     const finalHeight = tmpHeight < 548 ? tmpHeight : 548
 
@@ -207,19 +216,36 @@ export default function AssigneeAndObserversModal({
     }, [])
 
     return (
-        <View style={[localStyles.container, applyPopoverWidth(), { maxHeight: finalHeight }]}>
+        <View style={[localStyles.container, applyPopoverWidth(), { maxHeight: finalHeight }, sheetStyle]}>
             <View style={localStyles.heading}>
-                <ModalHeader title={header} description={subheader} closeModal={closePopover} />
-                <SearchForm setText={setFilterText} blurOnArrow={true} />
-
-                {!isSubtask && !isGuide && (
-                    <Header
-                        setTab={changeTab}
-                        filterText={filterText}
-                        assigneesList={sortedAssignees}
-                        observersList={sortedObservers}
+                {tabsAsTitle ? (
+                    <CloseButton style={{ top: 8, right: 12 }} close={closePopover} />
+                ) : (
+                    <ModalHeader
+                        title={header}
+                        description={sheetStyle ? subheaderText : subheader}
+                        closeModal={closePopover}
+                        containerStyle={sheetStyle && { marginBottom: 6, paddingRight: 28 }}
                     />
                 )}
+                <View
+                    style={[
+                        inlineSearch && { flexDirection: 'row', alignItems: 'center' },
+                        tabsAsTitle && { paddingRight: 36 },
+                    ]}
+                >
+                    <SearchForm compact={!!sheetStyle} setText={setFilterText} blurOnArrow={true} />
+                    {showTabs && (
+                        <Header
+                            inline={inlineSearch}
+                            compact={!!sheetStyle}
+                            setTab={changeTab}
+                            filterText={filterText}
+                            assigneesList={sortedAssignees}
+                            observersList={sortedObservers}
+                        />
+                    )}
+                </View>
             </View>
 
             <View style={[localStyles.body, (isSubtask || isGuide) && { marginTop: 16 }]}>
@@ -239,9 +265,9 @@ export default function AssigneeAndObserversModal({
                 )}
             </View>
 
-            <View style={localStyles.sectionSeparator} />
+            <View style={[localStyles.sectionSeparator, sheetStyle && { marginVertical: 2 }]} />
 
-            <View style={localStyles.bottomSection}>
+            <View style={[localStyles.bottomSection, sheetStyle && { flex: 0 }]}>
                 {inEditTask && (
                     <Button
                         disabled={!isValid()}

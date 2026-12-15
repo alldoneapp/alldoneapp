@@ -8,22 +8,32 @@ import ScopeTag from './ScopeTag'
 import styles from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
 
-export default function ProjectFilter({ setShowSelectProjectModal, selectedProject, containerStyle, disabled, text }) {
+export default function ProjectFilter({
+    setShowSelectProjectModal,
+    selectedProject,
+    containerStyle,
+    disabled,
+    text,
+    compact,
+}) {
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
 
     const currentText = text ? text : smallScreenNavigation ? 'Select scope' : 'Select search scope'
     return (
         <TouchableOpacity
             disabled={disabled}
+            accessibilityLabel={compact ? translate(currentText) : undefined}
             onPress={setShowSelectProjectModal}
-            style={[localStyles.container, containerStyle]}
+            style={[localStyles.container, containerStyle, compact && localStyles.compact]}
             testID="project-filter"
         >
             <View style={[localStyles.rowContainer, localStyles.content]} testID="project-filter-content">
-                <View style={[localStyles.rowContainer, localStyles.label]} testID="project-filter-label">
-                    <Icon name="icon-circle" size={24} color="#ffffff" />
-                    <Text style={localStyles.text}>{translate(currentText)}</Text>
-                </View>
+                {!compact && (
+                    <View style={[localStyles.rowContainer, localStyles.label]} testID="project-filter-label">
+                        <Icon name="icon-circle" size={24} color="#ffffff" />
+                        <Text style={localStyles.text}>{translate(currentText)}</Text>
+                    </View>
+                )}
                 <View style={[localStyles.rowContainer, localStyles.scope]} testID="project-filter-scope">
                     <ScopeTag selectedProject={selectedProject} />
                 </View>
@@ -43,6 +53,14 @@ const localStyles = StyleSheet.create({
         marginTop: 20,
         marginBottom: 8,
         paddingBottom: 8,
+    },
+    compact: {
+        width: 'auto',
+        flex: 1,
+        minWidth: 0,
+        paddingHorizontal: 8,
+        marginBottom: 0,
+        marginTop: 0,
     },
     rowContainer: {
         flexDirection: 'row',

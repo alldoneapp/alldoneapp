@@ -7,7 +7,13 @@ import { translate } from '../../../../i18n/TranslationService'
 export const CURRENT_MILESTONE = 0
 export const ALL_MILESTONES = 1
 
-export default function TabsHeader({ setActiveTab, activeTab, currentMilestoneGoalsAmount, allMilestonesGoalsAmount }) {
+export default function TabsHeader({
+    compact,
+    setActiveTab,
+    activeTab,
+    currentMilestoneGoalsAmount,
+    allMilestonesGoalsAmount,
+}) {
     useEffect(() => {
         document.addEventListener('keydown', onKeyDown)
         return () => document.removeEventListener('keydown', onKeyDown)
@@ -29,7 +35,7 @@ export default function TabsHeader({ setActiveTab, activeTab, currentMilestoneGo
     }
 
     return (
-        <View style={localStyles.container}>
+        <View style={[localStyles.container, compact && { marginVertical: 4 }]}>
             <HeaderTab
                 text={translate('Current milestone')}
                 onPress={activeCurrentMilestoneTab}

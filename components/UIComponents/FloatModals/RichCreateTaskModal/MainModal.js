@@ -3,6 +3,8 @@ import { StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import useWindowSize from '../../../../utils/useWindowSize'
 
+import { MODAL_WIDTH_L } from '../../../styles/modals'
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import { colors } from '../../../styles/global'
 import TaskEditForm from './TaskEditForm'
 import { applyPopoverWidth } from '../../../../utils/HelperFunctions'
@@ -40,10 +42,35 @@ export default function MainModal({
     claimDictatedTaskInBackground,
 }) {
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
-    const [, windowHeight] = useWindowSize()
+    const sheetStyle = useShortSheetStyle()
+    const [windowWidth, windowHeight] = useWindowSize()
     const [mentions, setMentions] = useState([])
 
-    const title = modalTitle || translate('Add task')
+    const inline = !!sheetStyle && windowWidth >= MODAL_WIDTH_L
+    const title = modalTitle || translate(sheetStyle && !inline ? 'Task' : 'Add task')
+
+    const projectFilter = selectedProject && (
+        <ProjectFilter
+            setShowSelectProjectModal={() => showSelectProject(true)}
+            selectedProject={selectedProject}
+            containerStyle={{ marginBottom: activeGoal ? 0 : 16, marginTop: 0 }}
+            compact={!!sheetStyle}
+            text="Select project"
+        />
+    )
+    const assignee = (
+        <AssigneeArea
+            projectId={projectId}
+            task={task}
+            showAssignee={showAssignee}
+            compact={!!sheetStyle}
+            containerStyle={
+                sheetStyle
+                    ? { position: 'relative', top: 0, right: 0, marginLeft: 'auto' }
+                    : { top: selectedProject ? (activeGoal ? 146 : 106) : 50 }
+            }
+        />
+    )
 
     return (
         <CreateTaskFileDropZone onFilesDropped={onFilesDropped}>
@@ -53,32 +80,32 @@ export default function MainModal({
                     applyPopoverWidth(),
                     smallScreenNavigation && { minWidth: 315 },
                     { maxHeight: getSafeAreaModalMaxHeight(windowHeight) },
-                    // AT-2582: last, so the responsive add-task width overrides
-                    // both the legacy popover width and small-screen minimum.
+                    // Desktop gets the responsive popup width. A short sheet owns its gutters.
                     widthStyle,
+                    sheetStyle,
                 ]}
             >
-                <ModalHeader closeModal={closeModal} title={title} description="" />
-                {selectedProject && (
-                    <ProjectFilter
-                        setShowSelectProjectModal={() => {
-                            showSelectProject(true)
-                        }}
-                        selectedProject={selectedProject}
-                        containerStyle={{ marginBottom: activeGoal ? 0 : 16, marginTop: 0 }}
-                        text="Select project"
-                    />
-                )}
-                {selectedProject && activeGoal && (
-                    <SelectedGoalRow activeGoal={activeGoal} showParentGoal={showParentGoal} />
-                )}
-                <AssigneeArea
-                    projectId={projectId}
-                    task={task}
-                    showAssignee={showAssignee}
-                    containerStyle={{ top: selectedProject ? (activeGoal ? 146 : 106) : 50 }}
+                <ModalHeader
+                    closeModal={closeModal}
+                    title={title}
+                    description=""
+                    titleActions={
+                        sheetStyle && (
+                            <>
+                                {projectFilter}
+                                {assignee}
+                            </>
+                        )
+                    }
                 />
+                {!sheetStyle && projectFilter}
+                {selectedProject && activeGoal && (
+                    <SelectedGoalRow activeGoal={activeGoal} showParentGoal={showParentGoal} compact={!!sheetStyle} />
+                )}
+                {!sheetStyle && assignee}
                 <TaskEditForm
+                    compact={!!sheetStyle}
+                    inline={inline}
                     projectId={projectId}
                     isAssigneeVisible={showAssigneeModal}
                     task={task}

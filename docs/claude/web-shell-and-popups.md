@@ -1811,6 +1811,12 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   tools beside it from 600px and under More below that width. Below 400px of available sheet
   content height the header and thread can scroll independently to keep Send visible. The Duo
   cases in `browser-tests/at3248` exercise an unread chat, the keyboard and sending by touch.
+- **Add Task on short displays (AT-3282).** Use `useShortSheetStyle()` for the card inside
+  the sheet. It reads `contentMaxHeight` after the keyboard, handle and safe areas have been
+  deducted. The project and assignee share the title row. From 640px of pane width the actions
+  sit beside the input. Keep the editor mounted when the keyboard changes the available height.
+  `node browser-tests/at2911/run.js --duo-only` checks both Duo displays and a 375px phone in
+  WebKit with German labels, a long title, the status column and the task pickers.
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at

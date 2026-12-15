@@ -3,6 +3,8 @@ import { StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import { union } from 'lodash'
 
+import { MODAL_WIDTH_L } from '../../../styles/modals'
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import { colors } from '../../../styles/global'
 import { applyPopoverWidth } from '../../../../utils/HelperFunctions'
 import {
@@ -31,6 +33,7 @@ import {
     isWorkstream,
     WORKSTREAM_ID_PREFIX,
 } from '../../../Workstreams/WorkstreamHelper'
+import CloseButton from '../../../FollowUp/CloseButton'
 import SearchForm from '../AssigneeAndObserversModal/Form/SearchForm'
 import ContactsHelper from '../../../ContactsView/Utils/ContactsHelper'
 import { translate } from '../../../../i18n/TranslationService'
@@ -130,6 +133,8 @@ function PrivacyModal({
     windowSize,
 }) {
     const project = useSelector(state => state.loggedUserProjectsMap[projectId])
+    const sheetStyle = useShortSheetStyle()
+    const compactTask = sheetStyle && objectType === FEED_TASK_OBJECT_TYPE
     const [isPrivate, setIsPrivate] = useState(false)
     const [tmpIsPublicFor, setTmpIsPublicFor] = useState([])
     const [optionList, setOptionList] = useState([])
@@ -355,27 +360,43 @@ function PrivacyModal({
                 applyPopoverWidth(),
                 { maxHeight: getSafeAreaModalMaxHeight(windowSize[1]) },
                 style,
+                sheetStyle,
             ]}
         >
-            <View style={localStyles.section}>
+            <View
+                style={[
+                    localStyles.section,
+                    compactTask && { flexDirection: 'row', alignItems: 'center', paddingRight: 52, marginBottom: 6 },
+                ]}
+            >
+                {compactTask && <CloseButton close={delayClosePopover} style={{ top: 8, right: 12 }} />}
                 <ModalHeader
+                    hideCloseButton={compactTask}
+                    containerStyle={
+                        compactTask ? { marginRight: 12 } : sheetStyle && { marginBottom: 6, paddingRight: 28 }
+                    }
                     closeModal={() => {
                         delayClosePopover()
                     }}
-                    title={translate(
-                        objectType === DEFAULT_SKILL_PRIVACY_OBJECT_TYPE
-                            ? 'Select who will see the new skills'
-                            : `Select who will see this ${objectText}`
-                    )}
-                    description={translate('Decide if you want to have some privacy')}
+                    title={
+                        compactTask
+                            ? translate('Visibility')
+                            : translate(
+                                  objectType === DEFAULT_SKILL_PRIVACY_OBJECT_TYPE
+                                      ? 'Select who will see the new skills'
+                                      : `Select who will see this ${objectText}`
+                              )
+                    }
+                    description={!sheetStyle && translate('Decide if you want to have some privacy')}
                 />
-            </View>
-
-            <View style={[localStyles.section, { marginBottom: 8 }]}>
-                <SearchForm setText={setFilterText} />
+                <View style={compactTask ? { flex: 1, minWidth: 0 } : { marginBottom: 8 }}>
+                    <SearchForm compact={!!sheetStyle} setText={setFilterText} />
+                </View>
             </View>
 
             <OptionsList
+                compact={!!sheetStyle}
+                stackLabels={!!sheetStyle && windowSize[0] < MODAL_WIDTH_L}
                 projectId={projectId}
                 isPrivate={isPrivate}
                 setPublic={setPublic}
@@ -390,7 +411,7 @@ function PrivacyModal({
                 userWithPermanentAccessIds={userWithPermanentAccessIds}
             />
 
-            <Line />
+            <Line style={sheetStyle && { marginVertical: 0, marginHorizontal: 0 }} />
 
             <SetPrivacyButton
                 onPress={() => {

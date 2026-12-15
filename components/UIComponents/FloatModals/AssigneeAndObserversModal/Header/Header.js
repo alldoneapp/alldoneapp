@@ -6,7 +6,15 @@ import { translate } from '../../../../../i18n/TranslationService'
 export const ASSIGNEE_TAB = 0
 export const OBSERVERS_TAB = 1
 
-export default function Header({ setTab, filterText = '', assigneesList = [], observersList = [], hideAssigneeTab }) {
+export default function Header({
+    setTab,
+    filterText = '',
+    assigneesList = [],
+    observersList = [],
+    compact,
+    inline,
+    hideAssigneeTab,
+}) {
     const [activeTab, setActiveTab] = useState(hideAssigneeTab ? OBSERVERS_TAB : ASSIGNEE_TAB)
 
     useEffect(() => {
@@ -42,9 +50,16 @@ export default function Header({ setTab, filterText = '', assigneesList = [], ob
     }
 
     return (
-        <View style={localStyles.container}>
+        <View
+            style={[
+                localStyles.container,
+                compact && { marginVertical: 2 },
+                inline && { width: '48%', marginLeft: 16 },
+            ]}
+        >
             {!hideAssigneeTab && (
                 <HeaderTab
+                    compact={compact}
                     text={translate('Assignee')}
                     onPress={activeAssigneeTab}
                     isActive={activeTab === ASSIGNEE_TAB}
@@ -53,6 +68,7 @@ export default function Header({ setTab, filterText = '', assigneesList = [], ob
                 />
             )}
             <HeaderTab
+                compact={compact}
                 text={translate('Observers')}
                 onPress={activeObserversTab}
                 isActive={activeTab === OBSERVERS_TAB}

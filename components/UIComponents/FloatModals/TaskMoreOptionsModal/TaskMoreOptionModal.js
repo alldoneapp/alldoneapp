@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useDispatch } from 'react-redux'
 
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import { colors } from '../../../styles/global'
 import { TASK_MORE_OPTIONS_MODAL_ID, removeModal, storeModal } from '../../../ModalsManager/modalsManager'
 import CustomScrollView from '../../../UIControls/CustomScrollView'
@@ -28,6 +29,7 @@ export default function TaskMoreOptionModal({
     closeModal,
 }) {
     const dispatch = useDispatch()
+    const sheetStyle = useShortSheetStyle()
     const [showDescriptionModal, setShowDescriptionModal] = useState(false)
     const [showHighlightModal, setShowHighlightModal] = useState(false)
     const [showEstimationModal, setShowEstimationModal] = useState(false)
@@ -54,7 +56,10 @@ export default function TaskMoreOptionModal({
     }, [])
 
     return (
-        <CustomScrollView showsVerticalScrollIndicator={false}>
+        <CustomScrollView
+            showsVerticalScrollIndicator={false}
+            style={sheetStyle && { width: '100%', maxHeight: sheetStyle.maxHeight }}
+        >
             {showDescriptionModal ? (
                 <DescriptionModal
                     projectId={projectId}
@@ -78,7 +83,7 @@ export default function TaskMoreOptionModal({
             ) : showHighlightModal ? (
                 <HighlightColorModal onPress={saveHighlight} selectedColor={task.hasStar} responsive={true} />
             ) : (
-                <View style={[localStyles.container, applyPopoverWidth()]}>
+                <View style={[localStyles.container, applyPopoverWidth(), sheetStyle]}>
                     <ModalHeader closeModal={closeModal} title={translate('More options')} description={''} />
                     <ModalItem icon={'droplet-off'} text={'Highlight'} shortcut="1" onPress={showHighlight} />
                     <ModalItem icon={'info'} text={'Description'} shortcut="2" onPress={showDescription} />

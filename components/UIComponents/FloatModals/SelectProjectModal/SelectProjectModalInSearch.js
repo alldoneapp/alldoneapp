@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import { useSelector } from 'react-redux'
 
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import { SIDEBAR_MENU_WIDTH } from '../../../styles/global'
 import {
     PROJECT_TYPE_ACTIVE,
@@ -126,6 +127,7 @@ export default function SelectProjectModalInSearch({
         showAllArchivedProjects,
     ])
 
+    const sheetStyle = useShortSheetStyle()
     const sidebarOpenStyle = smallScreenNavigation || positionInPlace ? null : { marginLeft: SIDEBAR_MENU_WIDTH }
 
     return (
@@ -136,7 +138,7 @@ export default function SelectProjectModalInSearch({
             leadingAllOption={!!showAllProjects}
             leadingAutomaticOption={!!showAutomaticProject}
             title={headerText || translate('Select search scope')}
-            description={subheaderText || translate('Select an option to define the search scope')}
+            description={subheaderText || (!sheetStyle && translate('Select an option to define the search scope'))}
             onSelectProject={project => {
                 setSelectedProjectId(project.id)
             }}

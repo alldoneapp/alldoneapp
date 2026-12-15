@@ -4,7 +4,7 @@ import styles, { colors } from '../../../styles/global'
 import TabsList from './TabsList'
 import CloseButton from '../../../FollowUp/CloseButton'
 
-export default function Header({ setActiveTab, activeTab, delayClosePopover, title, description, showTabs }) {
+export default function Header({ setActiveTab, activeTab, delayClosePopover, title, description, showTabs, compact }) {
     const close = event => {
         event.preventDefault()
         event.stopPropagation()
@@ -13,9 +13,9 @@ export default function Header({ setActiveTab, activeTab, delayClosePopover, tit
 
     return (
         <View>
-            <View style={localStyles.container}>
+            <View style={[localStyles.container, compact && { marginBottom: 4 }]}>
                 <Text style={localStyles.title}>{title}</Text>
-                <Text style={localStyles.description}>{description}</Text>
+                {!!description && <Text style={localStyles.description}>{description}</Text>}
             </View>
             {showTabs && <TabsList setActiveTab={setActiveTab} activeTab={activeTab} />}
             <CloseButton style={{ top: -4 }} close={close} />

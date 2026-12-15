@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useDispatch } from 'react-redux'
 
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import ProjectModalItem from '../SelectProjectModal/ProjectModalItem'
 import AllProjectItem from '../SelectProjectModal/AllProjectItem'
 import AutomaticProjectItem from '../SelectProjectModal/AutomaticProjectItem'
@@ -110,6 +111,7 @@ export default function ProjectListModal({
     })
     const viewportRef = useRef({ top: 0, height: 0 })
     const [, height] = useWindowSize()
+    const sheetStyle = useShortSheetStyle()
     const scrollRef = useRef()
 
     const changeTab = tabIndex => {
@@ -270,12 +272,13 @@ export default function ProjectListModal({
                 // cannot resize the popup.
                 widthStyle,
                 containerStyle,
+                sheetStyle,
             ]}
         >
             <ModalHeader closeModal={closeModal} title={title} description={busyDescription || description} />
 
             {tabs && (
-                <View style={localStyles.tabsContainer}>
+                <View style={sheetStyle ? { marginTop: 4 } : localStyles.tabsContainer}>
                     <HeaderInSearch activeTabIndex={activeTabIndex} changeTab={changeTab} tabs={tabs} />
                 </View>
             )}

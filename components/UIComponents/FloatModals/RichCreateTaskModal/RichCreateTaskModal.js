@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useDispatch } from 'react-redux'
 import v4 from 'uuid/v4'
 
+import { useShortSheetStyle } from '../../ModalShell/ModalShellContext'
 import moment from 'moment'
 import CustomScrollView from '../../../UIControls/CustomScrollView'
 import TasksHelper, { OPEN_STEP, objectIsPublicForLoggedUser } from '../../../TaskListView/Utils/TasksHelper'
@@ -227,6 +228,7 @@ export default function RichCreateTaskModal({
     // One measurement shared by the form and the in-place project picker, so
     // the popup never changes width between the two steps.
     const widthStyle = useCreateTaskPopupWidth()
+    const sheetStyle = useShortSheetStyle()
     // "Automatic" is a picker option, not a project: the task still needs a real
     // project to be written to, so the sentinel is split here into the flag that
     // asks the server to route it and the host project it is created in.
@@ -899,9 +901,13 @@ export default function RichCreateTaskModal({
     }, [showProjectSelector])
 
     return (
-        <CustomScrollView showsVerticalScrollIndicator={false}>
+        <CustomScrollView
+            showsVerticalScrollIndicator={false}
+            style={sheetStyle && { width: '100%', maxHeight: sheetStyle.maxHeight }}
+        >
             {showSelectProjectModal ? (
                 <SelectProjectModalInSearch
+                    headerText={translate('Select project')}
                     projectId={automaticProject ? AUTOMATIC_PROJECT_OPTION : projectId}
                     closePopover={() => {
                         setTimeout(() => {

@@ -5,7 +5,7 @@ import { useSelector } from 'react-redux'
 import Button from '../../../../UIControls/Button'
 import { translate } from '../../../../../i18n/TranslationService'
 
-export default function SearchForm({ setText, blurOnArrow = false }) {
+export default function SearchForm({ setText, blurOnArrow = false, compact }) {
     const searchText = useSelector(state => state.searchText)
     const [localText, setLocalText] = useState(searchText)
     const inputRef = useRef()
@@ -38,6 +38,7 @@ export default function SearchForm({ setText, blurOnArrow = false }) {
         onChangeText('')
     }
 
+    const empty = !localText.trim()
     return (
         <View style={localStyles.container}>
             <View style={localStyles.inputContainer}>
@@ -52,15 +53,17 @@ export default function SearchForm({ setText, blurOnArrow = false }) {
                     onKeyPress={onEscapeKey}
                 />
             </View>
-            <View style={localText.trim() === '' && { opacity: 0.5 }}>
-                <Button
-                    type={'primary'}
-                    icon={'x'}
-                    onPress={localText.trim() !== '' && cancelFilter}
-                    shortcutText={'Esc'}
-                    forceShowShortcut={true}
-                />
-            </View>
+            {(!compact || !empty) && (
+                <View style={empty && { opacity: 0.5 }}>
+                    <Button
+                        type={'primary'}
+                        icon={'x'}
+                        onPress={empty ? undefined : cancelFilter}
+                        shortcutText={'Esc'}
+                        forceShowShortcut={true}
+                    />
+                </View>
+            )}
         </View>
     )
 }

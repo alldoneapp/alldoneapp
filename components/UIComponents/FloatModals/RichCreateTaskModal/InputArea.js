@@ -6,6 +6,7 @@ import CustomTextInput3 from '../../../Feeds/CommentsTextInput/CustomTextInput3'
 import { CREATE_TASK_MODAL_THEME } from '../../../Feeds/CommentsTextInput/textInputHelper'
 
 export default function InputArea({
+    compact,
     projectId,
     task,
     mentions,
@@ -17,6 +18,12 @@ export default function InputArea({
     claimDictationBackgroundSubmit,
 }) {
     const inputTask = useRef(null)
+
+    // Quill may restore the caret before the capped scroll surface has resized.
+    const revealCaret = () => {
+        const editor = inputTask.current?.getEditor?.()
+        if (editor?.hasFocus?.() && editor.scrollBoundaryElement) editor.scrollSelectionIntoView()
+    }
 
     const getInitialText = () => {
         const { extendedName, name } = task
@@ -44,9 +51,11 @@ export default function InputArea({
 
     return (
         <View style={localStyles.inputContainer}>
-            <View style={{ marginBottom: 8, minHeight: 38 }}>
+            <View style={{ marginBottom: compact ? 0 : 8, minHeight: 38 }}>
                 <CustomTextInput3
                     ref={inputTask}
+                    maxHeight={compact ? 66 : undefined}
+                    onContentSizeChange={compact ? revealCaret : undefined}
                     placeholder={'Type to add task'}
                     placeholderTextColor={colors.Text03}
                     onChangeText={onChangeInputText}
@@ -55,7 +64,7 @@ export default function InputArea({
                     caretColor="white"
                     autoFocus={focusOnOpen}
                     externalAlignment={{ paddingLeft: 0, paddingRight: 0 }}
-                    containerStyle={{ marginRight: 20 }}
+                    containerStyle={{ marginRight: compact ? 0 : 20 }}
                     updateMentions={setMentions}
                     setMentionsModalActive={setMentionsModalActive}
                     initialTextExtended={getInitialText()}

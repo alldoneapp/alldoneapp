@@ -11,6 +11,8 @@ import UserItem from './UserItem'
 import { themed } from '../../../../Themes/colorMode'
 
 export default function OptionsList({
+    compact,
+    stackLabels,
     isPrivate,
     setPublic,
     setPrivate,
@@ -101,23 +103,41 @@ export default function OptionsList({
         }
     })
 
-    return (
+    const visibility = (
         <>
             <View style={localStyles.section}>
-                <PublicItem selected={!isPrivate} onPress={setPublic} hovered={activeOptionIndex === PUBLIC_ITEM} />
+                <PublicItem
+                    stackLabels={stackLabels}
+                    selected={!isPrivate}
+                    onPress={setPublic}
+                    hovered={activeOptionIndex === PUBLIC_ITEM}
+                />
             </View>
+            <View style={[localStyles.line, compact && { marginVertical: 2 }]} />
+            <View style={{ paddingHorizontal: 8 }}>
+                <PrivateItem
+                    stackLabels={stackLabels}
+                    selected={isPrivate}
+                    onPress={setPrivate}
+                    hovered={activeOptionIndex === PRIVATE_ITEM}
+                />
+            </View>
+        </>
+    )
 
-            <View style={localStyles.line} />
-
+    // Keep both visibility choices reachable when the keyboard would squeeze
+    // the people list to zero. The search and confirmation stay fixed.
+    return (
+        <>
+            {!compact && visibility}
             <View style={[localStyles.section, localStyles.usersSection]}>
-                <PrivateItem selected={isPrivate} onPress={setPrivate} hovered={activeOptionIndex === PRIVATE_ITEM} />
-
                 <CustomScrollView
                     ref={scrollRef}
-                    contentContainerStyle={{ maxHeight: 192 }}
+                    contentContainerStyle={compact ? undefined : { maxHeight: 192 }}
                     scrollOnLayout={onLayoutScroll}
                     onScroll={onScroll}
                 >
+                    {compact && <View style={{ marginHorizontal: -8 }}>{visibility}</View>}
                     {ownerIds.map((ownerId, index) => {
                         const itemRefIndex = PRIVATE_ITEM + index + 1
                         return (

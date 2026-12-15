@@ -4,7 +4,7 @@ import styles, { colors, hexColorToRGBa } from '../../../styles/global'
 import Icon from '../../../Icon'
 import { translate } from '../../../../i18n/TranslationService'
 
-export default function PrivateItem({ selected, hovered, onPress }) {
+export default function PrivateItem({ selected, hovered, onPress, stackLabels }) {
     return (
         <TouchableOpacity onPress={e => onPress(e)}>
             <View style={[localStyles.elementItem, (hovered || selected) && localStyles.itemSelected]}>
@@ -15,7 +15,12 @@ export default function PrivateItem({ selected, hovered, onPress }) {
                         color={selected ? colors.Primary100 : '#ffffff'}
                         style={{ marginHorizontal: 4 }}
                     />
-                    <View style={localStyles.itemTexts}>
+                    <View
+                        style={[
+                            localStyles.itemTexts,
+                            stackLabels && { flexDirection: 'column', alignItems: 'flex-start' },
+                        ]}
+                    >
                         <Text
                             style={[styles.subtitle1, localStyles.itemName, selected && localStyles.itemNameSelected]}
                             numberOfLines={1}
@@ -55,6 +60,8 @@ const localStyles = StyleSheet.create({
         borderRadius: 4,
     },
     itemTexts: {
+        flexShrink: 1,
+        minWidth: 0,
         flexDirection: 'row',
         alignItems: 'baseline',
     },
@@ -63,6 +70,7 @@ const localStyles = StyleSheet.create({
         marginLeft: 8,
     },
     itemSubName: {
+        flexShrink: 1,
         color: colors.Text04,
         marginLeft: 8,
     },
