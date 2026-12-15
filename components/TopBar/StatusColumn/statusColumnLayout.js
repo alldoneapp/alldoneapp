@@ -79,12 +79,15 @@ export const getStatusColumnHeight = (groups, buttonSize) =>
         return total + content + CAPSULE_CHROME + (index > 0 ? STATUS_COLUMN_GROUP_GAP : 0)
     }, 0)
 
-// The lowest the capsules may reach: a stack gap above the "+" in the column.
-export const getStatusColumnBottomLimit = (windowHeight, windowWidth = 0) =>
-    windowHeight -
-    getInsetColumnFloatingActionBottom(windowWidth, windowHeight) -
-    FLOATING_ACTION_SIZE -
-    FLOATING_ACTION_STACK_GAP
+// The keyboard hides the floating "+" and covers the bottom corner. Reserving
+// its space on a shortened 951×391 inner display also applied the outer display's
+// landscape camera clearance, cutting 124px off the column while typing.
+export const getStatusColumnBottomLimit = (visibleHeight, windowWidth = 0, keyboardVisible = false) => {
+    const reserved = keyboardVisible
+        ? 0
+        : getInsetColumnFloatingActionBottom(windowWidth, visibleHeight) + FLOATING_ACTION_SIZE
+    return visibleHeight - reserved - FLOATING_ACTION_STACK_GAP
+}
 
 export const getStatusColumnButtonSize = ({ groups, top, bottomLimit }) =>
     STATUS_COLUMN_BUTTON_SIZES.find(size => top + getStatusColumnHeight(groups, size) <= bottomLimit) ??

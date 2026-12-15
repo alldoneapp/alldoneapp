@@ -17,7 +17,9 @@
  *   cp -R replacement_node_modules/. node_modules/
  * Usage:
  *   node browser-tests/at3044/run.js            (SCREENSHOTS=1 writes PNGs into .build/)
+ *   node browser-tests/at3044/run.js --webkit --duo-only  (note with keyboard, AT-3297)
  */
+const assert = require('assert/strict')
 const path = require('path')
 const http = require('http')
 const fs = require('fs')
@@ -34,6 +36,7 @@ const TOLERANCE_PX = 0.5
 
 const HTML = `<!doctype html>
 <html><head><meta charset="utf-8"><title>AT-3044</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html, body, #root { margin:0; padding:0; height:100%; box-sizing:border-box; }
   body { display:flex; overflow-y:auto; }
@@ -61,7 +64,6 @@ function build() {
         ],
         { cwd: path.join(ROOT, 'web-bundler'), stdio: 'inherit' }
     )
-    fs.writeFileSync(path.join(BUILD_DIR, 'index.html'), HTML)
 }
 
 function serve() {
@@ -114,16 +116,54 @@ async function measure(browser, port, { width, gold, expanded }) {
 
 const overlaps = (a, b) => a && b && a.right > b.left + TOLERANCE_PX && b.right > a.left + TOLERANCE_PX
 
+async function checkDuoKeyboard(browser, port) {
+    const page = await browser.newPage({ viewport: { width: 951, height: 669 }, hasTouch: true, isMobile: true })
+    const base = 'http://127.0.0.1:' + port
+    await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()))
+    await page.addInitScript(() => {
+        window.__alldoneStatusColumnTop = 120
+        document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style')
+            style.textContent = '[data-safe-area-inset-probe]{padding-right:84px!important}'
+            document.head.appendChild(style)
+            window.dispatchEvent(new Event('orientationchange'))
+        })
+    })
+    await page.goto(base + '/?duo=1')
+    const bar = page.getByTestId('status-column-bar')
+    await page.getByTestId('status-column-gold').waitFor({ timeout: 5000 })
+    await page.locator('[contenteditable]').tap()
+    await page.setViewportSize({ width: 951, height: 391 })
+    await page.waitForFunction(() => document.documentElement.classList.contains('app-keyboard-visible'), null, {
+        timeout: 3000,
+    })
+    await page.getByTestId('status-column-gold').waitFor({ state: 'hidden', timeout: 3000 })
+    if (process.env.SCREENSHOTS) await page.screenshot({ path: path.join(BUILD_DIR, 'duo-keyboard.png') })
+    assert.ok((await page.getByTestId('top-bar-updates-button').innerText()).includes('4'), 'updates badge rendered')
+    const frame = await bar.boundingBox()
+    const more = await page.getByTestId('top-bar-more-button').boundingBox()
+    assert.ok(frame.y >= 120 && frame.y + frame.height <= 391 - 12, 'column fits between status and keyboard')
+    assert.ok(more.y + more.height <= frame.y + frame.height, 'More and the updates badge above it fit in the column')
+    assert.ok(await bar.evaluate(node => node.scrollHeight <= node.clientHeight), 'no clipped capsules')
+    await page.setViewportSize({ width: 951, height: 669 })
+    await page.getByTestId('status-column-gold').waitFor({ timeout: 3000 })
+    await page.close()
+    console.log('Duo note keyboard passed')
+}
+
 async function main() {
     if (!process.env.SKIP_BUILD) build()
+    fs.writeFileSync(path.join(BUILD_DIR, 'index.html'), HTML)
     const server = await serve()
     const { port } = server.address()
-    const { chromium } = requirePlaywright()
-    const browser = await chromium.launch()
+    const { chromium, webkit } = requirePlaywright()
+    const browser = await (process.argv.includes('--webkit') ? webkit : chromium).launch()
     const failures = []
     const fail = (label, message) => failures.push(`${label}: ${message}`)
 
     try {
+        await checkDuoKeyboard(browser, port)
+        if (process.argv.includes('--duo-only')) return
         for (const width of WIDTHS) {
             for (const gold of GOLD_VALUES) {
                 for (const expanded of [false, true]) {

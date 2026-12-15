@@ -1703,6 +1703,12 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   or Live Activity still overflows, `StatusColumnBar` caps `maxHeight` to scroll above the "+". A
   change to the capsules' padding, border or gaps must change the model too (`statusColumn.css` and
   `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
+- **Status column with a software keyboard (AT-3297).** The floating "+" hides while typing.
+  The column can extend to 12px above the keyboard. Use the physical window height minus
+  `useVirtualKeyboardInset()` for an overlay keyboard. When iOS shrinks the window, this inset
+  is zero. Reserving the "+" and camera clearance on a 951×391 note used to clip the updates
+  badge. `browser-tests/at3044/run.js --webkit --duo-only` checks the full bar and restores Gold
+  after the keyboard closes.
 - **Live Activity clearance in the iOS shell** (2026-12-15). When a Live Activity runs in the Duo's
   right status-bar column, iOS places its pill above the clock and pushes the clock and 4G/Wi-Fi ring
   down by ~95pt (to ~193–202pt on the inner display), burying the Home capsule behind the clock and

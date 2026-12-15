@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import useWindowSize from '../../../utils/useWindowSize'
+import useVirtualKeyboardVisible from '../../../hooks/useVirtualKeyboardVisible'
+import useVirtualKeyboardInset from '../../../hooks/useVirtualKeyboardInset'
 import { getSafeAreaInsets } from '../../../utils/safeAreaInsets'
 import { getLayoutHeightWithoutKeyboard } from '../../../utils/virtualKeyboard'
 import '../../../utils/nativeStatusColumn'
@@ -69,12 +71,14 @@ export default function useStatusColumn({ enabled = true, groups = [], collapsib
     const insets = typeof window === 'undefined' ? null : getSafeAreaInsets()
     const inColumn = enabled && !!insets && hasStatusColumn(insets.right)
     const owner = useColumnClaim(inColumn)
+    const keyboardVisible = useVirtualKeyboardVisible()
+    const keyboardInset = useVirtualKeyboardInset(inColumn && keyboardVisible)
     if (!inColumn) return { inColumn: false, owner: false }
     const top = getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard(), nativeTop)
     const { buttonSize, goldInMore, maxHeight } = resolveStatusColumnLayout({
         groups,
         top,
-        bottomLimit: getStatusColumnBottomLimit(window.innerHeight, window.innerWidth),
+        bottomLimit: getStatusColumnBottomLimit(window.innerHeight - keyboardInset, window.innerWidth, keyboardVisible),
         collapsibleGold,
     })
     return {

@@ -63,6 +63,7 @@ jest.mock('../../Anna/AnnaViewSwitch', () => {
 import TopBarMobile from '../TopBarMobile/TopBarMobile'
 import NotificationArea from '../NotificationArea'
 import { AnnaViewSwitchContext } from '../../Anna/AnnaViewSwitch'
+import { applyKeyboardVisible } from '../../../utils/virtualKeyboard'
 import { resetStatusColumnClaims } from './useStatusColumn'
 import { NATIVE_STATUS_COLUMN_TOP_GLOBAL, STATUS_COLUMN_TOP_CHANGE_EVENT } from './statusColumnLayout'
 
@@ -89,6 +90,8 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
     })
     afterEach(() => {
         delete window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]
+        delete window.visualViewport
+        applyKeyboardVisible(false)
         act(() => mounted.splice(0).forEach(tree => tree.unmount()))
     })
 
@@ -177,6 +180,41 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
         beforeEach(() => {
             setWindow(951, 669)
             mockInsets = { top: 0, right: 84, bottom: 0, left: 0 }
+        })
+
+        it('fits the whole navigation above the keyboard in a full-screen note (951×391)', () => {
+            mockSidebarDocked = true
+            setWindow(951, 391)
+            window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] = 120
+            applyKeyboardVisible(true)
+            const tree = create(<TopBarMobile />)
+            const bar = tree.root.findByType('StatusColumnBar')
+            expect(bar.props).toMatchObject({ top: 120, buttonSize: 44, maxHeight: null })
+            expect(bar.findByType('MobileNotificationArea').props.showGoldInMore).toBe(true)
+        })
+
+        it('tracks an overlay keyboard changing height and restores the Gold capsule when dismissed', async () => {
+            mockSidebarDocked = true
+            window.visualViewport = Object.assign(new EventTarget(), { height: 391, offsetTop: 0 })
+            const tree = create(<TopBarMobile />)
+            const bar = () => tree.root.findByType('StatusColumnBar')
+            const setKeyboard = async visible => {
+                applyKeyboardVisible(visible)
+                await act(() => new Promise(resolve => setTimeout(resolve, 0)))
+            }
+            await setKeyboard(true)
+            expect(bar().props).toMatchObject({ top: 120, buttonSize: 44, maxHeight: null })
+            expect(bar().findByType('MobileNotificationArea').props.showGoldInMore).toBe(true)
+
+            act(() => {
+                window.visualViewport.height = 345
+                window.visualViewport.dispatchEvent(new Event('resize'))
+            })
+            expect(bar().props).toMatchObject({ buttonSize: 36, maxHeight: null })
+
+            await setKeyboard(false)
+            expect(bar().findAllByType('GoldArea')).toHaveLength(1)
+            expect(bar().props.buttonSize).toBe(44)
         })
 
         it('moves search, chats and updates out of the desktop strip into one capsule, without "more"', () => {

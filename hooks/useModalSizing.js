@@ -1,13 +1,7 @@
-import { useEffect, useState } from 'react'
-
+import useVirtualKeyboardInset from './useVirtualKeyboardInset'
 import useWindowSize from '../utils/useWindowSize'
 import useVirtualKeyboardVisible from './useVirtualKeyboardVisible'
-import {
-    getLayoutHeightWithoutKeyboard,
-    isKeyboardInsetOpen,
-    measureKeyboardInset,
-    opensOnScreenKeyboard,
-} from '../utils/virtualKeyboard'
+import { getLayoutHeightWithoutKeyboard, opensOnScreenKeyboard } from '../utils/virtualKeyboard'
 import { getSafeAreaInsets } from '../utils/safeAreaInsets'
 import { getWorkspaceInsets, getWorkspaceKeyboardInset, getWorkspacePortalInsets } from '../utils/workspaceViewport'
 import {
@@ -23,11 +17,6 @@ import {
 export const isSheetPresentation = windowWidth =>
     windowWidth < MODAL_SHEET_BREAKPOINT ||
     (opensOnScreenKeyboard() && Math.min(windowWidth, getLayoutHeightWithoutKeyboard()) <= MODAL_SHEET_MAX_SHORT_SIDE)
-
-const getOpenKeyboardInset = () => {
-    const inset = measureKeyboardInset()
-    return isKeyboardInsetOpen(inset) ? inset : 0
-}
 
 /**
  * Reactive, keyboard-aware popup sizing (MODAL_IMPROVEMENT_PLAN.md, Phase 1).
@@ -50,22 +39,7 @@ const getOpenKeyboardInset = () => {
  */
 export default function useModalSizing({ size = 'M' } = {}) {
     const [windowWidth, windowHeight] = useWindowSize()
-    const [browserKeyboardInset, setKeyboardInset] = useState(getOpenKeyboardInset)
-    const keyboardInset = getWorkspaceKeyboardInset(browserKeyboardInset)
-
-    useEffect(() => {
-        const viewport = typeof window !== 'undefined' ? window.visualViewport : null
-        if (!viewport) return
-        const update = () => setKeyboardInset(getOpenKeyboardInset())
-        viewport.addEventListener('resize', update)
-        viewport.addEventListener('scroll', update)
-        update()
-        return () => {
-            viewport.removeEventListener('resize', update)
-            viewport.removeEventListener('scroll', update)
-        }
-    }, [])
-
+    const keyboardInset = getWorkspaceKeyboardInset(useVirtualKeyboardInset())
     const keyboardVisible = useVirtualKeyboardVisible()
 
     const isSheet = isSheetPresentation(windowWidth)

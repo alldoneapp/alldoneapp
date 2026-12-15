@@ -71,7 +71,12 @@ export default function NotificationArea() {
     if (column.inColumn) {
         if (!column.owner) return null
         return (
-            <StatusColumnBar top={column.top} right={column.right} buttonSize={column.buttonSize}>
+            <StatusColumnBar
+                top={column.top}
+                right={column.right}
+                buttonSize={column.buttonSize}
+                maxHeight={column.maxHeight}
+            >
                 <StatusColumnGroup testID="status-column-notifications">
                     <MobileNotificationArea columnButtonSize={column.buttonSize} showMore={false} />
                 </StatusColumnGroup>

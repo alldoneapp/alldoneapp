@@ -81,6 +81,7 @@ export default function DetailViewStatusColumn({ enabled = true, children }) {
                     top={column.top}
                     right={column.right}
                     buttonSize={column.buttonSize}
+                    maxHeight={column.maxHeight}
                     hidden={!column.owner}
                 >
                     {[DETAIL_COLUMN_BACK, DETAIL_COLUMN_ACTIONS].map(slot => (

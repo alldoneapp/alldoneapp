@@ -24,8 +24,14 @@ import { Provider } from 'react-redux'
 import store from '../../redux/store'
 import { initFirebase } from '../../utils/backends/firestore'
 import TopBarContainer from '../../components/TopBar/TopBarContainer'
+import TopBarMobile from '../../components/TopBar/TopBarMobile/TopBarMobile'
+import { startVirtualKeyboardViewport } from '../../utils/virtualKeyboard'
+import { setColorModePreference } from '../../Themes/colorMode'
+import AllDoneFont from '../../assets/fonts/alldone.ttf'
 import { setLanguage } from '../../i18n/TranslationService'
 import {
+    setFollowedFeedsAmount,
+    toggleSidebarDocked,
     toggleMiddleScreen,
     toggleNavPicker,
     toggleReallySmallScreenNavigation,
@@ -102,7 +108,26 @@ try {
     console.warn('initFirebase skipped in harness:', error && error.message)
 }
 
+// A full-screen note leaves the main bar in charge of the right-hand column. Use a
+// contenteditable field so the production keyboard tracker sees the same focus as Quill.
+const duo = params.has('duo')
+if (duo) {
+    setColorModePreference('dark')
+    store.dispatch([toggleSidebarDocked(true), setFollowedFeedsAmount(4)])
+    startVirtualKeyboardViewport()
+    new FontFace('alldone', 'url(' + AllDoneFont + ')').load().then(font => document.fonts.add(font))
+}
+
 function Harness() {
+    if (duo)
+        return (
+            <View style={{ flex: 1, backgroundColor: 'var(--ad-Surface)' }}>
+                <TopBarMobile />
+                <div contentEditable suppressContentEditableWarning style={{ margin: 60, color: 'var(--ad-Text01)' }}>
+                    Notiz
+                </div>
+            </View>
+        )
     return (
         <View style={{ flex: 1, backgroundColor: 'white' }}>
             <View nativeID={'header-slot'} style={{ zIndex: 10 }}>
