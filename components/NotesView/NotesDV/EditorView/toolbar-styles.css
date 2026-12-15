@@ -504,7 +504,7 @@
     text-align: right;
 }
 .ql-editorLoading.ql-blank::before {
-    color: rgba(0, 0, 0, 0.6) !important;
+    color: var(--ad-Text02, #4E5D78) !important;
 }
 .ql-editor.ql-blank::before {
     color: rgba(0, 0, 0, 0);
@@ -1411,9 +1411,11 @@
     position: absolute;
     top: 28px;
     left: 28px;
-    background-color: #091540;
+    background-color: var(--ad-Popup, #091540);
+    box-shadow: var(--ad-PopupShadow);
     border-radius: 4px;
-    padding: 8px 16px;
+    width: 204px;
+    padding: 8px 16px 8px 14px;
     white-space: nowrap;
     z-index: 10000;
 }
@@ -1451,8 +1453,8 @@
     stroke: #007fff;
 }
 .ql-custom-popup .ql-custom-popup-item svg path {
-    fill: var(--ad-Surface, #ffffff) !important;
-    stroke: var(--ad-Surface, #ffffff);
+    fill: #ffffff !important;
+    stroke: #ffffff;
 }
 
 .ql-custom-popup .ql-custom-popup-item .ql-picker .ql-custom-popup-text.ql-embed {

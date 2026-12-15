@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Text, TouchableOpacity, View } from 'react-native'
 import EditorToolbarButton from './EditorToolbarButton'
 import NoteRecordingButtons, { formatNoteRecordingElapsed } from './NoteRecordingButtons'
+import { getSafeAreaInsets } from '../../../../utils/safeAreaInsets'
 import { keepScreenAwake } from '../../../../utils/screenWakeLock'
 import useMeetingRecorder from '../../../../hooks/useMeetingRecorder'
 import { isMeetingCaptureSupported } from '../../../../utils/meetingCapture'
@@ -382,22 +383,13 @@ export const renderColorPopup = colorList => {
 const responsivePosition = (open, elementId) => {
     if (open) {
         const popup = document.getElementById(elementId)
-        let popoverRect = popup.getBoundingClientRect()
-
-        let yOffset = popoverRect.top + popoverRect.height
-        let xOffset = popoverRect.left + popoverRect.width
-        let finalTop = 28
-        let finalLeft = 28
-
-        if (yOffset > window.innerHeight) {
-            finalTop -= yOffset - window.innerHeight
-        }
-        if (xOffset > window.innerWidth) {
-            finalLeft -= xOffset - window.innerWidth
-        }
-
-        popup.style.top = finalTop.toFixed() + 'px'
-        popup.style.left = finalLeft.toFixed() + 'px'
+        // Start at the trigger again even when the previous dismissal was via the same button.
+        popup.style.top = '28px'
+        popup.style.left = '28px'
+        const rect = popup.getBoundingClientRect()
+        const rightEdge = window.innerWidth - getSafeAreaInsets().right - 8
+        popup.style.top = 28 - Math.max(0, rect.bottom - window.innerHeight) + 'px'
+        popup.style.left = 28 - Math.max(0, rect.right - rightEdge) + 'px'
     }
 }
 
@@ -417,8 +409,6 @@ const TextFormatPopup = () => {
         const button = dom.findDOMNode(buttonRef.current)
 
         if (!popup.contains(event.target) && button !== event.target && !button.contains(event.target)) {
-            popup.style.top = '28px'
-            popup.style.left = '28px'
             setOpen(false)
         }
     }
@@ -446,8 +436,8 @@ const TextFormatPopup = () => {
 
             <div
                 id={'text-formatting-popup-mobile'}
+                data-ad-popup="true"
                 className={`ql-custom-popup ${openRef.current ? '' : 'ql-hide'}`}
-                style={{ width: 180, paddingLeft: 14 }}
             >
                 <div className={'ql-custom-popup-item'}>
                     <select
@@ -519,8 +509,6 @@ const TextMorePopup = ({ projectId, disabled, collapsed, showLink }) => {
         const button = dom.findDOMNode(buttonRef.current)
 
         if (!popup.contains(event.target) && button !== event.target && !button.contains(event.target)) {
-            popup.style.top = '28px'
-            popup.style.left = '28px'
             setOpen(false)
         }
     }
@@ -552,8 +540,8 @@ const TextMorePopup = ({ projectId, disabled, collapsed, showLink }) => {
 
             <div
                 id={'text-more-popup-mobile'}
+                data-ad-popup="true"
                 className={`ql-custom-popup ${openRef.current ? '' : 'ql-hide'}`}
-                style={{ width: 180, paddingLeft: 14 }}
             >
                 {/* Link is the last control the bar gives up, so most of the time it is still out
                     there and listing it here as well would just be a duplicate. */}

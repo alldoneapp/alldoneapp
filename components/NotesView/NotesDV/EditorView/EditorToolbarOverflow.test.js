@@ -180,6 +180,7 @@ describe('note editor toolbar overflow wiring (AT-2427)', () => {
         settleAt(toolbar, widthJustTooNarrowForFull(toolbar))
 
         const menu = toolbar.querySelector('#text-more-popup-mobile')
+        expect(menu.getAttribute('data-ad-popup')).toBe('true')
         const rows = Array.from(menu.children)
         // Link is still out on the bar, so listing it here as well would be a duplicate.
         expect(rows.filter(row => !isHidden(row))).toHaveLength(5)
