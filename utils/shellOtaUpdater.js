@@ -246,9 +246,9 @@ const checkAndApply = async updater => {
     }
 
     try {
-        // Own identity is served from the RUNNING bundle (relative fetch), the
-        // manifest from the live hosting for this environment.
-        const currentInfo = await readJson('./ota-version.json')
+        // The running bundle lives at the Capacitor origin root. After navigation a
+        // document-relative URL would look under e.g. /projects/tasks/ and fail on resume.
+        const currentInfo = await readJson('/ota-version.json')
         const latestInfo = await readJson(`${hostingUrl}/ota/latest.json`)
         const decision = resolveOtaDecision(currentInfo, latestInfo)
         if (decision !== OTA_DECISION.APPLY) {

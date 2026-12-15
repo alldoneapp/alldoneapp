@@ -245,6 +245,9 @@ Reload restarted the OLD bundle because nothing was queued yet. Now the shell pa
 (`checkShellOtaNow()`), and `announceQueuedUpdate` shows the mandatory popup instead of the optional
 one when `alldoneNewVersion.isMandatory`, also after the optional one was already offered. Pinned in
 `utils/shellOtaUpdater.mandatory.test.js` and `ObserversShellUpdate.test.js`.
+On resume the shell can already be on a nested route. Read the running version from
+`/ota-version.json` at the Capacitor origin root (AT-3283). A document-relative path on
+`/projects/tasks/open` looks for the version in `/projects/tasks/` and can skip the update check.
 
 **Optimistic boot: draw the device's last state before Firebase Auth answers** (2026-12-13,
 `utils/optimisticSession.js`, wired in `AppContent.js`). Auth's first `onAuthStateChanged` waits

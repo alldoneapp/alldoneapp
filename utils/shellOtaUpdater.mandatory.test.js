@@ -68,6 +68,24 @@ describe('shell update for a mandatory release', () => {
         console.log.mockRestore()
     })
 
+    it('checks the bundle at the app root when a release arrives on a project route', async () => {
+        const previous = window.location.href
+        try {
+            window.history.replaceState(null, '', '/projects/tasks/open?assistant=chat')
+            global.fetch.mockImplementation(async url => {
+                const path = new URL(url, document.baseURI).pathname
+                const info = { '/ota-version.json': RUNNING, '/ota/latest.json': LATEST }[path]
+                return { ok: !!info, json: async () => info }
+            })
+            checkShellOtaNow()
+            await flush()
+            expect(updater.next).toHaveBeenCalledWith({ id: 'b2' })
+            expect(dispatched()).toContainEqual({ type: 'setShowOptionalVersionNotification', value: true })
+        } finally {
+            window.history.replaceState(null, '', previous)
+        }
+    })
+
     it('shows the blocking popup only once the new bundle is queued, not the optional one', async () => {
         mockState.alldoneNewVersion = { major: 1, minor: 5, patch: 0, isMandatory: true }
         expect(checkShellOtaNow()).toBe(true)
