@@ -1696,6 +1696,20 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   the largest of 44/40/36 that fits (`getStatusColumnButtonSize`): 44 with menu and home, 40 with the
   Anna | App switch. A change to the capsules' padding, border or gaps must change the model too
   (`statusColumn.css` and `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
+- **Live Activity clearance in the iOS shell** (2026-12-15). When a Live Activity runs in the Duo's
+  right status-bar column, iOS places its pill above the clock and pushes the clock and 4G/Wi-Fi ring
+  down by ~95pt (to ~193–202pt on the inner display), burying the Home capsule behind the clock and
+  clipping Search behind the ring at the static 120px top; WebKit does not report this in
+  `env(safe-area-inset-*)`. `StatusColumnInsetObserver.swift` (installed by
+  `AlldoneBridgeViewController`) reads iOS 27.1+'s `UIView.reservedRegions(kind: .occlusion)` inside
+  `layoutSubviews()` (opting into automatic UIKit observation tracking when Live Activities start or
+  end; verified on the Duo simulator as `(382, 0, 84, 174)`, already including Apple's clearance) and
+  iOS 27.2+'s `UIView.LayoutRegion.bar(onEdge: .right)`, publishes the live Y offset on
+  `window.__alldoneStatusColumnTop` with `alldone:status-column-top-change` (re-pushed after every
+  `WKWebView` load and foreground resume), and exposes `AppAppearancePlugin.getStatusColumnTop` for
+  `utils/nativeStatusColumn.js`. `useStatusColumn` subscribes to the event so every bar, detail view
+  and `SheetStatusColumn` updates live; Safari, the PWA and older shells keep the static fallback.
+  Native, so it reaches a phone with a new shell build, not an OTA bundle alone.
 - **One owner.** On a phone AnnaShell shows its own `TopBarMobile` above the chat while Alldone's stays
   mounted behind it. `useStatusColumn` lets the last mounted bar own the column (a claim stack); every
   bar in the column hides its row, only the owner draws. Clicks inside the portal still bubble through

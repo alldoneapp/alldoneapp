@@ -64,6 +64,7 @@ import TopBarMobile from '../TopBarMobile/TopBarMobile'
 import NotificationArea from '../NotificationArea'
 import { AnnaViewSwitchContext } from '../../Anna/AnnaViewSwitch'
 import { resetStatusColumnClaims } from './useStatusColumn'
+import { NATIVE_STATUS_COLUMN_TOP_GLOBAL, STATUS_COLUMN_TOP_CHANGE_EVENT } from './statusColumnLayout'
 
 const setWindow = (width, height) => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -87,6 +88,7 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
         resetStatusColumnClaims()
     })
     afterEach(() => {
+        delete window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]
         act(() => mounted.splice(0).forEach(tree => tree.unmount()))
     })
 
@@ -172,6 +174,23 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
                 expect.objectContaining({ columnButtonSize: 44, showMore: false })
             )
             expect(tree.root.findAllByType('ChatsButton')).toHaveLength(0)
+        })
+
+        it('slides the capsules down live when the native shell reports a Live Activity and back up when it ends', () => {
+            const tree = create(<NotificationArea />)
+            expect(tree.root.findByType('StatusColumnBar').props.top).toBe(120)
+
+            act(() => {
+                window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] = 212
+                window.dispatchEvent(new Event(STATUS_COLUMN_TOP_CHANGE_EVENT))
+            })
+            expect(tree.root.findByType('StatusColumnBar').props.top).toBe(212)
+
+            act(() => {
+                window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] = null
+                window.dispatchEvent(new Event(STATUS_COLUMN_TOP_CHANGE_EVENT))
+            })
+            expect(tree.root.findByType('StatusColumnBar').props.top).toBe(120)
         })
     })
 

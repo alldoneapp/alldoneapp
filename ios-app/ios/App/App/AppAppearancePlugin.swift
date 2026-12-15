@@ -16,8 +16,16 @@ final class AppAppearancePlugin: CAPInstancePlugin, CAPBridgedPlugin {
     let identifier = "AppAppearancePlugin"
     let jsName = "AppAppearance"
     let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "setMode", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setMode", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getStatusColumnTop", returnType: CAPPluginReturnPromise)
     ]
+
+    private let readStatusColumnTop: () -> Double?
+
+    init(readStatusColumnTop: @escaping () -> Double? = { nil }) {
+        self.readStatusColumnTop = readStatusColumnTop
+        super.init()
+    }
 
     @objc func setMode(_ call: CAPPluginCall) {
         let style: UIStatusBarStyle
@@ -29,6 +37,16 @@ final class AppAppearancePlugin: CAPInstancePlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { [weak self] in
             self?.bridge?.statusBarStyle = style
             call.resolve()
+        }
+    }
+
+    @objc func getStatusColumnTop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            if let top = self?.readStatusColumnTop() {
+                call.resolve(["top": top])
+            } else {
+                call.resolve(["top": NSNull()])
+            }
         }
     }
 }

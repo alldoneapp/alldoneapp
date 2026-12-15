@@ -16,6 +16,7 @@
 		A10000000000000000000007 /* CallAudioSessionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* CallAudioSessionPlugin.swift */; };
 		A10000000000000000000020 /* AppAppearancePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000020 /* AppAppearancePlugin.swift */; };
 		A10000000000000000000030 /* FormAccessoryBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000030 /* FormAccessoryBar.swift */; };
+		A10000000000000000000031 /* StatusColumnInsetObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000031 /* StatusColumnInsetObserver.swift */; };
 		A10000000000000000000021 /* FirebaseEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000021 /* FirebaseEnvironment.swift */; };
 		A10000000000000000000022 /* GoogleService-Info.staging.plist in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* GoogleService-Info.staging.plist */; };
 		A10000000000000000000023 /* GoogleService-Info.production.plist in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000023 /* GoogleService-Info.production.plist */; };
@@ -70,6 +71,7 @@
 		B10000000000000000000007 /* CallAudioSessionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudioSessionPlugin.swift; sourceTree = "<group>"; };
 		B10000000000000000000020 /* AppAppearancePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAppearancePlugin.swift; sourceTree = "<group>"; };
 		B10000000000000000000030 /* FormAccessoryBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormAccessoryBar.swift; sourceTree = "<group>"; };
+		B10000000000000000000031 /* StatusColumnInsetObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusColumnInsetObserver.swift; sourceTree = "<group>"; };
 		B10000000000000000000021 /* FirebaseEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseEnvironment.swift; sourceTree = "<group>"; };
 		B10000000000000000000022 /* GoogleService-Info.staging.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.staging.plist"; path = "../../../firebase/GoogleService-Info.staging.plist"; sourceTree = "<group>"; };
 		B10000000000000000000023 /* GoogleService-Info.production.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.production.plist"; path = "../../../firebase/GoogleService-Info.production.plist"; sourceTree = "<group>"; };
@@ -127,6 +129,7 @@
 				B10000000000000000000007 /* CallAudioSessionPlugin.swift */,
 				B10000000000000000000020 /* AppAppearancePlugin.swift */,
 				B10000000000000000000030 /* FormAccessoryBar.swift */,
+				B10000000000000000000031 /* StatusColumnInsetObserver.swift */,
 				B10000000000000000000021 /* FirebaseEnvironment.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
@@ -276,6 +279,7 @@
 				A10000000000000000000007 /* CallAudioSessionPlugin.swift in Sources */,
 				A10000000000000000000020 /* AppAppearancePlugin.swift in Sources */,
 				A10000000000000000000030 /* FormAccessoryBar.swift in Sources */,
+				A10000000000000000000031 /* StatusColumnInsetObserver.swift in Sources */,
 				A10000000000000000000021 /* FirebaseEnvironment.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);

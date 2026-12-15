@@ -3,12 +3,15 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import useWindowSize from '../../../utils/useWindowSize'
 import { getSafeAreaInsets } from '../../../utils/safeAreaInsets'
 import { getLayoutHeightWithoutKeyboard } from '../../../utils/virtualKeyboard'
+import '../../../utils/nativeStatusColumn'
 import {
+    getNativeStatusColumnTop,
     getStatusColumnBottomLimit,
     getStatusColumnButtonSize,
     getStatusColumnRight,
     getStatusColumnTop,
     hasStatusColumn,
+    STATUS_COLUMN_TOP_CHANGE_EVENT,
 } from './statusColumnLayout'
 
 // The column holds one set of bar buttons. More than one bar can be mounted at once: on a phone,
@@ -46,20 +49,28 @@ const useColumnClaim = wanted => {
     return wanted && owner === token.current
 }
 
+const subscribeNativeTop = listener => {
+    if (typeof window === 'undefined') return () => {}
+    window.addEventListener(STATUS_COLUMN_TOP_CHANGE_EVENT, listener)
+    return () => window.removeEventListener(STATUS_COLUMN_TOP_CHANGE_EVENT, listener)
+}
+
 /**
  * Whether this bar's buttons belong in the status-bar column (statusColumnLayout.js), and where it is.
  * `inColumn` is true for every bar that should give up its row; `owner` only for the one that draws
  * the buttons there. `groups` describes its capsules (getStatusColumnHeight) and picks the button size
  * that fits above the "+". Re-renders on resize and orientation changes (useWindowSize), which move
- * or remove the column (a fold, a 180° turn).
+ * or remove the column (a fold, a 180° turn), and when the native iOS shell reports a new occlusion
+ * top (e.g. a Live Activity appearing or ending in the column).
  */
 export default function useStatusColumn({ enabled = true, groups = [] } = {}) {
     useWindowSize()
+    const nativeTop = useSyncExternalStore(subscribeNativeTop, getNativeStatusColumnTop, () => null)
     const insets = typeof window === 'undefined' ? null : getSafeAreaInsets()
     const inColumn = enabled && !!insets && hasStatusColumn(insets.right)
     const owner = useColumnClaim(inColumn)
     if (!inColumn) return { inColumn: false, owner: false }
-    const top = getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard())
+    const top = getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard(), nativeTop)
     const buttonSize = getStatusColumnButtonSize({
         groups,
         top,

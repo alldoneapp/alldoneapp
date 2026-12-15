@@ -1,4 +1,5 @@
 import {
+    getNativeStatusColumnTop,
     getStatusColumnBottomLimit,
     getStatusColumnButtonSize,
     getStatusColumnCapsuleWidth,
@@ -6,6 +7,7 @@ import {
     getStatusColumnRight,
     getStatusColumnTop,
     hasStatusColumn,
+    NATIVE_STATUS_COLUMN_TOP_GLOBAL,
     STATUS_COLUMN_GOLD_HEIGHT,
     STATUS_COLUMN_TOP_LANDSCAPE,
     STATUS_COLUMN_TOP_PORTRAIT,
@@ -28,6 +30,28 @@ describe('statusColumnLayout', () => {
     it('starts below the camera, clock and Wi-Fi ring on the outer display and below the ring on the inner one', () => {
         expect(getStatusColumnTop(OUTER.width, OUTER.height)).toBe(STATUS_COLUMN_TOP_PORTRAIT)
         expect(getStatusColumnTop(INNER.width, INNER.height)).toBe(STATUS_COLUMN_TOP_LANDSCAPE)
+    })
+
+    describe('native live occlusion top (iOS 27 Live Activity in the status-bar column)', () => {
+        afterEach(() => {
+            delete window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]
+        })
+
+        it('uses the native shell reading when valid so a Live Activity pushes capsules below the 4G ring', () => {
+            window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] = 210
+            expect(getNativeStatusColumnTop()).toBe(210)
+            expect(getStatusColumnTop(INNER.width, INNER.height)).toBe(210)
+            expect(getStatusColumnTop(OUTER.width, OUTER.height)).toBe(210)
+        })
+
+        it('ignores invalid or cleared native values and falls back to the static orientation constants', () => {
+            for (const invalid of [null, undefined, 0, -10, Number.NaN, '210']) {
+                window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] = invalid
+                expect(getNativeStatusColumnTop()).toBeNull()
+                expect(getStatusColumnTop(INNER.width, INNER.height)).toBe(STATUS_COLUMN_TOP_LANDSCAPE)
+                expect(getStatusColumnTop(OUTER.width, OUTER.height)).toBe(STATUS_COLUMN_TOP_PORTRAIT)
+            }
+        })
     })
 
     it('adds up capsules, their 2px gaps and padding, the 1px border and the 10px between capsules', () => {

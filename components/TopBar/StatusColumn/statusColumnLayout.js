@@ -31,14 +31,31 @@ export const STATUS_COLUMN_GOLD_HEIGHT = 52
 // iPhone Duo simulator (iOS 27.2). The outer display (portrait, 466x678) has the front camera, the
 // clock and the Wi-Fi ring there and ends them at 150px (Settings puts its back button at 174; 168
 // leaves room for the Anna | App switch at 40px). The inner display (landscape, 951x669) has only the
-// clock and the ring, which end at 98.
+// clock and the ring, which end at 98. When a Live Activity runs in the column, iOS pushes the clock
+// and ring ~95px lower; the native iOS shell (StatusColumnInsetObserver.swift) publishes the live
+// occlusion bottom on window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] and announces changes via
+// STATUS_COLUMN_TOP_CHANGE_EVENT. Safari, the PWA and older shells fall back to the constants below.
 export const STATUS_COLUMN_TOP_PORTRAIT = 168
 export const STATUS_COLUMN_TOP_LANDSCAPE = 120
+export const NATIVE_STATUS_COLUMN_TOP_GLOBAL = '__alldoneStatusColumnTop'
+export const STATUS_COLUMN_TOP_CHANGE_EVENT = 'alldone:status-column-top-change'
 
 export const hasStatusColumn = (safeAreaRight = 0) => isFloatingActionInInsetColumn(safeAreaRight)
 
-export const getStatusColumnTop = (windowWidth, windowHeight) =>
-    windowHeight > windowWidth ? STATUS_COLUMN_TOP_PORTRAIT : STATUS_COLUMN_TOP_LANDSCAPE
+const isValidNativeTop = value => typeof value === 'number' && Number.isFinite(value) && value > 0
+
+export const getNativeStatusColumnTop = () => {
+    if (typeof window === 'undefined') return null
+    const value = window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]
+    return isValidNativeTop(value) ? value : null
+}
+
+export const getStatusColumnTop = (windowWidth, windowHeight, nativeTop = getNativeStatusColumnTop()) =>
+    isValidNativeTop(nativeTop)
+        ? nativeTop
+        : windowHeight > windowWidth
+          ? STATUS_COLUMN_TOP_PORTRAIT
+          : STATUS_COLUMN_TOP_LANDSCAPE
 
 const CAPSULE_CHROME = 2 * (STATUS_COLUMN_CAPSULE_PADDING + STATUS_COLUMN_CAPSULE_BORDER)
 

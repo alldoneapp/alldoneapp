@@ -16,6 +16,10 @@ jest.mock('../../../utils/safeAreaInsets', () => ({
 import SheetStatusColumn, { SHEET_COLUMN_CLOSE, SHEET_COLUMN_PRIMARY, useSheetStatusColumn } from './SheetStatusColumn'
 import { StatusColumnSlot } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 import { resetStatusColumnClaims } from '../../TopBar/StatusColumn/useStatusColumn'
+import {
+    NATIVE_STATUS_COLUMN_TOP_GLOBAL,
+    STATUS_COLUMN_TOP_CHANGE_EVENT,
+} from '../../TopBar/StatusColumn/statusColumnLayout'
 
 // The iPhone Duo's outer display: the status-bar column is the right safe-area inset (84pt).
 const DUO = { top: 0, right: 84, bottom: 34, left: 0 }
@@ -39,7 +43,10 @@ const CloseInSheet = ({ onPress }) => (
 )
 
 describe('SheetStatusColumn', () => {
-    afterEach(() => act(() => resetStatusColumnClaims()))
+    afterEach(() => {
+        delete window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]
+        act(() => resetStatusColumnClaims())
+    })
 
     it('changes nothing without a status-bar column', () => {
         render(
@@ -146,5 +153,16 @@ describe('SheetStatusColumn', () => {
         )
         // Remounting the sheet would detach its Animated views and stop the open animation at 0.
         expect(mounts).toHaveBeenCalledTimes(1)
+    })
+
+    it('follows live native status-column top updates when a Live Activity expands the status bar', () => {
+        render(<Sheet insets={DUO} />)
+
+        act(() => {
+            window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] = 214
+            window.dispatchEvent(new Event(STATUS_COLUMN_TOP_CHANGE_EVENT))
+        })
+
+        expect(screen.getByTestId('sheet-status-column-close').style.top).toBe('214px')
     })
 })

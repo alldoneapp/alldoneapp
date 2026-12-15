@@ -2,13 +2,20 @@ import Capacitor
 import WebKit
 
 final class AlldoneBridgeViewController: CAPBridgeViewController {
+    private let statusColumnInsetObserver = StatusColumnInsetObserver()
+
     override func capacitorDidLoad() {
         installMainFrameBridgeFilter()
         bridge?.registerPluginInstance(IosShareExtensionPlugin())
         bridge?.registerPluginInstance(CallAudioSessionPlugin())
-        bridge?.registerPluginInstance(AppAppearancePlugin())
+        bridge?.registerPluginInstance(
+            AppAppearancePlugin(readStatusColumnTop: { [weak self] in
+                self?.statusColumnInsetObserver.refreshAndReadTop()
+            })
+        )
         if let webView = webView {
             FormAccessoryBar.hide(in: webView)
+            statusColumnInsetObserver.install(in: view, webView: webView)
         }
     }
 
