@@ -24,7 +24,6 @@ import { UnreadEmailArchiveProvider } from './unreadEmailArchiveContext'
 import { UnreadTriageProvider } from './UnreadTriage/UnreadTriageContext'
 import UnreadTriageMarkAsRead from './UnreadTriage/UnreadTriageMarkAsRead'
 import UnreadTriageEmptyState from './UnreadTriage/UnreadTriageEmptyState'
-import ChatsEmailConnectionStatus from './ChatsEmailConnectionStatus'
 import {
     buildSecondaryViewCacheKey,
     getSecondaryViewCacheEntry,
@@ -240,8 +239,6 @@ function ChatsView() {
 
                     {inAllProjects && <AllProjectsAssistantLine />}
                     <HashtagFiltersView />
-
-                    <ChatsEmailConnectionStatus />
 
                     <ChatFiltersLine
                         projectIds={filteredProjectIds}

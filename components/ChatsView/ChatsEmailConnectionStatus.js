@@ -12,7 +12,7 @@ import NavigationService from '../../utils/NavigationService'
 import SettingsHelper from '../SettingsView/SettingsHelper'
 import URLsSettings, { URL_SETTINGS_INTEGRATIONS } from '../../URLSystem/Settings/URLsSettings'
 import { DV_TAB_SETTINGS_INTEGRATIONS } from '../../utils/TabNavigationConstants'
-import { getSafeAreaEdgeOffsets } from '../../utils/modalSafeArea'
+import { showConnectionChipBelowHeader } from '../TopBar/connectionChipPlacement'
 import useWindowSize from '../../utils/useWindowSize'
 import useEscapeKey from '../../hooks/useEscapeKey'
 import { useEmailCheckCadence } from './useEmailCheckCadence'
@@ -24,12 +24,16 @@ import {
 } from '../SettingsView/Integrations/useConnectionHealth'
 
 const OVERLAY_Z_INDEX = 9000
+const OVERLAY_TOP = 12
+const OVERLAY_TOP_BELOW_CONNECTION_CHIP = 52
 const DESKTOP_EDGE_GAP = 24
-const DESKTOP_MAX_WIDTH = 400
+const DESKTOP_MAX_WIDTH = 440
 const CLOSE_HIT_SLOP = { top: 8, right: 8, bottom: 8, left: 8 }
 
 export default function ChatsEmailConnectionStatus() {
     const loggedUser = useSelector(state => state.loggedUser)
+    const chipBelowHeader = useSelector(showConnectionChipBelowHeader)
+    const connectionHealth = useSelector(state => state.connectionHealth)
     const [windowWidth] = useWindowSize()
     const connections = listEmailConnections(loggedUser)
     const connectionIds = connections.map(connection => connection.connectionId)
@@ -97,13 +101,16 @@ export default function ChatsEmailConnectionStatus() {
     const fullMessage = [message, ...cadenceMessages, settingsLabel].join(' · ')
 
     const mobile = windowWidth > 0 && windowWidth < MODAL_SHEET_BREAKPOINT
-    const { bottom: safeAreaBottom, left: safeAreaLeft, right: safeAreaRight } = getSafeAreaEdgeOffsets()
     const edgeGap = mobile ? MODAL_EDGE_GAP : DESKTOP_EDGE_GAP
+    const hasTopConnectionChip = Boolean(chipBelowHeader && connectionHealth && connectionHealth !== 'live')
+    // MainViewsContainer pins this in CustomScrollView.fixedChildren outside the
+    // scrolling content, so absolute top positioning stays sticky while scrolling
+    // and never overlaps the bottom UndoActionBar notification.
     const overlayPosition = {
-        left: edgeGap + safeAreaLeft,
-        right: edgeGap + safeAreaRight,
-        bottom: edgeGap + safeAreaBottom,
-        alignItems: mobile ? 'center' : 'flex-end',
+        top: hasTopConnectionChip ? OVERLAY_TOP_BELOW_CONNECTION_CHIP : OVERLAY_TOP,
+        left: edgeGap,
+        right: edgeGap,
+        alignItems: 'center',
     }
 
     return (
@@ -167,7 +174,7 @@ export default function ChatsEmailConnectionStatus() {
 
 const localStyles = StyleSheet.create({
     overlay: {
-        position: 'fixed',
+        position: 'absolute',
         pointerEvents: 'box-none',
         zIndex: OVERLAY_Z_INDEX,
     },

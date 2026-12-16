@@ -174,7 +174,7 @@ test('does not advertise automatic checking for a revoked connection', async () 
     expect(statusText(tree)).not.toContain('about every')
 })
 
-test('renders as a fixed non-blocking overlay popup and closes via the close button', () => {
+test('renders as a sticky top non-blocking overlay popup and closes via the close button', () => {
     const unsubscribe = jest.fn()
     runHttpsCallableFunction.mockReturnValue(new Promise(() => {}))
     watchGmailLabelingConfigs.mockImplementation((userId, onChange) => {
@@ -186,7 +186,9 @@ test('renders as a fixed non-blocking overlay popup and closes via the close but
     const overlay = tree.root.findByProps({ testID: 'chats-email-connection-status-overlay' })
     const overlayStyle = StyleSheet.flatten(overlay.props.style)
     expect(overlayStyle.pointerEvents).toBe('box-none')
-    expect(overlayStyle.position).toBe('fixed')
+    expect(overlayStyle.position).toBe('absolute')
+    expect(overlayStyle.top).toBe(12)
+    expect(overlayStyle.bottom).toBeUndefined()
 
     const closeButton = tree.root.findByProps({ testID: 'chats-email-connection-status-close' })
     expect(closeButton.props.accessibilityRole).toBe('button')
@@ -198,6 +200,19 @@ test('renders as a fixed non-blocking overlay popup and closes via the close but
 
     expect(tree.toJSON()).toBeNull()
     expect(unsubscribe).toHaveBeenCalledTimes(1)
+})
+
+test('shifts below the top connection status chip when that chip is shown below the header', () => {
+    useSelector.mockImplementation(selector =>
+        selector({ loggedUser, smallScreen: true, smallScreenNavigation: true, connectionHealth: 'offline' })
+    )
+    runHttpsCallableFunction.mockReturnValue(new Promise(() => {}))
+
+    const tree = renderStatus()
+    const overlay = tree.root.findByProps({ testID: 'chats-email-connection-status-overlay' })
+    const overlayStyle = StyleSheet.flatten(overlay.props.style)
+    expect(overlayStyle.top).toBe(52)
+    expect(overlayStyle.bottom).toBeUndefined()
 })
 
 test('closes when pressing Escape while open', () => {

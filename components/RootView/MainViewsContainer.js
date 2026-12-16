@@ -28,6 +28,7 @@ import { checkIfSelectedAllProjects } from '../SettingsView/ProjectsSettings/Pro
 import ConnectionStatusChip from '../TopBar/ConnectionStatusChip'
 import { showConnectionChipBelowHeader } from '../TopBar/connectionChipPlacement'
 import FloatingAddTaskButton from '../TaskListView/FloatingAddTaskButton'
+import ChatsEmailConnectionStatus from '../ChatsView/ChatsEmailConnectionStatus'
 import { isSectionsTopSidebarNavigation } from '../../utils/SidebarNavigationModes'
 
 // AT-3121: the All projects screens that start with AllProjectsLine. In the "Anna on top" sidebar that
@@ -42,14 +43,18 @@ const TABS_WITH_ALL_PROJECTS_LINE = [
 
 export const isMainViewScrollEnabled = state => !(state.smallScreen && state.showFloatPopup > 0)
 
-// Children pinned over the scrolling viewport: the add-task button and, where the header
-// has no room for it, the connection status overlay.
-const getFixedChildren = (showAddTaskButton, showConnectionOverlay) => {
-    const addTaskButton = showAddTaskButton ? <FloatingAddTaskButton /> : null
-    if (!showConnectionOverlay) return addTaskButton
+// Children pinned over the scrolling viewport: the add-task button, the Chats
+// email connection status overlay, and — where the header has no room for it —
+// the connection status overlay.
+const getFixedChildren = (selectedTab, showConnectionOverlay) => {
+    const addTaskButton = selectedTab === DV_TAB_ROOT_TASKS ? <FloatingAddTaskButton /> : null
+    const emailConnectionStatus = selectedTab === DV_TAB_ROOT_CHATS ? <ChatsEmailConnectionStatus /> : null
+    const connectionOverlay = showConnectionOverlay ? <ConnectionStatusChip overlay /> : null
+    if (!addTaskButton && !emailConnectionStatus && !connectionOverlay) return null
     return (
         <>
-            <ConnectionStatusChip overlay />
+            {connectionOverlay}
+            {emailConnectionStatus}
             {addTaskButton}
         </>
     )
@@ -78,7 +83,7 @@ export default function MainViewsContainer() {
             nativeID="main-task-list-viewport"
             style={[localStyles.subContainer, overlay && { marginLeft: SIDEBAR_MENU_COLLAPSED_WIDTH }]}
             scrollEnabled={enableScroll}
-            fixedChildren={getFixedChildren(selectedTab === DV_TAB_ROOT_TASKS, chipBelowHeader)}
+            fixedChildren={getFixedChildren(selectedTab, chipBelowHeader)}
         >
             <View>
                 {showGlobalRootSectionNavigation && <RootSectionNavigation />}

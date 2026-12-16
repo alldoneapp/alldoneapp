@@ -4,7 +4,7 @@ import { View } from 'react-native'
 import { useSelector } from 'react-redux'
 
 import MainViewsContainer from './MainViewsContainer'
-import { DV_TAB_ROOT_CONTACTS, DV_TAB_ROOT_TASKS } from '../../utils/TabNavigationConstants'
+import { DV_TAB_ROOT_CHATS, DV_TAB_ROOT_CONTACTS, DV_TAB_ROOT_TASKS } from '../../utils/TabNavigationConstants'
 
 jest.mock('react-redux', () => ({
     useSelector: jest.fn(),
@@ -21,6 +21,7 @@ jest.mock('../UIControls/CustomScrollView', () => 'CustomScrollView')
 jest.mock('./RootSectionNavigation', () => 'RootSectionNavigation')
 jest.mock('../TopBar/ConnectionStatusChip', () => 'ConnectionStatusChip')
 jest.mock('../TaskListView/FloatingAddTaskButton', () => 'FloatingAddTaskButton')
+jest.mock('../ChatsView/ChatsEmailConnectionStatus', () => 'ChatsEmailConnectionStatus')
 jest.mock('../SidebarMenu/Collapsible/UseCollapsibleSidebar', () => () => ({ overlay: false }))
 jest.mock('../SettingsView/ProjectsSettings/ProjectHelper', () => ({
     checkIfSelectedAllProjects: index => index === -1,
@@ -60,6 +61,23 @@ describe('MainViewsContainer popup scroll lock', () => {
         const scrollView = renderWithState({ selectedSidebarTab: DV_TAB_ROOT_CONTACTS, showFloatPopup: 0 })
 
         expect(findPinned(scrollView, 'FloatingAddTaskButton')).toHaveLength(0)
+    })
+
+    test.each([
+        ['phone', { smallScreen: true, smallScreenNavigation: true, isMiddleScreen: true }],
+        ['tablet', { smallScreen: true, smallScreenNavigation: false, isMiddleScreen: true }],
+        ['desktop', { smallScreen: false, smallScreenNavigation: false, isMiddleScreen: false }],
+    ])('%s pins the Chats email connection status overlay outside the scrolling content', (_mode, state) => {
+        const scrollView = renderWithState({ ...state, selectedSidebarTab: DV_TAB_ROOT_CHATS, showFloatPopup: 0 })
+
+        expect(findPinned(scrollView, 'ChatsEmailConnectionStatus')).toHaveLength(1)
+        expect(scrollView.findAllByType('ChatsEmailConnectionStatus')).toHaveLength(0)
+    })
+
+    it('does not pin the Chats email connection status overlay outside the Chats screen', () => {
+        const scrollView = renderWithState({ selectedSidebarTab: DV_TAB_ROOT_TASKS, showFloatPopup: 0 })
+
+        expect(findPinned(scrollView, 'ChatsEmailConnectionStatus')).toHaveLength(0)
     })
 
     it('pins nothing over a desktop screen without the task action', () => {
