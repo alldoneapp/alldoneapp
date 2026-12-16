@@ -2,6 +2,7 @@ import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
 import UndoActionBar from './UndoActionBar'
+import { getUndoActionBarHeight, setUndoActionBarHeight, UNDO_BAR_DEFAULT_HEIGHT } from './undoActionBarOccupancy'
 import { reverseUndoAction } from '../../utils/undo/undoActions'
 import { UNDO_BURST_SETTLE_MS } from '../../utils/undo/undoActionGrouping'
 
@@ -112,5 +113,23 @@ describe('UndoActionBar interactions', () => {
         expect(tree.root.findByProps({ testID: 'undo-action-bar' }).props.accessibilityLabel).toBe(
             `Dismiss: ${fullLabel}`
         )
+    })
+
+    it('reports its live height while visible and clears it when dismissed', () => {
+        setUndoActionBarHeight(0)
+        expect(getUndoActionBarHeight()).toBe(0)
+
+        const tree = renderActionBar()
+        expect(getUndoActionBarHeight()).toBe(UNDO_BAR_DEFAULT_HEIGHT)
+
+        act(() => {
+            tree.root
+                .findByProps({ testID: 'undo-action-bar-container' })
+                .props.onLayout({ nativeEvent: { layout: { height: 64 } } })
+        })
+        expect(getUndoActionBarHeight()).toBe(64)
+
+        act(() => tree.root.findByProps({ testID: 'undo-action-bar' }).props.onPress())
+        expect(getUndoActionBarHeight()).toBe(0)
     })
 })

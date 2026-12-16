@@ -65,6 +65,8 @@ async function main() {
                 request.url().startsWith('http://127.0.0.1:') ? request.continue() : request.abort()
             )
             await page.goto(`http://127.0.0.1:${server.address().port}/`)
+            await page.waitForSelector('[data-testid="chats-email-connection-status-compact"]')
+            await page.click('[data-testid="chats-email-connection-status-compact"]')
             await page.waitForFunction(() => document.body.textContent.includes('ca. alle 60 Minuten'))
             await page.evaluate(
                 async bytes => {

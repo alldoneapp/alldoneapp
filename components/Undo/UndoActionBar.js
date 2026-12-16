@@ -11,6 +11,7 @@ import useModalSizing from '../../hooks/useModalSizing'
 import undoActionBarStyles, { getUndoOverlayPosition } from './undoActionBarStyles'
 import { abbreviateUndoLabel } from './undoActionLabel'
 import useUndoActionBarMotion, { UNDO_DISPLAY_TIME_MS } from './undoActionBarMotion'
+import { setUndoActionBarHeight, UNDO_BAR_DEFAULT_HEIGHT } from './undoActionBarOccupancy'
 
 // AT-2503 — one constant for the auto-hide timer below and for the countdown line that draws it, so
 // the bar can never empty at a different moment than the banner actually leaves.
@@ -174,7 +175,19 @@ export default function UndoActionBar() {
         countdownActive: visible && !busy,
     })
 
-    if (!motion.rendered || !group?.actions?.length) return null
+    const isRendered = Boolean(motion.rendered && group?.actions?.length)
+    const measuredHeightRef = useRef(0)
+
+    useEffect(() => {
+        if (!isRendered || motion.exiting) {
+            setUndoActionBarHeight(0)
+            return undefined
+        }
+        setUndoActionBarHeight(measuredHeightRef.current || UNDO_BAR_DEFAULT_HEIGHT)
+        return () => setUndoActionBarHeight(0)
+    }, [isRendered, motion.exiting])
+
+    if (!isRendered) return null
 
     const isGrouped = group.actions.length > 1
     const isUndone = group.status === 'undone'
@@ -203,6 +216,13 @@ export default function UndoActionBar() {
             <View pointerEvents="box-none" style={undoActionBarStyles.viewport}>
                 <Animated.View
                     style={[undoActionBarStyles.container, motion.containerStyle]}
+                    onLayout={event => {
+                        const height = event?.nativeEvent?.layout?.height
+                        if (height > 0) {
+                            measuredHeightRef.current = height
+                            if (isRendered && !motion.exiting) setUndoActionBarHeight(height)
+                        }
+                    }}
                     // A banner on its way out must not swallow a click meant for the app behind it.
                     pointerEvents={motion.exiting ? 'none' : 'auto'}
                     // Which of the four is playing, as a real `data-undo-animation` attribute

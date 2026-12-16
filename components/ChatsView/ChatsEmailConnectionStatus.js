@@ -12,7 +12,13 @@ import NavigationService from '../../utils/NavigationService'
 import SettingsHelper from '../SettingsView/SettingsHelper'
 import URLsSettings, { URL_SETTINGS_INTEGRATIONS } from '../../URLSystem/Settings/URLsSettings'
 import { DV_TAB_SETTINGS_INTEGRATIONS } from '../../utils/TabNavigationConstants'
-import { showConnectionChipBelowHeader } from '../TopBar/connectionChipPlacement'
+import { getSafeAreaEdgeOffsets } from '../../utils/modalSafeArea'
+import {
+    FLOATING_ACTION_STACK_GAP,
+    FLOATING_ACTION_VIEWPORT_GAP,
+    getFloatingActionBottom,
+} from '../UIComponents/floatingActionLayout'
+import { useUndoActionBarHeight } from '../Undo/undoActionBarOccupancy'
 import useWindowSize from '../../utils/useWindowSize'
 import useEscapeKey from '../../hooks/useEscapeKey'
 import { useEmailCheckCadence } from './useEmailCheckCadence'
@@ -24,25 +30,25 @@ import {
 } from '../SettingsView/Integrations/useConnectionHealth'
 
 const OVERLAY_Z_INDEX = 9000
-const OVERLAY_TOP = 12
-const OVERLAY_TOP_BELOW_CONNECTION_CHIP = 52
-const DESKTOP_EDGE_GAP = 24
-const DESKTOP_MAX_WIDTH = 440
+const DESKTOP_EDGE_GAP = FLOATING_ACTION_VIEWPORT_GAP
+const DESKTOP_MAX_WIDTH = 400
+const COMPACT_DESKTOP_MAX_WIDTH = 280
 const CLOSE_HIT_SLOP = { top: 8, right: 8, bottom: 8, left: 8 }
 
 export default function ChatsEmailConnectionStatus() {
     const loggedUser = useSelector(state => state.loggedUser)
-    const chipBelowHeader = useSelector(showConnectionChipBelowHeader)
-    const connectionHealth = useSelector(state => state.connectionHealth)
     const [windowWidth] = useWindowSize()
+    const undoBarHeight = useUndoActionBarHeight()
     const connections = listEmailConnections(loggedUser)
     const connectionIds = connections.map(connection => connection.connectionId)
     const connectionIdsKey = [...connectionIds].sort().join(',')
     const { healthByConnectionId } = useConnectionHealth(connectionIds)
     const [dismissed, setDismissed] = useState(null)
+    const [expanded, setExpanded] = useState(false)
 
     useEffect(() => {
         setDismissed(null)
+        setExpanded(false)
     }, [connectionIdsKey])
 
     const statuses = connectionIds.map(id => healthByConnectionId[id]?.status)
@@ -61,9 +67,10 @@ export default function ChatsEmailConnectionStatus() {
 
     const dismiss = useCallback(() => {
         setDismissed({ reconnectRequired })
+        setExpanded(false)
     }, [reconnectRequired])
 
-    useEscapeKey(dismiss, { enabled: visible })
+    useEscapeKey(dismiss, { enabled: visible && expanded })
 
     // Once every account is verified (or the user closes the popup), the overlay
     // disappears; a failed request never looks "connected".
@@ -102,72 +109,136 @@ export default function ChatsEmailConnectionStatus() {
 
     const mobile = windowWidth > 0 && windowWidth < MODAL_SHEET_BREAKPOINT
     const edgeGap = mobile ? MODAL_EDGE_GAP : DESKTOP_EDGE_GAP
-    const hasTopConnectionChip = Boolean(chipBelowHeader && connectionHealth && connectionHealth !== 'live')
+    const { bottom: safeAreaBottom } = getSafeAreaEdgeOffsets()
     // MainViewsContainer pins this in CustomScrollView.fixedChildren outside the
-    // scrolling content, so absolute top positioning stays sticky while scrolling
-    // and never overlaps the bottom UndoActionBar notification.
+    // scrolling content, so absolute bottom-left positioning stays sticky while
+    // scrolling and lifts cleanly above UndoActionBar whenever Undo is visible.
+    const bottom =
+        undoBarHeight > 0
+            ? getFloatingActionBottom(safeAreaBottom) + undoBarHeight + FLOATING_ACTION_STACK_GAP
+            : edgeGap + safeAreaBottom
     const overlayPosition = {
-        top: hasTopConnectionChip ? OVERLAY_TOP_BELOW_CONNECTION_CHIP : OVERLAY_TOP,
         left: edgeGap,
         right: edgeGap,
-        alignItems: 'center',
+        bottom,
+        alignItems: 'flex-start',
     }
 
     return (
         <View style={[localStyles.overlay, overlayPosition]} testID="chats-email-connection-status-overlay">
-            <View
-                style={[
-                    localStyles.card,
-                    !mobile && localStyles.cardDesktop,
-                    isError ? localStyles.cardError : localStyles.cardDefault,
-                ]}
-                testID="chats-email-connection-status"
-                accessibilityLabel={fullMessage}
-                accessibilityLiveRegion="polite"
-            >
-                <View style={localStyles.contentRow}>
-                    <View style={localStyles.iconSlot}>
-                        {checking ? (
-                            <ActivityIndicator size="small" color={colors.Primary100} />
-                        ) : (
-                            <Icon name="alert-circle" size={18} color={iconColor} />
-                        )}
-                    </View>
-                    <View style={localStyles.textColumn}>
-                        <Text style={[styles.subtitle2, localStyles.title, { color: titleColor }]}>{message}</Text>
-                        {cadenceMessages.map((cadenceMessage, index) => (
+            {expanded ? (
+                <View
+                    style={[
+                        localStyles.card,
+                        !mobile && localStyles.cardDesktop,
+                        isError ? localStyles.cardError : localStyles.cardDefault,
+                    ]}
+                    testID="chats-email-connection-status"
+                    accessibilityLabel={fullMessage}
+                    accessibilityLiveRegion="polite"
+                >
+                    <View style={localStyles.contentRow}>
+                        <View style={localStyles.iconSlot}>
+                            {checking ? (
+                                <ActivityIndicator size="small" color={colors.Primary100} />
+                            ) : (
+                                <Icon name="alert-circle" size={18} color={iconColor} />
+                            )}
+                        </View>
+                        <View style={localStyles.textColumn}>
+                            <Text style={[styles.subtitle2, localStyles.title, { color: titleColor }]}>{message}</Text>
+                            {cadenceMessages.map((cadenceMessage, index) => (
+                                <Text
+                                    key={connections[index].connectionId}
+                                    style={[styles.caption1, localStyles.detail, { color: detailColor }]}
+                                >
+                                    {cadenceMessage}
+                                </Text>
+                            ))}
                             <Text
-                                key={connections[index].connectionId}
-                                style={[styles.caption1, localStyles.detail, { color: detailColor }]}
+                                style={[styles.caption1, localStyles.link]}
+                                accessibilityRole="link"
+                                href={`/${URLsSettings.getPath(URL_SETTINGS_INTEGRATIONS)}`}
+                                onPress={event => {
+                                    if (event?.metaKey || event?.ctrlKey || event?.shiftKey || event?.altKey) return
+                                    event?.preventDefault?.()
+                                    SettingsHelper.processURLSettingsTab(
+                                        NavigationService,
+                                        DV_TAB_SETTINGS_INTEGRATIONS
+                                    )
+                                }}
                             >
-                                {cadenceMessage}
+                                {settingsLabel}
                             </Text>
-                        ))}
-                        <Text
-                            style={[styles.caption1, localStyles.link]}
-                            accessibilityRole="link"
-                            href={`/${URLsSettings.getPath(URL_SETTINGS_INTEGRATIONS)}`}
-                            onPress={event => {
-                                if (event?.metaKey || event?.ctrlKey || event?.shiftKey || event?.altKey) return
-                                event?.preventDefault?.()
-                                SettingsHelper.processURLSettingsTab(NavigationService, DV_TAB_SETTINGS_INTEGRATIONS)
-                            }}
+                        </View>
+                    </View>
+                    <View style={localStyles.cardActions}>
+                        <TouchableOpacity
+                            style={localStyles.actionButton}
+                            onPress={() => setExpanded(false)}
+                            hitSlop={CLOSE_HIT_SLOP}
+                            accessibilityRole="button"
+                            accessibilityLabel={translate('Show less')}
+                            testID="chats-email-connection-status-collapse"
                         >
-                            {settingsLabel}
-                        </Text>
+                            <Icon name="chevron-down" size={16} color={colors.Text03} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={localStyles.actionButton}
+                            onPress={dismiss}
+                            hitSlop={CLOSE_HIT_SLOP}
+                            accessibilityRole="button"
+                            accessibilityLabel={translate('Close')}
+                            testID="chats-email-connection-status-close"
+                        >
+                            <Icon name="x" size={18} color={colors.Text03} />
+                        </TouchableOpacity>
                     </View>
                 </View>
-                <TouchableOpacity
-                    style={localStyles.closeButton}
-                    onPress={dismiss}
-                    hitSlop={CLOSE_HIT_SLOP}
-                    accessibilityRole="button"
-                    accessibilityLabel={translate('Close')}
-                    testID="chats-email-connection-status-close"
+            ) : (
+                <View
+                    style={[
+                        localStyles.compactPill,
+                        !mobile && localStyles.compactPillDesktop,
+                        isError ? localStyles.cardError : localStyles.cardDefault,
+                    ]}
+                    testID="chats-email-connection-status"
+                    accessibilityLiveRegion="polite"
                 >
-                    <Icon name="x" size={18} color={colors.Text03} />
-                </TouchableOpacity>
-            </View>
+                    <TouchableOpacity
+                        style={localStyles.compactTrigger}
+                        onPress={() => setExpanded(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel={fullMessage}
+                        testID="chats-email-connection-status-compact"
+                    >
+                        <View style={localStyles.compactIconSlot}>
+                            {checking ? (
+                                <ActivityIndicator size="small" color={colors.Primary100} />
+                            ) : (
+                                <Icon name="alert-circle" size={16} color={iconColor} />
+                            )}
+                        </View>
+                        <Text
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                            style={[styles.caption1, localStyles.compactLabel, { color: titleColor }]}
+                        >
+                            {message}
+                        </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={localStyles.compactCloseButton}
+                        onPress={dismiss}
+                        hitSlop={CLOSE_HIT_SLOP}
+                        accessibilityRole="button"
+                        accessibilityLabel={translate('Close')}
+                        testID="chats-email-connection-status-close"
+                    >
+                        <Icon name="x" size={14} color={colors.Text03} />
+                    </TouchableOpacity>
+                </View>
+            )}
         </View>
     )
 }
@@ -177,6 +248,61 @@ const localStyles = StyleSheet.create({
         position: 'absolute',
         pointerEvents: 'box-none',
         zIndex: OVERLAY_Z_INDEX,
+        ...Platform.select({
+            web: {
+                transitionProperty: 'bottom',
+                transitionDuration: '180ms',
+                transitionTimingFunction: 'ease-out',
+            },
+        }),
+    },
+    compactPill: {
+        maxWidth: '100%',
+        minHeight: 32,
+        pointerEvents: 'auto',
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderRadius: 16,
+        borderWidth: 1,
+        paddingLeft: 10,
+        paddingRight: 6,
+        paddingVertical: 4,
+        ...Platform.select({
+            web: {
+                boxShadow: themed.PopupShadow,
+            },
+        }),
+        elevation: 6,
+    },
+    compactPillDesktop: {
+        maxWidth: COMPACT_DESKTOP_MAX_WIDTH,
+    },
+    compactTrigger: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexShrink: 1,
+        minWidth: 0,
+    },
+    compactIconSlot: {
+        width: 18,
+        height: 18,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 6,
+        flexShrink: 0,
+    },
+    compactLabel: {
+        flexShrink: 1,
+        minWidth: 0,
+    },
+    compactCloseButton: {
+        width: 22,
+        height: 22,
+        marginLeft: 6,
+        borderRadius: 11,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
     },
     card: {
         width: '100%',
@@ -185,7 +311,7 @@ const localStyles = StyleSheet.create({
         borderWidth: 1,
         paddingVertical: 12,
         paddingLeft: 14,
-        paddingRight: 40,
+        paddingRight: 68,
         ...Platform.select({
             web: {
                 boxShadow: themed.PopupShadow,
@@ -243,15 +369,20 @@ const localStyles = StyleSheet.create({
         color: colors.Primary100,
         textDecorationLine: 'underline',
     },
-    closeButton: {
+    cardActions: {
         position: 'absolute',
         top: 8,
         right: 8,
         zIndex: 1,
-        width: 28,
-        height: 28,
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    actionButton: {
+        width: 26,
+        height: 26,
         borderRadius: 4,
         alignItems: 'center',
         justifyContent: 'center',
+        marginLeft: 2,
     },
 })

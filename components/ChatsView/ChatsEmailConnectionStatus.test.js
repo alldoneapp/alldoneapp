@@ -11,6 +11,7 @@ import NavigationService from '../../utils/NavigationService'
 import { DV_TAB_SETTINGS_INTEGRATIONS } from '../../utils/TabNavigationConstants'
 import { setLanguage } from '../../i18n/TranslationService'
 import { resetEscapeStack } from '../../utils/escapeStack'
+import { setUndoActionBarHeight } from '../Undo/undoActionBarOccupancy'
 
 jest.mock('react-redux', () => ({ useSelector: jest.fn() }))
 jest.mock('../Icon', () => 'Icon')
@@ -34,6 +35,13 @@ function renderStatus() {
     return tree
 }
 
+function expandStatus(tree) {
+    const compact = tree.root.findByProps({ testID: 'chats-email-connection-status-compact' })
+    act(() => {
+        compact.props.onPress()
+    })
+}
+
 const statusText = tree =>
     tree.root
         .findAllByType(Text)
@@ -43,6 +51,7 @@ const statusText = tree =>
 
 beforeEach(() => {
     jest.clearAllMocks()
+    setUndoActionBarHeight(0)
     loggedUser = {
         uid: 'user1',
         premium: { status: 'premium' },
@@ -56,7 +65,12 @@ beforeEach(() => {
     useSelector.mockImplementation(selector => selector({ loggedUser }))
 })
 
-test('shows a spinner until the email connection is verified, then clears it', async () => {
+afterEach(() => {
+    resetEscapeStack()
+    setUndoActionBarHeight(0)
+})
+
+test('starts as a compact loading pill at bottom-left, expands on click, and clears once verified', async () => {
     let resolveCheck
     runHttpsCallableFunction.mockReturnValue(new Promise(resolve => (resolveCheck = resolve)))
 
@@ -64,6 +78,11 @@ test('shows a spinner until the email connection is verified, then clears it', a
     expect(runHttpsCallableFunction).toHaveBeenCalledWith('checkConnectionHealthSecondGen', {
         connectionIds: [connectionId],
     })
+    expect(statusText(tree)).toContain('Checking email connections')
+    expect(statusText(tree)).not.toContain('Background check: about every 60 minutes.')
+    expect(tree.root.findAllByType(ActivityIndicator)).toHaveLength(1)
+
+    expandStatus(tree)
     expect(statusText(tree)).toContain('Checking email connections')
     expect(statusText(tree)).toContain('Background check: about every 60 minutes.')
     expect(tree.root.findAllByType(ActivityIndicator)).toHaveLength(1)
@@ -107,7 +126,7 @@ test('does not run or show a check without an email account', () => {
     expect(tree.toJSON()).toBeNull()
 })
 
-test('displays changes to the configured cadence while checking and opens Integrations', () => {
+test('displays changes to the configured cadence when expanded and opens Integrations', () => {
     runHttpsCallableFunction.mockReturnValue(new Promise(() => {}))
     let onChange
     watchGmailLabelingConfigs.mockImplementation((userId, callback) => {
@@ -115,6 +134,7 @@ test('displays changes to the configured cadence while checking and opens Integr
         return jest.fn()
     })
     const tree = renderStatus()
+    expandStatus(tree)
     expect(statusText(tree)).toContain('Loading background check settings')
     act(() => onChange({ [`gmailLabeling_${connectionId}`]: { enabled: true, syncIntervalMinutes: 90 } }))
     expect(statusText(tree)).toContain('about every 90 minutes')
@@ -139,11 +159,12 @@ test.each([
         return jest.fn()
     })
     const tree = renderStatus()
+    expandStatus(tree)
     expect(statusText(tree)).toContain(expected)
     expect(statusText(tree)).not.toContain('about every')
 })
 
-test('renders German cadence and settings link, including differing cadences per account', () => {
+test('renders German cadence and settings link when expanded, including differing cadences per account', () => {
     setLanguage('de')
     const secondId = 'email_google_bbbbbbbb'
     loggedUser.emailConnections[secondId] = { provider: 'google', emailAddress: 'b@gmail.com' }
@@ -157,24 +178,22 @@ test('renders German cadence and settings link, including differing cadences per
     })
     const tree = renderStatus()
     expect(statusText(tree)).toContain('E-Mail-Verbindungen werden geprüft…')
+    expandStatus(tree)
     expect(statusText(tree)).toContain('a@gmail.com: Hintergrundprüfung: ca. alle 45 Minuten.')
     expect(statusText(tree)).toContain('b@gmail.com: Hintergrundprüfung: ca. alle 120 Minuten.')
     expect(statusText(tree)).toContain('Einstellungen → Integrationen')
-})
-
-afterEach(() => {
-    resetEscapeStack()
 })
 
 test('does not advertise automatic checking for a revoked connection', async () => {
     runHttpsCallableFunction.mockResolvedValue({ results: [{ connectionId, status: 'reconnect_required' }] })
     const tree = renderStatus()
     await act(async () => {})
+    expandStatus(tree)
     expect(statusText(tree)).toContain('paused until the account is reconnected')
     expect(statusText(tree)).not.toContain('about every')
 })
 
-test('renders as a sticky top non-blocking overlay popup and closes via the close button', () => {
+test('renders sticky at bottom-left, collapses back from expanded, and closes cleanly', () => {
     const unsubscribe = jest.fn()
     runHttpsCallableFunction.mockReturnValue(new Promise(() => {}))
     watchGmailLabelingConfigs.mockImplementation((userId, onChange) => {
@@ -187,8 +206,18 @@ test('renders as a sticky top non-blocking overlay popup and closes via the clos
     const overlayStyle = StyleSheet.flatten(overlay.props.style)
     expect(overlayStyle.pointerEvents).toBe('box-none')
     expect(overlayStyle.position).toBe('absolute')
-    expect(overlayStyle.top).toBe(12)
-    expect(overlayStyle.bottom).toBeUndefined()
+    expect(overlayStyle.alignItems).toBe('flex-start')
+    expect(overlayStyle.left).toBe(24)
+    expect(overlayStyle.bottom).toBe(24)
+
+    expandStatus(tree)
+    const collapseButton = tree.root.findByProps({ testID: 'chats-email-connection-status-collapse' })
+    expect(collapseButton.props.accessibilityRole).toBe('button')
+
+    act(() => {
+        collapseButton.props.onPress()
+    })
+    expect(tree.root.findByProps({ testID: 'chats-email-connection-status-compact' })).toBeTruthy()
 
     const closeButton = tree.root.findByProps({ testID: 'chats-email-connection-status-close' })
     expect(closeButton.props.accessibilityRole).toBe('button')
@@ -202,28 +231,45 @@ test('renders as a sticky top non-blocking overlay popup and closes via the clos
     expect(unsubscribe).toHaveBeenCalledTimes(1)
 })
 
-test('shifts below the top connection status chip when that chip is shown below the header', () => {
-    useSelector.mockImplementation(selector =>
-        selector({ loggedUser, smallScreen: true, smallScreenNavigation: true, connectionHealth: 'offline' })
-    )
+test('lifts above the Undo notification when UndoActionBar is visible and returns when it hides', () => {
     runHttpsCallableFunction.mockReturnValue(new Promise(() => {}))
 
     const tree = renderStatus()
-    const overlay = tree.root.findByProps({ testID: 'chats-email-connection-status-overlay' })
-    const overlayStyle = StyleSheet.flatten(overlay.props.style)
-    expect(overlayStyle.top).toBe(52)
-    expect(overlayStyle.bottom).toBeUndefined()
+    const getBottom = () =>
+        StyleSheet.flatten(tree.root.findByProps({ testID: 'chats-email-connection-status-overlay' }).props.style)
+            .bottom
+
+    expect(getBottom()).toBe(24)
+
+    act(() => {
+        setUndoActionBarHeight(48)
+    })
+    expect(getBottom()).toBe(84)
+
+    act(() => {
+        setUndoActionBarHeight(64)
+    })
+    expect(getBottom()).toBe(100)
+
+    act(() => {
+        setUndoActionBarHeight(0)
+    })
+    expect(getBottom()).toBe(24)
 })
 
-test('closes when pressing Escape while open', () => {
+test('closes on Escape when expanded, without swallowing Escape while compact', () => {
     runHttpsCallableFunction.mockReturnValue(new Promise(() => {}))
     const tree = renderStatus()
-    expect(tree.toJSON()).not.toBeNull()
 
     act(() => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     })
+    expect(tree.toJSON()).not.toBeNull()
 
+    expandStatus(tree)
+    act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
     expect(tree.toJSON()).toBeNull()
 })
 
