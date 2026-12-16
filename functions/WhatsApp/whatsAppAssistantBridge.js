@@ -1,4 +1,5 @@
 const admin = require('firebase-admin')
+const { documentFollowUp } = require('../Assistant/chatDocumentTools')
 const {
     interactWithChatStream,
     getAssistantForChat,
@@ -505,7 +506,7 @@ async function collectStreamWithToolCalls(
                     },
                     {
                         role: 'user',
-                        content: followUpInstruction,
+                        content: documentFollowUp(followUpInstruction, [toolResult]),
                     },
                 ]
 

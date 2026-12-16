@@ -106,6 +106,18 @@ describe('Gmail assistant tool schemas', () => {
 })
 
 describe('Chat assistant tool schemas', () => {
+    test('existing chat attachment grants expose both document tools exactly once', () => {
+        const names = getToolSchemas(['get_chat_attachment', 'read_chat_document']).map(schema => schema.function.name)
+        expect(names.sort()).toEqual([
+            'get_chat_attachment',
+            'list_recent_chat_media',
+            'read_chat_document',
+            'search_chat_document',
+        ])
+        expect(toolSchemas.search_chat_document.function.parameters.required).toEqual(['query'])
+        expect(getToolSchemas(['list_recent_chat_media']).map(s => s.function.name)).toEqual(['list_recent_chat_media'])
+    })
+
     test('exposes add_chat_comment only when allowed', () => {
         expect(getToolSchemas(['add_chat_comment']).map(schema => schema.function.name)).toEqual(['add_chat_comment'])
         expect(getToolSchemas(['create_task']).map(schema => schema.function.name)).toEqual(['create_task'])

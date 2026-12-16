@@ -4984,6 +4984,127 @@ describe('assistant chat media helpers', () => {
         ])
     })
 
+    test('the prompt makes both attachment reads directly discoverable before the first answer', async () => {
+        const messages = []
+        await addBaseInstructions(messages, 'Assistant', 'en', '', ['get_chat_attachment'])
+        const names = ['search_chat_document', 'read_chat_document']
+        expect(collectPromptReferencedToolNames(messages, names)).toEqual(new Set(names))
+        expect(messages.flat().join(' ')).toContain('Cite PDF pages')
+    })
+
+    test.each(['read_chat_document', 'search_chat_document'])(
+        '%s follows the attachment grant and caller verification',
+        async name => {
+            expect(await isToolAllowedForExecution(['get_chat_attachment'], name)).toBe(true)
+            expect(await isToolAllowedForExecution(['list_recent_chat_media'], name)).toBe(false)
+            expect(
+                await isToolAllowedForExecution(['get_chat_attachment'], name, { callerIdentityUnverified: true })
+            ).toBe(false)
+        }
+    )
+
+    test('reads past a legacy preview from the original message in this chat, even on a follow-up', async () => {
+        const { extractTextFromWhatsAppFile } = require('../WhatsApp/whatsAppFileExtraction')
+        const media = {
+            kind: 'file',
+            fileName: 'old.txt',
+            extractedText: 'a'.repeat(8000),
+            storageUrl: 'https://firebasestorage.googleapis.com/v0/b/demo-project.appspot.com/o/old.txt',
+        }
+        const normalized = normalizeCommentMediaContext({ mediaContext: [media] })
+        expect(buildUserMessageContentFromComment('summarize', normalized, 'old')).toContain(
+            'messageId=old, only the first 8000 characters'
+        )
+        mockDocGet.mockResolvedValue({ exists: true, data: () => ({ mediaContext: [media] }) })
+        global.fetch.mockResolvedValue({
+            ok: true,
+            arrayBuffer: async () => Buffer.from('original'),
+            headers: { get: () => 'text/plain' },
+        })
+        extractTextFromWhatsAppFile.mockResolvedValueOnce({ extractedText: 'a'.repeat(8000) + 'Kontoänderung' })
+        const context = { objectType: 'topics', objectId: 'c1', messageId: 'followup' }
+        const call = (name, args) =>
+            executeToolNatively(
+                name,
+                { messageId: 'old', threadObjectId: 'other', ...args },
+                'p1',
+                'a',
+                'u',
+                {},
+                context
+            )
+        expect(await call('search_chat_document', { query: 'Kontoänderung' })).toMatchObject({
+            matches: [{ page: 3, excerpt: 'Kontoänderung' }],
+        })
+        expect(mockDocGet.mock.contexts[0].path).toBe('chatComments/p1/topics/c1/comments/old')
+        expect(await call('read_chat_document', { page: 3 })).toMatchObject({
+            pages: [{ page: 3, text: 'Kontoänderung' }],
+        })
+        expect(await call('read_chat_document', { expectedFileName: 'another.txt' })).toMatchObject({ success: false })
+        expect(await call('read_chat_document', { messageId: 'bad/path' })).toMatchObject({ success: false })
+        mockDocGet.mockResolvedValueOnce({ exists: false })
+        expect(await call('read_chat_document', { page: 3 })).toMatchObject({ success: false })
+        expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    test('named MCP threads require access before looking up the message', async () => {
+        const access = jest
+            .spyOn(require('../shared/privacyAccess'), 'assertObjectAccess')
+            .mockRejectedValueOnce(new Error('private'))
+        try {
+            const args = {
+                threadProjectId: 'named',
+                threadObjectType: 'topics',
+                threadObjectId: 'chat',
+                messageId: 'message',
+            }
+            expect(
+                await executeToolNatively(
+                    'read_chat_document',
+                    args,
+                    'default',
+                    null,
+                    'u',
+                    {},
+                    { sourceChannel: 'mcp' }
+                )
+            ).toEqual({ success: false, error: 'private' })
+            expect(access).toHaveBeenCalledWith(expect.anything(), 'u', 'named', 'topics', 'chat')
+            expect(mockDocGet).not.toHaveBeenCalled()
+            expect(global.fetch).not.toHaveBeenCalled()
+        } finally {
+            access.mockRestore()
+        }
+    })
+
+    test('PDF pixels reach the model in an image block outside the JSON tool result', () => {
+        const { pageImage } = require('./chatDocumentTools')
+        const image = 'data:image/png;base64,abc'
+        const toolName = 'read_chat_document'
+        const result = buildConversationSafeToolResult(toolName, {
+            success: true,
+            page: 31,
+            fileName: 'file.pdf',
+            [pageImage]: image,
+        })
+        const messages = buildConversationAfterToolExecutions({
+            currentConversation: [],
+            toolExecutions: [
+                {
+                    toolName,
+                    toolCallId: 'x',
+                    toolArgs: { page: 31, mode: 'image' },
+                    conversationSafeToolResult: result,
+                },
+            ],
+        })
+        expect(messages[1].content).not.toContain('base64')
+        expect(convertMessagesToResponsesInput(messages).at(-1).content.at(-1)).toMatchObject({
+            type: 'input_image',
+            image_url: image,
+        })
+    })
+
     test('fetches a prior chat attachment from a referenced messageId', async () => {
         mockDocGet.mockResolvedValue({
             exists: true,

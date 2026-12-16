@@ -6,6 +6,8 @@ const { fitToolResultToBudget, shrinkValue } = require('./toolResultFit')
 const { MAX_TOOL_RESULT_CONTEXT_CHARS } = require('./attachmentToolHandoff')
 
 const RESEARCH_TOOLS = new Set([
+    'read_chat_document',
+    'search_chat_document',
     'read_knowledge_page',
     'search_knowledge',
     'search',
@@ -181,12 +183,28 @@ function compactResearchConversation(conversation, aggressive = false) {
     for (const entry of conversation) {
         for (const call of entry.tool_calls || []) toolNames.set(call.id, call.function?.name)
     }
+    // A long PDF is read in batches. The generic array shrinker eventually keeps only
+    // the first few pages of its overview, even once the assistant has reached the end.
+    // Keep at most one bounded overview alongside the latest batch during normal reading.
+    const overview =
+        !aggressive &&
+        toolEntries.findLast(entry => {
+            if (toolNames.get(entry.tool_call_id) !== 'read_chat_document') return false
+            try {
+                return JSON.parse(contentOf(entry)).excerptsOnly === true
+            } catch {
+                return false
+            }
+        })
     const perResultBudget = Math.max(500, Math.floor(40000 / Math.max(1, toolEntries.length)))
     let toolIndex = 0
     return conversation.map(entry => {
         if (roleOf(entry) === 'tool') {
             toolIndex++
-            const budget = resultBudget(toolIndex, toolEntries.length, perResultBudget, aggressive)
+            const budget =
+                entry === overview
+                    ? LATEST_RESULT_BUDGET
+                    : resultBudget(toolIndex, toolEntries.length, perResultBudget, aggressive)
             let result
             try {
                 result = JSON.parse(contentOf(entry))

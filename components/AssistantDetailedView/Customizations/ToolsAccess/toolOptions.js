@@ -36,7 +36,7 @@ export const TOOL_OPTIONS = [
     { key: 'search', labelKey: 'Search content' },
     { key: 'search_gmail', labelKey: 'Search emails' },
     { key: 'list_recent_chat_media', labelKey: 'List recent chat media' },
-    { key: 'get_chat_attachment', labelKey: 'Get chat attachment' },
+    { key: 'get_chat_attachment', labelKey: 'Get, read and search chat attachments' },
     { key: 'get_gmail_attachment', labelKey: 'Get email attachment' },
     { key: 'create_gmail_reply_draft', labelKey: 'Create email reply draft' },
     { key: 'create_gmail_draft', labelKey: 'Create email draft' },

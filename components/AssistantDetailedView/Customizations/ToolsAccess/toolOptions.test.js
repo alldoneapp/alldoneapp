@@ -7,6 +7,11 @@ import {
     normalizeAllowedTools,
 } from './toolOptions'
 
+test('the default attachment permission covers document reading and search', () => {
+    expect(DEFAULT_ALLOWED_TOOLS).toContain('get_chat_attachment')
+    expect(TOOL_LABEL_BY_KEY.get_chat_attachment).toBe('Get, read and search chat attachments')
+})
+
 describe('assistant tool options', () => {
     test('includes get_updates in the selectable assistant permissions', () => {
         expect(TOOL_OPTIONS).toEqual(expect.arrayContaining([{ key: 'get_updates', labelKey: 'Get updates' }]))

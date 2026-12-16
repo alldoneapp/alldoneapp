@@ -735,3 +735,28 @@ the app) when nothing else may be shown. Never the card JSON.
   accepts exactly that. Validator errors name the path and the fix, so one repair is enough.
 - Local test: cards are on without any setup. To test the kill switch, write
   `{ enabled: false, userIds: [...] }` to `chatUiSettings/rollout` via the emulator REST API.
+
+## Reading chat documents (2026-12-16)
+
+In a DCDS topic the 8,000-character preview ended on page 3 of 101, in the table of contents.
+The details the user wanted were on pages 12, 31 and 36. Keep the comment small. The existing
+`get_chat_attachment` permission now also grants `search_chat_document` and `read_chat_document`.
+The base instructions name them so hosted tool search keeps both directly callable. The binary
+handoff to external tools stays separate.
+
+- `assistantHelper.js` resolves the original user message again for every read, including legacy
+  previews. In-app calls use the runtime thread. An MCP client must supply the thread and message
+  identifiers and pass `assertObjectAccess`. The two MCP settings switches are independent.
+- `chatDocument.js` keeps a bounded per-instance text cache for ten minutes. A miss reads the
+  original through the existing Storage guard (20 MiB). Only the preview and metadata go on the
+  comment. PDF text extraction reports partial coverage above 1,000 pages or 2 million characters.
+  Office and text results use numbered sections, with the existing Office parser limits.
+- For summaries, overview excerpts provide orientation. Follow `next` in text mode to cover the
+  full document. Reads stay under the latest tool result budget. Normal research compaction also
+  preserves one overview to prevent losing later pages during a long series of reads.
+- `chatPdf.js` uses PDFium from the Functions package for both text and individual rendered pages.
+  Blank pages retain their numbers. Search only sees extracted text. The model can inspect scans
+  and diagrams with image mode. Page images travel as image parts outside tool JSON.
+
+Coverage lives in `chatDocument.test.js`, `assistantHelper.test.js`, `assistantResearchGuard.test.js`
+and `toolSchemas.test.js`.

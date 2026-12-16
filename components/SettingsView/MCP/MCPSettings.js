@@ -77,6 +77,8 @@ const MCP_TOOL_KEYS = [
     'get_vm_job',
     'ask_assistant',
     'get_chat_attachment',
+    'read_chat_document',
+    'search_chat_document',
     'list_recent_chat_media',
     'search_gmail',
     'get_gmail_attachment',
@@ -110,6 +112,8 @@ const MCP_TOOL_KEYS = [
 // (functions/MCP/mcpWorkspaceSetupTools.js). The three booking-link tools are one Tools Access key
 // for assistants (`public_booking`) and one switch each here.
 const MCP_TOOL_LABELS = {
+    read_chat_document: 'Read chat document',
+    search_chat_document: 'Search chat document',
     move_task_workflow_step: 'Move task through workflow',
     browser_navigate: 'Open a web page',
     browser_inspect: 'Look at a web page',

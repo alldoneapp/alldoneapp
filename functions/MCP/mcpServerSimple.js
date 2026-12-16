@@ -108,6 +108,8 @@ const MCP_DELEGATED_ASSISTANT_TOOLS = [
     'get_vm_job',
     // Chat attachments
     'get_chat_attachment',
+    'read_chat_document',
+    'search_chat_document',
     'list_recent_chat_media',
     // Gmail
     'search_gmail',
@@ -2564,6 +2566,19 @@ class AlldoneSimpleMCPServer {
                         }
                     }
 
+                    if (toolName === 'read_chat_document' && result?.imageBase64) {
+                        const { imageBase64, mimeType, ...metadata } = result
+                        return {
+                            jsonrpc: '2.0',
+                            id: request.id,
+                            result: {
+                                content: [
+                                    { type: 'text', text: JSON.stringify(metadata) },
+                                    { type: 'image', data: imageBase64, mimeType },
+                                ],
+                            },
+                        }
+                    }
                     // The text stays what every client gets; a client that renders views also gets
                     // the card, which the host gives to the view, not to the model.
                     const structuredContent = await this.buildToolResultCard(

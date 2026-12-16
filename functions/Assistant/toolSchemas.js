@@ -90,7 +90,9 @@ const draftAttachmentSchema = {
     oneOf: [{ required: ['fileName', 'base64'] }, { required: ['artifactId'] }],
 }
 
+const { CHAT_DOCUMENT_TOOLS, CHAT_DOCUMENT_SCHEMAS } = require('./chatDocumentTools')
 const toolSchemas = {
+    ...CHAT_DOCUMENT_SCHEMAS,
     show_workspace: require('./annaWorkspaceContract').showWorkspaceSchema,
     highlight_workspace: require('./annaWorkspaceContract').highlightWorkspaceSchema,
     // Chat cards (AT-3209 spike): offered per run by chatUi/chatUiTool.js, never through Tools Access.
@@ -3150,8 +3152,10 @@ function getToolSchemas(allowedTools) {
     if (effectiveTools.includes('execute_task_in_vm') && !effectiveTools.includes('get_vm_job')) {
         effectiveTools.push('get_vm_job')
     }
-    if (effectiveTools.includes('get_chat_attachment') && !effectiveTools.includes('list_recent_chat_media')) {
-        effectiveTools.push('list_recent_chat_media')
+    if (effectiveTools.includes('get_chat_attachment')) {
+        for (const name of ['list_recent_chat_media', ...CHAT_DOCUMENT_TOOLS]) {
+            if (!effectiveTools.includes(name)) effectiveTools.push(name)
+        }
     }
     if (effectiveTools.includes('update_task') && !effectiveTools.includes(MOVE_TASK_WORKFLOW_STEP_TOOL_NAME)) {
         effectiveTools.push(MOVE_TASK_WORKFLOW_STEP_TOOL_NAME)

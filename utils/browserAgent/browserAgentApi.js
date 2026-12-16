@@ -58,6 +58,8 @@ const UNTRUSTED_CONTENT_TOOLS = new Set([
     'search_gmail',
     'get_gmail_attachment',
     'get_chat_attachment',
+    'read_chat_document',
+    'search_chat_document',
     'browser_navigate',
     'browser_inspect',
     'browser_screenshot',

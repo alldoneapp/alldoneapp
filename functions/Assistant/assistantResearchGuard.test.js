@@ -79,6 +79,28 @@ describe('shared assistant research safeguards', () => {
         expect(prepareResearchRequest(prompt).stopReason).toBe('research_call_limit')
     })
 
+    test('keeps the most recent document overview through a long series of page reads', () => {
+        const overview = {
+            success: true,
+            excerptsOnly: true,
+            pages: Array.from({ length: 101 }, (_, i) => ({ page: i + 1, text: 'o'.repeat(250) })),
+        }
+        const prompt = [...request, ...round(0, 'read_chat_document', overview, { mode: 'overview' })]
+        for (let i = 1; i <= 10; i++)
+            prompt.push(
+                ...round(i, 'read_chat_document', { pages: [{ page: i, text: 'p'.repeat(30000) }] }, { page: i })
+            )
+        const prepared = prepareResearchRequest(prompt)
+        expect(prepared.stopReason).toBeNull()
+        const results = prepared.messages.filter(entry => entry.role === 'tool').map(entry => JSON.parse(entry.content))
+        expect(results[0]).toEqual(overview)
+        expect(results[1].contextTruncated).toBe(true)
+        expect(results.at(-1).pages[0].text).toHaveLength(30000)
+        expect(
+            prepareResearchRequest([...prompt, ...round(11, 'read_chat_document', {}, { page: 10 })]).stopReason
+        ).toBe('duplicate_research_call')
+    })
+
     test('counts wiki pages as research instead of letting each page reset the research budget', () => {
         const prompt = [...request]
         for (let i = 0; i < MAX_RESEARCH_CALLS; i++)

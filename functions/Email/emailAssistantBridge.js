@@ -1,5 +1,6 @@
 'use strict'
 
+const { documentFollowUp } = require('../Assistant/chatDocumentTools')
 const {
     addBaseInstructions,
     buildConversationSafeToolArgs,
@@ -441,7 +442,7 @@ async function collectStreamWithToolCalls(
                     },
                     {
                         role: 'user',
-                        content: followUpInstruction,
+                        content: documentFollowUp(followUpInstruction, [toolResult]),
                     },
                 ]
 
