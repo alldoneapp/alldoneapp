@@ -80,7 +80,7 @@ export const processInitialFeeds = async (
     newFeedsIds,
     setNewFeedsIds,
     isCurrent = () => true,
-    { dropUnreadable = false } = {}
+    { dropUnreadable = false, cachedObjectsByDate = null } = {}
 ) => {
     const counterNewFeedsIds = []
     let showLikeNew = false
@@ -112,7 +112,12 @@ export const processInitialFeeds = async (
         } else {
             promisesDate.push(formatedDate)
             promisesObjectId.push(objectId)
-            promises.push(Backend.getFeedObject(projectId, dateFormatedInverted, objectId, type, lastChangeDate))
+            const cachedObject = cachedObjectsByDate?.[formatedDate]?.[objectId]?.object
+            promises.push(
+                cachedObject
+                    ? Promise.resolve(cachedObject)
+                    : Backend.getFeedObject(projectId, dateFormatedInverted, objectId, type, lastChangeDate)
+            )
             if (feedsInDate) {
                 feedsInDate[objectId] = newFeedObject
             } else {

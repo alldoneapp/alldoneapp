@@ -47,6 +47,7 @@ jest.mock('./Utils/FeedsHelper', () => {
 
 jest.mock('./Utils/HelperFunctions', () => ({ UNFOLLOWED_TYPES: [] }))
 jest.mock('./FeedsList', () => () => null)
+jest.mock('./FeedsListSkeleton', () => 'FeedsListSkeleton')
 
 const mockShowMoreProps = []
 jest.mock('./Commons/ShowMoreButton', () => props => {
@@ -254,5 +255,91 @@ describe('FeedsGlobalList "show more" with a capped listener', () => {
             warn.mockRestore()
             jest.useRealTimers()
         }
+    })
+
+    it('loads unread notifications immediately without waiting for feedsStore', () => {
+        const unread = [{ id: 'unread-1' }]
+        getInitialData.mockReturnValueOnce({ mode: 'new', feedsToProcess: unread })
+
+        renderList(undefined, {
+            feedActiveTab: FOLLOWED_TAB,
+            followedFeeds: undefined,
+            counterNewFeedsData: unread,
+        })
+
+        expect(processInitialFeeds).toHaveBeenCalledTimes(1)
+        expect(processInitialFeeds.mock.calls[0][0]).toBe('new')
+        expect(processInitialFeeds.mock.calls[0][3]).toEqual(unread)
+    })
+
+    it('expands out of NEW_FEEDS_MODE once the lazy feedsStore snapshot arrives', () => {
+        const unread = [{ id: 'unread-1' }]
+        const onRequestAllFeeds = jest.fn()
+        getInitialData.mockReturnValueOnce({ mode: 'new', feedsToProcess: unread })
+
+        const tree = renderList(undefined, {
+            feedActiveTab: FOLLOWED_TAB,
+            followedFeeds: undefined,
+            counterNewFeedsData: unread,
+            onRequestAllFeeds,
+        })
+        expect(processInitialFeeds).toHaveBeenCalledTimes(1)
+
+        // Clicking Show more while followedFeeds is still undefined requests the store without crashing.
+        pressShowMore()
+        expect(onRequestAllFeeds).toHaveBeenCalledTimes(1)
+        expect(processInitialFeeds).toHaveBeenCalledTimes(1)
+
+        // Once the lazy store snapshot lands, the expanded list processes it immediately.
+        act(() => {
+            tree.update(
+                renderProps({
+                    feedActiveTab: FOLLOWED_TAB,
+                    followedFeeds: makeFeeds(10),
+                    allFeeds: undefined,
+                    counterNewFeedsData: [],
+                    onRequestAllFeeds,
+                })
+            )
+        })
+
+        expect(processInitialFeeds).toHaveBeenCalledTimes(2)
+        expect(processInitialFeeds.mock.calls[1][3]).toHaveLength(10)
+    })
+
+    it('waits cleanly when switching to a tab whose feedsStore snapshot has not arrived yet', () => {
+        const tree = renderList(undefined, {
+            feedActiveTab: FOLLOWED_TAB,
+            followedFeeds: makeFeeds(2),
+            counterNewFeedsData: [],
+        })
+        expect(processInitialFeeds).toHaveBeenCalledTimes(1)
+
+        // Switch to ALL_TAB before allFeeds has arrived: must not throw.
+        act(() => {
+            tree.update(
+                renderProps({
+                    feedActiveTab: ALL_TAB,
+                    followedFeeds: makeFeeds(2),
+                    allFeeds: undefined,
+                    counterNewFeedsData: [],
+                })
+            )
+        })
+        expect(processInitialFeeds).toHaveBeenCalledTimes(1)
+
+        // Once allFeeds arrives, the new tab loads.
+        act(() => {
+            tree.update(
+                renderProps({
+                    feedActiveTab: ALL_TAB,
+                    followedFeeds: makeFeeds(2),
+                    allFeeds: makeFeeds(4),
+                    counterNewFeedsData: [],
+                })
+            )
+        })
+        expect(processInitialFeeds).toHaveBeenCalledTimes(2)
+        expect(processInitialFeeds.mock.calls[1][3]).toHaveLength(4)
     })
 })

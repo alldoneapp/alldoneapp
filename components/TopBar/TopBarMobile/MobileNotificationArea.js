@@ -55,6 +55,9 @@ export default function MobileNotificationArea({
         dismissAllPopups()
     }
 
+    const feedAmount = followedFeedsAmount === 0 ? allFeedsAmount : followedFeedsAmount
+    const activeFeedTab = followedFeedsAmount === 0 && allFeedsAmount > 0 ? ALL_TAB : FOLLOWED_TAB
+
     const onPressUpdates = e => {
         const { route, expandedNavPicker } = store.getState()
 
@@ -65,6 +68,7 @@ export default function MobileNotificationArea({
             setReloadGlobalFeeds(true),
             navigateToUpdates({
                 selectedProjectIndex: ALL_PROJECTS_INDEX,
+                feedActiveTab: activeFeedTab,
             }),
         ])
 
@@ -76,9 +80,6 @@ export default function MobileNotificationArea({
     const collapseSecondaryBar = () => {
         if (store.getState().expandedNavPicker) expandSecondaryBar?.()
     }
-
-    const feedAmount = followedFeedsAmount === 0 ? allFeedsAmount : followedFeedsAmount
-    const activeFeedTab = followedFeedsAmount === 0 && allFeedsAmount > 0 ? ALL_TAB : FOLLOWED_TAB
     const column = !!columnButtonSize
     const columnSize = column && {
         width: columnButtonSize,

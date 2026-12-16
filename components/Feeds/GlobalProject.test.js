@@ -224,4 +224,58 @@ describe('GlobalProject feeds subscription', () => {
         expect(cleanupActions[0]).toEqual(expect.objectContaining({ projectId: PROJECT_ID }))
         expect(cleanupActions[1]).toEqual(expect.objectContaining({ projectId: PROJECT_ID }))
     })
+
+    it('watches only the active tab and switches subscriptions when feedActiveTab changes', () => {
+        const tree = renderView({ feedActiveTab: 0 })
+
+        expect(Backend.watchNewFeedsAllTabsRedux).toHaveBeenCalledTimes(1)
+        expect(Backend.watchNewFeedsAllTabsRedux).toHaveBeenLastCalledWith(
+            PROJECT_ID,
+            USER_ID,
+            5,
+            expect.objectContaining({ tab: 'followed' })
+        )
+
+        act(() => {
+            tree.update(
+                <GlobalProject
+                    project={PROJECT}
+                    feedActiveTab={1}
+                    updateProjectNewFeedAmount={jest.fn()}
+                    amountNewFeeds={0}
+                    globalActiveMode="historical"
+                    feedsUserId={USER_ID}
+                    projectId={PROJECT_ID}
+                />
+            )
+        })
+
+        expect(Backend.watchNewFeedsAllTabsRedux).toHaveBeenCalledTimes(2)
+        expect(Backend.watchNewFeedsAllTabsRedux).toHaveBeenLastCalledWith(
+            PROJECT_ID,
+            USER_ID,
+            5,
+            expect.objectContaining({ tab: 'all' })
+        )
+    })
+
+    it('skips historical feedsStore listeners in NEW_FEEDS_MODE until show more is pressed', () => {
+        renderView({ globalActiveMode: 'new' })
+
+        // Unread feeds come from counterNewFeedsData; no feedsStore listener is opened yet.
+        expect(Backend.watchNewFeedsAllTabsRedux).not.toHaveBeenCalled()
+        expect(lastListProps).not.toBeNull()
+
+        act(() => {
+            lastListProps.onRequestAllFeeds()
+        })
+
+        expect(Backend.watchNewFeedsAllTabsRedux).toHaveBeenCalledTimes(1)
+        expect(Backend.watchNewFeedsAllTabsRedux).toHaveBeenLastCalledWith(
+            PROJECT_ID,
+            USER_ID,
+            99,
+            expect.objectContaining({ tab: 'followed', manageLoading: true, trackConnectionHealth: true })
+        )
+    })
 })

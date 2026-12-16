@@ -1,3 +1,4 @@
+import moment from 'moment'
 import Backend from '../../../utils/BackendBridge'
 import { ALL_TAB } from './FeedsConstants'
 import { mergeFeedsInFeedsByDate, NEW_FEEDS_MODE, processInitialFeeds } from './FeedsHelper'
@@ -186,5 +187,33 @@ describe('Updates rows whose object cannot be shown', () => {
         } finally {
             warn.mockRestore()
         }
+    })
+
+    it('reuses already-loaded feed objects from cachedObjectsByDate instead of re-fetching them', async () => {
+        const cachedObject = { id: 'task-1', type: 'task', isPublicFor: [0] }
+        const displayDate = moment(feed.lastChangeDate).format('YYYYMMDD')
+        Backend.getFeedObject.mockResolvedValueOnce(readable)
+
+        const { run, setFeedsOrderedArray } = processBoth({
+            dropUnreadable: true,
+            cachedObjectsByDate: {
+                [displayDate]: {
+                    'task-1': { object: cachedObject },
+                },
+            },
+        })
+        await run
+
+        // Only task-2 is fetched from Firestore; task-1 reuses the cached object.
+        expect(Backend.getFeedObject).toHaveBeenCalledTimes(1)
+        expect(Backend.getFeedObject).toHaveBeenCalledWith(
+            projectId,
+            expect.any(String),
+            'task-2',
+            1,
+            secondFeed.lastChangeDate
+        )
+        const renderedObjects = setFeedsOrderedArray.mock.calls[0][0].flatMap(date => date.feedObjects)
+        expect(renderedObjects.map(row => row.object.id)).toEqual(['task-1', 'task-2'])
     })
 })

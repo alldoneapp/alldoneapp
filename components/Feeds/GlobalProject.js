@@ -47,8 +47,8 @@ function GlobalProject({
     )
     const followedCounterFeedsData = useSelector(state => state.followedFeedsData[projectId])
 
-    const [switchingBetweenUsers, setSwitchingBetweenUsers] = useState(null)
-    const [loaded, setLoaded] = useState(false)
+    const [switchingBetweenUsers, setSwitchingBetweenUsers] = useState(false)
+    const [loadedForTab, setLoadedForTab] = useState(null)
     const [currentDate, setCurrentDate] = useState(moment())
     const currentDateFormated = currentDate.format('DDMMYYYY')
     const [activeUser, setActiveUser] = useState(feedsUserId)
@@ -63,21 +63,15 @@ function GlobalProject({
         ? ALL_PROJECTS_FEEDS_AMOUNT_TO_DISPLAY
         : STANDARD_FEEDS_AMOUNT_TO_DISPLAY
     const feedsLimit = feedsExpanded ? MAX_FEEDS_AMOUNT_TO_DISPLAY : baseFeedsAmount
-    const watchedFeedsLimit = useRef(feedsLimit)
-
-    const reloadStoreFeeds = (userId, trackLoad = trackInitialLoad) => {
-        // Scoped to this project: `setFollowedFeeds()` / `setAllFeeds()` without a project id reset
-        // the whole map, so with one GlobalProject mounted per project every mount used to throw
-        // away every other project's already-loaded feeds.
-        dispatch([setFollowedFeeds(projectId, undefined), setAllFeeds(projectId, undefined)])
-        watchedFeedsLimit.current = feedsLimit
-        Backend.unsubStoreFeedsTab(projectId)
-        Backend.watchNewFeedsAllTabsRedux(projectId, userId, feedsLimit, {
-            manageLoading: trackLoad,
-            trackConnectionHealth: trackLoad,
-            onInitialSnapshot,
-        })
-    }
+    const activeTabKey = feedActiveTab === FOLLOWED_TAB ? 'followed' : 'all'
+    // In NEW_FEEDS_MODE, unread items already live in `counterNewFeedsData` from the global
+    // unread summary, so don't open historical `feedsStore` listeners until the user expands
+    // ("show more") or enters HISTORICAL_MODE.
+    const needsStoreFeeds = globalActiveMode === HISTORICAL_MODE || feedsExpanded
+    const subscriptionRef = useRef(null)
+    const latestProjectIdRef = useRef(projectId)
+    latestProjectIdRef.current = projectId
+    const isFirstTargetEffectRef = useRef(true)
 
     const requestAllFeeds = useCallback(() => {
         setFeedsExpanded(true)
@@ -90,63 +84,88 @@ function GlobalProject({
     }, [activeTabFeeds, switchingBetweenUsers])
 
     useEffect(() => {
-        if (switchingBetweenUsers === null) {
-            setSwitchingBetweenUsers(false)
-        } else {
-            setSwitchingBetweenUsers(true)
-            if (projectId !== activeProjectId || feedsUserId !== activeUser) {
-                updateProjectNewFeedAmount(activeProjectId, 0)
-            }
-
-            setActiveUser(feedsUserId)
-            setActiveProjectId(projectId)
-            reloadStoreFeeds(feedsUserId)
+        if (isFirstTargetEffectRef.current) {
+            isFirstTargetEffectRef.current = false
+            return
         }
+        setSwitchingBetweenUsers(true)
+        if (projectId !== activeProjectId || feedsUserId !== activeUser) {
+            updateProjectNewFeedAmount(activeProjectId, 0)
+        }
+        setActiveUser(feedsUserId)
+        setActiveProjectId(projectId)
     }, [feedsUserId, projectId])
 
+    // Subscribe only to the active tab and only when historical feeds are actually needed.
+    // Widening `feedsLimit` ("show more") keeps the loaded rows on screen until the larger
+    // snapshot arrives; switching project/user clears only this project's slices.
     useEffect(() => {
-        reloadStoreFeeds(feedsUserId)
-    }, [])
+        if (!needsStoreFeeds) return
 
-    // Widen the subscription in place when the list needs more feeds than it asked for at mount.
-    // The feeds already in the store are deliberately left alone so "show more" keeps rendering the
-    // current rows until the larger snapshot arrives.
-    useEffect(() => {
-        if (watchedFeedsLimit.current === feedsLimit) return
-        watchedFeedsLimit.current = feedsLimit
+        const prev = subscriptionRef.current
+        const targetChanged = !prev || prev.projectId !== projectId || prev.userId !== feedsUserId
+        const limitChanged = !!prev && !targetChanged && prev.feedsLimit !== feedsLimit
+        const tabChanged = !!prev && !targetChanged && prev.tab !== activeTabKey
+
+        if (!targetChanged && !limitChanged && !tabChanged) return
+
+        if (prev && prev.projectId !== projectId) {
+            Backend.unsubStoreFeedsTab(prev.projectId)
+        }
+
+        if (targetChanged) {
+            // Scoped to this project: `setFollowedFeeds()` / `setAllFeeds()` without a project id reset
+            // the whole map, so with one GlobalProject mounted per project every mount used to throw
+            // away every other project's already-loaded feeds.
+            dispatch([setFollowedFeeds(projectId, undefined), setAllFeeds(projectId, undefined)])
+        }
+
+        const trackLoad = feedsExpanded ? true : trackInitialLoad
+        subscriptionRef.current = { projectId, userId: feedsUserId, feedsLimit, tab: activeTabKey }
         Backend.unsubStoreFeedsTab(projectId)
         Backend.watchNewFeedsAllTabsRedux(projectId, feedsUserId, feedsLimit, {
-            manageLoading: true,
-            trackConnectionHealth: true,
+            tab: activeTabKey,
+            manageLoading: trackLoad,
+            trackConnectionHealth: trackLoad,
             onInitialSnapshot,
         })
-    }, [feedsLimit])
-
-    useEffect(() => {
-        setLoaded(false)
-    }, [feedActiveTab])
+    }, [needsStoreFeeds, projectId, feedsUserId, feedsLimit, activeTabKey, feedsExpanded])
 
     useEffect(() => {
         setCurrentDate(moment())
     }, [showNewDayNotification])
 
-    const cleanFeedsWatchers = () => {
-        dispatch([setFollowedFeeds(projectId, undefined), setAllFeeds(projectId, undefined), setInPartnerFeeds(false)])
-        Backend.unsubStoreFeedsTab(projectId)
-    }
-
     useEffect(() => {
-        return cleanFeedsWatchers
+        return () => {
+            const currentProjectId = latestProjectIdRef.current
+            subscriptionRef.current = null
+            dispatch([
+                setFollowedFeeds(currentProjectId, undefined),
+                setAllFeeds(currentProjectId, undefined),
+                setInPartnerFeeds(false),
+            ])
+            Backend.unsubStoreFeedsTab(currentProjectId)
+        }
     }, [])
 
-    if ((globalActiveMode === HISTORICAL_MODE || (counterNewFeedsData && counterNewFeedsData.length > 0)) && !loaded) {
-        setLoaded(true)
-    }
+    const hasUnread = !!(counterNewFeedsData && counterNewFeedsData.length > 0)
+    const canShowProject =
+        globalActiveMode !== LOADING_MODE &&
+        (globalActiveMode === HISTORICAL_MODE || loadedForTab === feedActiveTab || hasUnread)
 
-    if (globalActiveMode === LOADING_MODE || !loaded) {
-        if (amountNewFeeds !== 0) {
+    useEffect(() => {
+        if (canShowProject && loadedForTab !== feedActiveTab) {
+            setLoadedForTab(feedActiveTab)
+        }
+    }, [canShowProject, feedActiveTab, loadedForTab])
+
+    useEffect(() => {
+        if (!canShowProject && amountNewFeeds !== 0) {
             updateProjectNewFeedAmount(projectId, 0)
         }
+    }, [amountNewFeeds, canShowProject, projectId, updateProjectNewFeedAmount])
+
+    if (!canShowProject) {
         return <View />
     }
 

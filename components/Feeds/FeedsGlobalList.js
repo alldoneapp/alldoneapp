@@ -60,6 +60,7 @@ export default function FeedsGlobalList({
     const [initialLoadRetry, setInitialLoadRetry] = useState(0)
     const initialLoadRetryCount = useRef(0)
     const initialLoadRetryTimer = useRef(null)
+    const pendingStoreExpandRef = useRef(false)
     const mounted = useRef(true)
     const currentTab = useRef(feedActiveTab)
     currentTab.current = feedActiveTab
@@ -69,6 +70,8 @@ export default function FeedsGlobalList({
     // `expandRequested`: the top-up effect calls `expandFeedList` again, which re-arms that
     // flag, so it stays true until the list is contracted and would ghost forever.
     const feedsForActiveTab = feedActiveTab === FOLLOWED_TAB ? followedFeeds : allFeeds
+    const hasInitialNewFeeds = !!(counterNewFeedsData && counterNewFeedsData.length > 0)
+    const pendingInitialFeedCount = hasInitialNewFeeds ? counterNewFeedsData.length : feedsForActiveTab?.length || 0
     const [loadingMoreFeeds, startLoadingMoreFeeds] = useLoadingMore(feedsForActiveTab)
 
     // The button's handler, as opposed to the top-up effect's. Only a real press arms the
@@ -83,6 +86,7 @@ export default function FeedsGlobalList({
         setShowShowLessButton(false)
         // Stop topping the list back up, otherwise the next snapshot would re-expand it on its own.
         setExpandRequested(false)
+        pendingStoreExpandRef.current = false
 
         const lastFeeds = displayedFeedsOrdered.slice(getLimitFeedAmountToDisplay())
         lastFeeds.forEach(feed => {
@@ -113,11 +117,21 @@ export default function FeedsGlobalList({
         if (onRequestAllFeeds) onRequestAllFeeds()
 
         const feedsToProcess = feedActiveTab === FOLLOWED_TAB ? followedFeeds : allFeeds
+        if (!feedsToProcess) {
+            pendingStoreExpandRef.current = true
+            return
+        }
+        pendingStoreExpandRef.current = false
 
         feedsToProcess.forEach(feed => {
             const { id } = feed
             feed.showLikeNew = newFeedsIds.includes(id)
         })
+
+        const expandOptions =
+            Object.keys(feedsByDate).length > 0
+                ? { dropUnreadable: true, cachedObjectsByDate: feedsByDate }
+                : { dropUnreadable: true }
 
         processInitialFeeds(
             HISTORICAL_MODE,
@@ -131,7 +145,7 @@ export default function FeedsGlobalList({
             setNewFeedsIds,
             undefined,
             // Widening a list that already renders: an unreadable object is skipped, not retried.
-            { dropUnreadable: true }
+            expandOptions
         ).catch(error => console.warn('Could not expand Updates feed', { projectId, error }))
     }
 
@@ -179,7 +193,7 @@ export default function FeedsGlobalList({
     const changeTab = () => {
         const feedsToProcess = feedActiveTab === FOLLOWED_TAB ? followedFeeds : allFeeds
 
-        feedsToProcess.forEach(feed => {
+        feedsToProcess?.forEach(feed => {
             feed.showLikeNew = false
         })
 
@@ -189,9 +203,14 @@ export default function FeedsGlobalList({
         setFeedsOrderedArray([])
         setNewFeedsIds([])
         setExpandRequested(false)
+        pendingStoreExpandRef.current = false
         setInternalFeedActiveTab(feedActiveTab)
 
-        processInitialFeedsInTab()
+        if (hasInitialNewFeeds || feedsToProcess) {
+            processInitialFeedsInTab()
+        } else {
+            setActiveMode(LOADING_MODE)
+        }
     }
 
     const getNewFeedObjectsAmount = () => {
@@ -316,10 +335,12 @@ export default function FeedsGlobalList({
     }, [counterNewFeedsData])
 
     useEffect(() => {
-        if (feedsForActiveTab && counterNewFeedsData && activeMode === LOADING_MODE) {
+        // Unread counters already carry the feed items needed for NEW_FEEDS_MODE, so don't wait
+        // for the historical feedsStore query before loading and rendering them.
+        if ((hasInitialNewFeeds || feedsForActiveTab) && counterNewFeedsData && activeMode === LOADING_MODE) {
             processInitialFeedsInTab()
         }
-    }, [feedsForActiveTab, counterNewFeedsData, initialLoadRetry])
+    }, [hasInitialNewFeeds, feedsForActiveTab, counterNewFeedsData, initialLoadRetry])
 
     useEffect(
         () => () => {
@@ -330,12 +351,13 @@ export default function FeedsGlobalList({
     )
 
     // Top the expanded list up once the widened listener delivers the feeds that were beyond the
-    // first page. Only runs after "show more" was pressed, and only while the incoming snapshot
-    // holds more feeds than are already on screen, so it cannot loop.
+    // first page (or the first feedsStore snapshot when expanding out of NEW_FEEDS_MODE). Only runs
+    // after "show more" was pressed, so it cannot loop.
     useEffect(() => {
         if (!expandRequested || activeMode === LOADING_MODE) return
         const feedsToProcess = feedActiveTab === FOLLOWED_TAB ? followedFeeds : allFeeds
-        if (!feedsToProcess || feedsToProcess.length <= displayedFeedsOrdered.length) return
+        if (!feedsToProcess) return
+        if (!pendingStoreExpandRef.current && feedsToProcess.length <= displayedFeedsOrdered.length) return
         expandFeedList()
     }, [allFeeds, followedFeeds])
 
@@ -356,6 +378,10 @@ export default function FeedsGlobalList({
                     />
                 )
             })}
+
+            {activeMode === NEW_FEEDS_MODE && feedsOrderedArray.length === 0 && hasInitialNewFeeds && (
+                <FeedsListSkeleton rowCount={resolveGhostRowCount(pendingInitialFeedCount)} />
+            )}
 
             {loadingMoreFeeds && <FeedsListSkeleton rowCount={resolveGhostRowCount(MAX_FEEDS_AMOUNT_TO_DISPLAY)} />}
 

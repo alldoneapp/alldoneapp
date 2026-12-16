@@ -49,6 +49,9 @@ export default function NotificationArea() {
         dismissAllPopups()
     }
 
+    const feedAmount = followedFeedsAmount === 0 ? allFeedsAmount : followedFeedsAmount
+    const activeFeedTab = followedFeedsAmount === 0 && allFeedsAmount > 0 ? ALL_TAB : FOLLOWED_TAB
+
     const onPressUpdates = e => {
         const { route } = store.getState()
 
@@ -59,14 +62,12 @@ export default function NotificationArea() {
             setReloadGlobalFeeds(true),
             navigateToUpdates({
                 selectedProjectIndex: ALL_PROJECTS_INDEX,
+                feedActiveTab: activeFeedTab,
             }),
         ])
 
         if (!ROOT_ROUTES.includes(route)) NavigationService.navigate('Root')
     }
-
-    const feedAmount = followedFeedsAmount === 0 ? allFeedsAmount : followedFeedsAmount
-    const activeFeedTab = followedFeedsAmount === 0 && allFeedsAmount > 0 ? ALL_TAB : FOLLOWED_TAB
 
     if (column.inColumn) {
         if (!column.owner) return null

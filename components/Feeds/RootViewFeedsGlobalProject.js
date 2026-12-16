@@ -17,7 +17,40 @@ import { FOLLOWED_TAB, ALL_TAB } from './Utils/FeedsConstants'
 import { HISTORICAL_MODE, LOADING_MODE, NEW_FEEDS_MODE } from './Utils/FeedsHelper'
 import HashtagFiltersView from '../HashtagFilters/HashtagFiltersView'
 import useRateLimitedProjectReveal from '../../hooks/useRateLimitedProjectReveal'
+import useNearViewportMount from '../../hooks/useNearViewportMount'
+import FeedsListSkeleton from './FeedsListSkeleton'
 import { CONTENT_MARGIN, CONTENT_MARGIN_TABLET } from '../styles/global'
+
+export const UPDATES_PROJECT_REVEAL_ROOT_MARGIN = '300px 0px'
+export const UPDATES_PROJECT_GHOST_MIN_VISIBLE_MS = 150
+export const UPDATES_NEW_FEEDS_WAVE_SIZE = 6
+export const UPDATES_NEW_FEEDS_WAVE_INTERVAL_MS = 50
+
+const resolveGlobalActiveMode = (loadedNewFeeds, feedActiveTab, followedAmount, allAmount, pendingReloadTabSwitch) => {
+    if (!loadedNewFeeds || pendingReloadTabSwitch) return LOADING_MODE
+    const amountNewFeeds = feedActiveTab === FOLLOWED_TAB ? followedAmount : allAmount
+    return amountNewFeeds > 0 ? NEW_FEEDS_MODE : HISTORICAL_MODE
+}
+
+function DeferredProjectReveal({ projectId, revealed, loading, observe, onNearViewport, children }) {
+    const { placeholderRef, isNearViewport } = useNearViewportMount({
+        eager: revealed,
+        enabled: observe,
+        rootMargin: UPDATES_PROJECT_REVEAL_ROOT_MARGIN,
+        trackVisibility: true,
+    })
+
+    useEffect(() => {
+        if (observe) onNearViewport(projectId, isNearViewport)
+    }, [isNearViewport, observe, onNearViewport, projectId])
+
+    return (
+        <View ref={placeholderRef} style={!revealed && localStyles.deferredProjectReveal}>
+            {(revealed || loading) && <View style={!revealed && localStyles.preloadedProject}>{children}</View>}
+            {!revealed && observe && <FeedsListSkeleton rowCount={3} />}
+        </View>
+    )
+}
 
 export default function RootViewFeedsGlobalProject() {
     const dispatch = useDispatch()
@@ -32,14 +65,25 @@ export default function RootViewFeedsGlobalProject() {
     const processedInitialURL = useSelector(state => state.processedInitialURL)
     const needReloadGlobalFeeds = useSelector(state => state.needReloadGlobalFeeds)
     const loadedNewFeeds = useSelector(state => state.loadedNewFeeds)
+    // Select a primitive key of unread project ids rather than the whole feedsData map (AT-2336),
+    // so unrelated counter churn never re-renders the all-projects Updates page.
+    const unreadProjectIdsKey = useSelector(state => {
+        const feedsData = state.feedActiveTab === FOLLOWED_TAB ? state.followedFeedsData : state.allFeedsData
+        if (!feedsData) return ''
+        const ids = []
+        for (const projectId of Object.keys(feedsData)) {
+            const items = feedsData[projectId]
+            if (items && items.length > 0) ids.push(projectId)
+        }
+        ids.sort()
+        return ids.join('\u001f')
+    })
 
     const [amountFollowedFeeds, setAmountFollowedFeeds] = useState(0)
     const [amountAllFeeds, setAmountAllFeeds] = useState(0)
 
     const [amountNewFeedsProjects, setAmountNewFeedsProjects] = useState({})
     const [isFirstRender, setIsFirstRender] = useState(true)
-
-    const [globalActiveMode, setGlobalActiveMode] = useState(LOADING_MODE)
 
     const isProjectSelected = checkIfSelectedProject(selectedProjectIndex)
     const project = isProjectSelected ? loggedUserProjects[selectedProjectIndex] : ALL_PROJECTS_INDEX
@@ -54,6 +98,11 @@ export default function RootViewFeedsGlobalProject() {
     }, [loggedUserProjects, loggedUser])
 
     const activeFeedTab = followedAmount === 0 && allAmount > 0 ? ALL_TAB : FOLLOWED_TAB
+    const isPendingReloadTabSwitch = processedInitialURL && needReloadGlobalFeeds && feedActiveTab !== activeFeedTab
+
+    const [globalActiveMode, setGlobalActiveMode] = useState(() =>
+        resolveGlobalActiveMode(loadedNewFeeds, feedActiveTab, followedAmount, allAmount, isPendingReloadTabSwitch)
+    )
 
     const onChangeActiveFeedTab = () => {
         let projectId = isProjectSelected ? loggedUserProjects[selectedProjectIndex].id : ALL_PROJECTS_INDEX
@@ -101,9 +150,77 @@ export default function RootViewFeedsGlobalProject() {
     }, [followedAmount, allAmount])
 
     const sortedProjectIds = useMemo(() => sortedProjects.map(project => project.id), [sortedProjects])
+    const sortedProjectIdsSet = useMemo(() => new Set(sortedProjectIds), [sortedProjectIds])
+    const unreadProjectIdsSet = useMemo(
+        () => new Set(unreadProjectIdsKey ? unreadProjectIdsKey.split('\u001f') : []),
+        [unreadProjectIdsKey]
+    )
     const projectMembershipKey = useMemo(() => [...sortedProjectIds].sort().join('\u001f'), [sortedProjectIds])
     const selectedProjectId = isProjectSelected ? loggedUserProjects[selectedProjectIndex]?.id : null
-    const projectRevealKey = `${isProjectSelected ? selectedProjectId : 'all'}:${loggedUser.uid}:${projectMembershipKey}`
+
+    // In NEW_FEEDS_MODE, only projects that actually have unread entries render anything; the rest
+    // returned an empty <View /> while still opening unused feedsStore listeners and blocking the
+    // 500ms-per-project reveal queue. Keep unread project ids sticky for the active tab session so
+    // `resetAllNewFeeds` clearing a project's counter never unmounts its rendered cards.
+    const unreadSessionKey = `${isProjectSelected ? selectedProjectId : 'all'}:${loggedUser.uid}:${feedActiveTab}:${globalActiveMode}`
+    const [stickyUnreadState, setStickyUnreadState] = useState(() => ({
+        key: unreadSessionKey,
+        projectIds:
+            !isProjectSelected && globalActiveMode === NEW_FEEDS_MODE
+                ? sortedProjectIds.filter(id => unreadProjectIdsSet.has(id))
+                : [],
+    }))
+    const currentStickyUnreadIds = stickyUnreadState.key === unreadSessionKey ? stickyUnreadState.projectIds : []
+    const stickyUnreadProjectIds = useMemo(() => {
+        if (isProjectSelected || globalActiveMode !== NEW_FEEDS_MODE) return []
+        const merged = new Set(currentStickyUnreadIds.filter(id => sortedProjectIdsSet.has(id)))
+        sortedProjectIds.forEach(id => {
+            if (unreadProjectIdsSet.has(id)) merged.add(id)
+        })
+        return sortedProjectIds.filter(id => merged.has(id))
+    }, [
+        currentStickyUnreadIds,
+        globalActiveMode,
+        isProjectSelected,
+        sortedProjectIds,
+        sortedProjectIdsSet,
+        unreadProjectIdsSet,
+    ])
+
+    useEffect(() => {
+        if (
+            stickyUnreadState.key === unreadSessionKey &&
+            stickyUnreadState.projectIds.length === stickyUnreadProjectIds.length &&
+            stickyUnreadState.projectIds.every((id, index) => id === stickyUnreadProjectIds[index])
+        ) {
+            return
+        }
+        setStickyUnreadState({ key: unreadSessionKey, projectIds: stickyUnreadProjectIds })
+    }, [stickyUnreadProjectIds, stickyUnreadState, unreadSessionKey])
+
+    const [newFeedsAdmittedState, setNewFeedsAdmittedState] = useState(() => ({
+        key: unreadSessionKey,
+        count: UPDATES_NEW_FEEDS_WAVE_SIZE,
+    }))
+    const admittedNewFeedsCount =
+        newFeedsAdmittedState.key === unreadSessionKey ? newFeedsAdmittedState.count : UPDATES_NEW_FEEDS_WAVE_SIZE
+
+    useEffect(() => {
+        if (isProjectSelected || globalActiveMode !== NEW_FEEDS_MODE) return undefined
+        if (admittedNewFeedsCount >= stickyUnreadProjectIds.length) return undefined
+        const timer = setTimeout(() => {
+            setNewFeedsAdmittedState(current => {
+                const currentCount = current.key === unreadSessionKey ? current.count : UPDATES_NEW_FEEDS_WAVE_SIZE
+                return {
+                    key: unreadSessionKey,
+                    count: Math.min(stickyUnreadProjectIds.length, currentCount + UPDATES_NEW_FEEDS_WAVE_SIZE),
+                }
+            })
+        }, UPDATES_NEW_FEEDS_WAVE_INTERVAL_MS)
+        return () => clearTimeout(timer)
+    }, [admittedNewFeedsCount, globalActiveMode, isProjectSelected, stickyUnreadProjectIds.length, unreadSessionKey])
+
+    const projectRevealKey = `${isProjectSelected ? selectedProjectId : 'all'}:${loggedUser.uid}:${globalActiveMode}:${projectMembershipKey}`
     const projectRevealKeyRef = useRef(projectRevealKey)
     projectRevealKeyRef.current = projectRevealKey
     const [projectReadiness, setProjectReadiness] = useState({ key: projectRevealKey, projectIds: [] })
@@ -116,16 +233,29 @@ export default function RootViewFeedsGlobalProject() {
             return { key, projectIds: [...projectIds, projectId] }
         })
     }, [])
-    const { revealedProjectIds, primaryProjectId } = useRateLimitedProjectReveal({
-        projectIds: isProjectSelected ? [] : sortedProjectIds,
-        readyProjectIds,
-        resetKey: projectRevealKey,
-    })
+    const isHistoricalAllProjects = !isProjectSelected && globalActiveMode === HISTORICAL_MODE
+    const { revealedProjectIds, primaryProjectId, nextProjectId, loadingProjectId, markProjectNearViewport } =
+        useRateLimitedProjectReveal({
+            projectIds: isHistoricalAllProjects ? sortedProjectIds : [],
+            readyProjectIds,
+            resetKey: projectRevealKey,
+            requireNearViewport: isHistoricalAllProjects,
+            minIntervalMs: UPDATES_PROJECT_GHOST_MIN_VISIBLE_MS,
+        })
     const revealedProjectIdsSet = useMemo(() => new Set(revealedProjectIds), [revealedProjectIds])
-    const visibleProjects = isProjectSelected
-        ? [loggedUserProjects[selectedProjectIndex]].filter(Boolean)
-        : sortedProjects.filter(project => revealedProjectIdsSet.has(project.id))
-    const trackedProjectId = isProjectSelected ? selectedProjectId : primaryProjectId
+    const admittedUnreadProjectIdsSet = useMemo(
+        () => new Set(stickyUnreadProjectIds.slice(0, admittedNewFeedsCount)),
+        [admittedNewFeedsCount, stickyUnreadProjectIds]
+    )
+    const unreadProjectsToRender = useMemo(
+        () => sortedProjects.filter(project => admittedUnreadProjectIdsSet.has(project.id)),
+        [admittedUnreadProjectIdsSet, sortedProjects]
+    )
+    const trackedProjectId = isProjectSelected
+        ? selectedProjectId
+        : globalActiveMode === NEW_FEEDS_MODE
+          ? stickyUnreadProjectIds[0] || null
+          : primaryProjectId
 
     useEffect(() => {
         if (processedInitialURL && needReloadGlobalFeeds) {
@@ -134,16 +264,35 @@ export default function RootViewFeedsGlobalProject() {
             } else {
                 activeFeedTab === FOLLOWED_TAB ? setAmountAllFeeds(0) : setAmountFollowedFeeds(0)
             }
+            if (loadedNewFeeds && feedActiveTab === activeFeedTab) {
+                const amountNewFeeds = activeFeedTab === FOLLOWED_TAB ? followedAmount : allAmount
+                setGlobalActiveMode(amountNewFeeds > 0 ? NEW_FEEDS_MODE : HISTORICAL_MODE)
+            }
             dispatch([updateFeedActiveTab(activeFeedTab), setReloadGlobalFeeds(false)])
         }
     }, [needReloadGlobalFeeds])
 
     useEffect(() => {
-        if (loadedNewFeeds) {
+        if (loadedNewFeeds && !isPendingReloadTabSwitch) {
             const amountNewFeeds = feedActiveTab === FOLLOWED_TAB ? followedAmount : allAmount
-            amountNewFeeds > 0 ? setGlobalActiveMode(NEW_FEEDS_MODE) : setGlobalActiveMode(HISTORICAL_MODE)
+            setGlobalActiveMode(amountNewFeeds > 0 ? NEW_FEEDS_MODE : HISTORICAL_MODE)
         }
     }, [loadedNewFeeds, feedActiveTab, selectedProjectIndex])
+
+    const renderGlobalProject = projectItem => (
+        <GlobalProject
+            key={projectItem.id}
+            project={projectItem}
+            feedActiveTab={feedActiveTab}
+            updateProjectNewFeedAmount={updateProjectNewFeedAmount}
+            amountNewFeeds={amountNewFeedsProjects[projectItem.id]}
+            globalActiveMode={globalActiveMode}
+            feedsUserId={loggedUser.uid}
+            projectId={projectItem.id}
+            trackInitialLoad={projectItem.id === trackedProjectId}
+            onInitialSnapshot={markProjectReady}
+        />
+    )
 
     return (
         <View
@@ -165,20 +314,31 @@ export default function RootViewFeedsGlobalProject() {
             <HashtagFiltersView />
 
             {selectedProjectIndex < 0 ? (
-                visibleProjects.map(project => (
-                    <GlobalProject
-                        key={project.id}
-                        project={project}
-                        feedActiveTab={feedActiveTab}
-                        updateProjectNewFeedAmount={updateProjectNewFeedAmount}
-                        amountNewFeeds={amountNewFeedsProjects[project.id]}
-                        globalActiveMode={globalActiveMode}
-                        feedsUserId={loggedUser.uid}
-                        projectId={project.id}
-                        trackInitialLoad={project.id === trackedProjectId}
-                        onInitialSnapshot={markProjectReady}
-                    />
-                ))
+                globalActiveMode === LOADING_MODE ? (
+                    <FeedsListSkeleton rowCount={3} />
+                ) : globalActiveMode === NEW_FEEDS_MODE ? (
+                    unreadProjectsToRender.map(renderGlobalProject)
+                ) : (
+                    sortedProjects.map(projectItem => {
+                        const revealed = revealedProjectIdsSet.has(projectItem.id)
+                        const loading = projectItem.id === loadingProjectId
+                        const observe = projectItem.id === nextProjectId
+                        if (!revealed && !observe) return null
+
+                        return (
+                            <DeferredProjectReveal
+                                key={projectItem.id}
+                                projectId={projectItem.id}
+                                revealed={revealed}
+                                loading={loading}
+                                observe={observe}
+                                onNearViewport={markProjectNearViewport}
+                            >
+                                {renderGlobalProject(projectItem)}
+                            </DeferredProjectReveal>
+                        )
+                    })
+                )
             ) : (
                 <GlobalProject
                     project={loggedUserProjects[selectedProjectIndex]}
@@ -206,5 +366,11 @@ const localStyles = StyleSheet.create({
     },
     containerTablet: {
         paddingHorizontal: CONTENT_MARGIN_TABLET,
+    },
+    deferredProjectReveal: {
+        marginBottom: 24,
+    },
+    preloadedProject: {
+        display: 'none',
     },
 })

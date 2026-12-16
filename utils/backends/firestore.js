@@ -6391,24 +6391,32 @@ export async function unsubStoreFeedsTab(projectId) {
  * @param visibleAmount how many feeds this project's list can currently display. Forwarded so the
  *                      query is capped at what is rendered instead of always pulling 200 documents
  *                      per project per tab (AT-2192).
+ * @param options.tab   optional `'followed' | 'all'` to subscribe only to the active Updates tab
+ *                      instead of opening both tab queries at once.
  */
 export function watchNewFeedsAllTabsRedux(projectId, userId, visibleAmount, options = {}) {
+    const requestedTabs = options.tab === 'followed' || options.tab === 'all' ? [options.tab] : ['followed', 'all']
     const deliveredTabs = new Set()
     const markInitialSnapshot = tab => {
         deliveredTabs.add(tab)
-        if (deliveredTabs.size === 2) options.onInitialSnapshot?.(projectId)
+        if (deliveredTabs.size === requestedTabs.length) options.onInitialSnapshot?.(projectId)
     }
-    const followedPath = `/feedsStore/${projectId}/${userId}/feeds/followed`
-    watchNewFeedsTabRedux(projectId, 'followed', followedPath, storeFollowedFeeds, visibleAmount, {
-        ...options,
-        onInitialSnapshot: () => markInitialSnapshot('followed'),
-    })
 
-    const allPath = `/feedsStore/${projectId}/all`
-    watchNewFeedsTabRedux(projectId, 'all', allPath, storeAllFeeds, visibleAmount, {
-        ...options,
-        onInitialSnapshot: () => markInitialSnapshot('all'),
-    })
+    if (requestedTabs.includes('followed')) {
+        const followedPath = `/feedsStore/${projectId}/${userId}/feeds/followed`
+        watchNewFeedsTabRedux(projectId, 'followed', followedPath, storeFollowedFeeds, visibleAmount, {
+            ...options,
+            onInitialSnapshot: () => markInitialSnapshot('followed'),
+        })
+    }
+
+    if (requestedTabs.includes('all')) {
+        const allPath = `/feedsStore/${projectId}/all`
+        watchNewFeedsTabRedux(projectId, 'all', allPath, storeAllFeeds, visibleAmount, {
+            ...options,
+            onInitialSnapshot: () => markInitialSnapshot('all'),
+        })
+    }
 }
 
 function storeFollowedFeeds(projectId, feeds) {

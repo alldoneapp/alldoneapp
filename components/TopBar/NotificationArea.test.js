@@ -60,7 +60,7 @@ describe.each([
             expect(mockDispatch).toHaveBeenLastCalledWith([
                 { type: 'hide' },
                 { type: 'reload', value: true },
-                { type: 'updates', options: { selectedProjectIndex: -1 } },
+                { type: 'updates', options: { selectedProjectIndex: -1, feedActiveTab: 0 } },
             ])
         }
         act(() => tree.unmount())
@@ -78,6 +78,11 @@ describe.each([
             .findAllByType(TouchableOpacity)
             .find(button => button.findAllByType('Icon').some(icon => icon.props.name === 'bell'))
         act(() => bell.props.onPress())
+        expect(mockDispatch).toHaveBeenLastCalledWith([
+            { type: 'hide' },
+            { type: 'reload', value: true },
+            { type: 'updates', options: { selectedProjectIndex: -1, feedActiveTab: 1 } },
+        ])
         expect(NavigationService.navigate).toHaveBeenCalledWith('Root')
         if (_name === 'mobile') expect(expandSecondaryBar).toHaveBeenCalledTimes(1)
         act(() => tree.unmount())
