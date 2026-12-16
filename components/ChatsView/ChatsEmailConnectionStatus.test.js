@@ -1,6 +1,6 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
-import { ActivityIndicator, Text } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text } from 'react-native'
 import { useSelector } from 'react-redux'
 
 import ChatsEmailConnectionStatus from './ChatsEmailConnectionStatus'
@@ -10,6 +10,7 @@ import SettingsHelper from '../SettingsView/SettingsHelper'
 import NavigationService from '../../utils/NavigationService'
 import { DV_TAB_SETTINGS_INTEGRATIONS } from '../../utils/TabNavigationConstants'
 import { setLanguage } from '../../i18n/TranslationService'
+import { resetEscapeStack } from '../../utils/escapeStack'
 
 jest.mock('react-redux', () => ({ useSelector: jest.fn() }))
 jest.mock('../Icon', () => 'Icon')
@@ -161,10 +162,111 @@ test('renders German cadence and settings link, including differing cadences per
     expect(statusText(tree)).toContain('Einstellungen → Integrationen')
 })
 
+afterEach(() => {
+    resetEscapeStack()
+})
+
 test('does not advertise automatic checking for a revoked connection', async () => {
     runHttpsCallableFunction.mockResolvedValue({ results: [{ connectionId, status: 'reconnect_required' }] })
     const tree = renderStatus()
     await act(async () => {})
     expect(statusText(tree)).toContain('paused until the account is reconnected')
     expect(statusText(tree)).not.toContain('about every')
+})
+
+test('renders as a fixed non-blocking overlay popup and closes via the close button', () => {
+    const unsubscribe = jest.fn()
+    runHttpsCallableFunction.mockReturnValue(new Promise(() => {}))
+    watchGmailLabelingConfigs.mockImplementation((userId, onChange) => {
+        onChange({ [`gmailLabeling_${connectionId}`]: { enabled: true, syncIntervalMinutes: 60 } })
+        return unsubscribe
+    })
+
+    const tree = renderStatus()
+    const overlay = tree.root.findByProps({ testID: 'chats-email-connection-status-overlay' })
+    const overlayStyle = StyleSheet.flatten(overlay.props.style)
+    expect(overlayStyle.pointerEvents).toBe('box-none')
+    expect(overlayStyle.position).toBe('fixed')
+
+    const closeButton = tree.root.findByProps({ testID: 'chats-email-connection-status-close' })
+    expect(closeButton.props.accessibilityRole).toBe('button')
+    expect(closeButton.props.accessibilityLabel).toBe('Close')
+
+    act(() => {
+        closeButton.props.onPress()
+    })
+
+    expect(tree.toJSON()).toBeNull()
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+})
+
+test('closes when pressing Escape while open', () => {
+    runHttpsCallableFunction.mockReturnValue(new Promise(() => {}))
+    const tree = renderStatus()
+    expect(tree.toJSON()).not.toBeNull()
+
+    act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+
+    expect(tree.toJSON()).toBeNull()
+})
+
+test('stays closed on uncertain finish, but surfaces a newly discovered reconnect_required result', async () => {
+    let resolveCheck
+    runHttpsCallableFunction.mockReturnValue(new Promise(resolve => (resolveCheck = resolve)))
+
+    const tree = renderStatus()
+    act(() => {
+        tree.root.findByProps({ testID: 'chats-email-connection-status-close' }).props.onPress()
+    })
+    expect(tree.toJSON()).toBeNull()
+
+    await act(async () => {
+        resolveCheck({ results: [{ connectionId, status: 'reconnect_required' }] })
+    })
+
+    expect(statusText(tree)).toContain('Reconnect email in Settings > Integrations')
+
+    act(() => {
+        tree.root.findByProps({ testID: 'chats-email-connection-status-close' }).props.onPress()
+    })
+    expect(tree.toJSON()).toBeNull()
+})
+
+test('stays closed when dismissed while checking and the check fails with unknown status', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    let rejectCheck
+    runHttpsCallableFunction.mockReturnValue(new Promise((_resolve, reject) => (rejectCheck = reject)))
+
+    const tree = renderStatus()
+    act(() => {
+        tree.root.findByProps({ testID: 'chats-email-connection-status-close' }).props.onPress()
+    })
+    expect(tree.toJSON()).toBeNull()
+
+    await act(async () => {
+        rejectCheck(new Error('offline'))
+    })
+
+    expect(tree.toJSON()).toBeNull()
+    warn.mockRestore()
+})
+
+test('stays closed when dismissed while authInvalid is already set and reconnect_required resolves', async () => {
+    loggedUser.emailConnections[connectionId].authInvalid = true
+    let resolveCheck
+    runHttpsCallableFunction.mockReturnValue(new Promise(resolve => (resolveCheck = resolve)))
+
+    const tree = renderStatus()
+    act(() => {
+        tree.root.findByProps({ testID: 'chats-email-connection-status-close' }).props.onPress()
+    })
+    expect(tree.toJSON()).toBeNull()
+
+    await act(async () => {
+        resolveCheck({ results: [{ connectionId, status: 'reconnect_required' }] })
+    })
+
+    expect(tree.toJSON()).toBeNull()
 })
