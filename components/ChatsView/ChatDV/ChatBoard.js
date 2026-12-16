@@ -3,6 +3,8 @@ import { ActivityIndicator, KeyboardAvoidingView, StyleSheet, Text, TouchableOpa
 import { useDispatch, useSelector } from 'react-redux'
 
 import CustomScrollView from '../../UIControls/CustomScrollView'
+import useHomeIndicatorLift from '../../../hooks/useHomeIndicatorLift'
+import useVirtualKeyboardVisible from '../../../hooks/useVirtualKeyboardVisible'
 import ChatInput from './EditorView/ChatInput'
 import MessageItem from './EditorView/MessageItem'
 import useGetMessages from '../../../hooks/Chats/useGetMessages'
@@ -68,7 +70,7 @@ import {
 } from '../Utils/chatScrollFullscreen'
 import useChatAutoScroll from '../../../hooks/Chats/useChatAutoScroll'
 import NewMessagesPill from './NewMessagesPill'
-import { CHAT_BOARD_CONTENT_OFFSET } from './chatComposerLayout'
+import { CHAT_BOARD_CONTENT_OFFSET, getChatComposerLift } from './chatComposerLayout'
 
 export default function ChatBoard({
     projectId,
@@ -189,6 +191,7 @@ export default function ChatBoard({
     const totalFollowed = chatNotifications ? chatNotifications.totalFollowed : 0
     const totalUnfollowed = chatNotifications ? chatNotifications.totalUnfollowed : 0
     const chatNotificationsAmount = totalFollowed || totalUnfollowed
+    const composerLift = getChatComposerLift(useHomeIndicatorLift(), useVirtualKeyboardVisible())
     const shouldAutoFocusInput = shouldAutoFocusChatInput(smallScreenNavigation)
 
     const amountOfCommentsToNotHighligth = messages.length - amountOfNewCommentsToHighligth
@@ -460,7 +463,7 @@ export default function ChatBoard({
             <PagesAmountSubscriptionContainer projectId={projectId} chat={chat} />
             <CustomScrollView
                 ref={scrollViewRef}
-                containerStyle={[localStyles.scrollView]}
+                containerStyle={[localStyles.scrollView, { paddingBottom: composerLift + 8 }]}
                 showIndicator={shouldShowAssistantScrollIndicator(smallScreenNavigation, assistantResponseIsLoading)}
                 onScroll={handleScroll}
                 onContentSizeChange={handleContentSizeChange}
@@ -554,7 +557,6 @@ export default function ChatBoard({
 const localStyles = StyleSheet.create({
     scrollView: {
         paddingTop: 8,
-        paddingBottom: 32,
         // Shared with the pill, which adds it back to centre on the composer instead of on this
         // (leftward-shifted) message column. See chatComposerLayout.js.
         marginLeft: -CHAT_BOARD_CONTENT_OFFSET,

@@ -13,6 +13,7 @@ import {
 import {
     STATUS_COLUMN_BUTTON_SIZE,
     STATUS_COLUMN_GROUP_GAP,
+    STATUS_COLUMN_PRIMARY_SIZE,
     getStatusColumnCapsuleWidth,
     getStatusColumnRight,
     resolveStatusColumnLayout,
@@ -41,7 +42,7 @@ import '../../TopBar/StatusColumn/statusColumn.css'
 // Nothing changes where there is no column.
 
 // The primary ✓ is a round button as wide as the × capsule: the × button plus the capsule's chrome.
-export const SHEET_COLUMN_PRIMARY_SIZE = getStatusColumnCapsuleWidth(STATUS_COLUMN_BUTTON_SIZE)
+export const SHEET_COLUMN_PRIMARY_SIZE = STATUS_COLUMN_PRIMARY_SIZE
 
 export const SHEET_COLUMN_CLOSE = 'close'
 export const SHEET_COLUMN_OPEN = 'open'

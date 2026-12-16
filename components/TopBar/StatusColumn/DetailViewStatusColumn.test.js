@@ -14,6 +14,7 @@ jest.mock('../../../utils/safeAreaInsets', () => ({
 import DetailViewStatusColumn, {
     DETAIL_COLUMN_ACTIONS,
     DETAIL_COLUMN_BACK,
+    DETAIL_COLUMN_PRIMARY,
     StatusColumnSlot,
     useDetailViewInColumn,
 } from './DetailViewStatusColumn'
@@ -64,6 +65,38 @@ describe('DetailViewStatusColumn', () => {
         expect(screen.getByTestId(`status-column-${DETAIL_COLUMN_BACK}`).contains(back)).toBe(true)
         fireEvent.click(back)
         expect(onBack).toHaveBeenCalled()
+    })
+
+    const Topic = () => (
+        <DetailViewStatusColumn withPrimary actionCount={1}>
+            <div data-testid="composer">
+                <StatusColumnSlot slot={DETAIL_COLUMN_PRIMARY}>
+                    <button type="button" data-testid="send" />
+                </StatusColumnSlot>
+            </div>
+        </DetailViewStatusColumn>
+    )
+
+    it('leaves room for the global add button below Send while reading', () => {
+        mockInsets = DUO
+        render(<Topic />)
+        const primary = screen.getByTestId('status-column-primary')
+        expect(primary.contains(screen.getByTestId('send'))).toBe(true)
+        expect(primary.style.bottom).toBe('86px')
+    })
+
+    it('keeps Send inline if the keyboard and a live activity leave too little room for both actions', () => {
+        mockInsets = DUO
+        window.innerHeight = 320
+        window.__alldoneStatusColumnTop = 214
+        document.documentElement.classList.add('app-keyboard-visible')
+        try {
+            render(<Topic />)
+            expect(screen.getByTestId('composer').contains(screen.getByTestId('send'))).toBe(true)
+        } finally {
+            delete window.__alldoneStatusColumnTop
+            document.documentElement.classList.remove('app-keyboard-visible')
+        }
     })
 
     it('hides a capsule nothing fills', () => {

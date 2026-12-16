@@ -4,6 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Icon from '../../Icon'
 import global, { colors } from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
+import useVirtualKeyboardVisible from '../../../hooks/useVirtualKeyboardVisible'
 import useHomeIndicatorLift from '../../../hooks/useHomeIndicatorLift'
 import { CHAT_BOARD_CONTENT_OFFSET, getNewMessagesPillBottom } from './chatComposerLayout'
 import { themed } from '../../../Themes/colorMode'
@@ -31,11 +32,11 @@ const PILL_FOREGROUND = '#FFFFFF'
  * pill anchored to the scroller alone lands underneath an opaque box. See that module's header.
  */
 export default function NewMessagesPill({ onPress }) {
-    // 0 on desktop, Android and browser tabs, so this only moves where the composer itself moves.
+    const keyboardVisible = useVirtualKeyboardVisible()
     const homeIndicatorLift = useHomeIndicatorLift()
 
     return (
-        <View style={[localStyles.container, { bottom: getNewMessagesPillBottom(homeIndicatorLift) }]}>
+        <View style={[localStyles.container, { bottom: getNewMessagesPillBottom(homeIndicatorLift, keyboardVisible) }]}>
             <TouchableOpacity
                 style={localStyles.pill}
                 onPress={onPress}
