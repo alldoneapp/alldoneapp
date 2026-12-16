@@ -22,10 +22,17 @@ import { Provider } from 'react-redux'
 
 import store from '../../redux/store'
 import { initFirebase } from '../../utils/backends/firestore'
+import icons from '../../assets/fonts/alldone.ttf'
+import regular from '../../assets/fonts/Roboto-Regular.ttf'
+import medium from '../../assets/fonts/Roboto-Medium.ttf'
+import Header from '../../components/ChatsView/ChatDV/Header'
+import DetailViewStatusColumn from '../../components/TopBar/StatusColumn/DetailViewStatusColumn'
+import { DV_TAB_CHAT_BOARD } from '../../utils/TabNavigationConstants'
+import { setColorModePreference } from '../../Themes/colorMode'
 import ChatInput from '../../components/ChatsView/ChatDV/EditorView/ChatInput'
 import CustomScrollView from '../../components/UIControls/CustomScrollView'
 import { setLanguage } from '../../i18n/TranslationService'
-import { toggleSmallScreen, toggleSmallScreenNavigation } from '../../redux/actions'
+import { setSelectedNavItem, toggleSmallScreen, toggleSmallScreenNavigation } from '../../redux/actions'
 import { SCREEN_BREAKPOINT, SCREEN_BREAKPOINT_NAV } from '../../components/styles/global'
 
 const PROJECT_ID = 'proj-1'
@@ -77,7 +84,38 @@ const applyViewportFlags = () => {
     ])
 }
 
-const chat = { id: CHAT_ID, type: 'tasks', title: 'A topic', isAssistantEnabled: false }
+const duo = params.has('duo')
+const chat = {
+    id: CHAT_ID,
+    isPublicFor: [0],
+    type: duo ? 'topics' : 'tasks',
+    title: duo ? 'DCDS Assistant <>' : 'A topic',
+    isAssistantEnabled: false,
+}
+if (duo) {
+    setColorModePreference('dark')
+    store.dispatch(setSelectedNavItem(DV_TAB_CHAT_BOARD))
+    window.__alldoneStatusColumnTop = 168
+    const style = document.createElement('style')
+    style.textContent = `
+        @font-face{font-family:alldone;src:url('${icons}')}
+        @font-face{font-family:Roboto-Regular;src:url('${regular}')}
+        @font-face{font-family:Roboto-Medium;src:url('${medium}')}
+        #firebase-emulator-warning,.firebase-emulator-warning{display:none!important}
+        [data-safe-area-inset-probe]{padding-right:84px!important;padding-bottom:34px!important}body{padding-right:84px;background:var(--ad-Surface)}`
+    document.head.append(style)
+}
+function Topic() {
+    const [fullscreen, setFullscreen] = React.useState(true)
+    return (
+        <DetailViewStatusColumn withPrimary actionCount={fullscreen ? 1 : 4}>
+            <View style={{ flex: 1, paddingHorizontal: 16 }}>
+                <Header projectId={PROJECT_ID} chat={chat} isFullscreen={fullscreen} setFullscreen={setFullscreen} />
+                <Harness />
+            </View>
+        </DetailViewStatusColumn>
+    )
+}
 
 /**
  * The composer as `ChatBoard` composes it: a `flex: 1` KeyboardAvoidingView holding the
@@ -100,7 +138,7 @@ function Harness() {
                 setWaitingForBotAnswer={() => {}}
                 assistantId={null}
                 setAssistantId={() => {}}
-                objectType={'tasks'}
+                objectType={duo ? 'chats' : 'tasks'}
                 setAmountOfNewCommentsToHighligth={() => {}}
                 onMessageSent={() => {}}
                 autoFocus={false}
@@ -112,19 +150,14 @@ function Harness() {
 }
 
 try {
-    initFirebase()
+    initFirebase(() => {})
 } catch (error) {
     console.warn('initFirebase skipped in harness:', error && error.message)
 }
 
 applyViewportFlags()
 const root = createRoot(document.getElementById('root'))
-const render = () =>
-    root.render(
-        <Provider store={store}>
-            <Harness />
-        </Provider>
-    )
+const render = () => root.render(<Provider store={store}>{duo ? <Topic /> : <Harness />}</Provider>)
 render()
 
 // The state the task's screenshot is in. `translate()` resolves against `i18n.locale`,
@@ -203,6 +236,7 @@ window.__measure = () => {
                 height: r.height,
                 top: r.top,
                 bottom: r.bottom,
+                overflowRight: r.right - rowRect.right,
                 overflowBelowRow: r.bottom - rowRect.bottom,
                 overflowAboveRow: rowRect.top - r.top,
                 overflowBelowCard: r.bottom - cardRect.bottom,

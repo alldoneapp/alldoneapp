@@ -42,12 +42,15 @@ const toLift = homeIndicatorLift =>
  * covered. `homeIndicatorLift` is `useHomeIndicatorLift()`, which is 0 on every surface without a
  * home indicator (desktop, Android, browser tabs), so callers pass it unconditionally.
  */
-export const getChatComposerLift = homeIndicatorLift => CHAT_COMPOSER_LIFT + toLift(homeIndicatorLift)
+// The keyboard already covers the home indicator, including on iOS viewport resize
+// where the reported bottom safe area can remain 34px.
+export const getChatComposerLift = (homeIndicatorLift, keyboardVisible = false) =>
+    keyboardVisible ? 8 : CHAT_COMPOSER_LIFT + toLift(homeIndicatorLift)
 
 /**
  * The `bottom` for the "New message ↓" pill, measured — like every absolutely positioned child of
  * the scroller — from the scroller's flow edge. Clearing the composer is not a nicety here: below
  * `getChatComposerLift(...)` the pill is not just tight, it is hidden.
  */
-export const getNewMessagesPillBottom = homeIndicatorLift =>
-    getChatComposerLift(homeIndicatorLift) + NEW_MESSAGES_PILL_GAP
+export const getNewMessagesPillBottom = (homeIndicatorLift, keyboardVisible = false) =>
+    getChatComposerLift(homeIndicatorLift, keyboardVisible) + NEW_MESSAGES_PILL_GAP

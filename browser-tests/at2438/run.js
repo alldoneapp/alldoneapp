@@ -23,6 +23,7 @@
  * Usage:
  *   node browser-tests/at2438/run.js
  */
+const assert = require('node:assert/strict')
 const path = require('path')
 const http = require('http')
 const fs = require('fs')
@@ -70,7 +71,7 @@ const EXPECTED_PLACEHOLDER = {
 }
 
 const HTML = `<!doctype html>
-<html><head><meta charset="utf-8"><title>AT-2438</title>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AT-2438</title>
 <style>
   html, body, #root { margin:0; padding:0; height:100%; box-sizing:border-box; }
   body { display:flex; overflow-y:auto; }
@@ -141,7 +142,9 @@ async function measure(browser, port, { width, lang, lines, lang2 }) {
         message => debug && console.log(`[${width}/${lang} console.${message.type()}] ${message.text()}`)
     )
 
-    await page.route('**://*.google*/**', route => route.abort())
+    await page.route('**/*', route =>
+        route.request().url().startsWith(`http://127.0.0.1:${port}/`) ? route.continue() : route.abort()
+    )
     await page.goto(`http://127.0.0.1:${port}/?lang=${lang}${lang2 ? `&lang2=${lang2}` : ''}`)
     try {
         await page.waitForFunction(() => window.__ready === true && !!window.__measure && !!window.__measure())
@@ -171,12 +174,52 @@ async function measure(browser, port, { width, lang, lines, lang2 }) {
     return result
 }
 
+async function checkTopic(browser, port) {
+    const page = await browser.newPage({ viewport: { width: 466, height: 678 }, hasTouch: true, isMobile: true })
+    const base = `http://127.0.0.1:${port}`
+    await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()))
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto(`${base}/?lang=de&duo`)
+    await page.waitForFunction(() => window.__ready && window.__measure(), null, { timeout: 8000 })
+    const initial = await page.getByTestId('status-column-primary').boundingBox({ timeout: 2000 })
+    assert.ok(initial && initial.y + initial.height <= 678 - 18 - 56 - 12, 'Send clears the floating +')
+    await page.locator('.ql-editor').click()
+    await page.evaluate(() => document.documentElement.classList.add('app-keyboard-visible'))
+    await page.setViewportSize({ width: 466, height: 374 })
+    await page.keyboard.type('Check nochmal')
+    await page.waitForTimeout(500)
+    if (process.env.HARNESS_DEBUG) await page.screenshot({ path: '/tmp/duo-chat.png' })
+    const { card, buttons } = await page.evaluate(() => window.__measure())
+    assert.ok(card.right <= 366 && card.bottom >= 362 && card.bottom <= 374, JSON.stringify(card))
+    assert.ok(buttons.every(button => button.overflowRight <= 1))
+    let bottom = 168
+    for (const id of ['dv-back', 'chat-exit-fullscreen', 'chat-column-send']) {
+        const box = await page.getByTestId(id).boundingBox({ timeout: 2000 })
+        assert.ok(box && box.x >= 382 && box.x + box.width <= 466 && box.y >= bottom, id + JSON.stringify(box))
+        bottom = box.y + box.height
+    }
+    assert.ok(bottom <= 374 && bottom >= 356)
+    await page.getByTestId('chat-exit-fullscreen').click()
+    await page.getByTestId('chat-exit-fullscreen').waitFor({ state: 'detached', timeout: 2000 })
+    assert.match(await page.locator('.ql-editor').innerText({ timeout: 2000 }), /Check nochmal/)
+    assert.deepEqual(errors, [])
+    await page.close()
+    console.log('Duo topic with keyboard: OK')
+}
+
 async function main() {
     build()
     const server = await serve()
     const port = server.address().port
     const { chromium } = requirePlaywright()
-    const browser = await chromium.launch()
+    const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL })
+    await checkTopic(browser, port)
+    if (process.argv.includes('--duo-only')) {
+        await browser.close()
+        server.close()
+        return
+    }
     const failures = []
 
     for (const viewport of VIEWPORTS) {
@@ -205,6 +248,9 @@ async function main() {
                     failures.push(
                         `${label}: a button spills out of the row (below=${worstBelow}px, above=${worstAbove}px)`
                     )
+                }
+                if (m.buttons.some(button => button.overflowRight > TOLERANCE_PX)) {
+                    failures.push(label + ' button exceeds the right edge')
                 }
                 // 3. ...and therefore inside the composer card.
                 if (worstBelowCard > TOLERANCE_PX) {

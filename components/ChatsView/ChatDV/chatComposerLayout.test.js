@@ -23,6 +23,11 @@ describe('chat composer layout', () => {
             expect(getChatComposerLift(34)).toBe(CHAT_COMPOSER_LIFT + 34)
         })
 
+        it.each([0, 34])('keeps the composer and pill just above the keyboard with a %ipx safe area', inset => {
+            expect(getChatComposerLift(inset, true)).toBe(8)
+            expect(getNewMessagesPillBottom(inset, true)).toBe(8 + NEW_MESSAGES_PILL_GAP)
+        })
+
         it('ignores a missing or nonsensical lift instead of producing NaN', () => {
             // `useHomeIndicatorLift` reads a measured CSS value; a NaN here would silently become
             // `bottom: NaN` and drop the pill back to the top of the scroller.
