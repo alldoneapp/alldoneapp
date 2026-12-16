@@ -72,7 +72,7 @@ export function DailyPlanDialog({ meetingView, onClose, onApplied, applyPlan = a
     const store = useStore()
     const [snapshot] = useState(() => takePlanSnapshot(store.getState()))
     const { candidates, projectIds, meetingCount, projectsById, nowMs } = snapshot
-    const { width, maxHeight, isSheet } = useModalSizing({ size: 'L' })
+    const { width, maxHeight, isSheet } = useModalSizing({ size: 'WIDE' })
 
     const [assumedMeetings, setAssumedMeetings] = useState(0)
     const [skipCalendar, setSkipCalendar] = useState(false)

@@ -33,11 +33,6 @@ jest.mock('../../../utils/useWindowSize', () => ({
     default: () => [1200, 800],
 }))
 
-jest.mock('../../../utils/HelperFunctions', () => ({
-    applyPopoverWidthV2: () => ({ width: 758 }),
-    MODAL_MAX_HEIGHT_GAP: 32,
-}))
-
 jest.mock('../../UIControls/Button', () => {
     const React = require('react')
     const { Text, TouchableOpacity } = require('react-native')
@@ -130,7 +125,7 @@ describe('AutoPostponeTasksModal', () => {
         const root = component.root
 
         expect(root.findByProps({ testID: 'auto-postpone-modal' }).props.style).toEqual(
-            expect.arrayContaining([{ width: 758 }])
+            expect.arrayContaining([{ minWidth: 800, maxWidth: 800, width: 800 }])
         )
         expect(root.findByProps({ testID: 'auto-postpone-task-project-1:later' })).toBeTruthy()
         expect(root.findAllByProps({ testID: 'auto-postpone-task-project-1:must-1' })).toHaveLength(0)

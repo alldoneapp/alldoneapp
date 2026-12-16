@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import moment from 'moment'
 
 import styles, { colors, hexColorToRGBa } from '../../styles/global'
-import { getPopoverWidth } from '../../../utils/HelperFunctions'
+import useModalSizing from '../../../hooks/useModalSizing'
 import Button from '../../UIControls/Button'
 import {
     getPersonalTrafficQuote,
@@ -28,6 +28,7 @@ import { themed } from '../../../Themes/colorMode'
 
 export default function LimitModal() {
     const safeAreaOverlayPadding = useSafeAreaOverlayPadding()
+    const { width: modalWidth } = useModalSizing({ size: 'WIDE' })
     const dispatch = useDispatch()
     const quotaType = useSelector(state => state.limitQuotaModalData.quotaType)
     const monthlyXp = useSelector(state => state.limitQuotaModalData.monthlyXp)
@@ -66,7 +67,7 @@ export default function LimitModal() {
 
     return (
         <View style={[localStyles.parent, safeAreaOverlayPadding]}>
-            <View style={[localStyles.container, { minWidth: getPopoverWidth(), maxWidth: getPopoverWidth() }]}>
+            <View style={[localStyles.container, { minWidth: modalWidth, maxWidth: modalWidth, width: modalWidth }]}>
                 <ScrollView showsVerticalScrollIndicator={false}>
                     <ModalHeader
                         closeModal={closeModal}

@@ -2,7 +2,14 @@ import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
 import useModalSizing, { isSheetPresentation } from './useModalSizing'
-import { MODAL_EDGE_GAP, MODAL_SHEET_BREAKPOINT, MODAL_WIDTH_M, MODAL_WIDTH_S } from '../components/styles/modals'
+import {
+    MODAL_EDGE_GAP,
+    MODAL_SHEET_BREAKPOINT,
+    MODAL_WIDTH_L,
+    MODAL_WIDTH_M,
+    MODAL_WIDTH_S,
+    MODAL_WIDTH_WIDE_MAX,
+} from '../components/styles/modals'
 
 let latest
 
@@ -177,6 +184,44 @@ describe('useModalSizing', () => {
         expect(latest.keyboardInset).toBe(0)
         expect(latest.maxHeight).toBe(800 - MODAL_EDGE_GAP * 2)
         tree.unmount()
+    })
+
+    it('sizes WIDE modals to 2/3 of the viewport on tablet/desktop, floored at L and capped at 960px', () => {
+        window.innerHeight = 900
+
+        // Phone: full available width minus edge gaps
+        window.innerWidth = 390
+        const phoneTree = renderProbe({ size: 'WIDE' })
+        expect(latest.isSheet).toBe(true)
+        expect(latest.width).toBe(390 - MODAL_EDGE_GAP * 2)
+        phoneTree.unmount()
+
+        // Narrow desktop right above sheet breakpoint: clamped to available width (no cliff)
+        window.innerWidth = 640
+        const narrowTree = renderProbe({ size: 'WIDE' })
+        expect(latest.isSheet).toBe(false)
+        expect(latest.width).toBe(640 - MODAL_EDGE_GAP * 2)
+        narrowTree.unmount()
+
+        // Tablet where 2/3 < L: floored at MODAL_WIDTH_L
+        window.innerWidth = 768
+        const tabletTree = renderProbe({ size: 'WIDE' })
+        expect(latest.width).toBe(MODAL_WIDTH_L)
+        tabletTree.unmount()
+
+        // Mid/large desktop: exact 2/3 of viewport width
+        window.innerWidth = 1024
+        const desktopTree = renderProbe({ size: 'WIDE' })
+        expect(latest.width).toBe(Math.round((1024 * 2) / 3))
+        setWindowSize(1280, 900)
+        expect(latest.width).toBe(Math.round((1280 * 2) / 3))
+        setWindowSize(1440, 900)
+        expect(latest.width).toBe(MODAL_WIDTH_WIDE_MAX)
+
+        // Ultrawide: capped at MODAL_WIDTH_WIDE_MAX (960px)
+        setWindowSize(1920, 1080)
+        expect(latest.width).toBe(MODAL_WIDTH_WIDE_MAX)
+        desktopTree.unmount()
     })
 })
 

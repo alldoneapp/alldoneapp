@@ -14,7 +14,8 @@ import useHappinessRatedDays from './useHappinessRatedDays'
 import useProjectDayStatistics from './useProjectDayStatistics'
 import useProjectHappinessEditor from './useProjectHappinessEditor'
 import useSafeAreaOverlayPadding from '../../hooks/useSafeAreaOverlayPadding'
-import { applyPopoverWidth } from '../../utils/HelperFunctions'
+import useModalSizing from '../../hooks/useModalSizing'
+import { MODAL_WIDE_COMPACT_BREAKPOINT } from '../styles/modals'
 import { getDateFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
 import { getHappinessProjects } from './happinessProjects'
 import { translate } from '../../i18n/TranslationService'
@@ -72,10 +73,9 @@ export const getRatedProjectsSummary = (editor, projects) => {
  */
 export default function HappinessRatingModal({ onClose }) {
     const safeAreaOverlayPadding = useSafeAreaOverlayPadding()
+    const { width: modalWidth } = useModalSizing({ size: 'WIDE' })
     const loggedUser = useSelector(state => state.loggedUser)
     const loggedUserProjects = useSelector(state => state.loggedUserProjects)
-    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
-    const isMiddleScreen = useSelector(state => state.isMiddleScreen)
     const smallScreen = useSelector(state => state.smallScreen)
 
     const [selectedDate, setSelectedDate] = useState(getTodayHappinessDate)
@@ -83,7 +83,8 @@ export default function HappinessRatingModal({ onClose }) {
     // The month the calendar is showing — what the rated-day dots are read for.
     const [visibleMonth, setVisibleMonth] = useState(selectedDate)
 
-    const compactModalLayout = smallScreenNavigation || isMiddleScreen
+    const compactModalLayout = modalWidth < MODAL_WIDE_COMPACT_BREAKPOINT
+    const cardWidthStyle = { minWidth: modalWidth, maxWidth: modalWidth, width: modalWidth }
     const happinessProjects = getHappinessProjects(loggedUserProjects, loggedUser)
     const canReadData = !loggedUser.isAnonymous
 
@@ -166,9 +167,7 @@ export default function HappinessRatingModal({ onClose }) {
 
     return (
         <View style={[localStyles.parent, safeAreaOverlayPadding]}>
-            <View
-                style={[localStyles.container, compactModalLayout && localStyles.mobileContainer, applyPopoverWidth()]}
-            >
+            <View style={[localStyles.container, compactModalLayout && localStyles.mobileContainer, cardWidthStyle]}>
                 <ScrollView showsVerticalScrollIndicator={false}>
                     <View style={localStyles.header}>
                         <View style={localStyles.headerText}>

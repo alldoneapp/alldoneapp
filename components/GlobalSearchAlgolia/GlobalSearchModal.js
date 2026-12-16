@@ -930,7 +930,7 @@ export default function GlobalSearchModal() {
         maxHeight: sheetMaxHeight,
         keyboardInset,
         keyboardVisible,
-    } = useModalSizing({ size: 'L' })
+    } = useModalSizing({ size: 'WIDE' })
     const { compact: compactMobileLayout, keyboardTight } = getGlobalSearchSheetLayout({
         isPhone,
         keyboardInset,

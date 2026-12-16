@@ -13,6 +13,16 @@ export const MODAL_WIDTH_M = 480 // forms
 export const MODAL_WIDTH_L = 640 // large content
 export const MODAL_WIDTH_XL = 800 // rich editors / widest surfaces
 
+// Proportional width for rich centered overlay dialogs (New Day summary, Rate Happiness,
+// Daily Plan, Global Search, Auto-Postpone, Level Up, Quota/Limit): occupies 2/3 of the
+// viewport width on tablet and desktop (at least MODAL_WIDTH_L when space permits, capped
+// at MODAL_WIDTH_WIDE_MAX), while sheet presentations take the full available width.
+export const MODAL_WIDE_WIDTH_FRACTION = 2 / 3
+export const MODAL_WIDTH_WIDE_MAX = 960
+// Card width below which multi-column overlay layouts (New Day stats grid, project
+// happiness rows) collapse into their single-column mobile layout.
+export const MODAL_WIDE_COMPACT_BREAKPOINT = 520
+
 export const MODAL_WIDTHS = {
     S: MODAL_WIDTH_S,
     M: MODAL_WIDTH_M,

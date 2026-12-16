@@ -3,7 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
 import styles, { colors, hexColorToRGBa } from '../styles/global'
-import { getPopoverWidth } from '../../utils/HelperFunctions'
+import useModalSizing from '../../hooks/useModalSizing'
 import Button from '../UIControls/Button'
 import CloseButton from '../FollowUp/CloseButton'
 import { navigateToSettings, setShowLimitedFeatureModal } from '../../redux/actions'
@@ -16,6 +16,7 @@ import { themed } from '../../Themes/colorMode'
 
 export default function LimitedFeatureModal() {
     const safeAreaOverlayPadding = useSafeAreaOverlayPadding()
+    const { width: modalWidth } = useModalSizing({ size: 'WIDE' })
     const dispatch = useDispatch()
     const modalState = useSelector(state => state.showLimitedFeatureModal)
 
@@ -41,7 +42,7 @@ export default function LimitedFeatureModal() {
 
     return (
         <View style={[localStyles.parent, safeAreaOverlayPadding]}>
-            <View style={[localStyles.container, { minWidth: getPopoverWidth(), maxWidth: getPopoverWidth() }]}>
+            <View style={[localStyles.container, { minWidth: modalWidth, maxWidth: modalWidth, width: modalWidth }]}>
                 <View style={{ paddingHorizontal: 16 }}>
                     <Text style={[styles.title7, { color: 'white' }]}>{header}</Text>
                     <Text style={[styles.body1, { color: colors.Grey400 }]}>{description}</Text>

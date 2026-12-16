@@ -8,8 +8,29 @@ import {
     MODAL_EDGE_GAP,
     MODAL_SHEET_BREAKPOINT,
     MODAL_SHEET_MAX_SHORT_SIDE,
+    MODAL_WIDE_WIDTH_FRACTION,
+    MODAL_WIDTH_L,
+    MODAL_WIDTH_M,
+    MODAL_WIDTH_WIDE_MAX,
     MODAL_WIDTHS,
 } from '../components/styles/modals'
+
+/**
+ * Target card width for rich centered overlay dialogs (`size: 'WIDE'`).
+ *
+ * Uses 2/3 of the viewport width on tablet and desktop, floored at MODAL_WIDTH_L
+ * (so mid-width windows like 640–959px never shrink below the large-modal scale or
+ * create a cliff above MODAL_SHEET_BREAKPOINT) and capped at MODAL_WIDTH_WIDE_MAX,
+ * always clamped to `availableWidth` (viewport minus safe-area insets and edge gaps).
+ * Below the sheet breakpoint / on compact touch screens (`isSheet`) it takes the full
+ * available width.
+ */
+export const resolveWideModalWidth = ({ windowWidth, availableWidth, isSheet, fallbackWidth = MODAL_WIDTH_M }) => {
+    if (isSheet) return availableWidth > 0 ? availableWidth : fallbackWidth
+    const proportional = Math.round(windowWidth * MODAL_WIDE_WIDTH_FRACTION)
+    const desired = Math.min(Math.max(MODAL_WIDTH_L, proportional), MODAL_WIDTH_WIDE_MAX)
+    return availableWidth > 0 ? Math.min(desired, availableWidth) : desired
+}
 
 // Use the short side on touch devices so turning the Duo keeps the same sheet.
 // Measure before the keyboard opens: switching presentations on focus would
@@ -54,7 +75,12 @@ export default function useModalSizing({ size = 'M' } = {}) {
     // both would leave an unnecessary gap above it.
     const bottomInset = keyboardInset > 0 ? keyboardInset : safeAreaInsets.bottom
     const availableWidth = windowWidth - safeAreaInsets.left - safeAreaInsets.right - MODAL_EDGE_GAP * 2
-    const desiredWidth = isSheet ? availableWidth : MODAL_WIDTHS[size] || MODAL_WIDTHS.M
+    const desiredWidth =
+        size === 'WIDE'
+            ? resolveWideModalWidth({ windowWidth, availableWidth, isSheet })
+            : isSheet
+              ? availableWidth
+              : MODAL_WIDTHS[size] || MODAL_WIDTHS.M
     const width = availableWidth > 0 ? Math.min(desiredWidth, availableWidth) : desiredWidth
     const maxHeight = Math.max(windowHeight - safeAreaInsets.top - bottomInset - MODAL_EDGE_GAP * 2, 0)
 

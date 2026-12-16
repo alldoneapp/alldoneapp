@@ -16,7 +16,8 @@ import moment from 'moment'
 import styles, { colors, em2px, hexColorToRGBa } from '../../styles/global'
 import Icon from '../../Icon'
 import { deleteCacheAndRefresh } from '../../../utils/Observers'
-import { applyPopoverWidth } from '../../../utils/HelperFunctions'
+import { MODAL_WIDE_COMPACT_BREAKPOINT } from '../../styles/modals'
+import useModalSizing from '../../../hooks/useModalSizing'
 import Backend from '../../../utils/BackendBridge'
 import { getDateFormat } from './DateFormatPickerModal'
 import { translate } from '../../../i18n/TranslationService'
@@ -103,10 +104,14 @@ const RECONNECT_FAILED = 'failed'
 export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
     // Always called: it also re-renders the popup on a resize or rotation.
     const paneOverlayPadding = useSafeAreaOverlayPadding()
+    const { width: paneCardWidth } = useModalSizing({ size: 'WIDE' })
     const fullWindowLayout = fullWindow
         ? getNewDayFullWindowLayout({ windowWidth: Dimensions.get('window').width, insets: getSafeAreaInsets() })
         : null
     const safeAreaOverlayPadding = fullWindowLayout ? fullWindowLayout.overlayPadding : paneOverlayPadding
+    const cardStyle = fullWindowLayout
+        ? fullWindowLayout.cardStyle
+        : { minWidth: paneCardWidth, maxWidth: paneCardWidth, width: paneCardWidth }
     const loggedUserProjectsAmount = useSelector(state => state.loggedUserProjects.length)
     const serverStatisticsModalDate = useSelector(state => state.loggedUser.statisticsModalDate)
     const loggedUserId = useSelector(state => state.loggedUser.uid)
@@ -114,8 +119,6 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
     const projectIdsAmount = useSelector(state => state.loggedUser.projectIds.length)
     const showNewDayNotification = useSelector(state => state.showNewDayNotification)
-    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
-    const isMiddleScreen = useSelector(state => state.isMiddleScreen)
     const showNewVersionMandtoryNotifcation = useSelector(state => state.showNewVersionMandtoryNotifcation)
     const templateProjectIdsAmount = useSelector(state => state.loggedUser.templateProjectIds.length)
     const loggedUserProjects = useSelector(state => state.loggedUserProjects)
@@ -845,7 +848,9 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
         loggedUserId,
         loggedUser.defaultCurrency || 'EUR'
     )
-    const compactModalLayout = fullWindowLayout ? fullWindowLayout.compact : smallScreenNavigation || isMiddleScreen
+    const compactModalLayout = fullWindowLayout
+        ? fullWindowLayout.compact
+        : paneCardWidth < MODAL_WIDE_COMPACT_BREAKPOINT
     const getProjectDoneTasks = projectId => getSafeStatisticNumber(doneTasksByProject[projectId])
     const maxProjectDoneTasks = happinessProjects.reduce(
         (maxDoneTasks, project) => Math.max(maxDoneTasks, getProjectDoneTasks(project.id)),
@@ -903,13 +908,7 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
         needToShowYesterdayStats() &&
         (dataLoaded !== null || isReconnecting) && (
             <View testID="newDayPopup" style={[localStyles.parent, safeAreaOverlayPadding]}>
-                <View
-                    style={[
-                        localStyles.container,
-                        compactModalLayout && localStyles.mobileContainer,
-                        fullWindowLayout ? fullWindowLayout.cardStyle : applyPopoverWidth(),
-                    ]}
-                >
+                <View style={[localStyles.container, compactModalLayout && localStyles.mobileContainer, cardStyle]}>
                     <ScrollView showsVerticalScrollIndicator={false}>
                         <View style={localStyles.header}>
                             <Text style={[localStyles.title, compactModalLayout && localStyles.mobileTitle]}>

@@ -9,8 +9,7 @@ import CustomScrollView from '../../UIControls/CustomScrollView'
 import ProjectHelper from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import styles, { colors } from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
-import { applyPopoverWidthV2 } from '../../../utils/HelperFunctions'
-import useWindowSize from '../../../utils/useWindowSize'
+import useModalSizing from '../../../hooks/useModalSizing'
 import {
     autoPostponeMultipleTasks,
     getDateToMoveTaskInAutoPostpone,
@@ -27,7 +26,6 @@ import {
 } from '../../../utils/TaskPriority'
 import { getTaskPriorityColors } from '../Utils/TaskPriorityPresentation'
 import { BACKLOG_DATE_NUMERIC } from '../Utils/TasksHelper'
-import { getSafeAreaModalMaxHeight } from '../../../utils/modalSafeArea'
 
 import { themed } from '../../../Themes/colorMode'
 
@@ -66,7 +64,7 @@ export const isAutoPostponeTaskSelected = (task, priorityKey, prioritySelection,
 }
 
 export default function AutoPostponeTasksModal({ projectId, closePopover, initialSelectedPriorities }) {
-    const [width, height] = useWindowSize()
+    const { width: modalWidth, maxHeight: modalMaxHeight, isSheet } = useModalSizing({ size: 'WIDE' })
     const currentUserId = useSelector(state => state.currentUser.uid)
     const openTasksMap = useSelector(state => state.openTasksMap)
     const loggedUserProjectsMap = useSelector(state => state.loggedUserProjectsMap)
@@ -76,8 +74,6 @@ export default function AutoPostponeTasksModal({ projectId, closePopover, initia
     const archivedProjectIds = useSelector(state => state.loggedUser.archivedProjectIds)
     const templateProjectIds = useSelector(state => state.loggedUser.templateProjectIds)
     const inFocusTaskProjectId = useSelector(state => state.loggedUser.inFocusTaskProjectId)
-    const isMiddleScreen = useSelector(state => state.isMiddleScreen)
-    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const [applying, setApplying] = useState(false)
     const [prioritySelection, setPrioritySelection] = useState(() =>
         initialSelectedPriorities && initialSelectedPriorities.length > 0
@@ -263,8 +259,8 @@ export default function AutoPostponeTasksModal({ projectId, closePopover, initia
             testID="auto-postpone-modal"
             style={[
                 localStyles.container,
-                applyPopoverWidthV2(isMiddleScreen, smallScreenNavigation, width),
-                { maxHeight: getSafeAreaModalMaxHeight(height) },
+                isSheet ? { width: '100%' } : { minWidth: modalWidth, maxWidth: modalWidth, width: modalWidth },
+                { maxHeight: modalMaxHeight },
             ]}
         >
             <CustomScrollView style={localStyles.scroll} showsVerticalScrollIndicator={false}>

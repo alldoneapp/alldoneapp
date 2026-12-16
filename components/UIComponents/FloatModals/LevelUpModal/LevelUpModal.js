@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 
 import styles, { colors, hexColorToRGBa } from '../../../styles/global'
-import { applyPopoverWidth } from '../../../../utils/HelperFunctions'
+import useModalSizing from '../../../../hooks/useModalSizing'
 import CloseButton from '../../../FollowUp/CloseButton'
 import { translate } from '../../../../i18n/TranslationService'
 import Line from '../GoalMilestoneModal/Line'
@@ -15,6 +15,7 @@ import { themed } from '../../../../Themes/colorMode'
 
 export default function LevelUpModal({ setShowLevelUpModal }) {
     const safeAreaOverlayPadding = useSafeAreaOverlayPadding()
+    const { width: modalWidth } = useModalSizing({ size: 'WIDE' })
     const closeTimeoutRef = useRef(null)
     const closingRef = useRef(false)
 
@@ -40,7 +41,7 @@ export default function LevelUpModal({ setShowLevelUpModal }) {
 
     return (
         <View style={[localStyles.parent, safeAreaOverlayPadding]}>
-            <View style={[localStyles.container, applyPopoverWidth()]}>
+            <View style={[localStyles.container, { minWidth: modalWidth, maxWidth: modalWidth, width: modalWidth }]}>
                 <Header />
                 <LevelAndPoints />
                 <Text style={localStyles.text}>{translate('Earned skill points description')}</Text>

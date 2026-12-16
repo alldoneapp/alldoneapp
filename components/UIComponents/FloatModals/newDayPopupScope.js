@@ -1,6 +1,7 @@
-import { getResponsiveLayoutState } from '../../../utils/responsiveLayout'
 import { computeSafeAreaModalMaxWidth, computeSafeAreaOverlayPadding } from '../../../utils/modalSafeArea'
-import { POPOVER_DESKTOP_WIDTH, POPOVER_MOBILE_WIDTH, POPOVER_TABLET_WIDTH } from '../../styles/global'
+import { isSheetPresentation, resolveWideModalWidth } from '../../../hooks/useModalSizing'
+import { POPOVER_MOBILE_WIDTH } from '../../styles/global'
+import { MODAL_WIDE_COMPACT_BREAKPOINT } from '../../styles/modals'
 
 /**
  * Where the "A new day has begun" popup is placed (AT-3083).
@@ -19,17 +20,21 @@ export const isNewDayFullWindowLayout = layout => layout === 'chat' || layout ==
  *
  * The redux screen flags (`smallScreenNavigation`, `isMiddleScreen`) and the shared
  * popup helpers follow the Alldone pane in assistant mode, which is the wrong box
- * once the popup covers the window. The same breakpoints are applied to the window here.
+ * once the popup covers the window. The shared wide-modal width formula is applied
+ * directly to the browser window here.
  */
 export const getNewDayFullWindowLayout = ({ windowWidth, insets } = {}) => {
     const width = Number.isFinite(windowWidth) ? windowWidth : 0
-    const { smallScreenNavigation, isMiddleScreen } = getResponsiveLayoutState({ width })
+    const isSheet = isSheetPresentation(width)
     const maxWidth = computeSafeAreaModalMaxWidth({ windowWidth: width, insets })
-    const desired = smallScreenNavigation ? maxWidth : isMiddleScreen ? POPOVER_TABLET_WIDTH : POPOVER_DESKTOP_WIDTH
-    const cardWidth =
-        maxWidth > 0 ? Math.min(desired, maxWidth) : smallScreenNavigation ? POPOVER_MOBILE_WIDTH : desired
+    const cardWidth = resolveWideModalWidth({
+        windowWidth: width,
+        availableWidth: maxWidth,
+        isSheet,
+        fallbackWidth: POPOVER_MOBILE_WIDTH,
+    })
     return {
-        compact: smallScreenNavigation || isMiddleScreen,
+        compact: cardWidth < MODAL_WIDE_COMPACT_BREAKPOINT,
         cardStyle: { minWidth: cardWidth, maxWidth: cardWidth, width: cardWidth },
         overlayPadding: computeSafeAreaOverlayPadding({ insets }),
     }

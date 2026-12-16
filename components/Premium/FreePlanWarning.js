@@ -8,7 +8,7 @@ import { navigateToSettings } from '../../redux/actions'
 import NavigationService from '../../utils/NavigationService'
 import { DV_TAB_SETTINGS_PREMIUM } from '../../utils/TabNavigationConstants'
 import { useDispatch, useSelector } from 'react-redux'
-import { getPopoverWidth } from '../../utils/HelperFunctions'
+import useModalSizing from '../../hooks/useModalSizing'
 import {
     getPersonalTrafficQuote,
     getProjectTrafficQuote,
@@ -30,6 +30,7 @@ import { themed } from '../../Themes/colorMode'
 
 export default function FreePlanWarning() {
     const safeAreaOverlayPadding = useSafeAreaOverlayPadding()
+    const { width: modalWidth } = useModalSizing({ size: 'WIDE' })
     const dispatch = useDispatch()
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const monthlyXp = useSelector(state => state.loggedUser.monthlyXp)
@@ -110,7 +111,12 @@ export default function FreePlanWarning() {
         <>
             {headerText ? (
                 <View style={[localStyles.parent, safeAreaOverlayPadding]}>
-                    <View style={[localStyles.container, { minWidth: getPopoverWidth(), maxWidth: getPopoverWidth() }]}>
+                    <View
+                        style={[
+                            localStyles.container,
+                            { minWidth: modalWidth, maxWidth: modalWidth, width: modalWidth },
+                        ]}
+                    >
                         <ScrollView showsVerticalScrollIndicator={false}>
                             <View style={{ paddingHorizontal: 16 }}>
                                 <Text style={[styles.title7, { color: 'white', marginRight: 24 }]}>{headerText}</Text>

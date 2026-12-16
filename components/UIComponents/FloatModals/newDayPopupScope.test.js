@@ -1,5 +1,6 @@
 import { getNewDayFullWindowLayout, isNewDayFullWindowLayout } from './newDayPopupScope'
-import { POPOVER_DESKTOP_WIDTH, POPOVER_MOBILE_WIDTH, POPOVER_TABLET_WIDTH } from '../../styles/global'
+import { POPOVER_MOBILE_WIDTH } from '../../styles/global'
+import { MODAL_WIDTH_L, MODAL_WIDTH_WIDE_MAX } from '../../styles/modals'
 
 describe('isNewDayFullWindowLayout (AT-3083)', () => {
     it.each([
@@ -13,21 +14,28 @@ describe('isNewDayFullWindowLayout (AT-3083)', () => {
 })
 
 describe('getNewDayFullWindowLayout (AT-3083)', () => {
-    it('uses the desktop card on a wide window, whatever the Alldone pane measures', () => {
+    it('uses 2/3 of the wide window capped at 960px, whatever the Alldone pane measures', () => {
         const layout = getNewDayFullWindowLayout({ windowWidth: 1440 })
         expect(layout.compact).toBe(false)
         expect(layout.cardStyle).toEqual({
-            minWidth: POPOVER_DESKTOP_WIDTH,
-            maxWidth: POPOVER_DESKTOP_WIDTH,
-            width: POPOVER_DESKTOP_WIDTH,
+            minWidth: MODAL_WIDTH_WIDE_MAX,
+            maxWidth: MODAL_WIDTH_WIDE_MAX,
+            width: MODAL_WIDTH_WIDE_MAX,
         })
         expect(layout.overlayPadding).toEqual({ paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 })
+
+        const ultrawide = getNewDayFullWindowLayout({ windowWidth: 1920 })
+        expect(ultrawide.cardStyle.width).toBe(MODAL_WIDTH_WIDE_MAX)
     })
 
-    it('uses the tablet card on a middle-sized window', () => {
+    it('uses 2/3 of a middle-sized window and keeps the two-column desktop layout', () => {
         const layout = getNewDayFullWindowLayout({ windowWidth: 1000 })
-        expect(layout.compact).toBe(true)
-        expect(layout.cardStyle.width).toBe(POPOVER_TABLET_WIDTH)
+        expect(layout.compact).toBe(false)
+        expect(layout.cardStyle.width).toBe(Math.round((1000 * 2) / 3))
+
+        const tablet = getNewDayFullWindowLayout({ windowWidth: 768 })
+        expect(tablet.compact).toBe(false)
+        expect(tablet.cardStyle.width).toBe(MODAL_WIDTH_L)
     })
 
     it('fills a phone window minus the gutter and clears the safe areas of the window', () => {
