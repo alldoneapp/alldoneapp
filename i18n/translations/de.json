@@ -3054,6 +3054,7 @@
     "Work offline": "Offline weiterarbeiten",
     "Stay online": "Online weiterarbeiten",
     "Try online again": "Online erneut versuchen",
+    "Alldone is still syncing your changes. You can stay online or work offline and sync later.": "Alldone synchronisiert noch deine Änderungen. Du kannst online bleiben oder offline weiterarbeiten und später synchronisieren.",
     "Alldone is taking longer than usual to load or save data. You can stay online or work offline and sync your changes later.": "Alldone braucht länger als gewöhnlich, um Daten zu laden oder zu speichern. Du kannst online bleiben oder offline weiterarbeiten und deine Änderungen später synchronisieren.",
     "Alldone is checking the connection to the server. This usually takes a few seconds.": "Alldone prüft die Verbindung zum Server. Das dauert normalerweise ein paar Sekunden.",
     "Alldone cannot reach the server right now, so what you see may be out of date. You can keep working — your changes are saved and will sync as soon as the connection is back.": "Alldone erreicht den Server gerade nicht, daher können die angezeigten Daten veraltet sein. Du kannst weiterarbeiten – deine Änderungen werden gespeichert und synchronisiert, sobald die Verbindung wieder steht.",

@@ -119,7 +119,7 @@ export const createTaskWriteMonitor = ({
     }
     const startSample = entry => {
         if (!entry.finishLatency && !isOffline() && !isManualOffline() && ['live', 'slow'].includes(getHealth())) {
-            entry.finishLatency = startLatencySample('task_create_ack')
+            entry.finishLatency = startLatencySample('task_create_ack', { syncOnly: true })
         }
     }
     const settle = (entry, phase, source) => {

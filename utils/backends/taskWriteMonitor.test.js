@@ -11,6 +11,7 @@ import {
     continueOffline,
     evaluateConnectionHealth,
     getConnectionHealth,
+    hasDelayedSync,
     installConnectionHealthMonitor,
     resetConnectionHealthForTests,
 } from '../connectionHealth'
@@ -147,15 +148,18 @@ describe('pending task write recovery', () => {
         expect(db.enableNetwork).toHaveBeenCalledTimes(1)
         expect(localStorage.getItem(marker())).not.toBeNull()
         expect(record.mock.calls.some(([phase]) => phase === 'server_acked')).toBe(false)
-        // Early recovery is quiet; the existing warning still appears if the
-        // original write remains unacknowledged at fifteen seconds.
+        // The optimistic row is visible. Only show sync feedback while awaiting confirmation.
+        expect(hasDelayedSync()).toBe(false)
         expect(getConnectionHealth()).toBe('live')
         await jest.advanceTimersByTimeAsync(5000)
-        expect(getConnectionHealth()).toBe('slow')
+        expect(getConnectionHealth()).toBe('live')
+        expect(hasDelayedSync()).toBe(true)
         await evaluateConnectionHealth({ trigger: 'working_read' })
-        expect(getConnectionHealth()).toBe('slow')
+        expect(getConnectionHealth()).toBe('live')
+        expect(hasDelayedSync()).toBe(true)
         write.resolve()
         await jest.advanceTimersByTimeAsync(0)
+        expect(hasDelayedSync()).toBe(false)
         expect(record).toHaveBeenCalledWith('server_acked', 15000, 0, 'task_create')
         await jest.advanceTimersByTimeAsync(120000)
         expect(db.disableNetwork).toHaveBeenCalledTimes(1)

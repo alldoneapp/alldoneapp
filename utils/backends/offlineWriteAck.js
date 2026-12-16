@@ -63,7 +63,7 @@ export const awaitWriteAck = (write, label = 'firestore write') => {
     const settled = Promise.resolve(write)
     if (isAppOffline()) return continueWithoutServerAck(settled, label)
 
-    const finishLatencySample = startConnectionLatencySample('write_ack')
+    const finishLatencySample = startConnectionLatencySample('write_ack', { syncOnly: true })
     return new Promise((resolve, reject) => {
         let finished = false
         let releasedOffline = false

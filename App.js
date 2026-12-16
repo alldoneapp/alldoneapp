@@ -20,7 +20,6 @@ import { startBootDiagnostics } from './utils/bootDiagnostics'
 import { installBrowserPerformanceObservers, startNamedPerformanceTrace } from './utils/performance/performanceLogger'
 import { installStorePerformanceObserver } from './utils/performance/storePerformanceObserver'
 import { configureLastUnreadRedirect } from './components/ChatsView/lastUnreadRedirect'
-import { startAppBootConnectionWait } from './utils/performance/userWaitConnection'
 import { installGlobalFirestoreFatalRecovery } from './utils/firestoreFatalRecovery'
 import { initializeResponsiveLayout } from './AppNavigator'
 import { restoreAnnaLayout } from './utils/annaMode'
@@ -36,7 +35,6 @@ restoreAnnaLayout()
 initializeResponsiveLayout()
 
 startNamedPerformanceTrace('app_boot', 'app_boot', { source: 'cold_start' })
-startAppBootConnectionWait()
 installStorePerformanceObserver(store)
 // Chats: clearing a project's last unread message opens its tasks (AT-3104).
 configureLastUnreadRedirect(store)

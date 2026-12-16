@@ -38,7 +38,7 @@ jest.mock('../../../utils/backends/openTasks', () => ({
 }))
 
 jest.mock('../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
-    checkIfSelectedProject: () => false,
+    checkIfSelectedProject: index => index >= 0,
 }))
 
 jest.mock('../../Workstreams/WorkstreamHelper', () => ({
@@ -88,6 +88,29 @@ describe('OpenTasksByProjectHandler same-session cache lifecycle', () => {
         mockFilterOpenTasks.mockClear()
         mockPageVisibleRefreshGeneration = 0
     })
+
+    it.each([
+        [0, false, true],
+        [0, true, false],
+        [-1, false, false],
+    ])(
+        'tracks foreground loading for project index %i with retained rows %s only when needed',
+        (index, retained, expected) => {
+            mockState = { ...buildState({ withSessionSnapshot: retained }), selectedProjectIndex: index }
+            let tree
+            act(() => {
+                tree = renderer.create(
+                    <OpenTasksByProjectHandler
+                        projectIndex={0}
+                        firstProject={false}
+                        setProjectsHaveTasksInFirstDay={jest.fn()}
+                    />
+                )
+            })
+            expect(mockWatchOpenTasks.mock.calls[0][7].trackConnectionHealth).toBe(expected)
+            act(() => tree.unmount())
+        }
+    )
 
     it('retains rendered rows and watcher data while the Tasks page is unmounted', () => {
         mockState = buildState({ withSessionSnapshot: true })

@@ -108,6 +108,21 @@ describe('createCachedSnapshotGate', () => {
         expect(delivered[0].metadata.isGateFlush).toBe(true)
     })
 
+    it('ends the foreground wait on cache delivery without claiming server contact or timing resync', () => {
+        const { handler, gate } = createHarness()
+        handler(makeSnapshot({ fromCache: true }))
+        expect(finishLatencySample).not.toHaveBeenCalled()
+        jest.advanceTimersByTime(CACHED_SNAPSHOT_GRACE_MS)
+        expect(finishLatencySample).toHaveBeenCalledTimes(1)
+        expect(connectionHealth.markServerContact).not.toHaveBeenCalled()
+        handler(makeSnapshot({ fromCache: false }))
+        handler(makeSnapshot({ fromCache: true }))
+        gate.dispose()
+        expect(connectionHealth.markServerContact).toHaveBeenCalledTimes(1)
+        expect(connectionHealth.startConnectionLatencySample).toHaveBeenCalledTimes(1)
+        expect(finishLatencySample).toHaveBeenCalledTimes(1)
+    })
+
     it('does not re-arm the timer from its own flush', () => {
         const { handler, delivered } = createHarness()
         handler(makeSnapshot({ fromCache: true }))

@@ -18,7 +18,7 @@ describe('user wait connection timing', () => {
         startConnectionLatencySample.mockReturnValue(finish)
     })
 
-    test('measures app boot once until the ready paint finishes it', () => {
+    test('measures app boot once until the loading screen is dismissed', () => {
         startAppBootConnectionWait()
         startAppBootConnectionWait()
 

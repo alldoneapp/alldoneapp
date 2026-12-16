@@ -14,7 +14,7 @@
  * The state machine, deliberately biased towards `live`:
  *
  *   live          the server was heard from recently — the normal state, renders nothing
- *   slow          an interactive server read or write has waited at least fifteen seconds —
+ *   slow          a visible load has waited at least fifteen consecutive seconds —
  *                 work can continue online or switch offline without a transport restart
  *   reconnecting  a probe failed once; Firestore is reconnecting and is being re-probed
  *   stale         two probes failed while the browser claims to be online — the app is
@@ -38,6 +38,7 @@
  * server contact and restarts the clock), and a hidden tab costs nothing — the
  * monitor stands down entirely, with `appResume` re-arming it.
  */
+import { listenForPageVisibility } from './appResume'
 import { isBrowserOffline } from './connectionState'
 import { runExclusiveFirestoreRestart } from './backends/firestoreRestartLease'
 import { isFirestoreNetworkReleasedToVisibleTab } from './backends/firestoreNetworkRelease'
@@ -84,15 +85,8 @@ export const FIRESTORE_RESTART_TIMEOUT_MS = 5000
  */
 export const FIRESTORE_RESTART_RELOAD_GRACE_MS = 60 * 1000
 
-/**
- * Offer offline work when a real page read or write acknowledgement takes this long.
- * Wait fifteen seconds before showing slow loading so brief delays can resolve
- * without interrupting the user with a warning.
- */
+/** A full uninterrupted foreground wait before showing slow loading or delayed sync. */
 export const SLOW_CONNECTION_THRESHOLD_MS = 15000
-
-/** Keep the choice visible briefly after the delayed operation eventually completes. */
-export const SLOW_CONNECTION_LINGER_MS = 30 * 1000
 
 /** Backoff between re-probes while stale, doubling from the first value up to the cap. */
 export const STALE_RETRY_BASE_MS = 5000
@@ -114,9 +108,12 @@ let probeInFlight = null
 let probeCycleId = 0
 let retryTimer
 let retryDelayMs = STALE_RETRY_BASE_MS
-let latencyGeneration = 0
-let activeSlowSamples = 0
-let slowRecoveryTimer
+const latencySamples = new Set()
+const syncListeners = new Set()
+let delayedSync = false
+let stopVisibilityListener
+let waitsHidden = false
+let windowRef = null
 let blockedRestart = null
 const healthListeners = new Set()
 
@@ -172,7 +169,8 @@ const browserIsOffline = () => (deps.isOffline ? deps.isOffline() : isBrowserOff
 // Set by installConnectionHealthMonitor; the retry path needs it too, not just the
 // monitor's tick, so it cannot live in that closure.
 let documentRef = null
-const documentIsHidden = () => !!documentRef && documentRef.visibilityState === 'hidden'
+const currentDocument = () => documentRef || (typeof document !== 'undefined' ? document : null)
+const documentIsHidden = () => currentDocument()?.visibilityState === 'hidden'
 
 export const getConnectionHealth = () => health
 
@@ -188,17 +186,28 @@ const clearRetryTimer = () => {
     }
 }
 
-const clearSlowRecoveryTimer = () => {
-    if (slowRecoveryTimer !== undefined) {
-        clearTimeout(slowRecoveryTimer)
-        slowRecoveryTimer = undefined
-    }
+export const hasDelayedSync = () => delayedSync
+export const subscribeDelayedSync = listener => {
+    syncListeners.add(listener)
+    return () => syncListeners.delete(listener)
+}
+
+const setDelayedSync = value => {
+    if (delayedSync === value) return
+    delayedSync = value
+    syncListeners.forEach(listener => listener())
+}
+
+const stopWatchingVisibility = () => {
+    stopVisibilityListener?.()
+    stopVisibilityListener = undefined
 }
 
 const invalidateLatencySamples = () => {
-    latencyGeneration++
-    activeSlowSamples = 0
-    clearSlowRecoveryTimer()
+    latencySamples.forEach(sample => clearTimeout(sample.timer))
+    latencySamples.clear()
+    stopWatchingVisibility()
+    setDelayedSync(false)
 }
 
 const setHealth = (nextHealth, trigger) => {
@@ -245,30 +254,59 @@ export const subscribeConnectionHealth = listener => {
     return () => healthListeners.delete(listener)
 }
 
-const scheduleSlowRecovery = generation => {
-    clearSlowRecoveryTimer()
-    const lingerMs = deps.slowConnectionLingerMs || SLOW_CONNECTION_LINGER_MS
-    slowRecoveryTimer = setTimeout(() => {
-        slowRecoveryTimer = undefined
-        if (
-            generation !== latencyGeneration ||
-            activeSlowSamples > 0 ||
-            manualOffline ||
-            health !== CONNECTION_HEALTH_SLOW
-        ) {
-            return
-        }
-        invalidateLatencySamples()
-        setHealth(CONNECTION_HEALTH_LIVE, 'slow_connection_recovered')
-    }, lingerMs)
+// A delayed write can coexist with a blocking read. Only the latter owns the
+// warning. Completing one wait must not clear another or extend its deadline.
+const refreshWaitStatus = () => {
+    let slow = false
+    let syncing = false
+    latencySamples.forEach(sample => {
+        if (!sample.reported) return
+        if (sample.syncOnly) syncing = true
+        else slow = true
+    })
+    setDelayedSync(syncing)
+    if (!slow && health === CONNECTION_HEALTH_SLOW) setHealth(CONNECTION_HEALTH_LIVE, 'slow_connection_recovered')
 }
 
-/**
- * Times a real server-dependent operation. Unlike the reachability probe, this
- * does not restart or park Firestore: it only exposes the user's offline choice
- * when an otherwise working connection makes a page read or write feel stuck.
- */
-export const startConnectionLatencySample = (source = 'server_operation') => {
+const hideWaits = () => {
+    waitsHidden = true
+    latencySamples.forEach(sample => {
+        clearTimeout(sample.timer)
+        sample.reported = false
+    })
+    refreshWaitStatus()
+}
+
+const armWait = sample => {
+    const startedAt = now()
+    sample.timer = setTimeout(() => {
+        if (!latencySamples.has(sample) || waitsHidden || manualOffline || browserIsOffline()) return
+        if (documentIsHidden()) {
+            hideWaits()
+            return
+        }
+        sample.reported = true
+        if (sample.syncOnly) {
+            setDelayedSync(true)
+        } else if (health === CONNECTION_HEALTH_LIVE) {
+            setHealth(CONNECTION_HEALTH_SLOW, 'slow_server_operation')
+            track('connection_slow_detected', {
+                duration_ms: now() - startedAt,
+                browser_online: true,
+                source: sample.source,
+            })
+        }
+    }, deps.slowConnectionThresholdMs || SLOW_CONNECTION_THRESHOLD_MS)
+}
+
+const showWaits = () => {
+    // A pageshow/visibilitychange/focus burst starts exactly one new interval.
+    if (!waitsHidden) return
+    waitsHidden = false
+    latencySamples.forEach(armWait)
+}
+
+export const startConnectionLatencySample = (source = 'server_operation', { syncOnly = false } = {}) => {
     if (
         manualOffline ||
         browserIsOffline() ||
@@ -277,44 +315,24 @@ export const startConnectionLatencySample = (source = 'server_operation') => {
         return () => {}
     }
 
-    const generation = latencyGeneration
-    const startedAt = now()
-    const thresholdMs = deps.slowConnectionThresholdMs || SLOW_CONNECTION_THRESHOLD_MS
-    let finished = false
-    let reportedSlow = false
+    if (!latencySamples.size) {
+        waitsHidden = documentIsHidden()
+        stopVisibilityListener = listenForPageVisibility({
+            windowObject: windowRef || (typeof window !== 'undefined' ? window : null),
+            documentObject: currentDocument(),
+            onHidden: hideWaits,
+            onVisible: showWaits,
+        })
+    }
 
-    const timer = setTimeout(() => {
-        if (
-            finished ||
-            generation !== latencyGeneration ||
-            manualOffline ||
-            browserIsOffline() ||
-            (health !== CONNECTION_HEALTH_LIVE && health !== CONNECTION_HEALTH_SLOW)
-        ) {
-            return
-        }
-
-        reportedSlow = true
-        activeSlowSamples++
-        clearSlowRecoveryTimer()
-        const wasAlreadySlow = health === CONNECTION_HEALTH_SLOW
-        setHealth(CONNECTION_HEALTH_SLOW, 'slow_server_operation')
-        if (!wasAlreadySlow) {
-            track('connection_slow_detected', {
-                duration_ms: now() - startedAt,
-                browser_online: !browserIsOffline(),
-                source,
-            })
-        }
-    }, thresholdMs)
-
+    const sample = { source, syncOnly, reported: false }
+    latencySamples.add(sample)
+    if (!waitsHidden) armWait(sample)
     return () => {
-        if (finished) return
-        finished = true
-        clearTimeout(timer)
-        if (!reportedSlow || generation !== latencyGeneration) return
-        activeSlowSamples = Math.max(0, activeSlowSamples - 1)
-        if (activeSlowSamples === 0 && health === CONNECTION_HEALTH_SLOW) scheduleSlowRecovery(generation)
+        if (!latencySamples.delete(sample)) return
+        clearTimeout(sample.timer)
+        if (!latencySamples.size) stopWatchingVisibility()
+        if (sample.reported) refreshWaitStatus()
     }
 }
 
@@ -701,6 +719,7 @@ export const installConnectionHealthMonitor = ({
     ...injected
 } = {}) => {
     deps = injected
+    windowRef = windowObject || null
     documentRef = documentObject || null
     if (!windowObject || !windowObject.addEventListener) return () => {}
 
@@ -759,7 +778,9 @@ export const resetConnectionHealthForTests = () => {
     probeInFlight = null
     probeCycleId = 0
     retryDelayMs = STALE_RETRY_BASE_MS
+    windowRef = null
     documentRef = null
     deps = {}
     healthListeners.clear()
+    syncListeners.clear()
 }

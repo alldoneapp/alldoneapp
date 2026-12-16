@@ -12,6 +12,7 @@ import {
     evaluateConnectionHealth,
     getConnectionHealth,
     handleAppResume,
+    hasDelayedSync,
     installConnectionHealthMonitor,
     isManualOfflineMode,
     markServerContact,
@@ -79,7 +80,7 @@ const createFakeDb = (behaviours, { disableNetwork = 'ok', enableNetwork = 'ok' 
 
 const install = ({ db, offline = false, ...rest } = {}) => {
     const windowObject = createFakeWindow()
-    const documentObject = { visibilityState: 'visible' }
+    const documentObject = { ...createFakeWindow(), visibilityState: 'visible' }
     const dispatched = []
     const tracked = []
     const stop = installConnectionHealthMonitor({
@@ -128,10 +129,9 @@ describe('connectionHealth', () => {
         const { stop } = install({
             db: createFakeDb(['ok']),
             now: () => clock,
-            slowConnectionLingerMs: 30000,
         })
 
-        const finish = startConnectionLatencySample('write_ack')
+        const finish = startConnectionLatencySample('server_snapshot')
 
         clock += 10000
         jest.advanceTimersByTime(10000)
@@ -156,10 +156,9 @@ describe('connectionHealth', () => {
         const { dispatched, tracked, stop } = install({
             db: createFakeDb(['ok']),
             now: () => clock,
-            slowConnectionLingerMs: 30000,
         })
 
-        const finish = startConnectionLatencySample('write_ack')
+        const finish = startConnectionLatencySample('server_snapshot')
         clock += SLOW_CONNECTION_THRESHOLD_MS - 1
         jest.advanceTimersByTime(SLOW_CONNECTION_THRESHOLD_MS - 1)
         expect(getConnectionHealth()).toBe(CONNECTION_HEALTH_LIVE)
@@ -174,7 +173,7 @@ describe('connectionHealth', () => {
             params: {
                 duration_ms: SLOW_CONNECTION_THRESHOLD_MS,
                 browser_online: true,
-                source: 'write_ack',
+                source: 'server_snapshot',
             },
         })
 
@@ -184,16 +183,119 @@ describe('connectionHealth', () => {
         expect(getConnectionHealth()).toBe(CONNECTION_HEALTH_SLOW)
 
         finish()
-        clock += 29999
-        jest.advanceTimersByTime(29999)
-        expect(getConnectionHealth()).toBe(CONNECTION_HEALTH_SLOW)
-
-        clock += 1
-        jest.advanceTimersByTime(1)
         expect(getConnectionHealth()).toBe(CONNECTION_HEALTH_LIVE)
 
         stop()
         jest.useRealTimers()
+    })
+
+    it('starts fresh after 1s visible and 31s hidden, including a successful resume probe', async () => {
+        jest.useFakeTimers()
+        const { documentObject, windowObject, stop, tracked } = install({ db: createFakeDb(['ok']) })
+        const finish = startConnectionLatencySample('app_boot')
+        jest.advanceTimersByTime(1000)
+        documentObject.visibilityState = 'hidden'
+        documentObject.emit('visibilitychange')
+        jest.advanceTimersByTime(31000)
+        expect(getConnectionHealth()).toBe('live')
+        windowObject.emit('focus')
+        documentObject.visibilityState = 'visible'
+        documentObject.emit('visibilitychange')
+        await handleAppResume({ hiddenMs: 31000, probeAfterMs: 30000 })
+        jest.advanceTimersByTime(5000)
+        windowObject.emit('pageshow')
+        windowObject.emit('focus')
+        jest.advanceTimersByTime(9999)
+        expect(getConnectionHealth()).toBe('live')
+        jest.advanceTimersByTime(1)
+        expect(getConnectionHealth()).toBe('slow')
+        expect(tracked.filter(event => event.name === 'connection_slow_detected')).toEqual([
+            expect.objectContaining({ params: { duration_ms: 15000, browser_online: true, source: 'app_boot' } }),
+        ])
+        finish()
+        expect(getConnectionHealth()).toBe('live')
+        expect(documentObject.listenerCount('visibilitychange')).toBe(0)
+        stop()
+    })
+
+    it('clears a visible warning on pagehide and ignores waits finished in the background', () => {
+        jest.useFakeTimers()
+        const { windowObject, stop } = install({})
+        const finish = startConnectionLatencySample()
+        jest.advanceTimersByTime(15000)
+        expect(getConnectionHealth()).toBe('slow')
+        windowObject.emit('pagehide')
+        expect(getConnectionHealth()).toBe('live')
+        const endSync = startConnectionLatencySample('write_ack', { syncOnly: true })
+        finish()
+        jest.advanceTimersByTime(45000)
+        expect(hasDelayedSync()).toBe(false)
+        windowObject.emit('pageshow')
+        jest.advanceTimersByTime(14999)
+        expect(hasDelayedSync()).toBe(false)
+        jest.advanceTimersByTime(1)
+        expect(hasDelayedSync()).toBe(true)
+        expect(getConnectionHealth()).toBe('live')
+        endSync()
+        expect(hasDelayedSync()).toBe(false)
+        stop()
+    })
+
+    it('measures a hidden boot even before the app navigator installs its monitor', () => {
+        jest.useFakeTimers()
+        const visibility = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+        try {
+            const finish = startConnectionLatencySample('app_boot')
+            jest.advanceTimersByTime(60000)
+            expect(getConnectionHealth()).toBe('live')
+            visibility.mockReturnValue('visible')
+            document.dispatchEvent(new Event('visibilitychange'))
+            jest.advanceTimersByTime(14999)
+            expect(getConnectionHealth()).toBe('live')
+            jest.advanceTimersByTime(1)
+            expect(getConnectionHealth()).toBe('slow')
+            finish()
+            expect(getConnectionHealth()).toBe('live')
+        } finally {
+            visibility.mockRestore()
+        }
+    })
+
+    it('keeps independent deadlines and clears only the last blocking wait', () => {
+        jest.useFakeTimers()
+        const { stop } = install({})
+        const first = startConnectionLatencySample()
+        const second = startConnectionLatencySample()
+        jest.advanceTimersByTime(10000)
+        const third = startConnectionLatencySample()
+        jest.advanceTimersByTime(5000)
+        first()
+        first()
+        expect(getConnectionHealth()).toBe('slow')
+        second()
+        expect(getConnectionHealth()).toBe('live')
+        jest.advanceTimersByTime(10000)
+        expect(getConnectionHealth()).toBe('slow')
+        third()
+        expect(getConnectionHealth()).toBe('live')
+        stop()
+    })
+
+    it('drops pending timers and sync feedback on offline without reviving them on resume', () => {
+        jest.useFakeTimers()
+        const { windowObject, stop } = install({})
+        const finish = startConnectionLatencySample('write_ack', { syncOnly: true })
+        jest.advanceTimersByTime(15000)
+        const cancel = startConnectionLatencySample()
+        expect(hasDelayedSync()).toBe(true)
+        windowObject.emit('offline')
+        expect(hasDelayedSync()).toBe(false)
+        windowObject.emit('pageshow')
+        jest.advanceTimersByTime(20000)
+        cancel()
+        finish()
+        expect(getConnectionHealth()).toBe('offline')
+        stop()
     })
 
     it('does nothing and returns a noop without a window', () => {

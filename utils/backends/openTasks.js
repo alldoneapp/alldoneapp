@@ -396,6 +396,8 @@ const watchOpenTasksInternal = (
 
     batchDispatch(setGlobalDataByProject({ ...globalDataByProject, [projectId]: globalData }))
 
+    // Only the assigned list owns foreground loading. Decorations and secondary
+    // streams can finish independently after that list is usable.
     const startObservedTasks = () => {
         const unsubscribe = watchUserOpenTasks(
             projectId,
@@ -412,7 +414,7 @@ const watchOpenTasksInternal = (
             subtasksMap,
             {
                 assistantProfileMode: false,
-                trackConnectionHealth,
+                trackConnectionHealth: false,
             }
         )
         setProperty(userObservedTasks, [projectId, currentUser.uid, 'observed'], unsubscribe)
@@ -430,7 +432,7 @@ const watchOpenTasksInternal = (
             showSomedayTasks,
             subtasksByParentId,
             subtasksMap,
-            trackConnectionHealth
+            false
         )
 
         watchEmptyGoals(
@@ -442,7 +444,7 @@ const watchOpenTasksInternal = (
             showSomedayTasks,
             estimationByDate,
             amountOfTasksByDate,
-            trackConnectionHealth
+            false
         )
     }
 

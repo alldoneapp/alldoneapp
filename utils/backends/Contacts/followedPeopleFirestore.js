@@ -23,10 +23,8 @@ export const watchFollowedPeople = (
         .onSnapshot(
             { includeMetadataChanges: true },
             doc => {
-                if (!doc.metadata?.fromCache) {
-                    finishSample()
-                    markServerContact('snapshot')
-                }
+                finishSample()
+                if (!doc.metadata?.fromCache) markServerContact('snapshot')
                 const data = doc.data() || {}
                 callback(projectId, {
                     userIds: Object.keys(data.users || {}),

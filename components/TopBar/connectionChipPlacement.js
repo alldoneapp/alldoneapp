@@ -50,3 +50,9 @@
  * That band needs the header itself to give way and is its own piece of work.
  */
 export const showConnectionChipBelowHeader = state => state.smallScreenNavigation || state.smallScreen
+
+// On the mobile board, center the pill in the gap between the project line
+// (24px top space + 56px row) and the section tabs. Keep its position fixed.
+export const CONNECTION_OVERLAY_TOP = 76
+export const CONNECTION_OVERLAY_HEIGHT = 32
+export const CONNECTION_LOADING_SCREEN_TOP = 28

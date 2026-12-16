@@ -84,17 +84,12 @@ export const createCachedSnapshotGate = (
     let latestSnapshot = null
     let disposed = false
     let finishLoading = () => {}
-    let finishServerLatencySample = trackConnectionHealth ? startConnectionLatencySample(connectionSource) : null
+    let finishInitialWait = trackConnectionHealth ? startConnectionLatencySample(connectionSource) : null
 
     const finishLatencySample = () => {
-        if (!finishServerLatencySample) return
-        finishServerLatencySample()
-        finishServerLatencySample = null
-    }
-
-    const ensureLatencySample = () => {
-        if (trackConnectionHealth && !finishServerLatencySample)
-            finishServerLatencySample = startConnectionLatencySample(connectionSource)
+        if (!finishInitialWait) return
+        finishInitialWait()
+        finishInitialWait = null
     }
 
     const clearGraceTimer = () => {
@@ -111,7 +106,10 @@ export const createCachedSnapshotGate = (
         if (typeof handler === 'function') deliver(createFlushSnapshot(latestSnapshot))
     }
 
+    // The first delivered result ends the visible wait, including a cache flush.
+    // Later metadata changes and resyncs never reopen an already displayed list.
     const ready = () => {
+        finishLatencySample()
         finishLoading()
         return false
     }
@@ -128,7 +126,6 @@ export const createCachedSnapshotGate = (
             // that already distinguishes server from cache, so connection health
             // reads its evidence from here rather than adding a second listener
             // (PT-4660).
-            finishLatencySample()
             markServerContact('snapshot')
             clearGraceTimer()
             latestSnapshot = null
@@ -136,11 +133,9 @@ export const createCachedSnapshotGate = (
         }
         latestSnapshot = querySnapshot
         if (isOffline()) {
-            finishLatencySample()
             clearGraceTimer()
             return ready()
         }
-        ensureLatencySample()
         if (graceTimer === undefined && !disposed) graceTimer = setTimeout(flush, graceMs)
         return true
     }

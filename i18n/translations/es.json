@@ -3463,6 +3463,7 @@
     "Work offline": "Trabajar sin conexión",
     "Stay online": "Seguir en línea",
     "Try online again": "Volver a intentar en línea",
+    "Alldone is still syncing your changes. You can stay online or work offline and sync later.": "Alldone sigue sincronizando tus cambios. Puedes seguir en línea o trabajar sin conexión y sincronizar más tarde.",
     "Alldone is taking longer than usual to load or save data. You can stay online or work offline and sync your changes later.": "Alldone está tardando más de lo habitual en cargar o guardar datos. Puedes seguir en línea o trabajar sin conexión y sincronizar tus cambios más tarde.",
     "Alldone is checking the connection to the server. This usually takes a few seconds.": "Alldone está comprobando la conexión con el servidor. Esto suele tardar unos segundos.",
     "Alldone cannot reach the server right now, so what you see may be out of date. You can keep working — your changes are saved and will sync as soon as the connection is back.": "Alldone no puede conectarse al servidor en este momento, por lo que lo que ves puede estar desactualizado. Puedes seguir trabajando: tus cambios se guardan y se sincronizarán en cuanto vuelva la conexión.",

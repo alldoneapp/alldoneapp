@@ -79,7 +79,7 @@ describe('awaitWriteAck', () => {
         resolveWrite('acked')
         await pending
         expect(settled).toBe(true)
-        expect(connectionHealth.startConnectionLatencySample).toHaveBeenCalledWith('write_ack')
+        expect(connectionHealth.startConnectionLatencySample).toHaveBeenCalledWith('write_ack', { syncOnly: true })
         expect(connectionHealth.markServerContact).toHaveBeenCalledWith('write_ack')
         expect(finishLatencySample).toHaveBeenCalledTimes(1)
     })

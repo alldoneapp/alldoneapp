@@ -204,7 +204,7 @@ export default function OpenTasksByProjectHandler({
                 instanceKey,
                 assistantProfileMode,
                 {
-                    trackConnectionHealth: inSelectedProject,
+                    trackConnectionHealth: inSelectedProject && !hasRenderedSessionSnapshot,
                     deferSecondaryStreams: !inSelectedProject,
                 }
             )

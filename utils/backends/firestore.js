@@ -5368,7 +5368,7 @@ export async function watchAllTabStickyNotes(projectId, callback) {
 const createNotesSnapshotHandler = (callback, isStickyWatcher, { trackConnectionHealth = true, onError } = {}) => {
     let cacheChanges = []
     const gate = createCachedSnapshotGate(() => handleSnapshot, {
-        trackConnectionHealth,
+        trackConnectionHealth: trackConnectionHealth && !isStickyWatcher,
         connectionSource: 'notes_snapshot',
         onError,
     })

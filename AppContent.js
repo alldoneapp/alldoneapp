@@ -36,7 +36,7 @@ import {
     markNamedPerformanceTrace,
     schedulePerformanceAfterPaint,
 } from './utils/performance/performanceLogger'
-import { finishAppBootConnectionWait } from './utils/performance/userWaitConnection'
+import { finishAppBootConnectionWait, startAppBootConnectionWait } from './utils/performance/userWaitConnection'
 import { syncServerClock } from './utils/serverClock'
 import { initIpRegistry } from './utils/Geolocation/GeolocationHelper'
 import InitLoadView from './components/InitLoadView/InitLoadView'
@@ -105,6 +105,13 @@ export default function AppContent() {
     const loadingMessage = useSelector(state => state.loadingMessage)
     const [heavyComponentsLoaded, setHeavyComponentsLoaded] = useState(false)
     const [publicPageUrl] = useState(resolvePublicPageUrl)
+    const showingBootScreen = loggedIn === null && !publicPageUrl
+    useEffect(() => {
+        if (!showingBootScreen) return
+        startAppBootConnectionWait()
+        return finishAppBootConnectionWait
+    }, [showingBootScreen])
+
     const [connectingMessage] = useState(() => getConnectingMessage())
     const initialTaskDataPublished = useInitialTaskDataPublished()
     // Background startup work (callables, maintenance, FCM) waits for Firebase Auth's answer
@@ -437,7 +444,6 @@ export default function AppContent() {
             }
         } else {
             loginInProgressUid.current = null
-            finishAppBootConnectionWait()
             await logoutUser()
         }
     }
@@ -454,7 +460,6 @@ export default function AppContent() {
 
     useEffect(() => {
         if (publicPageUrl) {
-            finishAppBootConnectionWait()
             store.dispatch(setInitialUrl(publicPageUrl))
         }
     }, [publicPageUrl])
@@ -479,7 +484,6 @@ export default function AppContent() {
         // surface; that iframe registers a deprecated unload handler and makes Chrome report a
         // permissions-policy violation. Keep the public page genuinely independent of Firebase.
         if (publicPageUrl) {
-            finishAppBootConnectionWait()
             return undefined
         }
 
@@ -490,7 +494,6 @@ export default function AppContent() {
         }, 100)
         return () => {
             clearTimeout(ipRegistryTimer)
-            finishAppBootConnectionWait()
             unwatch('userProjectWatcherUnsubKey')
         }
     }, [publicPageUrl])
@@ -534,7 +537,6 @@ export default function AppContent() {
                     ? store.getState().loggedUser.projectIds.length
                     : 0,
             })
-            finishAppBootConnectionWait()
         })
     }, [loggedIn, processedInitialURL])
 
@@ -568,7 +570,7 @@ export default function AppContent() {
                     />
                 </>
             )}
-            {loggedIn === null && !publicPageUrl ? (
+            {showingBootScreen ? (
                 loadingStep > 0 ? (
                     <ProgressiveLoadingScreen step={loadingStep} totalSteps={5} currentMessage={loadingMessage} />
                 ) : (

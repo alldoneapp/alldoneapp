@@ -111,7 +111,7 @@ describe('ConnectionStatusChip', () => {
         const overlay = tree.root.findByProps({ testID: 'connection-status-overlay' })
         expect(StyleSheet.flatten(overlay.props.style)).toMatchObject({
             position: 'absolute',
-            top: 12,
+            top: 76,
             left: 0,
             right: 0,
         })
@@ -124,6 +124,23 @@ describe('ConnectionStatusChip', () => {
         expect(treeText(tree)).toContain('Stay online')
         act(() => tree.unmount())
     })
+
+    it.each(['slow', 'offline', 'reconnecting', 'stale'])(
+        'keeps the %s overlay below the title and honors the boot safe area',
+        health => {
+            jest.spyOn(require('../../utils/safeAreaInsets'), 'getSafeAreaInsets').mockReturnValue({ top: 47 })
+            setHealth(health)
+            for (const [safeAreaTop, expectedTop] of [
+                [false, 76],
+                [true, 75],
+            ]) {
+                const tree = renderChip({ overlay: true, safeAreaTop })
+                const overlay = tree.root.findByProps({ testID: 'connection-status-overlay' })
+                expect(StyleSheet.flatten(overlay.props.style).top).toBe(expectedTop)
+                act(() => tree.unmount())
+            }
+        }
+    )
 
     it('offers offline work as soon as the first probe enters reconnecting', async () => {
         const workOffline = jest.spyOn(connectionHealth, 'continueOffline').mockResolvedValue('offline')
@@ -197,6 +214,33 @@ describe('ConnectionStatusChip', () => {
 
         expect(treeText(tree)).toContain('Slow loading')
         act(() => tree.unmount())
+    })
+
+    it('shows delayed saves as quiet sync with offline access, below a blocking read in priority', () => {
+        jest.useFakeTimers()
+        const tree = renderChip({ overlay: true })
+        const finishSync = connectionHealth.startConnectionLatencySample('write_ack', { syncOnly: true })
+        try {
+            act(() => jest.advanceTimersByTime(14999))
+            expect(tree.toJSON()).toBeNull()
+            act(() => jest.advanceTimersByTime(1))
+            expect(treeText(tree)).not.toContain('Slow loading')
+            const chip = tree.root.findByProps({ testID: 'connection-status-chip-syncing' })
+            act(() => chip.props.onPress())
+            expect(treeText(tree)).toContain('still syncing your changes')
+            expect(treeText(tree)).toContain('Work offline')
+            setHealth('slow')
+            expect(treeText(tree)).toContain('Slow loading')
+            setHealth('live')
+            expect(treeText(tree)).toContain('Syncing')
+            expect(treeText(tree)).not.toContain('Work offline')
+            act(() => finishSync())
+            expect(tree.toJSON()).toBeNull()
+        } finally {
+            act(() => tree.unmount())
+            finishSync()
+            jest.useRealTimers()
+        }
     })
 
     it('says "Syncing" without a menu while an optimistic boot waits for Firebase Auth', () => {

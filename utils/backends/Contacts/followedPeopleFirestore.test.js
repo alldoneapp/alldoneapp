@@ -57,7 +57,7 @@ describe('watchFollowedPeople', () => {
         expect(callback).toHaveBeenCalledWith('project-1', { userIds: [], contactIds: [] })
     })
 
-    it('tracks the primary listener until server metadata arrives', () => {
+    it('ends the primary wait on cached data and records contact only on server metadata', () => {
         const finishSample = jest.fn()
         const onInitialSnapshot = jest.fn()
         let listener
@@ -78,7 +78,8 @@ describe('watchFollowedPeople', () => {
         listener({ metadata: { fromCache: true }, data: () => ({}) })
 
         expect(startConnectionLatencySample).toHaveBeenCalledWith('followed_contacts_snapshot')
-        expect(finishSample).not.toHaveBeenCalled()
+        expect(finishSample).toHaveBeenCalledTimes(1)
+        expect(markServerContact).not.toHaveBeenCalled()
         expect(onInitialSnapshot).toHaveBeenCalledTimes(1)
 
         listener({ metadata: { fromCache: false }, data: () => ({}) })

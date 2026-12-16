@@ -238,7 +238,7 @@ export function watchEarlierDoneSubtasks(project, watcherKey, callback, complete
     const loggedUserId = loggedUser.uid
     const allowUserIds = loggedUser.isAnonymous ? [FEED_PUBLIC_FOR_ALL] : [FEED_PUBLIC_FOR_ALL, loggedUserId]
 
-    const gate = createCachedSnapshotGate(() => handleEarlierDoneSubtasksSnapshot)
+    const gate = createCachedSnapshotGate(() => handleEarlierDoneSubtasksSnapshot, { trackConnectionHealth: false })
     function handleEarlierDoneSubtasksSnapshot(querySnapshot) {
         const changes = querySnapshot.docChanges()
         if (gate.shouldBuffer(querySnapshot)) {

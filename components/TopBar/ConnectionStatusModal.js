@@ -32,6 +32,10 @@ export const CONNECTION_STATUS_COPY = {
         description:
             'Alldone is taking longer than usual to load or save data. You can stay online or work offline and sync your changes later.',
     },
+    syncing: {
+        title: 'Syncing',
+        description: 'Alldone is still syncing your changes. You can stay online or work offline and sync later.',
+    },
     [CONNECTION_HEALTH_RECONNECTING]: {
         title: 'Reconnecting',
         description: 'Alldone is checking the connection to the server. This usually takes a few seconds.',
@@ -82,11 +86,11 @@ export default function ConnectionStatusModal({ connectionHealth, closeModal }) 
         }
     }
 
+    const stayOnline = connectionHealth === CONNECTION_HEALTH_SLOW || connectionHealth === 'syncing'
     const canChooseOffline =
-        connectionHealth === CONNECTION_HEALTH_SLOW ||
+        stayOnline ||
         connectionHealth === CONNECTION_HEALTH_RECONNECTING ||
         connectionHealth === CONNECTION_HEALTH_STALE
-    const stayOnline = connectionHealth === CONNECTION_HEALTH_SLOW
 
     return (
         <View style={[localStyles.container, applyPopoverWidth()]}>

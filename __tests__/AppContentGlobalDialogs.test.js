@@ -65,7 +65,10 @@ jest.mock('../utils/typesenseSearch', () => ({}))
 jest.mock('../utils/performance/performanceLogger', () => ({
     schedulePerformanceAfterPaint: () => () => {},
 }))
-jest.mock('../utils/performance/userWaitConnection', () => ({ finishAppBootConnectionWait: jest.fn() }))
+jest.mock('../utils/performance/userWaitConnection', () => ({
+    startAppBootConnectionWait: jest.fn(),
+    finishAppBootConnectionWait: jest.fn(),
+}))
 
 const pane = { top: 72, left: 520, width: 920, height: 828 }
 const initialState = {
@@ -94,6 +97,17 @@ afterEach(() => {
     setWorkspaceViewport(null)
     setAnnaLayout('alldone')
     localStorage.clear()
+})
+
+it('times only the mounted loading screen across progress changes', () => {
+    const wait = require('../utils/performance/userWaitConnection')
+    const loading = { ...initialState, loggedIn: null, processedInitialURL: false }
+    const { rerender } = render(<Harness state={loading} />)
+    rerender(<Harness state={{ ...loading, loadingStep: 2 }} />)
+    expect(wait.startAppBootConnectionWait).toHaveBeenCalledTimes(1)
+    expect(wait.finishAppBootConnectionWait).not.toHaveBeenCalled()
+    rerender(<Harness />)
+    expect(wait.finishAppBootConnectionWait).toHaveBeenCalledTimes(1)
 })
 
 it('keeps one New Day instance and the same global draft across assistant layout changes', () => {

@@ -3515,6 +3515,7 @@
     "Work offline": "Work offline",
     "Stay online": "Stay online",
     "Try online again": "Try online again",
+    "Alldone is still syncing your changes. You can stay online or work offline and sync later.": "Alldone is still syncing your changes. You can stay online or work offline and sync later.",
     "Alldone is taking longer than usual to load or save data. You can stay online or work offline and sync your changes later.": "Alldone is taking longer than usual to load or save data. You can stay online or work offline and sync your changes later.",
     "Alldone is checking the connection to the server. This usually takes a few seconds.": "Alldone is checking the connection to the server. This usually takes a few seconds.",
     "Alldone cannot reach the server right now, so what you see may be out of date. You can keep working — your changes are saved and will sync as soon as the connection is back.": "Alldone cannot reach the server right now, so what you see may be out of date. You can keep working — your changes are saved and will sync as soon as the connection is back.",

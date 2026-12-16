@@ -171,8 +171,6 @@ export const installAppResumeListener = ({
     let hiddenAt = null
     let lastResumeAt = 0
 
-    const isHidden = () => documentObject.visibilityState === 'hidden'
-
     const recordAbsence = () => {
         if (hiddenAt === null) hiddenAt = now()
     }
@@ -202,34 +200,36 @@ export const installAppResumeListener = ({
         if (typeof onResume === 'function') onResume({ hiddenMs })
     }
 
-    const handleSignal = (kind, signal) => () => {
-        if (kind === 'absence') {
+    return listenForPageVisibility({
+        windowObject,
+        documentObject,
+        onHidden: () => {
             recordAbsence()
             notifyPageHidden()
-            return
-        }
-
-        if (kind === 'visibility') {
-            if (isHidden()) {
-                recordAbsence()
-                notifyPageHidden()
-                return
-            }
+        },
+        onVisible: signal => {
             notifyPageVisible({ hiddenMs: hiddenAt === null ? null : Math.max(0, now() - hiddenAt), signal })
             handleResume()
-            return
-        }
+        },
+    })
+}
 
-        // A return-ish signal can arrive before visibilityState flips to
-        // visible. Ignore it without erasing the recorded absence; the ensuing
-        // visibilitychange will perform the resume with the real age.
-        if (isHidden()) return
-        notifyPageVisible({ hiddenMs: hiddenAt === null ? null : Math.max(0, now() - hiddenAt), signal })
-        handleResume()
+// The boot screen can own a wait before AppNavigator installs the resume listener.
+// Share the same signals there without starting probes or other resume work early.
+export const listenForPageVisibility = ({ windowObject, documentObject, onHidden, onVisible }) => {
+    const handleSignal = (kind, signal) => () => {
+        const hidden = documentObject?.visibilityState === 'hidden'
+        if (kind === 'absence' || (kind === 'visibility' && hidden)) {
+            onHidden()
+        } else if (!hidden) {
+            // Focus can arrive before visibility flips. Keep the absence until it does.
+            onVisible(signal)
+        }
     }
 
     const listeners = SIGNALS.map(({ target, type, kind }) => {
         const node = target === 'document' ? documentObject : windowObject
+        if (!node?.addEventListener) return () => {}
         const listener = handleSignal(kind, type)
         node.addEventListener(type, listener)
         return () => node.removeEventListener(type, listener)

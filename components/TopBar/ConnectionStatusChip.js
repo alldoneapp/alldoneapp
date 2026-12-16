@@ -1,13 +1,11 @@
-import React, { useState, useSyncExternalStore } from 'react'
+import React, { useEffect, useState } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import { useSelector } from 'react-redux'
 
 import Icon from '../Icon'
 import styles, { colors } from '../styles/global'
 import AppPopover from '../UIComponents/ModalShell/AppPopover'
 import ConnectionStatusModal from './ConnectionStatusModal'
 import {
-    CONNECTION_HEALTH_LIVE,
     CONNECTION_HEALTH_OFFLINE,
     CONNECTION_HEALTH_RECONNECTING,
     CONNECTION_HEALTH_SLOW,
@@ -16,7 +14,12 @@ import {
 import { translate } from '../../i18n/TranslationService'
 import { themed } from '../../Themes/colorMode'
 import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
-import { getOptimisticSession, OPTIMISTIC_PENDING, subscribeOptimisticSession } from '../../utils/optimisticSession'
+import useConnectionChipStatus from './useConnectionChipStatus'
+import {
+    CONNECTION_OVERLAY_TOP,
+    CONNECTION_OVERLAY_HEIGHT,
+    CONNECTION_LOADING_SCREEN_TOP,
+} from './connectionChipPlacement'
 
 /**
  * The visible half of connection health (PT-4660).
@@ -64,19 +67,19 @@ export const CONNECTION_CHIP_PRESENTATION = {
 // so quietly. Not tappable: there is nothing to decide, it ends by itself.
 export const SYNCING_PRESENTATION = { icon: 'refresh-cw', color: colors.Text03, label: 'Syncing' }
 
-const isOptimisticSessionPending = () => getOptimisticSession().status === OPTIMISTIC_PENDING
-
 export default function ConnectionStatusChip({ overlay = false, safeAreaTop = false }) {
-    const connectionHealth = useSelector(state => state.connectionHealth)
-    const syncing = useSyncExternalStore(subscribeOptimisticSession, isOptimisticSessionPending)
+    const status = useConnectionChipStatus()
     const [isOpen, setIsOpen] = useState(false)
-
-    const presentation = CONNECTION_CHIP_PRESENTATION[connectionHealth]
+    const presentation = status === 'syncing' ? SYNCING_PRESENTATION : CONNECTION_CHIP_PRESENTATION[status]
+    useEffect(() => setIsOpen(false), [status])
     const wrap = chip =>
         overlay ? (
             <View
                 pointerEvents={'box-none'}
-                style={[localStyles.overlayContainer, safeAreaTop && { top: OVERLAY_TOP + getSafeAreaInsets().top }]}
+                style={[
+                    localStyles.overlayContainer,
+                    safeAreaTop && { top: CONNECTION_LOADING_SCREEN_TOP + getSafeAreaInsets().top },
+                ]}
                 testID={'connection-status-overlay'}
             >
                 {chip}
@@ -86,8 +89,8 @@ export default function ConnectionStatusChip({ overlay = false, safeAreaTop = fa
         )
 
     // Live (and any unknown future state) is silent by design.
-    if (!presentation || connectionHealth === CONNECTION_HEALTH_LIVE) {
-        if (!syncing) return null
+    if (!presentation) {
+        if (status !== 'auth') return null
         return wrap(
             <View
                 style={[localStyles.chip, overlay && localStyles.overlayChip]}
@@ -108,13 +111,13 @@ export default function ConnectionStatusChip({ overlay = false, safeAreaTop = fa
             onClickOutside={() => setIsOpen(false)}
             align={'end'}
             position={['bottom', 'left']}
-            content={<ConnectionStatusModal connectionHealth={connectionHealth} closeModal={() => setIsOpen(false)} />}
+            content={<ConnectionStatusModal connectionHealth={status} closeModal={() => setIsOpen(false)} />}
         >
             <TouchableOpacity
                 style={[localStyles.chip, overlay && localStyles.overlayChip]}
                 onPress={() => setIsOpen(open => !open)}
                 accessibilityLabel={translate(presentation.label)}
-                testID={`connection-status-chip-${connectionHealth}`}
+                testID={`connection-status-chip-${status}`}
             >
                 <Icon name={presentation.icon} size={20} color={presentation.color} />
                 {/* Always labelled. An icon-only variant used to be guarded here for the
@@ -131,8 +134,6 @@ export default function ConnectionStatusChip({ overlay = false, safeAreaTop = fa
 
     return wrap(chip)
 }
-
-const OVERLAY_TOP = 12
 
 const localStyles = StyleSheet.create({
     chip: {
@@ -152,14 +153,14 @@ const localStyles = StyleSheet.create({
     overlayChip: {
         alignSelf: 'center',
         marginLeft: 0,
-        height: 32,
+        height: CONNECTION_OVERLAY_HEIGHT,
         paddingHorizontal: 12,
         borderRadius: 16,
         boxShadow: themed.PopupShadow,
     },
     overlayContainer: {
         position: 'absolute',
-        top: OVERLAY_TOP,
+        top: CONNECTION_OVERLAY_TOP,
         left: 0,
         right: 0,
         alignItems: 'center',
