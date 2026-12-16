@@ -10,8 +10,9 @@ import {
 import store from './store'
 
 // Synthetic data only. Each "day" is what the board shows for the displayed day: one date section
-// laid out like utils/backends/openTasks.js builds it (main = 3, workflow = 6, calendar = 10,
-// messages = 12). ?mobile for the phone width; ?allProjects renders the "All projects" view (no
+// laid out like utils/backends/openTasks.js builds it (main = 3, workflow = 6, calendar = 10).
+// AT-3301: email ("message") tasks are rows of the main list, carry `gmailData` (Email badge, shown
+// as ✉ here) and are priority-sorted together with the other main tasks; there is no Messages section. ?mobile for the phone width; ?allProjects renders the "All projects" view (no
 // projectId, two projects, the filter line counting across both — as in the real app).
 const params = new URLSearchParams(window.location.search)
 const mobile = params.has('mobile')
@@ -32,11 +33,31 @@ const task = (id, name, priority = 'none', minutes = 30, projectId = 'product') 
     stepHistory: [-1],
     estimations: { [-1]: minutes },
 })
-const section = ({ main = [], workflow = [], calendar = [], messages = [] }) => {
-    const s = ['0', 0, 0, main, [], [], workflow, [], [], [], calendar, [], messages]
+const PRIORITY_RANK = { none: 0, do_later: 1, could_do: 2, should_do: 3, must_do: 4 }
+const asEmail = t => ({ ...t, gmailData: { messageId: `msg-${t.id}` }, userIds: ['user-1'] })
+// Like openTasks.js: email tasks join the main list's goal groups, which are sorted by priority
+// (stable, so equal priorities keep their order).
+const mergeMessagesIntoMain = (main, messages) => {
+    const merged = main.map(([goalId, tasks]) => [goalId, [...tasks]])
+    messages.forEach(([goalId, tasks]) => {
+        const group = merged.find(([id]) => id === goalId)
+        if (group) group[1].push(...tasks.map(asEmail))
+        else merged.push([goalId, tasks.map(asEmail)])
+    })
+    merged.forEach(group => {
+        group[1] = group[1]
+            .map((t, index) => ({ t, index }))
+            .sort((a, b) => PRIORITY_RANK[b.t.priority] - PRIORITY_RANK[a.t.priority] || a.index - b.index)
+            .map(({ t }) => t)
+    })
+    return merged
+}
+const section = ({ main: plainMain = [], workflow = [], calendar = [], messages = [] }) => {
+    const main = mergeMessagesIntoMain(plainMain, messages)
+    const s = ['0', 0, 0, main, [], [], workflow, [], [], [], calendar, []]
     let amount = 0
     let estimation = 0
-    ;[main, calendar, messages].forEach(groups =>
+    ;[main, calendar].forEach(groups =>
         groups.forEach(([, tasks]) =>
             tasks.forEach(t => {
                 amount++
@@ -176,7 +197,6 @@ const SECTION_VIEW = [
     { index: 3, title: 'Tasks', grouped: false },
     { index: 6, title: 'Workflow', grouped: true },
     { index: 10, title: '📅 Calendar', grouped: false },
-    { index: 12, title: '✉ Messages', grouped: false },
 ]
 const PRIORITY_DOT = { must_do: '#e03131', should_do: '#f08c00', could_do: '#1c7ed6', do_later: '#868e96' }
 
@@ -226,6 +246,11 @@ const ProjectRows = ({ project }) => {
                                         <span
                                             style={{ ...styles.dot, background: PRIORITY_DOT[t.priority] || '#dee2e6' }}
                                         />
+                                        {t.gmailData && (
+                                            <span data-testid={`email-badge-${t.id}`} style={styles.emailBadge}>
+                                                ✉ Email
+                                            </span>
+                                        )}
                                         {t.name}
                                     </div>
                                 ))}
@@ -254,6 +279,15 @@ const styles = {
         borderBottom: '1px solid #f1f3f4',
     },
     dot: { width: 10, height: 10, borderRadius: 5, marginRight: 10, flex: 'none' },
+    emailBadge: {
+        font: '11px Roboto-Regular',
+        color: '#5b6b84',
+        background: '#eef1f6',
+        borderRadius: 4,
+        padding: '1px 5px',
+        marginRight: 8,
+        flex: 'none',
+    },
 }
 
 const DaySwitch = () => {

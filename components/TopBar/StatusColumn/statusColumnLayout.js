@@ -79,8 +79,6 @@ export const getStatusColumnHeight = (groups, buttonSize) =>
         return total + content + CAPSULE_CHROME + (index > 0 ? STATUS_COLUMN_GROUP_GAP : 0)
     }, 0)
 
-export const STATUS_COLUMN_PRIMARY_SIZE = getStatusColumnCapsuleWidth(STATUS_COLUMN_BUTTON_SIZE)
-
 // The keyboard hides the floating "+" and covers the bottom corner. Reserving
 // its space on a shortened 951×391 inner display also applied the outer display's
 // landscape camera clearance, cutting 124px off the column while typing.

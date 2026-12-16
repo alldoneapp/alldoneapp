@@ -1756,7 +1756,7 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   capsule when the column is there and renders in place otherwise, so the title gets the full width.
   The back buttons take `columnButtonSize` and turn into round icon buttons
   (`StatusColumnIconButton`); `statusColumn.css` makes the header's bordered action boxes round. A
-  capsule nothing fills stays hidden. Most fullscreen views keep their row (`enabled={!isFullscreen}`).
+  capsule nothing fills stays hidden. Fullscreen views keep their row (`enabled={!isFullscreen}`).
   A slot in the column provides `InStatusColumnSlotContext` (`statusColumnSlotContext.js`), and
   buttons with a label drop it there: "Copy link" (`CopyLinkButton`, `NoteCopyLinkButton`) hid its
   text only in the mobile layout, so on the inner display's desktop layout "Link kopieren" overflowed
@@ -1766,15 +1766,6 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   (`StatusColumnBar hidden`): unmounting them unmounted the button and closed its sheet at once, so
   Karsten saw "nothing happens" (2026-12-14). `CopyLinkButton` shows a ✓ for 1.5s after copying: its
   "Link copied" tooltip only opens on a mouse click.
-- **Topic chat on the Duo (2026-12-16).** `ChatDetailedView` shares a single `DetailViewStatusColumn`
-  between the header and the composer. The chat board keeps the column in fullscreen mode, with Back
-  and Exit fullscreen below the system glyphs. The assistant stays accessible from the composer avatar.
-  The fullscreen note still owns its own controls. `DETAIL_COLUMN_PRIMARY` holds Send or the empty
-  composer's dictation mic above the app-wide "+" when reading and just above the keyboard when typing.
-  When a Live Activity leaves insufficient space, Send returns to the composer. Message edits keep
-  their own inline Save. `getChatComposerLift` uses keyboard visibility because a resized viewport
-  can still report a 34px bottom inset. The scroller and new-message pill follow the same offset.
-  Run `node browser-tests/at2438/run.js --duo-only` for the German 466×374 keyboard case.
 - **Bottom sheets beside the column** (same day; updated 2026-12-15 for the inner display). The card
   ends at the column's edge (`Math.max(portalInsets.right, columnInsetRight)`) and is marked
   `data-inset-paint="skip"`, which `edgeSurfaceBands.readSurface` looks through, so the column shows

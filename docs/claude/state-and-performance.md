@@ -73,7 +73,7 @@ data is gone. `inlineAddTaskReopen.js` is the safety net: `OpenTasksByProject` p
 leaving the board drops it. When adding a new place that renders `NewTaskSection`, keep it inside
 the board's scope. Pinned by `InlineAddTaskReopen.test.js` and `OpenTasksByDate.test.js`.
 
-**Messages and Calendar sections collapse to their first 3 tasks (AT-3027).** Each section of
+**Calendar section collapses to its first 3 tasks (AT-3027).** (Messages had the same until AT-3301 made email tasks main-list rows; they now follow the main list's show-more budget.) Each section of
 each day has its own chevron (`ShowMoreButton`), independent of the main list and of the other
 section. The limit (`collapsibleTaskSection.js`) counts tasks across goal groups/calendar runs, like
 the main list's `numberTodayTasks` budget; Calendar cuts its chronological runs, so the first
@@ -97,6 +97,12 @@ day, completed, postponed) its selection is dropped, so the list is never stuck 
 Anything that asks "is a task filter active" (`OpenTasksByProject`, `MainSection`) must include
 `taskTypeFilters`. Pinned by `taskPriorityFilterHelper.test.js`, `TaskFiltersLine.test.js` and
 `browser-tests/at3208`.
+
+**Messages chip without a Messages section (AT-3301).** Email tasks are ordinary rows (main list,
+Suggested, Mentions, Workflow), so the Messages chip no longer reads a bucket: `getTaskTypeFilterKey`
+returns `'messages'` for `isMessageTask(task)` (openTasks.js: `gmailData`, at most one user, the old
+bucket's scope), except in the observed and workstream sections, which stay regular as before.
+Calendar still comes from `CALENDAR_TASK_INDEX`. Counts and combinations are unchanged.
 
 **Regular tasks filter (AT-3208 follow-up).** A third type key, `'regular'` ("Normale Aufgaben" /
 "Regular tasks"), covers every row that is neither calendar nor message (main, mentions,

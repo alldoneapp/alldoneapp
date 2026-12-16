@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
-import { FLOATING_ACTION_STACK_GAP } from '../../UIComponents/floatingActionLayout'
 import useWindowSize from '../../../utils/useWindowSize'
 import useVirtualKeyboardVisible from '../../../hooks/useVirtualKeyboardVisible'
 import useVirtualKeyboardInset from '../../../hooks/useVirtualKeyboardInset'
@@ -11,7 +10,6 @@ import {
     getNativeStatusColumnTop,
     getStatusColumnBottomLimit,
     getStatusColumnRight,
-    STATUS_COLUMN_PRIMARY_SIZE,
     getStatusColumnTop,
     hasStatusColumn,
     resolveStatusColumnLayout,
@@ -67,12 +65,7 @@ const subscribeNativeTop = listener => {
  * or remove the column (a fold, a 180° turn), and when the native iOS shell reports a new occlusion
  * top (e.g. a Live Activity appearing or ending in the column).
  */
-export default function useStatusColumn({
-    enabled = true,
-    groups = [],
-    collapsibleGold = false,
-    withPrimary = false,
-} = {}) {
+export default function useStatusColumn({ enabled = true, groups = [], collapsibleGold = false } = {}) {
     useWindowSize()
     const nativeTop = useSyncExternalStore(subscribeNativeTop, getNativeStatusColumnTop, () => null)
     const insets = typeof window === 'undefined' ? null : getSafeAreaInsets()
@@ -82,19 +75,10 @@ export default function useStatusColumn({
     const keyboardInset = useVirtualKeyboardInset(inColumn && keyboardVisible)
     if (!inColumn) return { inColumn: false, owner: false }
     const top = getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard(), nativeTop)
-    // Send sits above the app-wide "+" when reading, and above the keyboard when typing.
-    const bottomLimit = getStatusColumnBottomLimit(
-        window.innerHeight - keyboardInset,
-        window.innerWidth,
-        keyboardVisible
-    )
-    const primaryTop = bottomLimit - STATUS_COLUMN_PRIMARY_SIZE
-    // Keep at least one navigation button reachable if a Live Activity shortens the column.
-    const showPrimary = withPrimary && primaryTop - top >= STATUS_COLUMN_PRIMARY_SIZE + FLOATING_ACTION_STACK_GAP
     const { buttonSize, goldInMore, maxHeight } = resolveStatusColumnLayout({
         groups,
         top,
-        bottomLimit: showPrimary ? primaryTop - FLOATING_ACTION_STACK_GAP : bottomLimit,
+        bottomLimit: getStatusColumnBottomLimit(window.innerHeight - keyboardInset, window.innerWidth, keyboardVisible),
         collapsibleGold,
     })
     return {
@@ -104,9 +88,6 @@ export default function useStatusColumn({
         buttonSize,
         goldInMore,
         maxHeight,
-        primary: showPrimary
-            ? { bottom: window.innerHeight - bottomLimit, right: getStatusColumnRight(insets.right) }
-            : null,
         right: getStatusColumnRight(insets.right, buttonSize),
     }
 }

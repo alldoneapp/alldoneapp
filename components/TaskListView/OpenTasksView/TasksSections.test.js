@@ -25,7 +25,6 @@ jest.mock('./OriginallyFromSectionList', () => 'OriginallyFromSectionList')
 jest.mock('./ObservedFromSectionList', () => 'ObservedFromSectionList')
 jest.mock('./StreamAndUserTasksSectionList', () => 'StreamAndUserTasksSectionList')
 jest.mock('./CalendarSectionContainer', () => 'CalendarSectionContainer')
-jest.mock('./MessagesSection', () => 'MessagesSection')
 // The real module pulls in firestore.js, which needs the build-injected .env. Only the bucket
 // indexes matter here, so stub them the way taskPriorityFilterHelper.test.js does.
 jest.mock('../../../utils/backends/openTasks', () => ({
@@ -35,7 +34,6 @@ jest.mock('../../../utils/backends/openTasks', () => ({
     OBSERVED_TASKS_INDEX: 7,
     STREAM_AND_USER_TASKS_INDEX: 8,
     CALENDAR_TASK_INDEX: 10,
-    MESSAGE_TASK_INDEX: 11,
 }))
 
 describe('TasksSections assistant profile workflow tasks', () => {
@@ -118,22 +116,24 @@ describe('TasksSections calendar section', () => {
         expect(tree.root.findAllByType('CalendarSectionContainer')).toHaveLength(0)
     })
 
-    // AT-3027 - both sections jump into their project from All projects, so they need its index.
-    it('hands the project index to the Messages and Calendar sections', () => {
+    // AT-3027 - the Calendar section jumps into its project from All projects, so it needs its index.
+    it('hands the project index to the Calendar section', () => {
         setCalendarTasks([['0', [{ id: 'meeting-1' }]]])
-        mockState.filteredOpenTasksStore.instance[0][11] = [['0', [{ id: 'message-1' }]]]
 
         const tree = renderSections({ projectIndex: 4 })
 
         expect(tree.root.findByType('CalendarSectionContainer').props.projectIndex).toBe(4)
-        expect(tree.root.findByType('MessagesSection').props.projectIndex).toBe(4)
     })
 
-    it('never renders a dedicated email section', () => {
+    // AT-3301 - email tasks are rows of the main list; there is no Messages (or Email) section.
+    it('never renders a dedicated messages or email section, even with a filled legacy slot 12', () => {
         setCalendarTasks([])
+        mockState.filteredOpenTasksStore.instance[0][12] = [['0', [{ id: 'message-1' }]]]
 
         const tree = renderSections()
 
+        expect(tree.root.findAllByType('MessagesSection')).toHaveLength(0)
         expect(tree.root.findAllByType('EmailSection')).toHaveLength(0)
+        expect(tree.root.findAllByType('MainSection')).toHaveLength(1)
     })
 })

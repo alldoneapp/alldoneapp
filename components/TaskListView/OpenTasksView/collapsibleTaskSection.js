@@ -1,7 +1,7 @@
 /**
- * AT-3027 - the "Messages" and "Calendar" sections of a day on the open-tasks board are collapsed
- * to their first few tasks, each with its own expand / collapse chevron (the same `ShowMoreButton`
- * the main list uses).
+ * AT-3027 - the "Calendar" section of a day on the open-tasks board is collapsed to its first few
+ * tasks, with its own expand / collapse chevron (the same `ShowMoreButton` the main list uses).
+ * (The "Messages" section used the same helper until AT-3301 moved email tasks into the main list.)
  *
  * Product decisions (Karsten, 2026-11-13):
  *   - every displayed day, not only today; every section of every day is toggled independently;
@@ -18,7 +18,6 @@
 
 export const COLLAPSED_SECTION_TASK_LIMIT = 3
 
-export const MESSAGES_SECTION_KEY = 'messages'
 export const CALENDAR_SECTION_KEY = 'calendar'
 
 const taskCountOf = taskList => (Array.isArray(taskList) ? taskList.length : 0)

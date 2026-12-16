@@ -6,7 +6,6 @@ import { useSelector, useDispatch } from 'react-redux'
 import LoadingData from '../UIComponents/LoadingData'
 import CustomSideMenu from '../SidebarMenu/CustomSideMenu'
 import TopBarColumn from '../TopBar/TopBarColumn'
-import DetailViewStatusColumn from '../TopBar/StatusColumn/DetailViewStatusColumn'
 import Header from './ChatDV/Header'
 import NavigationBar from '../NavigationBar/NavigationBar'
 import { DV_TAB_CHAT_BOARD, DV_TAB_CHAT_NOTE, DV_TAB_CHAT_PROPERTIES } from '../../utils/TabNavigationConstants'
@@ -136,67 +135,61 @@ const ChatDetailedView = ({ navigation }) => {
                         overlay && { marginLeft: SIDEBAR_MENU_COLLAPSED_WIDTH },
                     ]}
                 >
-                    <DetailViewStatusColumn
-                        enabled={!isFullscreen || selectedTab === DV_TAB_CHAT_BOARD}
-                        actionCount={isFullscreen ? 1 : 4}
-                        withPrimary={selectedTab === DV_TAB_CHAT_BOARD && accessGranted}
-                    >
-                        <View style={{ flexDirection: 'column', flex: 1 }}>
-                            <Header
-                                navigation={navigation}
-                                projectId={projectId}
-                                chat={chat}
-                                assistantId={assistantId}
-                                setAssistantId={setAssistantId}
-                                isFullscreen={isFullscreen}
-                                setFullscreen={setFullscreen}
-                            />
+                    <View style={{ flexDirection: 'column', flex: 1 }}>
+                        <Header
+                            navigation={navigation}
+                            projectId={projectId}
+                            chat={chat}
+                            assistantId={assistantId}
+                            setAssistantId={setAssistantId}
+                            isFullscreen={isFullscreen}
+                            setFullscreen={setFullscreen}
+                        />
 
-                            <View style={{ flex: 1 }}>
-                                {!isFullscreen && accessGranted && (
-                                    <View style={mobile ? localStyles.navigationBar : undefined}>
-                                        <NavigationBar isSecondary tabs={navigationTabs} />
-                                    </View>
-                                )}
+                        <View style={{ flex: 1 }}>
+                            {!isFullscreen && accessGranted && (
+                                <View style={mobile ? localStyles.navigationBar : undefined}>
+                                    <NavigationBar isSecondary tabs={navigationTabs} />
+                                </View>
+                            )}
 
-                                {(() => {
-                                    switch (selectedTab) {
-                                        case DV_TAB_CHAT_BOARD:
-                                            return (
-                                                <ChatBoard
-                                                    chat={chat}
-                                                    projectId={projectId}
-                                                    chatTitle={chat?.title}
-                                                    members={chat?.usersFollowing}
-                                                    assistantId={assistantId}
-                                                    setAssistantId={setAssistantId}
-                                                    objectType={'chats'}
-                                                    isFullscreen={isFullscreen}
-                                                    setFullscreen={setFullscreen}
-                                                />
-                                            )
-                                        case DV_TAB_CHAT_PROPERTIES:
-                                            return <PropertiesView chat={chat} projectId={projectId} />
-                                        case DV_TAB_CHAT_NOTE:
-                                            return (
-                                                <NoteIntegration
-                                                    project={{ id: projectId }}
-                                                    noteId={chat?.noteId}
-                                                    objectId={chat.id}
-                                                    objectName={chat.title}
-                                                    objectPrivacy={chat.isPublicFor}
-                                                    isFullscreen={isFullscreen}
-                                                    setFullscreen={setFullscreen}
-                                                    objectType="topics"
-                                                    object={chat}
-                                                    creatorId={chat.creatorId}
-                                                />
-                                            )
-                                    }
-                                })()}
-                            </View>
+                            {(() => {
+                                switch (selectedTab) {
+                                    case DV_TAB_CHAT_BOARD:
+                                        return (
+                                            <ChatBoard
+                                                chat={chat}
+                                                projectId={projectId}
+                                                chatTitle={chat?.title}
+                                                members={chat?.usersFollowing}
+                                                assistantId={assistantId}
+                                                setAssistantId={setAssistantId}
+                                                objectType={'chats'}
+                                                isFullscreen={isFullscreen}
+                                                setFullscreen={setFullscreen}
+                                            />
+                                        )
+                                    case DV_TAB_CHAT_PROPERTIES:
+                                        return <PropertiesView chat={chat} projectId={projectId} />
+                                    case DV_TAB_CHAT_NOTE:
+                                        return (
+                                            <NoteIntegration
+                                                project={{ id: projectId }}
+                                                noteId={chat?.noteId}
+                                                objectId={chat.id}
+                                                objectName={chat.title}
+                                                objectPrivacy={chat.isPublicFor}
+                                                isFullscreen={isFullscreen}
+                                                setFullscreen={setFullscreen}
+                                                objectType="topics"
+                                                object={chat}
+                                                creatorId={chat.creatorId}
+                                            />
+                                        )
+                                }
+                            })()}
                         </View>
-                    </DetailViewStatusColumn>
+                    </View>
                 </CustomView>
             </TopBarColumn>
             {!mobile && loggedUser.isAnonymous && <CustomSideMenu navigation={navigation} isWeb />}

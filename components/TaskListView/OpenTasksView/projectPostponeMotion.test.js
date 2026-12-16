@@ -16,7 +16,6 @@ jest.mock('../../../utils/backends/openTasks', () => ({
     ACTIVE_GOALS_INDEX: 9,
     CALENDAR_TASK_INDEX: 10,
     EMPTY_SECTION_INDEX: 11,
-    MESSAGE_TASK_INDEX: 12,
 }))
 
 let mockState
@@ -78,7 +77,6 @@ const task = (id, extra = {}) => ({
 const today = ({
     main = [],
     calendar = [],
-    messages = [],
     workflow = [],
     suggested = [],
     emptyGoals = [],
@@ -95,7 +93,6 @@ const today = ({
     day[9] = activeGoals
     day[10] = calendar
     day[11] = emptyGoals
-    day[12] = messages
     return day
 }
 
@@ -123,10 +120,17 @@ describe('countTodayItemsLeftAfterProjectPostpone (AT-3188)', () => {
     const later = task('later', { dueDate: TOMORROW + 1000 })
     const theirs = task('theirs', { currentReviewerId: 'someone-else' })
 
-    it('counts nothing left when the preview hides every row of Today, across goal, calendar and message lists', () => {
+    // AT-3301: email tasks are rows of the main list, so they are counted (and hidden) with it.
+    it('counts nothing left when the preview hides every row of Today, across goal, calendar and email rows', () => {
         const meeting = task('meeting')
-        const email = task('email')
-        const day = today({ main: [['goal-a', [own]]], calendar: [['0', [meeting]]], messages: [['0', [email]]] })
+        const email = task('email', { gmailData: { messageId: 'msg-1' } })
+        const day = today({
+            main: [
+                ['goal-a', [own]],
+                ['0', [email]],
+            ],
+            calendar: [['0', [meeting]]],
+        })
         expect(countTodayItemsLeftAfterProjectPostpone(day, previewFor([own, meeting, email]))).toBe(0)
     })
 

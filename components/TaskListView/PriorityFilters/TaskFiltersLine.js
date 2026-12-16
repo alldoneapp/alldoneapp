@@ -54,8 +54,8 @@ const FILTER_PRIORITY_KEYS = [
     TASK_PRIORITY_NONE,
 ]
 const NO_TASK_TYPE_FILTERS = []
-// AT-3208: icons and labels of the board's Calendar and Messages sections, plus "Regular tasks" for
-// every row that is in neither of them.
+// AT-3208: icons and labels of the Calendar section and of email (message) tasks, plus "Regular
+// tasks" for every other row. Since AT-3301 message tasks are rows of the normal list, not a section.
 const FILTER_TASK_TYPES = [TASK_TYPE_FILTER_CALENDAR, TASK_TYPE_FILTER_MESSAGES, TASK_TYPE_FILTER_REGULAR]
 const TASK_TYPE_PRESENTATION = {
     [TASK_TYPE_FILTER_CALENDAR]: { label: 'Calendar task filter', icon: 'calendar' },

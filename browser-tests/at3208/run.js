@@ -83,7 +83,8 @@ function serve() {
 }
 
 const tid = id => `[data-testid="${id}"]`
-const ALL_MIXED = ['t1', 't2', 't3', 'w1', 'c1', 'c2', 'c3', 'm1', 'm2']
+// AT-3301: the message tasks m1/m2 are rows of the main list, priority-sorted with t1..t3.
+const ALL_MIXED = ['t1', 't2', 'm1', 't3', 'm2', 'w1', 'c1', 'c2', 'c3']
 const REGULAR_MIXED = ['t1', 't2', 't3', 'w1']
 const MIXED_CHIPS = ['calendar:Kalender 3', 'messages:Nachrichten 2', 'regular:Normale Aufgaben 4']
 
@@ -176,6 +177,25 @@ async function main() {
             await shot(page, '01-mixed-unfiltered')
         })
 
+        await check('AT-3301: message tasks are rows of the normal list, no Messages section', async () => {
+            const sectionOf = id =>
+                page.evaluate(
+                    rowId =>
+                        document
+                            .querySelector(`[data-testid="row-${rowId}"]`)
+                            .closest('[data-testid^="list-section-"]')
+                            .getAttribute('data-testid'),
+                    id
+                )
+            assert.equal(await sectionOf('m1'), 'list-section-3')
+            assert.equal(await sectionOf('m2'), 'list-section-3')
+            assert.equal(await page.locator(tid('list-section-12')).count(), 0)
+            assert.equal(await page.locator(tid('email-badge-m1')).count(), 1)
+            assert.equal(await page.locator(tid('email-badge-t1')).count(), 0)
+            const listed = await rows(page)
+            assert.equal(new Set(listed).size, listed.length, 'no row is listed twice')
+        })
+
         await check('Kalender alone shows only calendar tasks; switching it off restores the list', async () => {
             await click(page, 'task-type-filter-calendar')
             assert.deepEqual(await state(page), { types: ['calendar'], priorities: [] })
@@ -198,7 +218,7 @@ async function main() {
         await check('both types on together (OR), then each back off', async () => {
             await click(page, 'task-type-filter-calendar')
             await click(page, 'task-type-filter-messages')
-            assert.deepEqual(await rows(page), ['c1', 'c2', 'c3', 'm1', 'm2'])
+            assert.deepEqual(await rows(page), ['m1', 'm2', 'c1', 'c2', 'c3'])
             await shot(page, '04-both-types')
             await click(page, 'task-type-filter-calendar')
             assert.deepEqual(await rows(page), ['m1', 'm2'])
@@ -217,7 +237,7 @@ async function main() {
             await click(page, 'task-type-filter-messages')
             assert.deepEqual(await rows(page), ['c2'], 'no Must-do message exists')
             await click(page, 'task-priority-filter-must_do')
-            assert.deepEqual(await rows(page), ['c1', 'c2', 'c3', 'm1', 'm2'])
+            assert.deepEqual(await rows(page), ['m1', 'm2', 'c1', 'c2', 'c3'])
             await click(page, 'task-priority-filter-should_do')
             assert.deepEqual(await rows(page), ['m1'])
         })
@@ -234,7 +254,7 @@ async function main() {
             await day(page, 'messagesOnly')
             assert.deepEqual(await state(page), { types: [], priorities: [] })
             assert.deepEqual(await chips(page), ['messages:Nachrichten 1', 'regular:Normale Aufgaben 2'])
-            assert.deepEqual(await rows(page), ['f1', 'f2', 'fm1'])
+            assert.deepEqual(await rows(page), ['f1', 'fm1', 'f2'])
             await shot(page, '06-day-messages-only')
         })
 
@@ -245,7 +265,7 @@ async function main() {
             assert.deepEqual(await state(page), { types: ['messages'], priorities: [] })
             assert.deepEqual(await rows(page), ['fm1'])
             await click(page, 'task-type-filter-messages')
-            assert.deepEqual(await rows(page), ['f1', 'f2', 'fm1'])
+            assert.deepEqual(await rows(page), ['f1', 'fm1', 'f2'])
         })
 
         await check(
@@ -294,7 +314,7 @@ async function main() {
             await shot(page, '11-regular-and-calendar')
             await click(page, 'task-type-filter-calendar')
             await click(page, 'task-type-filter-messages')
-            assert.deepEqual(await rows(page), [...REGULAR_MIXED, 'm1', 'm2'])
+            assert.deepEqual(await rows(page), ['t1', 't2', 'm1', 't3', 'm2', 'w1'])
             await click(page, 'task-type-filter-calendar')
             assert.deepEqual(await state(page), { types: ['regular', 'messages', 'calendar'], priorities: [] })
             assert.deepEqual(await rows(page), ALL_MIXED)
@@ -325,7 +345,7 @@ async function main() {
             assert.deepEqual(await chips(page), ['calendar:Kalender 1', 'messages:Nachrichten 1'])
             assert.deepEqual(await rows(page), ['rc1'])
             await click(page, 'task-type-filter-calendar')
-            assert.deepEqual(await rows(page), ['rc1', 'rm1'])
+            assert.deepEqual(await rows(page), ['rm1', 'rc1'])
             await shot(page, '13-day-no-regular')
         })
 
@@ -380,7 +400,7 @@ async function main() {
                 assert.equal(await all.locator(tid('project-team')).count(), 0, 'team has no regular task that day')
                 await shot(all, '16-all-projects-day-switch')
                 await click(all, 'task-type-filter-messages')
-                assert.deepEqual(await rows(all), ['f1', 'f2', 'fm1', 'tm1'])
+                assert.deepEqual(await rows(all), ['f1', 'fm1', 'f2', 'tm1'])
 
                 await day(all, 'neither')
                 assert.deepEqual(await state(all), { types: [], priorities: [] })

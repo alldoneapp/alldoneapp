@@ -5,7 +5,7 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
 ## Gmail Follow-Up Tasks
 
 - Gmail follow-up tasks created from labeling prompts use `task.gmailData.origin === 'gmail_label_follow_up'`.
-- Since AT-3151 every email task, these included, is listed under Messages on the open-tasks board (see "All email tasks under Messages" below). The old rule "follow-ups stay in the normal list" no longer holds.
+- Since AT-3301 every email task, these included, is an ordinary row of the open-tasks board again (main list, or Suggested / Mentions / Workflow like any other task). The Messages section of AT-3151 is gone; see "Email tasks are ordinary list rows" below.
 - Do not rewrite or sanitize the task title text for Gmail follow-up tasks. If the assistant-created title contains a Gmail link, leave it as-is.
 - In the task list row, the Gmail affordance should be rendered as an inline left tag/chip using `SocialText`'s `leftCustomElement`, not as an absolutely-positioned icon. This keeps wrapping correct so continuation lines align under the chip instead of under the first text token after it.
 - Opening a Gmail follow-up task from the chip should target the specific Gmail message (the newest linked one, `gmailData.latestMessage`, since AT-3200) and should prefer an account-aware URL flow. Current helpers live in `utils/Gmail/gmailTaskUtils.js` and `functions/Gmail/serverSideGmailLabelingSync.js`.
@@ -498,7 +498,7 @@ names the person. Pinned by `functions/Email/emailTaskBundle.test.js`, the AT-31
 `assistantHelper.test.js`, `serverSideGmailLabelingSync.test.js`, `toolSchemas.test.js` and
 `mcpServerSimple.test.js`.
 
-## All email tasks under Messages (AT-3151, 2026-11-24)
+## All email tasks under Messages (AT-3151, 2026-11-24) — superseded by AT-3301
 
 Karsten saw email tasks with the Email badge in the normal list of a project while other email tasks
 of the same project were under Messages. Cause: `getTaskTypeIndex` (openTasks.js) routed only
@@ -530,6 +530,33 @@ counts).
 Pinned by the AT-3151 block in `utils/backends/openTasks.test.js` and by
 `utils/Gmail/emailTaskOrigin.test.js`. The second test checks that the helper agrees with the badge
 helpers.
+
+## Email tasks are ordinary list rows (AT-3301, 2026-12-16)
+
+Karsten: "Nachrichten Tasks nicht in einem gesonderten Bereich in der Task Liste anzeigen sondern
+einfach als normaler Teil der Taskliste." The Messages section (and `MESSAGE_TASK_INDEX` = 12) is
+gone; **the AT-3151 section above is history.**
+
+- `getTaskTypeIndex` has no email rule any more. An email task follows the rules of every other
+  task (decided with Karsten: "wie Nicht-E-Mail-Tasks"): mention → Mentions, shared → Workflow,
+  assistant suggestion → Suggested, meeting → Calendar, everything else → main list. It is
+  priority/sortIndex-sorted, draggable, grouped by goal and counts towards the main list's show-more
+  budget like any task. "Newest message first" (`sortTasksByLastMessage`,
+  `getEmailTaskActivityTime`) was removed with the section.
+- The Calendar section stays (Karsten, AT-3301).
+- The Messages filter chip (AT-3208) keeps working: it asks `isMessageTask(task)` (openTasks.js:
+  `gmailData` and at most one user, the old bucket's scope) instead of a bucket. Observed and
+  workstream rows stay "regular", as before. See `state-and-performance.md`.
+- Removed with the bucket: `MessagesSection` (+ its collapse key), the bucket in "select all"
+  (`DateBarOrganizeModalItem`), hashtag filtering, project-postpone counts, All projects counts,
+  the drag-mode subtask order exception and the `moveToTomorrowGoalReminderDateIfThereAreNotMoreTasks`
+  exception. Email tasks reach all of these through the main bucket now.
+- The day array has 12 entries again (0–11). Slot 12 is retired; do not reuse it casually.
+
+Pinned by `utils/backends/openTasksMessageTasks.test.js` (real watcher pipeline: main list,
+priority order, goal groups, no duplicates on update, completion), the AT-3301 block in
+`openTasks.test.js`, the AT-3301 cases in `taskPriorityFilterHelper.test.js` and
+`browser-tests/at3208` (check "AT-3301: message tasks are rows of the normal list").
 
 ## A reply task ends when the owner answers or archives the email (UNIFIED_INBOX_PLAN §7, 2026-12-04)
 

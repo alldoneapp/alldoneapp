@@ -10,12 +10,12 @@ import {
     ESTIMATION_TASKS_INDEX,
     MAIN_TASK_INDEX,
     MENTION_TASK_INDEX,
-    MESSAGE_TASK_INDEX,
     OBSERVED_TASKS_INDEX,
     STREAM_AND_USER_TASKS_INDEX,
     SUGGESTED_TASK_INDEX,
     TODAY_DATE,
     WORKFLOW_TASK_INDEX,
+    isMessageTask,
 } from '../../../utils/backends/openTasks'
 import { ESTIMATION_0_MIN, getEstimationRealValue } from '../../../utils/EstimationHelper'
 import { normalizeTaskPriority, TASK_PRIORITY_NONE } from '../../../utils/TaskPriority'
@@ -29,7 +29,7 @@ import { checkIfSelectedProject } from '../../SettingsView/ProjectsSettings/Proj
 // AT-2377: the Calendar section is grouped by goal exactly like the main list, so it belongs here.
 // This drives the priority/VM filters AND the per-day amount + estimation in the date header, so
 // leaving it out would make the header disagree with what the day actually renders.
-const getTasksByGoalIndexes = () => [MAIN_TASK_INDEX, MENTION_TASK_INDEX, CALENDAR_TASK_INDEX, MESSAGE_TASK_INDEX]
+const getTasksByGoalIndexes = () => [MAIN_TASK_INDEX, MENTION_TASK_INDEX, CALENDAR_TASK_INDEX]
 const getTasksByUserIndexes = () => [
     SUGGESTED_TASK_INDEX,
     WORKFLOW_TASK_INDEX,
@@ -107,21 +107,24 @@ const sumSectionTasks = (section, callback) => {
     })
 }
 
-// AT-3208: the task-type filters. A task's type is the board section the open-tasks watcher already
-// sorted it into (`getTaskTypeIndex` in openTasks.js): calendar-derived tasks live in
-// CALENDAR_TASK_INDEX, every email-origin task in MESSAGE_TASK_INDEX. Reusing the bucket keeps the
-// filter and the board in agreement — a task is "a calendar task" exactly when it renders in the
-// Calendar section. Resolved at call time for the same circular-import reason as above.
-// A "regular" task is every listed row that is neither a calendar nor a message task (main list,
-// mentions, suggestions, workflow, observed, stream/user sections), so the three types split every
-// row of the day exactly once.
+// AT-3208: the task-type filters. A calendar task is one the open-tasks watcher sorted into the
+// Calendar section (CALENDAR_TASK_INDEX), so filter and board agree.
+// AT-3301: email tasks have no section of their own any more; they are ordinary rows of the main
+// list (or Suggested / Mentions). The Messages chip therefore asks the task itself (`isMessageTask`:
+// email origin, own task) instead of a bucket. Observed and workstream rows stay "regular", as they
+// were when the Messages bucket existed. Resolved at call time for the same circular-import reason.
+// A "regular" task is every listed row that is neither a calendar nor a message task, so the three
+// types split every row of the day exactly once.
 export const TASK_TYPE_FILTER_CALENDAR = 'calendar'
 export const TASK_TYPE_FILTER_MESSAGES = 'messages'
 export const TASK_TYPE_FILTER_REGULAR = 'regular'
 export const TASK_TYPE_FILTER_KEYS = [TASK_TYPE_FILTER_CALENDAR, TASK_TYPE_FILTER_MESSAGES, TASK_TYPE_FILTER_REGULAR]
-const getTaskTypeFilterKey = typeIndex => {
+const getTaskTypeFilterKey = (typeIndex, task) => {
     if (typeIndex === CALENDAR_TASK_INDEX) return TASK_TYPE_FILTER_CALENDAR
-    if (typeIndex === MESSAGE_TASK_INDEX) return TASK_TYPE_FILTER_MESSAGES
+    if (typeIndex === OBSERVED_TASKS_INDEX || typeIndex === STREAM_AND_USER_TASKS_INDEX) {
+        return TASK_TYPE_FILTER_REGULAR
+    }
+    if (isMessageTask(task)) return TASK_TYPE_FILTER_MESSAGES
     return TASK_TYPE_FILTER_REGULAR
 }
 
@@ -183,7 +186,7 @@ export const filterOpenTasksSectionsByPriority = (openTasks, selectedPriorities,
 export const filterOpenTasksSectionsByType = (openTasks, selectedTypes) => {
     if (!selectedTypes || selectedTypes.length === 0) return openTasks
     return filterOpenTasksSections(openTasks, (task, typeIndex) =>
-        selectedTypes.includes(getTaskTypeFilterKey(typeIndex))
+        selectedTypes.includes(getTaskTypeFilterKey(typeIndex, task))
     )
 }
 
@@ -246,7 +249,7 @@ export const collectTaskTypeCounts = instances => {
         if (!instance) return
         ;(instance.sections || []).forEach(section => {
             sumSectionTasks(section, (task, isObservedTask, typeIndex) => {
-                const typeKey = getTaskTypeFilterKey(typeIndex)
+                const typeKey = getTaskTypeFilterKey(typeIndex, task)
                 counts[typeKey] = (counts[typeKey] || 0) + 1
                 if (typeKey !== TASK_TYPE_FILTER_REGULAR) available++
             })

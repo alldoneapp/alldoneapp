@@ -30,9 +30,6 @@ import { resolveAssistantForProjectObject } from '../../../AdminPanel/Assistants
 import AttachmentDropZone from '../../../Feeds/CommentsTextInput/AttachmentDropZone'
 import { selectAssistantEnabledFor } from '../../Utils/assistantEnabledScope'
 import { endBotSpinnerWait } from '../../Utils/botSpinnerTrigger'
-import useVirtualKeyboardVisible from '../../../../hooks/useVirtualKeyboardVisible'
-import { STATUS_COLUMN_PRIMARY_SIZE } from '../../../TopBar/StatusColumn/statusColumnLayout'
-import { DETAIL_COLUMN_PRIMARY, StatusColumnSlotsContext } from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
 import useHomeIndicatorLift from '../../../../hooks/useHomeIndicatorLift'
 import { readCommentDraft, saveCommentDraft, clearCommentDraft } from '../../../../utils/commentDraftStore'
 import { CHAT_COMPOSER_LIFT, getChatComposerLift } from '../chatComposerLayout'
@@ -65,8 +62,6 @@ export default function ChatInput({
 }) {
     const dispatch = useDispatch()
     const homeIndicatorLift = useHomeIndicatorLift()
-    const keyboardVisible = useVirtualKeyboardVisible()
-    const primarySlot = React.useContext(StatusColumnSlotsContext)?.nodes[DETAIL_COLUMN_PRIMARY]
     const isMentionModalOpen = useSelector(state => state.openModals[MENTION_MODAL_ID])
     const quotedNoteText = useSelector(state => state.quotedNoteText)
     const quotedText = useSelector(state => state.quotedText)
@@ -460,9 +455,10 @@ export default function ChatInput({
             testID="full-chat-image-drop-zone"
             style={[
                 localStyles.inputContainer,
-                (homeIndicatorLift > 0 || keyboardVisible) && {
-                    bottom: getChatComposerLift(homeIndicatorLift, keyboardVisible),
-                },
+                // Keep the floating composer clear of the iOS home indicator
+                // now that #root no longer reserves that region (0 elsewhere,
+                // and 0 while the keyboard is open — see useHomeIndicatorLift).
+                homeIndicatorLift > 0 && { bottom: getChatComposerLift(homeIndicatorLift) },
                 containerStyle,
             ]}
             disabled={disabledEdition}
@@ -514,7 +510,7 @@ export default function ChatInput({
                         : {
                               target: sendDictationSlot,
                               empty: isComposerTextEmpty(inputText),
-                              style: primarySlot ? localStyles.columnMic : localStyles.sendSlotMic,
+                              style: localStyles.sendSlotMic,
                           }
                 }
                 onSendSlotDictationChange={setMicInSendSlot}
@@ -580,11 +576,6 @@ const localStyles = StyleSheet.create({
         paddingRight: 0,
     },
     // The size and corners of the icon-only primary Button the Send button is (AT-3025).
-    columnMic: {
-        width: STATUS_COLUMN_PRIMARY_SIZE,
-        height: STATUS_COLUMN_PRIMARY_SIZE,
-        borderRadius: STATUS_COLUMN_PRIMARY_SIZE / 2,
-    },
     sendSlotMic: {
         minWidth: 40,
         height: 40,

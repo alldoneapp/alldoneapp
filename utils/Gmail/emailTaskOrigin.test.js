@@ -1,4 +1,4 @@
-import { getEmailTaskActivityTime, isEmailOriginTask } from './emailTaskOrigin'
+import { isEmailOriginTask } from './emailTaskOrigin'
 import { isGmailLabelFollowUpTask, isInboxSummaryGmailTask } from './gmailTaskUtils'
 
 // AT-3151 - synthetic fixtures only.
@@ -43,26 +43,5 @@ describe('isEmailOriginTask', () => {
     it('tolerates missing input', () => {
         expect(isEmailOriginTask(null)).toBe(false)
         expect(isEmailOriginTask(undefined)).toBe(false)
-    })
-})
-
-describe('getEmailTaskActivityTime', () => {
-    it('takes the newest email timestamp the task carries', () => {
-        expect(
-            getEmailTaskActivityTime({
-                messageData: { lastMessageAt: 5 },
-                gmailData: { receivedAt: 3, lastEmailReceivedAt: 7, bundle: { lastItemAt: 6 } },
-            })
-        ).toBe(7)
-    })
-
-    it('falls back to the creation time, then to 0', () => {
-        expect(getEmailTaskActivityTime({ gmailData: { messageId: 'm' }, created: 42 })).toBe(42)
-        expect(getEmailTaskActivityTime({ gmailData: { messageId: 'm' } })).toBe(0)
-        expect(getEmailTaskActivityTime(null)).toBe(0)
-    })
-
-    it('ignores non-numeric timestamps', () => {
-        expect(getEmailTaskActivityTime({ gmailData: { receivedAt: 'yesterday' }, created: NaN })).toBe(0)
     })
 })

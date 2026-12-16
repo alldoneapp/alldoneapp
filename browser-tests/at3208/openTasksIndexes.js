@@ -12,4 +12,5 @@ export const STREAM_AND_USER_TASKS_INDEX = 8
 export const ACTIVE_GOALS_INDEX = 9
 export const CALENDAR_TASK_INDEX = 10
 export const EMPTY_SECTION_INDEX = 11
-export const MESSAGE_TASK_INDEX = 12
+// AT-3301: no Messages bucket any more; the Messages chip asks the task (same rule as openTasks.js).
+export const isMessageTask = task => !!task && !!task.gmailData && (task.userIds || []).length <= 1

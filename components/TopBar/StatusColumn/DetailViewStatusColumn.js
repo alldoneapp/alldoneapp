@@ -21,7 +21,10 @@ import { InStatusColumnSlotContext } from './statusColumnSlotContext'
 
 export const DETAIL_COLUMN_BACK = 'back'
 export const DETAIL_COLUMN_ACTIONS = 'actions'
-export const DETAIL_COLUMN_PRIMARY = 'detail-primary'
+
+// Sized for the back button and up to four actions (the goal header has five; the size falls back to
+// 40 or 36 where they would not fit above the "+").
+const DETAIL_COLUMN_GROUPS = [{ buttons: 1 }, { buttons: 4 }]
 
 // The nearest column frame whose slots content may move into: a detail view's, or a bottom sheet's
 // (BottomSheet: its close button and primary action). A frame without a column provides null, so a
@@ -60,12 +63,8 @@ export function useStatusColumnSlots({ active, buttonSize }) {
     return { value, setNode, filled }
 }
 
-export default function DetailViewStatusColumn({ enabled = true, withPrimary = false, actionCount = 4, children }) {
-    const column = useStatusColumn({
-        enabled,
-        withPrimary,
-        groups: [{ buttons: 1 }, { buttons: actionCount }],
-    })
+export default function DetailViewStatusColumn({ enabled = true, children }) {
+    const column = useStatusColumn({ enabled, groups: DETAIL_COLUMN_GROUPS })
     // The capsules stay mounted, only hidden, while another owner holds the column. A header button
     // that opens a bottom sheet (the ⋯, the assistant) on the outer display hands the column to that
     // sheet (SheetStatusColumn); unmounting the capsules then unmounted the button, whose sheet closed
@@ -97,18 +96,6 @@ export default function DetailViewStatusColumn({ enabled = true, withPrimary = f
                             </StatusColumnGroup>
                         </div>
                     ))}
-                    {column.primary && (
-                        <div
-                            ref={setNode(DETAIL_COLUMN_PRIMARY)}
-                            data-testid="status-column-primary"
-                            style={{
-                                position: 'fixed',
-                                pointerEvents: 'auto',
-                                ...column.primary,
-                                ...(!filled[DETAIL_COLUMN_PRIMARY] && HIDDEN_SLOT_STYLE),
-                            }}
-                        />
-                    )}
                 </StatusColumnBar>
             )}
             {children}

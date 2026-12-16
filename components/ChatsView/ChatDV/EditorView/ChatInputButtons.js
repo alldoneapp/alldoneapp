@@ -43,7 +43,6 @@ export default function ChatInputButtons({
     micInSendSlot,
 }) {
     const dispatch = useDispatch()
-    const [compact, setCompact] = React.useState(false)
     const blockShortcuts = useSelector(state => state.blockShortcuts)
 
     const addAttachmentTag = (text, uri) => {
@@ -94,10 +93,7 @@ export default function ChatInputButtons({
         : 'Send'
 
     return (
-        <View
-            style={localStyles.buttonContainer}
-            onLayout={({ nativeEvent }) => setCompact(nativeEvent.layout.width < 420)}
-        >
+        <View style={localStyles.buttonContainer}>
             <View style={[localStyles.buttonSection]}>
                 {!disabledEdition && (
                     <AddFeedAttachButton
@@ -149,9 +145,7 @@ export default function ChatInputButtons({
                     >
                         <Button
                             ref={ref => (this.clearBtnRef = ref)}
-                            title={compact ? null : translate('Clear')}
-                            accessibilityLabel={translate('Clear')}
-                            iconColor={compact ? colors.Text03 : undefined}
+                            title={translate('Clear')}
                             type="secondary"
                             icon="clear-formatting"
                             onPress={onClear}
@@ -161,8 +155,6 @@ export default function ChatInputButtons({
                     </Hotkeys>
                 )}
                 <SubmitButton
-                    editing={editing}
-                    compact={compact}
                     onSubmit={onSubmit}
                     title={translate(sendButtonText)}
                     disabled={!inputText}

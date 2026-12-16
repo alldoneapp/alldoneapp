@@ -29,7 +29,8 @@ beforeAll(() => {
         ACTIVE_GOALS_INDEX: 9,
         CALENDAR_TASK_INDEX: 10,
         EMPTY_SECTION_INDEX: 11,
-        MESSAGE_TASK_INDEX: 12,
+        // AT-3301: the Messages bucket is gone; the chip asks the task (same rule as openTasks.js).
+        isMessageTask: task => !!task && !!task.gmailData && (task.userIds || []).length <= 1,
     })
 })
 
@@ -68,6 +69,20 @@ const makePersistedTask = (id, priority, estimation = 0) => {
     return task
 }
 
+// AT-3301: email tasks are ordinary rows of the main list. `messageTasks` in the fixtures below are
+// therefore email-origin tasks merged into the main list's goal groups, not a section of their own.
+const asMessageTask = task => ({ ...task, gmailData: { messageId: `msg-${task.id}` }, userIds: ['user-1'] })
+
+const mergeIntoGoalGroups = (groups, extraGroups) => {
+    const merged = groups.map(([goalId, tasks]) => [goalId, [...tasks]])
+    extraGroups.forEach(([goalId, tasks]) => {
+        const existing = merged.find(([id]) => id === goalId)
+        if (existing) existing[1].push(...tasks)
+        else merged.push([goalId, [...tasks]])
+    })
+    return merged
+}
+
 const makeSection = (
     date,
     {
@@ -84,7 +99,10 @@ const makeSection = (
     section[0] = date // DATE_TASK_INDEX
     section[1] = 0 // AMOUNT_TASKS_INDEX
     section[2] = 0 // ESTIMATION_TASKS_INDEX
-    section[3] = mainTasks // MAIN_TASK_INDEX
+    section[3] = mergeIntoGoalGroups(
+        mainTasks,
+        messageTasks.map(([goalId, tasks]) => [goalId, tasks.map(asMessageTask)])
+    ) // MAIN_TASK_INDEX
     section[4] = [] // MENTION_TASK_INDEX
     section[5] = [] // SUGGESTED_TASK_INDEX
     section[6] = workflowTasks // WORKFLOW_TASK_INDEX
@@ -93,7 +111,6 @@ const makeSection = (
     section[9] = activeGoals // ACTIVE_GOALS_INDEX
     section[10] = calendarTasks // CALENDAR_TASK_INDEX
     section[11] = emptyGoals // EMPTY_SECTION_INDEX
-    section[12] = messageTasks // MESSAGE_TASK_INDEX
     return section
 }
 
@@ -461,16 +478,14 @@ describe('task type filters', () => {
         const [day] = filterOpenTasksSectionsByType([mixedDay()], ['calendar'])
         expect(ids(day, 10)).toEqual(['meeting-must', 'meeting-none'])
         expect(day[3]).toEqual([])
-        expect(day[12]).toEqual([])
         expect(day[6]).toEqual([])
         expect(day[1]).toBe(2)
         expect(day[2]).toBe(75)
     })
 
-    test('Messages keeps only the Messages section', () => {
+    test('Messages keeps only the email tasks, which are rows of the main list (AT-3301)', () => {
         const [day] = filterOpenTasksSectionsByType([mixedDay()], ['messages'])
-        expect(ids(day, 12)).toEqual(['mail-should', 'mail-none'])
-        expect(day[3]).toEqual([])
+        expect(ids(day, 3)).toEqual(['mail-should', 'mail-none'])
         expect(day[10]).toEqual([])
         expect(day[1]).toBe(2)
     })
@@ -478,8 +493,7 @@ describe('task type filters', () => {
     test('both types together combine with OR', () => {
         const [day] = filterOpenTasksSectionsByType([mixedDay()], ['calendar', 'messages'])
         expect(ids(day, 10)).toEqual(['meeting-must', 'meeting-none'])
-        expect(ids(day, 12)).toEqual(['mail-should', 'mail-none'])
-        expect(day[3]).toEqual([])
+        expect(ids(day, 3)).toEqual(['mail-should', 'mail-none'])
         expect(day[1]).toBe(4)
     })
 
@@ -487,7 +501,6 @@ describe('task type filters', () => {
         const byType = filterOpenTasksSectionsByType([mixedDay()], ['calendar', 'messages'])
         const [day] = filterOpenTasksSectionsByPriority(byType, ['must_do'])
         expect(ids(day, 10)).toEqual(['meeting-must'])
-        expect(day[12]).toEqual([])
         expect(day[3]).toEqual([])
         expect(day[6]).toEqual([])
         expect(day[1]).toBe(1)
@@ -495,7 +508,7 @@ describe('task type filters', () => {
 
     test('the priority filter alone still matches message tasks by priority', () => {
         const [day] = filterOpenTasksSectionsByPriority([mixedDay()], ['should_do'])
-        expect(ids(day, 12)).toEqual(['mail-should'])
+        expect(ids(day, 3)).toEqual(['mail-should'])
         expect(day[1]).toBe(1)
     })
 
@@ -546,6 +559,40 @@ describe('task type filters', () => {
         expect(result).toEqual({ counts: { regular: 1 }, available: 0 })
     })
 
+    // AT-3301: without a Messages bucket the chip must still find email tasks wherever the normal
+    // routing puts them, and keep the rows it did not count as messages before.
+    test('an own email task counts as a message in Main, Suggested and Mentions', () => {
+        const section = makeSection('0', { messageTasks: [['0', [makeTask('mail-main')]]] })
+        section[4] = [['0', [asMessageTask(makeTask('mail-mention'))]]]
+        section[5] = [['assistant-1', [['0', [asMessageTask(makeTask('mail-suggested'))]]]]]
+        const result = collectTaskTypeCounts([{ sections: [section] }])
+        expect(result).toEqual({ counts: { messages: 3 }, available: 3 })
+        const [day] = filterOpenTasksSectionsByType([section], ['messages'])
+        expect(day[1]).toBe(3)
+    })
+
+    test('shared workflow, observed and workstream email tasks stay regular, as before', () => {
+        const shared = { ...asMessageTask(makeTask('mail-shared')), userIds: ['user-1', 'user-2'] }
+        const section = makeSection('0', {
+            workflowTasks: [['user-2', [['0', [shared]]]]],
+            observedTasks: [['user-3', [['0', [asMessageTask(makeTask('mail-observed'))]]]]],
+        })
+        section[8] = [['user-4', [['0', [asMessageTask(makeTask('mail-stream'))]]]]]
+        expect(collectTaskTypeCounts([{ sections: [section] }])).toEqual({ counts: { regular: 3 }, available: 0 })
+    })
+
+    test('a normal task in the same goal group as an email task is not a message', () => {
+        const section = makeSection('0', {
+            mainTasks: [['goal-1', [makeTask('plain')]]],
+            messageTasks: [['goal-1', [makeTask('mail')]]],
+        })
+        expect(ids(section, 3)).toEqual(['plain', 'mail'])
+        const [messagesOnly] = filterOpenTasksSectionsByType([section], ['messages'])
+        expect(ids(messagesOnly, 3)).toEqual(['mail'])
+        const [regularOnly] = filterOpenTasksSectionsByType([section], ['regular'])
+        expect(ids(regularOnly, 3)).toEqual(['plain'])
+    })
+
     test('subtasks are not counted as typed rows', () => {
         const result = collectTaskTypeCounts([
             {
@@ -588,7 +635,6 @@ describe('regular task type filter', () => {
         expect(userIds(day, 6)).toEqual(['workflow'])
         expect(userIds(day, 7)).toEqual(['observed'])
         expect(day[10]).toEqual([])
-        expect(day[12]).toEqual([])
         expect(day[1]).toBe(6)
         expect(day[2]).toBe(10 + 20 + 1 + 2 + 15)
     })
@@ -597,13 +643,12 @@ describe('regular task type filter', () => {
         const [day] = filterOpenTasksSectionsByType([mixedDay()], ['regular', 'calendar'])
         expect(ids(day, 3)).toEqual(['main-must', 'main-none'])
         expect(ids(day, 10)).toEqual(['meeting-must'])
-        expect(day[12]).toEqual([])
         expect(day[1]).toBe(7)
     })
 
     test('regular + messages combine with OR and only drop the calendar rows', () => {
         const [day] = filterOpenTasksSectionsByType([mixedDay()], ['regular', 'messages'])
-        expect(ids(day, 12)).toEqual(['mail-should'])
+        expect(ids(day, 3)).toEqual(['main-must', 'main-none', 'mail-should'])
         expect(day[10]).toEqual([])
         expect(day[1]).toBe(7)
     })
@@ -612,7 +657,7 @@ describe('regular task type filter', () => {
         const [day] = filterOpenTasksSectionsByType([mixedDay()], ['calendar', 'messages', 'regular'])
         expect(day[1]).toBe(8)
         expect(ids(day, 10)).toEqual(['meeting-must'])
-        expect(ids(day, 12)).toEqual(['mail-should'])
+        expect(ids(day, 3)).toEqual(['main-must', 'main-none', 'mail-should'])
     })
 
     test('combined with a priority filter the groups combine with AND', () => {

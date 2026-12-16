@@ -42,10 +42,8 @@ import {
     getTaskTypeIndex,
     MAIN_TASK_INDEX,
     MENTION_TASK_INDEX,
-    MESSAGE_TASK_INDEX,
     OBSERVED_TASKS_INDEX,
     reconcileInitialSnapshotChanges,
-    sortTasksByLastMessage,
     STREAM_AND_USER_TASKS_INDEX,
     SUGGESTED_TASK_INDEX,
     taskBelongsInOpenBoard,
@@ -149,10 +147,10 @@ describe('calendar tasks in their own section', () => {
         expect(CALENDAR_TASK_INDEX).not.toBe(MAIN_TASK_INDEX)
     })
 
-    it('puts an inbox summary email task in the Messages section (AT-3151)', () => {
+    it('puts an inbox summary email task in the normal list (AT-3301)', () => {
         const emailTask = { ...baseTask, gmailData: { messageId: 'message-1' } }
 
-        expect(getTaskTypeIndex(emailTask, false, false)).toBe(MESSAGE_TASK_INDEX)
+        expect(getTaskTypeIndex(emailTask, false, false)).toBe(MAIN_TASK_INDEX)
     })
 
     it('still routes mention, workflow and suggested tasks to their own sections', () => {
@@ -168,60 +166,6 @@ describe('calendar tasks in their own section', () => {
 
         expect(getTaskTypeIndex(calendarTask, true, false)).toBe(OBSERVED_TASKS_INDEX)
         expect(getTaskTypeIndex(calendarTask, false, true)).toBe(STREAM_AND_USER_TASKS_INDEX)
-    })
-})
-
-// UNIFIED_INBOX_PLAN.md - a conversation that needs the user's reply gets its own Messages section.
-describe('reply tasks in the Messages section', () => {
-    const baseTask = { genericData: null, suggestedBy: null, userIds: ['user-1'] }
-    const replyTask = { ...baseTask, gmailData: { messageId: 'm1' }, messageData: { needsReply: true } }
-
-    it('routes a task that needs a reply into the messages bucket', () => {
-        expect(getTaskTypeIndex(replyTask, false, false)).toBe(MESSAGE_TASK_INDEX)
-    })
-
-    it('keeps an assistant-suggested reply task in Messages', () => {
-        expect(getTaskTypeIndex({ ...replyTask, suggestedBy: 'assistant-1' }, false, false)).toBe(MESSAGE_TASK_INDEX)
-    })
-
-    it('keeps an answered email reply task in Messages: needsReply no longer decides the section (AT-3151)', () => {
-        expect(getTaskTypeIndex({ ...replyTask, messageData: { needsReply: false } }, false, false)).toBe(
-            MESSAGE_TASK_INDEX
-        )
-    })
-
-    it('leaves workflow, observed, stream and assistant-board tasks where they were', () => {
-        expect(getTaskTypeIndex({ ...replyTask, userIds: ['user-1', 'user-2'] }, false, false)).toBe(
-            WORKFLOW_TASK_INDEX
-        )
-        expect(getTaskTypeIndex(replyTask, true, false)).toBe(OBSERVED_TASKS_INDEX)
-        expect(getTaskTypeIndex(replyTask, false, true)).toBe(STREAM_AND_USER_TASKS_INDEX)
-        expect(getTaskTypeIndex(replyTask, false, false, true)).toBe(MAIN_TASK_INDEX)
-    })
-
-    it('uses a slot no other section uses', () => {
-        expect([CALENDAR_TASK_INDEX, EMPTY_SECTION_INDEX, MAIN_TASK_INDEX]).not.toContain(MESSAGE_TASK_INDEX)
-    })
-
-    it('sorts email tasks without reply data by their own email time', () => {
-        const sorted = sortTasksByLastMessage([
-            { id: 'reply', messageData: { lastMessageAt: 200 }, gmailData: { receivedAt: 200 } },
-            { id: 'plain', gmailData: { receivedAt: 300 } },
-            { id: 'bundle', gmailData: { receivedAt: 50, bundle: { lastItemAt: 400 } } },
-            { id: 'continued', gmailData: { receivedAt: 10, lastEmailReceivedAt: 250 } },
-            { id: 'legacy', gmailData: { messageId: 'm' }, created: 100 },
-            { id: 'undated', gmailData: { messageId: 'm' } },
-        ])
-        expect(sorted.map(task => task.id)).toEqual(['bundle', 'plain', 'continued', 'reply', 'legacy', 'undated'])
-    })
-
-    it('sorts the newest message first and keeps undated tasks last', () => {
-        const sorted = sortTasksByLastMessage([
-            { id: 'a', messageData: { lastMessageAt: 100 } },
-            { id: 'b' },
-            { id: 'c', messageData: { lastMessageAt: 300 } },
-        ])
-        expect(sorted.map(task => task.id)).toEqual(['c', 'a', 'b'])
     })
 })
 
@@ -312,10 +256,12 @@ describe('All Projects open task selection', () => {
     })
 })
 
-// AT-3151 - every email task belongs in Messages, whatever `messageData.needsReply` says. Before,
-// only `needsReply === true` routed there, so email tasks with the Email badge were split between
-// Messages and the main list. Synthetic fixtures only; no real mail content is needed.
-describe('AT-3151: all email tasks in the Messages section', () => {
+// AT-3301 - email tasks are ordinary rows of the task list. AT-3151 had put every own email task
+// (decided by `gmailData`) into a separate Messages section; that section is gone. An email task
+// now follows exactly the rules of any other task: mention -> Mentions, shared -> Workflow,
+// suggestion -> Suggested, meeting -> Calendar, everything else -> main list (decided with Karsten:
+// "wie Nicht-E-Mail-Tasks"). Synthetic fixtures only; no real mail content is needed.
+describe('AT-3301: email tasks are ordinary list rows', () => {
     const baseTask = { genericData: null, suggestedBy: null, calendarData: null, gmailData: null, userIds: ['user-1'] }
     const followUpGmailData = {
         origin: 'gmail_label_follow_up',
@@ -332,21 +278,13 @@ describe('AT-3151: all email tasks in the Messages section', () => {
         ['needsReply missing in messageData', { lastMessageAt: 1000 }],
         ['no messageData at all', undefined],
         ['messageData null', null],
-    ])('routes a labeling follow-up email task with %s to Messages', (label, messageData) => {
-        expect(getTaskTypeIndex({ ...followUpTask, messageData }, false, false)).toBe(MESSAGE_TASK_INDEX)
+    ])('puts a labeling follow-up email task with %s in the main list', (label, messageData) => {
+        expect(getTaskTypeIndex({ ...followUpTask, messageData }, false, false)).toBe(MAIN_TASK_INDEX)
     })
 
-    it('routes a legacy inbox-summary email task (badge without origin) to Messages', () => {
+    it('puts legacy inbox-summary, Microsoft and collection email tasks in the main list', () => {
         const legacy = { ...baseTask, gmailData: { gmailEmail: 'owner@example.com', unreadMails: 3 } }
-        expect(getTaskTypeIndex(legacy, false, false)).toBe(MESSAGE_TASK_INDEX)
-    })
-
-    it('routes a Microsoft mailbox email task to Messages', () => {
         const outlook = { ...baseTask, gmailData: { provider: 'microsoft', messageId: 'ms-1', webUrl: 'https://x' } }
-        expect(getTaskTypeIndex(outlook, false, false)).toBe(MESSAGE_TASK_INDEX)
-    })
-
-    it('routes an email collection to-do (AT-3135 bundle, no messageData) to Messages', () => {
         const bundleTodo = {
             ...baseTask,
             gmailData: {
@@ -355,47 +293,52 @@ describe('AT-3151: all email tasks in the Messages section', () => {
                 bundle: { id: 'b1', key: 'buyer-inquiries', label: 'Marketplace', itemCount: 2, lastItemAt: 2000 },
             },
         }
-        expect(getTaskTypeIndex(bundleTodo, false, false)).toBe(MESSAGE_TASK_INDEX)
+        expect(getTaskTypeIndex(legacy, false, false)).toBe(MAIN_TASK_INDEX)
+        expect(getTaskTypeIndex(outlook, false, false)).toBe(MAIN_TASK_INDEX)
+        expect(getTaskTypeIndex(bundleTodo, false, false)).toBe(MAIN_TASK_INDEX)
     })
 
-    it('routes an assistant-suggested email task to Messages, reply or not', () => {
-        expect(getTaskTypeIndex({ ...followUpTask, suggestedBy: 'assistant-1' }, false, false)).toBe(MESSAGE_TASK_INDEX)
-    })
-
-    it('routes an email task that also carries mention data to Messages', () => {
-        expect(getTaskTypeIndex({ ...followUpTask, genericData: { type: 'mention' } }, false, false)).toBe(
-            MESSAGE_TASK_INDEX
+    it('routes suggested, mention, shared and meeting email tasks like non-email tasks', () => {
+        expect(getTaskTypeIndex({ ...followUpTask, suggestedBy: 'assistant-1' }, false, false)).toBe(
+            SUGGESTED_TASK_INDEX
         )
-    })
-
-    it('keeps shared workflow, observed, stream and assistant-board email tasks where they were', () => {
+        expect(getTaskTypeIndex({ ...followUpTask, genericData: { type: 'mention' } }, false, false)).toBe(
+            MENTION_TASK_INDEX
+        )
         expect(getTaskTypeIndex({ ...followUpTask, userIds: ['user-1', 'user-2'] }, false, false)).toBe(
             WORKFLOW_TASK_INDEX
         )
+        expect(getTaskTypeIndex({ ...followUpTask, calendarData: { eventId: 'e1' } }, false, false)).toBe(
+            CALENDAR_TASK_INDEX
+        )
+    })
+
+    it('keeps observed, stream and assistant-board email tasks where they were', () => {
         expect(getTaskTypeIndex(followUpTask, true, false)).toBe(OBSERVED_TASKS_INDEX)
         expect(getTaskTypeIndex(followUpTask, false, true)).toBe(STREAM_AND_USER_TASKS_INDEX)
         expect(getTaskTypeIndex(followUpTask, false, false, true)).toBe(MAIN_TASK_INDEX)
     })
 
-    it('leaves non-email tasks unchanged, even when they carry message data', () => {
-        expect(getTaskTypeIndex(baseTask, false, false)).toBe(MAIN_TASK_INDEX)
-        expect(getTaskTypeIndex({ ...baseTask, messageData: { needsReply: false } }, false, false)).toBe(
-            MAIN_TASK_INDEX
-        )
-        expect(getTaskTypeIndex({ ...baseTask, suggestedBy: 'assistant-1' }, false, false)).toBe(SUGGESTED_TASK_INDEX)
-        expect(getTaskTypeIndex({ ...baseTask, genericData: { type: 'mention' } }, false, false)).toBe(
-            MENTION_TASK_INDEX
-        )
-        expect(getTaskTypeIndex({ ...baseTask, calendarData: { eventId: 'e1' } }, false, false)).toBe(
-            CALENDAR_TASK_INDEX
-        )
-        expect(getTaskTypeIndex({ ...baseTask, userIds: ['user-1', 'user-2'] }, false, false)).toBe(WORKFLOW_TASK_INDEX)
+    it('gives an email task the same section as the same task without email data', () => {
+        const variants = [
+            {},
+            { suggestedBy: 'assistant-1' },
+            { genericData: { type: 'mention' } },
+            { userIds: ['user-1', 'user-2'] },
+            { calendarData: { eventId: 'e1' } },
+        ]
+        variants.forEach(variant => {
+            const plain = { ...baseTask, ...variant }
+            expect(getTaskTypeIndex({ ...plain, gmailData: followUpGmailData }, false, false)).toBe(
+                getTaskTypeIndex(plain, false, false)
+            )
+        })
     })
 
     it('does not change the section when needsReply flips on an email task', () => {
         const before = getTaskTypeIndex({ ...followUpTask, messageData: { needsReply: true } }, false, false)
         const after = getTaskTypeIndex({ ...followUpTask, messageData: { needsReply: false } }, false, false)
-        expect(before).toBe(MESSAGE_TASK_INDEX)
+        expect(before).toBe(MAIN_TASK_INDEX)
         expect(after).toBe(before)
     })
 })

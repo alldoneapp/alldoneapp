@@ -51,7 +51,7 @@ import { enqueueOpenTasksBackgroundHydration } from './openTasksBackgroundQueue'
 import { getRecentlyCompletedTasks, subscribeToRecentCompletions } from './Tasks/recentCompletionsPrefetch'
 import { isTaskMovingOutOfProject, subscribeLocalTaskProjectMoves } from './Tasks/localTaskProjectMoves'
 import { scheduleTaskColdStartCachePersist } from '../InitialLoad/taskColdStartCache'
-import { getEmailTaskActivityTime, isEmailOriginTask } from '../Gmail/emailTaskOrigin'
+import { isEmailOriginTask } from '../Gmail/emailTaskOrigin'
 
 export const TODAY_DATE = '0'
 
@@ -69,17 +69,12 @@ export const ACTIVE_GOALS_INDEX = 9
 // "Calendar" section in the task list. AT-2252 had merged them into MAIN_TASK_INDEX; three
 // follow-up tickets (AT-2259, AT-2270, AT-2351) then fought to place a meeting sensibly inside
 // a priority-sorted list, so the merge is reverted for calendar tasks.
-//
-// Email tasks never got bucket 11 back (it rendered nowhere on the open-tasks board). Since AT-3151
-// every email-origin task goes to MESSAGE_TASK_INDEX below instead.
 export const CALENDAR_TASK_INDEX = 10
 export const EMPTY_SECTION_INDEX = 11
-// The "Messages" section (UNIFIED_INBOX_PLAN.md), like meetings get the Calendar one. AT-3151: it
-// holds EVERY task that came from an email (`gmailData`, the marker of the Email badge, see
-// utils/Gmail/emailTaskOrigin.js), whether or not `messageData.needsReply` is set - reply tasks,
-// no-reply email tasks, labeling follow-ups, legacy inbox-summary tasks and AT-3135 collection
-// to-dos alike. Newest email first, never priority-sorted.
-export const MESSAGE_TASK_INDEX = 12
+// Index 12 was the "Messages" bucket (UNIFIED_INBOX_PLAN.md, AT-3151). AT-3301 retired it: email
+// tasks are ordinary rows again and are bucketed like any other task (main list, Suggested,
+// Mentions, Workflow). The Messages filter chip finds them by their email origin instead
+// (`isMessageTask` below). Do not reuse 12 for something else without checking old snapshots.
 
 export const NOT_PARENT_GOAL_INDEX = '0'
 
@@ -1166,11 +1161,9 @@ export const getTaskTypeIndex = (task, areObservedTasks, areStreamAndUserTasks, 
     // handled by this assistant must therefore render like a regular task even when its workflow
     // history already contains multiple reviewers.
     if (assistantProfileMode && task.workflowTask === true) return MAIN_TASK_INDEX
-    // AT-3151: every email task of the user goes to Messages, decided by its email origin and not by
-    // `messageData.needsReply` (which used to split email tasks between Messages and the main list).
-    // It stays there even when the assistant suggested it; the row keeps its suggestion controls.
-    // Shared workflow tasks (more than one user) keep their Workflow section, as decided for AT-3151.
-    if (!assistantProfileMode && isEmailOriginTask(task) && userIds.length <= 1) return MESSAGE_TASK_INDEX
+    // AT-3301: email tasks have no section of their own any more. They follow exactly the rules of
+    // every other task below: a mention goes to Mentions, a suggestion to Suggested, a shared task to
+    // Workflow and everything else into the normal, priority-sorted main list.
     if (genericData) return MENTION_TASK_INDEX
     if (userIds.length > 1) return WORKFLOW_TASK_INDEX
     if (suggestedBy) return SUGGESTED_TASK_INDEX
@@ -1493,25 +1486,24 @@ const sortTasksListThatHaveNewTasks = (storedTasks, listsToSort) => {
             // AT-2377: the Calendar section orders its own tasks chronologically by event start, so
             // priority must not reshuffle them here.
             storedTasks[date][taskTypeIndex][taskParentGoalId] =
-                taskTypeIndex === CALENDAR_TASK_INDEX
-                    ? taskList
-                    : taskTypeIndex === MESSAGE_TASK_INDEX
-                      ? sortTasksByLastMessage(taskList)
-                      : sortTasksByPriority(taskList)
+                taskTypeIndex === CALENDAR_TASK_INDEX ? taskList : sortTasksByPriority(taskList)
         }
     }
 }
 
-// Newest conversation first; a task without a timestamp keeps its place at the end. Email tasks
-// without reply data (AT-3151) sort by their own email timestamps (getEmailTaskActivityTime).
-export const sortTasksByLastMessage = taskList =>
-    [...taskList].sort((a, b) => getEmailTaskActivityTime(b) - getEmailTaskActivityTime(a))
+/**
+ * AT-3301: a "message task" is a task of the user that came from an email (`gmailData`, the marker
+ * of the Email badge). It used to be decided by the Messages bucket; now that email tasks are
+ * ordinary rows, the Messages filter chip asks this instead. Same scope the bucket had (AT-3151):
+ * own tasks only, so a shared workflow email task stays a regular task for the filter.
+ */
+export const isMessageTask = task => !!task && isEmailOriginTask(task) && (task.userIds || []).length <= 1
 
 const generateOpenTasksArray = (storedTasks, dayDateFormated, amountOfTasksByDate, estimationByDate) => {
     const tasksByDateAndStep = Object.entries(storedTasks).sort((a, b) => a[0] - b[0])
     const openTasksArray = storedTasks[dayDateFormated]
         ? []
-        : [[dayDateFormated, 0, 0, [], [], [], [], [], [], [], [], [], []]]
+        : [[dayDateFormated, 0, 0, [], [], [], [], [], [], [], [], []]]
 
     for (let i = 0; i < tasksByDateAndStep.length; i++) {
         const dateElement = tasksByDateAndStep[i]
@@ -1562,12 +1554,11 @@ const generateOpenTasksArray = (storedTasks, dayDateFormated, amountOfTasksByDat
         }
 
         const calendarTasks = taskByType[CALENDAR_TASK_INDEX] ? Object.entries(taskByType[CALENDAR_TASK_INDEX]) : []
-        const messageTasks = taskByType[MESSAGE_TASK_INDEX] ? Object.entries(taskByType[MESSAGE_TASK_INDEX]) : []
 
         // A goal counts as empty only when NOTHING renders under it. Calendar tasks are grouped by
         // goal inside the Calendar section, so a goal holding only meetings has visible content and
         // must not also be listed as an empty goal - it would render its header twice.
-        const goalIdsWithTasks = new Set([...mainTasks, ...calendarTasks, ...messageTasks].map(data => data[0]))
+        const goalIdsWithTasks = new Set([...mainTasks, ...calendarTasks].map(data => data[0]))
         const emptyGoals = activeGoals.filter(goal => !goalIdsWithTasks.has(goal.id))
 
         openTasksArray.push([
@@ -1583,7 +1574,6 @@ const generateOpenTasksArray = (storedTasks, dayDateFormated, amountOfTasksByDat
             activeGoals,
             calendarTasks,
             emptyGoals,
-            messageTasks,
         ])
     }
 
@@ -2513,21 +2503,11 @@ export const taskToShowInAllProjects = (instanceKey, filteredOpenTasks) => {
             })
         }
 
-        let currentMessageTasksCount = 0
-        if (originalTasksByDate[MESSAGE_TASK_INDEX]) {
-            originalTasksByDate[MESSAGE_TASK_INDEX].forEach(tasksByGoal => {
-                if (tasksByGoal && Array.isArray(tasksByGoal[1])) {
-                    currentMessageTasksCount += tasksByGoal[1].length
-                }
-            })
-        }
-
         // Check if this date should be included in the output
         const shouldInclude =
             currentMainTasksCount > 0 ||
             currentSuggestedTasksCount > 0 ||
             currentCalendarTasksCount > 0 ||
-            currentMessageTasksCount > 0 ||
             currentWorkflowTasksCount > 0 ||
             currentEmptyGoalsCount > 0
 
@@ -2536,25 +2516,22 @@ export const taskToShowInAllProjects = (instanceKey, filteredOpenTasks) => {
             const newTasksByDateEntry = [...originalTasksByDate] // Start with a shallow copy
 
             // Count every visible task type so projects containing only one of these sections remain visible.
-            // Email tasks (AT-3151) are all in MESSAGE_TASK_INDEX and counted with the messages.
+            // Email tasks (AT-3301) are ordinary main/suggested/workflow rows and counted with those.
             newTasksByDateEntry[AMOUNT_TASKS_INDEX] =
                 currentMainTasksCount +
                 currentSuggestedTasksCount +
                 currentCalendarTasksCount +
-                currentMessageTasksCount +
                 currentWorkflowTasksCount
 
             // AT-2377: the show-more arrow must not appear on a day that hides nothing but meetings,
             // which always render in full inside the Calendar section.
-            // Messages render in full in their own section too, so they count here like meetings.
-            newTasksByDateEntry.hasCalendarTasks = currentCalendarTasksCount + currentMessageTasksCount > 0
+            newTasksByDateEntry.hasCalendarTasks = currentCalendarTasksCount > 0
             newTasksByDateEntry.nonCalendarTasksCount =
                 currentMainTasksCount + currentSuggestedTasksCount + currentWorkflowTasksCount
 
             // Preserve task types that should be VISIBLE in "All Projects" view
             newTasksByDateEntry[MAIN_TASK_INDEX] = originalTasksByDate[MAIN_TASK_INDEX] || []
             newTasksByDateEntry[CALENDAR_TASK_INDEX] = originalTasksByDate[CALENDAR_TASK_INDEX] || []
-            newTasksByDateEntry[MESSAGE_TASK_INDEX] = originalTasksByDate[MESSAGE_TASK_INDEX] || []
             newTasksByDateEntry[SUGGESTED_TASK_INDEX] = originalTasksByDate[SUGGESTED_TASK_INDEX] || [] // Display suggested tasks
             newTasksByDateEntry[WORKFLOW_TASK_INDEX] = originalTasksByDate[WORKFLOW_TASK_INDEX] || [] // Display workflow tasks
 

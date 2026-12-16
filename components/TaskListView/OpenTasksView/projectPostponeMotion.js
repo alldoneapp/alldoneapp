@@ -10,7 +10,6 @@ import {
     EMPTY_SECTION_INDEX,
     MAIN_TASK_INDEX,
     MENTION_TASK_INDEX,
-    MESSAGE_TASK_INDEX,
     OBSERVED_TASKS_INDEX,
     STREAM_AND_USER_TASKS_INDEX,
     SUGGESTED_TASK_INDEX,
@@ -85,7 +84,6 @@ export const countTodayItemsLeftAfterProjectPostpone = (day, entry, subtaskByTas
         goalsLeft +
         countGroups(day[MAIN_TASK_INDEX], entry, subtaskByTask, true) +
         countGroups(day[CALENDAR_TASK_INDEX], entry, subtaskByTask, true) +
-        countGroups(day[MESSAGE_TASK_INDEX], entry, subtaskByTask, true) +
         countNestedGroups(day[WORKFLOW_TASK_INDEX], entry, subtaskByTask) +
         countNestedGroups(day[SUGGESTED_TASK_INDEX], entry, subtaskByTask) +
         countNestedGroups(day[MENTION_TASK_INDEX], entry, subtaskByTask) +
