@@ -1123,7 +1123,7 @@ describe('ChatBoard scroll-driven fullscreen', () => {
         expect(() => scrollTo(tree, MAX_SCROLL / 2)).not.toThrow()
     })
 
-    // Pressing the bot line's X leaves the reader on the position that expanded the layout, so
+    // Pressing the exit-fullscreen X leaves the reader on the position that expanded the layout, so
     // reopening it on their next wheel tick would fight the close they just asked for.
     it('does not reopen after the DV collapses the layout until an edge is reached', () => {
         let tree
@@ -1143,7 +1143,7 @@ describe('ChatBoard scroll-driven fullscreen', () => {
             )
         })
 
-        // The DV collapses on its own (bot line close button), reader still mid-thread.
+        // The DV collapses on its own (exit-fullscreen X), reader still mid-thread.
         act(() => {
             tree.update(
                 <ChatBoard

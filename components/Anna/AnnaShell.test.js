@@ -674,6 +674,99 @@ it('saves keyboard resizing independently of pane visibility', () => {
     expect(Number(divider.getAttribute('aria-valuenow'))).toBe(initial + 20)
 })
 
+// AT-3310: on the iPhone Duo's inner display Both starts split at the fold (475.5px; jsdom's layout
+// is the whole window, so the chat starts at 468.5px), and the divider drags from there: by touch,
+// by keyboard, and two taps put it back on the fold.
+describe('the divider at the iPhone Duo fold', () => {
+    const originalHeight = window.innerHeight
+    const originalMatchMedia = window.matchMedia
+    const FOLD_WIDTH = 475.5 - 7
+    beforeEach(() => {
+        window.innerWidth = 951
+        window.innerHeight = 669
+        window.matchMedia = query => ({
+            matches: query === '(pointer: coarse)',
+            addEventListener: jest.fn(),
+            removeEventListener: jest.fn(),
+            addListener: jest.fn(),
+            removeListener: jest.fn(),
+        })
+        HTMLElement.prototype.setPointerCapture = jest.fn(function (id) {
+            this.__capture = id
+        })
+        HTMLElement.prototype.hasPointerCapture = jest.fn(function (id) {
+            return this.__capture === id
+        })
+        HTMLElement.prototype.releasePointerCapture = jest.fn(function () {
+            this.__capture = undefined
+        })
+    })
+    afterEach(() => {
+        window.innerHeight = originalHeight
+        if (originalMatchMedia) window.matchMedia = originalMatchMedia
+        else delete window.matchMedia
+        delete HTMLElement.prototype.setPointerCapture
+        delete HTMLElement.prototype.hasPointerCapture
+        delete HTMLElement.prototype.releasePointerCapture
+    })
+    const divider = () => document.querySelector('.anna-divider')
+    const pointer = (type, clientX) =>
+        act(() => {
+            const event = new MouseEvent(type, { bubbles: true, clientX, button: 0 })
+            Object.defineProperty(event, 'pointerId', { value: 7 })
+            divider().dispatchEvent(event)
+        })
+
+    it('is a focusable, enabled separator starting on the fold', () => {
+        setAnnaLayout('split')
+        render(content(1))
+        expect(document.querySelector('.anna-shell').classList.contains('anna-on-fold')).toBe(true)
+        expect(divider().getAttribute('tabindex')).toBe('0')
+        expect(divider().getAttribute('aria-disabled')).toBeNull()
+        expect(Number(divider().getAttribute('aria-valuenow'))).toBe(FOLD_WIDTH)
+        expect(Number(divider().getAttribute('aria-valuemax'))).toBe(951 - 14 - 320)
+        expect(divider().dataset.atFold).toBe('true')
+    })
+
+    it('drags by touch from where the finger took it, and two taps return it to the fold', () => {
+        setAnnaLayout('split')
+        render(content(1))
+        // The finger lands 10px right of the chat's edge, on the divider's touch area.
+        pointer('pointerdown', FOLD_WIDTH + 10)
+        expect(divider().classList.contains('anna-divider-dragging')).toBe(true)
+        pointer('pointermove', FOLD_WIDTH + 10 - 60)
+        expect(Number(divider().getAttribute('aria-valuenow'))).toBe(FOLD_WIDTH - 60)
+        pointer('pointerup', FOLD_WIDTH + 10 - 60)
+        expect(divider().classList.contains('anna-divider-dragging')).toBe(false)
+        expect(divider().dataset.atFold).toBe('false')
+        expect(window.localStorage.getItem('anna-chat-fold-shift:u1')).toBe('-60')
+        // The desktop's saved width is untouched.
+        expect(window.localStorage.getItem('anna-chat-width:u1')).toBe('420')
+        const at = FOLD_WIDTH - 60 + 7
+        pointer('pointerdown', at)
+        pointer('pointerup', at)
+        pointer('pointerdown', at)
+        pointer('pointerup', at)
+        expect(Number(divider().getAttribute('aria-valuenow'))).toBe(FOLD_WIDTH)
+        expect(window.localStorage.getItem('anna-chat-fold-shift:u1')).toBeNull()
+    })
+
+    it('moves by keyboard and snaps back near the fold', () => {
+        setAnnaLayout('split')
+        render(content(1))
+        const key = name =>
+            act(() => divider().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })))
+        key('ArrowRight')
+        expect(Number(divider().getAttribute('aria-valuenow'))).toBe(FOLD_WIDTH + 20)
+        key('ArrowLeft')
+        expect(divider().dataset.atFold).toBe('true')
+        key('End')
+        expect(Number(divider().getAttribute('aria-valuenow'))).toBe(951 - 14 - 320)
+        key('Home')
+        expect(Number(divider().getAttribute('aria-valuenow'))).toBe(340)
+    })
+})
+
 it.each(['edit', 'zoom'])('cancels pending result navigation when the user chooses to %s', async action => {
     jest.useFakeTimers()
     const visibility = jest.spyOn(document, 'hidden', 'get').mockReturnValue(false)
@@ -4151,7 +4244,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(mockScrollToLatest).toHaveBeenCalledTimes(1)
     })
 
-    it('places the screen picker beside the right screen close X in Both, gives the chat full height without a header or X, and opens Both from Anna alone', () => {
+    it('places the screen picker beside the right screen close X in Both, gives the chat full height without a header (a floating X only), and opens Both from Anna alone', () => {
         setAnnaLayout('split')
         render(shellWithSidebar())
         const chatClose = () => document.querySelector('[data-testid="anna-chat-close"]')
@@ -4160,7 +4253,10 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         const screenClose = () => stageBar()?.querySelector('[data-testid="anna-screen-close"]') ?? null
         const openBoth = () => document.querySelector('.anna-header [data-testid="anna-open-both"]')
         expect(document.querySelector('.anna-conversation > .anna-header')).toBeNull()
-        expect(chatClose()).toBeNull()
+        // AT-3308: the chat card's X floats over the conversation, not in a header row.
+        expect(chatClose().parentElement.classList.contains('anna-conversation')).toBe(true)
+        expect(chatClose().classList.contains('anna-chat-float-close')).toBe(true)
+        expect(chatClose().getAttribute('aria-label')).toBe('Close chat')
         expect(screenClose().getAttribute('aria-label')).toBe('Close Alldone')
         expect(screenPicker().closest('.anna-stage-bar-center')).toBeTruthy()
         expect(screenPicker().closest('.anna-stage-bar')).toBe(stageBar())
@@ -4180,6 +4276,35 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(document.querySelector('.anna-conversation > .anna-header')).toBeNull()
         expect(screenPicker().closest('.anna-stage-bar-center')).toBeTruthy()
         expect(screenPicker().closest('.anna-stage-bar')).toBe(stageBar())
+    })
+
+    it("leaves Both for Alldone alone from the chat card's floating X in one click, keeping the screen beside it as it was (AT-3308)", () => {
+        setAnnaLayout('split')
+        render(shellWithSidebar())
+        const workspace = screen.getByLabelText('Real workspace editor')
+        workspace.value = 'Keep my note'
+        const chatClose = document.querySelector('[data-testid="anna-chat-close"]')
+        // A real button, reachable with the keyboard.
+        expect(chatClose.tagName).toBe('BUTTON')
+        expect(chatClose.getAttribute('type')).toBe('button')
+        expect(chatClose.tabIndex).toBe(0)
+        // The right pane's own X is still there and still leaves Anna alone (unchanged).
+        expect(document.querySelector('.anna-stage-bar [data-testid="anna-screen-close"]')).toBeTruthy()
+
+        chatClose.focus()
+        // Enter acts on keydown, before the composer's document listener cancels it (annaKeyboard.js).
+        act(() => {
+            chatClose.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+        })
+        expect(shell().contains('anna-fullscreen')).toBe(true)
+        expect(document.querySelector('[data-testid="anna-chat-close"]')).toBeNull()
+        expect(document.querySelector('[data-testid="anna-screen-close"]')).toBeNull()
+        // Alldone stays mounted with its state: same element, same text, nothing unmounted.
+        expect(screen.getByLabelText('Real workspace editor')).toBe(workspace)
+        expect(workspace.value).toBe('Keep my note')
+        expect(mockUnmounts).toBe(0)
+        expect(layoutButton('alldone').getAttribute('aria-pressed')).toBe('true')
+        expect(layoutButton('chat').getAttribute('aria-pressed')).toBe('false')
     })
 
     // Stands in for TopBarContainer on Alldone's root screen.

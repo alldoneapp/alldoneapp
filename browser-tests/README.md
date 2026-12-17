@@ -832,6 +832,21 @@ Up/Down, Escape, shortcut 7) and the phone bottom sheet. The page loads the app'
 node browser-tests/at3219/run.js [screenshotDir]
 ```
 
+### `at3312/` — the "Anna on top" card outlined in the selected option's fill
+
+Real `MainSectionTabsHeader` ('sectionsTop') beside a fixed-size Followed / All stand-in, at 1100 px
+(desktop) and 358 px (phone), light and dark, in All projects and in a yellow, red and default
+project. Asserts that all four sides of the card's border compute to exactly the selected option's
+(or More's) background colour, carry the identical colour token in their DOM style (e.g.
+`var(--ad-Grey200)` on both) and are 3px solid; then switches All projects → yellow → red →
+default → All projects → red on one mount and checks again each time, and the four contexts give
+four colours. With `--baseline` it also compares the card, group, option, toggle and frame boxes
+with a geometry dump taken on the base branch (`--dump`), which must be identical.
+
+```bash
+node browser-tests/at3312/run.js [screenshotDir] [--dump file] [--baseline file]
+```
+
 ### `at3251/` — live recording waveform on an iPhone-sized screen
 
 Real `RambleButton` (gesture, phases, recording pill, hold overlay), `RecordingWaveform` and
@@ -852,3 +867,19 @@ invalid value, plus the anonymous shared-link viewer, in de and en. Every accoun
 and the project settings row; the anonymous viewer keeps the simple sidebar; Settings has no
 "Sidebar navigation" row. `initFirebase()` runs with the placeholder env and every request that
 leaves the harness server is aborted. On master the same run fails 18 of its 34 checks.
+
+### `at3307/` — no "active assistant" bar in the fullscreen chat
+
+Real topic-chat and task-chat detail-view headers (`ChatsView/ChatDV/Header`,
+`TaskDetailedView/Header/Header`, plus the DV tab bar) above real `MessageItem`s on the real redux
+store, desktop/tablet/mobile, light and dark, with synthetic messages (one of them asks about "the
+active assistant"). Only the author lookup is stubbed (`at3236/setup.js`) and every non-local
+request is aborted. In fullscreen it asserts that the header shows no assistant name or Gold and
+nothing under the title line, that every message renders with its author, and that the chrome
+fullscreen drops stays below the enter/exit threshold gap of `chatScrollFullscreen.js` (read from
+the source). `--no-assert --out <dir>` records the same screens from another checkout (the old
+layout from master). On master the run fails on the first check.
+
+```bash
+node browser-tests/at3307/run.js [--skip-build] [--no-assert] [--out <dir>]
+```

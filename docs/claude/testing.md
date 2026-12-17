@@ -100,3 +100,11 @@ on `master` too. Run them only with both variables unset, best in a throwaway cl
 (`env -u GIT_DIR -u GIT_WORK_TREE npx jest __tests__/Ci…`), and never with uncommitted work.
 That makes the git-fixture suites pass; `CiDeployCredentials` and
 `CiFirebaseFunctionsDeployment` still fail in the VM for other environment reasons.
+
+**CI git tests and an exported `GIT_DIR` (2026-12-17, AT-3308).** `__tests__/CiDeployMarkers.test.js`,
+`CiFunctionSelection.test.js` and friends build throwaway repos in temp dirs with plain `git`. In a shell
+that exports `GIT_DIR`/`GIT_WORK_TREE` (the AI VMs do), every one of those git calls hits the real
+checkout instead: it committed the working tree as "Fixture" onto the feature branch and rewrote the
+local `deployed/*` tags. Run them with `env -u GIT_DIR -u GIT_WORK_TREE npx jest …`, or leave `__tests__/Ci*`
+out of local runs. Recovery: `git reset --soft HEAD~1` and
+`git fetch --force origin 'refs/tags/deployed/*:refs/tags/deployed/*'`.
