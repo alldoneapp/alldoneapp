@@ -17,13 +17,24 @@ import {
 } from '../../../utils/dailyPlan/dailyPlanModel'
 import { formatWorkingHoursRange } from '../../../utils/meetingTimeToday'
 import { planStyles as s } from './dailyPlanStyles'
-import { TIER_LABEL_KEYS, TIER_SHORT_KEYS, getDestinationLabel, getRowReason } from './dailyPlanText'
+import { TIER_LABEL_KEYS, TIER_SHORT_KEYS, getDestinationLabel, getHeaderNote, getRowReason } from './dailyPlanText'
 
 const nextInCycle = (list, value) => list[(list.indexOf(value) + 1) % list.length]
 
-/** Cross-project capacity: one budget for the whole day, the bar, and the per-project line. */
+/**
+ * Cross-project capacity: one budget for the whole day, the bar, and the per-project line.
+ *
+ * AT-3315: the big figure is the WHOLE working day's free time ("free all day"), the budget the
+ * plan fills (computePlanCapacity, unchanged). The header button shows something else, the time
+ * still free from now (or "Done for today"); `headerNote` says so in one line, also after hours,
+ * so the two figures are never read as the same number. The time statistics link sits under the
+ * calculation line that carries the meeting time.
+ */
 export function CapacityCard({
     capacity,
+    meetingView,
+    onOpenTimeStatistics,
+    nowMs,
     summary,
     grouped,
     projectsById,
@@ -39,6 +50,7 @@ export function CapacityCard({
     const fillRatio = budget > 0 ? Math.min(1, used / budget) : used > 0 ? 1 : 0
     const over = summary.isOverBudget
     const range = formatWorkingHoursRange(capacity.workingHours)
+    const headerNote = getHeaderNote(meetingView, nowMs)
     const meetingsText = capacity.provisional
         ? translate('dailyPlan meetings assumed', { duration: formatPlanDuration(capacity.meetingMinutes) })
         : translate('dailyPlan meetings known', { duration: formatPlanDuration(capacity.meetingMinutes) })
@@ -50,7 +62,9 @@ export function CapacityCard({
                 <Text style={s.capacityBig} testID="daily-plan-time-to-work">
                     {formatPlanDuration(capacity.freeMinutes)}
                 </Text>
-                <Text style={s.capacityLabel}>{translate('meetingTime time to work')}</Text>
+                <Text style={s.capacityLabel} testID="daily-plan-free-all-day-label">
+                    {translate('dailyPlan free all day')}
+                </Text>
                 <Text style={s.capacityBig} testID="daily-plan-planned">
                     {formatPlanDuration(used)}
                 </Text>
@@ -87,6 +101,21 @@ export function CapacityCard({
                     ? ` · ${translate('dailyPlan unknown estimates', { count: summary.unknownEstimateCount })}`
                     : ''}
             </Text>
+            {!!onOpenTimeStatistics && (
+                <TouchableOpacity
+                    testID="daily-plan-time-statistics"
+                    accessibilityRole="link"
+                    style={s.statisticsLink}
+                    onPress={onOpenTimeStatistics}
+                >
+                    <Text style={s.statisticsLinkText}>{`${translate('Meeting time statistics')} →`}</Text>
+                </TouchableOpacity>
+            )}
+            {!!headerNote && (
+                <Text style={s.capacityDetail} testID="daily-plan-header-note">
+                    {headerNote}
+                </Text>
+            )}
             <Text style={s.capacityDetail} testID="daily-plan-order-note">
                 {translate('dailyPlan order note')}
                 {aheadCount > 0 ? ` ${translate('dailyPlan ahead count', { count: aheadCount })}` : ''}

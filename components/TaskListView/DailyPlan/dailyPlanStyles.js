@@ -142,6 +142,15 @@ export const planStyles = StyleSheet.create({
         color: colors.Text03,
         marginTop: 4,
     },
+    // AT-3315: "Time statistics" under the calculation line (the header no longer links there).
+    statisticsLink: {
+        alignSelf: 'flex-start',
+        marginTop: 2,
+    },
+    statisticsLinkText: {
+        ...styles.caption1,
+        color: colors.Primary100,
+    },
     barTrack: {
         height: 8,
         borderRadius: 4,
