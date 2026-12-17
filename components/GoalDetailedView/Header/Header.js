@@ -13,13 +13,14 @@ import { DV_TAB_GOAL_CHAT, DV_TAB_GOAL_NOTE } from '../../../utils/TabNavigation
 import ProjectHelper from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import DvBotButton from '../../UIControls/DvBotButton'
 import DvSearchButton from '../../UIControls/DvSearchButton'
+import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import DetailViewStatusColumn, {
     DETAIL_COLUMN_ACTIONS,
     DETAIL_COLUMN_BACK,
     StatusColumnSlot,
 } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-export default function Header({ goal, projectId, navigation, accessGranted, isFullscreen }) {
+export default function Header({ goal, projectId, navigation, accessGranted, isFullscreen, setFullscreen }) {
     const showGlobalSearchPopup = useSelector(state => state.showGlobalSearchPopup)
     const inlineBackButton = useSelector(state => state.isMiddleScreen || state.smallScreenNavigation)
     const mobile = useSelector(state => state.smallScreenNavigation)
@@ -106,6 +107,17 @@ export default function Header({ goal, projectId, navigation, accessGranted, isF
                                 <OpenInNewWindowButton />
                             </>
                         </StatusColumnSlot>
+                    </View>
+                )}
+                {isFullscreen && selectedTab === DV_TAB_GOAL_CHAT && accessGranted && (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={goal.id}
+                            assistantId={goal.assistantId}
+                            projectId={projectId}
+                            objectType={'goals'}
+                        />
                     </View>
                 )}
             </View>

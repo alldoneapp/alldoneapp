@@ -13,6 +13,8 @@ import TagList from './TagList'
 import { exitsOpenModals } from '../../ModalsManager/modalsManager'
 import { Dismissible } from 'react-dismissible'
 import SharedHelper from '../../../utils/SharedHelper'
+import { DV_TAB_CONTACT_CHAT } from '../../../utils/TabNavigationConstants'
+import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import { setProjectContactName } from '../../../utils/backends/Contacts/contactsFirestore'
 import ProjectMoveIndicator from '../../UIComponents/ProjectMoveIndicator'
 import DetailViewStatusColumn, {
@@ -20,10 +22,11 @@ import DetailViewStatusColumn, {
     StatusColumnSlot,
 } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-export default function Header({ contact, disabled, isFullscreen, projectId }) {
+export default function Header({ contact, disabled, isFullscreen, setFullscreen, projectId }) {
     const loggedUser = useSelector(state => state.loggedUser)
     const project = useSelector(state => state.loggedUserProjectsMap[projectId])
     const inlineBackButton = useSelector(state => state.isMiddleScreen || state.smallScreenNavigation)
+    const selectedNavItem = useSelector(state => state.selectedNavItem)
     const showGlobalSearchPopup = useSelector(state => state.showGlobalSearchPopup)
     const [inputWidth, setInputWidth] = useState(0)
     const [focused, setFocused] = useState(true)
@@ -92,10 +95,10 @@ export default function Header({ contact, disabled, isFullscreen, projectId }) {
     return (
         <DetailViewStatusColumn enabled={!isFullscreen}>
             <View
-                style={[localStyles.container, isFullscreen && localStyles.fullscreenChatContainer]}
+                style={[localStyles.container, isFullscreen && !accessGranted && localStyles.sharedChatContainer]}
                 dataSet={{ annaObjectType: 'contact', annaObjectId: contact.uid, annaProjectId: projectId }}
             >
-                <View style={[localStyles.upperHeader, isFullscreen && { paddingBottom: 8 }]}>
+                <View style={[localStyles.upperHeader, isFullscreen && { paddingBottom: accessGranted ? 16 : 8 }]}>
                     {inlineBackButton && accessGranted && (
                         <StatusColumnSlot slot={DETAIL_COLUMN_BACK}>
                             {columnButtonSize =>
@@ -192,6 +195,17 @@ export default function Header({ contact, disabled, isFullscreen, projectId }) {
                         <TagList project={project} contact={contact} />
                     </View>
                 )}
+                {isFullscreen && selectedNavItem === DV_TAB_CONTACT_CHAT && accessGranted && (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={contact.uid}
+                            assistantId={contact.assistantId}
+                            projectId={projectId}
+                            objectType={'contacts'}
+                        />
+                    </View>
+                )}
             </View>
         </DetailViewStatusColumn>
     )
@@ -205,8 +219,7 @@ const localStyles = StyleSheet.create({
         paddingBottom: 24,
         overflow: 'hidden',
     },
-    // AT-3307: the fullscreen chat header is just the title; no assistant bar reserves height.
-    fullscreenChatContainer: {
+    sharedChatContainer: {
         height: 'auto',
         paddingBottom: 0,
     },

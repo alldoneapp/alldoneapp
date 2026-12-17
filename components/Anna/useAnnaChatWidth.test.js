@@ -1,7 +1,7 @@
 import React, { useRef } from 'react'
 import { act, render } from '@testing-library/react'
 
-import useAnnaChatWidth from './useAnnaChatWidth'
+import useAnnaChatWidth, { FOLD_SNAP } from './useAnnaChatWidth'
 
 const originalWidth = window.innerWidth
 const originalHeight = window.innerHeight
@@ -22,6 +22,7 @@ beforeEach(() => {
     })
 })
 afterEach(() => {
+    window.localStorage.clear()
     window.innerWidth = originalWidth
     window.innerHeight = originalHeight
     delete window.matchMedia
@@ -151,5 +152,79 @@ describe('useAnnaChatWidth at the iPhone Duo fold', () => {
         render(<Probe />)
         expect(result.splitFits).toBe(false)
         expect(result.onFold).toBe(false)
+    })
+})
+
+/**
+ * AT-3310 (2026-12-17): on the iPhone Duo the divider drags by touch from the fold, about ±70px:
+ * the chat keeps MIN_CHAT_WIDTH (340), Alldone 320px with its frame. The fold is where it starts and
+ * where it snaps back to; the distance from it is saved apart from the desktop width.
+ */
+describe('useAnnaChatWidth dragged at the iPhone Duo fold', () => {
+    const FOLD_WIDTH = 475.5 - 56 - 7
+    const unfold = () => {
+        window.innerWidth = 951
+        window.innerHeight = 669
+        window.matchMedia = jest.fn(query => ({ matches: query === '(pointer: coarse)' }))
+        layoutLeft = 56
+        layoutWidth = 811
+    }
+
+    it('drags from 340px up to 320px left for Alldone, both sides of the fold', () => {
+        unfold()
+        render(<Probe />)
+        expect(result.atFold).toBe(true)
+        expect(result.maximum).toBe(811 - 14 - 320)
+        act(() => result.resize(1000))
+        expect(result.width).toBe(811 - 14 - 320)
+        expect(result.width - FOLD_WIDTH).toBeGreaterThan(60)
+        expect(result.atFold).toBe(false)
+        expect(result.onFold).toBe(true)
+        act(() => result.resize(0))
+        expect(result.width).toBe(340)
+        expect(FOLD_WIDTH - result.width).toBeGreaterThan(60)
+    })
+
+    it('snaps back onto the fold within FOLD_SNAP', () => {
+        unfold()
+        render(<Probe />)
+        act(() => result.resize(FOLD_WIDTH + 40))
+        expect(result.width).toBe(FOLD_WIDTH + 40)
+        act(() => result.resize(FOLD_WIDTH + FOLD_SNAP))
+        expect(result.width).toBe(FOLD_WIDTH)
+        expect(result.atFold).toBe(true)
+        act(() => result.resize(FOLD_WIDTH - FOLD_SNAP - 4))
+        expect(result.width).toBe(FOLD_WIDTH - FOLD_SNAP - 4)
+        act(() => result.resetToFold())
+        expect(result.width).toBe(FOLD_WIDTH)
+    })
+
+    it('saves the distance from the fold apart from the desktop width', () => {
+        unfold()
+        const first = render(<Probe />)
+        act(() => result.resize(FOLD_WIDTH - 50))
+        expect(window.localStorage.getItem('anna-chat-fold-shift:u1')).toBe('-50')
+        expect(window.localStorage.getItem('anna-chat-width:u1')).toBe('420')
+        first.unmount()
+        // Reopened (or a sidebar moved the layout's left edge): the same distance from the hinge.
+        layoutLeft = 60
+        layoutWidth = 807
+        render(<Probe />)
+        expect(result.width).toBe(475.5 - 60 - 7 - 50)
+        act(() => result.resetToFold())
+        expect(window.localStorage.getItem('anna-chat-fold-shift:u1')).toBeNull()
+    })
+
+    it('leaves the desktop width alone in a desktop window of the same size', () => {
+        window.localStorage.setItem('anna-chat-fold-shift:u1', '-50')
+        unfold()
+        window.matchMedia = jest.fn(() => ({ matches: false }))
+        render(<Probe />)
+        expect(result.onFold).toBe(false)
+        expect(result.width).toBe(Math.min(420, result.maximum))
+        act(() => result.resize(380))
+        expect(result.width).toBe(380)
+        expect(window.localStorage.getItem('anna-chat-width:u1')).toBe('380')
+        expect(window.localStorage.getItem('anna-chat-fold-shift:u1')).toBe('-50')
     })
 })

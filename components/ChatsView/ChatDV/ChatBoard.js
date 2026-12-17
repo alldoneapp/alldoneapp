@@ -437,8 +437,8 @@ export default function ChatBoard({
         }
     }, [chat.id])
 
-    // The DV can also collapse the layout on its own — that is what the status column's exit
-    // fullscreen X does (iPhone Duo). The reader is then still sitting at the position that expanded it, so the next scroll
+    // The DV can also collapse the layout on its own — that is what the bot line's close button
+    // does. The reader is then still sitting at the position that expanded it, so the next scroll
     // event would otherwise reopen what they just closed. Hold expansion until they come back to
     // a resting position, which makes the one after that a deliberate scroll. Only a change the
     // scroll handler did not ask for counts: our own switch reaches the prop a render later.

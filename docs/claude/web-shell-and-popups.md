@@ -324,17 +324,10 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   beside Alldone; closed (the chat's ✕ ends assistant mode) it is a plain row with no fill or border.
   There is no Anna | Alldone switch (tried and dropped). Anna alone has no ✕ (she is a mode, not an
   overlay, left through the sidebar); her header has the two-columns button that opens Both
-  (`anna-open-both`). In Both each side closes with its ✕ (2026-11-21): the chat's
+  (`anna-open-both`). In Both each side closes with its ✕ (2026-11-21): the chat header's
   (`anna-chat-close`, AnnaShell's `closeChat`) leaves Alldone alone, the one at the right of the bar above
   the screen (`anna-screen-close` in `.anna-stage-bar`, "Close %{screen}") leaves Anna alone. Desktop only,
-  not when `narrow`. **AT-3308 (2026-12-17, decided with the product owner after IMG_0281):** the chat card
-  in Both has no header row (since 2026-12-17's split polish), so its ✕ is a floating 32px glass circle at
-  the card's top right (`.anna-chat-float-close`, a direct child of `.anna-conversation`, same
-  `sidebarCardSwitches` condition as the screen's ✕). The card itself floats (soft shadow). One press
-  leaves Both for Alldone alone and keeps Alldone's page, scroll, selection and drafts: Alldone beside the
-  chat is the same mounted subtree, `closeChat` only switches the layout (an open Browser/VM screen goes
-  back to Alldone, as with App in the strip). The screen's ✕ was deliberately left unchanged. Pinned by
-  `AnnaShell.test.js` (the AT-3308 case) and `browser-tests/at3308`.
+  not when `narrow`.
 - **Projects**: the sidebar below is the advanced one (`isSimpleSidebarNavigation` is false): the
   selected project or All projects unfolds Tasks, Goals, Notes, Contacts, Chats, Artifacts and Wiki.
   A project or All projects press opens its Tasks, as in the other modes (decided 2026-11-21; for a
@@ -392,17 +385,6 @@ showSwitch`) and carries Alldone's `HomeButton` with the open-task count in its 
       `browser-tests/at3219` measures every width, language and mode in Chromium, plus resize, language
       switch, keyboard and the phone sheet. It replaced `at3123` / `at3155`, which measured the old
       name-and-arrow title.
-- **Card outline in the selected option's fill (AT-3312, 2026-12-17)**: the "Anna on top" card's
-  border is `SECTION_NAV_OUTLINE_WIDTH` (3px) wide and drawn in `selectedTabBackgroundColor`, the same
-  JS value `SectionInlineGroup` fills the selected option (or More) with: `colors.Grey200` in All
-  projects, the project's `PROJECT_ITEM_ACTIVE` in a project (both theme tokens, so dark mode follows).
-  Never give the outline its own colour: the task asked for exactly that colour in every context.
-  Grey200 is lighter than the old 1px `Grey300` border, so the All projects frame is the softer one;
-  3px rather than 2px is what makes it read stronger there too. The card's padding is cut by the extra width, so the card stays the
-  same size and nothing inside it moves. The plain-tabs branch (anonymous shared-link viewers) has no
-  selected fill and keeps its 1px Grey300 border. Pinned by `MainSectionTabsHeaderCompact.test.js`;
-  `browser-tests/at3312` compares computed colours, the project switch on one mount and the geometry
-  against a base-branch baseline in Chromium.
 - **Picker arrows**: the card's More opens the section picker (`ChangeObjectListModal`
   with `withArtifacts` and `withWiki`, All projects included; a bottom sheet on a phone; AT-3219). In this
   mode the wiki has the card too, "Wiki" without a toggle (`RootSectionNavigation`; the project wiki
@@ -982,9 +964,7 @@ edge and the red counters read as one thing. Links, hover borders and type label
 unread card has a round ✓✓ `AnnaActivityMarkReadButton` at its top right (`compact`, 32px circle,
 44px hit area through `::after`, the card reserves `padding-right: 44px`), and from two unread
 objects on screen a "Mark all as read" pill sits beside "Latest messages" in `.anna-chat-pills`
-(between the log and the composer in the DOM, so Tab reaches it after the log; since AT-3308 the row is
-0px high and its glass pills overflow upwards over the end of the log, so it neither moves the chat
-nor reserves a white line, and the log keeps focus after a keyboard jump to the latest messages). The button is a **sibling** of the
+(between the log and the composer, so it never moves the chat). The button is a **sibling** of the
 card's `<a>`, never inside it (invalid HTML, and AnnaShell's `interceptLink` would open the item),
 and still `preventDefault`s/`stopPropagation`s click and pointerdown. Marking clears exactly what
 opening the item clears, through the persisted read state, never a local hide
@@ -1312,22 +1292,14 @@ header rows and a one-row workflow bar.
 - **Header rhythm lives in `components/TaskDetailedView/Header/headerLayout.js`.** The title
   spacer (`TITLE_UPPER_SPACER_HEIGHT`), the back arrow (inline on mobile/tablet, absolute in the
   desktop gutter) and the TASK/SUBTASK chip all read their offsets from there, so they stay on
-  the first title line. Change the constant, not one of the three components. (The 140px
-  `minHeight` that the fullscreen chat header kept for `BotLine` is gone with AT-3307.)
-- **No assistant bar in any fullscreen chat header (AT-3307, 2026-12-17).** `BotLine` (✕, assistant
-  avatar + name with the assistant options popover, Gold) used to sit under the title of the
-  fullscreen chat in the topic, task, note, goal, contact, user, skill and assistant detail views.
-  Karsten: "Lets not show these 'active assistant' lines anymore"; he chose to drop the whole bar,
-  everywhere, and the component is deleted. The assistant is still named on each of its messages
-  and in the composer avatar; it is switched from the header's assistant tag outside fullscreen.
-  The fullscreen header is just the title row for members too (the compact layout shared viewers
-  already had: no reserved height, no padded wrapper). The reader leaves fullscreen by scrolling to
-  either end of the thread (`resolveChatFullscreenChange`); the note editor keeps its
-  minimize button and the iPhone Duo topic chat its column ✕ (`chat-exit-fullscreen`).
-  The bar used to add ~90px back to the fullscreen chrome, so the chrome fullscreen drops grew from
-  30–60px to ~100–128px. The enter thresholds in `chatScrollFullscreen.js` were raised (mobile
-  120→200, tablet 160→220, desktop 200→240) so that entering cannot immediately satisfy the exit
-  condition; `browser-tests/at3307` measures the dropped chrome against the threshold gap.
+  the first title line. Change the constant, not one of the three components. The 140px
+  `minHeight` now applies only to the fullscreen chat header that shows `BotLine`.
+- **No assistant line over the workflow bar (2026-11-18).** The fullscreen chat header shows
+  `BotLine` (close, assistant, gold) only when the task has no workflow bar.
+  `useTaskChatShowsWorkflowBar` (in `TaskChatWorkflowControls.js`) applies the same rule as
+  `getCommentPopupWorkflowTargets`, which decides whether the bar renders. Without `BotLine` the
+  reader leaves fullscreen by scrolling to either end of the thread
+  (`resolveChatFullscreenChange`).
 - **What stays in the metadata row:** project, task ID, recurrence and estimation chips, Copy link
   and the assistant button. Search, Open view in new window and the default **Project-wide**
   visibility live in the "⋯" menu (`TaskHeaderOverflowButton` → `TaskHeaderOverflowModal`). A
@@ -1661,10 +1633,28 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
 - **Both splits at the fold.** `useAnnaChatWidth` measures the layout's left edge and, where a fold
   is found, the chat ends half a divider before it (`onFold`, `foldOffset`) as long as the chat keeps
   `MIN_CHAT_WIDTH` and Alldone `MIN_FOLD_WORKSPACE_WIDTH` (320). `AnnaShell` adds `anna-on-fold`
-  and `--anna-fold-offset`: the divider stops dragging (no tab stop, `aria-disabled`), and the
-  strip's home button, which centred would sit on the hinge, starts Alldone's half. Unfolding
-  resizes the layout before WebKit publishes the new `innerWidth`, so the hook measures again 300ms
-  after a `resize` or `orientationchange`.
+  and `--anna-fold-offset`: the strip's home button, which centred would sit on the hinge, starts
+  Alldone's half (it follows the hinge, not the divider). Unfolding resizes the layout before WebKit
+  publishes the new `innerWidth`, so the hook measures again 300ms after a `resize` or
+  `orientationchange`.
+- **The divider drags from the fold (AT-3310, 2026-12-17).** Until then it was locked there
+  (`aria-disabled`, `pointer-events: none`); Karsten wanted to give either side more room. On the
+  fold the range is `MIN_CHAT_WIDTH` (340) up to Alldone keeping `MIN_FOLD_WORKSPACE_WIDTH` (320 with
+  its frame): chat 340–477 around the fold's 412 on the inner display, about ±70px. Karsten chose
+  this moderate range over shrinking either card to ~280. The fold stays the start: a width within
+  `FOLD_SNAP` (16px) snaps onto it, and two taps on the grip put it back (own detection on
+  `pointerup`; `dblclick` is unreliable with `touch-action: none` on iOS). What is saved is the
+  distance from the fold (`anna-chat-fold-shift:<uid>`), apart from the desktop width
+  (`anna-chat-width:<uid>`), so neither overwrites the other. On a coarse pointer (from 761px wide,
+  `pointer: coarse`) the grip always shows (nothing hovers) and the divider's `::before` is a touch
+  area 6px over the chat card's edge and 8px into Alldone's gutter, never over Alldone's content. `touch-action: none` stays on the divider alone: both cards scroll vertically right up to
+  it. A drag keeps where the finger took the divider (no jump on the wider area) and its
+  `pointerdown` calls `preventDefault`: in WebKit the first drag selected text and the second started
+  a native drag of that selection, so the divider stopped following (desktop Safari too).
+  `browser-tests/at3310/run.js` (Chromium: real CDP touch drags, snap, reload, vertical swipes beside
+  and on the grip, double tap; `--webkit`: taps, pointer drag, keyboard, touch area) hides Chromium's
+  `window.viewport`, whose single segment otherwise reads as "no fold". Playwright cannot move a
+  touch in WebKit, so the finger drag on iOS is checked on a device only.
 - **The "+" lives in the status-bar column on every screen.** `FloatingAddTaskButton` renders in two
   places: the task board (`slot="board"`, as before) and AppNavigator's logged-in Anna shell
   (`slot="column"`), and exactly one shows. `getFloatingActionInsetRight`

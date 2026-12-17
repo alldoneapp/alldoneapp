@@ -35,11 +35,11 @@ describe('assistant fullscreen independence', () => {
 
     test('skill note keeps its independent fullscreen controls', () => {
         const containerSource = readSource('components/SkillDetailedView/DvContainer.js')
+        const headerSource = readSource('components/SkillDetailedView/Header/Header.js')
         const sectionsSource = readSource('components/SkillDetailedView/Sections.js')
 
-        // AT-3307: the header's own setter only served the fullscreen assistant bar's close button,
-        // which is gone; the reader leaves fullscreen by scrolling (Sections) or leaving the DV.
         expect(containerSource).toContain('dispatch(setDvIsFullScreen(false))')
+        expect(headerSource).toContain('dispatch(setDvIsFullScreen(isFullScreen))')
         expect(sectionsSource).toContain('dispatch(setDvIsFullScreen(isFullScreen))')
     })
 })
