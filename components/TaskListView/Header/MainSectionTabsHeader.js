@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import PropTypes from 'prop-types'
 import { useDispatch, useSelector } from 'react-redux'
@@ -26,6 +26,19 @@ import { isSectionsTopSidebarNavigation } from '../../../utils/SidebarNavigation
 import SectionInlineGroup from './SectionInlineGroup'
 import { SECTION_ICONS } from '../../../utils/sectionIcons'
 import { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM } from '../../../Themes/Modern/ProjectColors'
+import getAllProjectsOpenTasksAmount from '../../../utils/Tasks/getAllProjectsOpenTasksAmount'
+
+const getRelativeLuminance = hex => {
+    if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return 0
+    const channel = offset => {
+        const value = parseInt(hex.slice(offset, offset + 2), 16) / 255
+        return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+}
+
+const getCountBadgeTextColor = (markerHex, darkFallback) =>
+    getRelativeLuminance(markerHex) >= 0.55 ? darkFallback : '#ffffff'
 
 // AT-3121: names of the sections in the "Anna on top" card.
 const SECTION_TITLES = {
@@ -105,10 +118,36 @@ export default function MainSectionTabsHeader({
 
     const inAllProjects = checkIfSelectedAllProjects(selectedProjectIndex)
     const accessGranted = !isAnonymous && (inAllProjects || (project && realProjectIds.includes(project.id)))
-    const selectedTabBackgroundColor =
-        inAllProjects || !project
-            ? colors.Grey200
-            : (PROJECT_COLOR_SYSTEM[project.color] || PROJECT_COLOR_SYSTEM[PROJECT_COLOR_DEFAULT]).PROJECT_ITEM_ACTIVE
+    const openTasksCount = useSelector(state => {
+        if (inAllProjects) {
+            return getAllProjectsOpenTasksAmount(
+                state.sidebarNumbers,
+                state.loggedUser?.uid,
+                state.loggedUser?.archivedProjectIds,
+                state.loggedUser?.templateProjectIds
+            )
+        }
+        const projectId = project?.id
+        const userId = state.currentUser?.uid || state.loggedUser?.uid
+        const count = projectId && userId ? state.sidebarNumbers?.[projectId]?.[userId] : 0
+        return typeof count === 'number' && count > 0 ? count : 0
+    })
+    const sectionOptions = useMemo(
+        () =>
+            SECTION_OPTIONS.map(option =>
+                option.value === DV_TAB_ROOT_TASKS && openTasksCount > 0 ? { ...option, count: openTasksCount } : option
+            ),
+        [openTasksCount]
+    )
+    const projectPalette =
+        !inAllProjects && project
+            ? PROJECT_COLOR_SYSTEM[project.color] || PROJECT_COLOR_SYSTEM[PROJECT_COLOR_DEFAULT]
+            : null
+    const selectedTabBackgroundColor = projectPalette ? projectPalette.PROJECT_ITEM_ACTIVE : colors.Grey200
+    const countBadgeBackgroundColor = projectPalette ? projectPalette.MARKER : colors.Primary100
+    const countBadgeTextColor = projectPalette
+        ? getCountBadgeTextColor(projectPalette.MARKER, projectPalette.MARKER_TEXT)
+        : '#ffffff'
     const sectionToggle = showSectionToggle && renderSectionToggle ? renderSectionToggle() : null
     const rightAccessory = renderRightAccessory ? renderRightAccessory() : null
     const showRightArea = !!sectionToggle || !!rightAccessory
@@ -187,13 +226,15 @@ export default function MainSectionTabsHeader({
     // above the toggle, full width, centred while everything fits.
     const sectionGroup = (
         <SectionInlineGroup
-            options={SECTION_OPTIONS}
+            options={sectionOptions}
             selectedValue={selectedSidebarTab}
             onSelect={onPressSectionTab}
             disabled={!accessGranted}
             compact={useMobileLayout}
             smallScreen={!!smallScreenNavigation}
             selectedBackgroundColor={selectedTabBackgroundColor}
+            countBadgeBackgroundColor={countBadgeBackgroundColor}
+            countBadgeTextColor={countBadgeTextColor}
         />
     )
 

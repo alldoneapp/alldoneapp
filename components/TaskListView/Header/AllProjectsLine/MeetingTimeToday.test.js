@@ -185,9 +185,9 @@ describe('MeetingTimeToday (AT-3136)', () => {
             expect(minimal.root.findAllByProps({ testID: 'meeting-time-failed' }).length).toBeGreaterThan(0)
         })
 
-        it('keeps the calendar hints without a calendar or calendar data (no label there)', () => {
+        it('keeps the unavailable hint without calendar data and hides the display when no calendar is connected', () => {
             const noCalendar = { status: 'noCalendar', workingHours: DEFAULT_HOURS, workdayPhase: 'after' }
-            expect(textOf(render(noCalendar))).toBe('meetingTime time to work|meetingTime connect calendar')
+            expect(render(noCalendar).toJSON()).toBeNull()
             const unavailable = { status: 'calendarUnavailable', workingHours: SAVED_HOURS, workdayPhase: 'after' }
             expect(textOf(render(unavailable))).toBe('meetingTime time to work|meetingTime calendar unavailable')
         })
@@ -214,36 +214,11 @@ describe('MeetingTimeToday (AT-3136)', () => {
         )
     })
 
-    it('without a calendar shows no figure, only a connect link, never 0h meetings', () => {
-        const tree = render({ status: 'noCalendar', workingHours: DEFAULT_HOURS, windowMinutes: 480 })
-        expect(textOf(tree)).toBe('meetingTime time to work|meetingTime connect calendar')
-        expect(tree.root.findAllByProps({ testID: 'meeting-time-primary-value' })).toHaveLength(0)
-        expect(tree.root.findByProps({ testID: 'meeting-time-today' }).props.accessibilityLabel).toContain(
-            'meetingTime no calendar hint'
-        )
-
-        // Calendars are connected in Settings > Integrations; the project properties have no
-        // calendar section any more.
-        act(() => tree.root.findByProps({ testID: 'meeting-time-today' }).props.onPress())
-        expect(SettingsHelper.processURLSettingsTab).toHaveBeenCalledWith(
-            NavigationService,
-            DV_TAB_SETTINGS_INTEGRATIONS
-        )
-    })
-
-    it('keeps the connect link in the narrow forms, as an icon in the minimal one', () => {
+    it('renders nothing in the All projects header when no calendar is connected (connect prompt lives in Plan my day)', () => {
         const view = { status: 'noCalendar', workingHours: DEFAULT_HOURS, windowMinutes: 480 }
-        expect(textOf(render(view, MEETING_TIME_DENSITY_COMPACT))).toBe('meetingTime connect calendar')
-        const minimal = render(view, MEETING_TIME_DENSITY_MINIMAL)
-        expect(textOf(minimal)).toBe('')
-        expect(minimal.root.findAllByProps({ testID: 'meeting-time-connect-icon' }).length).toBeGreaterThan(0)
-        const display = minimal.root.findByProps({ testID: 'meeting-time-today' })
-        expect(display.props.accessibilityLabel).toContain('meetingTime no calendar hint')
-        act(() => display.props.onPress())
-        expect(SettingsHelper.processURLSettingsTab).toHaveBeenCalledWith(
-            NavigationService,
-            DV_TAB_SETTINGS_INTEGRATIONS
-        )
+        expect(render(view).toJSON()).toBeNull()
+        expect(render(view, MEETING_TIME_DENSITY_COMPACT).toJSON()).toBeNull()
+        expect(render(view, MEETING_TIME_DENSITY_MINIMAL).toJSON()).toBeNull()
     })
 
     it('shows placeholders, not numbers, while the meetings load', () => {

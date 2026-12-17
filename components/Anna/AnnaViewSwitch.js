@@ -1,7 +1,5 @@
 import React, { createContext } from 'react'
 import Icon from '../Icon'
-import AmountTag from '../Feeds/FollowSwitchableTag/AmountTag'
-import { colors } from '../styles/global'
 import { translate } from '../../i18n/TranslationService'
 
 // AnnaShell hands the switch to Alldone's phone bar (TopBarMobile) through this: null on desktop,
@@ -13,10 +11,11 @@ export const ANNA_VIEW_SWITCH_WIDTH = 76
 export const ANNA_VIEW_SWITCH_HEIGHT = 38
 
 /**
- * Switches between the assistant and the app: in the desktop strip (AnnaTopStrip, with "Both" where
- * the window has room for it) and on phones, icons only, in the chat header and in Alldone's own
- * phone bar. Its order: the assistant, App, Both (AT-3073, 2026-11-17; it was assistant, Both, App).
- * `layout` is what is in front: `chat`, `split`, `alldone`, or null for another screen than Alldone.
+ * Switches between the assistant and the app: in the desktop strip (AnnaTopStrip), on phones
+ * (TopBarMobile), and stacked vertically in the iPhone Duo status column. Order: Assistant first
+ * (avatar on the left / top), App second (tasks icon + open-task count on the right / bottom),
+ * and optional Both third when `canSplit` is enabled.
+ * `layout` is what is in front: `chat`, `alldone`, `split`, or null for another screen than Alldone.
  */
 export default function AnnaViewSwitch({
     layout,
@@ -29,6 +28,8 @@ export default function AnnaViewSwitch({
 }) {
     const tasksLabel = translate('%{count} open tasks today', { count: openTasksAmount })
     const chatLabel = translate('Only %{assistantName}', { assistantName })
+    const appPressed = layout === 'alldone' || (!canSplit && layout === 'split')
+    const chatPressed = layout === 'chat' || (!canSplit && layout === 'split')
     return (
         <div
             className={`anna-strip-switch${iconsOnly ? ' anna-view-switch-icons' : ''}`}
@@ -37,7 +38,7 @@ export default function AnnaViewSwitch({
         >
             <button
                 type="button"
-                aria-pressed={layout === 'chat'}
+                aria-pressed={chatPressed}
                 aria-label={chatLabel}
                 title={chatLabel}
                 data-anna-layout="chat"
@@ -50,24 +51,14 @@ export default function AnnaViewSwitch({
             </button>
             <button
                 type="button"
-                aria-pressed={layout === 'alldone'}
+                aria-pressed={appPressed}
                 aria-label={iconsOnly ? translate('App') : undefined}
                 title={tasksLabel}
                 data-anna-layout="alldone"
                 onClick={() => onSelect('alldone')}
             >
-                <Icon name="check-circle" size={iconsOnly ? 20 : 16} color="currentColor" />
+                <Icon name="grid" size={iconsOnly ? 20 : 16} color="currentColor" />
                 {!iconsOnly && <span>{translate('App')}</span>}
-                {openTasksAmount > 0 && (
-                    <span className="anna-strip-count" aria-label={tasksLabel}>
-                        <AmountTag
-                            feedAmount={openTasksAmount}
-                            isFollowedButton={false}
-                            showFullAmount={true}
-                            style={{ backgroundColor: colors.Primary100 }}
-                        />
-                    </span>
-                )}
             </button>
             {canSplit && (
                 <button

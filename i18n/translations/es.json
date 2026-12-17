@@ -101,6 +101,7 @@
     "Anna activity mark all read": "Marcar todo como leído",
     "Anna activity mark read failed": "No se pudo marcar como leído. Inténtalo de nuevo",
     "%{count} open tasks today": "%{count} tareas abiertas hoy",
+    "Tasks today": "Tareas hoy",
     "Close chat — Alldone only": "Cerrar chat — solo Alldone",
     "Assistant chat open": "Chat del asistente abierto",
     "Open assistant chat": "Abrir chat del asistente",

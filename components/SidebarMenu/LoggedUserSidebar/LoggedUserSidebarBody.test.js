@@ -21,7 +21,6 @@ jest.mock('../ArchivedProjects', () => () => 'archived')
 jest.mock('../TemplateProjects', () => () => 'templates')
 jest.mock('../SettingsItem', () => () => 'settings')
 jest.mock('../AdminItem', () => () => 'admin')
-jest.mock('../SectionsTop/SidebarAnnaButton', () => () => 'anna')
 
 import LoggedUserSidebarBody from './LoggedUserSidebarBody'
 
@@ -37,25 +36,25 @@ const items = mode => {
     return [].concat(tree.toJSON())
 }
 
-// AT-3121: the "Anna on top" sidebar has the general settings as the last row under All projects
-// (AllProjectsSettings), so it leaves out the Settings item further down.
+// AT-3121: the "Sections on top" sidebar has the general settings as the last row under All projects
+// (AllProjectsSettings), so it leaves out the Settings item further down, and assistant switching
+// lives in the top bar instead of the sidebar.
 describe('the logged-in sidebar', () => {
-    it('starts with Anna and leaves out the lower Settings item with Anna on top', () => {
+    it('starts with All projects (no sidebar Anna card) and leaves out the lower Settings item', () => {
         const shown = items('sectionsTop')
-        expect(shown[0]).toBe('anna')
+        expect(shown[0]).toBe('all projects')
         expect(shown).not.toContain('settings')
     })
 
     it('keeps the Settings item in the simple sidebar of shared links', () => {
         const shown = items('sharedLinkSimple')
         expect(shown).toContain('settings')
-        expect(shown).not.toContain('anna')
     })
 
-    // AT-3281: "Anna on top" is the only navigation; a retired pick still stored changes nothing.
-    it.each(['simple', 'advanced', undefined])('gives an account with a stored %p mode Anna on top', mode => {
+    // AT-3281: "Sections on top" is the only navigation; a retired pick still stored changes nothing.
+    it.each(['simple', 'advanced', undefined])('gives an account with a stored %p mode Sections on top', mode => {
         const shown = items(mode)
-        expect(shown[0]).toBe('anna')
+        expect(shown[0]).toBe('all projects')
         expect(shown).not.toContain('settings')
     })
 })

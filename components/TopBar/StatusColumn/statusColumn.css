@@ -50,7 +50,7 @@
     border: 0;
     background: transparent;
 }
-.status-column-capsule .anna-view-switch-icons button {
+.status-column-capsule .anna-strip-switch.anna-view-switch-icons button {
     width: var(--status-column-button-size, 44px);
     height: var(--status-column-button-size, 44px);
     border-radius: 50%;

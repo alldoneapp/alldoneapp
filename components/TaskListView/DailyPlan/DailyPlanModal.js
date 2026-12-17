@@ -30,6 +30,36 @@ import { DestinationGroup, Reconciliation, ReconciliationTable } from './DailyPl
 const STEP_REVIEW = 'review'
 const STEP_POSTPONE = 'postpone'
 
+const defaultConnectCalendar = () => {
+    const NavigationService = require('../../../utils/NavigationService').default
+    const SettingsHelper = require('../../SettingsView/SettingsHelper').default
+    const { DV_TAB_SETTINGS_INTEGRATIONS } = require('../../../utils/TabNavigationConstants')
+    SettingsHelper.processURLSettingsTab(NavigationService, DV_TAB_SETTINGS_INTEGRATIONS)
+}
+
+function ConnectCalendarBanner({ onConnect }) {
+    return (
+        <View style={s.connectCalendarBanner} testID="daily-plan-connect-calendar-banner">
+            <View style={s.connectCalendarLeft}>
+                <View style={s.connectCalendarIconWrap}>
+                    <Icon name="calendar" size={20} color="#ffffff" />
+                </View>
+                <View style={s.connectCalendarCopy}>
+                    <Text style={s.connectCalendarTitle}>{translate('meetingTime connect calendar')}</Text>
+                    <Text style={s.connectCalendarText}>{translate('meetingTime no calendar hint')}</Text>
+                </View>
+            </View>
+            <Button
+                type="primary"
+                icon="calendar"
+                title={translate('meetingTime connect calendar')}
+                testID="daily-plan-connect-calendar"
+                onPress={onConnect}
+            />
+        </View>
+    )
+}
+
 /**
  * The Today tasks frozen when the dialog opens, so nothing re-flows under the user while they
  * review (a task completed meanwhile is simply skipped by the server). Reads the store once
@@ -68,7 +98,13 @@ export const takePlanSnapshot = (state, nowMs = Date.now()) => {
     return { candidates, projectIds, meetingCount, projectsById: state.loggedUserProjectsMap || {}, nowMs }
 }
 
-export function DailyPlanDialog({ meetingView, onClose, onApplied, applyPlan = applyDailyPlan }) {
+export function DailyPlanDialog({
+    meetingView,
+    onClose,
+    onApplied,
+    applyPlan = applyDailyPlan,
+    onConnectCalendar = defaultConnectCalendar,
+}) {
     const store = useStore()
     const [snapshot] = useState(() => takePlanSnapshot(store.getState()))
     const { candidates, projectIds, meetingCount, projectsById, nowMs } = snapshot
@@ -171,14 +207,23 @@ export function DailyPlanDialog({ meetingView, onClose, onApplied, applyPlan = a
     const close = () => {
         if (!applying) onClose()
     }
+    const connectCalendar = () => {
+        if (applying) return
+        onClose()
+        onConnectCalendar()
+    }
+    const calendarDisconnected = meetingView?.status === 'noCalendar'
 
     let body
     let footer
     if (candidates.length === 0) {
         body = (
-            <Text style={[s.bodyText, { paddingVertical: 16 }]} testID="daily-plan-empty">
-                {translate('dailyPlan nothing due')}
-            </Text>
+            <View>
+                {calendarDisconnected && <ConnectCalendarBanner onConnect={connectCalendar} />}
+                <Text style={[s.bodyText, { paddingVertical: 16 }]} testID="daily-plan-empty">
+                    {translate('dailyPlan nothing due')}
+                </Text>
+            </View>
         )
         footer = <Button type="primary" title={translate('Close')} onPress={close} />
     } else if (!ready) {
@@ -201,6 +246,7 @@ export function DailyPlanDialog({ meetingView, onClose, onApplied, applyPlan = a
         const edited = Object.keys(tierOverrides).length > 0 || Object.keys(estimateOverrides).length > 0
         body = (
             <View testID="daily-plan-review">
+                {calendarDisconnected && <ConnectCalendarBanner onConnect={connectCalendar} />}
                 <CapacityCard
                     capacity={capacity}
                     summary={summary}

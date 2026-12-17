@@ -1372,6 +1372,22 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 not in Both, where Alldone beside the chat already shows it. The cell stays even when
                 empty so the screen picker remains pinned at the right end. */}
             <div className="anna-header-left">
+                {!mobile && !(active && !chatOnly && !singlePane) && (
+                    <button
+                        type="button"
+                        className="anna-tasks-today"
+                        data-testid="anna-tasks-today"
+                        title={translate('%{count} open tasks today', { count: openTasksAmount })}
+                        onClick={goHome}
+                    >
+                        <span className="anna-tasks-today-label">{translate('Tasks today')}</span>
+                        <span
+                            className={`anna-tasks-today-count${openTasksAmount === 0 ? ' anna-tasks-today-count-empty' : ''}`}
+                        >
+                            {openTasksAmount}
+                        </span>
+                    </button>
+                )}
                 {!(active && !chatOnly && !singlePane) && <AnnaFocusTask onOpen={showFocusTask} />}
             </div>
             <div className="anna-header-right">
@@ -1452,17 +1468,17 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     )
     // Alldone's own phone bar carries the same switch as the chat header (TopBarMobile). AT-3121: not
     // with the "Sections on top" sidebar, whose Anna card (in the phone menu) switches instead; the
-    // bar then has its home button in the middle again, which leaves the chat for the open tasks.
-    const phoneViewSwitch =
-        mobile && !sectionsTop
-            ? {
-                  layout: shownLayout,
-                  assistantName: headerAssistantName,
-                  photo,
-                  openTasksAmount,
-                  onSelect: selectLayout,
-              }
-            : null
+    // Phones (including iPhone Duo outer display) always carry the compact 2-way App | Assistant
+    // switch in the top bar / right status column.
+    const phoneViewSwitch = mobile
+        ? {
+              layout: shownLayout,
+              assistantName: headerAssistantName,
+              photo,
+              openTasksAmount,
+              onSelect: selectLayout,
+          }
+        : null
     // AT-3121: the Anna button at the top of the "Anna on top" sidebar. It opens the chat as it was
     // last shown, alone or with Alldone beside it (alone the first time; Both and the X buttons switch
     // between the two), and with the chat already open it goes back to it: the composer, the latest
@@ -1495,6 +1511,17 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         }),
         [headerAssistantName, photo, active, openChatFromSidebar, leaveChatFromSidebar]
     )
+    const openChatFromLogo = () => {
+        if (layoutMode !== 'chat') {
+            requestGeneration.current++
+            followedBrowser.current = null
+            setAnnaLayout('chat')
+        }
+        if (frontPane === 'workspace') backToChat()
+        else setMobilePane('chat')
+        focusChatInput()
+        chatConversation.current?.scrollToLatest()
+    }
     // Above everything the strip spans the window; in Alldone's top bar slot it sits right of the
     // sidebar, whose logo is beside it.
     const stripAboveEverything = showTopStrip && !(stripInApp && stripSlotClaims > 0)
@@ -1502,15 +1529,17 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         <AnnaTopStrip
             // The shell's sidebar, left of the strip, already starts with the logo.
             showLogo={stripAboveEverything && !shellSidebar}
+            onLogoClick={active ? openChatFromLogo : undefined}
             layout={shownLayout}
-            canSplit={splitFits}
+            canSplit={sidebarCardSwitches ? false : splitFits}
             assistantName={headerAssistantName}
             photo={photo}
             openTasksAmount={openTasksAmount}
             onSelect={selectLayout}
             // AT-3121: with Alldone beside the chat its actions act there, and the chat stays.
             onLeaveChat={active && !(shellOwnsSidebar && alldoneShown) ? leaveChatFromStrip : undefined}
-            showSwitch={!sidebarCardSwitches}
+            showSwitch={true}
+            switchIconsOnly={sidebarCardSwitches}
         />
     )
 

@@ -72,6 +72,49 @@ export const planStyles = StyleSheet.create({
         color: colors.Text03,
         flexShrink: 1,
     },
+    // prominent connect-calendar banner when no calendar is linked
+    connectCalendarBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: 12,
+        backgroundColor: 'rgba(0, 127, 255, 0.16)',
+        borderWidth: 1.5,
+        borderColor: colors.Primary100,
+        borderRadius: 8,
+        padding: 14,
+        marginBottom: 12,
+    },
+    connectCalendarLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flex: 1,
+        minWidth: 220,
+    },
+    connectCalendarIconWrap: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: colors.Primary100,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 12,
+        flexShrink: 0,
+    },
+    connectCalendarCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+    connectCalendarTitle: {
+        ...styles.subtitle2,
+        color: '#ffffff',
+    },
+    connectCalendarText: {
+        ...styles.caption1,
+        color: colors.Grey300,
+        marginTop: 2,
+    },
     // capacity card
     capacityCard: {
         backgroundColor: colors.Secondary300,

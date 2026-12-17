@@ -112,6 +112,7 @@ function AnnaStripColumn({
 
 function AnnaStripRow({
     showLogo = false,
+    onLogoClick,
     layout,
     canSplit,
     assistantName,
@@ -120,6 +121,7 @@ function AnnaStripRow({
     onSelect,
     onLeaveChat,
     showSwitch = true,
+    switchIconsOnly = false,
 }) {
     const dispatch = useDispatch()
     const strip = useRef(null)
@@ -185,7 +187,7 @@ function AnnaStripRow({
                         className="anna-strip-logo"
                         aria-label="Alldone.app"
                         title="Alldone.app"
-                        onClick={() => navigateToHome(dispatch)}
+                        onClick={() => (onLogoClick ? onLogoClick() : navigateToHome(dispatch))}
                     >
                         <Icon size={24} name="logo" color={colors.Primary100} />
                     </button>
@@ -200,6 +202,7 @@ function AnnaStripRow({
                     photo={photo}
                     openTasksAmount={openTasksAmount}
                     onSelect={onSelect}
+                    iconsOnly={switchIconsOnly}
                 />
             ) : (
                 <div className="anna-strip-home" onClickCapture={onLeaveChat}>

@@ -276,6 +276,49 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
         )
     })
 
+    it('passes the open-task count and badge colors to the Tasks section option for All Projects and active projects', () => {
+        const { colors } = require('../../styles/global')
+        const {
+            PROJECT_COLOR_RED,
+            PROJECT_COLOR_YELLOW,
+            PROJECT_COLOR_SYSTEM,
+        } = require('../../../Themes/Modern/ProjectColors')
+
+        mockState = {
+            ...mockState,
+            selectedProjectIndex: -1,
+            loggedUser: { ...mockState.loggedUser, uid: 'u1', archivedProjectIds: [], templateProjectIds: [] },
+            sidebarNumbers: { p1: { u1: 12 }, p2: { u1: 7 } },
+        }
+        const allTree = renderHeader()
+        expect(group(allTree).props.options[0].count).toBe(19)
+        expect(group(allTree).props.countBadgeBackgroundColor).toBe(colors.Primary100)
+        expect(group(allTree).props.countBadgeTextColor).toBe('#ffffff')
+
+        // Rich project color -> white text on project marker circle.
+        mockState = {
+            ...mockState,
+            selectedProjectIndex: 0,
+            loggedUserProjects: [{ id: 'p1', color: PROJECT_COLOR_RED }],
+            loggedUser: { ...mockState.loggedUser, realProjectIds: ['p1'] },
+        }
+        const redTree = renderHeader()
+        expect(group(redTree).props.options[0].count).toBe(12)
+        expect(group(redTree).props.countBadgeBackgroundColor).toBe(PROJECT_COLOR_SYSTEM[PROJECT_COLOR_RED].MARKER)
+        expect(group(redTree).props.countBadgeTextColor).toBe('#ffffff')
+
+        // Bright light project color (yellow) -> dark MARKER_TEXT for contrast.
+        mockState = {
+            ...mockState,
+            loggedUserProjects: [{ id: 'p1', color: PROJECT_COLOR_YELLOW }],
+        }
+        const yellowTree = renderHeader()
+        expect(group(yellowTree).props.countBadgeBackgroundColor).toBe(
+            PROJECT_COLOR_SYSTEM[PROJECT_COLOR_YELLOW].MARKER
+        )
+        expect(group(yellowTree).props.countBadgeTextColor).toBe(PROJECT_COLOR_SYSTEM[PROJECT_COLOR_YELLOW].MARKER_TEXT)
+    })
+
     it('keeps the plain tabs, without icons or the group, in the other sidebar modes', () => {
         mockState = { ...mockState, loggedUser: { ...mockState.loggedUser, sidebarNavigationMode: 'sharedLinkSimple' } }
         setViewportWidth(1440)

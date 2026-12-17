@@ -1029,7 +1029,8 @@ it('gives the phone Alldone’s bar with the Anna | App icons on top and the cha
         expect(phoneSwitch('chat').getAttribute('aria-pressed')).toBe('true')
         expect(phoneSwitch('chat').textContent).toBe('A')
         expect(phoneSwitch('alldone').getAttribute('aria-label')).toBe('App')
-        expect(phoneSwitch('alldone').querySelector('.anna-strip-count').textContent).toBe('4')
+        expect(phoneSwitch('alldone').querySelector('.anna-strip-count')).toBeNull()
+        expect(phoneSwitch('alldone').getAttribute('title')).toBe('4 open tasks today')
         expect(document.querySelector('[data-anna-layout="split"]')).toBeNull()
         // No close control and no Home button any more: App leaves the chat.
         expect(screen.getByLabelText('Close assistant chat')).toBeNull()
@@ -2033,15 +2034,20 @@ it.each(['chat', 'workspace', 'closed'])(
     }
 )
 
-it('shows the live task total on the strip’s Tasks switch and hides a zero like the top bar', () => {
+it('shows the live task total before the focus task in assistant mode and omits the badge on the top switch', () => {
     mockSidebarNumbers = { p1: { u1: 20 }, p2: { u1: 7, someoneElse: 90 } }
     const view = render(content(1))
     act(() => setAnnaLayout('chat'))
-    expect(layoutButton('alldone').querySelector('.anna-strip-count').textContent).toBe('27')
+    expect(layoutButton('alldone').querySelector('.anna-strip-count')).toBeNull()
     expect(layoutButton('alldone').getAttribute('title')).toBe('27 open tasks today')
+    const tasksToday = () => document.querySelector('.anna-header-left [data-testid="anna-tasks-today"]')
+    const focusTask = () => document.querySelector('.anna-header-left [data-testid="anna-focus-task"]')
+    expect(tasksToday().querySelector('.anna-tasks-today-label').textContent).toBe('Tasks today')
+    expect(tasksToday().querySelector('.anna-tasks-today-count').textContent).toBe('27')
+    expect(focusTask().compareDocumentPosition(tasksToday()) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
     mockSidebarNumbers = { p1: { u1: 0 } }
     view.rerender(content(1))
-    expect(layoutButton('alldone').querySelector('.anna-strip-count')).toBeNull()
+    expect(tasksToday().querySelector('.anna-tasks-today-count').textContent).toBe('0')
     expect(layoutButton('alldone').getAttribute('title')).toBe('0 open tasks today')
 })
 
@@ -2177,7 +2183,7 @@ describe('the strip in plain Alldone (desktop)', () => {
         render(content(1))
         expect(document.querySelector('.anna-shell > .anna-strip')).toBeTruthy()
         expect(document.querySelector('.anna-strip button[aria-label="Open sidebar"]')).toBeNull()
-        // The assistant on the left, App in the middle, Both on the right (AT-3073).
+        // Assistant first on the left, App (tasks) second, Both on the right.
         expect([...document.querySelectorAll('.anna-strip-switch button')].map(b => b.dataset.annaLayout)).toEqual([
             'chat',
             'alldone',
@@ -2330,14 +2336,23 @@ it('lets strip actions run as they are in plain Alldone', () => {
     expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
 })
 
-it('keeps the chosen view when the strip’s logo opens All projects', () => {
-    setAnnaLayout('chat')
+it('returns to chat mode and scrolls to the bottom when clicking the strip’s logo in assistant mode', () => {
+    setAnnaLayout('split')
     render(content(1))
     NavigationService.navigate.mockClear()
+    mockScrollToLatest.mockClear()
     fireEvent.click(document.querySelector('.anna-strip-logo'))
-    expect(NavigationService.navigate).toHaveBeenCalledWith('Root')
+    expect(NavigationService.navigate).not.toHaveBeenCalled()
     expect(document.querySelector('.anna-chat-only')).toBeTruthy()
     expect(layoutButton('chat').getAttribute('aria-pressed')).toBe('true')
+    expect(mockScrollToLatest).toHaveBeenCalledTimes(1)
+
+    // From Browser inside chat mode, clicking the logo also returns to chat and scrolls to the bottom.
+    chooseSurface('browser')
+    mockScrollToLatest.mockClear()
+    fireEvent.click(document.querySelector('.anna-strip-logo'))
+    expect(document.querySelector('.anna-chat-only')).toBeTruthy()
+    expect(mockScrollToLatest).toHaveBeenCalledTimes(1)
 })
 
 it('keeps the chat when the view switch in the strip is used', () => {
@@ -4067,8 +4082,12 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(document.querySelector('[data-testid="anna-shell-sidebar"]')).toBeNull()
         // Alldone inside the workspace keeps its own sidebar suppressed so no second sidebar shows.
         expect(probe().dataset.shellDraws).toBe('true')
-        // The Anna button replaces the strip's switch.
-        expect(document.querySelector('.anna-strip-switch')).toBeNull()
+        // Top bar carries the compact 2-way icon switch: App (tasks) first, Assistant second.
+        expect(document.querySelector('.anna-strip-switch.anna-view-switch-icons')).toBeTruthy()
+        expect([...document.querySelectorAll('.anna-strip-switch button')].map(b => b.dataset.annaLayout)).toEqual([
+            'chat',
+            'alldone',
+        ])
 
         // Assistant-only mode also hides the navigation sidebar.
         act(() => setAnnaLayout('chat'))
@@ -4078,7 +4097,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(document.querySelector('[data-testid="anna-shell-sidebar"]')).toBeNull()
         // Hidden Alldone keeps its own sidebar suppressed so switching chat <-> split never remounts it.
         expect(probe().dataset.shellDraws).toBe('true')
-        expect(document.querySelector('.anna-strip-switch')).toBeNull()
+        expect(document.querySelector('.anna-strip-switch.anna-view-switch-icons')).toBeTruthy()
     })
 
     it('leaves the sidebar to the screens in plain Alldone', () => {
@@ -4088,7 +4107,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(document.querySelector('[data-testid="anna-shell-sidebar"]')).toBeNull()
         expect(shell().contains('anna-shell-owns-sidebar')).toBe(false)
         expect(probe().dataset.shellDraws).toBe('false')
-        expect(document.querySelector('.anna-strip-switch')).toBeNull()
+        expect(document.querySelector('.anna-strip-switch.anna-view-switch-icons')).toBeTruthy()
     })
 
     it('opens Anna as she was last shown from the Anna button, and leaves her for Alldone, keeping the workspace', () => {
@@ -4208,23 +4227,36 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(strip().closest('[data-testid="top-bar-slot"]')).toBeTruthy()
     })
 
-    it.each([
-        ['chat', true],
-        ['split', false],
-    ])(
-        'carries the home button in place of the switch (%s); with Anna alone it leaves her first: %s',
-        (layout, leaves) => {
-            setAnnaLayout(layout)
-            render(shellWithSlot())
-            expect(document.querySelector('.anna-strip-switch')).toBeNull()
+    it('switches cleanly from Both to App or Assistant Chat using the top-bar 2-way switch', () => {
+        setAnnaLayout('split')
+        render(shellWithSlot())
 
-            mockHomeLayout = 'unset'
-            fireEvent.click(document.querySelector('.anna-strip-home [data-testid="strip-home"]'))
-            // Home runs in plain Alldone after leaving Anna alone, beside the chat with the chat kept.
-            expect(mockHomeLayout === null).toBe(leaves)
-            expect(shell().contains('anna-fullscreen')).toBe(leaves)
-        }
-    )
+        expect(document.querySelector('.anna-strip-switch.anna-view-switch-icons')).toBeTruthy()
+        expect([...document.querySelectorAll('.anna-strip-switch button')].map(b => b.dataset.annaLayout)).toEqual([
+            'chat',
+            'alldone',
+        ])
+        expect(layoutButton('alldone').getAttribute('aria-pressed')).toBe('true')
+        expect(layoutButton('chat').getAttribute('aria-pressed')).toBe('true')
+
+        // Pressing Assistant in Both switches to chat-only.
+        fireEvent.click(layoutButton('chat'))
+        expect(shell().contains('anna-chat-only')).toBe(true)
+        expect(layoutButton('alldone').getAttribute('aria-pressed')).toBe('false')
+        expect(layoutButton('chat').getAttribute('aria-pressed')).toBe('true')
+
+        // Open Both again, then pressing App (tasks) switches cleanly to full Alldone.
+        fireEvent.click(document.querySelector('[data-testid="anna-open-both"]'))
+        expect(shell().contains('anna-chat-only')).toBe(false)
+        fireEvent.click(layoutButton('alldone'))
+        expect(shell().contains('anna-fullscreen')).toBe(true)
+        expect(layoutButton('alldone').getAttribute('aria-pressed')).toBe('true')
+        expect(layoutButton('chat').getAttribute('aria-pressed')).toBe('false')
+
+        // Pressing Assistant from App opens Assistant Chat.
+        fireEvent.click(layoutButton('chat'))
+        expect(shell().contains('anna-chat-only')).toBe(true)
+    })
 
     it.each([
         [1440, '104px'],
@@ -4247,13 +4279,12 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
     })
 
     it.each([
-        ['sectionsTop', false],
+        ['sectionsTop', true],
         ['sharedLinkSimple', true],
-        // AT-3281: "Anna on top" for every account, a retired stored pick included.
-        ['simple', false],
-        ['advanced', false],
-        [undefined, false],
-    ])('on a phone (%s) shows the Anna | App switch in the bars: %s', (mode, shown) => {
+        ['simple', true],
+        ['advanced', true],
+        [undefined, true],
+    ])('on a phone (%s) shows the App | Assistant switch in the bars: %s', (mode, shown) => {
         if (mode) mockUser.sidebarNavigationMode = mode
         else delete mockUser.sidebarNavigationMode
         const originalMatchMedia = window.matchMedia
@@ -4269,15 +4300,15 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         }
     })
 
-    // AT-3281: an account with a retired pick still stored gets the "Anna on top" shell.
-    it.each(['simple', 'advanced'])('treats a stored %s mode as Anna on top', mode => {
+    // AT-3281: an account with a retired pick still stored gets the "Sections on top" shell.
+    it.each(['simple', 'advanced'])('treats a stored %s mode as Sections on top', mode => {
         mockUser.sidebarNavigationMode = mode
         setAnnaLayout('split')
         render(shellWithSidebar())
 
         expect(shell().contains('anna-workspace-no-sidebar')).toBe(true)
         expect(probe().dataset.shellDraws).toBe('true')
-        expect(document.querySelector('.anna-strip-switch')).toBeNull()
+        expect(document.querySelector('.anna-strip-switch.anna-view-switch-icons')).toBeTruthy()
     })
 
     it('changes nothing in the simple sidebar of shared links', () => {

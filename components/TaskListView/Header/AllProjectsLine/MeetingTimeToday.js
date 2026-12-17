@@ -199,10 +199,7 @@ export default function MeetingTimeToday({ view, density = MEETING_TIME_DENSITY_
             secondLine = translate('meetingTime meetings')
         }
     } else if (status === MEETING_TIME_NO_CALENDAR) {
-        if (full) firstLine = translate('meetingTime time to work')
-        if (full || compact) secondLine = translate('meetingTime connect calendar')
-        else statusIcon = { name: 'calendar', color: colors.Primary100, testID: 'meeting-time-connect-icon' }
-        linkStyle = true
+        return null
     } else if (status === MEETING_TIME_CALENDAR_UNAVAILABLE) {
         if (full) firstLine = translate('meetingTime time to work')
         if (full || compact) secondLine = translate('meetingTime calendar unavailable')

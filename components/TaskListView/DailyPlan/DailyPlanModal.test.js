@@ -329,6 +329,20 @@ describe('DailyPlanDialog — missing calendar', () => {
         expect(textOf(tree, 'daily-plan-remaining')).toContain('dailyPlan left in plan {"duration":"48m"}')
     })
 
+    it('shows a prominent connect-calendar banner when no calendar is connected and invokes onConnectCalendar', () => {
+        const onClose = jest.fn()
+        const onConnectCalendar = jest.fn()
+        const tree = render({ meetingView: noCalendar, onClose, onConnectCalendar })
+        expect(exists(tree, 'daily-plan-connect-calendar-banner')).toBe(true)
+        press(tree, 'daily-plan-connect-calendar')
+        expect(onClose).toHaveBeenCalledTimes(1)
+        expect(onConnectCalendar).toHaveBeenCalledTimes(1)
+
+        // Hidden when a calendar is connected.
+        const connectedTree = render({ meetingView: readyView(60) })
+        expect(exists(connectedTree, 'daily-plan-connect-calendar-banner')).toBe(false)
+    })
+
     it('waits for a loading calendar but lets the user plan without it', () => {
         const tree = render({ meetingView: { ...readyView(0), status: 'calendarLoading' } })
         expect(exists(tree, 'daily-plan-loading')).toBe(true)

@@ -107,30 +107,34 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* Phones: the same switch with icons only, in the chat header and in Alldone's own phone bar
-   (TopBarMobile, which centres it at ANNA_VIEW_SWITCH_WIDTH and keeps it clear of search, chats
-   and updates on a 375px phone). */
+/* Compact icon-only pill switch: desktop top bar (2-way App | Assistant), phones (TopBarMobile,
+   which centres it at ANNA_VIEW_SWITCH_WIDTH), and stacked vertically in the iPhone Duo column. */
 .anna-view-switch-icons {
     padding: 2px;
+    border-radius: 999px;
 }
-.anna-view-switch-icons button {
+.anna-shell .anna-strip-switch.anna-view-switch-icons button,
+.anna-strip-switch.anna-view-switch-icons button {
     position: relative;
     justify-content: center;
     width: 34px;
+    height: 34px;
     padding: 0;
+    border-radius: 50%;
 }
 .anna-view-switch-icons .anna-strip-avatar {
     width: 24px;
     height: 24px;
 }
-/* The open-task count sits at the top left of the task icon, centred on the 2px gap to the assistant
-   button, so it also reads as the top right of the assistant icon. It ignores the pointer, so each
-   button keeps its whole click target. */
+/* The open-task count sits centred right in the middle between the assistant and tasks buttons.
+   It ignores the pointer, so each button keeps its whole click target. */
 .anna-view-switch-icons .anna-strip-count {
     position: absolute;
     top: -6px;
     left: -1px;
+    right: auto;
     transform: translateX(-50%);
+    z-index: 1;
     pointer-events: none;
 }
 /* Left-aligned focus task taking all available width left of the right-hand controls. */
@@ -138,7 +142,50 @@
     grid-template-columns: minmax(0, 1fr) auto;
 }
 .anna-header-sidebar:not(.anna-header-phone) .anna-header-left {
+    gap: 10px;
     padding-right: 48px;
+}
+.anna-tasks-today {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px 0 12px;
+    border: 1px solid var(--anna-border);
+    border-radius: 16px;
+    background: var(--ad-Grey200, #f1f3f4);
+    color: var(--anna-muted);
+    font-family: Roboto, Arial, sans-serif;
+    font-size: 13px;
+    white-space: nowrap;
+    transition:
+        background 140ms ease,
+        border-color 140ms ease,
+        color 140ms ease;
+}
+.anna-tasks-today:hover {
+    border-color: var(--anna-focus);
+    background: var(--anna-tint);
+    color: var(--anna-accent);
+}
+.anna-tasks-today-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--ad-Primary100, #007fff);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+}
+.anna-tasks-today-count-empty {
+    background: var(--ad-Grey300, #e7ecef);
+    color: var(--anna-muted);
 }
 .anna-header-center {
     display: flex;
