@@ -42,6 +42,35 @@ describe('Anna entry and navigation', () => {
     ])('does not intercept unsafe or unsupported link %s', href => {
         expect(resolveAnnaLink(href, 'https://anna.alldone.app')).toBeNull()
     })
+    // AT-3316: the iOS shell serves the app from capacitor://localhost. There `window.location.origin`
+    // is 'capacitor://localhost' while `URL.origin` of a link on that scheme is 'null', so no link of
+    // the shell itself passed the origin check, and a chip's hosting-origin link must pass too.
+    describe('inside the iOS shell (capacitor://localhost)', () => {
+        const SHELL = 'capacitor://localhost'
+        it.each([
+            ['a relative activity card link', '/projects/p1/tasks/t1/chat'],
+            ['a link resolved against the shell', 'capacitor://localhost/projects/p1/tasks/t1/chat'],
+            ['a chip anchored at the hosting URL', 'https://my.alldone.app/projects/p1/tasks/t1/chat'],
+        ])('opens %s in Anna', (_label, href) => {
+            expect(resolveAnnaLink(href, SHELL)).toBe('/projects/p1/tasks/t1/chat')
+        })
+        it('opens a chip anchored at a staging hosting URL when that is the app link origin', () => {
+            const staging = 'https://alldonestaging.web.app'
+            expect(resolveAnnaLink(`${staging}/projects/p1/tasks/t1/chat`, SHELL, staging)).toBe(
+                '/projects/p1/tasks/t1/chat'
+            )
+            expect(resolveAnnaLink(`${staging}/projects/p1/tasks/t1/chat`, SHELL)).toBeNull()
+        })
+        it.each([
+            'https://evil.test/projects/p1/tasks/t1/chat',
+            'capacitor://evil.test/projects/p1/tasks/t1/chat',
+            '//my.alldone.app.evil.test/projects/p1/tasks/t1/chat',
+            'javascript:alert(1)',
+            '/logout',
+        ])('still leaves %s alone', href => {
+            expect(resolveAnnaLink(href, SHELL)).toBeNull()
+        })
+    })
     it('holds new presentations while pinned or editing', () => {
         expect(shouldDeferPresentation({ pinned: true, editing: false })).toBe(true)
         expect(shouldDeferPresentation({ pinned: false, editing: true })).toBe(true)
