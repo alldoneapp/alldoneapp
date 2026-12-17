@@ -271,3 +271,71 @@ describe('RichCommentModal chat order (AT-3248)', () => {
         expect(sectionsOf(tree)).toEqual(['header', 'thread', 'composer'])
     })
 })
+
+// AT-3309: opened from an unread comment, the popup opens at the first unread comment.
+describe('RichCommentModal opening at the first unread comment (AT-3309)', () => {
+    beforeEach(() => {
+        jest.clearAllMocks()
+        setMessages([
+            message('read', 1000),
+            message('first-unread', 2000),
+            message('second-unread', 3000),
+            message('third-unread', 4000),
+        ])
+    })
+    afterEach(() => {
+        mockState.projectChatNotifications = { p1: {} }
+    })
+
+    const unread = ids => ({
+        p1: {
+            t1: { followedCommentIds: ids, unfollowedCommentIds: [], totalFollowed: ids.length, totalUnfollowed: 0 },
+        },
+    })
+
+    it('anchors the thread at the first unread comment and puts the divider above it', async () => {
+        mockState.projectChatNotifications = unread(['third-unread', 'first-unread', 'second-unread'])
+        const tree = await renderModal()
+        const useChatAutoScroll = require('../../../../hooks/Chats/useChatAutoScroll')
+        const { unreadAnchor } = useChatAutoScroll.mock.calls[useChatAutoScroll.mock.calls.length - 1][0]
+        expect(unreadAnchor).toEqual(expect.objectContaining({ id: 'first-unread', pending: false }))
+        const list = tree.root.findByType('CommentsList')
+        expect(list.props.firstUnreadId).toBe('first-unread')
+        expect(list.props.unreadDividerRef).toBe(unreadAnchor.ref)
+    })
+
+    it('loads every unread comment and the one before instead of only the newest five', async () => {
+        const ids = Array.from({ length: 8 }, (_, index) => `u${index}`)
+        mockState.projectChatNotifications = unread(ids)
+        await renderModal()
+        expect(useGetMessages).toHaveBeenCalledWith(true, true, 'p1', 't1', 'tasks', 9)
+    })
+
+    it('keeps the first unread comment after opening has marked the chat read', async () => {
+        mockState.projectChatNotifications = unread(['first-unread', 'second-unread'])
+        const tree = await renderModal()
+        mockState.projectChatNotifications = { p1: {} }
+        await act(async () => {
+            tree.update(
+                <RichCommentModal
+                    projectId="p1"
+                    objectType="tasks"
+                    objectId="t1"
+                    closeModal={jest.fn()}
+                    processDone={jest.fn(async () => {})}
+                    showBotButton={true}
+                />
+            )
+        })
+        expect(tree.root.findByType('CommentsList').props.firstUnreadId).toBe('first-unread')
+    })
+
+    it('opens without an anchor when nothing is unread, as before', async () => {
+        const tree = await renderModal()
+        const useChatAutoScroll = require('../../../../hooks/Chats/useChatAutoScroll')
+        const { unreadAnchor } = useChatAutoScroll.mock.calls[useChatAutoScroll.mock.calls.length - 1][0]
+        expect(unreadAnchor).toEqual(expect.objectContaining({ id: null, pending: false }))
+        expect(tree.root.findByType('CommentsList').props.firstUnreadId).toBeNull()
+        expect(useGetMessages).toHaveBeenCalledWith(true, true, 'p1', 't1', 'tasks', 5)
+    })
+})

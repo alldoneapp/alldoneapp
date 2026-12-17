@@ -69,6 +69,7 @@ import {
     resolveChatFullscreenChange,
 } from '../Utils/chatScrollFullscreen'
 import useChatAutoScroll from '../../../hooks/Chats/useChatAutoScroll'
+import useOpeningUnreadBoundary from '../../../hooks/Chats/useOpeningUnreadBoundary'
 import NewMessagesPill from './NewMessagesPill'
 import { CHAT_BOARD_CONTENT_OFFSET, getChatComposerLift } from './chatComposerLayout'
 
@@ -135,6 +136,14 @@ export default function ChatBoard({
     // AT-2439 - a streamed answer arrives as repeated updates to the SAME comment, so the newest
     // message's text length is what moves while it is being written; its id covers a genuinely new
     // message. Combined into one signal because the pin only cares that "the newest message moved".
+    // AT-3309 - opened with unread messages, the chat opens at the first of them (their highlight
+    // is the marker) and keeps it near the top while messages load and the read state clears.
+    const firstUnreadMarkerRef = useRef(null)
+    const { firstUnreadId, pending: firstUnreadPending } = useOpeningUnreadBoundary(
+        `${projectId}:${chat.id}`,
+        chatNotifications,
+        messages
+    )
     const {
         handleScrollPosition,
         handleContentSizeChange,
@@ -142,7 +151,12 @@ export default function ChatBoard({
         pinToBottom,
         releasePin,
         hasNewMessagesBelow,
-    } = useChatAutoScroll({ scrollViewRef, newestMessageSignal: `${lastMessageid}:${lastMessageLength}` })
+        isHoldingAnchor,
+    } = useChatAutoScroll({
+        scrollViewRef,
+        newestMessageSignal: `${lastMessageid}:${lastMessageLength}`,
+        unreadAnchor: { id: firstUnreadId, pending: firstUnreadPending, ref: firstUnreadMarkerRef },
+    })
 
     // A wait armed by a spinner trigger starts on MOUNT, before the thread history has arrived. The
     // "which assistant messages already exist" snapshot is therefore deferred until it has: taken
@@ -309,6 +323,10 @@ export default function ChatBoard({
             viewportHeight: layoutMeasurement.height,
         })
 
+        // AT-3309 - opening at the first unread message is not the reader scrolling into the
+        // thread; the expanded layout waits for their own first move.
+        if (isHoldingAnchor()) return
+
         updateFullscreenMode({
             scrollY: currentScrollPosition,
             contentHeight: contentSize.height,
@@ -437,8 +455,8 @@ export default function ChatBoard({
         }
     }, [chat.id])
 
-    // The DV can also collapse the layout on its own — that is what the status column's exit
-    // fullscreen X does (iPhone Duo). The reader is then still sitting at the position that expanded it, so the next scroll
+    // The DV can also collapse the layout on its own — that is what the bot line's close button
+    // does. The reader is then still sitting at the position that expanded it, so the next scroll
     // event would otherwise reopen what they just closed. Hold expansion until they come back to
     // a resting position, which makes the one after that a deliberate scroll. Only a change the
     // scroll handler did not ask for counts: our own switch reaches the prop a render later.
@@ -510,25 +528,34 @@ export default function ChatBoard({
                         const linkedEmail = getLinkedEmailFromMessage(message, { projectId, chatId: chat.id })
                         const linkedEmailNew = !!linkedEmail && newEmailCommentIds.has(message.id)
                         return (
-                            <MessageItem
-                                chat={chat}
-                                key={message.id}
-                                projectId={projectId}
-                                message={message}
-                                serverTime={serverTime}
-                                chatTitle={chatTitle}
-                                members={members}
-                                objectType={objectType}
-                                highlight={highlight && !linkedEmailNew}
-                                linkedEmail={linkedEmail}
-                                linkedEmailNew={linkedEmailNew}
-                                linkedEmailArchiving={
-                                    archivingAllEmails || archivingEmailKeys.includes(linkedEmail?.key)
-                                }
-                                linkedEmailArchived={archivedEmailKeys.includes(linkedEmail?.key)}
-                                onArchiveLinkedEmail={archiveLinkedEmails}
-                                setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
-                            />
+                            <React.Fragment key={message.id}>
+                                {message.id === firstUnreadId && (
+                                    <View
+                                        ref={firstUnreadMarkerRef}
+                                        testID="chat-first-unread-marker"
+                                        pointerEvents="none"
+                                        style={localStyles.firstUnreadMarker}
+                                    />
+                                )}
+                                <MessageItem
+                                    chat={chat}
+                                    projectId={projectId}
+                                    message={message}
+                                    serverTime={serverTime}
+                                    chatTitle={chatTitle}
+                                    members={members}
+                                    objectType={objectType}
+                                    highlight={highlight && !linkedEmailNew}
+                                    linkedEmail={linkedEmail}
+                                    linkedEmailNew={linkedEmailNew}
+                                    linkedEmailArchiving={
+                                        archivingAllEmails || archivingEmailKeys.includes(linkedEmail?.key)
+                                    }
+                                    linkedEmailArchived={archivedEmailKeys.includes(linkedEmail?.key)}
+                                    onArchiveLinkedEmail={archiveLinkedEmails}
+                                    setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
+                                />
+                            </React.Fragment>
                         )
                     })}
                     {showBotPlaceholder && <BotMessagePlaceholder projectId={projectId} assistantId={assistantId} />}
@@ -555,6 +582,9 @@ export default function ChatBoard({
 }
 
 const localStyles = StyleSheet.create({
+    firstUnreadMarker: {
+        height: 0,
+    },
     scrollView: {
         paddingTop: 8,
         // Shared with the pill, which adds it back to centre on the composer instead of on this

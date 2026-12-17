@@ -75,7 +75,6 @@ import EmbeddedAppFrame from '../UIComponents/FloatModals/IframeModal/EmbeddedAp
 import { openEmbeddedAppInNewTab } from '../UIComponents/FloatModals/IframeModal/embeddedAppLocation'
 import { openToolHandoff } from '../UIComponents/FloatModals/IframeModal/embeddedToolHandoff'
 import { openInEmbedWindow, registerAnnaAppPane } from './annaAppPaneBridge'
-import { isEnterActivation } from './annaKeyboard'
 
 // App views kept open in the right pane; the oldest closes when another opens. Two kinds: MCP Apps
 // views (e.g. Judy) and embedded web apps from pre-configured iframe tasks (`kind: 'iframe'`, AT-2951).
@@ -365,16 +364,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         splitFits,
         windowWidth,
         onFold,
-        atFold,
-        resetToFold,
         foldOffset,
     } = useAnnaChatWidth(user.uid, layout)
-    // AT-3310: a drag remembers where in the divider the finger took it, so a touch on the wider touch
-    // area does not jump the divider under the finger. Two taps on the divider at the iPhone Duo's fold
-    // put it back on the fold (dblclick is unreliable on iOS with touch-action: none).
-    const dividerDrag = useRef(null)
-    const dividerTap = useRef(0)
-    const [dividerDragging, setDividerDragging] = useState(false)
     const presentationSeen = useRef(new Set())
     const browserSeen = useRef(null)
     const heldBrowser = useRef(false)
@@ -399,9 +390,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const oneCard = narrow || (chatOnly && !mobile)
     const singlePane = mobile || oneCard
     const splitSideBySide = active && !chatOnly && !singlePane
-    // iPhone Duo (2026-12-11): the two cards split at the screen's fold (useAnnaChatWidth), and the
-    // strip keeps its home button off the hinge (anna.css, .anna-on-fold). AT-3310: the divider drags
-    // from there by touch; it starts on the fold and snaps back onto it.
+    // iPhone Duo (2026-12-11): the two cards split at the screen's fold (useAnnaChatWidth), so the
+    // divider stays put and the strip keeps its home button off the hinge (anna.css, .anna-on-fold).
     const splitOnFold = onFold && active && !singlePane
     // What is in front of a single pane: the chat or the screen (`mobilePane`); null beside each other.
     // A phone's chat only layout always shows the chat.
@@ -1597,28 +1587,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     aria-hidden={!active || frontPane === 'workspace'}
                     inert={!active || frontPane === 'workspace' ? '' : undefined}
                 >
-                    {/* AT-3308: in Both the chat card has no header; a small X floats at its top right
-                        and leaves Both for Alldone alone in one click. Alldone beside the chat stays
-                        mounted, so its page, scroll and open details carry over as they are
-                        (`closeChat`, like App in the strip). The right pane's own X is unchanged. */}
-                    {splitSideBySide && sidebarCardSwitches && (
-                        <button
-                            type="button"
-                            className="anna-chat-float-close"
-                            aria-label={translate('Close chat')}
-                            title={translate('Close chat')}
-                            data-testid="anna-chat-close"
-                            onClick={closeChat}
-                            onKeyDown={event => {
-                                // The composer cancels every Enter on the document (annaKeyboard.js).
-                                if (!isEnterActivation(event)) return
-                                event.preventDefault()
-                                closeChat()
-                            }}
-                        >
-                            <Icon name="x" size={16} color="currentColor" />
-                        </button>
-                    )}
                     {active && !visibleWorkspace && pendingNotice}
                     {active && !visibleWorkspace && navigationError && (
                         <div className="anna-error" role="alert">
@@ -1693,7 +1661,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     )}
                 </section>
                 <div
-                    className={`anna-divider${dividerDragging ? ' anna-divider-dragging' : ''}`}
+                    className="anna-divider"
                     role="separator"
                     aria-label={translate('Conversation width')}
                     aria-orientation="vertical"
@@ -1701,49 +1669,20 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     aria-valuemax={maxChatWidth}
                     aria-valuenow={chatWidth}
                     aria-valuetext={`${Math.round(chatWidth)}px`}
-                    tabIndex={active && !chatOnly && !singlePane ? 0 : -1}
-                    data-at-fold={splitOnFold ? String(atFold) : undefined}
+                    tabIndex={active && !chatOnly && !singlePane && !splitOnFold ? 0 : -1}
+                    aria-disabled={splitOnFold || undefined}
                     onPointerDown={event => {
-                        if (event.button > 0) return
-                        // No text selection from the drag: in WebKit the next drag otherwise started
-                        // a native drag of that selection and the divider stopped following.
-                        event.preventDefault()
-                        const bounds = layout.current.getBoundingClientRect()
-                        dividerDrag.current = { grab: event.clientX - bounds.left - chatWidth, x: event.clientX }
-                        event.currentTarget.setPointerCapture(event.pointerId)
-                        setDividerDragging(true)
+                        if (!splitOnFold) event.currentTarget.setPointerCapture(event.pointerId)
                     }}
                     onPointerMove={event => {
-                        if (dividerDrag.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
                             const bounds = layout.current.getBoundingClientRect()
-                            setChatWidth(event.clientX - bounds.left - dividerDrag.current.grab)
+                            setChatWidth(event.clientX - bounds.left)
                         }
                     }}
-                    onPointerUp={event => {
-                        const drag = dividerDrag.current
-                        if (event.currentTarget.hasPointerCapture(event.pointerId))
-                            event.currentTarget.releasePointerCapture(event.pointerId)
-                        dividerDrag.current = null
-                        setDividerDragging(false)
-                        if (!splitOnFold || !drag || Math.abs(event.clientX - drag.x) > 8) {
-                            dividerTap.current = 0
-                            return
-                        }
-                        const now = Date.now()
-                        if (now - dividerTap.current < 350) {
-                            dividerTap.current = 0
-                            resetToFold()
-                        } else dividerTap.current = now
-                    }}
-                    onPointerCancel={() => {
-                        dividerDrag.current = null
-                        setDividerDragging(false)
-                    }}
-                    onLostPointerCapture={() => {
-                        dividerDrag.current = null
-                        setDividerDragging(false)
-                    }}
+                    onPointerUp={event => event.currentTarget.releasePointerCapture(event.pointerId)}
                     onKeyDown={event => {
+                        if (splitOnFold) return
                         if (['Home', 'End'].includes(event.key)) {
                             event.preventDefault()
                             setChatWidth(event.key === 'Home' ? MIN_CHAT_WIDTH : maxChatWidth)

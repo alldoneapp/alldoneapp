@@ -9,15 +9,12 @@
 // Enter and exit use different thresholds on purpose. Entering fullscreen removes chrome, which
 // makes the scroll viewport taller and so moves the current position closer to the bottom by the
 // chrome's height; without that gap the freshly-entered state would immediately satisfy the exit
-// condition and the layout would oscillate. The gap has to stay comfortably larger than the
-// chrome the DV headers drop: tag row + navigation bar. Until AT-3307 the fullscreen header added
-// the assistant bar back, so only 30–60px were dropped; without it the topic chat drops ~128px
-// and the task chat ~100–124px (measured by browser-tests/at3307), so the enter thresholds were
-// raised to keep at least ~40px of margin at every breakpoint.
+// condition and the layout would oscillate. The gap is comfortably larger than the chrome the DV
+// headers drop (tag list + navigation bar, minus the bot line they add back).
 
-export const CHAT_FULLSCREEN_TOLERANCE_MOBILE = 200
-export const CHAT_FULLSCREEN_TOLERANCE_TABLET = 220
-export const CHAT_FULLSCREEN_TOLERANCE_DESKTOP = 240
+export const CHAT_FULLSCREEN_TOLERANCE_MOBILE = 120
+export const CHAT_FULLSCREEN_TOLERANCE_TABLET = 160
+export const CHAT_FULLSCREEN_TOLERANCE_DESKTOP = 200
 
 export const CHAT_NORMAL_TOLERANCE_MOBILE = 32
 export const CHAT_NORMAL_TOLERANCE_TABLET = 40

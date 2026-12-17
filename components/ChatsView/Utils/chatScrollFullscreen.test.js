@@ -39,11 +39,9 @@ describe('chat fullscreen tolerances', () => {
     it('leaves room for the chrome the DV drops when expanding', () => {
         // Entering makes the viewport taller by the chrome's height, which moves the position
         // closer to the bottom. Without this gap the new state would immediately exit again.
-        // AT-3307: with no assistant bar in the fullscreen header the DVs drop up to ~128px
-        // (browser-tests/at3307 measures it), so the gap keeps a margin above that.
         ;[{ mobile: true }, { tablet: true }, {}].forEach(breakpoint => {
             const tolerances = getChatFullscreenTolerances(breakpoint)
-            expect(tolerances.enter - tolerances.exit).toBeGreaterThanOrEqual(168)
+            expect(tolerances.enter - tolerances.exit).toBeGreaterThan(80)
         })
     })
 })

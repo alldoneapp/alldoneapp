@@ -3416,6 +3416,7 @@
     "Template changed • local changes preserved": "Template changed • local changes preserved",
     "Chat Filters": "Chat Filters",
     "Unread": "Unread",
+    "Unread messages": "Unread messages",
     "Heartbeat model": "Heartbeat model",
     "Choose the model used only for heartbeat executions.": "Choose the model used only for heartbeat executions.",
     "Inbound email model": "Inbound email model",

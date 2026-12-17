@@ -1123,7 +1123,7 @@ describe('ChatBoard scroll-driven fullscreen', () => {
         expect(() => scrollTo(tree, MAX_SCROLL / 2)).not.toThrow()
     })
 
-    // Pressing the exit-fullscreen X leaves the reader on the position that expanded the layout, so
+    // Pressing the bot line's X leaves the reader on the position that expanded the layout, so
     // reopening it on their next wheel tick would fight the close they just asked for.
     it('does not reopen after the DV collapses the layout until an edge is reached', () => {
         let tree
@@ -1143,7 +1143,7 @@ describe('ChatBoard scroll-driven fullscreen', () => {
             )
         })
 
-        // The DV collapses on its own (exit-fullscreen X), reader still mid-thread.
+        // The DV collapses on its own (bot line close button), reader still mid-thread.
         act(() => {
             tree.update(
                 <ChatBoard
@@ -1183,5 +1183,108 @@ describe('ChatBoard scroll-driven fullscreen', () => {
         })
 
         expect(setFullscreen).toHaveBeenCalledWith(false)
+    })
+})
+
+// AT-3309: the full chat opened with unread messages starts at the first of them.
+describe('ChatBoard opening at the first unread message', () => {
+    const scrollView = tree => tree.root.findByProps({ testID: 'chat-scroll-view' })
+    const thread = (...ids) =>
+        Object.assign(
+            ids.map(id => ({ id, creatorId: 'user-2', commentText: `message ${id}` })),
+            { loaded: true }
+        )
+
+    beforeEach(() => {
+        jest.useFakeTimers()
+        mockDispatch.mockClear()
+        mockScrollToEnd.mockClear()
+        mockScrollTo.mockClear()
+        mockMessages = thread('m-1', 'm-2', 'm-3', 'm-4')
+        mockState = {
+            triggerBotSpinner: null,
+            assistantEnabled: false,
+            assistantEnabledScope: null,
+            loggedUser: { uid: 'user-1', isAnonymous: false },
+            selectedNavItem: 'unrelated-tab',
+            chatPagesAmount: 0,
+            smallScreenNavigation: false,
+            isMiddleScreen: false,
+            projectChatNotifications: {
+                [PROJECT_ID]: {
+                    [TASK_CHAT_ID]: {
+                        totalFollowed: 3,
+                        totalUnfollowed: 0,
+                        followedCommentIds: ['m-3', 'm-2', 'm-4'],
+                        unfollowedCommentIds: [],
+                    },
+                },
+            },
+        }
+    })
+
+    afterEach(() => {
+        jest.useRealTimers()
+    })
+
+    it('puts the anchor marker right above the first of several unread messages', () => {
+        const tree = renderChatBoard()
+        const marker = tree.root.findAll(node => node.props?.testID === 'chat-first-unread-marker', { deep: false })
+        expect(marker).toHaveLength(1)
+        const order = marker[0].parent.children.map(child =>
+            child.props?.testID === 'chat-first-unread-marker' ? 'marker' : child.props?.message?.id
+        )
+        expect(order).toEqual(['m-1', 'marker', 'm-2', 'm-3', 'm-4'])
+    })
+
+    it('does not drop to the newest message while it loads and clears the read state', () => {
+        const tree = renderChatBoard()
+        act(() => jest.runOnlyPendingTimers())
+        act(() => scrollView(tree).props.onContentSizeChange(600, 3000))
+        // Opening marked the chat read: the store empties, the marker stays where it was.
+        mockState = {
+            ...mockState,
+            projectChatNotifications: { [PROJECT_ID]: { [TASK_CHAT_ID]: null } },
+        }
+        mockMessages = thread('m-1', 'm-2', 'm-3', 'm-4', 'm-5')
+        tree.update(
+            <ChatBoard
+                projectId={PROJECT_ID}
+                chat={CHAT}
+                parentObject={{ id: TASK_CHAT_ID, isAssistantEnabled: false }}
+                assistantId="assistant-1"
+                chatTitle="Task"
+                members={[]}
+                objectType="tasks"
+            />
+        )
+        act(() => scrollView(tree).props.onContentSizeChange(600, 3400))
+        act(() => jest.runOnlyPendingTimers())
+        expect(mockScrollToEnd).not.toHaveBeenCalled()
+        const marker = tree.root.findAll(node => node.props?.testID === 'chat-first-unread-marker', { deep: false })
+        expect(marker[0].parent.children[1].props.testID).toBe('chat-first-unread-marker')
+    })
+
+    it('does not expand the chat over the header for its own opening position', () => {
+        const setFullscreen = jest.fn()
+        const tree = renderChatBoard({ setFullscreen })
+        act(() => {
+            scrollView(tree).props.onScroll({
+                nativeEvent: {
+                    contentOffset: { y: 1200 },
+                    contentSize: { height: 4000 },
+                    layoutMeasurement: { height: 800 },
+                },
+            })
+        })
+        expect(setFullscreen).not.toHaveBeenCalledWith(true)
+    })
+
+    it('opens a chat without unread messages on the newest message, as before', () => {
+        mockState.projectChatNotifications = { [PROJECT_ID]: { [TASK_CHAT_ID]: null } }
+        const tree = renderChatBoard()
+        act(() => jest.runOnlyPendingTimers())
+        expect(mockScrollToEnd).toHaveBeenCalled()
+        expect(tree.root.findAll(node => node.props?.testID === 'chat-first-unread-marker')).toHaveLength(0)
     })
 })

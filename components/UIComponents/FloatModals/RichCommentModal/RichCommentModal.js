@@ -35,6 +35,8 @@ import {
 } from '../../../ModalsManager/modalsManager'
 import useGetMessages from '../../../../hooks/Chats/useGetMessages'
 import useChatAutoScroll from '../../../../hooks/Chats/useChatAutoScroll'
+import useOpeningUnreadBoundary from '../../../../hooks/Chats/useOpeningUnreadBoundary'
+import { getPopupCommentsLimit, readUnreadBoundary } from '../../../ChatsView/Utils/openingUnreadBoundary'
 import { DV_TAB_NOTE_EDITOR } from '../../../../utils/TabNavigationConstants'
 import URLTrigger from '../../../../URLSystem/URLTrigger'
 import NavigationService from '../../../../utils/NavigationService'
@@ -193,13 +195,18 @@ export default function RichCommentModal({
     const [archivingEmailKeys, setArchivingEmailKeys] = useState([])
     const [archivedEmailKeys, setArchivedEmailKeys] = useState([])
     const [archivingAllEmails, setArchivingAllEmails] = useState(false)
+    // AT-3309: opened with unread comments, load all of them (and the one before) instead of only the
+    // newest five, so the thread can open at the first unread one. Decided once, at opening.
+    const [commentsLimit] = useState(() =>
+        getPopupCommentsLimit(COMMENT_POPUP_COMMENTS_LIMIT, readUnreadBoundary(chatNotifications).count)
+    )
     const messages = useGetMessages(
         true,
         true,
         projectId,
         objectId,
         objectType === 'users' ? 'contacts' : objectType,
-        COMMENT_POPUP_COMMENTS_LIMIT
+        commentsLimit
     )
     const pendingLineSend = useAssistantLinePendingSendForChat(projectId, objectId)
 
@@ -251,12 +258,21 @@ export default function RichCommentModal({
     // AT-3248: the thread is anchored at its bottom with the full chat's own rule (AT-2439): it opens
     // on the newest comment, follows a streaming answer while the reader stays there, and leaves a
     // reader who scrolled up where they are.
+    // AT-3309: opened with unread comments, it opens at the first of them instead, below the
+    // "Unread messages" divider, and stays there while comments load and the read state clears.
     const newestComment = comments[comments.length - 1]
+    const unreadDividerRef = useRef(null)
+    const { firstUnreadId, pending: firstUnreadPending } = useOpeningUnreadBoundary(
+        `${projectId}:${objectType}:${objectId}`,
+        chatNotifications,
+        messages
+    )
     const { handleScrollPosition, handleContentSizeChange, handleViewportLayout, pinToBottom } = useChatAutoScroll({
         scrollViewRef: commentsScrollRef,
         newestMessageSignal: `${newestComment?.id || ''}:${newestComment?.commentText?.length || 0}:${
             showBotPlaceholder ? 'waiting' : ''
         }`,
+        unreadAnchor: { id: firstUnreadId, pending: firstUnreadPending, ref: unreadDividerRef },
     })
     const [threadContentHeight, setThreadContentHeight] = useState(0)
     const onThreadContentSizeChange = (contentWidth, contentHeight) => {
@@ -695,6 +711,8 @@ export default function RichCommentModal({
                                 archivedEmailKeys={archivedEmailKeys}
                                 onArchiveLinkedEmail={archiveLinkedEmails}
                                 onNavigateAway={closeAfterNavigation}
+                                firstUnreadId={firstUnreadId}
+                                unreadDividerRef={unreadDividerRef}
                             />
                         )}
                         {messages.loaded && comments.length === 0 && !showBotPlaceholder && (

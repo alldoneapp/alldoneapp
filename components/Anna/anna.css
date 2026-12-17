@@ -1886,74 +1886,21 @@
     inset: -6px;
     content: '';
 }
-/* AT-3308: the pills float over the end of the message log. The row takes no height between the
-   log and the composer (it used to reserve a white line there): it is 0px high, and its pills align
-   to its bottom edge and overflow upwards, 12px above the composer, whatever the composer's height.
-   Only the pills themselves take pointer events, so the log stays scrollable and selectable around
-   them. */
 .anna-chat-pills {
-    position: relative;
-    z-index: 3;
-    flex: none;
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    align-content: flex-end;
+    align-items: center;
     justify-content: center;
     gap: 8px;
-    height: 0;
     padding: 0 8px;
-    pointer-events: none;
 }
-.anna-chat-pills > * {
-    margin-bottom: 12px;
-    pointer-events: auto;
-}
-/* Glass, not a white surface: a see-through tint of the card's own surface, blurred, so the text
-   under it fades back and the label stays readable in light and dark mode. Browsers without
-   backdrop-filter get a denser tint instead. */
-.anna-shell .anna-chat-pills .anna-latest,
-.anna-shell .anna-chat-pills .anna-mark-all-read {
-    align-self: flex-end;
-    min-height: 36px;
-    border: 1px solid color-mix(in srgb, var(--anna-accent) 26%, transparent);
-    border-radius: 999px;
-    padding: 7px 16px;
-    background: color-mix(in srgb, var(--ad-Surface, #ffffff) 90%, transparent);
-    box-shadow:
-        0 6px 18px rgba(4, 20, 47, 0.16),
-        0 1px 3px rgba(4, 20, 47, 0.1);
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 20px;
-    transition:
-        background 140ms ease,
-        border-color 140ms ease,
-        box-shadow 140ms ease;
-}
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    .anna-shell .anna-chat-pills .anna-latest,
-    .anna-shell .anna-chat-pills .anna-mark-all-read {
-        background: color-mix(in srgb, var(--ad-Surface, #ffffff) 62%, transparent);
-        -webkit-backdrop-filter: blur(12px) saturate(1.4);
-        backdrop-filter: blur(12px) saturate(1.4);
-    }
-}
-.anna-shell .anna-chat-pills .anna-latest {
-    color: var(--anna-accent-text);
-}
-.anna-shell .anna-chat-pills .anna-latest:hover,
-.anna-shell .anna-chat-pills .anna-mark-all-read:hover {
-    border-color: var(--anna-accent);
-    box-shadow:
-        0 8px 22px rgba(0, 127, 255, 0.2),
-        0 1px 3px rgba(4, 20, 47, 0.1);
-}
-/* A visible focus ring off the pill, in the accent colour, so it reads over the messages too. */
-.anna-shell .anna-chat-pills .anna-latest:focus-visible,
-.anna-shell .anna-chat-pills .anna-mark-all-read:focus-visible {
-    outline: 2px solid var(--anna-accent);
-    outline-offset: 3px;
+.anna-latest {
+    align-self: center;
+    border: 1px solid var(--anna-border);
+    border-radius: 20px;
+    padding: 7px 14px;
+    color: var(--anna-accent);
+    background: var(--ad-Surface, #ffffff);
 }
 .anna-mobile-dock {
     display: none;
@@ -2831,55 +2778,6 @@
     background: var(--ad-Grey200, #f1f3f4);
     color: var(--anna-ink);
 }
-/* AT-3308: the chat card's X in Both floats over the top right of the conversation (there is no
-   header row to put it in): a 32px glass circle like the "Latest messages" pill, above the top fade,
-   clear of the slim scrollbar, with a 44px hit area. It leaves Both for Alldone alone. */
-.anna-chat-float-close {
-    position: absolute;
-    z-index: 4;
-    top: 10px;
-    right: 16px;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 1px solid var(--anna-border);
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--ad-Surface, #ffffff) 90%, transparent);
-    box-shadow: 0 2px 8px rgba(4, 20, 47, 0.12);
-    color: var(--anna-muted);
-    transition:
-        background 140ms ease,
-        border-color 140ms ease,
-        color 140ms ease;
-}
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    .anna-chat-float-close {
-        background: color-mix(in srgb, var(--ad-Surface, #ffffff) 62%, transparent);
-        -webkit-backdrop-filter: blur(12px) saturate(1.4);
-        backdrop-filter: blur(12px) saturate(1.4);
-    }
-}
-.anna-chat-float-close::after {
-    position: absolute;
-    inset: -6px;
-    content: '';
-}
-.anna-chat-float-close:hover {
-    border-color: var(--anna-accent);
-    background: var(--anna-tint);
-    color: var(--anna-ink);
-}
-/* AT-3308: in Both the chat is a card that floats on the shell beside the screen, with the same soft
-   lift as the strip above it (not a flat panel glued to the divider). */
-@media (min-width: 761px) {
-    .anna-shell.anna-zoom-active:not(.anna-chat-only):not(.anna-one-card) .anna-conversation {
-        box-shadow:
-            0 6px 24px rgba(4, 20, 47, 0.1),
-            0 1px 3px rgba(4, 20, 47, 0.06);
-    }
-}
 /* AT-3034: the chevron beside the assistant's name that picks another assistant. */
 .anna-assistant-picker {
     width: 24px;
@@ -3589,11 +3487,14 @@
         margin: 0 10px 10px 0;
     }
     /* iPhone Duo (2026-12-11): Both split at the screen's fold (useAnnaChatWidth). The divider's
-       middle starts on the fold (AT-3310: it drags from there, see below). The strip's home button,
-       centred, would sit on the hinge, so it starts Alldone's half instead, in line with Alldone's
-       card: the first column ends the strip's 12px gap before it, counted from the strip's 16px left
-       padding. The strip and the layout share their left edge, from which --anna-fold-offset is
-       measured; it follows the hinge, not the divider. */
+       middle is on the fold and does not drag. The strip's home button, centred, would sit on the
+       hinge, so it starts Alldone's half instead, in line with Alldone's card: the first column ends
+       the strip's 12px gap before it, counted from the strip's 16px left padding. The strip and the
+       layout share their left edge, from which --anna-fold-offset is measured. */
+    .anna-zoom-active.anna-on-fold .anna-divider {
+        cursor: default;
+        pointer-events: none;
+    }
     .anna-zoom-active.anna-on-fold .anna-strip {
         grid-template-columns: minmax(0, calc(var(--anna-fold-offset) + 7px - 16px - 12px)) auto minmax(0, 1fr);
     }
@@ -3613,12 +3514,8 @@
             background 150ms ease;
     }
     .anna-zoom-active .anna-divider:hover::after,
-    .anna-zoom-active .anna-divider:focus-visible::after,
-    .anna-zoom-active .anna-divider-dragging::after {
+    .anna-zoom-active .anna-divider:focus-visible::after {
         opacity: 1;
-    }
-    .anna-zoom-active .anna-divider-dragging::after {
-        background: var(--anna-focus);
     }
     /* The notch: from the chat card's edge, at the picker's height, into the screen's bezel. Its own
        colour (AT-3065): in the bezel's fine line colour it would barely show. */
@@ -4043,32 +3940,5 @@
     .anna-shell.anna-shell-owns-sidebar.anna-one-card.anna-chat-only > .anna-layout {
         margin: 24px var(--anna-shell-content-margin, 104px) 10px
             calc(var(--anna-shell-sidebar-width, 56px) + var(--anna-shell-content-margin, 104px));
-    }
-}
-
-/* AT-3310: on a touch screen (the iPhone Duo's inner display in Both, a tablet) nothing hovers, so the
-   divider's grip always shows, and its touch area reaches past the 14px column: 6px over the chat
-   card's edge and 8px into Alldone's gutter, short of Alldone's content. touch-action: none stays on
-   the divider alone, so both cards keep scrolling vertically right up to it. The ::before (the 1px
-   line on a phone layout) is hidden in the two-card layout and serves as that touch area here. */
-@media (min-width: 761px) and (pointer: coarse) {
-    .anna-zoom-active:not(.anna-chat-only) .anna-divider {
-        z-index: 3;
-    }
-    .anna-zoom-active:not(.anna-chat-only) .anna-divider::before {
-        display: block;
-        left: -6px;
-        right: -8px;
-        width: auto;
-        background: transparent;
-    }
-    .anna-zoom-active:not(.anna-chat-only) .anna-divider::after {
-        opacity: 1;
-        height: 48px;
-        margin-top: -24px;
-        background: var(--anna-bezel);
-    }
-    .anna-zoom-active:not(.anna-chat-only) .anna-divider-dragging::after {
-        background: var(--anna-focus);
     }
 }

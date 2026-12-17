@@ -64,6 +64,9 @@ const CustomScrollView = (
         scrollToEnd: params => {
             return scrollRef.current.scrollToEnd(params)
         },
+        // The scrolling element itself (react-native-web). AT-3309 measures an anchor against it
+        // and listens on it for the reader's own input.
+        getScrollableNode: () => scrollRef.current?.getScrollableNode?.() || null,
     }))
 
     const { style: _ignoredStyle, ...scrollProps } = props

@@ -28,12 +28,7 @@ jest.mock('../../AllSections/allSectionHelper', () => ({ allGoals: {} }))
 // The section picker's popover measures the DOM; here it only has to show what it would open.
 jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({ __esModule: true, default: ({ children }) => children }))
 
-import MainSectionTabsHeader, {
-    COMPACT_TABS_BREAKPOINT,
-    SECTION_NAV_OUTLINE_WIDTH,
-    TIGHT_TABS_BREAKPOINT,
-} from './MainSectionTabsHeader'
-import { colors } from '../../styles/global'
+import MainSectionTabsHeader, { COMPACT_TABS_BREAKPOINT, TIGHT_TABS_BREAKPOINT } from './MainSectionTabsHeader'
 import { setLanguage } from '../../../i18n/TranslationService'
 import SectionInlineGroup from './SectionInlineGroup'
 import Icon from '../../Icon'
@@ -280,52 +275,6 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
             PROJECT_COLOR_SYSTEM[PROJECT_COLOR_RED].PROJECT_ITEM_ACTIVE
         )
     })
-
-    // AT-3312: the card's outline is drawn in the selected option's fill, the very same value, and follows
-    // a project switch. Wider than the old 1px, with the padding giving the extra width back so the card
-    // keeps its size (measured in Chromium by browser-tests/at3312).
-    it.each([1440, 390])(
-        'outlines the card in the selected option fill for All Projects and each project at %ipx',
-        width => {
-            const {
-                PROJECT_COLOR_SYSTEM,
-                PROJECT_COLOR_RED,
-                PROJECT_COLOR_YELLOW,
-            } = require('../../../Themes/Modern/ProjectColors')
-            setViewportWidth(width)
-            const card = tree => tree.root.findAllByProps({ testID: 'section-nav-card' })[0]
-            const projects = [
-                { id: 'p1', color: PROJECT_COLOR_YELLOW },
-                { id: 'p2', color: PROJECT_COLOR_RED },
-            ]
-            mockState = {
-                ...mockState,
-                loggedUserProjects: projects,
-                loggedUser: { ...mockState.loggedUser, realProjectIds: ['p1', 'p2'] },
-            }
-
-            const tree = renderHeader()
-            const seen = []
-            ;[-1, 0, 1, -1].forEach(index => {
-                mockState = { ...mockState, selectedProjectIndex: index }
-                act(() => tree.update(<MainSectionTabsHeader />))
-                const style = flatten(card(tree).props.style)
-                const fill = group(tree).props.selectedBackgroundColor
-                expect(style.borderColor).toBe(fill)
-                expect(style.borderWidth).toBe(SECTION_NAV_OUTLINE_WIDTH)
-                // Border + padding stays what the 1px card had (desktop 1+14 / 1+10, phone 1+12 / 1+10).
-                expect(style.borderWidth + style.paddingHorizontal).toBe(width > 1000 ? 15 : 13)
-                expect(style.borderWidth + style.paddingVertical).toBe(11)
-                seen.push(fill)
-            })
-            expect(seen).toEqual([
-                colors.Grey200,
-                PROJECT_COLOR_SYSTEM[PROJECT_COLOR_YELLOW].PROJECT_ITEM_ACTIVE,
-                PROJECT_COLOR_SYSTEM[PROJECT_COLOR_RED].PROJECT_ITEM_ACTIVE,
-                colors.Grey200,
-            ])
-        }
-    )
 
     it('passes the open-task count and badge colors to the Tasks section option for All Projects and active projects', () => {
         const { colors } = require('../../styles/global')

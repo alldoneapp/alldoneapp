@@ -3364,6 +3364,7 @@
     "Template changed • local changes preserved": "Plantilla modificada • cambios locales conservados",
     "Chat Filters": "Filtros de chat",
     "Unread": "No leídos",
+    "Unread messages": "Mensajes no leídos",
     "Heartbeat model": "Modelo de heartbeat",
     "Choose the model used only for heartbeat executions.": "Elige el modelo utilizado solo para las ejecuciones de heartbeat.",
     "Inbound email model": "Modelo de email entrante",

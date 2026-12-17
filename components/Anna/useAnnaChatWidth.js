@@ -23,18 +23,10 @@ export const minWorkspaceWidth = windowWidth => MIN_ALLDONE_WIDTH + workspaceFra
 
 // iPhone Duo (2026-12-11): where the screen folds between the two cards (utils/viewportFold.js), Both
 // splits at the fold. The divider's middle sits on it, so the chat keeps the left half and Alldone the
-// right one. On the Duo's inner display Alldone's half is about 385px with its frame (beside the
-// collapsed sidebar and the 84px status-bar column); a narrower half than a small phone's keeps the
-// usual widths.
+// right one, and the divider does not drag. On the Duo's inner display Alldone's half is about 385px
+// with its frame (beside the collapsed sidebar and the 84px status-bar column); a narrower half than
+// a small phone's keeps the usual widths.
 const MIN_FOLD_WORKSPACE_WIDTH = 320
-// AT-3310 (2026-12-17, Karsten: "auch auf dem iPhone Duo sollte man im Both Mode verschieben können ob
-// die linke oder rechte Seite mehr Platz kriegt"): the divider drags by touch there too, from
-// MIN_CHAT_WIDTH up to MIN_FOLD_WORKSPACE_WIDTH left for Alldone (about ±70px around the fold on the
-// inner display; Karsten chose this moderate range over shrinking either card further). The fold stays
-// the starting point: a width within FOLD_SNAP of it snaps back onto it. What is saved is the distance
-// from the fold, under its own key, so the desktop width and the fold never overwrite each other and a
-// sidebar that moves the layout's left edge keeps the card the person chose relative to the hinge.
-export const FOLD_SNAP = 16
 
 // AT-3121: Anna alone beside the shell's sidebar keeps Alldone's side margins (anna.css,
 // --anna-shell-content-margin) where the one card otherwise keeps 10px. That room is not missing for
@@ -58,16 +50,6 @@ export default function useAnnaChatWidth(userId, layout) {
             // Private browsing may disable storage.
         }
         return DEFAULT_CHAT_WIDTH
-    })
-    const foldKey = `anna-chat-fold-shift:${userId}`
-    const [foldShift, setFoldShift] = useState(() => {
-        try {
-            const saved = Number(window.localStorage.getItem(foldKey))
-            if (Number.isFinite(saved)) return saved
-        } catch (_) {
-            // Private browsing may disable storage.
-        }
-        return 0
     })
     const [{ availableWidth, windowWidth, layoutLeft, foldX }, setWidths] = useState(() => ({
         availableWidth: window.innerWidth,
@@ -115,43 +97,17 @@ export default function useAnnaChatWidth(userId, layout) {
             // Layout changes still work without storage.
         }
     }, [key, preferredWidth])
-    useEffect(() => {
-        try {
-            if (foldShift) window.localStorage.setItem(foldKey, String(foldShift))
-            else window.localStorage.removeItem(foldKey)
-        } catch (_) {
-            // Layout changes still work without storage.
-        }
-    }, [foldKey, foldShift])
     const room = availableWidth - DIVIDER_WIDTH - minWorkspaceWidth(windowWidth)
+    const maximum = Math.max(MIN_CHAT_WIDTH, Math.min(MAX_CHAT_WIDTH, room))
     const splitFits = room >= MIN_CHAT_WIDTH
     const foldChatWidth = foldX === null ? null : foldX - layoutLeft - DIVIDER_WIDTH / 2
-    const foldMaximum = availableWidth - DIVIDER_WIDTH - MIN_FOLD_WORKSPACE_WIDTH
     const onFold =
-        splitFits && foldChatWidth !== null && foldChatWidth >= MIN_CHAT_WIDTH && foldMaximum >= foldChatWidth
-    const maximum = onFold ? foldMaximum : Math.max(MIN_CHAT_WIDTH, Math.min(MAX_CHAT_WIDTH, room))
-    const clamp = value => Math.max(MIN_CHAT_WIDTH, Math.min(maximum, value))
-    const width = onFold ? clamp(foldChatWidth + foldShift) : Math.min(preferredWidth, maximum)
-    const resize = value => {
-        if (!onFold) {
-            setPreferredWidth(clamp(value))
-            return
-        }
-        const shift = clamp(value) - foldChatWidth
-        setFoldShift(Math.abs(shift) <= FOLD_SNAP ? 0 : shift)
-    }
-    // `foldOffset`: the fold from the layout's left edge, for the strip above the two cards (the hinge
-    // stays where it is when the divider moves). `atFold`: the divider sits on the fold;
-    // `resetToFold` puts it back there.
-    return {
-        width,
-        maximum,
-        resize,
-        splitFits,
-        windowWidth,
-        onFold,
-        atFold: onFold && width === foldChatWidth,
-        resetToFold: () => setFoldShift(0),
-        foldOffset: onFold ? foldX - layoutLeft : null,
-    }
+        splitFits &&
+        foldChatWidth !== null &&
+        foldChatWidth >= MIN_CHAT_WIDTH &&
+        availableWidth - DIVIDER_WIDTH - foldChatWidth >= MIN_FOLD_WORKSPACE_WIDTH
+    const width = onFold ? foldChatWidth : Math.min(preferredWidth, maximum)
+    const resize = value => setPreferredWidth(Math.max(MIN_CHAT_WIDTH, Math.min(maximum, value)))
+    // `foldOffset`: the fold from the layout's left edge, for the strip above the two cards.
+    return { width, maximum, resize, splitFits, windowWidth, onFold, foldOffset: onFold ? foldX - layoutLeft : null }
 }

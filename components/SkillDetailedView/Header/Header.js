@@ -1,6 +1,6 @@
 import React from 'react'
 import { StyleSheet, View } from 'react-native'
-import { useSelector } from 'react-redux'
+import { useSelector, useDispatch } from 'react-redux'
 
 import BackButton from './BackButton'
 import TagList from './TagList'
@@ -11,6 +11,8 @@ import { DV_TAB_SKILL_CHAT } from '../../../utils/TabNavigationConstants'
 import styles, { colors } from '../../styles/global'
 import Title from './Title'
 import DvBotButton from '../../UIControls/DvBotButton'
+import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
+import { setDvIsFullScreen } from '../../../redux/actions'
 
 import { themed } from '../../../Themes/colorMode'
 import DetailViewStatusColumn, {
@@ -20,11 +22,18 @@ import DetailViewStatusColumn, {
 } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
 export default function Header({ projectId, userHasAccessToProject }) {
+    const dispatch = useDispatch()
     const inlineBackButton = useSelector(state => state.isMiddleScreen || state.smallScreenNavigation)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
+    const skillId = useSelector(state => state.skillInDv.id)
     const isFullScreen = useSelector(state => state.dvIsFullScreen)
     const assistantId = useSelector(state => state.skillInDv.assistantId)
+    const selectedNavItem = useSelector(state => state.selectedNavItem)
+
+    const setFullscreen = isFullScreen => {
+        dispatch(setDvIsFullScreen(isFullScreen))
+    }
 
     return (
         <DetailViewStatusColumn enabled={!isFullScreen}>
@@ -61,6 +70,17 @@ export default function Header({ projectId, userHasAccessToProject }) {
                                 <OpenInNewWindowButton />
                             </>
                         </StatusColumnSlot>
+                    </View>
+                )}
+                {isFullScreen && selectedNavItem === DV_TAB_SKILL_CHAT && userHasAccessToProject && (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={skillId}
+                            assistantId={assistantId}
+                            projectId={projectId}
+                            objectType={'skills'}
+                        />
                     </View>
                 )}
             </View>

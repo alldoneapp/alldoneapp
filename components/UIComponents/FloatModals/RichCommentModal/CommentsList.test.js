@@ -322,3 +322,50 @@ describe('RichCommentModal CommentsList stop control', () => {
         expect(cancelAssistantRun).toHaveBeenCalledTimes(1)
     })
 })
+
+describe('RichCommentModal CommentsList unread divider (AT-3309)', () => {
+    const comments = [
+        { id: 'c1', commentText: 'read' },
+        { id: 'c2', commentText: 'first unread' },
+        { id: 'c3', commentText: 'second unread' },
+    ]
+    const renderList = props =>
+        renderer.create(
+            <CommentsList
+                projectId="project-1"
+                objectType="tasks"
+                objectId="task-1"
+                comments={comments}
+                archivingEmailKeys={[]}
+                archivedEmailKeys={[]}
+                {...props}
+            />,
+            { createNodeMock: () => ({ getBoundingClientRect: () => ({ top: 0 }) }) }
+        )
+
+    test('puts one "Unread messages" divider right above the first unread comment', () => {
+        const dividerRef = React.createRef()
+        const tree = renderList({ firstUnreadId: 'c2', unreadDividerRef: dividerRef })
+        const dividers = tree.root.findAll(node => node.props?.testID === 'unread-messages-divider')
+        expect(dividers.length).toBeGreaterThan(0)
+        expect(textContent(tree)).toContain('Unread messages')
+
+        const order = []
+        const visit = node => {
+            if (!node || typeof node === 'string') return
+            if (node.type === 'Comment') return order.push(node.props.comment.id)
+            if (node.props?.testID === 'unread-messages-divider' && typeof node.type !== 'string') {
+                return order.push('divider')
+            }
+            node.children.forEach(visit)
+        }
+        visit(tree.root)
+        expect(order).toEqual(['c1', 'divider', 'c2', 'c3'])
+        expect(dividerRef.current).toBeTruthy()
+    })
+
+    test('shows no divider without unread comments', () => {
+        const tree = renderList({})
+        expect(tree.root.findAll(node => node.props?.testID === 'unread-messages-divider')).toHaveLength(0)
+    })
+})

@@ -2954,6 +2954,7 @@
     "Template changed • local changes preserved": "Vorlage geändert • lokale Änderungen beibehalten",
     "Chat Filters": "Chatfilter",
     "Unread": "Ungelesen",
+    "Unread messages": "Ungelesene Nachrichten",
     "Heartbeat model": "Heartbeat-Modell",
     "Choose the model used only for heartbeat executions.": "Wähle das Modell, das nur für Heartbeat-Ausführungen verwendet wird.",
     "Inbound email model": "Modell für eingehende E-Mails",

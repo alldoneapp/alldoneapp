@@ -12,6 +12,7 @@ import {
 import AssistantProgress from '../../../ChatsView/ChatDV/EditorView/AssistantProgress'
 import StopAssistantRunButton from '../../../ChatsView/ChatDV/EditorView/StopAssistantRunButton'
 import { getTimestampInMilliseconds } from '../../../ChatsView/Utils/messageTimestamps'
+import UnreadMessagesDivider from './UnreadMessagesDivider'
 
 export default function CommentsList({
     projectId,
@@ -25,6 +26,10 @@ export default function CommentsList({
     archivedEmailKeys,
     onArchiveLinkedEmail,
     onNavigateAway,
+    // AT-3309: the first message that was unread when the popup opened, and the ref the thread
+    // aligns to. The divider goes right above it.
+    firstUnreadId = null,
+    unreadDividerRef,
 }) {
     return (
         <View>
@@ -56,6 +61,7 @@ export default function CommentsList({
                 )
                 return (
                     <React.Fragment key={item.id}>
+                        {item.id === firstUnreadId && <UnreadMessagesDivider ref={unreadDividerRef} />}
                         <Comment
                             comment={item}
                             projectId={projectId}
