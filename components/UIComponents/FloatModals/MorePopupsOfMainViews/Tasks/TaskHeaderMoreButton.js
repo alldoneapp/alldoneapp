@@ -26,6 +26,7 @@ import { DV_TAB_PROJECT_OKRS } from '../../../../../utils/TabNavigationConstants
 import PrioritizeTasksModalItem from './PrioritizeTasksModalItem'
 import { openProjectWiki } from '../../../../WikiView/wikiLinks'
 import RunOutOfGoldAssistantModal from '../../../../ChatsView/ChatDV/EditorView/BotOption/RunOutOfGoldAssistantModal'
+import useRageMode from '../../../../RageMode/useRageMode'
 
 export default function TaskHeaderMoreButton({
     projectIdOverride,
@@ -63,6 +64,7 @@ export default function TaskHeaderMoreButton({
     const [showAddOKR, setShowAddOKR] = useState(false)
     const [showAutoPostpone, setShowAutoPostpone] = useState(false)
     const [showRunOutOfGold, setShowRunOutOfGold] = useState(false)
+    const rageMode = useRageMode()
     const modalRef = useRef()
     const openAddOKRTimeoutRef = useRef()
     const openAutoPostponeTimeoutRef = useRef()
@@ -296,6 +298,20 @@ export default function TaskHeaderMoreButton({
             list.push(shortcut => {
                 return <SyncCalendarModalItem key={'gmbtn-sync-calendar'} shortcut={shortcut} onPress={dismissModal} />
             })
+            if (rageMode.available) {
+                list.push(shortcut => (
+                    <ModalItem
+                        key={'gmbtn-rage-mode'}
+                        icon={'crosshair'}
+                        text={'Rage mode'}
+                        shortcut={shortcut}
+                        onPress={() => {
+                            dismissModal()
+                            rageMode.launch()
+                        }}
+                    />
+                ))
+            }
         }
 
         if (showEmailLineItem) {

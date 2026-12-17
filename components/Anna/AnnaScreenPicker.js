@@ -16,7 +16,7 @@ const EMPTY = []
  * of Alldone; an option's `buttonIcon` replaces the monitor on the button while it is selected.
  * Mobile keeps the native select.
  */
-export default function AnnaScreenPicker({ options = EMPTY, value, label, onSelect, getViewport }) {
+export default function AnnaScreenPicker({ options = EMPTY, value, label, onSelect, getViewport, align = 'end' }) {
     const dispatch = useDispatch()
     const [open, setOpen] = useState(false)
 
@@ -92,7 +92,7 @@ export default function AnnaScreenPicker({ options = EMPTY, value, label, onSele
             isOpen={open}
             onClickOutside={close}
             position={['bottom', 'top']}
-            align="end"
+            align={align}
             padding={6}
             getViewport={getViewport}
             useSheet={false}

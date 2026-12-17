@@ -76,6 +76,11 @@ jest.mock('../../../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
 jest.mock('../../../../../utils/NavigationService', () => ({
     navigate: jest.fn(),
 }))
+let mockRageMode = { available: false, active: false, launch: jest.fn() }
+jest.mock('../../../../RageMode/useRageMode', () => ({
+    __esModule: true,
+    default: () => mockRageMode,
+}))
 jest.mock('../../../../WikiView/wikiLinks', () => ({ openProjectWiki: jest.fn() }))
 
 const projectId = 'project-1'
@@ -249,5 +254,39 @@ describe('TaskHeaderMoreButton OKR actions', () => {
             'PROJECT_OKRS',
             projectId
         )
+    })
+})
+
+describe('TaskHeaderMoreButton rage mode', () => {
+    beforeEach(() => {
+        jest.clearAllMocks()
+        mockRageMode = { available: true, active: false, launch: jest.fn() }
+    })
+
+    afterEach(() => {
+        mockRageMode = { available: false, active: false, launch: jest.fn() }
+    })
+
+    it('offers Rage mode with crosshair icon in the All Projects menu and launches it on press', () => {
+        mockState = createState({}, -1)
+        const tree = renderer.create(<TaskHeaderMoreButton projectIdOverride={null} userId="user-1" />)
+        const rageItem = findItems(tree).find(node => node.props.text === 'Rage mode')
+
+        expect(rageItem).toBeTruthy()
+        expect(rageItem.props.icon).toBe('crosshair')
+
+        rageItem.props.onPress()
+        expect(mockRageMode.launch).toHaveBeenCalledTimes(1)
+    })
+
+    it('hides Rage mode on project task menus and when unavailable', () => {
+        mockState = createState()
+        const projectTree = renderer.create(<TaskHeaderMoreButton projectIdOverride={projectId} userId="user-1" />)
+        expect(findItems(projectTree).find(node => node.props.text === 'Rage mode')).toBeUndefined()
+
+        mockRageMode = { available: false, active: false, launch: jest.fn() }
+        mockState = createState({}, -1)
+        const allProjectsTree = renderer.create(<TaskHeaderMoreButton projectIdOverride={null} userId="user-1" />)
+        expect(findItems(allProjectsTree).find(node => node.props.text === 'Rage mode')).toBeUndefined()
     })
 })

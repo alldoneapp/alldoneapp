@@ -7,6 +7,9 @@ import { useProjectsData } from '../../hooks/useProjectData'
 import { PROJECT_DATA_ASSISTANTS } from '../../utils/InitialLoad/projectDataLoader'
 import { hideFloatPopup, showFloatPopup } from '../../redux/actions'
 import { translate } from '../../i18n/TranslationService'
+import { getAnnaAssistantChoices } from './annaProjectSelection'
+
+export { getAnnaAssistantChoices }
 
 // A list this long is easier to filter than to scroll.
 export const ANNA_PROJECT_SEARCH_THRESHOLD = 8
@@ -31,24 +34,6 @@ const projectLabel = choice => {
     if (choice.isAutomatic) return translate('Automatic project description')
     if (choice.isDefault) return `${choice.name} · ${translate('Default project')}`
     return choice.name
-}
-
-/**
- * The assistant variant lists who can answer, not every project: "Automatic" (the default
- * assistant) and each project with an assistant of its own. A project the default assistant
- * answers in, and the explicit default project, would only repeat the default assistant, so they
- * are listed only while active (e.g. reached from the assistant line or a jump to another chat).
- * AT-3055: the composer's project chip is gone; this picker is the only switch in assistant mode.
- */
-export const getAnnaAssistantChoices = (choices = [], activeProjectId = null) => {
-    const hasAutomatic = choices.some(choice => choice.isAutomatic)
-    return choices.filter(
-        choice =>
-            choice.id === activeProjectId ||
-            choice.isAutomatic ||
-            choice.isProjectAssistant ||
-            (choice.isDefault && !hasAutomatic)
-    )
 }
 
 /**

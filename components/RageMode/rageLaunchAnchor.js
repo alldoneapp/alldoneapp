@@ -14,11 +14,16 @@ const centreOf = element => {
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, size: Math.max(rect.width, rect.height) }
 }
 
-/** The launch point for a crosshair button: its own avatar if one is in reach, else the button. */
+/** The launch point for a rage mode trigger: the assistant line's avatar if on screen, else the trigger. */
 export const findLaunchPoint = button => {
     for (let node = button && button.parentElement; node && node !== document.body; node = node.parentElement) {
         const avatar = node.querySelector ? node.querySelector(`[id="${RAGE_LAUNCH_ANCHOR_ID}"]`) : null
         if (avatar) return centreOf(avatar) || centreOf(button)
+    }
+    if (typeof document !== 'undefined') {
+        const avatar = document.getElementById(RAGE_LAUNCH_ANCHOR_ID)
+        const point = centreOf(avatar)
+        if (point) return point
     }
     return centreOf(button)
 }

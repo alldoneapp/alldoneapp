@@ -25,6 +25,7 @@ import { allGoals } from '../../AllSections/allSectionHelper'
 import { isSectionsTopSidebarNavigation } from '../../../utils/SidebarNavigationModes'
 import SectionInlineGroup from './SectionInlineGroup'
 import { SECTION_ICONS } from '../../../utils/sectionIcons'
+import { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM } from '../../../Themes/Modern/ProjectColors'
 
 // AT-3121: names of the sections in the "Anna on top" card.
 const SECTION_TITLES = {
@@ -104,6 +105,10 @@ export default function MainSectionTabsHeader({
 
     const inAllProjects = checkIfSelectedAllProjects(selectedProjectIndex)
     const accessGranted = !isAnonymous && (inAllProjects || (project && realProjectIds.includes(project.id)))
+    const selectedTabBackgroundColor =
+        inAllProjects || !project
+            ? colors.Grey200
+            : (PROJECT_COLOR_SYSTEM[project.color] || PROJECT_COLOR_SYSTEM[PROJECT_COLOR_DEFAULT]).PROJECT_ITEM_ACTIVE
     const sectionToggle = showSectionToggle && renderSectionToggle ? renderSectionToggle() : null
     const rightAccessory = renderRightAccessory ? renderRightAccessory() : null
     const showRightArea = !!sectionToggle || !!rightAccessory
@@ -188,6 +193,7 @@ export default function MainSectionTabsHeader({
             disabled={!accessGranted}
             compact={useMobileLayout}
             smallScreen={!!smallScreenNavigation}
+            selectedBackgroundColor={selectedTabBackgroundColor}
         />
     )
 
@@ -219,7 +225,11 @@ export default function MainSectionTabsHeader({
                             </View>
                         ) : (
                             <View style={localStyles.rightArea}>
-                                {sectionToggle && <View style={localStyles.sectionToggleRow}>{sectionToggle}</View>}
+                                {sectionToggle && (
+                                    <View style={rightAccessory ? localStyles.sectionToggleRow : undefined}>
+                                        {sectionToggle}
+                                    </View>
+                                )}
                                 {rightAccessory && <View style={localStyles.rightAccessoryRow}>{rightAccessory}</View>}
                             </View>
                         ))}
@@ -337,14 +347,12 @@ const localStyles = StyleSheet.create({
     },
     controlsRow: {
         width: '100%',
-        backgroundColor: colors.UtilityBlue100,
-        borderRadius: 14,
+        backgroundColor: colors.Surface,
+        borderRadius: 12,
         borderWidth: 1,
-        borderColor: colors.UtilityBlue125,
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        boxShadow: '0px 4px 10px rgba(4,20,47,0.08)',
-        elevation: 2,
+        borderColor: colors.Grey300,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
     },
     controlsRowWithRight: {
         flexDirection: 'row',
@@ -355,14 +363,12 @@ const localStyles = StyleSheet.create({
         flexDirection: 'column',
         alignItems: 'stretch',
         justifyContent: 'flex-start',
-        backgroundColor: colors.UtilityBlue100,
-        borderRadius: 14,
+        backgroundColor: colors.Surface,
+        borderRadius: 12,
         borderWidth: 1,
-        borderColor: colors.UtilityBlue125,
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        boxShadow: '0px 4px 10px rgba(4,20,47,0.08)',
-        elevation: 2,
+        borderColor: colors.Grey300,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
     },
     controlsRowCompact: {
         paddingHorizontal: 5,
@@ -457,7 +463,7 @@ const localStyles = StyleSheet.create({
         fontFamily: 'Roboto-Medium',
     },
     rightArea: {
-        marginLeft: 12,
+        marginLeft: 20,
         flexDirection: 'row',
         alignItems: 'center',
     },

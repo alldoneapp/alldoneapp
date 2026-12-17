@@ -389,6 +389,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     // shows in that card below the row instead of opening Both.
     const oneCard = narrow || (chatOnly && !mobile)
     const singlePane = mobile || oneCard
+    const splitSideBySide = active && !chatOnly && !singlePane
     // iPhone Duo (2026-12-11): the two cards split at the screen's fold (useAnnaChatWidth), so the
     // divider stays put and the strip keeps its home button off the hinge (anna.css, .anna-on-fold).
     const splitOnFold = onFold && active && !singlePane
@@ -425,11 +426,11 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         sidebarExpanded: true,
     }).marginRight
     const sidebarCardSwitches = sectionsTop && !mobile && !smallScreenNavigation && !user.isAnonymous
-    // Assistant mode alone (oneCard) does not show the navigation sidebar; split ("Both") draws
-    // the one shell sidebar left of the chat + Alldone. Hidden Alldone keeps its own sidebar out
-    // throughout assistant mode (`shellOwnsSidebar`) so toggling chat <-> split never remounts it.
+    // Assistant mode (both chat-only and split "Both") does not show the navigation sidebar.
+    // Alldone inside the workspace keeps its own sidebar suppressed (`shellOwnsSidebar`) so the
+    // workspace never draws a sidebar in split mode or remounts it when toggling chat <-> split.
     const shellOwnsSidebar = sidebarCardSwitches && active && !!sidebar
-    const shellSidebar = shellOwnsSidebar && !oneCard
+    const shellSidebar = false
     // A click on the strip that leaves the chat (leaveChatFromStrip) keeps the strip where it is until
     // the click is over: moving it into the slot remounts it, and the browser re-renders between the
     // click's capture and bubble phases, so search, chats or updates would never get their click.
@@ -753,7 +754,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             flushSync(() => {
                 setVisited(true)
                 setMobilePane('chat')
-                setAnnaMode(true)
+                if (options?.layout) setAnnaLayout(options.layout)
+                else setAnnaMode(true)
             })
             focusAfterSwitch.current = null
             focusChatInput()
@@ -1396,34 +1398,20 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 )}
                 {/* AT-3121: the "Anna on top" sidebar has no view switch in the strip. Anna alone opens
                     Both from here (two columns; not where the window is too narrow for both) and has no
-                    close button: she is a mode, left through the sidebar. In Both each side closes with
-                    its X: this one leaves Alldone alone, the screen's own leaves Anna alone. */}
-                {sidebarCardSwitches &&
-                    active &&
-                    !narrow &&
-                    (chatOnly ? (
-                        <button
-                            type="button"
-                            className="anna-pane-toggle"
-                            aria-label={translate('Both')}
-                            title={translate('Both')}
-                            data-testid="anna-open-both"
-                            onClick={() => selectLayout('split')}
-                        >
-                            <Icon name="columns" size={18} color="currentColor" />
-                        </button>
-                    ) : (
-                        <button
-                            type="button"
-                            className="anna-pane-toggle"
-                            aria-label={translate('Close chat')}
-                            title={translate('Close chat')}
-                            data-testid="anna-chat-close"
-                            onClick={closeChat}
-                        >
-                            <Icon name="x" size={18} color="currentColor" />
-                        </button>
-                    ))}
+                    close button. In Both the chat uses the full height without a header and the right
+                    stage bar carries the screen picker and its X. */}
+                {sidebarCardSwitches && active && !narrow && chatOnly && (
+                    <button
+                        type="button"
+                        className="anna-pane-toggle"
+                        aria-label={translate('Both')}
+                        title={translate('Both')}
+                        data-testid="anna-open-both"
+                        onClick={() => selectLayout('split')}
+                    >
+                        <Icon name="columns" size={18} color="currentColor" />
+                    </button>
+                )}
                 {mobile && (
                     // The phone's screen picker, at the far right (AT-3045): the assistant and its
                     // screens; Alldone is App in the switch, and leaving the chat is App too.
@@ -1521,7 +1509,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             openTasksAmount={openTasksAmount}
             onSelect={selectLayout}
             // AT-3121: with Alldone beside the chat its actions act there, and the chat stays.
-            onLeaveChat={active && !(shellSidebar && alldoneShown) ? leaveChatFromStrip : undefined}
+            onLeaveChat={active && !(shellOwnsSidebar && alldoneShown) ? leaveChatFromStrip : undefined}
             showSwitch={!sidebarCardSwitches}
         />
     )
@@ -1530,7 +1518,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const phoneBarShown = mobile && active && !(visibleWorkspace && surface === 'alldone')
     const content = (
         <div
-            className={`anna-shell anna-zoom-shell ${!active ? 'anna-fullscreen' : chatAlone ? 'anna-zoom-active anna-chat-only' : screenAlone ? 'anna-zoom-active anna-screen-only' : 'anna-zoom-active'} anna-mobile-${chatOnly ? 'chat' : mobilePane}${assistantWorking ? ' anna-workspace-busy' : ''}${showTopStrip ? ' anna-has-strip' : ''}${oneCard ? ' anna-one-card' : ''}${shellSidebar ? ' anna-shell-owns-sidebar' : ''}${splitOnFold ? ' anna-on-fold' : ''}`}
+            className={`anna-shell anna-zoom-shell ${!active ? 'anna-fullscreen' : chatAlone ? 'anna-zoom-active anna-chat-only' : screenAlone ? 'anna-zoom-active anna-screen-only' : 'anna-zoom-active'} anna-mobile-${chatOnly ? 'chat' : mobilePane}${assistantWorking ? ' anna-workspace-busy' : ''}${showTopStrip ? ' anna-has-strip' : ''}${oneCard ? ' anna-one-card' : ''}${shellSidebar ? ' anna-shell-owns-sidebar' : ''}${shellOwnsSidebar ? ' anna-workspace-no-sidebar' : ''}${splitOnFold ? ' anna-on-fold' : ''}`}
             style={{
                 '--anna-chat-width': `${chatWidth}px`,
                 ...(splitOnFold ? { '--anna-fold-offset': `${foldOffset}px` } : {}),
@@ -1570,7 +1558,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     aria-hidden={!active || frontPane === 'workspace'}
                     inert={!active || frontPane === 'workspace' ? '' : undefined}
                 >
-                    {!mobile && !oneCard && header}
                     {active && !visibleWorkspace && pendingNotice}
                     {active && !visibleWorkspace && navigationError && (
                         <div className="anna-error" role="alert">
@@ -1691,19 +1678,54 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                             {translate('%{assistantName} is working here', { assistantName })}
                         </div>
                     )}
-                    {/* AT-3121: the screen's own bar in Both, so its X covers none of its content. */}
-                    {sidebarCardSwitches && active && !chatOnly && !singlePane && (
+                    {/* In Both, the right stage has a clean header bar with the screen picker (Alldone /
+                        VM / Browser / apps) centered and the close button pinned right, so the left chat
+                        card uses the full height. */}
+                    {splitSideBySide && (
                         <div className="anna-stage-bar">
-                            <button
-                                type="button"
-                                className="anna-stage-close"
-                                aria-label={translate('Close %{screen}', { screen: pickerShownLabel })}
-                                title={translate('Close %{screen}', { screen: pickerShownLabel })}
-                                data-testid="anna-screen-close"
-                                onClick={() => selectLayout('chat')}
-                            >
-                                <Icon name="x" size={18} color="currentColor" />
-                            </button>
+                            <div className="anna-stage-bar-spacer" aria-hidden="true" />
+                            <div className="anna-stage-bar-center">
+                                <AnnaScreenPicker
+                                    options={pickerOptions}
+                                    value={pickerValue}
+                                    label={
+                                        pickerValue === 'chat'
+                                            ? translate('Chat')
+                                            : vmSurface
+                                              ? translate('VMs')
+                                              : surfaceLabel
+                                    }
+                                    align="center"
+                                    onSelect={next => (next === 'chat' ? backToChat() : selectSurface(next))}
+                                    getViewport={() => rectViewport(workspaceStage.current?.getBoundingClientRect?.())}
+                                />
+                            </div>
+                            <div className="anna-stage-bar-actions">
+                                {visibleWorkspace && selectedAppView?.kind === 'iframe' && (
+                                    <button
+                                        type="button"
+                                        className="anna-pane-toggle anna-header-open-tab"
+                                        aria-label={translate('Open app in new tab')}
+                                        title={translate('Open app in new tab')}
+                                        data-testid="anna-app-open-in-new-tab"
+                                        onClick={openSelectedAppInNewTab}
+                                    >
+                                        <Icon name="new-window" size={16} color="currentColor" />
+                                    </button>
+                                )}
+                                {sidebarCardSwitches && (
+                                    <button
+                                        type="button"
+                                        className="anna-stage-close"
+                                        aria-label={translate('Close %{screen}', { screen: pickerShownLabel })}
+                                        title={translate('Close %{screen}', { screen: pickerShownLabel })}
+                                        data-testid="anna-screen-close"
+                                        onClick={() => selectLayout('chat')}
+                                    >
+                                        <Icon name="x" size={16} color="currentColor" />
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     )}
                     {visibleWorkspace && pendingNotice}

@@ -16,8 +16,8 @@ describe('the main views’ side margins', () => {
         expect(CONTENT_MARGIN_TABLET).toBe('var(--ad-content-margin-tablet, 56px)')
     })
 
-    it('shrink to 16px only in the pane beside the chat with the shell’s sidebar', () => {
-        const pane = rule('.anna-shell.anna-shell-owns-sidebar .anna-workspace-content')
+    it('shrink to 16px only in the pane beside the chat without its own sidebar', () => {
+        const pane = rule('.anna-shell.anna-workspace-no-sidebar .anna-workspace-content')
         expect(pane).toMatch(/--ad-content-margin:\s*16px;/)
         expect(pane).toMatch(/--ad-content-margin-tablet:\s*16px;/)
         expect(css.match(/--ad-content-margin:/g)).toHaveLength(1)

@@ -11,7 +11,7 @@ import ChangeObjectListModal from '../../UIComponents/FloatModals/ChangeObjectLi
 // Layout widths are fractional; half a pixel of slack keeps a row that fits exactly from flickering.
 const FIT_EPSILON = 0.5
 
-export const SECTION_OPTION_ICON_SIZE = 18
+export const SECTION_OPTION_ICON_SIZE = 16
 
 /**
  * AT-3219: how many of the leading options fit inline before the More control.
@@ -41,13 +41,15 @@ export function computeInlineCount({ itemWidths, availableWidth, moreWidth, more
  * The visible face of one option, and of the More control. The same component draws the hidden
  * measuring copies, so a measured width is the width that is shown.
  */
-function OptionFace({ icon, label, selected, withArrow, compact, shrinkable }) {
+function OptionFace({ icon, label, selected, hovered, withArrow, compact, shrinkable, selectedBackgroundColor }) {
     return (
         <View
             style={[
                 localStyles.face,
                 compact && localStyles.faceCompact,
+                hovered && !selected && localStyles.faceHovered,
                 selected && localStyles.faceSelected,
+                selected && selectedBackgroundColor && { backgroundColor: selectedBackgroundColor },
                 shrinkable && localStyles.shrinkable,
             ]}
         >
@@ -55,7 +57,7 @@ function OptionFace({ icon, label, selected, withArrow, compact, shrinkable }) {
                 <Icon
                     name={icon}
                     size={SECTION_OPTION_ICON_SIZE}
-                    color={selected ? colors.Primary100 : colors.Text02}
+                    color={selected ? colors.Text01 : colors.Text03}
                     style={localStyles.icon}
                 />
             )}
@@ -68,8 +70,8 @@ function OptionFace({ icon, label, selected, withArrow, compact, shrinkable }) {
             {withArrow && (
                 <Icon
                     name="chevron-down"
-                    size={18}
-                    color={selected ? colors.Text01 : colors.Text02}
+                    size={16}
+                    color={selected ? colors.Text01 : colors.Text03}
                     style={localStyles.arrow}
                 />
             )}
@@ -87,10 +89,19 @@ function OptionFace({ icon, label, selected, withArrow, compact, shrinkable }) {
  * every label (language, selection) through ResizeObserver, so this reacts to the real row width and
  * not to viewport breakpoints.
  */
-export default function SectionInlineGroup({ options, selectedValue, onSelect, disabled, compact, smallScreen }) {
+export default function SectionInlineGroup({
+    options,
+    selectedValue,
+    onSelect,
+    disabled,
+    compact,
+    smallScreen,
+    selectedBackgroundColor = colors.Grey200,
+}) {
     const [rowWidth, setRowWidth] = useState(null)
     const [widths, setWidths] = useState({})
     const [menuOpen, setMenuOpen] = useState(false)
+    const [hoveredKey, setHoveredKey] = useState(null)
     // AppPopover can keep its content mounted between opens; a new key per open remounts the menu so
     // it takes the focus again every time.
     const [menuKey, setMenuKey] = useState(0)
@@ -200,6 +211,10 @@ export default function SectionInlineGroup({ options, selectedValue, onSelect, d
                             <TouchableOpacity
                                 key={option.value}
                                 onPress={() => onSelect(option.value)}
+                                onMouseEnter={() => setHoveredKey(option.value)}
+                                onMouseLeave={() =>
+                                    setHoveredKey(current => (current === option.value ? null : current))
+                                }
                                 disabled={disabled}
                                 accessibilityRole="button"
                                 accessibilityLabel={translate(option.text)}
@@ -211,7 +226,9 @@ export default function SectionInlineGroup({ options, selectedValue, onSelect, d
                                     icon={option.icon}
                                     label={translate(option.text)}
                                     selected={selected}
+                                    hovered={hoveredKey === option.value}
                                     compact={compact}
+                                    selectedBackgroundColor={selectedBackgroundColor}
                                 />
                             </TouchableOpacity>
                         )
@@ -242,6 +259,8 @@ export default function SectionInlineGroup({ options, selectedValue, onSelect, d
                                     if (!menuOpen) setMenuKey(key => key + 1)
                                     setMenuOpen(!menuOpen)
                                 }}
+                                onMouseEnter={() => setHoveredKey('more')}
+                                onMouseLeave={() => setHoveredKey(current => (current === 'more' ? null : current))}
                                 disabled={disabled}
                                 accessibilityRole="button"
                                 accessibilityLabel={moreAccessibilityLabel}
@@ -255,9 +274,11 @@ export default function SectionInlineGroup({ options, selectedValue, onSelect, d
                                     icon={selectedInMenu ? selectedOption.icon : null}
                                     label={selectedInMenu ? translate(selectedOption.text) : moreLabel}
                                     selected={selectedInMenu}
+                                    hovered={hoveredKey === 'more' || menuOpen}
                                     withArrow
                                     compact={compact}
                                     shrinkable
+                                    selectedBackgroundColor={selectedBackgroundColor}
                                 />
                             </TouchableOpacity>
                         </AppPopover>
@@ -281,6 +302,7 @@ SectionInlineGroup.propTypes = {
     disabled: PropTypes.bool,
     compact: PropTypes.bool,
     smallScreen: PropTypes.bool,
+    selectedBackgroundColor: PropTypes.string,
 }
 
 const localStyles = StyleSheet.create({
@@ -316,6 +338,7 @@ const localStyles = StyleSheet.create({
     measureItem: {
         flexShrink: 0,
         alignSelf: 'flex-start',
+        paddingRight: 4,
     },
     visibleRow: {
         flexGrow: 1,
@@ -329,35 +352,37 @@ const localStyles = StyleSheet.create({
     },
     touchable: {
         flexShrink: 0,
-        borderRadius: 6,
+        paddingRight: 4,
     },
     face: {
-        height: 36,
+        height: 34,
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 10,
-        borderTopWidth: 3,
-        borderBottomWidth: 3,
-        borderTopColor: 'transparent',
-        borderBottomColor: 'transparent',
+        paddingHorizontal: 12,
+        borderRadius: 8,
     },
     faceCompact: {
-        height: 38,
-        paddingHorizontal: 8,
+        height: 36,
+        paddingHorizontal: 10,
+    },
+    faceHovered: {
+        backgroundColor: colors.Grey100,
     },
     faceSelected: {
-        borderBottomColor: colors.Primary100,
+        backgroundColor: colors.Grey200,
     },
     shrinkable: {
         flexShrink: 1,
         minWidth: 0,
     },
     icon: {
-        marginRight: 6,
+        marginRight: 7,
         flexShrink: 0,
     },
     label: {
-        ...styles.subtitle1,
+        ...styles.body2,
+        fontSize: 14,
+        lineHeight: 20,
         color: colors.Text02,
     },
     labelSelected: {
@@ -365,7 +390,7 @@ const localStyles = StyleSheet.create({
         fontFamily: 'Roboto-Medium',
     },
     arrow: {
-        marginLeft: 2,
+        marginLeft: 4,
         flexShrink: 0,
     },
 })

@@ -30,7 +30,7 @@ import ComposerModelButton from '../../../ChatsView/ChatDV/EditorView/BotOption/
 import { normalizeThreadAssistantModelSelection } from '../../../../functions/Assistant/threadAssistantModel'
 import AssistantVoiceCallButton from '../../../UIComponents/AssistantVoiceCallButton'
 import { RAGE_LAUNCH_ANCHOR_ID } from '../../../RageMode/rageLaunchAnchor'
-import RageModeButton from '../../../RageMode/RageModeButton'
+import EnlargeAssistantModeButton from '../EnlargeAssistantModeButton'
 import EditAssistantButton from '../EditAssistantButton'
 import openAssistantEditor from '../openAssistantEditor'
 import {
@@ -388,11 +388,10 @@ export default function AssistantOptions({
                         </Text>
                     )}
                 </View>
-                {/* AT-3034: rage mode is back at the top right (it is also on the Empty inbox card).
-                    Anna takes off from the avatar above (rageLaunchAnchor.js). Hidden without
-                    WebGL, under reduced motion, or after ?rageMode=off (rageModeFlag.js). */}
+                {/* Enlarge into full Assistant Mode for the currently selected assistant (only shown
+                    when that assistant is selectable in Assistant Mode). */}
                 <View style={localStyles.headerSideRight}>
-                    <RageModeButton color={colors.Text03} size={18} style={localStyles.rageButton} />
+                    <EnlargeAssistantModeButton assistant={assistant} projectId={selectedProject?.id || null} />
                 </View>
             </View>
             <View

@@ -588,6 +588,25 @@
     background: var(--ad-Surface, #ffffff);
     position: relative;
 }
+/* Smooth top fade-out over the scrolling message list so messages dissolve cleanly at the top edge
+   without creating a stacking context on `.anna-messages` or blocking pointer events. */
+.anna-conversation::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 8px;
+    height: 32px;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: 13px 0 0 0;
+    background: linear-gradient(
+        to bottom,
+        var(--ad-Surface, #ffffff) 0%,
+        color-mix(in srgb, var(--ad-Surface, #ffffff) 78%, transparent) 38%,
+        transparent 100%
+    );
+}
 .anna-header-assistant {
     display: flex;
     flex: 0 1 auto;
@@ -897,7 +916,7 @@
     overflow-y: auto;
     flex: 1;
     min-height: 0;
-    padding: 16px 24px 24px;
+    padding: 24px 24px 24px;
     overscroll-behavior: contain;
     overflow-wrap: anywhere;
     /* The follow controller owns anchoring. Browser anchoring would race it. */
@@ -911,6 +930,35 @@
        because a query container gets layout containment, which would make the scroller the
        containing block of every fixed-position element inside a message. */
     --anna-bubble-max: clamp(85%, (521px - 100%) * 1000, 92%);
+}
+.anna-messages::-webkit-scrollbar {
+    width: 8px;
+}
+.anna-messages::-webkit-scrollbar-track {
+    background: transparent;
+}
+.anna-messages::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--anna-muted) 26%, transparent);
+    background-clip: padding-box;
+}
+.anna-messages:hover::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--anna-muted) 44%, transparent);
+    background-clip: padding-box;
+}
+.anna-messages::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--anna-muted) 64%, transparent);
+    background-clip: padding-box;
+}
+.anna-messages::-webkit-scrollbar-button {
+    display: none;
+}
+@supports not selector(::-webkit-scrollbar) {
+    .anna-messages {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--anna-muted) 32%, transparent) transparent;
+    }
 }
 .anna-message-timeline {
     display: flow-root;
@@ -2598,10 +2646,10 @@
     background: var(--anna-tint);
     color: var(--anna-accent);
 }
-/* AT-3121: Alldone beside the chat with the shell's sidebar uses its pane's full width: the main
+/* AT-3121: Alldone beside the chat without its own sidebar uses its pane's full width: the main
    views' side margins (CONTENT_MARGIN in components/styles/global.js, 104px and 56px elsewhere)
    shrink to a phone's 16px inside the pane's own gutter. */
-.anna-shell.anna-shell-owns-sidebar .anna-workspace-content {
+.anna-shell.anna-workspace-no-sidebar .anna-workspace-content {
     --ad-content-margin: 16px;
     --ad-content-margin-tablet: 16px;
 }
@@ -2610,28 +2658,72 @@
    pane's full width) and the screen's first card lines up with the chat header's bottom. */
 .anna-stage-bar {
     flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--anna-border);
+    background: var(--ad-Surface, #ffffff);
+    font-family: Roboto, Arial, sans-serif;
+    color: var(--anna-ink);
+}
+.anna-stage-bar-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
+.anna-stage-bar-actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    height: 36px;
-    padding: 4px 8px 0;
-    background: var(--ad-Surface, #ffffff);
+    gap: 4px;
+    min-width: 0;
+}
+.anna-stage-bar .anna-screen-picker {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--ad-Grey200, #f1f3f4);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    transition:
+        background 140ms ease,
+        color 140ms ease;
+}
+.anna-stage-bar .anna-screen-picker:hover,
+.anna-stage-bar .anna-screen-picker[aria-expanded='true'] {
+    background: var(--anna-tint);
+    color: var(--anna-accent);
+}
+.anna-stage-bar .anna-pane-toggle {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    transition:
+        background 140ms ease,
+        color 140ms ease;
 }
 .anna-stage-close {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     padding: 0;
-    border: 1px solid var(--anna-border);
+    border: 0;
     border-radius: 8px;
-    background: var(--anna-surface);
+    background: transparent;
     color: var(--anna-muted);
-    box-shadow: 0 1px 4px rgba(4, 20, 47, 0.12);
+    transition:
+        background 140ms ease,
+        color 140ms ease;
 }
 .anna-stage-close:hover {
-    background: var(--anna-tint);
-    color: var(--anna-accent);
+    background: var(--ad-Grey200, #f1f3f4);
+    color: var(--anna-ink);
 }
 /* AT-3034: the chevron beside the assistant's name that picks another assistant. */
 .anna-assistant-picker {
@@ -3327,7 +3419,8 @@
     .anna-zoom-active.anna-chat-only .anna-conversation {
         margin-right: 10px;
     }
-    .anna-zoom-active .anna-conversation > .anna-header {
+    .anna-zoom-active .anna-conversation > .anna-header,
+    .anna-zoom-active .anna-conversation > .anna-messages {
         border-radius: 13px 13px 0 0;
     }
     /* The framed chat card already leaves 10px + 1px border below it; adding the full
@@ -3657,6 +3750,43 @@
     }
     .anna-shell.anna-one-card.anna-chat-only .anna-header {
         padding: 16px 28px;
+    }
+    /* Browser, VM, and embedded apps opened from assistant chat mode share the exact same floating
+       rounded top strip, margins, and header padding as chat-only so switching never shifts the frame. */
+    .anna-shell.anna-one-card.anna-screen-only {
+        --anna-screen-only-margin: max(clamp(24px, 3.5%, 56px), calc((100% - 1280px) / 2));
+    }
+    .anna-shell.anna-one-card.anna-screen-only > .anna-strip {
+        margin-left: var(--anna-screen-only-margin);
+        margin-right: var(--anna-screen-only-margin);
+        border-bottom: 0;
+        border-radius: 0 0 24px 24px;
+        box-shadow: 0 0 6px rgba(4, 20, 47, 0.24);
+    }
+    .anna-shell.anna-one-card.anna-screen-only > .anna-layout {
+        margin: 20px var(--anna-screen-only-margin) 16px;
+    }
+    .anna-shell.anna-one-card.anna-screen-only .anna-header {
+        padding: 16px 28px;
+    }
+    /* Both (split) mode shares the same floating rounded top strip and airy card framing as
+       assistant-only mode (iPhone Duo foldable keeps its hinge-aligned full-width strip). */
+    .anna-shell.anna-zoom-active:not(.anna-one-card):not(.anna-on-fold) {
+        --anna-split-margin: max(clamp(16px, 2.5%, 36px), calc((100% - 1800px) / 2));
+    }
+    .anna-shell.anna-zoom-active:not(.anna-one-card):not(.anna-on-fold) > .anna-strip {
+        margin-left: var(--anna-split-margin);
+        margin-right: var(--anna-split-margin);
+        border-bottom: 0;
+        border-radius: 0 0 24px 24px;
+        box-shadow: 0 0 6px rgba(4, 20, 47, 0.24);
+    }
+    .anna-shell.anna-zoom-active:not(.anna-one-card):not(.anna-on-fold) > .anna-layout {
+        margin: 20px var(--anna-split-margin) 16px;
+    }
+    .anna-shell.anna-zoom-active:not(.anna-one-card):not(.anna-on-fold) .anna-conversation,
+    .anna-shell.anna-zoom-active:not(.anna-one-card):not(.anna-on-fold) .anna-stage {
+        margin: 0;
     }
     .anna-shell.anna-shell-owns-sidebar.anna-chat-only > .anna-strip {
         margin-left: calc(var(--anna-shell-sidebar-width, 56px) + var(--anna-shell-content-margin, 104px));

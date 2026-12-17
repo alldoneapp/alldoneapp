@@ -255,6 +255,27 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
         expect(group(tree).props.disabled).toBe(true)
     })
 
+    it('matches the selected section pill color to All Projects grey or the active project color', () => {
+        const { colors } = require('../../styles/global')
+        const { PROJECT_COLOR_RED, PROJECT_COLOR_SYSTEM } = require('../../../Themes/Modern/ProjectColors')
+
+        // All Projects -> Grey200 matching AllProjectsLine.
+        const allProjectsTree = renderHeader()
+        expect(group(allProjectsTree).props.selectedBackgroundColor).toBe(colors.Grey200)
+
+        // Specific project -> its PROJECT_ITEM_ACTIVE tint matching ProjectHeader.
+        mockState = {
+            ...mockState,
+            selectedProjectIndex: 0,
+            loggedUserProjects: [{ id: 'p1', color: PROJECT_COLOR_RED }],
+            loggedUser: { ...mockState.loggedUser, realProjectIds: ['p1'] },
+        }
+        const projectTree = renderHeader()
+        expect(group(projectTree).props.selectedBackgroundColor).toBe(
+            PROJECT_COLOR_SYSTEM[PROJECT_COLOR_RED].PROJECT_ITEM_ACTIVE
+        )
+    })
+
     it('keeps the plain tabs, without icons or the group, in the other sidebar modes', () => {
         mockState = { ...mockState, loggedUser: { ...mockState.loggedUser, sidebarNavigationMode: 'sharedLinkSimple' } }
         setViewportWidth(1440)

@@ -90,7 +90,7 @@ jest.mock('./Search/AssistantTaskSearchButtonWrapper', () => 'AssistantTaskSearc
 jest.mock('../../../ChatsView/ChatDV/EditorView/BotOption/ComposerModelButton', () => 'ComposerModelButton')
 // The switcher reaches the popover/modal stack; its own behaviour is AssistantSwitchControl.test.js.
 jest.mock('../AssistantSwitchControl', () => 'AssistantSwitchControl')
-jest.mock('../../../RageMode/RageModeButton', () => 'RageModeButton')
+jest.mock('../EnlargeAssistantModeButton', () => 'EnlargeAssistantModeButton')
 jest.mock('../EditAssistantButton', () => 'EditAssistantButton')
 jest.mock('../openAssistantEditor', () => jest.fn())
 
@@ -171,14 +171,17 @@ describe('AssistantOptions layout', () => {
         expect(templates[0].props.preferredProjectId).toBe('selected-project')
     })
 
-    // AT-3034: rage mode is back at the top right of the header (and stays on the Empty inbox card).
-    it('puts the rage mode crosshair at the right of the header, beside the avatar it launches from', async () => {
+    it('puts the enlarge assistant-mode button at the right of the header and keeps the rage launch anchor on the avatar', async () => {
         const tree = await renderOptions()
 
         const header = tree.root.findByProps({ testID: 'assistant-line-header' })
-        const rage = header.findAllByType('RageModeButton')
-        expect(rage).toHaveLength(1)
-        expect(styleAround(rage[0])).toMatchObject({ position: 'absolute', right: 0 })
+        const enlarge = header.findAllByType('EnlargeAssistantModeButton')
+        expect(enlarge).toHaveLength(1)
+        expect(enlarge[0].props).toMatchObject({
+            assistant: { uid: 'assistant-1', displayName: 'Assistant' },
+            projectId: 'selected-project',
+        })
+        expect(styleAround(enlarge[0])).toMatchObject({ position: 'absolute', right: 0 })
         expect(header.findByProps({ nativeID: 'rage-mode-launch-anchor' })).toBeTruthy()
     })
 

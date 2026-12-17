@@ -165,7 +165,7 @@ describe('SectionInlineGroup', () => {
 
     it('shows the selected option on More, marked, when it lives in the menu', () => {
         setLanguage('de')
-        const tree = render({ selectedValue: 'ROOT_WIKI' })
+        const tree = render({ selectedValue: 'ROOT_WIKI', selectedBackgroundColor: '#FADBD8' })
         measure(tree, 380)
 
         // 100 + 100 + 110 = 310 <= 380 < 100*3 + 110: two inline, More shows "Wiki".
@@ -174,8 +174,9 @@ describe('SectionInlineGroup', () => {
         expect(more(tree).props['aria-current']).toBe('page')
         expect(more(tree).props.accessibilityLabel).toBe('Wiki – Weitere Sektionen anzeigen')
         expect(more(tree).props.children.props.selected).toBe(true)
+        expect(more(tree).props.children.props.selectedBackgroundColor).toBe('#FADBD8')
         const icons = more(tree).findAll(node => node.props.name === 'book-open' && node.props.size)
-        expect(icons[0].props.color).toBe(colors.Primary100)
+        expect(icons[0].props.color).toBe(colors.Text01)
     })
 
     it('selects an inline option through onSelect', () => {

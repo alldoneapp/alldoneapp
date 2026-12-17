@@ -112,6 +112,23 @@ export const getAnnaProjectChoices = ({
     ]
 }
 
+/**
+ * The assistant variant lists who can answer, not every project: "Automatic" (the default
+ * assistant) and each project with an assistant of its own. A project the default assistant
+ * answers in, and the explicit default project, would only repeat the default assistant, so they
+ * are listed only while active.
+ */
+export const getAnnaAssistantChoices = (choices = [], activeProjectId = null) => {
+    const hasAutomatic = choices.some(choice => choice.isAutomatic)
+    return choices.filter(
+        choice =>
+            choice.id === activeProjectId ||
+            choice.isAutomatic ||
+            choice.isProjectAssistant ||
+            (choice.isDefault && !hasAutomatic)
+    )
+}
+
 /** A selection is valid for the local day it was made on (until midnight). */
 export const readAnnaProjectSelection = (userId, today) => {
     if (!validId(userId) || !today) return null
