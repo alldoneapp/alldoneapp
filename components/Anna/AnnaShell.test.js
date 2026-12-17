@@ -4244,7 +4244,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(mockScrollToLatest).toHaveBeenCalledTimes(1)
     })
 
-    it('places the screen picker beside the right screen close X in Both, gives the chat full height without a header or X, and opens Both from Anna alone', () => {
+    it('places the screen picker beside the right screen close X in Both, gives the chat full height without a header (a floating X only), and opens Both from Anna alone', () => {
         setAnnaLayout('split')
         render(shellWithSidebar())
         const chatClose = () => document.querySelector('[data-testid="anna-chat-close"]')
@@ -4253,7 +4253,10 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         const screenClose = () => stageBar()?.querySelector('[data-testid="anna-screen-close"]') ?? null
         const openBoth = () => document.querySelector('.anna-header [data-testid="anna-open-both"]')
         expect(document.querySelector('.anna-conversation > .anna-header')).toBeNull()
-        expect(chatClose()).toBeNull()
+        // AT-3308: the chat card's X floats over the conversation, not in a header row.
+        expect(chatClose().parentElement.classList.contains('anna-conversation')).toBe(true)
+        expect(chatClose().classList.contains('anna-chat-float-close')).toBe(true)
+        expect(chatClose().getAttribute('aria-label')).toBe('Close chat')
         expect(screenClose().getAttribute('aria-label')).toBe('Close Alldone')
         expect(screenPicker().closest('.anna-stage-bar-center')).toBeTruthy()
         expect(screenPicker().closest('.anna-stage-bar')).toBe(stageBar())
@@ -4273,6 +4276,35 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(document.querySelector('.anna-conversation > .anna-header')).toBeNull()
         expect(screenPicker().closest('.anna-stage-bar-center')).toBeTruthy()
         expect(screenPicker().closest('.anna-stage-bar')).toBe(stageBar())
+    })
+
+    it("leaves Both for Alldone alone from the chat card's floating X in one click, keeping the screen beside it as it was (AT-3308)", () => {
+        setAnnaLayout('split')
+        render(shellWithSidebar())
+        const workspace = screen.getByLabelText('Real workspace editor')
+        workspace.value = 'Keep my note'
+        const chatClose = document.querySelector('[data-testid="anna-chat-close"]')
+        // A real button, reachable with the keyboard.
+        expect(chatClose.tagName).toBe('BUTTON')
+        expect(chatClose.getAttribute('type')).toBe('button')
+        expect(chatClose.tabIndex).toBe(0)
+        // The right pane's own X is still there and still leaves Anna alone (unchanged).
+        expect(document.querySelector('.anna-stage-bar [data-testid="anna-screen-close"]')).toBeTruthy()
+
+        chatClose.focus()
+        // Enter acts on keydown, before the composer's document listener cancels it (annaKeyboard.js).
+        act(() => {
+            chatClose.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+        })
+        expect(shell().contains('anna-fullscreen')).toBe(true)
+        expect(document.querySelector('[data-testid="anna-chat-close"]')).toBeNull()
+        expect(document.querySelector('[data-testid="anna-screen-close"]')).toBeNull()
+        // Alldone stays mounted with its state: same element, same text, nothing unmounted.
+        expect(screen.getByLabelText('Real workspace editor')).toBe(workspace)
+        expect(workspace.value).toBe('Keep my note')
+        expect(mockUnmounts).toBe(0)
+        expect(layoutButton('alldone').getAttribute('aria-pressed')).toBe('true')
+        expect(layoutButton('chat').getAttribute('aria-pressed')).toBe('false')
     })
 
     // Stands in for TopBarContainer on Alldone's root screen.

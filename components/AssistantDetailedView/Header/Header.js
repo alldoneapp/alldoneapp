@@ -10,7 +10,6 @@ import DVHamburgButton from '../../UIControls/DVHamburgButton'
 import OpenInNewWindowButton from '../../UIControls/OpenInNewWindowButton'
 import { DV_TAB_ASSISTANT_CHAT, DV_TAB_ASSISTANT_NOTE } from '../../../utils/TabNavigationConstants'
 import DvBotButton from '../../UIControls/DvBotButton'
-import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import SharedHelper from '../../../utils/SharedHelper'
 import DetailViewStatusColumn, {
     DETAIL_COLUMN_ACTIONS,
@@ -25,7 +24,6 @@ export default function Header({
     navigation,
     isGlobalAsisstant,
     isFullscreen,
-    setFullscreen,
 }) {
     const showGlobalSearchPopup = useSelector(state => state.showGlobalSearchPopup)
     const inlineBackButton = useSelector(state => state.isMiddleScreen || state.smallScreenNavigation)
@@ -104,17 +102,6 @@ export default function Header({
                                 <OpenInNewWindowButton />
                             </>
                         </StatusColumnSlot>
-                    </View>
-                )}
-                {isFullscreen && selectedTab === DV_TAB_ASSISTANT_CHAT && accessGranted && (
-                    <View style={localStyles.bottomHeader}>
-                        <BotLine
-                            setFullscreen={setFullscreen}
-                            objectId={assistant.uid}
-                            assistantId={assistant.uid}
-                            projectId={projectDetailedId}
-                            objectType={'assistants'}
-                        />
                     </View>
                 )}
             </View>
