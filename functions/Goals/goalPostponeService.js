@@ -1,7 +1,5 @@
 const admin = require('firebase-admin')
-const moment = require('moment')
 
-const { getPostponeStepUpdate } = require('../shared/postponeLadder')
 const { assertProjectAccess, canAccessObject } = require('../shared/privacyAccess')
 const { createUndoActionRecord, MAX_OPERATIONS_PER_ACTION } = require('../shared/UndoActionService')
 
@@ -82,13 +80,6 @@ const isTaskConnectedToTarget = (task = {}, targetUserId) =>
     task.currentReviewerId === targetUserId ||
     (Array.isArray(task.userIds) && task.userIds.includes(targetUserId)) ||
     (Array.isArray(task.observersIds) && task.observersIds.includes(targetUserId))
-
-// The request carries the end of the user's day, not their time zone: the offset follows from it.
-const getLocalToday = endOfToday => {
-    const midnight = moment.utc(endOfToday + 1)
-    const minutes = midnight.hours() * 60 + midnight.minutes()
-    return moment(endOfToday).utcOffset(minutes > 12 * 60 ? 24 * 60 - minutes : -minutes)
-}
 
 async function executeGoalPostpone({
     actorUserId,
@@ -187,7 +178,6 @@ async function executeGoalPostpone({
         })
         const operations = [goalOperation]
         const taskUpdates = []
-        const stepUpdate = getPostponeStepUpdate(date, getLocalToday(endOfToday))
 
         tasksToPostpone.forEach(taskDoc => {
             const task = taskDoc.data()
@@ -195,7 +185,6 @@ async function executeGoalPostpone({
                 dueDate: date,
                 sortIndex: createSortIndex(),
                 timesPostponed: (task.timesPostponed || 0) + 1,
-                ...stepUpdate,
             }
             operations.push(
                 createUpdateOperation({
@@ -204,7 +193,7 @@ async function executeGoalPostpone({
                     objectId: taskDoc.id,
                     beforeData: task,
                     after,
-                    fields: Object.keys(after),
+                    fields: ['dueDate', 'sortIndex', 'timesPostponed'],
                     metadata: {
                         skipIfMissing: true,
                         requiredCurrentFields: { parentGoalId: goalId },

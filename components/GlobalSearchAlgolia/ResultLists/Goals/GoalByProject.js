@@ -2,7 +2,7 @@ import React, { useRef } from 'react'
 import { View } from 'react-native'
 import ProjectHeader from '../Common/ProjectHeader'
 import MentionsItems from '../../../Feeds/CommentsTextInput/MentionsModal/MentionsItems'
-import { goToInactiveProjectResult, goToObjectDetailView } from '../../searchFunctions'
+import { goToObjectDetailView } from '../../searchFunctions'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 import { getDvMainTabLink } from '../../../../utils/LinkingHelper'
 
@@ -13,7 +13,7 @@ export default function GoalByProject({ project, goals, activeTab, activeItemInd
         const { inactive, projectType } = ProjectHelper.checkIfProjectIdBelongsToInactiveProject(project.id)
         if (inactive) {
             const url = getDvMainTabLink(project.id, goal.id, 'goals')
-            goToInactiveProjectResult(projectType, url)
+            ProjectHelper.navigateToInactiveProject(projectType, url)
         } else {
             goToObjectDetailView(project.id, goal.id, 'goals', 'goal')
         }

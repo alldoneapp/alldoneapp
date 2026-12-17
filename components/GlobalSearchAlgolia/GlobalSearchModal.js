@@ -50,13 +50,7 @@ import {
 import { buildTypesenseSearchFilters, getCreatedByMeBoost } from './typesenseSearchFilters'
 import { multiSearchTypesense, warmTypesenseSearchCredentials } from '../../utils/typesenseSearch'
 import Backend from '../../utils/BackendBridge'
-import {
-    convertNoteObjectType,
-    getInitialTab,
-    getWikiPagePath,
-    goToInactiveProjectResult,
-    goToObjectDetailView,
-} from './searchFunctions'
+import { convertNoteObjectType, getInitialTab, getWikiPagePath, goToObjectDetailView } from './searchFunctions'
 import SearchFilterChips from './Filter/SearchFilterChips'
 import Line from '../UIComponents/FloatModals/GoalMilestoneModal/Line'
 import SelectProjectModalInSearch, {
@@ -72,7 +66,6 @@ import BottomSheet from '../UIComponents/ModalShell/BottomSheet'
 import { highResNow, shouldIgnorePressFromBeforeOpen } from '../../utils/popupDismissGuard'
 import useEscapeKey from '../../hooks/useEscapeKey'
 import useSafeAreaOverlayPadding from '../../hooks/useSafeAreaOverlayPadding'
-import { useOverlayWindowScope } from '../UIComponents/overlayScopeContext'
 
 // The `real*` id sets are written by `updateInactiveProjectsData` (redux/store.js)
 // and are the unmasked truth; the plain sets next to them are trimmed by the
@@ -174,10 +167,14 @@ export default function GlobalSearchModal() {
     // resets to off every time Search is opened and the default search
     // behaviour is unchanged.
     const [createdByMeOnly, setCreatedByMeOnly] = useState(false)
-    // AT-3371 — "without archived", off by default. Component state for the same
-    // reset-on-open reason as createdByMeOnly: every Search opens with archived
-    // projects included (AT-2524) rather than remembering the last narrowing.
-    const [withoutArchived, setWithoutArchived] = useState(false)
+    // AT-2524 — "include archived", ON by default. Component state for the same
+    // reset-on-open reason as createdByMeOnly, which here means every Search
+    // opens back at the default (archived included) rather than remembering the
+    // last narrowing. Unlike createdByMeOnly the default is ON: an all-projects
+    // search that silently omits archived work is the gap this reopens (see the
+    // header comment in SearchFilterChips.js for why it no longer overlaps with
+    // the picker's "All archived" scope).
+    const [includeArchived, setIncludeArchived] = useState(true)
     // AT-2593 — task-only status filter. Component state makes it reset to off
     // whenever the popup opens, while keeping the choice through tab switches
     // for as long as this popup instance remains mounted.
@@ -353,7 +350,7 @@ export default function GlobalSearchModal() {
                                   }/note`
                                 : getDvMainTabLink(activeItemData.projectId, objectId, objectType)
 
-                    goToInactiveProjectResult(projectType, url)
+                    ProjectHelper.navigateToInactiveProject(projectType, url)
                 } else {
                     goToObjectDetailView(activeItemData.projectId, objectId, objectType, detailedViewType)
                 }
@@ -571,33 +568,32 @@ export default function GlobalSearchModal() {
     // searched is decided here and nowhere else — unlike the Algolia era, where
     // absence from the index did the filtering.
     //
-    // There are two archived controls, and they answer different questions. The
-    // all-projects scope covers active AND archived projects (AT-2524), and the
-    // "Without archived" CHIP narrows it to active ones (AT-3371); the "All
-    // archived" SCOPE searches archived projects only. The chip is therefore
-    // consulted for exactly one scope, the all-projects group, and ignored for
-    // the other two: a specific picked project is always searched whether it is
-    // archived or not, and an all-archived scope is archived by definition.
-    // Template/guide projects are never part of a group scope — picking one
-    // explicitly is the only way to search them.
+    // AT-2524: there are two archived controls again, and they answer different
+    // questions. The "All archived" SCOPE searches archived projects only; the
+    // "Include archived" CHIP widens the all-projects scope to active AND
+    // archived, which is what the scope alone could never express. The chip is
+    // therefore consulted for exactly one scope — the all-projects group — and
+    // deliberately ignored for the other two: a specific picked project is
+    // always searched whether it is archived or not, and an all-archived scope
+    // is already entirely archived. Template/guide projects are never part of a
+    // group scope — picking one explicitly is the only way to search them.
     const getProjectsInSearchScope = () => {
         if (inSelectedProject) return projects.filter(project => project.id === selectedProject.id)
         if (isAllArchivedScope) {
             return projects.filter(project => projectBuckets.archivedIds.includes(project.id))
         }
-        const groupIds = withoutArchived
-            ? projectBuckets.activeIds
-            : [...projectBuckets.activeIds, ...projectBuckets.archivedIds]
+        const groupIds = includeArchived
+            ? [...projectBuckets.activeIds, ...projectBuckets.archivedIds]
+            : projectBuckets.activeIds
         return projects.filter(project => groupIds.includes(project.id))
     }
 
-    // The chip is shown only for the scope it acts on, so its label always
-    // matches what is searched: a specific project is searched either way, and
-    // "Without archived" next to an "All archived" scope would contradict the
-    // results. Users with no archived projects do not see it either — the same
+    // The chip is hidden rather than disabled whenever it could not mean
+    // anything: with a specific project as the scope (that project is searched
+    // either way) and for a user with no archived projects — the same
     // `realArchivedProjectsAmount` gate the picker's Archived tab already uses,
     // so the two cannot disagree about whether archived exists for this user.
-    const showArchivedChip = !inSelectedProject && !isAllArchivedScope && realArchivedProjectsAmount > 0
+    const showArchivedChip = !inSelectedProject && realArchivedProjectsAmount > 0
 
     // Shared result processing for both engines: groups hits by project, applies the
     // guide-project visibility rules, and publishes the tab's results. Hits arrive in
@@ -886,8 +882,11 @@ export default function GlobalSearchModal() {
         if (localText.trim() !== '') onSearch()
     }, [createdByMeOnly])
 
-    // Same immediate re-run when the SCOPE changes, so the old scope's results
-    // do not stay on screen until the user presses Search again (AT-2390).
+    // Same immediate re-run when the SCOPE changes. This used to watch the
+    // archived chip, which was the only scope control that re-ran anything —
+    // changing the picked project left the old results on screen until the user
+    // pressed Search again. With the chip gone (AT-2390) the picker is the only
+    // way to reach archived results, so it has to be the thing that re-runs.
     const scopeAppliedRef = useRef(selectedProject.id)
     useEffect(() => {
         if (scopeAppliedRef.current === selectedProject.id) return
@@ -896,14 +895,14 @@ export default function GlobalSearchModal() {
     }, [selectedProject.id])
 
     // And the same for the archived chip (AT-2524). The ref is seeded with the
-    // default, so mounting never fires a search — only a real user toggle does,
-    // exactly like the two effects above.
-    const archivedAppliedRef = useRef(withoutArchived)
+    // ON default, so mounting never fires a search — only a real user toggle
+    // does, exactly like the two effects above.
+    const archivedAppliedRef = useRef(includeArchived)
     useEffect(() => {
-        if (archivedAppliedRef.current === withoutArchived) return
-        archivedAppliedRef.current = withoutArchived
+        if (archivedAppliedRef.current === includeArchived) return
+        archivedAppliedRef.current = includeArchived
         if (localText.trim() !== '') onSearch()
-    }, [withoutArchived])
+    }, [includeArchived])
 
     // Re-run the entered query as soon as the task status filter changes. The
     // Typesense builder applies it only to the task collection, so the other
@@ -925,15 +924,13 @@ export default function GlobalSearchModal() {
     // so unlike a short confirmation sheet it uses all of that available
     // height. The previous 512px cap left roughly a third of a modern phone
     // unused while showing only a few results.
-    // Over the assistant the dialog covers the whole window (AT-3368), so it is sized by the window too.
-    const windowScoped = useOverlayWindowScope()
     const {
         isSheet: isPhone,
         width: cardWidth,
         maxHeight: sheetMaxHeight,
         keyboardInset,
         keyboardVisible,
-    } = useModalSizing({ size: 'WIDE', windowScoped })
+    } = useModalSizing({ size: 'WIDE' })
     const { compact: compactMobileLayout, keyboardTight } = getGlobalSearchSheetLayout({
         isPhone,
         keyboardInset,
@@ -1008,8 +1005,8 @@ export default function GlobalSearchModal() {
                 }}
                 createdByMeOnly={createdByMeOnly}
                 onToggleCreatedByMe={() => setCreatedByMeOnly(!createdByMeOnly)}
-                withoutArchived={withoutArchived}
-                onToggleWithoutArchived={() => setWithoutArchived(!withoutArchived)}
+                includeArchived={includeArchived}
+                onToggleArchived={() => setIncludeArchived(!includeArchived)}
                 showArchivedChip={showArchivedChip}
                 openTasksOnly={openTasksOnly}
                 onToggleOpenTasks={() => setOpenTasksOnly(!openTasksOnly)}
@@ -1104,7 +1101,7 @@ export default function GlobalSearchModal() {
     // AT-2236 mount grace is baked into the sheet's backdrop too).
     if (isPhone) {
         return (
-            <BottomSheet isOpen={true} onRequestClose={hidePopup} windowScoped={windowScoped}>
+            <BottomSheet isOpen={true} onRequestClose={hidePopup}>
                 {body}
             </BottomSheet>
         )

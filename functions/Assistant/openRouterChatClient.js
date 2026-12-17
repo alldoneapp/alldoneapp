@@ -408,10 +408,6 @@ async function* convertChatCompletionsStream(stream, usageContext = {}) {
  */
 const OPENROUTER_STREAM_MAX_RETRIES = 2
 const OPENROUTER_STREAM_RETRY_BASE_DELAY_MS = 1000
-// Cap per-call completion tokens (including hidden reasoning) so a stuck reasoning model cannot
-// spend 131k tokens and 5 minutes before hitting the provider ceiling with an empty answer
-// (observed 2026-12-16 on ~deepseek/deepseek-flash-latest / deepseek-v4.1-flash-1214).
-const DEFAULT_OPENROUTER_MAX_TOKENS = 32768
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -500,7 +496,6 @@ async function streamOpenRouterChat({
     messages,
     tools = null,
     temperature = null,
-    maxTokens = DEFAULT_OPENROUTER_MAX_TOKENS,
     supportsImages = false,
     usageContext = {},
     signal,
@@ -526,7 +521,6 @@ async function streamOpenRouterChat({
     }
     if (Array.isArray(tools) && tools.length > 0) requestParams.tools = tools
     if (Number.isFinite(temperature)) requestParams.temperature = temperature
-    if (Number.isFinite(maxTokens) && maxTokens > 0) requestParams.max_tokens = Math.floor(maxTokens)
 
     if (conversionStats.strippedImageParts > 0) {
         console.warn('🖼️ OPENROUTER: Replaced image parts the model cannot read', {
@@ -569,7 +563,6 @@ module.exports = {
     OPENROUTER_BASE_URL,
     OPENROUTER_HEADERS,
     OPENROUTER_STREAM_MAX_RETRIES,
-    DEFAULT_OPENROUTER_MAX_TOKENS,
     UNSUPPORTED_IMAGE_PLACEHOLDER,
     getOpenRouterClient,
     normalizeContentForChatCompletions,

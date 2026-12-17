@@ -40,14 +40,8 @@ import renderer from 'react-test-renderer'
 import moment from 'moment'
 
 jest.mock('lottie-react', () => () => null)
-// AT-3326: the popup opens only once the server confirmed that today was not started yet. By
-// default the server answers with the same (yesterday) date the signed-in user carries.
 jest.mock('../../utils/backends/Users/newDayAcknowledgement', () => ({
-    readNewDayAcknowledgement: jest.fn(() =>
-        Promise.resolve({
-            statisticsModalDate: require('../../redux/store').default.getState().loggedUser.statisticsModalDate,
-        })
-    ),
+    readNewDayAcknowledgement: jest.fn(() => Promise.resolve(null)),
 }))
 jest.mock('../../utils/backends/Users/reportNewDayStatisticsError', () => ({
     reportNewDayStatisticsError: jest.fn(() => Promise.resolve(true)),
@@ -153,10 +147,10 @@ const readsNothing = () => Backend.getUserStatistics.mockImplementation(() => {}
 
 let currentTree = null
 
-// AT-3326 put the server day check (one more promise hop) in front of the statistics read.
 const flush = async () => {
     await renderer.act(async () => {
-        for (let i = 0; i < 10; i++) await Promise.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
     })
 }
 
@@ -285,11 +279,7 @@ describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', 
         })
         expect(has(tree, 'newDayStatistics')).toBe(true)
         expect(text(tree)).toContain('"24"')
-        // Block body: `onPress` returns the flow's promise, and returning it from the callback
-        // made this an un-awaited async act whose scope leaked into the following tests.
-        renderer.act(() => {
-            tree.root.findByProps({ testID: 'startNewDayButton' }).props.onPress()
-        })
+        renderer.act(() => tree.root.findByProps({ testID: 'startNewDayButton' }).props.onPress())
         const calls = Backend.getUserStatistics.mock.calls.length
         await renderer.act(async () => {
             completeReconnect('live')
@@ -428,13 +418,10 @@ describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', 
     describe('with a complete summary on screen', () => {
         const summary = { doneTasks: 4, donePoints: 7, xp: 30, gold: 2 }
 
-        // AT-3326: the popup only opens after an online server check, so the connection is
-        // lost after it opened.
         const renderCachedSummary = async signal => {
             readsStatistics(summary)
-            const tree = await render()
             renderer.act(() => store.dispatch(signal))
-            return tree
+            return render()
         }
 
         it('offers the button when the browser reports offline', async () => {
@@ -531,18 +518,14 @@ describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', 
             answer = () => callback(projectId, { doneTasks: 9 })
         })
         const tree = await render()
-        // Block body: `onPress` returns the flow's promise, and returning it from the callback
-        // made this an un-awaited async act whose scope leaked into the following tests.
-        renderer.act(() => {
-            tree.root.findByProps({ testID: 'startNewDayButton' }).props.onPress()
-        })
+        renderer.act(() => tree.root.findByProps({ testID: 'startNewDayButton' }).props.onPress())
         await renderer.act(async () => answer())
         expect(tree.toJSON()).toBeNull()
     })
 
     it('automatically retries the summary after browser connectivity recovers', async () => {
-        const tree = await render()
         renderer.act(() => store.dispatch(setConnectionState('offline')))
+        const tree = await render()
         expect(text(tree)).toContain('You are offline')
         readsStatistics({ doneTasks: 6 })
         await renderer.act(async () => store.dispatch(setConnectionState('online')))
@@ -673,25 +656,6 @@ describe('EndDayStatisticsModal — reconnect from the offline card (AT-2391)', 
 
         expect(text(tree)).toContain('"4"')
         expect(text(tree)).not.toContain('"8"')
-    })
-
-    // AT-3326: offline at launch there is no server answer, so the popup stays closed (no
-    // offline card in its place); the check runs again when the connection comes back.
-    it('stays closed while offline at launch and opens with the summary once the connection is back', async () => {
-        const { readNewDayAcknowledgement } = require('../../utils/backends/Users/newDayAcknowledgement')
-        readNewDayAcknowledgement.mockClear()
-        renderer.act(() => store.dispatch(setConnectionState('offline')))
-        const tree = await render()
-        expect(tree.toJSON()).toBeNull()
-        expect(readNewDayAcknowledgement).not.toHaveBeenCalled()
-        expect(Backend.getUserStatistics).not.toHaveBeenCalled()
-        readsStatistics({ doneTasks: 6 })
-        await renderer.act(async () => store.dispatch(setConnectionState('online')))
-        await flush()
-        expect(readNewDayAcknowledgement).toHaveBeenCalledTimes(1)
-        expect(text(tree)).toContain('Tasks done:')
-        expect(text(tree)).toContain('"6"')
-        expect(reconnectNow).not.toHaveBeenCalled()
     })
 
     describe('waking without a connection signal (2026-12-14)', () => {

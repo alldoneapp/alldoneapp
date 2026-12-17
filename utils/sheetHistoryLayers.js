@@ -24,8 +24,6 @@ let layerStack = [] // { id, close }
 let consumedIds = new Set()
 let suppressNextPop = false
 let counter = 0
-// An unwind that never reports back (a throttled history) must not hold a navigation up.
-const UNWIND_TIMEOUT_MS = 500
 
 const sentinelKey = '__alldoneSheetLayer'
 
@@ -79,25 +77,6 @@ export const releaseSheetHistoryLayer = id => {
         suppressNextPop = true
         window.history.back()
     }
-}
-
-/**
- * AT-3368: resolves once a sheet that is closing in this very tap has given its history entry back.
- * `history.back()` lands later: a navigation started before that would be the entry it takes back.
- */
-export const whenSheetHistoryUnwound = async () => {
-    // React unmounts the sheet, and so releases its entry, after the tap's own handler.
-    await new Promise(resolve => setTimeout(resolve, 0))
-    if (!suppressNextPop) return
-    await new Promise(resolve => {
-        const done = () => {
-            clearTimeout(timer)
-            window.removeEventListener('popstate', done)
-            resolve()
-        }
-        const timer = setTimeout(done, UNWIND_TIMEOUT_MS)
-        window.addEventListener('popstate', done)
-    })
 }
 
 /** Test seam. */

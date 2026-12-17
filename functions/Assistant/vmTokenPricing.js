@@ -65,10 +65,9 @@
  *      official pricing pages. Covers the native OpenAI and Anthropic models (whose model-list
  *      endpoints do not publish prices) and keeps the realistic OpenRouter picks correct through a
  *      discovery outage.
- *   3. **A conservative native rate** — a newly discovered model whose official price has not been
- *      added yet temporarily uses a dear known rate and logs a warning: for a new release of a known
- *      Claude or GPT family the dearest price of that family's newest generation, otherwise the provider's
- *      most expensive known rate. A completely unknown selection uses the historical Sol base rate. Neither path assumes a new model
+ *   3. **A conservative native-provider rate** — a newly discovered OpenAI/Anthropic model whose
+ *      official price has not been added yet temporarily uses that provider's most expensive known
+ *      rate. A completely unknown selection uses the historical Sol base rate. Neither path assumes a new model
  *      is cheap: under-billing is a silent revenue hole while over-billing is visible and correctable.
  *
  * The resolved rate is persisted on the job docs and preferred by both charge sites, so a run's
@@ -162,28 +161,23 @@ const CODEX_CURRENT_MODEL_REFERENCE_PRICES = Object.freeze({
 
 /**
  * Anthropic list prices, USD per 1M tokens (platform.claude.com/docs/en/about-claude/pricing,
- * retrieved 2026-12-22). Bare names use the current model for that family: Fable/Mythos 5.2, Opus
- * 5.6, Sonnet 5.6 and Haiku 5.5.
+ * retrieved 2026-09-23). Bare names use the current model for that family — the `opus` alias moved
+ * to Opus 5.5 when Claude Code started resolving it there (AT-2625). Fable/Mythos 5.1 have unusually
+ * cheap cache reads (0.025x base input), so they cannot inherit the older 5.0 price.
  *
- * Most Anthropic models price cache hits at 0.1x base input; Fable/Mythos 5.1 and 5.2 use 0.025x and
- * Opus/Sonnet 5.5 and 5.6 use 0.05x.
- *
- * Haiku 5.5 is priced by prompt length: $0.10/$0.01/$0.50 up to 100K prompt tokens and 5x that above.
- * This table holds one price per model, so it carries the higher tier: agentic prompts routinely
- * pass 100K, and the lower tier would under-bill those requests 5x.
- * Cache writes are not represented because the VM meter folds them into input
+ * Most Anthropic families price cache hits at 0.1x base input; Fable/Mythos 5.1 use 0.025x and Opus
+ * 5.5 uses 0.05x. Cache writes are not represented because the VM meter folds them into input
  * tokens; see the modelling caveat in the module header. Batch and fast-mode prices do not apply:
  * VM runs are interactive standard-speed Messages requests.
  */
 const CLAUDE_REFERENCE_PRICES = Object.freeze({
-    fable: Object.freeze({ input: 8, cachedInput: 0.2, output: 40 }),
-    mythos: Object.freeze({ input: 8, cachedInput: 0.2, output: 40 }),
+    fable: Object.freeze({ input: 10, cachedInput: 0.25, output: 50 }),
+    mythos: Object.freeze({ input: 10, cachedInput: 0.25, output: 50 }),
     opus: Object.freeze({ input: 4, cachedInput: 0.2, output: 20 }),
-    sonnet: Object.freeze({ input: 2, cachedInput: 0.1, output: 10 }),
-    haiku: Object.freeze({ input: 0.5, cachedInput: 0.05, output: 2.5 }),
+    sonnet: Object.freeze({ input: 2, cachedInput: 0.2, output: 10 }),
+    haiku: Object.freeze({ input: 1, cachedInput: 0.1, output: 5 }),
 })
 
-const CLAUDE_FABLE_5_1_REFERENCE_PRICE = Object.freeze({ input: 10, cachedInput: 0.25, output: 50 })
 const CLAUDE_FABLE_5_REFERENCE_PRICE = Object.freeze({ input: 10, cachedInput: 1, output: 50 })
 const CLAUDE_OPUS_5_REFERENCE_PRICE = Object.freeze({ input: 5, cachedInput: 0.5, output: 25 })
 
@@ -191,19 +185,16 @@ const CLAUDE_OPUS_5_REFERENCE_PRICE = Object.freeze({ input: 5, cachedInput: 0.5
  * Version-specific Anthropic prices. The model API returns concrete ids but no price metadata, and
  * the price is not always constant within a family: Opus 4.1 costs 3x Opus 4.5–5, Opus 5.5 is
  * cheaper than Opus 5, and Sonnet 5 is cheaper than Sonnet 4.6. Exact version matching prevents a
- * retired model from silently inheriting the current alias price. Add every new release here: an
- * unlisted one bills at the conservative rate below, which twice over-billed runs at 26 tokens/Gold
- * (Opus 5.5 until AT-2625, then all four families until 2026-12-22). A trailing snapshot date is stripped
+ * retired model from silently inheriting the current alias price — and an unlisted new version from
+ * falling through to the conservative (most expensive) Claude rate, which is what billed pinned
+ * `claude-opus-5-5` runs at 26 tokens/Gold until AT-2625. A trailing snapshot date is stripped
  * before lookup.
  */
 const CLAUDE_MODEL_REFERENCE_PRICES = Object.freeze({
-    'claude-fable-5-2': CLAUDE_REFERENCE_PRICES.fable,
-    'claude-mythos-5-2': CLAUDE_REFERENCE_PRICES.mythos,
-    'claude-fable-5-1': CLAUDE_FABLE_5_1_REFERENCE_PRICE,
-    'claude-mythos-5-1': CLAUDE_FABLE_5_1_REFERENCE_PRICE,
+    'claude-fable-5-1': CLAUDE_REFERENCE_PRICES.fable,
+    'claude-mythos-5-1': CLAUDE_REFERENCE_PRICES.mythos,
     'claude-fable-5': CLAUDE_FABLE_5_REFERENCE_PRICE,
     'claude-mythos-5': CLAUDE_FABLE_5_REFERENCE_PRICE,
-    'claude-opus-5-6': CLAUDE_REFERENCE_PRICES.opus,
     'claude-opus-5-5': CLAUDE_REFERENCE_PRICES.opus,
     'claude-opus-5': CLAUDE_OPUS_5_REFERENCE_PRICE,
     'claude-opus-4-8': CLAUDE_OPUS_5_REFERENCE_PRICE,
@@ -213,16 +204,13 @@ const CLAUDE_MODEL_REFERENCE_PRICES = Object.freeze({
     'claude-opus-4-1': Object.freeze({ input: 15, cachedInput: 1.5, output: 75 }),
     'claude-opus-4': Object.freeze({ input: 15, cachedInput: 1.5, output: 75 }),
     'claude-3-opus': Object.freeze({ input: 15, cachedInput: 1.5, output: 75 }),
-    'claude-sonnet-5-6': CLAUDE_REFERENCE_PRICES.sonnet,
-    'claude-sonnet-5-5': CLAUDE_REFERENCE_PRICES.sonnet,
-    'claude-sonnet-5': Object.freeze({ input: 2, cachedInput: 0.2, output: 10 }),
+    'claude-sonnet-5': CLAUDE_REFERENCE_PRICES.sonnet,
     'claude-sonnet-4-6': Object.freeze({ input: 3, cachedInput: 0.3, output: 15 }),
     'claude-sonnet-4-5': Object.freeze({ input: 3, cachedInput: 0.3, output: 15 }),
     'claude-sonnet-4': Object.freeze({ input: 3, cachedInput: 0.3, output: 15 }),
     'claude-3-7-sonnet': Object.freeze({ input: 3, cachedInput: 0.3, output: 15 }),
     'claude-3-5-sonnet': Object.freeze({ input: 3, cachedInput: 0.3, output: 15 }),
-    'claude-haiku-5-5': CLAUDE_REFERENCE_PRICES.haiku,
-    'claude-haiku-4-5': Object.freeze({ input: 1, cachedInput: 0.1, output: 5 }),
+    'claude-haiku-4-5': CLAUDE_REFERENCE_PRICES.haiku,
     'claude-3-5-haiku': Object.freeze({ input: 0.8, cachedInput: 0.08, output: 4 }),
     'claude-3-haiku': Object.freeze({ input: 0.25, cachedInput: 0.03, output: 1.25 }),
 })
@@ -339,8 +327,8 @@ function deriveTokensPerGold(price, baseTokensPerGold = BASE_VM_TOKENS_PER_GOLD)
 // Model selection → price
 // ---------------------------------------------------------------------------
 
-// gpt-<major>[.<minor>]-<family>. Recognize unfamiliar native models for conservative pricing:
-// an unlisted release has no price of its own (see resolveConservativeNativeRate).
+// gpt-<major>[.<minor>]-<family>. Recognize unfamiliar native models for conservative pricing;
+// a newly released generation must not inherit a previous generation's cheaper list price.
 const CODEX_MODEL_PATTERN = /^gpt-\d+(?:\.\d+)?-([a-z][a-z0-9]*)$/
 const CLAUDE_MODERN_MODEL_PATTERN = /^claude-[a-z][a-z0-9]*-\d+(?:-\d+)?(?:-\d{8})?$/
 const CLAUDE_LEGACY_MODEL_PATTERN = /^claude-\d+(?:-\d+)?-[a-z][a-z0-9]*(?:-\d{8})?$/
@@ -404,47 +392,11 @@ function resolveUpstreamPrice(agentModel, options = {}) {
     return null
 }
 
-// Family and major version of a native model id.
-const CLAUDE_FAMILY_VERSION_PATTERN = /^claude-(?<family>[a-z][a-z0-9]*)-(?<major>\d+)(?:-\d{1,2})?(?:-\d{8})?$/
-const CODEX_FAMILY_VERSION_PATTERN = /^gpt-(?<major>\d+)(?:\.\d+)?-(?<family>[a-z][a-z0-9]*)$/
-
-/**
- * The known prices of a model family's newest generation (major version), for an unlisted release
- * of that generation or a later one. Empty for an unknown family or an older generation, which keep
- * the provider-wide rate: retired generations can be far dearer (Opus 4.1 costs ~4.6x Opus 5.6).
- */
-function newestGenerationPrices(normalizedModel, pattern, pricesByModel) {
-    const requested = pattern.exec(normalizedModel)?.groups
-    if (!requested) return []
-
-    const familyEntries = Object.entries(pricesByModel)
-        .map(([id, price]) => ({ version: pattern.exec(id)?.groups, price }))
-        .filter(({ version }) => version?.family === requested.family)
-        .map(({ version, price }) => ({ major: Number(version.major), price }))
-    if (!familyEntries.length) return []
-
-    const newestMajor = Math.max(...familyEntries.map(entry => entry.major))
-    if (Number(requested.major) < newestMajor) return []
-    return familyEntries.filter(entry => entry.major === newestMajor).map(entry => entry.price)
-}
-
-// One warning per model and process: the proxy resolves a rate for every request of a run.
-const warnedUnpricedModels = new Set()
-function warnUnpricedModel(model, tokensPerGold) {
-    if (warnedUnpricedModels.has(model)) return
-    warnedUnpricedModels.add(model)
-    console.warn('🖥️ VM GOLD: No official price for model, billing a conservative rate. Add it to vmTokenPricing.js', {
-        model,
-        tokensPerGold,
-    })
-}
-
 /**
  * Safe temporary rate for a native model released before its official price reaches this table.
- * Provider model-list endpoints do not expose prices, so automatic exact pricing is impossible.
- * A new release of a known Claude or GPT family uses the dearest price of that family's newest generation;
- * anything else uses the lowest tokens-per-Gold value known for its provider, which avoids silently
- * under-billing an unfamiliar flagship. Either way it logs a warning, so the gap gets noticed. OpenRouter is excluded because its live catalog does carry
+ * Provider model-list endpoints do not expose prices, so automatic exact pricing is impossible;
+ * using the lowest tokens-per-Gold value already known for that provider avoids silently
+ * under-billing an unfamiliar flagship. OpenRouter is excluded because its live catalog does carry
  * prices and its established final fallback remains Sol.
  */
 function resolveConservativeNativeRate(agentModel, baseTokensPerGold) {
@@ -453,25 +405,15 @@ function resolveConservativeNativeRate(agentModel, baseTokensPerGold) {
 
     let prices
     if (CODEX_MODEL_PATTERN.test(normalized)) {
-        prices = newestGenerationPrices(normalized, CODEX_FAMILY_VERSION_PATTERN, {
-            ...CODEX_LEGACY_REFERENCE_PRICES,
-            ...CODEX_CURRENT_MODEL_REFERENCE_PRICES,
-        })
-        if (!prices.length) prices = Object.values(CODEX_REFERENCE_PRICES)
+        prices = Object.values(CODEX_REFERENCE_PRICES)
     } else if (CLAUDE_MODERN_MODEL_PATTERN.test(normalized) || CLAUDE_LEGACY_MODEL_PATTERN.test(normalized)) {
-        prices = newestGenerationPrices(normalized, CLAUDE_FAMILY_VERSION_PATTERN, CLAUDE_MODEL_REFERENCE_PRICES)
-        if (!prices.length) {
-            prices = [...Object.values(CLAUDE_REFERENCE_PRICES), ...Object.values(CLAUDE_MODEL_REFERENCE_PRICES)]
-        }
+        prices = [...Object.values(CLAUDE_REFERENCE_PRICES), ...Object.values(CLAUDE_MODEL_REFERENCE_PRICES)]
     } else {
         return null
     }
 
     const rates = prices.map(price => deriveTokensPerGold(price, baseTokensPerGold)).filter(rate => rate !== null)
-    if (!rates.length) return null
-    const rate = Math.min(...rates)
-    warnUnpricedModel(normalized, rate)
-    return rate
+    return rates.length ? Math.min(...rates) : null
 }
 
 /**

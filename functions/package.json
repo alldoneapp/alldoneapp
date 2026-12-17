@@ -13,7 +13,7 @@
         "node": "22"
     },
     "dependencies": {
-        "@deepgram/sdk": "^5.24.0",
+        "@deepgram/sdk": "^5.7.0",
         "@dqbd/tiktoken": "^1.0.7",
         "@ffmpeg-installer/ffmpeg": "^1.1.0",
         "@firebase/app": "^0.16.0",

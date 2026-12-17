@@ -68,26 +68,6 @@ describe('UndoActionService', () => {
         )
     })
 
-    it('marks the recorded round of a daily plan only below the caller, never at a path from the record', async () => {
-        const roundPath = 'users/user-1/inboxDays/2026-11-23/priorityRounds/action-1'
-        const undo = async (priorityRoundDate, objectSnapshots) => {
-            const { db, writes } = buildDb({
-                action: { ...action, priorityRoundDate },
-                user: {},
-                task: { priority: 'must_do', isPublicFor: [0] },
-                objectSnapshots,
-            })
-            await reverseAction({ db, userId: 'user-1', actionId: 'action-1', direction: 'undo' })
-            return writes.map(write => write.path)
-        }
-        const existing = { [roundPath]: snapshot(true, {}) }
-        expect(await undo('2026-11-23', existing)).toContain(roundPath)
-        // A missing round, or a forged day, still undoes the tasks and touches nothing else.
-        const plain = ['items/project-1/tasks/task-1', 'users/user-1/undoActions/action-1']
-        expect(await undo('2026-11-23', {})).toEqual(plain)
-        expect(await undo('../../user-2/inboxDays/2026-11-23', existing)).toEqual(plain)
-    })
-
     it('refuses to overwrite a field changed after the original action', async () => {
         const { db } = buildDb({
             action,

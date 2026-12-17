@@ -50,9 +50,6 @@ const COMMENT_FIELDS = ['commentText', 'mediaContext', 'created', 'lastEditionDa
 // One call scans at most this long, so the callable answers well inside the client's timeout. A
 // first scan of a large project takes a few calls; the client asks again while `complete` is false.
 const SCAN_BUDGET_MS = 40 * 1000
-// Assistant tool calls (`get_artifacts` / `read_artifact`) use a shorter scan budget so a cold
-// unindexed project does not block a chat turn for 40 seconds.
-const TOOL_SCAN_BUDGET_MS = 5 * 1000
 const LEASE_MS = SCAN_BUDGET_MS + 30 * 1000
 const PAGE_SIZE = 300
 const NOTE_PAGE_SIZE = 50
@@ -507,9 +504,9 @@ async function answer({ db, projectId, userId, userIds, bucketName, candidates }
 }
 
 let defaultIndex = null
-let defaultToolIndex = null
 
-function createDefaultIndex(budgetMs = SCAN_BUDGET_MS) {
+function getDefaultIndex() {
+    if (defaultIndex) return defaultIndex
     // eslint-disable-next-line global-require
     const admin = require('firebase-admin')
     // eslint-disable-next-line global-require
@@ -517,11 +514,10 @@ function createDefaultIndex(budgetMs = SCAN_BUDGET_MS) {
     // eslint-disable-next-line global-require
     const { getNotesBucketName } = require('../shared/notesStorageBucket')
     const bucket = admin.storage().bucket()
-    return createLinkedUploadsIndex({
+    defaultIndex = createLinkedUploadsIndex({
         db: admin.firestore(),
         bucketName: bucket.name,
         documentId: FieldPath.documentId(),
-        budgetMs,
         loadNoteBody: async (projectId, noteId) => {
             const file = admin.storage().bucket(getNotesBucketName()).file(`notesData/${projectId}/${noteId}`)
             try {
@@ -533,16 +529,7 @@ function createDefaultIndex(budgetMs = SCAN_BUDGET_MS) {
             }
         },
     })
-}
-
-function getDefaultIndex() {
-    if (!defaultIndex) defaultIndex = createDefaultIndex(SCAN_BUDGET_MS)
     return defaultIndex
-}
-
-function getDefaultToolIndex() {
-    if (!defaultToolIndex) defaultToolIndex = createDefaultIndex(TOOL_SCAN_BUDGET_MS)
-    return defaultToolIndex
 }
 
 async function getProjectLinkedUploads({ userId, projectId }) {
@@ -554,21 +541,14 @@ async function getProjectLinkedUploads({ userId, projectId }) {
     return getDefaultIndex().getProjectLinkedUploads({ userId, projectId })
 }
 
-async function getProjectLinkedUploadsForTool({ userId, projectId }) {
-    if (!userId || !projectId || typeof projectId !== 'string') return { files: [], complete: true }
-    return getDefaultToolIndex().getProjectLinkedUploads({ userId, projectId })
-}
-
 module.exports = {
     INDEX_COLLECTION,
     SCAN_BUDGET_MS,
-    TOOL_SCAN_BUDGET_MS,
     FULL_RESCAN_AFTER_MS,
     INCREMENTAL_LIMIT,
     WATERMARK_OVERLAP_MS,
     createLinkedUploadsIndex,
     getProjectLinkedUploads,
-    getProjectLinkedUploadsForTool,
     pushIdPrefixForTime,
     readNoteUploadReferences,
 }

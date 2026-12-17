@@ -366,7 +366,7 @@ describe('User memory assistant tool schemas', () => {
         expect(getNotes.parameters.properties.limit.description).toContain('Default is 20, maximum is 50')
         // A single read needs no full-text switch: noteId + projectId always return content.
         expect(Object.keys(getNotes.parameters.properties).sort()).toEqual(
-            ['allProjects', 'cursor', 'date', 'limit', 'noteId', 'offset', 'projectId', 'projectName', 'query'].sort()
+            ['allProjects', 'cursor', 'date', 'limit', 'noteId', 'projectId', 'projectName'].sort()
         )
         expect(getNotes.parameters.properties.cursor.type).toBe('string')
         expect(getNotes.parameters.properties.cursor.description).toContain('nextCursor')
@@ -596,24 +596,6 @@ describe('Inbox days assistant tool schema', () => {
     })
 })
 
-describe('Day plan assistant tool schemas (AT-3354)', () => {
-    test('exposes each tool only when it is allowed', () => {
-        expect(getToolSchemas(['get_day_plan']).map(schema => schema.function.name)).toEqual(['get_day_plan'])
-        expect(getToolSchemas(['show_day_plan_card']).map(schema => schema.function.name)).toEqual([
-            'show_day_plan_card',
-        ])
-    })
-
-    test('no argument names a user or claims a confirmation', () => {
-        for (const name of ['get_day_plan', 'show_day_plan_card']) {
-            const { properties } = toolSchemas[name].function.parameters
-            expect(Object.keys(properties).filter(key => /user|confirm|approv|apply/i.test(key))).toEqual([])
-        }
-        expect(toolSchemas.show_day_plan_card.function.parameters.required).toEqual(['step'])
-        expect(toolSchemas.show_day_plan_card.function.description).toContain('This tool changes no task')
-    })
-})
-
 describe('Get tasks assistant tool schema', () => {
     test('documents personal task scope as the default', () => {
         const properties = toolSchemas.get_tasks.function.parameters.properties
@@ -656,22 +638,11 @@ describe('Get chats assistant tool schema', () => {
             type: 'array',
             items: {
                 type: 'string',
-                enum: ['topics', 'tasks', 'notes', 'contacts', 'goals', 'skills', 'assistants', 'artifacts'],
+                enum: ['topics', 'tasks', 'notes', 'contacts', 'goals', 'skills', 'assistants'],
             },
             description:
-                'Optional: chat types to include when listing threads. Defaults to ["topics"]. Use this to include task chats, artifact chats or other object chat types.',
+                'Optional: chat types to include. Defaults to ["topics"]. Use this to include task chats or other object chat types.',
         })
-        expect(toolSchemas.get_chats.function.parameters.properties.chatId.type).toBe('string')
-        expect(toolSchemas.get_chats.function.parameters.properties.chatType.enum).toEqual([
-            'topics',
-            'tasks',
-            'notes',
-            'contacts',
-            'goals',
-            'skills',
-            'assistants',
-            'artifacts',
-        ])
 
         expect(toolSchemas.get_chats.function.parameters.properties.date.type).toBe('string')
         expect(toolSchemas.get_chats.function.parameters.properties.limit.type).toBe('number')
@@ -883,14 +854,6 @@ describe('Artifact assistant tool schemas', () => {
         expect(Object.keys(update.properties)).toEqual(
             expect.arrayContaining(['files', 'removePaths', 'title', 'description', 'changeSummary'])
         )
-    })
-
-    test('read_artifact exposes pagination/document options, get_artifacts exposes includeLinkedUploads, and search includes artifacts', () => {
-        expect(Object.keys(toolSchemas.read_artifact.function.parameters.properties)).toEqual(
-            expect.arrayContaining(['offset', 'mode', 'page', 'endPage'])
-        )
-        expect(toolSchemas.get_artifacts.function.parameters.properties.includeLinkedUploads.type).toBe('boolean')
-        expect(toolSchemas.search.function.parameters.properties.type.enum).toContain('artifacts')
     })
 })
 

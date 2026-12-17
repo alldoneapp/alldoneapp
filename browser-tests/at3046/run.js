@@ -16,9 +16,8 @@
  *     offers a finger-sized hit area, and marks without following the card's link (AT-3075);
  *   - hovering a card turns its border blue, and the card is one link to its object;
  *   - system notices (project switched, view opened) are one-line centred dividers;
- *   - AT-3087: every card has one grey type badge left of its title, centred on the card's first
- *     line (AT-3375), in the border colour (never the link blue or the unread red), clear of the
- *     read button.
+ *   - AT-3087: every card has one grey type badge left of its title, centred on the title line, in
+ *     the border colour (never the link blue or the unread red), clear of the read button.
  * Screenshots land in `.build/` (or `--shots`).
  */
 const path = require('path')
@@ -106,10 +105,6 @@ const measure = () => {
         const preview = card.querySelector('.anna-activity-preview')
         const labels = Array.from(card.querySelectorAll('.anna-activity-action'))
         const titleRect = title.getBoundingClientRect()
-        // AT-3375: the first line is the project (or actor) when the card names it, else the title.
-        const firstRect = (
-            card.querySelector('.anna-activity-project, .anna-activity-actor') || title
-        ).getBoundingClientRect()
         const timeRect = time.getBoundingClientRect()
         const markRead = wrapper.querySelector('button[data-anna-mark-read]')
         const markRect = markRead?.getBoundingClientRect()
@@ -165,9 +160,9 @@ const measure = () => {
                     type: badge.dataset.annaActivityType,
                     label: badge.getAttribute('aria-label'),
                     size: [Math.round(r.width), Math.round(r.height)],
-                    leftOfFirstLine: r.right <= firstRect.left + 0.5,
+                    leftOfTitle: r.right <= titleRect.left + 0.5,
                     inCard: inside(badge) && r.top >= rect.top - 0.5 && r.bottom <= rect.bottom + 0.5,
-                    firstLineCentred: Math.abs((r.top + r.bottom) / 2 - (firstRect.top + firstRect.bottom) / 2) <= 3,
+                    titleCentred: Math.abs((r.top + r.bottom) / 2 - (titleRect.top + titleRect.bottom) / 2) <= 3,
                     clearOfButton:
                         !markRect || r.right <= markRect.left || r.bottom <= markRect.top || r.top >= markRect.bottom,
                     background: style.backgroundColor,
@@ -248,13 +243,13 @@ const measure = () => {
                         `${at}: edge ${card.edge} for ${card.unread ? 'unread' : 'read'}`
                     )
                     check(card.edge !== result.accent, `${at}: edge is the link blue`)
-                    // AT-3087: one grey type badge, left of the title and centred on the first line (AT-3375).
+                    // AT-3087: one grey type badge, left of the title and centred on its line.
                     const type = card.type
                     check(!!type && type.count === 1 && type.first, `${at}: type badge ${JSON.stringify(type)}`)
                     if (type) {
                         check(type.size[0] === 22 && type.size[1] === 22, `${at}: type badge size ${type.size}`)
-                        check(type.leftOfFirstLine && type.inCard, `${at}: type badge not left of the first line`)
-                        check(type.firstLineCentred, `${at}: type badge not on the first line`)
+                        check(type.leftOfTitle && type.inCard, `${at}: type badge not left of the title`)
+                        check(type.titleCentred, `${at}: type badge not on the title line`)
                         check(type.clearOfButton, `${at}: type badge under the read button`)
                         check(type.icon && type.icon !== 'none', `${at}: type badge has no icon`)
                         check(type.background === result.border, `${at}: type badge fill ${type.background}`)

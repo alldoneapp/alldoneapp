@@ -42,7 +42,6 @@ import { removeChatTopic } from '../../utils/backends/Chats/chatsFirestore'
 import { fixedModalOverlayStyle } from '../../utils/fixedModalPosition'
 import { rejectAllSuggestedTasks } from '../../utils/suggestedTaskBulkActions'
 import { useFixedModalOverlayPadding } from '../../hooks/useSafeAreaOverlayPadding'
-import { MODAL_EDGE_GAP } from '../styles/modals'
 
 export const CONFIRM_POPUP_TRIGGER_DELETE_TASK = 'DELETE TASK'
 export const CONFIRM_POPUP_TRIGGER_DELETE_ASSISTANT = 'CONFIRM_POPUP_TRIGGER_DELETE_ASSISTANT'
@@ -68,8 +67,7 @@ export const CONFIRM_POPUP_NOTE_REVISION_HISTORY = 'CONFIRM POPUP NOTE REVISION 
 export const CONFIRM_POPUP_TRIGGER_INFO = 'CONFIRM POPUP TRIGGER INFO'
 
 export default function ConfirmPopup() {
-    // A 16px side floor so no dialog of this family touches a narrow phone's edge (AT-3336).
-    const safeAreaOverlayPadding = useFixedModalOverlayPadding({ horizontal: MODAL_EDGE_GAP })
+    const safeAreaOverlayPadding = useFixedModalOverlayPadding()
     const dispatch = useDispatch()
     const showConfirmPopupData = useSelector(state => state.showConfirmPopupData)
     const [processing, setProcessing] = useState(false)

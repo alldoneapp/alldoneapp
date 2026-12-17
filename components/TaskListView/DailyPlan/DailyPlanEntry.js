@@ -1,148 +1,218 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import { useSelector } from 'react-redux'
+import { shallowEqual, useDispatch, useSelector } from 'react-redux'
+import moment from 'moment'
 
 import Icon from '../../Icon'
 import AppPopover from '../../UIComponents/ModalShell/AppPopover'
 import styles, { colors } from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
-import { getLocalPlanDateKey, watchDailyPlan, watchDailyPlanUndoStatus } from '../../../utils/backends/Tasks/dailyPlan'
-import { isPlanConfirmed } from '../../../utils/dailyPlan/dailyPlanModel'
+import { clearTaskPriorityFilters, setTaskPriorityFilters } from '../../../redux/actions'
+import { TASK_PRIORITY_COULD_DO, TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO } from '../../../utils/TaskPriority'
+import { formatPlanDuration, isPlanTodayTask } from '../../../utils/dailyPlan/dailyPlanModel'
+import {
+    getLocalPlanDateKey,
+    undoDailyPlan,
+    watchDailyPlan,
+    watchDailyPlanUndoStatus,
+} from '../../../utils/backends/Tasks/dailyPlan'
 import DailyPlanModal from './DailyPlanModal'
-import MeetingTimeToday, {
-    TIME_BUTTON_DENSITY_FULL,
-    TIME_BUTTON_DENSITY_MINIMAL,
-    TIME_KIND_READY,
-    TIME_KIND_UNAVAILABLE,
-    buildTimeTooltip,
-    getTimeStatus,
-    getTimeText,
-} from '../Header/AllProjectsLine/MeetingTimeToday'
-import { alphaColor, themed } from '../../../Themes/colorMode'
 import { planStyles as s } from './dailyPlanStyles'
 
-/**
- * Plan status: `undefined` while the plan record (or its undo record) has not answered yet, so the
- * button never shows "Plan my day" for a moment and then jumps to the active plan (AT-3315).
- */
-export const PLAN_STATUS_LOADING = 'loading'
-export const PLAN_STATUS_NONE = 'none'
-export const PLAN_STATUS_ACTIVE = 'active'
+// "Focused Today" is the existing priority filter: after Apply the planned tasks are exactly the
+// Must/Should/Could ones (the rest was postponed, or set to Do later when it stays). The list stays
+// the normal project-grouped Today, with its own filter chips to switch back.
+export const PLAN_FILTER = [TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO, TASK_PRIORITY_COULD_DO]
 
-export const getPlanStatus = (plan, undoStatus) => {
-    if (plan === undefined) return PLAN_STATUS_LOADING
-    if (!plan) return PLAN_STATUS_NONE
-    if (!plan.actionId) return PLAN_STATUS_ACTIVE
-    if (undoStatus === undefined) return PLAN_STATUS_LOADING
-    return undoStatus === 'applied' ? PLAN_STATUS_ACTIVE : PLAN_STATUS_NONE
+/**
+ * Planned tasks still open on Today, per project, as a stable string so the selector only
+ * re-renders this pill when a count changes (never subscribe to the whole openTasksMap).
+ */
+export const getOpenPlannedKey = (openTasksMap, planned, userId, endOfDay) => {
+    if (!Array.isArray(planned) || planned.length === 0) return ''
+    const left = {}
+    planned.forEach(item => {
+        const [projectId, taskId] = item.key.split(':')
+        const task = openTasksMap?.[projectId]?.[taskId]
+        left[projectId] = (left[projectId] || 0) + (task && isPlanTodayTask(task, userId, endOfDay) ? 1 : 0)
+    })
+    return Object.keys(left)
+        .sort()
+        .map(projectId => `${projectId}=${left[projectId]}`)
+        .join('|')
 }
 
-/**
- * The action part of the button: `text` (may be empty), `arrow` ('right' or null) and `pending`. Once the day is
- * planned the free time says it all (owner 2026-12-21: no count of planned tasks). The narrow forms keep a visible
- * arrow, never only a hover or screen reader hint (AT-3315).
- */
-export const getActionPart = ({ planStatus, density, timeKind, timeHasText }) => {
-    const full = density === TIME_BUTTON_DENSITY_FULL
-    const minimal = density === TIME_BUTTON_DENSITY_MINIMAL
-    if (planStatus === PLAN_STATUS_LOADING) return { text: '…', arrow: null, pending: true }
-    if (planStatus === PLAN_STATUS_ACTIVE && timeKind === TIME_KIND_READY)
-        return { text: '', arrow: full ? null : 'right' }
-    if (full) return { text: translate('dailyPlan plan my day'), arrow: null }
-    if (minimal && timeHasText) return { text: '', arrow: 'right' }
-    return { text: translate('planButton plan short'), arrow: null }
+const parseOpenPlannedKey = key =>
+    Object.fromEntries(
+        (key ? key.split('|') : []).map(part => {
+            const [projectId, count] = part.split('=')
+            return [projectId, Number(count) || 0]
+        })
+    )
+
+export const summarizeAppliedPlan = (plan, leftByProject, projectOrder = []) => {
+    const rank = new Map(projectOrder.map((projectId, index) => [projectId, index]))
+    const byProject = {}
+    ;(plan?.planned || []).forEach(item => {
+        const entry = byProject[item.projectId] || { projectId: item.projectId, count: 0, minutes: 0 }
+        entry.count++
+        entry.minutes += Number(item.minutes) || 0
+        byProject[item.projectId] = entry
+    })
+    const projects = Object.values(byProject)
+        .map(entry => ({ ...entry, left: leftByProject[entry.projectId] || 0 }))
+        .sort(
+            (a, b) =>
+                (rank.get(a.projectId) ?? Number.MAX_SAFE_INTEGER) -
+                    (rank.get(b.projectId) ?? Number.MAX_SAFE_INTEGER) || a.projectId.localeCompare(b.projectId)
+        )
+    return {
+        projects,
+        count: projects.reduce((total, project) => total + project.count, 0),
+        minutes: projects.reduce((total, project) => total + project.minutes, 0),
+        left: projects.reduce((total, project) => total + project.left, 0),
+    }
 }
 
-/**
- * AT-3315 (Variant A of AT-3313): ONE button for the remaining time and "Plan my day" in the All
- * projects line:
- *
- *     ☀ 1h 30m free · Plan my day            no plan
- *     ☀ 1h 30m free to get it all done       the day is planned (light blue tint)
- *     ☾ Done for today · Plan my day         after the working hours: moon, still clickable
- *
- * AT-3332 (owner 2026-12-21, "nicht so prominent"): the button is quiet. No blue outline: it is a
- * neutral surface without a visible border, like the ⋮ button beside it (`NEUTRAL_SURFACE`). The
- * remaining time stays the primary text (Text01, medium); icon, separator, "Plan my day" and the
- * arrow are Text02 (regular weight), never blue. The only colour left is the light blue tint of a
- * planned day. The border stays 1px but transparent, so the measured line widths
- * (TIME_BUTTON_*_MIN_LINE_WIDTH) still hold. Keyboard focus keeps the browser's focus ring.
- *
- * A click anywhere on it opens the planning dialog, also after planning (owner 2026-12-21: no menu in between; undo is
- * the app's undo bar, the priority filter is in the task list). The dialog changes nothing before Apply. The time
- * details stay the tooltip (and the end of the accessibility label). `density` (AllProjectsMeetingTime) shortens the
- * words on narrow lines ("1h 30m · Plan", "1h 30m free ›", "1h 30m ›").
- */
-export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENSITY_FULL }) {
+// AT-3136 keeps the All projects line one fixed-height row on mobile, so there the entry is a
+// round icon button (filled while a plan is active) and its status text opens as a popover instead
+// of a line of its own. The time display beside it gets the line width minus this.
+const COMPACT_BUTTON_SIZE = 28
+const COMPACT_MARGIN = 8
+export const DAILY_PLAN_COMPACT_ENTRY_WIDTH = COMPACT_BUTTON_SIZE + COMPACT_MARGIN
+
+export default function DailyPlanEntry({ meetingView, compact = false }) {
+    const dispatch = useDispatch()
     const userId = useSelector(state => state.loggedUser.uid)
+    const projectOrder = useSelector(state => state.loggedUser.projectIds, shallowEqual)
+    const loggedUserProjectsMap = useSelector(state => state.loggedUserProjectsMap)
+    const filters = useSelector(state => state.taskPriorityFilters, shallowEqual)
     const dateKey = getLocalPlanDateKey()
 
     const [open, setOpen] = useState(false)
-    // undefined = not answered yet (see getPlanStatus), null = no plan today.
-    const [plan, setPlan] = useState(undefined)
-    const [undoStatus, setUndoStatus] = useState(undefined)
+    const [popoverOpen, setPopoverOpen] = useState(false)
+    const [plan, setPlan] = useState(null)
+    const [undoStatus, setUndoStatus] = useState(null)
     const [message, setMessage] = useState('')
-    // The plan record on screen when the dialog opened, and the one a confirmed choice has replaced since. Until the
-    // new record arrives the choice counts as confirmed, or a quick second opening would propose tasks again.
-    const [planAtOpen, setPlanAtOpen] = useState(null)
-    const [replaced, setReplaced] = useState(null)
+    const [undoing, setUndoing] = useState(false)
 
     useEffect(() => {
         if (!userId || !meetingView) return undefined
-        setPlan(undefined)
+        setPlan(null)
         return watchDailyPlan(userId, dateKey, setPlan)
     }, [userId, dateKey, !!meetingView])
 
     const actionId = plan?.actionId || null
     useEffect(() => {
-        setUndoStatus(undefined)
+        setUndoStatus(null)
         if (!userId || !actionId) return undefined
         return watchDailyPlanUndoStatus(userId, actionId, setUndoStatus)
     }, [userId, actionId])
 
-    const timeStatus = getTimeStatus(meetingView)
-    const tooltip = buildTimeTooltip(meetingView)
-    const planStatus = getPlanStatus(plan, undoStatus)
-    const planActive = planStatus === PLAN_STATUS_ACTIVE
-    // `localDateKey`: right after midnight the record on screen can still be yesterday's.
-    const confirmedToday =
-        isPlanConfirmed(plan, undoStatus, dateKey) ||
-        (!!replaced && replaced.dateKey === dateKey && replaced.plan === plan)
-    const timeText = getTimeText(timeStatus, density, planActive)
-    const action = getActionPart({
-        planStatus,
-        density,
-        timeKind: timeStatus?.kind,
-        timeHasText: !!timeText,
-    })
-
-    const description = translate(
-        planStatus === PLAN_STATUS_LOADING ? 'planButton a11y loading' : 'planButton a11y open'
+    const openPlannedKey = useSelector(state =>
+        plan ? getOpenPlannedKey(state.openTasksMap, plan.planned, userId, moment().endOf('day').valueOf()) : ''
     )
-    const visible = [timeText, action.text].filter(Boolean).join(' · ')
-    const accessibilityLabel = [visible, description, tooltip].filter(Boolean).join('. ').replace(/\.\./g, '.')
-    const setTooltip = useCallback(node => node?.setAttribute?.('title', accessibilityLabel), [accessibilityLabel])
+    const applied = useMemo(
+        () => (plan ? summarizeAppliedPlan(plan, parseOpenPlannedKey(openPlannedKey), projectOrder || []) : null),
+        [plan, openPlannedKey, projectOrder]
+    )
 
     // The assistant profile board and anonymous sessions get no view (useMeetingTimeToday).
     if (!meetingView) return null
 
-    const full = density === TIME_BUTTON_DENSITY_FULL
-    const neutral = !!timeStatus?.neutral
-    const tint = neutral ? colors.Text03 : colors.Text02
+    const planActive = !!plan && (!actionId || undoStatus === 'applied')
+    const showingPlan = PLAN_FILTER.every(key => filters.includes(key)) && filters.length === PLAN_FILTER.length
 
     const onApplied = result => {
-        setReplaced({ plan: planAtOpen, dateKey })
         setMessage(
             result?.skipped?.length ? translate('dailyPlan applied with skipped', { count: result.skipped.length }) : ''
         )
+        dispatch(setTaskPriorityFilters(PLAN_FILTER))
+        // Compact: the skipped-tasks note has no line of its own, the summary (which shows it) opens.
+        if (compact && result?.skipped?.length) setPopoverOpen(true)
     }
 
-    const onPress = () => {
-        if (planStatus === PLAN_STATUS_LOADING) return
-        setMessage('')
-        setPlanAtOpen(plan)
-        setOpen(true)
+    const undo = () => {
+        if (!actionId || undoing) return
+        setUndoing(true)
+        undoDailyPlan(actionId)
+            .then(result => {
+                dispatch(clearTaskPriorityFilters())
+                setPopoverOpen(false)
+                setMessage(
+                    result?.skippedOperationCount
+                        ? translate('dailyPlan undo kept edited', { count: result.skippedOperationCount })
+                        : ''
+                )
+            })
+            .catch(error =>
+                setMessage(
+                    error?.code === 'offline' ? translate('dailyPlan offline') : translate('Could not reverse action')
+                )
+            )
+            .finally(() => setUndoing(false))
     }
+
+    const popoverContent = applied && (
+        <View dataSet={{ adPopup: 'true' }} style={[s.card, { width: 320, padding: 16 }]} testID="daily-plan-summary">
+            <Text style={s.title}>{translate('dailyPlan todays plan')}</Text>
+            <Text style={[s.subtitle, { marginBottom: 8 }]}>
+                {translate('dailyPlan applied summary', {
+                    count: applied.count,
+                    duration: formatPlanDuration(applied.minutes),
+                    left: applied.left,
+                })}
+            </Text>
+            {applied.projects.map(project => (
+                <View key={project.projectId} style={s.tableRow} testID={`daily-plan-summary-${project.projectId}`}>
+                    <View
+                        style={[
+                            s.projectDot,
+                            !!loggedUserProjectsMap?.[project.projectId]?.color && {
+                                backgroundColor: loggedUserProjectsMap[project.projectId].color,
+                            },
+                        ]}
+                    />
+                    <Text style={s.tableName} numberOfLines={1}>
+                        {loggedUserProjectsMap?.[project.projectId]?.name || ''}
+                    </Text>
+                    <Text style={[s.tableCell, { width: 96 }]}>
+                        {translate('dailyPlan project left', { left: project.left, count: project.count })}
+                    </Text>
+                    <Text style={s.tableCell}>{formatPlanDuration(project.minutes)}</Text>
+                </View>
+            ))}
+            <View style={s.chipRow}>
+                <TouchableOpacity
+                    testID="daily-plan-toggle-filter"
+                    style={s.chip}
+                    onPress={() =>
+                        dispatch(showingPlan ? clearTaskPriorityFilters() : setTaskPriorityFilters(PLAN_FILTER))
+                    }
+                >
+                    <Text style={s.chipText}>
+                        {showingPlan ? translate('dailyPlan show all tasks') : translate('dailyPlan show only plan')}
+                    </Text>
+                </TouchableOpacity>
+                {!!actionId && (
+                    <TouchableOpacity testID="daily-plan-undo" style={s.chip} onPress={undo} disabled={undoing}>
+                        <Text style={s.chipText}>{undoing ? '…' : translate('dailyPlan undo plan')}</Text>
+                    </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                    testID="daily-plan-replan"
+                    style={s.chip}
+                    onPress={() => {
+                        setPopoverOpen(false)
+                        setOpen(true)
+                    }}
+                >
+                    <Text style={s.chipText}>{translate('dailyPlan plan again')}</Text>
+                </TouchableOpacity>
+            </View>
+            {!!message && <Text style={[s.mutedText, { marginTop: 8 }]}>{message}</Text>}
+        </View>
+    )
 
     const messageCard = (
         <View
@@ -154,92 +224,129 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
         </View>
     )
 
-    const testID =
-        planStatus === PLAN_STATUS_LOADING
-            ? 'daily-plan-status-loading'
-            : planActive
-              ? 'daily-plan-pill'
-              : 'daily-plan-open'
+    if (compact) {
+        return (
+            <View style={localStyles.compactContainer}>
+                {planActive && applied ? (
+                    <AppPopover
+                        content={popoverContent}
+                        isOpen={popoverOpen}
+                        onClickOutside={() => setPopoverOpen(false)}
+                        position={['bottom', 'left', 'right', 'top']}
+                        align="end"
+                        padding={4}
+                    >
+                        <TouchableOpacity
+                            testID="daily-plan-pill"
+                            accessibilityLabel={translate('dailyPlan pill', {
+                                left: applied.left,
+                                count: applied.count,
+                            })}
+                            style={[localStyles.compactButton, localStyles.compactActive]}
+                            onPress={() => setPopoverOpen(value => !value)}
+                        >
+                            <Icon name="sun" size={14} color="white" />
+                        </TouchableOpacity>
+                    </AppPopover>
+                ) : (
+                    <AppPopover
+                        content={messageCard}
+                        isOpen={!!message}
+                        onClickOutside={() => setMessage('')}
+                        position={['bottom', 'left', 'right', 'top']}
+                        align="end"
+                        padding={4}
+                    >
+                        <TouchableOpacity
+                            testID="daily-plan-open"
+                            accessibilityLabel={translate('dailyPlan plan my day')}
+                            style={localStyles.compactButton}
+                            onPress={() => {
+                                setMessage('')
+                                setOpen(true)
+                            }}
+                        >
+                            <Icon name="sun" size={14} color={colors.Primary100} />
+                        </TouchableOpacity>
+                    </AppPopover>
+                )}
+                <DailyPlanModal
+                    visible={open}
+                    onClose={() => setOpen(false)}
+                    meetingView={meetingView}
+                    onApplied={onApplied}
+                />
+            </View>
+        )
+    }
 
     return (
-        <View style={[localStyles.container, !full && localStyles.containerNarrow]}>
-            <AppPopover
-                content={messageCard}
-                isOpen={!full && !!message}
-                onClickOutside={() => setMessage('')}
-                position={['bottom', 'left', 'right', 'top']}
-                align="end"
-                padding={4}
-            >
-                <TouchableOpacity
-                    testID={testID}
-                    accessibilityRole="button"
-                    accessibilityLabel={accessibilityLabel}
-                    aria-haspopup="dialog"
-                    aria-expanded={open}
-                    aria-busy={planStatus === PLAN_STATUS_LOADING}
-                    onPress={onPress}
-                    style={[
-                        localStyles.button,
-                        !full && localStyles.buttonNarrow,
-                        planActive && (neutral ? localStyles.activeNeutral : localStyles.active),
-                    ]}
+        <View style={localStyles.container}>
+            {planActive && applied ? (
+                <AppPopover
+                    content={popoverContent}
+                    isOpen={popoverOpen}
+                    onClickOutside={() => setPopoverOpen(false)}
+                    position={['bottom', 'left', 'right', 'top']}
+                    align="end"
+                    padding={4}
                 >
-                    <View ref={setTooltip} style={localStyles.row} testID="daily-plan-button-content">
-                        <MeetingTimeToday status={timeStatus} density={density} tint={tint} planned={planActive} />
-                        {!!action.text && (!!timeText || timeStatus?.kind === TIME_KIND_UNAVAILABLE) && (
-                            <Text style={[localStyles.separator, { color: tint }]}>·</Text>
-                        )}
-                        {!!action.text && (
-                            <Text
-                                style={[
-                                    localStyles.actionText,
-                                    { color: colors.Text02 },
-                                    action.pending && localStyles.pending,
-                                ]}
-                                numberOfLines={1}
-                                testID="daily-plan-action"
-                            >
-                                {action.text}
-                            </Text>
-                        )}
-                        {!!action.arrow && (
-                            <View style={localStyles.arrow} testID={`daily-plan-arrow-${action.arrow}`}>
-                                <Icon name="chevron-right" size={14} color={tint} />
-                            </View>
-                        )}
-                    </View>
+                    <TouchableOpacity
+                        testID="daily-plan-pill"
+                        style={[localStyles.button, localStyles.pill]}
+                        onPress={() => setPopoverOpen(value => !value)}
+                    >
+                        <Icon name="sun" size={14} color={colors.Primary100} />
+                        <Text style={localStyles.pillText} numberOfLines={1}>
+                            {translate('dailyPlan pill', { left: applied.left, count: applied.count })}
+                        </Text>
+                    </TouchableOpacity>
+                </AppPopover>
+            ) : (
+                <TouchableOpacity testID="daily-plan-open" style={localStyles.button} onPress={() => setOpen(true)}>
+                    <Icon name="sun" size={14} color={colors.Primary100} />
+                    <Text style={localStyles.buttonText} numberOfLines={1}>
+                        {translate('dailyPlan plan my day')}
+                    </Text>
                 </TouchableOpacity>
-            </AppPopover>
-            {full && !!message && (
+            )}
+            {!!message && !popoverOpen && (
                 <Text style={localStyles.message} numberOfLines={2} testID="daily-plan-message">
                     {message}
                 </Text>
             )}
             <DailyPlanModal
                 visible={open}
-                calendarMissing={meetingView.status === 'noCalendar'}
-                confirmedToday={confirmedToday}
                 onClose={() => setOpen(false)}
+                meetingView={meetingView}
                 onApplied={onApplied}
             />
         </View>
     )
 }
 
-// AT-3332: the resting surface of the button, the same as the ⋮ button beside it (AllProjectsLine).
-export const NEUTRAL_SURFACE = alphaColor(themed.Surface, 0.85)
-
 const localStyles = StyleSheet.create({
     container: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginRight: 4,
-        flexShrink: 1,
-        minWidth: 0,
+        marginLeft: 12,
+        flexShrink: 0,
     },
-    containerNarrow: {
-        marginRight: 0,
+    compactContainer: {
+        marginLeft: COMPACT_MARGIN,
+        flexShrink: 0,
+    },
+    compactButton: {
+        width: COMPACT_BUTTON_SIZE,
+        height: COMPACT_BUTTON_SIZE,
+        borderRadius: COMPACT_BUTTON_SIZE / 2,
+        borderWidth: 1,
+        borderColor: colors.Primary100,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    compactActive: {
+        backgroundColor: colors.Primary100,
     },
     button: {
         flexDirection: 'row',
@@ -248,45 +355,20 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 10,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: 'transparent',
-        backgroundColor: NEUTRAL_SURFACE,
-        flexShrink: 1,
-        minWidth: 0,
+        borderColor: colors.Primary100,
     },
-    // One-row line (mobile / narrow): a little taller for touch, a little tighter on the sides.
-    buttonNarrow: {
-        minHeight: 32,
-        borderRadius: 16,
-        paddingHorizontal: 9,
+    pill: {
+        backgroundColor: colors.Surface,
     },
-    active: {
-        backgroundColor: alphaColor(colors.Primary100, 0.1),
-    },
-    activeNeutral: {
-        backgroundColor: alphaColor(themed.Text03, 0.12),
-    },
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flexShrink: 1,
-        minWidth: 0,
-    },
-    separator: {
+    buttonText: {
         ...styles.caption1,
-        marginHorizontal: 5,
-        flexShrink: 0,
+        color: colors.Primary100,
+        marginLeft: 6,
     },
-    // AT-3332: secondary to the time — regular weight, Text02.
-    actionText: {
-        ...styles.caption2,
-        flexShrink: 1,
-        minWidth: 0,
-    },
-    arrow: {
-        marginLeft: 4,
-    },
-    pending: {
-        opacity: 0.6,
+    pillText: {
+        ...styles.caption1,
+        color: colors.Text01,
+        marginLeft: 6,
     },
     message: {
         ...styles.caption2,

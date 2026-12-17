@@ -11,7 +11,6 @@ import {
     pushSheetHistoryLayer,
     releaseSheetHistoryLayer,
     resetSheetHistoryLayers,
-    whenSheetHistoryUnwound,
     withSheetHistoryLayers,
 } from './sheetHistoryLayers'
 
@@ -90,37 +89,5 @@ describe('sheetHistoryLayers', () => {
 
         handler({}) // nothing open: the app navigates
         expect(fallback).toHaveBeenCalledTimes(1)
-    })
-
-    describe('whenSheetHistoryUnwound (AT-3368)', () => {
-        it('waits for the entry of a sheet that closes in the same tap', async () => {
-            window.onpopstate = withSheetHistoryLayers(() => {})
-            const back = jest.spyOn(window.history, 'back').mockImplementation(() => {})
-            try {
-                const id = pushSheetHistoryLayer(() => {})
-                let unwound = false
-                const waiting = whenSheetHistoryUnwound().then(() => {
-                    unwound = true
-                })
-                // React unmounts the sheet only after the tap's own handler.
-                await Promise.resolve()
-                releaseSheetHistoryLayer(id)
-                await new Promise(resolve => setTimeout(resolve, 20))
-                expect(back).toHaveBeenCalledTimes(1)
-                expect(unwound).toBe(false)
-                window.dispatchEvent(new Event('popstate'))
-                await waiting
-                expect(unwound).toBe(true)
-            } finally {
-                back.mockRestore()
-                window.onpopstate = null
-            }
-        })
-
-        it('does not hold a navigation up when no sheet was open', async () => {
-            const startedAt = Date.now()
-            await whenSheetHistoryUnwound()
-            expect(Date.now() - startedAt).toBeLessThan(300)
-        })
     })
 })

@@ -91,29 +91,6 @@ const draftAttachmentSchema = {
 }
 
 const { CHAT_DOCUMENT_TOOLS, CHAT_DOCUMENT_SCHEMAS } = require('./chatDocumentTools')
-
-// AT-3354: arguments of get_day_plan and show_day_plan_card. The levels are the dialog's slider steps.
-const { CERTAINTY_LEVELS } = require('../shared/dailyPlan/dailyPlanSuggestions')
-const DAY_PLAN_SHOW_FROM = {
-    type: 'integer',
-    enum: CERTAINTY_LEVELS,
-    description: 'Optional: suggest postponing from this certainty in percent. Default: 60.',
-}
-const DAY_PLAN_TICK_FROM = {
-    type: 'integer',
-    enum: CERTAINTY_LEVELS,
-    description: 'Optional: preselect from this certainty in percent. Default: 80.',
-}
-const dayPlanTasks = description => ({
-    type: 'array',
-    description,
-    items: {
-        type: 'object',
-        properties: { projectId: { type: 'string' }, taskId: { type: 'string' } },
-        required: ['projectId', 'taskId'],
-    },
-})
-
 const toolSchemas = {
     ...CHAT_DOCUMENT_SCHEMAS,
     show_workspace: require('./annaWorkspaceContract').showWorkspaceSchema,
@@ -757,120 +734,23 @@ const toolSchemas = {
         },
     },
 
-    get_day_plan: {
-        type: 'function',
-        function: {
-            name: 'get_day_plan',
-            description:
-                'Shows what "Plan my day" proposes right now for the current user\'s own Today list, to help them clean up their inbox. Read-only: it changes nothing. postponeStep: tasks the user will probably postpone today, learned from their own past days, each with the certainty in percent, whether it is preselected and the proposed date. mustStep: the proposed Must tasks with the reason, and the tasks that are a Should; with confirmedToday the user has already confirmed today\'s priorities, so it lists only those, possibly none. Show the proposal, then use show_day_plan_card if the user wants to apply it; never apply it task by task on your own.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    step: {
-                        type: 'string',
-                        enum: ['postpone', 'must'],
-                        description: 'Optional: only this step. Default: both.',
-                    },
-                    showFrom: DAY_PLAN_SHOW_FROM,
-                    tickFrom: DAY_PLAN_TICK_FROM,
-                },
-                required: [],
-            },
-        },
-    },
-
-    show_day_plan_card: {
-        type: 'function',
-        function: {
-            name: 'show_day_plan_card',
-            description:
-                'Puts one step of the user\'s "Plan my day" proposal (see get_day_plan) on a confirmation card in Alldone, with every task and its new date or priority. This tool changes no task: only the user\'s own press on the card applies it, with Undo. The card is valid today only. Without changes it holds the preselected tasks (postpone) or the proposed priorities (must). Use exact ids from get_day_plan. In a chat the card appears under your answer; pass chatId or chatTitle to post it into a topic instead. Do step postpone first, then must.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    step: {
-                        type: 'string',
-                        enum: ['postpone', 'must'],
-                        description: 'postpone: move tasks off Today. must: set the Must and Should of today.',
-                    },
-                    showFrom: DAY_PLAN_SHOW_FROM,
-                    tickFrom: DAY_PLAN_TICK_FROM,
-                    postpone: {
-                        type: 'array',
-                        description:
-                            'Optional: suggested tasks to postpone as well, or with another date than proposed.',
-                        items: {
-                            type: 'object',
-                            properties: {
-                                projectId: { type: 'string' },
-                                taskId: { type: 'string' },
-                                to: {
-                                    type: 'string',
-                                    description:
-                                        'Optional: a "to" value of get_day_plan (such as 1d, 1w, 1m, someday) or a date after today as YYYY-MM-DD.',
-                                },
-                            },
-                            required: ['projectId', 'taskId'],
-                        },
-                    },
-                    keep: dayPlanTasks('Optional: preselected tasks to keep on Today.'),
-                    must: dayPlanTasks('Optional, step must: tasks to make a Must.'),
-                    should: dayPlanTasks('Optional, step must: tasks to make a Should.'),
-                    clear: dayPlanTasks('Optional, step must: tasks that are neither a Must nor a Should today.'),
-                    chatId: { type: 'string', description: 'Optional: the topic to post the card into.' },
-                    chatTitle: {
-                        type: 'string',
-                        description: 'Optional: title of the topic to post the card into, if there is no chatId.',
-                    },
-                    createIfMissing: {
-                        type: 'boolean',
-                        description: 'Optional: create the topic with chatTitle if it does not exist. Default: false.',
-                    },
-                    projectId: { type: 'string', description: 'Optional: the project of the topic.' },
-                    projectName: { type: 'string', description: 'Optional: the project of the topic by name.' },
-                },
-                required: ['step'],
-            },
-        },
-    },
-
     get_chats: {
         type: 'function',
         function: {
             name: 'get_chats',
             description:
-                'Retrieves recent chat threads across accessible projects, or reads one specific thread by chatId + projectId + chatType (e.g. a task, topic, note, goal, contact or artifact discussion found via search). Use this when listing chats by timeframe, project, or chat type without keyword search, or to inspect a specific thread. Defaults to topic chats only when listing and returns each matched thread with recent message history. Messages with uploaded files list them in `attachments` (readable via read_chat_document/search_chat_document). An assistant message that showed cards lists them in `cards`: the plain text of each card and what was chosen or done.',
+                'Retrieves recent chat threads across accessible projects. Use this when the user asks to list, show, or review chats/topics by timeframe, project, or chat type without relying on keyword search. Defaults to topic chats only and returns each matched thread with recent message history. An assistant message that showed cards lists them in `cards`: the plain text of each card and what was chosen or done.',
             parameters: {
                 type: 'object',
                 properties: {
-                    chatId: {
-                        type: 'string',
-                        description:
-                            'Optional: ID of one specific chat/object thread to read directly (e.g. a task ID, topic ID, note ID, goal ID, contact ID or artifact ID). Requires projectId (or projectName).',
-                    },
-                    chatType: {
-                        type: 'string',
-                        enum: ['topics', 'tasks', 'notes', 'contacts', 'goals', 'skills', 'assistants', 'artifacts'],
-                        description:
-                            'Optional: thread type when reading a specific thread with chatId. Defaults to "topics".',
-                    },
                     types: {
                         type: 'array',
                         items: {
                             type: 'string',
-                            enum: [
-                                'topics',
-                                'tasks',
-                                'notes',
-                                'contacts',
-                                'goals',
-                                'skills',
-                                'assistants',
-                                'artifacts',
-                            ],
+                            enum: ['topics', 'tasks', 'notes', 'contacts', 'goals', 'skills', 'assistants'],
                         },
                         description:
-                            'Optional: chat types to include when listing threads. Defaults to ["topics"]. Use this to include task chats, artifact chats or other object chat types.',
+                            'Optional: chat types to include. Defaults to ["topics"]. Use this to include task chats or other object chat types.',
                     },
                     date: {
                         type: 'string',
@@ -885,7 +765,7 @@ const toolSchemas = {
                     projectId: {
                         type: 'string',
                         description:
-                            'Optional: limit chats to a specific accessible project ID (required with chatId unless projectName is given). If both projectId and projectName are provided, projectId takes precedence.',
+                            'Optional: limit chats to a specific accessible project ID. If both projectId and projectName are provided, projectId takes precedence.',
                     },
                     projectName: {
                         type: 'string',
@@ -1912,7 +1792,7 @@ const toolSchemas = {
         function: {
             name: 'search',
             description:
-                'Text search across tasks, notes, goals, contacts, chats, assistants, and artifacts. Use this to find items by keywords in their name/content, AND to look up a task by its human-readable task ID. Every task has an ID shaped like "FE-1452" (two-letter project prefix + number); the index also matches the ID written without the hyphen ("FE1452") or with a space ("FE 1452"), so pass whatever form the user typed straight through as the query. This is the correct and fastest way to answer "what is task FE-1452?" - never enumerate tasks with get_tasks to hunt for an ID. Requires a meaningful search query (not just a date). For listing tasks by date or status without text search, use get_tasks instead. For listing chats by timeframe or project without a keyword query, use get_chats. Project wiki pages are not covered here: search them with search_knowledge.',
+                'Text search across tasks, notes, goals, contacts, chats, and assistants. Use this to find items by keywords in their name/content, AND to look up a task by its human-readable task ID. Every task has an ID shaped like "FE-1452" (two-letter project prefix + number); the index also matches the ID written without the hyphen ("FE1452") or with a space ("FE 1452"), so pass whatever form the user typed straight through as the query. This is the correct and fastest way to answer "what is task FE-1452?" - never enumerate tasks with get_tasks to hunt for an ID. Requires a meaningful search query (not just a date). For listing tasks by date or status without text search, use get_tasks instead. For listing chats by timeframe or project without a keyword query, use get_chats. Project wiki pages are not covered here: search them with search_knowledge.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1922,7 +1802,7 @@ const toolSchemas = {
                     },
                     type: {
                         type: 'string',
-                        enum: ['all', 'tasks', 'notes', 'goals', 'contacts', 'chats', 'assistants', 'artifacts'],
+                        enum: ['all', 'tasks', 'notes', 'goals', 'contacts', 'chats', 'assistants'],
                         description: 'Type of content to search. Use "all" to search across all types.',
                     },
                     projectId: {
@@ -2432,7 +2312,7 @@ const toolSchemas = {
         function: {
             name: 'get_gmail_attachment',
             description:
-                'Fetch, read or search a Gmail attachment after locating it with search_gmail. Without reading parameters it returns fileName, fileBase64, fileMimeType, fileSizeBytes and source for passing into an external app tool or Gmail draft. Pass `mode`, `page`, `endPage` or `query` to read or search the content of a PDF, Office (DOCX, PPTX, XLSX), text or image attachment directly (same modes as read_chat_document: text, overview, image).',
+                'Fetch a Gmail attachment as base64 after locating it with search_gmail. Use this before calling an external app tool when the user wants to use a PDF or other file found in Gmail. Returns fileName, fileBase64, fileMimeType, fileSizeBytes, and source.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -2454,35 +2334,6 @@ const toolSchemas = {
                         type: 'string',
                         description:
                             'Optional project ID if the Gmail account context must be constrained to a specific connected project.',
-                    },
-                    query: {
-                        type: 'string',
-                        description:
-                            'Optional keyword or phrase to search across all pages or sections of a PDF, Office or text email attachment. Returns ranked matching passages with page numbers.',
-                    },
-                    mode: {
-                        type: 'string',
-                        enum: ['text', 'overview', 'image'],
-                        description:
-                            'Optional document reading mode: "text" reads consecutive pages or sections, "overview" returns short excerpts across all pages, "image" renders a PDF page or returns an image attachment visually.',
-                    },
-                    page: {
-                        type: 'integer',
-                        minimum: 1,
-                        description:
-                            'Optional first PDF page or document section to read (starting at 1), or the PDF page to render when mode is "image".',
-                    },
-                    endPage: {
-                        type: 'integer',
-                        minimum: 1,
-                        description:
-                            'Optional last PDF page or document section inclusive. Defaults to the end of the document.',
-                    },
-                    offset: {
-                        type: 'integer',
-                        minimum: 0,
-                        description:
-                            'Optional offset from `next.offset` to resume a long page or fetch more search matches.',
                     },
                 },
                 required: ['messageId', 'fileName'],
@@ -3052,8 +2903,7 @@ const toolSchemas = {
             name: 'get_notes',
             description:
                 'Retrieve notes. Without noteId it lists notes filtered by date and project: each item has metadata and a short contentPreview, which is an excerpt, not the note content. ' +
-                'To read a note completely, call get_notes again with its noteId and projectId after listing; that returns the note text as content and any embedded files in `attachments` (each with an `artifactId` readable via read_artifact). ' +
-                'Pass `query` together with noteId and projectId to search keywords inside a long note and get ranked matching passages. ' +
+                'To read a note completely, call get_notes again with its noteId and projectId after listing; that returns the note text as content. ' +
                 'A note too large for one response comes in pages: the response then has truncated: true and a nextCursor. Call again with the same noteId, projectId and cursor set to nextCursor, and keep going until truncated is false; join the content of all pages in order. ' +
                 'Never treat a contentPreview or a page with truncated: true as the whole note.',
             parameters: {
@@ -3068,17 +2918,6 @@ const toolSchemas = {
                         type: 'string',
                         description:
                             'Optional: scope to a specific project by ID. Required when noteId is provided. If both projectId and projectName are provided, projectId takes precedence.',
-                    },
-                    query: {
-                        type: 'string',
-                        description:
-                            'Optional: keyword or phrase to search inside one note (requires noteId and projectId; cannot be combined with cursor). Returns ranked matching passages with character offsets; resume more matches with `offset` from `next.offset`.',
-                    },
-                    offset: {
-                        type: 'integer',
-                        minimum: 0,
-                        description:
-                            'Optional: match offset from `next.offset` when searching inside a note with `query`. Only valid together with noteId, projectId and query.',
                     },
                     cursor: {
                         type: 'string',

@@ -25,11 +25,10 @@ import ChatsButton from './ChatsButton'
 import MobileNotificationArea from './TopBarMobile/MobileNotificationArea'
 import StatusColumnBar, { StatusColumnGroup } from './StatusColumn/StatusColumnBar'
 import useStatusColumn from './StatusColumn/useStatusColumn'
-import { GLOBAL_SEARCH_BUTTON_DATASET } from '../GlobalSearchAlgolia/globalSearchButton'
 
 // iPhone Duo's inner display: search, chats and updates float in the status-bar column as one glass
 // capsule (StatusColumnBar), the phone bar's own buttons, without its "more". The strip or bar keeps
-// the rest (statistics, the home button).
+// the rest (statistics, the view switch or home button).
 const COLUMN_GROUPS = [{ buttons: 3 }]
 
 export default function NotificationArea() {
@@ -88,13 +87,7 @@ export default function NotificationArea() {
 
     return (
         <View style={localStyles.container}>
-            <TouchableOpacity
-                style={[localStyles.cog, { marginLeft: 0 }]}
-                onPress={onPressSearch}
-                accessible={false}
-                testID="top-bar-search-button"
-                dataSet={GLOBAL_SEARCH_BUTTON_DATASET}
-            >
+            <TouchableOpacity style={[localStyles.cog, { marginLeft: 0 }]} onPress={onPressSearch} accessible={false}>
                 <Icon size={24} name={'search'} color={theme.iconColor} />
 
                 {showShortcuts && (

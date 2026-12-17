@@ -1885,12 +1885,12 @@ describe('daily news screening in the wiki run (AT-3126)', () => {
         expect(knowledgeBase.newsScreeningState).toMatchObject({
             lastRunAt: NOW,
             lastResult: 'published',
-            languages: [],
+            languages: ['de', 'en'],
         })
         expect(db.read(pagePath('external-news')).body).toContain('MCP-Autorisierung final')
         expect(db.read(`${KB_PATH}/runs/run-1`)).toMatchObject({ changes: [{ type: 'news', slug: 'external-news' }] })
 
-        // Same day: "Update now" does not search again.
+        // Once a day: the same evening's "Update now" does not search again.
         search.mockClear()
         db.update(KB_PATH, { nextRunAt: NOW, leaseOwner: null })
         await run(db, {
@@ -1900,31 +1900,6 @@ describe('daily news screening in the wiki run (AT-3126)', () => {
             clock: () => NOW + 6 * 60 * 60 * 1000,
         })
         expect(search).not.toHaveBeenCalled()
-
-        // Default cadence is weekly (staggered per project): does not run on non-scheduled days,
-        // runs again on the project's next scheduled weekday.
-        const { getLatestNewsSlotDay } = require('./knowledgeNewsModel')
-        const startDay = Math.floor(NOW / DAY)
-        const latestSlot = getLatestNewsSlotDay(startDay, PROJECT_ID, 7)
-        const nextSlotDay = latestSlot > startDay ? latestSlot : latestSlot + 7
-        if (nextSlotDay - startDay > 1) {
-            db.update(KB_PATH, { nextRunAt: NOW, leaseOwner: null })
-            await run(db, {
-                runConversation: scriptedModel().runConversation,
-                charge,
-                screenNews: screenWith(search),
-                clock: () => (startDay + 1) * DAY + 12 * 60 * 60 * 1000,
-            })
-            expect(search).not.toHaveBeenCalled()
-        }
-        db.update(KB_PATH, { nextRunAt: NOW, leaseOwner: null })
-        await run(db, {
-            runConversation: scriptedModel().runConversation,
-            charge,
-            screenNews: screenWith(search),
-            clock: () => nextSlotDay * DAY + 12 * 60 * 60 * 1000,
-        })
-        expect(search).toHaveBeenCalledTimes(1)
     })
 
     it('stops at the shared monthly cap like every other step', async () => {
@@ -2020,66 +1995,5 @@ describe('daily news screening in the wiki run (AT-3126)', () => {
         expect(calls[0].user).toContain('Karla verantwortet die Roadmap.')
         expect(calls[0].user).not.toContain('Wettbewerber X')
         expect(calls[0].user).toContain('Project wiki: 1 pages.')
-    })
-
-    it('handles read_page on missing slugs without failing and bounds repeated reads of an unchanged revision', async () => {
-        const db = createDb({
-            [taskPath('t1')]: { name: 'Roadmap update', isPublicFor: PUBLIC, lastEditionDate: NOW - DAY },
-            [pagePath('roadmap')]: {
-                slug: 'roadmap',
-                title: 'Roadmap',
-                summary: 'Plan',
-                body: 'Original body [[task:t1]].',
-                revision: 3,
-                archived: false,
-                needsRebuild: false,
-            },
-        })
-        let capturedRuntime = null
-        const { runConversation: innerRun, calls } = scriptedModel(async tools => {
-            await tools.read_page({ slug: 'does-not-exist' })
-            await tools.read_page({ slug: 'roadmap' })
-            await tools.read_page({ slug: 'roadmap' })
-            await tools.read_page({ slug: 'roadmap' })
-            await tools.write_page({
-                slug: 'roadmap',
-                title: 'Roadmap',
-                summary: 'Plan',
-                body: 'Updated body [[task:t1]].',
-                sourceKeys: ['task:t1'],
-                reason: 'update',
-            })
-            await tools.read_page({ slug: 'roadmap' })
-        })
-        const runConversation = jest.fn(async args => {
-            capturedRuntime = args.runtime
-            return innerRun(args)
-        })
-
-        await run(db, { runConversation })
-
-        const results = calls[0].results.map(({ result }) => result)
-        expect(results[0]).toMatchObject({ success: true, exists: false, slug: 'does-not-exist' })
-        expect(results[1]).toMatchObject({
-            success: true,
-            exists: true,
-            body: 'Original body [[task:t1]].',
-            revision: 3,
-        })
-        expect(results[2]).toMatchObject({
-            success: true,
-            exists: true,
-            body: 'Original body [[task:t1]].',
-            revision: 3,
-        })
-        expect(results[3]).toMatchObject({ success: true, exists: true, alreadyRead: true, revision: 3 })
-        expect(results[3].body).toBeUndefined()
-        expect(results[4]).toMatchObject({ success: true, revision: 4 })
-        expect(results[5]).toMatchObject({ success: true, body: 'Updated body [[task:t1]].', revision: 4 })
-        expect(capturedRuntime).toMatchObject({
-            maxToolCallIterations: 25,
-            researchContextByteLimit: 400000,
-            maxOutputTokens: 16384,
-        })
     })
 })

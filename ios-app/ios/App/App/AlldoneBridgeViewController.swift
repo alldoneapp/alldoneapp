@@ -9,8 +9,8 @@ final class AlldoneBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(IosShareExtensionPlugin())
         bridge?.registerPluginInstance(CallAudioSessionPlugin())
         bridge?.registerPluginInstance(
-            AppAppearancePlugin(readStatusBar: { [weak self] in
-                self?.statusColumnInsetObserver.refreshAndRead() ?? .init()
+            AppAppearancePlugin(readStatusColumnTop: { [weak self] in
+                self?.statusColumnInsetObserver.refreshAndReadTop()
             })
         )
         if let webView = webView {

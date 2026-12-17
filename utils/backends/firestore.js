@@ -87,7 +87,6 @@ import { buildBacklinkToken, getBacklinkIdsVisibleToField } from './firestoreAcc
 import { handleOptionalSnapshotError } from './optionalSnapshotError'
 import { isTransientMissingDocSnapshot } from '../InitialLoad/projectsInitialDataHelper'
 import { withoutServerAccessProjection } from './accessProjection'
-import { ensureMemberWideFeedObjectAudience } from '../../functions/Feeds/memberWideFeedObject'
 import { applyVisibleFeedPrivacy, deleteVisibleFollowedFeeds, getFeedPrivacyReaders } from './Feeds/feedPrivacy'
 import { isUserAuthoredFeed, queueObjectActivityFeedUnreadClear } from './Feeds/activityFeedReadState'
 import { queueSummaryFeedTabClear, subscribeActivitySummary } from './Feeds/activityUnreadSummary'
@@ -3712,9 +3711,6 @@ export function mapNoteData(noteId, note) {
         created: note.created ? note.created : Date.now(),
         lastEditorId: note.lastEditorId ? note.lastEditorId : '',
         lastEditionDate: note.lastEditionDate ? note.lastEditionDate : Date.now(),
-        // Set by NoteService on every content write from the server (MCP, assistants); an open
-        // editor follows it (AT-3341).
-        serverContentRevision: note.serverContentRevision || '',
         views: note.views ? note.views : 0,
         creatorId: note.creatorId ? note.creatorId : '',
         hasStar: hasStar,
@@ -3897,8 +3893,6 @@ export function mapTaskData(taskId, task) {
         // like messageData, so a full-document write never adds or drops it by accident.
         ...(task.emailFollowUp ? { emailFollowUp: task.emailFollowUp } : {}),
         timesPostponed: task.timesPostponed ?? 0,
-        // AT-3177: next option of the auto-postpone ladder; absent until the first postpone that sets it.
-        ...(Number.isInteger(task.postponeStep) ? { postponeStep: task.postponeStep } : {}),
         timesFollowed: task.timesFollowed ?? 0,
         timesDoneInExpectedDay: task.timesDoneInExpectedDay ?? 0,
         timesDone: task.timesDone ?? 0,
@@ -3994,9 +3988,6 @@ export function mapUserData(userId, user) {
             user.featureModelPreferences && typeof user.featureModelPreferences === 'object'
                 ? user.featureModelPreferences
                 : {},
-        // Dictation engine: 'deepgram' (default, after the recording) or 'scribe' (ElevenLabs Scribe
-        // v3 Live, live while speaking). See functions/Assistant/scribeRealtime.js.
-        dictationTranscriptionProvider: user.dictationTranscriptionProvider === 'scribe' ? 'scribe' : 'deepgram',
         // Newsletters and ads in Chats > Unread: shown, or archived by the Gmail labeling sync
         // (components/ChatsView/UnreadTriage/unreadEmailSettings.js). Absent means show both.
         unreadEmailSettings:
@@ -4068,8 +4059,6 @@ export function mapUserData(userId, user) {
         // Kept unset (null) when the user never picked a mode, so it follows
         // DEFAULT_SIDEBAR_NAVIGATION_MODE through the SidebarNavigationModes helpers (AT-3122).
         sidebarNavigationMode: user.sidebarNavigationMode || null,
-        // Null until the person sets a mode, so it follows getHomeMode (utils/homeMode.js, AT-3356).
-        homeMode: user.homeMode || null,
         sidebarExpanded: user.sidebarExpanded ? user.sidebarExpanded : SIDEBAR_COLLAPSED,
         gold: user.gold ? user.gold : 0,
         dailyGold: user.dailyGold || user.dailyGold === 0 ? user.dailyGold : DAILY_GOLD_LIMIT,
@@ -4395,10 +4384,7 @@ export async function loadFeedObject(projectId, objectId, objectTypes, dateForma
     if (batch.feedObjects && batch.feedObjects[objectId]) {
         feedObject = batch.feedObjects[objectId]
     } else {
-        feedObject = ensureMemberWideFeedObjectAudience(
-            objectTypes,
-            await getFeedObjectLastState(projectId, objectTypes, objectId)
-        )
+        feedObject = await getFeedObjectLastState(projectId, objectTypes, objectId)
         if (!feedObject) {
             feedObject = await generateMissingFeedObject(projectId, dateFormated, objectTypes, objectId, lastChangeDate)
         }

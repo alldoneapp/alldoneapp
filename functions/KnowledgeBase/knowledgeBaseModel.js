@@ -29,7 +29,6 @@ const {
 } = require('../Assistant/selectableAssistantModels')
 const {
     NEWS_DISABLED_REASONS,
-    NEWS_SCREENING_INTERVAL_OPTIONS,
     NewsScreeningSettingsError,
     normalizeNewsTopicsInput,
     toNewsScreeningView,
@@ -393,24 +392,13 @@ function normalizeKnowledgeBaseSettingsInput(input) {
         patch.descriptionUpdateIntervalDays = days
     }
 
-    // The news screening (AT-3126, knowledgeNewsModel.js): on/off, interval (1|7|14|28 days),
-    // optional topics (null goes back to the topics derived from the description) and an optional
-    // reason for switching it off.
+    // The daily news screening (AT-3126, knowledgeNewsModel.js): on/off, optional topics (null goes
+    // back to the topics derived from the description) and an optional reason for switching it off.
     if (settings.newsScreeningEnabled !== undefined) {
         if (typeof settings.newsScreeningEnabled !== 'boolean') {
             throw new KnowledgeBaseSettingsError('newsScreeningEnabled must be a boolean.')
         }
         patch.newsScreeningEnabled = settings.newsScreeningEnabled
-    }
-
-    if (settings.newsScreeningIntervalDays !== undefined) {
-        const days = Number(settings.newsScreeningIntervalDays)
-        if (!NEWS_SCREENING_INTERVAL_OPTIONS.includes(days)) {
-            throw new KnowledgeBaseSettingsError(
-                `newsScreeningIntervalDays must be one of ${NEWS_SCREENING_INTERVAL_OPTIONS.join(', ')}.`
-            )
-        }
-        patch.newsScreeningIntervalDays = days
     }
 
     if (settings.newsScreeningTopics !== undefined) {
@@ -523,7 +511,7 @@ function toKnowledgeBaseSettingsView(projectId, data = {}, now = Date.now()) {
                 : null,
             lastResult: data.descriptionUpdateState?.lastResult || null,
         },
-        newsScreening: toNewsScreeningView(data, now, { projectId }),
+        newsScreening: toNewsScreeningView(data, now),
     }
 }
 

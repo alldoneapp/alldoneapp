@@ -97,43 +97,9 @@ function mergeLinkedUploads(entries) {
     return [...files.values()].sort((a, b) => b.lastEditionDate - a.lastEditionDate || a.id.localeCompare(b.id))
 }
 
-const LINKED_UPLOAD_ID_PREFIX = 'upload:'
-
-function isLinkedUploadId(id) {
-    return (
-        typeof id === 'string' && id.startsWith(LINKED_UPLOAD_ID_PREFIX) && id.length > LINKED_UPLOAD_ID_PREFIX.length
-    )
-}
-
-function getLinkedUploadStoragePath(id) {
-    return isLinkedUploadId(id) ? id.slice(LINKED_UPLOAD_ID_PREFIX.length) : ''
-}
-
-// Where a source is seen in context. `inThread` names a source's conversation rather than the
-// object itself: where an assistant created an artifact, or where a file was sent as a comment.
-function getUploadSourcePath(projectId, source) {
-    const project = encodeURIComponent(projectId)
-    const id = encodeURIComponent(source.id)
-    if (source.type === 'okrs') return `/project/${project}/okrs`
-    const inThread = !!source.commentId || !!source.inThread
-    if (source.type === 'artifacts') return `/projects/${project}/artifacts/${id}${inThread ? '/chat' : ''}`
-    const type = source.type === 'topics' ? 'chats' : source.type === 'users' ? 'contacts' : source.type
-    const tab =
-        inThread || ['topics', 'users', 'assistants'].includes(source.type)
-            ? 'chat'
-            : source.type === 'notes'
-              ? 'editor'
-              : 'properties'
-    return `/projects/${project}/${type}/${id}/${tab}`
-}
-
 module.exports = {
-    LINKED_UPLOAD_ID_PREFIX,
     UPLOAD_SOURCES,
     OBJECT_TEXT_FIELDS,
-    isLinkedUploadId,
-    getLinkedUploadStoragePath,
-    getUploadSourcePath,
     sourceTitle,
     objectTextReferences,
     commentReferences,

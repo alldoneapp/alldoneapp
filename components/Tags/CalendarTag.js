@@ -4,7 +4,7 @@ import { useSelector, useDispatch } from 'react-redux'
 
 import styles, { colors, windowTagStyle } from '../styles/global'
 import Icon from '../Icon'
-import { getDateFormat, getTimeFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
+import { getTimeFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
 import { hideFloatPopup, showFloatPopup } from '../../redux/actions'
 import { getCalendarTagText } from './calendarTagHelper'
 import { getSafeNavigationUrl } from '../../utils/safeUrl'
@@ -13,11 +13,7 @@ export default function CalendarTag({ calendarData, containerStyle }) {
     const dispatch = useDispatch()
     const reallySmallScreenNavigation = useSelector(state => state.reallySmallScreenNavigation)
     const timeFormat = getTimeFormat()
-    // AT-3331: a meeting carried over from another day names its date, so it cannot be mistaken
-    // for today's meeting of the same series.
-    const text = getCalendarTagText(calendarData, timeFormat, reallySmallScreenNavigation, {
-        dateFormat: getDateFormat(true),
-    })
+    const text = getCalendarTagText(calendarData, timeFormat, reallySmallScreenNavigation)
 
     const openLink = () => {
         dispatch(showFloatPopup())

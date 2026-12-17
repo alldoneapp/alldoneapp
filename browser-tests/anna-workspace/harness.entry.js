@@ -3,12 +3,8 @@ import { ScrollView, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import { createRoot } from 'react-dom/client'
 import AnnaShell from '../../components/Anna/AnnaShell'
-import { AnnaPhoneLayoutContext } from '../../components/Anna/AnnaTopStripContext'
-import TopBarMobile from '../../components/TopBar/TopBarMobile/TopBarMobile'
 import AssistantModeButton from '../../components/Anna/AssistantModeButton'
-import SidebarAnnaButton from '../../components/SidebarMenu/SectionsTop/SidebarAnnaButton'
 import AnnaChatNavigationContext from '../../components/Anna/AnnaChatNavigationContext'
-import { AnnaSidebarModeContext } from '../../components/Anna/AnnaShellSidebarContext'
 import AnnaWorkspaceNavigationContext from '../../components/Anna/AnnaWorkspaceNavigationContext'
 import { restoreAnnaLayout, setAnnaMode } from '../../utils/annaMode'
 import { GlobalOverlayFixture, OverlayLaunchers } from './overlay-fixture'
@@ -32,27 +28,6 @@ import {
     FLOATING_ACTION_VIEWPORT_GAP,
     getFloatingActionBottom,
 } from '../../components/UIComponents/floatingActionLayout'
-import NavigationBar from '../../components/NavigationBar/NavigationBar'
-import TasksHelper from '../../components/TaskListView/Utils/TasksHelper'
-import URLsTasksTrigger from '../../URLSystem/Tasks/URLsTasksTrigger'
-import {
-    DV_TAB_TASK_BACKLINKS,
-    DV_TAB_TASK_CHAT,
-    DV_TAB_TASK_ESTIMATIONS,
-    DV_TAB_TASK_NOTE,
-    DV_TAB_TASK_PROPERTIES,
-    DV_TAB_TASK_SUBTASKS,
-    DV_TAB_TASK_UPDATES,
-} from '../../utils/TabNavigationConstants'
-const TASK_TABS = [
-    DV_TAB_TASK_PROPERTIES,
-    DV_TAB_TASK_ESTIMATIONS,
-    DV_TAB_TASK_SUBTASKS,
-    DV_TAB_TASK_BACKLINKS,
-    DV_TAB_TASK_NOTE,
-    DV_TAB_TASK_CHAT,
-    DV_TAB_TASK_UPDATES,
-]
 window.zoomAnna = setAnnaMode
 restoreAnnaLayout()
 // Keep real Quill insertion/serialization while isolating each visual embed
@@ -190,7 +165,6 @@ function WorkspaceNavigationFixture() {
 }
 function AssistantEntryFixture() {
     const openChat = useContext(AnnaChatNavigationContext)
-    const sidebarMode = useContext(AnnaSidebarModeContext)
     const trackFocus = new URLSearchParams(window.location.search).has('assistantFocus')
     const buttons = (
         <>
@@ -198,51 +172,21 @@ function AssistantEntryFixture() {
         </>
     )
     if (!trackFocus) return buttons
-    const tracked = open => () => {
-        open()
-        const log = document.querySelector('.anna-messages')
-        // Inspect the real action before returning to either button's tap
-        // handler. Native event listeners can run microtasks between phases.
-        window.__assistantOpeningTap = {
-            focused: !!document.activeElement?.matches('.anna-rich-composer .ql-editor'),
-            latest: !!log?.clientHeight && log.scrollHeight - log.scrollTop - log.clientHeight < 2,
-        }
-    }
     return (
-        <AnnaChatNavigationContext.Provider value={tracked(openChat)}>
+        <AnnaChatNavigationContext.Provider
+            value={() => {
+                openChat()
+                const log = document.querySelector('.anna-messages')
+                // Inspect the real action before returning to either button's tap
+                // handler. Native event listeners can run microtasks between phases.
+                window.__assistantOpeningTap = {
+                    focused: !!document.activeElement?.matches('.anna-rich-composer .ql-editor'),
+                    latest: !!log?.clientHeight && log.scrollHeight - log.scrollTop - log.clientHeight < 2,
+                }
+            }}
+        >
             {buttons}
-            <AnnaSidebarModeContext.Provider value={{ ...sidebarMode, onOpenChat: tracked(sidebarMode.onOpenChat) }}>
-                <SidebarAnnaButton />
-            </AnnaSidebarModeContext.Provider>
         </AnnaChatNavigationContext.Provider>
-    )
-}
-// AT-3356: Alldone's own phone bar, where TopBarContainer draws it (its Home button leads back).
-function PhoneBarFixture() {
-    if (!useContext(AnnaPhoneLayoutContext)) return null
-    return (
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
-            <TopBarMobile />
-        </div>
-    )
-}
-// AT-3372 `?taskTabs`: which tab the page opens a task on. The REAL route table (URLsTasksTrigger) picks
-// the tab and the REAL NavigationBar shows it; only the task's own data and tab contents are left out.
-function TaskTabsFixture() {
-    const [path, setPath] = useState('')
-    useEffect(() => {
-        TasksHelper.processURLTaskDetailsTab = (_navigation, tab) => window.__annaActivity({ selectedNavItem: tab })
-        return subscribeWorkspaceTasks(() => {
-            const { pathname } = window.location
-            setPath(pathname)
-            if (/^\/projects\/p1\/tasks\/\w+\/\w+$/.test(pathname)) URLsTasksTrigger.trigger({}, pathname)
-        })
-    }, [])
-    return (
-        <View testID="task-tabs" style={{ paddingTop: 16 }}>
-            <span style={{ color: '#73827e', font: '13px Arial' }}>{path || 'Nothing opened yet'}</span>
-            {path.includes('/tasks/') && <NavigationBar isSecondary tabs={TASK_TABS} />}
-        </View>
     )
 }
 function Fixture() {
@@ -262,15 +206,6 @@ function Fixture() {
             <GlobalOverlayFixture dialog={dialog} notifications={notifications} closeDialog={() => setDialog(false)} />
             <AnnaShell routeId="fixture-note">
                 <WorkspaceNavigationFixture />
-                {/* AT-3356: the sidebar's assistant button, the way from the app into the assistant. */}
-                {new URLSearchParams(window.location.search).has('homeMode') && (
-                    <>
-                        <div style={{ width: 263, paddingTop: 80, background: 'var(--ad-Surface, #ffffff)' }}>
-                            <SidebarAnnaButton />
-                        </div>
-                        <PhoneBarFixture />
-                    </>
-                )}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', background: 'white' }}>
                     <AssistantEntryFixture />
                 </div>
@@ -290,9 +225,7 @@ function Fixture() {
                             </p>
                         </>
                     )}
-                    {new URLSearchParams(window.location.search).has('taskTabs') ? (
-                        <TaskTabsFixture />
-                    ) : noteFixture ? (
+                    {noteFixture ? (
                         <NoteWidthFixture />
                     ) : (
                         <textarea

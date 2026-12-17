@@ -386,9 +386,7 @@ async function createTaskParentGoalChangedFeed(
         feed,
         feedUser,
         batch,
-        needGenerateNotification,
-        // Only the acknowledged users (AT-3327); feedCreator and project still come from the global state.
-        Array.isArray(options.acknowledgedUserIds) ? { acknowledgedUserIds: options.acknowledgedUserIds } : {}
+        needGenerateNotification
     )
 
     if (isSubtask) {

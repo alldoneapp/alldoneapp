@@ -2,7 +2,6 @@ import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
 jest.mock('../../searchFunctions', () => ({
-    goToInactiveProjectResult: jest.fn(),
     goToObjectDetailView: jest.fn(),
     getWikiPagePath: (projectId, slug) => `/projects/${projectId}/wiki/${slug}`,
 }))
@@ -10,13 +9,14 @@ jest.mock('../../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
     __esModule: true,
     default: {
         checkIfProjectIdBelongsToInactiveProject: jest.fn(() => ({ inactive: false })),
+        navigateToInactiveProject: jest.fn(),
     },
 }))
 jest.mock('../Common/ProjectHeader', () => () => null)
 jest.mock('../../../Icon', () => () => null)
 
 import WikiByProject from './WikiByProject'
-import { goToInactiveProjectResult, goToObjectDetailView } from '../../searchFunctions'
+import { goToObjectDetailView } from '../../searchFunctions'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 
 const PROJECT = { id: 'p1', name: 'Product' }
@@ -47,7 +47,7 @@ describe('WikiByProject', () => {
             projectType: 'archived',
         })
         act(() => tree.root.findByProps({ testID: 'search-wiki-team' }).props.onPress())
-        expect(goToInactiveProjectResult).toHaveBeenCalledWith('archived', '/projects/p1/wiki/team')
+        expect(ProjectHelper.navigateToInactiveProject).toHaveBeenCalledWith('archived', '/projects/p1/wiki/team')
         act(() => tree.unmount())
     })
 

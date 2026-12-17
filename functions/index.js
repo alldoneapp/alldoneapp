@@ -5470,7 +5470,6 @@ exports.onUpdateTaskSecondGen = onDocumentUpdated(
             reconcileFeedPrivacy(event, 'tasks'),
             invalidateKnowledgeSourcesOnUpdate(event, 'tasks'),
             require('./Tasks/inboxDayDataset').recordInboxPostponesIfChanged(event),
-            require('./Tasks/inboxDayDataset').recordInboxPriorityChange(event),
         ])
     }
 )
@@ -8509,29 +8508,8 @@ exports.runGmailLabelingSyncSecondGen = onCall(
 
 exports.transcribeMeetingAudio = require('./Notes/transcribeMeeting').transcribeMeetingAudio
 
-// An editor's save of a note body, merged and committed on the server (AT-3341).
-exports.saveNoteContent = require('./Notes/saveNoteContent').saveNoteContent
-
 // RAMBLER DICTATION - audio → transcript → assistant-context LLM cleanup, returned to the input
 exports.processRambleSecondGen = require('./Assistant/processRamble').processRambleSecondGen
-
-// Retention for the kept dictation recordings (functions/Assistant/dictationSamples.js): 30 days.
-// Also drops used and expired Scribe session documents.
-exports.cleanupExpiredDictationSamples = onSchedule(
-    {
-        schedule: '30 3 * * *',
-        timeZone: 'UTC',
-        memory: '256MiB',
-        timeoutSeconds: 300,
-        region: 'europe-west1',
-    },
-    async () => {
-        const { cleanupExpiredDictationSamples } = require('./Assistant/dictationSamples')
-        const { cleanupExpiredScribeSessions } = require('./Assistant/scribeRealtime')
-        await cleanupExpiredDictationSamples()
-        await cleanupExpiredScribeSessions()
-    }
-)
 
 // WHATSAPP INCOMING MESSAGE - Receives messages from Twilio WhatsApp webhook
 exports.whatsAppIncomingMessage = onRequest(

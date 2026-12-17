@@ -53,7 +53,7 @@ import { isEnterActivation } from './annaKeyboard'
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
 import { markAnnaActivityRead } from './annaActivityReadState'
 import { hasAnnaActivityReadTargets } from './annaActivityReadTargets'
-import { getAnnaActivityObject, groupAnnaTimeline, isAnnaActivityInOwnChat } from './annaActivityGroups'
+import { getAnnaActivityObject, groupAnnaTimeline } from './annaActivityGroups'
 import AssistantProgress from '../ChatsView/ChatDV/EditorView/AssistantProgress'
 import useAnnaChatScroll from './useAnnaChatScroll'
 import useAnnaFileDrop from './useAnnaFileDrop'
@@ -145,14 +145,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     const trackedProjectNotices = useAnnaProjectSwitchNotices(user.uid, conversation, projectSwitch)
     const viewNotice = showNavigationNotices ? trackedViewNotice : null
     const projectNotices = showNavigationNotices ? trackedProjectNotices : []
-    const trackedActivityNotices = useAnnaActivityNotices(user.uid, conversation, active)
-    // AT-3334: a card about a message of the chat it is filed in is not shown there: the thread shows
-    // that message itself. The notice stays in the timeline (shared with other devices), its read
-    // state stays the badges', and every card about another chat or object is unchanged.
-    const activityNotices = useMemo(
-        () => trackedActivityNotices.filter(notice => !isAnnaActivityInOwnChat(notice)),
-        [trackedActivityNotices]
-    )
+    const activityNotices = useAnnaActivityNotices(user.uid, conversation, active)
     const unreadActivityIds = useAnnaUnreadActivityIds()
     const contextNotices = [...projectNotices, ...activityNotices].sort((a, b) => a.created - b.created)
     const assistantName = assistant?.displayName?.trim() || translate('Assistant')
@@ -242,14 +235,11 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     // Set only when the latest transcript really reached the composer; consumed by the
     // hold-to-send below so a failed or empty take can never send the draft on its own.
     const dictationInserted = useRef(false)
-    // AT-3346: whether the field had the focus before the latest transcript went in.
-    const focusedBeforeDictation = useRef(false)
     const insertDictatedText = text => {
         dictationInserted.current = false
         const input = composer.current
         const transcript = text?.replace(/\r\n?/g, '\n').trim()
         if (!mounted.current || !input || !transcript) return
-        focusedBeforeDictation.current = input.hasFocus()
         dictationInserted.current = input.insertDictation(transcript, visible) === true
     }
     const [preparingVoice, setPreparingVoice] = useState(false)
@@ -392,16 +382,10 @@ const AnnaConversation = forwardRef(function AnnaConversation(
             // the same frame cannot send the same draft twice.
             changeDraft('')
             composer.current?.clear()
-            // AT-3346: sending leaves the focus alone. A field that had it keeps it (and a phone's
-            // open keyboard, see `keepComposerFocus`), one the user has left stays left. So no
-            // `focus()` here, now or once the message is delivered: it would open a closed keyboard.
+            // Hold-to-send must not pull focus into the field: on a phone that would open
+            // the keyboard right after the user sent by voice (the AT-2422 lesson).
+            if (!fromDictation) composer.current?.focus()
         }
-    }
-    // AT-3346: a press on Send must not take the focus from the field, which on a phone closes the
-    // keyboard. Touch gets here too: the browser moves the focus on the mousedown it derives from a
-    // tap. Cancelling it leaves the click alone.
-    const keepComposerFocus = event => {
-        if (composer.current?.hasFocus()) event.preventDefault()
     }
     // AT-3209: a chat card's answer is posted like a typed message, through the same queue
     // and with the same guards as `send`, but it leaves the draft alone. A refusal is thrown, so
@@ -437,9 +421,6 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     const sendDictation = () => {
         if (!dictationInserted.current) return
         dictationInserted.current = false
-        // AT-3346: inserting the transcript can focus the field (Quill restores its caret). A take that
-        // is sent at once leaves the focus as it was, so a closed keyboard stays closed.
-        if (!focusedBeforeDictation.current) composer.current?.blur()
         send(null, null, { fromDictation: true })
     }
     // AT-3153: a template picked here is posted in this chat at once, as the user's own message.
@@ -926,7 +907,6 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                         <button
                                             type="submit"
                                             className="anna-send"
-                                            onMouseDown={keepComposerFocus}
                                             disabled={offline || voiceActive || dictationBusy || switching || !hasText}
                                             aria-label={translate('Send message')}
                                         >

@@ -231,8 +231,7 @@ class TaskService {
     async createTask(params, context = {}) {
         await this.ensureInitialized()
 
-        // feedAcknowledgedUserIds only steers the feeds' unread counters (persistTask), never the task.
-        const { feedUser, feedAcknowledgedUserIds, ...taskParams } = params
+        const { feedUser, ...taskParams } = params
         const normalizedTaskParams = {
             ...taskParams,
             name: TaskValidator.abbreviateTaskName(taskParams.name),
@@ -284,11 +283,6 @@ class TaskService {
 
         const { task, feedData, taskId } = taskResult
         const { projectId, batch: externalBatch, feedUser } = options
-        // AT-3327: users who asked for this task themselves; its creation feeds do not count as unread for them.
-        const acknowledgedUserIds = Array.isArray(options.feedAcknowledgedUserIds)
-            ? options.feedAcknowledgedUserIds.filter(Boolean)
-            : []
-        const feedAckOverrides = acknowledgedUserIds.length > 0 ? { acknowledgedUserIds } : {}
 
         const finalProjectId = projectId || task.projectId
         if (!finalProjectId) {
@@ -406,11 +400,7 @@ class TaskService {
                                     feedsBatch,
                                     creator,
                                     true,
-                                    {
-                                        feedCreator: creator,
-                                        project: { id: finalProjectId, userIds: projectUsersIds },
-                                        ...feedAckOverrides,
-                                    }
+                                    { feedCreator: creator, project: { id: finalProjectId, userIds: projectUsersIds } }
                                 )
                                 for (const followerId of initialFollowers) {
                                     const followerUser = { uid: followerId, id: followerId }
@@ -421,7 +411,6 @@ class TaskService {
                                             followObjectId: taskId,
                                             followObject: normalizedTaskForFeeds,
                                             feedUser: followerUser,
-                                            feedContextOverrides: feedAckOverrides,
                                         },
                                         feedsBatch,
                                         true
@@ -571,11 +560,7 @@ class TaskService {
                                     batch,
                                     creator,
                                     true,
-                                    {
-                                        feedCreator: creator,
-                                        project: { id: finalProjectId, userIds: projectUsersIds },
-                                        ...feedAckOverrides,
-                                    }
+                                    { feedCreator: creator, project: { id: finalProjectId, userIds: projectUsersIds } }
                                 )
                                 for (const followerId of initialFollowers) {
                                     const followerUser = { uid: followerId, id: followerId }
@@ -586,7 +571,6 @@ class TaskService {
                                             followObjectId: taskId,
                                             followObject: normalizedTaskForFeeds,
                                             feedUser: followerUser,
-                                            feedContextOverrides: feedAckOverrides,
                                         },
                                         batch,
                                         true
@@ -668,7 +652,6 @@ class TaskService {
             projectId: options.projectId || params.projectId || context.projectId,
             // Pass feedUser forward so persistence can generate inner feeds in CF
             feedUser: params.feedUser,
-            feedAcknowledgedUserIds: params.feedAcknowledgedUserIds,
         }
 
         return await this.persistTask(taskResult, persistOptions)

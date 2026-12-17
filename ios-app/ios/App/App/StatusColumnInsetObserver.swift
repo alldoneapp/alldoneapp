@@ -13,29 +13,15 @@ import WebKit
 /// `UIView.LayoutRegion.bar(onEdge: .right)` reports the same top inset (`174.0`) already on the
 /// first layout pass before occlusion regions populate.
 ///
-/// AT-3377: with the inner display in portrait the status bar is a strip across the top instead, and a
-/// Live Activity there grows to the LEFT (pill at the right edge, clock and ring pushed ~75pt left).
-/// `rowSystemWidth` is the width the system takes at the strip's right end, from the same two APIs:
-/// `.bar(onEdge: .top)` has a right inset of 144pt there without a Live Activity (iOS 27.2.1), i.e.
-/// the glyphs' 120pt plus the 24pt clearance Apple also adds below the column's ring.
-///
-/// The observer publishes both readings (in points, `nil` where that shape of status bar does not
-/// exist) on `window.__alldoneStatusColumnTop` and `window.__alldoneStatusRowSystemWidth` and
-/// dispatches `alldone:status-column-top-change`. It re-pushes whenever the web view finishes loading
-/// (so reloads never lose the values) and exposes `refreshAndRead()` for
-/// `AppAppearancePlugin.getStatusColumnTop`.
+/// The observer publishes the measured `top` (in points, or `nil` when there is no right status-bar
+/// column) on `window.__alldoneStatusColumnTop` and dispatches `alldone:status-column-top-change`.
+/// It re-pushes whenever the web view finishes loading (so reloads never lose the value) and exposes
+/// `refreshAndReadTop()` for `AppAppearancePlugin.getStatusColumnTop`.
 final class StatusColumnInsetObserver {
     static let globalName = "__alldoneStatusColumnTop"
-    static let rowSystemWidthGlobalName = "__alldoneStatusRowSystemWidth"
     static let changeEventName = "alldone:status-column-top-change"
 
-    struct Reading: Equatable {
-        var top: Double?
-        var rowSystemWidth: Double?
-    }
-
-    // Same threshold as `isFloatingActionInInsetColumn` (56 + 2 * 8 = 72pt), also for the top strip's
-    // height (`hasStatusRow`): no iPhone's notch or island inset (47-62pt) reaches it.
+    // Same threshold as `isFloatingActionInInsetColumn` (56 + 2 * 8 = 72pt).
     private static let minimumColumnWidth: CGFloat = 72
     // Smallest valid column top (below any clock/ring). Guards against bogus 0/tiny readings.
     private static let minimumValidTop: CGFloat = 60
@@ -45,8 +31,9 @@ final class StatusColumnInsetObserver {
     private var loadingObservation: NSKeyValueObservation?
     private var activeNotificationToken: NSObjectProtocol?
 
-    private(set) var current = Reading()
-    private var lastPushed: Reading?
+    private(set) var currentTop: Double?
+    private var lastPushedTop: Double?
+    private var hasPushed = false
 
     func install(in containerView: UIView, webView: WKWebView) {
         uninstall()
@@ -62,8 +49,8 @@ final class StatusColumnInsetObserver {
         containerView.addSubview(trackingView)
         observerView = trackingView
 
-        // Re-push after every load/reload so the published values are never wiped by a navigation or
-        // page reload that did not trigger a native layout change.
+        // Re-push after every load/reload so `window.__alldoneStatusColumnTop` is never wiped by a
+        // navigation or page reload that did not trigger a native layout change.
         loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] _, change in
             guard change.newValue == false else { return }
             DispatchQueue.main.async {
@@ -103,54 +90,22 @@ final class StatusColumnInsetObserver {
         uninstall()
     }
 
-    func refreshAndRead() -> Reading {
+    func refreshAndReadTop() -> Double? {
         if let view = observerView {
             measureAndPublish(in: view, forcePush: false)
         }
-        return current
+        return currentTop
     }
 
     private func measureAndPublish(in view: UIView, forcePush: Bool) {
-        let next = Reading(top: computeTop(in: view), rowSystemWidth: computeRowSystemWidth(in: view))
-        current = next
+        let nextTop = computeTop(in: view)
+        currentTop = nextTop
 
-        guard forcePush || next != lastPushed else { return }
-        lastPushed = next
-        pushToWebView(next)
-    }
-
-    /// The strip across the top (inner display in portrait): how far the system reaches in from the
-    /// right edge. Called from `layoutSubviews()` like `computeTop`, so UIKit re-runs it when a Live
-    /// Activity starts, resizes or ends.
-    private func computeRowSystemWidth(in view: UIView) -> Double? {
-        let bounds = view.bounds
-        let safeInsets = view.safeAreaInsets
-        guard bounds.width > 0, bounds.height > 0,
-              safeInsets.top >= Self.minimumColumnWidth,
-              safeInsets.right < Self.minimumColumnWidth else {
-            return nil
-        }
-
-        var widths: [CGFloat] = []
-        if #available(iOS 27.1, *) {
-            for region in view.reservedRegions(kind: .occlusion) where region.isActive {
-                let frame = region.frame
-                // Only what sits in the strip's right half. A region across the whole strip says
-                // nothing about where the clock begins.
-                guard !frame.isEmpty, frame.minY < safeInsets.top, frame.midX > bounds.midX else { continue }
-                widths.append(bounds.width - frame.minX)
-            }
-        }
-        if #available(iOS 27.2, *) {
-            widths.append(view.edgeInsets(for: .bar(onEdge: .top)).right)
-        }
-        return Self.resolveRowSystemWidth(widths, stripWidth: bounds.width)
-    }
-
-    /// The widest plausible reading, or `nil` (the web app then keeps its measured constant).
-    static func resolveRowSystemWidth(_ widths: [CGFloat], stripWidth: CGFloat) -> Double? {
-        let plausible = widths.filter { $0.isFinite && $0 >= minimumColumnWidth && $0 < stripWidth }
-        return plausible.max().map { Double(ceil($0)) }
+        let changed = !hasPushed || nextTop != lastPushedTop
+        guard forcePush || changed else { return }
+        hasPushed = true
+        lastPushedTop = nextTop
+        pushToWebView(nextTop)
     }
 
     private func computeTop(in view: UIView) -> Double? {
@@ -208,13 +163,12 @@ final class StatusColumnInsetObserver {
         return Double(ceil(value))
     }
 
-    private func pushToWebView(_ reading: Reading) {
+    private func pushToWebView(_ top: Double?) {
         guard let webView = webView else { return }
-        let jsValue: (Double?) -> String = { value in value.map { String(Int($0)) } ?? "null" }
+        let jsValue = top.map { String(Int($0)) } ?? "null"
         let script =
             "if (typeof window !== 'undefined') {" +
-            "window.\(Self.globalName) = \(jsValue(reading.top));" +
-            "window.\(Self.rowSystemWidthGlobalName) = \(jsValue(reading.rowSystemWidth));" +
+            "window.\(Self.globalName) = \(jsValue);" +
             "window.dispatchEvent(new Event('\(Self.changeEventName)'));" +
             "} void 0;"
         webView.evaluateJavaScript(script, completionHandler: nil)

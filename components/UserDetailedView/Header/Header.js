@@ -36,10 +36,10 @@ export default function Header({ contact, project, isFullscreen }) {
                             }
                         </StatusColumnSlot>
                     )}
-                    <View style={localStyles.growFromZero}>
+                    <View style={{ marginRight: 'auto', flex: 1 }}>
                         <UserTitle contact={contact} project={project} />
                     </View>
-                    <View style={localStyles.indicator} dataSet={{ dvTypeIndicator: 'true' }}>
+                    <View>
                         <Indicator />
                     </View>
                 </View>
@@ -55,31 +55,21 @@ export default function Header({ contact, project, isFullscreen }) {
 }
 
 const localStyles = StyleSheet.create({
-    // AT-3337: at least 140 (the desktop height), taller when the name wraps; never cut it off.
     container: {
-        minHeight: 140,
+        height: 140,
         flexDirection: 'column',
         justifyContent: 'space-between',
-        rowGap: 12,
         paddingBottom: 24,
         overflow: 'hidden',
     },
     // AT-3307: the fullscreen chat header is just the title; no assistant bar reserves height.
     fullscreenChatContainer: {
-        minHeight: 0,
+        height: 'auto',
         paddingBottom: 0,
     },
     upperHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-    },
-    // See ContactDetailedView/Header: grow from zero so the title never pushes the indicator out.
-    growFromZero: {
-        width: 0,
-        flexGrow: 1,
-    },
-    indicator: {
-        flexShrink: 0,
     },
     bottomHeader: {
         flexDirection: 'row',

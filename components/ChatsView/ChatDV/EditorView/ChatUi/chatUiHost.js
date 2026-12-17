@@ -1,7 +1,6 @@
 import moment from 'moment'
 
 import { translate } from '../../../../../i18n/TranslationService'
-import { getMustApplyText } from '../../../../TaskListView/DailyPlan/dailyPlanText'
 
 // What an action on a chat card will do, in the reader's language. The facts come from the HOST
 // wording the server wrote when it stored the card (`ui.actions[componentId].host`, derived from the
@@ -37,8 +36,7 @@ const eventWindow = (start, end) => {
 
 const join = parts => parts.filter(Boolean).join(' ')
 
-/** `result`: what an action that ran did, where that can differ from what the card offered. */
-export function describeHostAction(spec, result = null) {
+export function describeHostAction(spec) {
     const host = spec?.host
     if (!host || typeof host !== 'object') return ''
     switch (host.kind) {
@@ -68,13 +66,6 @@ export function describeHostAction(spec, result = null) {
                 planned: host.plannedCount ?? 0,
                 postponed: host.postponedCount ?? 0,
             })
-        case 'applyDayPlan':
-            // AT-3354: the words of the dialog's own button, "Postpone 12" / "Set 5 Must and 3 Should".
-            return host.step === 'postpone'
-                ? translate('dailyPlan suggestion apply', { count: result?.appliedCount ?? host.postponeCount ?? 0 })
-                : host.mustCount || host.shouldCount
-                  ? getMustApplyText({ mustCount: host.mustCount ?? 0, shouldCount: host.shouldCount ?? 0 })
-                  : translate('dailyPlan must clear')
         case 'createCalendarEvent':
             return join([
                 translate('chat_ui_host_createCalendarEvent', {

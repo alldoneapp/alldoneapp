@@ -36,14 +36,6 @@ import { newDayRecoveryStore } from '../../../utils/newDayRecoveryStore'
 import { readNewDayAcknowledgement } from '../../../utils/backends/Users/newDayAcknowledgement'
 import { createNewDayAcknowledgementRetry } from '../../../utils/newDayAcknowledgementRetry'
 import { subscribePageVisible } from '../../../utils/appResume'
-import { getPendingOptimisticUid, subscribeOptimisticSession } from '../../../utils/optimisticSession'
-import {
-    createNewDayServerStatus,
-    getMsUntilNextNewDayCheck,
-    getNewDayStatusDayKey,
-    getNewDayStatusRetryDelay,
-    isNewDayConfirmedByServer,
-} from '../../../utils/newDayServerStatus'
 import { isBrowserOffline } from '../../../utils/connectionState'
 import { dayReloadCoordinator, markDailyReload } from '../../../utils/dayReloadCoordinator'
 import {
@@ -157,12 +149,6 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
     const [failedStatisticsProjectIds, setFailedStatisticsProjectIds] = useState([])
     const [dayRateStates, setDayRateStates] = useState({})
     const [reconnectStatus, setReconnectStatus] = useState(RECONNECT_IDLE)
-    // AT-3326: the last server answer about today's status (`newDayServerStatus.js`). Until it
-    // confirms that the day has not been started the popup stays closed, whatever the cached
-    // `statisticsModalDate` says. `dayTick` only re-renders at local midnight, so an answer
-    // from the day before stops counting at once.
-    const [serverDayStatus, setServerDayStatus] = useState(null)
-    const [, setDayTick] = useState(0)
 
     const statisticsUnavailableRef = useRef(false)
     const reconnectTimeoutRef = useRef(undefined)
@@ -388,21 +374,11 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
     }
 
     const needsAcknowledgement = !isAnonymous && !!loggedUserId && needToShowYesterdayStats()
-    const serverConfirmedNewDay = isNewDayConfirmedByServer(serverDayStatus, {
-        userId: loggedUserId,
-        acknowledgedDate: statisticsModalDate,
-    })
-    const popupAllowed = needsAcknowledgement && serverConfirmedNewDay
-    // The reload hold keeps following the local day state, as before AT-3326: a page kept open
-    // across midnight still waits for the day to be started before it reloads.
     useLayoutEffect(() => {
         if (!needsAcknowledgement) return
+        recordNewDayEvent('popup-open', { userId: loggedUserId, previousDate: statisticsModalDate })
         return dayReloadCoordinator.hold()
     }, [loggedUserId, needsAcknowledgement])
-    useEffect(() => {
-        if (!popupAllowed) return
-        recordNewDayEvent('popup-open', { userId: loggedUserId, previousDate: statisticsModalDate })
-    }, [loggedUserId, popupAllowed])
 
     useEffect(() => {
         if (!loggedUserId || isAnonymous) return
@@ -421,27 +397,8 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
             onError: error => reportNewDayError(error, 'persistAcknowledgement'),
         })
         acknowledgementRetryRef.current = retry
-        // AT-3326: this read is what lets the popup open. One read at a time. A request that
-        // arrives meanwhile (reconnect, page return, Auth confirmed) reads again at once if that
-        // read fails, and an answer that arrives after the local day changed is replaced by a
-        // read for the new day, so a stale answer never opens the popup.
-        let rerun = false
-        let failures = 0
-        let retryTimer
-        let midnightTimer
-        const clearRetry = () => {
-            clearTimeout(retryTimer)
-            retryTimer = undefined
-        }
         const refresh = () => {
-            if (!canSync()) return
-            // An optimistic boot runs on the cached account until Firebase Auth answers; the
-            // server read needs the confirmed session and runs again when it is settled.
-            if (getPendingOptimisticUid()) return
-            if (reading) {
-                rerun = true
-                return
-            }
+            if (reading || !canSync()) return
             const current = store.getState().loggedUser
             if (
                 !needToAcknowledgeNewDay(
@@ -449,17 +406,9 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
                 )
             )
                 return
-            clearRetry()
-            const dayKey = getNewDayStatusDayKey()
             reading = readNewDayAcknowledgement(loggedUserId, () => store.getState().loggedUser.uid)
                 .then(user => {
-                    if (!isActive()) return
-                    if (!user) {
-                        throw Object.assign(new Error('New day account document is missing'), { code: 'not-found' })
-                    }
-                    failures = 0
-                    // This answer is fresh: a signal that came in while it ran needs no second read.
-                    rerun = false
+                    if (!isActive() || !user) return
                     const date = Number(user.statisticsModalDate) || 0
                     newDayRecoveryStore.observeAcknowledgement(loggedUserId, user.previousStatisticsModalDate, date)
                     const current = store.getState().loggedUser
@@ -467,58 +416,30 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
                         loggedUserId,
                         current.statisticsModalDate
                     )
-                    if (acknowledgedDate > Number(current.statisticsModalDate || 0)) {
-                        const updated = {
-                            ...current,
-                            statisticsModalDate: acknowledgedDate,
-                            previousStatisticsModalDate:
-                                acknowledgedDate === date
-                                    ? user.previousStatisticsModalDate
-                                    : current.previousStatisticsModalDate,
-                        }
-                        store.dispatch(storeLoggedUser(updated))
-                        UserDataCache.setCachedUserData(updated)
-                        recordNewDayEvent('confirmation-reconciled', {
-                            userId: loggedUserId,
-                            acknowledgedDate,
-                            previousDate: user.previousStatisticsModalDate,
-                        })
+                    if (acknowledgedDate <= Number(current.statisticsModalDate || 0)) return
+                    const updated = {
+                        ...current,
+                        statisticsModalDate: acknowledgedDate,
+                        previousStatisticsModalDate:
+                            acknowledgedDate === date
+                                ? user.previousStatisticsModalDate
+                                : current.previousStatisticsModalDate,
                     }
-                    // The local day changed while the read ran: ask again for the new day.
-                    if (getNewDayStatusDayKey() !== dayKey) {
-                        rerun = true
-                        return
-                    }
-                    setServerDayStatus(createNewDayServerStatus({ userId: loggedUserId, serverDate: date }))
+                    store.dispatch(storeLoggedUser(updated))
+                    UserDataCache.setCachedUserData(updated)
+                    recordNewDayEvent('confirmation-reconciled', {
+                        userId: loggedUserId,
+                        acknowledgedDate,
+                        previousDate: user.previousStatisticsModalDate,
+                    })
                 })
                 .catch(error => {
-                    if (!isActive()) return
-                    failures++
-                    // Once per failure streak: the quiet retries below must not fill the journal.
-                    if (failures === 1) reportNewDayError(error, 'readAcknowledgement')
-                    clearRetry()
-                    retryTimer = setTimeout(() => {
-                        retryTimer = undefined
-                        refresh()
-                    }, getNewDayStatusRetryDelay(failures))
+                    if (isActive()) reportNewDayError(error, 'readAcknowledgement')
                 })
                 .finally(() => {
                     reading = null
-                    if (!isActive()) return
-                    dayReloadCoordinator.retry()
-                    if (rerun) {
-                        rerun = false
-                        refresh()
-                    }
+                    if (isActive()) dayReloadCoordinator.retry()
                 })
-        }
-        const scheduleMidnightCheck = () => {
-            midnightTimer = setTimeout(() => {
-                if (!isActive()) return
-                setDayTick(tick => tick + 1)
-                sync()
-                scheduleMidnightCheck()
-            }, getMsUntilNextNewDayCheck(Date.now()))
         }
         const sync = () => {
             void retry.retry().catch(() => {})
@@ -526,29 +447,20 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
         }
         refreshAcknowledgementRef.current = sync
         sync()
-        scheduleMidnightCheck()
         const unsubscribe = subscribePageVisible(sync)
-        const unsubscribeSession = subscribeOptimisticSession(sync)
         return () => {
             disposed = true
-            clearRetry()
-            clearTimeout(midnightTimer)
             retry.dispose()
             unsubscribe()
-            unsubscribeSession()
             acknowledgementRetryRef.current = null
             refreshAcknowledgementRef.current = null
         }
     }, [loggedUserId, isAnonymous])
 
-    const syncSignalUserRef = useRef(null)
     useEffect(() => {
         if (!loggedUserId || isAnonymous) return
         void flushNewDayDiagnostics(loggedUserId)
-        // The sync effect above already checked on mount (or account switch); only a later
-        // connection or midnight change asks again (AT-3326, no duplicate read at start).
-        if (syncSignalUserRef.current === loggedUserId) refreshAcknowledgementRef.current?.()
-        syncSignalUserRef.current = loggedUserId
+        refreshAcknowledgementRef.current?.()
         dayReloadCoordinator.retry()
     }, [loggedUserId, isAnonymous, connectionState, connectionHealth, showNewDayNotification])
 
@@ -755,10 +667,7 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
             // the new day still needs confirmation. showNewDayNotification (the
             // per-device midnight timer) stays in the dependency list below purely
             // as a wake signal that re-evaluates this account state at midnight.
-            needToShowYesterdayStats() &&
-            // AT-3326: nothing is read (and no day-rate catch-up is asked for) on the strength
-            // of a cached date alone; the summary loads once the server confirmed the new day.
-            serverConfirmedNewDay
+            needToShowYesterdayStats()
         ) {
             if (statisticsScopeRef.current !== statisticsScope) {
                 resetModalState()
@@ -779,7 +688,6 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
         statisticsScope,
         loggedUserId,
         isAnonymous,
-        serverConfirmedNewDay,
     ])
 
     // Cross-device reconciliation. The "start new day" confirmation is stored
@@ -998,8 +906,6 @@ export default function EndDayStatisticsModal({ fullWindow = false } = {}) {
     return (
         !showNewVersionMandtoryNotifcation &&
         needToShowYesterdayStats() &&
-        // AT-3326: only after the server confirmed for today that the day was not started.
-        serverConfirmedNewDay &&
         (dataLoaded !== null || isReconnecting) && (
             <View testID="newDayPopup" style={[localStyles.parent, safeAreaOverlayPadding]}>
                 <View style={[localStyles.container, compactModalLayout && localStyles.mobileContainer, cardStyle]}>

@@ -1,5 +1,7 @@
 'use strict'
 
+const { FieldPath } = require('firebase-admin/firestore')
+
 const FEED_PUBLIC_FOR_ALL = 0
 const ACCESS_PROJECTION_FIELDS = [
     'readerIds',
@@ -242,8 +244,6 @@ function getInitialProjectionCursor() {
 }
 
 async function getDocumentPage(collectionRef, documentId, pageSize) {
-    // Loaded here, not at the top: the web test jobs import this module without functions/node_modules.
-    const { FieldPath } = require('firebase-admin/firestore')
     let query = collectionRef.orderBy(FieldPath.documentId()).limit(pageSize)
     if (documentId) query = query.startAfter(documentId)
     return query.get()

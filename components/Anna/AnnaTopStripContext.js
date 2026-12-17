@@ -30,8 +30,4 @@ export const AnnaAppShownContext = createContext(true)
 // behind the chat leaves the column to the shell's (TopBarMobile). Null elsewhere.
 export const AnnaPhoneBarContext = createContext(null)
 
-// True inside AnnaShell in its phone layout (a window up to 760px): Alldone always takes its phone bar
-// there (TopBarContainer, TopBarColumn), even where its own navigation is still the desktop one.
-export const AnnaPhoneLayoutContext = createContext(false)
-
 export default AnnaTopStripContext

@@ -57,19 +57,14 @@ export const isSheetPresentation = windowWidth =>
  *
  * Unlike applyPopoverWidth() this subscribes to resize and visualViewport
  * changes, so an open popup follows rotation and the keyboard.
- *
- * `windowScoped` measures the browser window instead of the Alldone pane, for a popup in a
- * `WorkspaceOverlayLayer fullWindow` (pass `useOverlayWindowScope()`). Opt-in: popovers anchored in the
- * pane keep the pane's sizes.
  */
-export default function useModalSizing({ size = 'M', windowScoped = false } = {}) {
-    const [windowWidth, windowHeight] = useWindowSize({ windowScoped })
-    const screenKeyboardInset = useVirtualKeyboardInset()
-    const keyboardInset = windowScoped ? screenKeyboardInset : getWorkspaceKeyboardInset(screenKeyboardInset)
+export default function useModalSizing({ size = 'M' } = {}) {
+    const [windowWidth, windowHeight] = useWindowSize()
+    const keyboardInset = getWorkspaceKeyboardInset(useVirtualKeyboardInset())
     const keyboardVisible = useVirtualKeyboardVisible()
 
     const isSheet = isSheetPresentation(windowWidth)
-    const workspaceInsets = windowScoped ? getSafeAreaInsets() : getWorkspaceInsets(getSafeAreaInsets())
+    const workspaceInsets = getWorkspaceInsets(getSafeAreaInsets())
     // A keyboard that shrank the layout viewport itself (Android; iOS 27.3 with the shell's
     // `interactive-widget=resizes-content`) reports no inset, yet it covers the home indicator just
     // the same: the page now ends at the keyboard. Keeping the bottom inset there left a 34px strip
@@ -98,6 +93,6 @@ export default function useModalSizing({ size = 'M', windowScoped = false } = {}
         keyboardInset,
         keyboardVisible,
         safeAreaInsets,
-        portalInsets: windowScoped ? { top: 0, left: 0, right: 0, bottom: 0 } : getWorkspacePortalInsets(),
+        portalInsets: getWorkspacePortalInsets(),
     }
 }

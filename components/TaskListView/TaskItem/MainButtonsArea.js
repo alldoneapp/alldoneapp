@@ -14,7 +14,6 @@ export default function MainButtonsArea({
     adding,
     accessGranted,
     width,
-    onLayout,
 }) {
     const smallScreen = useSelector(state => state.smallScreen)
 
@@ -26,7 +25,7 @@ export default function MainButtonsArea({
     const buttonItemStyle = { marginRight: smallScreen ? 8 : 4 }
 
     return (
-        <View style={localStyles.container} onLayout={onLayout}>
+        <View style={localStyles.container}>
             {!hideCancelButton && <CancelButton buttonItemStyle={buttonItemStyle} dismissEditMode={dismissEditMode} />}
             {showAssignCommentButton && (
                 <AssignComment

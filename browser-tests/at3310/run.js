@@ -159,21 +159,6 @@ const scrollTops = page =>
         workspace: document.querySelector('[data-testid="workspace-scroll"]').scrollTop,
     }))
 
-// A swipe that is still moving on release coasts on for up to ~200ms (Chromium's fling), so a position
-// read right after it belongs to the swipe before. Wait until nothing has moved for 300ms.
-async function settledScrollTops(page) {
-    let last = await scrollTops(page)
-    let still = 0
-    for (let waited = 0; waited < 5000; waited += 50) {
-        await page.waitForTimeout(50)
-        const next = await scrollTops(page)
-        still = next.chat === last.chat && next.workspace === last.workspace ? still + 50 : 0
-        last = next
-        if (still >= 300) return last
-    }
-    throw new Error(`Scrolling never came to rest: ${JSON.stringify(last)}`)
-}
-
 // A real touch gesture through the DevTools protocol (Chromium only): the same path as a finger, so
 // touch-action, pointer capture and scrolling all apply.
 async function touchDrag(page, cdp, from, to, steps = 12) {
@@ -304,14 +289,14 @@ async function checkDuo(browser) {
         const before = await scrollTops(page)
         await touchDrag(page, cdp, [g.divider.left - 14, middle + 120], [g.divider.left - 14, middle - 120])
         await touchDrag(page, cdp, [g.content.left + 24, middle + 120], [g.content.left + 24, middle - 120])
-        const after = await settledScrollTops(page)
+        const after = await scrollTops(page)
         assert.ok(after.chat - before.chat > 100, `Chat scrolls next to the grip: ${JSON.stringify([before, after])}`)
         assert.ok(
             after.workspace - before.workspace > 100,
             `Alldone scrolls next to the grip: ${JSON.stringify([before, after])}`
         )
         await touchDrag(page, cdp, [g.divider.left + 7, middle + 120], [g.divider.left + 7, middle - 120])
-        const onGrip = await settledScrollTops(page)
+        const onGrip = await scrollTops(page)
         const gAfter = await geometry(page)
         assert.deepEqual(onGrip, after, 'A vertical swipe on the grip scrolls nothing')
         near(gAfter.now, g.now, 'and leaves the width', 1)

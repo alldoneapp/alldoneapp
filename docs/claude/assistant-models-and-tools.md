@@ -148,27 +148,6 @@ counting call. Coverage: `imageDownloadFallback.test.js` and the Responses compa
 `assistantHelper.test.js` (including workflow-style full tools, the exact 231,953 estimate,
 the 200K boundary, failed counting, cancellation and a 403 during counting).
 
-**Deferred tools count by name and description only (2026-12-23).** A one-message task chat was
-blocked at an estimated 201,481 tokens: the assistant had 243 tools, about 185 of them from MCP
-servers (mostly Linear), and 199 were deferred behind tool search. The preflight counted every
-deferred parameter schema, although the model gets a schema only when it loads the tool.
-`buildTokenCountingTools` now strips the parameters of `defer_loading` tools in the counting copy;
-the request itself is unchanged, and direct tools (also the `fallbackTools` of the retry without tool
-search) count in full. A local text count between the limit and 1.25 times the limit is also verified
-with `responses.inputTokens.count`, with the same fail-closed rules as above; text beyond that is
-blocked without a counting call.
-
-**A request over the limit is made smaller, not given up (2026-12-23, Karsten).** On a preflight block
-`createResponsesStream` retries in this order: (1) put the function schemas behind tool search if they
-were sent directly, which also applies to unattended runs although they normally switch it off;
-(2) shorten the longest messages (`oversizedRequest.js`), at most two passes. Nothing under 8,000 bytes
-is cut, the newest user message only when nothing else is left, and each cut leaves a marker telling
-the model that text is missing. Tool results are not cut there (they are JSON); the research recovery
-still shrinks them by structure. A request that stays too large, for example because of very many
-images or messages, still fails, and the chat says so. The log line is `request over the input limit;
-retrying smaller` with its `step`. An MCP server with more than 30 tools never reaches an unattended run
-whole: `open_mcp_app` (below) already covers that.
-
 **A chat image is fetchable, and `get_chat_attachment` used to say otherwise.** The tool and its
 fallback filtered `media.kind === 'file'`, while WhatsApp and web uploads store a photo as
 `kind: 'image'` — and `list_recent_chat_media` advertises those images together with their
@@ -261,15 +240,6 @@ thread context"), a delegate in a project called _MediAgents_ matched `/media/` 
 delegation tool under "assistant settings" is exactly what makes tool search miss it, and the
 overflow also pushed the real settings tools into an `assistant_settings_2` chunk. The prefix test
 now runs first.
-
-**The stored tool list is compressed JSON and expires after an hour with MCP tools (2026-12-23).**
-`getDynamicToolSchemasWithCache` keeps the list in memory (5 minutes) and in
-`runtimeCaches/dynamicToolSchemas/items`. It used to be stored as a map, which Firestore rejects beyond
-20 levels: with Linear's tools every write failed (`PERSISTED_WRITE_FAILED`) and each cold start asked
-the MCP servers again (1.8 s). It is now one gzip field, `dataGzip`. An entry without MCP tools still
-lives 30 days, because our own changes bump the cache version. A remote server's changes do not, so an
-entry with MCP tools is rebuilt after an hour, and a list built while a server did not respond is not
-stored at all.
 
 **MCP tools are grouped by app, and only what a run needs reaches the model (`Assistant/mcpAppGroups.js`).**
 `getReachableMcpTools` used to keep the first 60 tools of all MCP servers together and drop the rest
@@ -558,7 +528,6 @@ card on a comment that is not an assistant's counts only with the server's MCP s
 card, with an Undo on the card for the owner), `createCalendarEvent` (a suggested slot),
 `sendEmailDraft` and `archiveEmail` (message-level: removes INBOX). Every other action name is
 refused by the validator.
-`applyDayPlan` (AT-3354) is a server-only action: only `show_day_plan_card` can offer it (`daily-plan.md`).
 
 - **Prepared when the card is stored.** `prepareChatCardActions` checks as the run's user that every
   object exists and fits (a draft exists, a slot is in the future, a task is not done) and writes the
@@ -709,44 +678,6 @@ morgen verschieben“ + Verschieben, stacked, and Verschieben moved the task to 
 Tests: the AT-3243 block of `ChatUi/ChatUiCard.test.js` (popup opened with the task, nothing
 written, cancel, picked date and Someday feedback, Done unchanged, row layout, accessibility, the
 kept line on model cards and on two-task cards, an old pressed Postpone).
-
-**A card's object opens the same way in every chat (AT-3317, 2026-12-17).** Reported on the iPhone
-Duo: a tap on a generated task card did nothing; Karsten wants the cards to work in every chat, not
-only in Assistant Mode. Decided with him: in Anna a card opens like an Anna link (beside the chat in
-Both, otherwise the App view), and the task comment popup draws full cards, actions included.
-
-- **Cause.** `ChatUiObjectCard` (ObjectCard and every ObjectList row) and an in-app `Link` were plain
-  touchables that called `URLTrigger.processUrl` themselves. `AnnaShell.interceptLink` only sees
-  `a[href]`, so in Anna only (a phone, the Duo's outer display, the chat-only view) the tap moved the
-  app hidden behind the chat: the same defect AT-3316 fixed for task chips. The artifact card already
-  was a real link (AT-3209), which is why artifacts opened and tasks did not.
-- **One link for every card destination**: `ChatUi/ChatUiOpenLink.js`. On the web a `TouchableOpacity`
-  with `href` (React Native Web renders `<a>`) at `getAppLinkOrigin()`, checked by
-  `getSafeNavigationUrl`. Anna's capture handler takes the click first; anywhere else a plain click
-  `preventDefault`s and runs the router (whose route still checks access, and the card itself is read
-  with the viewer's own access as before); a modified click is the browser's. The card's buttons, forms
-  and pickers are unchanged.
-- **Hosts.** `ChatUiNavigationContext` runs before the router (the comment popup closes itself,
-  `onNavigateAway`); `ChatUiOpenerContext` lets a host take the path instead. AnnaShell provides it
-  around its `TaskChatPopup`, which sits outside the shell's click capture (AT-3244), so a card in
-  that popup closes it and opens through `present` like the popup's "Open chat"
-  (`openChatUiPathFromPopup`); a path Anna does not open goes to the router.
-- **The comment popup draws cards** (`Comment` via `CommentsList`, which passes the chat: `users` is
-  the `contacts` collection, and no card while the answer is loading). `ChatUiMessageCards` is the one
-  renderer for MessageItemBody and the popup (tool cards, then the model's card; MCP-stamped cards on a
-  member's comment). In the popup the cards sit on a `colors.Surface` panel inside the navy bubble,
-  and that bubble takes the bubble maximum width (`CHAT_BUBBLE_MAX_WIDTH`), else titles were cut to a
-  word beside "Open".
-- **Gotcha: the popup composer's focus.** On the desktop popover the focused composer shows its tool
-  row. A `mousedown` on a card blurred it, the row folded, the thread moved about 64px under the
-  pointer and the `click` landed elsewhere (nothing happened). The cards panel `preventDefault`s
-  `mousedown` (`keepComposerFocus`) except on text fields.
-- Not changed: a Link to a path Anna does not open (e.g. settings) still goes to the router in Anna,
-  as before.
-
-Tests: `ChatUi/ChatUiOpenLink.test.js`, the AT-3317 blocks of `Comment.test.js`, `CommentsList.test.js`
-and `AnnaShell.test.js`, `ChatUiCard.test.js`, and `browser-tests/at3317` (`--expect-broken` with a
-build of the old code reproduces the defect).
 
 **Cards outside the thread** (2026-12-03). Only the app's thread draws cards; every other surface
 reads text, and an answer may be a card with little or no text. One rule set, in

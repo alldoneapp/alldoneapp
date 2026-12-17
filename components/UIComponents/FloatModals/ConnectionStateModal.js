@@ -6,21 +6,8 @@ import Icon from '../../Icon'
 import CloseButton from '../../FollowUp/CloseButton'
 import { translate } from '../../../i18n/TranslationService'
 
-const TEXTS = {
-    online: ['Alldone is online', 'Alldone is online again, all functionalities are available'],
-    offline: [
-        'Alldone is offline',
-        'You can keep working with the data available on this device. Your changes will sync when Alldone is back online.',
-    ],
-    notesUnsynced: [
-        'A note is not synced yet',
-        'Your latest changes to it are saved on this device. Alldone keeps trying to sync them.',
-    ],
-}
-
 export default function ConnectionStateModal({ connectionState, closeModal }) {
     const isOnline = connectionState === 'online'
-    const [title, description] = TEXTS[connectionState]
 
     useEffect(() => {
         if (connectionState === 'online') {
@@ -43,10 +30,16 @@ export default function ConnectionStateModal({ connectionState, closeModal }) {
                     color={isOnline ? colors.UtilityGreen300 : colors.UtilityRed300}
                 />
                 <Text style={[localstyles.title, isOnline ? localstyles.titleOnline : localstyles.titleOffline]}>
-                    {translate(title)}
+                    {translate(`Alldone is ${isOnline ? 'online' : 'offline'}`)}
                 </Text>
             </View>
-            <Text style={localstyles.description}>{translate(description)}</Text>
+            <Text style={localstyles.description}>
+                {translate(
+                    isOnline
+                        ? 'Alldone is online again, all functionalities are available'
+                        : 'You can keep working with the data available on this device. Your changes will sync when Alldone is back online.'
+                )}
+            </Text>
             <CloseButton style={localstyles.closeButton} close={closeModal} />
         </View>
     )

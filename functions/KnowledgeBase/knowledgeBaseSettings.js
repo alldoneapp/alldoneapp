@@ -163,13 +163,12 @@ async function setKnowledgeBaseSettings({
             }
         }
 
-        // The news screening (AT-3126) is billed to the wiki's payer into the same cap, so it is
+        // The daily news screening (AT-3126) is billed to the wiki's payer into the same cap, so it is
         // changed by whoever may change the wiki (canManageKnowledgeBase above), never by an owner or
         // admin rule of its own. Only written when the save names it: the missing field IS the
-        // default (on, weekly staggered per project, automatic topics).
+        // default (on, automatic topics).
         const newsPatched =
             patch.newsScreeningEnabled !== undefined ||
-            patch.newsScreeningIntervalDays !== undefined ||
             patch.newsScreeningTopics !== undefined ||
             patch.newsScreeningDisabledReason !== undefined
         if (newsPatched) {
@@ -177,9 +176,6 @@ async function setKnowledgeBaseSettings({
             const wasNewsEnabled = resolveNewsScreeningSettings(current || {}).enabled
             const newsEnabled = patch.newsScreeningEnabled !== undefined ? patch.newsScreeningEnabled : wasNewsEnabled
             const newsScreening = { ...storedNews, enabled: newsEnabled, updatedAt: now, updatedBy: userId }
-            if (patch.newsScreeningIntervalDays !== undefined) {
-                newsScreening.intervalDays = patch.newsScreeningIntervalDays
-            }
             if (wasNewsEnabled && !newsEnabled) {
                 newsScreening.disabledAt = now
                 newsScreening.disabledBy = userId

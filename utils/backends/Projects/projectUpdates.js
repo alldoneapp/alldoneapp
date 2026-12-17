@@ -33,7 +33,6 @@ import {
     FEED_PROJECT_UNFOLLOWED,
     FEED_PROJECT_ESTIMATION_TYPE_CHANGED,
     FEED_PROJECT_ASSISTANT_CHANGED,
-    FEED_PUBLIC_FOR_ALL,
 } from '../../../components/Feeds/Utils/FeedsConstants'
 import TasksHelper from '../../../components/TaskListView/Utils/TasksHelper'
 import HelperFunctions from '../../HelperFunctions'
@@ -53,8 +52,6 @@ export function generateProjectObjectModel(currentMilliseconds, project = {}) {
         lastChangeDate: currentMilliseconds,
         name: project.name,
         color: project.color,
-        // Without it the object gets no readerIds and no member can load its Updates card.
-        isPublicFor: [FEED_PUBLIC_FOR_ALL],
     }
 }
 

@@ -6,7 +6,7 @@ import moment from 'moment'
 import DailyPlanEntry from '../../components/TaskListView/DailyPlan/DailyPlanEntry'
 import store from './store'
 
-// Synthetic data only. ?scenario=normal|milestone|suggestions, ?mobile for the phone layout.
+// Synthetic data only. ?scenario=normal|overload|nocal|milestone, ?mobile for the phone layout.
 const params = new URLSearchParams(window.location.search)
 const scenario = params.get('scenario') || 'normal'
 const mobile = params.has('mobile')
@@ -100,20 +100,13 @@ const build = () => {
             const id = `${projectId}-${index}`
             map[projectId][id] = task(projectId, id, name, {
                 estimations: { [-1]: ESTIMATES[k] },
-                priority: PRIORITIES[k],
+                priority: scenario === 'overload' && index < 5 ? 'must_do' : PRIORITIES[k],
                 timesPostponed: POSTPONED[k],
                 parentGoalId: index % 4 === 1 ? 'goal-1' : null,
                 daysOverdue: POSTPONED[k],
-                // Moved by a day, a week, or before the ladder step was recorded.
-                ...(scenario === 'suggestions' && index % 3 !== 0 ? { postponeStep: index % 3 === 1 ? 0 : 2 } : {}),
             })
         })
     })
-    if (scenario === 'suggestions') {
-        // Names as members write them: the lists show links, mentions and hashtags as tags.
-        map.product['product-3'].extendedName = 'Fix login flicker https://example.com/issues/42 before the release'
-        map.product['product-5'].extendedName = 'Plan Q1 OKRs with @Karla#karla #planning'
-    }
     map.product.meeting = task('product', 'meeting', 'Weekly sync', {
         calendarData: { start: { dateTime: 'x' }, end: { dateTime: 'y' } },
     })
@@ -129,12 +122,24 @@ const views = {
         freeMinutes: 450,
         meetingCount: 2,
     },
+    overload: {
+        status: 'ready',
+        workingHours: { start: '09:00', end: '18:00', isDefault: false },
+        windowMinutes: 540,
+        meetingMinutes: 330,
+        freeMinutes: 210,
+        meetingCount: 5,
+    },
+    nocal: {
+        status: 'noCalendar',
+        workingHours: { start: '09:00', end: '18:00', isDefault: true },
+        windowMinutes: 540,
+    },
 }
 
-// "milestone": the bottom project's goal has a dated milestone today, so its task is proposed as a Must ahead
-// of the project order with a visible reason.
+// "milestone": the bottom project's goal has a dated milestone today, so its work is planned ahead of
+// the project order with a visible reason.
 views.milestone = views.normal
-views.suggestions = views.normal
 const milestoneToday = moment().startOf('day').add(12, 'hours').valueOf()
 if (scenario === 'milestone') {
     store.dispatch({
@@ -149,46 +154,9 @@ if (scenario === 'milestone') {
                         scheduleMode: 'fixed',
                         progress: 'DYNAMIC_PERCENT',
                         dynamicProgress: 0,
-                        extendedName: 'File the tax return',
-                        assigneesIds: ['user-1'],
-                        parentDoneMilestoneIds: [],
-                        sortIndexByMilestone: {},
                     },
                 },
             },
-            openMilestonesByProjectInTasks: { home: [{ id: 'm-today', date: milestoneToday, done: false }] },
-            doneMilestonesByProjectInTasks: { home: [] },
-        },
-    })
-}
-
-// "suggestions": two projects with a goal of a rolling milestone, far enough away to protect nothing.
-if (scenario === 'suggestions') {
-    const date = moment().add(40, 'days').startOf('day').add(12, 'hours').valueOf()
-    const goal = (extendedName, dynamicProgress) => ({
-        'goal-1': {
-            id: 'goal-1',
-            extendedName,
-            startingMilestoneDate: date,
-            completionMilestoneDate: date,
-            scheduleMode: 'dynamic',
-            progress: 'DYNAMIC_PERCENT',
-            dynamicProgress,
-            assigneesIds: ['user-1'],
-            parentDoneMilestoneIds: [],
-            sortIndexByMilestone: {},
-        },
-    })
-    const open = [{ id: 'm-later', date, done: false }]
-    store.dispatch({
-        type: 'harness/merge',
-        state: {
-            goalsByProjectInTasks: {
-                product: goal('Launch the new onboarding for all workspaces #growth', 40),
-                home: goal('Family calendar', 0),
-            },
-            openMilestonesByProjectInTasks: { product: open, home: open },
-            doneMilestonesByProjectInTasks: { product: [], home: [] },
         },
     })
 }

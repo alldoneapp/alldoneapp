@@ -44,13 +44,8 @@ const DYNAMIC_KEY_SITES = [
     },
     {
         // components/UIComponents/FloatModals/ConnectionStateModal.js
-        site: 'TEXTS[connectionState]',
-        keys: [
-            'Alldone is online',
-            'Alldone is offline',
-            'A note is not synced yet',
-            'Your latest changes to it are saved on this device. Alldone keeps trying to sync them.',
-        ],
+        site: "`Alldone is ${isOnline ? 'online' : 'offline'}`",
+        keys: ['Alldone is online', 'Alldone is offline'],
     },
     {
         // components/UIComponents/FloatModals/DescriptionModal/DescriptionModal.js

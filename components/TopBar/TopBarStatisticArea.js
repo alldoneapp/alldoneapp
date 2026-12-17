@@ -9,8 +9,8 @@ import TasksStatisticsArea from './TasksStatisticsArea'
 import { PLAN_STATUS_PREMIUM } from '../Premium/PremiumHelper'
 
 // `showTasksStatistics`: AnnaTopStrip drops the done-task count in a window too narrow for the chat
-// beside Alldone, where it would run into the Home button in the middle. `compact`: icons instead of
-// labels, when the strip's left side would otherwise run into it. No XP bar here since AT-3068
+// beside Alldone, where it would run into the view switch in the middle. `compact`: icons instead of
+// labels, when the strip's left side would otherwise run into the switch. No XP bar here since AT-3068
 // (2026-11-17): the header shows gold, the task count and quota/premium only.
 export default function TopBarStatisticArea({ showTasksStatistics = true, compact }) {
     // AnnaTopStrip passes `compact` from its own room: there Alldone's small-screen flag, measured

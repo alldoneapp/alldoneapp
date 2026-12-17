@@ -230,7 +230,7 @@ refresher, once per JS context. A release published mid-session (`info/version` 
 `Observers.js`) no longer raises the popup at once in the shell: `checkShellOtaNow()` fetches the
 bundle first, the popup follows when it is queued (a Reload before that would boot the old bundle
 again). Every deliberate reload goes through `appReloader.reload`, which in the shell first calls
-`applyQueuedShellUpdate()`: detach active Firestore watchers, wait until Firestore has terminated (so
+`applyQueuedShellUpdate()`: detach active Firestore watchers, terminate Firestore (5s cap, so
 `IndexedDbPersistence.shutdown()` removes its `pagehide` handler and closes its IndexedDB handle
 before `WKWebView` navigates — on 2026-12-15 a 1.5s cap timed out mid-boot behind
 `selectRandomSomedayTask`'s pre-reload queries and deadlocked the new page's Firestore for 6 minutes
@@ -245,21 +245,6 @@ checks and downloads never swap the running bundle (pinned in `shellOtaUpdater.t
 `__tests__/utils/ObserversShellUpdate.test.js`). Checked in the iPhone Duo simulator: a queued
 bundle, `set()` after terminate, the new bundle booted. A device running a release from before
 this receives it silently once; only after that one restart do later releases show the popup.
-
-**The bundle switches only once Firestore has stopped, and the page after it is checked early**
-(2026-12-25). `terminate()` waits behind everything already in the SDK queue, which during the
-initial sync took longer than the 5s allowed until then. The switch went ahead anyway and the new
-page showed "Not up to date" with no tasks and no OKRs for six minutes. `shutDownFirestore` now
-reports whether it finished, with a 20s ceiling (`SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS`); at the
-ceiling the bundle stays queued and the caller reloads the ordinary way. While it waits,
-`ShellUpdateNotice` covers the app with "Preparing update": the client is already shutting down, so
-anything typed or ticked then would be lost. Second line of defence:
-`applyQueuedShellUpdate` leaves a one-time marker (`utils/shellUpdateReloadMarker.js`), and
-`connectionHealth` checks the page that consumes it after 15s without server contact. Server read and
-cache read both silent for 5s means the SDK queue is blocked: the client is replaced
-(`firestore-update_reload_hang` in `runtimeErrors`). A cache read that settles means a working client
-with a bad connection, which gets the ordinary transport restart, never a reload. The replacement
-page carries no marker, so this cannot loop.
 
 **A mandatory release waits for its bundle in the shell too** (2026-12-14). `info/version.isMandatory`
 is only ever set by hand (deploys bump the version without it); in browsers it still raises the
@@ -441,37 +426,3 @@ Pinned by the "waking without a connection signal" cases in
 `__tests__/FloatModals/EndDayStatisticsModalReconnect.test.js`, the automatic-retry cases in
 `utils/newDayProjectLoader.test.js`, and `userStatisticsRead.test.js`, `newDayDiagnostics.test.js`
 and `reportNewDayStatisticsError.test.js`.
-
-**The new-day popup opens only on a server-confirmed day status (AT-3326, 2026-12-20).** On a cold
-start `statisticsModalDate` first comes from this device's caches (`UserDataCache`, the optimistic
-boot, the SDK cache). After the day was started on another computer they still said "yesterday",
-and the popup flashed up until `readNewDayAcknowledgement` (the REST read straight from the
-server) or the next user snapshot corrected it. Decided with the product owner ("Option 1"):
-sync the status quietly at start without blocking the app, and open the popup only when the
-server answer for **this account and this local day** says the day was not started
-(`utils/newDayServerStatus.js`, `isNewDayConfirmedByServer`). Rules:
-
-- A cached or initial value, a read that is still running, offline (browser, manual mode or
-  `connectionState === 'offline'`), a failed read and a missing user document all leave the
-  popup closed. There is no substitute popup and no error message; the offline card inside the
-  popup still exists for a connection lost **after** it opened.
-- The statistics load (and the day-rate catch-up it can ask for) also waits for the
-  confirmation, so a device whose day was started elsewhere reads nothing.
-- Checks again: on a connection change and a page return (as before), after a failed read on
-  `NEW_DAY_STATUS_RETRY_DELAYS_MS` (5 s up to 5 min, quiet, one journal entry per failure
-  streak), when an optimistic boot's Auth confirmation arrives (`subscribeOptimisticSession`;
-  no read while it is pending, the REST read needs `auth().currentUser`), and at local midnight.
-- Stale answers: one read at a time; the answer is dropped when the account changed (effect
-  disposal + `checkAccount`) and replaced by a new read when the local day changed while it ran.
-  The confirmation carries `userId` and `dayKey`, so an answer from yesterday stops counting at
-  midnight. A signal during a read reads again only if that read fails. The mount-time run of
-  the connection-signal effect no longer adds a second read.
-- Unchanged: `needToAcknowledgeNewDay`, the "Start new day" flow, the cross-device dismissal
-  and reloads, and the daily-reload **hold**, which still follows the local day state (a page
-  kept open across midnight waits for the day to be started before it reloads).
-- `popup-open` is recorded when the popup may actually show, not on the cached state.
-
-Pinned by `__tests__/FloatModals/NewDayServerConfirmation.test.js` (real `NewDayPopupHost` in App,
-Assistant and Both: stale-cache cold start, regular start, offline + reconnect, failed read +
-retry, account and day changes, optimistic boot), `utils/newDayServerStatus.test.js` and the
-AT-3326 cases in the two `EndDayStatisticsModal*` suites.

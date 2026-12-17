@@ -18,11 +18,9 @@ import ServerTime from './Properties/ServerTime'
 import UserTimezone from './Properties/UserTimezone'
 import Theme from './Properties/Theme'
 import Appearance from './Properties/Appearance'
-import HomeMode from './Properties/HomeMode'
 import Language from './Properties/Language'
 import AutoPostponeAfterDaysOverdue from './Properties/AutoPostponeAfterDaysOverdue'
 import { useTranslator } from '../../../i18n/TranslationService'
-import { getHomeMode } from '../../../utils/homeMode'
 import Header from './Header'
 import DefaultProject from './Properties/DefaultProject/DefaultProject'
 import PublicBookingSettings from './Properties/PublicBookingSettings'
@@ -31,7 +29,6 @@ import AnalyticsConsent from './Properties/AnalyticsConsent'
 import AutoArchiveProjectsAfterDays from './Properties/AutoArchiveProjectsAfterDays'
 import FeatureModelsSection from './Properties/FeatureModelsSection'
 import DictationMicrophone from './Properties/DictationMicrophone'
-import DictationTranscription from './Properties/DictationTranscription'
 
 const Customizations = () => {
     useTranslator()
@@ -68,7 +65,6 @@ const Customizations = () => {
                 {!mobile && <View style={localStyles.columnsSpacer} />}
 
                 <View style={localStyles.settingsColumn}>
-                    <HomeMode userId={loggedUser.uid} homeMode={getHomeMode(loggedUser)} />
                     <Appearance userId={loggedUser.uid} />
                     <Theme userId={loggedUser.uid} themeName={loggedUser.themeName} />
                     <AutoPostponeAfterDaysOverdue
@@ -87,7 +83,6 @@ const Customizations = () => {
                         notificationEmail={loggedUser.notificationEmail}
                     />
                     <DictationMicrophone />
-                    <DictationTranscription userId={loggedUser.uid} />
                     <AnalyticsConsent />
                     <ServerTime />
                     <UserTimezone />

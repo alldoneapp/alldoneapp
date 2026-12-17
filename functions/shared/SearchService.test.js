@@ -1,4 +1,4 @@
-const { SearchService, ENTITY_TYPES, SEARCH_INDICES } = require('./SearchService')
+const { SearchService, ENTITY_TYPES } = require('./SearchService')
 
 describe('SearchService metadata extraction', () => {
     test('does not throw for malformed task date fields', () => {
@@ -271,79 +271,5 @@ describe('SearchService explicit project scope', () => {
             'user-1',
             expect.objectContaining({ projectId: 'project-1' })
         )
-    })
-})
-
-describe('SearchService artifacts support', () => {
-    test('registers dev_artifacts index, metadata extraction and snippet generation', () => {
-        expect(ENTITY_TYPES.ARTIFACTS).toBe('artifacts')
-        expect(SEARCH_INDICES.ARTIFACTS).toBe('dev_artifacts')
-
-        const service = new SearchService()
-        expect(
-            service.extractMetadata(
-                {
-                    isPrivate: true,
-                    userId: 'owner-1',
-                    kind: 'web',
-                    entryPath: 'index.html',
-                    versionCount: 3,
-                    lastEditionDate: 1781676500000,
-                    created: 1781600000000,
-                },
-                ENTITY_TYPES.ARTIFACTS
-            )
-        ).toEqual({
-            lastModified: '2026-06-17T06:08:20.000Z',
-            created: '2026-06-16T08:53:20.000Z',
-            private: true,
-            owner: 'owner-1',
-            kind: 'web',
-            entryPath: 'index.html',
-            versionCount: 3,
-        })
-
-        const snippet = service.generateSnippet(
-            {
-                title: 'Churn dashboard',
-                description: 'Monthly plan overview',
-                content: 'Enterprise churn dropped to 1.8% in Q3.',
-            },
-            { keywords: ['churn'] },
-            ENTITY_TYPES.ARTIFACTS
-        )
-        expect(snippet).toContain('Enterprise churn dropped to 1.8%')
-    })
-
-    test('includes artifacts in executeSearch when type is all or artifacts', async () => {
-        const service = new SearchService()
-        service.initialized = true
-        jest.spyOn(service, 'getUserProjects').mockResolvedValue([{ id: 'p1', name: 'Growth', active: true }])
-        jest.spyOn(service, 'parseSearchQuery').mockResolvedValue({
-            originalQuery: 'churn',
-            keywords: ['churn'],
-            dateFilter: null,
-            mentions: [],
-            projects: [],
-        })
-        const spy = jest.spyOn(service, 'searchEntityType').mockImplementation(async entityType => {
-            if (entityType === ENTITY_TYPES.ARTIFACTS) {
-                return [{ id: 'a1', type: 'artifacts', projectId: 'p1', title: 'Churn dashboard' }]
-            }
-            return []
-        })
-
-        const allResult = await service.executeSearch('user-1', { query: 'churn', type: 'all' })
-        expect(spy).toHaveBeenCalledWith(
-            ENTITY_TYPES.ARTIFACTS,
-            expect.anything(),
-            expect.anything(),
-            undefined,
-            50,
-            'user-1',
-            undefined
-        )
-        expect(allResult.results.artifacts).toHaveLength(1)
-        expect(allResult.totalResults).toBe(1)
     })
 })

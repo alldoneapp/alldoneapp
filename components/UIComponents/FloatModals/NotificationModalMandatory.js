@@ -34,13 +34,9 @@ export default function NotificationModalMandatory() {
 }
 
 const localstyles = StyleSheet.create({
-    // AT-3336: never wider than the overlay's safe content box (a narrow phone, the iPhone Duo's
-    // outer display beside its status-bar column), and a minimum rather than a fixed height, so
-    // the copy can wrap onto another line without pushing Refresh out of the card.
     container: {
         width: 317,
-        maxWidth: '100%',
-        minHeight: 184,
+        height: 184,
         backgroundColor: colors.Secondary400,
         padding: 16,
         borderRadius: 4,

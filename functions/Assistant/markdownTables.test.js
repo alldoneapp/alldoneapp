@@ -69,7 +69,6 @@ describe('assistant markdown table conversion', () => {
                         alignments: ['left', 'center', 'right'],
                     },
                 },
-                attributes: {},
             },
         ])
     })

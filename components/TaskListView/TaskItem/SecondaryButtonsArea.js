@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 import AppPopover from '../../UIComponents/ModalShell/AppPopover'
 
@@ -26,7 +26,6 @@ import { objectIsPublicForLoggedUser } from '../../TaskListView/Utils/TasksHelpe
 import { isInboxSummaryGmailTask } from '../../../utils/Gmail/gmailTaskUtils'
 import { prepareTaskFocusChange } from '../../../utils/taskFocusInteraction'
 import useFloatPopupLock from '../../../hooks/useFloatPopupLock'
-import { getActionBarSpacing } from './TaskEditorLayout'
 
 export default function SecondaryButtonsArea({
     tmpTask,
@@ -59,7 +58,6 @@ export default function SecondaryButtonsArea({
     isPending,
     parentInTaskOutOfOpen,
     createSubtask,
-    availableWidth,
 }) {
     const smallScreen = useSelector(state => state.smallScreen)
     const loggedUserId = useSelector(state => state.loggedUser.uid)
@@ -72,37 +70,7 @@ export default function SecondaryButtonsArea({
     const blockShortcuts = useSelector(state => state.blockShortcuts)
     const isLockedGmailTask = isInboxSummaryGmailTask(tmpTask)
 
-    const showDueDateOrTranscribe =
-        loggedUserCanUpdateObject && !tmpTask.done && taskViewToggleSection !== 'Workflow' && !isLockedGmailTask
-    const showFocusButton = !!loggedUserCanUpdateObject
-    const showParentGoalButton =
-        loggedUserCanUpdateObject && !isAssistant && !tmpTask.isSubtask && hasName && accessGranted
-    const showFollowUpButton = !adding && tmpTask.done && loggedUserCanUpdateObject && !isAssistant
-    const showMoreButton = !!loggedUserCanUpdateObject
-    // OpenDvButton and PrivacyButton/CommentButton are always there.
-    const controlCount =
-        2 +
-        [showDueDateOrTranscribe, showFocusButton, showParentGoalButton, showFollowUpButton, showMoreButton].filter(
-            Boolean
-        ).length
-
-    // A narrow editor (iPhone Duo outer display beside its status column, AT-3324) cannot hold the
-    // regular spacing: the bar did not shrink and pushed Save out past the editor's border.
-    const spacing = smallScreen ? getActionBarSpacing({ availableWidth, controlCount }) : null
-    const spacingGap = spacing ? spacing.gap : null
-    const spacingButtonWidth = spacing ? spacing.buttonWidth : null
-    const buttonItemStyle = useMemo(() => {
-        if (spacingGap === null) return { marginRight: smallScreen ? 8 : 4 }
-        return spacingButtonWidth < 40
-            ? {
-                  marginRight: spacingGap,
-                  width: spacingButtonWidth,
-                  paddingLeft: 0,
-                  paddingRight: 0,
-                  justifyContent: 'center',
-              }
-            : { marginRight: spacingGap }
-    }, [smallScreen, spacingGap, spacingButtonWidth])
+    const buttonItemStyle = { marginRight: smallScreen ? 8 : 4 }
 
     const loggedSetDueDateBeforeSave = (task, date, isObserved) => {
         setDueDateBeforeSave(date, isObserved)
@@ -201,9 +169,8 @@ export default function SecondaryButtonsArea({
     const handleSetParentGoal = (goal, goalProjectId) => setParentGoalBeforeSave(goal, goalProjectId)
 
     return (
-        <View style={[localStyles.container, spacing ? localStyles.containerCompact : undefined]}>
+        <View style={localStyles.container}>
             <OpenDvButton
-                compact={!!spacing}
                 showButtonSpace={showButtonSpace}
                 onOpenDetailedView={onOpenDetailedView}
                 buttonItemStyle={buttonItemStyle}
@@ -211,33 +178,36 @@ export default function SecondaryButtonsArea({
                 disabled={(adding && !hasName) || isLoadingGoal}
             />
 
-            {showDueDateOrTranscribe && (
-                <>
-                    {tmpTask.calendarData ? (
-                        <TranscribeButton
-                            task={tmpTask}
-                            projectId={projectId}
-                            style={buttonItemStyle}
-                            disabled={!hasName || !accessGranted || isLoadingGoal}
-                            shortcutText={'R'}
-                            onDismissPopup={onDismissPopup}
-                        />
-                    ) : (
-                        <DueDateButton
-                            task={tmpTask}
-                            projectId={projectId}
-                            style={buttonItemStyle}
-                            disabled={!hasName || !accessGranted || isLoadingGoal}
-                            inEditTask={true}
-                            saveDueDateBeforeSaveTask={loggedSetDueDateBeforeSave}
-                            setToBacklogBeforeSaveTask={loggedSetToBacklogBeforeSave}
-                            onDismissPopup={onDismissPopup}
-                            shortcutText={'R'}
-                            isObservedTask={isObservedTask}
-                        />
-                    )}
-                </>
-            )}
+            {loggedUserCanUpdateObject &&
+                !tmpTask.done &&
+                taskViewToggleSection !== 'Workflow' &&
+                !isLockedGmailTask && (
+                    <>
+                        {tmpTask.calendarData ? (
+                            <TranscribeButton
+                                task={tmpTask}
+                                projectId={projectId}
+                                style={buttonItemStyle}
+                                disabled={!hasName || !accessGranted || isLoadingGoal}
+                                shortcutText={'R'}
+                                onDismissPopup={onDismissPopup}
+                            />
+                        ) : (
+                            <DueDateButton
+                                task={tmpTask}
+                                projectId={projectId}
+                                style={buttonItemStyle}
+                                disabled={!hasName || !accessGranted || isLoadingGoal}
+                                inEditTask={true}
+                                saveDueDateBeforeSaveTask={loggedSetDueDateBeforeSave}
+                                setToBacklogBeforeSaveTask={loggedSetToBacklogBeforeSave}
+                                onDismissPopup={onDismissPopup}
+                                shortcutText={'R'}
+                                isObservedTask={isObservedTask}
+                            />
+                        )}
+                    </>
+                )}
 
             {adding ? (
                 <PrivacyButton
@@ -263,7 +233,7 @@ export default function SecondaryButtonsArea({
                 />
             )}
 
-            {showFocusButton && (
+            {loggedUserCanUpdateObject && (
                 <Hotkeys
                     keyName={'alt+f'}
                     disabled={!hasName || !accessGranted || blockShortcuts || isLoadingGoal}
@@ -291,7 +261,7 @@ export default function SecondaryButtonsArea({
                 </Hotkeys>
             )}
 
-            {showParentGoalButton && (
+            {loggedUserCanUpdateObject && !isAssistant && !tmpTask.isSubtask && hasName && accessGranted && (
                 <AppPopover
                     content={
                         showParentGoalModalUI ? (
@@ -338,7 +308,7 @@ export default function SecondaryButtonsArea({
                 </AppPopover>
             )}
 
-            {showFollowUpButton && (
+            {!adding && tmpTask.done && loggedUserCanUpdateObject && !isAssistant && (
                 <FollowUpButton
                     buttonText={translate('Follow up')}
                     task={tmpTask}
@@ -352,7 +322,7 @@ export default function SecondaryButtonsArea({
                 />
             )}
 
-            {showMoreButton && (
+            {loggedUserCanUpdateObject && (
                 <TaskMoreButton
                     editing={!adding}
                     formType={adding ? 'new' : 'edit'}
@@ -385,11 +355,5 @@ export default function SecondaryButtonsArea({
 const localStyles = StyleSheet.create({
     container: {
         flexDirection: 'row',
-    },
-    // Last resort below the narrowest supported width: the group gives way instead of pushing Save
-    // (MainButtonsArea, painted after it) out of the bar.
-    containerCompact: {
-        flexShrink: 1,
-        minWidth: 0,
     },
 })

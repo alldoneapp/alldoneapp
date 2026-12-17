@@ -1,24 +1,44 @@
 import moment from 'moment'
 
-import { localizedMoment } from '../../../i18n/localizedMoment'
 import { translate } from '../../../i18n/TranslationService'
 import {
     DESTINATION_SOMEDAY,
     MILESTONE_OVERDUE,
     MILESTONE_UPCOMING,
+    RULE_DO_LATER,
     RULE_FOCUS,
+    RULE_GOAL,
     RULE_MILESTONE_AT_RISK,
-    RULE_WORKED_ON_YESTERDAY,
+    RULE_NO_ROOM,
+    RULE_RANKED,
+    RULE_YOU,
     RULE_YOUR_MUST,
+    RULE_YOUR_PRIORITY,
+    TIER_COULD,
+    TIER_MUST,
+    TIER_SHOULD,
+    formatPlanDuration,
     getDestinationDate,
-    getGoalWorkDay,
+    isMilestoneImminent,
 } from '../../../utils/dailyPlan/dailyPlanModel'
+import { getTaskPriorityLabel } from '../../../utils/TaskPriority'
+
+export const TIER_LABEL_KEYS = {
+    [TIER_MUST]: 'Must do',
+    [TIER_SHOULD]: 'Should do',
+    [TIER_COULD]: 'Could do',
+}
+
+export const TIER_SHORT_KEYS = {
+    [TIER_MUST]: 'dailyPlan tier short must',
+    [TIER_SHOULD]: 'dailyPlan tier short should',
+    [TIER_COULD]: 'dailyPlan tier short could',
+}
 
 /** "Thu 26 Nov" (with the year when it is not this year). */
 export const formatPlanDate = (date, nowMs = Date.now()) => {
-    const value = localizedMoment(date)
-    const dayAndMonth = value.locale() === 'de' ? 'dd D. MMM' : 'ddd D MMM'
-    return value.format(value.year() === moment(nowMs).year() ? dayAndMonth : `${dayAndMonth} YYYY`)
+    const value = moment(date)
+    return value.format(value.year() === moment(nowMs).year() ? 'ddd D MMM' : 'ddd D MMM YYYY')
 }
 
 /** "Milestone Thu 26 Nov" / "Milestone Thu 26 Nov overdue" for an active goal milestone, else ''. */
@@ -31,44 +51,57 @@ export const getMilestoneText = (candidate, nowMs = Date.now()) => {
     )
 }
 
-/** "you worked on this goal yesterday"; on a Monday "… on Friday" (`getGoalWorkDay`). */
-export const getGoalWorkText = (nowMs = Date.now()) =>
-    translate(
-        moment(nowMs).diff(getGoalWorkDay(nowMs), 'days') > 1 ? 'dailyPlan reason friday' : 'dailyPlan reason yesterday'
-    )
-
-/** Why Anna made the task a Must, in a few words behind its name. */
-export const getMustReason = ({ rule, candidate }, nowMs = Date.now()) => {
-    if (rule === RULE_YOUR_MUST) return translate('dailyPlan reason your must')
-    if (rule === RULE_FOCUS) return translate('dailyPlan reason focus')
-    if (rule === RULE_MILESTONE_AT_RISK) return getMilestoneText(candidate, nowMs)
-    if (rule === RULE_WORKED_ON_YESTERDAY) return getGoalWorkText(nowMs)
-    return translate('dailyPlan reason ranked')
-}
-
-/** `key` for several, `key one` for exactly one ("1 task is", "5 tasks are"). */
-export const translateCount = (key, count, params = {}) =>
-    translate(count === 1 ? `${key} one` : key, { ...params, count })
-
-/** What the button of the plan step does; the Should part only when there is one. */
-export const getMustApplyText = ({ mustCount, shouldCount }) => {
-    if (mustCount === 0 && shouldCount === 0) return translate('dailyPlan must apply none')
-    if (shouldCount === 0) return translateCount('dailyPlan must apply', mustCount)
-    if (mustCount === 0) return translateCount('dailyPlan should apply', shouldCount)
-    return translate('dailyPlan must should apply', { must: mustCount, should: shouldCount })
-}
-
-/** "On workdays you usually finish 30–35 tasks.", '' when that is not known. */
-export const getUsualText = throughput => {
-    const usual = throughput?.usual
-    if (!usual) return ''
-    return translate(throughput.weekend ? 'dailyPlan usual weekend' : 'dailyPlan usual workday', {
-        range: usual.min === usual.max ? `${usual.min}` : `${usual.min}–${usual.max}`,
+/**
+ * The visible explanation of a milestone at risk: when it is, how much goal work is due, how much of
+ * it today needs, and that it was planned ahead of the project order.
+ */
+export const getMilestoneRiskText = (row, nowMs = Date.now()) => {
+    const { candidate, detail } = row
+    const milestone = getMilestoneText(candidate, nowMs)
+    if (!detail) return milestone
+    return translate('dailyPlan reason milestone at risk', {
+        milestone,
+        days: detail.workdaysLeft,
+        share: formatPlanDuration(detail.shareMinutes),
+        effort: formatPlanDuration(detail.effortMinutes),
     })
 }
 
+/** Why the row is where it is, in one short line. */
+export const getRowReason = (row, nowMs = Date.now()) => {
+    const { candidate } = row
+    switch (row.rule) {
+        case RULE_YOUR_MUST:
+            return translate('dailyPlan reason your must')
+        case RULE_FOCUS:
+            return translate('dailyPlan reason focus')
+        case RULE_YOUR_PRIORITY:
+            return translate('dailyPlan reason your priority', {
+                priority: translate(getTaskPriorityLabel(candidate.priority)),
+            })
+        case RULE_MILESTONE_AT_RISK:
+            return `${getMilestoneRiskText(row, nowMs)} · ${translate('dailyPlan reason ahead of project order')}`
+        case RULE_GOAL: {
+            const milestone = getMilestoneText(candidate, nowMs)
+            return milestone
+                ? translate('dailyPlan reason goal milestone', { milestone })
+                : translate('dailyPlan reason goal')
+        }
+        case RULE_RANKED:
+            return translate('dailyPlan reason ranked')
+        case RULE_DO_LATER:
+            return translate('dailyPlan reason do later')
+        case RULE_YOU:
+            return translate('dailyPlan reason you')
+        case RULE_NO_ROOM:
+        default:
+            return row.detail && isMilestoneImminent(candidate.milestone)
+                ? translate('dailyPlan reason milestone no room', { reason: getMilestoneRiskText(row, nowMs) })
+                : translate('dailyPlan reason no room')
+    }
+}
+
 const DESTINATION_LABEL_KEYS = {
-    '1d': 'Tomorrow',
     '3d': 'dailyPlan destination 3d',
     '1w': 'dailyPlan destination 1w',
     '1m': 'dailyPlan destination 1m',
@@ -78,12 +111,7 @@ const DESTINATION_LABEL_KEYS = {
     [DESTINATION_SOMEDAY]: 'Someday',
 }
 
-/** "In 1 week"; for a date picked in the popup "In 12 days". */
-export const getDestinationLabel = (key, nowMs = Date.now()) => {
-    if (DESTINATION_LABEL_KEYS[key]) return translate(DESTINATION_LABEL_KEYS[key])
-    const days = moment(getDestinationDate(key, nowMs)).startOf('day').diff(moment(nowMs).startOf('day'), 'days', true)
-    return translate('dailyPlan destination days', { count: Math.round(days) })
-}
+export const getDestinationLabel = key => translate(DESTINATION_LABEL_KEYS[key] || 'Someday')
 
 /** "Thu 26 Nov" (with the year when it is not this year); empty for Someday. */
 export const getDestinationDateText = (key, nowMs = Date.now()) => {

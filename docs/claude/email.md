@@ -185,18 +185,6 @@ this tag", but only once every project with unread chats has registered `loaded`
 first snapshots), so it does not flash while messages arrive. The single-project view keeps its
 header (it carries the page navigation) and the local line.
 
-**The project line sticks while its emails scroll by (AT-3355, 2026-12-24).** On the Unread filter
-`ChatsByProject` passes `sticky` to `ProjectHeader`, so "Archive emails", "Mark as read" and the menu
-stay in reach down a long list. Decided with Karsten: the project line only (not the All projects
-line, which would cost another 56px), and only on Unread; "All" is unchanged. It is plain
-`position: sticky; top: 0`: the scroll container is the `ScrollView` inside `CustomScrollView`
-(`#main-task-list-viewport`), which starts below the top bar, so no offset is needed, and the project
-section is the containing block, so the next project's line pushes the current one out. An
-`overflow: hidden` on any View between the two (`ProjectSection`, `ChatsView`) would silently stop it.
-Do not combine `sticky` with `allowProjectPostpone`: the swipe wrapper is only as tall as the line. The
-connection pill (`CONNECTION_OVERLAY_TOP`, 76) floats below the 56px line. Pinned by
-`ChatsByProject.test.js`, `ProjectHeaderLineExit.test.js` and `browser-tests/at3355`.
-
 **Unread comments are read by id, never as "the newest N" (AT-3149, 2026-11-24).** The chip said
 "Unread 2" and the list showed one email: `useGetUnreadChatMessages` read the newest "unread + 5"
 comments of the chat and kept the unread ones. In a "Daily emails" topic newer emails are read or
@@ -337,19 +325,6 @@ All Projects). All archive presses go through the provider's wrapped `archiveLin
 must not require the store itself: that cost ~4.4s in a cold Jest cache and timed out the first
 archive test on master pipeline 3085791241. Pinned by `lastUnreadRedirect.test.js` and
 `lastUnreadRedirect.wiring.test.js`.
-
-**AT-3380 (2026-12-28, decided with Karsten): the "Home opens" setting picks the destination.** The step
-"nothing unread left" used to open the task list for everyone, which for somebody working in the
-assistant is nearly always All Projects (the list behind the chat at app start). Now `openHomeFromChats`
-reads `getHomeMode` (`users/{uid}.homeMode`, `web-shell-and-popups.md`), whatever view the messages were
-cleared in: `assistant` (also an account without a mode) opens the assistant's chat alone, like Home;
-`app` opens the AT-3108 task list, NOT Home's All Projects list, and leaves Both like Home does. When it
-fires is unchanged: the view decides (one project counts alone), grey before leaving. The redirect runs
-from a store listener outside React, so AnnaShell registers its actions in `Anna/annaHomeBridge.js`;
-without a shell (shared links) the task list opens. New end of a watch: Alldone no longer on screen
-(`isAppShown`), because the route still says Chats behind the assistant's chat and a late clear would
-otherwise pull the person out of it. Pinned by the AT-3380 blocks of `lastUnreadRedirect.test.js` and
-`AnnaShell.test.js`, and `browser-tests/at3380`.
 
 ## Every email gets a Gmail label: fallback labels and bounded retries (AT-3102, 2026-11-18)
 

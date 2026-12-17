@@ -215,36 +215,4 @@ describe('AT-2803 — the original date of a postponed recurring task', () => {
 
         expect(storedOriginal()).toBeUndefined()
     })
-
-    // AT-3177: the same writes also set where the auto-postpone ladder continues.
-    describe('the auto-postpone ladder follows a manual postpone', () => {
-        const often = overrides => buildTask({ recurrence: 'never', timesPostponed: 22, ...overrides })
-        const lastWrite = () => taskWrites()[taskWrites().length - 1].data
-        const inDays = days => moment().add(days, 'days').startOf('day').add(8, 'hours').valueOf()
-
-        it.each([
-            [1, 0], // tomorrow → 3 days next
-            [3, 1], // 3 days → 1 week
-            [7, 2], // 7 days → 1 month
-        ])('%i days sets option %i', async (days, step) => {
-            await setTaskDueDate(PROJECT_ID, 'task-r', inDays(days), often(), false, null)
-            expect(lastWrite()).toMatchObject({ postponeStep: step, timesPostponed: { __increment: 1 } })
-        })
-
-        it('Someday sets the last option', async () => {
-            await setTaskToBacklog(PROJECT_ID, 'task-r', often(), false, null)
-            expect(lastWrite().postponeStep).toBe(6)
-        })
-
-        it('an earlier date, a date today, and an observer’s own date leave it alone', async () => {
-            await setTaskDueDate(PROJECT_ID, 'task-r', inDays(2), often({ dueDate: inDays(5) }), false, null)
-            expect(lastWrite()).not.toHaveProperty('postponeStep')
-            await setTaskDueDate(PROJECT_ID, 'task-r', inDays(0), often({ dueDate: inDays(-4) }), false, null)
-            expect(lastWrite()).not.toHaveProperty('postponeStep')
-            await setTaskDueDate(PROJECT_ID, 'task-r', inDays(7), often(), true, null)
-            expect(lastWrite()).not.toHaveProperty('postponeStep')
-            await setTaskToBacklog(PROJECT_ID, 'task-r', often(), true, null)
-            expect(lastWrite()).not.toHaveProperty('postponeStep')
-        })
-    })
 })

@@ -54,7 +54,6 @@ import NavigationService from '../../utils/NavigationService'
 import {
     addProtocol,
     checkIfUrlBelongsToProjectInTheList,
-    getAppLinkOrigin,
     getAppLinkPathname,
     handleNestedLinks,
     isValidHost,
@@ -886,7 +885,7 @@ export default function LinkTag({
                         : { textDecoration: 'none', cursor: disabled ? 'default' : 'pointer' },
                     aTagStyle
                 )}
-                href={getLinkTagHref(linkUrl)}
+                href={getSafeNavigationUrl(linkUrl) || undefined}
                 target="_blank"
                 onClick={e => {
                     e.stopPropagation()
@@ -964,26 +963,6 @@ export const getDomain = link => {
         }
         return hostname.replace(/^www\./i, '')
     }
-}
-
-/**
- * The chip's `<a href>`, or undefined when the link may not be opened (utils/safeUrl.js).
- *
- * An internal chip keeps only the route (`/projects/p/tasks/t/chat`), which a browser resolves
- * against the page. The iOS shell serves the app from `capacitor://localhost`, not a navigable
- * scheme, so there the relative route failed the safe URL check and the chip had no href at all
- * (AT-3316). Anna's link interception only sees `a[href]`, so a tap on a task chip in Anna's chat
- * never reached it: the chip navigated the hidden app behind Anna instead, and on the iPhone Duo
- * the tap looked like it did nothing. Such a route is anchored at the app's link origin (the
- * hosting URL in the shell), as stored links are. The click itself is still handled by `openLink`
- * (or by Anna); the href only lets the interception (and a long press) see the link.
- */
-export const getLinkTagHref = linkUrl => {
-    const value = typeof linkUrl === 'string' ? linkUrl.trim() : ''
-    const safe = getSafeNavigationUrl(value)
-    if (safe) return safe
-    const route = value.startsWith('/') && !value.startsWith('//')
-    return (route && getSafeNavigationUrl(`${getAppLinkOrigin()}${value}`)) || undefined
 }
 
 export const getPathname = url => {

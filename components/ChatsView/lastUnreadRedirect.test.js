@@ -811,9 +811,7 @@ describe('runWithLastUnreadRedirect (the app instance)', () => {
         expect(result).toBe('done')
     })
 
-    // `homeMode` 'app' unless a test sets it: the task list is what these cases are about.
-    const configure = ({ homeMode = 'app', shell = null, ...storeOptions } = {}) => {
-        const loggedUser = { uid: 'u1', archivedProjectIds: [], templateProjectIds: [], homeMode }
+    const configure = storeOptions => {
         jest.doMock('../../redux/actions', () => ({
             hideFloatPopup: () => ({ type: 'hide' }),
             storeCurrentUser: user => ({ type: 'user', user }),
@@ -832,13 +830,12 @@ describe('runWithLastUnreadRedirect (the app instance)', () => {
         }))
         jest.doMock('../../utils/HelperFunctions', () => ({ dismissAllPopups: jest.fn() }))
 
-        const store = makeStore({ loggedUser, ...storeOptions })
+        const store = makeStore(storeOptions)
         const dispatched = []
         const appStore = { ...store, dispatch: actions => dispatched.push(actions) }
         let lastUnreadRedirect
         jest.isolateModules(() => {
             lastUnreadRedirect = require('./lastUnreadRedirect')
-            if (shell) require('../Anna/annaHomeBridge').registerAnnaHome(shell)
         })
         lastUnreadRedirect.configureLastUnreadRedirect(appStore)
         return { store, dispatched, run: lastUnreadRedirect.runWithLastUnreadRedirect }
@@ -931,111 +928,5 @@ describe('runWithLastUnreadRedirect (the app instance)', () => {
                 { type: 'unreadOnly', unreadOnly: true },
             ],
         ])
-    })
-
-    // AT-3380: the "Home opens" setting decides, whatever view the messages were cleared in.
-    describe('the home it leads to (AT-3380)', () => {
-        const makeShell = (appShown = true) => ({
-            isAppShown: jest.fn(() => appShown),
-            openAssistant: jest.fn(),
-            leaveChat: jest.fn(),
-        })
-        const ALL_PROJECTS_TASKS = [
-            { type: 'hide' },
-            { type: 'allProjectsTasks', options: { taskViewToggleIndex: 0, taskViewToggleSection: 'Open' } },
-        ]
-
-        // null: an account that never set a mode counts as the assistant (utils/homeMode.js).
-        it.each([['assistant'], [null], ['something else']])(
-            'opens the assistant and no task list with the mode %s',
-            async homeMode => {
-                const shell = makeShell()
-                const { store, dispatched, run } = configure({ homeMode, shell, unread: { p1: [1, 0], p2: [0, 0] } })
-                let leftChats
-                await run(['p1'], redirect => {
-                    store.setUnread('p1', 0)
-                    leftChats = redirect.leftChats
-                })
-                expect(shell.openAssistant).toHaveBeenCalledTimes(1)
-                expect(shell.leaveChat).not.toHaveBeenCalled()
-                expect(dispatched).toEqual([])
-                expect(leftChats()).toBe(true)
-            }
-        )
-
-        it('leaves the chat for the task list in the app mode', async () => {
-            const shell = makeShell()
-            const { store, dispatched, run } = configure({ homeMode: 'app', shell, unread: { p1: [1, 0] } })
-            await run(['p1'], () => store.setUnread('p1', 0))
-            expect(shell.openAssistant).not.toHaveBeenCalled()
-            expect(shell.leaveChat).toHaveBeenCalledTimes(1)
-            expect(dispatched).toEqual([ALL_PROJECTS_TASKS])
-        })
-
-        it.each([['assistant'], ['app']])('stays in Chats while messages are unread (mode %s)', async homeMode => {
-            const shell = makeShell()
-            const { store, dispatched, run } = configure({
-                homeMode,
-                shell,
-                selectedProjectIndex: ALL,
-                unread: { p1: [1, 0], p2: [1, 1] },
-            })
-            await run(['p1'], () => store.setUnread('p1', 0))
-            await run(['p2'], () => store.setUnread('p2', 0, 1))
-            expect(shell.openAssistant).not.toHaveBeenCalled()
-            expect(shell.leaveChat).not.toHaveBeenCalled()
-            expect(dispatched).toEqual([])
-            await run(['p2'], () => store.setUnread('p2', 0))
-            expect(shell.openAssistant).toHaveBeenCalledTimes(homeMode === 'assistant' ? 1 : 0)
-            expect(dispatched).toEqual(homeMode === 'assistant' ? [] : [ALL_PROJECTS_TASKS])
-        })
-
-        it('shows the grey messages first in the assistant mode too', async () => {
-            const shell = makeShell()
-            const { store, dispatched, run } = configure({
-                homeMode: 'assistant',
-                shell,
-                selectedProjectIndex: 0,
-                chatsActiveTab: FOLLOWED_TAB,
-                unread: { p1: [1, 1] },
-            })
-            await run(['p1'], () => store.setUnread('p1', 0, 1))
-            expect(shell.openAssistant).not.toHaveBeenCalled()
-            expect(dispatched).toEqual([[{ type: 'chatsTab', tab: ALL_TAB }, expect.anything()]])
-        })
-
-        // The view decides (AT-3108, confirmed for AT-3380): other projects do not hold it back.
-        it('opens the assistant from one project although another one has unread messages', async () => {
-            const shell = makeShell()
-            const { store, run } = configure({
-                homeMode: 'assistant',
-                shell,
-                selectedProjectIndex: 0,
-                unread: { p1: [1, 0], p2: [3, 0] },
-            })
-            await run(['p1'], () => store.setUnread('p1', 0))
-            expect(shell.openAssistant).toHaveBeenCalledTimes(1)
-        })
-
-        it.each([['assistant'], ['app']])(
-            'does nothing once the assistant covers Alldone before a late clear (mode %s)',
-            homeMode => {
-                const shell = makeShell()
-                const { store, dispatched, run } = configure({ homeMode, shell, unread: { p1: [1, 0] } })
-                run(['p1'], () => new Promise(() => {}))
-                shell.isAppShown.mockReturnValue(false)
-                store.setUnread('p1', 0)
-                expect(shell.openAssistant).not.toHaveBeenCalled()
-                expect(shell.leaveChat).not.toHaveBeenCalled()
-                expect(dispatched).toEqual([])
-                expect(store.listenerCount()).toBe(1) // only the task list memory
-            }
-        )
-
-        it('opens the task list in the assistant mode where there is no AnnaShell', async () => {
-            const { store, dispatched, run } = configure({ homeMode: 'assistant', unread: { p1: [1, 0] } })
-            await run(['p1'], () => store.setUnread('p1', 0))
-            expect(dispatched).toEqual([ALL_PROJECTS_TASKS])
-        })
     })
 })

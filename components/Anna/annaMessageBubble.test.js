@@ -82,13 +82,4 @@ describe('anna.css bubbles', () => {
         expect(rule('.anna-message-working')).toMatch(/background: none;/)
         expect(rule('.anna-message-working')).toMatch(/border: 0;/)
     })
-
-    // AT-3376: measured by browser-tests/at3376.
-    it('sizes activity cards by the same rule as the bubbles, on the answer side', () => {
-        const sizing = selector => rule(selector).match(/^\s*(?:max-)?width:.*$/gm)
-        expect(sizing('.anna-activity-notice')).toHaveLength(2)
-        expect(sizing('.anna-activity-notice')).toEqual(sizing('.anna-message'))
-        // No auto or left margin that would move it off the answers' left edge.
-        expect(rule('.anna-activity-notice')).toMatch(/margin: 8px 0;/)
-    })
 })

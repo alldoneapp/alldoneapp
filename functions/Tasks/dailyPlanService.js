@@ -5,12 +5,6 @@ const { canAccessObject } = require('../shared/privacyAccess')
 const { createUndoActionRecord, MAX_OPERATIONS_PER_ACTION } = require('../shared/UndoActionService')
 const { FocusTaskService } = require('../shared/FocusTaskService')
 const { getDateToMoveTaskInAutoPostpone } = require('./autoPostponeTasksCloud')
-const { getPostponeStep, getPostponeStepUpdate } = require('../shared/postponeLadder')
-const { PRIORITY_ROUND_SCHEMA_VERSION, buildPriorityRoundRow, getPriorityRoundPath } = require('./priorityRounds')
-const { buildGoalOperation, isGoalOnActorsToday } = require('./projectPostponeService')
-
-// = inboxDayDataset.INBOX_DAY_SUGGESTIONS_COLLECTION; not required from there to keep this callable light.
-const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions'
 
 /**
  * AT-3142 — apply "Today's plan" (capacity-aware positive daily selection).
@@ -28,25 +22,6 @@ const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions'
  * (`users/{uid}/dailyPlans/{localDateKey}`). Each undo operation carries `skipIfChanged` and
  * `requiredCurrentFields: { inDone: false }`: Undo restores only what this plan changed, leaves a
  * task completed since alone and never overwrites a task edited after the apply.
- *
- * `destinationKey` (AT-3177) is the date the user saw and confirmed for a `postpone` ('1d' … '1y',
- * 'someday', or 'YYYY-MM-DD' after today for any other day picked in the postpone popup); the server
- * turns it into the date. Without it the ladder decides (older clients, the plan card in chats).
- *
- * `mode: 'suggestions'` (AT-3177) applies only the postpone block of the dialog: every decision is a
- * `postpone`, the user goes on planning afterwards, so there is no plan record. What was offered and
- * what the user made of it goes to `users/{uid}/inboxDays/{localDateKey}/suggestions/{requestId}`
- * (server-owned like the day), where closing the day picks it up (inboxDayDataset.js).
- *
- * `mode: 'must'` is what the dialog sends since 2026-12-21: `plan` makes the task a Must or a Should, `keep` takes
- * a Must away again and, only with `priority: 'none'`, a Should (dialogs before the Should button sent a plain
- * `keep` for every untouched Should). Every other task keeps its date and priority, because the user goes on in the normal
- * lists, and nothing is held back from Someday (nobody was asked). Requests without a mode keep the
- * rules above (the plan card in chats, older clients).
- *
- * Every applied plan (all modes but `suggestions`) also writes its own round, `priorityRounds/{requestId}` below the
- * inbox day (priorityRounds.js): Anna's proposal, the priority before and the user's choice per task. The plan record
- * is only the latest one. Undo marks the round (`undoneAt`), it does not delete it.
  *
  * Someday is opt-in: a `postpone` whose stored counter leads to Someday is only applied with
  * `confirmSomeday: true`, so a counter that changed between the review and the apply cannot send a
@@ -66,34 +41,6 @@ const BACKLOG_DATE = Number.MAX_SAFE_INTEGER
 const MAX_PLAN_TASKS = MAX_OPERATIONS_PER_ACTION
 const PLAN_PRIORITIES = new Set(['must_do', 'should_do', 'could_do'])
 const DECISIONS = new Set(['plan', 'postpone', 'keep'])
-const MODE_PLAN = 'plan'
-const MODE_SUGGESTIONS = 'suggestions'
-const MODE_MUST = 'must'
-const MODES = new Set([MODE_PLAN, MODE_SUGGESTIONS, MODE_MUST])
-const DESTINATION_SOMEDAY = 'someday'
-// Keep in step with DESTINATIONS in utils/dailyPlan/dailyPlanModel.js.
-const DESTINATION_OFFSETS = {
-    '1d': [1, 'day'],
-    '3d': [3, 'days'],
-    '1w': [1, 'week'],
-    '1m': [1, 'month'],
-    '3m': [3, 'months'],
-    '6m': [6, 'months'],
-    '1y': [1, 'year'],
-}
-const isDestinationKey = value =>
-    value === DESTINATION_SOMEDAY || (typeof value === 'string' && Object.hasOwn(DESTINATION_OFFSETS, value))
-// Both are 'YYYY-MM-DD', so they compare as text.
-const isDateKeyAfter = (value, localDateKey) =>
-    typeof value === 'string' && moment.utc(value, 'YYYY-MM-DD', true).isValid() && value > localDateKey
-
-/** The due date of a destination: that day, at the current local time, like every other postpone. */
-const getDestinationDate = (destinationKey, localNow) => {
-    if (destinationKey === DESTINATION_SOMEDAY) return BACKLOG_DATE
-    if (DESTINATION_OFFSETS[destinationKey]) return localNow.add(...DESTINATION_OFFSETS[destinationKey]).valueOf()
-    const [year, month, date] = destinationKey.split('-').map(Number)
-    return localNow.set({ year, month: month - 1, date }).valueOf()
-}
 const MAX_ESTIMATE_MINUTES = 24 * 60
 // Anna's proposal per row (utils/dailyPlan/dailyPlanModel.js `proposePlan`). Descriptive only: it is
 // stored with the plan for the daily inbox dataset and never decides what is written.
@@ -103,13 +50,11 @@ const PROPOSAL_RULES = new Set([
     'focus',
     'yourPriority',
     'milestoneAtRisk',
-    'workedOnYesterday',
     'goal',
     'ranked',
     'noRoom',
     'doLater',
     'you',
-    'suggested',
 ])
 
 class DailyPlanError extends Error {
@@ -139,11 +84,6 @@ function normalizeDailyPlanRequest(data) {
         throw new DailyPlanError('invalid-argument', `A plan can contain at most ${MAX_PLAN_TASKS} tasks`)
     }
 
-    const mode = data.mode === undefined ? MODE_PLAN : data.mode
-    if (!MODES.has(mode)) {
-        throw new DailyPlanError('invalid-argument', 'mode is not valid')
-    }
-
     const seen = new Set()
     const tasks = data.tasks.map((item, index) => {
         const invalid = () => new DailyPlanError('invalid-argument', `tasks[${index}] is not a valid plan decision`)
@@ -152,14 +92,6 @@ function normalizeDailyPlanRequest(data) {
         if (!isValidId(projectId) || !isValidId(taskId) || !DECISIONS.has(decision)) throw invalid()
         if (typeof isObservedTask !== 'boolean') throw invalid()
         if (decision === 'plan' && !PLAN_PRIORITIES.has(item.priority)) throw invalid()
-        if (mode === MODE_SUGGESTIONS && decision !== 'postpone') throw invalid()
-        if (mode === MODE_MUST && (decision === 'postpone' || (decision === 'plan' && item.priority === 'could_do'))) {
-            throw invalid()
-        }
-        const hasDestination = item.destinationKey !== undefined && item.destinationKey !== null
-        const validDestination =
-            isDestinationKey(item.destinationKey) || isDateKeyAfter(item.destinationKey, data.localDateKey)
-        if (hasDestination && (decision !== 'postpone' || !validDestination)) throw invalid()
         const key = taskKey(projectId, taskId)
         if (seen.has(key)) {
             throw new DailyPlanError('invalid-argument', `tasks[${index}] repeats a task already in the plan`)
@@ -173,9 +105,7 @@ function normalizeDailyPlanRequest(data) {
             decision,
             isObservedTask,
             priority: decision === 'plan' ? item.priority : null,
-            clearShould: mode === MODE_MUST && decision === 'keep' && item.priority === 'none',
             confirmSomeday: decision === 'postpone' && item.confirmSomeday === true,
-            destinationKey: hasDestination ? item.destinationKey : null,
             estimateMinutes:
                 Number.isFinite(estimate) && estimate >= 0 ? Math.min(Math.round(estimate), MAX_ESTIMATE_MINUTES) : 0,
             proposedTier: PROPOSAL_TIERS.has(item.proposedTier) ? item.proposedTier : null,
@@ -188,42 +118,10 @@ function normalizeDailyPlanRequest(data) {
         requestId: data.requestId.trim(),
         timezoneOffset: data.timezoneOffset,
         localDateKey: data.localDateKey,
-        mode,
         tasks,
-        offered: mode === MODE_SUGGESTIONS ? normalizeOffered(data.offered, tasks) : [],
         budgetMinutes:
             Number.isFinite(budget) && budget >= 0 ? Math.min(Math.round(budget), MAX_ESTIMATE_MINUTES) : null,
     }
-}
-
-/**
- * The rows of the postpone block as the user left them. Descriptive only (it never decides what is
- * written): `accepted` and `destination` come from the decisions, not from this list.
- */
-function normalizeOffered(offered, tasks) {
-    const destinationByKey = new Map(tasks.map(task => [task.key, task.destinationKey]))
-    const seen = new Set()
-    return (Array.isArray(offered) ? offered : [])
-        .slice(0, MAX_PLAN_TASKS)
-        .filter(item => {
-            if (!item || !isValidId(item.projectId) || !isValidId(item.taskId)) return false
-            const key = taskKey(item.projectId, item.taskId)
-            if (seen.has(key)) return false
-            seen.add(key)
-            return true
-        })
-        .map(item => {
-            const key = taskKey(item.projectId, item.taskId)
-            const confidence = Number(item.confidence)
-            return {
-                key,
-                preselected: item.preselected === true,
-                confidence: Number.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? confidence : null,
-                suggestedDestination: isDestinationKey(item.suggestedDestination) ? item.suggestedDestination : null,
-                accepted: destinationByKey.has(key),
-                destination: destinationByKey.get(key) || null,
-            }
-        })
 }
 
 /** What Anna proposed for each row next to what the user sent, for the daily inbox dataset. */
@@ -266,11 +164,10 @@ function buildOperation(projectId, taskId, task, after, extraRequired = {}) {
 }
 
 // The primary-task fields a postpone writes; identical to autoPostponeTaskCloud / projectPostponeService.
-function buildPostponeFields(task, newDueDate, sortIndex, localNow) {
+function buildPostponeFields(task, newDueDate, sortIndex) {
     const after = { dueDate: newDueDate, sortIndex }
     if (newDueDate > task.dueDate) {
         after.timesPostponed = (task.timesPostponed || 0) + 1
-        Object.assign(after, getPostponeStepUpdate(newDueDate, localNow))
         after.priority = 'none'
         const recurrence = getRecurrenceType(task)
         if (recurrence && recurrence !== 'never' && !task.recurrenceOriginalDueDate) {
@@ -285,16 +182,7 @@ function buildPostponeFields(task, newDueDate, sortIndex, localNow) {
  *   { status: 'skipped', reason } or
  *   { status: 'ok', after (may be empty), postponed, newDueDate, somedayHold }.
  */
-function resolveTaskChange({
-    request,
-    task,
-    actorUserId,
-    endOfToday,
-    timezoneOffset,
-    now,
-    sortIndex,
-    mode = MODE_PLAN,
-}) {
+function resolveTaskChange({ request, task, actorUserId, endOfToday, timezoneOffset, now, sortIndex }) {
     if (!task) return { status: 'skipped', reason: 'not-found' }
     if (task.done === true || task.inDone === true) return { status: 'skipped', reason: 'completed' }
     if (task.parentId !== null && task.parentId !== undefined) return { status: 'skipped', reason: 'subtask' }
@@ -312,7 +200,7 @@ function resolveTaskChange({
 
     const timezoneContext = { offsetMinutes: timezoneOffset }
     const ladderDate = getDateToMoveTaskInAutoPostpone(
-        getPostponeStep(task),
+        task.timesPostponed,
         request.isObservedTask,
         timezoneContext,
         now
@@ -320,26 +208,23 @@ function resolveTaskChange({
     const wouldGoToSomeday = !request.isObservedTask && ladderDate === BACKLOG_DATE
 
     if (request.decision === 'postpone') {
-        const newDueDate = request.destinationKey
-            ? getDestinationDate(request.destinationKey, moment(now).utcOffset(timezoneOffset))
-            : ladderDate
-        if (newDueDate === BACKLOG_DATE && !request.confirmSomeday) {
+        if (wouldGoToSomeday && !request.confirmSomeday) {
             return { status: 'skipped', reason: 'someday-not-confirmed', somedayHold: true }
         }
         if (request.isObservedTask) {
             return {
                 status: 'ok',
-                after: { [`dueDateByObserversIds.${actorUserId}`]: newDueDate },
+                after: { [`dueDateByObserversIds.${actorUserId}`]: ladderDate },
                 postponed: true,
-                newDueDate,
+                newDueDate: ladderDate,
                 somedayHold: false,
             }
         }
         return {
             status: 'ok',
-            after: buildPostponeFields(task, newDueDate, sortIndex, moment(now).utcOffset(timezoneOffset)),
+            after: buildPostponeFields(task, ladderDate, sortIndex),
             postponed: true,
-            newDueDate,
+            newDueDate: ladderDate,
             somedayHold: false,
         }
     }
@@ -350,84 +235,13 @@ function resolveTaskChange({
     const currentPriority = task.priority || 'none'
     const after = {}
     if (request.decision === 'plan' && currentPriority !== request.priority) after.priority = request.priority
-    if (mode === MODE_MUST) {
-        const takenAway = currentPriority === 'must_do' || (request.clearShould && currentPriority === 'should_do')
-        if (request.decision === 'keep' && takenAway) after.priority = 'none'
-        return { status: 'ok', after, postponed: false, somedayHold: false }
-    }
     if (request.decision === 'keep' && PLAN_PRIORITIES.has(currentPriority)) after.priority = 'do_later'
     return { status: 'ok', after, postponed: false, somedayHold: request.decision === 'keep' && wouldGoToSomeday }
 }
 
-const getPrioritiesLabel = planned => {
-    const should = planned.filter(item => item.priority === 'should_do').length
-    return `Set ${planned.length - should} Must${should > 0 ? ` and ${should} Should` : ''} tasks for today`
-}
-
-/**
- * AT-3177 (owner 2026-12-22): a goal whose last tasks on the user's Today this plan postpones goes with them, to the
- * earliest date one of them got; otherwise it stays behind on Today as an empty goal. Only a goal that is on the
- * user's Today through the user's own reminder (as for the project postpone, `isGoalOnActorsToday`), and only when
- * none of the user's other open tasks of that goal is due today or earlier. Reads only; returns the goal writes.
- */
-async function readGoalsToMove({
-    transaction,
-    db,
-    goalMoves,
-    projectsById,
-    actorUserId,
-    endOfToday,
-    timezoneOffset,
-    now,
-}) {
-    const goalUpdates = []
-    for (const move of goalMoves.values()) {
-        const goalRef = db.doc(`goals/${move.projectId}/items/${move.goalId}`)
-        const goalSnapshot = await transaction.get(goalRef)
-        const goal = goalSnapshot.exists ? goalSnapshot.data() : null
-        const isGuide = !!projectsById[move.projectId]?.parentTemplateId
-        if (!goal || !isGoalOnActorsToday(goal, actorUserId, endOfToday, isGuide)) continue
-
-        // Equality filters only: served by the single-field indexes, no composite index.
-        const goalTasks = await transaction.get(
-            db
-                .collection(`items/${move.projectId}/tasks`)
-                .where('parentGoalId', '==', move.goalId)
-                .where('currentReviewerId', '==', actorUserId)
-                .where('inDone', '==', false)
-        )
-        const somethingStaysToday = goalTasks.docs.some(doc => {
-            if (move.taskIds.has(doc.id)) return false
-            const task = doc.data()
-            return (
-                !task.parentId &&
-                task.done !== true &&
-                canAccessObject(task, actorUserId) &&
-                Number.isFinite(task.dueDate) &&
-                task.dueDate <= endOfToday
-            )
-        })
-        if (somethingStaysToday) continue
-
-        const { ref, after, operation } = buildGoalOperation({
-            doc: { id: move.goalId, ref: goalSnapshot.ref || goalRef, data: () => goal },
-            actorUserId,
-            mode: 'date',
-            date: move.date,
-            timezoneOffset,
-            now,
-            projectId: move.projectId,
-        })
-        // Like the tasks of the plan: an undo leaves a goal alone that was moved again since.
-        goalUpdates.push({ ref, after, operation: { ...operation, skipIfChanged: true } })
-    }
-    return goalUpdates
-}
-
 async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore(), now = Date.now() }) {
     if (!actorUserId) throw new DailyPlanError('permission-denied', 'Authentication required')
-    const { requestId, timezoneOffset, localDateKey, mode, tasks, offered, budgetMinutes } =
-        normalizeDailyPlanRequest(data)
+    const { requestId, timezoneOffset, localDateKey, tasks, budgetMinutes } = normalizeDailyPlanRequest(data)
 
     const localNow = moment(now).utcOffset(timezoneOffset)
     // A review left open over midnight must not plan "today" with yesterday's decisions.
@@ -438,11 +252,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
 
     const actionRef = db.doc(`users/${actorUserId}/undoActions/${requestId}`)
     const planRef = db.doc(`users/${actorUserId}/dailyPlans/${localDateKey}`)
-    const suggestionsRef = db.doc(
-        `users/${actorUserId}/inboxDays/${localDateKey}/${INBOX_DAY_SUGGESTIONS_COLLECTION}/${requestId}`
-    )
-    const roundRef =
-        mode === MODE_SUGGESTIONS ? null : db.doc(getPriorityRoundPath(actorUserId, localDateKey, requestId))
     const userRef = db.doc(`users/${actorUserId}`)
     const projectIds = [...new Set(tasks.map(task => task.projectId))]
 
@@ -450,29 +259,16 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         const existing = await transaction.get(actionRef)
         if (existing.exists) {
             const operations = Array.isArray(existing.data()?.operations) ? existing.data().operations : []
-            const updatedGoalCount = operations.filter(operation => operation.objectType === 'goal').length
-            return {
-                actionId: requestId,
-                updatedTaskCount: operations.length - updatedGoalCount,
-                updatedGoalCount,
-                duplicate: true,
-                skipped: [],
-            }
-        }
-        // A round that changed no task has no undo record; its retry must not replace a newer plan either.
-        if (roundRef && (await transaction.get(roundRef)).exists) {
-            return { actionId: null, updatedTaskCount: 0, duplicate: true, skipped: [] }
+            return { actionId: requestId, updatedTaskCount: operations.length, duplicate: true, skipped: [] }
         }
 
         // Membership is projects/{pid}.userIds, read inside the transaction.
-        const projectsById = {}
         for (const projectId of projectIds) {
             const projectSnapshot = await transaction.get(db.doc(`projects/${projectId}`))
             const userIds = projectSnapshot.exists ? projectSnapshot.data()?.userIds : null
             if (!Array.isArray(userIds) || !userIds.includes(actorUserId)) {
                 throw new DailyPlanError('permission-denied', `No access to project: ${projectId}`)
             }
-            projectsById[projectId] = projectSnapshot.data()
         }
 
         const userSnapshot = await transaction.get(userRef)
@@ -488,9 +284,7 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         const planned = []
         const postponedTaskKeys = []
         const keptTaskKeys = []
-        const roundRows = []
         const subtaskReads = []
-        const goalMoves = new Map()
         let postponedFocusTask = null
 
         tasks.forEach((request, index) => {
@@ -504,7 +298,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                 timezoneOffset,
                 now,
                 sortIndex: now + index,
-                mode,
             })
             if (change.somedayHold) somedayHoldTaskKeys.push(request.key)
             if (change.status === 'skipped') {
@@ -525,29 +318,12 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
             } else {
                 keptTaskKeys.push(request.key)
             }
-            // The owner's priority is not the observer's choice, and a postpone is recorded as an event of the day.
-            if (request.decision !== 'postpone' && !request.isObservedTask) {
-                roundRows.push(buildPriorityRoundRow({ request, task, after: change.after, mode }))
-            }
 
             if (Object.keys(change.after).length > 0) {
                 operations.push({
                     ref: snapshot.ref || db.doc(`items/${request.projectId}/tasks/${request.taskId}`),
                     operation: buildOperation(request.projectId, request.taskId, task, change.after),
                 })
-            }
-
-            if (change.postponed && !request.isObservedTask && isValidId(task.parentGoalId)) {
-                const goalKey = taskKey(request.projectId, task.parentGoalId)
-                const move = goalMoves.get(goalKey) || {
-                    projectId: request.projectId,
-                    goalId: task.parentGoalId,
-                    date: change.newDueDate,
-                    taskIds: new Set(),
-                }
-                move.date = Math.min(move.date, change.newDueDate)
-                move.taskIds.add(request.taskId)
-                goalMoves.set(goalKey, move)
             }
 
             if (change.postponed && !request.isObservedTask && Array.isArray(task.subtaskIds)) {
@@ -598,7 +374,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                 dueDate: read.newDueDate,
                 priority: 'none',
                 timesPostponed: (subtask.timesPostponed || 0) + 1,
-                ...getPostponeStepUpdate(read.newDueDate, localNow),
             }
             operations.push({
                 ref: snapshot.ref || db.doc(`items/${read.projectId}/tasks/${read.subtaskId}`),
@@ -606,18 +381,7 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
             })
         })
 
-        const goalUpdates = await readGoalsToMove({
-            transaction,
-            db,
-            goalMoves,
-            projectsById,
-            actorUserId,
-            endOfToday,
-            timezoneOffset,
-            now,
-        })
-
-        if (operations.length + goalUpdates.length > MAX_OPERATIONS_PER_ACTION) {
+        if (operations.length > MAX_OPERATIONS_PER_ACTION) {
             throw new DailyPlanError(
                 'failed-precondition',
                 'This plan changes too many tasks to undo as one action. Please postpone fewer tasks.'
@@ -627,68 +391,39 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         operations.forEach(({ ref, operation }) => {
             transaction.update(ref, { ...operation.after, lastEditionDate: now, lastEditorId: actorUserId })
         })
-        // As the project postpone writes a goal: only the reminder (and the goal's own postpone count).
-        goalUpdates.forEach(({ ref, after }) => transaction.update(ref, after))
 
-        const actionId = operations.length + goalUpdates.length > 0 ? requestId : null
+        const actionId = operations.length > 0 ? requestId : null
         if (actionId) {
-            transaction.set(actionRef, {
-                ...createUndoActionRecord({
+            transaction.set(
+                actionRef,
+                createUndoActionRecord({
                     actionId,
                     initiatorId: actorUserId,
-                    label:
-                        mode === MODE_SUGGESTIONS
-                            ? `Postponed ${postponedTaskKeys.length} suggested tasks${
-                                  goalUpdates.length ? ` and ${goalUpdates.length} goals` : ''
-                              }`
-                            : mode === MODE_MUST
-                              ? getPrioritiesLabel(planned)
-                              : `Applied today’s plan (${planned.length} planned, ${postponedTaskKeys.length} postponed)`,
-                    operations: [
-                        ...operations.map(({ operation }) => operation),
-                        ...goalUpdates.map(({ operation }) => operation),
-                    ],
+                    label: `Applied today’s plan (${planned.length} planned, ${postponedTaskKeys.length} postponed)`,
+                    operations: operations.map(({ operation }) => operation),
                     createdAt: now,
-                }),
-                // Lets Undo find and mark the round.
-                ...(roundRef && { priorityRoundDate: localDateKey }),
-            })
+                })
+            )
         }
 
-        if (mode === MODE_SUGGESTIONS) {
-            transaction.set(suggestionsRef, { localDateKey, requestId, actionId, appliedAt: now, offered })
-        } else {
-            transaction.set(planRef, {
-                localDateKey,
-                requestId,
-                actionId,
-                appliedAt: now,
-                timezoneOffset,
-                planned,
-                plannedMinutes: planned.reduce((total, item) => total + item.minutes, 0),
-                postponedTaskKeys,
-                keptTaskKeys,
-                somedayHoldTaskKeys,
-                budgetMinutes,
-                proposal: buildProposalRecord(tasks),
-            })
-            transaction.set(roundRef, {
-                schemaVersion: PRIORITY_ROUND_SCHEMA_VERSION,
-                localDateKey,
-                requestId,
-                actionId,
-                appliedAt: now,
-                timezoneOffset,
-                mode,
-                undoneAt: null,
-                tasks: roundRows,
-            })
-        }
+        transaction.set(planRef, {
+            localDateKey,
+            requestId,
+            actionId,
+            appliedAt: now,
+            timezoneOffset,
+            planned,
+            plannedMinutes: planned.reduce((total, item) => total + item.minutes, 0),
+            postponedTaskKeys,
+            keptTaskKeys,
+            somedayHoldTaskKeys,
+            budgetMinutes,
+            proposal: buildProposalRecord(tasks),
+        })
 
         return {
             actionId,
             updatedTaskCount: operations.length,
-            updatedGoalCount: goalUpdates.length,
             plannedCount: planned.length,
             postponedCount: postponedTaskKeys.length,
             keptCount: keptTaskKeys.length,

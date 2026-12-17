@@ -61,54 +61,6 @@ successful: if the document update fails, the body has changed, the note documen
 `functions/Notes/onCreateNoteFunctions.test.js` and
 `functions/shared/NoteService.persistOrder.test.js`.
 
-## A note open in the editor follows edits made by the server (AT-3341)
-
-`update_note` (MCP, assistants) and the menubar push edit the stored Yjs file; they do not join the
-collaboration room. An open editor therefore learns of the edit only from the note document, and
-until AT-3341 it ignored exactly the MCP case: the refresh skipped every edition whose
-`lastEditorId` was the signed-in user, and an MCP client writes **as** that user. Worse, the editor's
-next autosave uploaded its own whole document over the file, so the confirmed MCP edit was erased.
-
-- **Signal**: every server-side content write stamps `serverContentRevision` on the note, after the
-  file is stored. Only `NoteService` writes it. `lastEditionDate` cannot carry this: the editor's own
-  autosave stamps it too and can replace a server value before it was ever delivered. `mapNoteData`
-  names fields one by one, so a new field must be added there or the editor never sees it. A new
-  server path that edits an existing note's content must stamp it.
-- **Live update**: `NotesEditorView` downloads the file when the revision changes
-  (`noteServerRefresh.js`: one download at a time, retry with backoff, resume on `online`, stops with
-  the editor) and applies it to the live `Y.Doc`. That is a CRDT union, so unsaved typing and the
-  caret stay, as with a human collaborator, and there is no conflict dialog.
-  Quill focuses itself when it restores its selection after a change, so the previous focus is handed
-  back: the header stays for a reader and typing in the chat beside the note goes on. The received text is not
-  recorded as this user's edit (AT-2340).
-- **An editor's save is committed by the server**: `setNoteData` and the catch-up sweep send the
-  document to the callable `saveNoteContent` (`functions/Notes/saveNoteContent.js`, client side
-  `utils/Notes/noteContentUpload.js`), which merges it into the stored one and commits it. **The browser
-  must not `put` a note body**: its SDK has no upload precondition, so any check beforehand is
-  outdated by the time a slow upload lands. That was the last way to lose a confirmed edit: autosave
-  stalls, the note is closed, MCP confirms, the old upload lands, and no editor is left to repair it.
-  The callable decides access exactly like `storage.notes.rules` (`decideNoteRoomAccess`). It returns
-  what the stored note had more, so an open editor shows it. Repeating a save is always safe.
-- **All commits are conditional**: `functions/shared/noteContentStorage.js` commits MCP edits and
-  editor saves alike with `ifGenerationMatch`, and on a conflict merges and retries. It never
-  re-applies an edit (a prepend would be duplicated).
-- **A failed save is not silent**: the text stays in y-indexeddb and on the pending list, and
-  `NotesOfflineCatchUp` retries after 5s, then with growing pauses, also when the note is closed. If a
-  retry fails while online, `ConnectionStateToast` says that a note is not synced (`noteSaveRecovery.js`).
-- **Direct browser writes that remain**: the empty body of a new note, a restored version (a
-  replacement on purpose) and the copy written when a note moves to another project. Tabs still running
-  a client from before AT-3341 also upload directly until they reload; for them
-  `confirmContentStored` checks once more right before the tool reports success.
-- A prepend whose file could not be read or stored now fails the tool call. It used to report success,
-  and after a failed download it even stored the new text over the whole note.
-
-Pinned by `saveNoteContent.test.js`, `noteContentStorage.test.js`, `NoteService.test.js`,
-`noteContentUpload.test.js`, `NotesOfflineCatchUp.test.js`, `noteServerRefresh.test.js`,
-`setNoteDataContentOnly.test.js`, `NotesEditorViewPerformance.test.js`, and end to end (real MCP server,
-real callable, emulators, real editor) by `browser-tests/at3341/`. The Storage emulator ignores
-`ifGenerationMatch`, so that harness enforces it in front of the emulator; with
-`AT3341_NO_PRECONDITION=1` the commit-time scenario must fail.
-
 ## Never read a note with `Y.Text.toString()` where a model or an offset is involved
 
 `toString()` concatenates string content only, so every embed (URL chip, mention, task tag,
@@ -331,59 +283,6 @@ coalesces concurrent runs per collection and treats `permission-denied` / `not-f
 a document the query just returned as "already gone"; any other delete failure still rejects and is
 still reported. The other project member's browser races the shared `all` store the same way, so the
 tolerance matters even with the coalescing. Pinned by `utils/backends/Feeds/feedCleanup.test.js`.
-
-## A task you asked for is not unread for you (AT-3327, 2026-12-21)
-
-Reported in Assistant Mode: after asking Anna for a task the Updates bell and an activity card stayed
-red ("I know I made it"). Cause: `create_task` writes its feeds with the assistant as actor
-(`feedUser` = assistant), and `increaseFeedCount` skips only the actor, so the requester, owner and
-follower of the new task, got the created feed and both "started following" feeds
-(`createTaskFollowedFeed` uses the global `feedCreator`, the assistant) as unread. A second source
-on the same task: the automatic goal routing (`writeAutomaticGoalRoutingArtifacts`) files the parent
-goal feed seconds later, also as the assistant. The badge counts unread **objects**
-(`selectNewFeeds`), so every one of these feeds must be quiet or the task still counts as one.
-Verified on production data: AT-3327's own "created task" (type 9) and parent goal (type 578)
-feeds had Anna as `creatorId`. The chat badge was never involved: `addAssistantTaskComment` and the
-routing comments write no `chatNotifications`, and neither badge renders at 0.
-
-Decided with the product owner ("beides still"): `contextOverrides.acknowledgedUserIds` in
-`increaseFeedCount` stores the feed for those users (Updates, history) but writes no `feedsCount`
-entry for them, and it never deletes one. It is set in two places only:
-
-- `create_task` passes `[requestUserId]` (`feedAcknowledgedUserIds` → `TaskService.persistTask` →
-  the created feed and every initial follower's followed feed through `followData.feedContextOverrides`)
-  when `isRequesterOwnTaskCreation` (`functions/Assistant/ownTaskCreationAcknowledgement.js`) holds:
-  an Alldone assistant made it, not an `assistant_suggestion` (Gmail follow-ups), not MCP (an agent's
-  change stays news, `shared/mcpActor.js`), and `isHumanTurn`: the run answers a message this user
-  typed. Workflow steps, heartbeats, scheduled tasks, automatic replies, WhatsApp and voice runs
-  (no `humanTurn`) keep notifying.
-- The automatic goal routing passes `[userId]`, which is the task's creator (`getRoutingUserId`), for
-  manually created tasks as well as for tasks asked from Anna.
-
-Other members are notified as before, and an unread entry that already exists is left alone. Later
-assistant edits of the task (update_task in the same or a later turn) still notify. Pinned by
-`Feeds/globalFeedsHelper.acknowledged.test.js` (badge computed with the web's `selectNewFeeds`: no
-prior unread, existing unread, other members), `Assistant/ownTaskCreationAcknowledgement.test.js`,
-`shared/TaskService.acknowledgedFeeds.test.js`, `Feeds/tasksFeeds.parentGoalAcknowledged.test.js`,
-the AT-3327 cases of `Followers/followerHelper.test.js` and the feed assertion in
-`Tasks/taskGoalRouting.test.js`.
-
-## A project or user feed object without `isPublicFor` is counted but never shown (2026-12-23)
-
-Reported: the Updates bell showed 1, the page only the project's header. `projectsFeeds` documents get
-their `readerIds` from `isPublicFor`; without it the list is empty and the rules refuse every member.
-The browser's project and user models did not write the field, and server writers copy the stored
-`feedsObjectsLastStates` document, so a calendar or email entry on such a project inherited the gap.
-The list then retried for about 25s under an empty header, dropped the entry and cleared the counter.
-(Derived from the code and the screenshot; the production document was not read.)
-
-Now both browser models and the server's user fallback write `isPublicFor: [0]`, and both
-`loadFeedObject` functions fill it in for member-wide types only
-(`functions/Feeds/memberWideFeedObject.js`: projects, users, assistants, wiki), so the next entry
-repairs a stored last state. Types that can be private are never widened. While the first pass
-waits between retries, `FeedsGlobalList` shows ghost rows. Pinned by
-`functions/Feeds/memberWideFeedObject.test.js`, `__tests__/Feeds/memberWideFeedObjectModels.test.js`
-and the retry case in `components/Feeds/FeedsGlobalList.test.js`.
 
 ## A privacy change reaches the stored activity in two halves, and a browser owns only one
 

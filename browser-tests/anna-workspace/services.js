@@ -2,31 +2,13 @@
 export * from '../at2718/dependencies'
 import { useSyncExternalStore } from 'react'
 import { getResponsiveLayoutState } from '../../utils/responsiveLayout'
-import { isAnnaPhoneWindow } from '../../components/Anna/AnnaTopStripContext'
 import { getWorkspaceViewport, WORKSPACE_VIEWPORT_EVENT } from '../../utils/workspaceViewport'
 import { DV_TAB_NOTE_EDITOR } from '../../utils/TabNavigationConstants'
 import { getAnnaHistoryWindow } from '../../functions/Assistant/annaHistoryWindow'
-// Only the account in the store changes (AT-3356: the saved home mode); every other action is dropped.
-const dispatchAction = action => {
-    for (const { type, loggedUser } of [action].flat()) {
-        if (type !== 'Store logged user') continue
-        Object.assign(user, loggedUser)
-        window.__annaActivity({})
-    }
-}
-export const useDispatch = () => dispatchAction
+export const useDispatch = () => () => {}
 // AT-3032: the composer's Templates button (assistant line) imports modules that connect() at load.
 export const connect = () => Component => Component
 const user = { uid: 'demo', displayName: 'Alex', defaultProjectId: 'p1', gold: 1000, premium: { status: 'free' } }
-// AT-3356 `?homeMode=assistant|app`: the mode saved in the account (empty: none yet).
-const homeModeParam = new URLSearchParams(window.location.search).get('homeMode')
-if (homeModeParam !== null)
-    Object.assign(user, {
-        sidebarExpanded: true,
-        homeMode: homeModeParam || null,
-        inFocusTaskId: 'focus1',
-        inFocusTaskProjectId: 'p1',
-    })
 const assistant = { uid: 'a1', displayName: 'Carl Code Mentor' }
 // AT-2903 `?projects`: three member projects, one with its own assistant.
 const projectAssistant = { uid: 'cto', displayName: 'Alldone CTO' }
@@ -62,10 +44,6 @@ const data = {
     [`chatObjects/p1/chats/${chat.id}`]: chat,
     'users/demo/private/annaConversation': { projectId: 'p1', chatId: chat.id, assistantId: 'a1' },
     'feedsObjectsLastStates/p1/tasks/task1': { name: 'Discuss the visit with Daniela' },
-    'items/p1/tasks/task1': { name: 'Discuss the visit with Daniela' },
-    'items/p1/tasks/chat1': { name: 'Sprint planning' },
-    // AT-3372: an artifact made in that task, for its "created artifact" card.
-    'artifactItems/p1/artifacts/art1': { title: 'Review', parentObject: { type: 'tasks', id: 'task1' } },
     'chatObjects/p1/chats/chat1': { title: 'Sprint planning', type: 'tasks' },
     'chatComments/p1/tasks/chat1/comments/message1': {
         creatorId: 'a1',
@@ -101,24 +79,14 @@ const getState = () => {
     return {
         loggedUser: user,
         loggedUserProjects: [{ id: 'p1', name: 'Launch' }],
-        ...(homeModeParam !== null && {
-            taskInFocus: { id: 'focus1', name: 'Switch between the assistant and the app with one Home button' },
-        }),
         defaultAssistant: assistant,
         globalAssistants: [assistant],
         connectionState: new URLSearchParams(window.location.search).has('floating') ? 'offline' : 'online',
-        // As in AppNavigator: below the desktop strip Alldone never takes the phone navigation, however
-        // narrow its pane beside the chat is (`underStrip`).
-        smallScreenNavigation: getResponsiveLayoutState({
-            width: viewport.width,
-            preferCompactNavigation: viewport.active,
-            underStrip: !isAnnaPhoneWindow(),
-        }).smallScreenNavigation,
+        smallScreenNavigation: (window.__alldoneWorkspaceViewport?.width || window.innerWidth) < 640,
         ...(new URLSearchParams(window.location.search).has('noteWidth')
             ? getResponsiveLayoutState({
                   width: viewport.width,
                   preferCompactNavigation: viewport.active,
-                  underStrip: !isAnnaPhoneWindow(),
                   route: 'NotesDetailedView',
               })
             : {}),
@@ -255,24 +223,8 @@ export const commentOutbox = {
 }
 export const getDb = () => ({
     runTransaction: fn => fn({ get: ref => ref.get(), set: (ref, patch) => ref.set(patch) }),
-    // Read-state batches are only handed to the test, which answers them (AT-3373).
-    batch: () => {
-        const writes = []
-        return {
-            set: (ref, patch) => writes.push({ op: 'set', path: ref.path, patch }),
-            update: (ref, patch) => writes.push({ op: 'update', path: ref.path, patch }),
-            delete: ref => writes.push({ op: 'delete', path: ref.path }),
-            commit: async () => window.__annaBatchCommit?.(writes),
-        }
-    },
     doc: path => ({
-        path,
-        get: async options => {
-            // A cold account has nothing in Firestore's own cache either.
-            if (options?.source === 'cache' && new URLSearchParams(window.location.search).has('coldConversation'))
-                throw Object.assign(new Error('Not in the cache'), { code: 'unavailable' })
-            return { exists: !!data[path], data: () => data[path] }
-        },
+        get: async () => ({ exists: !!data[path], data: () => data[path] }),
         onSnapshot: (...args) => {
             const callback = args.find(value => typeof value === 'function')
             listeners.set(path, callback)

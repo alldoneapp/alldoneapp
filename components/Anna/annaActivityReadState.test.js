@@ -3,7 +3,7 @@
  * that opening the item writes, so the red badges and the chat bubble clear with it. The real
  * chat/feed read helpers and the activity-summary mirror run here; only Firestore is faked.
  */
-import { markAnnaActivityRead, markAnnaArtifactUpdatesRead } from './annaActivityReadState'
+import { markAnnaActivityRead } from './annaActivityReadState'
 import { getAnnaActivityReadTargets, hasAnnaActivityReadTargets } from './annaActivityReadTargets'
 import { getDb, runHttpsCallableFunction } from '../../utils/backends/firestore'
 import { isAppOffline } from '../../utils/backends/offlineWriteAck'
@@ -217,63 +217,5 @@ describe('markAnnaActivityRead (AT-3075)', () => {
         await markAnnaActivityRead([chatNotice('p1', 'chatA', 'm1')])
         expect(fake.writes).toEqual([])
         expect(runHttpsCallableFunction).not.toHaveBeenCalled()
-    })
-})
-
-describe('markAnnaArtifactUpdatesRead (AT-3373)', () => {
-    const feed = (id, objectId, objectTypes = 'artifacts') => ({ id, objectId, objectTypes, lastChangeDate: 1 })
-    const setUnread = (followedFeedsData, followedFeedsAmount = 1) =>
-        store.getState.mockReturnValue({
-            loggedUser: { uid: 'u1' },
-            followedFeedsData,
-            followedFeedsAmount,
-            // An unread message in the artifact's own chat, which the popup does not show.
-            projectChatNotifications: {
-                p1: { art1: { totalFollowed: 1, followedNotifications: [{ commentId: 'm1', date: 1 }] } },
-            },
-        })
-    const allUnread = {
-        p1: [feed('f1', 'art1'), feed('f2', 'art1'), feed('f3', 'art2'), feed('f4', 'task1', 'tasks')],
-        // The same id elsewhere is another object.
-        p2: [feed('f5', 'art1')],
-    }
-
-    it('writes exactly what the button of that card writes, for this artifact alone', async () => {
-        await markAnnaActivityRead([
-            feedNotice('p1', 'artifacts', 'art1', 'f1'),
-            feedNotice('p1', 'artifacts', 'art1', 'f2'),
-        ])
-        const button = fake.writes.splice(0)
-
-        setUnread(allUnread)
-        await markAnnaArtifactUpdatesRead({ projectId: 'p1', artifactId: 'art1' })
-        expect(fake.writes).toEqual(button)
-        expect(fake.writes.map(write => write.path)).toEqual([
-            'feedsCount/p1/u1/followed',
-            'feedsCount/p1/u1/all',
-            'users/u1/private/activityUnreadSummary',
-        ])
-        expect(fake.writes[0].data).toEqual({ artifacts: { art1: 'DELETE_FIELD' } })
-        expect(JSON.stringify(fake.writes)).not.toMatch(/art2|task1|p2/)
-        expect(runHttpsCallableFunction).not.toHaveBeenCalled()
-    })
-
-    it('writes nothing when that artifact has no unread update', async () => {
-        setUnread({ p1: [feed('f3', 'art2')], p2: [feed('f5', 'art1')] })
-        await markAnnaArtifactUpdatesRead({ projectId: 'p1', artifactId: 'art1' })
-        setUnread(allUnread, 0)
-        await markAnnaArtifactUpdatesRead({ projectId: 'p1', artifactId: 'art1' })
-        store.getState.mockReturnValue({ loggedUser: null, followedFeedsData: allUnread, followedFeedsAmount: 1 })
-        await markAnnaArtifactUpdatesRead({ projectId: 'p1', artifactId: 'art1' })
-        expect(fake.writes).toEqual([])
-    })
-
-    it('reports a failed write to its caller', async () => {
-        setUnread(allUnread)
-        isAppOffline.mockReturnValue(true)
-        await expect(markAnnaArtifactUpdatesRead({ projectId: 'p1', artifactId: 'art1' })).rejects.toMatchObject({
-            code: 'offline',
-        })
-        expect(fake.writes).toEqual([])
     })
 })

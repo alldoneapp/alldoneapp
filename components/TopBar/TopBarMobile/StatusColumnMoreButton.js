@@ -20,15 +20,9 @@ import './statusColumnMorePanel.css'
  * is gone, so the strip opened alone at the page's top edge, a whole screen above the button: easy to
  * miss, and it read as "the ⋯ does nothing" (2026-12-14). Here the same statistics open as a glass
  * panel right beside the button instead. A second tap, a tap outside, Escape, or opening one of the
- * statistics closes it. In the row across the top (AT-3318, `panelPosition="bottom"`) it opens below.
+ * statistics closes it.
  */
-export default function StatusColumnMoreButton({
-    style,
-    selectedStyle,
-    color,
-    showGold = false,
-    panelPosition = 'left',
-}) {
+export default function StatusColumnMoreButton({ style, selectedStyle, color, showGold = false }) {
     const premiumStatus = useSelector(state => state.loggedUser.premium.status)
     const [open, setOpen] = useState(false)
     const close = () => setOpen(false)
@@ -65,8 +59,8 @@ export default function StatusColumnMoreButton({
             content={panel}
             isOpen={open}
             onClickOutside={close}
-            position={[panelPosition]}
-            align={panelPosition === 'bottom' ? 'end' : 'center'}
+            position={['left']}
+            align="center"
             padding={0}
             useSheet={false}
         >

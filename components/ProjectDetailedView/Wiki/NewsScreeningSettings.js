@@ -10,31 +10,11 @@ import { formatWikiDate } from '../../WikiView/useKnowledgeBase'
 import {
     MAX_NEWS_TOPICS,
     NEWS_DISABLED_REASONS,
-    NEWS_SCREENING_INTERVAL_OPTIONS,
     NEWS_TOPIC_MAX_CHARS,
     WEB_SEARCH_GOLD,
-    resolveNewsScreeningIntervalDays,
 } from '../../../functions/KnowledgeBase/knowledgeNewsModel'
 
-const LANGUAGE_LABELS = {
-    de: 'German',
-    en: 'English',
-    es: 'Spanish',
-    fr: 'French',
-    it: 'Italian',
-    pt: 'Portuguese',
-    nl: 'Dutch',
-    pl: 'Polish',
-}
-
-const INTERVAL_LABELS = {
-    1: 'Daily',
-    7: 'Weekly',
-    14: 'Every 2 weeks',
-    28: 'Every 4 weeks',
-}
-
-const WEEKDAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const LANGUAGE_LABELS = { de: 'German', en: 'English', es: 'Spanish' }
 
 const DISABLED_REASON_LABELS = {
     not_relevant: 'News screening reason not relevant',
@@ -47,19 +27,13 @@ function languageLabel(code) {
     return LANGUAGE_LABELS[code] ? translate(LANGUAGE_LABELS[code]) : String(code || '').toUpperCase()
 }
 
-// News screening (AT-3126): one switch, configurable cadence (weekly by default, staggered per
-// project across weekdays), the topics it searches for (derived from the project description,
-// optionally the member's own), and its state. A step of the wiki run, so it needs the wiki on and
-// is changed by whoever may change the wiki (it is billed to the wiki's payer, within the wiki's
-// monthly Gold limit).
+// The daily news screening (AT-3126): one switch, the topics it searches for (derived from the
+// project description, optionally the member's own), and its state. A step of the wiki run, so it
+// needs the wiki on and is changed by whoever may change the wiki (it is billed to the wiki's payer,
+// within the wiki's monthly Gold limit).
 export default function NewsScreeningSettings({ settings, wikiEnabled, disabled, onSave }) {
     const news = settings || {}
     const enabled = news.enabled !== false
-    const intervalDays = resolveNewsScreeningIntervalDays(news.intervalDays)
-    const scheduledWeekdayLabel =
-        Number.isInteger(news.scheduledWeekday) && WEEKDAY_LABELS[news.scheduledWeekday]
-            ? translate(WEEKDAY_LABELS[news.scheduledWeekday])
-            : null
     const [editing, setEditing] = useState(false)
     const [topicsText, setTopicsText] = useState('')
 
@@ -91,7 +65,7 @@ export default function NewsScreeningSettings({ settings, wikiEnabled, disabled,
         <View testID="news-screening-settings" style={localStyles.block}>
             <View style={localStyles.row}>
                 <Icon name="globe" size={24} color={colors.Text03} />
-                <Text style={localStyles.label}>{translate('News screening')}</Text>
+                <Text style={localStyles.label}>{translate('Daily news screening')}</Text>
                 <View style={localStyles.right}>
                     <Switch
                         active={wikiEnabled && enabled}
@@ -110,23 +84,6 @@ export default function NewsScreeningSettings({ settings, wikiEnabled, disabled,
 
             {wikiEnabled && enabled && (
                 <View testID="news-screening-details">
-                    <View testID="news-screening-intervals" style={[localStyles.actions, localStyles.intervalRow]}>
-                        {NEWS_SCREENING_INTERVAL_OPTIONS.map(days => (
-                            <Button
-                                key={days}
-                                type={days === intervalDays ? 'secondary' : 'ghost'}
-                                title={translate(INTERVAL_LABELS[days] || String(days))}
-                                disabled={disabled || days === intervalDays}
-                                onPress={() => onSave({ newsScreeningIntervalDays: days })}
-                                buttonStyle={localStyles.intervalButton}
-                            />
-                        ))}
-                    </View>
-                    {scheduledWeekdayLabel && (
-                        <Text testID="news-screening-weekday" style={localStyles.hint}>
-                            {translate('News screening scheduled weekday', { day: scheduledWeekdayLabel })}
-                        </Text>
-                    )}
                     <Text style={localStyles.hint}>
                         {translate(
                             news.topicsSource === 'member'
@@ -311,15 +268,6 @@ const localStyles = StyleSheet.create({
         justifyContent: 'flex-end',
         marginTop: 4,
         flexWrap: 'wrap',
-    },
-    intervalRow: {
-        justifyContent: 'flex-start',
-        paddingLeft: 8,
-        marginTop: 6,
-    },
-    intervalButton: {
-        marginRight: 8,
-        marginBottom: 4,
     },
     secondAction: {
         marginLeft: 8,

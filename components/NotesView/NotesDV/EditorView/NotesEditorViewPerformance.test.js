@@ -3,7 +3,6 @@ import { render, act } from '@testing-library/react'
 import * as Y from 'yjs'
 import NotesEditorView, { exportRef } from './NotesEditorView'
 import { installAppResumeListener } from '../../../../utils/appResume'
-import { clearPendingNoteUpload, hasPendingNoteUpload } from '../../../../utils/Notes/pendingNoteUploads'
 
 const mockToolbar = jest.fn(() => null)
 const mockSave = jest.fn(() => Promise.resolve(true))
@@ -57,7 +56,6 @@ jest.mock('../../../styles/global', () => ({
     getRandomCollabColor: () => '#123456',
 }))
 jest.mock('../../../../i18n/TranslationService', () => ({ translate: text => text }))
-jest.mock('../../../UIComponents/ModalShell/AppPopover', () => ({ POPOVER_CONTAINER_CLASS: 'popover-container' }))
 jest.mock('../../../UIControls/CustomScrollView', () => {
     const React = require('react')
     return React.forwardRef(({ children }, ref) => {
@@ -82,6 +80,7 @@ jest.mock('./mentionsHelper', () => ({
 }))
 jest.mock('../../NotesHelper', () => ({
     getNotePreviewText: (_project, editor) => editor.getText(0, 500),
+    getScrollTolerance: () => 80,
 }))
 jest.mock('../../../Feeds/Utils/HelperFunctions', () => ({ updateNewAttachmentsDataInNotes: jest.fn() }))
 jest.mock('../../../UIComponents/FloatModals/DateFormatPickerModal', () => ({}))
@@ -367,219 +366,3 @@ it.each(['visibilitychange', 'freeze', 'pagehide', 'beforeunload'])(
         warn.mockRestore()
     }
 )
-
-// AT-3323: the canvas follows editing focus. Driven through the REAL editor: the note's own
-// auto-focus on open must not expand it, a click into the text must, and focus leaving the editor
-// (or the note closing) must restore the header — scrolling plays no part.
-it('expands the canvas on a click into the note, not on the auto-focus at open, and restores it on leave', async () => {
-    const setFullscreen = jest.fn()
-    let view
-    await act(async () => {
-        view = render(
-            <>
-                <button data-testid="outside">outside</button>
-                <NotesEditorView {...props} setFullscreen={setFullscreen} />
-            </>
-        )
-    })
-    const root = exportRef.getEditor().root
-    expect(root.getAttribute('contenteditable')).toBe('true')
-    expect(document.activeElement).toBe(root) // the editor focused itself on open
-    expect(setFullscreen).not.toHaveBeenCalled()
-
-    const mouse = type => {
-        const event = new MouseEvent(type, { bubbles: true })
-        Object.defineProperty(event, 'pointerType', { value: 'mouse' })
-        root.dispatchEvent(event)
-    }
-    act(() => {
-        mouse('pointerdown')
-        mouse('pointerup')
-    })
-    expect(setFullscreen).toHaveBeenLastCalledWith(true)
-
-    act(() => view.getByTestId('outside').focus())
-    expect(setFullscreen).toHaveBeenLastCalledWith(false)
-
-    act(() => {
-        mouse('pointerdown')
-        mouse('pointerup')
-    })
-    expect(setFullscreen).toHaveBeenLastCalledWith(true)
-    view.unmount() // closing the note while editing: the next one opens with its header
-    expect(setFullscreen).toHaveBeenLastCalledWith(false)
-    await act(async () => resolveDownload(originalBytes))
-})
-
-it('opens with the full header even when the shared fullscreen flag was left on (e.g. by the Chat tab)', async () => {
-    const setFullscreen = jest.fn()
-    let view
-    await act(async () => {
-        view = render(<NotesEditorView {...props} isFullscreen={true} setFullscreen={setFullscreen} />)
-    })
-    expect(setFullscreen).toHaveBeenCalledWith(false)
-    view.unmount()
-    await act(async () => resolveDownload(originalBytes))
-})
-
-// AT-3341: MCP writes as the user who has the note open, so `lastEditorId` is our own id.
-describe('content written by the server while the note is open', () => {
-    const noteAt = (lastEditionDate, serverContentRevision, lastEditorId = 'user') => ({
-        ...{ ...props.note, lastEditionDate, lastEditorId, serverContentRevision },
-    })
-    // The stored document after an edit that started from what this editor loaded.
-    const storedWith = (text, index = 0) => {
-        const doc = new Y.Doc()
-        Y.applyUpdate(doc, mockSeed)
-        doc.getText('quill').insert(index, text)
-        return Y.encodeStateAsUpdate(doc)
-    }
-    const openNote = async (note, { finishLoading = true, setFullscreen = props.setFullscreen } = {}) => {
-        let view
-        await act(async () => {
-            view = render(<NotesEditorView {...props} note={note} setFullscreen={setFullscreen} />)
-        })
-        if (finishLoading) {
-            await act(async () => resolveDownload(mockSeed))
-            mockDownload.mockClear()
-            mockSave.mockClear()
-        }
-        const receive = next =>
-            act(async () => view.rerender(<NotesEditorView {...props} note={next} setFullscreen={setFullscreen} />))
-        return { view, receive }
-    }
-    const text = () => exportRef.getEditor().getText()
-
-    it('appears in a clean editor without a local save', async () => {
-        const { view, receive } = await openNote(noteAt(1, 'r1'))
-        await receive(noteAt(2, 'r2'))
-        expect(mockDownload).toHaveBeenCalledTimes(1)
-        await act(async () => resolveDownload(storedWith('MCP ')))
-        expect(text()).toBe('MCP Cached Original\n')
-        await act(async () => {
-            await jest.advanceTimersByTimeAsync(15000)
-        })
-        expect(mockSave).not.toHaveBeenCalled() // received text is not this user's edit (AT-2340)
-        view.unmount()
-    })
-
-    it('leaves the focus and the layout to whoever had them', async () => {
-        const setFullscreen = jest.fn()
-        const input = document.body.appendChild(document.createElement('input'))
-        const { view, receive } = await openNote(noteAt(1, 'r1'), { setFullscreen })
-        act(() => input.focus())
-        // The browser keeps the note's selection when the focus moves to a control beside it.
-        exportRef.getEditor().selection.setNativeRange(exportRef.getEditor().root.firstChild, 0)
-        act(() => input.focus())
-        setFullscreen.mockClear()
-        await receive(noteAt(2, 'r2'))
-        await act(async () => resolveDownload(storedWith('MCP ')))
-        expect(text()).toBe('MCP Cached Original\n')
-        expect(document.activeElement).toBe(input)
-        expect(setFullscreen).not.toHaveBeenCalled()
-
-        act(() => exportRef.getEditor().focus())
-        await receive(noteAt(3, 'r3'))
-        await act(async () => resolveDownload(storedWith('Again ')))
-        expect(document.activeElement).toBe(exportRef.getEditor().root)
-        view.unmount()
-        input.remove()
-    })
-
-    it('is noticed even when this editor stamped a newer edition over it', async () => {
-        const { view, receive } = await openNote(noteAt(5, 'r1'))
-        await receive(noteAt(5, 'r2'))
-        expect(mockDownload).toHaveBeenCalledTimes(1)
-        view.unmount()
-    })
-
-    it('merges into unsaved typing, which the next autosave stores together with it', async () => {
-        const { view, receive } = await openNote(noteAt(1, 'r1'))
-        act(() => exportRef.getEditor().insertText(7, 'TYPED ', 'user'))
-        await receive(noteAt(2, 'r2'))
-        await act(async () => resolveDownload(storedWith('MCP ')))
-        expect(text()).toBe('MCP Cached TYPED Original\n')
-        await act(async () => {
-            await jest.advanceTimersByTimeAsync(15000)
-        })
-        expect(mockSave).toHaveBeenCalledTimes(1)
-        const saved = new Y.Doc()
-        Y.applyUpdate(saved, mockSave.mock.calls[0][2])
-        expect(saved.getText('quill').toString()).toBe('MCP Cached TYPED Original\n')
-        view.unmount()
-    })
-
-    it('appears when an autosave is the first to find it', async () => {
-        const { view } = await openNote(noteAt(1, 'r1'))
-        act(() => exportRef.getEditor().insertText(7, 'TYPED ', 'user'))
-        await act(async () => {
-            await jest.advanceTimersByTimeAsync(15000)
-        })
-        const { onStoredContent } = mockSave.mock.calls[0][6]
-        await act(async () => onStoredContent(storedWith('MCP ')))
-        expect(text()).toBe('MCP Cached TYPED Original\n')
-        view.unmount()
-        expect(() => onStoredContent(storedWith('Late '))).not.toThrow()
-    })
-
-    it('may be anywhere in the text: a change that is not at the top is received like any other', async () => {
-        const { view } = await openNote(noteAt(1, 'r1'))
-        act(() => exportRef.getEditor().insertText(0, 'TYPED ', 'user'))
-        await act(async () => {
-            await jest.advanceTimersByTimeAsync(15000)
-        })
-        clearPendingNoteUpload('note')
-        const { onStoredContent } = mockSave.mock.calls[0][6]
-        // Used to throw on the leading `retain`, which made a save that had succeeded look failed.
-        expect(() => act(() => onStoredContent(storedWith('MCP ', 7)))).not.toThrow()
-        expect(text()).toBe('TYPED Cached MCP Original\n')
-        expect(hasPendingNoteUpload('note')).toBe(true) // kept until this editor has stored it as well
-        view.unmount()
-    })
-
-    it('is not missed when it arrives while the note is still opening', async () => {
-        mockSeed = Y.encodeStateAsUpdate(new Y.Doc()) // nothing cached: the editor waits for the download
-        const { view, receive } = await openNote(noteAt(1, 'r1'), { finishLoading: false })
-        await receive(noteAt(2, 'r2'))
-        const finishOpening = resolveDownload
-        await act(async () => finishOpening(originalBytes))
-        expect(mockDownload).toHaveBeenCalledTimes(2)
-        view.unmount()
-    })
-
-    it('is not downloaded for our own saves, other field changes or the revision we opened with', async () => {
-        const { view, receive } = await openNote(noteAt(1, 'r1'))
-        await receive(noteAt(2, 'r1'))
-        await receive({ ...noteAt(3, 'r1'), title: 'Renamed' })
-        expect(mockDownload).not.toHaveBeenCalled()
-        await receive(noteAt(4, 'r1', 'someone-else')) // a collaborator, as before
-        expect(mockDownload).toHaveBeenCalledTimes(1)
-        view.unmount()
-    })
-
-    it('stops with the editor: a download that ends after closing changes nothing', async () => {
-        const { view, receive } = await openNote(noteAt(1, 'r1'))
-        await receive(noteAt(2, 'r2'))
-        view.unmount()
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-        await act(async () => resolveDownload(storedWith('MCP ')))
-        window.dispatchEvent(new Event('online'))
-        await act(async () => {
-            await jest.advanceTimersByTimeAsync(120000)
-        })
-        expect(mockDownload).toHaveBeenCalledTimes(1)
-        expect(mockSave).not.toHaveBeenCalled()
-        expect(warn).not.toHaveBeenCalled()
-        warn.mockRestore()
-    })
-})
-
-// The listener maps a note field by field, so a field it does not name never reaches the editor.
-it('keeps serverContentRevision in the note the listener delivers', () => {
-    const source = require('fs').readFileSync(require('path').resolve('utils/backends/firestore.js'), 'utf8')
-    const mapper = source.slice(
-        source.indexOf('export function mapNoteData'),
-        source.indexOf('export function mapGoalData')
-    )
-    expect(mapper).toMatch(/serverContentRevision: note\.serverContentRevision/)
-})

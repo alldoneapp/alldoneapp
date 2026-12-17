@@ -5,8 +5,6 @@ import { colors } from '../../../../styles/global'
 import Icon from '../../../../Icon'
 import { translate } from '../../../../../i18n/TranslationService'
 import { useArtifactPreviewLive, useSeenOnScreen } from './chatArtifactPreviews'
-import { useOpenChatUiPath } from './ChatUiOpenLink'
-import { CHAT_UI_ACCENT, CHAT_UI_MUTED } from './chatUiColors'
 
 /**
  * An artifact in a chat answer (AT-3209, docs/claude/artifacts.md "Artifacts in chats"): the
@@ -49,6 +47,12 @@ const getArtifactCardUrl = path => {
     const { getAppLinkOrigin } = require('../../../../../utils/LinkingHelper')
     const { getSafeNavigationUrl } = require('../../../../../utils/safeUrl')
     return getSafeNavigationUrl(`${getAppLinkOrigin()}${path}`)
+}
+
+const openInApp = path => {
+    const URLTrigger = require('../../../../../URLSystem/URLTrigger').default
+    const NavigationService = require('../../../../../utils/NavigationService').default
+    URLTrigger.processUrl(NavigationService, path)
 }
 
 // `undefined` while loading, `null` when missing or not readable. Live (a listener) while the card
@@ -133,8 +137,6 @@ function usePinnedVersion(projectId, artifactId, versionId, enabled) {
 // path is an Anna navigation path); everywhere else the app's router opens it. A modified click
 // (new tab, new window) is left to the browser.
 function OpenLink({ path, label, testID, style, children }) {
-    // AT-3317: the comment popup closes before the app opens the artifact (ChatUiOpenLink).
-    const openInApp = useOpenChatUiPath()
     if (Platform.OS !== 'web') {
         return (
             <TouchableOpacity
@@ -372,7 +374,7 @@ const styles = StyleSheet.create({
     },
     mutedText: {
         marginLeft: 8,
-        color: CHAT_UI_MUTED,
+        color: colors.Text03,
         fontSize: 13,
     },
     title: {
@@ -392,7 +394,7 @@ const styles = StyleSheet.create({
     },
     action: {
         marginLeft: 12,
-        color: CHAT_UI_ACCENT,
+        color: colors.Primary100,
         fontSize: 13,
     },
     preview: {

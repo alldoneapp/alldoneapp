@@ -23,7 +23,6 @@ import { colors } from '../styles/global'
 import {
     FLOATING_ACTION_SIZE,
     getFloatingActionBottom,
-    getFloatingActionInsetLeft,
     getFloatingActionInsetRight,
     getFloatingActionPlacement,
     getInsetColumnFloatingActionBottom,
@@ -89,25 +88,17 @@ export default function FloatingAddTaskButton({ slot = 'board' }) {
     // hides it too, because the "+" otherwise floats over (or rides on top of) the
     // keyboard while the user types in any other field.
     const hidden = taskEditorCount > 0 || keyboardVisible
-    // Bottom right of the task viewport, or centred in a side inset wide enough for the button (the
-    // iPhone Duo's status-bar column, on the right, or on the left once the closed Duo is turned 180°
-    // in landscape; see getFloatingActionPlacement).
-    const screenInsets = getSafeAreaInsets()
+    // Bottom right of the task viewport, or centred in a right inset wide enough for the button (the
+    // iPhone Duo's status-bar column; see getFloatingActionPlacement).
     const placement = getFloatingActionPlacement(
         getFloatingActionInsetRight({
             paneInsetRight: safeAreaInsets.right,
-            screenInsetRight: screenInsets.right,
+            screenInsetRight: getSafeAreaInsets().right,
             viewport: workspaceViewport,
             windowWidth: window.innerWidth,
-        }),
-        getFloatingActionInsetLeft({
-            paneInsetLeft: safeAreaInsets.left,
-            screenInsetLeft: screenInsets.left,
-            viewport: workspaceViewport,
         })
     )
     const inInsetColumn = placement.position === 'fixed'
-    const columnSide = placement.left != null ? 'left' : 'right'
     if (inInsetColumn !== (slot === 'column')) return null
 
     const button = (
@@ -121,9 +112,9 @@ export default function FloatingAddTaskButton({ slot = 'board' }) {
                     ...placement,
                     // In the status-bar column the home indicator sits under the content, not under
                     // the column; on the outer display in landscape (678x466) the bottom-right
-                    // camera cutout sits there, so lift the "+" above it (not in the left column).
+                    // camera cutout sits there, so lift the "+" above it.
                     bottom: inInsetColumn
-                        ? getInsetColumnFloatingActionBottom(windowWidth, windowHeight, columnSide)
+                        ? getInsetColumnFloatingActionBottom(windowWidth, windowHeight)
                         : getFloatingActionBottom(safeAreaInsets.bottom),
                 },
             ]}

@@ -6,16 +6,13 @@ import { colors } from '../../../../styles/global'
 import { translate } from '../../../../../i18n/TranslationService'
 import ChatUiObjectCard from './ChatUiObjectCard'
 import ChatUiForm from './ChatUiForm'
-import ChatUiDayPlanRows from './ChatUiDayPlanRows'
 import ChatUiLink from './ChatUiLink'
 import { ChatUiKpi, ChatUiTable } from './ChatUiData'
 import { useChatUiReply } from './chatUiReply'
 import { pressChatCard } from './chatUiPress'
 import { chatUiErrorText } from './chatUiErrors'
-import { translateCount } from '../../../../TaskListView/DailyPlan/dailyPlanText'
 import { actionLabel, describeHostAction } from './chatUiHost'
 import { loadChatUiChart } from './loadChatUiChart'
-import { CHAT_UI_ACCENT, CHAT_UI_DANGER, CHAT_UI_FILL } from './chatUiColors'
 import { isTaskCardAction, taskActionFits, taskCardStateOf, useLiveTask } from './chatUiTaskWorkflow'
 import { openTaskPostponePicker, postponedText } from './chatUiPostpone'
 import {
@@ -31,11 +28,6 @@ import {
     readChatUiSurface,
     resolveText,
 } from './chatUiModel'
-import './chatUi.css'
-
-// A card is drawn for the page. In a popup, whose content keeps the light palette in dark mode, the
-// first marker brings the page's palette back (docs/claude/dark-mode.md); the second is chatUi.css's.
-const SURFACE_DATASET = { adPagePalette: 'true', adChatUi: 'true' }
 
 // A press that crashed mid-run leaves a `running` claim the server releases after this long
 // (RUNNING_STALE_MS in functions/Assistant/chatUi/chatUiState.js); then the card may be pressed again.
@@ -418,10 +410,6 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                             {resolveText(component.text, surface.dataModel)}
                         </Text>
                         <View style={styles.hostBox}>{hostLine(spec, name)}</View>
-                        {/* The tasks behind the counts, for the owner who decides about them (AT-3354). */}
-                        {name === 'applyDayPlan' && !blockedBy(spec) && !isFinalState(state) && (
-                            <ChatUiDayPlanRows host={spec.host} />
-                        )}
                         <View style={styles.row}>
                             {actionButton({
                                 id,
@@ -489,7 +477,7 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
     const undoSpec = state?.status === 'done' && state.undo && !state.undone ? actions[state.componentId] : null
     const canUndo = !!undoSpec && undoSpec.ownerUserId === me
     return (
-        <View style={styles.surface} dataSet={SURFACE_DATASET} testID="chat-ui-surface">
+        <View style={styles.surface} testID="chat-ui-surface">
             {renderNode('root', 0, new Set())}
             {!!local.busy && <Text style={styles.status}>{translate('chat_ui_sending')}</Text>}
             {!local.busy && !!postponed && (
@@ -554,12 +542,8 @@ function outcomeText(state, actions) {
     }
     if (state.kind === 'reply') return translate('chat_ui_answered_by', { name, label: state.label || '' })
     if (state.kind === 'reject') return translate('chat_ui_rejected_by', { name })
-    const what = describeHostAction(actions[state.componentId], state.result) || state.result?.text || state.label || ''
-    // AT-3354: tasks of a day plan card that changed after the card was made were left alone.
-    const skipped = state.action === 'applyDayPlan' ? Number(state.result?.skippedCount) || 0 : 0
-    const done = `${translate('chat_ui_done_by', { name })}: ${what}${
-        skipped ? ` · ${translateCount('dailyPlan applied with skipped', skipped)}` : ''
-    }`
+    const what = describeHostAction(actions[state.componentId]) || state.result?.text || state.label || ''
+    const done = `${translate('chat_ui_done_by', { name })}: ${what}`
     return state.undone ? `${done} · ${translate('chat_ui_undone_by', { name: state.undone.by?.name || '' })}` : done
 }
 
@@ -623,15 +607,14 @@ const styles = StyleSheet.create({
         marginBottom: 8,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: CHAT_UI_ACCENT,
+        borderColor: colors.Primary100,
         backgroundColor: 'transparent',
     },
     chipChosen: {
-        borderColor: CHAT_UI_FILL,
-        backgroundColor: CHAT_UI_FILL,
+        backgroundColor: colors.Primary100,
     },
     chipText: {
-        color: CHAT_UI_ACCENT,
+        color: colors.Primary100,
         fontSize: 14,
     },
     chipTextChosen: {
@@ -659,7 +642,7 @@ const styles = StyleSheet.create({
         paddingVertical: 6,
         paddingHorizontal: 8,
         borderLeftWidth: 3,
-        borderLeftColor: CHAT_UI_ACCENT,
+        borderLeftColor: colors.Primary100,
         backgroundColor: colors.Surface,
     },
     confirm: {
@@ -683,12 +666,12 @@ const styles = StyleSheet.create({
     button_primary: {
         // Same height as an outlined button next to it in a row of task actions (AT-3243).
         borderWidth: 1,
-        borderColor: CHAT_UI_FILL,
-        backgroundColor: CHAT_UI_FILL,
+        borderColor: colors.Primary100,
+        backgroundColor: colors.Primary100,
     },
     button_default: {
         borderWidth: 1,
-        borderColor: CHAT_UI_ACCENT,
+        borderColor: colors.Primary100,
         backgroundColor: 'transparent',
     },
     button_borderless: {
@@ -702,10 +685,10 @@ const styles = StyleSheet.create({
         color: '#ffffff',
     },
     buttonText_default: {
-        color: CHAT_UI_ACCENT,
+        color: colors.Primary100,
     },
     buttonText_borderless: {
-        color: CHAT_UI_ACCENT,
+        color: colors.Primary100,
     },
     disabled: {
         opacity: 0.5,
@@ -724,7 +707,7 @@ const styles = StyleSheet.create({
     error: {
         marginRight: 8,
         fontSize: 12,
-        color: CHAT_UI_DANGER,
+        color: colors.UtilityRed200,
     },
     inlineButton: {
         alignSelf: 'flex-start',
@@ -732,6 +715,6 @@ const styles = StyleSheet.create({
     },
     inlineButtonText: {
         fontSize: 12,
-        color: CHAT_UI_ACCENT,
+        color: colors.Primary100,
     },
 })

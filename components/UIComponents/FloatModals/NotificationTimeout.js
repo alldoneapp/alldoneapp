@@ -21,11 +21,9 @@ export default function NotificationTimeout() {
 }
 
 const localstyles = StyleSheet.create({
-    // Same box as NotificationModalMandatory (AT-3336): shrink with the overlay, grow with the copy.
     container: {
         width: 317,
-        maxWidth: '100%',
-        minHeight: 184,
+        height: 184,
         backgroundColor: colors.Secondary400,
         padding: 16,
         borderRadius: 4,
