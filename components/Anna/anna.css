@@ -143,44 +143,50 @@
 }
 .anna-header-sidebar:not(.anna-header-phone) .anna-header-left {
     gap: 10px;
-    padding-right: 48px;
+    padding-right: clamp(16px, 3vw, 40px);
 }
+.anna-shell .anna-header .anna-tasks-today,
 .anna-tasks-today {
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 8px 0 12px;
+    gap: 9px;
+    height: 36px;
+    padding: 0 7px 0 14px;
     border: 1px solid var(--anna-border);
-    border-radius: 16px;
-    background: var(--ad-Grey200, #f1f3f4);
-    color: var(--anna-muted);
+    border-radius: 999px;
+    background: var(--ad-Surface, #ffffff);
+    color: var(--anna-ink);
     font-family: Roboto, Arial, sans-serif;
     font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
     white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
     transition:
         background 140ms ease,
         border-color 140ms ease,
+        box-shadow 140ms ease,
         color 140ms ease;
 }
 .anna-tasks-today:hover {
     border-color: var(--anna-focus);
-    background: var(--anna-tint);
+    background: var(--ad-Surface, #ffffff);
     color: var(--anna-accent);
+    box-shadow: 0 2px 8px rgba(0, 127, 255, 0.14);
 }
 .anna-tasks-today-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 20px;
-    height: 20px;
+    min-width: 22px;
+    height: 22px;
     padding: 0 6px;
     border-radius: 999px;
     background: var(--ad-Primary100, #007fff);
     color: #ffffff;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1;
 }
 .anna-tasks-today-count-empty {
@@ -3584,6 +3590,11 @@
     color: var(--anna-ink);
     font-size: 13px;
 }
+.anna-shell .anna-header .anna-screen-picker,
+.anna-shell .anna-stage-bar .anna-screen-picker {
+    font-size: 13px;
+    line-height: 18px;
+}
 .anna-screen-picker:hover,
 .anna-screen-picker[aria-expanded='true'] {
     background: var(--anna-tint);
@@ -3795,8 +3806,95 @@
     .anna-shell.anna-one-card.anna-chat-only > .anna-layout {
         margin: 20px var(--anna-chat-only-margin) 16px;
     }
-    .anna-shell.anna-one-card.anna-chat-only .anna-header {
-        padding: 16px 28px;
+    .anna-shell.anna-one-card.anna-chat-only .anna-header,
+    .anna-shell.anna-one-card.anna-screen-only .anna-header {
+        min-height: 60px;
+        padding: 12px 24px;
+        background: color-mix(in srgb, var(--ad-Grey200, #f1f3f4) 76%, var(--ad-Surface, #ffffff));
+        border-bottom: 1px solid var(--anna-border);
+        box-shadow:
+            inset 0 1px 0 color-mix(in srgb, var(--ad-Surface, #ffffff) 80%, transparent),
+            0 1px 3px rgba(4, 20, 47, 0.04);
+    }
+    .anna-shell.anna-one-card .anna-header-right {
+        gap: 8px;
+    }
+    .anna-shell.anna-one-card .anna-focus-pill {
+        height: 36px;
+        border-radius: 999px;
+        background: var(--ad-Surface, #ffffff);
+        border: 1px solid color-mix(in srgb, var(--anna-accent) 28%, var(--anna-border));
+        box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
+        transition:
+            border-color 140ms ease,
+            box-shadow 140ms ease;
+    }
+    .anna-shell.anna-one-card .anna-focus-pill:hover {
+        border-color: var(--anna-accent);
+        box-shadow: 0 2px 8px rgba(0, 127, 255, 0.16);
+    }
+    .anna-shell.anna-one-card .anna-focus-pill > .anna-focus-task {
+        height: 34px;
+        padding-left: 12px;
+        gap: 8px;
+        font-weight: 500;
+    }
+    .anna-shell.anna-one-card .anna-focus-pill > .anna-focus-task > div:first-child {
+        color: var(--anna-accent);
+    }
+    .anna-shell.anna-one-card .anna-focus-task-project {
+        height: 22px;
+        padding: 0 8px;
+        border-color: transparent;
+        background: var(--ad-Grey200, #f1f3f4);
+    }
+    .anna-shell.anna-one-card .anna-focus-get,
+    .anna-shell.anna-one-card .anna-focus-empty-inbox {
+        height: 36px;
+        border-radius: 999px;
+    }
+    .anna-shell.anna-one-card .anna-focus-get {
+        background: var(--ad-Surface, #ffffff);
+        box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
+    }
+    .anna-shell.anna-one-card .anna-screen-picker {
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 999px;
+        background: var(--ad-Surface, #ffffff);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 18px;
+        box-shadow: 0 1px 2px rgba(4, 20, 47, 0.06);
+        transition:
+            background 140ms ease,
+            box-shadow 140ms ease,
+            color 140ms ease;
+    }
+    .anna-shell.anna-one-card .anna-screen-picker:hover,
+    .anna-shell.anna-one-card .anna-screen-picker[aria-expanded='true'] {
+        background: var(--anna-tint);
+        color: var(--anna-accent);
+        box-shadow: 0 2px 8px rgba(0, 127, 255, 0.14);
+    }
+    .anna-shell.anna-one-card .anna-pane-toggle {
+        width: 36px;
+        height: 36px;
+        border-radius: 999px;
+        border: 1px solid var(--anna-border);
+        background: var(--ad-Surface, #ffffff);
+        box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
+        transition:
+            background 140ms ease,
+            border-color 140ms ease,
+            box-shadow 140ms ease,
+            color 140ms ease;
+    }
+    .anna-shell.anna-one-card .anna-pane-toggle:hover {
+        border-color: var(--anna-focus);
+        background: var(--anna-tint);
+        color: var(--anna-accent);
+        box-shadow: 0 2px 8px rgba(0, 127, 255, 0.14);
     }
     /* Browser, VM, and embedded apps opened from assistant chat mode share the exact same floating
        rounded top strip, margins, and header padding as chat-only so switching never shifts the frame. */
@@ -3812,9 +3910,6 @@
     }
     .anna-shell.anna-one-card.anna-screen-only > .anna-layout {
         margin: 20px var(--anna-screen-only-margin) 16px;
-    }
-    .anna-shell.anna-one-card.anna-screen-only .anna-header {
-        padding: 16px 28px;
     }
     /* Both (split) mode shares the same floating rounded top strip and airy card framing as
        assistant-only mode (iPhone Duo foldable keeps its hinge-aligned full-width strip). */
