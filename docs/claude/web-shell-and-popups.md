@@ -1091,6 +1091,25 @@ opened the popup in place. Pinned by the AT-3244 block of `AnnaShell.test.js`, `
 `AnnaConversation.test.js`, the functions suites above (`noticeReplyTarget.test.js`,
 `workflowStepMove.test.js`) and `browser-tests/at3244`.
 
+**Anna's link interception inside the iOS shell (AT-3316, 2026-12-17).** Reported on the iPhone Duo:
+tapping the chip after "Antworte im Task-Chat:" did nothing. Two causes, both specific to the
+Capacitor shell (`capacitor://localhost`), invisible in any browser:
+
+- An internal `LinkTag` keeps only the route (`/projects/p/tasks/t/chat`). `getSafeNavigationUrl`
+  resolves it against the page, `capacitor:` is not a navigable scheme, so the chip rendered **without
+  an href**. `AnnaShell.interceptLink` only sees `a[href]`, so the tap fell through to the chip's own
+  `openLink`, which navigated the app hidden behind Anna. `getLinkTagHref` now anchors such a route at
+  `getAppLinkOrigin()` (the hosting URL in the shell). The chip's `onClick` still `preventDefault`s,
+  so outside Anna a tap behaves as before; the href never opens a window by itself.
+- `URL.origin` of a non-special scheme is the string `'null'` (WebKit, Chromium and Node agree), so
+  `resolveAnnaLink` compared `'null'` with `'capacitor://localhost'` and rejected every relative Anna
+  link in the shell (activity cards too). It now derives the origin from protocol and host, accepts
+  the shell origin and the app's link origin (staging hosting), and still rejects every other host.
+
+Pinned by `LinkTagAnnaShellHref.test.js`, the AT-3316 cases of `annaNavigation.test.js` and
+`AnnaShell.test.js`, and `browser-tests/at3316` (`--expect-broken` reproduces the defect on the old
+code). The harness emulates the shell's page origin for the safe URL check only; it is not a device.
+
 **Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
 with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened
 the same briefing in the comment popup, so it read as "sometimes the popup, sometimes the details".

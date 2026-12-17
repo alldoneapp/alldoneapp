@@ -7,7 +7,7 @@ import moment from 'moment'
 import renderer, { act } from 'react-test-renderer'
 
 import { DailyPlanDialog } from './DailyPlanModal'
-import DailyPlanEntry, { getOpenPlannedKey, summarizeAppliedPlan } from './DailyPlanEntry'
+import { getOpenPlannedKey, summarizeAppliedPlan } from './DailyPlanEntry'
 
 let mockState
 let mockSizing = { width: 640, maxHeight: 700, isSheet: false }
@@ -569,25 +569,57 @@ describe('applied plan summary (Today pill)', () => {
     })
 })
 
-// AT-3136 keeps the All projects line one fixed-height row on mobile (merged with AT-3142).
-describe('DailyPlanEntry — full and compact', () => {
-    const meetingView = { status: 'ready', meetingMinutes: 0, meetingCount: 0, workingHours: {} }
-    const texts = root => root.findAllByType(require('react-native').Text).map(node => node.props.children)
+// AT-3315: the dialog separates the header's remaining time from the whole day's work budget.
+describe('DailyPlanDialog — header time vs. whole-day budget', () => {
+    const at = (hours, minutes) => moment().startOf('day').add(hours, 'hours').add(minutes, 'minutes').valueOf()
 
-    it('shows the labelled button next to the time display on desktop', () => {
-        const root = renderer.create(<DailyPlanEntry meetingView={meetingView} />).root
-        expect(root.findAllByProps({ testID: 'daily-plan-open' }).length).toBeGreaterThan(0)
-        expect(texts(root)).toContain('dailyPlan plan my day')
+    it('labels the big figure as free all day and keeps the meeting time in the calculation line', () => {
+        const tree = render({ meetingView: { ...readyView(120), workdayPhase: 'during', remainingFromMs: at(14, 5) } })
+        expect(textOf(tree, 'daily-plan-time-to-work')).toBe('7h')
+        expect(textOf(tree, 'daily-plan-free-all-day-label')).toBe('dailyPlan free all day')
+        expect(textOf(tree, 'daily-plan-equation')).toContain('dailyPlan meetings known {"duration":"2h"}')
     })
 
-    it('is an unlabelled round icon button with an accessibility label in the compact row', () => {
-        const root = renderer.create(<DailyPlanEntry meetingView={meetingView} compact />).root
-        const button = root.findAllByProps({ testID: 'daily-plan-open' })[0]
-        expect(button.props.accessibilityLabel).toBe('dailyPlan plan my day')
-        expect(texts(root)).not.toContain('dailyPlan plan my day')
+    it('says what the header shows during the day: the time still free from now', () => {
+        const view = { ...readyView(120), freeMinutes: 90, workdayPhase: 'during', remainingFromMs: at(14, 5) }
+        const tree = render({ meetingView: view })
+        expect(params(textOf(tree, 'daily-plan-header-note'), 'dailyPlan header note remaining')).toEqual({
+            free: '1h 30m',
+            from: '14:05',
+            until: '18:00',
+        })
+        // The budget is still the whole day's (unchanged): 9h − 2h = 7h, plan up to 80 %.
+        expect(textOf(tree, 'daily-plan-time-to-work')).toBe('7h')
     })
 
-    it('renders nothing without a meeting view', () => {
-        expect(renderer.create(<DailyPlanEntry meetingView={null} compact />).toJSON()).toBeNull()
+    it('after the working hours says the header shows Feierabend while the plan uses the whole day', () => {
+        const tree = render({ meetingView: { ...readyView(120), freeMinutes: 0, workdayPhase: 'after' } })
+        expect(textOf(tree, 'daily-plan-header-note')).toBe('dailyPlan header note after')
+        expect(textOf(tree, 'daily-plan-time-to-work')).toBe('7h')
+    })
+
+    it('without calendar data says the plan uses the whole day', () => {
+        const nowMs = Date.now()
+        const view = {
+            status: 'noCalendar',
+            workingHours: { start: '00:00', end: '23:59', isDefault: false },
+            windowMinutes: 1439,
+        }
+        const tree = render({ meetingView: view })
+        expect(textOf(tree, 'daily-plan-header-note')).toBe(
+            moment(nowMs).hours() === 23 && moment(nowMs).minutes() === 59
+                ? 'dailyPlan header note after'
+                : 'dailyPlan header note whole day'
+        )
+    })
+
+    it('links to the time statistics and closes the dialog', () => {
+        const onClose = jest.fn()
+        const onOpenTimeStatistics = jest.fn()
+        const tree = render({ onClose, onOpenTimeStatistics })
+        expect(textOf(tree, 'daily-plan-time-statistics')).toBe('Meeting time statistics →')
+        press(tree, 'daily-plan-time-statistics')
+        expect(onClose).toHaveBeenCalled()
+        expect(onOpenTimeStatistics).toHaveBeenCalled()
     })
 })

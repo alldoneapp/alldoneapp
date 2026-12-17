@@ -37,6 +37,14 @@ const defaultConnectCalendar = () => {
     SettingsHelper.processURLSettingsTab(NavigationService, DV_TAB_SETTINGS_INTEGRATIONS)
 }
 
+// AT-3315: the time statistics (formerly the click on the header's time) open from the dialog.
+const defaultOpenTimeStatistics = () => {
+    const NavigationService = require('../../../utils/NavigationService').default
+    const SettingsHelper = require('../../SettingsView/SettingsHelper').default
+    const { DV_TAB_SETTINGS_MEETING_TIME } = require('../../../utils/TabNavigationConstants')
+    SettingsHelper.processURLSettingsTab(NavigationService, DV_TAB_SETTINGS_MEETING_TIME)
+}
+
 function ConnectCalendarBanner({ onConnect }) {
     return (
         <View style={s.connectCalendarBanner} testID="daily-plan-connect-calendar-banner">
@@ -104,6 +112,7 @@ export function DailyPlanDialog({
     onApplied,
     applyPlan = applyDailyPlan,
     onConnectCalendar = defaultConnectCalendar,
+    onOpenTimeStatistics = defaultOpenTimeStatistics,
 }) {
     const store = useStore()
     const [snapshot] = useState(() => takePlanSnapshot(store.getState()))
@@ -212,6 +221,11 @@ export function DailyPlanDialog({
         onClose()
         onConnectCalendar()
     }
+    const openTimeStatistics = () => {
+        if (applying) return
+        onClose()
+        onOpenTimeStatistics()
+    }
     const calendarDisconnected = meetingView?.status === 'noCalendar'
 
     let body
@@ -249,6 +263,9 @@ export function DailyPlanDialog({
                 {calendarDisconnected && <ConnectCalendarBanner onConnect={connectCalendar} />}
                 <CapacityCard
                     capacity={capacity}
+                    meetingView={meetingView}
+                    onOpenTimeStatistics={openTimeStatistics}
+                    nowMs={nowMs}
                     summary={summary}
                     grouped={grouped}
                     projectsById={projectsById}
