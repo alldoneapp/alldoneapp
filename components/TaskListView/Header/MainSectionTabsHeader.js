@@ -70,6 +70,13 @@ export const COMPACT_TABS_BREAKPOINT = 420
  */
 export const TIGHT_TABS_BREAKPOINT = 360
 
+/**
+ * AT-3312: width of the outline around the "Anna on top" navigation card (it was the generic 1px
+ * Grey300 card border). Drawn in the selected option's fill colour; the card's padding shrinks by the
+ * extra width so nothing inside moves. `browser-tests/at3312` measures that in Chromium.
+ */
+export const SECTION_NAV_OUTLINE_WIDTH = 3
+
 // AT-3219: the sections of the "Anna on top" card, in the section picker's order, with the glyphs
 // the sidebar and the picker use (AT-3155).
 export const SECTION_OPTIONS = [
@@ -242,11 +249,20 @@ export default function MainSectionTabsHeader({
         return (
             <View style={localStyles.container}>
                 <View
-                    style={
+                    testID="section-nav-card"
+                    style={[
                         useMobileLayout
-                            ? localStyles.controlsRowMobile
-                            : [localStyles.controlsRow, localStyles.controlsRowWithRight]
-                    }
+                            ? [localStyles.controlsRowMobile, localStyles.controlsRowMobileOutlined]
+                            : [
+                                  localStyles.controlsRow,
+                                  localStyles.controlsRowWithRight,
+                                  localStyles.controlsRowOutlined,
+                              ],
+                        // AT-3312: the outline takes the very value the selected option is filled with
+                        // (selectedTabBackgroundColor below, handed to SectionInlineGroup), so it follows
+                        // All Projects and every project switch without a colour of its own.
+                        { borderColor: selectedTabBackgroundColor },
+                    ]}
                 >
                     <View
                         style={useMobileLayout ? localStyles.sectionGroupRowMobile : localStyles.sectionGroupRow}
@@ -410,6 +426,18 @@ const localStyles = StyleSheet.create({
         borderColor: colors.Grey300,
         paddingHorizontal: 12,
         paddingVertical: 10,
+    },
+    // AT-3312: the "Anna on top" card draws a stronger outline. The padding gives back exactly what the
+    // wider border takes, so the card keeps its size and its content keeps its place.
+    controlsRowOutlined: {
+        borderWidth: SECTION_NAV_OUTLINE_WIDTH,
+        paddingHorizontal: 14 - (SECTION_NAV_OUTLINE_WIDTH - 1),
+        paddingVertical: 10 - (SECTION_NAV_OUTLINE_WIDTH - 1),
+    },
+    controlsRowMobileOutlined: {
+        borderWidth: SECTION_NAV_OUTLINE_WIDTH,
+        paddingHorizontal: 12 - (SECTION_NAV_OUTLINE_WIDTH - 1),
+        paddingVertical: 10 - (SECTION_NAV_OUTLINE_WIDTH - 1),
     },
     controlsRowCompact: {
         paddingHorizontal: 5,

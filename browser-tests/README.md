@@ -832,6 +832,21 @@ Up/Down, Escape, shortcut 7) and the phone bottom sheet. The page loads the app'
 node browser-tests/at3219/run.js [screenshotDir]
 ```
 
+### `at3312/` — the "Anna on top" card outlined in the selected option's fill
+
+Real `MainSectionTabsHeader` ('sectionsTop') beside a fixed-size Followed / All stand-in, at 1100 px
+(desktop) and 358 px (phone), light and dark, in All projects and in a yellow, red and default
+project. Asserts that all four sides of the card's border compute to exactly the selected option's
+(or More's) background colour, carry the identical colour token in their DOM style (e.g.
+`var(--ad-Grey200)` on both) and are 3px solid; then switches All projects → yellow → red →
+default → All projects → red on one mount and checks again each time, and the four contexts give
+four colours. With `--baseline` it also compares the card, group, option, toggle and frame boxes
+with a geometry dump taken on the base branch (`--dump`), which must be identical.
+
+```bash
+node browser-tests/at3312/run.js [screenshotDir] [--dump file] [--baseline file]
+```
+
 ### `at3251/` — live recording waveform on an iPhone-sized screen
 
 Real `RambleButton` (gesture, phases, recording pill, hold overlay), `RecordingWaveform` and
