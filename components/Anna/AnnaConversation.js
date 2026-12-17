@@ -49,6 +49,7 @@ import AnnaTimestamp from './AnnaTimestamp'
 import { annaMessageCache } from './annaMessageCache'
 import { getAnnaMessageClassName, isAnnaMessageWorking } from './annaMessageBubble'
 import { AnnaActivityGroup } from './AnnaActivityNotice'
+import { isEnterActivation } from './annaKeyboard'
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
 import { markAnnaActivityRead } from './annaActivityReadState'
 import { hasAnnaActivityReadTargets } from './annaActivityReadTargets'
@@ -548,6 +549,13 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         chatScroll.activate()
         setNewMessages(false)
     }, [chatScroll.activate])
+    // AT-3308: the pill unmounts once the chat is at the end. Whoever pressed it from the keyboard
+    // keeps their place in the conversation (the log) instead of dropping to the page body.
+    const jumpToLatest = button => {
+        const hadFocus = document.activeElement === button
+        latest()
+        if (hadFocus) scroll.current?.focus({ preventScroll: true })
+    }
     // Every activation returns to the end, including restored URLs and async
     // mounting. Streaming and the Latest messages button retain smooth motion.
     useLayoutEffect(() => {
@@ -742,8 +750,19 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                         />
                     )}
                     {newMessages && (
-                        <button className="anna-latest" onClick={latest}>
-                            {translate('Latest messages')} ↓
+                        <button
+                            type="button"
+                            className="anna-latest"
+                            onClick={event => jumpToLatest(event.currentTarget)}
+                            onKeyDown={event => {
+                                // The composer's editor (CustomTextInput3) cancels every Enter keydown
+                                // on the document, which would leave this button dead to Enter.
+                                if (!isEnterActivation(event)) return
+                                event.preventDefault()
+                                jumpToLatest(event.currentTarget)
+                            }}
+                        >
+                            {translate('Latest messages')} <span aria-hidden="true">↓</span>
                         </button>
                     )}
                 </div>

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import BackButton from './BackButton'
 import TagList from './TagList'
+import BotLine from './BotLine/BotLine'
 import ChatTitle from './ChatTitle'
 import ChatTitleEdition from './ChatTitleEdition'
 import { useSelector } from 'react-redux'
@@ -16,7 +17,7 @@ import {
     StatusColumnSlot,
 } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-const Header = ({ projectId, chat, isFullscreen, setFullscreen }) => {
+const Header = ({ projectId, chat, assistantId, setAssistantId, isFullscreen, setFullscreen }) => {
     const inColumn = useDetailViewInColumn()
     const mobile = useSelector(state => state.smallScreenNavigation)
     const isMiddleScreen = useSelector(state => state.isMiddleScreen)
@@ -74,19 +75,34 @@ const Header = ({ projectId, chat, isFullscreen, setFullscreen }) => {
                     <TagList projectId={projectId} chat={chat} />
                 </View>
             )}
-            {isFullscreen && selectedTab === DV_TAB_CHAT_BOARD && accessGranted && inColumn && (
-                <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
-                    {size => (
-                        <StatusColumnIconButton
-                            icon="x"
-                            size={size}
-                            onPress={() => setFullscreen(false)}
-                            accessibilityLabel={translate('Close')}
-                            testID="chat-exit-fullscreen"
+            {isFullscreen &&
+                selectedTab === DV_TAB_CHAT_BOARD &&
+                accessGranted &&
+                (inColumn ? (
+                    <StatusColumnSlot slot={DETAIL_COLUMN_ACTIONS}>
+                        {size => (
+                            <StatusColumnIconButton
+                                icon="x"
+                                size={size}
+                                onPress={() => setFullscreen(false)}
+                                accessibilityLabel={translate('Close')}
+                                testID="chat-exit-fullscreen"
+                            />
+                        )}
+                    </StatusColumnSlot>
+                ) : (
+                    <View style={localStyles.bottomHeader}>
+                        <BotLine
+                            setFullscreen={setFullscreen}
+                            objectId={chat.id}
+                            assistantId={assistantId}
+                            setAssistantId={setAssistantId}
+                            projectId={projectId}
+                            objectType={'chats'}
+                            parentObject={null}
                         />
-                    )}
-                </StatusColumnSlot>
-            )}
+                    </View>
+                ))}
         </>
     )
 }

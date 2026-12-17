@@ -75,6 +75,7 @@ import EmbeddedAppFrame from '../UIComponents/FloatModals/IframeModal/EmbeddedAp
 import { openEmbeddedAppInNewTab } from '../UIComponents/FloatModals/IframeModal/embeddedAppLocation'
 import { openToolHandoff } from '../UIComponents/FloatModals/IframeModal/embeddedToolHandoff'
 import { openInEmbedWindow, registerAnnaAppPane } from './annaAppPaneBridge'
+import { isEnterActivation } from './annaKeyboard'
 
 // App views kept open in the right pane; the oldest closes when another opens. Two kinds: MCP Apps
 // views (e.g. Judy) and embedded web apps from pre-configured iframe tasks (`kind: 'iframe'`, AT-2951).
@@ -1587,6 +1588,28 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     aria-hidden={!active || frontPane === 'workspace'}
                     inert={!active || frontPane === 'workspace' ? '' : undefined}
                 >
+                    {/* AT-3308: in Both the chat card has no header; a small X floats at its top right
+                        and leaves Both for Alldone alone in one click. Alldone beside the chat stays
+                        mounted, so its page, scroll and open details carry over as they are
+                        (`closeChat`, like App in the strip). The right pane's own X is unchanged. */}
+                    {splitSideBySide && sidebarCardSwitches && (
+                        <button
+                            type="button"
+                            className="anna-chat-float-close"
+                            aria-label={translate('Close chat')}
+                            title={translate('Close chat')}
+                            data-testid="anna-chat-close"
+                            onClick={closeChat}
+                            onKeyDown={event => {
+                                // The composer cancels every Enter on the document (annaKeyboard.js).
+                                if (!isEnterActivation(event)) return
+                                event.preventDefault()
+                                closeChat()
+                            }}
+                        >
+                            <Icon name="x" size={16} color="currentColor" />
+                        </button>
+                    )}
                     {active && !visibleWorkspace && pendingNotice}
                     {active && !visibleWorkspace && navigationError && (
                         <div className="anna-error" role="alert">
