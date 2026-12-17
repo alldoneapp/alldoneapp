@@ -61,6 +61,7 @@ const AnnaConversationSkeleton = () => {
                             <div className="anna-composer-skeleton-text">{label}</div>
                             <div className="anna-composer-toolbar">
                                 <div className="anna-composer-tools">
+                                    <span className="anna-skeleton-block anna-composer-skeleton-assistant" />
                                     <span className="anna-composer-skeleton-icon">
                                         <Icon name="plus" size={20} color="currentColor" />
                                     </span>

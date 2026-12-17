@@ -36,6 +36,7 @@ export default function AssistantTaskSearchButtonWrapper({
 }) {
     const dispatch = useDispatch()
     const [isOpen, setIsOpen] = useState(false)
+    const [hovered, setHovered] = useState(false)
     const isUnmountedRef = useRef(false)
 
     useEffect(() => {
@@ -87,15 +88,19 @@ export default function AssistantTaskSearchButtonWrapper({
             disableReposition
         >
             <TouchableOpacity
-                style={[localStyles.button, compact && localStyles.buttonCompact]}
+                style={[localStyles.button, hovered && localStyles.buttonHovered, compact && localStyles.buttonCompact]}
                 onPress={openModal}
+                onMouseEnter={() => setHovered(true)}
+                onMouseLeave={() => setHovered(false)}
                 accessibilityRole={'button'}
                 accessibilityLabel={label}
                 accessibilityState={{ expanded: isOpen }}
                 testID="assistant-task-search-button"
             >
-                <Icon name="search" size={16} color={colors.Text03} />
-                {!compact && <Text style={[styles.subtitle2, localStyles.text]}>{label}</Text>}
+                <Icon name="bookmark" size={16} color={hovered ? colors.Text02 : colors.Text03} />
+                {!compact && (
+                    <Text style={[styles.body2, localStyles.text, hovered && localStyles.textHovered]}>{label}</Text>
+                )}
             </TouchableOpacity>
         </AppPopover>
     )
@@ -106,11 +111,12 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         height: 32,
-        paddingLeft: 10,
-        paddingRight: 10,
+        paddingLeft: 8,
+        paddingRight: 8,
         borderRadius: 16,
-        borderWidth: 1,
-        borderColor: colors.Grey300,
+    },
+    buttonHovered: {
+        backgroundColor: colors.Grey200,
     },
     buttonCompact: {
         width: 36,
@@ -118,11 +124,14 @@ const localStyles = StyleSheet.create({
         paddingLeft: 0,
         paddingRight: 0,
         borderRadius: 18,
-        borderWidth: 0,
         justifyContent: 'center',
     },
     text: {
-        color: colors.Text02,
+        color: colors.Text03,
+        fontSize: 13,
         marginLeft: 6,
+    },
+    textHovered: {
+        color: colors.Text02,
     },
 })

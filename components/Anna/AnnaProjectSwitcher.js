@@ -99,6 +99,8 @@ export default function AnnaProjectSwitcher({
     getViewport,
     name,
     avatar,
+    showName = false,
+    position,
 }) {
     const dispatch = useDispatch()
     const [open, setOpen] = useState(false)
@@ -222,12 +224,15 @@ export default function AnnaProjectSwitcher({
         </div>
     )
 
+    const composerMode = byAssistant && !!avatar && showName
+    const popoverPosition = position || (byAssistant ? ['bottom', 'top'] : ['top', 'bottom'])
+
     return (
         <AppPopover
             content={menu}
             isOpen={open}
             onClickOutside={close}
-            position={byAssistant ? ['bottom', 'top'] : ['top', 'bottom']}
+            position={popoverPosition}
             align="start"
             padding={6}
             getViewport={getViewport}
@@ -237,11 +242,13 @@ export default function AnnaProjectSwitcher({
                 <button
                     type="button"
                     className={`anna-assistant-picker${
-                        avatar
-                            ? ' anna-assistant-picker-avatar'
-                            : name
-                              ? ' anna-assistant-picker-named'
-                              : ' anna-pane-toggle'
+                        composerMode
+                            ? ' anna-assistant-picker-composer'
+                            : avatar
+                              ? ' anna-assistant-picker-avatar'
+                              : name
+                                ? ' anna-assistant-picker-named'
+                                : ' anna-pane-toggle'
                     }${busy ? ' anna-project-chip-busy' : ''}`}
                     aria-label={label}
                     aria-haspopup="dialog"
@@ -251,9 +258,16 @@ export default function AnnaProjectSwitcher({
                     disabled={disabled}
                     onClick={toggle}
                 >
-                    {avatar || (name && <strong className="anna-brand">{name}</strong>)}
+                    {composerMode ? (
+                        <>
+                            {avatar}
+                            {name && <strong className="anna-brand">{name}</strong>}
+                        </>
+                    ) : (
+                        avatar || (name && <strong className="anna-brand">{name}</strong>)
+                    )}
                     <span aria-hidden="true" className="anna-assistant-picker-chevron">
-                        <Icon name="chevron-down" size={16} color="currentColor" />
+                        <Icon name="chevron-down" size={composerMode ? 14 : 16} color="currentColor" />
                     </span>
                 </button>
             ) : (

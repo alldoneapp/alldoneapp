@@ -279,7 +279,12 @@ jest.mock('./AnnaConversation', () => {
                 },
                 []
             )
-            return <textarea ref={input} aria-label="Persistent conversation" />
+            return (
+                <>
+                    <textarea ref={input} aria-label="Persistent conversation" />
+                    {props.assistantPicker && <div className="anna-composer-assistant">{props.assistantPicker}</div>}
+                </>
+            )
         }),
     }
 })
@@ -964,9 +969,9 @@ it('ignores completion from a superseded browser and returns when the current se
     }
 })
 
-it('keeps only the assistant and the screen picker in the desktop chat header; the strip switches the view', () => {
+it('keeps the left-aligned focus task and the screen picker in the desktop chat header; the strip switches the view', () => {
     render(content(1))
-    expect(screen.getByLabelText('Anna Alldone – Latest messages').closest('.anna-header-left')).toBeTruthy()
+    expect(document.querySelector('.anna-header-left [data-testid="anna-switch-to-app"]')).toBeNull()
     expect(screenPicker().closest('.anna-header-right')).toBeTruthy()
     // AT-3042's fullscreen and close controls and AT-3045's select belong to the phone header; on
     // desktop the strip and the screen picker do their work.
@@ -974,16 +979,15 @@ it('keeps only the assistant and the screen picker in the desktop chat header; t
     expect(document.querySelector('.anna-header-expand')).toBeNull()
     expect(document.querySelector('.anna-header-picker')).toBeNull()
     expect(document.querySelector('.anna-header-tasks')).toBeNull()
-    // Beside Alldone the focus task is on screen already; the chat alone shows it in the middle of the row.
+    // Beside Alldone the focus task is on screen already; the chat alone shows it left-aligned.
     expect(document.querySelector('[data-testid="anna-focus-task"]')).toBeNull()
-    // The empty middle cell still holds its column, so the picker stays at the right end of the grid.
+    // Two columns: the focus task takes all freed left space, the controls stay pinned right.
     expect([...document.querySelector('.anna-header').children].map(cell => cell.className)).toEqual([
         'anna-header-left',
-        'anna-header-center',
         'anna-header-right',
     ])
     hideWorkspace()
-    expect(document.querySelector('.anna-header-center [data-testid="anna-focus-task"]')).toBeTruthy()
+    expect(document.querySelector('.anna-header-left [data-testid="anna-focus-task"]')).toBeTruthy()
     showWorkspace()
     expect(document.querySelector('[data-testid="anna-focus-task"]')).toBeNull()
     expect(document.querySelector('.anna-shell > .anna-strip')).toBeTruthy()
@@ -1014,18 +1018,12 @@ it('gives the phone Alldone’s bar with the Anna | App icons on top and the cha
         // First line: Alldone's phone bar with the switch; second line: the chat header.
         expect(document.querySelector('.anna-phone-bar').nextElementSibling).toBe(header)
         expect(phoneSwitch('chat').closest('.anna-phone-bar')).toBeTruthy()
-        expect([...header.children].map(cell => cell.className)).toEqual([
-            'anna-header-left',
-            'anna-header-center',
-            'anna-header-right',
-        ])
+        expect([...header.children].map(cell => cell.className)).toEqual(['anna-header-left', 'anna-header-right'])
         expect(header.querySelector('.anna-view-switch-icons')).toBeNull()
-        // The assistant stays on the left, the focus task sits in the middle; the switch has icons only.
-        // AT-3056: on a phone the assistant is only its avatar; the label keeps the full name.
+        // Focus task takes the full left column; the switch has icons only.
         expect(header.classList.contains('anna-header-phone')).toBe(true)
         expect(header.querySelector('.anna-header-left .anna-brand')).toBeNull()
-        expect(screen.getByLabelText('Anna Alldone – Latest messages').closest('.anna-header-left')).toBeTruthy()
-        expect(header.querySelector('.anna-header-center [data-testid="anna-focus-task"]')).toBeTruthy()
+        expect(header.querySelector('.anna-header-left [data-testid="anna-focus-task"]')).toBeTruthy()
         expect(phoneSwitch('chat').getAttribute('aria-pressed')).toBe('true')
         expect(phoneSwitch('chat').textContent).toBe('A')
         expect(phoneSwitch('alldone').getAttribute('aria-label')).toBe('App')
@@ -1084,34 +1082,30 @@ describe('the compact phone chat header (AT-3056)', () => {
         }
     }
 
-    it('shows only the avatar with a down-chevron, which opens the assistant picker', () => {
+    it('shows the left-aligned focus task in the header and opens the assistant picker from the composer', () => {
         withPhone(true, () =>
             withSecondAssistant(() => {
                 setAnnaMode(true)
                 render(content(1))
                 expect(document.querySelector('.anna-header').classList.contains('anna-header-phone')).toBe(true)
-                // One control on the left: the avatar and its down-chevron. No name, no second
-                // avatar button. The chevron says it is a picker (AT-3056 follow-up).
-                expect(left().querySelectorAll('button')).toHaveLength(1)
-                expect(left().querySelector('.anna-brand')).toBeNull()
-                const avatar = left().querySelector('button.anna-assistant-picker.anna-assistant-picker-avatar')
-                expect([...avatar.children].map(node => node.className)).toEqual([
-                    'anna-small-avatar',
-                    'anna-assistant-picker-chevron',
-                ])
-                expect(avatar.querySelector('.anna-small-avatar').textContent).toBe('A')
-                const chevron = avatar.querySelector('.anna-assistant-picker-chevron')
+                // Left side of phone header holds the focus task directly (no Switch to app button).
+                expect(left().querySelector('[data-testid="anna-switch-to-app"]')).toBeNull()
+                expect(left().querySelector('[data-testid="anna-focus-task"]')).toBeTruthy()
+                // The assistant picker lives in the composer left of "+", opening upwards.
+                const picker = document.querySelector('.anna-composer-assistant .anna-assistant-picker-composer')
+                expect(picker).toBeTruthy()
+                expect(picker.querySelector('.anna-small-avatar').textContent).toBe('A')
+                expect(picker.querySelector('.anna-brand').textContent).toBe('Anna Alldone')
+                const chevron = picker.querySelector('.anna-assistant-picker-chevron')
                 expect(chevron.getAttribute('aria-hidden')).toBe('true')
                 expect(chevron.textContent).toBe(getIconGlyph('chevron-down'))
-                expect(avatar.classList.contains('anna-assistant-picker-named')).toBe(false)
-                // The full name stays in the accessible name and the tooltip.
-                expect(avatar.getAttribute('aria-label')).toBe('Assistant: Anna Alldone')
-                expect(avatar.title).toBe('Assistant: Anna Alldone – Choose assistant for this chat')
-                expect(avatar.getAttribute('aria-haspopup')).toBe('dialog')
-                expect(mockSwitcherProps.assistant.name).toBe('Anna Alldone')
-                // A tap on the avatar opens the same picker, and a pick switches the chat.
-                fireEvent.click(avatar)
-                expect(avatar.getAttribute('aria-expanded')).toBe('true')
+                expect(picker.getAttribute('aria-label')).toBe('Assistant: Anna Alldone')
+                expect(picker.title).toBe('Assistant: Anna Alldone – Choose assistant for this chat')
+                expect(picker.getAttribute('aria-haspopup')).toBe('dialog')
+                expect(mockSwitcherProps.assistant.position).toEqual(['top', 'bottom'])
+                // A tap opens the assistant picker, and a pick switches the chat.
+                fireEvent.click(picker)
+                expect(picker.getAttribute('aria-expanded')).toBe('true')
                 const rows = [...document.querySelectorAll('.anna-project-option')]
                 expect(rows.map(row => row.querySelector('strong').textContent)).toEqual([
                     'Anna Alldone',
@@ -1119,22 +1113,20 @@ describe('the compact phone chat header (AT-3056)', () => {
                 ])
                 fireEvent.click(rows[1])
                 expect(useAnnaConversation.mock.calls.at(-1)[1].projectId).toBe('p2')
-                // The focus task keeps its cell in the middle.
-                expect(document.querySelector('.anna-header-center [data-testid="anna-focus-task"]')).toBeTruthy()
             })
         )
     })
 
-    it('keeps the avatar visible but unavailable during a call', () => {
+    it('keeps the composer assistant picker visible but unavailable during a call', () => {
         withPhone(true, () =>
             withSecondAssistant(() => {
                 mockCallStatus = 'connected'
                 try {
                     render(content(1))
-                    const avatar = left().querySelector('.anna-assistant-picker-avatar')
-                    expect(avatar.disabled).toBe(true)
-                    expect(avatar.querySelector('.anna-small-avatar')).toBeTruthy()
-                    expect(avatar.title).toBe('Finish the call and stay online to change the assistant')
+                    const picker = document.querySelector('.anna-composer-assistant .anna-assistant-picker-composer')
+                    expect(picker.disabled).toBe(true)
+                    expect(picker.querySelector('.anna-small-avatar')).toBeTruthy()
+                    expect(picker.title).toBe('Finish the call and stay online to change the assistant')
                 } finally {
                     mockCallStatus = 'idle'
                 }
@@ -1142,18 +1134,15 @@ describe('the compact phone chat header (AT-3056)', () => {
         )
     })
 
-    it('shows only the avatar with nothing else to pick, labelled with the full name', () => {
+    it('shows the static assistant identity in the composer when there is nothing else to pick', () => {
         withPhone(true, () => {
             mockDefaultAssistant = { uid: 'anna', displayName: 'Maximiliane Alexandra von Hohenzollern' }
             render(content(1))
-            expect(left().querySelectorAll('button')).toHaveLength(1)
-            const button = screen.getByLabelText('Maximiliane Alexandra von Hohenzollern – Latest messages')
-            expect(button.title).toBe('Maximiliane Alexandra von Hohenzollern – Latest messages')
-            expect(button.querySelector('.anna-brand')).toBeNull()
-            // Not a picker, so no chevron: it shows the latest messages.
-            expect(button.textContent).toBe('M')
+            expect(left().querySelector('[data-testid="anna-focus-task"]')).toBeTruthy()
+            const identity = document.querySelector('.anna-composer-assistant .anna-composer-assistant-static')
+            expect(identity.title).toBe('Maximiliane Alexandra von Hohenzollern')
+            expect(identity.querySelector('.anna-brand').textContent).toBe('Maximiliane Alexandra von Hohenzollern')
             expect(document.querySelector('.anna-assistant-picker')).toBeNull()
-            expect(document.querySelector('.anna-header-left .anna-assistant-picker-chevron')).toBeNull()
         })
     })
 
@@ -1192,30 +1181,27 @@ describe('the compact phone chat header (AT-3056)', () => {
         })
     })
 
-    it('leaves the desktop header as it was', () => {
+    it('keeps the desktop header free of the assistant picker and puts it in the composer', () => {
         withPhone(false, () =>
             withSecondAssistant(() => {
                 setAnnaMode(true)
                 render(content(1))
                 const header = document.querySelector('.anna-header')
                 expect(header.classList.contains('anna-header-phone')).toBe(false)
-                expect(mockSwitcherProps.assistant.avatar).toBeUndefined()
-                // AT-3047: the avatar shows the latest messages, the name with its chevron picks.
-                expect(screen.getByLabelText('Anna Alldone – Latest messages')).toBeTruthy()
-                const picker = left().querySelector('.anna-assistant-picker.anna-assistant-picker-named')
+                expect(left().querySelector('.anna-assistant-picker')).toBeNull()
+                const picker = document.querySelector('.anna-composer-assistant .anna-assistant-picker-composer')
                 expect(picker.querySelector('.anna-brand').textContent).toBe('Anna Alldone')
                 expect(picker.querySelector('.anna-assistant-picker-chevron')).toBeTruthy()
-                expect(left().querySelector('.anna-assistant-picker-avatar')).toBeNull()
                 expect(document.querySelector('.anna-header-picker')).toBeNull()
                 expect(screenPicker()).toBeTruthy()
             })
         )
     })
 
-    it('keeps the desktop name when there is nothing else to pick', () => {
+    it('keeps the desktop assistant name in the composer when there is nothing else to pick', () => {
         withPhone(false, () => {
             render(content(1))
-            expect(document.querySelector('.anna-header-left .anna-brand').textContent).toBe('Anna Alldone')
+            expect(document.querySelector('.anna-composer-assistant .anna-brand').textContent).toBe('Anna Alldone')
         })
     })
 })
@@ -1973,24 +1959,23 @@ it('keeps conversation attribution tied to its assistant when the project defaul
     await act(async () => {})
 })
 
-it('updates the header name and photo from the current default-project assistant despite an older conversation', () => {
+it('updates the composer assistant name and photo from the current default-project assistant despite an older conversation', () => {
     const view = render(content(1))
-    expect(screen.getByLabelText('Anna Alldone – Latest messages')).toBeTruthy()
-    // AT-3047: with nothing else to pick, the name stays in the latest-messages button.
+    expect(document.querySelector('.anna-composer-assistant .anna-brand').textContent).toBe('Anna Alldone')
     expect(document.querySelector('.anna-assistant-picker')).toBeNull()
-    expect(screen.getByLabelText('Anna Alldone – Latest messages').querySelector('.anna-brand').textContent).toBe(
-        'Anna Alldone'
-    )
     mockDefaultAssistant = { uid: 'mira', displayName: 'Mira', photoURL50: 'mira.png' }
     view.rerender(content(1))
-    expect(screen.getByLabelText('Mira – Latest messages')).toBeTruthy()
-    expect(document.querySelector('.anna-small-avatar img').getAttribute('src')).toBe('mira.png')
-    expect(screen.getByLabelText('Anna Alldone – Latest messages')).toBeNull()
+    expect(document.querySelector('.anna-composer-assistant .anna-brand').textContent).toBe('Mira')
+    expect(document.querySelector('.anna-composer-assistant .anna-small-avatar img').getAttribute('src')).toBe(
+        'mira.png'
+    )
     expect(mockConversationProps.assistant.uid).toBe('a1')
     mockDefaultAssistant = { ...mockDefaultAssistant, displayName: 'Mira Coach', photoURL50: 'mira-new.png' }
     view.rerender(content(1))
-    expect(screen.getByLabelText('Mira Coach – Latest messages')).toBeTruthy()
-    expect(document.querySelector('.anna-small-avatar img').getAttribute('src')).toBe('mira-new.png')
+    expect(document.querySelector('.anna-composer-assistant .anna-brand').textContent).toBe('Mira Coach')
+    expect(document.querySelector('.anna-composer-assistant .anna-small-avatar img').getAttribute('src')).toBe(
+        'mira-new.png'
+    )
 })
 
 it('opens assistant mode from the app header avatar and keeps the workspace editor mounted', () => {
@@ -2050,7 +2035,6 @@ it('shows the live task total on the strip’s Tasks switch and hides a zero lik
     act(() => setAnnaLayout('chat'))
     expect(layoutButton('alldone').querySelector('.anna-strip-count').textContent).toBe('27')
     expect(layoutButton('alldone').getAttribute('title')).toBe('27 open tasks today')
-    expect(document.querySelector('.anna-header-assistant').textContent).not.toContain('27')
     mockSidebarNumbers = { p1: { u1: 0 } }
     view.rerender(content(1))
     expect(layoutButton('alldone').querySelector('.anna-strip-count')).toBeNull()
@@ -2073,85 +2057,6 @@ it('hides the duplicated task count in the desktop sidebar and closes it from Al
     expect(document.querySelector('.anna-header-tasks')).toBeNull()
     expect(screen.getByLabelText('Anna Alldone: Close assistant chat')).toBeTruthy()
     expect(mockUnmounts).toBe(0)
-})
-
-it.each([
-    ['desktop', 'alldone'],
-    ['desktop', 'browser'],
-    ['desktop', 'vms'],
-    ['desktop', 'vm:vm1'],
-    ['desktop', 'chat-only'],
-    ['mobile', 'chat'],
-    ['mobile', 'browser'],
-    ['mobile', 'vms'],
-    ['mobile', 'chat-only'],
-])('returns to the chat and its latest message on %s from %s', (device, start) => {
-    const originalMatchMedia = window.matchMedia
-    window.matchMedia = () => ({
-        matches: device === 'mobile',
-        addEventListener: jest.fn(),
-        removeEventListener: jest.fn(),
-    })
-    try {
-        if (start === 'vm:vm1') {
-            mockVmJobs = [{ id: 'vm1', projectId: 'p1', objectId: 't1', title: 'Launch report', status: 'running' }]
-        }
-        render(content(1))
-        if (start === 'browser' || start === 'vms' || start.startsWith('vm:')) chooseSurface(start)
-        else if (start === 'workspace') showAlldoneWorkspace()
-        else if (start === 'chat-only') act(() => setAnnaLayout('chat'))
-        const shell = document.querySelector('.anna-shell')
-        const surface = selectedSurface()
-        const surfaceLabel = selectedSurfaceLabel()
-        const path = window.location.href
-        const chat = screen.getByLabelText('Persistent conversation')
-        const workspace = screen.getByLabelText('Real workspace editor')
-        chat.value = 'Keep my draft'
-        workspace.value = 'Keep my edit'
-        fireEvent.click(screen.getByLabelText('Anna Alldone – Latest messages'))
-        expect(mockScrollToLatest).toHaveBeenCalledTimes(1)
-        expect(shell.classList.contains('anna-mobile-chat')).toBe(true)
-        expect(mockConversationProps.visible).toBe(true)
-        expect(document.activeElement).toBe(chat)
-        expect(shell.classList.contains('anna-chat-only')).toBe(start === 'chat-only')
-        const restoresAlldone = device === 'desktop' && start !== 'chat-only'
-        // A phone's picker shows the assistant while the chat is in front.
-        expect(selectedSurface()).toBe(device === 'mobile' ? 'chat' : restoresAlldone ? 'alldone' : surface)
-        expect(selectedSurfaceLabel()).toBe(device === 'mobile' ? 'Chat' : restoresAlldone ? 'Alldone' : surfaceLabel)
-        if (restoresAlldone) {
-            expect(document.querySelector('.anna-workspace').getAttribute('aria-hidden')).toBe('false')
-            expect(screen.getByLabelText('Alldone workspace').getAttribute('aria-hidden')).toBe('false')
-        }
-        expect(window.location.href).toBe(path)
-        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
-        expect(screen.getByLabelText('Persistent conversation')).toBe(chat)
-        expect(chat.value).toBe('Keep my draft')
-        expect(screen.getByLabelText('Real workspace editor')).toBe(workspace)
-        expect(workspace.value).toBe('Keep my edit')
-        expect(mockUnmounts).toBe(0)
-        fireEvent.click(screen.getByLabelText('Anna Alldone – Latest messages'))
-        expect(mockScrollToLatest).toHaveBeenCalledTimes(2)
-    } finally {
-        if (originalMatchMedia) window.matchMedia = originalMatchMedia
-        else delete window.matchMedia
-    }
-})
-
-it.each(['browser', 'vm:vm1'])('keeps the hidden %s workspace when returning to the latest messages', surface => {
-    mockVmJobs = [{ id: 'vm1', projectId: 'p1', objectId: 't1', title: 'Launch report', status: 'running' }]
-    render(content(1))
-    chooseSurface(surface)
-    hideWorkspace()
-    fireEvent.click(screen.getByLabelText('Anna Alldone – Latest messages'))
-    expect(document.querySelector('.anna-chat-only')).toBeTruthy()
-    // With the chat alone the picker shows the chat; the hidden screen keeps its selection.
-    expect(selectedSurface()).toBe('chat')
-    expect(screenOptionValues()).toEqual(['chat', 'browser', 'vms'])
-    expect(screen.getByLabelText('Alldone workspace').getAttribute('aria-hidden')).toBe('true')
-    expect(mockScrollToLatest).toHaveBeenCalledTimes(1)
-    expect(document.activeElement).toBe(screen.getByLabelText('Persistent conversation'))
-    showWorkspace()
-    expect(selectedSurface()).toBe(surface.startsWith('vm:') ? 'vms' : surface)
 })
 
 it.each(['desktop', 'mobile'])('opens the app view from the header controls on %s', device => {
@@ -2316,7 +2221,7 @@ describe('a desktop window too narrow for both', () => {
         expect(screenOptionValues()).toEqual(['chat', 'browser', 'vms'])
         expect(selectedSurface()).toBe('chat')
         expect(selectedSurfaceLabel()).toBe('Chat')
-        expect(document.querySelector('.anna-header-center [data-testid="anna-focus-task"]')).toBeTruthy()
+        expect(document.querySelector('.anna-header-left [data-testid="anna-focus-task"]')).toBeTruthy()
         // The done-task count would run into the switch in the middle.
         expect(mockStatisticProps).toEqual({ compact: false, showTasksStatistics: false })
     })
@@ -2528,7 +2433,7 @@ it('shows the focus task in the app’s open task list, leaving the chat like Ap
     render(content(1))
     mockDispatch.mockClear()
     NavigationService.navigate.mockClear()
-    fireEvent.click(document.querySelector('.anna-header-center [data-testid="anna-focus-task"]'))
+    fireEvent.click(document.querySelector('.anna-header-left [data-testid="anna-focus-task"]'))
     expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
     expect(window.location.search).not.toContain('assistant')
     expect(layoutButton('alldone').getAttribute('aria-pressed')).toBe('true')
@@ -2701,11 +2606,13 @@ describe('selected project (AT-2903)', () => {
         ])
         act(() => switcher().props.onSelect('p2'))
         expect(useAnnaConversation).toHaveBeenLastCalledWith('u1', expect.objectContaining({ projectId: 'p2' }))
-        // While the project chat resolves, the header previews the project's assistant.
+        // While the project chat resolves, the composer assistant picker previews the project's assistant.
         useAnnaConversation.mockReturnValue({ ...state, activeProjectId: 'p2', switching: true })
         view.rerender(content(1))
-        expect(screen.getByLabelText('Alldone CTO – Latest messages')).toBeTruthy()
-        expect(document.querySelector('.anna-small-avatar img').getAttribute('src')).toBe('cto.png')
+        expect(document.querySelector('.anna-composer-assistant .anna-brand').textContent).toBe('Alldone CTO')
+        expect(document.querySelector('.anna-composer-assistant .anna-small-avatar img').getAttribute('src')).toBe(
+            'cto.png'
+        )
         expect(mockConversationProps).toMatchObject({ switching: true, assistant: cto })
         expect(switcher().props).toMatchObject({ activeProjectId: 'p2', busy: true })
     })
@@ -2765,11 +2672,12 @@ describe('selected project (AT-2903)', () => {
         }
     })
 
-    it('offers the switch only at the top, never in the composer (AT-3055)', () => {
+    it('offers the assistant switch in the composer left of + and not in the header', () => {
         render(content(1))
         expect(mockConversationProps.renderProjectSwitcher).toBeUndefined()
         expect(Object.keys(mockSwitcherProps)).toEqual(['assistant'])
-        expect(document.querySelectorAll('.anna-header-left .anna-assistant-picker')).toHaveLength(1)
+        expect(document.querySelector('.anna-header-left .anna-assistant-picker')).toBeNull()
+        expect(document.querySelectorAll('.anna-composer-assistant .anna-assistant-picker')).toHaveLength(1)
         // Routing is unchanged: the chat keeps the project the picker resolves to.
         expect(mockConversationProps.conversation).toBeTruthy()
     })
@@ -2838,10 +2746,10 @@ describe('selected project (AT-2903)', () => {
         }
     })
 
-    it('lets the sidebar pick another assistant at its top left (AT-3034)', () => {
+    it('lets the composer pick another assistant (AT-3034)', () => {
         setAnnaMode(true)
         render(content(1))
-        const picker = document.querySelector('.anna-header-left .anna-assistant-picker')
+        const picker = document.querySelector('.anna-composer-assistant .anna-assistant-picker')
         expect(picker.getAttribute('aria-label')).toBe('Assistant: Anna Alldone')
         fireEvent.click(picker)
         const rows = [...document.querySelectorAll('.anna-project-option')]
@@ -2851,20 +2759,18 @@ describe('selected project (AT-2903)', () => {
         ])
         fireEvent.click(rows[1])
         expect(lastProject()).toBe('p2')
-        // The composer's project chip follows the same choice.
         expect(switcher().props.activeProjectId).not.toBe(':automatic')
     })
 
-    it('opens the assistant picker from the whole name, the avatar still shows the latest messages (AT-3047)', () => {
+    it('opens the assistant picker from the avatar or name in one composer button', () => {
         setAnnaMode(true)
         render(content(1))
-        const left = document.querySelector('.anna-header-left')
-        const picker = left.querySelector('.anna-assistant-picker')
-        // One name, inside the picker's button; the avatar's button no longer carries it.
-        expect(left.querySelectorAll('.anna-brand')).toHaveLength(1)
+        const slot = document.querySelector('.anna-composer-assistant')
+        const picker = slot.querySelector('.anna-assistant-picker')
+        expect(slot.querySelectorAll('.anna-brand')).toHaveLength(1)
         expect(picker.querySelector('.anna-brand').textContent).toBe('Anna Alldone')
-        expect(screen.getByLabelText('Anna Alldone – Latest messages').querySelector('.anna-brand')).toBeNull()
-        expect(left.querySelector('button button')).toBeNull()
+        expect(picker.querySelector('.anna-small-avatar')).toBeTruthy()
+        expect(slot.querySelector('button button')).toBeNull()
         fireEvent.click(picker.querySelector('.anna-brand'))
         expect(picker.getAttribute('aria-expanded')).toBe('true')
         expect(document.querySelectorAll('.anna-project-option')).toHaveLength(2)
@@ -2921,9 +2827,9 @@ describe('the workspace follows the chat’s project (AT-3036)', () => {
         expect(NavigationService.navigate).not.toHaveBeenCalled()
     })
 
-    it('moves the workspace when the assistant picker at the top left picks a project', () => {
+    it('moves the workspace when the assistant picker in the composer picks a project', () => {
         render(content(1))
-        fireEvent.click(document.querySelector('.anna-header-left .anna-assistant-picker'))
+        fireEvent.click(document.querySelector('.anna-composer-assistant .anna-assistant-picker'))
         const product = [...document.querySelectorAll('.anna-project-option')].find(row =>
             row.textContent.includes('Alldone Product')
         )
@@ -2988,7 +2894,8 @@ describe('the workspace follows the chat’s project (AT-3036)', () => {
         // The person's press in the workspace (the app sidebar, the header's project picker, a list).
         const press = target => act(() => target.dispatchEvent(new Event('pointerdown', { bubbles: true })))
         const pressWorkspace = () => press(screen.getByLabelText('Real workspace editor'))
-        const headerAssistant = () => document.querySelector('.anna-header-assistant').getAttribute('aria-label')
+        const composerAssistant = () =>
+            document.querySelector('.anna-composer-assistant .anna-assistant-picker')?.getAttribute('aria-label')
         const chatButton = () => layoutButton('chat').getAttribute('aria-label')
         // The person switches project in the workspace: to a project with its own assistant, one
         // without, All projects, the default project, and an object's detail view.
@@ -3007,7 +2914,7 @@ describe('the workspace follows the chat’s project (AT-3036)', () => {
         }
         const expectChatUnchanged = () => {
             expect(lastProject()).toBe('p1')
-            expect(switcher().props.activeProjectId).toBe(':automatic')
+            if (switcher().props) expect(switcher().props.activeProjectId).toBe(':automatic')
             // (The App view does not mount the conversation.)
             expect(mockConversationProps?.projectSwitch).toBeFalsy()
             expect(mockConversationProps?.switchingProjectName || '').toBe('')
@@ -3020,10 +2927,10 @@ describe('the workspace follows the chat’s project (AT-3036)', () => {
             const view = render(content(1))
             expect(document.querySelector('.anna-shell').classList.contains('anna-one-card')).toBe(false)
             expect(layoutButton('split').getAttribute('aria-pressed')).toBe('true')
-            expect(headerAssistant()).toBe('Anna Alldone – Latest messages')
+            expect(composerAssistant()).toBe('Assistant: Anna Alldone')
             navigateWorkspace(view)
             expectChatUnchanged()
-            expect(headerAssistant()).toBe('Anna Alldone – Latest messages')
+            expect(composerAssistant()).toBe('Assistant: Anna Alldone')
         })
 
         it('keeps the chat and the view switch’s assistant in the App view too', () => {
@@ -3040,8 +2947,8 @@ describe('the workspace follows the chat’s project (AT-3036)', () => {
             pressWorkspace()
             workspaceShows(view, 'p3')
             expect(lastProject()).toBe('p1')
-            // Then picks the "Alldone Product" assistant on the left: the workspace follows, once.
-            fireEvent.click(document.querySelector('.anna-header-left .anna-assistant-picker'))
+            // Then picks the "Alldone Product" assistant in the composer: the workspace follows, once.
+            fireEvent.click(document.querySelector('.anna-composer-assistant .anna-assistant-picker'))
             fireEvent.click(
                 [...document.querySelectorAll('.anna-project-option')].find(row =>
                     row.textContent.includes('Alldone Product')
@@ -3051,7 +2958,7 @@ describe('the workspace follows the chat’s project (AT-3036)', () => {
             expect(projectSwitches()).toEqual([1])
             useAnnaConversation.mockReturnValue({ ...state, activeProjectId: 'p2', switching: true })
             view.rerender(content(1))
-            expect(headerAssistant()).toBe('Alldone CTO – Latest messages')
+            expect(composerAssistant()).toBe('Assistant: Alldone CTO')
             // The workspace arrives there; nothing bounces back or fires again.
             workspaceShows(view, 'p2')
             expect(lastProject()).toBe('p2')
@@ -3063,7 +2970,7 @@ describe('the workspace follows the chat’s project (AT-3036)', () => {
             workspaceShows(view, 'all', 'ROOT_TASKS')
             expect(lastProject()).toBe('p2')
             expect(projectSwitches()).toEqual([1])
-            expect(headerAssistant()).toBe('Alldone CTO – Latest messages')
+            expect(composerAssistant()).toBe('Assistant: Alldone CTO')
         })
 
         it('keeps the latest of quick picks on the left while the workspace catches up', () => {
@@ -3134,9 +3041,9 @@ describe('the workspace follows the chat’s project (AT-3036)', () => {
             expect(mockUnmounts).toBe(0)
         })
 
-        it('focuses after a pick in the assistant picker at the top left', () => {
+        it('focuses after a pick in the assistant picker in the composer', () => {
             const view = start()
-            fireEvent.click(document.querySelector('.anna-header-left .anna-assistant-picker'))
+            fireEvent.click(document.querySelector('.anna-composer-assistant .anna-assistant-picker'))
             const product = [...document.querySelectorAll('.anna-project-option')].find(row =>
                 row.textContent.includes('Alldone Product')
             )
@@ -4145,9 +4052,9 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         mockUser.sidebarNavigationMode = 'sharedLinkSimple'
     })
 
-    it.each(['split', 'chat'])('draws the sidebar left of the chat (%s), and the screens leave theirs out', layout => {
-        setAnnaLayout(layout)
-        render(shellWithSidebar())
+    it('draws the sidebar left of the chat in split mode, and hides it in assistant-only mode', () => {
+        setAnnaLayout('split')
+        const view = render(shellWithSidebar())
 
         expect(shell().contains('anna-shell-owns-sidebar')).toBe(true)
         expect(
@@ -4157,6 +4064,15 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         // Kept open (sidebarExpanded), the columns move by the sidebar's full width.
         expect(document.querySelector('.anna-shell').style.getPropertyValue('--anna-shell-sidebar-width')).toBe('263px')
         // The Anna button replaces the strip's switch.
+        expect(document.querySelector('.anna-strip-switch')).toBeNull()
+
+        // Assistant-only mode does not show the navigation sidebar; Switch to app leaves for home.
+        act(() => setAnnaLayout('chat'))
+        view.rerender(shellWithSidebar())
+        expect(shell().contains('anna-shell-owns-sidebar')).toBe(false)
+        expect(document.querySelector('[data-testid="anna-shell-sidebar"]')).toBeNull()
+        // Hidden Alldone keeps its own sidebar suppressed so switching chat <-> split never remounts it.
+        expect(probe().dataset.shellDraws).toBe('true')
         expect(document.querySelector('.anna-strip-switch')).toBeNull()
     })
 
@@ -4254,14 +4170,14 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
     )
     const strip = () => document.querySelector('[data-testid="anna-top-strip"]')
 
-    it('keeps the strip above Anna alone, right of the sidebar, where its actions leave the chat', () => {
+    it('keeps the strip above Anna alone without the sidebar (showing the logo), where its actions leave the chat', () => {
         setAnnaLayout('chat')
         render(shellWithSlot())
 
         expect(document.querySelectorAll('[data-testid="anna-top-strip"]')).toHaveLength(1)
         expect(strip().parentElement.classList.contains('anna-shell')).toBe(true)
-        // The sidebar on its left starts with the logo.
-        expect(strip().querySelector('.anna-strip-logo')).toBeNull()
+        // Without the sidebar in assistant mode, the strip carries Alldone's logo on the left.
+        expect(strip().querySelector('.anna-strip-logo')).toBeTruthy()
 
         mockStripActionLayout = 'unset'
         fireEvent.click(document.querySelector('.anna-strip-right [data-testid="strip-search"]'))

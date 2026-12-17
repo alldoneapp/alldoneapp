@@ -482,19 +482,19 @@ it('follows viewport resizing after focus without pulling a reader away from old
     }
 })
 
-it('orders the toolbar as +, Templates and model on the left, then mic, call and send on the right (AT-3029, AT-3032, AT-3162)', () => {
+it('orders the toolbar as +, model and Templates on the left, then mic, call and send on the right (AT-3029, AT-3032, AT-3162)', () => {
     render()
     const labels = selector =>
         [...container.querySelector(selector).querySelectorAll('button')].map(node => node.getAttribute('aria-label'))
-    expect(labels('.anna-composer-tools')).toEqual(['Select kind of file to add', 'Templates', 'Select model'])
+    expect(labels('.anna-composer-tools')).toEqual(['Select kind of file to add', 'Select model', 'Templates'])
     // An empty draft shows its mic in Send's place (AT-3025), still on the right.
     expect(labels('.anna-composer-actions')).toEqual(['Talk with Existing assistant', 'Dictate'])
     type('Draft')
-    expect(labels('.anna-composer-tools')).toEqual(['Select kind of file to add', 'Templates', 'Select model'])
+    expect(labels('.anna-composer-tools')).toEqual(['Select kind of file to add', 'Select model', 'Templates'])
     expect(labels('.anna-composer-actions')).toEqual(['Dictate', 'Talk with Existing assistant', 'Send message'])
     // Offline hides only the mic; the rest keep their places.
     render({ offline: true })
-    expect(labels('.anna-composer-tools')).toEqual(['Select kind of file to add', 'Templates', 'Select model'])
+    expect(labels('.anna-composer-tools')).toEqual(['Select kind of file to add', 'Select model', 'Templates'])
     expect(labels('.anna-composer-actions')).toEqual(['Talk with Existing assistant', 'Send message'])
 })
 
@@ -589,12 +589,12 @@ describe('model selection right of Templates (AT-3162)', () => {
         mockUseThreadAssistantModel.mockClear()
     })
 
-    it('sits directly right of Templates, on the left side of the toolbar', () => {
+    it('sits directly left of Templates, on the left side of the toolbar', () => {
         render()
         const tools = [...container.querySelectorAll('.anna-composer-tools button')].map(node =>
             node.getAttribute('aria-label')
         )
-        expect(tools).toEqual(['Select kind of file to add', 'Templates', 'Select model'])
+        expect(tools).toEqual(['Select kind of file to add', 'Select model', 'Templates'])
         expect(container.querySelector('.anna-composer-actions [aria-label="Select model"]')).toBeNull()
     })
 
@@ -687,6 +687,23 @@ describe('model selection right of Templates (AT-3162)', () => {
             global.ResizeObserver = originalObserver
         }
     })
+})
+
+it('renders the assistant picker inside the composer toolbar directly left of the + button', () => {
+    render({
+        assistantPicker: (
+            <button type="button" data-testid="composer-assistant-picker">
+                Anna Alldone
+            </button>
+        ),
+    })
+    const tools = container.querySelector('.anna-composer-tools')
+    const children = [...tools.children]
+    const assistantIdx = children.findIndex(node => node.classList.contains('anna-composer-assistant'))
+    const attachmentIdx = children.findIndex(node => node.classList.contains('anna-composer-attachment'))
+    expect(assistantIdx).toBe(0)
+    expect(attachmentIdx).toBe(1)
+    expect(children[assistantIdx].querySelector('[data-testid="composer-assistant-picker"]')).not.toBeNull()
 })
 
 it('places the shared attachment picker in the toolbar and inserts the selected file', () => {

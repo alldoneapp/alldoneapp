@@ -246,6 +246,29 @@ describe('assistant variant', () => {
         expect(onSelect).toHaveBeenCalledWith('product')
     })
 
+    it('renders avatar, name and chevron together and opens upwards when used in the composer', () => {
+        const onSelect = jest.fn()
+        render({
+            variant: 'assistant',
+            choices: all,
+            activeProjectId: ':automatic',
+            onSelect,
+            name: 'Anna Alldone',
+            avatar: <span className="anna-small-avatar">A</span>,
+            showName: true,
+            position: ['top', 'bottom'],
+        })
+        const button = trigger()
+        expect(button.classList.contains('anna-assistant-picker-composer')).toBe(true)
+        expect(button.querySelector('.anna-small-avatar').textContent).toBe('A')
+        expect(button.querySelector('.anna-brand').textContent).toBe('Anna Alldone')
+        expect(button.querySelector('.anna-assistant-picker-chevron')).toBeTruthy()
+        act(() => button.click())
+        expect(mockPopoverProps.position).toEqual(['top', 'bottom'])
+        act(() => options()[1].click())
+        expect(onSelect).toHaveBeenCalledWith('product')
+    })
+
     it('keeps the name readable while the picker is unavailable', () => {
         render({ variant: 'assistant', choices: all, activeProjectId: ':automatic', disabled: true, name: 'Anna' })
         expect(trigger().disabled).toBe(true)

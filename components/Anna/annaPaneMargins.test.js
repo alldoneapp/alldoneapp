@@ -33,4 +33,14 @@ describe('the main views’ side margins', () => {
             /\.anna-zoom-active \.anna-composer\s*\{[^}]*padding-bottom:\s*min\(12px,\s*max\(8px,\s*env\(safe-area-inset-bottom,\s*0px\)\)\);/
         )
     })
+
+    it('uses symmetric airy outer margins and a wider 1040px column in desktop assistant-only mode', () => {
+        expect(css).toMatch(
+            /\.anna-shell\.anna-one-card\.anna-chat-only\s*\{[^}]*--anna-chat-only-margin:\s*max\(clamp\(24px,\s*3\.5%,\s*56px\),\s*calc\(\(100% - 1280px\) \/ 2\)\);/
+        )
+        expect(css).toMatch(
+            /\.anna-chat-only \.anna-messages\s*\{[^}]*padding:\s*24px max\(36px,\s*calc\(\(100% - 1040px\) \/ 2\)\) 28px;/
+        )
+        expect(css).toMatch(/\.anna-chat-only \.anna-composer\s*\{[^}]*max-width:\s*1040px;/)
+    })
 })

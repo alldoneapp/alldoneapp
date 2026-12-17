@@ -70,24 +70,29 @@ describe('AssistantTaskSearchButtonWrapper', () => {
         expect(JSON.stringify(tree.toJSON())).toContain('Templates')
     })
 
-    it('shows only a search icon and the label, with no dropdown arrow (AT-3033)', () => {
+    it('shows only a bookmark icon and the label, borderless and with no dropdown arrow', () => {
         let tree
         act(() => {
             tree = renderer.create(<AssistantTaskSearchButtonWrapper />)
         })
 
         const iconNames = tree.root.findAllByType('Icon').map(icon => icon.props.name)
-        expect(iconNames).toEqual(['search'])
+        expect(iconNames).toEqual(['bookmark'])
+        const button = tree.root.findByProps({ testID: 'assistant-task-search-button' })
+        const styles = Array.isArray(button.props.style)
+            ? Object.assign({}, ...button.props.style.filter(Boolean))
+            : button.props.style
+        expect(styles.borderWidth).toBeUndefined()
     })
 
-    it('shows only the search icon when compact', () => {
+    it('shows only the bookmark icon when compact', () => {
         let tree
         act(() => {
             tree = renderer.create(<AssistantTaskSearchButtonWrapper compact />)
         })
 
         const iconNames = tree.root.findAllByType('Icon').map(icon => icon.props.name)
-        expect(iconNames).toEqual(['search'])
+        expect(iconNames).toEqual(['bookmark'])
         expect(tree.root.findAllByType(Text)).toHaveLength(0)
     })
 

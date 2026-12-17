@@ -43,8 +43,9 @@ describe('HomeButton open tasks badge', () => {
         }
     })
 
-    it('shows the open task amount from active projects', () => {
+    it('uses the tasks icon alongside the open task amount from active projects', () => {
         const component = renderer.create(<HomeButton color="black" />)
+        expect(component.root.findByType('Icon').props.name).toBe('check-square')
         const badge = component.root.findByProps({ testID: 'home-open-tasks-badge' })
 
         expect(badge.findByType('AmountTag').props).toEqual(

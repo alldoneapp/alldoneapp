@@ -300,7 +300,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         ]
     )
     const [mobilePane, setMobilePane] = useState('chat')
-    const [latestChatRequest, setLatestChatRequest] = useState(0)
     const [surface, setSurface] = useState('alldone')
     const surfaceRef = useRef(surface)
     surfaceRef.current = surface
@@ -426,7 +425,11 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         sidebarExpanded: true,
     }).marginRight
     const sidebarCardSwitches = sectionsTop && !mobile && !smallScreenNavigation && !user.isAnonymous
-    const shellSidebar = sidebarCardSwitches && active && !!sidebar
+    // Assistant mode alone (oneCard) does not show the navigation sidebar; split ("Both") draws
+    // the one shell sidebar left of the chat + Alldone. Hidden Alldone keeps its own sidebar out
+    // throughout assistant mode (`shellOwnsSidebar`) so toggling chat <-> split never remounts it.
+    const shellOwnsSidebar = sidebarCardSwitches && active && !!sidebar
+    const shellSidebar = shellOwnsSidebar && !oneCard
     // A click on the strip that leaves the chat (leaveChatFromStrip) keeps the strip where it is until
     // the click is over: moving it into the slot remounts it, and the browser re-renders between the
     // click's capture and bubble phases, so search, chats or updates would never get their click.
@@ -718,24 +721,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         focusAfterSwitch.current = 'chat'
         setMobilePane('chat')
     }
-    const showLatestChat = () => {
-        if (!singlePane && visibleWorkspace) {
-            requestGeneration.current++
-            followedBrowser.current = null
-            setSurface('alldone')
-        }
-        backToChat()
-        setLatestChatRequest(request => request + 1)
-    }
-    useLayoutEffect(() => {
-        if (!latestChatRequest) return
-        // A hidden mobile pane has no scroll height. Reveal it before scrolling.
-        // The input owns focus for this action; the normal pane-switch effect must not take it back.
-        focusAfterSwitch.current = null
-        chatPane.current?.focus({ preventScroll: true })
-        chatConversation.current?.focusInput()
-        chatConversation.current?.scrollToLatest()
-    }, [latestChatRequest])
     // AT-3034: the assistant line's entry button hands over its project, so the sidebar continues
     // with the assistant the line showed: that project's chat, or "Automatic" (the default
     // project's chat) for the default project and the "All projects" line. The composer's own
@@ -1337,65 +1322,54 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         </div>
     )
 
-    // Desktop: the view switch, the home count and leaving assistant mode live in the top strip
-    // (AnnaTopStrip), so the chat's header keeps who answers (AT-3047: the name picks another
-    // assistant), the focus task in the middle (AnnaFocusTask) and what the screen shows
-    // (AnnaScreenPicker). Mobile keeps its own header controls:
-    // the home count, the close control (AT-3042) and the native picker at the far right (AT-3045).
-    const assistantPickerProjectId = projectSelection.isAutomatic ? ANNA_AUTOMATIC_PROJECT : activeProjectId
-    // AT-3047: whenever there is another assistant to pick, the name itself opens the picker.
+    const assistantPickerProjectId = projectSelection.isAutomatic
+        ? ANNA_AUTOMATIC_PROJECT
+        : activeProjectId || projectSelection.projectId
     const assistantNamePicks = canSwitchAnnaProject(projectChoices, assistantPickerProjectId)
-    // AT-3056: on a phone the row's sides stay narrow so the focus task gets the room: the assistant
-    // is only its avatar (labels and titles keep the full name), the screen picker an icon. With
-    // another assistant to pick, the avatar itself opens the picker (no name, no chevron); otherwise it
-    // stays the "Latest messages" button.
-    const avatar = (
-        <span className="anna-small-avatar">{photo ? <img src={photo} alt="" /> : headerAssistantName.charAt(0)}</span>
+    const composerAvatar = (
+        <span className="anna-small-avatar anna-composer-assistant-avatar">
+            {photo ? <img src={photo} alt="" /> : headerAssistantName.charAt(0)}
+        </span>
     )
-    const avatarPicks = mobile && assistantNamePicks
+    const composerAssistantPicker = (
+        <>
+            <AnnaProjectSwitcher
+                variant="assistant"
+                showName
+                position={['top', 'bottom']}
+                name={headerAssistantName}
+                avatar={composerAvatar}
+                choices={projectChoices}
+                activeProjectId={assistantPickerProjectId}
+                onSelect={selectProjectFromChat}
+                disabled={offline || call.status !== 'idle'}
+                busy={switching}
+                getViewport={() =>
+                    mobile ? windowViewport() : rectViewport(chatPane.current?.getBoundingClientRect?.())
+                }
+            />
+            {!assistantNamePicks && (
+                <span
+                    className="anna-composer-assistant-static"
+                    title={headerAssistantName}
+                    aria-label={translate('Assistant: %{assistantName}', { assistantName: headerAssistantName })}
+                >
+                    {composerAvatar}
+                    <strong className="anna-brand">{headerAssistantName}</strong>
+                </span>
+            )}
+        </>
+    )
     const pickerShown =
         pickerOptions.find(option => option.value === pickerValue) ||
         screenOptions.find(option => option.value === pickerValue)
     const pickerShownLabel = pickerShown?.label || (vmSurface ? translate('VMs') : surfaceLabel)
     const header = (
         <header className={`anna-header anna-header-sidebar${mobile ? ' anna-header-phone' : ''}`}>
+            {/* The user's focus task (or button to pick one), left-aligned across the freed header width;
+                not in Both, where Alldone beside the chat already shows it. The cell stays even when
+                empty so the screen picker remains pinned at the right end. */}
             <div className="anna-header-left">
-                {!avatarPicks && (
-                    <button
-                        type="button"
-                        className={`anna-header-assistant${assistantNamePicks ? ' anna-header-assistant-avatar' : ''}`}
-                        title={`${headerAssistantName} – ${translate('Latest messages')}`}
-                        aria-label={`${headerAssistantName} – ${translate('Latest messages')}`}
-                        onClick={showLatestChat}
-                    >
-                        {avatar}
-                        {!assistantNamePicks && !mobile && (
-                            <strong className="anna-brand">{headerAssistantName}</strong>
-                        )}
-                    </button>
-                )}
-                {/* AT-3034: pick another assistant for the sidebar chat, listed by assistant.
-                    AT-3055: the only project/assistant switch in assistant mode; the composer has no chip.
-                    AT-3047: name and chevron are one button, so the whole name opens it. */}
-                <AnnaProjectSwitcher
-                    variant="assistant"
-                    name={headerAssistantName}
-                    avatar={mobile ? avatar : undefined}
-                    choices={projectChoices}
-                    activeProjectId={assistantPickerProjectId}
-                    onSelect={selectProjectFromChat}
-                    disabled={offline || call.status !== 'idle'}
-                    busy={switching}
-                    // The mobile header spans the window; on desktop it sits in the chat pane.
-                    getViewport={() =>
-                        mobile ? windowViewport() : rectViewport(chatPane.current?.getBoundingClientRect?.())
-                    }
-                />
-            </div>
-            {/* The user's focus task, or a button to pick one, in the middle of the row; not in Both,
-                where Alldone beside the chat already shows it. The cell stays even when empty, or the
-                screen picker would slide into the middle column. */}
-            <div className="anna-header-center">
                 {!(active && !chatOnly && !singlePane) && <AnnaFocusTask onOpen={showFocusTask} />}
             </div>
             <div className="anna-header-right">
@@ -1663,6 +1637,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                         projectSwitch={projectSwitch}
                                         // AT-3079: navigation dividers only while Both is in front.
                                         showNavigationNotices={shownLayout === 'split'}
+                                        assistantPicker={composerAssistantPicker}
                                     />
                                 </AnnaAppPaneContext.Provider>
                             )}
@@ -1744,7 +1719,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     >
                         <div className="anna-workspace-content" ref={workspaceContent}>
                             {/* Always this provider, so the route subtree keeps its place. */}
-                            <AnnaShellSidebarContext.Provider value={shellSidebar}>
+                            <AnnaShellSidebarContext.Provider value={shellOwnsSidebar}>
                                 {children}
                             </AnnaShellSidebarContext.Provider>
                             {visited && (

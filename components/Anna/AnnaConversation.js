@@ -134,6 +134,8 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         // AnnaShell shows them only in Both, never in Anna only. The hooks below keep recording
         // either way, so the dividers come back with their original times when Both returns.
         showNavigationNotices = true,
+        // Assistant switcher rendered in the composer toolbar directly left of "+".
+        assistantPicker = null,
     },
     ref
 ) {
@@ -208,19 +210,21 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                 : null,
         [conversation?.projectId, conversation?.id]
     )
+    const hasAssistantPicker = Boolean(assistantPicker)
     useLayoutEffect(() => {
         const form = composerForm.current
         if (!form) return
+        const compactWidth = hasAssistantPicker ? 460 : ANNA_TEMPLATES_COMPACT_WIDTH
         const measure = () => {
             const width = form.getBoundingClientRect().width
-            if (width > 0) setCompactTemplates(width < ANNA_TEMPLATES_COMPACT_WIDTH)
+            if (width > 0) setCompactTemplates(width < compactWidth)
         }
         measure()
         if (typeof ResizeObserver === 'undefined') return
         const observer = new ResizeObserver(measure)
         observer.observe(form)
         return () => observer.disconnect()
-    }, [])
+    }, [hasAssistantPicker])
     const [dictationPhase, setDictationPhase] = useState(RAMBLE_PHASE_IDLE)
     // AT-3025: the second mic, drawn in the send button's place while the draft is empty.
     const [sendSlotDictationPhase, setSendSlotDictationPhase] = useState(RAMBLE_PHASE_IDLE)
@@ -788,9 +792,12 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                 />
                             </div>
                             <div className="anna-composer-toolbar">
-                                {/* AT-3029/AT-3032: +, Templates and (AT-3162) the model icon on the left;
+                                {/* Assistant picker, +, Templates and (AT-3162) the model icon on the left;
                                     mic, call and send on the right. */}
                                 <div className="anna-composer-tools">
+                                    {assistantPicker && (
+                                        <div className="anna-composer-assistant">{assistantPicker}</div>
+                                    )}
                                     <div className="anna-composer-attachment">
                                         <AddFeedAttachButton
                                             compact
@@ -816,19 +823,6 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                             }}
                                         />
                                     </div>
-                                    {/* The assistant line's own Templates button and modal, unchanged. */}
-                                    <div className="anna-composer-templates">
-                                        <AssistantTaskSearchButtonWrapper
-                                            preferredAssistantId={conversation.assistantId || assistant?.uid}
-                                            preferredProjectId={conversation.projectId}
-                                            originConversation={templateOrigin}
-                                            onRunTemplate={runTemplate}
-                                            onPasteTemplate={pasteTemplate}
-                                            compact={compactTemplates}
-                                            position={ANNA_TEMPLATES_POSITION}
-                                            getPopoverViewport={getTemplatesViewport}
-                                        />
-                                    </div>
                                     {canPinThreadModel && (
                                         <div className="anna-composer-model">
                                             <ComposerModelButton
@@ -844,6 +838,19 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                             />
                                         </div>
                                     )}
+                                    {/* The assistant line's own Templates button and modal, right of model selection. */}
+                                    <div className="anna-composer-templates">
+                                        <AssistantTaskSearchButtonWrapper
+                                            preferredAssistantId={conversation.assistantId || assistant?.uid}
+                                            preferredProjectId={conversation.projectId}
+                                            originConversation={templateOrigin}
+                                            onRunTemplate={runTemplate}
+                                            onPasteTemplate={pasteTemplate}
+                                            compact={compactTemplates}
+                                            position={ANNA_TEMPLATES_POSITION}
+                                            getPopoverViewport={getTemplatesViewport}
+                                        />
+                                    </div>
                                 </div>
                                 <div className="anna-composer-actions">
                                     {dictationAvailable && (

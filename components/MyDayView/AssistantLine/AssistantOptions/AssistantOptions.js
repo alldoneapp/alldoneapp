@@ -472,12 +472,6 @@ export default function AssistantOptions({
                         ]}
                     >
                         <View ref={setAttachmentSlot} style={localStyles.controlSlot} />
-                        <AssistantTaskSearchButtonWrapper
-                            preferredAssistantId={assistant.uid}
-                            preferredProjectId={conversationProjectId}
-                            compact={toolbarWidth > 0 && toolbarWidth < ASSISTANT_LINE_TEMPLATES_COMPACT_WIDTH}
-                        />
-                        {/* AT-3162: right of Templates, the model for the chat this message starts. */}
                         {!isAnonymous && (
                             <ComposerModelButton
                                 selectedModel={nextChatModel}
@@ -490,6 +484,11 @@ export default function AssistantOptions({
                                 testID="assistant-line-model-button"
                             />
                         )}
+                        <AssistantTaskSearchButtonWrapper
+                            preferredAssistantId={assistant.uid}
+                            preferredProjectId={conversationProjectId}
+                            compact={toolbarWidth > 0 && toolbarWidth < ASSISTANT_LINE_TEMPLATES_COMPACT_WIDTH}
+                        />
                     </View>
                     <AppPopover
                         content={<RunOutOfGoldAssistantModal closeModal={() => setShowRunOutOfGoldModal(false)} />}

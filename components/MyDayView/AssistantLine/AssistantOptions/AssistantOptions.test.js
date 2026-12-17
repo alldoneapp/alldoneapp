@@ -402,7 +402,7 @@ describe('AssistantOptions model selection (AT-3162)', () => {
         const toolbar = tree.root.findByProps({ testID: 'assistant-composer-toolbar' })
         const leftSide = toolbar.findAll(node => node.type === 'AssistantTaskSearchButtonWrapper')[0].parent
         const order = leftSide.children.map(child => (typeof child.type === 'string' ? child.type : 'slot'))
-        expect(order.indexOf('ComposerModelButton')).toBe(order.indexOf('AssistantTaskSearchButtonWrapper') + 1)
+        expect(order.indexOf('AssistantTaskSearchButtonWrapper')).toBe(order.indexOf('ComposerModelButton') + 1)
         expect(
             tree.root
                 .findByProps({ testID: 'assistant-message-controls' })

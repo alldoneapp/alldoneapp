@@ -43,7 +43,7 @@ export default function HomeButton({ color, style, expandSecondaryBar }) {
             accessibilityRole="button"
             accessibilityLabel={translate('Go to home')}
         >
-            <Icon size={24} name={'home'} color={color} />
+            <Icon size={20} name={'check-square'} color={color} />
             {openTasksAmount > 0 && (
                 <View style={localStyles.badge} testID="home-open-tasks-badge">
                     <AmountTag

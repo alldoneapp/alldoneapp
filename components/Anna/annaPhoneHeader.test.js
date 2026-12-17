@@ -15,11 +15,9 @@ const container = width => {
 }
 
 describe('the phone chat header (AT-3056)', () => {
-    it('gives the middle the remaining width; desktop keeps its centred columns', () => {
-        expect(rule('.anna-header.anna-header-phone')).toMatch(/grid-template-columns:\s*auto minmax\(0, 1fr\) auto;/)
-        expect(rule('.anna-header-sidebar')).toMatch(
-            /grid-template-columns:\s*minmax\(max-content, 1fr\) minmax\(0, auto\) minmax\(max-content, 1fr\);/
-        )
+    it('gives the left-aligned focus task the remaining width on both desktop and phone', () => {
+        expect(rule('.anna-header.anna-header-phone')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto;/)
+        expect(rule('.anna-header-sidebar')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto;/)
         // The phone rule comes after the desktop one, so it wins at the same specificity.
         expect(css.indexOf('.anna-header.anna-header-phone {')).toBeGreaterThan(css.indexOf('.anna-header-sidebar {'))
         // AT-3057: the Empty Inbox pill that replaces the pick button gets the same room.
