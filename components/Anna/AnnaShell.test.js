@@ -126,25 +126,42 @@ jest.mock('./AnnaWorkspaceHighlight', () => () => null)
 // AT-3244: the task's comment popup, as AnnaShell opens it; its own behaviour has its own suite.
 jest.mock('../UIComponents/FloatModals/RichCommentModal/TaskChatPopup', () => ({
     __esModule: true,
-    default: ({ projectId, objectType, objectId, onClose, onOpenChat }) => (
-        <div
-            data-testid="task-chat-popup"
-            data-project-id={projectId}
-            data-object-type={objectType}
-            data-task-id={objectType === 'tasks' ? objectId : undefined}
-            data-object-id={objectId}
-        >
-            <button type="button" data-testid="task-chat-popup-close" onClick={onClose} />
-            <button
-                type="button"
-                data-testid="task-chat-popup-open-chat"
-                onClick={() =>
-                    onOpenChat(`/projects/${projectId}/${objectType === 'topics' ? 'chats' : 'tasks'}/${objectId}/chat`)
-                }
-            />
-        </div>
-    ),
+    default: function MockTaskChatPopup({ projectId, objectType, objectId, onClose, onOpenChat }) {
+        // AT-3317: a chat card's object link inside the popup opens through this (ChatUiOpenLink).
+        const opener = require('react').useContext(
+            require('../ChatsView/ChatDV/EditorView/ChatUi/ChatUiOpenLink').ChatUiOpenerContext
+        )
+        return (
+            <div
+                data-testid="task-chat-popup"
+                data-project-id={projectId}
+                data-object-type={objectType}
+                data-task-id={objectType === 'tasks' ? objectId : undefined}
+                data-object-id={objectId}
+            >
+                <button type="button" data-testid="task-chat-popup-close" onClick={onClose} />
+                <button
+                    type="button"
+                    data-testid="task-chat-popup-open-chat"
+                    onClick={() =>
+                        onOpenChat(
+                            `/projects/${projectId}/${objectType === 'topics' ? 'chats' : 'tasks'}/${objectId}/chat`
+                        )
+                    }
+                />
+                <button
+                    type="button"
+                    data-testid="task-chat-popup-card"
+                    onClick={event => {
+                        mockCardOpenerResult = opener ? opener(event.currentTarget.getAttribute('data-path')) : null
+                    }}
+                    data-path="/projects/p1/tasks/t2/properties"
+                />
+            </div>
+        )
+    },
 }))
+let mockCardOpenerResult = null
 // The desktop strip reuses Alldone's top bar controls; their store wiring is not under test here.
 jest.mock('../TopBar/GoldArea', () => () => null)
 let mockPhoneBarPresses = 0
@@ -3537,6 +3554,48 @@ describe('answering a task chat in its comment popup (AT-3244)', () => {
         expect(popup()).toBeNull()
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t1/chat')
         expect(document.querySelector('.anna-chat-only')).toBeNull()
+    })
+})
+
+// AT-3317: the popup sits outside the shell's click capture. A generated task card inside it opens its
+// task the way Anna's links do (beside the chat, or the App view), never the app hidden behind Anna.
+describe('a chat card inside the task chat popup (AT-3317)', () => {
+    const popup = () => document.querySelector('[data-testid="task-chat-popup"]')
+    const openPopup = async () => {
+        setAnnaLayout('chat')
+        render(
+            <AnnaShell>
+                <a href="/projects/p1/tasks/t1/chat" data-anna-activity-link="">
+                    row
+                </a>
+            </AnnaShell>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup()).toBeTruthy()
+    }
+    afterEach(() => {
+        mockCardOpenerResult = null
+        URLTrigger.processUrl.mockReset().mockResolvedValue(undefined)
+    })
+
+    it('closes the popup and opens the card’s task beside the chat, out of Anna only', async () => {
+        await openPopup()
+        const card = document.querySelector('[data-testid="task-chat-popup-card"]')
+        await act(async () => card.click())
+        expect(mockCardOpenerResult).toBe(true)
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t2/properties')
+        expect(document.querySelector('.anna-chat-only')).toBeNull()
+    })
+
+    it('leaves a path Anna does not open to the app’s router (and still closes the popup)', async () => {
+        await openPopup()
+        const card = document.querySelector('[data-testid="task-chat-popup-card"]')
+        card.setAttribute('data-path', '/settings/profile')
+        await act(async () => card.click())
+        expect(mockCardOpenerResult).toBe(false)
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
     })
 })
 
