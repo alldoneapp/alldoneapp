@@ -9,7 +9,6 @@ import DVHamburgButton from '../../UIControls/DVHamburgButton'
 import NoteTitleEdition from './NoteTitleEdition'
 import NoteTitlePresentation from './NoteTitlePresentation'
 import { DV_TAB_NOTE_CHAT, DV_TAB_NOTE_EDITOR } from '../../../utils/TabNavigationConstants'
-import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import { updateNoteTitle } from '../../../utils/backends/Notes/notesFirestore'
 import DetailViewStatusColumn, {
     DETAIL_COLUMN_BACK,
@@ -47,21 +46,13 @@ export default class Header extends Component {
     }
 
     render() {
-        const {
-            projectId,
-            note,
-            assistantId,
-            setAssistantId,
-            navigation,
-            isFullscreen,
-            disabled,
-            setFullscreen,
-            onOpenSideChat,
-        } = this.props
+        const { projectId, note, assistantId, setAssistantId, navigation, isFullscreen, disabled, onOpenSideChat } =
+            this.props
         const { mobile, isMiddleScreen, loggedUser, editionMode, selectedTab } = this.state
         const accessGranted = SharedHelper.accessGranted(loggedUser, projectId)
         const maxHeight = this.getMaxHeight()
-        const compactSharedChat = isFullscreen && selectedTab === DV_TAB_NOTE_CHAT && !accessGranted
+        // AT-3307: no assistant bar under the fullscreen chat title, so it reserves no height.
+        const compactChat = isFullscreen && selectedTab === DV_TAB_NOTE_CHAT
 
         return (
             <DetailViewStatusColumn enabled={!isFullscreen}>
@@ -73,7 +64,7 @@ export default class Header extends Component {
                               ? localStyles.containerTablet
                               : localStyles.container,
                         isFullscreen && localStyles.containerFS,
-                        compactSharedChat && localStyles.sharedChatContainer,
+                        compactChat && localStyles.compactChatContainer,
                     ]}
                 >
                     <View
@@ -81,7 +72,7 @@ export default class Header extends Component {
                             localStyles.upperHeader,
                             isFullscreen
                                 ? selectedTab === DV_TAB_NOTE_CHAT
-                                    ? { paddingBottom: compactSharedChat ? 8 : 16 }
+                                    ? { paddingBottom: 8 }
                                     : localStyles.upperHeaderFS
                                 : null,
                         ]}
@@ -148,18 +139,6 @@ export default class Header extends Component {
                             />
                         </View>
                     )}
-                    {isFullscreen && selectedTab === DV_TAB_NOTE_CHAT && accessGranted && (
-                        <View style={localStyles.bottomHeader}>
-                            <BotLine
-                                setFullscreen={setFullscreen}
-                                objectId={note.id}
-                                assistantId={assistantId}
-                                setAssistantId={setAssistantId}
-                                projectId={projectId}
-                                objectType={'notes'}
-                            />
-                        </View>
-                    )}
                 </Animated.View>
             </DetailViewStatusColumn>
         )
@@ -206,7 +185,7 @@ const localStyles = StyleSheet.create({
         minHeight: 80,
         paddingBottom: 0,
     },
-    sharedChatContainer: {
+    compactChatContainer: {
         minHeight: 0,
     },
     titleContainer: {

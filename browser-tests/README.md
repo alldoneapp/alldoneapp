@@ -852,3 +852,19 @@ invalid value, plus the anonymous shared-link viewer, in de and en. Every accoun
 and the project settings row; the anonymous viewer keeps the simple sidebar; Settings has no
 "Sidebar navigation" row. `initFirebase()` runs with the placeholder env and every request that
 leaves the harness server is aborted. On master the same run fails 18 of its 34 checks.
+
+### `at3307/` — no "active assistant" bar in the fullscreen chat
+
+Real topic-chat and task-chat detail-view headers (`ChatsView/ChatDV/Header`,
+`TaskDetailedView/Header/Header`, plus the DV tab bar) above real `MessageItem`s on the real redux
+store, desktop/tablet/mobile, light and dark, with synthetic messages (one of them asks about "the
+active assistant"). Only the author lookup is stubbed (`at3236/setup.js`) and every non-local
+request is aborted. In fullscreen it asserts that the header shows no assistant name or Gold and
+nothing under the title line, that every message renders with its author, and that the chrome
+fullscreen drops stays below the enter/exit threshold gap of `chatScrollFullscreen.js` (read from
+the source). `--no-assert --out <dir>` records the same screens from another checkout (the old
+layout from master). On master the run fails on the first check.
+
+```bash
+node browser-tests/at3307/run.js [--skip-build] [--no-assert] [--out <dir>]
+```

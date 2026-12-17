@@ -1292,14 +1292,22 @@ header rows and a one-row workflow bar.
 - **Header rhythm lives in `components/TaskDetailedView/Header/headerLayout.js`.** The title
   spacer (`TITLE_UPPER_SPACER_HEIGHT`), the back arrow (inline on mobile/tablet, absolute in the
   desktop gutter) and the TASK/SUBTASK chip all read their offsets from there, so they stay on
-  the first title line. Change the constant, not one of the three components. The 140px
-  `minHeight` now applies only to the fullscreen chat header that shows `BotLine`.
-- **No assistant line over the workflow bar (2026-11-18).** The fullscreen chat header shows
-  `BotLine` (close, assistant, gold) only when the task has no workflow bar.
-  `useTaskChatShowsWorkflowBar` (in `TaskChatWorkflowControls.js`) applies the same rule as
-  `getCommentPopupWorkflowTargets`, which decides whether the bar renders. Without `BotLine` the
-  reader leaves fullscreen by scrolling to either end of the thread
-  (`resolveChatFullscreenChange`).
+  the first title line. Change the constant, not one of the three components. (The 140px
+  `minHeight` that the fullscreen chat header kept for `BotLine` is gone with AT-3307.)
+- **No assistant bar in any fullscreen chat header (AT-3307, 2026-12-17).** `BotLine` (✕, assistant
+  avatar + name with the assistant options popover, Gold) used to sit under the title of the
+  fullscreen chat in the topic, task, note, goal, contact, user, skill and assistant detail views.
+  Karsten: "Lets not show these 'active assistant' lines anymore"; he chose to drop the whole bar,
+  everywhere, and the component is deleted. The assistant is still named on each of its messages
+  and in the composer avatar; it is switched from the header's assistant tag outside fullscreen.
+  The fullscreen header is just the title row for members too (the compact layout shared viewers
+  already had: no reserved height, no padded wrapper). The reader leaves fullscreen by scrolling to
+  either end of the thread (`resolveChatFullscreenChange`); the note editor keeps its
+  minimize button and the iPhone Duo topic chat its column ✕ (`chat-exit-fullscreen`).
+  The bar used to add ~90px back to the fullscreen chrome, so the chrome fullscreen drops grew from
+  30–60px to ~100–128px. The enter thresholds in `chatScrollFullscreen.js` were raised (mobile
+  120→200, tablet 160→220, desktop 200→240) so that entering cannot immediately satisfy the exit
+  condition; `browser-tests/at3307` measures the dropped chrome against the threshold gap.
 - **What stays in the metadata row:** project, task ID, recurrence and estimation chips, Copy link
   and the assistant button. Search, Open view in new window and the default **Project-wide**
   visibility live in the "⋯" menu (`TaskHeaderOverflowButton` → `TaskHeaderOverflowModal`). A

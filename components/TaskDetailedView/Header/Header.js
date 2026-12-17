@@ -11,10 +11,7 @@ import SVGGenericUser from '../../../assets/svg/SVGGenericUser'
 import { WORKSTREAM_ID_PREFIX } from '../../Workstreams/WorkstreamHelper'
 import Icon from '../../Icon'
 import { useSelector } from 'react-redux'
-import { DV_TAB_TASK_CHAT } from '../../../utils/TabNavigationConstants'
-import BotLine from '../../ChatsView/ChatDV/BotLine/BotLine'
 import { TASK_HEADER_BOTTOM_PADDING, TASK_HEADER_TITLE_GAP } from './headerLayout'
-import { useTaskChatShowsWorkflowBar } from '../TaskChatWorkflowControls'
 
 import { themed } from '../../../Themes/colorMode'
 import DetailViewStatusColumn, {
@@ -22,39 +19,24 @@ import DetailViewStatusColumn, {
     StatusColumnSlot,
 } from '../../TopBar/StatusColumn/DetailViewStatusColumn'
 
-const Header = ({
-    projectId,
-    task,
-    assistantId,
-    setAssistantId,
-    navigation,
-    isFullscreen,
-    setFullscreen,
-    updateObjectState,
-}) => {
+const Header = ({ projectId, task, assistantId, setAssistantId, navigation, isFullscreen, updateObjectState }) => {
     const loggedUser = useSelector(state => state.loggedUser)
     const photoURL = useSelector(state => state.assignee.photoURL)
     const inlineBackButton = useSelector(state => state.isMiddleScreen || state.smallScreenNavigation)
     const mobile = useSelector(state => state.smallScreenNavigation)
     const taskTitleInEditMode = useSelector(state => state.taskTitleInEditMode)
-    const selectedTab = useSelector(state => state.selectedNavItem)
     const accessGranted = SharedHelper.accessGranted(loggedUser, projectId)
-    const showsWorkflowBar = useTaskChatShowsWorkflowBar(projectId, task)
-    // The fullscreen chat's assistant line (close, assistant, gold) gives way to the workflow bar
-    // right under it: with workflow buttons there, the header is just the title.
-    const showAssistantLine = isFullscreen && selectedTab === DV_TAB_TASK_CHAT && accessGranted && !showsWorkflowBar
     return (
         <DetailViewStatusColumn enabled={!isFullscreen}>
             <View
                 style={[
                     localStyles.container,
+                    // AT-3081 / AT-3307: the header is exactly as tall as its rows; the fullscreen chat
+                    // header is just the title (the assistant bar that reserved 140px is gone).
                     isFullscreen && { paddingBottom: 8 },
-                    // AT-3081: only the fullscreen assistant line still reserves its height; the regular
-                    // header is exactly as tall as its two rows.
-                    showAssistantLine && localStyles.fullscreenAssistantContainer,
                 ]}
             >
-                <View style={[localStyles.upperHeader, isFullscreen && { paddingBottom: showAssistantLine ? 16 : 8 }]}>
+                <View style={[localStyles.upperHeader, isFullscreen && { paddingBottom: 8 }]}>
                     {inlineBackButton && accessGranted && (
                         <StatusColumnSlot slot={DETAIL_COLUMN_BACK}>
                             {columnButtonSize =>
@@ -107,19 +89,6 @@ const Header = ({
                         />
                     </View>
                 )}
-                {showAssistantLine && (
-                    <View style={localStyles.bottomHeader}>
-                        <BotLine
-                            setFullscreen={setFullscreen}
-                            objectId={task.id}
-                            assistantId={assistantId}
-                            setAssistantId={setAssistantId}
-                            projectId={projectId}
-                            objectType={'tasks'}
-                            parentObject={task}
-                        />
-                    </View>
-                )}
             </View>
         </DetailViewStatusColumn>
     )
@@ -135,9 +104,6 @@ const localStyles = StyleSheet.create({
         flexDirection: 'column',
         justifyContent: 'space-between',
         paddingBottom: TASK_HEADER_BOTTOM_PADDING,
-    },
-    fullscreenAssistantContainer: {
-        minHeight: 140,
     },
     upperHeader: {
         flexDirection: 'row',
