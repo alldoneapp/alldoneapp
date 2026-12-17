@@ -392,6 +392,17 @@ showSwitch`) and carries Alldone's `HomeButton` with the open-task count in its 
       `browser-tests/at3219` measures every width, language and mode in Chromium, plus resize, language
       switch, keyboard and the phone sheet. It replaced `at3123` / `at3155`, which measured the old
       name-and-arrow title.
+- **Card outline in the selected option's fill (AT-3312, 2026-12-17)**: the "Anna on top" card's
+  border is `SECTION_NAV_OUTLINE_WIDTH` (3px) wide and drawn in `selectedTabBackgroundColor`, the same
+  JS value `SectionInlineGroup` fills the selected option (or More) with: `colors.Grey200` in All
+  projects, the project's `PROJECT_ITEM_ACTIVE` in a project (both theme tokens, so dark mode follows).
+  Never give the outline its own colour: the task asked for exactly that colour in every context.
+  Grey200 is lighter than the old 1px `Grey300` border, so the All projects frame is the softer one;
+  3px rather than 2px is what makes it read stronger there too. The card's padding is cut by the extra width, so the card stays the
+  same size and nothing inside it moves. The plain-tabs branch (anonymous shared-link viewers) has no
+  selected fill and keeps its 1px Grey300 border. Pinned by `MainSectionTabsHeaderCompact.test.js`;
+  `browser-tests/at3312` compares computed colours, the project switch on one mount and the geometry
+  against a base-branch baseline in Chromium.
 - **Picker arrows**: the card's More opens the section picker (`ChangeObjectListModal`
   with `withArtifacts` and `withWiki`, All projects included; a bottom sheet on a phone; AT-3219). In this
   mode the wiki has the card too, "Wiki" without a toggle (`RootSectionNavigation`; the project wiki
