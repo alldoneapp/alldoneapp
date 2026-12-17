@@ -883,3 +883,13 @@ layout from master). On master the run fails on the first check.
 ```bash
 node browser-tests/at3307/run.js [--skip-build] [--no-assert] [--out <dir>]
 ```
+
+### `at3311/` — the whole project line of a list view selects its project
+
+Renders the real `ProjectHeader` lines (All projects list, and the selected project's own line), each
+wrapped in the real `ProjectPostponeSwipe`, in Chromium and WebKit. Mouse: the name, the empty middle,
+the empty part left of ⋮ and the top padding select the project; touch (390px): the name and the empty
+part select it. ⋮, the user name and clicks inside the open user picker keep their own behaviour, a
+drag, a swipe and a shift-click do not select, the selected project's line stays inert outside its
+name, and the line adds no tab stop. On master the same run fails 10 of its 39 checks (exactly the
+empty-part cases).

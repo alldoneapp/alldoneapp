@@ -522,3 +522,29 @@ owner's review picks between them. Implemented: the lightweight label.
 Pinned by `OpenTasksView/GeneralTasksHeader.test.js` and in real Chromium by
 `browser-tests/at3235/run.js` (all projects / single project / embedded, 360/466/860/1200px, light
 and dark, de/en, swipe opens the postpone popup). It fails on master's header (48 findings).
+
+## The whole project line selects its project (AT-3311)
+
+In a list view (All projects), a click or tap anywhere on a project's header line, not only on the
+name, switches to that project. `ProjectHeader` puts a plain `onClick` (no role, no tab stop) on the
+`project-line` View; the name (`ProjectLine`) and the line both switch through
+`switchToProjectFromLine` in `projectLineSelection.js`. Load-bearing details:
+
+- The line is deliberately **not** a button: it contains controls (name, user picker, chat bubbles,
+  workflow tag, ⋮), and a button around buttons is invalid. Keyboard users keep the existing controls;
+  the line only widens the pointer and touch target.
+- `isClickOnLineItself` requires DOM containment. React bubbles events from portals through the
+  component tree, and the line's popups (project picker, user picker, ⋮ menu, bottom sheets) are
+  portals into `document.body`, so without the check a click inside the user picker switched project.
+- react-native-web's touchables stop the click, so the controls never reach the line; the selector
+  check for interactive ancestors is only a backstop. Modified clicks and the click that ends a text
+  selection on the line are ignored; `ProjectPostponeSwipe`'s capture guard still swallows the
+  click that ends a swipe.
+- Only lines of a project other than the selected one react (`lineSelectsProject`). On the selected
+  project's own line the name opens the picker and the rest stays inert; anonymous viewers are left
+  out.
+- `projectLineSelection.js` must not import `ProjectHelper`: that pulls the project settings screen
+  and `@hello-pangea/dnd` into every suite that renders the header (it broke
+  `ProjectHeaderLineExit.test.js`).
+
+Pinned by `projectLineSelection.test.js` and `browser-tests/at3311`.

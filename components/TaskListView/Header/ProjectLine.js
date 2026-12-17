@@ -27,6 +27,7 @@ import { getSafeAreaViewportHeightCap } from '../../../utils/modalSafeArea'
 import { pinPopoverInsideWindow } from '../../../utils/popoverPositioning'
 import { HEADER_POPOVER_HEIGHT_FRACTION, HEADER_POPOVER_OFFSET } from '../../styles/modals'
 import HeaderPickerArrow from './HeaderPickerArrow'
+import { switchToProjectFromLine } from './projectLineSelection'
 
 function ProjectLine({ projectIndex, user, badge, openPopover, closePopover, isOpen, textColor }) {
     const [, windowHeight] = useWindowSize()
@@ -79,15 +80,7 @@ function ProjectLine({ projectIndex, user, badge, openPopover, closePopover, isO
             if (selectedProjectIndex === project.index) {
                 openPopover()
             } else {
-                const isGuide = ProjectHelper.checkIfProjectIsGuide(project.index)
-                let newCurrentUser = isGuide ? loggedUser : user
-
-                if (!isGuide && selectedSidebarTab === DV_TAB_ROOT_GOALS) {
-                    newCurrentUser = allGoals
-                }
-
-                dispatch(storeLoggedUser({ ...loggedUser, showAllProjectsByTime: false }))
-                dispatch([switchProject(project.index), storeCurrentUser(newCurrentUser)])
+                switchToProjectFromLine({ dispatch, project, user, loggedUser, selectedSidebarTab })
             }
         }
     }

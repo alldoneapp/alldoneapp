@@ -22,6 +22,7 @@ import { useContext } from 'react'
 import { HeaderActionsContext, ProjectSectionContext, taskHierarchyStyles } from '../TaskHierarchy'
 import { PROJECT_COLOR_SYSTEM, PROJECT_COLOR_DEFAULT } from '../../../Themes/Modern/ProjectColors'
 import ProjectPostponeSwipe from './ProjectPostponeSwipe'
+import { isClickOnLineItself, lineSelectsProject, switchToProjectFromLine } from './projectLineSelection'
 import { MirroredActionsSpacer, shouldCenterProjectHeaderTitle, useMirroredActionsWidth } from './centeredHeaderTitle'
 
 /**
@@ -85,6 +86,24 @@ export default function ProjectHeader({
 
     const showWorkflow = showWorkflowTag && haveWorkflow()
 
+    // AT-3311: a click anywhere on the line of a project that is not the selected one selects it,
+    // like a click on its name. The line itself is deliberately not a button: it holds controls of
+    // its own (the name, the user picker, the chat bubbles, the workflow tag, ⋮), and a button
+    // around buttons is invalid and reads badly in a screen reader. Keyboard and screen-reader
+    // access stays exactly as it was; the rest of the line only widens the pointer and touch target.
+    const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
+    const lineSelects = lineSelectsProject({
+        projectIndex,
+        selectedProjectIndex,
+        isAnonymous: loggedUser.isAnonymous,
+    })
+    const onLineClick = event => {
+        if (!lineSelects || !isClickOnLineItself(event)) return
+        const project = store.getState().loggedUserProjects[projectIndex]
+        if (!project) return
+        switchToProjectFromLine({ dispatch, project, user: userInHeader, loggedUser, selectedSidebarTab: selectedTab })
+    }
+
     const projectColor = useSelector(state => state.loggedUserProjectsMap?.[projectId]?.color)
     // Match the soft active-project surface used by the sidebar.
     const headerBackgroundColor = (PROJECT_COLOR_SYSTEM[projectColor] || PROJECT_COLOR_SYSTEM[PROJECT_COLOR_DEFAULT])
@@ -104,7 +123,11 @@ export default function ProjectHeader({
         </>
     )
     const line = (
-        <View testID="project-line">
+        <View
+            testID="project-line"
+            onClick={lineSelects ? onLineClick : undefined}
+            style={lineSelects && localStyles.selectableLine}
+        >
             <View
                 style={[
                     localStyles.borderContainer,
@@ -149,6 +172,9 @@ export default function ProjectHeader({
 }
 
 const localStyles = StyleSheet.create({
+    selectableLine: {
+        cursor: 'pointer',
+    },
     borderContainer: {
         borderBottomWidth: 1,
         borderBottomColor: colors.Grey400,
