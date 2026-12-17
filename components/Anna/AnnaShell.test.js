@@ -3459,6 +3459,22 @@ describe('answering a task chat in its comment popup (AT-3244)', () => {
         expect(document.querySelector('.anna-chat-only')).toBeTruthy()
     })
 
+    // AT-3316: in the iOS shell (capacitor://localhost) the same link reached nothing on the iPhone Duo.
+    it.each([
+        ['an iOS shell link', 'capacitor://localhost/projects/p1/tasks/t1/chat'],
+        ['a relative link', '/projects/p1/tasks/t1/chat'],
+    ])('opens the popup from the reply target link as %s', async (_label, href) => {
+        renderShell(
+            <article data-anna-reply-path="/projects/p1/tasks/t1/chat">
+                Antworte im Task-Chat: <a href={href}>AT-3314</a>
+            </article>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(popup().getAttribute('data-task-id')).toBe('t1')
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+        expect(document.querySelector('.anna-chat-only')).toBeTruthy()
+    })
+
     it('keeps an ordinary task link in a message as a link to the task', async () => {
         renderShell(
             <article>

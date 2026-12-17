@@ -45,6 +45,7 @@ import AnnaChatNavigationContext, {
 import AnnaWorkspaceNavigationContext from './AnnaWorkspaceNavigationContext'
 import BrowserTakeoverPanel from '../ChatsView/ChatDV/EditorView/BrowserTakeoverPanel'
 import { isAnnaNavigationPath, resolveAnnaLink } from './annaNavigation'
+import { getAppLinkOrigin } from '../../utils/LinkingHelper'
 import { getAnnaTargetErrorMessage, resolveAnnaActivityPath } from './annaActivityNavigation'
 import { getAnnaChatPopupTarget } from './annaReplyTarget'
 import TaskChatPopup from '../UIComponents/FloatModals/RichCommentModal/TaskChatPopup'
@@ -1215,7 +1216,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         const anchor = event.target.closest?.('a[href]')
         // The focus task in the header opens in the app itself (AnnaFocusTask), not on the screen.
         if (anchor?.hasAttribute('data-anna-open-in-app')) return
-        const path = anchor && resolveAnnaLink(anchor.href, window.location.origin)
+        // AT-3316: inside the iOS shell a task chip links to the hosting URL (LinkTag.getLinkTagHref).
+        const path = anchor && resolveAnnaLink(anchor.href, window.location.origin, getAppLinkOrigin())
         if (!path) return
         event.preventDefault()
         event.stopPropagation()
