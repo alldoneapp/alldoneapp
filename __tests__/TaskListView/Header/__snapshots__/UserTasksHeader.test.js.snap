@@ -10,7 +10,7 @@ exports[`UserTasksHeader component UserTasksHeader empty snapshot test should re
     dir={null}
   >
     <div
-      className="css-view-g5y9jx r-backgroundColor-nla24r r-borderColor-eqswfy r-borderRadius-t23y2h r-borderWidth-rs99b7 r-boxShadow-12jrkdb r-paddingBlock-11f147o r-paddingInline-1ubuhtd r-width-13qz1uu r-alignItems-1awozwy r-flexDirection-18u37iz"
+      className="css-view-g5y9jx r-backgroundColor-nl0xfs r-borderColor-xwsjt6 r-borderRadius-1q9bdsx r-borderWidth-rs99b7 r-paddingBlock-ytbthy r-paddingInline-gu64tb r-width-13qz1uu r-alignItems-1awozwy r-flexDirection-18u37iz"
       dir={null}
     >
       <div
@@ -124,7 +124,7 @@ exports[`UserTasksHeader component UserTasksHeader empty snapshot test should re
         </div>
       </div>
       <div
-        className="css-view-g5y9jx r-alignItems-1awozwy r-flexDirection-18u37iz r-marginLeft-19u6a5r"
+        className="css-view-g5y9jx r-alignItems-1awozwy r-flexDirection-18u37iz r-marginLeft-1joea0r"
         dir={null}
       >
         <div
@@ -252,7 +252,7 @@ exports[`UserTasksHeader component UserTasksHeader empty snapshot test should re
     dir={null}
   >
     <div
-      className="css-view-g5y9jx r-backgroundColor-nla24r r-borderColor-eqswfy r-borderRadius-t23y2h r-borderWidth-rs99b7 r-boxShadow-12jrkdb r-paddingBlock-11f147o r-paddingInline-1ubuhtd r-width-13qz1uu r-alignItems-1awozwy r-flexDirection-18u37iz"
+      className="css-view-g5y9jx r-backgroundColor-nl0xfs r-borderColor-xwsjt6 r-borderRadius-1q9bdsx r-borderWidth-rs99b7 r-paddingBlock-ytbthy r-paddingInline-gu64tb r-width-13qz1uu r-alignItems-1awozwy r-flexDirection-18u37iz"
       dir={null}
     >
       <div
@@ -366,7 +366,7 @@ exports[`UserTasksHeader component UserTasksHeader empty snapshot test should re
         </div>
       </div>
       <div
-        className="css-view-g5y9jx r-alignItems-1awozwy r-flexDirection-18u37iz r-marginLeft-19u6a5r"
+        className="css-view-g5y9jx r-alignItems-1awozwy r-flexDirection-18u37iz r-marginLeft-1joea0r"
         dir={null}
       >
         <div
