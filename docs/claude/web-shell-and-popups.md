@@ -324,10 +324,17 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   beside Alldone; closed (the chat's ✕ ends assistant mode) it is a plain row with no fill or border.
   There is no Anna | Alldone switch (tried and dropped). Anna alone has no ✕ (she is a mode, not an
   overlay, left through the sidebar); her header has the two-columns button that opens Both
-  (`anna-open-both`). In Both each side closes with its ✕ (2026-11-21): the chat header's
+  (`anna-open-both`). In Both each side closes with its ✕ (2026-11-21): the chat's
   (`anna-chat-close`, AnnaShell's `closeChat`) leaves Alldone alone, the one at the right of the bar above
   the screen (`anna-screen-close` in `.anna-stage-bar`, "Close %{screen}") leaves Anna alone. Desktop only,
-  not when `narrow`.
+  not when `narrow`. **AT-3308 (2026-12-17, decided with the product owner after IMG_0281):** the chat card
+  in Both has no header row (since 2026-12-17's split polish), so its ✕ is a floating 32px glass circle at
+  the card's top right (`.anna-chat-float-close`, a direct child of `.anna-conversation`, same
+  `sidebarCardSwitches` condition as the screen's ✕). The card itself floats (soft shadow). One press
+  leaves Both for Alldone alone and keeps Alldone's page, scroll, selection and drafts: Alldone beside the
+  chat is the same mounted subtree, `closeChat` only switches the layout (an open Browser/VM screen goes
+  back to Alldone, as with App in the strip). The screen's ✕ was deliberately left unchanged. Pinned by
+  `AnnaShell.test.js` (the AT-3308 case) and `browser-tests/at3308`.
 - **Projects**: the sidebar below is the advanced one (`isSimpleSidebarNavigation` is false): the
   selected project or All projects unfolds Tasks, Goals, Notes, Contacts, Chats, Artifacts and Wiki.
   A project or All projects press opens its Tasks, as in the other modes (decided 2026-11-21; for a
@@ -385,17 +392,6 @@ showSwitch`) and carries Alldone's `HomeButton` with the open-task count in its 
       `browser-tests/at3219` measures every width, language and mode in Chromium, plus resize, language
       switch, keyboard and the phone sheet. It replaced `at3123` / `at3155`, which measured the old
       name-and-arrow title.
-- **Card outline in the selected option's fill (AT-3312, 2026-12-17)**: the "Anna on top" card's
-  border is `SECTION_NAV_OUTLINE_WIDTH` (3px) wide and drawn in `selectedTabBackgroundColor`, the same
-  JS value `SectionInlineGroup` fills the selected option (or More) with: `colors.Grey200` in All
-  projects, the project's `PROJECT_ITEM_ACTIVE` in a project (both theme tokens, so dark mode follows).
-  Never give the outline its own colour: the task asked for exactly that colour in every context.
-  Grey200 is lighter than the old 1px `Grey300` border, so the All projects frame is the softer one;
-  3px rather than 2px is what makes it read stronger there too. The card's padding is cut by the extra width, so the card stays the
-  same size and nothing inside it moves. The plain-tabs branch (anonymous shared-link viewers) has no
-  selected fill and keeps its 1px Grey300 border. Pinned by `MainSectionTabsHeaderCompact.test.js`;
-  `browser-tests/at3312` compares computed colours, the project switch on one mount and the geometry
-  against a base-branch baseline in Chromium.
 - **Picker arrows**: the card's More opens the section picker (`ChangeObjectListModal`
   with `withArtifacts` and `withWiki`, All projects included; a bottom sheet on a phone; AT-3219). In this
   mode the wiki has the card too, "Wiki" without a toggle (`RootSectionNavigation`; the project wiki
@@ -975,7 +971,9 @@ edge and the red counters read as one thing. Links, hover borders and type label
 unread card has a round ✓✓ `AnnaActivityMarkReadButton` at its top right (`compact`, 32px circle,
 44px hit area through `::after`, the card reserves `padding-right: 44px`), and from two unread
 objects on screen a "Mark all as read" pill sits beside "Latest messages" in `.anna-chat-pills`
-(between the log and the composer, so it never moves the chat). The button is a **sibling** of the
+(between the log and the composer in the DOM, so Tab reaches it after the log; since AT-3308 the row is
+0px high and its glass pills overflow upwards over the end of the log, so it neither moves the chat
+nor reserves a white line, and the log keeps focus after a keyboard jump to the latest messages). The button is a **sibling** of the
 card's `<a>`, never inside it (invalid HTML, and AnnaShell's `interceptLink` would open the item),
 and still `preventDefault`s/`stopPropagation`s click and pointerdown. Marking clears exactly what
 opening the item clears, through the persisted read state, never a local hide

@@ -285,6 +285,43 @@ beforeEach(() => {
     root = createRoot(container)
 })
 
+// AT-3308: the pill floats over the log (no row of its own) and stays keyboard-operable: activated
+// from the keyboard it jumps to the end and hands focus to the log, not to the page body.
+it.each([
+    ['a click', pill => pill.click()],
+    // React's handler runs before the composer's document listener that cancels every Enter.
+    [
+        'Enter',
+        pill => pill.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+    ],
+])(
+    'jumps to the latest messages from the floating pill with %s and keeps keyboard focus in the conversation',
+    (_, press) => {
+        const ref = React.createRef()
+        render({ ref })
+        const log = container.querySelector('[role="log"]')
+        Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 1200 })
+        Object.defineProperty(log, 'clientHeight', { configurable: true, value: 300 })
+        log.scrollTop = 100
+        act(() => log.dispatchEvent(new Event('scroll', { bubbles: true })))
+        mockMessages = [{ id: 'first', creatorId: 'u1', created: 1, commentText: 'First message' }]
+        render({ ref })
+        const pill = container.querySelector('.anna-chat-pills .anna-latest')
+        expect(pill.tagName).toBe('BUTTON')
+        expect(pill.getAttribute('type')).toBe('button')
+        expect(pill.textContent).toBe('Latest messages ↓')
+        // The pill row sits between the log and the composer, as a sibling of both.
+        expect(pill.closest('.anna-chat-pills').previousElementSibling).toBe(log)
+
+        pill.focus()
+        expect(document.activeElement).toBe(pill)
+        act(() => press(pill))
+        expect(log.scrollTop).toBe(1200)
+        expect(container.querySelector('.anna-latest')).toBeNull()
+        expect(document.activeElement).toBe(log)
+    }
+)
+
 it('returns to the latest messages on request, preserves the draft and resumes following messages', () => {
     const ref = React.createRef()
     render({ ref })
