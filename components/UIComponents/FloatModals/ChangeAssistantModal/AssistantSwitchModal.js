@@ -105,6 +105,8 @@ export default function AssistantSwitchModal({
                     <TextInput
                         ref={inputRef}
                         testID={ASSISTANT_SWITCH_SEARCH_TEST_ID}
+                        // Draws its own clear × beside the field (AT-3314: no second one from the shim).
+                        clearButtonMode="never"
                         value={query}
                         onChangeText={setQuery}
                         onSubmitEditing={selectFirstMatch}

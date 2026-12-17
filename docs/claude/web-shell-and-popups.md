@@ -1091,25 +1091,6 @@ opened the popup in place. Pinned by the AT-3244 block of `AnnaShell.test.js`, `
 `AnnaConversation.test.js`, the functions suites above (`noticeReplyTarget.test.js`,
 `workflowStepMove.test.js`) and `browser-tests/at3244`.
 
-**Anna's link interception inside the iOS shell (AT-3316, 2026-12-17).** Reported on the iPhone Duo:
-tapping the chip after "Antworte im Task-Chat:" did nothing. Two causes, both specific to the
-Capacitor shell (`capacitor://localhost`), invisible in any browser:
-
-- An internal `LinkTag` keeps only the route (`/projects/p/tasks/t/chat`). `getSafeNavigationUrl`
-  resolves it against the page, `capacitor:` is not a navigable scheme, so the chip rendered **without
-  an href**. `AnnaShell.interceptLink` only sees `a[href]`, so the tap fell through to the chip's own
-  `openLink`, which navigated the app hidden behind Anna. `getLinkTagHref` now anchors such a route at
-  `getAppLinkOrigin()` (the hosting URL in the shell). The chip's `onClick` still `preventDefault`s,
-  so outside Anna a tap behaves as before; the href never opens a window by itself.
-- `URL.origin` of a non-special scheme is the string `'null'` (WebKit, Chromium and Node agree), so
-  `resolveAnnaLink` compared `'null'` with `'capacitor://localhost'` and rejected every relative Anna
-  link in the shell (activity cards too). It now derives the origin from protocol and host, accepts
-  the shell origin and the app's link origin (staging hosting), and still rejects every other host.
-
-Pinned by `LinkTagAnnaShellHref.test.js`, the AT-3316 cases of `annaNavigation.test.js` and
-`AnnaShell.test.js`, and `browser-tests/at3316` (`--expect-broken` reproduces the defect on the old
-code). The harness emulates the shell's page origin for the safe URL check only; it is not a device.
-
 **Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
 with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened
 the same briefing in the comment popup, so it read as "sometimes the popup, sometimes the details".
@@ -1967,3 +1948,43 @@ Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.co
 (`isLocalBrowser` excludes it), and a previous OTA bundle on the simulator overrides `server.url`
 until the app is uninstalled. A webpack live reload inside the simulator's shell often blanks the
 app or opens Safari with the error overlay: relaunch the installed app after an edit instead.
+
+## One-tap clear × in every text field (AT-3314, 2026-12-17)
+
+Every editable text field that holds text shows a × that empties it in one click or tap; it is
+hidden while the field is empty or read-only. Product decisions (Karsten): all entry fields
+except documents (the note body, artifact/code editors keep none); visible whenever there is
+text, not only on focus or hover, so it really is one tap on an iPhone; it clears at once, with
+no confirmation, and Cmd/Ctrl+Z brings the text back.
+
+- **One button**: `components/UIControls/ClearTextButton.js`. It is a plain DOM
+  `<button type="button">` (never submits a form) labelled `translate('Clear text')`. It cancels
+  `mousedown` so a click does not blur the field first, because inline task titles and artifact
+  fields save or close on blur. It handles Enter/Space on keydown and swallows the key: a native
+  Enter would click on keydown, and its keypress would then land in the field the clear just
+  focused. The key would also reach document-level Enter handlers (ChangeTextFieldModal saved
+  on it before the fix). It imports nothing from 'react-native', so the shim can use it.
+- **Quill inputs** (`CustomTextInput3`, ~70 call sites): the × sits in its own 24px band left of
+  the in-field + and mic (`clearInputText.js` holds the geometry), and the editor's right padding
+  for it is set inline with `!important` for as long as the field is editable. The clear is
+  `clearQuillText`: `deleteText(0, length - 1, 'user')`. That is a single `delete` op, so it
+  runs onChangeText(''), lands in the undo stack, and carries **no inserted '\n'**. Never use
+  `setContents` for it: title inputs treat an inserted breakline as Enter
+  (`forceTriggerEnterActionForBreakLines`) and would submit. Opt out with `hideClearButton`.
+- **react-native `TextInput`** (~55 files): `utils/WebShims/reactNative.js` exports
+  `clearableTextInput.js`, which wraps every TextInput in a View. That View takes the placement
+  keys of the style (margins, flex, width limits, absolute position); the input keeps its look,
+  plus `paddingRight + 28` while editable. The clear goes through `document.execCommand('delete')`
+  on the selected native field, which gives a real `input` event (React onChange → onChangeText)
+  and a native undo entry. The fallback (jsdom) is the native value setter plus an `input` event.
+  Opt out with `clearButtonMode="never"`, only for fields that draw their own × (wiki search,
+  assistant switcher). Jest maps react-native to `__mocks__/react-native.js` (plain
+  react-native-web), so app tests never see the wrapper; it is tested in
+  `clearableTextInput.test.js`.
+- **Native `<input>`**: the Anna project search uses the shared button and hides the
+  browser's own search ×. `AnnaBrowserWorkspace`'s input relays keys to a remote browser and
+  keeps none.
+- **Verifying locally**: a build in a VM whose `node_modules` was not patched crashes at load
+  with `Cannot read properties of undefined (reading 'propTypes')`, thrown from RNGH
+  `createNativeWrapper(DrawerLayoutAndroid)`. Run `cp -R -f replacement_node_modules/* node_modules/` first,
+  as CI does.

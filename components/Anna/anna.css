@@ -3401,14 +3401,28 @@
     color: var(--ad-Text01, #04142f);
     font-size: 13px;
 }
+.anna-project-search-field {
+    position: relative;
+    flex-shrink: 0;
+}
 .anna-project-search {
     box-sizing: border-box;
     width: 100%;
     height: 34px;
-    padding: 6px 10px;
+    padding: 6px 34px 6px 10px;
     border: 1px solid var(--ad-hl-DFE3EA, #dfe3ea);
     border-radius: 8px;
     font: inherit;
+}
+/* AT-3314: the shared ClearTextButton replaces the browser's own search ×. */
+.anna-project-search::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+.anna-project-search-clear {
+    position: absolute !important;
+    top: 3px;
+    right: 3px;
 }
 .anna-project-options {
     margin: 0;

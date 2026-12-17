@@ -22,13 +22,6 @@ import {
     isMilestoneImminent,
 } from '../../../utils/dailyPlan/dailyPlanModel'
 import { getTaskPriorityLabel } from '../../../utils/TaskPriority'
-import {
-    MEETING_TIME_READY,
-    WORKDAY_AFTER,
-    formatClockTime,
-    getRemainingWindow,
-    getWorkingWindow,
-} from '../../../utils/meetingTimeToday'
 
 export const TIER_LABEL_KEYS = {
     [TIER_MUST]: 'Must do',
@@ -124,33 +117,4 @@ export const getDestinationLabel = key => translate(DESTINATION_LABEL_KEYS[key] 
 export const getDestinationDateText = (key, nowMs = Date.now()) => {
     if (key === DESTINATION_SOMEDAY) return ''
     return formatPlanDate(getDestinationDate(key, nowMs), nowMs)
-}
-
-// "17:00" → "17:00", "08:30" → "8:30" (the 24 h form of formatClockTime).
-const shortClock = clock => {
-    const [hours, minutes] = clock.split(':')
-    return `${Number(hours)}:${minutes}`
-}
-
-/**
- * AT-3315 — one line in the capacity card that separates the header's figure from the plan's
- * budget: the header shows what is still free FROM NOW (or "Done for today" after the working
- * hours), the plan uses the whole working day (computePlanCapacity, unchanged). '' without working
- * hours. The phase follows the clock even when the calendar is missing (the header then shows no
- * figure, but the plan still uses the whole day).
- */
-export const getHeaderNote = (view, nowMs = Date.now()) => {
-    if (!view || !view.workingHours) return ''
-    const phase = view.workdayPhase || getRemainingWindow(getWorkingWindow(view.workingHours, nowMs), nowMs).phase
-    if (phase === WORKDAY_AFTER) return translate('dailyPlan header note after')
-    if (view.status === MEETING_TIME_READY) {
-        return translate('dailyPlan header note remaining', {
-            free: formatPlanDuration(view.freeMinutes),
-            from: Number.isFinite(view.remainingFromMs)
-                ? formatClockTime(view.remainingFromMs)
-                : shortClock(view.workingHours.start),
-            until: shortClock(view.workingHours.end),
-        })
-    }
-    return translate('dailyPlan header note whole day')
 }

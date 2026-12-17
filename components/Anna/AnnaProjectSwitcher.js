@@ -7,6 +7,7 @@ import { useProjectsData } from '../../hooks/useProjectData'
 import { PROJECT_DATA_ASSISTANTS } from '../../utils/InitialLoad/projectDataLoader'
 import { hideFloatPopup, showFloatPopup } from '../../redux/actions'
 import { translate } from '../../i18n/TranslationService'
+import ClearTextButton, { clearNativeTextField } from '../UIControls/ClearTextButton'
 import { getAnnaAssistantChoices } from './annaProjectSelection'
 
 export { getAnnaAssistantChoices }
@@ -90,6 +91,7 @@ export default function AnnaProjectSwitcher({
     const dispatch = useDispatch()
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState('')
+    const searchRef = useRef(null)
     const byAssistant = variant === 'assistant'
     const choices = useMemo(
         () => (byAssistant ? getAnnaAssistantChoices(allChoices, activeProjectId) : allChoices),
@@ -158,22 +160,33 @@ export default function AnnaProjectSwitcher({
     const menu = (
         <div className="anna-project-menu" role="dialog" aria-label={menuLabel}>
             {choices.length >= ANNA_PROJECT_SEARCH_THRESHOLD && (
-                <input
-                    className="anna-project-search"
-                    type="search"
-                    autoFocus
-                    value={query}
-                    placeholder={searchLabel}
-                    aria-label={searchLabel}
-                    onChange={event => setQuery(event.target.value)}
-                    onKeyDown={event => {
-                        // The chat editor submits on Enter at document level.
-                        if (event.key !== 'Enter') return
-                        event.preventDefault()
-                        event.stopPropagation()
-                        if (filtered[0]) pick(filtered[0].id)
-                    }}
-                />
+                <div className="anna-project-search-field">
+                    <input
+                        ref={searchRef}
+                        className="anna-project-search"
+                        type="search"
+                        autoFocus
+                        value={query}
+                        placeholder={searchLabel}
+                        aria-label={searchLabel}
+                        onChange={event => setQuery(event.target.value)}
+                        onKeyDown={event => {
+                            // The chat editor submits on Enter at document level.
+                            if (event.key !== 'Enter') return
+                            event.preventDefault()
+                            event.stopPropagation()
+                            if (filtered[0]) pick(filtered[0].id)
+                        }}
+                    />
+                    {/* AT-3314: the shared one-tap clear, instead of the browser's own search ×
+                        (hover/focus-only on desktop, missing on iPhone). */}
+                    {query !== '' && (
+                        <ClearTextButton
+                            className="anna-project-search-clear"
+                            onClear={() => clearNativeTextField(searchRef.current)}
+                        />
+                    )}
+                </div>
             )}
             <ul
                 className="anna-project-options"

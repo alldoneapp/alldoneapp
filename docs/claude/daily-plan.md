@@ -8,7 +8,7 @@ Today with one Undo. Approved design: mockup artifact `TzP8PBCGg1d4gB8pmMhF` v2 
 
 | Step                                                                                                                                                                                                                             | Where                                                                                                                                                                            |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entry: ONE button with the remaining time, "☀ 1h 30m frei · Tag planen" (All projects line, task boards and My Day); after Apply "… · Plan n/N offen ▾" opens the plan popover (AT-3315)                                         | `components/TaskListView/DailyPlan/DailyPlanEntry.js`, mounted by `Header/AllProjectsLine/AllProjectsMeetingTime.js` (shares its `useMeetingTimeToday` view, no extra listeners) |
+| Entry: "Plan my day" next to "Time to work" (All projects line, task boards and My Day); after Apply a "Today's plan · n/N left" pill                                                                                            | `components/TaskListView/DailyPlan/DailyPlanEntry.js`, mounted by `Header/AllProjectsLine/AllProjectsMeetingTime.js` (shares its `useMeetingTimeToday` view, no extra listeners) |
 | Review: one cross-project capacity card, project groups (sidebar order) with selected count + duration subtotal, rows Must → Should → Could, collapsed Not today per project, search, overload help, missing-calendar assumption | `DailyPlanModal.js`, `DailyPlanReview.js`                                                                                                                                        |
 | Postpone check: destination first (3 days … 1 year, Someday), project second, tick per destination / project / task, reconciliation                                                                                              | `DailyPlanPostpone.js`                                                                                                                                                           |
 | All numbers                                                                                                                                                                                                                      | `utils/dailyPlan/dailyPlanModel.js` (pure, `dailyPlanModel.test.js`)                                                                                                             |
@@ -24,11 +24,6 @@ Today with one Undo. Approved design: mockup artifact `TzP8PBCGg1d4gB8pmMhF` v2 
   Note: since 2026-11-23 the header's "Time to work" is the time still available from now; the plan
   still computes the whole working day (`windowMinutes − meetingMinutes`), see
   `calendar-reminders-whatsapp.md`.
-  AT-3315: the header button shows the remaining time, the dialog's big figure is labelled
-  "frei am ganzen Tag" (`dailyPlan free all day`) and one line (`getHeaderNote` in
-  `dailyPlanText.js`) says which is which, also after hours ("Feierabend" in the header, the plan
-  still uses the whole day). `computePlanCapacity` was not changed. The dialog has a
-  "Zeitstatistik" link under the calculation line (which keeps the meeting time).
   No core/stretch split, no aging quota.
 - **Proposal is deterministic** (no model call, no Gold). Ranking revised 2026-11-24 (follow-up to
   !942, see "Ranking" below): your Must tasks, the focus task, milestones at risk, then the project

@@ -256,7 +256,7 @@ Pinned by `functions/shared/meetingReview/*.test.js` (AT-3147: the "AT-3147" blo
 `calendarProjectClassifier.test.js`, `meetingReviewActions.test.js`, `MeetingReviewSheet.test.js`
 and `MeetingTimeStatistics.test.js`; project scope: the AT-3145 block in
 `meetingTimeStats.test.js`), `utils/meetingReview/meetingFreeWorkTime.test.js` and the
-"meeting-free work time" block in `MeetingTimeStatistics.test.js`, `DailyPlanModal.test.js` / `DailyPlanEntry.test.js` ("Zeitstatistik" links, AT-3315; the header time is no longer a link), `functions/MeetingReview/meetingStatsData.test.js`,
+"meeting-free work time" block in `MeetingTimeStatistics.test.js`, `MeetingTimeToday.test.js` (click target), `functions/MeetingReview/meetingStatsData.test.js`,
 the AT-3137 cases in `calendarTasks.test.js`, `calendarProjectClassifier.test.js`,
 `calendarProjectRouting.test.js`, `CheckBoxWrapper.test.js`, `utils/meetingReview/*.test.js`,
 `components/MeetingReview/*.test.js` and `firestoreRequiredIndexes.test.js`.

@@ -1,9 +1,12 @@
-import React from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import React, { useCallback } from 'react'
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 
 import styles, { colors } from '../../../styles/global'
 import Icon from '../../../Icon'
 import { translate } from '../../../../i18n/TranslationService'
+import NavigationService from '../../../../utils/NavigationService'
+import { DV_TAB_SETTINGS_INTEGRATIONS, DV_TAB_SETTINGS_MEETING_TIME } from '../../../../utils/TabNavigationConstants'
+import SettingsHelper from '../../../SettingsView/SettingsHelper'
 import {
     MEETING_TIME_CALENDAR_LOADING,
     MEETING_TIME_CALENDAR_UNAVAILABLE,
@@ -18,53 +21,75 @@ import {
 import { CALENDAR_SYNC_FAILED, CALENDAR_SYNC_SYNCING } from '../../../../utils/calendarSyncStatus'
 
 /**
- * AT-3136 / AT-3315 — today's remaining "time to work", shown as the FRONT part of the one
- * "Plan my day" button in the All projects line (Variant A of AT-3313):
+ * AT-3136 — today's "time to work" in the All projects line. The free time inside the working
+ * hours is the one large figure; everything else stands to its RIGHT as two small stacked lines:
  *
- *     ☀ 1h 30m free · Plan my day          ☾ Done for today · Plan my day
+ *     1h 30m  Time to work
+ *             7h 30m meetings
  *
- * Presentational only. The button around it (DailyPlanEntry) owns the click, the tooltip and the
- * accessibility label; this file decides what the time part says for a `view` from
- * `useMeetingTimeToday` (see utils/meetingTimeToday.js for the rules) and builds the time details
- * the tooltip carries. The meeting total is no longer shown in the header (AT-3315): it stays in
- * the tooltip, in the calculation line of the planning dialog and in the time statistics.
+ * Nothing stands before the figure. The working hours ("9–18", or the assumed default) are not
+ * shown in the line; the tooltip (`title`) and the accessibility label carry them together with
+ * the full explanation, and the whole display opens Settings → Meeting time (the meeting
+ * statistics, AT-3145), which links on to the settings where the working hours are edited.
  *
- * The figure is the calendar-free time still AHEAD inside today's working hours (from now, or from
- * the start before the working day, until the end), not measured work and not the plan's budget
- * (that is the whole working day, see DailyPlanReview). Unknown values never render as numbers:
- * "…" while something loads, a warning instead of a figure when the calendar cannot be read, and
- * no time part at all without a connected calendar.
+ * Presentational only; `view` comes from `useMeetingTimeToday` (see utils/meetingTimeToday.js for
+ * the rules). The large figure is the calendar-free time still AHEAD inside today's working hours
+ * (from now, or from the start before the working day, until the end; 0 after it), not measured
+ * work. The meeting figure is the whole working day's. The tooltip says both, with the clock times
+ * ("from 14:05 to 17:00"), and is re-rendered with every minute tick of the hook. Unknown values never render as numbers: without a connected calendar
+ * or with unavailable calendar data there is no large figure at all.
+ *
+ * `density` comes from AllProjectsLine, which measures the room in its row (mobile sizes put the
+ * display in the same row as "All projects", see getMeetingTimeDensity):
+ * - full: figure + "Time to work" / "7h 30m meetings"
+ * - compact: figure + "7h 30m" / "Meetings" (the "Time to work" label is left out)
+ * - minimal: the figure only; the meeting time stays in the tooltip and the accessibility label
  *
  * AT-3157: once today's working hours are over (`isAfterWorkView`, the clock, not a 0 figure) the
- * part reads "Feierabend" with a moon and the button turns neutral; 0h because meetings fill the
- * rest of the day stays "0h free".
+ * figure reads "Feierabend" and the "Time to work" label is left out, so the full form is
+ * "Feierabend  5h 15m meetings". 0h because meetings fill the rest of the day stays "0h". The label
+ * is wider than a figure ("Jornada terminada"), so on mobile sizes it is set smaller and may wrap
+ * onto two lines (AFTER_WORK_NARROW_MAX_WIDTH), and getMeetingTimeDensity keeps the compact form at
+ * most there.
  */
 
-export const TIME_BUTTON_DENSITY_FULL = 'full'
-export const TIME_BUTTON_DENSITY_COMPACT = 'compact'
-export const TIME_BUTTON_DENSITY_MINIMAL = 'minimal'
+export const MEETING_TIME_DENSITY_FULL = 'full'
+export const MEETING_TIME_DENSITY_COMPACT = 'compact'
+export const MEETING_TIME_DENSITY_MINIMAL = 'minimal'
 
 // Widths of the whole All projects line (its onLayout width, padding included) from which the
-// button gets the compact and the full form in the one-row (mobile / narrow) line. Measured in
-// Chromium with the real line (browser-tests/at3315): avatar, "Alle Projekte" with its grouping
-// toggle below, the menu, and the German labels with an active plan. At 350 "1h 30m · Planen" fits
-// beside an untruncated "Alle Projekte" (a 390px phone has a ~358px line), at 500 "1h 30m frei ·
-// Plan 2/5 offen" does. The longer Spanish title ("Todos los proyectos") is truncated a little
-// earlier, as before. Below the compact width the button keeps the time and a visible arrow (› or
-// ▾) as its action signal.
-export const TIME_BUTTON_COMPACT_MIN_LINE_WIDTH = 350
-export const TIME_BUTTON_FULL_MIN_LINE_WIDTH = 500
-// AT-3157: "Feierabend" / "Jornada terminada" is wider than a figure.
-export const TIME_BUTTON_AFTER_WORK_EXTRA_WIDTH = 30
+// display gets the compact and the full form on mobile sizes. Measured in the browser with the
+// German labels (the longest of en/de/es in this display is "Tiempo para trabajar"): at 390px the
+// line is ~358px wide and has room for the compact form beside the avatar, "All projects" and the
+// menu; at 360px and below only the figure fits.
+export const MEETING_TIME_COMPACT_MIN_LINE_WIDTH = 340
+export const MEETING_TIME_FULL_MIN_LINE_WIDTH = 440
 
-/** Which form of the button fits. Desktop rows are always full; an unmeasured row starts small. */
-export const getTimeButtonDensity = (mobile, lineWidth, afterWork = false) => {
-    if (!mobile) return TIME_BUTTON_DENSITY_FULL
-    if (!lineWidth) return TIME_BUTTON_DENSITY_MINIMAL
-    const room = lineWidth - (afterWork ? TIME_BUTTON_AFTER_WORK_EXTRA_WIDTH : 0)
-    if (room >= TIME_BUTTON_FULL_MIN_LINE_WIDTH) return TIME_BUTTON_DENSITY_FULL
-    if (room >= TIME_BUTTON_COMPACT_MIN_LINE_WIDTH) return TIME_BUTTON_DENSITY_COMPACT
-    return TIME_BUTTON_DENSITY_MINIMAL
+// Room taken by the sync warning icon (12px + margin, with some slack).
+export const MEETING_TIME_WARNING_WIDTH = 20
+
+// AT-3157: the after-work label in the compact and minimal forms (14px, at most two lines) is at
+// most this wide; measured with Roboto Medium: "Feierabend" 70px, "Done for / today" 54px,
+// "Jornada / terminada" 64px. An 18px figure like "7h 30m" is ~61px, so the label needs this much
+// more room than the figure the thresholds were measured with.
+export const AFTER_WORK_NARROW_MAX_WIDTH = 76
+export const MEETING_TIME_AFTER_WORK_EXTRA_WIDTH = 16
+
+// `withWarning`: the sync warning icon is shown too, so each form needs that much more room
+// (otherwise "All projects" is the one that gets truncated). `afterWork` (AT-3157): the after-work
+// label replaces the figure; it needs a little more room and on mobile sizes it never gets the
+// full form, whose 20px one-line label would be up to ~100px wider than a figure in Spanish.
+export const getMeetingTimeDensity = (mobile, lineWidth, withWarning = false, afterWork = false) => {
+    if (!mobile) return MEETING_TIME_DENSITY_FULL
+    // Not measured yet: start small, so the first frame never overlaps the title.
+    if (!lineWidth) return MEETING_TIME_DENSITY_MINIMAL
+    const room =
+        lineWidth -
+        (withWarning ? MEETING_TIME_WARNING_WIDTH : 0) -
+        (afterWork ? MEETING_TIME_AFTER_WORK_EXTRA_WIDTH : 0)
+    if (!afterWork && room >= MEETING_TIME_FULL_MIN_LINE_WIDTH) return MEETING_TIME_DENSITY_FULL
+    if (room >= MEETING_TIME_COMPACT_MIN_LINE_WIDTH) return MEETING_TIME_DENSITY_COMPACT
+    return MEETING_TIME_DENSITY_MINIMAL
 }
 
 // "17:00" → "17:00", "08:30" → "8:30" (same 24 h form as formatClockTime).
@@ -86,12 +111,7 @@ const buildSummary = view => {
     })
 }
 
-/**
- * The time details (working hours, meetings, what is still free from when to when, sync state),
- * unchanged since AT-3136. They are the button's tooltip and the end of its accessibility label.
- */
-export const buildTimeTooltip = view => {
-    if (!view || !view.workingHours) return ''
+const buildTooltip = view => {
     const range = formatWorkingHoursRange(view.workingHours)
     const hours = view.workingHours.isDefault
         ? translate('meetingTime default working hours', { range })
@@ -113,138 +133,223 @@ export const buildTimeTooltip = view => {
     return parts.join(' ')
 }
 
-export const TIME_KIND_LOADING = 'loading'
-export const TIME_KIND_READY = 'ready'
-export const TIME_KIND_AFTER_WORK = 'afterWork'
-export const TIME_KIND_UNAVAILABLE = 'unavailable'
-export const TIME_KIND_NO_CALENDAR = 'noCalendar'
-
-/**
- * What the time part of the button shows, independent of the width:
- * - `kind`: one of the TIME_KIND_* values (null without a view: nothing is rendered at all)
- * - `icon`: 'sun', or 'moon' after work
- * - `minutes`: the remaining free minutes (ready only)
- * - `pending`: dimmed (working hours or meetings loading, calendar still syncing)
- * - `warning`: the orange warning icon (failed sync, unreadable calendar)
- * - `neutral`: after work, the button is grey instead of blue
- */
-export const getTimeStatus = view => {
-    if (!view) return null
-    if (!view.workingHours) return { kind: TIME_KIND_LOADING, icon: 'sun', pending: true }
-    const ready = view.status === MEETING_TIME_READY
-    const syncFailed = ready && view.syncStatus === CALENDAR_SYNC_FAILED
-    if (isAfterWorkView(view)) return { kind: TIME_KIND_AFTER_WORK, icon: 'moon', neutral: true, warning: syncFailed }
-    if (ready) {
-        return {
-            kind: TIME_KIND_READY,
-            icon: 'sun',
-            minutes: view.freeMinutes,
-            pending: view.syncStatus === CALENDAR_SYNC_SYNCING,
-            warning: syncFailed,
-        }
-    }
-    if (view.status === MEETING_TIME_CALENDAR_LOADING) return { kind: TIME_KIND_LOADING, icon: 'sun', pending: true }
-    if (view.status === MEETING_TIME_CALENDAR_UNAVAILABLE)
-        return { kind: TIME_KIND_UNAVAILABLE, icon: 'sun', warning: true }
-    return { kind: TIME_KIND_NO_CALENDAR, icon: 'sun' }
+// AT-3145: the display leads to the meeting time statistics (categories and usefulness of the
+// meetings behind the figure). They link on to Settings > Customizations, where the working hours
+// used here are edited (meeting link settings, PublicBookingSettings).
+const openMeetingStatistics = () => {
+    SettingsHelper.processURLSettingsTab(NavigationService, DV_TAB_SETTINGS_MEETING_TIME)
 }
 
-/** The words of the time part for a density, '' when it shows none (icon only or no calendar). */
-export const getTimeText = (status, density = TIME_BUTTON_DENSITY_FULL) => {
-    if (!status) return ''
-    const full = density === TIME_BUTTON_DENSITY_FULL
-    switch (status.kind) {
-        case TIME_KIND_LOADING:
-            return '…'
-        case TIME_KIND_READY: {
-            const duration = formatDurationCompact(status.minutes)
-            return full ? translate('planButton free', { duration }) : duration
-        }
-        case TIME_KIND_AFTER_WORK:
-            return translate('meetingTime after work')
-        case TIME_KIND_UNAVAILABLE:
-            return full ? translate('planButton calendar unavailable') : ''
-        default:
-            return ''
-    }
+// Calendars are account-level connections in Settings > Integrations since the July 2026
+// integrations overhaul; the project properties no longer have a calendar section.
+const openCalendarConnection = () => {
+    SettingsHelper.processURLSettingsTab(NavigationService, DV_TAB_SETTINGS_INTEGRATIONS)
 }
 
-/**
- * The leading icon and the time part. `tint` is the button's colour (blue, grey after work);
- * the figure itself is in the normal text colour so it reads first.
- */
-export default function MeetingTimeToday({ status, density = TIME_BUTTON_DENSITY_FULL, tint }) {
-    if (!status) return null
-    const text = getTimeText(status, density)
-    const minimal = density === TIME_BUTTON_DENSITY_MINIMAL
-    const afterWork = status.kind === TIME_KIND_AFTER_WORK
+const SyncFailedIcon = () => (
+    <View style={localStyles.warningIcon} testID="meeting-time-failed">
+        <Icon name="alert-circle" size={12} color={colors.UtilityOrange200} />
+    </View>
+)
+
+// Minimal form without a figure: an icon stands for the text, which stays in the tooltip and the
+// accessibility label ("Connect calendar" in link blue, "Calendar data unavailable" in orange).
+const StatusIcon = ({ name, color, testID }) => (
+    <View testID={testID}>
+        <Icon name={name} size={18} color={color} />
+    </View>
+)
+
+export default function MeetingTimeToday({ view, density = MEETING_TIME_DENSITY_FULL }) {
+    const tooltip = view && view.workingHours ? buildTooltip(view) : ''
+    const setTooltip = useCallback(node => node?.setAttribute?.('title', tooltip), [tooltip])
+
+    if (!view || !view.workingHours) return null
+
+    const { status } = view
+    const isReady = status === MEETING_TIME_READY
+    const loading = status === MEETING_TIME_CALENDAR_LOADING
+    const syncing = isReady && view.syncStatus === CALENDAR_SYNC_SYNCING
+    const syncFailed = isReady && view.syncStatus === CALENDAR_SYNC_FAILED
+    const full = density === MEETING_TIME_DENSITY_FULL
+    const compact = density === MEETING_TIME_DENSITY_COMPACT
+    const afterWork = isAfterWorkView(view)
+
+    // The large figure: the free working time, "…" while the meetings load, absent when unknown,
+    // "Feierabend" once the working hours are over (AT-3157).
+    let primaryValue = null
+    // The two small lines to the right of the figure (either may be left out).
+    let firstLine = null
+    let secondLine = null
+    let linkStyle = false
+    let statusIcon = null
+
+    if (isReady || loading) {
+        const meetings = isReady ? formatDurationCompact(view.meetingMinutes) : '…'
+        primaryValue = isReady ? formatDurationCompact(view.freeMinutes) : '…'
+        if (afterWork) primaryValue = translate('meetingTime after work')
+        if (full && afterWork) {
+            // "Feierabend  5h 15m meetings": no "Time to work" label after work (AT-3157).
+            secondLine = translate('meetingTime meetings duration', { duration: meetings })
+        } else if (full) {
+            firstLine = translate('meetingTime time to work')
+            secondLine = translate('meetingTime meetings duration', { duration: meetings })
+        } else if (compact) {
+            firstLine = meetings
+            secondLine = translate('meetingTime meetings')
+        }
+    } else if (status === MEETING_TIME_NO_CALENDAR) {
+        return null
+    } else if (status === MEETING_TIME_CALENDAR_UNAVAILABLE) {
+        if (full) firstLine = translate('meetingTime time to work')
+        if (full || compact) secondLine = translate('meetingTime calendar unavailable')
+        else
+            statusIcon = {
+                name: 'alert-circle',
+                color: colors.UtilityOrange200,
+                testID: 'meeting-time-unavailable-icon',
+            }
+    } else {
+        return null
+    }
+
+    const pending = (syncing || loading) && localStyles.pending
+    // The after-work label is certain (it follows the clock), so it is never dimmed.
+    const primaryPending = !afterWork && pending
+    // Without a calendar the display is the way to connect one; otherwise it leads to the meeting
+    // statistics (which link to the working hours it is computed from).
+    const onPress = status === MEETING_TIME_NO_CALENDAR ? openCalendarConnection : openMeetingStatistics
+    const hasLines = !!(firstLine || secondLine)
+
     return (
-        <View style={localStyles.container} testID="meeting-time-today">
-            <Icon name={status.icon} size={14} color={tint} />
-            {status.kind === TIME_KIND_UNAVAILABLE && (
-                <View style={localStyles.iconGap} testID="meeting-time-unavailable-icon">
-                    <Icon name="alert-circle" size={14} color={colors.UtilityOrange200} />
-                </View>
-            )}
-            {!!text && (
-                <Text
-                    style={[
-                        localStyles.value,
-                        afterWork && localStyles.afterWork,
-                        afterWork && minimal && localStyles.afterWorkNarrow,
-                        status.kind === TIME_KIND_UNAVAILABLE && localStyles.unavailable,
-                        status.pending && localStyles.pending,
-                    ]}
-                    numberOfLines={afterWork && minimal ? 2 : 1}
-                    testID="meeting-time-primary-value"
-                >
-                    {text}
-                </Text>
-            )}
-            {status.warning && status.kind !== TIME_KIND_UNAVAILABLE && (
-                <View style={localStyles.iconGap} testID="meeting-time-failed">
-                    <Icon name="alert-circle" size={12} color={colors.UtilityOrange200} />
-                </View>
-            )}
-        </View>
+        <TouchableOpacity
+            onPress={onPress}
+            accessibilityRole={status === MEETING_TIME_NO_CALENDAR ? 'link' : 'button'}
+            accessibilityLabel={tooltip}
+            style={[localStyles.touchable, !full && localStyles.touchableNarrow]}
+            testID="meeting-time-today"
+        >
+            <View ref={setTooltip} style={localStyles.container}>
+                {primaryValue && (
+                    <Text
+                        style={[
+                            localStyles.primaryValue,
+                            !full && localStyles.primaryValueNarrow,
+                            !full && afterWork && localStyles.afterWorkNarrow,
+                            primaryPending,
+                        ]}
+                        numberOfLines={!full && afterWork ? 2 : 1}
+                        testID="meeting-time-primary-value"
+                    >
+                        {primaryValue}
+                    </Text>
+                )}
+                {hasLines && (
+                    <View
+                        style={[
+                            localStyles.lines,
+                            primaryValue && (full ? localStyles.linesBesideValue : localStyles.linesBesideValueNarrow),
+                        ]}
+                        testID="meeting-time-secondary"
+                    >
+                        {firstLine && (
+                            <Text style={localStyles.firstLine} numberOfLines={1} testID="meeting-time-first-line">
+                                {firstLine}
+                            </Text>
+                        )}
+                        {secondLine && (
+                            <View style={localStyles.secondLineRow}>
+                                <Text
+                                    style={[localStyles.secondLine, pending, linkStyle && localStyles.link]}
+                                    numberOfLines={1}
+                                    testID={linkStyle ? 'meeting-time-connect' : 'meeting-time-second-line'}
+                                >
+                                    {secondLine}
+                                </Text>
+                                {syncFailed && <SyncFailedIcon />}
+                            </View>
+                        )}
+                    </View>
+                )}
+                {statusIcon && <StatusIcon {...statusIcon} />}
+                {/* Minimal form: the warning stays visible beside the figure alone. */}
+                {syncFailed && !secondLine && <SyncFailedIcon />}
+            </View>
+        </TouchableOpacity>
     )
 }
 
-// AT-3157: the after-work label in the smallest form may wrap onto two short lines
-// ("Jornada / terminada"); measured with Roboto Medium 12px it is at most this wide.
-export const AFTER_WORK_NARROW_MAX_WIDTH = 64
+const SMALL_LINE = {
+    ...styles.body3,
+    fontSize: 11,
+    lineHeight: 14,
+}
 
 const localStyles = StyleSheet.create({
+    touchable: {
+        flexShrink: 1,
+        minWidth: 0,
+        marginRight: 4,
+    },
+    // Compact and minimal forms (narrow mobile lines): tighter, so "All projects" keeps its room.
+    touchableNarrow: {
+        marginRight: 0,
+    },
     container: {
         flexDirection: 'row',
         alignItems: 'center',
-        flexShrink: 0,
+        minWidth: 0,
     },
-    iconGap: {
-        marginLeft: 4,
-    },
-    value: {
-        ...styles.subtitle2,
-        fontSize: 13,
-        lineHeight: 16,
+    primaryValue: {
+        ...styles.title6,
+        lineHeight: 24,
         color: colors.Text01,
-        marginLeft: 6,
         flexShrink: 0,
     },
-    afterWork: {
-        color: colors.Text02,
+    primaryValueNarrow: {
+        fontSize: 18,
+        lineHeight: 22,
     },
+    // AT-3157: the after-work label on mobile sizes, see AFTER_WORK_NARROW_MAX_WIDTH.
     afterWorkNarrow: {
-        fontSize: 12,
-        lineHeight: 13,
+        fontSize: 14,
+        lineHeight: 16,
         maxWidth: AFTER_WORK_NARROW_MAX_WIDTH,
     },
-    unavailable: {
-        ...styles.caption1,
+    lines: {
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'flex-start',
+        flexShrink: 1,
+        minWidth: 0,
+    },
+    linesBesideValue: {
+        marginLeft: 8,
+    },
+    linesBesideValueNarrow: {
+        marginLeft: 6,
+    },
+    firstLine: {
+        ...SMALL_LINE,
         color: colors.Text02,
+    },
+    secondLineRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minWidth: 0,
+    },
+    secondLine: {
+        ...SMALL_LINE,
+        color: colors.Text03,
+        flexShrink: 1,
+    },
+    warningIcon: {
         marginLeft: 4,
     },
     pending: {
         opacity: 0.6,
+    },
+    link: {
+        color: colors.Primary100,
     },
 })

@@ -53,6 +53,8 @@ import {
     insertAttachmentInsideEditor,
 } from './textInputHelper'
 import RambleButton, { RAMBLE_PHASE_IDLE } from '../../UIControls/RambleButton'
+import ClearTextButton from '../../UIControls/ClearTextButton'
+import { clearQuillText, getClearButtonRight, getClearReservedWidth, getInFieldControlsWidth } from './clearInputText'
 import { resolveComposerMicSlot } from '../../UIControls/composerMicSlot'
 import { isDictationSupported } from '../../../hooks/useRambleRecorder'
 import { isDictationButtonVisible, shouldTrackDictationActivity } from './dictationVisibility'
@@ -186,6 +188,8 @@ function CustomTextInput3(
         // Called with `true` while the mic occupies the send slot, so the host hides its send button.
         onSendSlotDictationChange,
         getMentionViewport,
+        // AT-3314: opt out of the one-tap clear × (shown while the field is editable and holds text).
+        hideClearButton = false,
     },
     ref
 ) {
@@ -1293,6 +1297,36 @@ function CustomTextInput3(
         return () => editorElement.classList.remove(className)
     }, [attachmentButtonEnabled, dictationEnabled, editorElement, inlineControlsStacked, controlsInToolbar])
 
+    // AT-3314: the one-tap clear ×. Shown while the field is editable and holds anything (text,
+    // mentions, attachments). It sits left of the in-field + and mic, in its own band anchored like
+    // them (top: 6, 24px), and its strip is reserved for as long as the field is editable, so the
+    // first typed character never reflows the text.
+    const clearButtonEnabled = !hideClearButton && !disabledEdition
+    const inFieldControlsWidth = getInFieldControlsWidth({
+        controlsInToolbar,
+        stacked: inlineControlsStacked,
+        attachment: attachmentButtonEnabled,
+        dictation: dictationEnabled,
+    })
+    const clearButtonRight = getClearButtonRight(inFieldControlsWidth)
+    const hasContent = !!quillRef.current && quillRef.current.getLength() > 1
+
+    useEffect(() => {
+        if (!clearButtonEnabled || !editorElement) return
+        // Inline + !important: wins over the .ql-editorWith* strips, which this one includes.
+        editorElement.style.setProperty('padding-right', `${getClearReservedWidth(clearButtonRight)}px`, 'important')
+        return () => editorElement.style.removeProperty('padding-right')
+    }, [clearButtonEnabled, editorElement, clearButtonRight])
+
+    // A USER edit through the normal onChange path; see clearQuillText for why nothing is submitted.
+    const clearAllText = () => {
+        if (!quillRef.current || disabledEdition) return
+        closeMentionPopup()
+        clearQuillText(quillRef.current)
+        selectionRef.current = { index: 0, length: 0 }
+        setFlag(previous => !previous)
+    }
+
     const addAttachmentTag = (text, uri) => {
         if (!quillRef.current || !attachmentButtonEnabled) return
         insertAttachmentInsideEditor(selectionRef.current.index, quillRef.current, text, uri)
@@ -1751,6 +1785,15 @@ function CustomTextInput3(
             fixedChildren={
                 <>
                     {sendSlotDictationButton && createPortal(sendSlotDictationButton, sendSlotTarget)}
+                    {clearButtonEnabled && hasContent && (
+                        <View
+                            pointerEvents={'box-none'}
+                            testID={'inline-clear-control'}
+                            style={[localClearWrapperStyle, { right: clearButtonRight }]}
+                        >
+                            <ClearTextButton onClear={clearAllText} style={localClearButtonStyle} />
+                        </View>
+                    )}
                     {inlineControls}
                 </>
             }
@@ -1832,6 +1875,25 @@ const localDictationWrapperStyle = {
 const localStackedControlsStyle = {
     flexDirection: 'column',
     height: 'auto',
+}
+
+// AT-3314: the clear × band, anchored like the mic band (top: 6, 24px). Geometry: clearInputText.js.
+const localClearWrapperStyle = {
+    position: 'absolute',
+    top: 6,
+    height: 24,
+    width: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+}
+
+// 24px drawn like the mic, but a 32px hit area (extends 4px around it) for touch.
+const localClearButtonStyle = {
+    width: 32,
+    height: 32,
+    minWidth: 32,
+    margin: -4,
 }
 
 export default forwardRef(CustomTextInput3)

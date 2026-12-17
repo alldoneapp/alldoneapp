@@ -122,6 +122,37 @@ it('filters a long list and picks the first match on Enter', () => {
     expect(onSelect).toHaveBeenCalledWith('p5')
 })
 
+it('clears the search in one tap and shows every choice again (AT-3314)', () => {
+    const many = Array.from({ length: ANNA_PROJECT_SEARCH_THRESHOLD }, (_, index) => ({
+        id: `p${index}`,
+        name: `Project ${index}`,
+        assistant: anna,
+        isDefault: index === 0,
+    }))
+    const onSelect = jest.fn()
+    render({ choices: many, activeProjectId: 'p0', onSelect })
+    act(() => chip().click())
+    const search = container.querySelector('.anna-project-search')
+    const clear = () => container.querySelector('.anna-project-search-clear')
+    // Nothing to clear yet.
+    expect(clear()).toBeNull()
+    act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, 'Project 3')
+        search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(options()).toHaveLength(1)
+    expect(clear().getAttribute('aria-label')).toBe('Clear text')
+
+    act(() => clear().click())
+
+    expect(search.value).toBe('')
+    expect(options()).toHaveLength(many.length)
+    expect(document.activeElement).toBe(search)
+    expect(clear()).toBeNull()
+    // Clearing is not picking.
+    expect(onSelect).not.toHaveBeenCalled()
+})
+
 it('starts on the automatic choice, "All projects", and lets the default project be picked on its own (AT-3024)', () => {
     const automatic = { ...choices[0], id: ':automatic', name: '', isDefault: false, isAutomatic: true }
     const onSelect = jest.fn()
