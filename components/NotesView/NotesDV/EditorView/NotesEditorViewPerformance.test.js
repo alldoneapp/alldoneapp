@@ -56,6 +56,7 @@ jest.mock('../../../styles/global', () => ({
     getRandomCollabColor: () => '#123456',
 }))
 jest.mock('../../../../i18n/TranslationService', () => ({ translate: text => text }))
+jest.mock('../../../UIComponents/ModalShell/AppPopover', () => ({ POPOVER_CONTAINER_CLASS: 'popover-container' }))
 jest.mock('../../../UIControls/CustomScrollView', () => {
     const React = require('react')
     return React.forwardRef(({ children }, ref) => {

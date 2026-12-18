@@ -20,10 +20,7 @@
 // events and works the same with mouse, touch and keyboard.
 
 import { exitsOpenModals } from '../../../ModalsManager/modalsManager'
-
-// Same value as POPOVER_CONTAINER_CLASS in UIComponents/ModalShell/AppPopover.js (the library's own
-// container class); not imported so this module stays free of UI dependencies.
-const POPOVER_CONTAINER_CLASS = 'react-tiny-popover-container'
+import { POPOVER_CONTAINER_CLASS } from '../../../UIComponents/ModalShell/AppPopover'
 
 export const ENGAGE_POINTER = 'pointer'
 export const ENGAGE_KEY = 'key'
@@ -45,7 +42,7 @@ const isElement = node => !!node && node.nodeType === 1
 const contains = (root, node) => !!root && !!node && (root === node || root.contains(node))
 
 // Something the editor opened: a popover, a dialog, a modal registered with modalsManager, or any
-// portal outside the app root (react-native-web Modal, react-tiny-popover containers).
+// portal outside the app root (react-native-web Modal, AppPopover containers).
 export const isInEditingOverlay = (node, { appRoot = document.getElementById('root') } = {}) => {
     if (!isElement(node)) return false
     if (node.closest(OVERLAY_SELECTOR)) return true
