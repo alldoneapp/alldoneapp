@@ -4,6 +4,7 @@ import {
     getStatusColumnButtonSize,
     getStatusColumnCapsuleWidth,
     getStatusColumnHeight,
+    getStatusColumnMinTop,
     getStatusColumnRight,
     getStatusColumnTop,
     getStatusRowGeometry,
@@ -12,6 +13,7 @@ import {
     NATIVE_STATUS_COLUMN_TOP_GLOBAL,
     resolveStatusColumnLayout,
     STATUS_COLUMN_GOLD_HEIGHT,
+    STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE,
     STATUS_COLUMN_TOP_LANDSCAPE,
     STATUS_COLUMN_TOP_PORTRAIT,
     STATUS_COLUMN_TOP_SHORT_LANDSCAPE,
@@ -109,20 +111,65 @@ describe('statusColumnLayout', () => {
                 bottomLimit,
                 collapsibleGold: true,
             })
-            expect(layout).toEqual({ buttonSize: 32, goldInMore: true, maxHeight: null })
+            expect(layout).toEqual({ buttonSize: 32, goldInMore: true, maxHeight: null, top })
             expect(
                 top + getStatusColumnHeight([{ buttons: 2 }, { buttons: 4 }], layout.buttonSize)
             ).toBeLessThanOrEqual(bottomLimit)
         })
 
-        it('caps maxHeight when a 3-button switch or Live Activity needs scrolling above the lifted "+"', () => {
+        // AT-3322: on the device the phone navigation is menu + Anna | App (3) and search to ⋯ (4): 256px
+        // at 32px where 104..330 leaves 226. It used to become a clipped scroll box (maxHeight 226),
+        // which the iPhone Duo did not draw at all: no navigation in that orientation, only the "+".
+        const PHONE_NAVIGATION = [{ buttons: 3 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }]
+
+        it('may start higher than the usual top only there, and only without a native reading', () => {
+            expect(getStatusColumnMinTop(678, 466, null)).toBe(STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE)
+            expect(getStatusColumnMinTop(678, 466, 150)).toBe(150)
+            expect(getStatusColumnMinTop(OUTER.width, OUTER.height, null)).toBe(STATUS_COLUMN_TOP_PORTRAIT)
+            expect(getStatusColumnMinTop(INNER.width, INNER.height, null)).toBe(STATUS_COLUMN_TOP_LANDSCAPE)
+        })
+
+        it('starts the menu, the switch and the notifications higher instead of scrolling them', () => {
+            const minTop = getStatusColumnMinTop(678, 466, null)
             const layout = resolveStatusColumnLayout({
-                groups: [{ buttons: 3 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
+                groups: PHONE_NAVIGATION,
                 top,
+                minTop,
                 bottomLimit,
                 collapsibleGold: true,
             })
-            expect(layout).toEqual({ buttonSize: 32, goldInMore: true, maxHeight: bottomLimit - top })
+            expect(layout.maxHeight).toBeNull()
+            expect(layout.goldInMore).toBe(true)
+            expect(layout.buttonSize).toBe(36)
+            expect(layout.top).toBeGreaterThanOrEqual(minTop)
+            expect(layout.top).toBeLessThan(top)
+            // It ends right above the "+": no higher than it has to.
+            expect(layout.top + getStatusColumnHeight(PHONE_NAVIGATION.slice(0, -1), layout.buttonSize)).toBe(
+                bottomLimit
+            )
+        })
+
+        it('keeps the usual top where everything fits there (menu and home, 2 buttons)', () => {
+            const layout = resolveStatusColumnLayout({
+                groups: [{ buttons: 2 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
+                top,
+                minTop: STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE,
+                bottomLimit,
+                collapsibleGold: true,
+            })
+            expect(layout).toEqual({ buttonSize: 32, goldInMore: true, maxHeight: null, top })
+        })
+
+        it('still caps maxHeight where even the higher start is too short (a Live Activity pushes the top)', () => {
+            const liveTop = 260
+            const layout = resolveStatusColumnLayout({
+                groups: PHONE_NAVIGATION,
+                top: liveTop,
+                minTop: getStatusColumnMinTop(678, 466, liveTop),
+                bottomLimit,
+                collapsibleGold: true,
+            })
+            expect(layout).toEqual({ buttonSize: 32, goldInMore: true, maxHeight: bottomLimit - liveTop, top: liveTop })
         })
     })
 

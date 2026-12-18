@@ -3,6 +3,7 @@
 import {
     SAFE_AREA_CHANGE_EVENT,
     SAFE_AREA_GENERATION_GLOBAL,
+    SAFE_AREA_ORIENTATION_CHECKS_MS,
     SAFE_AREA_SETTLE_CHECKS_MS,
     checkSafeAreaInsetsChanged,
     watchSafeAreaSettling,
@@ -103,6 +104,39 @@ describe('safeAreaInsets', () => {
                 expect(onChange).toHaveBeenCalledTimes(2)
 
                 stop()
+                window.removeEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
+            } finally {
+                jest.useRealTimers()
+            }
+        })
+
+        // AT-3322: a 180° turn keeps the size; WebKit can publish the swapped insets after
+        // useWindowSize's 300ms second reading. The late value must still reach the layout.
+        it('checks again after a turn and announces an inset WebKit published late', () => {
+            jest.useFakeTimers()
+            try {
+                insets = { ...insets, paddingRight: '0px', paddingLeft: '106px' }
+                getSafeAreaInsets()
+                const stop = watchSafeAreaSettling()
+                jest.advanceTimersByTime(SAFE_AREA_SETTLE_CHECKS_MS[SAFE_AREA_SETTLE_CHECKS_MS.length - 1])
+                const onChange = jest.fn()
+                window.addEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
+
+                window.dispatchEvent(new Event('orientationchange'))
+                jest.advanceTimersByTime(400)
+                insets = { ...insets, paddingRight: '106px', paddingLeft: '0px' }
+                jest.advanceTimersByTime(SAFE_AREA_ORIENTATION_CHECKS_MS[0] - 400)
+                expect(onChange).toHaveBeenCalledTimes(1)
+                expect(getSafeAreaInsets()).toMatchObject({ right: 106, left: 0 })
+
+                jest.advanceTimersByTime(SAFE_AREA_ORIENTATION_CHECKS_MS[1])
+                expect(onChange).toHaveBeenCalledTimes(1)
+
+                stop()
+                window.dispatchEvent(new Event('orientationchange'))
+                insets = { ...insets, paddingRight: '0px', paddingLeft: '106px' }
+                jest.advanceTimersByTime(SAFE_AREA_ORIENTATION_CHECKS_MS[1])
+                expect(onChange).toHaveBeenCalledTimes(1)
                 window.removeEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
             } finally {
                 jest.useRealTimers()

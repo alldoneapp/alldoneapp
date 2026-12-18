@@ -93,16 +93,33 @@ export const checkSafeAreaInsetsChanged = () => {
     return true
 }
 
+// After a turn (AT-3322, 2026-12-18): useWindowSize reads again at once and after 300ms, but a 180°
+// turn keeps the size, so an inset WebKit publishes later than that stayed stale until the next turn
+// (simulated in WebKit: the Duo's column drawn on the wrong side, or the bar's row beside the column).
+// These checks catch a late value; a reading that has not changed costs one probe and nothing else.
+export const SAFE_AREA_ORIENTATION_CHECKS_MS = [700, 1500]
+
 export const watchSafeAreaSettling = () => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
     const timers = SAFE_AREA_SETTLE_CHECKS_MS.map(delay => setTimeout(checkSafeAreaInsetsChanged, delay))
+    let orientationTimers = []
+    const onOrientationChange = () => {
+        orientationTimers.forEach(clearTimeout)
+        orientationTimers = SAFE_AREA_ORIENTATION_CHECKS_MS.map(delay => setTimeout(checkSafeAreaInsetsChanged, delay))
+    }
+    const screenOrientation = window.screen?.orientation
     window.addEventListener('load', checkSafeAreaInsetsChanged)
+    window.addEventListener('orientationchange', onOrientationChange)
+    screenOrientation?.addEventListener?.('change', onOrientationChange)
     // Visible again (tab shown, bfcache restore, iOS shell back from the background): appResume owns
     // those signals (PT-4660).
     const unsubscribeVisible = subscribePageVisible(() => checkSafeAreaInsetsChanged())
     return () => {
         timers.forEach(clearTimeout)
+        orientationTimers.forEach(clearTimeout)
         window.removeEventListener('load', checkSafeAreaInsetsChanged)
+        window.removeEventListener('orientationchange', onOrientationChange)
+        screenOrientation?.removeEventListener?.('change', onOrientationChange)
         unsubscribeVisible()
     }
 }

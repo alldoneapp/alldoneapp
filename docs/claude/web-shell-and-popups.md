@@ -1804,10 +1804,38 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   The button size is the largest of 44/40/36/32 that fits (`resolveStatusColumnLayout`): 44px fits
   on both portrait outer display and landscape inner display (including the Anna | App switch). On
   short landscape (678x466), Gold folds into the ⋯ glass panel (`goldInMore`, `StatusColumnMoreButton
-showGold`) so navigation + notifications fit at 32px above the lifted "+", and if a 3-button switch
-  or Live Activity still overflows, `StatusColumnBar` caps `maxHeight` to scroll above the "+". A
+showGold`) so navigation + notifications fit above the lifted "+". Where they still do not fit below
+  104 they start higher (`getStatusColumnMinTop`, down to 24, AT-3322) and end a stack gap above the
+  "+"; only with a native top (a Live Activity) that leaves no room does `StatusColumnBar` cap
+  `maxHeight` to scroll, and the phone top bar then keeps its row instead (`rowIfClipped`). A
   change to the capsules' padding, border or gaps must change the model too (`statusColumn.css` and
   `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
+- **The closed Duo in landscape with the column on the right lost its navigation (AT-3322,
+  2026-12-18).** Karsten's screenshots of the three orientations the iPhone app supports
+  (`Info.plist`: portrait, landscape left and right; no upside down): portrait had the capsules in the
+  column, landscape with the system inset on the left had the top bar row, and landscape with the
+  column on the right (inset about 106, read off the "+" position) had neither: the bar had left its
+  row for the column, the "+" was there, the column empty. Every time, also after a relaunch, in the
+  iOS app. On the device AppNavigator measures 678 − 106 = 572, so the phone navigation applies and
+  the menu joins the switch: menu, Anna, App, search, chats, updates, ⋯ need 256px at 32px where
+  104..330 leaves 226, the only screen where the bar became a clipped scroll box (`maxHeight`).
+  Desktop WebKit and Chromium draw that box cut off below the bell (⋯ and the Gold in it out of
+  reach); the device drew nothing at all. The landscape column is empty above the capsules on the
+  device (no clock, ring or camera there in landscape), so they now start higher instead (36px
+  buttons from 46). The project tabs (Aufgaben / Ziele / …) were never affected; they are not the
+  global navigation. Rotation: `useWindowSize` reads the insets at once and after 300ms, and a 180°
+  turn keeps the size, so an inset WebKit publishes later stayed stale until the next turn (the column
+  on the wrong side, or the row beside the column; simulated in WebKit with 900ms late insets);
+  `watchSafeAreaSettling` now checks again 700 and 1500ms after a turn. `TopBarMobile.landscape.test.js`
+  pins the three orientations and rotating both ways; `node browser-tests/at3322/run.js [--webkit]`
+  checks them in a browser (every button whole, on screen, above the "+", no scrolling, taps, ⋯ with
+  Gold, rotation with late insets, Live Activity → row) plus the inner display, a plain iPhone. Not
+  checked on a device: whether 46 is clear of anything iOS draws at the top of that column in every
+  state (with a Live Activity the native top takes over).
+- **Claims re-taken in one render go by tree order.** Every claimer whose `wanted` turns true in the
+  same commit (a rotation from a screen without the column) claims in tree order, so a mounted but
+  hidden claimer later in the tree would own the column and draw nothing. Seen only as test pollution
+  (an unmounted test's bar) while writing AT-3322's tests; unmount between such tests.
 - **Status column with a software keyboard (AT-3297).** The floating "+" hides while typing.
   The column can extend to 12px above the keyboard. Use the physical window height minus
   `useVirtualKeyboardInset()` for an overlay keyboard. When iOS shrinks the window, this inset

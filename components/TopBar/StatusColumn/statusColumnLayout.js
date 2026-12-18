@@ -45,6 +45,14 @@ export const STATUS_COLUMN_TOP_LANDSCAPE = 120
 // the top while the camera cutout occupies the bottom-right corner, so start the capsules right
 // below the ring to keep the whole column clear of the camera cutout.
 export const STATUS_COLUMN_TOP_SHORT_LANDSCAPE = 104
+// AT-3322 (2026-12-18): how high the capsules may move when they do not fit below 104 there. On the
+// device iOS draws no clock, ring or camera at the top of that column (Karsten's screenshot of the
+// outer display in landscape with the column on the right: the column is empty down to the "+"), and
+// the phone navigation's menu, Anna | App switch, search, chats, updates and ⋯ need 256px at 32px
+// where 104..330 leaves 226. The overflow made the column a clipped scroll box, which the device did
+// not draw at all: no navigation in that orientation, only the "+". 24 keeps the capsule clear of the
+// display's rounded corner.
+export const STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE = 24
 export const NATIVE_STATUS_COLUMN_TOP_GLOBAL = '__alldoneStatusColumnTop'
 export const STATUS_COLUMN_TOP_CHANGE_EVENT = 'alldone:status-column-top-change'
 
@@ -66,6 +74,15 @@ export const getStatusColumnTop = (windowWidth, windowHeight, nativeTop = getNat
           : isShortLandscapeStatusColumn(windowWidth, windowHeight)
             ? STATUS_COLUMN_TOP_SHORT_LANDSCAPE
             : STATUS_COLUMN_TOP_LANDSCAPE
+
+// The highest the capsules may start when they do not fit below `getStatusColumnTop`: only on the
+// outer display in landscape, and only without a native reading (a Live Activity's pill, or the
+// system glyphs, sit there then). Everywhere else the capsules never move above their usual top.
+export const getStatusColumnMinTop = (windowWidth, windowHeight, nativeTop = getNativeStatusColumnTop()) => {
+    const top = getStatusColumnTop(windowWidth, windowHeight, nativeTop)
+    if (isValidNativeTop(nativeTop) || !isShortLandscapeStatusColumn(windowWidth, windowHeight)) return top
+    return Math.min(top, STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE)
+}
 
 const CAPSULE_CHROME = 2 * (STATUS_COLUMN_CAPSULE_PADDING + STATUS_COLUMN_CAPSULE_BORDER)
 
@@ -95,29 +112,52 @@ export const getStatusColumnButtonSize = ({ groups, top, bottomLimit }) =>
     STATUS_COLUMN_BUTTON_SIZES.find(size => top + getStatusColumnHeight(groups, size) <= bottomLimit) ??
     STATUS_COLUMN_BUTTON_SIZES[STATUS_COLUMN_BUTTON_SIZES.length - 1]
 
-export const resolveStatusColumnLayout = ({ groups = [], top, bottomLimit, collapsibleGold = false }) => {
-    const available = Math.max(0, bottomLimit - top)
+// Every capsule at the largest size that fits between `start` and `bottomLimit` (Gold folded into the
+// ⋯ panel first where allowed), or null where nothing fits without scrolling.
+const fitStatusColumn = (groups, start, bottomLimit, collapsibleGold) => {
+    const available = Math.max(0, bottomLimit - start)
     const fullSizes = collapsibleGold
         ? STATUS_COLUMN_BUTTON_SIZES.filter(size => size >= STATUS_COLUMN_GOLD_MIN_BUTTON_SIZE)
         : STATUS_COLUMN_BUTTON_SIZES
     const fullMatch = fullSizes.find(size => getStatusColumnHeight(groups, size) <= available)
-    if (fullMatch !== undefined) {
-        return { buttonSize: fullMatch, goldInMore: false, maxHeight: null }
-    }
+    if (fullMatch !== undefined) return { buttonSize: fullMatch, goldInMore: false, shown: groups }
     if (collapsibleGold && groups.length > 1) {
         const trimmed = groups.slice(0, -1)
         const trimmedMatch = STATUS_COLUMN_BUTTON_SIZES.find(size => getStatusColumnHeight(trimmed, size) <= available)
-        if (trimmedMatch !== undefined) {
-            return { buttonSize: trimmedMatch, goldInMore: true, maxHeight: null }
-        }
-        const smallest = STATUS_COLUMN_BUTTON_SIZES[STATUS_COLUMN_BUTTON_SIZES.length - 1]
-        return { buttonSize: smallest, goldInMore: true, maxHeight: available }
+        if (trimmedMatch !== undefined) return { buttonSize: trimmedMatch, goldInMore: true, shown: trimmed }
     }
+    return null
+}
+
+// `top` is where the capsules usually start; `minTop` (getStatusColumnMinTop) how high they may move
+// when they do not fit below it. They then end right above the "+" and start no higher than needed.
+// Only where even that fails does the bar scroll (`maxHeight`); a top bar treats that as "no column"
+// (useStatusColumn `rowIfClipped`), because a clipped scroll box hid all of its buttons (AT-3322).
+export const resolveStatusColumnLayout = ({ groups = [], top, bottomLimit, collapsibleGold = false, minTop = top }) => {
+    const fit = fitStatusColumn(groups, top, bottomLimit, collapsibleGold)
+    if (fit) return { buttonSize: fit.buttonSize, goldInMore: fit.goldInMore, maxHeight: null, top }
+    if (minTop < top) {
+        const lifted = fitStatusColumn(groups, minTop, bottomLimit, collapsibleGold)
+        if (lifted) {
+            const height = getStatusColumnHeight(lifted.shown, lifted.buttonSize)
+            return {
+                buttonSize: lifted.buttonSize,
+                goldInMore: lifted.goldInMore,
+                maxHeight: null,
+                top: Math.max(minTop, Math.min(top, bottomLimit - height)),
+            }
+        }
+    }
+    const available = Math.max(0, bottomLimit - top)
     const smallest = STATUS_COLUMN_BUTTON_SIZES[STATUS_COLUMN_BUTTON_SIZES.length - 1]
+    if (collapsibleGold && groups.length > 1) {
+        return { buttonSize: smallest, goldInMore: true, maxHeight: available, top }
+    }
     return {
         buttonSize: smallest,
         goldInMore: false,
         maxHeight: getStatusColumnHeight(groups, smallest) > available ? available : null,
+        top,
     }
 }
 

@@ -75,6 +75,8 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         groups: [{ buttons: navigationButtons }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
         collapsibleGold: true,
         allowRow: true,
+        // AT-3322: rather than a clipped column, keep the row: the navigation must always show.
+        rowIfClipped: true,
     })
     const columnButtonStyle = column.inColumn && {
         width: column.buttonSize,

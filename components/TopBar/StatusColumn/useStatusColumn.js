@@ -10,6 +10,7 @@ import '../../../utils/nativeStatusColumn'
 import {
     getNativeStatusColumnTop,
     getStatusColumnBottomLimit,
+    getStatusColumnMinTop,
     getStatusColumnRight,
     STATUS_COLUMN_BUTTON_SIZES,
     STATUS_COLUMN_PRIMARY_SIZE,
@@ -74,6 +75,9 @@ const subscribeNativeTop = listener => {
  * iPhone Duo's inner display in portrait, hasStatusRow), the same claim draws the buttons in one row
  * there: `row` is true and `left`/`width` describe the room between the screen's left edge and the
  * clock. Detail views and sheets keep their own rows there, so they leave `allowRow` off.
+ *
+ * `rowIfClipped` (AT-3322): the phone top bar only. Where its capsules would need a scrolling column
+ * (not even at 32px with Gold in the ⋯ panel), it stays out of the column and keeps its own row.
  */
 export default function useStatusColumn({
     enabled = true,
@@ -81,15 +85,25 @@ export default function useStatusColumn({
     collapsibleGold = false,
     withPrimary = false,
     allowRow = false,
+    rowIfClipped = false,
 } = {}) {
     useWindowSize()
     const nativeTop = useSyncExternalStore(subscribeNativeTop, getNativeStatusColumnTop, () => null)
     const insets = typeof window === 'undefined' ? null : getSafeAreaInsets()
     const inRow = enabled && allowRow && !!insets && hasStatusRow(insets)
-    const inColumn = inRow || (enabled && !!insets && hasStatusColumn(insets.right))
-    const owner = useColumnClaim(inColumn)
+    const wantsColumn = inRow || (enabled && !!insets && hasStatusColumn(insets.right))
     const keyboardVisible = useVirtualKeyboardVisible()
-    const keyboardInset = useVirtualKeyboardInset(inColumn && !inRow && keyboardVisible)
+    const keyboardInset = useVirtualKeyboardInset(wantsColumn && !inRow && keyboardVisible)
+    const layout =
+        wantsColumn && !inRow
+            ? resolveColumn({ insets, nativeTop, keyboardInset, keyboardVisible, groups, collapsibleGold, withPrimary })
+            : null
+    // AT-3322: a top bar whose buttons would only fit a clipped, scrolling column keeps its row
+    // instead, so its navigation never disappears. Not while typing: the keyboard only shortens the
+    // column for a moment, and a row appearing under the caret would move the field.
+    const clipped = rowIfClipped && !!layout && layout.maxHeight != null && !keyboardVisible
+    const inColumn = wantsColumn && !clipped
+    const owner = useColumnClaim(inColumn)
     if (!inColumn) return { inColumn: false, owner: false }
     // The row sits in the status bar's own strip, above everything the keyboard can cover, and has
     // room for every button at the full touch size, Gold included.
@@ -110,7 +124,23 @@ export default function useStatusColumn({
             primary: null,
         }
     }
-    const top = getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard(), nativeTop)
+    return {
+        inColumn: true,
+        row: false,
+        owner,
+        top: layout.top,
+        buttonSize: layout.buttonSize,
+        goldInMore: layout.goldInMore,
+        maxHeight: layout.maxHeight,
+        primary: layout.primary,
+        right: getStatusColumnRight(insets.right, layout.buttonSize),
+    }
+}
+
+// The column's geometry for this screen: where the capsules start, their size, and the Send slot.
+const resolveColumn = ({ insets, nativeTop, keyboardInset, keyboardVisible, groups, collapsibleGold, withPrimary }) => {
+    const layoutHeight = getLayoutHeightWithoutKeyboard()
+    const top = getStatusColumnTop(window.innerWidth, layoutHeight, nativeTop)
     // Send sits above the app-wide "+" when reading, and above the keyboard when typing.
     const bottomLimit = getStatusColumnBottomLimit(
         window.innerHeight - keyboardInset,
@@ -120,23 +150,18 @@ export default function useStatusColumn({
     const primaryTop = bottomLimit - STATUS_COLUMN_PRIMARY_SIZE
     // Keep at least one navigation button reachable if a Live Activity shortens the column.
     const showPrimary = withPrimary && primaryTop - top >= STATUS_COLUMN_PRIMARY_SIZE + FLOATING_ACTION_STACK_GAP
-    const { buttonSize, goldInMore, maxHeight } = resolveStatusColumnLayout({
+    const resolved = resolveStatusColumnLayout({
         groups,
         top,
+        // Short landscape on the outer display: the capsules may start higher rather than scroll.
+        minTop: getStatusColumnMinTop(window.innerWidth, layoutHeight, nativeTop),
         bottomLimit: showPrimary ? primaryTop - FLOATING_ACTION_STACK_GAP : bottomLimit,
         collapsibleGold,
     })
     return {
-        inColumn: true,
-        row: false,
-        owner,
-        top,
-        buttonSize,
-        goldInMore,
-        maxHeight,
+        ...resolved,
         primary: showPrimary
             ? { bottom: window.innerHeight - bottomLimit, right: getStatusColumnRight(insets.right) }
             : null,
-        right: getStatusColumnRight(insets.right, buttonSize),
     }
 }
