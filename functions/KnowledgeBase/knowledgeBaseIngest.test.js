@@ -1885,12 +1885,12 @@ describe('daily news screening in the wiki run (AT-3126)', () => {
         expect(knowledgeBase.newsScreeningState).toMatchObject({
             lastRunAt: NOW,
             lastResult: 'published',
-            languages: ['de', 'en'],
+            languages: [],
         })
         expect(db.read(pagePath('external-news')).body).toContain('MCP-Autorisierung final')
         expect(db.read(`${KB_PATH}/runs/run-1`)).toMatchObject({ changes: [{ type: 'news', slug: 'external-news' }] })
 
-        // Once a day: the same evening's "Update now" does not search again.
+        // Same day: "Update now" does not search again.
         search.mockClear()
         db.update(KB_PATH, { nextRunAt: NOW, leaseOwner: null })
         await run(db, {
@@ -1900,6 +1900,31 @@ describe('daily news screening in the wiki run (AT-3126)', () => {
             clock: () => NOW + 6 * 60 * 60 * 1000,
         })
         expect(search).not.toHaveBeenCalled()
+
+        // Default cadence is weekly (staggered per project): does not run on non-scheduled days,
+        // runs again on the project's next scheduled weekday.
+        const { getLatestNewsSlotDay } = require('./knowledgeNewsModel')
+        const startDay = Math.floor(NOW / DAY)
+        const latestSlot = getLatestNewsSlotDay(startDay, PROJECT_ID, 7)
+        const nextSlotDay = latestSlot > startDay ? latestSlot : latestSlot + 7
+        if (nextSlotDay - startDay > 1) {
+            db.update(KB_PATH, { nextRunAt: NOW, leaseOwner: null })
+            await run(db, {
+                runConversation: scriptedModel().runConversation,
+                charge,
+                screenNews: screenWith(search),
+                clock: () => (startDay + 1) * DAY + 12 * 60 * 60 * 1000,
+            })
+            expect(search).not.toHaveBeenCalled()
+        }
+        db.update(KB_PATH, { nextRunAt: NOW, leaseOwner: null })
+        await run(db, {
+            runConversation: scriptedModel().runConversation,
+            charge,
+            screenNews: screenWith(search),
+            clock: () => nextSlotDay * DAY + 12 * 60 * 60 * 1000,
+        })
+        expect(search).toHaveBeenCalledTimes(1)
     })
 
     it('stops at the shared monthly cap like every other step', async () => {

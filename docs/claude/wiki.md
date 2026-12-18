@@ -430,16 +430,19 @@ under different names: a `wikiMarkdown.js` next to `WikiMarkdown.js` collides on
 case-insensitive filesystem. The renderer is deliberately self-written (no Markdown dependency, no
 HTML): page links, source chips and http(s) links are the only interactive output.
 
-## Daily news screening: "What's happening? – External environment" (AT-3126)
+## News screening: "What's happening? – External environment" (AT-3126, refined 2026-12-18)
 
-**One switch per project, on by default, a step of the wiki run.** `knowledgeNewsModel.js` (rules,
+**One switch per project, on by default, weekly and staggered per project across weekdays (configurable: daily, weekly, every 2 or 4 weeks).** `knowledgeNewsModel.js` (rules,
 dependency-free, shared with the web) and `knowledgeNewsScreening.js` (the work). Once the run has
-caught up and at most once a day (`NEWS_SCREENING_DUE_AFTER_MS`, 18 h), step 6 of
-`runKnowledgeBaseIngest` derives public topics from the project description, runs at most
-`MAX_NEWS_SEARCHES_PER_RUN` (8) Tavily news searches, checks the results without a model, lets ONE
-conversation rate them (its only tool is `submit_news_assessment`), stores entries in
+caught up and the project's screening is due (`isNewsScreeningDue`: for weekly/biweekly/monthly,
+each project gets a deterministic weekday via `getNewsScreeningScheduledWeekday(projectId)` so
+projects do not all run on the same day, with `getLatestNewsSlotDay(todayDay, projectId, intervalDays) > lastDay`
+handling both steady state and catch-up without drift; daily uses the 18h `NEWS_SCREENING_DUE_AFTER_MS`
+guard), step 6 of `runKnowledgeBaseIngest` derives public topics from the project description, runs
+at most `MAX_NEWS_SEARCHES_PER_RUN` (8) Tavily news searches, checks the results without a model,
+lets ONE conversation rate them (its only tool is `submit_news_assessment`), stores entries in
 `knowledgeBases/{id}/newsItems/{id}` and the SERVER rewrites the managed pages `external-news` and
-`external-news-archive` (revision mode `news`). Decisions by Karsten (2026-11-21/23), each load-bearing:
+`external-news-archive` (revision mode `news`). Decisions by Karsten (2026-11-21/23, refined 2026-12-18):
 
 - **No cap of its own and no reserve.** Searches (`WEB_SEARCH_GOLD`, 20 Gold each, at cost: a Tavily
   search is 0.5-0.8 US cents, a Gold about 0.00035 USD) and the assessment are billed to the wiki's
@@ -447,15 +450,17 @@ conversation rate them (its only tool is `submit_news_assessment`), stores entri
   like every other step. The default cap went 500 → 3,000 for it; `knowledgeBaseDefaults.js` raises a
   default wiki still holding the untouched 500 (`enabledBy: 'default'`, no `monthlyGoldCapSetBy`)
   once, and resumes it if it was paused at the old cap. A cap a member saves records
-  `monthlyGoldCapSetBy` and is never raised. With up to 8 searches a night (160 Gold) a 3,000 cap
-  still runs out around day 19 for a project with many topics: the cap notice then applies.
-- **The switch belongs to whoever may change the wiki** (`canManageKnowledgeBase`: the payer, or
-  anyone once the payer left), never an owner/admin rule. `newsScreening { enabled, topics,
+  `monthlyGoldCapSetBy` and is never raised. Switching the default from daily + forced bilingual
+  (up to 160 Gold/night, exhausting 3,000 Gold around day 19) to weekly staggered + smart per-topic
+  languages brings typical spend down to ~350–500 Gold/month per project.
+- **The switch and interval belong to whoever may change the wiki** (`canManageKnowledgeBase`: the payer, or
+  anyone once the payer left), never an owner/admin rule. `newsScreening { enabled, intervalDays: 1|7|14|28, topics,
 disabledAt, disabledReason, topicsDescriptionFingerprint }` on the wiki document; a missing field
-  is ON, exactly like `descriptionUpdate`, so there is no migration and nothing to make idempotent.
-  "Active project" is decided at run time: the wiki on and running (payer active, member, not
-  archived for the payer: the run's existing stops), `project.active !== false`, no template, no
-  guide (`parentTemplateId`), and a description of 40+ characters unless a member set topics.
+  is ON and weekly (`7`), exactly like `descriptionUpdate`, so there is no migration and nothing to
+  make idempotent. "Active project" is decided at run time: the wiki on and running (payer active,
+  member, not archived for the payer: the run's existing stops), `project.active !== false`, no
+  template, no guide (`parentTemplateId`), and a description of 40+ characters unless a member set
+  topics.
 - **External stays external (E3).** The managed pages are filtered out of the ingest index, rebuilds,
   the current-state pass, the health check and the description material, and every wiki tool of
   those conversations refuses them (`MANAGED_NEWS_PAGE_REFUSAL`). `correct_knowledge_page` refuses
@@ -468,9 +473,15 @@ disabledAt, disabledReason, topicsDescriptionFingerprint }` on the wiki document
   stop on …" line (`syncNewsPagePauseState`, idempotent). From 30 days after that,
   `isNewsPageHiddenFromAssistants` drops the pages from the assistant index, `read_knowledge_page`
   and `search_knowledge`; members still see them in the wiki.
-- **Languages (E5): the payer's app language plus English**, English once (`resolveNewsSearchLanguages`),
-  never guessed from the description. Derived topics carry both forms; topics a member typed are
-  searched as typed. More queries than the nightly limit rotate over the nights (`queryCursor`).
+- **Languages (E5, refined 2026-12-18): smart per-topic language selection.** During topic derivation
+  (`TOPIC_RULES_VERSION = 2`, automatically re-deriving v1 topics once on the next run), the model
+  gives each topic a display label in the payer's app language and `searches: [{ query, language }]`
+  — defaulting to **1 language per topic**, choosing the language where relevant public news is
+  actually published (e.g. English for global tech/AI, German for DACH/local topics), and adding a
+  second language only when both spheres carry genuinely distinct news. Member-typed topics are
+  searched as typed. More queries than the nightly limit rotate over runs (`queryCursor`). Lookback
+  scales with `intervalDays` (`getNewsSearchMaxLookbackDays`: 7 for daily, 8 for weekly, 15 for
+  14d, 29 for 28d).
 
 **Privacy (D1).** The description goes to the model (as in every wiki run), never to the search
 provider: only the derived topics do, after `getTopicRefusal` drops anything with addresses, 3+

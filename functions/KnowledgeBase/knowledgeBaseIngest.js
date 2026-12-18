@@ -91,7 +91,7 @@ const {
     selectLintBatches,
     withLintReason,
 } = require('./knowledgeLint')
-const { isKnowledgeBaseOwnerActive, nextNightlyRunAt } = require('./knowledgeBaseSchedule')
+const { getUserLocalEpochDay, isKnowledgeBaseOwnerActive, nextNightlyRunAt } = require('./knowledgeBaseSchedule')
 const {
     DESCRIPTION_GOLD_SOURCE,
     DESCRIPTION_RESULT_CHANGED,
@@ -1052,11 +1052,21 @@ async function runKnowledgeBaseIngest({
             }
         }
 
-        // 6. The daily news screening (knowledgeNewsScreening.js, AT-3126): once the wiki has caught up,
-        //    once a day, billed to the payer under its own source and counted in the same monthly cap.
+        // 6. The news screening (knowledgeNewsScreening.js, AT-3126): once the wiki has caught up,
+        //    on its configured cadence (weekly by default, staggered per project across weekdays),
+        //    billed to the payer under its own source and counted in the same monthly cap.
         //    A failure of the screening is recorded and does not fail the wiki run; the run's stops
         //    (cap, time, Gold) end it like any other step.
-        if (!moreWork && isNewsScreeningDue(knowledgeBase, clock())) {
+        const newsNow = clock()
+        const newsLastRunAt = Number(knowledgeBase.newsScreeningState?.lastRunAt)
+        const newsDue =
+            !moreWork &&
+            isNewsScreeningDue(knowledgeBase, newsNow, {
+                projectId,
+                todayEpochDay: getUserLocalEpochDay(ownerData, newsNow),
+                lastRunEpochDay: Number.isFinite(newsLastRunAt) ? getUserLocalEpochDay(ownerData, newsLastRunAt) : null,
+            })
+        if (newsDue) {
             const chargeSearch = async ({ label }) => {
                 // The run document carries the night's Gold (wikiDayCost.js); a skipped screening
                 // writes none, like a quiet ingest.
