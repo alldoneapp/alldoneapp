@@ -133,16 +133,13 @@ const getNoteContent = async (projectId, noteId) => {
         if (typeof op.insert === 'string') {
             content += op.insert
         } else if (op.insert && typeof op.insert === 'object') {
-            // Handle special inserts like mentions, hashtags, attachments, artifact embeds, etc.
-            const { mention, hashtag, email, url, taskTagFormat, attachment, artifactEmbed, videoFormat } = op.insert
-            if (mention) content += `@${mention.name || mention.text || ''} `
-            else if (hashtag) content += `#${hashtag.name || hashtag.text || ''} `
-            else if (email) content += `${email.address || email.email || email.text || ''} `
-            else if (url) content += `${url.url || ''} `
-            else if (taskTagFormat) content += `${taskTagFormat.name || ''} `
-            else if (attachment && attachment.text) content += `${attachment.text} `
-            else if (artifactEmbed && artifactEmbed.title) content += `${artifactEmbed.title} `
-            else if (videoFormat && videoFormat.text) content += `${videoFormat.text} `
+            // Handle special inserts like mentions, hashtags, etc.
+            const { mention, hashtag, email, url, taskTagFormat } = op.insert
+            if (mention) content += `@${mention.name} `
+            else if (hashtag) content += `#${hashtag.name} `
+            else if (email) content += `${email.address} `
+            else if (url) content += `${url.url} `
+            else if (taskTagFormat) content += `${taskTagFormat.name} `
         }
     }
 
@@ -172,25 +169,9 @@ const getChatCommentsForSearch = async (projectId, chatId, chatType, db, readerI
 
         const cleanedComments = []
         commentsDocs.forEach(doc => {
-            const data = doc.data() || {}
-            const commentText = chatCommentTextForReaders(data, readerIds, { separator: '\n' })
+            const commentText = chatCommentTextForReaders(doc.data() || {}, readerIds, { separator: '\n' })
             if (typeof commentText === 'string' && commentText.trim().length > 0) {
                 cleanedComments.push(parseTextForSearch(commentText, true))
-            }
-            if (Array.isArray(data.mediaContext) && data.mediaContext.length > 0) {
-                data.mediaContext.forEach(media => {
-                    if (!media || typeof media !== 'object') return
-                    const parts = []
-                    if (typeof media.fileName === 'string' && media.fileName.trim()) {
-                        parts.push(media.fileName.trim())
-                    }
-                    if (typeof media.extractedText === 'string' && media.extractedText.trim()) {
-                        parts.push(media.extractedText.trim().slice(0, 1000))
-                    }
-                    if (parts.length > 0) {
-                        cleanedComments.push(parseTextForSearch(parts.join(' '), true))
-                    }
-                })
             }
         })
 

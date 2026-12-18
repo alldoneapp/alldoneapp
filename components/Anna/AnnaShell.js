@@ -49,7 +49,6 @@ import { getAppLinkOrigin } from '../../utils/LinkingHelper'
 import { getAnnaTargetErrorMessage, resolveAnnaActivityPath } from './annaActivityNavigation'
 import { getAnnaChatPopupTarget } from './annaReplyTarget'
 import TaskChatPopup from '../UIComponents/FloatModals/RichCommentModal/TaskChatPopup'
-import { ChatUiOpenerContext } from '../ChatsView/ChatDV/EditorView/ChatUi/ChatUiOpenLink'
 import getAllProjectsOpenTasksAmount from '../../utils/Tasks/getAllProjectsOpenTasksAmount'
 import { isAnnaWorkspacePath } from '../../functions/Assistant/annaWorkspaceContract'
 import { getAssistantFromState } from '../AdminPanel/Assistants/assistantStateLookup'
@@ -1252,18 +1251,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         [present]
     )
     const closeTaskChatPopup = useCallback(() => setTaskChatPopup(null), [])
-    // AT-3317: the popup sits outside the shell's click capture, so a chat card's object (a task, a
-    // note, an in-app Link) inside it would navigate the app hidden behind Anna. It opens like the
-    // popup's "Open chat" instead: the popup goes, the object opens as Anna's links do.
-    const openChatUiPathFromPopup = useCallback(
-        path => {
-            setTaskChatPopup(null)
-            if (!isAnnaNavigationPath(path)) return false
-            present({ path, id: `link-${Date.now()}`, view: 'link', manual: true })
-            return true
-        },
-        [present]
-    )
     const photo = headerAssistant.photoURL50 || headerAssistant.photoURL300 || headerAssistant.photoURL
     const currentBrowserPage = browserPage?.runId === browser?.runId ? browserPage : browser
     // What the user looks at, for the assistant; in Anna only, a screen picked in its card counts too.
@@ -2032,16 +2019,14 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                                     {/* AT-3244: outside the shell's click capture, so a
                                                     click inside the popup is the popup's own. */}
                                                     {taskChatPopup && (
-                                                        <ChatUiOpenerContext.Provider value={openChatUiPathFromPopup}>
-                                                            <TaskChatPopup
-                                                                key={taskChatPopup.key}
-                                                                projectId={taskChatPopup.projectId}
-                                                                objectType={taskChatPopup.objectType}
-                                                                objectId={taskChatPopup.objectId}
-                                                                onClose={closeTaskChatPopup}
-                                                                onOpenChat={openTaskChatFromPopup}
-                                                            />
-                                                        </ChatUiOpenerContext.Provider>
+                                                        <TaskChatPopup
+                                                            key={taskChatPopup.key}
+                                                            projectId={taskChatPopup.projectId}
+                                                            objectType={taskChatPopup.objectType}
+                                                            objectId={taskChatPopup.objectId}
+                                                            onClose={closeTaskChatPopup}
+                                                            onOpenChat={openTaskChatFromPopup}
+                                                        />
                                                     )}
                                                 </AnnaPhoneBarContext.Provider>
                                             </AnnaSidebarModeContext.Provider>

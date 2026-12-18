@@ -15,19 +15,38 @@ import './statusColumn.css'
  * (ShellInsetPainter) and below every overlay, so the drawer, sheets and modals cover it.
  */
 // `hidden`: kept in the DOM but not shown, while another bar or a sheet owns the column.
-export default function StatusColumnBar({ top, right, buttonSize, maxHeight = null, hidden = false, children }) {
+// `row` (AT-3318): the iPhone Duo's inner display in portrait, where the status bar is a strip across
+// the top. The capsules then run left to right between `left` and `right` (both from the screen's
+// edges), at the strip's `top`, in three slots: <StatusRowSlot align="start|center|end">.
+export default function StatusColumnBar({
+    top,
+    right,
+    left,
+    buttonSize,
+    maxHeight = null,
+    hidden = false,
+    row = false,
+    children,
+}) {
     if (typeof document === 'undefined') return null
-    const scrollable = maxHeight != null
+    const scrollable = !row && maxHeight != null
+    const className = row
+        ? 'status-column-bar status-row-bar'
+        : scrollable
+          ? 'status-column-bar status-column-bar-scrollable'
+          : 'status-column-bar'
     return createPortal(
         <div
-            className={scrollable ? 'status-column-bar status-column-bar-scrollable' : 'status-column-bar'}
-            data-testid="status-column-bar"
+            className={className}
+            data-testid={row ? 'status-row-bar' : 'status-column-bar'}
             aria-hidden={hidden || undefined}
             style={{
                 display: hidden ? 'none' : undefined,
                 top,
                 right,
-                width: getStatusColumnCapsuleWidth(buttonSize),
+                ...(row
+                    ? { left, height: getStatusColumnCapsuleWidth(buttonSize) }
+                    : { width: getStatusColumnCapsuleWidth(buttonSize) }),
                 ...(scrollable ? { maxHeight } : null),
                 '--status-column-button-size': `${buttonSize}px`,
                 zIndex: SYSTEM_INSET_PAINT_Z_INDEX + 1,
@@ -47,4 +66,10 @@ export function StatusColumnGroup({ children, testID, onClickCapture }) {
             {children}
         </div>
     )
+}
+
+// One of the row's three slots: the first and last share what the middle one leaves, so the middle
+// capsule stays centred between the screen's left edge and the clock.
+export function StatusRowSlot({ align = 'start', children }) {
+    return <div className={`status-row-slot status-row-slot-${align}`}>{children}</div>
 }

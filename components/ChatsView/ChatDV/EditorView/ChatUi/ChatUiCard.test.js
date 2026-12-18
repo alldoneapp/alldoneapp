@@ -75,8 +75,6 @@ jest.mock('../../../../../utils/NavigationService', () => ({ __esModule: true, d
 // The real helper pulls the redux store in; the tab names are what this card decides.
 jest.mock('../../../../../utils/LinkingHelper', () => ({
     getDvMainTabLink: (projectId, objectId, objectType) => `/projects/${projectId}/${objectType}/${objectId}/main`,
-    // AT-3317: a card's object is a real link at the app's link origin (ChatUiOpenLink).
-    getAppLinkOrigin: () => 'https://my.alldone.app',
 }))
 jest.mock('../../../../../i18n/TranslationService', () => ({
     translate: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),

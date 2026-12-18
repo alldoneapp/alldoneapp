@@ -1110,11 +1110,6 @@ Pinned by `LinkTagAnnaShellHref.test.js`, the AT-3316 cases of `annaNavigation.t
 `AnnaShell.test.js`, and `browser-tests/at3316` (`--expect-broken` reproduces the defect on the old
 code). The harness emulates the shell's page origin for the safe URL check only; it is not a device.
 
-Generated chat cards had the same defect without the shell: a card's task was a touchable, not a link,
-so Anna never saw it. Since AT-3317 every card destination is a real link (`ChatUiOpenLink`), and a card
-inside Anna's task chat popup opens through `ChatUiOpenerContext`; details in
-`assistant-models-and-tools.md`, "A card's object opens the same way in every chat".
-
 **Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
 with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened
 the same briefing in the comment popup, so it read as "sometimes the popup, sometimes the details".
@@ -1965,6 +1960,45 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   WebKit with German labels, a long title, the status column and the task pickers.
   The date picker uses a list on the outer display, two columns on the portrait inner display
   and three columns at 900px and above.
+
+### The status strip across the top (iPhone Duo inner display in portrait, AT-3318, 2026-12-18)
+
+Turned upright (669×951) the inner display has no right column: the status bar is an 84px strip
+across the top, empty left of the clock and the 5G/Wi-Fi ring (measured on Karsten's screenshot: x
+549–642, y 28–66, centred 48px down like the column's glyphs). Alldone left it empty and drew its top
+bar row below it. Karsten: "nicht oben die ganze graue Leiste mit der Zeit nutzen, sondern diese
+Leiste genauso wie die Seitenleiste. Dann brauchen wir die Top-Navigation wahrscheinlich nicht". He
+chose (2026-12-18) to move the **top bar** there, not the left rail, and to keep the section card
+(Aufgaben / Ziele / Notizen / Mehr with Offen / Workflow / Erledigt) unchanged: its tabs are per
+project and its filters exist nowhere else.
+
+- **`hasStatusRow(insets)`** (`statusColumnLayout.js`): the top inset holds a button with margin (the
+  "+"'s 72px rule) and there is no right column. A plain iPhone's notch/island inset (47–62) never
+  qualifies; where a right column exists it wins.
+- **Opt-in per bar.** `useStatusColumn({ allowRow: true })` returns `row: true` with `top/left/right`
+  from `getStatusRowGeometry`: centred on the clock line (`getInsetColumnRight` measured from the
+  top), from 12px off the left edge to `STATUS_ROW_SYSTEM_WIDTH` (120) + 12px before the right edge.
+  Always 44px buttons and Gold as its own capsule (the strip has the room; no keyboard reaches it).
+  Only `TopBarMobile` asks for it (the bar Alldone shows at 669px, inside AnnaShell's phone layout,
+  also the copy above the chat). Detail views (`DetailViewStatusColumn`) and sheets
+  (`SheetStatusColumn`) keep their own rows there; moving them is a separate decision. `AnnaTopStrip`
+  only shows above 760px, so it never meets the strip.
+- **One row, three slots** (`StatusColumnBar row`, `StatusRowSlot`): Gold (with the menu button
+  before it where a drawer exists) left, the Anna | App switch or home centred, search, chats,
+  updates and ⋯ right, where the old row had them. The outer slots grow from zero (`width: 0` +
+  `flex-grow`, never `flex-basis`) with `min-width: max-content`. The column's CSS rules for the
+  switch are turned back to a row under `.status-row-bar`. The ⋯ panel opens below the button
+  (`panelPosition="bottom"`).
+- **The same claim stack** as the column: the row and the column never coexist (a rotation moves
+  every claimer from one to the other), and the bar behind the chat stays out as before.
+- **Not checked on a device yet:** whether iOS delivers taps in that strip to the web view or keeps
+  them for its tap-to-scroll-to-top. The column's buttons sit below the glyphs; these sit beside them.
+  WebKit itself receives them (browser test). If the device keeps them, fall back by dropping
+  `allowRow`.
+- `node browser-tests/at3318/run.js [--webkit]` checks the row in the strip (bounds, 44px targets, no
+  overlap with each other or the clock, taps, ⋯ panel, light and dark, with and without the switch)
+  and that a plain iPhone keeps its row, the outer display and inner landscape keep the column, and
+  desktop has neither. `TopBarMobile.row.test.js` and `statusColumnLayout.test.js` pin the rules.
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at

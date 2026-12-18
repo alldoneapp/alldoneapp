@@ -142,32 +142,4 @@ describe('artifact search', () => {
     it('decodes numeric entities and keeps text outside tags', () => {
         expect(htmlToText('<b>5 &lt; 7</b> &#8364;10 &#x41;')).toBe(' 5 < 7  €10 A')
     })
-
-    it('extracts searchable text from PDF and Office entry files', async () => {
-        const bucket = new ArtifactBucketDouble()
-        const pdfArtifact = {
-            ...ARTIFACT,
-            kind: 'pdf',
-            entryPath: 'proposal.pdf',
-            mimeType: 'application/pdf',
-        }
-        storeEntry(bucket, '%PDF-1.4 fake bytes', pdfArtifact)
-        const extractDocumentText = jest.fn(async () => ({ extractedText: '  Annual   revenue   target  ' }))
-        await expect(
-            extractArtifactSearchText({
-                bucket,
-                projectId: 'p1',
-                artifactId: 'a1',
-                artifact: pdfArtifact,
-                extractDocumentText,
-            })
-        ).resolves.toBe('Annual revenue target')
-        expect(extractDocumentText).toHaveBeenCalledWith(
-            expect.objectContaining({
-                contentType: 'application/pdf',
-                fileName: 'proposal.pdf',
-                maxChars: MAX_INDEXED_CHARS,
-            })
-        )
-    })
 })

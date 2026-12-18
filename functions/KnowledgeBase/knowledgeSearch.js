@@ -206,45 +206,11 @@ async function loadVisiblePages(db, projectId, now = Date.now()) {
         .filter(page => isKnowledgePageVisible(page) && !(hideNews && isManagedNewsSlug(page.slug)))
 }
 
-function firstPassages(page) {
-    return splitIntoBlocks(page.body)
-        .slice(0, 2)
-        .map(block => ({
-            ...(block.heading ? { heading: block.heading } : {}),
-            text:
-                block.text.length <= PASSAGE_MAX_CHARS
-                    ? block.text
-                    : `${block.text.slice(0, PASSAGE_MAX_CHARS).trimEnd()}…`,
-        }))
-}
-
-function searchPages(pages, query, projectId, projectName, semanticHints = null) {
+function searchPages(pages, query, projectId, projectName) {
     return pages
-        .map(page => {
-            const match = scoreKnowledgePage(page, query)
-            const semantic = semanticHints ? semanticHints.get(page.slug) || null : null
-            if (!match && !semantic) return null
-            if (match) {
-                return {
-                    page,
-                    match: {
-                        score: match.score + (semantic ? 5 : 0),
-                        matchedTerms: match.matchedTerms,
-                    },
-                    semanticMatch: false,
-                }
-            }
-            return {
-                page,
-                match: {
-                    score: Math.max(1, 20 - (semantic.rank || 0)),
-                    matchedTerms: 1,
-                },
-                semanticMatch: true,
-            }
-        })
-        .filter(Boolean)
-        .map(({ page, match, semanticMatch }) => ({
+        .map(page => ({ page, match: scoreKnowledgePage(page, query) }))
+        .filter(({ match }) => match)
+        .map(({ page, match }) => ({
             projectId,
             ...(projectName ? { projectName } : {}),
             slug: page.slug,
@@ -252,8 +218,7 @@ function searchPages(pages, query, projectId, projectName, semanticHints = null)
             summary: page.summary || '',
             revision: Number(page.revision) || 0,
             updatedAt: toIso(page.updatedAt),
-            passages: semanticMatch ? firstPassages(page) : findPassages(page, query),
-            ...(semanticMatch ? { semanticMatch: true } : {}),
+            passages: findPassages(page, query),
             ...(isManagedNewsSlug(page.slug) ? { external: true } : {}),
             score: match.score,
             matchedTerms: match.matchedTerms,
@@ -274,57 +239,20 @@ async function loadMemberProjects(db, userId) {
     return snapshot.docs.map(doc => ({ id: doc.id, name: (doc.data() || {}).name || doc.id }))
 }
 
-// Which of the member's projects and slugs have pages matching the query in the search index
-// (hybrid lexical + semantic when embeddings are configured). Only a hint for what to scan:
-// everything returned to callers is still read fresh from Firestore so withdrawn/rebuilding pages
-// never appear.
-async function findCandidatePagesInIndex({ typesense, query, projectIds, generateEmbedding }) {
+// Which of the member's projects have pages matching the query, by the search index. Only a hint for
+// what to scan: what is returned is read fresh from Firestore.
+async function findCandidateProjectsInIndex({ typesense, query, projectIds }) {
     if (!typesense?.isTypesenseConfigured?.() || !projectIds.length) return null
-    const filter =
-        projectIds.length === 1
-            ? `projectId:=${typesense.formatTypesenseFilterValue(projectIds[0])}`
-            : `projectId:=[${projectIds.map(typesense.formatTypesenseFilterValue).join(',')}]`
-    const embed =
-        typeof generateEmbedding === 'function'
-            ? generateEmbedding
-            : require('../Typesense/searchEmbeddings').generateSearchEmbedding
-    const embedding =
-        typeof typesense.hybridSearchTypesenseDocuments === 'function'
-            ? await embed(query, { cacheQuery: true }).catch(() => null)
-            : null
-    const response =
-        embedding && typeof typesense.hybridSearchTypesenseDocuments === 'function'
-            ? await typesense.hybridSearchTypesenseDocuments(WIKI_SEARCH_COLLECTION, query, {
-                  filterBy: filter,
-                  perPage: 50,
-                  embedding,
-              })
-            : await typesense.searchTypesenseDocuments(WIKI_SEARCH_COLLECTION, query, {
-                  filterBy: filter,
-                  perPage: 50,
-              })
-    const hits = Array.isArray(response?.hits) ? response.hits : []
-    const isHybrid = response?.hybrid === true
-    const orderedProjects = []
-    const semanticByProject = new Map()
-    hits.forEach((hit, rankIndex) => {
-        if (hit.projectId && !orderedProjects.includes(hit.projectId)) orderedProjects.push(hit.projectId)
-        if (isHybrid && hit.projectId && hit.slug) {
-            if (!semanticByProject.has(hit.projectId)) semanticByProject.set(hit.projectId, new Map())
-            const projectMap = semanticByProject.get(hit.projectId)
-            if (!projectMap.has(hit.slug)) {
-                projectMap.set(hit.slug, {
-                    rank: rankIndex,
-                    vectorDistance: hit._vectorDistance,
-                    hybridScore: hit._hybridScore,
-                })
-            }
-        }
+    const filter = `projectId:=[${projectIds.map(typesense.formatTypesenseFilterValue).join(',')}]`
+    const { hits } = await typesense.searchTypesenseDocuments(WIKI_SEARCH_COLLECTION, query, {
+        filterBy: filter,
+        perPage: 50,
     })
-    return {
-        projectIds: orderedProjects.slice(0, MAX_TYPESENSE_CANDIDATE_PROJECTS),
-        semanticByProject,
-    }
+    const ordered = []
+    hits.forEach(hit => {
+        if (hit.projectId && !ordered.includes(hit.projectId)) ordered.push(hit.projectId)
+    })
+    return ordered.slice(0, MAX_TYPESENSE_CANDIDATE_PROJECTS)
 }
 
 async function filterProjectsWithWiki(db, projects) {
@@ -345,7 +273,6 @@ async function searchKnowledgeBase({
     allProjects = false,
     limit = DEFAULT_RESULTS,
     loadTypesense = () => require('../typesenseHelper'),
-    generateEmbedding = null,
 }) {
     const queryText = String(rawQuery || '').trim()
     const query = parseSearchQuery(queryText)
@@ -355,28 +282,23 @@ async function searchKnowledgeBase({
     let projects
     let scope = 'project'
     let scannedAllCandidates = true
-    let semanticByProject = new Map()
     if (allProjects) {
         scope = 'all_projects'
         const memberProjects = await loadMemberProjects(db, userId)
-        let candidateInfo = null
+        let candidateIds = null
         try {
-            candidateInfo = await findCandidatePagesInIndex({
+            candidateIds = await findCandidateProjectsInIndex({
                 typesense: loadTypesense(),
                 query: queryText,
                 projectIds: memberProjects.map(project => project.id),
-                generateEmbedding,
             })
         } catch (error) {
             console.warn('[knowledge base] Wiki search index unavailable; scanning wikis directly', {
                 error: error.message,
             })
         }
-        if (candidateInfo) {
-            projects = candidateInfo.projectIds
-                .map(id => memberProjects.find(project => project.id === id))
-                .filter(Boolean)
-            semanticByProject = candidateInfo.semanticByProject
+        if (candidateIds) {
+            projects = candidateIds.map(id => memberProjects.find(project => project.id === id)).filter(Boolean)
         } else {
             const withWiki = await filterProjectsWithWiki(db, memberProjects)
             scannedAllCandidates = withWiki.length <= MAX_FALLBACK_PROJECTS
@@ -385,33 +307,12 @@ async function searchKnowledgeBase({
     } else {
         const snapshot = await db.doc(`projects/${projectId}`).get()
         projects = [{ id: projectId, name: (snapshot.exists && snapshot.data()?.name) || projectId }]
-        try {
-            const candidateInfo = await findCandidatePagesInIndex({
-                typesense: loadTypesense(),
-                query: queryText,
-                projectIds: [projectId],
-                generateEmbedding,
-            })
-            if (candidateInfo) semanticByProject = candidateInfo.semanticByProject
-        } catch (error) {
-            console.warn('[knowledge base] Single-project wiki hybrid lookup skipped; using Firestore scan', {
-                error: error.message,
-            })
-        }
     }
 
     const results = []
     for (const project of projects) {
         const pages = await loadVisiblePages(db, project.id)
-        results.push(
-            ...searchPages(
-                pages,
-                query,
-                project.id,
-                scope === 'all_projects' ? project.name : null,
-                semanticByProject.get(project.id) || null
-            )
-        )
+        results.push(...searchPages(pages, query, project.id, scope === 'all_projects' ? project.name : null))
     }
     const ranked = rank(results).slice(0, max)
     return {

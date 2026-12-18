@@ -11,9 +11,12 @@ import {
     getNativeStatusColumnTop,
     getStatusColumnBottomLimit,
     getStatusColumnRight,
+    STATUS_COLUMN_BUTTON_SIZES,
     STATUS_COLUMN_PRIMARY_SIZE,
     getStatusColumnTop,
+    getStatusRowGeometry,
     hasStatusColumn,
+    hasStatusRow,
     resolveStatusColumnLayout,
     STATUS_COLUMN_TOP_CHANGE_EVENT,
 } from './statusColumnLayout'
@@ -66,21 +69,47 @@ const subscribeNativeTop = listener => {
  * that fits above the "+". Re-renders on resize and orientation changes (useWindowSize), which move
  * or remove the column (a fold, a 180° turn), and when the native iOS shell reports a new occlusion
  * top (e.g. a Live Activity appearing or ending in the column).
+ *
+ * `allowRow` (AT-3318): the top bars only. Where the status bar is a strip across the top instead (the
+ * iPhone Duo's inner display in portrait, hasStatusRow), the same claim draws the buttons in one row
+ * there: `row` is true and `left`/`width` describe the room between the screen's left edge and the
+ * clock. Detail views and sheets keep their own rows there, so they leave `allowRow` off.
  */
 export default function useStatusColumn({
     enabled = true,
     groups = [],
     collapsibleGold = false,
     withPrimary = false,
+    allowRow = false,
 } = {}) {
     useWindowSize()
     const nativeTop = useSyncExternalStore(subscribeNativeTop, getNativeStatusColumnTop, () => null)
     const insets = typeof window === 'undefined' ? null : getSafeAreaInsets()
-    const inColumn = enabled && !!insets && hasStatusColumn(insets.right)
+    const inRow = enabled && allowRow && !!insets && hasStatusRow(insets)
+    const inColumn = inRow || (enabled && !!insets && hasStatusColumn(insets.right))
     const owner = useColumnClaim(inColumn)
     const keyboardVisible = useVirtualKeyboardVisible()
-    const keyboardInset = useVirtualKeyboardInset(inColumn && keyboardVisible)
+    const keyboardInset = useVirtualKeyboardInset(inColumn && !inRow && keyboardVisible)
     if (!inColumn) return { inColumn: false, owner: false }
+    // The row sits in the status bar's own strip, above everything the keyboard can cover, and has
+    // room for every button at the full touch size, Gold included.
+    if (inRow) {
+        const row = getStatusRowGeometry(insets, window.innerWidth)
+        return {
+            inColumn: true,
+            row: true,
+            owner,
+            top: row.top,
+            left: row.left,
+            right: row.right,
+            width: row.width,
+            height: row.height,
+            buttonSize: STATUS_COLUMN_BUTTON_SIZES[0],
+            goldInMore: false,
+            maxHeight: null,
+            primary: null,
+        }
+    }
     const top = getStatusColumnTop(window.innerWidth, getLayoutHeightWithoutKeyboard(), nativeTop)
     // Send sits above the app-wide "+" when reading, and above the keyboard when typing.
     const bottomLimit = getStatusColumnBottomLimit(
@@ -99,6 +128,7 @@ export default function useStatusColumn({
     })
     return {
         inColumn: true,
+        row: false,
         owner,
         top,
         buttonSize,

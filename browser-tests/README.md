@@ -635,6 +635,23 @@ and outside assistant mode.
 node browser-tests/at2911/run.js
 ```
 
+### `at3318/` — iPhone Duo portrait: the top bar in the status strip
+
+The Duo's inner display in portrait (669×951) has the status bar as an 84px strip across the top.
+Mounts the real `TopBarContainer` → `TopBarMobile` (with the Anna | App switch, as in AnnaShell's
+phone layout) and the real `MainSectionTabsHeader` below a drawn stand-in for the iOS clock and
+ring, emulating `env(safe-area-inset-*)` through the probe. Asserts the row sits in the strip and
+before the clock, 44px targets without overlap, the old row gone, the section card still there,
+taps (search, switch, ⋯ panel below the button), in light and dark and without the switch; and
+that a plain iPhone, the outer display, inner landscape and desktop are unchanged. Synthetic data,
+no network. `SCREENSHOTS=1` writes PNGs; `--before` takes screenshots without assertions (for
+master).
+
+```bash
+node browser-tests/at3318/run.js
+node browser-tests/at3318/run.js --webkit
+```
+
 ### `section-tabs/` — every root tab label fits on a phone
 
 Renders the real `MainSectionTabsHeader` at the widths the app gives it on 320–419 px phones (a

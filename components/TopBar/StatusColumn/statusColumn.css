@@ -86,3 +86,48 @@
     align-items: center !important;
     justify-content: center !important;
 }
+
+/* AT-3318: the iPhone Duo's inner display in portrait has the status bar as a strip across the top.
+   The same capsules run in one row there (StatusColumnBar `row`), left of the clock. */
+.status-row-bar {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 10px; /* STATUS_COLUMN_GROUP_GAP */
+}
+/* The outer slots grow from zero (index.html forces flex-basis: auto, so width: 0 + flex-grow), and
+   never shrink below their capsule. */
+.status-row-slot {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+}
+.status-row-slot-start,
+.status-row-slot-end {
+    width: 0;
+    flex-grow: 1;
+    min-width: max-content;
+}
+.status-row-slot-start {
+    justify-content: flex-start;
+}
+.status-row-slot-center {
+    justify-content: center;
+}
+.status-row-slot-end {
+    justify-content: flex-end;
+}
+.status-row-bar .status-column-capsule {
+    flex-direction: row;
+    width: auto;
+    height: 100%;
+}
+/* The Anna | App switch lies on its side again in the row. */
+.status-row-bar .status-column-capsule .anna-view-switch-icons {
+    flex-direction: row;
+}
+/* Gold keeps its row layout (coin beside the amount) and drops its own pill inside the glass. */
+.status-row-bar .status-row-gold {
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+}

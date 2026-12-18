@@ -679,44 +679,6 @@ Tests: the AT-3243 block of `ChatUi/ChatUiCard.test.js` (popup opened with the t
 written, cancel, picked date and Someday feedback, Done unchanged, row layout, accessibility, the
 kept line on model cards and on two-task cards, an old pressed Postpone).
 
-**A card's object opens the same way in every chat (AT-3317, 2026-12-17).** Reported on the iPhone
-Duo: a tap on a generated task card did nothing; Karsten wants the cards to work in every chat, not
-only in Assistant Mode. Decided with him: in Anna a card opens like an Anna link (beside the chat in
-Both, otherwise the App view), and the task comment popup draws full cards, actions included.
-
-- **Cause.** `ChatUiObjectCard` (ObjectCard and every ObjectList row) and an in-app `Link` were plain
-  touchables that called `URLTrigger.processUrl` themselves. `AnnaShell.interceptLink` only sees
-  `a[href]`, so in Anna only (a phone, the Duo's outer display, the chat-only view) the tap moved the
-  app hidden behind the chat: the same defect AT-3316 fixed for task chips. The artifact card already
-  was a real link (AT-3209), which is why artifacts opened and tasks did not.
-- **One link for every card destination**: `ChatUi/ChatUiOpenLink.js`. On the web a `TouchableOpacity`
-  with `href` (React Native Web renders `<a>`) at `getAppLinkOrigin()`, checked by
-  `getSafeNavigationUrl`. Anna's capture handler takes the click first; anywhere else a plain click
-  `preventDefault`s and runs the router (whose route still checks access, and the card itself is read
-  with the viewer's own access as before); a modified click is the browser's. The card's buttons, forms
-  and pickers are unchanged.
-- **Hosts.** `ChatUiNavigationContext` runs before the router (the comment popup closes itself,
-  `onNavigateAway`); `ChatUiOpenerContext` lets a host take the path instead. AnnaShell provides it
-  around its `TaskChatPopup`, which sits outside the shell's click capture (AT-3244), so a card in
-  that popup closes it and opens through `present` like the popup's "Open chat"
-  (`openChatUiPathFromPopup`); a path Anna does not open goes to the router.
-- **The comment popup draws cards** (`Comment` via `CommentsList`, which passes the chat: `users` is
-  the `contacts` collection, and no card while the answer is loading). `ChatUiMessageCards` is the one
-  renderer for MessageItemBody and the popup (tool cards, then the model's card; MCP-stamped cards on a
-  member's comment). In the popup the cards sit on a `colors.Surface` panel inside the navy bubble,
-  and that bubble takes the bubble maximum width (`CHAT_BUBBLE_MAX_WIDTH`), else titles were cut to a
-  word beside "Open".
-- **Gotcha: the popup composer's focus.** On the desktop popover the focused composer shows its tool
-  row. A `mousedown` on a card blurred it, the row folded, the thread moved about 64px under the
-  pointer and the `click` landed elsewhere (nothing happened). The cards panel `preventDefault`s
-  `mousedown` (`keepComposerFocus`) except on text fields.
-- Not changed: a Link to a path Anna does not open (e.g. settings) still goes to the router in Anna,
-  as before.
-
-Tests: `ChatUi/ChatUiOpenLink.test.js`, the AT-3317 blocks of `Comment.test.js`, `CommentsList.test.js`
-and `AnnaShell.test.js`, `ChatUiCard.test.js`, and `browser-tests/at3317` (`--expect-broken` with a
-build of the old code reproduces the defect).
-
 **Cards outside the thread** (2026-12-03). Only the app's thread draws cards; every other surface
 reads text, and an answer may be a card with little or no text. One rule set, in
 `functions/Assistant/chatUi/chatUiText.js` and its app twin

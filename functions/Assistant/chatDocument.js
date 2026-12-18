@@ -29,26 +29,6 @@ function isDocument(mime = '', name = '') {
     )
 }
 
-function splitTextSections(text, sectionSize = 4000) {
-    const pages = []
-    const offsets = []
-    let start = 0
-    while (start < text.length) {
-        let end = Math.min(start + sectionSize, text.length)
-        if (end < text.length) {
-            const lookback = Math.min(1000, Math.floor(sectionSize / 4))
-            const tail = text.slice(end - lookback, end)
-            const boundary = end - lookback + Math.max(tail.lastIndexOf(' '), tail.lastIndexOf('\n'))
-            if (boundary > start + sectionSize - lookback) end = boundary + 1
-            if (/[\uD800-\uDBFF]$/.test(text[end - 1])) end--
-        }
-        offsets.push(start)
-        pages.push(text.slice(start, end))
-        start = end
-    }
-    return { pages, offsets }
-}
-
 async function extractDocument({ buffer, fileName, mimeType }) {
     if (isPdf(mimeType, fileName)) return require('./chatPdf').extractPdfPages(buffer, MAX_CHARS, MAX_PAGES)
     if (!isDocument(mimeType, fileName)) throw new Error('Unsupported document format')
@@ -57,7 +37,19 @@ async function extractDocument({ buffer, fileName, mimeType }) {
     if (!result.extractedText) throw new Error('Could not extract document text')
     const text = result.extractedText.slice(0, MAX_CHARS)
     // Office and plain text have no reliable physical page boundaries.
-    const { pages } = splitTextSections(text)
+    const pages = []
+    let start = 0
+    while (start < text.length) {
+        let end = Math.min(start + 4000, text.length)
+        if (end < text.length) {
+            const tail = text.slice(end - 1000, end)
+            const boundary = end - 1000 + Math.max(tail.lastIndexOf(' '), tail.lastIndexOf('\n'))
+            if (boundary > start + 3000) end = boundary + 1
+            if (/[\uD800-\uDBFF]$/.test(text[end - 1])) end--
+        }
+        pages.push(text.slice(start, end))
+        start = end
+    }
     return { unit: 'section', pages, totalPages: pages.length, truncated: !!result.truncated }
 }
 
@@ -263,20 +255,4 @@ async function runDocumentTool(name, args, attachment, fetchFile, mcp = false) {
     }
 }
 
-function searchText(text, query, offset = 0) {
-    if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Invalid offset')
-    const normalizedText = String(text || '')
-    if (!normalizedText) return { matches: [], totalMatches: 0, next: null }
-    const { pages, offsets } = splitTextSections(normalizedText)
-    const result = search(pages, query, offset)
-    return {
-        ...result,
-        matches: result.matches.map(match => ({
-            section: match.page,
-            offset: offsets[match.page - 1] ?? 0,
-            excerpt: match.excerpt,
-        })),
-    }
-}
-
-module.exports = { isDocument, loadDocument, preview, runDocumentTool, search, searchText, splitTextSections }
+module.exports = { isDocument, loadDocument, preview, runDocumentTool }

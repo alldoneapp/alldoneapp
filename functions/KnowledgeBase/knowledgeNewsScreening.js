@@ -51,17 +51,14 @@ const {
     getNewsPageAssistantCutoffAt,
     getNewsPageTexts,
     getNewsScreeningPausedSince,
-    getNewsSearchMaxLookbackDays,
     normalizeLanguageCode,
     resolveNewsScreeningSettings,
     resolveNewsSearchLanguages,
 } = require('./knowledgeNewsModel')
 const { KNOWLEDGE_PAGE_MAX_CHARS, getKnowledgePagePath } = require('./knowledgeBaseModel')
 
-// Bumped when the derivation rules change, so the topics are derived again (v2: smart per-topic
-// language selection instead of always searching in both app language and English).
-const TOPIC_RULES_VERSION = 2
-const MAX_SEARCHES_PER_TOPIC = 2
+// Bumped when the derivation rules change, so the topics are derived again.
+const TOPIC_RULES_VERSION = 1
 const CANDIDATE_SNIPPET_MAX_CHARS = 600
 const ENTRY_TITLE_MAX_CHARS = 140
 const ENTRY_WHAT_MAX_CHARS = 400
@@ -152,12 +149,11 @@ function getTopicRefusal(topic, { privateTerms = [] } = {}) {
 function buildTopicSystemPrompt({ projectName, language }) {
     const languageName = getLanguageName(language)
     return [
-        `You prepare a periodic news screening for the project "${projectName}" in Alldone.`,
+        `You prepare a daily news screening for the project "${projectName}" in Alldone.`,
         'From the project description in the next message, derive 3 to 6 PUBLIC search topics for news about what happens outside the project: its market and industry, technologies it uses or builds, regulation and standards that affect it, the product category it competes in.',
-        "Privacy rules: the topics and search queries are sent to an external search provider. Never include names of customers, partners, suppliers or people, internal code names, the project's own name, numbers, budgets, prices, dates, deadlines, or places smaller than a country. Use only general, publicly meaningful terms.",
+        "Privacy rules: the topics are sent to an external search provider. Never include names of customers, partners, suppliers or people, internal code names, the project's own name, numbers, budgets, prices, dates, deadlines, or places smaller than a country. Use only general, publicly meaningful terms.",
         'Each topic is 1 to 5 words, specific enough to find news (not just "technology"), and different from the others.',
-        `Give each topic a short display label ("topic") in ${languageName}, and a "searches" list of 1 search query (at most 2) with { "query", "language" } (ISO 639-1 code such as "en", "de", "es", "fr").`,
-        'Language rule: for each topic, choose ONLY the language where relevant public news is actually published. Default to 1 language per topic: e.g. English ("en") for international tech, AI, SaaS or global markets; German ("de") for German/DACH regulation, local institutions, family or domestic topics; another language only if the project clearly operates in that market. Do NOT translate every topic into two languages by default — include a second language for a topic only when both language spheres carry meaningfully distinct news that matters to this project.',
+        `Give each topic in ${languageName} ("topic") and in English ("english").`,
         'If the description does not say enough for useful topics, return an empty list.',
         'Call save_search_topics exactly once.',
     ].join('\n')
@@ -170,7 +166,7 @@ function createTopicTools(decision) {
                 type: 'function',
                 function: {
                     name: 'save_search_topics',
-                    description: 'Save the derived public search topics and their language-appropriate queries.',
+                    description: 'Save the derived public search topics.',
                     parameters: {
                         type: 'object',
                         properties: {
@@ -180,19 +176,9 @@ function createTopicTools(decision) {
                                     type: 'object',
                                     properties: {
                                         topic: { type: 'string' },
-                                        searches: {
-                                            type: 'array',
-                                            items: {
-                                                type: 'object',
-                                                properties: {
-                                                    query: { type: 'string' },
-                                                    language: { type: 'string' },
-                                                },
-                                                required: ['query', 'language'],
-                                            },
-                                        },
+                                        english: { type: 'string' },
                                     },
-                                    required: ['topic', 'searches'],
+                                    required: ['topic', 'english'],
                                 },
                             },
                         },
@@ -209,99 +195,33 @@ function createTopicTools(decision) {
     }
 }
 
-function sanitizeTopicSearches(entry, { privateTerms = [], defaultLanguage = 'en' } = {}) {
-    const label = cleanTopic(entry?.topic)
-    const rawSearches = Array.isArray(entry?.searches) ? entry.searches : null
-    if (rawSearches) {
-        const kept = []
-        const seen = new Set()
-        let firstRefusal = null
-        for (const candidate of rawSearches) {
-            const query = cleanTopic(candidate?.query)
-            const language = normalizeLanguageCode(candidate?.language || defaultLanguage)
-            const refusal = getTopicRefusal(query, { privateTerms })
-            if (refusal) {
-                if (!firstRefusal) firstRefusal = refusal
-                continue
-            }
-            const key = query.toLowerCase()
-            if (seen.has(key)) continue
-            seen.add(key)
-            kept.push({ query, language })
-            if (kept.length >= MAX_SEARCHES_PER_TOPIC) break
-        }
-        return { searches: kept, refusal: kept.length ? null : firstRefusal || 'empty' }
-    }
-    // Backwards-compatible fallback when a model answers with the legacy { topic, english } shape.
-    const english = cleanTopic(entry?.english)
-    if (english) {
-        const refusal = getTopicRefusal(english, { privateTerms })
-        if (refusal) return { searches: [], refusal }
-        if (english.toLowerCase() !== label.toLowerCase() && defaultLanguage !== 'en') {
-            return {
-                searches: [
-                    { query: label, language: defaultLanguage },
-                    { query: english, language: 'en' },
-                ],
-                refusal: null,
-            }
-        }
-        return { searches: [{ query: english, language: 'en' }], refusal: null }
-    }
-    return { searches: label ? [{ query: label, language: defaultLanguage }] : [], refusal: label ? null : 'empty' }
-}
-
-function sanitizeDerivedTopics(rawTopics, { privateTerms = [], defaultLanguage = 'en' } = {}) {
+function sanitizeDerivedTopics(rawTopics, { privateTerms = [] } = {}) {
     const kept = []
     const dropped = []
     const seen = new Set()
-    const normalizedDefault = normalizeLanguageCode(defaultLanguage)
     for (const entry of Array.isArray(rawTopics) ? rawTopics : []) {
         const label = cleanTopic(entry?.topic)
-        const labelRefusal = getTopicRefusal(label, { privateTerms })
-        if (labelRefusal) {
-            dropped.push(labelRefusal)
-            continue
-        }
-        const { searches, refusal } = sanitizeTopicSearches(entry, {
-            privateTerms,
-            defaultLanguage: normalizedDefault,
-        })
-        if (!searches.length) {
-            if (refusal) dropped.push(refusal)
+        const english = cleanTopic(entry?.english) || label
+        const refusal = getTopicRefusal(label, { privateTerms }) || getTopicRefusal(english, { privateTerms })
+        if (refusal) {
+            dropped.push(refusal)
             continue
         }
         const key = label.toLowerCase()
         if (seen.has(key)) continue
         seen.add(key)
-        kept.push({ label, searches })
+        kept.push({ label, english })
         if (kept.length >= MAX_NEWS_TOPICS) break
     }
     return { topics: kept, dropped }
 }
 
-function collectDerivedTopicLanguages(topics = [], fallback = []) {
-    const seen = new Set()
-    const result = []
-    for (const topic of Array.isArray(topics) ? topics : []) {
-        if (!Array.isArray(topic?.searches)) continue
-        for (const entry of topic.searches) {
-            const code = normalizeLanguageCode(entry?.language)
-            if (seen.has(code)) continue
-            seen.add(code)
-            result.push(code)
-        }
-    }
-    return result.length ? result : fallback
-}
-
 /**
- * The searches of one run: for a derived topic its language-appropriate `searches` (typically one
- * query in the language where news actually appears; falls back to the legacy `{ label, english }`
- * shape when reading older state), for a topic a member typed the topic as typed. When there are
- * more than MAX_NEWS_SEARCHES_PER_RUN, the start rotates with `cursor`, so every topic gets its turn.
+ * The searches of one night: for a derived topic one query per language (the payer's language and
+ * English, deduplicated), for a topic a member typed the topic as typed. When there are more than
+ * MAX_NEWS_SEARCHES_PER_RUN, the start rotates with `cursor`, so every topic gets its turn.
  */
-function buildNewsQueries({ topics, languages = ['en'], memberTopics = false, cursor = 0 }) {
+function buildNewsQueries({ topics, languages, memberTopics = false, cursor = 0 }) {
     const all = []
     const seen = new Set()
     const add = (query, language, topic) => {
@@ -313,13 +233,7 @@ function buildNewsQueries({ topics, languages = ['en'], memberTopics = false, cu
     }
     for (const topic of topics) {
         if (memberTopics) {
-            add(topic, languages[0] || 'en', topic)
-            continue
-        }
-        if (Array.isArray(topic?.searches) && topic.searches.length) {
-            topic.searches.forEach(entry =>
-                add(entry?.query, normalizeLanguageCode(entry?.language || languages[0]), topic.label)
-            )
+            add(topic, languages[0], topic)
             continue
         }
         languages.forEach(language =>
@@ -372,12 +286,11 @@ function isSearchConfigured() {
     }
 }
 
-function getSearchWindowDays(state = {}, now, intervalDays) {
+function getSearchWindowDays(state = {}, now) {
     const last = Number(state.lastSuccessfulRunAt)
     if (!Number.isFinite(last)) return NEWS_FIRST_RUN_LOOKBACK_DAYS
     const days = Math.ceil((now - last) / DAY_MS) + 1
-    const maxLookback = getNewsSearchMaxLookbackDays(intervalDays)
-    return Math.min(maxLookback, Math.max(2, days))
+    return Math.min(NEWS_MAX_LOOKBACK_DAYS, Math.max(2, days))
 }
 
 // ---- 3. Deterministic checks ----
@@ -1054,10 +967,10 @@ async function runNewsScreening({
     const now = clock()
     const previous = { ...(knowledgeBase.newsScreeningState || {}) }
     const language = normalizeLanguageCode(ownerData?.language)
-    const fallbackLanguages = resolveNewsSearchLanguages(language)
+    const languages = resolveNewsSearchLanguages(language)
     const settings = resolveNewsScreeningSettings(knowledgeBase)
     const stats = { result: null, searches: 0, searchFailures: 0, results: 0, candidates: 0, created: 0, updated: 0 }
-    const state = { ...previous, language, lastRunAt: now, lastRunId: runId }
+    const state = { ...previous, languages, language, lastRunAt: now, lastRunId: runId }
     if (!Number.isFinite(state.firstRunAt)) state.firstRunAt = now
     const finish = (result, extra = {}) => {
         stats.result = result
@@ -1076,7 +989,6 @@ async function runNewsScreening({
     let topics
     if (settings.topics) {
         topics = settings.topics
-        state.languages = []
         const editedAgainst = knowledgeBase.newsScreening?.topicsDescriptionFingerprint
         state.descriptionChangedSinceTopicsEdit = !!editedAgainst && editedAgainst !== fingerprint
     } else {
@@ -1091,10 +1003,7 @@ async function runNewsScreening({
                 tools: createTopicTools(decision),
             })
             const privateTerms = await loadPrivateTerms(db, projectData)
-            const { topics: derived, dropped } = sanitizeDerivedTopics(decision.topics, {
-                privateTerms,
-                defaultLanguage: language,
-            })
+            const { topics: derived, dropped } = sanitizeDerivedTopics(decision.topics, { privateTerms })
             state.derivedTopics = derived
             state.descriptionFingerprint = fingerprint
             state.topicsLanguage = language
@@ -1103,7 +1012,6 @@ async function runNewsScreening({
             stats.topicsDropped = dropped.length
         }
         topics = state.derivedTopics || []
-        state.languages = collectDerivedTopicLanguages(topics, fallbackLanguages)
         state.descriptionChangedSinceTopicsEdit = false
     }
     if (!topics.length) return finish('skipped', { skipReason: 'no_topics' })
@@ -1111,12 +1019,12 @@ async function runNewsScreening({
     // 2. Search
     const { queries, nextCursor } = buildNewsQueries({
         topics,
-        languages: state.languages?.length ? state.languages : fallbackLanguages,
+        languages,
         memberTopics: !!settings.topics,
         cursor: previous.queryCursor,
     })
     state.queryCursor = nextCursor
-    const days = getSearchWindowDays(previous, now, settings.intervalDays)
+    const days = getSearchWindowDays(previous, now)
     const windowStart = now - days * DAY_MS
     const results = []
     for (const [index, entry] of queries.entries()) {

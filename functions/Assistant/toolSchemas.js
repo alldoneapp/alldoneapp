@@ -739,38 +739,18 @@ const toolSchemas = {
         function: {
             name: 'get_chats',
             description:
-                'Retrieves recent chat threads across accessible projects, or reads one specific thread by chatId + projectId + chatType (e.g. a task, topic, note, goal, contact or artifact discussion found via search). Use this when listing chats by timeframe, project, or chat type without keyword search, or to inspect a specific thread. Defaults to topic chats only when listing and returns each matched thread with recent message history. Messages with uploaded files list them in `attachments` (readable via read_chat_document/search_chat_document). An assistant message that showed cards lists them in `cards`: the plain text of each card and what was chosen or done.',
+                'Retrieves recent chat threads across accessible projects. Use this when the user asks to list, show, or review chats/topics by timeframe, project, or chat type without relying on keyword search. Defaults to topic chats only and returns each matched thread with recent message history. An assistant message that showed cards lists them in `cards`: the plain text of each card and what was chosen or done.',
             parameters: {
                 type: 'object',
                 properties: {
-                    chatId: {
-                        type: 'string',
-                        description:
-                            'Optional: ID of one specific chat/object thread to read directly (e.g. a task ID, topic ID, note ID, goal ID, contact ID or artifact ID). Requires projectId (or projectName).',
-                    },
-                    chatType: {
-                        type: 'string',
-                        enum: ['topics', 'tasks', 'notes', 'contacts', 'goals', 'skills', 'assistants', 'artifacts'],
-                        description:
-                            'Optional: thread type when reading a specific thread with chatId. Defaults to "topics".',
-                    },
                     types: {
                         type: 'array',
                         items: {
                             type: 'string',
-                            enum: [
-                                'topics',
-                                'tasks',
-                                'notes',
-                                'contacts',
-                                'goals',
-                                'skills',
-                                'assistants',
-                                'artifacts',
-                            ],
+                            enum: ['topics', 'tasks', 'notes', 'contacts', 'goals', 'skills', 'assistants'],
                         },
                         description:
-                            'Optional: chat types to include when listing threads. Defaults to ["topics"]. Use this to include task chats, artifact chats or other object chat types.',
+                            'Optional: chat types to include. Defaults to ["topics"]. Use this to include task chats or other object chat types.',
                     },
                     date: {
                         type: 'string',
@@ -785,7 +765,7 @@ const toolSchemas = {
                     projectId: {
                         type: 'string',
                         description:
-                            'Optional: limit chats to a specific accessible project ID (required with chatId unless projectName is given). If both projectId and projectName are provided, projectId takes precedence.',
+                            'Optional: limit chats to a specific accessible project ID. If both projectId and projectName are provided, projectId takes precedence.',
                     },
                     projectName: {
                         type: 'string',
@@ -1812,7 +1792,7 @@ const toolSchemas = {
         function: {
             name: 'search',
             description:
-                'Text search across tasks, notes, goals, contacts, chats, assistants, and artifacts. Use this to find items by keywords in their name/content, AND to look up a task by its human-readable task ID. Every task has an ID shaped like "FE-1452" (two-letter project prefix + number); the index also matches the ID written without the hyphen ("FE1452") or with a space ("FE 1452"), so pass whatever form the user typed straight through as the query. This is the correct and fastest way to answer "what is task FE-1452?" - never enumerate tasks with get_tasks to hunt for an ID. Requires a meaningful search query (not just a date). For listing tasks by date or status without text search, use get_tasks instead. For listing chats by timeframe or project without a keyword query, use get_chats. Project wiki pages are not covered here: search them with search_knowledge.',
+                'Text search across tasks, notes, goals, contacts, chats, and assistants. Use this to find items by keywords in their name/content, AND to look up a task by its human-readable task ID. Every task has an ID shaped like "FE-1452" (two-letter project prefix + number); the index also matches the ID written without the hyphen ("FE1452") or with a space ("FE 1452"), so pass whatever form the user typed straight through as the query. This is the correct and fastest way to answer "what is task FE-1452?" - never enumerate tasks with get_tasks to hunt for an ID. Requires a meaningful search query (not just a date). For listing tasks by date or status without text search, use get_tasks instead. For listing chats by timeframe or project without a keyword query, use get_chats. Project wiki pages are not covered here: search them with search_knowledge.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1822,7 +1802,7 @@ const toolSchemas = {
                     },
                     type: {
                         type: 'string',
-                        enum: ['all', 'tasks', 'notes', 'goals', 'contacts', 'chats', 'assistants', 'artifacts'],
+                        enum: ['all', 'tasks', 'notes', 'goals', 'contacts', 'chats', 'assistants'],
                         description: 'Type of content to search. Use "all" to search across all types.',
                     },
                     projectId: {
@@ -2332,7 +2312,7 @@ const toolSchemas = {
         function: {
             name: 'get_gmail_attachment',
             description:
-                'Fetch, read or search a Gmail attachment after locating it with search_gmail. Without reading parameters it returns fileName, fileBase64, fileMimeType, fileSizeBytes and source for passing into an external app tool or Gmail draft. Pass `mode`, `page`, `endPage` or `query` to read or search the content of a PDF, Office (DOCX, PPTX, XLSX), text or image attachment directly (same modes as read_chat_document: text, overview, image).',
+                'Fetch a Gmail attachment as base64 after locating it with search_gmail. Use this before calling an external app tool when the user wants to use a PDF or other file found in Gmail. Returns fileName, fileBase64, fileMimeType, fileSizeBytes, and source.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -2354,35 +2334,6 @@ const toolSchemas = {
                         type: 'string',
                         description:
                             'Optional project ID if the Gmail account context must be constrained to a specific connected project.',
-                    },
-                    query: {
-                        type: 'string',
-                        description:
-                            'Optional keyword or phrase to search across all pages or sections of a PDF, Office or text email attachment. Returns ranked matching passages with page numbers.',
-                    },
-                    mode: {
-                        type: 'string',
-                        enum: ['text', 'overview', 'image'],
-                        description:
-                            'Optional document reading mode: "text" reads consecutive pages or sections, "overview" returns short excerpts across all pages, "image" renders a PDF page or returns an image attachment visually.',
-                    },
-                    page: {
-                        type: 'integer',
-                        minimum: 1,
-                        description:
-                            'Optional first PDF page or document section to read (starting at 1), or the PDF page to render when mode is "image".',
-                    },
-                    endPage: {
-                        type: 'integer',
-                        minimum: 1,
-                        description:
-                            'Optional last PDF page or document section inclusive. Defaults to the end of the document.',
-                    },
-                    offset: {
-                        type: 'integer',
-                        minimum: 0,
-                        description:
-                            'Optional offset from `next.offset` to resume a long page or fetch more search matches.',
                     },
                 },
                 required: ['messageId', 'fileName'],
@@ -2952,8 +2903,7 @@ const toolSchemas = {
             name: 'get_notes',
             description:
                 'Retrieve notes. Without noteId it lists notes filtered by date and project: each item has metadata and a short contentPreview, which is an excerpt, not the note content. ' +
-                'To read a note completely, call get_notes again with its noteId and projectId after listing; that returns the note text as content and any embedded files in `attachments` (each with an `artifactId` readable via read_artifact). ' +
-                'Pass `query` together with noteId and projectId to search keywords inside a long note and get ranked matching passages. ' +
+                'To read a note completely, call get_notes again with its noteId and projectId after listing; that returns the note text as content. ' +
                 'A note too large for one response comes in pages: the response then has truncated: true and a nextCursor. Call again with the same noteId, projectId and cursor set to nextCursor, and keep going until truncated is false; join the content of all pages in order. ' +
                 'Never treat a contentPreview or a page with truncated: true as the whole note.',
             parameters: {
@@ -2968,17 +2918,6 @@ const toolSchemas = {
                         type: 'string',
                         description:
                             'Optional: scope to a specific project by ID. Required when noteId is provided. If both projectId and projectName are provided, projectId takes precedence.',
-                    },
-                    query: {
-                        type: 'string',
-                        description:
-                            'Optional: keyword or phrase to search inside one note (requires noteId and projectId; cannot be combined with cursor). Returns ranked matching passages with character offsets; resume more matches with `offset` from `next.offset`.',
-                    },
-                    offset: {
-                        type: 'integer',
-                        minimum: 0,
-                        description:
-                            'Optional: match offset from `next.offset` when searching inside a note with `query`. Only valid together with noteId, projectId and query.',
                     },
                     cursor: {
                         type: 'string',

@@ -6,7 +6,9 @@ import {
     getStatusColumnHeight,
     getStatusColumnRight,
     getStatusColumnTop,
+    getStatusRowGeometry,
     hasStatusColumn,
+    hasStatusRow,
     NATIVE_STATUS_COLUMN_TOP_GLOBAL,
     resolveStatusColumnLayout,
     STATUS_COLUMN_GOLD_HEIGHT,
@@ -128,5 +130,30 @@ describe('statusColumnLayout', () => {
         expect(getStatusColumnCapsuleWidth(44)).toBe(50)
         expect(getStatusColumnRight(84, 44)).toBe(23)
         expect(getStatusColumnRight(84, 40)).toBe(25)
+    })
+
+    // AT-3318: the inner display in portrait (669x951) has the status bar as an 84px strip on top.
+    describe('the strip across the top', () => {
+        it('is found only where the top inset holds a button with room and no right column exists', () => {
+            expect(hasStatusRow({ top: 84, right: 0 })).toBe(true)
+            // A plain iPhone's island (59-62) or notch (47) inset, and an iPad's status bar.
+            expect(hasStatusRow({ top: 62, right: 0 })).toBe(false)
+            expect(hasStatusRow({ top: 47, right: 0 })).toBe(false)
+            expect(hasStatusRow({ top: 24, right: 0 })).toBe(false)
+            // The right column wins (outer display, inner landscape).
+            expect(hasStatusRow({ top: 84, right: 84 })).toBe(false)
+            expect(hasStatusRow({ top: 0, right: 84 })).toBe(false)
+            expect(hasStatusRow()).toBe(false)
+        })
+
+        it('sits on the clock line and stops 12px before the clock', () => {
+            // Measured on the device: clock and ring at x 549-642 and y 28-66 of 669x951.
+            const row = getStatusRowGeometry({ top: 84, right: 0, left: 0 }, 669)
+            expect(row).toEqual({ top: 23, left: 12, right: 132, height: 50, width: 525 })
+            // Its middle is the clock's (48px down), and it ends inside the strip.
+            expect(row.top + row.height / 2).toBe(48)
+            expect(row.top + row.height).toBeLessThanOrEqual(84)
+            expect(669 - row.right).toBeLessThanOrEqual(549 - 12)
+        })
     })
 })

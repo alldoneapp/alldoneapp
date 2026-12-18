@@ -10,7 +10,7 @@ const { resolveScopedSearchParentKey } = require('./scopedSearchParentKey')
 const GLOBAL_PROJECT_ID = 'globalProject'
 const PUBLIC_FOR_ALL = '0'
 const SCOPED_KEY_TTL_SECONDS = 5 * 60
-const EXCLUDED_RESPONSE_FIELDS = 'content,cleanComments,embedding'
+const EXCLUDED_RESPONSE_FIELDS = 'content,cleanComments'
 // Global search's five original tabs share one request. Identity-first ranking expands Notes,
 // Contacts, and Topics into identity + full-text pages, so that request contains eight engine
 // searches; Artifacts and Wiki each send their own request of two. Keep this bound aligned with

@@ -30,11 +30,13 @@ import ChatsButton from '../ChatsButton'
 import StatusColumnMoreButton from './StatusColumnMoreButton'
 
 // `columnButtonSize`: in the iPhone Duo's status-bar column (StatusColumnBar), the buttons stacked as
-// circles of that size.
+// circles of that size. `inRow` (AT-3318): the same circles side by side, in the status bar's strip
+// across the top of the inner display in portrait.
 export default function MobileNotificationArea({
     expandSecondaryBar,
     compact,
     columnButtonSize,
+    inRow = false,
     showMore = true,
     showGoldInMore = false,
 }) {
@@ -93,7 +95,7 @@ export default function MobileNotificationArea({
     const selectedStyle = column ? [selectedTopBarButtonStyle, columnSize] : selectedTopBarButtonStyle
 
     return (
-        <View style={column ? localStyles.columnContainer : localStyles.container}>
+        <View style={column ? [localStyles.columnContainer, inRow && localStyles.rowContainer] : localStyles.container}>
             <TouchableOpacity
                 style={[buttonStyle, { marginLeft: 0 }]}
                 onPress={onPressSearch}
@@ -132,6 +134,7 @@ export default function MobileNotificationArea({
                     selectedStyle={selectedStyle}
                     color={theme.moreVerticalIcon}
                     showGold={showGoldInMore}
+                    panelPosition={inRow ? 'bottom' : 'left'}
                 />
             )}
             {showMore && !column && (
@@ -185,6 +188,9 @@ const localStyles = StyleSheet.create({
         flexDirection: 'column',
         alignItems: 'center',
         gap: 2,
+    },
+    rowContainer: {
+        flexDirection: 'row',
     },
     columnButton: {
         alignItems: 'center',

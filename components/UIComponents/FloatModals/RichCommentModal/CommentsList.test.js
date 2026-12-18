@@ -369,36 +369,3 @@ describe('RichCommentModal CommentsList unread divider (AT-3309)', () => {
         expect(tree.root.findAll(node => node.props?.testID === 'unread-messages-divider')).toHaveLength(0)
     })
 })
-
-// AT-3317: the popup hands every comment its chat, so an answer's cards are drawn and pressed there
-// like in the chat view, and not while the answer is still being written.
-describe('RichCommentModal CommentsList chat cards (AT-3317)', () => {
-    const renderList = (objectType, comment) =>
-        renderer.create(
-            <CommentsList
-                projectId="project-1"
-                objectType={objectType}
-                objectId="object-1"
-                comments={[{ id: 'comment-1', commentText: 'Answer', ...comment }]}
-                archivingEmailKeys={[]}
-                archivedEmailKeys={[]}
-                onNavigateAway={() => {}}
-            />
-        )
-    const commentProps = tree => tree.root.findByType('Comment').props
-
-    test('passes the chat and its comment collection to the comment', () => {
-        expect(commentProps(renderList('tasks'))).toEqual(
-            expect.objectContaining({ objectType: 'tasks', objectId: 'object-1', showCards: true })
-        )
-        expect(commentProps(renderList('topics')).objectType).toBe('topics')
-        // A contact's chat lives under 'contacts', as the popup loads it.
-        expect(commentProps(renderList('users')).objectType).toBe('contacts')
-    })
-
-    test('no cards while the answer is still loading', () => {
-        // A VM run waiting for the user keeps the answer loading (as in the chat view).
-        const tree = renderList('tasks', { isLoading: true, assistantRun: baseRun({ kind: 'plan_review', plan: 'x' }) })
-        expect(commentProps(tree).showCards).toBe(false)
-    })
-})

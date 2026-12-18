@@ -126,3 +126,39 @@ export const resolveStatusColumnLayout = ({ groups = [], top, bottomLimit, colla
 // is fixed to the viewport (like the "+" in getFloatingActionPlacement).
 export const getStatusColumnRight = (safeAreaRight, buttonSize = STATUS_COLUMN_BUTTON_SIZE) =>
     getInsetColumnRight(safeAreaRight, getStatusColumnCapsuleWidth(buttonSize))
+
+// iPhone Duo, inner display in portrait (669x951, AT-3318, 2026-12-18; Karsten: "nicht oben die ganze
+// graue Leiste mit der Zeit nutzen, sondern diese Leiste genauso wie die Seitenleiste"): turned
+// upright, the status bar is not a column on the right but a strip of the same 84px across the top,
+// empty left of the clock and the 5G/Wi-Fi ring. The top bar's buttons float there in one row, as they
+// do in the column, and the bar's own row goes. Measured on the device's screenshot: the clock and
+// ring take x 549-642 (120px from the right edge) and y 28-66, centred 48px from the top, the same
+// 6px past the inset's middle as in the column. No iPhone's notch or island inset (47-62px) holds a
+// button with this margin, so a plain phone keeps its bar. A right column wins where both exist.
+export const STATUS_ROW_SYSTEM_WIDTH = 120
+export const STATUS_ROW_SYSTEM_GAP = 12
+export const STATUS_ROW_EDGE_GAP = 12
+
+export const hasStatusRow = (insets = {}) => !hasStatusColumn(insets.right) && isFloatingActionInInsetColumn(insets.top)
+
+// Where the row sits: across the top inset, centred on the clock's line (getInsetColumnRight measures
+// from the near edge, here the top), from the left edge to just before the clock. Fixed to the
+// viewport like the column: <body> pads the app tree by the top inset.
+export const getStatusRowGeometry = (insets, windowWidth, buttonSize = STATUS_COLUMN_BUTTON_SIZE) => {
+    const height = getStatusColumnCapsuleWidth(buttonSize)
+    return {
+        top: getInsetColumnRight(insets.top, height),
+        left: (insets.left || 0) + STATUS_ROW_EDGE_GAP,
+        right: (insets.right || 0) + STATUS_ROW_SYSTEM_WIDTH + STATUS_ROW_SYSTEM_GAP,
+        height,
+        width: Math.max(
+            0,
+            windowWidth -
+                (insets.left || 0) -
+                STATUS_ROW_EDGE_GAP -
+                (insets.right || 0) -
+                STATUS_ROW_SYSTEM_WIDTH -
+                STATUS_ROW_SYSTEM_GAP
+        ),
+    }
+}

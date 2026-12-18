@@ -15,14 +15,6 @@ const Typesense = require('typesense')
 
 const { getEnvFunctions } = require('./envFunctionsHelper')
 const { buildRecencySortBy } = require('./Typesense/searchRanking')
-const {
-    EMBEDDING_DIMENSIONS,
-    HYBRID_COLLECTIONS,
-    buildDocumentEmbeddingText,
-    generateSearchEmbedding,
-    generateSearchEmbeddingsBatch,
-    isValidEmbeddingVector,
-} = require('./Typesense/searchEmbeddings')
 
 const TASKS_COLLECTION = 'dev_tasks'
 const GOALS_COLLECTION = 'dev_goals'
@@ -72,7 +64,6 @@ const COLLECTION_SCHEMAS = {
         name: GOALS_COLLECTION,
         fields: [
             { name: 'name', type: 'string', optional: true },
-            { name: 'embedding', type: 'float[]', num_dim: EMBEDDING_DIMENSIONS, optional: true },
             { name: 'projectId', type: 'string', facet: true, optional: true },
             { name: 'ownerId', type: 'string', facet: true, optional: true },
             { name: 'creatorId', type: 'string', facet: true, optional: true },
@@ -89,7 +80,6 @@ const COLLECTION_SCHEMAS = {
         fields: [
             { name: 'title', type: 'string', optional: true },
             { name: 'content', type: 'string', optional: true },
-            { name: 'embedding', type: 'float[]', num_dim: EMBEDDING_DIMENSIONS, optional: true },
             { name: 'projectId', type: 'string', facet: true, optional: true },
             { name: 'userId', type: 'string', facet: true, optional: true },
             { name: 'isPublicFor', type: 'string[]', facet: true, optional: true },
@@ -105,7 +95,6 @@ const COLLECTION_SCHEMAS = {
             { name: 'cleanDescription', type: 'string', optional: true },
             { name: 'role', type: 'string', optional: true },
             { name: 'company', type: 'string', optional: true },
-            { name: 'embedding', type: 'float[]', num_dim: EMBEDDING_DIMENSIONS, optional: true },
             { name: 'projectId', type: 'string', facet: true, optional: true },
             { name: 'uid', type: 'string', facet: true, optional: true },
             { name: 'recorderUserId', type: 'string', facet: true, optional: true },
@@ -122,7 +111,6 @@ const COLLECTION_SCHEMAS = {
             { name: 'cleanName', type: 'string', optional: true },
             { name: 'cleanLastComment', type: 'string', optional: true },
             { name: 'cleanComments', type: 'string', optional: true },
-            { name: 'embedding', type: 'float[]', num_dim: EMBEDDING_DIMENSIONS, optional: true },
             { name: 'projectId', type: 'string', facet: true, optional: true },
             { name: 'creatorId', type: 'string', facet: true, optional: true },
             { name: 'isPublicFor', type: 'string[]', facet: true, optional: true },
@@ -139,7 +127,6 @@ const COLLECTION_SCHEMAS = {
             { name: 'title', type: 'string', optional: true },
             { name: 'description', type: 'string', optional: true },
             { name: 'content', type: 'string', optional: true },
-            { name: 'embedding', type: 'float[]', num_dim: EMBEDDING_DIMENSIONS, optional: true },
             { name: 'projectId', type: 'string', facet: true, optional: true },
             { name: 'userId', type: 'string', facet: true, optional: true },
             { name: 'kind', type: 'string', facet: true, optional: true },
@@ -158,7 +145,6 @@ const COLLECTION_SCHEMAS = {
             { name: 'title', type: 'string', optional: true },
             { name: 'summary', type: 'string', optional: true },
             { name: 'content', type: 'string', optional: true },
-            { name: 'embedding', type: 'float[]', num_dim: EMBEDDING_DIMENSIONS, optional: true },
             { name: 'slug', type: 'string', optional: true },
             { name: 'projectId', type: 'string', facet: true, optional: true },
             { name: 'isPublicFor', type: 'string[]', facet: true, optional: true },
@@ -262,26 +248,7 @@ const ensureCollection = async collectionName => {
     if (!ensuredCollections[collectionName]) {
         ensuredCollections[collectionName] = (async () => {
             try {
-                const existing = await client.collections(collectionName).retrieve()
-                if (
-                    HYBRID_COLLECTIONS.has(collectionName) &&
-                    Array.isArray(existing?.fields) &&
-                    !existing.fields.some(field => field && field.name === 'embedding') &&
-                    typeof client.collections(collectionName).update === 'function'
-                ) {
-                    try {
-                        await client.collections(collectionName).update({
-                            fields: [
-                                { name: 'embedding', type: 'float[]', num_dim: EMBEDDING_DIMENSIONS, optional: true },
-                            ],
-                        })
-                    } catch (updateError) {
-                        console.warn(
-                            `Typesense embedding field update skipped (${collectionName}):`,
-                            updateError?.message
-                        )
-                    }
-                }
+                await client.collections(collectionName).retrieve()
             } catch (error) {
                 if (error && error.httpStatus === 404) {
                     const schema = COLLECTION_SCHEMAS[collectionName]
@@ -306,39 +273,12 @@ const ensureCollection = async collectionName => {
     return ensuredCollections[collectionName]
 }
 
-const attachEmbeddingForHybridCollection = async (collectionName, doc) => {
-    if (!HYBRID_COLLECTIONS.has(collectionName) || isValidEmbeddingVector(doc.embedding)) return doc
-    const text = buildDocumentEmbeddingText(collectionName, doc)
-    if (!text) return doc
-    const vector = await generateSearchEmbedding(text)
-    if (vector) doc.embedding = vector
-    return doc
-}
-
-const attachEmbeddingsForHybridBatch = async (collectionName, batch) => {
-    if (!HYBRID_COLLECTIONS.has(collectionName) || !batch.length) return batch
-    const targets = []
-    batch.forEach((doc, index) => {
-        if (isValidEmbeddingVector(doc.embedding)) return
-        const text = buildDocumentEmbeddingText(collectionName, doc)
-        if (text) targets.push({ index, text })
-    })
-    if (!targets.length) return batch
-    const vectors = await generateSearchEmbeddingsBatch(targets.map(item => item.text))
-    targets.forEach((item, vectorIndex) => {
-        if (vectors[vectorIndex]) batch[item.index].embedding = vectors[vectorIndex]
-    })
-    return batch
-}
-
 const upsertTypesenseDocument = async (collectionName, object) => {
     if (!isTypesenseConfigured()) return
     try {
         const client = await ensureCollection(collectionName)
         if (!client) return
-        const doc = normalizeDocumentForTypesense(object)
-        await attachEmbeddingForHybridCollection(collectionName, doc)
-        await client.collections(collectionName).documents().upsert(doc)
+        await client.collections(collectionName).documents().upsert(normalizeDocumentForTypesense(object))
     } catch (error) {
         console.error(`Typesense upsert failed (${collectionName}, ${object && object.objectID}):`, error.message)
     }
@@ -369,7 +309,6 @@ const importTypesenseDocuments = async (collectionName, objects) => {
         if (!client) return { imported, failed: objects.length }
         for (let i = 0; i < objects.length; i += IMPORT_BATCH_SIZE) {
             const batch = objects.slice(i, i + IMPORT_BATCH_SIZE).map(normalizeDocumentForTypesense)
-            await attachEmbeddingsForHybridBatch(collectionName, batch)
             let results
             try {
                 results = await client.collections(collectionName).documents().import(batch, { action: 'upsert' })
@@ -488,95 +427,21 @@ const searchTypesenseDocuments = async (collectionName, query, { filterBy, perPa
     const config = SEARCH_QUERY_CONFIG[collectionName]
     if (!config) throw new Error(`No Typesense query config for collection ${collectionName}`)
 
-    const searchParams = {
-        q: query,
-        query_by: config.query_by,
-        num_typos: config.num_typos,
-        sort_by: buildRecencySortBy(collectionName, query, config.query_by),
-        filter_by: filterBy,
-        per_page: perPage,
-        highlight_fields: 'none',
-    }
-    if (HYBRID_COLLECTIONS.has(collectionName)) {
-        searchParams.exclude_fields = 'embedding'
-    }
-
-    const result = await client.collections(collectionName).documents().search(searchParams)
+    const result = await client
+        .collections(collectionName)
+        .documents()
+        .search({
+            q: query,
+            query_by: config.query_by,
+            num_typos: config.num_typos,
+            sort_by: buildRecencySortBy(collectionName, query, config.query_by),
+            filter_by: filterBy,
+            per_page: perPage,
+            highlight_fields: 'none',
+        })
 
     const hits = (result.hits || []).map(adaptTypesenseSearchHit)
     return { hits }
-}
-
-// Hybrid search (lexical BM25 + semantic vector rank fusion) for Notes and Wiki only.
-// Uses multiSearch POST so 512-dim float vectors stay in the JSON body instead of a GET URL.
-// Falls back seamlessly to lexical search if no vector is supplied or Typesense rejects vector_query.
-const HYBRID_DEFAULT_ALPHA = 0.35
-const HYBRID_DEFAULT_DISTANCE_THRESHOLD = 0.65
-
-const hybridSearchTypesenseDocuments = async (
-    collectionName,
-    query,
-    {
-        filterBy,
-        perPage = 20,
-        embedding = null,
-        alpha = HYBRID_DEFAULT_ALPHA,
-        distanceThreshold = HYBRID_DEFAULT_DISTANCE_THRESHOLD,
-    } = {}
-) => {
-    if (!HYBRID_COLLECTIONS.has(collectionName) || !isValidEmbeddingVector(embedding)) {
-        return searchTypesenseDocuments(collectionName, query, { filterBy, perPage })
-    }
-    const client = await ensureCollection(collectionName)
-    if (!client) throw new Error('Typesense is not configured (TYPESENSE_HOST / TYPESENSE_ADMIN_API_KEY)')
-    const config = SEARCH_QUERY_CONFIG[collectionName]
-    if (!config) throw new Error(`No Typesense query config for collection ${collectionName}`)
-
-    const k = Math.max(perPage * 2, 30)
-    const vectorQuery = `embedding:([${embedding.join(',')}], k:${k}, alpha:${alpha}, distance_threshold:${distanceThreshold})`
-
-    try {
-        const response = await client.multiSearch.perform(
-            {
-                searches: [
-                    {
-                        collection: collectionName,
-                        q: query,
-                        query_by: config.query_by,
-                        num_typos: config.num_typos,
-                        filter_by: filterBy,
-                        per_page: perPage,
-                        vector_query: vectorQuery,
-                        exclude_fields: 'embedding',
-                        highlight_fields: 'none',
-                    },
-                ],
-            },
-            {}
-        )
-        const first = response?.results?.[0]
-        if (!first || first.error) {
-            throw new Error(first?.error || 'Empty multiSearch response')
-        }
-        const hits = (first.hits || []).map(hit => {
-            const adapted = adaptTypesenseSearchHit(hit)
-            if (typeof hit.vector_distance === 'number' && Number.isFinite(hit.vector_distance)) {
-                adapted._vectorDistance = hit.vector_distance
-            }
-            const fusionScore = hit.hybrid_search_info?.rank_fusion_score
-            if (typeof fusionScore === 'number' && Number.isFinite(fusionScore)) {
-                adapted._hybridScore = fusionScore
-            }
-            return adapted
-        })
-        return { hits, hybrid: true }
-    } catch (error) {
-        console.warn(
-            `Typesense hybrid search fell back to lexical (${collectionName}):`,
-            error?.message || String(error)
-        )
-        return searchTypesenseDocuments(collectionName, query, { filterBy, perPage })
-    }
 }
 
 // Backtick-quoted value for filter_by strings; a backtick inside a value would break out
@@ -633,7 +498,6 @@ module.exports = {
     getTypesenseCollectionStats,
     adaptTypesenseSearchHit,
     searchTypesenseDocuments,
-    hybridSearchTypesenseDocuments,
     formatTypesenseFilterValue,
     __resetTypesenseCachesForTests,
 }

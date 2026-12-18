@@ -1,19 +1,14 @@
 const {
     DAY_MS,
-    DEFAULT_NEWS_SCREENING_INTERVAL_DAYS,
     MAX_NEWS_TOPICS,
     NEWS_SCREENING_DUE_AFTER_MS,
-    getLatestNewsSlotDay,
     getNewsPageTexts,
     getNewsScreeningPausedSince,
-    getNewsScreeningScheduledWeekday,
-    getNewsSearchMaxLookbackDays,
     isManagedNewsSlug,
     isNewsPageHiddenFromAssistants,
     isNewsScreeningActive,
     isNewsScreeningDue,
     normalizeNewsTopicsInput,
-    resolveNewsScreeningIntervalDays,
     resolveNewsScreeningSettings,
     resolveNewsSearchLanguages,
     toNewsScreeningView,
@@ -24,72 +19,20 @@ const { normalizeKnowledgeBaseSettingsInput, toKnowledgeBaseSettingsView } = req
 const NOW = Date.UTC(2026, 10, 23, 12)
 
 describe('news screening settings (AT-3126)', () => {
-    it('is on and weekly by default for every wiki that is on, without a migration', () => {
-        expect(resolveNewsScreeningSettings({})).toMatchObject({
-            enabled: true,
-            intervalDays: DEFAULT_NEWS_SCREENING_INTERVAL_DAYS,
-            topics: null,
-        })
-        expect(resolveNewsScreeningIntervalDays(undefined)).toBe(7)
-        expect(resolveNewsScreeningIntervalDays(3)).toBe(7)
-        expect(resolveNewsScreeningIntervalDays(1)).toBe(1)
-        expect(resolveNewsScreeningIntervalDays(14)).toBe(14)
-        expect(resolveNewsScreeningIntervalDays(28)).toBe(28)
+    it('is on by default for every wiki that is on, without a migration', () => {
+        expect(resolveNewsScreeningSettings({})).toMatchObject({ enabled: true, topics: null })
         expect(isNewsScreeningActive({ enabled: true })).toBe(true)
         // Only while the wiki runs: the screening is a step of the wiki run.
         expect(isNewsScreeningActive({ enabled: false })).toBe(false)
         expect(isNewsScreeningActive({ enabled: true, newsScreening: { enabled: false } })).toBe(false)
     })
 
-    it('is due once a day when configured daily, so an afternoon "Update now" does not search twice', () => {
+    it('is due once a day, so an afternoon "Update now" does not search twice', () => {
         expect(isNewsScreeningDue({ enabled: true }, NOW)).toBe(true)
-        const daily = { enabled: true, newsScreening: { intervalDays: 1 } }
-        const ranTonight = { ...daily, newsScreeningState: { lastRunAt: NOW - 9 * 60 * 60 * 1000 } }
+        const ranTonight = { enabled: true, newsScreeningState: { lastRunAt: NOW - 9 * 60 * 60 * 1000 } }
         expect(isNewsScreeningDue(ranTonight, NOW)).toBe(false)
-        const ranLastNight = { ...daily, newsScreeningState: { lastRunAt: NOW - NEWS_SCREENING_DUE_AFTER_MS } }
+        const ranLastNight = { enabled: true, newsScreeningState: { lastRunAt: NOW - NEWS_SCREENING_DUE_AFTER_MS } }
         expect(isNewsScreeningDue(ranLastNight, NOW)).toBe(true)
-    })
-
-    it('staggers weekly screenings across different weekdays per project and catches up without drifting', () => {
-        // Assign deterministic weekdays in 0..6 and spread different projects across the week.
-        const weekdays = new Set(
-            Array.from({ length: 30 }, (_, index) => getNewsScreeningScheduledWeekday(`proj-${index}`))
-        )
-        expect(weekdays.size).toBeGreaterThanOrEqual(5)
-
-        const projectId = 'stagger-project'
-        const targetWeekday = getNewsScreeningScheduledWeekday(projectId)
-        const baseDay = Math.floor(NOW / DAY_MS)
-        const slotDay = getLatestNewsSlotDay(baseDay, projectId, 7)
-        expect((((slotDay + 4) % 7) + 7) % 7).toBe(targetWeekday)
-
-        // Ran on its scheduled slot day: not due for the next 6 days, due again on slotDay + 7.
-        const ranOnSlot = {
-            enabled: true,
-            projectId,
-            newsScreeningState: { lastRunAt: slotDay * DAY_MS + 2 * 60 * 60 * 1000 },
-        }
-        for (let offset = 1; offset <= 6; offset++) {
-            expect(isNewsScreeningDue(ranOnSlot, (slotDay + offset) * DAY_MS + 2 * 60 * 60 * 1000)).toBe(false)
-        }
-        expect(isNewsScreeningDue(ranOnSlot, (slotDay + 7) * DAY_MS + 2 * 60 * 60 * 1000)).toBe(true)
-
-        // Missed its slot day (ran 2 days late): catches up on day +9, then snaps right back to day +14.
-        expect(isNewsScreeningDue(ranOnSlot, (slotDay + 9) * DAY_MS + 2 * 60 * 60 * 1000)).toBe(true)
-        const caughtUpLate = {
-            enabled: true,
-            projectId,
-            newsScreeningState: { lastRunAt: (slotDay + 9) * DAY_MS + 2 * 60 * 60 * 1000 },
-        }
-        expect(isNewsScreeningDue(caughtUpLate, (slotDay + 13) * DAY_MS + 2 * 60 * 60 * 1000)).toBe(false)
-        expect(isNewsScreeningDue(caughtUpLate, (slotDay + 14) * DAY_MS + 2 * 60 * 60 * 1000)).toBe(true)
-    })
-
-    it('scales the search lookback cap with the configured interval', () => {
-        expect(getNewsSearchMaxLookbackDays(1)).toBe(7)
-        expect(getNewsSearchMaxLookbackDays(7)).toBe(8)
-        expect(getNewsSearchMaxLookbackDays(14)).toBe(15)
-        expect(getNewsSearchMaxLookbackDays(28)).toBe(29)
     })
 
     it("searches in the payer's app language plus English, English only once", () => {
@@ -115,18 +58,15 @@ describe('news screening settings (AT-3126)', () => {
         expect(
             normalizeKnowledgeBaseSettingsInput({
                 newsScreeningEnabled: false,
-                newsScreeningIntervalDays: 14,
                 newsScreeningTopics: ['MCP'],
                 newsScreeningDisabledReason: 'too_expensive',
             })
         ).toEqual({
             newsScreeningEnabled: false,
-            newsScreeningIntervalDays: 14,
             newsScreeningTopics: ['MCP'],
             newsScreeningDisabledReason: 'too_expensive',
         })
         expect(() => normalizeKnowledgeBaseSettingsInput({ newsScreeningEnabled: 'yes' })).toThrow('boolean')
-        expect(() => normalizeKnowledgeBaseSettingsInput({ newsScreeningIntervalDays: 3 })).toThrow('one of')
         expect(() => normalizeKnowledgeBaseSettingsInput({ newsScreeningDisabledReason: 'bored' })).toThrow('one of')
     })
 
@@ -175,8 +115,6 @@ describe('a switched-off screening (E4)', () => {
         expect(view).toMatchObject({
             enabled: false,
             active: false,
-            intervalDays: 7,
-            scheduledWeekday: getNewsScreeningScheduledWeekday('p1'),
             topics: ['KI-Agenten'],
             topicsSource: 'description',
             languages: ['de', 'en'],

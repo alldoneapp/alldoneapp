@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 
 import { colors } from '../../../../styles/global'
 import Icon from '../../../../Icon'
@@ -7,13 +7,17 @@ import { translate } from '../../../../../i18n/TranslationService'
 import { OBJECT_CARD_TYPES } from './chatUiModel'
 import ChatUiArtifactCard from './ChatUiArtifactCard'
 import { taskCardStateOf, taskWorkflowStatusText } from './chatUiTaskWorkflow'
-import ChatUiOpenLink from './ChatUiOpenLink'
 
 // Lazy for the same reason as chatUiReply.js: tests that render a message need no Firebase client.
 const tasksBackend = () => require('../../../../../utils/backends/Tasks/tasksFirestore')
 const goalsBackend = () => require('../../../../../utils/backends/Goals/goalsFirestore')
 const firestoreBackend = () => require('../../../../../utils/backends/firestore')
 const contactsBackend = () => require('../../../../../utils/backends/Contacts/contactsFirestore')
+const openInApp = path => {
+    const URLTrigger = require('../../../../../URLSystem/URLTrigger').default
+    const NavigationService = require('../../../../../utils/NavigationService').default
+    URLTrigger.processUrl(NavigationService, path)
+}
 const dvLink = (projectId, objectId, collection) =>
     require('../../../../../utils/LinkingHelper').getDvMainTabLink(projectId, objectId, collection)
 
@@ -89,10 +93,10 @@ function ChatUiStoredObjectCard({ objectType, projectId, objectId }) {
             ? taskWorkflowStatusText(taskCardStateOf(projectId, object), currentUserId())
             : ''
     return (
-        // AT-3317: a real link, so it opens the object the same way in every chat (ChatUiOpenLink).
-        <ChatUiOpenLink
+        <TouchableOpacity
             style={styles.row}
-            path={dvLink(projectId, objectId, type.collection)}
+            onPress={() => openInApp(dvLink(projectId, objectId, type.collection))}
+            accessibilityRole="link"
             accessibilityLabel={
                 workflowStatus ? `${titleOf(objectType, object)}. ${workflowStatus}` : titleOf(objectType, object)
             }
@@ -110,7 +114,7 @@ function ChatUiStoredObjectCard({ objectType, projectId, objectId }) {
                 )}
             </View>
             <Text style={styles.open}>{translate('chat_ui_open_object')}</Text>
-        </ChatUiOpenLink>
+        </TouchableOpacity>
     )
 }
 

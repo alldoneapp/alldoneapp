@@ -1,30 +1,26 @@
 'use strict'
 
-// News screening of the project wiki (AT-3126): "What's happening? – External environment".
+// Daily news screening of the project wiki (AT-3126): "What's happening? – External environment".
 //
-// One switch per project, weekly by default on a staggered weekday per project (configurable:
-// daily, weekly, every 2 or 4 weeks). When due, the nightly wiki run (knowledgeBaseIngest.js)
-// searches public news for topics derived from the project description in the language(s) that make
-// sense for each topic, keeps only verified, dated, relevant developments, and the server writes
-// them onto ONE managed wiki page (plus a compact archive page). Chats and assistants find that page
-// through the existing wiki index, read and search tools.
+// One switch per project. When it is on, the nightly wiki run (knowledgeBaseIngest.js) searches public
+// news for a few topics derived from the project description, keeps only verified, dated, relevant
+// developments, and the server writes them onto ONE managed wiki page (plus a compact archive page).
+// Chats and assistants find that page through the existing wiki index, read and search tools.
 //
-// Decisions (Karsten, 2026-11-21/23, refined 2026-12-18):
+// Decisions (Karsten, 2026-11-21/23):
 //   - no cap of its own: it is billed to the wiki's payer and counted in the wiki's ONE monthly Gold
 //     cap, under its own ledger source (`wiki_news_screening`), like the description update;
 //   - whoever may change the wiki (canManageKnowledgeBase: the payer, or anyone once the payer left)
 //     switches it; no owner/admin rule of its own;
 //   - on by default for active projects, without a migration: a missing `newsScreening` field means
-//     on, weekly (staggered per projectId across weekdays), with automatic topics. Whether a project
-//     is screened is decided at run time (wiki on and running, project active, not a template or
-//     guide, payer has not archived it);
+//     on, exactly like `descriptionUpdate`. Whether a project is screened is decided at run time
+//     (wiki on and running, project active, not a template or guide, payer has not archived it);
 //   - external news never changes internal wiki pages or the project description: the managed pages
 //     are invisible to the ingest, the rebuilds, the health check and the description update;
 //   - switched off (the screening or the whole wiki), the page stays, marked paused, and 30 days later
 //     it leaves the assistants' context (index, read, search);
-//   - searched in the language(s) that actually make sense for each topic (decided during topic
-//     derivation from the project description, typically one language per topic rather than always
-//     duplicating into app language + English).
+//   - searched in the payer's app language plus English (once, when that IS English), never in a
+//     language guessed from the description.
 //
 // Dependency-free: the web client (wiki settings, wiki view) reads the same rules.
 
@@ -48,13 +44,8 @@ const NEWS_RESULTS_PER_SEARCH = 6
 const MAX_NEWS_CANDIDATES = 20
 const MAX_NEW_NEWS_ENTRIES_PER_RUN = 5
 const MIN_PUBLISHED_RELEVANCE = 2
-// Configurable schedule: weekly by default (staggered per project across weekdays), or daily /
-// every 2 weeks / every 4 weeks, matching the project description update intervals.
-const NEWS_SCREENING_INTERVAL_OPTIONS = [1, 7, 14, 28]
-const DEFAULT_NEWS_SCREENING_INTERVAL_DAYS = 7
-const DAILY_NEWS_SCREENING_INTERVAL_DAYS = 1
-// Minimum spacing between two screenings: 18 hours, so an afternoon "Update now" after a nightly run
-// never searches a second time that day (and daily mode qualifies every night across DST changes).
+// Due once a day: 18 hours after the last screening, so every nightly run qualifies (also across a
+// DST change) but an afternoon "Update now" does not search a second time that day.
 const NEWS_SCREENING_DUE_AFTER_MS = 18 * 60 * 60 * 1000
 const NEWS_FIRST_RUN_LOOKBACK_DAYS = 14
 const NEWS_MAX_LOOKBACK_DAYS = 7
@@ -72,7 +63,7 @@ const NEWS_PAGE_TEXTS = {
     de: {
         title: 'Was ist los? – Externes Umfeld',
         summary:
-            'Belegte externe Entwicklungen aus öffentlichen Quellen, automatisch recherchiert (keine Projektentscheidungen).',
+            'Belegte externe Entwicklungen aus öffentlichen Quellen, täglich recherchiert (keine Projektentscheidungen).',
         archiveTitle: 'Was war los? – Archiv externes Umfeld',
         archiveSummary: 'Ältere externe Entwicklungen aus dem News-Screening, nach Monat (12 Monate).',
         intro: 'Externe Entwicklungen aus öffentlichen Quellen, automatisch recherchiert. Keine internen Entscheidungen oder Projektstände. Quellen prüfen, bevor du handelst.',
@@ -93,8 +84,7 @@ const NEWS_PAGE_TEXTS = {
     },
     en: {
         title: "What's happening? – External environment",
-        summary:
-            'Verified external developments from public sources, researched automatically (not project decisions).',
+        summary: 'Verified external developments from public sources, researched daily (not project decisions).',
         archiveTitle: 'What happened? – External environment archive',
         archiveSummary: 'Older external developments from the news screening, by month (12 months).',
         intro: 'External developments from public sources, researched automatically. Not internal decisions or project status. Check the sources before you act.',
@@ -116,7 +106,7 @@ const NEWS_PAGE_TEXTS = {
     es: {
         title: '¿Qué está pasando? – Entorno externo',
         summary:
-            'Novedades externas verificadas de fuentes públicas, investigadas automáticamente (no son decisiones del proyecto).',
+            'Novedades externas verificadas de fuentes públicas, investigadas a diario (no son decisiones del proyecto).',
         archiveTitle: '¿Qué pasó? – Archivo del entorno externo',
         archiveSummary: 'Novedades externas anteriores del monitoreo de noticias, por mes (12 meses).',
         intro: 'Novedades externas de fuentes públicas, investigadas automáticamente. No son decisiones internas ni el estado del proyecto. Revisa las fuentes antes de actuar.',
@@ -147,15 +137,6 @@ const LANGUAGE_NAMES = {
     pt: 'Portuguese',
     nl: 'Dutch',
     pl: 'Polish',
-    sv: 'Swedish',
-    da: 'Danish',
-    no: 'Norwegian',
-    fi: 'Finnish',
-    cs: 'Czech',
-    tr: 'Turkish',
-    ja: 'Japanese',
-    zh: 'Chinese',
-    ko: 'Korean',
 }
 
 function normalizeLanguageCode(language) {
@@ -211,70 +192,13 @@ function normalizeTopicList(list) {
     return topics
 }
 
-function resolveNewsScreeningIntervalDays(value) {
-    const days = Number(value)
-    return NEWS_SCREENING_INTERVAL_OPTIONS.includes(days) ? days : DEFAULT_NEWS_SCREENING_INTERVAL_DAYS
-}
-
-function getNewsSearchMaxLookbackDays(intervalDays = DEFAULT_NEWS_SCREENING_INTERVAL_DAYS) {
-    const resolved = resolveNewsScreeningIntervalDays(intervalDays)
-    return Math.min(NEWS_ACTIVE_WINDOW_DAYS, Math.max(NEWS_MAX_LOOKBACK_DAYS, resolved + 1))
-}
-
-// Dependency-free deterministic 32-bit hash (FNV-1a), so browser and server agree on a project's
-// staggered screening day without needing a Firestore field or migration.
-function hashNewsScheduleKey(value) {
-    const text = String(value || '')
-    let hash = 0x811c9dc5
-    for (let index = 0; index < text.length; index++) {
-        hash ^= text.charCodeAt(index)
-        hash = Math.imul(hash, 0x01000193)
-    }
-    return hash >>> 0
-}
-
-/** Deterministic weekday (0 = Sunday .. 6 = Saturday) assigned to a project so projects do not all run on the same day. */
-function getNewsScreeningScheduledWeekday(projectId) {
-    return hashNewsScheduleKey(`news-day:${projectId || ''}`) % 7
-}
-
-function getNewsScreeningWeekPhase(projectId, intervalDays) {
-    const weeks = Math.max(1, Math.floor(resolveNewsScreeningIntervalDays(intervalDays) / 7))
-    return weeks <= 1 ? 0 : hashNewsScheduleKey(`news-week:${projectId || ''}`) % weeks
-}
-
-function getEpochDay(ms) {
-    return Math.floor(ms / DAY_MS)
-}
-
-/**
- * The latest scheduled slot day (as an integer epoch day, 1970-01-01 = 0) on or before `epochDay`
- * for `(projectId, intervalDays)`. 1970-01-01 was a Thursday (weekday 4), so `(day + 4) % 7` is
- * standard JS weekday 0=Sun..6=Sat and `Math.floor((day + 4) / 7)` is the Sunday-aligned week index.
- */
-function getLatestNewsSlotDay(epochDay, projectId, intervalDays = DEFAULT_NEWS_SCREENING_INTERVAL_DAYS) {
-    const resolved = resolveNewsScreeningIntervalDays(intervalDays)
-    if (resolved <= DAILY_NEWS_SCREENING_INTERVAL_DAYS) return epochDay
-    const weekday = getNewsScreeningScheduledWeekday(projectId)
-    const weeks = Math.max(1, Math.floor(resolved / 7))
-    const weekPhase = getNewsScreeningWeekPhase(projectId, resolved)
-    const currentWeekday = (((epochDay + 4) % 7) + 7) % 7
-    const diffDays = (((currentWeekday - weekday) % 7) + 7) % 7
-    const candidate = epochDay - diffDays
-    const candidateWeek = Math.floor((candidate + 4) / 7)
-    const diffWeeks = (((candidateWeek - weekPhase) % weeks) + weeks) % weeks
-    return candidate - diffWeeks * 7
-}
-
-// Missing settings mean the default: on, weekly (staggered per project), with automatic topics.
-// Switching it off is a stored `enabled: false`; topics a member set are stored, `null` means
-// "derive from the description".
+// Missing settings mean the default: on, with automatic topics. Switching it off is a stored
+// `enabled: false`; topics a member set are stored, `null` means "derive from the description".
 function resolveNewsScreeningSettings(data = {}) {
     const stored = (data && data.newsScreening) || {}
     const topics = Array.isArray(stored.topics) ? normalizeTopicList(stored.topics) : null
     return {
         enabled: stored.enabled !== false,
-        intervalDays: resolveNewsScreeningIntervalDays(stored.intervalDays),
         topics: topics && topics.length ? topics : null,
         disabledAt: Number.isFinite(stored.disabledAt) ? stored.disabledAt : null,
         disabledReason: NEWS_DISABLED_REASONS.includes(stored.disabledReason) ? stored.disabledReason : null,
@@ -313,17 +237,10 @@ function isNewsPageHiddenFromAssistants(data = {}, now = Date.now()) {
     return cutoff !== null && now >= cutoff
 }
 
-function isNewsScreeningDue(data = {}, now = Date.now(), options = {}) {
+function isNewsScreeningDue(data = {}, now = Date.now()) {
     if (!isNewsScreeningActive(data)) return false
     const last = Number(data?.newsScreeningState?.lastRunAt)
-    if (!Number.isFinite(last)) return true
-    if (now - last < NEWS_SCREENING_DUE_AFTER_MS) return false
-    const { intervalDays } = resolveNewsScreeningSettings(data)
-    if (intervalDays <= DAILY_NEWS_SCREENING_INTERVAL_DAYS) return true
-    const projectId = options.projectId || data?.projectId || ''
-    const todayDay = Number.isFinite(options.todayEpochDay) ? options.todayEpochDay : getEpochDay(now)
-    const lastDay = Number.isFinite(options.lastRunEpochDay) ? options.lastRunEpochDay : getEpochDay(last)
-    return getLatestNewsSlotDay(todayDay, projectId, intervalDays) > lastDay
+    return !Number.isFinite(last) || now - last >= NEWS_SCREENING_DUE_AFTER_MS
 }
 
 class NewsScreeningSettingsError extends Error {}
@@ -346,7 +263,7 @@ function normalizeNewsTopicsInput(value) {
 }
 
 // What the settings and the wiki view show. Run state beyond this stays on the document.
-function toNewsScreeningView(data = {}, now = Date.now(), { projectId = '' } = {}) {
+function toNewsScreeningView(data = {}, now = Date.now()) {
     const settings = resolveNewsScreeningSettings(data)
     const state = (data && data.newsScreeningState) || {}
     const derivedTopics = Array.isArray(state.derivedTopics)
@@ -356,15 +273,9 @@ function toNewsScreeningView(data = {}, now = Date.now(), { projectId = '' } = {
     const lastRunAt = Number.isFinite(state.lastRunAt) ? state.lastRunAt : null
     const firstRunAt = Number.isFinite(state.firstRunAt) ? state.firstRunAt : null
     const quietSince = lastPublishedAt || firstRunAt
-    const resolvedProjectId = projectId || data?.projectId || ''
     return {
         enabled: settings.enabled,
         active: isNewsScreeningActive(data),
-        intervalDays: settings.intervalDays,
-        scheduledWeekday:
-            settings.intervalDays >= 7 && resolvedProjectId
-                ? getNewsScreeningScheduledWeekday(resolvedProjectId)
-                : null,
         topics: settings.topics || derivedTopics,
         topicsSource: settings.topics ? 'member' : derivedTopics.length ? 'description' : 'none',
         descriptionChangedSinceTopicsEdit: !!settings.topics && state.descriptionChangedSinceTopicsEdit === true,
@@ -400,9 +311,6 @@ module.exports = {
     MAX_NEWS_CANDIDATES,
     MAX_NEW_NEWS_ENTRIES_PER_RUN,
     MIN_PUBLISHED_RELEVANCE,
-    NEWS_SCREENING_INTERVAL_OPTIONS,
-    DEFAULT_NEWS_SCREENING_INTERVAL_DAYS,
-    DAILY_NEWS_SCREENING_INTERVAL_DAYS,
     NEWS_SCREENING_DUE_AFTER_MS,
     NEWS_FIRST_RUN_LOOKBACK_DAYS,
     NEWS_MAX_LOOKBACK_DAYS,
@@ -416,10 +324,6 @@ module.exports = {
     NewsScreeningSettingsError,
     normalizeLanguageCode,
     resolveNewsSearchLanguages,
-    resolveNewsScreeningIntervalDays,
-    getNewsSearchMaxLookbackDays,
-    getNewsScreeningScheduledWeekday,
-    getLatestNewsSlotDay,
     getLanguageName,
     getNewsPageTexts,
     isManagedNewsSlug,

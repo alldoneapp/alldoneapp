@@ -6,7 +6,7 @@ import React from 'react'
 import { StyleSheet, Text } from 'react-native'
 import renderer from 'react-test-renderer'
 
-import Comment, { QUEUED_CONTENT_STYLE, keepComposerFocus } from './Comment'
+import Comment, { QUEUED_CONTENT_STYLE } from './Comment'
 import MessageSendStatus from '../../../ChatsView/ChatDV/EditorView/MessageSendStatus'
 import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
 import useGetUserPresentationData from '../../../ContactsView/Utils/useGetUserPresentationData'
@@ -325,128 +325,5 @@ describe('feed Comment', () => {
             expect(style.width).toBeTruthy()
             expect(style.backgroundColor).toBeUndefined()
         })
-    })
-})
-
-// AT-3317: the comment popup draws an answer's chat cards like the chat view does, and a card's
-// object link closes the popup before the app opens the object.
-jest.mock('../../../ChatsView/ChatDV/EditorView/ChatUi/ChatUiCard', () => {
-    const React = require('react')
-    const { TouchableOpacity } = require('react-native')
-    const { useOpenChatUiPath } = require('../../../ChatsView/ChatDV/EditorView/ChatUi/ChatUiOpenLink')
-    return function MockChatUiCard(props) {
-        const open = useOpenChatUiPath()
-        return React.createElement(TouchableOpacity, {
-            testID: 'mock-chat-ui-card',
-            card: props,
-            onPress: () => open('/projects/project-1/tasks/task-a/properties'),
-        })
-    }
-})
-jest.mock('../../../../URLSystem/URLTrigger', () => ({
-    __esModule: true,
-    default: { processUrl: jest.fn(() => Promise.resolve()) },
-}))
-jest.mock('../../../../utils/NavigationService', () => ({ __esModule: true, default: { navigate: () => {} } }))
-
-describe('feed Comment chat cards in the comment popup (AT-3317)', () => {
-    const URLTrigger = require('../../../../URLSystem/URLTrigger').default
-    const CARD = {
-        version: 1,
-        catalogId: 'https://alldone.app/a2ui/catalogs/chat/v1',
-        fallbackText: 'Aufgaben',
-        toolCallId: 'card_1',
-        createdAt: 1,
-        surface: {
-            version: '1.0',
-            createSurface: {
-                surfaceId: 'card_1',
-                catalogId: 'https://alldone.app/a2ui/catalogs/chat/v1',
-                components: [{ id: 'root', component: 'ObjectCard', objectType: 'task', objectId: 'task-a' }],
-            },
-        },
-    }
-    const answer = { id: 'c1', commentText: 'Offene Aufgaben:', creatorId: 'cto', fromAssistant: true, ui: CARD }
-    const { TouchableOpacity } = require('react-native')
-    const cards = tree =>
-        tree.root.findAll(node => node.type === TouchableOpacity && node.props.testID === 'mock-chat-ui-card')
-    const renderAnswer = (props = {}, comment = answer) =>
-        renderer.create(
-            <Comment projectId="project-1" comment={comment} objectType="tasks" objectId="task-1" {...props} />
-        )
-
-    beforeEach(() => URLTrigger.processUrl.mockClear())
-
-    test('draws the assistant’s card in the popup, recorded under the popup’s chat', () => {
-        useGetUserPresentationData.mockReturnValue({ displayName: 'CTO', isAssistant: true })
-        const tree = renderAnswer()
-        const drawn = cards(tree)
-        expect(drawn).toHaveLength(1)
-        expect(drawn[0].props.card).toEqual(
-            expect.objectContaining({
-                ui: CARD,
-                projectId: 'project-1',
-                objectType: 'tasks',
-                objectId: 'task-1',
-                commentId: 'c1',
-                assistantId: 'cto',
-            })
-        )
-        // On a surface of its own inside the popup's bubble, so its text reads in both colour modes.
-        expect(tree.root.findAll(node => node.props.testID === 'feed-comment-cards').length).toBeGreaterThan(0)
-        // The narrow popup gives a bubble with cards the bubble maximum, so titles are not cut.
-        const bubble = tree.root.find(node => node.props.testID === 'feed-comment-bubble' && node.props.style)
-        expect(StyleSheet.flatten(bubble.props.style).width).toBe(
-            require('../../../ChatsView/ChatDV/EditorView/chatMessageBubble').CHAT_BUBBLE_MAX_WIDTH
-        )
-        useGetUserPresentationData.mockReset()
-        useGetUserPresentationData.mockImplementation(() => ({ photoURL: 'avatar.png', displayName: 'Ada' }))
-    })
-
-    test('a card’s object link closes the popup first, then opens the object with the app’s router', () => {
-        useGetUserPresentationData.mockReturnValue({ displayName: 'CTO', isAssistant: true })
-        const calls = []
-        URLTrigger.processUrl.mockImplementation((navigation, path) => {
-            calls.push(`open ${path}`)
-            return Promise.resolve()
-        })
-        const tree = renderAnswer({ onNavigateAway: () => calls.push('close popup') })
-        cards(tree)[0].props.onPress()
-        expect(calls).toEqual(['close popup', 'open /projects/project-1/tasks/task-a/properties'])
-        useGetUserPresentationData.mockReset()
-        useGetUserPresentationData.mockImplementation(() => ({ photoURL: 'avatar.png', displayName: 'Ada' }))
-    })
-
-    test('no card while the answer is still written, for a member’s own comment, or without the chat', () => {
-        useGetUserPresentationData.mockReturnValue({ displayName: 'CTO', isAssistant: true })
-        expect(cards(renderAnswer({ showCards: false }))).toHaveLength(0)
-        expect(cards(renderAnswer({ objectType: undefined }))).toHaveLength(0)
-        expect(cards(renderAnswer({ contentOverride: <Text>Thinking</Text> }))).toHaveLength(0)
-        useGetUserPresentationData.mockReturnValue({ displayName: 'Ada' })
-        const member = renderAnswer({}, { ...answer, creatorId: 'me', fromAssistant: false })
-        expect(cards(member)).toHaveLength(0)
-        expect(member.root.findAll(node => node.props.testID === 'feed-comment-cards')).toHaveLength(0)
-        useGetUserPresentationData.mockReset()
-        useGetUserPresentationData.mockImplementation(() => ({ photoURL: 'avatar.png', displayName: 'Ada' }))
-    })
-})
-
-describe('a press on a card keeps the popup composer’s focus (AT-3317)', () => {
-    const press = target => {
-        const event = { target, preventDefault: jest.fn() }
-        keepComposerFocus(event)
-        return event.preventDefault.mock.calls.length > 0
-    }
-    test('a link or button on a card does not blur the composer on mousedown', () => {
-        const link = document.createElement('a')
-        const row = document.createElement('div')
-        link.append(row)
-        expect(press(row)).toBe(true)
-    })
-    test('a text field on a card (a Form) still takes the focus', () => {
-        const input = document.createElement('input')
-        const textarea = document.createElement('textarea')
-        expect(press(input)).toBe(false)
-        expect(press(textarea)).toBe(false)
     })
 })

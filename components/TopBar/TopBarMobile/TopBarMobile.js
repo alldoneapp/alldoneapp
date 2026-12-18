@@ -18,7 +18,7 @@ import AnnaViewSwitch, {
     AnnaViewSwitchContext,
 } from '../../Anna/AnnaViewSwitch'
 import GoldArea from '../GoldArea'
-import StatusColumnBar, { StatusColumnGroup } from '../StatusColumn/StatusColumnBar'
+import StatusColumnBar, { StatusColumnGroup, StatusRowSlot } from '../StatusColumn/StatusColumnBar'
 import useStatusColumn from '../StatusColumn/useStatusColumn'
 import { STATUS_COLUMN_GOLD_HEIGHT } from '../StatusColumn/statusColumnLayout'
 import { AnnaPhoneBarContext } from '../../Anna/AnnaTopStripContext'
@@ -67,10 +67,14 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     const navigationButtons = (showMenu && !sidebarDocked ? 1 : 0) + (viewSwitch ? 2 : 1)
     // Behind the chat on a phone, AnnaShell's copy of this bar above the chat takes the column.
     const behindChat = useContext(AnnaPhoneBarContext) === 'behind'
+    // AT-3318: on the inner display in portrait the status bar is a strip across the top instead; the
+    // same buttons float there in one row (gold, the switch or home in the middle, search to ⋯ before
+    // the clock) and the row below it goes the same way.
     const column = useStatusColumn({
         enabled: !isAnonymous && !behindChat,
         groups: [{ buttons: navigationButtons }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
         collapsibleGold: true,
+        allowRow: true,
     })
     const columnButtonStyle = column.inColumn && {
         width: column.buttonSize,
@@ -112,30 +116,62 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         viewSwitch.onSelect(next)
     }
 
-    const columnBar = column.owner && (
+    const navigationGroup = (
+        <StatusColumnGroup testID="status-column-navigation">
+            {showMenu && !sidebarDocked && !column.row && (
+                <MobileMenuButton
+                    expandSecondaryBar={expandSecondaryBar}
+                    style={[localStyles.columnButton, columnButtonStyle]}
+                />
+            )}
+            {viewSwitch ? (
+                <AnnaViewSwitch {...viewSwitch} iconsOnly onSelect={selectView} />
+            ) : (
+                <HomeButton
+                    color={theme.homeIcon}
+                    style={[localStyles.columnHomeButton, columnButtonStyle]}
+                    expandSecondaryBar={expandSecondaryBar}
+                />
+            )}
+        </StatusColumnGroup>
+    )
+
+    const rowBar = column.owner && column.row && (
+        <StatusColumnBar top={column.top} left={column.left} right={column.right} buttonSize={column.buttonSize} row>
+            <StatusRowSlot align="start">
+                <StatusColumnGroup testID="status-column-gold">
+                    {showMenu && !sidebarDocked && (
+                        <MobileMenuButton
+                            expandSecondaryBar={expandSecondaryBar}
+                            style={[localStyles.columnButton, columnButtonStyle]}
+                        />
+                    )}
+                    <div className="status-row-gold">
+                        <GoldArea containerStyle={[localStyles.rowGold, { height: column.buttonSize }]} />
+                    </div>
+                </StatusColumnGroup>
+            </StatusRowSlot>
+            <StatusRowSlot align="center">{navigationGroup}</StatusRowSlot>
+            <StatusRowSlot align="end">
+                <StatusColumnGroup testID="status-column-notifications">
+                    <MobileNotificationArea
+                        expandSecondaryBar={expandSecondaryBar}
+                        columnButtonSize={column.buttonSize}
+                        inRow
+                    />
+                </StatusColumnGroup>
+            </StatusRowSlot>
+        </StatusColumnBar>
+    )
+
+    const columnBar = column.owner && !column.row && (
         <StatusColumnBar
             top={column.top}
             right={column.right}
             buttonSize={column.buttonSize}
             maxHeight={column.maxHeight}
         >
-            <StatusColumnGroup testID="status-column-navigation">
-                {showMenu && !sidebarDocked && (
-                    <MobileMenuButton
-                        expandSecondaryBar={expandSecondaryBar}
-                        style={[localStyles.columnButton, columnButtonStyle]}
-                    />
-                )}
-                {viewSwitch ? (
-                    <AnnaViewSwitch {...viewSwitch} iconsOnly onSelect={selectView} />
-                ) : (
-                    <HomeButton
-                        color={theme.homeIcon}
-                        style={[localStyles.columnHomeButton, columnButtonStyle]}
-                        expandSecondaryBar={expandSecondaryBar}
-                    />
-                )}
-            </StatusColumnGroup>
+            {navigationGroup}
             <StatusColumnGroup testID="status-column-notifications">
                 <MobileNotificationArea
                     expandSecondaryBar={expandSecondaryBar}
@@ -154,6 +190,7 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     return (
         <View>
             {columnBar}
+            {rowBar}
             {!column.inColumn && (
                 <View
                     testID="top-bar-mobile"
@@ -257,6 +294,13 @@ const localStyles = StyleSheet.create({
     },
     columnHomeButton: {
         backgroundColor: 'transparent',
+    },
+    // Gold in the row: the coin beside its amount, as in the bar, without its own pill inside the glass.
+    rowGold: {
+        backgroundColor: 'transparent',
+        marginRight: 0,
+        paddingLeft: 4,
+        paddingRight: 8,
     },
     compactStatistics: {
         flex: 1,

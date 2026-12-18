@@ -2566,12 +2566,7 @@ class AlldoneSimpleMCPServer {
                         }
                     }
 
-                    if (
-                        (toolName === 'read_chat_document' ||
-                            toolName === 'read_artifact' ||
-                            toolName === 'get_gmail_attachment') &&
-                        result?.imageBase64
-                    ) {
+                    if (toolName === 'read_chat_document' && result?.imageBase64) {
                         const { imageBase64, mimeType, ...metadata } = result
                         return {
                             jsonrpc: '2.0',

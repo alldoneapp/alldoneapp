@@ -40,13 +40,7 @@ import EmailNewBadge from '../../../Tags/EmailNewBadge'
 import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
 import MessageSendStatus from '../../../ChatsView/ChatDV/EditorView/MessageSendStatus'
 import EmailFollowUpReminderLink from '../../../ChatsView/ChatDV/EditorView/EmailFollowUpReminderLink'
-import {
-    CHAT_BUBBLE_MAX_WIDTH,
-    getChatBubbleStyle,
-    isOwnChatMessage,
-} from '../../../ChatsView/ChatDV/EditorView/chatMessageBubble'
-import ChatUiMessageCards, { hasMessageCards } from '../../../ChatsView/ChatDV/EditorView/ChatUi/ChatUiMessageCards'
-import { ChatUiNavigationContext } from '../../../ChatsView/ChatDV/EditorView/ChatUi/ChatUiOpenLink'
+import { getChatBubbleStyle, isOwnChatMessage } from '../../../ChatsView/ChatDV/EditorView/chatMessageBubble'
 
 const INLINE_COMMENT_ELEMENT_TYPES = new Set([TEXT_ELEMENT, HASH_ELEMENT, URL_ELEMENT, MENTION_ELEMENT, EMAIL_ELEMENT])
 
@@ -244,12 +238,6 @@ export default function Comment({
     contentOverride,
     // Called before a link in the comment navigates away (the popover closes itself).
     onNavigateAway,
-    // AT-3317: the chat the comment belongs to (its comment collection, e.g. 'tasks' or 'topics', and
-    // id), where a press on one of the answer's cards is recorded. Cards are drawn only with both.
-    objectType,
-    objectId,
-    // False while the answer is still being written: its cards belong to the finished answer.
-    showCards = true,
 }) {
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const loggedUserId = useSelector(state => state.loggedUser?.uid)
@@ -267,27 +255,7 @@ export default function Comment({
     // (chatMessageBubble.js). While the content is the live Thinking card (`contentOverride`),
     // the card takes the bubble width without a bubble around it.
     const own = isOwnChatMessage(comment, loggedUserId)
-    // AT-3317: the answer's chat cards, drawn when the popup names the chat and the answer is done.
-    const cardProps = {
-        ui: comment.ui,
-        toolCards: comment.toolCards,
-        uiState: comment.uiState,
-        projectId,
-        objectType,
-        objectId,
-        commentId: comment.id,
-        creatorId,
-        via: comment.via,
-        isAssistant: !!isAssistant,
-        assistantId: creatorId,
-    }
-    const showsCards = !contentOverride && showCards && !!objectType && !!objectId && hasMessageCards(cardProps)
-    const bubbleStyle = {
-        ...getChatBubbleStyle({ own, working: !!contentOverride && !own, palette: 'popup' }),
-        // The popup is narrow: a bubble with cards takes the bubble maximum, so a task title is not
-        // cut to one word beside "Open" when the answer's text is short.
-        ...(showsCards ? { width: CHAT_BUBBLE_MAX_WIDTH } : null),
-    }
+    const bubbleStyle = getChatBubbleStyle({ own, working: !!contentOverride && !own, palette: 'popup' })
 
     const textsFiltered = divideQuotedText(commentText, 'quote')
 
@@ -504,16 +472,6 @@ export default function Comment({
                                 return renderTextContent(text, firstItem, lastItem)
                             }
                         })}
-                    {/* AT-3317: the answer's chat cards, as in the chat view, on a surface of their
-                        own so they read the same inside the popup's bubble. A link on a card closes
-                        the popup before the app opens its object. */}
-                    {showsCards && (
-                        <ChatUiNavigationContext.Provider value={onNavigateAway || null}>
-                            <View style={localStyles.cards} testID="feed-comment-cards" onMouseDown={keepComposerFocus}>
-                                <ChatUiMessageCards {...cardProps} />
-                            </View>
-                        </ChatUiNavigationContext.Provider>
-                    )}
                     {/* AT-3212: the reminder task an email follow-up's "… replied" comment is about. */}
                     {!contentOverride && (
                         <EmailFollowUpReminderLink comment={comment} appearance="dark" onNavigate={onNavigateAway} />
@@ -577,23 +535,7 @@ export default function Comment({
     )
 }
 
-// A press on a card must not take the focus from the popup's composer first: on the desktop popover
-// the focused composer shows its tool row, and losing focus on `mousedown` folds it, so the thread
-// moved about 64px under the pointer and the `click` landed on another row or on nothing (found with
-// the AT-3317 harness). A card's own text fields still take the focus.
-export const keepComposerFocus = event => {
-    const target = event?.target
-    if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
-    event?.preventDefault?.()
-}
-
 const localStyles = StyleSheet.create({
-    cards: {
-        marginTop: 8,
-        padding: 8,
-        borderRadius: 6,
-        backgroundColor: colors.Surface,
-    },
     queuedNote: {
         marginTop: 6,
         marginBottom: 6,
