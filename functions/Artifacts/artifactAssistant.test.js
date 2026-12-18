@@ -917,4 +917,75 @@ describe('linked uploads in get_artifacts and read_artifact', () => {
             error: expect.stringMatching(/linked upload/i),
         })
     })
+
+    it('searches keywords inside both text artifacts and PDF/Office artifacts with read_artifact query', async () => {
+        const longText = 'Intro section.\n' + 'filler '.repeat(700) + '\nRenewal clause: 30 days notice required.'
+        const created = await run('create_artifact', {
+            title: 'Master Agreement',
+            files: [{ path: 'agreement.md', content: longText }],
+        })
+        const textSearch = await run('read_artifact', {
+            artifactId: created.artifactId,
+            query: '30 days notice',
+        })
+        expect(textSearch).toMatchObject({
+            success: true,
+            query: '30 days notice',
+            totalMatches: 1,
+            matches: [
+                expect.objectContaining({
+                    offset: expect.any(Number),
+                    excerpt: expect.stringContaining('30 days notice required'),
+                }),
+            ],
+        })
+
+        // PDF artifact delegates query to search_chat_document
+        const pdfDocRunner = jest.fn().mockResolvedValue({
+            success: true,
+            messageId: 'storage',
+            fileName: 'deck.pdf',
+            unit: 'page',
+            totalPages: 12,
+            extractedPages: 12,
+            extractionTruncated: false,
+            matches: [{ page: 7, excerpt: 'Pricing tiers start at 19 EUR' }],
+            totalMatches: 1,
+            next: null,
+        })
+        const pdfUploadId = 'upload:attachments/p1/deck.pdf'
+        await bucket.file('attachments/p1/deck.pdf').save(Buffer.from('%PDF-1.7'))
+        const pdfSearch = await run(
+            'read_artifact',
+            { artifactId: pdfUploadId, query: 'Pricing tiers' },
+            {
+                loadLinkedUploads: async () => ({
+                    complete: true,
+                    files: [
+                        {
+                            id: pdfUploadId,
+                            title: 'deck.pdf',
+                            kind: 'pdf',
+                            mimeType: 'application/pdf',
+                            lastEditionDate: 100,
+                            linkedSources: [],
+                        },
+                    ],
+                }),
+                documentToolRunner: pdfDocRunner,
+            }
+        )
+        expect(pdfDocRunner).toHaveBeenCalledWith(
+            'search_chat_document',
+            { query: 'Pricing tiers' },
+            expect.anything(),
+            expect.any(Function),
+            false
+        )
+        expect(pdfSearch).toMatchObject({
+            success: true,
+            query: 'Pricing tiers',
+            matches: [{ page: 7, excerpt: 'Pricing tiers start at 19 EUR' }],
+        })
+    })
 })

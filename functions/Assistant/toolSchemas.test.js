@@ -366,7 +366,7 @@ describe('User memory assistant tool schemas', () => {
         expect(getNotes.parameters.properties.limit.description).toContain('Default is 20, maximum is 50')
         // A single read needs no full-text switch: noteId + projectId always return content.
         expect(Object.keys(getNotes.parameters.properties).sort()).toEqual(
-            ['allProjects', 'cursor', 'date', 'limit', 'noteId', 'projectId', 'projectName'].sort()
+            ['allProjects', 'cursor', 'date', 'limit', 'noteId', 'offset', 'projectId', 'projectName', 'query'].sort()
         )
         expect(getNotes.parameters.properties.cursor.type).toBe('string')
         expect(getNotes.parameters.properties.cursor.description).toContain('nextCursor')
@@ -638,11 +638,22 @@ describe('Get chats assistant tool schema', () => {
             type: 'array',
             items: {
                 type: 'string',
-                enum: ['topics', 'tasks', 'notes', 'contacts', 'goals', 'skills', 'assistants'],
+                enum: ['topics', 'tasks', 'notes', 'contacts', 'goals', 'skills', 'assistants', 'artifacts'],
             },
             description:
-                'Optional: chat types to include. Defaults to ["topics"]. Use this to include task chats or other object chat types.',
+                'Optional: chat types to include when listing threads. Defaults to ["topics"]. Use this to include task chats, artifact chats or other object chat types.',
         })
+        expect(toolSchemas.get_chats.function.parameters.properties.chatId.type).toBe('string')
+        expect(toolSchemas.get_chats.function.parameters.properties.chatType.enum).toEqual([
+            'topics',
+            'tasks',
+            'notes',
+            'contacts',
+            'goals',
+            'skills',
+            'assistants',
+            'artifacts',
+        ])
 
         expect(toolSchemas.get_chats.function.parameters.properties.date.type).toBe('string')
         expect(toolSchemas.get_chats.function.parameters.properties.limit.type).toBe('number')

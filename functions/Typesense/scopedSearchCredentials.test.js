@@ -126,7 +126,7 @@ describe('createTypesenseScopedSearchCredentials', () => {
         expect(db.get).toHaveBeenCalledTimes(1)
         expect(generateTypesenseScopedSearchKey).toHaveBeenCalledWith('parent-search-key', {
             filter_by: 'projectId:=[`project-1`,`project-2`,`globalProject`] && isPublicFor:=[`0`,`user-1`]',
-            exclude_fields: 'content,cleanComments',
+            exclude_fields: 'content,cleanComments,embedding',
             limit_multi_searches: 8,
             per_page: 20,
             expires_at: 1000 + SCOPED_KEY_TTL_SECONDS,

@@ -5,15 +5,24 @@ const source = {
     messageId: {
         type: 'string',
         description:
-            'Message carrying the file. Omit for the current upload. Use list_recent_chat_media for older messages.',
+            'Message carrying the file. Omit for the current upload in this thread. Use list_recent_chat_media for older messages in this thread, or get_chats for another thread.',
     },
     expectedFileName: { type: 'string', description: 'Exact file name, required to disambiguate multiple files.' },
     threadProjectId: {
         type: 'string',
-        description: 'MCP only, required with threadObjectType, threadObjectId and messageId.',
+        description:
+            'Optional project ID when reading a file from another thread (defaults to the current project for assistants; required over MCP with threadObjectType, threadObjectId and messageId).',
     },
-    threadObjectType: { type: 'string', description: 'MCP only, e.g. topics or tasks.' },
-    threadObjectId: { type: 'string', description: 'MCP only, the chat or object id.' },
+    threadObjectType: {
+        type: 'string',
+        description:
+            'Optional thread type when reading a file from another thread, e.g. topics, tasks, notes, goals, contacts or artifacts (required over MCP).',
+    },
+    threadObjectId: {
+        type: 'string',
+        description:
+            'Optional chat or object ID when reading a file from another thread (required with threadObjectType and messageId).',
+    },
 }
 function schema(name, description, properties, required = []) {
     return {

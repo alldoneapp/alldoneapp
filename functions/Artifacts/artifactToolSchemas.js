@@ -98,11 +98,13 @@ const ARTIFACT_TOOL_SCHEMAS = {
         function: {
             name: 'read_artifact',
             description:
-                "Reads an artifact or linked upload: its metadata, file list and content (the artifact's entry file " +
-                'unless `path` is given). Supports text files (HTML, Markdown, JSON, CSV, SVG, code; resume long ' +
-                'files with `offset` from `next.offset`), PDF and Office documents (DOCX, PPTX, XLSX; read pages or ' +
-                'sections with `mode`, `page`, `endPage`, `offset`), and raster images (PNG, JPEG, WebP, GIF, ' +
-                'returned visually). Read an artifact before updating it so edits are made against its current content.',
+                "Reads or searches an artifact or linked upload: its metadata, file list and content (the artifact's " +
+                'entry file unless `path` is given). Supports text files (HTML, Markdown, JSON, CSV, SVG, code; resume ' +
+                'long files with `offset` from `next.offset`), PDF and Office documents (DOCX, PPTX, XLSX; read pages ' +
+                'or sections with `mode`, `page`, `endPage`, `offset`), and raster images (PNG, JPEG, WebP, GIF, ' +
+                'returned visually). Pass `query` to search keywords inside a long text, PDF or Office file and get ' +
+                'ranked matching passages with page numbers or character offsets. Read an artifact before updating it ' +
+                'so edits are made against its current content.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -117,11 +119,16 @@ const ARTIFACT_TOOL_SCHEMAS = {
                         type: 'number',
                         description: 'Optional earlier version to read. Defaults to the current version.',
                     },
+                    query: {
+                        type: 'string',
+                        description:
+                            'Optional keyword or phrase to search inside this text, PDF or Office file. Returns ranked matching passages with page numbers or character offsets; resume more matches with `offset` from `next.offset`.',
+                    },
                     offset: {
                         type: 'integer',
                         minimum: 0,
                         description:
-                            'Optional character offset (starting at 0) to resume reading a long text file or a long PDF/document page from `next.offset`.',
+                            'Optional offset (starting at 0): character offset to resume reading a long text file or a long PDF/document page, or match offset from `next.offset` when `query` is set.',
                     },
                     mode: {
                         type: 'string',

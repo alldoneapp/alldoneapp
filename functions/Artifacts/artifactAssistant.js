@@ -403,6 +403,12 @@ async function readStoredContent({
 }) {
     const resolvedMimeType = mimeType || getMimeTypeForPath(displayPath)
     const fileName = fileNameOfPath(displayPath)
+    const hasQuery = args.query !== undefined && args.query !== null
+    const query = hasQuery ? String(args.query).trim() : ''
+    if (hasQuery && !query) fail('query must be a non-empty search string.')
+    if (hasQuery && args.mode !== undefined && args.mode !== 'text') {
+        fail('query cannot be combined with mode "image" or "overview".')
+    }
 
     if (isTextMimeType(resolvedMimeType)) {
         if (args.mode !== undefined && args.mode !== 'text') {
@@ -412,6 +418,21 @@ async function readStoredContent({
         if (!Number.isSafeInteger(offset) || offset < 0) fail('offset must be a non-negative whole number.')
         const [bytes] = await bucket.file(storagePath).download()
         const text = bytes.toString('utf8')
+        if (hasQuery) {
+            const { searchText } = require('../Assistant/chatDocument')
+            let searchResult
+            try {
+                searchResult = searchText(text, query, offset)
+            } catch (error) {
+                fail(error.message)
+            }
+            return {
+                ...baseResult,
+                query,
+                totalChars: text.length,
+                ...searchResult,
+            }
+        }
         if (offset > text.length) fail('Offset exceeds file length.')
         const content = text.slice(offset, offset + MAX_READ_CHARS)
         const nextOffset = offset + content.length < text.length ? offset + content.length : null
@@ -426,6 +447,9 @@ async function readStoredContent({
     }
 
     if (isVisionImageMimeType(resolvedMimeType)) {
+        if (hasQuery) {
+            fail('query search is only supported for text, PDF and Office documents, not images.')
+        }
         const { tooLarge, bytes } = await readStoredFileWithLimit(bucket, storagePath, MAX_IMAGE_READ_BYTES)
         if (tooLarge) {
             return {
@@ -464,11 +488,14 @@ async function readStoredContent({
                 note: 'This document exceeds the 20 MB reading limit, so its content is not shown.',
             }
         }
-        const docArgs = {}
-        if (args.page !== undefined) docArgs.page = args.page
-        if (args.endPage !== undefined) docArgs.endPage = args.endPage
+        const docToolName = hasQuery ? 'search_chat_document' : 'read_chat_document'
+        const docArgs = hasQuery ? { query } : {}
+        if (!hasQuery) {
+            if (args.page !== undefined) docArgs.page = args.page
+            if (args.endPage !== undefined) docArgs.endPage = args.endPage
+            if (args.mode !== undefined) docArgs.mode = args.mode
+        }
         if (args.offset !== undefined) docArgs.offset = args.offset
-        if (args.mode !== undefined) docArgs.mode = args.mode
         const attachment = {
             media: { kind: 'file', storageUrl: storagePath, fileName, mimeType: resolvedMimeType },
             messageId: storagePath,
@@ -477,7 +504,7 @@ async function readStoredContent({
         let docResult
         try {
             docResult = await runDoc(
-                'read_chat_document',
+                docToolName,
                 docArgs,
                 attachment,
                 async () => ({ buffer: bytes, fileName, mimeType: resolvedMimeType }),
@@ -485,7 +512,11 @@ async function readStoredContent({
             )
         } catch (error) {
             const msg = String(error?.message || '')
-            if (/^(Invalid |Image mode requires|Page exceeds|Offset exceeds|Select a PDF)/.test(msg)) {
+            if (
+                /^(Invalid |Image mode requires|Page exceeds|Offset exceeds|Select a PDF|Search queries |Use 1 to 24|Missing document search)/.test(
+                    msg
+                )
+            ) {
                 fail(msg)
             }
             return {
@@ -499,6 +530,7 @@ async function readStoredContent({
         const { success: _s, messageId: _m, ...restDoc } = docResult
         return {
             ...baseResult,
+            ...(hasQuery ? { query } : {}),
             ...restDoc,
             ...(docResult[pageImage] ? { [pageImage]: docResult[pageImage] } : {}),
         }

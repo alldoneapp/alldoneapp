@@ -12,7 +12,8 @@
 
 // Import shared utilities (using dynamic imports for cross-platform compatibility)
 let moment, getNoteContent, parseTextForSearch
-let searchTypesenseDocuments, formatTypesenseFilterValue
+let searchTypesenseDocuments, hybridSearchTypesenseDocuments, formatTypesenseFilterValue
+let generateSearchEmbedding
 
 // Dynamic imports for cross-platform compatibility
 async function loadDependencies() {
@@ -22,10 +23,13 @@ async function loadDependencies() {
             const searchHelper = require('../searchHelper')
             const parsingHelper = require('../ParsingTextHelper')
             const typesenseHelper = require('../typesenseHelper')
+            const searchEmbeddings = require('../Typesense/searchEmbeddings')
             getNoteContent = searchHelper.getNoteContent
             parseTextForSearch = parsingHelper.parseTextForSearch
             searchTypesenseDocuments = typesenseHelper.searchTypesenseDocuments
+            hybridSearchTypesenseDocuments = typesenseHelper.hybridSearchTypesenseDocuments
             formatTypesenseFilterValue = typesenseHelper.formatTypesenseFilterValue
+            generateSearchEmbedding = searchEmbeddings.generateSearchEmbedding
         } catch (error) {
             console.error('Failed to load SearchService dependencies:', error)
             throw new Error('SearchService initialization failed')
@@ -56,6 +60,15 @@ const ENTITY_TYPES = {
     USERS: 'users',
     ARTIFACTS: 'artifacts',
 }
+
+const HYBRID_ENTITY_TYPES = new Set([
+    ENTITY_TYPES.NOTES,
+    ENTITY_TYPES.ARTIFACTS,
+    ENTITY_TYPES.CHATS,
+    ENTITY_TYPES.CONTACTS,
+    ENTITY_TYPES.ASSISTANTS,
+    ENTITY_TYPES.GOALS,
+])
 
 const DEFAULT_SEARCH_LIMIT = 50
 const MAX_SEARCH_LIMIT = 1000
@@ -986,10 +999,28 @@ class SearchService {
                 userId,
                 status
             )
-            const response = await searchTypesenseDocuments(indexName, searchQuery, {
-                filterBy,
-                perPage: Math.min(limit, 250),
-            })
+            let response
+            if (HYBRID_ENTITY_TYPES.has(entityType) && typeof hybridSearchTypesenseDocuments === 'function') {
+                const queryEmbedding =
+                    typeof generateSearchEmbedding === 'function'
+                        ? await generateSearchEmbedding(searchQuery, { cacheQuery: true })
+                        : null
+                response = queryEmbedding
+                    ? await hybridSearchTypesenseDocuments(indexName, searchQuery, {
+                          filterBy,
+                          perPage: Math.min(limit, 250),
+                          embedding: queryEmbedding,
+                      })
+                    : await searchTypesenseDocuments(indexName, searchQuery, {
+                          filterBy,
+                          perPage: Math.min(limit, 250),
+                      })
+            } else {
+                response = await searchTypesenseDocuments(indexName, searchQuery, {
+                    filterBy,
+                    perPage: Math.min(limit, 250),
+                })
+            }
             const hits = response.hits
 
             return hits.map(hit => {

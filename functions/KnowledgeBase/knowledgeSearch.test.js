@@ -307,3 +307,54 @@ describe('the external news page in wiki search (AT-3126)', () => {
         expect(result.results.map(page => page.slug)).not.toContain('external-news')
     })
 })
+
+describe('hybrid semantic search on wiki pages', () => {
+    it('surfaces semantically matched visible pages fresh from Firestore and still hides rebuilding pages', async () => {
+        const db = createDb({
+            [pagePath('cancellation-policy')]: {
+                title: 'Cancellation Policy',
+                summary: 'Notice period for enterprise contracts.',
+                body: 'Customers may terminate their subscription with three months notice at quarter end.',
+                archived: false,
+                needsRebuild: false,
+                revision: 4,
+            },
+            [pagePath('hidden-secret')]: {
+                title: 'Private rebuild',
+                summary: 'Withdrawn.',
+                body: 'Should never be quoted.',
+                archived: false,
+                needsRebuild: true,
+                revision: 2,
+            },
+        })
+        const fakeTypesense = {
+            isTypesenseConfigured: () => true,
+            formatTypesenseFilterValue: v => '`' + v + '`',
+            hybridSearchTypesenseDocuments: jest.fn().mockResolvedValue({
+                hybrid: true,
+                hits: [
+                    { projectId: PROJECT_ID, slug: 'cancellation-policy', _vectorDistance: 0.19 },
+                    { projectId: PROJECT_ID, slug: 'hidden-secret', _vectorDistance: 0.12 },
+                ],
+            }),
+        }
+
+        const result = await searchKnowledgeBase({
+            db,
+            userId: 'member',
+            projectId: PROJECT_ID,
+            query: 'Kündigungsfrist',
+            loadTypesense: () => fakeTypesense,
+            generateEmbedding: async () => Array.from({ length: 512 }, () => 0.1),
+        })
+
+        expect(result.success).toBe(true)
+        expect(result.results.map(page => page.slug)).toEqual(['cancellation-policy'])
+        expect(result.results[0]).toMatchObject({
+            slug: 'cancellation-policy',
+            semanticMatch: true,
+            passages: [expect.objectContaining({ text: expect.stringContaining('three months notice') })],
+        })
+    })
+})
