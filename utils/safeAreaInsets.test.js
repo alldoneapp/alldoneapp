@@ -5,7 +5,10 @@ import {
     SAFE_AREA_GENERATION_GLOBAL,
     SAFE_AREA_ORIENTATION_CHECKS_MS,
     SAFE_AREA_SETTLE_CHECKS_MS,
+    SAFE_AREA_WATCH_ATTRIBUTE,
     checkSafeAreaInsetsChanged,
+    getSafeAreaWatchProbeStyle,
+    observeSafeAreaInsets,
     watchSafeAreaSettling,
     getSafeAreaBottomInset,
     getSafeAreaInsets,
@@ -145,6 +148,90 @@ describe('safeAreaInsets', () => {
 
         it('does nothing before anything was measured', () => {
             expect(checkSafeAreaInsetsChanged()).toBe(false)
+        })
+
+        // AT-3322 follow-up: a 180° turn of the closed Duo keeps the size and may publish its swapped
+        // insets after every timed check (or without an orientation event at all). A probe per side
+        // reports any change of that side's inset through a ResizeObserver.
+        describe('watching each side through a ResizeObserver', () => {
+            let observers
+            const originalObserver = window.ResizeObserver
+            beforeEach(() => {
+                observers = []
+                window.ResizeObserver = class {
+                    constructor(callback) {
+                        this.callback = callback
+                        this.targets = []
+                        observers.push(this)
+                    }
+                    observe(target, options) {
+                        this.targets.push({ target, options })
+                    }
+                    disconnect() {
+                        this.targets = []
+                        this.disconnected = true
+                    }
+                }
+            })
+            afterEach(() => {
+                window.ResizeObserver = originalObserver
+            })
+
+            it('observes one probe per side, each carrying only its own inset', () => {
+                const stop = observeSafeAreaInsets()
+                const probes = Array.from(document.querySelectorAll(`[${SAFE_AREA_WATCH_ATTRIBUTE}]`))
+                expect(probes.map(probe => probe.getAttribute(SAFE_AREA_WATCH_ATTRIBUTE))).toEqual([
+                    'top',
+                    'right',
+                    'bottom',
+                    'left',
+                ])
+                expect(observers).toHaveLength(1)
+                expect(observers[0].targets.map(entry => entry.options)).toEqual(Array(4).fill({ box: 'border-box' }))
+                // jsdom drops env(), so the style string itself is checked.
+                const left = getSafeAreaWatchProbeStyle('left')
+                expect(left).toContain('padding-left:env(safe-area-inset-left,0px)')
+                expect(left).not.toMatch(/padding-(top|right|bottom):/)
+                stop()
+                expect(observers[0].disconnected).toBe(true)
+                expect(document.querySelectorAll(`[${SAFE_AREA_WATCH_ATTRIBUTE}]`)).toHaveLength(0)
+            })
+
+            it('announces a swap published long after the turn, with no orientation event', () => {
+                jest.useFakeTimers()
+                try {
+                    insets = { ...insets, paddingRight: '84px', paddingLeft: '0px' }
+                    const stop = watchSafeAreaSettling()
+                    jest.advanceTimersByTime(SAFE_AREA_SETTLE_CHECKS_MS[SAFE_AREA_SETTLE_CHECKS_MS.length - 1])
+                    expect(getSafeAreaInsets()).toMatchObject({ right: 84, left: 0 })
+                    const onChange = jest.fn()
+                    window.addEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
+
+                    // 3s later, and no orientationchange: only the probes see it.
+                    jest.advanceTimersByTime(3000)
+                    insets = { ...insets, paddingRight: '0px', paddingLeft: '84px' }
+                    observers[0].callback([])
+                    expect(onChange).toHaveBeenCalledTimes(1)
+                    expect(getSafeAreaInsets()).toMatchObject({ right: 0, left: 84 })
+
+                    // A callback without a change (the first observation) announces nothing.
+                    observers[0].callback([])
+                    expect(onChange).toHaveBeenCalledTimes(1)
+
+                    stop()
+                    expect(observers[0].disconnected).toBe(true)
+                    window.removeEventListener(SAFE_AREA_CHANGE_EVENT, onChange)
+                } finally {
+                    jest.useRealTimers()
+                }
+            })
+
+            it('falls back to the timed checks without a ResizeObserver', () => {
+                window.ResizeObserver = undefined
+                const stop = observeSafeAreaInsets()
+                expect(document.querySelectorAll(`[${SAFE_AREA_WATCH_ATTRIBUTE}]`)).toHaveLength(0)
+                stop()
+            })
         })
     })
 })

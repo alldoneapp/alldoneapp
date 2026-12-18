@@ -1832,6 +1832,34 @@ showGold`) so navigation + notifications fit above the lifted "+". Where they st
   Gold, rotation with late insets, Live Activity → row) plus the inner display, a plain iPhone. Not
   checked on a device: whether 46 is clear of anything iOS draws at the top of that column in every
   state (with a Live Activity the native top takes over).
+- **Turned 180°: the rail on the left (AT-3322 follow-up, 2026-12-18).** After !1063 Karsten reported
+  the other landscape "still does not work" (screenshot 9B1EBA2E, Anna mode): the inset is on the
+  **left** there (84px blank gutter), and the navigation stood in the top bar row, as designed until
+  then (only a right inset was a column). Asked which part failed, he chose "Rail should be on left",
+  with the "+" at its bottom. `getInsetColumnSide` (`floatingActionLayout.js`) says which side holds a
+  column (the right wins; a landscape iPhone's 47–62px never qualifies). The phone top bar opts in with
+  `useStatusColumn({ leftColumn: 'draw' })`: same capsules, `side: 'left'` with `left` instead of
+  `right`, starting at `STATUS_COLUMN_TOP_LEFT_COLUMN` (68) and ending a stack gap above the "+", which
+  `getFloatingActionPlacement(right, left)` puts at the column's bottom with the 18px gap. Inferred, not
+  measured on the device: landscape iOS draws no clock or ring (none in any landscape screenshot), and
+  the camera that sits bottom-right with the column on the right is top-left after the turn, hence 68
+  at the top and no lift at the bottom. Menu, Anna | App, search … ⋯ fit at 40px, Gold in the ⋯ panel,
+  which opens to the rail's right (`MobileNotificationArea columnSide`). The native column top
+  (`StatusColumnInsetObserver.swift` measures `.right` only) is ignored there: before the shell's next
+  layout it may still hold the right column's value. Detail views keep their header rows on the left
+  (`leftColumn: 'yield'`) but still claim the column, so the list's rail gives way to them as on the
+  right; sheets, `AnnaTopStrip` and the desktop `NotificationArea` ignore a left inset. The undo bar
+  runs to the right gap there too.
+- **Inset changes without an orientation event.** A 180° turn keeps the size (no `resize`), and the
+  timed checks end 1.5s after `orientationchange`. `observeSafeAreaInsets` (`safeAreaInsets.js`, started
+  by `watchSafeAreaSettling`) keeps one hidden probe per side whose only padding is that side's `env()`
+  inset and watches its border box with a `ResizeObserver`; any change runs `checkSafeAreaInsetsChanged`.
+  One probe per side, because left + right stays 84 across the turn. Simulated (Chromium and WebKit,
+  CSS stand-in for `env()`): insets 2.5s late and a turn with no event at all; master left the column on
+  the old side there. Whether iOS WebKit on the Duo publishes late at all is not known.
+  `node browser-tests/at3322/run.js [--webkit]` covers both landscapes in App and Anna mode (taps, ⋯
+  panel beside the rail), rotation with 0/900/2500ms late insets, the silent turn and a stale native top;
+  `TopBarMobile.landscape.test.js` pins the same in Jest.
 - **Claims re-taken in one render go by tree order.** Every claimer whose `wanted` turns true in the
   same commit (a rotation from a screen without the column) claims in tree order, so a mounted but
   hidden claimer later in the tree would own the column and draw nothing. Seen only as test pollution

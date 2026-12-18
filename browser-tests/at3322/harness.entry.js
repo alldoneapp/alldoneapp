@@ -13,7 +13,11 @@
  * the column (floatingActionLayout.js). All data is synthetic; no network.
  *
  * Query: `top`, `right`, `left` (safe-area insets), `glyphs=0` (no clock/ring in the column: the
- * device in landscape), `rail=1`, `switch=0`, `dark=1`.
+ * device in landscape), `rail=1`, `switch=0`, `dark=1`, `mode=anna` (the switch on Anna, as AnnaShell's
+ * phone bar above the chat has it).
+ *
+ * Follow-up (2026-12-18): turned 180° in landscape the inset is on the left; the navigation forms a rail
+ * there and the "+" sits at its bottom (getFloatingActionPlacement with both side insets).
  */
 import 'setimmediate'
 import React from 'react'
@@ -33,9 +37,9 @@ import { setLanguage } from '../../i18n/TranslationService'
 import '../../components/Anna/anna.css'
 import {
     FLOATING_ACTION_SIZE,
+    FLOATING_ACTION_VIEWPORT_GAP,
+    getFloatingActionPlacement,
     getInsetColumnFloatingActionBottom,
-    getInsetColumnRight,
-    isFloatingActionInInsetColumn,
 } from '../../components/UIComponents/floatingActionLayout'
 import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
 import useWindowSize from '../../utils/useWindowSize'
@@ -60,6 +64,7 @@ const LEFT = Number(params.get('left') || 0)
 const GLYPHS = params.get('glyphs') !== '0'
 const RAIL = params.get('rail') === '1'
 const WITH_SWITCH = params.get('switch') !== '0'
+const ANNA_MODE = params.get('mode') === 'anna'
 setLanguage('de')
 if (params.get('dark') === '1') setColorModePreference('dark')
 
@@ -123,7 +128,7 @@ new FontFace('alldone', 'url(' + AllDoneFont + ')').load().then(font => document
 window.__selected = []
 const viewSwitch = WITH_SWITCH
     ? {
-          layout: 'alldone',
+          layout: ANNA_MODE ? 'chat' : 'alldone',
           canSplit: false,
           assistantName: 'Anna',
           photo: '',
@@ -200,20 +205,24 @@ const ringStyle = {
     fontSize: 10,
 }
 
-// The "+" where FloatingAddTaskButton puts it: in the column, or 24px off the content's corner.
+// The "+" where FloatingAddTaskButton puts it (the same placement helpers): in the right or the left
+// column, or 24px off the content's corner.
 function SimulatedPlus() {
     useWindowSize()
     const insets = getSafeAreaInsets()
-    const inColumn = isFloatingActionInInsetColumn(insets.right)
-    const style = inColumn
-        ? {
-              right: getInsetColumnRight(insets.right, FLOATING_ACTION_SIZE),
-              bottom: getInsetColumnFloatingActionBottom(window.innerWidth, window.innerHeight),
-          }
-        : { right: insets.right + 24, bottom: 24 + insets.bottom }
+    const placement = getFloatingActionPlacement(insets.right, insets.left)
+    const side = placement.left != null ? 'left' : 'right'
+    const style =
+        placement.position === 'fixed'
+            ? {
+                  ...(side === 'left' ? { left: placement.left } : { right: placement.right }),
+                  bottom: getInsetColumnFloatingActionBottom(window.innerWidth, window.innerHeight, side),
+              }
+            : { right: insets.right + FLOATING_ACTION_VIEWPORT_GAP, bottom: 24 + insets.bottom }
     return (
         <div
             data-testid="sim-plus"
+            data-side={placement.position === 'fixed' ? side : 'content'}
             style={{
                 position: 'fixed',
                 zIndex: 2,
@@ -332,6 +341,7 @@ window.__measure = () => {
         morePanel: rectOf(byTestId('status-column-more-panel')),
         morePanelHasGold: !!byTestId('status-column-more-panel')?.querySelector('[data-testid="gold-area"]'),
         plus: rectOf(byTestId('sim-plus')),
+        plusSide: byTestId('sim-plus')?.getAttribute('data-side'),
         columnScroll: columnBar ? { scroll: columnBar.scrollHeight, client: columnBar.clientHeight } : null,
         drawerOpen: !!store.getState().showWebSideBar?.visible,
         insets: getSafeAreaInsets(),

@@ -65,6 +65,9 @@ export default function DetailViewStatusColumn({ enabled = true, withPrimary = f
         enabled,
         withPrimary,
         groups: [{ buttons: 1 }, { buttons: actionCount }],
+        // AT-3322 follow-up: in the closed Duo's left column the detail view keeps its header row, but
+        // the list's navigation rail behind it gives way, as it does to the detail view on the right.
+        leftColumn: 'yield',
     })
     // The capsules stay mounted, only hidden, while another owner holds the column. A header button
     // that opens a bottom sheet (the ⋯, the assistant) on the outer display hands the column to that

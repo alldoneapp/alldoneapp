@@ -31,7 +31,8 @@ import StatusColumnMoreButton from './StatusColumnMoreButton'
 
 // `columnButtonSize`: in the iPhone Duo's status-bar column (StatusColumnBar), the buttons stacked as
 // circles of that size. `inRow` (AT-3318): the same circles side by side, in the status bar's strip
-// across the top of the inner display in portrait.
+// across the top of the inner display in portrait. `columnSide`: 'left' where the column is the closed
+// Duo's left inset (AT-3322 follow-up); the ⋯ panel then opens to the right of its button.
 export default function MobileNotificationArea({
     expandSecondaryBar,
     compact,
@@ -39,6 +40,7 @@ export default function MobileNotificationArea({
     inRow = false,
     showMore = true,
     showGoldInMore = false,
+    columnSide = 'right',
 }) {
     const dispatch = useDispatch()
     const themeName = useSelector(state => state.loggedUser.themeName)
@@ -134,7 +136,7 @@ export default function MobileNotificationArea({
                     selectedStyle={selectedStyle}
                     color={theme.moreVerticalIcon}
                     showGold={showGoldInMore}
-                    panelPosition={inRow ? 'bottom' : 'left'}
+                    panelPosition={inRow ? 'bottom' : columnSide === 'left' ? 'right' : 'left'}
                 />
             )}
             {showMore && !column && (

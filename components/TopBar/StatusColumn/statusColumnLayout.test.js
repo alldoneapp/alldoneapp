@@ -60,6 +60,30 @@ describe('statusColumnLayout', () => {
         })
     })
 
+    // AT-3322 follow-up: the closed Duo turned 180° in landscape has the empty inset on the left.
+    it('finds a left column only where the right inset is none, and keeps the "+" low there', () => {
+        const { hasLeftStatusColumn, STATUS_COLUMN_TOP_LEFT_COLUMN } = require('./statusColumnLayout')
+        expect(hasLeftStatusColumn({ left: 84, right: 0 })).toBe(true)
+        expect(hasLeftStatusColumn({ left: 106, right: 0 })).toBe(true)
+        expect(hasLeftStatusColumn({ left: 84, right: 84 })).toBe(false)
+        expect(hasLeftStatusColumn({ left: 59, right: 59 })).toBe(false)
+        expect(hasLeftStatusColumn({ top: 84 })).toBe(false)
+        // Below the camera that sits at the top of that column (~20–56pt) with a 12px gap.
+        expect(STATUS_COLUMN_TOP_LEFT_COLUMN).toBe(68)
+        expect(getStatusColumnBottomLimit(466, 678, false, 'left')).toBe(466 - 18 - 56 - 12)
+        expect(getStatusColumnBottomLimit(466, 678, false, 'right')).toBe(466 - 68 - 56 - 12)
+        // Menu + Anna | App, search … ⋯ fit at 40px between them, Gold in the ⋯ panel.
+        const groups = [{ buttons: 3 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }]
+        expect(
+            resolveStatusColumnLayout({
+                groups,
+                top: STATUS_COLUMN_TOP_LEFT_COLUMN,
+                bottomLimit: getStatusColumnBottomLimit(466, 678, false, 'left'),
+                collapsibleGold: true,
+            })
+        ).toEqual({ buttonSize: 40, goldInMore: true, maxHeight: null, top: STATUS_COLUMN_TOP_LEFT_COLUMN })
+    })
+
     it('adds up capsules, their 2px gaps and padding, the 1px border and the 10px between capsules', () => {
         expect(getStatusColumnHeight([{ buttons: 1 }], 44)).toBe(44 + 6)
         expect(getStatusColumnHeight([{ buttons: 3 }], 44)).toBe(3 * 44 + 2 * 2 + 6)

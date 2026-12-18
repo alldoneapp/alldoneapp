@@ -77,6 +77,9 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         allowRow: true,
         // AT-3322: rather than a clipped column, keep the row: the navigation must always show.
         rowIfClipped: true,
+        // AT-3322 follow-up: turned 180° in landscape, the closed Duo's empty inset is on the left; the
+        // same capsules form a rail there (Karsten: "Rail should be on left").
+        leftColumn: 'draw',
     })
     const columnButtonStyle = column.inColumn && {
         width: column.buttonSize,
@@ -170,6 +173,7 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         <StatusColumnBar
             top={column.top}
             right={column.right}
+            left={column.left}
             buttonSize={column.buttonSize}
             maxHeight={column.maxHeight}
         >
@@ -179,6 +183,7 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
                     expandSecondaryBar={expandSecondaryBar}
                     columnButtonSize={column.buttonSize}
                     showGoldInMore={column.goldInMore}
+                    columnSide={column.side}
                 />
             </StatusColumnGroup>
             {!column.goldInMore && (

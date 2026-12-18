@@ -5,6 +5,7 @@ import renderer, { act } from 'react-test-renderer'
 // column on the right (678x466, right inset 106), the global navigation was gone: the bar left its
 // row for the column, but menu + Anna | App + search to ⋯ only fit a clipped, scrolling column there,
 // which the device did not draw. Only the "+" stayed.
+// Follow-up (same day): turned 180°, the inset is on the left; the navigation now forms a rail there.
 
 jest.mock('react-redux', () => ({
     connect: () => component => component,
@@ -60,9 +61,14 @@ jest.mock('../Themes', () => ({ Themes: {} }))
 import TopBarMobile from './TopBarMobile'
 import { AnnaViewSwitchContext } from '../../Anna/AnnaViewSwitch'
 import { resetStatusColumnClaims } from '../StatusColumn/useStatusColumn'
+import { SAFE_AREA_CHANGE_EVENT } from '../../../utils/safeAreaInsets'
+import DetailViewStatusColumn from '../StatusColumn/DetailViewStatusColumn'
+import { FLOATING_ACTION_COLUMN_GAP } from '../../UIComponents/floatingActionLayout'
 import {
     getStatusColumnBottomLimit,
+    getStatusColumnCapsuleWidth,
     NATIVE_STATUS_COLUMN_TOP_GLOBAL,
+    STATUS_COLUMN_TOP_LEFT_COLUMN,
     STATUS_COLUMN_TOP_PORTRAIT,
     STATUS_COLUMN_TOP_SHORT_LANDSCAPE,
 } from '../StatusColumn/statusColumnLayout'
@@ -75,11 +81,11 @@ const setWindow = (width, height) => {
 }
 
 const mounted = []
-const render = () => {
+const render = (viewSwitch = VIEW_SWITCH) => {
     let component
     act(() => {
         component = renderer.create(
-            <AnnaViewSwitchContext.Provider value={VIEW_SWITCH}>
+            <AnnaViewSwitchContext.Provider value={viewSwitch}>
                 <TopBarMobile />
             </AnnaViewSwitchContext.Provider>
         )
@@ -129,41 +135,127 @@ describe('TopBarMobile on the closed iPhone Duo in every supported orientation (
         expect(topBarRow(component)).toBeNull()
     })
 
-    it('landscape with the system inset on the left: the top bar row, as before', () => {
-        setWindow(678, 466)
-        mockInsets.current = { top: 0, right: 0, bottom: 21, left: 106 }
-        const component = render()
-        expect(columnBar(component)).toBeNull()
-        expect(topBarRow(component)).not.toBeNull()
+    // AT-3322 follow-up (Karsten, 2026-12-18, screenshot 9B1EBA2E): turned 180° from that landscape,
+    // the empty inset is on the LEFT (84px in the screenshot; 106 as measured on the right). The
+    // navigation belongs in a rail there, in Anna and in App mode, with the "+" at its bottom.
+    describe.each([
+        ['App', 'alldone'],
+        ['Anna', 'chat'],
+    ])('landscape with the inset on the left, %s mode', (_mode, layout) => {
+        it.each([84, 106])('left inset %ipx: every button in a left rail, no row', left => {
+            setWindow(678, 466)
+            mockInsets.current = { top: 0, right: 0, bottom: 21, left }
+            const component = render({ ...VIEW_SWITCH, layout })
+            const bar = columnBar(component)
+            expect(bar).not.toBeNull()
+            expect(bar.props.right).toBeUndefined()
+            // Mirrored: the capsule's distance from the left edge, inside the inset.
+            expect(bar.props.left).toBeGreaterThanOrEqual(FLOATING_ACTION_COLUMN_GAP)
+            expect(bar.props.left + getStatusColumnCapsuleWidth(bar.props.buttonSize)).toBeLessThanOrEqual(left)
+            // Below the camera in the top-left corner, and ending a stack gap above the "+".
+            expect(bar.props.top).toBe(STATUS_COLUMN_TOP_LEFT_COLUMN)
+            expect(bar.props.maxHeight).toBeNull()
+            expect(bar.props.buttonSize).toBe(40)
+            expect(component.root.findAllByType('MobileMenuButton')).toHaveLength(1)
+            expect(component.root.findByType('AnnaViewSwitch').props.layout).toBe(layout)
+            const notifications = component.root.findByType('MobileNotificationArea')
+            expect(notifications.props.columnSide).toBe('left')
+            expect(notifications.props.showGoldInMore).toBe(true)
+            expect(topBarRow(component)).toBeNull()
+        })
+
+        it('ignores a native column top left over from the right column', () => {
+            setWindow(678, 466)
+            mockInsets.current = { top: 0, right: 0, bottom: 21, left: 84 }
+            // The shell measures only the right edge; before the turn it may still hold a far-down value.
+            window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] = getStatusColumnBottomLimit(466, 678) - 120
+            const component = render({ ...VIEW_SWITCH, layout })
+            const bar = columnBar(component)
+            expect(bar).not.toBeNull()
+            expect(bar.props.top).toBe(STATUS_COLUMN_TOP_LEFT_COLUMN)
+            expect(bar.props.maxHeight).toBeNull()
+            expect(topBarRow(component)).toBeNull()
+        })
     })
 
-    it('rotating both ways moves the navigation between column and row and never drops it', () => {
-        const states = [
-            [466, 678, { top: 0, right: 84, bottom: 34, left: 0 }, 'column'],
-            [678, 466, { top: 0, right: 106, bottom: 21, left: 0 }, 'column'],
-            [678, 466, { top: 0, right: 0, bottom: 21, left: 106 }, 'row'],
-            [678, 466, { top: 0, right: 106, bottom: 21, left: 0 }, 'column'],
-            [466, 678, { top: 0, right: 84, bottom: 34, left: 0 }, 'column'],
-            [678, 466, { top: 0, right: 0, bottom: 21, left: 106 }, 'row'],
-            [466, 678, { top: 0, right: 84, bottom: 34, left: 0 }, 'column'],
-        ]
-        setWindow(states[0][0], states[0][1])
-        mockInsets.current = states[0][2]
-        const component = render()
-        for (const [width, height, insets, expected] of states) {
-            setWindow(width, height)
-            mockInsets.current = insets
-            act(() => {
-                window.dispatchEvent(new Event('orientationchange'))
-            })
-            const bar = columnBar(component)
-            const row = topBarRow(component)
-            expect([`${width}x${height}`, bar ? 'column' : row ? 'row' : 'none']).toEqual([
-                `${width}x${height}`,
-                expected,
-            ])
-            if (bar) expect(bar.props.maxHeight).toBeNull()
+    const PORTRAIT = [466, 678, { top: 0, right: 84, bottom: 34, left: 0 }, 'right']
+    const RIGHT = [678, 466, { top: 0, right: 106, bottom: 21, left: 0 }, 'right']
+    const LEFT = [678, 466, { top: 0, right: 0, bottom: 21, left: 84 }, 'left']
+    // portrait → right → 180° → left → 180° back → right → portrait → left → portrait
+    const ROTATION = [PORTRAIT, RIGHT, LEFT, RIGHT, PORTRAIT, LEFT, PORTRAIT]
+    const placement = component => {
+        const bar = columnBar(component)
+        if (bar) {
+            expect(bar.props.maxHeight).toBeNull()
+            return bar.props.left != null ? 'left' : 'right'
         }
+        return topBarRow(component) ? 'row' : 'none'
+    }
+
+    describe.each([
+        ['App', 'alldone'],
+        ['Anna', 'chat'],
+    ])('rotating both ways, %s mode', (_mode, layout) => {
+        it('the rail follows the inset at once', () => {
+            setWindow(PORTRAIT[0], PORTRAIT[1])
+            mockInsets.current = PORTRAIT[2]
+            const component = render({ ...VIEW_SWITCH, layout })
+            const seen = []
+            for (const [width, height, insets, expected] of ROTATION) {
+                setWindow(width, height)
+                mockInsets.current = insets
+                act(() => {
+                    window.dispatchEvent(new Event('orientationchange'))
+                })
+                seen.push([`${width}x${height}`, expected, placement(component)])
+            }
+            expect(seen.every(([, expected, got]) => expected === got)).toBe(true)
+        })
+
+        // iOS publishes the swapped insets a moment after the turn (no resize: same size). Until then
+        // the rail stays on the old side, whole and usable; the late inset moves it (safeAreaInsets.js
+        // SAFE_AREA_CHANGE_EVENT, from the timed checks or the per-side ResizeObserver probes).
+        it('stale insets keep the old placement, the late inset moves it', () => {
+            setWindow(PORTRAIT[0], PORTRAIT[1])
+            mockInsets.current = PORTRAIT[2]
+            const component = render({ ...VIEW_SWITCH, layout })
+            let previous = PORTRAIT
+            for (const step of ROTATION.slice(1)) {
+                const [width, height, insets, expected] = step
+                setWindow(width, height)
+                act(() => {
+                    window.dispatchEvent(new Event('orientationchange'))
+                })
+                const stale = placement(component)
+                expect(['left', 'right']).toContain(stale)
+                if (width === previous[0]) expect(stale).toBe(previous[3])
+                mockInsets.current = insets
+                act(() => {
+                    window.dispatchEvent(new Event(SAFE_AREA_CHANGE_EVENT))
+                })
+                expect([`${width}x${height}`, placement(component)]).toEqual([`${width}x${height}`, expected])
+                previous = step
+            }
+        })
+    })
+
+    it('a detail view in front takes the left column from the bar, which comes back after it', () => {
+        setWindow(678, 466)
+        mockInsets.current = { top: 0, right: 0, bottom: 21, left: 84 }
+        const component = render()
+        expect(columnBar(component)).not.toBeNull()
+        let detail
+        act(() => {
+            detail = renderer.create(<DetailViewStatusColumn />)
+        })
+        mounted.push(detail)
+        // The detail view keeps its header row there: it draws no column of its own.
+        expect(detail.root.findAllByType('status-column-bar')).toHaveLength(0)
+        expect(columnBar(component)).toBeNull()
+        expect(topBarRow(component)).toBeNull()
+        act(() => detail.unmount())
+        mounted.splice(mounted.indexOf(detail), 1)
+        expect(columnBar(component)).not.toBeNull()
     })
 
     it('keeps its row rather than a clipped column when even the higher start is too short', () => {

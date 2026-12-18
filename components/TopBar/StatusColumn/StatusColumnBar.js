@@ -18,6 +18,8 @@ import './statusColumn.css'
 // `row` (AT-3318): the iPhone Duo's inner display in portrait, where the status bar is a strip across
 // the top. The capsules then run left to right between `left` and `right` (both from the screen's
 // edges), at the strip's `top`, in three slots: <StatusRowSlot align="start|center|end">.
+// A column on the left (AT-3322 follow-up, useStatusColumn `side: 'left'`) passes `left` instead of
+// `right`.
 export default function StatusColumnBar({
     top,
     right,
@@ -46,7 +48,7 @@ export default function StatusColumnBar({
                 right,
                 ...(row
                     ? { left, height: getStatusColumnCapsuleWidth(buttonSize) }
-                    : { width: getStatusColumnCapsuleWidth(buttonSize) }),
+                    : { left, width: getStatusColumnCapsuleWidth(buttonSize) }),
                 ...(scrollable ? { maxHeight } : null),
                 '--status-column-button-size': `${buttonSize}px`,
                 zIndex: SYSTEM_INSET_PAINT_Z_INDEX + 1,

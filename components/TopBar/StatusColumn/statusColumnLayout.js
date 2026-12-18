@@ -3,6 +3,7 @@ import {
     FLOATING_ACTION_STACK_GAP,
     getInsetColumnFloatingActionBottom,
     getInsetColumnRight,
+    getInsetColumnSide,
     isFloatingActionInInsetColumn,
     isShortLandscapeStatusColumn,
 } from '../../UIComponents/floatingActionLayout'
@@ -53,10 +54,21 @@ export const STATUS_COLUMN_TOP_SHORT_LANDSCAPE = 104
 // not draw at all: no navigation in that orientation, only the "+". 24 keeps the capsule clear of the
 // display's rounded corner.
 export const STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE = 24
+// AT-3322 follow-up (2026-12-18): the closed Duo turned 180° from that landscape has the same empty
+// inset on the LEFT (Karsten's screenshot 9B1EBA2E: an 84px blank gutter, the navigation in a top row).
+// Karsten chose a rail there too, with the "+" at its bottom. iOS draws no clock or ring in landscape
+// (none in any of the landscape screenshots); the front camera, which sits in the bottom-right corner
+// with the column on the right (FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE), is in the top-left
+// corner after the turn, ~20–56pt from the top edge. The capsules start below it with the same 12px
+// clearance the "+" keeps on the right. Inferred from the device's geometry, not measured on it.
+export const STATUS_COLUMN_TOP_LEFT_COLUMN = 68
 export const NATIVE_STATUS_COLUMN_TOP_GLOBAL = '__alldoneStatusColumnTop'
 export const STATUS_COLUMN_TOP_CHANGE_EVENT = 'alldone:status-column-top-change'
 
 export const hasStatusColumn = (safeAreaRight = 0) => isFloatingActionInInsetColumn(safeAreaRight)
+
+// The column on the left (see STATUS_COLUMN_TOP_LEFT_COLUMN): only where the right inset is no column.
+export const hasLeftStatusColumn = (insets = {}) => getInsetColumnSide(insets) === 'left'
 
 const isValidNativeTop = value => typeof value === 'number' && Number.isFinite(value) && value > 0
 
@@ -101,10 +113,10 @@ export const STATUS_COLUMN_PRIMARY_SIZE = getStatusColumnCapsuleWidth(STATUS_COL
 // The keyboard hides the floating "+" and covers the bottom corner. Reserving
 // its space on a shortened 951×391 inner display also applied the outer display's
 // landscape camera clearance, cutting 124px off the column while typing.
-export const getStatusColumnBottomLimit = (visibleHeight, windowWidth = 0, keyboardVisible = false) => {
+export const getStatusColumnBottomLimit = (visibleHeight, windowWidth = 0, keyboardVisible = false, side = 'right') => {
     const reserved = keyboardVisible
         ? 0
-        : getInsetColumnFloatingActionBottom(windowWidth, visibleHeight) + FLOATING_ACTION_SIZE
+        : getInsetColumnFloatingActionBottom(windowWidth, visibleHeight, side) + FLOATING_ACTION_SIZE
     return visibleHeight - reserved - FLOATING_ACTION_STACK_GAP
 }
 
@@ -161,7 +173,8 @@ export const resolveStatusColumnLayout = ({ groups = [], top, bottomLimit, colla
     }
 }
 
-// The capsules sit in the column, which is the right inset itself, centred under the system's clock
+// The capsules sit in the column, which is the right inset itself (or, mirrored, the left one: the
+// same value is then the distance from the left edge), centred under the system's clock
 // and Wi-Fi ring like the "+" (getInsetColumnRight): <body> pads the app tree by the inset, so the bar
 // is fixed to the viewport (like the "+" in getFloatingActionPlacement).
 export const getStatusColumnRight = (safeAreaRight, buttonSize = STATUS_COLUMN_BUTTON_SIZE) =>

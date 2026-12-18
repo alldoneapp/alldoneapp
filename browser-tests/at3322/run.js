@@ -7,10 +7,14 @@
  *   landscape, column on the right (106)     → the capsules in the column, all of them visible,
  *                                              without scrolling, above the "+" (the bug: a clipped
  *                                              scroll box the device did not draw at all);
- *   landscape, system inset on the left      → the top bar row (unchanged).
+ *   landscape, inset on the left (180°)      → follow-up (Karsten, screenshot 9B1EBA2E): a rail in
+ *                                              the left inset with the "+" at its bottom, in App and
+ *                                              Anna mode (was: the top bar row, an empty gutter).
  *
  * Also: rotating both ways (portrait → right → left (180°) → right → portrait → left → portrait), with
- * the insets published at once and 900ms late (later than useWindowSize's 300ms second reading); taps
+ * the insets published at once, 900ms late (later than useWindowSize's 300ms second reading) and
+ * 2500ms late (after every timed check: only the per-side ResizeObserver probes see it), plus a 180°
+ * turn whose orientation event never arrives; taps
  * on the menu, search and ⋯ (whose panel holds Gold in landscape); a native column top far down the
  * column (a Live Activity) keeps the row rather than a clipped column. Unaffected: the inner display
  * in landscape (column) and portrait (AT-3318 strip row), a plain iPhone (row), desktop (neither).
@@ -48,7 +52,11 @@ const TOLERANCE = 0.5
 const PORTRAIT = { name: 'portrait', width: 466, height: 678, right: 84, bottom: 34 }
 const LANDSCAPE_RIGHT = { name: 'landscape-right', width: 678, height: 466, right: 106, bottom: 21, glyphs: false }
 const LANDSCAPE_RIGHT_84 = { ...LANDSCAPE_RIGHT, name: 'landscape-right-84', right: 84 }
-const LANDSCAPE_LEFT = { name: 'landscape-left', width: 678, height: 466, left: 106, bottom: 21 }
+// The left inset in Karsten's screenshot 9B1EBA2E: the blank gutter is 84pt wide.
+const LANDSCAPE_LEFT = { name: 'landscape-left', width: 678, height: 466, left: 84, bottom: 21, glyphs: false }
+const LANDSCAPE_LEFT_106 = { ...LANDSCAPE_LEFT, name: 'landscape-left-106', left: 106 }
+// Where the left column's capsules may start: below the front camera in its top-left corner.
+const LEFT_COLUMN_MIN_TOP = 68
 
 const NAVIGATION = [
     'top-bar-menu-button',
@@ -60,8 +68,14 @@ const NAVIGATION = [
     'top-bar-more-button',
 ]
 
+// env(safe-area-inset-*) stand-in: the measuring probe, the per-side watch probes (each only its own
+// side, like env() in its one padding) and <body>'s padding.
 const insetCss = ({ top = 0, right = 0, bottom = 0, left = 0 }) =>
     `[data-safe-area-inset-probe] { padding: ${top}px ${right}px ${bottom}px ${left}px !important; }
+  [data-safe-area-inset-watch="top"] { padding: ${top}px 0 0 0 !important; }
+  [data-safe-area-inset-watch="right"] { padding: 0 ${right}px 0 0 !important; }
+  [data-safe-area-inset-watch="bottom"] { padding: 0 0 ${bottom}px 0 !important; }
+  [data-safe-area-inset-watch="left"] { padding: 0 0 0 ${left}px !important; }
   body { padding: ${top}px ${right}px 0 ${left}px !important; }`
 
 const html = insets => `<!doctype html>
@@ -183,8 +197,10 @@ const log = (label, details) => {
     console.log(`${label.padEnd(40)} ${JSON.stringify(details)}`)
 }
 
+const columnMode = m => ((m.columnBar.left + m.columnBar.right) / 2 < m.viewport.width / 2 ? 'column-left' : 'column')
 const summary = m => ({
-    mode: m.columnBar ? 'column' : m.rowBar ? 'strip-row' : m.topBarRow ? 'row' : 'NONE',
+    mode: m.columnBar ? columnMode(m) : m.rowBar ? 'strip-row' : m.topBarRow ? 'row' : 'NONE',
+    plus: m.plusSide,
     column: m.columnBar && {
         top: Math.round(m.columnBar.top),
         bottom: Math.round(m.columnBar.bottom),
@@ -205,6 +221,17 @@ function assertNavigation(label, m, expectedMode, { gold = true } = {}) {
     }
     const host = m.columnBar
     assert.ok(m.columnScroll.scroll <= m.columnScroll.client + 1, `${label}: column does not scroll`)
+    if (mode === 'column-left') {
+        // In the left inset, below its camera, with the "+" at its bottom; the content keeps its width.
+        assert.ok(host.left >= 0 && host.right <= m.insets.left + TOLERANCE, `${label}: rail inside the left inset`)
+        assert.ok(host.top >= LEFT_COLUMN_MIN_TOP - TOLERANCE, `${label}: rail below the top-left camera`)
+        assert.equal(m.plusSide, 'left', `${label}: "+" in the left column`)
+        assert.ok(
+            inside(m.plus, { left: 0, top: 0, right: m.insets.left, bottom: m.viewport.height }),
+            `${label}: "+" in the left inset`
+        )
+        assert.equal(m.topBarRow, null, `${label}: no top bar row`)
+    }
     const ids = m.buttons.map(button => button.id)
     for (const id of [...NAVIGATION, ...(gold ? ['gold-area'] : [])]) {
         const button = m.buttons.find(entry => entry.id === id)
@@ -234,73 +261,123 @@ async function checkOrientation(browser, port, scenario, expectedMode, options) 
     return { page, context, m }
 }
 
-// Landscape right: the buttons work where they now are.
-async function checkLandscapeTaps(browser, port) {
-    const { page, context, m } = await checkOrientation(browser, port, LANDSCAPE_RIGHT, 'column', { gold: false })
+// The buttons work where they are: landscape right (column) and, after the 180° turn, landscape left
+// (rail), in App and Anna mode.
+async function checkLandscapeTaps(browser, port, scenario, expectedMode, mode = 'app') {
+    const label = `${scenario.name}${mode === 'anna' ? '-anna' : ''}`
+    const { page, context, errors } = await open(browser, port, scenario, mode === 'anna' ? { mode } : {})
+    await shoot(page, `closed-${label}`)
+    const m = await page.evaluate(() => window.__measure())
+    log(`closed-${label}`, summary(m))
     if (BEFORE) return context.close()
+    assertNavigation(label, m, expectedMode, { gold: false })
     // The menu toggles the drawer (the harness's store starts with it flagged open: no AppNavigator).
     const drawerBefore = (await page.evaluate(() => window.__measure())).drawerOpen
     await page.getByTestId('top-bar-menu-button').tap()
     const drawerAfter = (await page.evaluate(() => window.__measure())).drawerOpen
-    assert.equal(drawerAfter, !drawerBefore, 'landscape-right: menu toggles the drawer')
+    assert.equal(drawerAfter, !drawerBefore, `${label}: menu toggles the drawer`)
     if (drawerAfter) await page.getByTestId('top-bar-menu-button').tap()
     await page.getByTestId('top-bar-search-button').tap()
-    assert.ok((await page.evaluate(() => window.__measure())).globalSearchOpen, 'landscape-right: search opens')
-    await page.locator('.status-column-bar [data-anna-layout="chat"]').tap()
-    assert.deepEqual((await page.evaluate(() => window.__measure())).selected, ['chat'], 'landscape-right: switch')
+    assert.ok((await page.evaluate(() => window.__measure())).globalSearchOpen, `${label}: search opens`)
+    const other = mode === 'anna' ? 'alldone' : 'chat'
+    await page.locator(`.status-column-bar [data-anna-layout="${other}"]`).tap()
+    assert.deepEqual((await page.evaluate(() => window.__measure())).selected, [other], `${label}: switch`)
     await page.evaluate(() => window.__closeGlobalSearch())
     await page.waitForTimeout(600)
     await page.getByTestId('top-bar-more-button').tap()
     await page.getByTestId('status-column-more-panel').waitFor({ timeout: 3000 })
     await page.waitForTimeout(800) // its fade-in
-    const open = await page.evaluate(() => window.__measure())
-    assert.ok(open.morePanelHasGold, 'landscape-right: Gold in the ⋯ panel')
+    const opened = await page.evaluate(() => window.__measure())
+    assert.ok(opened.morePanelHasGold, `${label}: Gold in the ⋯ panel`)
+    const panel = opened.morePanel
     assert.ok(
-        open.morePanel.left >= 0 && open.morePanel.top >= 0 && open.morePanel.bottom <= m.viewport.height,
-        'landscape-right: ⋯ panel on screen'
+        panel.left >= 0 && panel.right <= m.viewport.width && panel.top >= 0 && panel.bottom <= m.viewport.height,
+        `${label}: ⋯ panel on screen`
     )
-    await shoot(page, 'closed-landscape-right-more-open')
-    log('landscape-right taps', { search: true, switch: true, menu: true, morePanel: open.morePanel })
+    // Beside the button, on the content's side of the column, never over the column itself.
+    if (expectedMode === 'column-left')
+        assert.ok(panel.left >= opened.columnBar.right - TOLERANCE, `${label}: panel right of the rail`)
+    else assert.ok(panel.right <= opened.columnBar.left + TOLERANCE, `${label}: panel left of the column`)
+    await shoot(page, `closed-${label}-more-open`)
+    assert.deepEqual(errors, [], `${label}: page errors`)
+    log(`${label} taps`, { search: true, switch: other, menu: true, morePanel: panel })
     await context.close()
 }
 
 // One page turned through every orientation, both ways, as a person holding the closed phone would.
-async function checkRotation(browser, port, lateMs) {
-    const label = lateMs ? `rotation-late-${lateMs}ms` : 'rotation'
+async function checkRotation(browser, port, lateMs, mode = 'app') {
+    const label = `${lateMs ? `rotation-late-${lateMs}ms` : 'rotation'}${mode === 'anna' ? '-anna' : ''}`
     // Without the clock stand-in: it is static, and the device draws none in the landscape column.
-    const { page, context, errors } = await open(browser, port, { ...PORTRAIT, glyphs: false })
+    const { page, context, errors } = await open(
+        browser,
+        port,
+        { ...PORTRAIT, glyphs: false },
+        mode === 'anna' ? { mode } : {}
+    )
     const sequence = [
         [LANDSCAPE_RIGHT, 'column'],
-        [LANDSCAPE_LEFT, 'row'],
+        [LANDSCAPE_LEFT, 'column-left'],
         [LANDSCAPE_RIGHT, 'column'],
         [PORTRAIT, 'column'],
-        [LANDSCAPE_LEFT, 'row'],
+        [LANDSCAPE_LEFT, 'column-left'],
         [PORTRAIT, 'column'],
     ]
     const setInsets = insets =>
         page.evaluate(css => (document.getElementById('sim-insets').textContent = css), insetCss(insets))
     const steps = []
     for (const [index, [scenario, expectedMode]] of sequence.entries()) {
+        const name = `${index + 1}-${scenario.name}`
         if (!lateMs) await setInsets(scenario)
         await page.setViewportSize({ width: scenario.width, height: scenario.height })
         await page.evaluate(() => window.dispatchEvent(new Event('orientationchange')))
         if (lateMs) {
-            await page.waitForTimeout(lateMs)
+            // While iOS still reports the old insets, the navigation stays whole somewhere.
+            await page.waitForTimeout(Math.min(600, lateMs - 100))
+            const stale = await page.evaluate(() => window.__measure())
+            const staleMode = summary(stale).mode
+            if (!BEFORE) {
+                assert.notEqual(staleMode, 'NONE', `${label} ${name}: navigation while the insets are stale`)
+                if (staleMode !== 'row') assertNavigation(`${label} ${name} (stale)`, stale, staleMode, { gold: false })
+            }
+            await page.waitForTimeout(Math.max(0, lateMs - Math.min(600, lateMs - 100)))
             await setInsets(scenario)
         }
-        await page.waitForTimeout(1800)
+        await page.waitForTimeout(lateMs > 1500 ? 800 : 1800)
         const m = await page.evaluate(() => window.__measure())
-        const name = `${index + 1}-${scenario.name}`
         steps.push(`${name}: ${summary(m).mode}`)
         if (!lateMs) await shoot(page, `${label}-${name}`)
         if (!BEFORE) {
             assertNavigation(`${label} ${name}`, m, expectedMode, {
-                gold: scenario !== LANDSCAPE_RIGHT,
+                gold: scenario === PORTRAIT,
             })
         }
     }
     if (!BEFORE) assert.deepEqual(errors, [], `${label}: page errors`)
     log(label, { steps })
+    await context.close()
+}
+
+// A 180° turn whose orientation event never reaches the page (same size: no resize either). Only the
+// inset itself changes; the per-side ResizeObserver probes must carry it to the layout.
+async function checkSilentTurn(browser, port) {
+    const { page, context, errors } = await open(browser, port, LANDSCAPE_RIGHT)
+    const setInsets = insets =>
+        page.evaluate(css => (document.getElementById('sim-insets').textContent = css), insetCss(insets))
+    await page.waitForTimeout(5200) // past every timed start-up check
+    const steps = []
+    for (const [scenario, expectedMode] of [
+        [LANDSCAPE_LEFT, 'column-left'],
+        [LANDSCAPE_RIGHT, 'column'],
+    ]) {
+        await setInsets(scenario)
+        await page.waitForTimeout(500)
+        const m = await page.evaluate(() => window.__measure())
+        steps.push(`${scenario.name}: ${summary(m).mode}`)
+        await shoot(page, `silent-turn-${scenario.name}`)
+        if (!BEFORE) assertNavigation(`silent turn ${scenario.name}`, m, expectedMode, { gold: false })
+    }
+    if (!BEFORE) assert.deepEqual(errors, [], 'silent turn: page errors')
+    log('silent-180-turn', { steps })
     await context.close()
 }
 
@@ -312,7 +389,7 @@ async function checkUnaffected(browser, port, label, scenario, expectedMode, ext
     if (!BEFORE) {
         const mode = summary(m).mode
         assert.equal(mode, expectedMode, `${label}: ${expectedMode} (got ${mode})`)
-        if (mode === 'column') {
+        if (mode === 'column' || mode === 'column-left') {
             assert.ok(m.columnScroll.scroll <= m.columnScroll.client + 1, `${label}: column does not scroll`)
         }
         assert.deepEqual(errors, [], `${label}: page errors`)
@@ -328,11 +405,28 @@ async function main() {
     const browser = await (WEBKIT ? webkit : chromium).launch()
     try {
         await (await checkOrientation(browser, port, PORTRAIT, 'column')).context.close()
-        await checkLandscapeTaps(browser, port)
+        for (const mode of ['app', 'anna']) {
+            await checkLandscapeTaps(browser, port, LANDSCAPE_RIGHT, 'column', mode)
+            await checkLandscapeTaps(browser, port, LANDSCAPE_LEFT, 'column-left', mode)
+        }
         await (await checkOrientation(browser, port, LANDSCAPE_RIGHT_84, 'column', { gold: false })).context.close()
-        await (await checkOrientation(browser, port, LANDSCAPE_LEFT, 'row')).context.close()
-        await checkRotation(browser, port, 0)
-        await checkRotation(browser, port, 900)
+        await (
+            await checkOrientation(browser, port, LANDSCAPE_LEFT_106, 'column-left', { gold: false })
+        ).context.close()
+        for (const mode of ['app', 'anna']) {
+            await checkRotation(browser, port, 0, mode)
+            await checkRotation(browser, port, 900, mode)
+            await checkRotation(browser, port, 2500, mode)
+        }
+        await checkSilentTurn(browser, port)
+        // The shell's native top belongs to the right column; left over after a turn, the rail ignores it.
+        await checkUnaffected(
+            browser,
+            port,
+            'landscape-left-stale-native-top',
+            { ...LANDSCAPE_LEFT, nativeTop: 210 },
+            'column-left'
+        )
         // A native column top far down (a Live Activity): no room even higher, so the row, not nothing.
         await checkUnaffected(
             browser,

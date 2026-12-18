@@ -55,6 +55,46 @@ describe('floating action layout', () => {
         expect(isFloatingActionInInsetColumn(FLOATING_ACTION_SIZE + 16)).toBe(true)
     })
 
+    // AT-3322 follow-up: the closed Duo turned 180° in landscape has its empty inset on the left;
+    // Karsten wants the "+" at the bottom of a rail there.
+    it('mirrors the task action into a left inset wide enough for it, with the 18px corner gap', () => {
+        const { getInsetColumnSide } = require('./floatingActionLayout')
+        expect(getInsetColumnSide({ right: 0, left: 84 })).toBe('left')
+        expect(getInsetColumnSide({ right: 106, left: 0 })).toBe('right')
+        // A right column wins; a landscape iPhone's camera inset is never a column on either side.
+        expect(getInsetColumnSide({ right: 84, left: 84 })).toBe('right')
+        expect(getInsetColumnSide({ right: 59, left: 59 })).toBeNull()
+        expect(getInsetColumnSide()).toBeNull()
+        expect(getFloatingActionPlacement(0, 84)).toEqual({ position: 'fixed', left: 20 })
+        expect(getFloatingActionPlacement(0, 106)).toEqual({ position: 'fixed', left: getInsetColumnRight(106, 56) })
+        expect(getFloatingActionPlacement(84, 84)).toEqual({ position: 'fixed', right: 20 })
+        expect(getFloatingActionPlacement(0, 59)).toEqual({ position: 'absolute', right: FLOATING_ACTION_VIEWPORT_GAP })
+        // The camera sits at the top of the left column, so the "+" is not lifted at its bottom.
+        expect(getInsetColumnFloatingActionBottom(678, 466, 'left')).toBe(FLOATING_ACTION_COLUMN_BOTTOM)
+        expect(getInsetColumnFloatingActionBottom(678, 466, 'right')).toBe(
+            FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE
+        )
+    })
+
+    it('takes the screen left inset only for a pane hidden behind the chat', () => {
+        const { getFloatingActionInsetLeft } = require('./floatingActionLayout')
+        expect(getFloatingActionInsetLeft({ paneInsetLeft: 84, screenInsetLeft: 84 })).toBe(84)
+        expect(
+            getFloatingActionInsetLeft({
+                paneInsetLeft: 0,
+                screenInsetLeft: 84,
+                viewport: { active: true, hidden: true },
+            })
+        ).toBe(84)
+        expect(
+            getFloatingActionInsetLeft({
+                paneInsetLeft: 0,
+                screenInsetLeft: 84,
+                viewport: { active: true, hidden: false },
+            })
+        ).toBe(0)
+    })
+
     it('keeps the task action in place for no inset or a landscape camera inset', () => {
         const inPlace = { position: 'absolute', right: FLOATING_ACTION_VIEWPORT_GAP }
         expect(getFloatingActionPlacement()).toEqual(inPlace)

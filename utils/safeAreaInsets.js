@@ -99,8 +99,53 @@ export const checkSafeAreaInsetsChanged = () => {
 // These checks catch a late value; a reading that has not changed costs one probe and nothing else.
 export const SAFE_AREA_ORIENTATION_CHECKS_MS = [700, 1500]
 
+// AT-3322 follow-up (2026-12-18): a 180° turn of the closed iPhone Duo in landscape keeps the size and
+// only swaps the side insets, so no `resize` comes, and the timed checks above miss an inset WebKit
+// publishes after 1.5s (or a turn whose orientation event never reaches the page). One hidden probe per
+// side carries only that side's env() padding; a ResizeObserver on its border box fires whenever iOS
+// changes that inset, whatever the reason, and the same comparison as above takes it from there. One
+// probe per side, because left+right stays 84 across a 180° turn. Where ResizeObserver or its
+// `border-box` option is missing, nothing is observed and the timed checks remain.
+export const SAFE_AREA_WATCH_ATTRIBUTE = 'data-safe-area-inset-watch'
+const SAFE_AREA_SIDES = ['top', 'right', 'bottom', 'left']
+
+export const getSafeAreaWatchProbeStyle = side =>
+    'position:fixed;left:0;top:0;width:0;height:0;box-sizing:content-box;padding:0;' +
+    `padding-${side}:env(safe-area-inset-${side},0px);visibility:hidden;pointer-events:none`
+
+export const observeSafeAreaInsets = () => {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || !document.body) return () => {}
+    const Observer = window.ResizeObserver
+    if (typeof Observer !== 'function') return () => {}
+    const observer = new Observer(() => checkSafeAreaInsetsChanged())
+    const probes = SAFE_AREA_SIDES.map(side => {
+        const probe = document.createElement('div')
+        probe.setAttribute(SAFE_AREA_WATCH_ATTRIBUTE, side)
+        probe.setAttribute('aria-hidden', 'true')
+        probe.style.cssText = getSafeAreaWatchProbeStyle(side)
+        document.body.appendChild(probe)
+        try {
+            observer.observe(probe, { box: 'border-box' })
+        } catch (error) {
+            // An engine without the border-box option: the timed checks stay the only signal.
+        }
+        return probe
+    })
+    return () => {
+        observer.disconnect()
+        probes.forEach(probe => probe.remove())
+    }
+}
+
 export const watchSafeAreaSettling = () => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
+    let stopObserving = () => {}
+    let stopped = false
+    const startObserving = () => {
+        if (!stopped) stopObserving = observeSafeAreaInsets()
+    }
+    if (document.body) startObserving()
+    else document.addEventListener('DOMContentLoaded', startObserving, { once: true })
     const timers = SAFE_AREA_SETTLE_CHECKS_MS.map(delay => setTimeout(checkSafeAreaInsetsChanged, delay))
     let orientationTimers = []
     const onOrientationChange = () => {
@@ -115,6 +160,9 @@ export const watchSafeAreaSettling = () => {
     // those signals (PT-4660).
     const unsubscribeVisible = subscribePageVisible(() => checkSafeAreaInsetsChanged())
     return () => {
+        stopped = true
+        stopObserving()
+        document.removeEventListener('DOMContentLoaded', startObserving)
         timers.forEach(clearTimeout)
         orientationTimers.forEach(clearTimeout)
         window.removeEventListener('load', checkSafeAreaInsetsChanged)
