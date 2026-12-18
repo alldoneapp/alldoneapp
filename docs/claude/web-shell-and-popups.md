@@ -1110,6 +1110,11 @@ Pinned by `LinkTagAnnaShellHref.test.js`, the AT-3316 cases of `annaNavigation.t
 `AnnaShell.test.js`, and `browser-tests/at3316` (`--expect-broken` reproduces the defect on the old
 code). The harness emulates the shell's page origin for the safe URL check only; it is not a device.
 
+Generated chat cards had the same defect without the shell: a card's task was a touchable, not a link,
+so Anna never saw it. Since AT-3317 every card destination is a real link (`ChatUiOpenLink`), and a card
+inside Anna's task chat popup opens through `ChatUiOpenerContext`; details in
+`assistant-models-and-tools.md`, "A card's object opens the same way in every chat".
+
 **Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
 with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened
 the same briefing in the comment popup, so it read as "sometimes the popup, sometimes the details".

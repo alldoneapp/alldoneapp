@@ -65,18 +65,27 @@ const ARTIFACT_TOOL_SCHEMAS = {
             name: 'get_artifacts',
             description:
                 "Lists the project's artifacts (dashboards, HTML pages, reports, documents and files the project " +
-                'produced), newest edit first. Use it to find an artifact before reading or updating it.',
+                'produced) as well as linked uploads from tasks, notes and chats shown in the Artifacts tab, newest ' +
+                'edit first. Use it to find an artifact or linked upload before reading or updating it. Linked ' +
+                'uploads carry `linkedUpload: true` and `linkedSources`; they can be read with read_artifact but ' +
+                'not edited with update_artifact.',
             parameters: {
                 type: 'object',
                 properties: {
                     projectId: projectIdSchema,
                     query: {
                         type: 'string',
-                        description: 'Optional text to match against artifact titles and descriptions.',
+                        description:
+                            'Optional text to match against artifact titles, descriptions and linked upload source titles.',
                     },
                     limit: {
                         type: 'number',
                         description: 'Maximum number of artifacts to return (default 30, max 100).',
+                    },
+                    includeLinkedUploads: {
+                        type: 'boolean',
+                        description:
+                            'Optional. Defaults to true so uploaded files from tasks, notes and chats are included. Set false for editable project artifacts only.',
                     },
                 },
                 required: [],
@@ -89,17 +98,55 @@ const ARTIFACT_TOOL_SCHEMAS = {
         function: {
             name: 'read_artifact',
             description:
-                "Reads an artifact: its files and the text of one file (the artifact's entry file unless a path is " +
-                'given). Read an artifact before updating it so edits are made against its current content.',
+                "Reads or searches an artifact or linked upload: its metadata, file list and content (the artifact's " +
+                'entry file unless `path` is given). Supports text files (HTML, Markdown, JSON, CSV, SVG, code; resume ' +
+                'long files with `offset` from `next.offset`), PDF and Office documents (DOCX, PPTX, XLSX; read pages ' +
+                'or sections with `mode`, `page`, `endPage`, `offset`), and raster images (PNG, JPEG, WebP, GIF, ' +
+                'returned visually). Pass `query` to search keywords inside a long text, PDF or Office file and get ' +
+                'ranked matching passages with page numbers or character offsets. Read an artifact before updating it ' +
+                'so edits are made against its current content.',
             parameters: {
                 type: 'object',
                 properties: {
-                    artifactId: { type: 'string', description: 'The artifact ID.' },
+                    artifactId: {
+                        type: 'string',
+                        description:
+                            'The artifact ID (or linked upload ID starting with "upload:") from get_artifacts.',
+                    },
                     projectId: projectIdSchema,
                     path: { type: 'string', description: 'Optional file path inside the artifact.' },
                     versionNumber: {
                         type: 'number',
                         description: 'Optional earlier version to read. Defaults to the current version.',
+                    },
+                    query: {
+                        type: 'string',
+                        description:
+                            'Optional keyword or phrase to search inside this text, PDF or Office file. Returns ranked matching passages with page numbers or character offsets; resume more matches with `offset` from `next.offset`.',
+                    },
+                    offset: {
+                        type: 'integer',
+                        minimum: 0,
+                        description:
+                            'Optional offset (starting at 0): character offset to resume reading a long text file or a long PDF/document page, or match offset from `next.offset` when `query` is set.',
+                    },
+                    mode: {
+                        type: 'string',
+                        enum: ['text', 'overview', 'image'],
+                        description:
+                            'Optional for PDF and Office documents: "text" (default) reads consecutive pages or sections, "overview" returns short excerpts across all pages, "image" renders one PDF page visually for scans, charts or layout.',
+                    },
+                    page: {
+                        type: 'integer',
+                        minimum: 1,
+                        description:
+                            'Optional first PDF page or document section to read (starting at 1), or the PDF page to render when mode is "image".',
+                    },
+                    endPage: {
+                        type: 'integer',
+                        minimum: 1,
+                        description:
+                            'Optional last PDF page or document section inclusive. Defaults to the end of the document.',
                     },
                 },
                 required: ['artifactId'],

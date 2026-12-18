@@ -12,6 +12,7 @@
 const { ACTIVE_USER_WINDOW_MS, getTimestampMillis } = require('../Assistant/assistantHeartbeatSchedule')
 const { getUserLocalDayStart } = require('../GoogleCalendar/calendarUserDay')
 
+const DAY_MS = 24 * 60 * 60 * 1000
 const NIGHTLY_HOUR = 3
 
 // The next 03:00 in the owner's own day, so a wiki is rebuilt while its project sleeps.
@@ -21,6 +22,12 @@ function nextNightlyRunAt(now, ownerData = {}) {
     return tonight > now ? tonight : dayStart.clone().add(1, 'day').add(NIGHTLY_HOUR, 'hours').valueOf()
 }
 
+// Monotonic calendar-day index (1970-01-01 = 0) in the owner's own timezone, immune to DST.
+function getUserLocalEpochDay(ownerData = {}, now = Date.now()) {
+    const dayStart = getUserLocalDayStart(ownerData, now)
+    return Math.floor(Date.UTC(dayStart.year(), dayStart.month(), dayStart.date()) / DAY_MS)
+}
+
 function isKnowledgeBaseOwnerActive(userData, now = Date.now()) {
     return !!userData && getTimestampMillis(userData.lastLogin) >= now - ACTIVE_USER_WINDOW_MS
 }
@@ -28,5 +35,6 @@ function isKnowledgeBaseOwnerActive(userData, now = Date.now()) {
 module.exports = {
     NIGHTLY_HOUR,
     nextNightlyRunAt,
+    getUserLocalEpochDay,
     isKnowledgeBaseOwnerActive,
 }

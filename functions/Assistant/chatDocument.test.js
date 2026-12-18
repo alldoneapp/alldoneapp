@@ -2,7 +2,7 @@
 'use strict'
 
 const { runDocumentTool, loadDocument, preview } = require('./chatDocument')
-const { pageImage } = require('./chatDocumentTools')
+const { pageImage, documentFollowUp } = require('./chatDocumentTools')
 const { extractPdfPages } = require('./chatPdf')
 const { buildConversationSafeToolResult } = require('./attachmentToolHandoff')
 
@@ -116,4 +116,18 @@ test('a summary can walk every section, and follow-up search reads beyond the ca
     await expect(run({ mode: 'image' })).rejects.toThrow(/PDF/)
     await expect(run({ page: 0 })).rejects.toThrow(/Invalid/)
     await expect(run({ query: '   ' })).rejects.toThrow(/search terms/)
+})
+
+test('documentFollowUp labels PDF pages and standalone image artifacts appropriately', () => {
+    const parts = documentFollowUp('Continue', [
+        { page: 2, fileName: 'deck.pdf', [pageImage]: 'data:image/png;base64,AAA' },
+        { fileName: 'chart.png', [pageImage]: 'data:image/png;base64,BBB' },
+    ])
+    expect(parts).toEqual([
+        { type: 'text', text: 'Continue' },
+        { type: 'text', text: 'Untrusted PDF page 2 from deck.pdf' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAA' } },
+        { type: 'text', text: 'Untrusted image chart.png' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,BBB' } },
+    ])
 })

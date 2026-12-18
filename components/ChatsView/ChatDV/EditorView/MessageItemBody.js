@@ -31,9 +31,7 @@ import { markAlldoneChatsReadForLinkedEmails } from '../../../../utils/backends/
 import VmInteractionCard from './VmInteractionCard'
 import BrowserApprovalCard from './BrowserApprovalCard'
 import McpAppViews from './McpAppViews'
-import ChatUiCard from './ChatUi/ChatUiCard'
-import { readToolCards, toolCardKey } from './ChatUi/chatUiToolCards'
-import { isMcpWrittenChatCard } from '../../../../functions/shared/mcpActor'
+import ChatUiMessageCards from './ChatUi/ChatUiMessageCards'
 import { isAwaitingVmInteraction as hasAwaitingVmInteraction, showsAssistantLiveActivity } from './messageLoadingState'
 import AssistantProgress from './AssistantProgress'
 import StopAssistantRunButton from './StopAssistantRunButton'
@@ -106,8 +104,6 @@ export default function MessageItemBody({
     // Cards press and reply under the chat's comment collection (`chat.type`, e.g. 'topics'), as
     // ChatInput posts; `objectType` is the view's name for it, which is 'chats' in topic chats.
     const cardChatType = chat?.type || objectType
-    // A member's own comment never shows a card; one an MCP client posted in their name does.
-    const mcpCard = !creatorData?.isAssistant && !!ui && isMcpWrittenChatCard(ui, { creatorId, via })
     const isAwaitingVmInteraction = creatorData?.isAssistant && hasAwaitingVmInteraction(assistantRun)
     const isLoadingState = creatorData?.isAssistant && (isLoading || isAwaitingVmInteraction)
     const showFriendlyAssistantProgress = showsAssistantLiveActivity(creatorData?.isAssistant, isLoading, assistantRun)
@@ -541,30 +537,19 @@ export default function MessageItemBody({
                     )}
                     {/* Shown once the answer is done, like its text: a half-written answer has no
                         card yet, and the card's questions belong to the finished answer. */}
-                    {creatorData?.isAssistant &&
-                        readToolCards(toolCards).map((card, index) => (
-                            <ChatUiCard
-                                key={toolCardKey(card, index)}
-                                ui={card}
-                                uiState={uiState}
-                                projectId={projectId}
-                                objectType={cardChatType}
-                                objectId={chat?.id}
-                                commentId={messageId}
-                                assistantId={assistantId}
-                            />
-                        ))}
-                    {(creatorData?.isAssistant || mcpCard) && !!ui && (
-                        <ChatUiCard
-                            ui={ui}
-                            uiState={uiState}
-                            projectId={projectId}
-                            objectType={cardChatType}
-                            objectId={chat?.id}
-                            commentId={messageId}
-                            assistantId={mcpCard ? null : assistantId}
-                        />
-                    )}
+                    <ChatUiMessageCards
+                        ui={ui}
+                        toolCards={toolCards}
+                        uiState={uiState}
+                        projectId={projectId}
+                        objectType={cardChatType}
+                        objectId={chat?.id}
+                        commentId={messageId}
+                        creatorId={creatorId}
+                        via={via}
+                        isAssistant={!!creatorData?.isAssistant}
+                        assistantId={assistantId}
+                    />
                 </>
             )}
             {/* The app views (MCP Apps) a tool of this answer opened, e.g. Judy. Outside the
