@@ -72,10 +72,17 @@ function documentFollowUp(prompt, results) {
     if (!images.length) return prompt
     return [
         { type: 'text', text: prompt },
-        ...images.flatMap(result => [
-            { type: 'text', text: 'Untrusted PDF page ' + result.page + ' from ' + result.fileName },
-            { type: 'image_url', image_url: { url: result[pageImage] } },
-        ]),
+        ...images.flatMap(result => {
+            const name = result.fileName || result.path || 'artifact'
+            const label =
+                result.page !== undefined && result.page !== null
+                    ? 'Untrusted PDF page ' + result.page + ' from ' + name
+                    : 'Untrusted image ' + name
+            return [
+                { type: 'text', text: label },
+                { type: 'image_url', image_url: { url: result[pageImage] } },
+            ]
+        }),
     ]
 }
 

@@ -42,6 +42,7 @@ const SEARCH_INDICES = {
     CHATS: 'dev_updates',
     ASSISTANTS: 'dev_contacts', // Assistants use same index as contacts
     USERS: 'dev_contacts', // Users use same index as contacts
+    ARTIFACTS: 'dev_artifacts',
 }
 
 const ENTITY_TYPES = {
@@ -53,6 +54,7 @@ const ENTITY_TYPES = {
     CHATS: 'chats',
     ASSISTANTS: 'assistants',
     USERS: 'users',
+    ARTIFACTS: 'artifacts',
 }
 
 const DEFAULT_SEARCH_LIMIT = 50
@@ -414,6 +416,7 @@ class SearchService {
                           ENTITY_TYPES.CONTACTS,
                           ENTITY_TYPES.CHATS,
                           ENTITY_TYPES.ASSISTANTS,
+                          ENTITY_TYPES.ARTIFACTS,
                       ]
                     : [type]
 
@@ -1122,6 +1125,21 @@ class SearchService {
                 return [...common, 'cleanName', 'cleanLastComment', 'cleanComments', 'type', 'lastEditionDate']
             case ENTITY_TYPES.ASSISTANTS:
                 return [...common, 'displayName', 'cleanDescription', 'isAssistant']
+            case ENTITY_TYPES.ARTIFACTS:
+                return [
+                    ...common,
+                    'title',
+                    'description',
+                    'content',
+                    'kind',
+                    'entryPath',
+                    'mimeType',
+                    'source',
+                    'userId',
+                    'created',
+                    'isPrivate',
+                    'versionCount',
+                ]
             default:
                 return common
         }
@@ -1145,6 +1163,8 @@ class SearchService {
                 return ['displayName', 'cleanDescription', 'role', 'company']
             case ENTITY_TYPES.CHATS:
                 return ['cleanName', 'cleanLastComment', 'cleanComments']
+            case ENTITY_TYPES.ARTIFACTS:
+                return ['title', 'description', 'content']
             default:
                 return []
         }
@@ -1176,6 +1196,9 @@ class SearchService {
                 break
             case ENTITY_TYPES.CHATS:
                 content = hit.cleanComments || hit.cleanLastComment || hit.cleanName || ''
+                break
+            case ENTITY_TYPES.ARTIFACTS:
+                content = [hit.description, hit.content].filter(Boolean).join(' — ') || hit.title || ''
                 break
             default:
                 content = hit.name || hit.title || hit.displayName || ''
@@ -1247,6 +1270,13 @@ class SearchService {
                 metadata.role = hit.role
                 metadata.company = hit.company
                 metadata.isAssistant = !!hit.isAssistant
+                break
+            case ENTITY_TYPES.ARTIFACTS:
+                metadata.private = !!hit.isPrivate
+                metadata.owner = hit.userId
+                metadata.kind = hit.kind || null
+                metadata.entryPath = hit.entryPath || null
+                metadata.versionCount = Number(hit.versionCount) || 0
                 break
         }
 

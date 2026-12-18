@@ -9728,6 +9728,7 @@ async function executeToolNativelyImpl(
                 contactsCount: result.results.contacts?.length || 0,
                 chatsCount: result.results.chats?.length || 0,
                 assistantsCount: result.results.assistants?.length || 0,
+                artifactsCount: result.results.artifacts?.length || 0,
             })
 
             // Format results for assistant
@@ -9757,6 +9758,10 @@ async function executeToolNativelyImpl(
             if (result.results.assistants && result.results.assistants.length > 0) {
                 summary.push(`${result.results.assistants.length} assistants`)
                 totalResults += result.results.assistants.length
+            }
+            if (result.results.artifacts && result.results.artifacts.length > 0) {
+                summary.push(`${result.results.artifacts.length} artifacts`)
+                totalResults += result.results.artifacts.length
             }
 
             const searchResult = {

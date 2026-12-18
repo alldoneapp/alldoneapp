@@ -855,6 +855,14 @@ describe('Artifact assistant tool schemas', () => {
             expect.arrayContaining(['files', 'removePaths', 'title', 'description', 'changeSummary'])
         )
     })
+
+    test('read_artifact exposes pagination/document options, get_artifacts exposes includeLinkedUploads, and search includes artifacts', () => {
+        expect(Object.keys(toolSchemas.read_artifact.function.parameters.properties)).toEqual(
+            expect.arrayContaining(['offset', 'mode', 'page', 'endPage'])
+        )
+        expect(toolSchemas.get_artifacts.function.parameters.properties.includeLinkedUploads.type).toBe('boolean')
+        expect(toolSchemas.search.function.parameters.properties.type.enum).toContain('artifacts')
+    })
 })
 
 describe('VM job status capability', () => {

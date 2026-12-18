@@ -224,7 +224,7 @@ function compactResearchConversation(conversation, aggressive = false) {
     const overview =
         !aggressive &&
         toolEntries.findLast(entry => {
-            if (toolNames.get(entry.tool_call_id) !== 'read_chat_document') return false
+            if (!['read_chat_document', 'read_artifact'].includes(toolNames.get(entry.tool_call_id))) return false
             try {
                 return JSON.parse(contentOf(entry)).excerptsOnly === true
             } catch {
