@@ -2858,14 +2858,37 @@ const reduceGoldWhenChatWithAI = async (
     return result
 }
 
+// Extracts { role, text } from either the legacy [role, content] tuple shape or an OpenAI/OpenRouter
+// object message ({ role, content, tool_calls }), so multi-round tool loops are billed accurately.
+function extractMessageForTokenCounting(msg) {
+    if (Array.isArray(msg)) {
+        return { role: msg[0], text: getMessageTextForTokenCounting(msg[1]) }
+    }
+    if (msg && typeof msg === 'object') {
+        const parts = []
+        const contentText = getMessageTextForTokenCounting(msg.content)
+        if (contentText) parts.push(contentText)
+        if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+            for (const call of msg.tool_calls) {
+                const name = call?.function?.name || ''
+                const args = typeof call?.function?.arguments === 'string' ? call.function.arguments : ''
+                if (name || args) parts.push(`${name} ${args}`.trim())
+            }
+        }
+        return { role: msg.role, text: parts.join('\n') }
+    }
+    return { role: undefined, text: getMessageTextForTokenCounting(msg) }
+}
+
 const calculateTokens = (aiText, contextMessages, modelKey, encoder = null) => {
     console.log('🧮 TOKEN CALCULATION: Starting for model:', modelKey)
 
     const aiTextLength = aiText?.length || 0
-    const contextMessageDetails = contextMessages.map((msg, index) => ({
+    const normalizedMessages = contextMessages.map(extractMessageForTokenCounting)
+    const contextMessageDetails = normalizedMessages.map((msg, index) => ({
         index,
-        type: msg[0],
-        length: getMessageTextForTokenCounting(msg[1]).length,
+        type: msg.role,
+        length: msg.text.length,
     }))
 
     console.log('🧮 TOKEN CALCULATION: Input details:', {
@@ -2881,8 +2904,8 @@ const calculateTokens = (aiText, contextMessages, modelKey, encoder = null) => {
     if (modelKey && modelKey.startsWith('MODEL_SONAR')) {
         let totalChars = aiTextLength
         let contextChars = 0
-        contextMessages.forEach(msg => {
-            const msgLength = getMessageTextForTokenCounting(msg[1]).length
+        normalizedMessages.forEach(msg => {
+            const msgLength = msg.text.length
             contextChars += msgLength
             totalChars += msgLength
         })
@@ -2909,9 +2932,8 @@ const calculateTokens = (aiText, contextMessages, modelKey, encoder = null) => {
     let contextTokens = 0
     let gapTokens = ENCODE_MESSAGE_GAP // Gap for AI response
 
-    contextMessages.forEach(msg => {
-        const msgText = getMessageTextForTokenCounting(msg[1])
-        const msgTokens = encodeOrdinaryText(encoding, msgText).length
+    normalizedMessages.forEach(msg => {
+        const msgTokens = encodeOrdinaryText(encoding, msg.text).length
         contextTokens += msgTokens
         gapTokens += ENCODE_MESSAGE_GAP
         // Per-message token counts are not logged: this loop runs once per context message on every
@@ -2950,6 +2972,7 @@ async function interactWithChatStream(
     const streamStartTime = Date.now()
     const researchRequest = prepareResearchRequest(formattedPrompt, {
         timeBudgetSpent: !!toolRuntimeContext?.whatsAppRunGuard?.shouldWrapUp?.(),
+        contextByteLimit: toolRuntimeContext?.researchContextByteLimit,
     })
     formattedPrompt = researchRequest.messages
     const finalizeResearch = !!researchRequest.stopReason
@@ -3121,6 +3144,9 @@ async function interactWithChatStream(
             messages: formattedPrompt,
             tools: openRouterTools,
             temperature: modelSupportsCustomTemperature(modelKey) ? temperature : null,
+            ...(Number.isFinite(toolRuntimeContext?.maxOutputTokens)
+                ? { maxTokens: toolRuntimeContext.maxOutputTokens }
+                : {}),
             // Modality is a per-model fact, not a per-provider one: a text-only model must have
             // image parts replaced or the whole request fails, and a multimodal one must keep them.
             supportsImages: assistantModelSupportsImageInput(modelKey),

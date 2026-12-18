@@ -2021,4 +2021,65 @@ describe('daily news screening in the wiki run (AT-3126)', () => {
         expect(calls[0].user).not.toContain('Wettbewerber X')
         expect(calls[0].user).toContain('Project wiki: 1 pages.')
     })
+
+    it('handles read_page on missing slugs without failing and bounds repeated reads of an unchanged revision', async () => {
+        const db = createDb({
+            [taskPath('t1')]: { name: 'Roadmap update', isPublicFor: PUBLIC, lastEditionDate: NOW - DAY },
+            [pagePath('roadmap')]: {
+                slug: 'roadmap',
+                title: 'Roadmap',
+                summary: 'Plan',
+                body: 'Original body [[task:t1]].',
+                revision: 3,
+                archived: false,
+                needsRebuild: false,
+            },
+        })
+        let capturedRuntime = null
+        const { runConversation: innerRun, calls } = scriptedModel(async tools => {
+            await tools.read_page({ slug: 'does-not-exist' })
+            await tools.read_page({ slug: 'roadmap' })
+            await tools.read_page({ slug: 'roadmap' })
+            await tools.read_page({ slug: 'roadmap' })
+            await tools.write_page({
+                slug: 'roadmap',
+                title: 'Roadmap',
+                summary: 'Plan',
+                body: 'Updated body [[task:t1]].',
+                sourceKeys: ['task:t1'],
+                reason: 'update',
+            })
+            await tools.read_page({ slug: 'roadmap' })
+        })
+        const runConversation = jest.fn(async args => {
+            capturedRuntime = args.runtime
+            return innerRun(args)
+        })
+
+        await run(db, { runConversation })
+
+        const results = calls[0].results.map(({ result }) => result)
+        expect(results[0]).toMatchObject({ success: true, exists: false, slug: 'does-not-exist' })
+        expect(results[1]).toMatchObject({
+            success: true,
+            exists: true,
+            body: 'Original body [[task:t1]].',
+            revision: 3,
+        })
+        expect(results[2]).toMatchObject({
+            success: true,
+            exists: true,
+            body: 'Original body [[task:t1]].',
+            revision: 3,
+        })
+        expect(results[3]).toMatchObject({ success: true, exists: true, alreadyRead: true, revision: 3 })
+        expect(results[3].body).toBeUndefined()
+        expect(results[4]).toMatchObject({ success: true, revision: 4 })
+        expect(results[5]).toMatchObject({ success: true, body: 'Updated body [[task:t1]].', revision: 4 })
+        expect(capturedRuntime).toMatchObject({
+            maxToolCallIterations: 25,
+            researchContextByteLimit: 400000,
+            maxOutputTokens: 16384,
+        })
+    })
 })

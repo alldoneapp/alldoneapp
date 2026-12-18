@@ -180,8 +180,43 @@ function resultBudget(index, count, perResultBudget, aggressive) {
 function compactResearchConversation(conversation, aggressive = false) {
     const toolEntries = conversation.filter(entry => roleOf(entry) === 'tool')
     const toolNames = new Map()
+    const toolArgsById = new Map()
     for (const entry of conversation) {
-        for (const call of entry.tool_calls || []) toolNames.set(call.id, call.function?.name)
+        for (const call of entry.tool_calls || []) {
+            toolNames.set(call.id, call.function?.name)
+            toolArgsById.set(call.id, call.function?.arguments)
+        }
+    }
+    // Wiki ingest reads pages before editing them. Once a later `write_page` or `archive_page`
+    // succeeded for a slug, any earlier `read_page` body for that same slug is superseded and can
+    // be shrunk first without erasing pages the model has not updated yet.
+    const supersededReadPageEntries = new Set()
+    const updatedWikiSlugs = new Set()
+    for (let index = conversation.length - 1; index >= 0; index--) {
+        const entry = conversation[index]
+        if (roleOf(entry) !== 'tool') continue
+        const toolName = toolNames.get(entry.tool_call_id)
+        let parsed = null
+        try {
+            parsed = JSON.parse(contentOf(entry))
+        } catch (_) {
+            continue
+        }
+        if ((toolName === 'write_page' || toolName === 'archive_page') && parsed?.success === true && parsed.slug) {
+            updatedWikiSlugs.add(parsed.slug)
+        } else if (toolName === 'read_page' && parsed?.slug && updatedWikiSlugs.has(parsed.slug)) {
+            supersededReadPageEntries.add(entry)
+        }
+    }
+    // All tool results belonging to the very latest assistant tool batch are what the model just
+    // requested in parallel; never truncate the first N-1 calls of that batch before the model sees them.
+    const latestBatchToolEntries = new Set()
+    if (!aggressive) {
+        for (let index = conversation.length - 1; index >= 0; index--) {
+            const entry = conversation[index]
+            if (roleOf(entry) === 'tool') latestBatchToolEntries.add(entry)
+            else break
+        }
     }
     // A long PDF is read in batches. The generic array shrinker eventually keeps only
     // the first few pages of its overview, even once the assistant has reached the end.
@@ -201,16 +236,28 @@ function compactResearchConversation(conversation, aggressive = false) {
     return conversation.map(entry => {
         if (roleOf(entry) === 'tool') {
             toolIndex++
-            const budget =
-                entry === overview
-                    ? LATEST_RESULT_BUDGET
-                    : resultBudget(toolIndex, toolEntries.length, perResultBudget, aggressive)
             let result
             try {
                 result = JSON.parse(contentOf(entry))
             } catch (_) {
                 result = { excerpt: String(contentOf(entry) || '') }
             }
+            if (supersededReadPageEntries.has(entry) && result?.slug) {
+                return replaceContent(
+                    entry,
+                    JSON.stringify({
+                        success: true,
+                        slug: result.slug,
+                        revision: result.revision,
+                        alreadyUpdated: true,
+                        contextTruncated: true,
+                    })
+                )
+            }
+            const budget =
+                entry === overview || latestBatchToolEntries.has(entry)
+                    ? LATEST_RESULT_BUDGET
+                    : resultBudget(toolIndex, toolEntries.length, perResultBudget, aggressive)
             if (Buffer.byteLength(JSON.stringify(result), 'utf8') <= budget) return entry
             if (toolNames.get(entry.tool_call_id) === 'get_tasks' && Array.isArray(result?.tasks)) {
                 return replaceContent(entry, JSON.stringify(compactTaskListing(result, budget)))
@@ -263,10 +310,12 @@ function collectSourceRecords(value, records = []) {
     return records
 }
 
-function createResearchGuard() {
+function createResearchGuard({ contextByteLimit = CONTEXT_BYTE_LIMIT } = {}) {
     const calls = new Set()
     const evidence = new Set()
     const sources = new Map()
+    const effectiveByteLimit =
+        Number.isFinite(contextByteLimit) && contextByteLimit > 0 ? contextByteLimit : CONTEXT_BYTE_LIMIT
     let researchCalls = 0
     let stalledSearches = 0
     return {
@@ -311,7 +360,7 @@ function createResearchGuard() {
         },
         compactIfNeeded(conversation) {
             const beforeBytes = Buffer.byteLength(JSON.stringify(conversation), 'utf8')
-            if (beforeBytes < CONTEXT_BYTE_LIMIT || !conversation.some(entry => roleOf(entry) === 'tool'))
+            if (beforeBytes < effectiveByteLimit || !conversation.some(entry => roleOf(entry) === 'tool'))
                 return conversation
             const compacted = compactResearchConversation(conversation)
             console.log('Assistant: Compacted research context', {
@@ -348,7 +397,7 @@ function isWorkflowProgress(toolName, result) {
 // reply whatever the tool history says.
 function prepareResearchRequest(conversation, options = {}) {
     if (!Array.isArray(conversation)) return { messages: conversation, stopReason: null, fallback: () => '' }
-    const guard = createResearchGuard()
+    const guard = createResearchGuard({ contextByteLimit: options.contextByteLimit })
     const callsById = new Map()
     let stopReason = null
     for (const entry of conversation) {

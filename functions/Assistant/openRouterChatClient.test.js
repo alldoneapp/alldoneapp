@@ -598,4 +598,15 @@ describe('streamOpenRouterChat retries a transiently broken stream (AT-2870)', (
         await expect(collect(await open(client, { maxStreamRetries: 0 }))).rejects.toThrow('Network connection lost.')
         expect(create).toHaveBeenCalledTimes(1)
     })
+
+    test('caps per-call completion tokens with a safe default and allows caller overrides', async () => {
+        const { DEFAULT_OPENROUTER_MAX_TOKENS } = require('./openRouterChatClient')
+        const { client: client1, create: create1 } = fakeClient(rawStream([textDelta('ok')]))
+        await collect(await open(client1))
+        expect(create1.mock.calls[0][0].max_tokens).toBe(DEFAULT_OPENROUTER_MAX_TOKENS)
+
+        const { client: client2, create: create2 } = fakeClient(rawStream([textDelta('ok')]))
+        await collect(await open(client2, { maxTokens: 16384 }))
+        expect(create2.mock.calls[0][0].max_tokens).toBe(16384)
+    })
 })

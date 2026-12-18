@@ -12999,6 +12999,30 @@ describe('assistant transcript artifact recovery', () => {
         expect(mockTiktokenEncode).toHaveBeenCalledTimes(2)
     })
 
+    test('Gold accounting counts object-shaped assistant tool_calls and tool result messages', () => {
+        const encoder = { encode: mockTiktokenEncode }
+        mockTiktokenEncode.mockClear()
+        const tokens = calculateTokens(
+            'Done',
+            [
+                ['system', 'System prompt'],
+                {
+                    role: 'assistant',
+                    content: '',
+                    tool_calls: [
+                        { id: 'c1', type: 'function', function: { name: 'read_page', arguments: '{"slug":"a"}' } },
+                    ],
+                },
+                { role: 'tool', tool_call_id: 'c1', content: '{"body":"page text here"}' },
+            ],
+            'MODEL_DEEPSEEK_V4_FLASH',
+            encoder
+        )
+        expect(tokens).toBeGreaterThan(20)
+        expect(mockTiktokenEncode).toHaveBeenCalledWith('read_page {"slug":"a"}', [], [])
+        expect(mockTiktokenEncode).toHaveBeenCalledWith('{"body":"page text here"}', [], [])
+    })
+
     test('large-request preflight tolerates token-shaped strings', () => {
         const estimate = estimateOpenAiRequestInputTokens({
             input: [{ content: 'x'.repeat(210000) + '<|fim_suffix|>' }],
