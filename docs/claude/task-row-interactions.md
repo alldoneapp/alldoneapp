@@ -548,3 +548,23 @@ name, switches to that project. `ProjectHeader` puts a plain `onClick` (no role,
   `ProjectHeaderLineExit.test.js`).
 
 Pinned by `projectLineSelection.test.js` and `browser-tests/at3311`.
+
+## Inline task editor action bar on narrow layouts (AT-3324)
+
+Reported on the iPhone Duo's outer display with the keyboard open (IMG_0289, 466pt wide, 84pt
+status-bar column, an existing task being edited): Save stuck out past the editor's right border.
+The cause is width only; the keyboard does not change the layout flags (`getResponsiveLayoutState`
+reads the width). On a phone (`smallScreen`) the bar (`taskEditorLayout.actionBar`, 9px padding)
+holds six secondary 40px icon buttons (open, date/transcribe, privacy/comment, focus, goal, more)
+with 8px gaps (12px after open) plus Save: 350px. react-native-web Views default to
+`flex-shrink: 0`, so in a narrower bar (324px in the report) nothing gave way and Save was pushed out.
+
+- `EditTask` measures the bar and `MainButtonsArea` (Save) with `onLayout` and passes
+  `availableWidth` to `SecondaryButtonsArea`, which counts the controls it actually renders and asks
+  `getActionBarSpacing` (`TaskEditorLayout.js`). Null (regular layout, unchanged) while it fits;
+  otherwise the gaps shrink evenly down to 2px with 40px buttons, and only below that the buttons
+  narrow (never under 32px wide, always 40px high). Save never shrinks.
+- Titled desktop buttons (`smallScreen` false) are left alone.
+- Pinned by `TaskEditorLayout.test.js`, the AT-3324 block of `SecondaryButtonsArea.test.js` and
+  `browser-tests/at3324` (real `NewTaskSection` / `TaskItem` editors, Chromium and WebKit, Duo
+  geometry with keyboard open/closed, 320 to 1280px). Not verified on a real iPhone Duo.

@@ -8,7 +8,14 @@ import { translate } from '../../../i18n/TranslationService'
 import { useSelector } from 'react-redux'
 import SharedHelper from '../../../utils/SharedHelper'
 
-export default function OpenDvButton({ showButtonSpace, disabled, onOpenDetailedView, buttonItemStyle, projectId }) {
+export default function OpenDvButton({
+    showButtonSpace,
+    disabled,
+    onOpenDetailedView,
+    buttonItemStyle,
+    projectId,
+    compact,
+}) {
     const smallScreen = useSelector(state => state.smallScreen)
     const isMiddleScreen = useSelector(state => state.isMiddleScreen)
     const loggedUser = useSelector(state => state.loggedUser)
@@ -16,7 +23,7 @@ export default function OpenDvButton({ showButtonSpace, disabled, onOpenDetailed
     const anonymousGranted = SharedHelper.accessGranted(loggedUser, projectId, true)
 
     return (
-        <View style={{ marginRight: isMiddleScreen || !showButtonSpace ? 4 : 32 }}>
+        <View style={{ marginRight: compact ? 0 : isMiddleScreen || !showButtonSpace ? 4 : 32 }}>
             <Hotkeys
                 keyName={'alt+o'}
                 disabled={disabled || !anonymousGranted}

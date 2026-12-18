@@ -928,3 +928,14 @@ maximize/minimize/F11 override. `--shots <dir>` saves screenshots; `HARNESS_BROW
 same cases in WebKit (no CDP there, so the phone canvas is scrolled programmatically instead of by swipe). Needs
 `cp -R -f replacement_node_modules/* node_modules/`; Playwright can come from `PLAYWRIGHT_HOME`.
 45/45 on the fix; the unfixed code fails 25 of the 45.
+
+### `at3324/` — the inline task editor's action bar stays inside the editor
+
+Renders the real add-task line (`NewTaskSection`) and a real existing task opened into `EditTask`,
+with the responsive flags from `getResponsiveLayoutState`, and measures the action bar: every control
+inside the bar, Save right-most and inside it, equal left/right inset, one aligned 55px row, buttons at
+least 40x40 (32x40 only at 320px), regular spacing unchanged from 390px up and on desktop. The iPhone
+Duo outer display (466px, 84px status column as body padding, dark mode) is checked with the keyboard
+open (layout viewport 306px high, `app-keyboard-visible`) and closed. `--webkit` adds WebKit,
+`--report-only` exits 0, the first argument is the screenshot directory. Every request other than the
+local harness server is aborted. The unfixed code fails 23 of the 140 checks per engine (Duo outer display, 320, 360 and 375px).
