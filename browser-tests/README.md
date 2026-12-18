@@ -910,3 +910,21 @@ part select it. ⋮, the user name and clicks inside the open user picker keep t
 drag, a swipe and a shift-click do not select, the selected project's line stays inert outside its
 name, and the line adds no tab stop. On master the same run fails 10 of its 39 checks (exactly the
 empty-part cases).
+
+### `at3323/` — the Notes canvas follows editing focus, not scroll
+
+Renders the real note detailed view body (`Sections`: Header, NavigationBar, EditorToolbar,
+NotesEditorView, Quill 2) with the real store next to a stand-in sidebar; only the note's local copy
+and its collaboration socket are fakes (`fakes.js`, wired by `setup.js`), and `run.js` aborts every
+request that is not to the local harness server. Desktop (1280px) uses the real mouse and keyboard;
+the phone (390px, `isMobile`, `hasTouch`) uses Playwright taps and raw CDP `Input.dispatchTouchEvent`
+swipes — CDP's `synthesizeScrollGesture` does not reach a react-native-web ScrollView headless.
+Asserted on where the writing canvas starts, sampled every animation frame where flicker matters:
+open and scroll while reading keep the full header; a click/tap into the text expands at once, even
+at the top, with the caret where pressed; scrolling while editing (down and back to the top) keeps it;
+bold / heading picker / colour picker / Ctrl+B / Alt+1 / Escape never flicker; leaving (sidebar click,
+header press, editor blur as when the phone keyboard closes) restores the header with the scroll kept;
+maximize/minimize/F11 override. `--shots <dir>` saves screenshots; `HARNESS_BROWSER=webkit` runs the
+same cases in WebKit (no CDP there, so the phone canvas is scrolled programmatically instead of by swipe). Needs
+`cp -R -f replacement_node_modules/* node_modules/`; Playwright can come from `PLAYWRIGHT_HOME`.
+45/45 on the fix; the unfixed code fails 25 of the 45.

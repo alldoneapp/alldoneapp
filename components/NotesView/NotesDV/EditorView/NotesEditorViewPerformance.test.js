@@ -80,7 +80,6 @@ jest.mock('./mentionsHelper', () => ({
 }))
 jest.mock('../../NotesHelper', () => ({
     getNotePreviewText: (_project, editor) => editor.getText(0, 500),
-    getScrollTolerance: () => 80,
 }))
 jest.mock('../../../Feeds/Utils/HelperFunctions', () => ({ updateNewAttachmentsDataInNotes: jest.fn() }))
 jest.mock('../../../UIComponents/FloatModals/DateFormatPickerModal', () => ({}))
@@ -366,3 +365,57 @@ it.each(['visibilitychange', 'freeze', 'pagehide', 'beforeunload'])(
         warn.mockRestore()
     }
 )
+
+// AT-3323: the canvas follows editing focus. Driven through the REAL editor: the note's own
+// auto-focus on open must not expand it, a click into the text must, and focus leaving the editor
+// (or the note closing) must restore the header — scrolling plays no part.
+it('expands the canvas on a click into the note, not on the auto-focus at open, and restores it on leave', async () => {
+    const setFullscreen = jest.fn()
+    let view
+    await act(async () => {
+        view = render(
+            <>
+                <button data-testid="outside">outside</button>
+                <NotesEditorView {...props} setFullscreen={setFullscreen} />
+            </>
+        )
+    })
+    const root = exportRef.getEditor().root
+    expect(root.getAttribute('contenteditable')).toBe('true')
+    expect(document.activeElement).toBe(root) // the editor focused itself on open
+    expect(setFullscreen).not.toHaveBeenCalled()
+
+    const mouse = type => {
+        const event = new MouseEvent(type, { bubbles: true })
+        Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+        root.dispatchEvent(event)
+    }
+    act(() => {
+        mouse('pointerdown')
+        mouse('pointerup')
+    })
+    expect(setFullscreen).toHaveBeenLastCalledWith(true)
+
+    act(() => view.getByTestId('outside').focus())
+    expect(setFullscreen).toHaveBeenLastCalledWith(false)
+
+    act(() => {
+        mouse('pointerdown')
+        mouse('pointerup')
+    })
+    expect(setFullscreen).toHaveBeenLastCalledWith(true)
+    view.unmount() // closing the note while editing: the next one opens with its header
+    expect(setFullscreen).toHaveBeenLastCalledWith(false)
+    await act(async () => resolveDownload(originalBytes))
+})
+
+it('opens with the full header even when the shared fullscreen flag was left on (e.g. by the Chat tab)', async () => {
+    const setFullscreen = jest.fn()
+    let view
+    await act(async () => {
+        view = render(<NotesEditorView {...props} isFullscreen={true} setFullscreen={setFullscreen} />)
+    })
+    expect(setFullscreen).toHaveBeenCalledWith(false)
+    view.unmount()
+    await act(async () => resolveDownload(originalBytes))
+})

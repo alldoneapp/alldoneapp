@@ -86,7 +86,8 @@ import {
     onKeyDownInMentionsModal,
     resetMentionsData,
 } from './mentionsHelper'
-import { getNotePreviewText, getScrollTolerance } from '../../NotesHelper'
+import { getNotePreviewText } from '../../NotesHelper'
+import { createNoteEditingFocusController, createNoteLayoutPolicy } from './noteEditingFocus'
 import { markdownToDelta, containsMarkdown } from './markdownToDelta'
 import { hasMarkdownTableClipboardHtml } from './markdownTableClipboard'
 import { updateNewAttachmentsDataInNotes } from '../../../Feeds/Utils/HelperFunctions'
@@ -253,40 +254,46 @@ const NotesEditorView = ({
     const noteCollabUnsubRef = useRef(null)
     const noteEditorPresenceRegisteredRef = useRef(false)
 
-    const lastFullscreenChangeTime = useRef(0)
-    const isFullscreenRef = useRef(isFullscreen)
-    isFullscreenRef.current = isFullscreen
-
-    const updateScreenMode = deltaY => {
-        scrollYPos.current = deltaY
-        const now = Date.now()
-        const COOLDOWN_MS = 300
-
-        const timeSinceLastChange = now - lastFullscreenChangeTime.current
-        if (timeSinceLastChange < COOLDOWN_MS) {
-            return
-        }
-
-        const shouldGoFullscreen = deltaY > getScrollTolerance(true) && !isFullscreenRef.current
-        const shouldExitFullscreen = deltaY < getScrollTolerance(false) && isFullscreenRef.current
-
-        if (shouldGoFullscreen) {
-            lastFullscreenChangeTime.current = now
-            setFullscreen(true)
-        } else if (shouldExitFullscreen) {
-            lastFullscreenChangeTime.current = now
-            setFullscreen(false)
-        }
+    // AT-3323: the expanded canvas follows editing focus, not scroll position — see
+    // noteEditingFocus.js. Scrolling only records the offset the toolbar handlers restore.
+    const editorScopeRef = useRef(null)
+    const setFullscreenRef = useRef(setFullscreen)
+    setFullscreenRef.current = setFullscreen
+    const layoutPolicyRef = useRef(null)
+    if (!layoutPolicyRef.current) {
+        layoutPolicyRef.current = createNoteLayoutPolicy({ setFullscreen: value => setFullscreenRef.current(value) })
     }
+    const focusControllerRef = useRef(null)
+    // The editor focuses itself when a note opens; that is not the user starting to edit, so a
+    // note still opens with the full header.
+    const focusProgrammatically = fn =>
+        focusControllerRef.current ? focusControllerRef.current.runProgrammaticFocus(fn) : fn()
+
+    useEffect(() => {
+        const policy = layoutPolicyRef.current
+        const controller = createNoteEditingFocusController({
+            getEditorRoot: () => quillRef.current?.root || null,
+            getScopeRoot: () => editorScopeRef.current,
+            onEngage: kind => policy.onEngage(kind),
+            onLeave: () => policy.onLeave(),
+        })
+        focusControllerRef.current = controller
+        // `isFullscreen` lives in Sections and is shared with the Chat tab, whose fullscreen still
+        // follows its own scroll. Nobody is editing a note that just mounted: full header.
+        if (isFullscreen) setFullscreenRef.current(false)
+        return () => {
+            // Leaving the note while editing: the next note opens with its full header.
+            if (controller.isEditing()) policy.onLeave()
+            controller.dispose()
+            focusControllerRef.current = null
+        }
+    }, [])
 
     const switchScreenModes = value => {
         if (blockShortcuts) {
             return
         }
-        if (!value) {
-            scrollRef.current.scrollTo({ x: 0, y: 0, animated: false })
-        }
-        setFullscreen(value)
+        layoutPolicyRef.current.toggle(value, { editing: !!focusControllerRef.current?.isEditing() })
     }
 
     const AddUserAsFollower = () => {
@@ -975,8 +982,10 @@ const NotesEditorView = ({
                 })
                 binding.current = new QuillBinding(type, quillRef.current, provider.current.awareness)
 
-                quillRef.current.focus()
-                quillRef.current.setSelection(0, 0)
+                focusProgrammatically(() => {
+                    quillRef.current.focus()
+                    quillRef.current.setSelection(0, 0)
+                })
 
                 const ops = quillRef.current.getContents().ops
 
@@ -1101,7 +1110,7 @@ const NotesEditorView = ({
         quillRef.current = reactQuillRef.getEditor()
 
         if (isInitialRefs.current && isLoadingData === 0) {
-            quillRef.current.focus()
+            focusProgrammatically(() => quillRef.current.focus())
             isInitialRefs.current = false
         }
     }
@@ -1460,6 +1469,7 @@ const NotesEditorView = ({
 
     return (
         <View
+            ref={editorScopeRef}
             style={{ flexDirection: 'column', flex: 1 }}
             pointerEvents={isLoadingNoteData || contentUnavailableOffline ? 'none' : 'auto'}
         >
@@ -1511,8 +1521,7 @@ const NotesEditorView = ({
             <CustomScrollView
                 ref={scrollRef}
                 onScroll={e => {
-                    const deltaY = e.nativeEvent.contentOffset.y
-                    updateScreenMode(deltaY)
+                    scrollYPos.current = e.nativeEvent.contentOffset.y
                 }}
                 style={{ backgroundColor: themed.Surface }}
                 indicatorStyle={mobile && { right: -10 }}
