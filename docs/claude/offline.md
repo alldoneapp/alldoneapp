@@ -426,3 +426,37 @@ Pinned by the "waking without a connection signal" cases in
 `__tests__/FloatModals/EndDayStatisticsModalReconnect.test.js`, the automatic-retry cases in
 `utils/newDayProjectLoader.test.js`, and `userStatisticsRead.test.js`, `newDayDiagnostics.test.js`
 and `reportNewDayStatisticsError.test.js`.
+
+**The new-day popup opens only on a server-confirmed day status (AT-3326, 2026-12-20).** On a cold
+start `statisticsModalDate` first comes from this device's caches (`UserDataCache`, the optimistic
+boot, the SDK cache). After the day was started on another computer they still said "yesterday",
+and the popup flashed up until `readNewDayAcknowledgement` (the REST read straight from the
+server) or the next user snapshot corrected it. Decided with the product owner ("Option 1"):
+sync the status quietly at start without blocking the app, and open the popup only when the
+server answer for **this account and this local day** says the day was not started
+(`utils/newDayServerStatus.js`, `isNewDayConfirmedByServer`). Rules:
+
+- A cached or initial value, a read that is still running, offline (browser, manual mode or
+  `connectionState === 'offline'`), a failed read and a missing user document all leave the
+  popup closed. There is no substitute popup and no error message; the offline card inside the
+  popup still exists for a connection lost **after** it opened.
+- The statistics load (and the day-rate catch-up it can ask for) also waits for the
+  confirmation, so a device whose day was started elsewhere reads nothing.
+- Checks again: on a connection change and a page return (as before), after a failed read on
+  `NEW_DAY_STATUS_RETRY_DELAYS_MS` (5 s up to 5 min, quiet, one journal entry per failure
+  streak), when an optimistic boot's Auth confirmation arrives (`subscribeOptimisticSession`;
+  no read while it is pending, the REST read needs `auth().currentUser`), and at local midnight.
+- Stale answers: one read at a time; the answer is dropped when the account changed (effect
+  disposal + `checkAccount`) and replaced by a new read when the local day changed while it ran.
+  The confirmation carries `userId` and `dayKey`, so an answer from yesterday stops counting at
+  midnight. A signal during a read reads again only if that read fails. The mount-time run of
+  the connection-signal effect no longer adds a second read.
+- Unchanged: `needToAcknowledgeNewDay`, the "Start new day" flow, the cross-device dismissal
+  and reloads, and the daily-reload **hold**, which still follows the local day state (a page
+  kept open across midnight waits for the day to be started before it reloads).
+- `popup-open` is recorded when the popup may actually show, not on the cached state.
+
+Pinned by `__tests__/FloatModals/NewDayServerConfirmation.test.js` (real `NewDayPopupHost` in App,
+Assistant and Both: stale-cache cold start, regular start, offline + reconnect, failed read +
+retry, account and day changes, optimistic boot), `utils/newDayServerStatus.test.js` and the
+AT-3326 cases in the two `EndDayStatisticsModal*` suites.

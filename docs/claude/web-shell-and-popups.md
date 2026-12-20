@@ -907,7 +907,8 @@ and `split` pass `fullWindow` to its own `WorkspaceOverlayLayer` (browser window
 pane is visible beside the chat) and to the modal, which then sizes its card, compact layout and
 safe-area padding from the window (`newDayPopupScope.js`), not from the pane-following redux flags
 and modal helpers. One instance for every layout, so Both never shows two and a layout switch keeps
-its state. Eligibility, timing and dismissal are unchanged. Pinned by `NewDayPopupHost.test.js`,
+its state. Eligibility, timing and dismissal are unchanged (since AT-3326 the popup opens only
+after a server-confirmed day status, the same in every layout; see `offline.md`). Pinned by `NewDayPopupHost.test.js`,
 `newDayPopupScope.test.js`, the AT-3083 cases in `__tests__/AppContentGlobalDialogs.test.js` and
 `__tests__/FloatModals/EndDayStatisticsModal.test.js`, and `browser-tests/at2770`.
 
