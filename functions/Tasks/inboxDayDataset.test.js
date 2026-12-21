@@ -33,6 +33,7 @@ const {
     isMoveOffToday,
     recordInboxDay,
     recordInboxPostponesIfChanged,
+    recordInboxPriorityChange,
     resolveMilestone,
     resolveOutcome,
 } = require('./inboxDayDataset')
@@ -69,6 +70,7 @@ function buildDb(initialDocs = {}) {
     }
     const query = (path, filters = []) => ({
         where: (field, op, value) => query(path, [...filters, [field, op, value]]),
+        limit: () => query(path, filters),
         get: async () => ({
             docs: [...store.entries()]
                 .filter(([docPath]) => {
@@ -478,6 +480,72 @@ describe('recordInboxPostponesIfChanged', () => {
                 }
             )
         ).resolves.toBe(0)
+        warn.mockRestore()
+    })
+})
+
+describe('recordInboxPriorityChange', () => {
+    const at = THU_26_9AM
+    const today = fields => openTask({ dueDate: DAY_26 + 8 * HOUR, lastEditionDate: 1, ...fields })
+    const change = async (before, fields, docs = {}) => {
+        const db = buildDb({ 'users/u1': userData, ...docs })
+        const after = { ...before, lastEditorId: 'u1', lastEditionDate: 77, ...fields }
+        const recorded = await recordInboxPriorityChange(updateEvent({ before, after, time: at }), { db })
+        const path = 'users/u1/inboxDays/2026-11-26/priorityChanges/evt-1'
+        expect(db.store.has(path)).toBe(recorded)
+        return db.store.get(path)
+    }
+
+    test('records a Must or Should set or taken away in the task list, with the task as it was', async () => {
+        expect(await change(today({ priority: 'could_do' }), { priority: 'must_do' })).toMatchObject({
+            schemaVersion: 4,
+            at,
+            key: 'p1:t1',
+            from: 'could_do',
+            to: 'must_do',
+            editorId: 'u1',
+            editionDate: 77,
+            viaUndo: false,
+            task: { key: 'p1:t1', priority: 'could_do', overdueDays: 0 },
+        })
+        expect(await change(today({ priority: 'should_do' }), { priority: 'none' })).toMatchObject({ to: 'none' })
+        // An assistant's change is told apart by its editor.
+        expect(await change(today(), { priority: 'should_do', lastEditorId: 'assistant-1' })).toMatchObject({
+            editorId: 'assistant-1',
+        })
+        // Undo restores the priority without stamping an edit.
+        expect(await change(today({ priority: 'must_do', lastEditionDate: 77 }), { priority: 'none' })).toMatchObject({
+            viaUndo: true,
+        })
+    })
+
+    test('leaves out the changes of an applied round of "Plan my day"', async () => {
+        const round = appliedAt => ({ 'users/u1/inboxDays/2026-11-26/priorityRounds/r1': { appliedAt } })
+        expect(await change(today(), { priority: 'must_do' }, round(77))).toBeUndefined()
+        expect(await change(today(), { priority: 'must_do' }, round(76))).toMatchObject({ to: 'must_do' })
+    })
+
+    test('ignores everything that is no choice for today', async () => {
+        const must = today({ priority: 'must_do' })
+        for (const [before, fields] of [
+            [must, { name: 'Renamed' }],
+            [today(), { priority: 'could_do' }],
+            [must, { priority: 'none', dueDate: DAY_27 + 8 * HOUR }], // a postpone, already an event
+            [today({ dueDate: DAY_28 }), { priority: 'must_do' }],
+            [must, { priority: 'none', done: true, inDone: true }],
+            [today({ parentId: 'parent' }), { priority: 'must_do' }],
+            [today({ currentReviewerId: 'assistant-1' }), { priority: 'must_do' }],
+        ]) {
+            expect(await change(before, fields)).toBeUndefined()
+        }
+    })
+
+    test('never throws', async () => {
+        const db = { doc: () => ({ get: () => Promise.reject(new Error('unavailable')) }) }
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        const event = updateEvent({ before: today(), after: today({ priority: 'must_do' }), time: at })
+        await expect(recordInboxPriorityChange(event, { db })).resolves.toBe(false)
+        expect(warn).toHaveBeenCalled()
         warn.mockRestore()
     })
 })

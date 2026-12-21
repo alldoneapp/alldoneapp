@@ -109,6 +109,7 @@ readable (`unknown`).
 - One undo record (`users/{uid}/undoActions/{requestId}`, max 450 operations, checked before the
   subtask reads); `requestId` makes Apply idempotent. Every operation has `skipIfChanged: true` and
   `requiredCurrentFields: { inDone: false }`.
+- Every applied plan also records its own round (`priorityRounds`, see "Record of the Must/Should choices").
 - `localDateKey` must equal the caller's local day (offset-based) — a dialog left open over
   midnight is refused.
 - No feed entries are written (same as the project postpone with Undo); the Undo bar shows the action.
@@ -204,6 +205,46 @@ ever moved without that click.
   declined, redirected, declinedDone). Confirmed moves are not unprompted moves: keep them apart when
   judging the prediction.
 
+## Record of the Must/Should choices (`priorityRounds`)
+
+`users/{uid}/inboxDays/{YYYY-MM-DD}/priorityRounds/{requestId}` (`functions/Tasks/priorityRounds.js`), so that the Must
+proposals can learn from the user's choices later. **Nothing learns from it yet.** One document per Apply, written in
+the same transaction as the plan. `dailyPlans/{date}` stays the latest plan only (Someday holds, the "Plan my day" button).
+
+- Fields: `schemaVersion`, `localDateKey`, `requestId`, `actionId` (null when no task changed), `appliedAt`,
+  `timezoneOffset`, `mode` (`must` = the dialog, `plan` = plan card in a chat or an older client, without a
+  proposal), `undoneAt`, `tasks`.
+- Per task: `key` (joins `inboxDays/{date}.tasks`), `proposedTier` / `proposedRule` (Anna; `must` with a rule, or
+  `later`), `priorityBefore` (stored when Apply ran) and `priorityChosen`: `must_do`, `should_do` or `none` = neither
+  of the two, also when a Could do or Do later stays on the task (`could_do` only from a chat card). A rejected
+  proposal is `proposedTier: 'must'` with another `priorityChosen` than `must_do`.
+- Not in it: skipped tasks, observed tasks, postpones (they are `events` of the day).
+- **`yourMust` is not always the user's own choice.** A Must accepted in one round is a stored Must in the next and
+  comes back as `yourMust`, on the same day or, when it stays open, on a later one. Look for the earlier round with the
+  same key and another rule before counting it as the user's.
+- **Undo** sets `undoneAt`, Redo sets it back to null; the choices stay. Leave undone rounds out when learning. The
+  undo record itself expires after 7 days, so the round has to know. It names only the day (`priorityRoundDate`);
+  `reverseAction` builds the path below the caller, because the owner can write undo records.
+- **A retry** is recognized by the undo record or, when no task changed, by the round. Before, a late retry of such an
+  Apply replaced a newer plan.
+- Known gaps: rounds before this change are lost except the last one of each day in `dailyPlans`. Must and Should set
+  in the normal task list are recorded only since then, see below.
+
+**Must and Should outside the dialog: `inboxDays/{date}/priorityChanges/{eventId}`** (`recordInboxPriorityChange` in
+`inboxDayDataset.js`, from `onUpdateTaskSecondGen`; owner's decision 2026-12-21). One document per Must or Should set or
+taken away on an open top-level task that is due today or earlier, for the user who has it on their Today.
+
+- Fields: `at`, `key`, `from`, `to`, `editorId`, `editionDate`, `viaUndo`, and `task` = its features before the change.
+- `editorId` tells the user's own choice from an assistant's or a colleague's. `viaUndo` = an Undo or Redo (it stamps
+  no edit, so `editorId` is the editor before it).
+- **Changes from the dialog or a chat card are left out**: Apply stamps its tasks with the round's `appliedAt`, and
+  the trigger looks for a round with the task's `lastEditionDate`. The Undo of a round is left out the same way.
+- A postpone clears the priority too, but it takes the task off Today and is already in `events`.
+- Kept apart from `events`, because closing the day counts every document there as a postpone.
+- Cost: 2 reads and 1 write per such change, nothing for any other task update.
+- Known gaps: a task created with a Must or Should (no update), a Must set on a task due later, a change made while
+  the trigger fails (no retry).
+
 ## Undo: `skipIfChanged`
 
 `functions/shared/UndoActionService.js` accepts an opt-in `skipIfChanged` per operation: when the
@@ -229,7 +270,8 @@ user that night). A new applied plan replaces the holds; Undo does not clear the
   step, numbers, apply, offline, observed tasks, suggestions step, measuring card); `DailyPlanEntry.test.js`.
 - `utils/backends/Tasks/dailyPlan.test.js` — today's prediction record, statistics per day, request mode.
 - `functions/Tasks/dailyPlanService.test.js` — validation, permissions, Someday confirmation,
-  observed tasks, subtasks, idempotency, day check, focus refresh, limits, Apply → edit → Undo, `must` mode.
+  observed tasks, subtasks, idempotency, day check, focus refresh, limits, Apply → edit → Undo, `must` mode, the record of each round (two rounds, rejected proposal, retry, Undo).
+- `functions/Tasks/inboxDayDataset.test.js` — the day record, postpone events, Must/Should changes outside the dialog.
 - `functions/Tasks/autoPostponeTasksCloud.test.js` (holds), `functions/shared/UndoActionService.test.js`
   (`skipIfChanged`), `__tests__/Firestore/firestoreRules.emulator.test.js` (dailyPlans server-owned).
 - `utils/dailyPlan/dailyPlanSuggestions.test.js`, `functions/shared/postponeLadder.test.js` (app and
@@ -304,7 +346,8 @@ it only records, never changes a task.
   it stood at Apply; since 2026-12-21 only `must` or `later`) and until then `budgetMinutes`; the server keeps only known values
   and stores `proposal: [{ key, tier, rule, decision }]` and `budgetMinutes` in the
   `dailyPlans/{date}` record. Descriptive only: it never decides what Apply writes. Keys are
-  `${projectId}:${taskId}` in both collections, so a day's plan joins its inbox day.
+  `${projectId}:${taskId}` in both collections, so a day's plan joins its inbox day. Every round of the day with the
+  priority before and the user's choice: `priorityRounds` above.
 - Both collections are server-owned and owner-readable (`isServerOwnedUserCollection`), pinned in the
   rules emulator suite. Live only after `deploy:firestore:rules:production`; until then the owner
   could also write them (nothing reads them for authority).
