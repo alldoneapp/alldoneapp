@@ -28,6 +28,9 @@ const mockGetDeepgramClient = jest.fn()
 jest.mock('../Notes/deepgramTranscribe', () => ({
     transcribeAudioBase64: (...args) => mockTranscribeAudioBase64(...args),
     getDeepgramClient: (...args) => mockGetDeepgramClient(...args),
+    // The REAL allowlist: these tests pin which app language reaches Deepgram as a hint.
+    resolveDictationLanguageHint: (...args) =>
+        jest.requireActual('../Notes/deepgramTranscribe').resolveDictationLanguageHint(...args),
 }))
 
 const mockLoadRambleCleanupContext = jest.fn()
@@ -550,6 +553,84 @@ describe('per-user dictation vocabulary', () => {
             expect(payload.vocabularyDynamic).toEqual({ termCount: 2, raw: 2, cleaned: 2, matchedTerms: 2 })
             expect(JSON.stringify(payload)).not.toContain('Somova')
             expect(JSON.stringify(payload)).not.toContain('Heyflow')
+        } finally {
+            logSpy.mockRestore()
+        }
+    })
+})
+
+// AT-3335: the app language the client already sends becomes Deepgram's `language_hint`, on the
+// dictation path only. Meeting transcription is covered in `Notes/transcribeMeeting.test.js`.
+describe('dictation language hint', () => {
+    const transcribeOptions = () => mockTranscribeAudioBase64.mock.calls[0][1]
+
+    test('German app language sends the de hint next to the unchanged keyterms', async () => {
+        const { PRODUCT_KEYTERMS } = require('../shared/transcriptionVocabulary')
+        await callHandler({ ...BASE_DATA, language: 'de' })
+
+        expect(transcribeOptions()).toMatchObject({
+            languageHint: 'de',
+            keyterms: PRODUCT_KEYTERMS,
+            retryEmptyTranscript: true,
+        })
+        // The cleanup prompt reads the same value the hint came from.
+        expect(mockCleanupRamble.mock.calls[0][0].appLanguage).toBe('de')
+    })
+
+    test.each([
+        ['de-DE', 'de'],
+        ['de_AT', 'de'],
+        ['en', 'en'],
+        ['es', 'es'],
+    ])('app language %s resolves to the %s hint', async (language, hint) => {
+        await callHandler({ ...BASE_DATA, language })
+        expect(transcribeOptions().languageHint).toBe(hint)
+    })
+
+    test('falls back to the stored user language when the client sent none', async () => {
+        // beforeEach stores `language: 'de'` on the user doc.
+        await callHandler(BASE_DATA)
+        expect(transcribeOptions().languageHint).toBe('de')
+    })
+
+    test.each([
+        ['missing everywhere', undefined, {}],
+        ['an empty string', '', { language: 'de' }],
+        ['unsupported (fr)', 'fr', { language: 'de' }],
+        ['malformed', 'de; drop', { language: 'de' }],
+        ['not a string', 42, {}],
+    ])('sends no hint when the app language is %s', async (_label, language, storedUser) => {
+        mockUserGet.mockResolvedValue({ exists: true, data: () => ({ gold: 50, ...storedUser }) })
+        const data = language === undefined ? BASE_DATA : { ...BASE_DATA, language }
+
+        await callHandler(data)
+
+        // Not even an undefined key: the request is exactly the pre-AT-3335 one.
+        expect(transcribeOptions()).not.toHaveProperty('languageHint')
+        expect(transcribeOptions()).toMatchObject({ retryEmptyTranscript: true })
+    })
+
+    test('logs the requested hint, the applied hint and the fallback flag, never the transcript', async () => {
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {})
+        try {
+            mockTranscribeAudioBase64.mockResolvedValue({
+                transcript: 'Bitte den Deploy Hook prüfen',
+                durationSeconds: 5,
+                languageHint: null,
+                languageHintFallback: true,
+                languagesHinted: [],
+            })
+
+            await callHandler({ ...BASE_DATA, language: 'de' })
+
+            const payload = logSpy.mock.calls.find(call => call[0] === '[processRamble] timing')?.[1]
+            expect(payload).toMatchObject({
+                languageHintRequested: 'de',
+                languageHint: null,
+                languageHintFallback: true,
+                languagesHinted: [],
+            })
+            expect(JSON.stringify(payload)).not.toContain('Deploy Hook')
         } finally {
             logSpy.mockRestore()
         }

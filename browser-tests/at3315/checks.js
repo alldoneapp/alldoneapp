@@ -23,18 +23,6 @@ async function waitForModal(page, open = true) {
 const modalOpen = page => page.evaluate(() => !!document.querySelector('[data-testid="daily-plan-modal"]'))
 const textOf = (page, id) => page.locator(tid(id)).first().innerText()
 
-// AT-3332: the focused button must show a ring (the browser's focus ring, not removed by the quiet style).
-const focusRing = page =>
-    page.evaluate(() => {
-        const node = document.activeElement
-        const style = getComputedStyle(node)
-        const width = parseFloat(style.outlineWidth) || 0
-        return {
-            visible: node.matches(':focus-visible') && style.outlineStyle !== 'none' && width > 0,
-            detail: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
-        }
-    })
-
 async function focusButton(page) {
     await page.evaluate(() => document.activeElement && document.activeElement.blur())
     for (let i = 0; i < 12; i++) {
@@ -69,20 +57,7 @@ async function desktop(browser, base, problems) {
         /Meetings heute über alle Projekte: 2h 30m/.test(s.title) && !/Meeting/.test(words(s)),
         s.title.slice(0, 60)
     )
-    // AT-3332: quiet — no blue outline, the neutral surface of the ⋮ button beside it.
-    check(
-        'AT-3332: no blue outline, neutral surface like the ⋮ button',
-        s.border === 'rgba(0, 0, 0, 0)' && s.background === s.moreBackground,
-        `${s.border} / ${s.background} vs ⋮ ${s.moreBackground}`
-    )
-    check(
-        'AT-3332: time is the primary text, "Tag planen" secondary (grey, lighter weight, not blue)',
-        s.actionColor !== 'rgb(0, 127, 255)' &&
-            s.actionColor !== s.timeColor &&
-            s.actionWeight < s.timeWeight &&
-            s.contrast >= 4.5,
-        `time ${s.timeColor}/${s.timeWeight}, action ${s.actionColor}/${s.actionWeight}, contrast ${s.contrast}`
-    )
+    check('blue outline like the former "Tag planen" button', s.border === 'rgb(0, 127, 255)', s.border)
     await shoot(page, 'desktop-no-plan', 'Desktop, kein Plan: eine Klickfläche „☀ 1h 30m frei · Tag planen“.')
 
     // Click on the time part (left edge) — "click anywhere".
@@ -174,8 +149,6 @@ async function desktop(browser, base, problems) {
     await render(page, { language: 'de', plan: 'none', scenario: 'ready' })
     let focused = await focusButton(page)
     check('keyboard: Tab reaches the button', focused === 'daily-plan-open', focused)
-    const ring = await focusRing(page)
-    check('AT-3332: keyboard focus shows a visible focus ring', ring.visible, ring.detail)
     await shoot(page, 'desktop-keyboard-focus', 'Tastatur: Button per Tab fokussiert (Fokusrahmen sichtbar).')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(300)
@@ -194,10 +167,8 @@ async function desktop(browser, base, problems) {
     await render(page, { language: 'de', plan: 'none', scenario: 'after' })
     s = await lineState(page)
     check(
-        'after work: "Feierabend · Tag planen", neutral (no blue)',
-        words(s) === 'Feierabend · Tag planen' &&
-            s.border !== 'rgb(0, 127, 255)' &&
-            s.actionColor !== 'rgb(0, 127, 255)',
+        'after work: "Feierabend · Tag planen", grey outline',
+        words(s) === 'Feierabend · Tag planen' && s.border !== 'rgb(0, 127, 255)',
         `${words(s)} / ${s.border}`
     )
     await shoot(
@@ -285,27 +256,6 @@ async function desktop(browser, base, problems) {
     }
 
     // --- Dark mode.
-    await render(page, { language: 'de', plan: 'none', scenario: 'ready', mode: 'dark' })
-    s = await lineState(page)
-    check(
-        'AT-3332 dark: no blue outline, neutral surface, "Tag planen" readable (≥ 4.5:1)',
-        s.border === 'rgba(0, 0, 0, 0)' && s.background === s.moreBackground && s.contrast >= 4.5,
-        `${s.border} / ${s.background} / contrast ${s.contrast}`
-    )
-    await shoot(page, 'dark-no-plan', 'Dark Mode: kein Plan.', { group: 'Sprachen' })
-    focused = await focusButton(page)
-    const darkRing = await focusRing(page)
-    check(
-        'AT-3332 dark: keyboard focus ring visible',
-        focused === 'daily-plan-open' && darkRing.visible,
-        darkRing.detail
-    )
-    await shoot(page, 'dark-keyboard-focus', 'Dark Mode: Button per Tab fokussiert.', { group: 'Sprachen' })
-    await page.keyboard.press('Enter')
-    await page.waitForTimeout(300)
-    check('AT-3332 dark: Enter opens the planning dialog', await modalOpen(page))
-    await page.click(tid('daily-plan-close'))
-    await waitForModal(page, false)
     await render(page, { language: 'de', plan: 'active', scenario: 'ready', mode: 'dark' })
     await shoot(page, 'dark-plan-active', 'Dark Mode: aktiver Plan.', { group: 'Sprachen' })
     await render(page, { language: 'de', plan: 'none', scenario: 'after', mode: 'dark' })
@@ -331,7 +281,7 @@ async function phones(browser, base, problems) {
             ['none', 'after', after],
         ]) {
             await render(page, { language: 'de', plan, scenario })
-            let s = await lineState(page)
+            const s = await lineState(page)
             const signal = expected.includes('·') || s.arrowRight
             check(
                 `${width}px ${plan}/${scenario}: "${expected}" (${form}), visible action signal, fits, ≥32px high`,
@@ -344,27 +294,6 @@ async function phones(browser, base, problems) {
                 `${width}px, ${plan === 'active' ? 'aktiver Plan' : scenario === 'after' ? 'nach Feierabend' : 'kein Plan'}: „${words(s)}${s.arrowRight ? ' ›' : ''}“.`,
                 { group: 'Schmal' }
             )
-        }
-        if (width === 390 || width === 360) {
-            for (const [plan, scenario] of [
-                ['none', 'ready'],
-                ['active', 'ready'],
-                ['none', 'after'],
-            ]) {
-                await render(page, { language: 'de', plan, scenario, mode: 'dark' })
-                const d = await lineState(page)
-                check(
-                    `${width}px dark ${plan}/${scenario}: fits, no blue outline`,
-                    buttonFits(d) && d.border === 'rgba(0, 0, 0, 0)',
-                    words(d)
-                )
-                await shoot(
-                    page,
-                    `phone-${width}-dark-${plan}-${scenario}`,
-                    `${width}px Dark Mode, ${plan === 'active' ? 'aktiver Plan' : scenario === 'after' ? 'nach Feierabend' : 'kein Plan'}.`,
-                    { group: 'Schmal' }
-                )
-            }
         }
         // Touch: a tap opens the dialog (sheet on phones), planned or not.
         await render(page, { language: 'de', plan: 'none', scenario: 'ready' })

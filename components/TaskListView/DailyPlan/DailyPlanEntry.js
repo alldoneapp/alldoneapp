@@ -54,18 +54,11 @@ export const getActionPart = ({ planStatus, density, timeKind, timeHasText }) =>
 
 /**
  * AT-3315 (Variant A of AT-3313): ONE button for the remaining time and "Plan my day" in the All
- * projects line:
+ * projects line, styled like the former blue-outlined "Plan my day" button:
  *
  *     ☀ 1h 30m free · Plan my day            no plan
- *     ☀ 1h 30m free to get it all done       the day is planned (light blue tint)
- *     ☾ Done for today · Plan my day         after the working hours: moon, still clickable
- *
- * AT-3332 (owner 2026-12-21, "nicht so prominent"): the button is quiet. No blue outline: it is a
- * neutral surface without a visible border, like the ⋮ button beside it (`NEUTRAL_SURFACE`). The
- * remaining time stays the primary text (Text01, medium); icon, separator, "Plan my day" and the
- * arrow are Text02 (regular weight), never blue. The only colour left is the light blue tint of a
- * planned day. The border stays 1px but transparent, so the measured line widths
- * (TIME_BUTTON_*_MIN_LINE_WIDTH) still hold. Keyboard focus keeps the browser's focus ring.
+ *     ☀ 1h 30m free to get it all done       the day is planned (tinted)
+ *     ☾ Done for today · Plan my day         after the working hours: neutral grey, still clickable
  *
  * A click anywhere on it opens the planning dialog, also after planning (owner 2026-12-21: no menu in between; undo is
  * the app's undo bar, the priority filter is in the task list). The dialog changes nothing before Apply. The time
@@ -119,7 +112,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
 
     const full = density === TIME_BUTTON_DENSITY_FULL
     const neutral = !!timeStatus?.neutral
-    const tint = neutral ? colors.Text03 : colors.Text02
+    const tint = neutral ? colors.Text03 : colors.Primary100
 
     const onApplied = result => {
         setMessage(
@@ -171,6 +164,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
                     style={[
                         localStyles.button,
                         !full && localStyles.buttonNarrow,
+                        neutral && localStyles.buttonNeutral,
                         planActive && (neutral ? localStyles.activeNeutral : localStyles.active),
                     ]}
                 >
@@ -183,7 +177,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
                             <Text
                                 style={[
                                     localStyles.actionText,
-                                    { color: colors.Text02 },
+                                    { color: neutral ? colors.Text02 : colors.Primary100 },
                                     action.pending && localStyles.pending,
                                 ]}
                                 numberOfLines={1}
@@ -215,9 +209,6 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
     )
 }
 
-// AT-3332: the resting surface of the button, the same as the ⋮ button beside it (AllProjectsLine).
-export const NEUTRAL_SURFACE = alphaColor(themed.Surface, 0.85)
-
 const localStyles = StyleSheet.create({
     container: {
         flexDirection: 'row',
@@ -236,8 +227,7 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 10,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: 'transparent',
-        backgroundColor: NEUTRAL_SURFACE,
+        borderColor: colors.Primary100,
         flexShrink: 1,
         minWidth: 0,
     },
@@ -246,6 +236,9 @@ const localStyles = StyleSheet.create({
         minHeight: 32,
         borderRadius: 16,
         paddingHorizontal: 9,
+    },
+    buttonNeutral: {
+        borderColor: colors.Grey400,
     },
     active: {
         backgroundColor: alphaColor(colors.Primary100, 0.1),
@@ -264,9 +257,8 @@ const localStyles = StyleSheet.create({
         marginHorizontal: 5,
         flexShrink: 0,
     },
-    // AT-3332: secondary to the time — regular weight, Text02.
     actionText: {
-        ...styles.caption2,
+        ...styles.caption1,
         flexShrink: 1,
         minWidth: 0,
     },

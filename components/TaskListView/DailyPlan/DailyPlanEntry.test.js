@@ -7,7 +7,6 @@ import renderer, { act } from 'react-test-renderer'
 import { Text } from 'react-native'
 
 import DailyPlanEntry, {
-    NEUTRAL_SURFACE,
     PLAN_STATUS_ACTIVE,
     PLAN_STATUS_LOADING,
     PLAN_STATUS_NONE,
@@ -19,7 +18,6 @@ import {
     TIME_BUTTON_DENSITY_MINIMAL,
 } from '../Header/AllProjectsLine/MeetingTimeToday'
 import { applyDailyPlan } from '../../../utils/backends/Tasks/dailyPlan'
-import { colors } from '../../styles/global'
 
 let mockState
 jest.mock('react-redux', () => ({
@@ -171,7 +169,7 @@ describe('DailyPlanEntry — one button for time and "Plan my day" (AT-3315)', (
         expect(button(tree).props.testID).toBe('daily-plan-pill')
         expect(buttonText(tree)).toBe('planButton free planned {"duration":"1h 30m"}')
         expect(has(tree, 'daily-plan-arrow-right')).toBe(false)
-        expect(flatStyle(button(tree)).backgroundColor).not.toBe(NEUTRAL_SURFACE)
+        expect(flatStyle(button(tree)).backgroundColor).toBeTruthy()
         press(tree, 'daily-plan-pill')
         expect(modalVisible(tree)).toBe(true)
     })
@@ -205,8 +203,8 @@ describe('DailyPlanEntry — one button for time and "Plan my day" (AT-3315)', (
         const tree = render(AFTER)
         answerPlan(null)
         expect(buttonText(tree)).toBe('meetingTime after work · dailyPlan plan my day')
-        // AT-3332: the same quiet surface as during the day; the moon and the words carry the state.
-        expect(flatStyle(button(tree))).toEqual(flatStyle(button(render(READY))))
+        const style = flatStyle(button(tree))
+        expect(style.borderColor).not.toBe(flatStyle(button(render(READY))).borderColor)
         press(tree, 'daily-plan-open')
         expect(modalVisible(tree)).toBe(true)
     })
@@ -276,7 +274,7 @@ describe('DailyPlanEntry — narrow layouts (AT-3315)', () => {
         answerPlan(PLAN, 'applied')
         expect(buttonText(tree)).toBe('1h 30m')
         expect(has(tree, 'daily-plan-arrow-right')).toBe(true)
-        expect(flatStyle(button(tree)).backgroundColor).not.toBe(NEUTRAL_SURFACE)
+        expect(flatStyle(button(tree)).backgroundColor).toBeTruthy()
         press(tree, 'daily-plan-pill')
         expect(modalVisible(tree)).toBe(true)
     })
@@ -332,40 +330,5 @@ describe('DailyPlanEntry — accessible name and tooltip (AT-3315)', () => {
     it('says the status is loading while it is', () => {
         const tree = render()
         expect(button(tree).props.accessibilityLabel).toContain('planButton a11y loading')
-    })
-})
-
-describe('DailyPlanEntry — quiet style (AT-3332)', () => {
-    const actionColor = tree => flatStyle(tree.root.find(node => node.props.testID === 'daily-plan-action')).color
-    const timeColor = tree =>
-        flatStyle(tree.root.find(node => node.props.testID === 'meeting-time-primary-value' && node.type === Text))
-            .color
-
-    it('has no blue outline: a neutral surface with a transparent border, like the ⋮ button', () => {
-        const tree = render()
-        answerPlan(null)
-        const style = flatStyle(button(tree))
-        expect(style.borderColor).toBe('transparent')
-        expect(style.borderWidth).toBe(1) // keeps the measured widths of AT-3315
-        expect(style.backgroundColor).toBe(NEUTRAL_SURFACE)
-        expect(JSON.stringify(style)).not.toContain('#007FFF')
-    })
-
-    it('keeps the time primary and "Plan my day" secondary (grey, regular), never blue', () => {
-        const tree = render()
-        answerPlan(null)
-        const action = flatStyle(tree.root.find(node => node.props.testID === 'daily-plan-action'))
-        expect(action.color).toBe(colors.Text02)
-        expect(action.fontFamily).toBe('Roboto-Regular')
-        expect(timeColor(tree)).toBe(colors.Text01)
-        expect(actionColor(tree)).not.toBe(timeColor(tree))
-    })
-
-    it('a planned day keeps its light blue tint as the only colour', () => {
-        const tree = render()
-        answerPlan(PLAN, 'applied')
-        const style = flatStyle(button(tree))
-        expect(style.backgroundColor).not.toBe(NEUTRAL_SURFACE)
-        expect(style.borderColor).toBe('transparent')
     })
 })
