@@ -1,7 +1,7 @@
 'use strict'
 
 /**
- * ElevenLabs Scribe v2 Realtime as an optional dictation engine (2026-12-21).
+ * ElevenLabs Scribe v3 Live as an optional dictation engine (2026-12-21).
  *
  * The default engine is Deepgram Nova-3 on the finished recording (`Notes/deepgramTranscribe.js`).
  * With Scribe selected (Settings → Customizations → "Dictation transcription",
@@ -28,7 +28,12 @@ const SCRIBE_PROVIDER = 'scribe'
 const DEEPGRAM_PROVIDER = 'deepgram'
 const DICTATION_TRANSCRIPTION_PROVIDERS = [DEEPGRAM_PROVIDER, SCRIBE_PROVIDER]
 
-const SCRIBE_MODEL_ID = 'scribe_v2_realtime'
+// Scribe v3 Live since 2026-12-22 (was `scribe_v2_realtime` on 2026-12-21): same price, same token
+// endpoint and socket protocol, ElevenLabs reports fewer errors. Checked live against the API with a
+// German clip, keyterms and `commit_strategy=vad`. `turn_prediction` is new in v3 but closed the
+// socket abnormally (1006) in that test, so the client keeps `vad`. The model id comes from this
+// constant through the session callable, so changing it here switches every client.
+const SCRIBE_MODEL_ID = 'scribe_v3_live'
 const SCRIBE_TOKEN_URL = 'https://api.elevenlabs.io/v1/single-use-token/realtime_scribe'
 const SCRIBE_REALTIME_WS_URL = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime'
 

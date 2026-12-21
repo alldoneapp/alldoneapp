@@ -90,7 +90,7 @@ export default function useRambleRecorder({ onComplete, onError }) {
     const releaseWakeLockRef = useRef(null)
     // PT-5424: a take stopped with `{ detach: true }` is still delivered after its host unmounts.
     const detachedRef = useRef(false)
-    // Scribe v2 Realtime (2026-12-21): the live transcription running next to this take, if the user
+    // Scribe v3 Live (2026-12-21): the live transcription running next to this take, if the user
     // selected it. Its transcript rides along with the recording; the recording stays the fallback.
     const liveRef = useRef(null)
     const cancelLive = () => {

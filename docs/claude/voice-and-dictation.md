@@ -538,7 +538,13 @@ dictation is still neither stored nor logged.
 Pinned by `functions/Assistant/dictationSamples.test.js` and the `dictation samples` block in
 `processRamble.test.js`.
 
-## Optional engine: ElevenLabs Scribe v2 Realtime (2026-12-21)
+## Optional engine: ElevenLabs Scribe v3 Live (2026-12-21, v3 since 2026-12-22)
+
+**Model:** `scribe_v3_live` since 2026-12-22 (started on `scribe_v2_realtime` one day earlier;
+Karsten's call). Same price, token endpoint and message protocol, so only `SCRIBE_MODEL_ID` and the
+labels changed. A live check with a German clip and keyterms worked with `commit_strategy=vad`;
+v3's new `turn_prediction` strategy closed the socket with 1006 in that check, so the client keeps
+`vad`. The model id reaches the browser through the session callable, never hard-coded there.
 
 Settings → Customizations → "Dictation transcription" (`users/{uid}.dictationTranscriptionProvider`,
 `'deepgram'` default or `'scribe'`, row `DictationTranscription.js`). With Scribe the browser streams
@@ -549,7 +555,7 @@ feeds the kept samples.
 - **Token, never the key:** `createScribeRealtimeSessionSecondGen` (`functions/Assistant/scribeRealtime.js`)
   checks auth and the Gold pre-check, mints a single-use token (`POST /v1/single-use-token/realtime_scribe`,
   `xi-api-key`, `max_session_duration_seconds=330`), records `scribeSessions/{sessionId}` (Admin SDK
-  only) and returns token, model `scribe_v2_realtime`, the app language (`de`/`en`/`es`, else Scribe
+  only) and returns token, model `scribe_v3_live`, the app language (`de`/`en`/`es`, else Scribe
   detects) and up to 100 keyterms / 1000 chars from the shared dictation vocabulary. Needs
   `ELEVENLABS_API_KEY` in the functions env (`envFunctionsHelper.js`, GitLab `GOOGLE_FUNCTIONS_ENV_*`).
 - **Browser (`utils/scribeLiveTranscription.js`):** starts with the take in `useRambleRecorder` on the

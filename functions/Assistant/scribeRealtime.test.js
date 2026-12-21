@@ -1,5 +1,5 @@
 /**
- * Scribe v2 Realtime dictation (2026-12-21): the token callable never hands out the account key,
+ * Scribe v3 Live dictation (2026-12-21): the token callable never hands out the account key,
  * sessions are consumed once by their owner and billed by server-measured time, and every
  * malformed live payload is ignored rather than trusted.
  */
@@ -66,7 +66,7 @@ describe('settings values', () => {
 
     test('Scribe is priced above Deepgram dictation', () => {
         expect(SCRIBE_GOLD_PER_SECOND).toBeGreaterThan(0.02)
-        expect(SCRIBE_MODEL_ID).toBe('scribe_v2_realtime')
+        expect(SCRIBE_MODEL_ID).toBe('scribe_v3_live')
     })
 
     test('language follows the app language, else Scribe detects it', () => {
@@ -121,7 +121,7 @@ describe('createScribeRealtimeSession', () => {
             expect.objectContaining({
                 sessionId: 'session-1',
                 token: 'sutkn_1',
-                modelId: 'scribe_v2_realtime',
+                modelId: 'scribe_v3_live',
                 languageCode: 'de',
                 maxSessionSeconds: SCRIBE_MAX_SESSION_SECONDS,
             })

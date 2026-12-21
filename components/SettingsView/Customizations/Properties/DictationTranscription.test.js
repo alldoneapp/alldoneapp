@@ -38,7 +38,7 @@ describe('DictationTranscription', () => {
         const root = renderer.create(<DictationTranscription userId="u1" />).root
         const values = texts(root)
         expect(values[1]).toBe('Deepgram Nova-3')
-        expect(values).toContain('ElevenLabs Scribe v2 Realtime')
+        expect(values).toContain('ElevenLabs Scribe v3 Live')
         expect(values).toContain('1.2 Gold/min')
         expect(values).toContain('1.8 Gold/min')
     })
@@ -46,7 +46,7 @@ describe('DictationTranscription', () => {
     test('shows Scribe when selected and saves a new choice for the user', () => {
         mockState = { smallScreen: false, loggedUser: { dictationTranscriptionProvider: 'scribe' } }
         const root = renderer.create(<DictationTranscription userId="u1" />).root
-        expect(texts(root)[1]).toBe('ElevenLabs Scribe v2 Realtime')
+        expect(texts(root)[1]).toBe('ElevenLabs Scribe v3 Live')
 
         act(() => {
             root.findAllByType(TouchableOpacity)[0].props.onPress()

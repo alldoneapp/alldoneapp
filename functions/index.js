@@ -8512,7 +8512,7 @@ exports.transcribeMeetingAudio = require('./Notes/transcribeMeeting').transcribe
 // RAMBLER DICTATION - audio → transcript → assistant-context LLM cleanup, returned to the input
 exports.processRambleSecondGen = require('./Assistant/processRamble').processRambleSecondGen
 
-// Scribe v2 Realtime dictation (functions/Assistant/scribeRealtime.js): a single-use ElevenLabs
+// Scribe v3 Live dictation (functions/Assistant/scribeRealtime.js): a single-use ElevenLabs
 // token for the browser's live transcription socket.
 exports.createScribeRealtimeSessionSecondGen = onCall(
     {

@@ -30,7 +30,7 @@ export function processRamble({
     )
 }
 
-// Scribe v2 Realtime (functions/Assistant/scribeRealtime.js): a single-use token for the live
+// Scribe v3 Live (functions/Assistant/scribeRealtime.js): a single-use token for the live
 // transcription socket, plus the session id the dictation is later billed against.
 export function createScribeRealtimeSession() {
     return runHttpsCallableFunction('createScribeRealtimeSessionSecondGen', {}, { timeout: SCRIBE_SESSION_TIMEOUT_MS })

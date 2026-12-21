@@ -1,5 +1,5 @@
 /**
- * Live dictation transcription with ElevenLabs Scribe v2 Realtime (2026-12-21).
+ * Live dictation transcription with ElevenLabs Scribe v3 Live (2026-12-21).
  *
  * Runs NEXT TO the normal MediaRecorder take, on the same microphone stream: while the user speaks,
  * 16 kHz PCM goes over a WebSocket to ElevenLabs, so the transcript is ready when they stop. The

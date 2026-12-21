@@ -13,7 +13,7 @@ import { themed } from '../../../../Themes/colorMode'
 /**
  * Settings → Customizations: which engine turns a dictation into text (2026-12-21).
  *
- * Deepgram Nova-3 transcribes the finished recording; ElevenLabs Scribe v2 Realtime transcribes
+ * Deepgram Nova-3 transcribes the finished recording; ElevenLabs Scribe v3 Live transcribes
  * while the user speaks, so only the cleanup is left when they stop, and costs more Gold. The rates
  * shown here are the server's (`TRANSCRIPTION_GOLD_PER_SECOND` in processRamble.js and
  * `SCRIBE_GOLD_PER_SECOND` in scribeRealtime.js); DictationTranscription.test.js keeps them in step.
@@ -30,7 +30,7 @@ export const DICTATION_TRANSCRIPTION_OPTIONS = [
     },
     {
         value: 'scribe',
-        nameKey: 'ElevenLabs Scribe v2 Realtime',
+        nameKey: 'ElevenLabs Scribe v3 Live',
         descriptionKey: 'Transcribes live while you speak, so the text is ready sooner.',
         goldPerMinute: 1.8,
     },

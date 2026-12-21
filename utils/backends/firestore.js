@@ -3991,7 +3991,7 @@ export function mapUserData(userId, user) {
                 ? user.featureModelPreferences
                 : {},
         // Dictation engine: 'deepgram' (default, after the recording) or 'scribe' (ElevenLabs Scribe
-        // v2 Realtime, live while speaking). See functions/Assistant/scribeRealtime.js.
+        // v3 Live, live while speaking). See functions/Assistant/scribeRealtime.js.
         dictationTranscriptionProvider: user.dictationTranscriptionProvider === 'scribe' ? 'scribe' : 'deepgram',
         // Newsletters and ads in Chats > Unread: shown, or archived by the Gmail labeling sync
         // (components/ChatsView/UnreadTriage/unreadEmailSettings.js). Absent means show both.

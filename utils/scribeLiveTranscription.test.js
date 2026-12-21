@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  *
- * Scribe v2 Realtime client (2026-12-21): resampling to 16 kHz PCM, the socket protocol (keyterms
+ * Scribe v3 Live client (2026-12-21): resampling to 16 kHz PCM, the socket protocol (keyterms
  * after session_started, audio buffered until then, a final commit), and every failure resolving
  * to "no live transcript" instead of throwing into the recorder.
  */
@@ -20,7 +20,7 @@ const SESSION = {
     sessionId: 's1',
     token: 'sutkn_1',
     wsUrl: 'wss://api.elevenlabs.io/v1/speech-to-text/realtime',
-    modelId: 'scribe_v2_realtime',
+    modelId: 'scribe_v3_live',
     languageCode: 'de',
     keyterms: ['Alldone'],
 }
@@ -114,7 +114,7 @@ describe('audio conversion', () => {
         const url = new URL(buildScribeSocketUrl(SESSION))
         expect(url.origin + url.pathname).toBe(SESSION.wsUrl)
         expect(url.searchParams.get('token')).toBe('sutkn_1')
-        expect(url.searchParams.get('model_id')).toBe('scribe_v2_realtime')
+        expect(url.searchParams.get('model_id')).toBe('scribe_v3_live')
         expect(url.searchParams.get('audio_format')).toBe('pcm_16000')
         expect(url.searchParams.get('commit_strategy')).toBe('vad')
         expect(url.searchParams.get('language_code')).toBe('de')

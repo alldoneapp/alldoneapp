@@ -2363,7 +2363,7 @@
     "Dictation transcription": "Diktat-Transkription",
     "Which engine turns your dictation into text.": "Welches Modell dein Diktat in Text umwandelt.",
     "Deepgram Nova-3": "Deepgram Nova-3",
-    "ElevenLabs Scribe v2 Realtime": "ElevenLabs Scribe v2 Realtime",
+    "ElevenLabs Scribe v3 Live": "ElevenLabs Scribe v3 Live",
     "Transcribes the recording after you stop.": "Transkribiert die Aufnahme, nachdem du aufhörst.",
     "Transcribes live while you speak, so the text is ready sooner.": "Transkribiert live, während du sprichst, damit der Text schneller fertig ist.",
     "Gold per minute of dictation": "%{gold} Gold pro Minute Diktat",

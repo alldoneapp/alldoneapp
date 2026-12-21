@@ -2813,7 +2813,7 @@
     "Dictation transcription": "Dictation transcription",
     "Which engine turns your dictation into text.": "Which engine turns your dictation into text.",
     "Deepgram Nova-3": "Deepgram Nova-3",
-    "ElevenLabs Scribe v2 Realtime": "ElevenLabs Scribe v2 Realtime",
+    "ElevenLabs Scribe v3 Live": "ElevenLabs Scribe v3 Live",
     "Transcribes the recording after you stop.": "Transcribes the recording after you stop.",
     "Transcribes live while you speak, so the text is ready sooner.": "Transcribes live while you speak, so the text is ready sooner.",
     "Gold per minute of dictation": "%{gold} Gold per minute of dictation",
