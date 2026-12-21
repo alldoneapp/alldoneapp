@@ -64,7 +64,7 @@ const user = {
     numberTodayTasks: 10,
 }
 
-// Today's tasks: "a" and "b" are the two planned tasks still open ("Plan 2/5 left"); the rest gives
+// Today's tasks: "a" and "b" are the two planned tasks still open; the rest gives
 // the dialog something to propose.
 const today = moment().startOf('day').add(8, 'hours').valueOf()
 let sortIndex = 100000

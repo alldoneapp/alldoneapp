@@ -750,7 +750,7 @@ synthetic tasks; only the store, the project helper and the callable wrapper are
 (`dailyPlanBackend.js`), and every request leaving 127.0.0.1 fails the run. Asserts in the DOM that
 project subtotals add up to the cross-project capacity, rows are Must → Should → Could per project,
 the postpone check is destination-first with Someday unticked and reconciles, Apply sends one
-consistent payload and switches Today to the plan filter, Undo restores, the overload and
+consistent payload and leaves Today unfiltered, the button opens the dialog again on a planned day, the overload and
 missing-calendar states, and no horizontal overflow at 390 px. `--screenshots` writes PNGs to
 `at3142/.build/screenshots/`.
 

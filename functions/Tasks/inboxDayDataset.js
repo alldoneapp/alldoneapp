@@ -4,6 +4,7 @@ const admin = require('firebase-admin')
 const moment = require('moment-timezone')
 
 const { hasPostponeStep } = require('../shared/postponeLadder')
+const { isEditOfPriorityRound } = require('./priorityRounds')
 const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Utils/HelperFunctionsCloud')
 
 /**
@@ -19,8 +20,14 @@ const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Ut
  *   users/{uid}/inboxDays/{YYYY-MM-DD}/events/{eventId}
  *       One document per move off Today, from any path (swipe, date picker, auto-postpone, project
  *       or goal postpone, "Plan my day", assistants), written by the task update trigger.
+ *   users/{uid}/inboxDays/{YYYY-MM-DD}/priorityRounds/{requestId}
+ *       One document per applied round of "Plan my day": Anna's proposal, the priority before and the
+ *       user's Must/Should choice (priorityRounds.js, written by dailyPlanService.js).
+ *   users/{uid}/inboxDays/{YYYY-MM-DD}/priorityChanges/{eventId}
+ *       One document per Must or Should set or taken away outside "Plan my day" on a task that is on
+ *       Today, written by the task update trigger.
  *
- * Both are server-owned and owner-readable (`isServerOwnedUserCollection` in firestore.rules).
+ * All are server-owned and owner-readable (`isServerOwnedUserCollection` in firestore.rules).
  * Task keys are `${projectId}:${taskId}`, the same keys as `users/{uid}/dailyPlans/{YYYY-MM-DD}`,
  * so a day's plan (Anna's proposal and the user's choice) joins its inbox day directly.
  *
@@ -347,6 +354,80 @@ async function recordInboxPostponesIfChanged(event, { db = admin.firestore() } =
             error: error.message,
         })
         return 0
+    }
+}
+
+// ------------------------------------------------------------------ Must/Should changes (task trigger)
+
+const FOR_TODAY_PRIORITIES = new Set(['must_do', 'should_do'])
+
+/**
+ * Pure: the Must or Should this write set or took away, for the user who has the task on their Today, else null.
+ * Done tasks and subtasks are not on Today; Could do and Do later among themselves are no choice for today.
+ */
+function detectPriorityChange(before, after) {
+    if (!before || !after) return null
+    const from = before.priority || 'none'
+    const to = after.priority || 'none'
+    if (from === to || !(FOR_TODAY_PRIORITIES.has(from) || FOR_TODAY_PRIORITIES.has(to))) return null
+    if (before.inDone === true || after.inDone === true || before.done === true || after.done === true) return null
+    if (before.parentId || after.parentId || !isFiniteNumber(after.dueDate)) return null
+    const userId = after.currentReviewerId || after.userId
+    return isValidUserId(userId) ? { userId, from, to } : null
+}
+
+/**
+ * Called from `onUpdateTaskSecondGen` (AT-3177). Only a Must or Should set or taken away costs anything: two reads (the
+ * user's time zone, the day's rounds) and one write. A postpone also clears the priority; the task is then no longer
+ * on Today and the move is already an event. Changes made by "Plan my day" are in its round. Never throws.
+ */
+async function recordInboxPriorityChange(event, { db = admin.firestore() } = {}) {
+    try {
+        const before = event?.data?.before?.data?.()
+        const after = event?.data?.after?.data?.()
+        const change = detectPriorityChange(before, after)
+        if (!change) return false
+
+        const { userId, from, to } = change
+        const { projectId, taskId } = event.params || {}
+        const now = Date.parse(event.time) || Date.now()
+        const userDoc = await db.doc(`users/${userId}`).get()
+        if (!userDoc.exists) return false // an assistant or a workstream, not a person's Today
+        const userData = userDoc.data() || {}
+        const { resolveTimezoneContext, getMomentInTimezone } = autoPostpone()
+        const timezoneContext = resolveTimezoneContext(userData)
+        const localNow = getMomentInTimezone(now, timezoneContext)
+        if (after.dueDate > localNow.clone().endOf('day').valueOf()) return false
+
+        const localDateKey = localNow.format('YYYY-MM-DD')
+        const editionDate = isFiniteNumber(after.lastEditionDate) ? after.lastEditionDate : null
+        if (await isEditOfPriorityRound({ db, userId, localDateKey, editionDate })) return false
+
+        await db.doc(`${dayPath(userId, localDateKey)}/priorityChanges/${toEventDocId(event.id, change)}`).set({
+            schemaVersion: INBOX_DAY_SCHEMA_VERSION,
+            at: now,
+            key: taskKey(projectId, taskId),
+            projectId,
+            taskId,
+            from,
+            to,
+            editorId: after.lastEditorId || null,
+            editionDate,
+            // Every edit stamps a new date, only Undo and Redo do not; `editorId` is then the editor before them.
+            viaUndo: editionDate !== null && before.lastEditionDate === editionDate,
+            task: buildTaskEntry(
+                { ...before, id: taskId },
+                { projectId, userId, focusKey: getFocusKey(userData), timezoneContext, now }
+            ),
+        })
+        return true
+    } catch (error) {
+        console.warn('[inboxDayDataset] Could not record a priority change', {
+            projectId: event?.params?.projectId,
+            taskId: event?.params?.taskId,
+            error: error.message,
+        })
+        return false
     }
 }
 
@@ -702,6 +783,7 @@ module.exports = {
     detectDueDateMovesLater,
     isMoveOffToday,
     recordInboxPostponesIfChanged,
+    recordInboxPriorityChange,
     resolveOutcome,
     closeInboxDay,
     recordInboxDay,
