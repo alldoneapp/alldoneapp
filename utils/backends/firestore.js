@@ -3893,6 +3893,8 @@ export function mapTaskData(taskId, task) {
         // like messageData, so a full-document write never adds or drops it by accident.
         ...(task.emailFollowUp ? { emailFollowUp: task.emailFollowUp } : {}),
         timesPostponed: task.timesPostponed ?? 0,
+        // AT-3177: next option of the auto-postpone ladder; absent until the first postpone that sets it.
+        ...(Number.isInteger(task.postponeStep) ? { postponeStep: task.postponeStep } : {}),
         timesFollowed: task.timesFollowed ?? 0,
         timesDoneInExpectedDay: task.timesDoneInExpectedDay ?? 0,
         timesDone: task.timesDone ?? 0,

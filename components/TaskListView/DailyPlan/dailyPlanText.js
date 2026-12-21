@@ -1,5 +1,6 @@
 import moment from 'moment'
 
+import { localizedMoment } from '../../../i18n/localizedMoment'
 import { translate } from '../../../i18n/TranslationService'
 import {
     DESTINATION_SOMEDAY,
@@ -11,6 +12,7 @@ import {
     RULE_MILESTONE_AT_RISK,
     RULE_NO_ROOM,
     RULE_RANKED,
+    RULE_SUGGESTED,
     RULE_YOU,
     RULE_YOUR_MUST,
     RULE_YOUR_PRIORITY,
@@ -44,8 +46,9 @@ export const TIER_SHORT_KEYS = {
 
 /** "Thu 26 Nov" (with the year when it is not this year). */
 export const formatPlanDate = (date, nowMs = Date.now()) => {
-    const value = moment(date)
-    return value.format(value.year() === moment(nowMs).year() ? 'ddd D MMM' : 'ddd D MMM YYYY')
+    const value = localizedMoment(date)
+    const dayAndMonth = value.locale() === 'de' ? 'dd D. MMM' : 'ddd D MMM'
+    return value.format(value.year() === moment(nowMs).year() ? dayAndMonth : `${dayAndMonth} YYYY`)
 }
 
 /** "Milestone Thu 26 Nov" / "Milestone Thu 26 Nov overdue" for an active goal milestone, else ''. */
@@ -98,6 +101,8 @@ export const getRowReason = (row, nowMs = Date.now()) => {
             return translate('dailyPlan reason ranked')
         case RULE_DO_LATER:
             return translate('dailyPlan reason do later')
+        case RULE_SUGGESTED:
+            return translate('dailyPlan reason suggested')
         case RULE_YOU:
             return translate('dailyPlan reason you')
         case RULE_NO_ROOM:
@@ -109,6 +114,7 @@ export const getRowReason = (row, nowMs = Date.now()) => {
 }
 
 const DESTINATION_LABEL_KEYS = {
+    '1d': 'Tomorrow',
     '3d': 'dailyPlan destination 3d',
     '1w': 'dailyPlan destination 1w',
     '1m': 'dailyPlan destination 1m',

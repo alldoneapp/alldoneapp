@@ -216,6 +216,8 @@ function mapTaskData(taskId, task) {
         calendarData: task.calendarData ? task.calendarData : null,
         gmailData: task.gmailData ? task.gmailData : null,
         timesPostponed: task.timesPostponed ? task.timesPostponed : 0,
+        // AT-3177: next option of the auto-postpone ladder; absent until the first postpone that sets it.
+        ...(Number.isInteger(task.postponeStep) ? { postponeStep: task.postponeStep } : {}),
         timesFollowed: task.timesFollowed ? task.timesFollowed : 0,
         timesDoneInExpectedDay: task.timesDoneInExpectedDay ? task.timesDoneInExpectedDay : 0,
         timesDone: task.timesDone ? task.timesDone : 0,

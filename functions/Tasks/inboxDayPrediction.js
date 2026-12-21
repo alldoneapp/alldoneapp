@@ -6,7 +6,7 @@ const { BACKLOG_DATE_NUMERIC } = require('../Utils/HelperFunctionsCloud')
 
 /**
  * Phase 1 of "Besseres Auto-Postpone" (AT-3168 prediction, AT-3169 hit rate): a silent test run.
- * Nothing here changes a task or is shown to the user.
+ * Nothing here changes a task.
  *
  * At each night's snapshot every Today entry gets a `prediction`: keep, postpone short-term or
  * demote to Someday, with a confidence and the basis it came from. Stage 1 is plain statistics over
@@ -31,6 +31,13 @@ const { BACKLOG_DATE_NUMERIC } = require('../Utils/HelperFunctionsCloud')
  * Predictions only ever use earlier days, so every score is out of sample.
  */
 
+/*
+ * AT-3177: from here on the prediction is also shown. "Plan my day" offers the tasks predicted
+ * postpone as one block the user confirms (utils/dailyPlan/dailyPlanSuggestions.js). `preselect` decides
+ * which of them start ticked: only projects in which such predictions rarely hid a task the user then
+ * did (`buildReliability`). Everything else is offered unticked. Nothing is moved without the user.
+ */
+
 const HISTORY_DAYS = 28
 const HALF_LIFE_DAYS = 14 // a day four weeks back counts a quarter
 const PRIOR_STRENGTH = 20 // a group with fewer than ~20 cases leans on the broader one
@@ -40,6 +47,11 @@ const TRIAGE_THRESHOLD = 0.8 // pTriage from which a task is predicted postpone/
 const HIT_RULE = 'sameDay' // stored on each score: hits count a move off Today at any time that day
 const NEW_TASK_HOURS = 48
 const DAY_MS = 24 * 60 * 60 * 1000
+// Preselection in "Plan my day": the share of a project's postpone predictions that were done after
+// all, shrunk towards the user's overall share, may be at most this. Higher than the bar for moving
+// tasks unseen (< 1–2 %), because the user sees and confirms every row.
+const PRESELECT_MAX_MISS_RATE = 0.05
+const PRESELECT_MIN_CASES = 20 // scored predictions over all projects before anything is preselected
 
 const REC_KEEP = 'keep'
 const REC_POSTPONE = 'postpone'
@@ -210,6 +222,45 @@ function predictEntry(model, entry, { now }) {
     }
 }
 
+const isPostponePrediction = prediction => prediction?.rec === REC_POSTPONE || prediction?.rec === REC_SOMEDAY
+
+/**
+ * Pure: how often a postpone prediction was wrong in the costly way (the task was done that day), over
+ * the closed days and per project. Days before 2026-12-07 predicted from 0.5 on, so the current bar is
+ * applied to the stored `pTriage` instead of trusting their `rec`.
+ */
+function buildReliability(days) {
+    const reliability = { n: 0, doneMisses: 0, projects: {} }
+    ;(days || []).forEach(day => {
+        if (!day || !Array.isArray(day.tasks) || !isFiniteNumber(day.closedAt)) return
+        day.tasks.forEach(entry => {
+            const prediction = entry.prediction
+            if (!isPostponePrediction(prediction) || !(prediction.pTriage >= TRIAGE_THRESHOLD)) return
+            const labels = labelEntry(entry, { timezoneOffset: day.timezoneOffset })
+            if (!labels) return
+            const project = (reliability.projects[entry.projectId] = reliability.projects[entry.projectId] || {
+                n: 0,
+                doneMisses: 0,
+            })
+            reliability.n++
+            project.n++
+            if (labels.done) {
+                reliability.doneMisses++
+                project.doneMisses++
+            }
+        })
+    })
+    return reliability
+}
+
+/** Pure: whether a predicted postpone starts ticked in "Plan my day". A new project leans on the overall share. */
+function isPreselected(reliability, entry, prediction) {
+    if (!isPostponePrediction(prediction) || !reliability || reliability.n < PRESELECT_MIN_CASES) return false
+    const overall = reliability.doneMisses / reliability.n
+    const project = reliability.projects[entry.projectId] || { n: 0, doneMisses: 0 }
+    return (project.doneMisses + PRIOR_STRENGTH * overall) / (project.n + PRIOR_STRENGTH) <= PRESELECT_MAX_MISS_RATE
+}
+
 const ratio = (part, whole) => (whole > 0 ? round(part / whole) : null)
 
 const emptyTally = () => ({
@@ -265,7 +316,7 @@ function scorePredictions(entries, { timezoneOffset = 0 } = {}) {
         if (!prediction || prediction.basis === 'none' || !isFiniteNumber(prediction.pDone)) return
         const labels = labelEntry(entry, { timezoneOffset })
         if (!labels) return
-        const predicted = prediction.rec === REC_POSTPONE || prediction.rec === REC_SOMEDAY
+        const predicted = isPostponePrediction(prediction)
 
         tallyInto(overall, predicted, labels)
         const origin = entry.origin || 'self'
@@ -324,6 +375,8 @@ module.exports = {
     HISTORY_DAYS,
     MORNING_CUTOFF_HOUR,
     TRIAGE_THRESHOLD,
+    PRESELECT_MAX_MISS_RATE,
+    PRESELECT_MIN_CASES,
     REC_KEEP,
     REC_POSTPONE,
     REC_SOMEDAY,
@@ -332,6 +385,8 @@ module.exports = {
     buildPredictionModel,
     getHardLimits,
     predictEntry,
+    buildReliability,
+    isPreselected,
     scorePredictions,
     loadHistoryDays,
 }

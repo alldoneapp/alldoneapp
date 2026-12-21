@@ -41,6 +41,8 @@ jest.mock('../../UIComponents/ModalShell/WorkspaceModal', () => ({
 jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({ __esModule: true, default: ({ children }) => children }))
 jest.mock('../../../utils/backends/Tasks/dailyPlan', () => ({
     applyDailyPlan: jest.fn(),
+    applyPostponeSuggestions: jest.fn(),
+    loadTodayInboxDay: () => null,
     getLocalPlanDateKey: () => '2026-11-23',
     undoDailyPlan: jest.fn(),
     watchDailyPlan: () => () => {},
@@ -352,23 +354,22 @@ describe('DailyPlanDialog — missing calendar', () => {
 })
 
 describe('DailyPlanDialog — postpone confirmation and apply', () => {
-    it('groups destination first, project second; only Someday is opt-in; reconciles', () => {
+    it('lists the rest per project with its dates; reconciles', () => {
         const tree = render()
         press(tree, 'daily-plan-next')
         expect(exists(tree, 'daily-plan-postpone')).toBe(true)
         const reconciliation = params(textOf(tree, 'daily-plan-reconciliation'), 'dailyPlan reconciliation')
-        // 9 tasks due (the meeting is not part of the plan): 7 planned, 2 not today: old (Someday, opt-in)
-        // and goal (postponed 3× — no longer protected, so ticked).
-        expect(reconciliation).toEqual({ planned: 7, postponed: 1, stays: 1, all: 9 })
-        expect(exists(tree, 'daily-plan-destination-someday')).toBe(true)
-        expect(exists(tree, 'daily-plan-destination-3m')).toBe(true)
+        // 9 tasks due (the meeting is not part of the plan): 7 planned, 2 not today, both in one week:
+        // neither has a recorded ladder step, and the count alone sends nothing to Someday.
+        expect(reconciliation).toEqual({ planned: 7, postponed: 2, stays: 0, all: 9 })
+        expect(exists(tree, 'daily-plan-postpone-client:old')).toBe(true)
+        expect(exists(tree, 'daily-plan-postpone-date-client:old')).toBe(true)
 
-        press(tree, 'daily-plan-destination-expand-someday')
-        press(tree, 'daily-plan-destination-project-someday-client')
+        press(tree, 'daily-plan-postpone-all-client')
         expect(params(textOf(tree, 'daily-plan-reconciliation'), 'dailyPlan reconciliation')).toEqual({
             planned: 7,
-            postponed: 2,
-            stays: 0,
+            postponed: 1,
+            stays: 1,
             all: 9,
         })
         const total = textOf(tree, 'daily-plan-reconcile-total')
@@ -383,7 +384,14 @@ describe('DailyPlanDialog — postpone confirmation and apply', () => {
         const tree = render({ applyPlan, onApplied, onClose })
         press(tree, 'daily-plan-toggle-client:c2')
         press(tree, 'daily-plan-next')
-        press(tree, 'daily-plan-destination-tick-someday')
+        // 1 week → 1 month → 3 months → 6 months → 1 year → Someday.
+        const chip = () => textOf(tree, 'daily-plan-postpone-date-client:old')
+        // How far it moves AND the date.
+        expect(textOf(tree, 'daily-plan-postpone-distance-client:old')).toBe('• dailyPlan destination 1w')
+        expect(chip()).toMatch(/\d/)
+        for (let taps = 0; taps < 5; taps++) press(tree, 'daily-plan-postpone-date-client:old')
+        expect(chip()).toBe('Someday')
+        expect(exists(tree, 'daily-plan-postpone-distance-client:old')).toBe(false)
         await act(async () => {
             findAll(tree, 'daily-plan-apply')
                 .find(node => node.props.onPress)
@@ -404,6 +412,7 @@ describe('DailyPlanDialog — postpone confirmation and apply', () => {
             proposedTier: 'later',
             proposedRule: 'doLater',
             decision: 'postpone',
+            destinationKey: '1w',
             confirmSomeday: false,
         })
         // Anna's proposal for the user's own change stays what she proposed.
@@ -496,12 +505,11 @@ describe('DailyPlanDialog — ranking and milestone explanation', () => {
         mockState = state()
         const tree = render({ meetingView: readyView(540 - 38) }) // budget 30: only g1 fits
         press(tree, 'daily-plan-next')
-        press(tree, 'daily-plan-destination-expand-3d')
         expect(textOf(tree, 'daily-plan-postpone-risk-home:g2')).toContain('dailyPlan postpone milestone warning')
         expect(exists(tree, 'daily-plan-postpone-risk-product:p1')).toBe(false)
     })
 
-    it('the focus project is shown on top but does not outrank the project order for its other tasks', () => {
+    it('the projects stay in sidebar order: the focus project is not moved up and does not outrank the others', () => {
         mockState = buildState({
             product: { p1: task('p1', { estimations: { [-1]: 30 } }) },
             home: {
@@ -518,7 +526,7 @@ describe('DailyPlanDialog — ranking and milestone explanation', () => {
             )
             .map(node => node.props.testID)
             .filter((id, index, list) => list.indexOf(id) === index)
-        expect(projects).toEqual(['daily-plan-project-home', 'daily-plan-project-product'])
+        expect(projects).toEqual(['daily-plan-project-product', 'daily-plan-project-home'])
         expect(exists(tree, 'daily-plan-row-home:focus')).toBe(true)
         expect(exists(tree, 'daily-plan-row-product:p1')).toBe(true)
         expect(exists(tree, 'daily-plan-row-home:h2')).toBe(false)
@@ -621,5 +629,107 @@ describe('DailyPlanDialog — header time vs. whole-day budget', () => {
         press(tree, 'daily-plan-time-statistics')
         expect(onClose).toHaveBeenCalled()
         expect(onOpenTimeStatistics).toHaveBeenCalled()
+    })
+})
+
+describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
+    const sure = (key, fields = {}) => ({
+        key,
+        prediction: { rec: 'postpone', conf: 0.93, preselect: true, hardLimits: [], ...fields },
+    })
+    const inboxDay = { tasks: [sure('client:old'), sure('client:c2'), sure('home:goal', { preselect: false })] }
+    const loadInboxDay = () => inboxDay
+
+    const primaryButtons = tree =>
+        tree.root
+            .findAll(node => node.props.type === 'primary' && typeof node.props.title === 'string')
+            .map(node => node.props.title)
+    const pressAsync = (tree, testID) =>
+        act(async () => {
+            findAll(tree, testID)
+                .find(node => node.props.onPress)
+                .props.onPress()
+        })
+
+    it('starts with the sure tasks per project, ticked only where Anna is reliable', () => {
+        const tree = render({ loadInboxDay })
+        expect(exists(tree, 'daily-plan-review')).toBe(false)
+        expect(params(textOf(tree, 'daily-plan-modal'), 'dailyPlan suggestion title')).toEqual({ count: 3 })
+        expect(params(textOf(tree, 'daily-plan-suggestions-apply'), 'dailyPlan suggestion apply')).toEqual({ count: 2 })
+        expect(textOf(tree, 'daily-plan-postpone-project-home')).toContain('dailyPlan suggestion check')
+        expect(textOf(tree, 'daily-plan-postpone-project-client')).not.toContain('dailyPlan suggestion check')
+        // Every task is visible at once, with its date.
+        ;['client:old', 'client:c2', 'home:goal'].forEach(key =>
+            expect(exists(tree, `daily-plan-postpone-date-${key}`)).toBe(true)
+        )
+    })
+
+    it('every step has exactly one primary button', () => {
+        const tree = render({ loadInboxDay })
+        expect(primaryButtons(tree)).toHaveLength(1)
+        press(tree, 'daily-plan-suggestions-skip')
+        expect(primaryButtons(tree)).toHaveLength(1)
+        press(tree, 'daily-plan-next')
+        expect(primaryButtons(tree)).toHaveLength(1)
+        // Also with the connect-calendar banner in the review.
+        expect(primaryButtons(render({ meetingView: { ...readyView(0), status: 'noCalendar' } }))).toHaveLength(1)
+    })
+
+    it('postpones only the ticked ones with the chosen date and goes on planning with the rest', async () => {
+        const applySuggestions = jest.fn(() => Promise.resolve({ skipped: [] }))
+        const onClose = jest.fn()
+        const tree = render({ loadInboxDay, applySuggestions, onClose })
+        press(tree, 'daily-plan-postpone-date-client:c2')
+        await pressAsync(tree, 'daily-plan-suggestions-apply')
+        const { tasks, offered } = applySuggestions.mock.calls[0][0]
+        expect(tasks.map(item => [item.taskId, item.destinationKey]).sort()).toEqual([
+            ['c2', '1m'],
+            ['old', '1w'],
+        ])
+        expect(offered).toHaveLength(3)
+        expect(onClose).not.toHaveBeenCalled()
+        expect(exists(tree, 'daily-plan-review')).toBe(true)
+        expect(params(textOf(tree, 'daily-plan-suggestions-result'), 'dailyPlan suggestion result')).toEqual({
+            count: 2,
+        })
+        press(tree, 'daily-plan-next')
+        expect(params(textOf(tree, 'daily-plan-reconciliation'), 'dailyPlan reconciliation').all).toBe(7)
+    })
+
+    it('skipping keeps ticked tasks out of the plan; an unticked one may be planned', () => {
+        const tree = render({ loadInboxDay })
+        press(tree, 'daily-plan-suggestions-skip')
+        expect(exists(tree, 'daily-plan-row-client:c2')).toBe(false)
+        press(tree, 'daily-plan-back-to-suggestions')
+        press(tree, 'daily-plan-postpone-client:c2')
+        press(tree, 'daily-plan-suggestions-skip')
+        expect(exists(tree, 'daily-plan-row-client:c2')).toBe(true)
+    })
+
+    it('with nothing ticked the button just goes on to the plan', () => {
+        const applySuggestions = jest.fn()
+        const tree = render({ loadInboxDay, applySuggestions })
+        press(tree, 'daily-plan-postpone-all-client')
+        expect(textOf(tree, 'daily-plan-suggestions-apply')).toBe('dailyPlan suggestion continue')
+        press(tree, 'daily-plan-suggestions-apply')
+        expect(applySuggestions).not.toHaveBeenCalled()
+        expect(exists(tree, 'daily-plan-review')).toBe(true)
+    })
+
+    it('stays on the step when postponing fails', async () => {
+        const applySuggestions = jest.fn(() => Promise.reject(Object.assign(new Error('x'), { code: 'offline' })))
+        const tree = render({ loadInboxDay, applySuggestions })
+        await pressAsync(tree, 'daily-plan-suggestions-apply')
+        expect(textOf(tree, 'daily-plan-error')).toBe('dailyPlan offline')
+        expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
+    })
+
+    it('waits for the prediction, and plans without the block when it cannot be read', async () => {
+        let reject
+        const tree = render({ loadInboxDay: () => new Promise((_resolve, rejectPromise) => (reject = rejectPromise)) })
+        expect(exists(tree, 'daily-plan-loading')).toBe(true)
+        await act(async () => reject(new Error('x')))
+        expect(exists(tree, 'daily-plan-suggestions')).toBe(false)
+        expect(textOf(tree, 'daily-plan-planned')).toBe('6h')
     })
 })

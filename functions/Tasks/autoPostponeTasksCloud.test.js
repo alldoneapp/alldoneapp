@@ -228,6 +228,7 @@ describe('autoPostponeTasksCloud', () => {
                 dueDate: Date.UTC(2026, 0, 7, 0, 5, 0),
                 priority: 'none',
                 timesPostponed: { __increment__: 1 },
+                postponeStep: 1,
                 lastEditorId: 'user-1',
             })
         )
@@ -238,6 +239,7 @@ describe('autoPostponeTasksCloud', () => {
                 dueDate: Date.UTC(2026, 0, 7, 0, 5, 0),
                 priority: 'none',
                 timesPostponed: { __increment__: 1 },
+                postponeStep: 1,
             })
         )
         expect(createTaskDueDateChangedFeed).toHaveBeenCalled()
@@ -397,6 +399,12 @@ describe('autoPostponeTasksCloud', () => {
             expect(isHeldFromSomeday({ ...args, somedayHoldTaskKeys: new Set(), eligibleTask: candidate(6) })).toBe(
                 false
             )
+        })
+
+        test('AT-3177: a task last moved a short way does not go to Someday, however often it was moved', () => {
+            const args = { projectId: 'project-1', somedayHoldTaskKeys: null, timezoneContext, now }
+            const eligibleTask = { task: { id: 'task-1', timesPostponed: 22, postponeStep: 0 }, isObservedTask: false }
+            expect(isHeldFromSomeday({ ...args, eligibleTask })).toBe(false)
         })
 
         test('fails closed when the plan record could not be read', () => {

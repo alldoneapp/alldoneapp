@@ -186,6 +186,7 @@ import { orderProjectIdsForFocusSearch } from '../../../functions/shared/project
 import { CROSS_PROJECT_DESTINATION_WRITE, withoutServerAccessProjection } from '../accessProjection'
 import { readDocumentDirectlyFromServer } from '../firestoreDirectRead'
 import { captureTaskUndoStates } from './taskUndoCapture'
+import { getPostponeStepUpdate } from '../../postponeLadder'
 import { buildFollowUpTask, resolveFollowUpGoalLink } from './followUpTaskBuilder'
 // getNextTaskId removed - now handled asynchronously in onCreate trigger
 
@@ -879,6 +880,7 @@ export async function createRecurrentTask(projectId, taskId) {
         task.completed = null
         task.comments = []
         task.timesPostponed = 0
+        delete task.postponeStep
         task.completedTime = null
         task.lockKey = ''
 
@@ -900,7 +902,7 @@ export async function createRecurrentTask(projectId, taskId) {
                     newTask.id,
                     newTask,
                     subtaskIds,
-                    { timesPostponed: 0 },
+                    { timesPostponed: 0, postponeStep: null },
                     false,
                     true
                 )
@@ -1208,10 +1210,13 @@ export async function updateTask(projectId, task, oldTask, oldAssignee, comment,
     }
 
     if (task.dueDate > oldTask.dueDate) {
+        const stepUpdate = getPostponeStepUpdate(task.dueDate, moment())
         taskToStore.timesPostponed = firebase.firestore.FieldValue.increment(1)
+        Object.assign(taskToStore, stepUpdate)
         taskToStore.priority = TASK_PRIORITY_NONE
         Object.assign(taskToStore, getRecurrenceOriginalDueDateUpdate(oldTask, oldTask.dueDate, task.dueDate))
         subtasksUpdateData.timesPostponed = firebase.firestore.FieldValue.increment(1)
+        Object.assign(subtasksUpdateData, stepUpdate)
         subtasksUpdateData.priority = TASK_PRIORITY_NONE
         logEvent('task_postponed')
     }
@@ -2644,6 +2649,7 @@ export async function setTaskDueDate(
         sortIndex: fromSetTaskFocus ? generateSortIndexForTaskInFocusInTime() : newSortIndex,
     }
     const didResetPriority = !isObservedTask && !fromSetTaskFocus && dueDate > task.dueDate
+    const stepUpdate = getPostponeStepUpdate(dueDate, moment())
     // APPLY FIX HERE: Add !fromSetTaskFocus to the condition
     if (didResetPriority) {
         // REMOVE LOGGING HERE
@@ -2651,6 +2657,7 @@ export async function setTaskDueDate(
         //     `[setTaskDueDate] Incrementing timesPostponed for task ${taskId}. Old dueDate=${task.dueDate}, New dueDate=${dueDate}`
         // )
         commonFields.timesPostponed = firebase.firestore.FieldValue.increment(1)
+        Object.assign(commonFields, stepUpdate)
         commonFields.priority = TASK_PRIORITY_NONE
         Object.assign(commonFields, getRecurrenceOriginalDueDateUpdate(task, task.dueDate, dueDate, isObservedTask))
         logEvent('task_postponed')
@@ -2672,6 +2679,10 @@ export async function setTaskDueDate(
             after.priority = TASK_PRIORITY_NONE
             before.timesPostponed = task.timesPostponed || 0
             after.timesPostponed = (task.timesPostponed || 0) + 1
+            if (stepUpdate.postponeStep !== undefined) {
+                before.postponeStep = task.postponeStep ?? null
+                after.postponeStep = stepUpdate.postponeStep
+            }
             if (commonFields.recurrenceOriginalDueDate !== undefined) {
                 before.recurrenceOriginalDueDate = task.recurrenceOriginalDueDate || null
                 after.recurrenceOriginalDueDate = commonFields.recurrenceOriginalDueDate
@@ -2699,6 +2710,10 @@ export async function setTaskDueDate(
                     subtaskAfter.priority = TASK_PRIORITY_NONE
                     subtaskBefore.timesPostponed = subtask.timesPostponed || 0
                     subtaskAfter.timesPostponed = (subtask.timesPostponed || 0) + 1
+                    if (stepUpdate.postponeStep !== undefined) {
+                        subtaskBefore.postponeStep = subtask.postponeStep ?? null
+                        subtaskAfter.postponeStep = stepUpdate.postponeStep
+                    }
                 }
                 operations.push(buildTaskUpdateOperation(projectId, snapshot.id, subtaskBefore, subtaskAfter))
             })
@@ -2740,6 +2755,7 @@ export async function setTaskDueDate(
                       ...updateData,
                       priority: TASK_PRIORITY_NONE,
                       timesPostponed: firebase.firestore.FieldValue.increment(1),
+                      ...stepUpdate,
                   }
                 : updateData
         updateSubtasksState(projectId, task.subtaskIds, subtasksUpdate, batch)
@@ -2837,8 +2853,10 @@ export async function setTaskToBacklog(projectId, taskId, task, isObservedTask, 
         sortIndex,
         timesPostponed: firebase.firestore.FieldValue.increment(1),
     }
+    const stepUpdate = isObservedTask ? {} : getPostponeStepUpdate(BACKLOG_DATE_NUMERIC, moment())
     if (!isObservedTask) {
         commonFields.priority = TASK_PRIORITY_NONE
+        Object.assign(commonFields, stepUpdate)
     }
     if (task.parentId) {
         await deleteSubTaskFromParent(projectId, taskId, task, batch)
@@ -2875,6 +2893,7 @@ export async function setTaskToBacklog(projectId, taskId, task, isObservedTask, 
             ...updateData,
             ...(isObservedTask ? {} : { priority: TASK_PRIORITY_NONE }),
             timesPostponed: firebase.firestore.FieldValue.increment(1),
+            ...stepUpdate,
         }
         updateSubtasksState(projectId, task.subtaskIds, subtasksUpdate, batch)
     }
@@ -3921,20 +3940,21 @@ export const updateSubtasksState = (projectId, subtaskIds, updateData, externalB
     }
 }
 
-export const getDateToMoveTaskInAutoPostpone = (timesPostponed, isObservedTask) => {
+/** `step`: `getPostponeStep(task)` (utils/postponeLadder.js). */
+export const getDateToMoveTaskInAutoPostpone = (step, isObservedTask) => {
     let date = moment()
 
-    if (!timesPostponed || isObservedTask) {
+    if (!step || isObservedTask) {
         date.add(3, 'days')
-    } else if (timesPostponed === 1) {
+    } else if (step === 1) {
         date.add(1, 'week')
-    } else if (timesPostponed === 2) {
+    } else if (step === 2) {
         date.add(1, 'month')
-    } else if (timesPostponed === 3) {
+    } else if (step === 3) {
         date.add(3, 'months')
-    } else if (timesPostponed === 4) {
+    } else if (step === 4) {
         date.add(6, 'months')
-    } else if (timesPostponed === 5) {
+    } else if (step === 5) {
         date.add(1, 'year')
     } else {
         date = BACKLOG_DATE_NUMERIC

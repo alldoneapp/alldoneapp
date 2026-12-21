@@ -196,6 +196,7 @@ describe('buildTaskEntry', () => {
             overdueDays: 2,
             created: DAY_26 - 10 * 24 * HOUR,
             timesPostponed: 3,
+            postponeStep: null,
             priority: 'should_do',
             estimateMinutes: 45,
             parentGoalId: 'g1',
@@ -409,7 +410,7 @@ describe('recordInboxPostponesIfChanged', () => {
         expect(recorded).toBe(1)
         const event = db.store.get('users/u1/inboxDays/2026-11-26/events/evt-1')
         expect(event).toMatchObject({
-            schemaVersion: 3,
+            schemaVersion: 4,
             at: DAY_27 - HOUR / 2,
             key: 'p1:t1',
             isObservedTask: false,
@@ -548,7 +549,7 @@ describe('recordInboxDay', () => {
 
         const day = db.store.get('users/u1/inboxDays/2026-11-26')
         expect(day).toMatchObject({
-            schemaVersion: 3,
+            schemaVersion: 4,
             snapshotAt: firstRun,
             snapshotLocalTime: '00:10',
             projectCount: 1,
@@ -590,6 +591,21 @@ describe('recordInboxDay', () => {
             completed: DAY_26 + 12 * HOUR,
         })
         db.store.delete('items/p1/tasks/today')
+        // The postpone block of "Plan my day" (AT-3177): one confirmed with another date, two kept.
+        db.store.set('users/u1/inboxDays/2026-11-26/suggestions/r1', {
+            appliedAt: DAY_26 + 8 * HOUR,
+            offered: [
+                {
+                    key: 'p1:swiped',
+                    accepted: true,
+                    preselected: true,
+                    suggestedDestination: '1w',
+                    destination: '1d',
+                },
+                { key: 'p1:doneLater', accepted: false, preselected: false, suggestedDestination: '1w' },
+                { key: 'p1:focus', accepted: false, preselected: false, suggestedDestination: '1w' },
+            ],
+        })
         db.store.set(
             'items/p1/tasks/addedPostponed',
             openTask({ name: 'New, postponed', created: DAY_26 + 9 * HOUR, dueDate: DAY_26 + 9 * HOUR })
@@ -628,6 +644,21 @@ describe('recordInboxDay', () => {
         expect(addedOutcome('addedLeft')).toMatchObject({ result: 'left' })
         expect(closed).toMatchObject({ postponeEventCount: 2, postponeEventsBeforeSnapshot: 0 })
 
+        expect(closed.suggestionCounts).toEqual({
+            offered: 3,
+            accepted: 1,
+            declined: 2,
+            redirected: 1,
+            declinedDone: 1,
+        })
+        expect(closed.tasks.find(entry => entry.taskId === 'swiped').suggestion).toEqual({
+            accepted: true,
+            preselected: true,
+            suggestedDestination: '1w',
+            destination: '1d',
+        })
+        expect(closed.tasks.find(entry => entry.taskId === 'overdue')).not.toHaveProperty('suggestion')
+
         // The 27th's list: what was left plus what was postponed to the 27th.
         const next = db.store.get('users/u1/inboxDays/2026-11-27')
         expect(keysOf(next.tasks)).toEqual(['addedLeft', 'focus', 'observed', 'swiped', 'tomorrow'])
@@ -637,6 +668,9 @@ describe('recordInboxDay', () => {
         expect(closed.predictionScore).toMatchObject({ scored: 0, triagePrecision: null })
         expect(day26Predictions.every(prediction => prediction.basis === 'none')).toBe(true)
         expect(next.predictionDays).toBe(1)
+        // Far too few scored predictions to preselect anything.
+        expect(next.predictionReliability).toEqual({ n: 0, doneMisses: 0, projects: {} })
+        expect(next.tasks.every(entry => entry.prediction.preselect === false)).toBe(true)
         expect(next.tasks.find(entry => entry.taskId === 'swiped').prediction).toMatchObject({ basis: 'task' })
         expect(next.tasks.find(entry => entry.taskId === 'focus').prediction.hardLimits).toEqual(['focus'])
     })
@@ -677,7 +711,7 @@ describe('recordInboxDay', () => {
 
         const day = db.store.get('users/u1/inboxDays/2026-11-26')
         const entryOf = taskId => day.tasks.find(entry => entry.taskId === taskId)
-        expect(day).toMatchObject({ schemaVersion: 3, projectCount: 2, taskCount: 3 })
+        expect(day).toMatchObject({ schemaVersion: 4, projectCount: 2, taskCount: 3 })
         expect(entryOf('plain')).toMatchObject({ projectRank: 0, milestoneStatus: 'none', milestoneAtRisk: false })
         expect(entryOf('goalTask')).toMatchObject({
             projectRank: 1,

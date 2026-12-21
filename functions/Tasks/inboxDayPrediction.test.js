@@ -2,7 +2,9 @@ jest.mock('../Utils/HelperFunctionsCloud', () => ({ BACKLOG_DATE_NUMERIC: Number
 
 const {
     buildPredictionModel,
+    buildReliability,
     getHardLimits,
+    isPreselected,
     labelEntry,
     loadHistoryDays,
     postponedBucket,
@@ -276,5 +278,39 @@ describe('loadHistoryDays', () => {
             'users/u1/inboxDays/2026-11-28',
         ])
         expect(days).toHaveLength(2)
+    })
+})
+
+describe('preselection for "Plan my day" (AT-3177)', () => {
+    const predicted = (projectId, outcome, pTriage = 0.9) =>
+        entry({ projectId, key: `${projectId}:t`, outcome, prediction: { rec: 'postpone', pTriage } })
+    const history = [
+        closedDay(1, [
+            ...Array.from({ length: 40 }, () => predicted('team', swiped(morning(DEC_1 - DAY)))),
+            ...Array.from({ length: 34 }, () => predicted('work', swiped(morning(DEC_1 - DAY)))),
+            ...Array.from({ length: 6 }, () => predicted('work', done())),
+            predicted('team', done(), 0.6), // predicted under the old, lower bar: not counted
+            entry({ projectId: 'team', outcome: done(), prediction: { rec: 'keep', pTriage: 0.1 } }),
+        ]),
+    ]
+    const postpone = { rec: 'postpone' }
+
+    test('counts how often a sure postpone was done after all, per project', () => {
+        expect(buildReliability(history)).toEqual({
+            n: 80,
+            doneMisses: 6,
+            projects: { team: { n: 40, doneMisses: 0 }, work: { n: 40, doneMisses: 6 } },
+        })
+        expect(buildReliability([{ ...history[0], closedAt: undefined }]).n).toBe(0)
+    })
+
+    test('preselects only in projects where that was rare', () => {
+        const reliability = buildReliability(history)
+        expect(isPreselected(reliability, entry({ projectId: 'team' }), postpone)).toBe(true)
+        expect(isPreselected(reliability, entry({ projectId: 'work' }), postpone)).toBe(false)
+        // A project without history leans on the overall share (7.5 % here).
+        expect(isPreselected(reliability, entry({ projectId: 'new' }), postpone)).toBe(false)
+        expect(isPreselected(reliability, entry({ projectId: 'team' }), { rec: 'keep' })).toBe(false)
+        expect(isPreselected({ n: 19, doneMisses: 0, projects: {} }, entry({}), postpone)).toBe(false)
     })
 })
