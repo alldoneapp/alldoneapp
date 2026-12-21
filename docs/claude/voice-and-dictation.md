@@ -452,6 +452,47 @@ line exists to tell apart. Pinned by `functions/shared/voiceVocabularyTerms.test
 repeat the Deepgram call inline with its own copy of the options; it now calls
 `transcribeAudioBase64`, so the model, formatting and vocabulary cannot drift between the two paths.
 
+## Dictation language hint (AT-3335, follow-up to AT-3333)
+
+AT-3333 found that the app language the client sends to `processRambleSecondGen` (`language`, from
+`loggedUser.language`) reached the cleanup prompt but never Deepgram. Microphone dictation now also
+sends it as Nova-3's **`language_hint`**, on top of `model=nova-3&language=multi`, which stays the
+default. A hint biases the per-word language detection without restricting it, so English technical
+terms can still come through.
+
+- **Scope: microphone dictation only.** `transcribeAudioBase64` takes `languageHint` as an opt-in
+  option, and only `processRamble` passes it. Meeting/note transcription, WhatsApp and live calls send
+  the exact request they sent before. `transcribeMeeting.test.js` pins that a meeting chunk passes
+  only the audio.
+- **Strict allowlist: `DICTATION_LANGUAGE_HINTS = ['de', 'en', 'es']`,** the app's UI languages, each
+  in Deepgram's Nova-3 multilingual hint table (https://developers.deepgram.com/docs/nova-3-language-prompting,
+  checked 2026-12-21). `resolveDictationLanguageHint` takes the base code (`de-DE`, `de_AT` → `de`) and
+  returns null for anything missing, malformed or not listed. Null means `multi` with no hint, as
+  before. The code outside the table is the dangerous case: Deepgram fails the **whole** request with
+  HTTP 400 `INVALID_QUERY_PARAMETER`. Exactly one hint is sent, the user's own app language. No `en` is
+  added next to `de` without test evidence; Deepgram's advice for code-switching is "hint every
+  language you expect, or send no hints".
+- **SDK ≥ 5.16 is required.** `language_hint` became a request field of
+  `listen.v1.media.transcribeFile` in `@deepgram/sdk` 5.16; 5.7.0 dropped it **silently**. The SDK was
+  raised to 5.24.0 for this. Before downgrading the SDK, check that the wire test still sees
+  `language_hint` in the URL.
+- **Bounded retry without the hint.** A 400 is blamed on the hint unless its error text names
+  `keyterm` and not the hint. Then the request is retried once without the hint, keeping the keyterms.
+  A second 400 still takes the existing keyterm fallback, and a keyterm-named 400 drops the keyterms
+  but keeps the hint. Each fallback fires at most once, so there are three requests at most. 401, 403,
+  429, 5xx and transport errors never trigger the hint retry. The empty-dictation retry reuses the
+  accepted configuration and never re-sends a rejected hint.
+- **Observability:** `[processRamble] timing` adds `languageHintRequested`, `languageHint` (what the
+  final transcript used), `languageHintFallback`, and `languagesHinted`, which is Deepgram's
+  `languages_hinted` echo. A sent hint with `languagesHinted` `[]`/`null` means it was accepted but
+  **ignored**. That is the signal to watch for on the EU endpoint, whose `language_hint` support is
+  not documented.
+- **Pre-rollout comparison, still open:** `functions/Notes/eval/compareDictationLanguageHint.js` runs
+  `multi`, `multi+hint=de` and `de+keyterms` on the same recordings and writes the raw transcripts,
+  WER and the English terms that survived to one HTML report. Its input is either labeled test
+  recordings of `dictationHintSentences.de.json` or real dictations only with
+  `--confirm-real-dictations`. The `--dry-run` mode prints the request URLs without a key.
+
 ## Rambler dictation latency optimizations (2026-12-09)
 
 Because no Cloud Function keeps `minInstances` (`cloud-cost.md`), a cold dictation previously paid

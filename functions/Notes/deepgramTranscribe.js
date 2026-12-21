@@ -57,6 +57,47 @@ const DEEPGRAM_TRANSCRIPTION_OPTIONS = {
     paragraphs: true,
 }
 
+/**
+ * App languages that may be sent to Deepgram as `language_hint` (AT-3335). Microphone dictation only.
+ *
+ * Deepgram documents `language_hint` for pre-recorded and streaming requests on Nova-3 multilingual
+ * (`model=nova-3&language=multi`). A hint biases the per-word language detection without restricting
+ * it, and a code outside its Nova-3 multilingual table fails the WHOLE request with HTTP 400
+ * `INVALID_QUERY_PARAMETER`. So this is a strict allowlist, not a pass-through of whatever the client
+ * sent. It holds the app's three UI languages (`i18n/translations`), and each of them is in
+ * Deepgram's table: https://developers.deepgram.com/docs/nova-3-language-prompting (checked
+ * 2026-12-21; the SDK's `ListenV1LanguageHint` docs repeat the same rule).
+ *
+ * Only the BASE code is sent, so `de-AT` and `de_DE` both become `de`. Deepgram would accept some
+ * regional English tags but normalizes them to the base language anyway, and a regional tag it does
+ * not list (for example `es-MX`) would be a 400.
+ *
+ * NOT verified: whether the EU endpoint (`api.eu.deepgram.com`) honours the parameter. The docs do
+ * not cover regions. The bounded retry in `transcribeAudioBase64` absorbs a rejection, and
+ * `languagesHinted` from the response shows whether the hint was applied or silently dropped.
+ *
+ * The hint goes to EXACTLY one language: the one the user picked for the app. No `en` is added
+ * alongside `de` as a default. Deepgram's advice for code-switching is "hint every language you
+ * expect, or send no hints", and whether `de` alone costs English technical terms is exactly what
+ * the pre-rollout comparison (`Notes/eval/compareDictationLanguageHint.js`) has to show first.
+ */
+const DICTATION_LANGUAGE_HINTS = Object.freeze(['de', 'en', 'es'])
+
+/**
+ * The `language_hint` for a dictation, derived from the app language the client already sends, or
+ * null. Null means the request stays exactly as it was before AT-3335: `language=multi`, no hint.
+ *
+ * Accepts `de`, `DE`, `de-DE` and `de_AT`. Rejects anything that is not a well-formed language tag
+ * or whose base language is not in the allowlist above.
+ */
+function resolveDictationLanguageHint(appLanguage) {
+    if (typeof appLanguage !== 'string') return null
+    const trimmed = appLanguage.trim()
+    if (!/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{1,8})*$/.test(trimmed)) return null
+    const base = trimmed.split(/[-_]/)[0].toLowerCase()
+    return DICTATION_LANGUAGE_HINTS.includes(base) ? base : null
+}
+
 function stripDataUrlPrefix(base64Audio) {
     return base64Audio.replace(/^data:audio\/[a-zA-Z0-9-+\.]+;.*base64,/, '')
 }
@@ -79,6 +120,17 @@ function extractDetectedLanguages(result) {
     // `detect_language` responses (and some single-language multi responses) report one tag.
     if (typeof channel?.detected_language === 'string') return [channel.detected_language]
     return []
+}
+
+/**
+ * The `language_hint` values Deepgram says it applied (`languages_hinted`), or null when the
+ * response does not carry the field. Deepgram returns an empty array on Nova-3 multilingual requests
+ * that sent no hint. So a hint we sent paired with `[]` or null here means it was IGNORED rather
+ * than rejected, which a 200 response would otherwise hide.
+ */
+function extractHintedLanguages(result) {
+    const hinted = result?.results?.channels?.[0]?.languages_hinted
+    return Array.isArray(hinted) ? hinted.filter(entry => typeof entry === 'string') : null
 }
 
 function formatTranscript(result) {
@@ -107,14 +159,22 @@ function formatTranscript(result) {
  * SDK skips null/undefined query values but WOULD serialize an empty array into nothing useful —
  * and an absent parameter is the documented way to opt out.
  *
- * Verified against @deepgram/sdk 5.7.0: `keyterm` is typed `string | string[]` on this exact request
- * and its query builder serializes arrays in "repeat" style, producing the
+ * Verified against @deepgram/sdk 5.24.0 (originally 5.7.0): `keyterm` is typed `string | string[]`
+ * on this exact request and its query builder serializes arrays in "repeat" style, producing the
  * `?keyterm=Alldone&keyterm=OpenClaw` form Deepgram documents (multi-word terms percent-encoded).
+ *
+ * `language_hint` is a typed request field of `listen.v1.media.transcribeFile` from SDK 5.16 on. The
+ * SDK was raised to 5.24.0 for it in AT-3335, because 5.7.0 dropped the field silently. It is attached
+ * only for an allowlisted value, and only together with `language: 'multi'`, the one mode where
+ * Deepgram applies it.
  */
-function buildTranscriptionOptions({ keyterms } = {}) {
+function buildTranscriptionOptions({ keyterms, languageHint } = {}) {
     const options = { ...DEEPGRAM_TRANSCRIPTION_OPTIONS }
     if (Array.isArray(keyterms) && keyterms.length > 0) {
         options.keyterm = [...keyterms]
+    }
+    if (options.language === 'multi' && DICTATION_LANGUAGE_HINTS.includes(languageHint)) {
+        options.language_hint = languageHint
     }
     return options
 }
@@ -138,13 +198,52 @@ function isLikelyBadRequestError(error) {
     return message.includes('keyterm') || message.includes('invalid') || message.includes('bad request')
 }
 
-// Returns { transcript, durationSeconds, keytermCount, keytermFallback }. durationSeconds comes from
-// Deepgram's own measurement of the decoded audio, so billing cannot be steered by a client-supplied
-// duration hint. `keytermFallback` records that the keyterm retry above fired, so a silently
+function getErrorStatus(error) {
+    const status = error?.statusCode ?? error?.status ?? error?.response?.status
+    return typeof status === 'number' ? status : null
+}
+
+function getErrorText(error) {
+    const parts = []
+    if (typeof error?.message === 'string') parts.push(error.message)
+    if (error?.body != null) {
+        try {
+            parts.push(typeof error.body === 'string' ? error.body : JSON.stringify(error.body))
+        } catch (_) {}
+    }
+    return parts.join(' ').toLowerCase()
+}
+
+/**
+ * Could the `language_hint` have caused this failure (AT-3335)?
+ *
+ * Deepgram rejects a bad hint with HTTP 400 `INVALID_QUERY_PARAMETER`, so only a 400 qualifies. 401,
+ * 403, 413 and 429 have nothing to do with a query parameter, and 5xx or a transport error is an
+ * outage that a second request would only make slower. A 400 whose error text names `keyterm` and not
+ * the hint belongs to the keyterm fallback instead, so the hint is not dropped for no reason.
+ * Without a status, the hint is blamed only when the error text names it.
+ */
+function isLikelyLanguageHintError(error) {
+    const status = getErrorStatus(error)
+    const text = getErrorText(error)
+    const namesHint = text.includes('language_hint') || text.includes('language hint')
+    if (status === null) return namesHint
+    if (status !== 400) return false
+    if (namesHint) return true
+    return !text.includes('keyterm')
+}
+
+// Returns { transcript, durationSeconds, keytermCount, keytermFallback, languageHint,
+// languageHintFallback, languagesHinted, ... }. durationSeconds comes from Deepgram's own measurement
+// of the decoded audio, so billing cannot be steered by a client-supplied duration hint.
+// `keytermFallback` and `languageHintFallback` record that a retry below fired, so a silently
 // degraded configuration is visible in the logs instead of only in transcript quality.
+//
+// `languageHint` is opt-in and only microphone dictation (`processRamble`) passes it. Meeting
+// transcription and every other caller send exactly the request they sent before AT-3335.
 async function transcribeAudioBase64(
     base64Audio,
-    { keyterms = getTranscriptionKeyterms(), retryEmptyTranscript = false } = {}
+    { keyterms = getTranscriptionKeyterms(), retryEmptyTranscript = false, languageHint = null } = {}
 ) {
     const env = getEnvFunctions()
     const apiKey = env.DEEPGRAM_API_KEY
@@ -152,21 +251,47 @@ async function transcribeAudioBase64(
     const buffer = Buffer.from(stripDataUrlPrefix(base64Audio), 'base64')
 
     const requestedKeyterms = Array.isArray(keyterms) ? keyterms : []
+    // Validated here as well: a caller must not be able to put an unlisted code on the wire.
+    const requestedHint = DICTATION_LANGUAGE_HINTS.includes(languageHint) ? languageHint : null
+    let useKeyterms = requestedKeyterms.length > 0
+    let useHint = requestedHint !== null
     let keytermFallback = false
+    let languageHintFallback = false
+    const currentOptions = () =>
+        buildTranscriptionOptions({
+            keyterms: useKeyterms ? requestedKeyterms : [],
+            languageHint: useHint ? requestedHint : null,
+        })
+
+    // Bounded: every retry turns one optional parameter off for good, so this makes at most three
+    // requests (hint + keyterms -> one of them -> neither) and each fallback fires at most once.
+    // Anything that is not a rejected request is thrown on the first attempt, exactly as before.
     let result
-    try {
-        result = await deepgram.listen.v1.media.transcribeFile(
-            buffer,
-            buildTranscriptionOptions({ keyterms: requestedKeyterms })
-        )
-    } catch (error) {
-        if (requestedKeyterms.length === 0 || !isLikelyBadRequestError(error)) throw error
-        console.warn(
-            '[deepgramTranscribe] Keyterm request rejected, retrying without keyterms:',
-            error?.message || error
-        )
-        keytermFallback = true
-        result = await deepgram.listen.v1.media.transcribeFile(buffer, buildTranscriptionOptions())
+    for (;;) {
+        try {
+            result = await deepgram.listen.v1.media.transcribeFile(buffer, currentOptions())
+            break
+        } catch (error) {
+            if (useHint && isLikelyLanguageHintError(error)) {
+                console.warn('[deepgramTranscribe] Language hint request rejected, retrying without hint:', {
+                    languageHint: requestedHint,
+                    status: getErrorStatus(error),
+                })
+                useHint = false
+                languageHintFallback = true
+                continue
+            }
+            if (useKeyterms && isLikelyBadRequestError(error)) {
+                console.warn(
+                    '[deepgramTranscribe] Keyterm request rejected, retrying without keyterms:',
+                    error?.message || error
+                )
+                useKeyterms = false
+                keytermFallback = true
+                continue
+            }
+            throw error
+        }
     }
 
     let emptyTranscriptRetried = false
@@ -179,13 +304,12 @@ async function transcribeAudioBase64(
         }
         console.warn('[deepgramTranscribe] Empty dictation, retrying saved audio', diagnostic)
         try {
-            // Only dictation opts in. Reuse the bytes and the accepted vocabulary, before any
-            // cleanup or billing. Bound the extra wait and disable the SDK's own retry loop.
-            result = await deepgram.listen.v1.media.transcribeFile(
-                buffer,
-                buildTranscriptionOptions({ keyterms: keytermFallback ? [] : requestedKeyterms }),
-                { timeoutInSeconds: 15, maxRetries: 0 }
-            )
+            // Only dictation opts in. Reuse the bytes and the accepted vocabulary and language hint
+            // (never one the provider just rejected), before any cleanup or billing. Bound the extra wait and disable the SDK's own retry loop.
+            result = await deepgram.listen.v1.media.transcribeFile(buffer, currentOptions(), {
+                timeoutInSeconds: 15,
+                maxRetries: 0,
+            })
         } catch (error) {
             // Keep the original empty result so a failed rescue still takes the no-charge path.
             console.warn('[deepgramTranscribe] Empty dictation retry failed', {
@@ -208,6 +332,15 @@ async function transcribeAudioBase64(
         keytermFallback,
         detectedLanguages: extractDetectedLanguages(result),
         emptyTranscriptRetried,
+        // Only present when the caller asked for a hint, so every other path returns what it did
+        // before AT-3335. `languageHint` is the hint the final transcript was produced with.
+        ...(requestedHint
+            ? {
+                  languageHint: useHint ? requestedHint : null,
+                  languageHintFallback,
+                  languagesHinted: extractHintedLanguages(result),
+              }
+            : {}),
     }
 }
 
@@ -217,8 +350,12 @@ module.exports = {
     buildTranscriptionOptions,
     formatTranscript,
     extractDetectedLanguages,
+    extractHintedLanguages,
     stripDataUrlPrefix,
     isLikelyBadRequestError,
+    isLikelyLanguageHintError,
+    resolveDictationLanguageHint,
+    DICTATION_LANGUAGE_HINTS,
     DEEPGRAM_EU_BASE_URL,
     DEEPGRAM_TRANSCRIPTION_OPTIONS,
 }

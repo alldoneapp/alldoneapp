@@ -309,7 +309,14 @@ const processRambleSecondGen = onCall(
 
         const normalizedTargetKind = normalizeTargetKind(targetKind)
 
-        const { transcribeAudioBase64 } = require('../Notes/deepgramTranscribe')
+        const { transcribeAudioBase64, resolveDictationLanguageHint } = require('../Notes/deepgramTranscribe')
+        // The app language the client already sends (AT-3333 found it never reached Deepgram). The
+        // cleanup prompt and the acoustic hint read the SAME value, so they cannot disagree.
+        const appLanguage = typeof language === 'string' ? language : userData.language || ''
+        // AT-3335: an allowlisted base code (de/en/es) becomes Deepgram's `language_hint` on top of
+        // `language=multi`. Anything else (missing, malformed, unsupported) keeps the request
+        // exactly as before: `multi` with no hint.
+        const languageHint = resolveDictationLanguageHint(appLanguage)
         const contextCacheKey = `${auth.uid}:${projectId}`
         const cachedContext = readWarmCache(warmContextCache, contextCacheKey)
         const pendingWarmContext = !cachedContext ? inFlightWarmContext.get(contextCacheKey) : null
@@ -415,6 +422,7 @@ const processRambleSecondGen = onCall(
         try {
             transcription = await transcribeAudioBase64(audio, {
                 ...(keyterms.length ? { keyterms } : {}),
+                ...(languageHint ? { languageHint } : {}),
                 retryEmptyTranscript: true,
             })
         } catch (error) {
@@ -453,7 +461,7 @@ const processRambleSecondGen = onCall(
                 projectContext: context.projectContext,
                 userContext: context.userContext,
                 currentText: typeof currentText === 'string' ? currentText : '',
-                appLanguage: typeof language === 'string' ? language : userData.language || '',
+                appLanguage,
                 cacheScope: `${auth.uid}:${projectId}`,
                 vocabularyTerms: keyterms,
             })
@@ -542,6 +550,14 @@ const processRambleSecondGen = onCall(
             // covers ten languages; this is how a user dictating outside them becomes visible
             // instead of just quietly getting a worse transcript. Tags only, never content.
             detectedLanguages: transcription.detectedLanguages || [],
+            // AT-3335. `languageHintRequested` is what the app language resolved to,
+            // `languageHint` what the final transcript was produced with (null after a rejection
+            // or when there was none), and `languagesHinted` what Deepgram says it applied. A
+            // requested hint with an empty `languagesHinted` means the endpoint ignored it.
+            languageHintRequested: languageHint,
+            languageHint: transcription.languageHint ?? null,
+            languageHintFallback: transcription.languageHintFallback === true,
+            languagesHinted: transcription.languagesHinted ?? null,
             vocabularyTerms: vocabulary.terms,
             vocabularyConfusable: vocabulary.confusable,
             // The per-user half (PT-4648). `cacheState` says which path this dictation took —
