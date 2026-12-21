@@ -529,12 +529,16 @@ describe('chosen dates and the postpone block (AT-3177)', () => {
         ...fields,
     })
 
-    it('rejects unknown dates, dates outside a postpone, and Someday for an observer', () => {
+    it('rejects unknown dates, today or earlier, and dates outside a postpone', () => {
         const bad = [
             request([postpone('a', { destinationKey: '2w' })]),
             request([postpone('a', { destinationKey: 'constructor' })]),
             request([postpone('a', { decision: 'keep', destinationKey: '1w' })]),
-            request([postpone('a', { isObservedTask: true, destinationKey: 'someday', confirmSomeday: true })]),
+            // A date must exist and be after today.
+            request([postpone('a', { destinationKey: '2026-13-40' })]),
+            request([postpone('a', { destinationKey: DATE_KEY })]),
+            request([postpone('a', { destinationKey: '2020-01-01' })]),
+            request([postpone('a', { destinationKey: '2030-1-1' })]),
             request([postpone('a')], { mode: 'other' }),
             request([postpone('a', { decision: 'keep' })], { mode: 'suggestions' }),
         ]
@@ -548,6 +552,7 @@ describe('chosen dates and the postpone block (AT-3177)', () => {
                 'p1/tasks/week': task({ timesPostponed: 9 }),
                 'p1/tasks/unconfirmed': task(),
                 'p1/tasks/ladder': task({ timesPostponed: 9, postponeStep: 1 }),
+                'p1/tasks/picked': task({ timesPostponed: 1 }),
             }),
         })
         const result = await apply(
@@ -557,11 +562,14 @@ describe('chosen dates and the postpone block (AT-3177)', () => {
                 postpone('week', { destinationKey: '1w' }),
                 postpone('unconfirmed', { destinationKey: 'someday' }),
                 postpone('ladder'),
+                postpone('picked', { destinationKey: '2026-12-05' }),
             ])
         )
         const stored = id => fixture.store.get(`items/p1/tasks/${id}`)
         expect(stored('tomorrow')).toMatchObject({ dueDate: NOW + DAY, postponeStep: 0, timesPostponed: 10 })
         expect(stored('week')).toMatchObject({ dueDate: NOW + 7 * DAY, postponeStep: 2 })
+        // Any other day from the postpone popup: 12 days are past one week, so one month is next.
+        expect(stored('picked')).toMatchObject({ dueDate: NOW + 12 * DAY, postponeStep: 2, timesPostponed: 2 })
         expect(stored('ladder')).toMatchObject({ dueDate: NOW + 7 * DAY, postponeStep: 2 })
         expect(result.skipped).toEqual([{ projectId: 'p1', taskId: 'unconfirmed', reason: 'someday-not-confirmed' }])
     })

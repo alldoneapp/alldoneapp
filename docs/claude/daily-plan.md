@@ -25,9 +25,15 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
 ## The Must step
 
 - **Layout:** a heading that says what the list is, one sentence with the numbers, one line on what a tap does, then
-  one flat list: project line ("3 Must · 11 open"), its tasks, no indentation. Sidebar order; the focus task's
-  project is not moved up as on Today. Proposed tasks lead their project; **a tap never moves a row**. The reason is
+  per project ("3 Must · 11 open") its tasks under their goals, no indentation. Projects in sidebar order; the focus
+  task's project is not moved up as on Today. **A tap never moves a row**. The reason is
   grey text behind the name and only shown while Anna's proposal stands. One primary button per step.
+- **Goals as in the task list, in both steps** (owner 2026-12-21; `DailyPlanGoalGroups.js`, `groupRowsByProject`): the
+  goal order comes from the list's own `sortGoalTasksGorups` (`utils/backends/goalTaskGroupOrder.js`, pure): milestone,
+  board order, the user's own goals first, general tasks last; the group of the focus task on top. Inside a group:
+  focus task, priority, list order. So Anna's Must tasks stand at their goal and no longer lead the project. Goals or
+  milestones not loaded: everything is a general task and no goal line is shown, as in the list. Unlike there, tasks of
+  the list's extra sections (workflow, mentions, observed) stand under their goal too.
 - **Two buttons per task, Should left of Must** (owner 2026-12-21, `role="switch"`): they set or take away the
   normal task priority (`togglePriority`), so a task has one of the two at most. A stored Should starts switched on;
   Anna proposes only Must. Taking away a Must that was set on a stored Should gives the Should back, a tap on Should then
@@ -87,7 +93,7 @@ readable (`unknown`).
 - Only open, top-level tasks whose effective due date is today or earlier are changed; anything else
   is returned in `skipped` (`completed`, `not-due-today`, `subtask`, `not-found`).
 - Postpone dates are computed on the server: from the allowlisted `destinationKey` the user saw
-  (`1d` … `1y`, `someday`), or without one (older clients, plan card in chats) from the task's ladder
+  (`1d` … `1y`, `someday`, or a `YYYY-MM-DD` after the user's today), or without one (older clients, plan card in chats) from the task's ladder
   step (`getDateToMoveTaskInAutoPostpone(getPostponeStep(task))`). **Someday needs `confirmSomeday`**;
   otherwise the task is skipped and kept (`someday-not-confirmed`).
 - Subtasks of a postponed task move with it (as in `autoPostponeTaskCloud`).
@@ -128,16 +134,26 @@ the Must tasks; Skip goes on without postponing. Without such tasks the dialog o
 ever moved without that click.
 
 - **Layout (owner's feedback 2026-12-21):** one primary button per step, and one flat list: project line, then its tasks, each with how
-  far it moves and the date (grey "• In 1 week" behind the name, as in the postpone popup; the date chip on the right changes it), no indentation, nothing to expand, no
+  far it moves and the date (grey "• In 1 week" behind the name, as in the postpone popup; the date chip on the right opens that popup), no indentation, nothing to expand, no
   destination groups (`PostponeList` in `DailyPlanPostpone.js`). Someday is never proposed, only picked by the user
   (v1 sent everything postponed 6 times or more there: 486 of 768 rows in the owner's week of 14–20 Dec, while the
   owner moves such tasks 1–8 days). A task of a milestone at risk shows "postponing may miss it".
+- **The date chip opens the app's postpone popup** (`DailyPlanDateButton.js` → `DueDateModal`, owner 2026-12-21). It
+  only reports the choice; the button of the step writes. Its task is a draft **without an id**, otherwise "Auto
+  postpone" writes the stored task directly. The date becomes a `destinationKey` (`toDestinationKey`): `1d` … `1y`,
+  `someday`, or `YYYY-MM-DD` for any other day. Picking today unticks the task, any later date ticks it. Escape or a
+  click beside the popup closes only the popup.
 - **How sure Anna has to be is the user's choice** (owner 2026-12-21): a slider from 50 to 95 % in steps of 5
   (`DailyPlanCertainty.js`, `CERTAINTY_LEVELS`), 80 % at first (`TRIAGE_THRESHOLD`), then the last value on
-  that device (localStorage). Below it: how many tasks move, how many are left for today, and how many the user
-  usually finishes. The step stays while any task reaches 50 %, also when none reaches the chosen value. The night
+  that device (localStorage). The step stays while any task reaches 50 %, also when none reaches the chosen value. The night
   stores `pTriage` for every task, so the slider needs nothing from the server. Owner's days 15–20 Dec, same-day
   hits / done misses: 50 % 94.2 / 5.8, 70 % 96.7 / 3.3, 80 % 96.4 / 3.6, 95 % 98.5 / 1.5.
+- **What is left for today** (`DailyPlanDayLoad.js`, zones chosen by the owner 2026-12-21): "66 tasks are left for
+  today", a badge ("fits", "11 more than usual", "26 too many": both numbers count beyond green), and a bar with three zones
+  (`getDayRoom`; usually 44–55, 15 done today): **green** up to the most the user usually finishes (55 − 15 = 40),
+  **yellow** up to 20 % more on the whole day (66 − 15 = 51, at least one task), **red** beyond. The bar's width is
+  everything open now, so the zones stand still while the slider moves the rest. No zones and no badge when "usually"
+  is unknown or already reached.
 - **More later the same day**: "Postpone more or plan again" in the plan menu opens this step again, also after a
   plan was applied. Every round is its own request, undo record and `suggestions/{requestId}`.
 - **Names** in both steps are rendered like in the task lists (`DailyPlanTaskName`: `extendedName` through

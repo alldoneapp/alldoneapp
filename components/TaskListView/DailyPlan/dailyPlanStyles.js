@@ -246,6 +246,76 @@ export const planStyles = StyleSheet.create({
         ...styles.subtitle2,
         color: '#ffffff',
     },
+    // What is left for today against the green, yellow and red zone (always on the dark card)
+    load: {
+        marginTop: 12,
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: colors.Secondary200,
+    },
+    loadLine: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        columnGap: 12,
+        rowGap: 4,
+    },
+    loadBadge: {
+        paddingHorizontal: 10,
+        paddingVertical: 2,
+        borderRadius: 12,
+    },
+    loadGreen: {
+        backgroundColor: colors.UtilityGreen200,
+    },
+    loadYellow: {
+        backgroundColor: '#FFD43B', // clearly apart from the red; the app's yellow is an orange
+    },
+    loadRed: {
+        backgroundColor: '#FF6B6B', // the app's red is too dark for the badge text and this card
+    },
+    loadBadgeText: {
+        ...styles.subtitle2,
+        color: '#091540',
+    },
+    loadBar: {
+        height: 12,
+        borderRadius: 6,
+        overflow: 'hidden',
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        marginTop: 8,
+        marginBottom: 8,
+    },
+    loadPart: {
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+    },
+    loadZone: {
+        opacity: 0.35,
+    },
+    // Goal groups inside a project
+    goalLine: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 36,
+        marginTop: 8,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 4,
+        backgroundColor: colors.Secondary300,
+    },
+    goalProgress: {
+        ...styles.caption1,
+        color: colors.UtilityGreen200,
+        minWidth: 32,
+        marginRight: 8,
+    },
+    goalName: {
+        ...styles.subtitle2,
+        color: '#ffffff',
+    },
     // The line above the Must list that leads back to the first step
     suggestionsLine: {
         marginBottom: 12,

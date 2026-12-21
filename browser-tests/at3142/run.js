@@ -209,13 +209,6 @@ async function main() {
                 )
                 // The fixture has 3 Must tasks of the user, one of them in Home.
                 assert(first.must.length >= 3)
-                first.projects.forEach(({ projectId, rows }) => {
-                    const lastMust = rows.map(row => row.must).lastIndexOf(true)
-                    assert(
-                        rows.slice(0, lastMust + 1).every(row => row.must),
-                        `${projectId}: the proposed Must tasks do not lead`
-                    )
-                })
                 await noHorizontalOverflow(page, 'must desktop')
                 await shot(page, '1-must-desktop')
 
@@ -339,14 +332,47 @@ async function main() {
                 })
                 assert.equal(new Set(lefts).size, 1, `rows are indented: ${lefts}`)
                 await shot(page, `6-suggestions-${label}`)
+                // Usually 30–35, 20 finished today: green up to 15, yellow up to 22 (35 + 20 %), then red.
+                const full = await openPage(browser, base, `${query}&done=20`, viewport, problems)
+                await full.click(tid('daily-plan-open'))
+                await full.waitForSelector(tid('daily-plan-load-bar'))
+                assert.equal(await text(full, 'daily-plan-load-over'), '12 too many')
+                const bar = await full.locator(tid('daily-plan-load-bar')).boundingBox()
+                for (const [level, count] of [
+                    ['fits', 15],
+                    ['tight', 7],
+                    ['over', 12],
+                ]) {
+                    const zone = await full.locator(tid(`daily-plan-load-zone-${level}`)).boundingBox()
+                    assert(Math.abs(zone.width / bar.width - count / 34) < 0.01, `${level} ${zone.width}/${bar.width}`)
+                }
+                await noHorizontalOverflow(full, `too many ${label}`)
+                await shot(full, `13-too-many-${label}`)
+                await full.close()
                 // The slider: fewer or more tasks, and the numbers for today with it.
                 const slider = page.locator(tid('daily-plan-certainty-slider'))
                 const numbers = async () => {
-                    const line = await text(page, 'daily-plan-certainty-left')
-                    const [, moved, left] = line.match(/^Postpone (\d+), then (\d+) tasks are left for today\. .*30–35/)
-                    assert.equal(Number(moved) + Number(left), 34, line)
-                    return Number(moved)
+                    const left = Number((await text(page, 'daily-plan-load-left')).match(/^(\d+) tasks are left/)[1])
+                    const button = await text(page, 'daily-plan-suggestions-apply')
+                    const moved = Number(button.match(/\d+/)?.[0] || 0)
+                    assert.equal(moved + left, 34, `${button}, ${left} left`)
+                    return moved
                 }
+                assert.match(
+                    await text(page, 'daily-plan-load-explanation'),
+                    /up to 35, yellow up to 42, red above\. .*30–35/
+                )
+                assert.equal(await text(page, 'daily-plan-load-over'), 'fits')
+                // The goals of a project, its general tasks last; goal line and tasks start at the same edge.
+                const groups = await page
+                    .locator('[data-testid^="daily-plan-goal-product-"]')
+                    .evaluateAll(nodes => nodes.map(node => [node.dataset.testid, node.innerText]))
+                assert.deepEqual(
+                    groups.map(([id]) => id),
+                    ['daily-plan-goal-product-goal-1', 'daily-plan-goal-product-general']
+                )
+                assert.match(groups[0][1], /^40%\s*Launch\s+the\s+new/)
+                assert.match(groups[1][1], /^General tasks/)
                 const rowCount = () => page.locator('[data-testid^="daily-plan-postpone-date-"]').count()
                 assert.equal(await numbers(), 7)
                 await slider.fill('60')
@@ -372,8 +398,45 @@ async function main() {
                 const distance = tid('daily-plan-postpone-distance-product:product-3')
                 assert.match(await page.innerText(distance), /^• (Tomorrow|In \d+ \w+)$/)
                 assert.match(dateBefore, /^\w{3} \d+ \w{3}/)
+                // The date opens the app's postpone popup; nothing changes before a date is picked.
+                const popup = page.getByText('Select reminder', { exact: true })
+                const isOpen = async open => {
+                    await popup.waitFor({ state: open ? 'visible' : 'detached' })
+                    assert.equal(await page.locator(tid('daily-plan-modal')).count(), 1, 'the dialog closed')
+                }
                 await page.click(chip)
-                assert.notEqual(await page.innerText(chip), dateBefore, 'tapping the date changed nothing')
+                await isOpen(true)
+                await page.waitForTimeout(400)
+                await shot(page, `14-date-popup-${label}`)
+                await noHorizontalOverflow(page, `date popup ${label}`)
+                // Escape and a click beside it close only the popup.
+                await page.keyboard.press('Escape')
+                await isOpen(false)
+                await page.click(chip)
+                await isOpen(true)
+                await page.mouse.click(5, 5)
+                await isOpen(false)
+                await page.click(chip)
+                await isOpen(true)
+                // On another row (the sheet leaves only the header free): the popup closes, the row keeps its tick.
+                const before = await text(page, 'daily-plan-suggestions-apply')
+                const row = await page.locator(tid('daily-plan-postpone-product:product-12')).boundingBox()
+                await page.mouse.click(row.x + 10, viewport.width > 600 ? row.y + row.height / 2 : 60)
+                await isOpen(false)
+                assert.equal(await text(page, 'daily-plan-suggestions-apply'), before)
+                assert.equal(await page.innerText(chip), dateBefore)
+                await page.click(chip)
+                await page.getByText(/^In 14 days/).click()
+                await isOpen(false)
+                assert.match(await page.innerText(distance), /^• In 14 days$/)
+                assert.notEqual(await page.innerText(chip), dateBefore, 'picking a date changed nothing')
+                // The calendar of the popup.
+                await page.click(chip)
+                await page.getByText('Custom date', { exact: true }).click()
+                await page.waitForTimeout(200)
+                await shot(page, `15-date-calendar-${label}`)
+                await page.keyboard.press('Escape')
+                await isOpen(false)
                 const button = () => text(page, 'daily-plan-suggestions-apply')
                 const count = Number((await button()).match(/\d+/)[0])
                 await page.click(tid('daily-plan-postpone-product:product-12'))
@@ -384,6 +447,8 @@ async function main() {
                 const [call] = await page.evaluate(() => window.__suggestionCalls)
                 assert.equal(call.tasks.length, count - 1)
                 assert.equal(call.offered.length, 10)
+                const picked = call.tasks.find(item => item.taskId === 'product-3')
+                assert.match(picked.destinationKey, /^\d{4}-\d{2}-\d{2}$/)
                 const after = await assertCounts(page, 'after suggestions')
                 const postponed = call.tasks.map(item => `${item.projectId}:${item.taskId}`)
                 assert(!after.rows.some(row => postponed.includes(row.key)), 'a postponed task is still listed')

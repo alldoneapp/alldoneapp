@@ -4,6 +4,7 @@ import { Text, TouchableOpacity, View } from 'react-native'
 import { translate } from '../../../i18n/TranslationService'
 import { cleanTextMetaData } from '../../../functions/Utils/parseTextUtils'
 import { TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO } from '../../../utils/TaskPriority'
+import DailyPlanGoalGroups from './DailyPlanGoalGroups'
 import DailyPlanProjectLine from './DailyPlanProjectLine'
 import DailyPlanTaskName from './DailyPlanTaskName'
 import { planStyles as s } from './dailyPlanStyles'
@@ -78,9 +79,9 @@ function MustRow({ row, onTap, onLeave, nowMs }) {
     )
 }
 
-/** Everything that is open today, per project, each task with its Should and Must button. */
+/** Everything that is open today, per project and goal, each task with its Should and Must button. */
 export function MustList({ projects, projectsById, onTap, onLeave, nowMs }) {
-    return projects.map(({ projectId, rows, mustCount, shouldCount }) => (
+    return projects.map(({ projectId, rows, goals, mustCount, shouldCount }) => (
         <View key={projectId} testID={`daily-plan-must-project-${projectId}`}>
             <DailyPlanProjectLine
                 project={projectsById[projectId]}
@@ -90,9 +91,12 @@ export function MustList({ projects, projectsById, onTap, onLeave, nowMs }) {
                     open: rows.length,
                 })}
             />
-            {rows.map(row => (
-                <MustRow key={row.key} row={row} onTap={onTap} onLeave={onLeave} nowMs={nowMs} />
-            ))}
+            <DailyPlanGoalGroups
+                projectId={projectId}
+                goals={goals}
+                onLeave={onLeave}
+                renderRow={row => <MustRow key={row.key} row={row} onTap={onTap} onLeave={onLeave} nowMs={nowMs} />}
+            />
         </View>
     ))
 }

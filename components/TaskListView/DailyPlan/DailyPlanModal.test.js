@@ -3,6 +3,7 @@
  */
 
 import React from 'react'
+import { StyleSheet } from 'react-native'
 import moment from 'moment'
 import renderer, { act } from 'react-test-renderer'
 
@@ -39,7 +40,20 @@ jest.mock('../../UIComponents/ModalShell/WorkspaceModal', () => ({
     __esModule: true,
     default: ({ children }) => children,
 }))
-jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({ __esModule: true, default: ({ children }) => children }))
+jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({
+    __esModule: true,
+    default: ({ children, content }) => [children, content],
+}))
+// react-test-renderer cannot render a portal into document.body.
+jest.mock('react-dom', () => ({ ...jest.requireActual('react-dom'), createPortal: node => node }))
+let mockDuePopup = null
+jest.mock('../../UIComponents/FloatModals/DueDateModal/DueDateModal', () => ({
+    __esModule: true,
+    default: props => {
+        mockDuePopup = props
+        return null
+    },
+}))
 jest.mock('../../../utils/backends/Tasks/dailyPlan', () => ({
     applyDailyPlan: jest.fn(),
     applyPostponeSuggestions: jest.fn(),
@@ -141,6 +155,11 @@ const press = (tree, testID) => {
     const node = findAll(tree, testID).find(candidate => typeof candidate.props.onPress === 'function')
     if (!node) throw new Error(`No pressable ${testID}`)
     act(() => node.props.onPress())
+}
+const inDays = days => moment().add(days, 'days').valueOf()
+const pickDate = (tree, key, pick) => {
+    press(tree, `daily-plan-postpone-date-${key}`)
+    act(() => pick(mockDuePopup))
 }
 const textOf = (tree, testID) => {
     const nodes = findAll(tree, testID)
@@ -244,6 +263,36 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
             b: ['keep', 'none'],
             h1: ['keep', undefined],
         })
+    })
+
+    it('shows the goals of a project as the task list does, in both steps', async () => {
+        const date = moment().add(30, 'days').valueOf()
+        const goalOf = id => ({
+            id,
+            extendedName: `Goal ${id}`,
+            startingMilestoneDate: date,
+            completionMilestoneDate: date,
+            progress: 40,
+            assigneesIds: ['u1'],
+            parentDoneMilestoneIds: [],
+            sortIndexByMilestone: {},
+        })
+        const withGoals = {
+            goalsByProjectInTasks: { home: { g: goalOf('g') } },
+            openMilestonesByProjectInTasks: { home: [{ id: 'm', date }] },
+            doneMilestonesByProjectInTasks: { home: [] },
+        }
+        mockState = buildState(normalDay(), withGoals)
+        const tree = await render()
+        expect(testIDs(tree, /^daily-plan-goal-/)).toEqual([
+            'daily-plan-goal-product-general',
+            'daily-plan-goal-client-general',
+            'daily-plan-goal-home-g',
+            'daily-plan-goal-home-general',
+        ])
+        expect(textOf(tree, 'daily-plan-goal-home-g')).toContain('40%Goal g')
+        expect(textOf(tree, 'daily-plan-goal-home-general')).toContain('General tasks')
+        expect(textOf(tree, 'daily-plan-goal-product-general')).not.toContain('General tasks')
     })
 
     it('sends the choice once and reports back; nothing is postponed', async () => {
@@ -470,17 +519,46 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
                     .find(node => node.props['data-testid'] === 'daily-plan-certainty-slider')
                     .props.onChange({ target: { value: String(value) } })
             )
-        const left = tree => params(textOf(tree, 'daily-plan-certainty-left'), 'dailyPlan certainty left')
+        const left = tree => params(textOf(tree, 'daily-plan-load-left'), 'dailyPlan load left').count
 
         it('the slider changes the list, and the numbers follow it and every tick', async () => {
             const tree = await render({ loadInboxDay: () => day })
             expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(false)
-            expect(left(tree)).toEqual({ moved: 2, count: 7 })
+            expect(left(tree)).toBe(7)
             slide(tree, 60)
             expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(true)
-            expect(left(tree)).toEqual({ moved: 3, count: 6 })
+            expect(left(tree)).toBe(6)
             press(tree, 'daily-plan-postpone-product:a')
-            expect(left(tree)).toEqual({ moved: 2, count: 7 })
+            expect(left(tree)).toBe(7)
+        })
+
+        it('shows how many tasks are too many against the zones, or that it fits', async () => {
+            const usually = (perDay, doneToday) => () => {
+                const days = { [toDayNumber(moment())]: doneToday }
+                for (let back = 1; back <= 28; back++) days[toDayNumber(moment().subtract(back, 'days'))] = perDay
+                return Promise.resolve(days)
+            }
+            const loadOf = loadDoneTasks => render({ loadInboxDay: () => day, loadDoneTasks })
+            const widthOf = (tree, testID) => StyleSheet.flatten(findAll(tree, testID)[0].props.style).width
+            const badge = tree => textOf(tree, 'daily-plan-load-over')
+
+            const tree = await loadOf(usually(5, 0)) // 7 of 9 open tasks are left
+            expect(badge(tree)).toBe('dailyPlan load over {"count":2}')
+            expect(textOf(tree, 'daily-plan-load-explanation')).toContain('dailyPlan load zones {"green":5,"yellow":6}')
+            const zone = widthOf(tree, 'daily-plan-load-zone-fits')
+            expect(parseFloat(zone)).toBeCloseTo((5 / 9) * 100)
+            expect(parseFloat(widthOf(tree, 'daily-plan-load-zone-tight'))).toBeCloseTo((1 / 9) * 100)
+            slide(tree, 60)
+            expect(badge(tree)).toBe('dailyPlan load tight {"count":1}')
+            expect(widthOf(tree, 'daily-plan-load-zone-fits')).toBe(zone) // the zones stand still
+            expect(badge(await loadOf(usually(8, 1)))).toBe('dailyPlan load fits')
+
+            const reached = await loadOf(usually(8, 8))
+            expect(exists(reached, 'daily-plan-load-over')).toBe(false)
+            expect(textOf(reached, 'daily-plan-load-explanation')).toContain('dailyPlan load reached')
+            const unknown = await loadOf(() => null)
+            expect(exists(unknown, 'daily-plan-load-bar')).toBe(false)
+            expect(exists(unknown, 'daily-plan-load-explanation')).toBe(false)
         })
 
         it('keeps the step when nothing is left at this level, and remembers the level', async () => {
@@ -502,15 +580,46 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
         expect(primaryButtons(tree)).toHaveLength(1)
     })
 
+    it('the date opens the normal postpone popup, which only reports the choice', async () => {
+        const applySuggestions = jest.fn()
+        const tree = await render({ loadInboxDay, applySuggestions })
+        const chip = () => textOf(tree, 'daily-plan-postpone-date-client:c2')
+        const distance = () => textOf(tree, 'daily-plan-postpone-distance-client:c2')
+        const ticks = () => textOf(tree, 'daily-plan-suggestions-apply')
+        const before = chip()
+        press(tree, 'daily-plan-postpone-date-client:c2')
+        // Opening changes nothing. No id: "Auto postpone" must not write the stored task.
+        expect(chip()).toBe(before)
+        expect(mockDuePopup).toMatchObject({ projectId: 'client', inEditTask: true })
+        expect(mockDuePopup.task.id).toBeUndefined()
+        expect(mockDuePopup.isObservedTask).toBeFalsy()
+
+        act(() => mockDuePopup.saveDueDateBeforeSaveTask(mockDuePopup.task, inDays(12), false))
+        expect(chip()).not.toBe(before)
+        expect(distance()).toContain('dailyPlan destination days {"count":12}')
+        act(() => mockDuePopup.saveDueDateBeforeSaveTask(mockDuePopup.task, inDays(1), false))
+        expect(distance()).toContain('Tomorrow')
+        act(() => mockDuePopup.setToBacklogBeforeSaveTask(mockDuePopup.task, false))
+        expect(chip()).toBe('Someday')
+
+        // Today is no postpone: the task stays, and another date ticks it again.
+        const count = ticks()
+        act(() => mockDuePopup.saveDueDateBeforeSaveTask(mockDuePopup.task, Date.now(), false))
+        expect(ticks()).not.toBe(count)
+        act(() => mockDuePopup.saveDueDateBeforeSaveTask(mockDuePopup.task, inDays(3), false))
+        expect(ticks()).toBe(count)
+        expect(applySuggestions).not.toHaveBeenCalled()
+    })
+
     it('postpones only the ticked ones with the chosen date and goes on planning with the rest', async () => {
         const applySuggestions = jest.fn(() => Promise.resolve({ skipped: [] }))
         const onClose = jest.fn()
         const tree = await render({ loadInboxDay, applySuggestions, onClose })
-        press(tree, 'daily-plan-postpone-date-client:c2')
+        pickDate(tree, 'client:c2', popup => popup.saveDueDateBeforeSaveTask(popup.task, inDays(12), false))
         await pressAsync(tree, 'daily-plan-suggestions-apply')
         const { tasks, offered } = applySuggestions.mock.calls[0][0]
         expect(tasks.map(item => [item.taskId, item.destinationKey]).sort()).toEqual([
-            ['c2', '1m'],
+            ['c2', moment(inDays(12)).format('YYYY-MM-DD')],
             ['old', '1w'],
         ])
         expect(offered).toHaveLength(3)

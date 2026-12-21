@@ -34,7 +34,7 @@ import {
 import { FEED_PUBLIC_FOR_ALL } from '../../components/Feeds/Utils/FeedsConstants'
 import { BACKLOG_DATE_NUMERIC, BACKLOG_DATE_STRING } from '../../components/TaskListView/Utils/TasksHelper'
 import { DEFAULT_WORKSTREAM_ID, WORKSTREAM_ID_PREFIX } from '../../components/Workstreams/WorkstreamHelper'
-import { BACKLOG_MILESTONE_ID, DYNAMIC_PERCENT, getOwnerId } from '../../components/GoalsView/GoalsHelper'
+import { DYNAMIC_PERCENT, getOwnerId } from '../../components/GoalsView/GoalsHelper'
 import { ESTIMATION_0_MIN, getEstimationRealValue } from '../EstimationHelper'
 import { filterOpenTasks } from '../../components/HashtagFilters/FilterHelpers/FilterTasks'
 import {
@@ -43,6 +43,7 @@ import {
     filterOpenTasksSectionsByVmState,
 } from '../../components/TaskListView/PriorityFilters/taskPriorityFilterHelper'
 import { sortTasksByPriority } from '../TaskPriority'
+import { NOT_PARENT_GOAL_INDEX, sortGoalTasksGorups } from './goalTaskGroupOrder'
 import { buildWorkflowTaskGroups } from './workflowTaskOrdering'
 import { batchDispatch, runInDispatchBatch } from '../redux/dispatchBatch'
 import { createFirstSnapshotPerformance } from '../performance/firestoreSnapshotPerformance'
@@ -76,7 +77,7 @@ export const EMPTY_SECTION_INDEX = 11
 // Mentions, Workflow). The Messages filter chip finds them by their email origin instead
 // (`isMessageTask` below). Do not reuse 12 for something else without checking old snapshots.
 
-export const NOT_PARENT_GOAL_INDEX = '0'
+export { NOT_PARENT_GOAL_INDEX, sortGoalTasksGorups }
 
 let userOpenTasks = {}
 let userObservedTasks = {}
@@ -2614,72 +2615,4 @@ export function watchAllGoals(projectId, watcherKey) {
         store.dispatch(setGoalsInProjectInTasks(projectId, goalsById))
         scheduleTaskColdStartCachePersist(store.getState)
     })
-}
-
-export function sortGoalTasksGorups(projectId, openMilestones, doneMilestones, goalsById, assigneeId, tasksGroups) {
-    if (openMilestones && doneMilestones && goalsById) {
-        const milestones = [
-            ...openMilestones,
-            { id: `${BACKLOG_MILESTONE_ID}${projectId}`, date: BACKLOG_DATE_NUMERIC, done: false },
-            ...doneMilestones,
-        ]
-
-        const checkedGoalsById = {}
-        let sortedGoals = []
-
-        milestones.forEach(milestone => {
-            const { date: milestoneDate, id: milestoneId, done } = milestone
-
-            const milestoneGoals = []
-
-            tasksGroups.forEach(goalTasksData => {
-                const goalId = goalTasksData[0]
-                const goal = goalsById[goalId]
-                if (goal) {
-                    const {
-                        startingMilestoneDate,
-                        completionMilestoneDate,
-                        parentDoneMilestoneIds,
-                        progress,
-                        dynamicProgress,
-                    } = goal
-                    if (
-                        !checkedGoalsById[goalId] &&
-                        ((done && parentDoneMilestoneIds.includes(milestoneId)) ||
-                            (startingMilestoneDate <= milestoneDate &&
-                                completionMilestoneDate >= milestoneDate &&
-                                (milestoneDate !== BACKLOG_DATE_NUMERIC ||
-                                    (progress !== 100 && (progress !== DYNAMIC_PERCENT || dynamicProgress !== 100)))))
-                    ) {
-                        milestoneGoals.push(goal)
-                        checkedGoalsById[goalId] = goal
-                    }
-                }
-            })
-
-            milestoneGoals.sort(
-                (a, b) =>
-                    (b.sortIndexByMilestone[milestoneId]
-                        ? b.sortIndexByMilestone[milestoneId]
-                        : Number.MAX_SAFE_INTEGER) -
-                    (a.sortIndexByMilestone[milestoneId]
-                        ? a.sortIndexByMilestone[milestoneId]
-                        : Number.MAX_SAFE_INTEGER)
-            )
-
-            sortedGoals = [...sortedGoals, ...milestoneGoals]
-        })
-
-        const assigneeGoals = sortedGoals.filter(goal => goal.assigneesIds.includes(assigneeId))
-        const otherGoals = sortedGoals.filter(goal => !goal.assigneesIds.includes(assigneeId))
-        sortedGoals = [...assigneeGoals, ...otherGoals]
-
-        const goalsPositionId = {}
-        goalsPositionId[NOT_PARENT_GOAL_INDEX] = sortedGoals.length
-        sortedGoals.forEach((goal, index) => {
-            goalsPositionId[goal.id] = index
-        })
-
-        return goalsPositionId
-    }
 }

@@ -28,8 +28,8 @@ const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions'
  * task completed since alone and never overwrites a task edited after the apply.
  *
  * `destinationKey` (AT-3177) is the date the user saw and confirmed for a `postpone` ('1d' … '1y',
- * 'someday'); the server turns it into the date. Without it the ladder decides (older clients, the
- * plan card in chats).
+ * 'someday', or 'YYYY-MM-DD' after today for any other day picked in the postpone popup); the server
+ * turns it into the date. Without it the ladder decides (older clients, the plan card in chats).
  *
  * `mode: 'suggestions'` (AT-3177) applies only the postpone block of the dialog: every decision is a
  * `postpone`, the user goes on planning afterwards, so there is no plan record. What was offered and
@@ -77,6 +77,17 @@ const DESTINATION_OFFSETS = {
 }
 const isDestinationKey = value =>
     value === DESTINATION_SOMEDAY || (typeof value === 'string' && Object.hasOwn(DESTINATION_OFFSETS, value))
+// Both are 'YYYY-MM-DD', so they compare as text.
+const isDateKeyAfter = (value, localDateKey) =>
+    typeof value === 'string' && moment.utc(value, 'YYYY-MM-DD', true).isValid() && value > localDateKey
+
+/** The due date of a destination: that day, at the current local time, like every other postpone. */
+const getDestinationDate = (destinationKey, localNow) => {
+    if (destinationKey === DESTINATION_SOMEDAY) return BACKLOG_DATE
+    if (DESTINATION_OFFSETS[destinationKey]) return localNow.add(...DESTINATION_OFFSETS[destinationKey]).valueOf()
+    const [year, month, date] = destinationKey.split('-').map(Number)
+    return localNow.set({ year, month: month - 1, date }).valueOf()
+}
 const MAX_ESTIMATE_MINUTES = 24 * 60
 // Anna's proposal per row (utils/dailyPlan/dailyPlanModel.js `proposePlan`). Descriptive only: it is
 // stored with the plan for the daily inbox dataset and never decides what is written.
@@ -139,9 +150,9 @@ function normalizeDailyPlanRequest(data) {
             throw invalid()
         }
         const hasDestination = item.destinationKey !== undefined && item.destinationKey !== null
-        if (hasDestination && (decision !== 'postpone' || !isDestinationKey(item.destinationKey))) throw invalid()
-        // An observer only moves their own due date and has no Someday (as on the ladder).
-        if (isObservedTask && item.destinationKey === DESTINATION_SOMEDAY) throw invalid()
+        const validDestination =
+            isDestinationKey(item.destinationKey) || isDateKeyAfter(item.destinationKey, data.localDateKey)
+        if (hasDestination && (decision !== 'postpone' || !validDestination)) throw invalid()
         const key = taskKey(projectId, taskId)
         if (seen.has(key)) {
             throw new DailyPlanError('invalid-argument', `tasks[${index}] repeats a task already in the plan`)
@@ -302,14 +313,9 @@ function resolveTaskChange({
     const wouldGoToSomeday = !request.isObservedTask && ladderDate === BACKLOG_DATE
 
     if (request.decision === 'postpone') {
-        const newDueDate = !request.destinationKey
-            ? ladderDate
-            : request.destinationKey === DESTINATION_SOMEDAY
-              ? BACKLOG_DATE
-              : moment(now)
-                    .utcOffset(timezoneOffset)
-                    .add(...DESTINATION_OFFSETS[request.destinationKey])
-                    .valueOf()
+        const newDueDate = request.destinationKey
+            ? getDestinationDate(request.destinationKey, moment(now).utcOffset(timezoneOffset))
+            : ladderDate
         if (newDueDate === BACKLOG_DATE && !request.confirmSomeday) {
             return { status: 'skipped', reason: 'someday-not-confirmed', somedayHold: true }
         }

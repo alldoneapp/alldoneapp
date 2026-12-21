@@ -22,17 +22,17 @@ const opensInApp = word =>
 const stopPropagation = event => event.stopPropagation()
 
 /**
- * A task's name as the task lists show it: links, mentions, hashtags and files as tags (WordsList). A tag opens
+ * A task's (or goal's) name as the task lists show it: links, mentions, hashtags and files as tags (WordsList). A tag opens
  * its target without ticking the row; one that opens inside the app closes the dialog, which would cover it.
  */
-export default function DailyPlanTaskName({ candidate, onLeave }) {
+export default function DailyPlanTaskName({ candidate, onLeave, textStyle = s.taskName }) {
     const { name, task, projectId } = candidate
     const words = useMemo(() => parseFeedComment(name, !!task?.genericData, false), [name])
     const hasLinkBack = !!task?.linkBack
 
     if (words.every(word => word.type === TEXT_ELEMENT)) {
         return (
-            <Text style={[s.taskName, s.taskNameInLine]} numberOfLines={3}>
+            <Text style={[textStyle, s.taskNameInLine]} numberOfLines={3}>
                 {name}
             </Text>
         )
@@ -56,7 +56,7 @@ export default function DailyPlanTaskName({ candidate, onLeave }) {
                         hasLinkBack={hasLinkBack}
                         numberOfLines={3}
                         wrapText
-                        textStyle={s.taskName}
+                        textStyle={textStyle}
                     />
                 )
                 if (word.type === TEXT_ELEMENT) return list

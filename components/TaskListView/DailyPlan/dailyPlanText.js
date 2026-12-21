@@ -69,7 +69,12 @@ const DESTINATION_LABEL_KEYS = {
     [DESTINATION_SOMEDAY]: 'Someday',
 }
 
-export const getDestinationLabel = key => translate(DESTINATION_LABEL_KEYS[key] || 'Someday')
+/** "In 1 week"; for a date picked in the popup "In 12 days". */
+export const getDestinationLabel = (key, nowMs = Date.now()) => {
+    if (DESTINATION_LABEL_KEYS[key]) return translate(DESTINATION_LABEL_KEYS[key])
+    const days = moment(getDestinationDate(key, nowMs)).startOf('day').diff(moment(nowMs).startOf('day'), 'days', true)
+    return translate('dailyPlan destination days', { count: Math.round(days) })
+}
 
 /** "Thu 26 Nov" (with the year when it is not this year); empty for Someday. */
 export const getDestinationDateText = (key, nowMs = Date.now()) => {

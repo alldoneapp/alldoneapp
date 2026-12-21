@@ -19,6 +19,7 @@
 
 import moment from 'moment'
 
+import { sortGoalTasksGorups } from '../backends/goalTaskGroupOrder'
 import { hasPostponeStep } from '../postponeLadder'
 import {
     TASK_PRIORITY_COULD_DO,
@@ -26,6 +27,7 @@ import {
     TASK_PRIORITY_MUST_DO,
     TASK_PRIORITY_NONE,
     TASK_PRIORITY_SHOULD_DO,
+    getTaskPriorityRank,
 } from '../TaskPriority'
 
 export const MUST_COUNT = 3 // Anna fills up to this many; more only when the user has more Must tasks
@@ -83,16 +85,29 @@ export const getDefaultDestinationKey = task => {
     return task.timesPostponed ? '1w' : '3d'
 }
 
-/** The next date to offer after `key`. An observer has no Someday: they only move their own date. */
-export const getNextDestinationKey = (key, isObservedTask = false) => {
-    const choices = DESTINATIONS.map(destination => destination.key).filter(
-        choice => !isObservedTask || choice !== DESTINATION_SOMEDAY
-    )
-    return choices[(choices.indexOf(key) + 1) % choices.length]
+// A date the user picked in the postpone popup that is none of the DESTINATIONS.
+const isDateKey = key => /^\d{4}-\d{2}-\d{2}$/.test(key)
+
+/**
+ * A date picked in the postpone popup as a destination: one of DESTINATIONS when it is that day, else 'YYYY-MM-DD'.
+ * Null for today or earlier: that is no postpone.
+ */
+export const toDestinationKey = (dueDate, nowMs = Date.now()) => {
+    if (dueDate >= BACKLOG_DATE) return DESTINATION_SOMEDAY
+    const day = moment(dueDate)
+    if (!day.isAfter(nowMs, 'day')) return null
+    const known = DESTINATIONS.find(({ key, unit }) => unit && day.isSame(getDestinationDate(key, nowMs), 'day'))
+    return known ? known.key : day.format('YYYY-MM-DD')
 }
 
 /** The date a destination resolves to from `nowMs` (local time), or BACKLOG for Someday. */
 export const getDestinationDate = (key, nowMs = Date.now()) => {
+    if (isDateKey(key)) {
+        const [year, month, date] = key.split('-').map(Number)
+        return moment(nowMs)
+            .set({ year, month: month - 1, date })
+            .valueOf()
+    }
     const destination = DESTINATIONS.find(item => item.key === key)
     if (!destination || !destination.unit) return BACKLOG_DATE
     return moment(nowMs).add(destination.amount, destination.unit).valueOf()
@@ -175,6 +190,28 @@ export const isMilestoneImminent = milestone =>
 // ---------------------------------------------------------------- candidates
 
 /**
+ * Puts a project's candidates into the goal groups of its task list: `goal` (what the goal line shows, null for the
+ * general tasks) and `goalRank`. As there, the group of the focus task comes first, and a task whose goal has no
+ * position (goals or milestones not loaded, no access) is a general one.
+ */
+const setGoalGroups = (candidates, getGoal, positions) => {
+    candidates.forEach(candidate => {
+        const position = candidate.goalId ? positions?.[candidate.goalId] : undefined
+        const goal = position === undefined ? null : getGoal(candidate.goalId)
+        candidate.goal = goal && {
+            id: goal.id,
+            name: goal.extendedName || goal.name || '',
+            progress: Number(goal.progress === DYNAMIC_PERCENT ? goal.dynamicProgress : goal.progress) || 0,
+        }
+        candidate.goalRank = goal ? position : Number.MAX_SAFE_INTEGER
+    })
+    const focus = candidates.find(candidate => candidate.isFocus)
+    if (!focus) return
+    const focusRank = focus.goalRank
+    candidates.filter(({ goalRank }) => goalRank === focusRank).forEach(candidate => (candidate.goalRank = -1))
+}
+
+/**
  * The Today tasks of all projects, frozen into plan candidates. `openTasksMap` is the redux map
  * `{ [projectId]: { [taskId]: task } }` the task lists already load (the same source as the
  * existing Auto-postpone modal). `projectOrder` is the sidebar's project order, for the
@@ -191,6 +228,7 @@ export const buildPlanCandidates = ({
     focusProjectId = null,
     goalsByProject = {},
     openMilestonesByProject = {},
+    doneMilestonesByProject = {},
 }) => {
     const rank = new Map(projectOrder.map((projectId, index) => [projectId, index]))
     const candidates = []
@@ -212,6 +250,7 @@ export const buildPlanCandidates = ({
                 isObservedTask: !!task.isObservedTask,
                 storedEstimate,
                 timesPostponed,
+                goalId,
                 goalLinked: !!goalId,
                 goalKey: goalId ? `${projectId}:${goalId}` : null,
                 milestone: resolveTaskMilestone({
@@ -236,6 +275,20 @@ export const buildPlanCandidates = ({
     const projectRank = projectId => (rank.has(projectId) ? rank.get(projectId) : Number.MAX_SAFE_INTEGER)
     const projectIds = [...new Set(candidates.map(candidate => candidate.projectId))].sort(
         (a, b) => projectRank(a) - projectRank(b) || a.localeCompare(b)
+    )
+    projectIds.forEach(projectId =>
+        setGoalGroups(
+            candidates.filter(candidate => candidate.projectId === projectId),
+            goalId => goalsByProject?.[projectId]?.[goalId],
+            sortGoalTasksGorups(
+                projectId,
+                openMilestonesByProject?.[projectId],
+                doneMilestonesByProject?.[projectId],
+                goalsByProject?.[projectId],
+                userId,
+                [...new Set(candidates.filter(({ goalId }) => goalId).map(({ goalId }) => goalId))].map(id => [id])
+            )
+        )
     )
     return { candidates, projectIds }
 }
@@ -323,14 +376,38 @@ export const proposeMust = (candidates, heldKeys = new Set()) => {
     return proposal
 }
 
-/** `rows` as flat lists per project in display order: `[{ projectId, rows, tickedCount }]`. */
+// The task list's order (MainSection, sortTasksByPriority): the goal groups, inside one the focus task, then the
+// priority, then the list order.
+const compareAsListed = (a, b) =>
+    a.goalRank - b.goalRank ||
+    Number(b.isFocus) - Number(a.isFocus) ||
+    getTaskPriorityRank(b.priority) - getTaskPriorityRank(a.priority) ||
+    b.sortIndex - a.sortIndex ||
+    a.name.localeCompare(b.name)
+
+/** Sorted rows as goal groups: `[{ goal, rows }]`, `goal: null` for the tasks without one. */
+const groupRowsByGoal = rows =>
+    rows.reduce((groups, row) => {
+        const { goal } = row.candidate
+        const last = groups[groups.length - 1]
+        if (last && last.goal?.id === goal?.id) last.rows.push(row)
+        else groups.push({ goal, rows: [row] })
+        return groups
+    }, [])
+
+/** `rows` per project and goal, as the task list shows them: `[{ projectId, rows, goals, tickedCount }]`. */
 export const groupRowsByProject = (rows, projectIds, isTicked) =>
     projectIds
         .map(projectId => {
             const projectRows = rows
                 .filter(row => row.candidate.projectId === projectId)
-                .sort((a, b) => compareByFit(a.candidate, b.candidate))
-            return { projectId, rows: projectRows, tickedCount: projectRows.filter(isTicked).length }
+                .sort((a, b) => compareAsListed(a.candidate, b.candidate))
+            return {
+                projectId,
+                rows: projectRows,
+                goals: groupRowsByGoal(projectRows),
+                tickedCount: projectRows.filter(isTicked).length,
+            }
         })
         .filter(project => project.rows.length > 0)
 
@@ -351,8 +428,8 @@ export const togglePriority = (row, priority) => {
 /**
  * Every task still open today, per project in display order, with its `priority` for today: Must, Should or none of
  * the two. The user's choice (`overrides`: key → priority) wins over the proposal, which wins over a stored Should.
- * Proposed tasks lead their project; a tap never moves a row.
- * `{ projects: [{ projectId, rows, mustCount, shouldCount }], rows, mustCount, shouldCount }`.
+ * A tap never moves a row.
+ * `{ projects: [{ projectId, rows, goals, mustCount, shouldCount }], rows, mustCount, shouldCount }`.
  */
 export const buildMustView = (candidates, projectIds, proposal, overrides = {}) => {
     const rows = candidates.map(candidate => ({
@@ -373,8 +450,9 @@ export const buildMustView = (candidates, projectIds, proposal, overrides = {}) 
     })
     const projects = groupRowsByProject(rows, projectIds, () => false).map(project => ({
         projectId: project.projectId,
+        rows: project.rows,
+        goals: project.goals,
         ...count(project.rows),
-        rows: [...project.rows.filter(row => row.rule), ...project.rows.filter(row => !row.rule)],
     }))
     return { projects, rows, ...count(rows) }
 }

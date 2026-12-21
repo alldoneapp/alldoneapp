@@ -149,9 +149,46 @@ if (scenario === 'milestone') {
                         scheduleMode: 'fixed',
                         progress: 'DYNAMIC_PERCENT',
                         dynamicProgress: 0,
+                        extendedName: 'File the tax return',
+                        assigneesIds: ['user-1'],
+                        parentDoneMilestoneIds: [],
+                        sortIndexByMilestone: {},
                     },
                 },
             },
+            openMilestonesByProjectInTasks: { home: [{ id: 'm-today', date: milestoneToday, done: false }] },
+            doneMilestonesByProjectInTasks: { home: [] },
+        },
+    })
+}
+
+// "suggestions": two projects with a goal of a rolling milestone, far enough away to protect nothing.
+if (scenario === 'suggestions') {
+    const date = moment().add(40, 'days').startOf('day').add(12, 'hours').valueOf()
+    const goal = (extendedName, dynamicProgress) => ({
+        'goal-1': {
+            id: 'goal-1',
+            extendedName,
+            startingMilestoneDate: date,
+            completionMilestoneDate: date,
+            scheduleMode: 'dynamic',
+            progress: 'DYNAMIC_PERCENT',
+            dynamicProgress,
+            assigneesIds: ['user-1'],
+            parentDoneMilestoneIds: [],
+            sortIndexByMilestone: {},
+        },
+    })
+    const open = [{ id: 'm-later', date, done: false }]
+    store.dispatch({
+        type: 'harness/merge',
+        state: {
+            goalsByProjectInTasks: {
+                product: goal('Launch the new onboarding for all workspaces #growth', 40),
+                home: goal('Family calendar', 0),
+            },
+            openMilestonesByProjectInTasks: { product: open, home: open },
+            doneMilestonesByProjectInTasks: { product: [], home: [] },
         },
     })
 }

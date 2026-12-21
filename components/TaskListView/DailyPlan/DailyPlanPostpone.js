@@ -3,7 +3,9 @@ import { Text, TouchableOpacity, View } from 'react-native'
 
 import Icon from '../../Icon'
 import { translate } from '../../../i18n/TranslationService'
-import { getNextDestinationKey, isMilestoneImminent } from '../../../utils/dailyPlan/dailyPlanModel'
+import { isMilestoneImminent } from '../../../utils/dailyPlan/dailyPlanModel'
+import DailyPlanDateButton from './DailyPlanDateButton'
+import DailyPlanGoalGroups from './DailyPlanGoalGroups'
 import DailyPlanProjectLine from './DailyPlanProjectLine'
 import DailyPlanTaskName from './DailyPlanTaskName'
 import { planStyles as s } from './dailyPlanStyles'
@@ -23,9 +25,9 @@ function Checkbox({ checked }) {
 
 /**
  * One task with how far it moves (grey "• In 1 week" behind the name, as in the postpone popup) and the date.
- * A tap on the date steps to the next one (tomorrow … Someday).
+ * A tap on the date opens the app's postpone popup.
  */
-function PostponeRow({ row, ticked, onTick, onSetDestination, onLeave, nowMs }) {
+function PostponeRow({ row, ticked, onTick, onPickDate, onLeave, nowMs }) {
     const { candidate, destinationKey } = row
     const dateText = getDestinationDateText(destinationKey, nowMs)
     return (
@@ -41,7 +43,7 @@ function PostponeRow({ row, ticked, onTick, onSetDestination, onLeave, nowMs }) 
                         <DailyPlanTaskName candidate={candidate} onLeave={onLeave} />
                         {!!dateText && (
                             <Text style={s.taskNote} testID={`daily-plan-postpone-distance-${row.key}`}>
-                                {`• ${getDestinationLabel(destinationKey)}`}
+                                {`• ${getDestinationLabel(destinationKey, nowMs)}`}
                             </Text>
                         )}
                     </View>
@@ -54,24 +56,15 @@ function PostponeRow({ row, ticked, onTick, onSetDestination, onLeave, nowMs }) 
                     )}
                 </View>
             </TouchableOpacity>
-            <TouchableOpacity
-                testID={`daily-plan-postpone-date-${row.key}`}
-                style={s.smallChip}
-                onPress={() =>
-                    onSetDestination(row.key, getNextDestinationKey(destinationKey, candidate.isObservedTask))
-                }
-                accessibilityLabel={translate('dailyPlan change date')}
-            >
-                <Text style={s.smallChipText}>{dateText || getDestinationLabel(destinationKey)}</Text>
-            </TouchableOpacity>
+            <DailyPlanDateButton row={row} onPick={onPickDate} nowMs={nowMs} />
         </View>
     )
 }
 
-/** The tasks Anna is sure about as one flat list: the project line, then its tasks, each with its date. */
-export function PostponeList({ projects, projectsById, isTicked, onTick, onSetDestination, onLeave, getNote, nowMs }) {
+/** The tasks Anna is sure about, per project and goal, each with its date. */
+export function PostponeList({ projects, projectsById, isTicked, onTick, onPickDate, onLeave, getNote, nowMs }) {
     return projects.map(project => {
-        const { projectId, rows, tickedCount } = project
+        const { projectId, rows, goals, tickedCount } = project
         const allTicked = tickedCount === rows.length
         const note = getNote?.(project)
         return (
@@ -90,17 +83,22 @@ export function PostponeList({ projects, projectsById, isTicked, onTick, onSetDe
                         </Text>
                     </TouchableOpacity>
                 </DailyPlanProjectLine>
-                {rows.map(row => (
-                    <PostponeRow
-                        key={row.key}
-                        row={row}
-                        ticked={isTicked(row)}
-                        onTick={onTick}
-                        onSetDestination={onSetDestination}
-                        onLeave={onLeave}
-                        nowMs={nowMs}
-                    />
-                ))}
+                <DailyPlanGoalGroups
+                    projectId={projectId}
+                    goals={goals}
+                    onLeave={onLeave}
+                    renderRow={row => (
+                        <PostponeRow
+                            key={row.key}
+                            row={row}
+                            ticked={isTicked(row)}
+                            onTick={onTick}
+                            onPickDate={onPickDate}
+                            onLeave={onLeave}
+                            nowMs={nowMs}
+                        />
+                    )}
+                />
             </View>
         )
     })

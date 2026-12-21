@@ -16,6 +16,7 @@ import {
     isForToday,
     buildPlanCandidates,
     proposeMust,
+    toDestinationKey,
     togglePriority,
     toggleTicks,
 } from '../../../utils/dailyPlan/dailyPlanModel'
@@ -140,6 +141,7 @@ export const takePlanSnapshot = (state, nowMs = Date.now()) => {
         // without them has no milestone data and is ranked without milestones.
         goalsByProject: state.goalsByProjectInTasks || {},
         openMilestonesByProject: state.openMilestonesByProjectInTasks || {},
+        doneMilestonesByProject: state.doneMilestonesByProjectInTasks || {},
     })
     return {
         candidates,
@@ -273,8 +275,12 @@ export function DailyPlanDialog({
     const currentStep = step === STEP_SUGGESTIONS && !hasSuggestions ? STEP_MUST : step
 
     const setTicked = (rows, value) => setTicks(previous => toggleTicks(previous, rows, value))
-    const setDestination = (key, destinationKey) =>
-        setDestinations(previous => ({ ...previous, [key]: destinationKey }))
+    // Picking a date is choosing to postpone the task; picking today is choosing not to.
+    const pickDate = (row, dueDate) => {
+        const destinationKey = toDestinationKey(dueDate, nowMs)
+        setTicked([row], destinationKey !== null)
+        if (destinationKey) setDestinations(previous => ({ ...previous, [row.key]: destinationKey }))
+    }
     const changeCertainty = value => {
         setCertainty(value)
         storeCertainty(value)
@@ -379,8 +385,8 @@ export function DailyPlanDialog({
                 <DailyPlanCertainty
                     certainty={certainty}
                     onChange={changeCertainty}
-                    movedCount={tickedCount}
                     leftCount={candidates.length - tickedCount}
+                    openCount={candidates.length}
                     throughput={throughput}
                     disabled={applying}
                 />
@@ -394,7 +400,7 @@ export function DailyPlanDialog({
                     projectsById={projectsById}
                     isTicked={row => isSuggestionTicked(row, suggested, ticks)}
                     onTick={setTicked}
-                    onSetDestination={setDestination}
+                    onPickDate={pickDate}
                     onLeave={close}
                     getNote={project => (project.preselected ? '' : translate('dailyPlan suggestion check'))}
                     nowMs={nowMs}

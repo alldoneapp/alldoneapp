@@ -1,3 +1,5 @@
+import moment from 'moment'
+
 import {
     DESTINATION_SOMEDAY,
     MILESTONE_AT_RISK_WORKDAYS,
@@ -21,11 +23,11 @@ import {
     countWorkdaysLeft,
     getDefaultDestinationKey,
     getDestinationDate,
-    getNextDestinationKey,
     isMilestoneImminent,
     proposeMust,
     togglePriority,
     resolveTaskMilestone,
+    toDestinationKey,
 } from './dailyPlanModel'
 
 // Monday 23 Nov 2026, 9:00 local time.
@@ -145,11 +147,21 @@ describe('destinations', () => {
         expect(key({ isObservedTask: true, timesPostponed: 8, postponeStep: 4 })).toBe('3d')
     })
 
-    it('steps through every date; an observer has no Someday', () => {
-        expect(getNextDestinationKey('1d')).toBe('3d')
-        expect(getNextDestinationKey('1y')).toBe(DESTINATION_SOMEDAY)
-        expect(getNextDestinationKey(DESTINATION_SOMEDAY)).toBe('1d')
-        expect(getNextDestinationKey('1y', true)).toBe('1d')
+    it('turns a date from the postpone popup into a destination', () => {
+        const startOfDay = days => moment(NOW).add(days, 'days').startOf('day').valueOf()
+        // The rows of the popup carry the time, its calendar midnight.
+        expect([NOW + DAY, startOfDay(1)].map(date => toDestinationKey(date, NOW))).toEqual(['1d', '1d'])
+        expect(toDestinationKey(startOfDay(7), NOW)).toBe('1w')
+        expect(toDestinationKey(Number.MAX_SAFE_INTEGER, NOW)).toBe(DESTINATION_SOMEDAY)
+        const picked = toDestinationKey(startOfDay(12), NOW)
+        expect(picked).toBe(moment(NOW).add(12, 'days').format('YYYY-MM-DD'))
+        expect(getDestinationDate(picked, NOW)).toBe(moment(NOW).add(12, 'days').valueOf())
+        // Today or earlier is no postpone.
+        expect([NOW, startOfDay(0), startOfDay(-3)].map(date => toDestinationKey(date, NOW))).toEqual([
+            null,
+            null,
+            null,
+        ])
     })
 
     it('resolves dates', () => {
@@ -348,15 +360,80 @@ describe('the Must list', () => {
     const proposal = proposeMust(candidates)
     const keysOf = view => view.projects.map(project => project.rows.map(row => row.key))
 
-    it('lists everything that is open, per project in sidebar order, the proposed tasks first', () => {
+    it('lists everything that is open, per project in sidebar order, inside one by priority as the task list', () => {
         const view = buildMustView(candidates, projectIds, proposal)
         expect(view.projects.map(({ projectId, mustCount }) => [projectId, mustCount])).toEqual([
             ['product', 3],
             ['client', 0],
         ])
-        expect(keysOf(view)[0].slice(0, 3)).toEqual(['product:must', 'product:should', 'product:plain'])
+        expect(keysOf(view)[0].slice(0, 3)).toEqual(['product:must', 'product:should', 'product:later'])
         expect(view.rows).toHaveLength(6)
         expect(view.mustCount).toBe(3)
+    })
+
+    describe('grouped by goal as in the task list', () => {
+        const near = { id: 'm1', date: dayAt(10, 30), done: false }
+        const far = { id: 'm2', date: dayAt(11, 31), done: false }
+        const boardGoal = (id, milestone, fields) => ({
+            ...goal(id, milestone.date),
+            extendedName: `Goal ${id}`,
+            startingMilestoneDate: milestone.date,
+            progress: 40,
+            assigneesIds: ['u1'],
+            parentDoneMilestoneIds: [],
+            sortIndexByMilestone: { [milestone.id]: 1 },
+            ...fields,
+        })
+        const goalsByProject = {
+            product: {
+                gFar: boardGoal('gFar', far),
+                gNear: boardGoal('gNear', near, { progress: 'DYNAMIC_PERCENT', dynamicProgress: 25 }),
+                gOther: boardGoal('gOther', near, { assigneesIds: ['someone'] }),
+            },
+        }
+        const tasks = {
+            product: {
+                general: task('general', { priority: 'must_do' }),
+                far1: task('far1', { parentGoalId: 'gFar' }),
+                other: task('other', { parentGoalId: 'gOther' }),
+                near1: task('near1', { parentGoalId: 'gNear', sortIndex: 1 }),
+                near2: task('near2', { parentGoalId: 'gNear', sortIndex: 2 }),
+                near3: task('near3', { parentGoalId: 'gNear', sortIndex: 0, priority: 'should_do' }),
+                hidden: task('hidden', { parentGoalId: 'noAccess' }),
+            },
+        }
+        const milestones = {
+            openMilestonesByProject: { product: [near, far] },
+            doneMilestonesByProject: { product: [] },
+        }
+        const goalsOf = extra => {
+            const day = build(tasks, { goalsByProject, ...milestones, ...extra })
+            const [project] = buildMustView(day.candidates, day.projectIds, new Map()).projects
+            expect(project.goals.flatMap(({ rows }) => rows)).toEqual(project.rows)
+            return project.goals.map(({ goal: line, rows }) => [
+                line && `${line.name} ${line.progress}%`,
+                rows.map(row => row.candidate.taskId),
+            ])
+        }
+
+        it('goals by milestone, your own first, general tasks last; priority, then list order inside', () => {
+            expect(goalsOf()).toEqual([
+                ['Goal gNear 25%', ['near3', 'near2', 'near1']],
+                ['Goal gFar 40%', ['far1']],
+                ['Goal gOther 40%', ['other']],
+                [null, ['general', 'hidden']],
+            ])
+        })
+
+        it('the group of the focus task comes first, and the focus task leads it', () => {
+            const focus = goalsOf({ focusTaskId: 'hidden', focusProjectId: 'product' })
+            expect(focus.map(([name]) => name)).toEqual([null, 'Goal gNear 25%', 'Goal gFar 40%', 'Goal gOther 40%'])
+            expect(focus[0][1]).toEqual(['hidden', 'general'])
+        })
+
+        it('without loaded milestones everything is a general task, as in the list', () => {
+            expect(goalsOf({ doneMilestonesByProject: {} }).map(([name]) => name)).toEqual([null])
+        })
     })
 
     it('a tap changes the count but never moves a row', () => {
