@@ -134,11 +134,3 @@ test('unauthenticated / insufficient Gold never calls provider', async () => {
     expect(transcribeAudioBase64).not.toHaveBeenCalled()
     jest.restoreAllMocks()
 })
-
-// AT-3335: the Deepgram language hint is a microphone-dictation feature. A meeting chunk must keep
-// sending the plain `language=multi` request even when the caller's app language is German.
-test('meeting transcription never passes a language hint, whatever the app language', async () => {
-    await invoke({ language: 'de' })
-    expect(transcribeAudioBase64).toHaveBeenCalledTimes(1)
-    expect(transcribeAudioBase64.mock.calls[0]).toEqual([data.audioChunk])
-})

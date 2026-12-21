@@ -957,3 +957,19 @@ Duo outer display (466px, 84px status column as body padding, dark mode) is chec
 open (layout viewport 306px high, `app-keyboard-visible`) and closed. `--webkit` adds WebKit,
 `--report-only` exits 0, the first argument is the screenshot directory. Every request other than the
 local harness server is aborted. The unfixed code fails 23 of the 140 checks per engine (Duo outer display, 320, 360 and 375px).
+
+### `at3336/` — the reload popup stays out of the iPhone Duo's status column
+
+Renders the real `WorkspaceOverlayLayer visibleWhenWorkspaceHidden` → `ConfirmPopup` →
+`NotificationModalMandatory` / `NotificationTimeout` (as `GlobalModalsContainerApp` composes them),
+the real `useWorkspaceViewportOwner` publishing a hidden or visible Alldone pane, and the real
+`ShellInsetPainter`. The chat, the pane content and the column capsules are stand-ins. The harness
+runs 14 scenarios: Duo outer display portrait and both landscapes (column right 84/106, left 84) in
+Assistant mode, the timeout card and dark mode, the inner display in Assistant and Both, App mode,
+320px, a standard iPhone, a landscape cutout, and desktop. It checks that the card, the texts and
+Refresh are inside the safe rectangle, that nothing overlaps a capsule or the "+", that no text is
+clipped, that nothing scrolls horizontally and that no inset strip is painted in the card's colour.
+It also checks that Refresh is the element hit at its centre and that a tap reaches the reload
+(recorded, not performed). `--webkit` for WebKit; `--before` with `AT3336_BUILD_DIR` measures a
+master build without asserting (master fails the three outer-portrait Assistant-mode cases at
+74.5..391.5). Every non-local request is aborted.

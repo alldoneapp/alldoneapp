@@ -2063,6 +2063,28 @@ showGold`) so navigation + notifications fit above the lifted "+". Where they st
   WebKit with German labels, a long title, the status column and the task pickers.
   The date picker uses a list on the outer display, two columns on the portrait inner display
   and three columns at 900px and above.
+- **Overlay padding follows the box the layer renders in (AT-3336, 2026-12-21).** Karsten's
+  IMG_0346: in Assistant mode on the outer display, the "Alldone.app needs to reload" card ran
+  about 10px into the right column (at 74.5 to 391.5 of 466). `ShellInsetPainter` then painted
+  the column navy from the card's band, so the card seemed to reach the screen edge under the
+  capsules. The cause: with the pane hidden behind the chat, `WorkspaceOverlayLayer
+  visibleWhenWorkspaceHidden` (reload prompts) and `fullWindow` (the new-day popup) render
+  window-relative (`display: contents`). `useSafeAreaOverlayPadding` still used
+  `getWorkspaceInsets()`, which trims the insets to the hidden pane (0..382). That pane already
+  ends at the column, so the trimmed right inset was 0 and the card was centred on the whole
+  screen. The layer now provides `OverlayWindowScopeContext`
+  (`components/UIComponents/overlayScopeContext.js`). Under it, the hook pads with the screen's
+  own insets (`getWindowSafeAreaOverlayPadding`), so the column is padded on either side. A
+  pane-scoped layer (Both, App below the strip) keeps the trimmed insets; otherwise the pane
+  would get a second 84px gap. `ConfirmPopup` passes `useFixedModalOverlayPadding({ horizontal:
+  MODAL_EDGE_GAP })`, a 16px side floor with minimum semantics. The two reload cards
+  (`NotificationModalMandatory`, `NotificationTimeout`) are `maxWidth: '100%'` with `minHeight`
+  instead of a fixed height, so on 320px they shrink and wrap instead of touching the edges.
+  `WorkspaceOverlayLayer.test.js` pins this. `node browser-tests/at3336/run.js [--webkit]` checks
+  14 scenarios: both outer landscapes, the inner display in Assistant and Both, App mode, 320px,
+  a standard iPhone, desktop and dark mode. Each check covers safe bounds, no rail overlap, no
+  clipping or horizontal scroll, no inset strip in the card colour, and that a tap on Refresh
+  reaches the reload. Simulated only (CSS stand-ins for `env()`); not checked on a device.
 
 ### The status strip across the top (iPhone Duo inner display in portrait, AT-3318, 2026-12-18)
 

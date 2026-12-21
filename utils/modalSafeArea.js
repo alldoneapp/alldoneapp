@@ -223,6 +223,16 @@ export const getSafeAreaOverlayPadding = (minimum = {}) =>
     computeSafeAreaOverlayPadding({ insets: getModalInsets(), minimum })
 
 /**
+ * The same for an overlay that covers the whole browser window even while the
+ * Alldone pane is the workspace viewport (a reload prompt over Assistant mode,
+ * the new-day popup in the assistant layouts). The pane-trimmed insets are
+ * wrong there: on the iPhone Duo the hidden pane already ends at the 84px
+ * status-bar column, so they report no right inset at all (AT-3336).
+ */
+export const getWindowSafeAreaOverlayPadding = (minimum = {}) =>
+    computeSafeAreaOverlayPadding({ insets: getSafeAreaInsets(), minimum })
+
+/**
  * Live form for edge-anchored floating chrome (toasts, undo bars, banners)
  * that positions itself with `top`/`bottom`/`left`/`right` rather than by
  * centering in an overlay. Returns the offsets to ADD to the existing gaps.
