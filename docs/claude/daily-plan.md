@@ -68,7 +68,9 @@ The Top 3 of the Phase 2 concept (AT-3160): Anna suggests, the user confirms or 
 2. Up to **3** (`MUST_COUNT`) in all: tasks of **milestones at risk** first, the nearest milestone first. At risk = a
    goal whose **dated** milestone is at most **3 workdays** away (today + 2 more, Mon–Fri, today always counts) or
    **≤ 14 days overdue**. The row names the milestone.
-3. Then **the project-list order** (`compareByFit`; `functions/shared/projectListOrder.js`, the sidebar's
+3. Then **goals the user worked on yesterday** (AT-3152, `workedOnYesterday`), at most **2** of the 3 places
+   (`CONTINUED_COUNT`), the goal with the most finished tasks first; see below.
+4. Then **the project-list order** (`compareByFit`; `functions/shared/projectListOrder.js`, the sidebar's
    `sortIndexByUser`). Strict: a Should in a lower project does not beat an unprioritised task in a higher one. Inside a
    project: Should → Could → none, then an active milestone (fewest workdays left, then more goal work per remaining
    workday, then earlier date), then **fewer postpones first**, then the list order (`sortIndex`).
@@ -135,6 +137,25 @@ new date. Moved by 7 days → 1 month next; to tomorrow → 3 days next; to Some
   template copies start without it. Undo restores it.
 - Goals keep their own ladder by `timesPostponed`. Due dates set by assistants or over MCP never
   counted as postpones and still do not touch the ladder.
+
+## Goals worked on yesterday (AT-3152)
+
+One signal for both steps: how many tasks the user finished yesterday per goal (`countGoalWork`, read by
+`loadYesterdaysGoalWork` when the dialog opens).
+
+- **On a Monday "yesterday" is Friday** (owner 2026-12-21, `getGoalWorkDay`); weekend work does not count then. The reason
+  says "on Friday". Any other day looks at the day before.
+- **Only goals, not projects.** Replayed on the owner's 3–20 Dec 2026, sure postpones (≥ 80 %) that were done after
+  all: 5 of 54 (9.3 %) in a goal worked on the workday before, 18 of 562 (3.2 %) for other tasks of the same projects.
+  A project alone separates too little, and the project order covers it. Few cases, and Mondays alone (two of them)
+  showed no effect: measure again with more days.
+- **What counts:** the user's own finished tasks with a goal; no meetings, emails, recurring tasks or subtasks.
+- **Must step:** rule 3 above, with the reason "you worked on this goal yesterday".
+- **Postpone step:** such a task stays in the list with that reason but starts **unticked** (`continued`), so it can be
+  proposed as a Must. A tick by the user wins. The dataset's `preselected` is false for it. The nightly prediction is unchanged.
+- Read from the tasks themselves, not `inboxDays` (lacks tasks created and finished on the same day): one query per
+  project that has a goal task on Today, on the index of the My Day done list. An unreadable project is left out.
+- Both steps wait for it up to `SUGGESTIONS_WAIT_MS`; what arrives later is dropped, so no tick or Must changes by itself.
 
 ## Suggested to postpone (AT-3177)
 
@@ -268,7 +289,7 @@ user that night). A new applied plan replaces the holds; Undo does not clear the
   backlog/done/closed/overdue/stale/unknown), workdays. `dailyThroughput.test.js` — the usual range.
 - `components/TaskListView/DailyPlan/DailyPlanModal.test.js` — the dialog end to end with a stubbed callable (Must
   step, numbers, apply, offline, observed tasks, suggestions step, measuring card); `DailyPlanEntry.test.js`.
-- `utils/backends/Tasks/dailyPlan.test.js` — today's prediction record, statistics per day, request mode.
+- `utils/backends/Tasks/dailyPlan.test.js` — today's prediction record, statistics per day, yesterday's goals (Monday → Friday), request mode.
 - `functions/Tasks/dailyPlanService.test.js` — validation, permissions, Someday confirmation,
   observed tasks, subtasks, idempotency, day check, focus refresh, limits, Apply → edit → Undo, `must` mode, the record of each round (two rounds, rejected proposal, retry, Undo).
 - `functions/Tasks/inboxDayDataset.test.js` — the day record, postpone events, Must/Should changes outside the dialog.
@@ -278,7 +299,7 @@ user that night). A new applied plan replaces the holds; Undo does not clear the
   functions copy), `utils/backends/Tasks/recurrenceOriginalDueDateWrites.test.js` (a postpone by hand).
 - `browser-tests/at3142/run.js` — real Chromium, synthetic data, network blocked: Must step with one tap, apply, plan
   filter and undo, the sentences for a new user and after finished tasks, the suggested-to-postpone step (desktop and
-  390 px), milestone at risk with its reason, 390 px without horizontal overflow.
+  390 px), goals worked on yesterday in both steps, milestone at risk with its reason, 390 px without horizontal overflow.
 
 ## Known limits / follow-ups
 

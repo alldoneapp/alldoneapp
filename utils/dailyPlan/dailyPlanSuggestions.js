@@ -7,12 +7,12 @@
  * everything that would keep a task on Today is checked again here against its current state.
  *
  * The user decides with a slider how sure Anna has to be (`minConfidence`). `preselect`: in projects where such
- * predictions rarely hid a task the user then did, the rows start ticked, elsewhere unticked. Nothing moves
- * until the user confirms the block.
+ * predictions rarely hid a task the user then did, the rows start ticked, elsewhere unticked. A task of a goal the
+ * user worked on yesterday starts unticked everywhere (`continued`). Nothing moves until the user confirms the block.
  */
 
 import { TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO } from '../TaskPriority'
-import { groupRowsByProject, isForToday, isMilestoneImminent } from './dailyPlanModel'
+import { getGoalWork, groupRowsByProject, isForToday, isMilestoneImminent } from './dailyPlanModel'
 
 const PREDICTED_POSTPONE = ['postpone', 'someday']
 
@@ -68,21 +68,26 @@ const isProtectedNow = candidate =>
     candidate.isFocus ||
     isMilestoneImminent(candidate.milestone)
 
-/** The candidates that belong into the block at this certainty (in %): `Map(key → { confidence, preselect })`. */
-export const getSuggestedCandidates = (candidates, predictions, certainty = DEFAULT_CERTAINTY) => {
+/**
+ * The candidates that belong into the block at this certainty (in %): `Map(key → { confidence, preselect, continued })`.
+ * `goalWork`: what the user finished yesterday per goal (`countGoalWork`).
+ */
+export const getSuggestedCandidates = (candidates, predictions, certainty = DEFAULT_CERTAINTY, goalWork = null) => {
     const suggested = new Map()
     if (!predictions) return suggested
     candidates.forEach(candidate => {
         const prediction = predictions[candidate.key]
         if (prediction && prediction.confidence * 100 >= certainty && !isProtectedNow(candidate))
-            suggested.set(candidate.key, prediction)
+            suggested.set(candidate.key, { ...prediction, continued: getGoalWork(candidate, goalWork) > 0 })
     })
     return suggested
 }
 
-/** A tick the user set wins; otherwise the preselection. */
+const startsTicked = suggestion => !!suggestion?.preselect && !suggestion.continued
+
+/** A tick the user set wins; otherwise how the row starts. */
 const isTickedKey = (key, suggested, ticks) =>
-    Object.prototype.hasOwnProperty.call(ticks, key) ? !!ticks[key] : !!suggested.get(key)?.preselect
+    Object.prototype.hasOwnProperty.call(ticks, key) ? !!ticks[key] : startsTicked(suggested.get(key))
 export const isSuggestionTicked = (row, suggested, ticks = {}) => isTickedKey(row.key, suggested, ticks)
 
 /** What is ticked to be postponed: never proposed as a Must. */
@@ -127,7 +132,7 @@ export const buildSuggestionRequest = (view, suggested) => ({
     offered: view.rows.map(row => ({
         projectId: row.candidate.projectId,
         taskId: row.candidate.taskId,
-        preselected: suggested.get(row.key).preselect,
+        preselected: startsTicked(suggested.get(row.key)),
         confidence: suggested.get(row.key).confidence,
         suggestedDestination: row.candidate.destinationKey,
     })),

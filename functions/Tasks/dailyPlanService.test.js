@@ -171,6 +171,7 @@ describe('normalizeDailyPlanRequest', () => {
                     { ...base, proposedTier: 'should', proposedRule: 'ranked' },
                     { ...base, taskId: 't2', proposedTier: 'urgent', proposedRule: '<script>' },
                     { ...base, taskId: 't3' },
+                    { ...base, taskId: 't4', proposedTier: 'must', proposedRule: 'workedOnYesterday' },
                 ],
                 { budgetMinutes: 99999 }
             )
@@ -179,6 +180,7 @@ describe('normalizeDailyPlanRequest', () => {
             { proposedTier: 'should', proposedRule: 'ranked' },
             { proposedTier: null, proposedRule: null },
             { proposedTier: null, proposedRule: null },
+            { proposedTier: 'must', proposedRule: 'workedOnYesterday' },
         ])
         expect(normalized.budgetMinutes).toBe(1440)
         expect(normalizeDailyPlanRequest(request([base])).budgetMinutes).toBeNull()

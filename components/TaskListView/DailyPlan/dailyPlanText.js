@@ -8,8 +8,10 @@ import {
     MILESTONE_UPCOMING,
     RULE_FOCUS,
     RULE_MILESTONE_AT_RISK,
+    RULE_WORKED_ON_YESTERDAY,
     RULE_YOUR_MUST,
     getDestinationDate,
+    getGoalWorkDay,
 } from '../../../utils/dailyPlan/dailyPlanModel'
 
 /** "Thu 26 Nov" (with the year when it is not this year). */
@@ -29,11 +31,18 @@ export const getMilestoneText = (candidate, nowMs = Date.now()) => {
     )
 }
 
+/** "you worked on this goal yesterday"; on a Monday "… on Friday" (`getGoalWorkDay`). */
+export const getGoalWorkText = (nowMs = Date.now()) =>
+    translate(
+        moment(nowMs).diff(getGoalWorkDay(nowMs), 'days') > 1 ? 'dailyPlan reason friday' : 'dailyPlan reason yesterday'
+    )
+
 /** Why Anna made the task a Must, in a few words behind its name. */
 export const getMustReason = ({ rule, candidate }, nowMs = Date.now()) => {
     if (rule === RULE_YOUR_MUST) return translate('dailyPlan reason your must')
     if (rule === RULE_FOCUS) return translate('dailyPlan reason focus')
     if (rule === RULE_MILESTONE_AT_RISK) return getMilestoneText(candidate, nowMs)
+    if (rule === RULE_WORKED_ON_YESTERDAY) return getGoalWorkText(nowMs)
     return translate('dailyPlan reason ranked')
 }
 

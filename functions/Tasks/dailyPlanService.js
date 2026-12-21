@@ -102,6 +102,7 @@ const PROPOSAL_RULES = new Set([
     'focus',
     'yourPriority',
     'milestoneAtRisk',
+    'workedOnYesterday',
     'goal',
     'ranked',
     'noRoom',
