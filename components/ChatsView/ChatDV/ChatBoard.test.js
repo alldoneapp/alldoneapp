@@ -93,19 +93,38 @@ jest.mock('./PagesAmountSubscriptionContainer', () => () => null)
 jest.mock('./MessagesSkeleton', () => () => null)
 // AT-2439 - reaching the real `onMessageSent` is the point of the "sending re-arms the pin" test,
 // so the mock has to surface the prop rather than render nothing.
+let mockChatInputMounts = 0
 jest.mock('./EditorView/ChatInput', () => {
     const React = require('react')
     const { View } = require('react-native')
-    return props => React.createElement(View, { testID: 'chat-input', onMessageSent: props.onMessageSent })
+    return props => {
+        // AT-3328: the composer must stay mounted (focus, caret, draft) through layout switches.
+        React.useEffect(() => {
+            mockChatInputMounts++
+        }, [])
+        return React.createElement(View, { testID: 'chat-input', onMessageSent: props.onMessageSent })
+    }
+})
+// AT-3328: the composer focus controller is real DOM (covered in noteEditingFocus.test.js); here
+// its signals are fired by hand to pin what ChatBoard does with them.
+let mockInputFocus = null
+jest.mock('./useChatInputFocus', () => args => {
+    mockInputFocus = args
 })
 jest.mock('./EditorView/MessageItem', () => () => null)
 const mockScrollToEnd = jest.fn()
 const mockScrollTo = jest.fn()
+// AT-3328: the scroller's DOM node, for the focus switch's re-anchoring. Null unless a test sets it.
+let mockScrollNode = null
 jest.mock('../../UIControls/CustomScrollView', () => {
     const React = require('react')
     const { View } = require('react-native')
     return React.forwardRef((props, ref) => {
-        React.useImperativeHandle(ref, () => ({ scrollToEnd: mockScrollToEnd, scrollTo: mockScrollTo }))
+        React.useImperativeHandle(ref, () => ({
+            scrollToEnd: mockScrollToEnd,
+            scrollTo: mockScrollTo,
+            getScrollableNode: () => mockScrollNode,
+        }))
         return React.createElement(
             View,
             {
@@ -1286,5 +1305,228 @@ describe('ChatBoard opening at the first unread message', () => {
         act(() => jest.runOnlyPendingTimers())
         expect(mockScrollToEnd).toHaveBeenCalled()
         expect(tree.root.findAll(node => node.props?.testID === 'chat-first-unread-marker')).toHaveLength(0)
+    })
+})
+
+// AT-3328: in the task chat the compact header also follows the composer's focus.
+describe('ChatBoard compact layout while the composer is in use', () => {
+    const VIEWPORT = 800
+    const CONTENT = 4000
+    const MAX_SCROLL = CONTENT - VIEWPORT
+
+    let setFullscreen
+
+    const element = props => (
+        <ChatBoard
+            projectId={PROJECT_ID}
+            chat={CHAT}
+            parentObject={{ id: TASK_CHAT_ID, isAssistantEnabled: false }}
+            assistantId="assistant-1"
+            chatTitle="Task"
+            members={[]}
+            objectType="tasks"
+            setFullscreen={setFullscreen}
+            expandOnInputFocus
+            {...props}
+        />
+    )
+    // Plays the DV: whatever ChatBoard asks for comes back as the prop.
+    const renderTaskChat = (props = {}) => {
+        let tree
+        let fullscreen = !!props.isFullscreen
+        setFullscreen = jest.fn(value => {
+            fullscreen = value
+            tree?.update(element({ ...props, isFullscreen: fullscreen }))
+        })
+        act(() => {
+            tree = renderer.create(element({ ...props, isFullscreen: fullscreen }))
+        })
+        renderedTrees.push(tree)
+        return { tree, isFullscreen: () => fullscreen }
+    }
+    const scrollTo = (tree, scrollY) => {
+        act(() => {
+            tree.root.findByProps({ testID: 'chat-scroll-view' }).props.onScroll({
+                nativeEvent: {
+                    contentOffset: { y: scrollY },
+                    contentSize: { height: CONTENT },
+                    layoutMeasurement: { height: VIEWPORT },
+                },
+            })
+        })
+        act(() => {
+            jest.advanceTimersByTime(CHAT_FULLSCREEN_COOLDOWN_MS)
+        })
+    }
+    const engage = (kind = 'pointer') => act(() => mockInputFocus.onEngage(kind))
+    const leave = () => act(() => mockInputFocus.onLeave())
+
+    beforeEach(() => {
+        jest.useFakeTimers()
+        mockDispatch.mockClear()
+        mockScrollToEnd.mockClear()
+        mockScrollTo.mockClear()
+        mockMessages = []
+        mockAccessGranted = true
+        mockInputFocus = null
+        mockChatInputMounts = 0
+        mockScrollNode = null
+        mockState = {
+            triggerBotSpinner: null,
+            assistantEnabled: false,
+            assistantEnabledScope: null,
+            loggedUser: { uid: 'user-1', isAnonymous: false },
+            selectedNavItem: 'unrelated-tab',
+            chatPagesAmount: 0,
+            smallScreenNavigation: false,
+            isMiddleScreen: false,
+            projectChatNotifications: { [PROJECT_ID]: { [TASK_CHAT_ID]: null } },
+        }
+    })
+
+    afterEach(() => {
+        mockAccessGranted = false
+        mockScrollNode = null
+        jest.useRealTimers()
+    })
+
+    it('listens to the composer only in a DV that opts in, with a member who can write', () => {
+        renderTaskChat()
+        expect(mockInputFocus.enabled).toBe(true)
+        expect(mockInputFocus.composerRef).toBeDefined()
+
+        act(() => renderedTrees.splice(0).forEach(tree => tree.unmount()))
+        renderTaskChat({ expandOnInputFocus: false })
+        expect(mockInputFocus.enabled).toBe(false)
+
+        act(() => renderedTrees.splice(0).forEach(tree => tree.unmount()))
+        mockAccessGranted = false
+        renderTaskChat()
+        expect(mockInputFocus.enabled).toBe(false)
+    })
+
+    it('takes the compact layout when the composer is clicked, tapped or typed into, at the bottom too', () => {
+        const { tree, isFullscreen } = renderTaskChat()
+        scrollTo(tree, MAX_SCROLL)
+        expect(setFullscreen).not.toHaveBeenCalled()
+
+        engage('key')
+        expect(isFullscreen()).toBe(true)
+        engage('pointer') // repeats change nothing
+        expect(setFullscreen).toHaveBeenCalledTimes(1)
+    })
+
+    it('restores the full header on blur when scrolling does not call for the compact one', () => {
+        const { tree, isFullscreen } = renderTaskChat()
+        scrollTo(tree, MAX_SCROLL)
+        engage()
+        leave()
+        expect(setFullscreen.mock.calls).toEqual([[true], [false]])
+        expect(isFullscreen()).toBe(false)
+    })
+
+    it('stays compact on blur when the reader is mid-thread, then follows scrolling as before', () => {
+        const { tree, isFullscreen } = renderTaskChat()
+        scrollTo(tree, MAX_SCROLL / 2) // scroll alone expands, as before
+        expect(isFullscreen()).toBe(true)
+        engage()
+        leave()
+        expect(setFullscreen.mock.calls).toEqual([[true]])
+
+        scrollTo(tree, MAX_SCROLL)
+        expect(isFullscreen()).toBe(false)
+    })
+
+    it('keeps the compact layout while focused wherever the reader scrolls, and remembers the scroll decision', () => {
+        const { tree, isFullscreen } = renderTaskChat()
+        engage()
+        scrollTo(tree, MAX_SCROLL / 2)
+        scrollTo(tree, MAX_SCROLL) // the scroll exit at the bottom does not apply while focused
+        scrollTo(tree, 0)
+        expect(isFullscreen()).toBe(true)
+        expect(setFullscreen).toHaveBeenCalledTimes(1)
+
+        scrollTo(tree, MAX_SCROLL / 2) // scroll now calls for compact
+        leave()
+        expect(isFullscreen()).toBe(true)
+
+        scrollTo(tree, MAX_SCROLL)
+        expect(isFullscreen()).toBe(false)
+    })
+
+    it('keeps the messages next to the composer where they are when the header switches', () => {
+        mockScrollNode = { scrollTop: 1000, scrollHeight: CONTENT, clientHeight: VIEWPORT }
+        renderTaskChat()
+        // The header collapses: the scroller grows by 110px above the thread.
+        const distanceFromBottom = CONTENT - VIEWPORT - 1000
+        setFullscreen.mockImplementationOnce(value => {
+            mockScrollNode.clientHeight = VIEWPORT + 110
+            renderedTrees[0].update(element({ isFullscreen: value }))
+        })
+        engage()
+        expect(mockScrollTo).toHaveBeenLastCalledWith({
+            x: 0,
+            y: CONTENT - (VIEWPORT + 110) - distanceFromBottom,
+            animated: false,
+        })
+
+        // And back on blur, at the bottom: it stays at the bottom.
+        mockScrollTo.mockClear()
+        mockScrollNode.scrollTop = CONTENT - (VIEWPORT + 110)
+        setFullscreen.mockImplementationOnce(value => {
+            mockScrollNode.clientHeight = VIEWPORT
+            renderedTrees[0].update(element({ isFullscreen: value }))
+        })
+        leave()
+        expect(mockScrollTo).toHaveBeenLastCalledWith({ x: 0, y: CONTENT - VIEWPORT, animated: false })
+    })
+
+    it('does not read its own re-anchoring as the reader scrolling into the thread', () => {
+        const { tree, isFullscreen } = renderTaskChat()
+        engage()
+        leave()
+        // The re-anchor's scroll event lands in the new layout right away, mid-thread.
+        act(() => {
+            tree.root.findByProps({ testID: 'chat-scroll-view' }).props.onScroll({
+                nativeEvent: {
+                    contentOffset: { y: MAX_SCROLL / 2 },
+                    contentSize: { height: CONTENT },
+                    layoutMeasurement: { height: VIEWPORT },
+                },
+            })
+        })
+        expect(isFullscreen()).toBe(false)
+    })
+
+    it('keeps the composer mounted through every switch', () => {
+        const { tree } = renderTaskChat()
+        engage()
+        leave()
+        act(() => {
+            jest.advanceTimersByTime(CHAT_FULLSCREEN_COOLDOWN_MS)
+        })
+        scrollTo(tree, MAX_SCROLL / 2)
+        scrollTo(tree, MAX_SCROLL)
+        expect(setFullscreen).toHaveBeenCalledTimes(4)
+        expect(mockChatInputMounts).toBe(1)
+    })
+
+    it('after the DV collapses the layout while focused, typing does not reopen it but a click does', () => {
+        const { tree, isFullscreen } = renderTaskChat()
+        engage()
+        act(() => tree.update(element({ isFullscreen: false }))) // e.g. an exit-fullscreen control
+        setFullscreen.mockClear()
+
+        engage('key')
+        expect(setFullscreen).not.toHaveBeenCalled()
+        engage('pointer')
+        expect(isFullscreen()).toBe(true)
+    })
+
+    it('still restores the normal layout when the chat unmounts while focused', () => {
+        const { tree } = renderTaskChat()
+        engage()
+        act(() => tree.unmount())
+        expect(setFullscreen).toHaveBeenLastCalledWith(false)
     })
 })
