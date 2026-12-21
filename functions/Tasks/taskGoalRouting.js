@@ -434,8 +434,11 @@ async function writeAutomaticGoalRoutingArtifacts({
         batch.feedObjects = {
             [taskId]: generateTaskObjectModel(Date.now(), latestTask, taskId),
         }
+        // userId is the task's creator (getRoutingUserId): the goal is filed right after they created
+        // the task, so it is not news to them (AT-3327). Other followers are notified as before.
         await createTaskParentGoalChangedFeed(projectId, goal.id, null, taskId, true, batch, feedUser, true, {
             feedId: `goal-routing-${suggestion.claimId}`,
+            acknowledgedUserIds: [userId],
         })
         await batch.commit()
         await taskRef.update({

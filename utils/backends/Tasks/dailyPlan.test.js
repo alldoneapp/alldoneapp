@@ -16,34 +16,13 @@ const mockQuery = (path, bounds = []) => ({
         return docs.filter(inside).map(data => ({ data: () => data }))
     },
 })
-// Task documents per collection path, filtered the way Firestore does.
-const mockTasks = {}
-const mockMatches = {
-    '==': (a, b) => a === b,
-    '>=': (a, b) => a >= b,
-    '<': (a, b) => a < b,
-    'array-contains': (a, b) => a.includes(b),
-}
-const mockTaskQuery = (path, clauses = []) => ({
-    where: (...clause) => mockTaskQuery(path, [...clauses, clause]),
-    orderBy: () => mockTaskQuery(path, clauses),
-    get: async () => {
-        const docs = mockTasks[path] || []
-        if (docs instanceof Error) throw docs
-        const matches = doc => clauses.every(([field, operator, value]) => mockMatches[operator](doc[field], value))
-        return { docs: docs.filter(matches).map(data => ({ data: () => data })) }
-    },
-})
 jest.mock('../firestore', () => ({
-    getDb: () => ({
-        doc: path => ({ get: () => mockGet(path) }),
-        collection: path => (path.startsWith('items/') ? mockTaskQuery(path) : mockQuery(path)),
-    }),
+    getDb: () => ({ doc: path => ({ get: () => mockGet(path) }), collection: path => mockQuery(path) }),
     runHttpsCallableFunction: jest.fn(),
 }))
 
 import { runHttpsCallableFunction } from '../firestore'
-import { applyDailyPlan, loadDoneTasksByDay, loadTodayInboxDay, loadYesterdaysGoalWork } from './dailyPlan'
+import { applyDailyPlan, loadDoneTasksByDay, loadTodayInboxDay } from './dailyPlan'
 
 const NOW = new Date(2026, 11, 21, 0, 20).getTime()
 const TODAY = 'users/u1/inboxDays/2026-12-21'
@@ -96,56 +75,6 @@ describe('loadDoneTasksByDay', () => {
         mockStatistics['statistics/p1/u1'] = [{ day: 20261218, doneTasks: 20 }]
         mockStatistics['statistics/p2/u1'] = new Error('denied')
         expect(await loadDoneTasksByDay('u1', ['p1', 'p2'], NOW)).toBeNull()
-        warn.mockRestore()
-    })
-})
-
-describe('loadYesterdaysGoalWork (AT-3152)', () => {
-    const at = (day, hour) => new Date(2026, 11, day, hour, 0).getTime()
-    const done = (completed, fields = {}) => ({
-        userId: 'u1',
-        inDone: true,
-        readerIds: [0, 'u1'],
-        parentGoalId: 'g',
-        completed,
-        ...fields,
-    })
-    beforeEach(() => Object.keys(mockTasks).forEach(key => delete mockTasks[key]))
-
-    it('counts per goal what the user finished on the day before, in the given projects', async () => {
-        mockTasks['items/p1/tasks'] = [
-            done(at(16, 23)),
-            done(at(16, 0)),
-            done(at(16, 9), { parentGoalId: 'other' }),
-            done(at(15, 23)),
-            done(at(17, 0)),
-            done(at(16, 9), { userId: 'u2' }),
-        ]
-        mockTasks['items/p2/tasks'] = [done(at(16, 9))]
-        expect(await loadYesterdaysGoalWork('u1', ['p1', 'p2'], at(17, 8))).toEqual({
-            'p1:g': 2,
-            'p1:other': 1,
-            'p2:g': 1,
-        })
-    })
-
-    it('on a Monday it is the Friday before, without the weekend', async () => {
-        mockTasks['items/p1/tasks'] = [
-            done(at(17, 9), { parentGoalId: 'thursday' }),
-            done(at(18, 9), { parentGoalId: 'friday' }),
-            done(at(19, 9), { parentGoalId: 'saturday' }),
-            done(at(20, 9), { parentGoalId: 'sunday' }),
-        ]
-        expect(await loadYesterdaysGoalWork('u1', ['p1'], NOW)).toEqual({ 'p1:friday': 1 })
-        // Sunday looks at Saturday as usual.
-        expect(await loadYesterdaysGoalWork('u1', ['p1'], at(20, 9))).toEqual({ 'p1:saturday': 1 })
-    })
-
-    it('leaves out a project that cannot be read', async () => {
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-        mockTasks['items/p1/tasks'] = new Error('denied')
-        mockTasks['items/p2/tasks'] = [done(at(18, 9))]
-        expect(await loadYesterdaysGoalWork('u1', ['p1', 'p2'], NOW)).toEqual({ 'p2:g': 1 })
         warn.mockRestore()
     })
 })

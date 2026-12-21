@@ -144,6 +144,7 @@ const { updateProjectDescription } = require('../shared/projectDescriptionUpdate
 const { getVerifiedAccountEmail } = require('../shared/verifiedAccountEmail')
 const { updateUserDescription } = require('../shared/userDescriptionUpdateHelper')
 const { addProjectRoutingReasonComment } = require('../shared/projectRoutingCommentHelper')
+const { isRequesterOwnTaskCreation } = require('./ownTaskCreationAcknowledgement')
 const { addAssistantTaskComment } = require('../shared/assistantTaskCommentHelper')
 const { buildNoteUrl, ensureCreatedNoteLinksInResponse, normalizeCreatedNote } = require('./noteLinkHelper')
 const {
@@ -6488,6 +6489,19 @@ async function executeToolNativelyImpl(
                       })
                     : null
                 const workAssistantId = responsibleAssistant?.assistantId || assistantId
+                // AT-3327: the user typed the request this task answers, so its creation is not news to
+                // them even though the assistant is the feed's actor. Only the requester; other members
+                // are notified as before. Over MCP the change stays news (shared/mcpActor.js), and an
+                // assistant's own suggestion or automation (no typed turn) keeps notifying.
+                const feedAcknowledgedUserIds = (await isRequesterOwnTaskCreation({
+                    db,
+                    toolRuntimeContext,
+                    requestUserId,
+                    assistantId,
+                    isAssistantSuggestion,
+                }))
+                    ? [requestUserId]
+                    : []
                 const creationComment =
                     assistantId && !trackAssistantWork
                         ? `${feedUser.displayName || 'Assistant'} added this task for you. ${
@@ -6510,6 +6524,7 @@ async function executeToolNativelyImpl(
                         isPrivate: !!replyMessageData || !!emailBundle,
                         ...parentGoalFields,
                         feedUser,
+                        feedAcknowledgedUserIds,
                         gmailData: gmailTaskData,
                         messageData: replyMessageData,
                         // A suggestion is credited to the assistant that made it; with no

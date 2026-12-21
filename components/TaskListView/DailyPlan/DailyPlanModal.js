@@ -40,7 +40,6 @@ import {
     applyPostponeSuggestions,
     loadDoneTasksByDay,
     loadTodayInboxDay,
-    loadYesterdaysGoalWork,
 } from '../../../utils/backends/Tasks/dailyPlan'
 import { planStyles as s } from './dailyPlanStyles'
 import { getMustApplyText, translateCount } from './dailyPlanText'
@@ -162,7 +161,6 @@ export function DailyPlanDialog({
     applySuggestions = applyPostponeSuggestions,
     loadInboxDay = loadTodayInboxDay,
     loadDoneTasks = loadDoneTasksByDay,
-    loadGoalWork = loadYesterdaysGoalWork,
     onConnectCalendar = defaultConnectCalendar,
     onOpenTimeStatistics = defaultOpenTimeStatistics,
 }) {
@@ -185,9 +183,6 @@ export function DailyPlanDialog({
     const [waitOver, setWaitOver] = useState(false)
     const mounted = useRef(true)
     const waitTimer = useRef(null)
-    // What the user finished yesterday per goal; undefined until it is settled. Both steps start from it, so they
-    // wait for it like for the prediction, and what arrives later is dropped: no tick or Must changes by itself.
-    const [goalWork, setGoalWork] = useState(undefined)
     const [throughput, setThroughput] = useState(null)
     const [suggestionResult, setSuggestionResult] = useState(null)
     const [step, setStep] = useState(STEP_SUGGESTIONS)
@@ -231,16 +226,6 @@ export function DailyPlanDialog({
     useEffect(() => {
         if (snapshot.candidates.length === 0) return undefined
         mounted.current = true
-        const goalProjectIds = projectIds.filter(projectId =>
-            snapshot.candidates.some(candidate => candidate.projectId === projectId && candidate.goalId)
-        )
-        const settleGoalWork = value =>
-            mounted.current && setGoalWork(previous => (previous === undefined ? value || null : previous))
-        const goalWorkTimer = setTimeout(() => settleGoalWork(null), SUGGESTIONS_WAIT_MS)
-        Promise.resolve()
-            .then(() => loadGoalWork(snapshot.userId, goalProjectIds, nowMs))
-            .catch(() => null)
-            .then(settleGoalWork)
         loadSuggestions()
         Promise.resolve(loadDoneTasks(snapshot.userId, snapshot.activeProjectIds, nowMs))
             .catch(() => null)
@@ -248,18 +233,17 @@ export function DailyPlanDialog({
         return () => {
             mounted.current = false
             clearTimeout(waitTimer.current)
-            clearTimeout(goalWorkTimer)
         }
         // Once per opened dialog: the prediction is made at night and does not change during the day.
     }, [])
 
-    const ready = (load !== LOADING && goalWork !== undefined) || waitOver
+    const ready = load !== LOADING || waitOver
     const predictions = useMemo(() => readPredictions(inboxDay), [inboxDay])
     const measuredDays = readMeasuredDays(lateDay || inboxDay)
     const latePredictions = useMemo(() => readPredictions(lateDay), [lateDay])
     const suggested = useMemo(
-        () => getSuggestedCandidates(candidates, predictions, certainty, goalWork),
-        [candidates, predictions, certainty, goalWork]
+        () => getSuggestedCandidates(candidates, predictions, certainty),
+        [candidates, predictions, certainty]
     )
     // The step stays while the slider offers something at any level, also when nothing is left at this one.
     const hasSuggestions = useMemo(
@@ -279,8 +263,8 @@ export function DailyPlanDialog({
     )
     // `ticks` and `certainty` only change in the first step, so the proposal stays as it is while the user reviews it.
     const proposal = useMemo(
-        () => proposeMust(candidates, getHeldKeys(suggested, ticks), goalWork),
-        [candidates, suggested, ticks, goalWork]
+        () => proposeMust(candidates, getHeldKeys(suggested, ticks)),
+        [candidates, suggested, ticks]
     )
     const mustView = useMemo(
         () => buildMustView(candidates, projectIds, proposal, priorities),
@@ -415,7 +399,6 @@ export function DailyPlanDialog({
                     projects={suggestionView.projects}
                     projectsById={projectsById}
                     isTicked={row => isSuggestionTicked(row, suggested, ticks)}
-                    isContinued={row => suggested.get(row.key).continued}
                     onTick={setTicked}
                     onPickDate={pickDate}
                     onLeave={close}

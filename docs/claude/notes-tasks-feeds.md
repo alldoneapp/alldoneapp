@@ -284,6 +284,42 @@ a document the query just returned as "already gone"; any other delete failure s
 still reported. The other project member's browser races the shared `all` store the same way, so the
 tolerance matters even with the coalescing. Pinned by `utils/backends/Feeds/feedCleanup.test.js`.
 
+## A task you asked for is not unread for you (AT-3327, 2026-12-21)
+
+Reported in Assistant Mode: after asking Anna for a task the Updates bell and an activity card stayed
+red ("I know I made it"). Cause: `create_task` writes its feeds with the assistant as actor
+(`feedUser` = assistant), and `increaseFeedCount` skips only the actor, so the requester, owner and
+follower of the new task, got the created feed and both "started following" feeds
+(`createTaskFollowedFeed` uses the global `feedCreator`, the assistant) as unread. A second source
+on the same task: the automatic goal routing (`writeAutomaticGoalRoutingArtifacts`) files the parent
+goal feed seconds later, also as the assistant. The badge counts unread **objects**
+(`selectNewFeeds`), so every one of these feeds must be quiet or the task still counts as one.
+Verified on production data: AT-3327's own "created task" (type 9) and parent goal (type 578)
+feeds had Anna as `creatorId`. The chat badge was never involved: `addAssistantTaskComment` and the
+routing comments write no `chatNotifications`, and neither badge renders at 0.
+
+Decided with the product owner ("beides still"): `contextOverrides.acknowledgedUserIds` in
+`increaseFeedCount` stores the feed for those users (Updates, history) but writes no `feedsCount`
+entry for them, and it never deletes one. It is set in two places only:
+
+- `create_task` passes `[requestUserId]` (`feedAcknowledgedUserIds` → `TaskService.persistTask` →
+  the created feed and every initial follower's followed feed through `followData.feedContextOverrides`)
+  when `isRequesterOwnTaskCreation` (`functions/Assistant/ownTaskCreationAcknowledgement.js`) holds:
+  an Alldone assistant made it, not an `assistant_suggestion` (Gmail follow-ups), not MCP (an agent's
+  change stays news, `shared/mcpActor.js`), and `isHumanTurn`: the run answers a message this user
+  typed. Workflow steps, heartbeats, scheduled tasks, automatic replies, WhatsApp and voice runs
+  (no `humanTurn`) keep notifying.
+- The automatic goal routing passes `[userId]`, which is the task's creator (`getRoutingUserId`), for
+  manually created tasks as well as for tasks asked from Anna.
+
+Other members are notified as before, and an unread entry that already exists is left alone. Later
+assistant edits of the task (update_task in the same or a later turn) still notify. Pinned by
+`Feeds/globalFeedsHelper.acknowledged.test.js` (badge computed with the web's `selectNewFeeds`: no
+prior unread, existing unread, other members), `Assistant/ownTaskCreationAcknowledgement.test.js`,
+`shared/TaskService.acknowledgedFeeds.test.js`, `Feeds/tasksFeeds.parentGoalAcknowledged.test.js`,
+the AT-3327 cases of `Followers/followerHelper.test.js` and the feed assertion in
+`Tasks/taskGoalRouting.test.js`.
+
 ## A privacy change reaches the stored activity in two halves, and a browser owns only one
 
 Every activity entry of an object — `feedsStore/{projectId}/all`, each member's

@@ -9,7 +9,7 @@ import DailyPlanGoalGroups from './DailyPlanGoalGroups'
 import DailyPlanProjectLine from './DailyPlanProjectLine'
 import DailyPlanTaskName from './DailyPlanTaskName'
 import { planStyles as s } from './dailyPlanStyles'
-import { getDestinationDateText, getDestinationLabel, getGoalWorkText, getMilestoneText } from './dailyPlanText'
+import { getDestinationDateText, getDestinationLabel, getMilestoneText } from './dailyPlanText'
 
 function Checkbox({ checked }) {
     return (
@@ -25,9 +25,9 @@ function Checkbox({ checked }) {
 
 /**
  * One task with how far it moves (grey "• In 1 week" behind the name, as in the postpone popup) and the date.
- * A tap on the date opens the app's postpone popup. `continued`: why this one does not start ticked.
+ * A tap on the date opens the app's postpone popup.
  */
-function PostponeRow({ row, last, ticked, continued, onTick, onPickDate, onLeave, nowMs }) {
+function PostponeRow({ row, last, ticked, onTick, onPickDate, onLeave, nowMs }) {
     const { candidate, destinationKey } = row
     const dateText = getDestinationDateText(destinationKey, nowMs)
     return (
@@ -54,11 +54,6 @@ function PostponeRow({ row, last, ticked, continued, onTick, onPickDate, onLeave
                             })}
                         </Text>
                     )}
-                    {continued && (
-                        <Text style={s.reason} testID={`daily-plan-postpone-yesterday-${row.key}`}>
-                            {getGoalWorkText(nowMs)}
-                        </Text>
-                    )}
                 </View>
             </TouchableOpacity>
             <DailyPlanDateButton row={row} onPick={onPickDate} nowMs={nowMs} />
@@ -67,17 +62,7 @@ function PostponeRow({ row, last, ticked, continued, onTick, onPickDate, onLeave
 }
 
 /** The tasks Anna is sure about, per project and goal, each with its date. */
-export function PostponeList({
-    projects,
-    projectsById,
-    isTicked,
-    isContinued,
-    onTick,
-    onPickDate,
-    onLeave,
-    getNote,
-    nowMs,
-}) {
+export function PostponeList({ projects, projectsById, isTicked, onTick, onPickDate, onLeave, getNote, nowMs }) {
     return projects.map((project, index) => {
         const { projectId, rows, goals, tickedCount } = project
         const allTicked = tickedCount === rows.length
@@ -109,7 +94,6 @@ export function PostponeList({
                             row={row}
                             last={last}
                             ticked={isTicked(row)}
-                            continued={isContinued(row)}
                             onTick={onTick}
                             onPickDate={onPickDate}
                             onLeave={onLeave}

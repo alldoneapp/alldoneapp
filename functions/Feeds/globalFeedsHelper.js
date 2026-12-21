@@ -309,11 +309,20 @@ function increaseFeedCount(
         // so it is news to them too (see shared/mcpActor.js).
         const notifiedCreatorId = isMcpActor(feed) ? feed.creatorId : null
 
+        // Users who already know about this change although someone else is its actor (AT-3327): the
+        // user who asked their assistant for a task in a message they typed, or the creator of a task
+        // the automatic goal routing just filed. The feed is still stored for them (Updates, history);
+        // it only does not count as unread. Everybody else is notified as before.
+        const acknowledgedUserIds = Array.isArray(contextOverrides.acknowledgedUserIds)
+            ? contextOverrides.acknowledgedUserIds
+            : []
+
         // Guard against pseudo/public marker values appearing in project user IDs.
         // Notification counters are per real user; pseudo IDs can create oversized feedsCount docs.
         const usersToNotifyIds = usersWithAccessIds.filter(
             userId =>
                 (userId !== feedCreator.uid || userId === notifiedCreatorId) &&
+                !acknowledgedUserIds.includes(userId) &&
                 userId !== FEED_PUBLIC_FOR_ALL &&
                 userId !== 'FEED_PUBLIC_FOR_ALL' &&
                 userId !== null &&

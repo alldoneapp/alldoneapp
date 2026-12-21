@@ -71,7 +71,8 @@ async function addFollowerToChat(projectId, chatId, userId) {
 }
 
 async function addFollower(projectId, followData, batch, needGenerateNotification) {
-    let { followObjectsType, followObjectId, followObject, feedUser, project, actionType } = followData
+    let { followObjectsType, followObjectId, followObject, feedUser, project, actionType, feedContextOverrides } =
+        followData
     const userFollowingId = feedUser.uid
 
     addFollowerWithoutFeeds(
@@ -92,7 +93,14 @@ async function addFollower(projectId, followData, batch, needGenerateNotificatio
     }
 
     if (followObjectsType === 'tasks') {
-        await createTaskFollowedFeed(projectId, followObjectId, batch, feedUser, needGenerateNotification)
+        await createTaskFollowedFeed(
+            projectId,
+            followObjectId,
+            batch,
+            feedUser,
+            needGenerateNotification,
+            feedContextOverrides || {}
+        )
 
         const subtaskIds = followObject
             ? followObject.subtaskIds

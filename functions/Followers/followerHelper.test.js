@@ -84,6 +84,41 @@ describe('followerHelper', () => {
         expect(batch.set).toHaveBeenCalledWith(expect.anything(), { tasks: { 'task-1': true } }, { merge: true })
     })
 
+    test('passes the acknowledged users to the task followed feed (AT-3327)', async () => {
+        await tryAddFollower(
+            'project-1',
+            {
+                followObjectsType: 'tasks',
+                followObjectId: 'task-1',
+                followObject: { subtaskIds: [] },
+                feedUser: { uid: 'user-1' },
+                feedContextOverrides: { acknowledgedUserIds: ['user-1'] },
+            },
+            batch,
+            true
+        )
+
+        expect(createTaskFollowedFeed).toHaveBeenCalledWith('project-1', 'task-1', batch, { uid: 'user-1' }, true, {
+            acknowledgedUserIds: ['user-1'],
+        })
+    })
+
+    test('without overrides the followed feed keeps its default context', async () => {
+        await tryAddFollower(
+            'project-1',
+            {
+                followObjectsType: 'tasks',
+                followObjectId: 'task-1',
+                followObject: { subtaskIds: [] },
+                feedUser: { uid: 'user-1' },
+            },
+            batch,
+            true
+        )
+
+        expect(createTaskFollowedFeed).toHaveBeenCalledWith('project-1', 'task-1', batch, { uid: 'user-1' }, true, {})
+    })
+
     test('adds the follower when a chat has no usersFollowing array', async () => {
         chatData = {}
 

@@ -7,10 +7,9 @@
  *
  * Rules (product owner, 2026-12-21; docs/claude/daily-plan.md):
  *   - Your own Must tasks and the focus task are always in. Anna fills up to MUST_COUNT with milestones
- *     at risk first, then at most CONTINUED_COUNT tasks of goals the user worked on yesterday, then in the
- *     user's project-list order (sidebar, `sortIndexByUser`); inside a project: Should → Could → none,
- *     then the nearer goal milestone, then FEWER postpones, then the list order. No time budget and no
- *     estimates.
+ *     at risk first, then in the user's project-list order (sidebar, `sortIndexByUser`); inside a
+ *     project: Should → Could → none, then the nearer goal milestone, then FEWER postpones, then the
+ *     list order. No time budget and no estimates.
  *   - Do later tasks, observed tasks (their priority is the owner's) and what is ticked to be postponed
  *     are never proposed.
  *   - Meetings (calendar tasks) are neither listed nor counted.
@@ -32,7 +31,6 @@ import {
 } from '../TaskPriority'
 
 export const MUST_COUNT = 3 // Anna fills up to this many; more only when the user has more Must tasks
-export const CONTINUED_COUNT = 2 // of those, tasks of yesterday's goals: one busy day must not take the whole plan
 export const UNKNOWN_ESTIMATE_MINUTES = 30
 // Milestone urgency (agreed with the product owner 2026-11-24).
 export const MILESTONE_AT_RISK_WORKDAYS = 3 // today + the next 2 workdays (Mon–Fri)
@@ -41,13 +39,11 @@ const BACKLOG_DATE = Number.MAX_SAFE_INTEGER
 const DYNAMIC_PERCENT = 'DYNAMIC_PERCENT' // GoalsHelper.DYNAMIC_PERCENT
 const GOAL_SCHEDULE_MODE_DYNAMIC = 'dynamic' // GoalMilestonesHelper
 const OPEN_STEP = -1
-const RECURRENCE_NEVER = 'never' // TasksHelper.RECURRENCE_NEVER
 
 // Why a task is a Must (shown behind its name). The same names as PROPOSAL_RULES in dailyPlanService.js.
 export const RULE_YOUR_MUST = 'yourMust'
 export const RULE_FOCUS = 'focus'
 export const RULE_MILESTONE_AT_RISK = 'milestoneAtRisk'
-export const RULE_WORKED_ON_YESTERDAY = 'workedOnYesterday'
 export const RULE_RANKED = 'ranked'
 
 // Milestone of a goal-linked task (candidate.milestone.status).
@@ -346,38 +342,12 @@ export const compareByFit = (a, b) =>
     b.sortIndex - a.sortIndex ||
     a.name.localeCompare(b.name)
 
-/** The day that counts as "yesterday" for `countGoalWork`: on a Monday the Friday before (owner 2026-12-21). */
-export const getGoalWorkDay = (nowMs = Date.now()) => {
-    const today = moment(nowMs).startOf('day')
-    return today.subtract(today.isoWeekday() === 1 ? 3 : 1, 'days')
-}
-
-/**
- * How much the user finished yesterday per goal: `{ [projectId:goalId]: count }` (the candidates' `goalKey`).
- * Meetings, emails and recurring tasks come on their own and say nothing about what the user is working on; a
- * subtask belongs to its task. `doneTasks`: stored tasks with their `projectId`.
- */
-export const countGoalWork = doneTasks => {
-    const goalWork = {}
-    doneTasks.forEach(task => {
-        if (!task.parentGoalId || task.parentId || task.calendarData || task.gmailData) return
-        const recurrence = task.recurrence?.type || task.recurrence
-        if (recurrence && recurrence !== RECURRENCE_NEVER) return
-        const goalKey = `${task.projectId}:${task.parentGoalId}`
-        goalWork[goalKey] = (goalWork[goalKey] || 0) + 1
-    })
-    return goalWork
-}
-
-/** Tasks the user finished yesterday for the candidate's goal, 0 when unknown. */
-export const getGoalWork = (candidate, goalWork) => (candidate.goalKey && goalWork?.[candidate.goalKey]) || 0
-
 /**
  * Anna's Must tasks: `Map(key → rule)`. The user's own Must tasks and the focus task always; then up to
- * MUST_COUNT in all: milestones at risk, then the goals the user worked on yesterday (`goalWork`, most finished
- * tasks first, at most CONTINUED_COUNT), then the project order. `heldKeys` (Set) are the tasks ticked to be postponed.
+ * MUST_COUNT in all, milestones at risk before the project order. `heldKeys` (Set) are the tasks ticked to
+ * be postponed.
  */
-export const proposeMust = (candidates, heldKeys = new Set(), goalWork = null) => {
+export const proposeMust = (candidates, heldKeys = new Set()) => {
     const proposal = new Map()
     candidates.forEach(candidate => {
         if (candidate.isObservedTask) return
@@ -402,13 +372,6 @@ export const proposeMust = (candidates, heldKeys = new Set(), goalWork = null) =
             .filter(candidate => isMilestoneImminent(candidate.milestone))
             .sort((a, b) => a.milestone.date - b.milestone.date || compareByFit(a, b)),
         RULE_MILESTONE_AT_RISK
-    )
-    fill(
-        free
-            .filter(candidate => !proposal.has(candidate.key) && getGoalWork(candidate, goalWork) > 0)
-            .sort((a, b) => getGoalWork(b, goalWork) - getGoalWork(a, goalWork) || compareByFit(a, b))
-            .slice(0, CONTINUED_COUNT),
-        RULE_WORKED_ON_YESTERDAY
     )
     fill(free, RULE_RANKED)
     return proposal

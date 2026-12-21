@@ -2,7 +2,6 @@ import moment from 'moment'
 import v4 from 'uuid/v4'
 
 import { getDb, runHttpsCallableFunction } from '../firestore'
-import { countGoalWork, getGoalWorkDay } from '../../dailyPlan/dailyPlanModel'
 import { THROUGHPUT_DAYS, toDayNumber } from '../../dailyPlan/dailyThroughput'
 
 /**
@@ -95,36 +94,6 @@ export const loadDoneTasksByDay = async (userId, projectIds, nowMs = Date.now())
         console.warn('[dailyPlan] statistics could not be read', error?.message)
         return null
     }
-}
-
-/**
- * AT-3152 — what the user finished yesterday (on a Monday: on Friday) per goal (`countGoalWork`). `projectIds`:
- * only the projects where it can matter, one small query each (the index of the My Day done list). A project that
- * cannot be read is left out: the signal is a hint, without it the tasks are simply ranked as before.
- */
-export const loadYesterdaysGoalWork = async (userId, projectIds, nowMs = Date.now()) => {
-    const startOfDay = getGoalWorkDay(nowMs)
-    const startOfNextDay = startOfDay.clone().add(1, 'day')
-    const doneTasks = await Promise.all(
-        projectIds.map(async projectId => {
-            try {
-                const snapshot = await getDb()
-                    .collection(`items/${projectId}/tasks`)
-                    .where('userId', '==', userId)
-                    .where('inDone', '==', true)
-                    .where('readerIds', 'array-contains', userId)
-                    .where('completed', '>=', startOfDay.valueOf())
-                    .where('completed', '<', startOfNextDay.valueOf())
-                    .orderBy('completed', 'desc')
-                    .get()
-                return snapshot.docs.map(doc => ({ ...doc.data(), projectId }))
-            } catch (error) {
-                console.warn("[dailyPlan] yesterday's tasks could not be read", projectId, error?.message)
-                return []
-            }
-        })
-    )
-    return countGoalWork(doneTasks.flat())
 }
 
 /** Today's applied plan record (null when none). Owner-readable, server-written. */

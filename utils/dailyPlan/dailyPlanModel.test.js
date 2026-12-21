@@ -15,17 +15,14 @@ import {
     RULE_FOCUS,
     RULE_MILESTONE_AT_RISK,
     RULE_RANKED,
-    RULE_WORKED_ON_YESTERDAY,
     RULE_YOUR_MUST,
     buildMustRequest,
     buildMustView,
     buildPlanCandidates,
     compareByFit,
-    countGoalWork,
     countWorkdaysLeft,
     getDefaultDestinationKey,
     getDestinationDate,
-    getGoalWorkDay,
     isMilestoneImminent,
     proposeMust,
     togglePriority,
@@ -270,8 +267,8 @@ describe('milestones from the real goal data', () => {
 })
 
 describe('proposeMust', () => {
-    const propose = (openTasksMap, { held, goalWork, ...extra } = {}) =>
-        Object.fromEntries(proposeMust(build(openTasksMap, extra).candidates, new Set(held), goalWork))
+    const propose = (openTasksMap, { held, ...extra } = {}) =>
+        Object.fromEntries(proposeMust(build(openTasksMap, extra).candidates, new Set(held)))
 
     it('fills up to 3, project order first, then your priority', () => {
         expect(
@@ -318,78 +315,6 @@ describe('proposeMust', () => {
             ['client:wed', RULE_MILESTONE_AT_RISK],
             ['product:p1', RULE_RANKED],
         ])
-    })
-
-    describe('goals worked on yesterday (AT-3152)', () => {
-        const inGoal = (id, parentGoalId, fields) => task(id, { parentGoalId, ...fields })
-        const openTasksMap = {
-            product: { p1: task('p1'), p2: task('p2'), p3: task('p3') },
-            private: {
-                once: inGoal('once', 'g1'),
-                often: inGoal('often', 'g2'),
-                often2: inGoal('often2', 'g2'),
-                idle: inGoal('idle', 'g3'),
-            },
-        }
-        const goalWork = { 'private:g1': 1, 'private:g2': 4 }
-
-        it('take at most 2 places, the goal with the most finished tasks first', () => {
-            expect(Object.entries(propose(openTasksMap, { goalWork }))).toEqual([
-                ['private:often', RULE_WORKED_ON_YESTERDAY],
-                ['private:often2', RULE_WORKED_ON_YESTERDAY],
-                ['product:p1', RULE_RANKED],
-            ])
-        })
-
-        it('a held or Do later task leaves its place to the next one', () => {
-            const later = { ...openTasksMap.private, often2: inGoal('often2', 'g2', { priority: 'do_later' }) }
-            const proposal = propose({ ...openTasksMap, private: later }, { goalWork, held: ['private:often'] })
-            expect(proposal).toEqual({
-                'private:once': RULE_WORKED_ON_YESTERDAY,
-                'product:p1': RULE_RANKED,
-                'product:p2': RULE_RANKED,
-            })
-        })
-
-        it('come after a milestone at risk, which keeps its own reason', () => {
-            const goalsByProject = { private: { g2: goal('g2', dayAt(10, 23)) } }
-            expect(propose(openTasksMap, { goalWork, goalsByProject })).toEqual({
-                'private:often': RULE_MILESTONE_AT_RISK,
-                'private:often2': RULE_MILESTONE_AT_RISK,
-                'private:once': RULE_WORKED_ON_YESTERDAY,
-            })
-        })
-
-        it('nothing known about yesterday: the project order as before', () => {
-            const before = propose(openTasksMap)
-            expect(Object.keys(before)).toEqual(['product:p1', 'product:p2', 'product:p3'])
-            expect(propose(openTasksMap, { goalWork: {} })).toEqual(before)
-        })
-
-        it('counts own work only: no meetings, emails, recurring tasks, subtasks or tasks without a goal', () => {
-            const done = fields => ({ projectId: 'private', parentGoalId: 'g1', recurrence: 'never', ...fields })
-            expect(
-                countGoalWork([
-                    done(),
-                    done({ recurrence: undefined }),
-                    done({ projectId: 'product' }),
-                    done({ calendarData: {} }),
-                    done({ gmailData: {} }),
-                    done({ recurrence: 'daily' }),
-                    done({ recurrence: { type: 'weekly' } }),
-                    done({ parentId: 'x' }),
-                    done({ parentGoalId: null }),
-                ])
-            ).toEqual({ 'private:g1': 2, 'product:g1': 1 })
-        })
-
-        it('yesterday is the day before, on a Monday the Friday', () => {
-            const dayFor = (month, day) =>
-                getGoalWorkDay(new Date(2026, month, day, 9, 0).getTime()).format('YYYY-MM-DD')
-            expect(dayFor(10, 23)).toBe('2026-11-20') // Monday
-            expect(dayFor(10, 24)).toBe('2026-11-23')
-            expect(dayFor(10, 22)).toBe('2026-11-21') // Sunday
-        })
     })
 
     it('never proposes Do later, observed or held tasks', () => {

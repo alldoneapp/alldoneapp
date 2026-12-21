@@ -1027,6 +1027,11 @@ the rules case in `firestoreRules.emulator.test.js`. Verified once (not in CI) w
 `authenticatedContext('u1')` clients against the Firestore emulator and the real rules: the session
 elsewhere in the app had the cards ~80ms after the other, a fresh session caught up, a race converged.
 
+**A task the user asked Anna for makes no red card (AT-3327).** Cards follow the followed unread
+counters, so the fix is server-side: the created/followed feeds of a task asked in a typed turn and
+the automatic goal routing on the creator's own task do not count as unread for that user
+(`acknowledgedUserIds`, see `notes-tasks-feeds.md`, "A task you asked for is not unread for you").
+
 **Returning to a busy Assistant Mode (AT-3293).** In `useAnnaActivityNotices`, chat arrivals
 from one snapshot share one 300ms check of the unread list and one state update. Individual reads
 and shared copies still cancel just their own ids. Each later snapshot gets its own deadline.

@@ -4438,8 +4438,6 @@
     "dailyPlan observed": "observed",
     "dailyPlan reason your must": "already a Must",
     "dailyPlan reason focus": "your focus task",
-    "dailyPlan reason yesterday": "you worked on this goal yesterday",
-    "dailyPlan reason friday": "you worked on this goal on Friday",
     "dailyPlan reason ranked": "suggested by Anna",
     "dailyPlan milestone date": "Milestone {{date}}",
     "dailyPlan milestone overdue": "Milestone {{date}} overdue",

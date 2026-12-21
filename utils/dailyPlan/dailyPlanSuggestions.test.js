@@ -149,22 +149,3 @@ test('a failed prediction is not "0 days measured"', () => {
     expect(readMeasuredDays({ predictionDays: 0, tasks: [{ key: 'team:a' }] })).toBeNull()
     expect(readMeasuredDays(null)).toBeNull()
 })
-
-test('a task of a goal worked on yesterday is offered but not ticked, and may be proposed as a Must (AT-3152)', () => {
-    const { candidates, projectIds } = buildPlanCandidates({
-        openTasksMap: { team: { a: task('a', { parentGoalId: 'g' }), b: task('b') } },
-        projectOrder: ['team'],
-        userId: 'u1',
-        endOfDay: END_OF_DAY,
-        nowMs: NOW,
-    })
-    const suggested = getSuggestedCandidates(candidates, readPredictions(inboxDay), undefined, { 'team:g': 2 })
-    const view = buildSuggestionView(candidates, projectIds, suggested)
-    expect(view.rows.map(row => row.key).sort()).toEqual(['team:a', 'team:b'])
-    expect(view.ticked.map(row => row.key)).toEqual(['team:b'])
-    expect([...getHeldKeys(suggested)]).toEqual(['team:b'])
-    expect(view.projects[0].preselected).toBe(true) // the project itself is still a reliable one
-    const { offered } = buildSuggestionRequest(view, suggested)
-    expect(offered.find(item => item.taskId === 'a').preselected).toBe(false)
-    expect([...getHeldKeys(suggested, { 'team:a': true })].sort()).toEqual(['team:a', 'team:b'])
-})
