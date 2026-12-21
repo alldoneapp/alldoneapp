@@ -141,7 +141,7 @@ async function readMust(page) {
             return { projectId: id(node).replace('daily-plan-must-project-', ''), rows, text: node.innerText }
         })
         const read = name => document.querySelector(`[data-testid="${name}"]`)?.innerText || ''
-        return { projects, throughput: read('daily-plan-throughput'), button: read('daily-plan-apply') }
+        return { projects, title: read('daily-plan-title'), button: read('daily-plan-apply') }
     })
 }
 
@@ -163,7 +163,7 @@ async function assertCounts(page, label) {
     })
     const rows = view.projects.flatMap(project => project.rows)
     const must = rows.filter(row => row.must).map(row => row.key)
-    assert.match(view.throughput, new RegExp(`\\b${rows.length}\\b[^.]*still open`), `${label}: ${view.throughput}`)
+    assert.equal(view.title, `You still have ${rows.length} open tasks`, label)
     assert.match(view.button, new RegExp(`Set ${must.length} Must`), `${label}: ${view.button}`)
     const should = rows.filter(row => row.should).map(row => row.key)
     if (should.length > 0)
@@ -200,9 +200,12 @@ async function main() {
                 const page = await openPage(browser, base, 'scenario=normal', { width: 1280, height: 900 }, problems)
                 await page.click(tid('daily-plan-open'))
                 await page.waitForSelector(tid('daily-plan-must'))
-                assert.match(await text(page, 'daily-plan-modal'), /Your open tasks for today/)
+                assert.match(
+                    await text(page, 'daily-plan-modal'),
+                    /You still have 34 open tasks\s+Decide which ones matter most to you today\./
+                )
                 const first = await assertCounts(page, 'initial')
-                assert.match(first.throughput, /you usually finish 30–35 tasks\. Today 34 tasks are still open\./)
+                assert.match(await text(page, 'daily-plan-throughput'), /you usually finish 30–35 tasks\.$/)
                 assert.deepEqual(
                     first.projects.map(project => project.projectId),
                     ['product', 'client', 'home']
@@ -211,6 +214,15 @@ async function main() {
                 assert(first.must.length >= 3)
                 await noHorizontalOverflow(page, 'must desktop')
                 await shot(page, '1-must-desktop')
+
+                // Everything off with one tap; opened again, the proposal is back because nothing was written.
+                await page.click(tid('daily-plan-clear-priorities'))
+                assert.equal(await page.locator('[role="switch"][aria-checked="true"]').count(), 0)
+                assert.equal(await text(page, 'daily-plan-apply'), 'Continue without Must or Should')
+                await page.click(tid('daily-plan-close'))
+                await page.click(tid('daily-plan-open'))
+                await page.waitForSelector(tid('daily-plan-must'))
+                assert.deepEqual((await assertCounts(page, 'opened again')).must, first.must)
 
                 // One tap away, one tap added; no row moves.
                 const off = first.must[0]
@@ -275,12 +287,18 @@ async function main() {
                 const page = await openPage(browser, base, query, { width: 1280, height: 900 }, problems)
                 await page.click(tid('daily-plan-open'))
                 await page.waitForSelector(tid('daily-plan-must'))
-                const line = await text(page, 'daily-plan-throughput')
+                const line = (await text(page, 'daily-plan-must-intro')).replace(
+                    /\s*Switch off all Must and Should$/,
+                    ''
+                )
                 await page.close()
                 return line
             }
-            assert.match(await open('scenario=normal&done=12'), /Today you have finished 12, 34 are still open\.$/)
-            assert.equal(await open('scenario=normal&nostats'), 'Today 34 tasks are still open.')
+            assert.match(await open('scenario=normal&done=12'), /30–35 tasks\. Already finished today: 12\.$/)
+            assert.equal(
+                await open('scenario=normal&nostats'),
+                'Anna suggests 3 as Must. Tap Should or Must on a task.'
+            )
         })
 
         await check('milestone at risk: proposed ahead of the project order with its reason', async () => {
@@ -321,30 +339,41 @@ async function main() {
                     /0 of 3 ticked\s*prediction less reliable/
                 )
                 assert.equal(await page.locator('[data-testid^="daily-plan-postpone-date-"]').count(), 10)
-                // No hierarchy: every task starts at the left edge of its project line.
-                const lefts = await page.evaluate(() => {
-                    const left = node => Math.round(node.getBoundingClientRect().left)
-                    return [
-                        ...document.querySelectorAll(
-                            '[data-testid^="daily-plan-postpone-project-"], [data-testid^="daily-plan-postpone-product:"]'
+                // Goal cards start at the project line, and all rows at one edge just inside them.
+                const lefts = await page.evaluate(() =>
+                    ['project-', 'product:', 'client:', 'home:'].map(name => [
+                        ...new Set(
+                            [...document.querySelectorAll(`[data-testid^="daily-plan-postpone-${name}"]`)].map(node =>
+                                Math.round(node.getBoundingClientRect().left)
+                            )
                         ),
-                    ].map(left)
+                    ])
+                )
+                const [[projectLeft], ...rowLefts] = lefts
+                assert.deepEqual([...new Set(rowLefts.flat())], [projectLeft + 9], `row edges: ${lefts}`)
+                // Clearly apart: the next project starts well below the last card.
+                const gaps = await page.evaluate(() => {
+                    const boxes = [...document.querySelectorAll('[data-testid^="daily-plan-postpone-project-"]')]
+                    return boxes.slice(1).map((node, i) => {
+                        const [above, below] = [boxes[i], node].map(box => box.getBoundingClientRect())
+                        return Math.round(below.top - above.bottom)
+                    })
                 })
-                assert.equal(new Set(lefts).size, 1, `rows are indented: ${lefts}`)
+                assert(gaps.length > 0 && gaps.every(gap => gap === 32), `project gaps: ${gaps}`)
                 await shot(page, `6-suggestions-${label}`)
-                // Usually 30–35, 20 finished today: green up to 15, yellow up to 22 (35 + 20 %), then red.
+                // Usually 30–35: green up to 35, yellow up to 42. 20 finished + 27 left = 47, 12 beyond green.
                 const full = await openPage(browser, base, `${query}&done=20`, viewport, problems)
                 await full.click(tid('daily-plan-open'))
                 await full.waitForSelector(tid('daily-plan-load-bar'))
                 assert.equal(await text(full, 'daily-plan-load-over'), '12 too many')
                 const bar = await full.locator(tid('daily-plan-load-bar')).boundingBox()
                 for (const [level, count] of [
-                    ['fits', 15],
+                    ['fits', 35],
                     ['tight', 7],
                     ['over', 12],
                 ]) {
                     const zone = await full.locator(tid(`daily-plan-load-zone-${level}`)).boundingBox()
-                    assert(Math.abs(zone.width / bar.width - count / 34) < 0.01, `${level} ${zone.width}/${bar.width}`)
+                    assert(Math.abs(zone.width / bar.width - count / 54) < 0.01, `${level} ${zone.width}/${bar.width}`)
                 }
                 await noHorizontalOverflow(full, `too many ${label}`)
                 await shot(full, `13-too-many-${label}`)
@@ -352,7 +381,7 @@ async function main() {
                 // The slider: fewer or more tasks, and the numbers for today with it.
                 const slider = page.locator(tid('daily-plan-certainty-slider'))
                 const numbers = async () => {
-                    const left = Number((await text(page, 'daily-plan-load-left')).match(/^(\d+) tasks are left/)[1])
+                    const left = Number(await text(page, 'daily-plan-load-left'))
                     const button = await text(page, 'daily-plan-suggestions-apply')
                     const moved = Number(button.match(/\d+/)?.[0] || 0)
                     assert.equal(moved + left, 34, `${button}, ${left} left`)

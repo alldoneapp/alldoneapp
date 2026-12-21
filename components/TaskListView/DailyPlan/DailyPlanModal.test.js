@@ -44,6 +44,11 @@ jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({
     __esModule: true,
     default: ({ children, content }) => [children, content],
 }))
+// Its progress colors are all the dialog uses; the real module loads the whole app.
+jest.mock('../../GoalsView/GoalsHelper', () => ({
+    DYNAMIC_PERCENT: 'DYNAMIC_PERCENT',
+    progressMap: { DYNAMIC_PERCENT: {} },
+}))
 // react-test-renderer cannot render a portal into document.body.
 jest.mock('react-dom', () => ({ ...jest.requireActual('react-dom'), createPortal: node => node }))
 let mockDuePopup = null
@@ -234,6 +239,21 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
         expect(textOf(tree, 'daily-plan-apply')).toBe('dailyPlan must apply {"count":4}')
     })
 
+    it('one tap switches every Must and Should off, also the stored ones; nothing is written before Apply', async () => {
+        const applyPlan = jest.fn(() => Promise.resolve({ skipped: [] }))
+        const tree = await render({ applyPlan })
+        press(tree, 'daily-plan-should-client:c1')
+        press(tree, 'daily-plan-clear-priorities')
+        expect(mustKeys(tree)).toEqual([])
+        expect(textOf(tree, 'daily-plan-apply')).toBe('dailyPlan must apply none')
+        expect(exists(tree, 'daily-plan-clear-priorities')).toBe(false) // nothing left to switch off
+        expect(applyPlan).not.toHaveBeenCalled()
+        await pressAsync(tree, 'daily-plan-apply') // the user's own Must and Should are taken away
+        const sent = applyPlan.mock.calls[0][0]
+        expect(sent.every(item => item.decision === 'keep')).toBe(true)
+        expect(sent.find(item => item.taskId === 'b').priority).toBe('none')
+    })
+
     it('Should is a second button per task: sets and removes the priority, never together with Must', async () => {
         const applyPlan = jest.fn(() => Promise.resolve({ skipped: [] }))
         const tree = await render({ applyPlan })
@@ -399,21 +419,23 @@ describe('DailyPlanDialog — what the user usually finishes', () => {
     const line = async doneByDay =>
         textOf(await render({ loadDoneTasks: () => Promise.resolve(doneByDay) }), 'daily-plan-throughput')
 
-    it('puts the usual range next to what is open today', async () => {
+    it('says what is usual', async () => {
         const text = await line(everyDay(30))
         expect(text).toMatch(/dailyPlan usual (workday|weekend) \{"range":"3\d(–35)?"\}/)
-        expect(text).toContain('dailyPlan open today {"count":9}')
     })
 
     it('counts what is already done today', async () => {
-        expect(await line(everyDay(30, 12))).toContain('dailyPlan open after done {"done":12,"count":9}')
+        expect(await line(everyDay(30, 12))).toContain('dailyPlan done today {"done":12}')
     })
 
     it('only says what is open when the statistics are missing or cannot be read', async () => {
-        expect(await line({})).toBe('dailyPlan open today {"count":9}')
-        expect(await line(null)).toBe('dailyPlan open today {"count":9}')
+        for (const doneByDay of [{}, null]) {
+            const tree = await render({ loadDoneTasks: () => Promise.resolve(doneByDay) })
+            expect(exists(tree, 'daily-plan-throughput')).toBe(false)
+        }
         const failed = await render({ loadDoneTasks: () => Promise.reject(new Error('x')) })
-        expect(textOf(failed, 'daily-plan-throughput')).toBe('dailyPlan open today {"count":9}')
+        expect(exists(failed, 'daily-plan-throughput')).toBe(false)
+        expect(textOf(failed, 'daily-plan-title')).toBe('dailyPlan must title {"count":9}')
     })
 
     it('asks for all projects of the sidebar, not only those with open tasks', async () => {
@@ -519,7 +541,7 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
                     .find(node => node.props['data-testid'] === 'daily-plan-certainty-slider')
                     .props.onChange({ target: { value: String(value) } })
             )
-        const left = tree => params(textOf(tree, 'daily-plan-load-left'), 'dailyPlan load left').count
+        const left = tree => Number(textOf(tree, 'daily-plan-load-left'))
 
         it('the slider changes the list, and the numbers follow it and every tick', async () => {
             const tree = await render({ loadInboxDay: () => day })
@@ -542,20 +564,27 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
             const widthOf = (tree, testID) => StyleSheet.flatten(findAll(tree, testID)[0].props.style).width
             const badge = tree => textOf(tree, 'daily-plan-load-over')
 
-            const tree = await loadOf(usually(5, 0)) // 7 of 9 open tasks are left
+            const tree = await loadOf(usually(5, 0)) // 7 of 9 open tasks would be left
+            expect(['open', 'moved', 'left'].map(name => textOf(tree, `daily-plan-load-${name}`))).toEqual([
+                '9',
+                '2',
+                '7',
+            ])
             expect(badge(tree)).toBe('dailyPlan load over {"count":2}')
-            expect(textOf(tree, 'daily-plan-load-explanation')).toContain('dailyPlan load zones {"green":5,"yellow":6}')
             const zone = widthOf(tree, 'daily-plan-load-zone-fits')
             expect(parseFloat(zone)).toBeCloseTo((5 / 9) * 100)
             expect(parseFloat(widthOf(tree, 'daily-plan-load-zone-tight'))).toBeCloseTo((1 / 9) * 100)
             slide(tree, 60)
             expect(badge(tree)).toBe('dailyPlan load tight {"count":1}')
             expect(widthOf(tree, 'daily-plan-load-zone-fits')).toBe(zone) // the zones stand still
-            expect(badge(await loadOf(usually(8, 1)))).toBe('dailyPlan load fits')
 
-            const reached = await loadOf(usually(8, 8))
-            expect(exists(reached, 'daily-plan-load-over')).toBe(false)
-            expect(textOf(reached, 'daily-plan-load-explanation')).toContain('dailyPlan load reached')
+            // Finished tasks count as part of the day: green stays at the usual 8. The device keeps the 60 %, so 6 are left.
+            const started = await loadOf(usually(8, 1))
+            expect(badge(started)).toContain('dailyPlan load fits')
+            expect(textOf(started, 'daily-plan-load-total')).toContain('dailyPlan load total {"count":7}')
+            expect(textOf(started, 'daily-plan-load-total')).toContain('dailyPlan load sum {"done":1,"left":6}')
+            expect(parseFloat(widthOf(started, 'daily-plan-load-zone-fits'))).toBeCloseTo((8 / 10) * 100)
+            expect(badge(await loadOf(usually(8, 8)))).toBe('dailyPlan load over {"count":6}')
             const unknown = await loadOf(() => null)
             expect(exists(unknown, 'daily-plan-load-bar')).toBe(false)
             expect(exists(unknown, 'daily-plan-load-explanation')).toBe(false)
@@ -628,7 +657,7 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
         expect(params(textOf(tree, 'daily-plan-suggestions-result'), 'dailyPlan suggestion result')).toEqual({
             count: 2,
         })
-        expect(params(textOf(tree, 'daily-plan-throughput'), 'dailyPlan open today')).toEqual({ count: 7 })
+        expect(params(textOf(tree, 'daily-plan-title'), 'dailyPlan must title')).toEqual({ count: 7 })
     })
 
     it('skipping never proposes a ticked task as a Must; an unticked one may be', async () => {

@@ -2,86 +2,98 @@ import React from 'react'
 import { Text, View } from 'react-native'
 
 import { translate } from '../../../i18n/TranslationService'
-import { getDayRoom, LOAD_FITS, LOAD_OVER, LOAD_TIGHT } from '../../../utils/dailyPlan/dailyThroughput'
+import { getDayLoad, LOAD_FITS, LOAD_OVER, LOAD_TIGHT } from '../../../utils/dailyPlan/dailyThroughput'
 import { planStyles as s } from './dailyPlanStyles'
 import { getUsualText, translateCount } from './dailyPlanText'
 
 const LEVEL_STYLE = { [LOAD_FITS]: s.loadGreen, [LOAD_TIGHT]: s.loadYellow, [LOAD_OVER]: s.loadRed }
 
+function Count({ sign, value, label, name, strong }) {
+    return (
+        <View style={[s.loadCount, name === 'moved' && { flexShrink: 0 }]}>
+            <Text style={[s.loadNumber, !strong && s.loadNumberQuiet]}>
+                {sign ? `${sign} ` : ''}
+                <Text testID={`daily-plan-load-${name}`}>{value}</Text>
+            </Text>
+            <Text style={s.infoText}>{label}</Text>
+        </View>
+    )
+}
+
 /**
- * What stays for today next to what the user usually still finishes: the number, a badge (fits, or how many
- * are beyond the green zone), and a bar with a green, a yellow and a red zone. `openCount` (everything open now) is the bar's full
- * width, so the zones stand still while the slider moves the rest. Without enough statistics only the number.
+ * What postponing does to today: open − postponed = would be left. Below it, when the statistics know what is usual,
+ * the whole day (finished + left) on a bar with a green, a yellow and a red zone and a badge (fits, or how many are
+ * beyond green). The bar's full width is the day with nothing postponed, so the zones stand still under the slider.
  */
 export default function DailyPlanDayLoad({ leftCount, openCount, throughput }) {
-    const fit = getDayRoom(throughput, leftCount)
-    // The usual amount is reached already: then everything open is extra, and zones of 0 say nothing.
-    const showZones = !!fit && fit.green > 0
-    const scale = showZones ? Math.max(openCount, fit.yellow) : 1
+    const load = getDayLoad(throughput, leftCount)
+    const scale = load ? Math.max(throughput.doneToday + openCount, load.yellow) : 1
     const percent = count => `${(count / scale) * 100}%`
-    const zones = showZones
+    const zones = load
         ? [
-              { level: LOAD_FITS, from: 0, to: fit.green },
-              { level: LOAD_TIGHT, from: fit.green, to: fit.yellow },
-              { level: LOAD_OVER, from: fit.yellow, to: scale },
+              { level: LOAD_FITS, from: 0, to: load.green },
+              { level: LOAD_TIGHT, from: load.green, to: load.yellow },
+              { level: LOAD_OVER, from: load.yellow, to: scale },
           ].filter(({ from, to }) => to > from)
         : []
     const badge = {
-        [LOAD_FITS]: () => translate('dailyPlan load fits'),
-        [LOAD_TIGHT]: () => translate('dailyPlan load tight', { count: fit.over }),
-        [LOAD_OVER]: () => translate('dailyPlan load over', { count: fit.over }),
+        [LOAD_FITS]: 'dailyPlan load fits',
+        [LOAD_TIGHT]: 'dailyPlan load tight',
+        [LOAD_OVER]: 'dailyPlan load over',
     }
-    const explanation = [
-        showZones && translate('dailyPlan load zones', { green: fit.green, yellow: fit.yellow }),
-        !!fit && !showZones && translate('dailyPlan load reached'),
-        getUsualText(throughput),
-        throughput?.doneToday > 0 && translate('dailyPlan certainty done', { done: throughput.doneToday }),
-    ].filter(Boolean)
     return (
         <View style={s.load} testID="daily-plan-load">
-            <View style={s.loadLine}>
-                <Text style={s.introText} testID="daily-plan-load-left">
-                    {translateCount('dailyPlan load left', leftCount)}
-                </Text>
-                {showZones && (
-                    <View style={[s.loadBadge, LEVEL_STYLE[fit.level]]}>
-                        <Text style={s.loadBadgeText} testID="daily-plan-load-over">
-                            {badge[fit.level]()}
-                        </Text>
-                    </View>
-                )}
+            <View style={s.loadCounts}>
+                <Count name="open" value={openCount} label={translate('dailyPlan load open')} />
+                <Count name="moved" sign="−" value={openCount - leftCount} label={translate('dailyPlan load moved')} />
+                <Count name="left" sign="=" value={leftCount} label={translate('dailyPlan load left')} strong />
             </View>
-            {showZones && (
-                <View style={s.loadBar} testID="daily-plan-load-bar" aria-hidden={true}>
-                    {zones.map(({ level, from, to }) => (
-                        <React.Fragment key={level}>
-                            <View
-                                style={[
-                                    s.loadPart,
-                                    LEVEL_STYLE[level],
-                                    s.loadZone,
-                                    { left: percent(from), width: percent(to - from) },
-                                ]}
-                                testID={`daily-plan-load-zone-${level}`}
-                            />
-                            <View
-                                style={[
-                                    s.loadPart,
-                                    LEVEL_STYLE[level],
-                                    {
-                                        left: percent(from),
-                                        width: percent(Math.max(0, Math.min(leftCount, to) - from)),
-                                    },
-                                ]}
-                            />
-                        </React.Fragment>
-                    ))}
-                </View>
-            )}
-            {explanation.length > 0 && (
-                <Text style={s.infoText} testID="daily-plan-load-explanation">
-                    {explanation.join(' ')}
-                </Text>
+            {!!load && (
+                <>
+                    <View style={s.loadLine}>
+                        <Text style={s.certaintyLabel} testID="daily-plan-load-total">
+                            {translateCount('dailyPlan load total', load.total)}
+                            {throughput.doneToday > 0 && (
+                                <Text style={s.infoText}>
+                                    {`  ${translate('dailyPlan load sum', { done: throughput.doneToday, left: leftCount })}`}
+                                </Text>
+                            )}
+                        </Text>
+                        <View style={[s.loadBadge, LEVEL_STYLE[load.level]]}>
+                            <Text style={s.loadBadgeText} testID="daily-plan-load-over">
+                                {translate(badge[load.level], { count: load.over })}
+                            </Text>
+                        </View>
+                    </View>
+                    <View style={s.loadBar} testID="daily-plan-load-bar" aria-hidden={true}>
+                        {zones.map(({ level, from, to }) => (
+                            <React.Fragment key={level}>
+                                <View
+                                    style={[
+                                        s.loadPart,
+                                        LEVEL_STYLE[level],
+                                        s.loadZone,
+                                        { left: percent(from), width: percent(to - from) },
+                                    ]}
+                                    testID={`daily-plan-load-zone-${level}`}
+                                />
+                                <View
+                                    style={[
+                                        s.loadPart,
+                                        LEVEL_STYLE[level],
+                                        {
+                                            left: percent(from),
+                                            width: percent(Math.max(0, Math.min(load.total, to) - from)),
+                                        },
+                                    ]}
+                                />
+                            </React.Fragment>
+                        ))}
+                    </View>
+                    <Text style={s.infoText} testID="daily-plan-load-explanation">
+                        {`${translate('dailyPlan load zones', load)} ${getUsualText(throughput)}`}
+                    </Text>
+                </>
             )}
         </View>
     )

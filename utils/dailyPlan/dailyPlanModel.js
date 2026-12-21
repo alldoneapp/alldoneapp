@@ -202,6 +202,7 @@ const setGoalGroups = (candidates, getGoal, positions) => {
             id: goal.id,
             name: goal.extendedName || goal.name || '',
             progress: Number(goal.progress === DYNAMIC_PERCENT ? goal.dynamicProgress : goal.progress) || 0,
+            dynamic: goal.progress === DYNAMIC_PERCENT,
         }
         candidate.goalRank = goal ? position : Number.MAX_SAFE_INTEGER
     })
@@ -424,6 +425,16 @@ export const togglePriority = (row, priority) => {
         ? TASK_PRIORITY_SHOULD_DO
         : TASK_PRIORITY_NONE
 }
+
+/** The user's choices after switching every Must and Should of the list off at once. */
+export const clearPriorities = (view, overrides) => ({
+    ...overrides,
+    ...Object.fromEntries(
+        view.rows
+            .filter(row => !row.candidate.isObservedTask && isForToday(row.priority))
+            .map(row => [row.key, TASK_PRIORITY_NONE])
+    ),
+})
 
 /**
  * Every task still open today, per project in display order, with its `priority` for today: Must, Should or none of

@@ -27,11 +27,11 @@ function Checkbox({ checked }) {
  * One task with how far it moves (grey "• In 1 week" behind the name, as in the postpone popup) and the date.
  * A tap on the date opens the app's postpone popup.
  */
-function PostponeRow({ row, ticked, onTick, onPickDate, onLeave, nowMs }) {
+function PostponeRow({ row, last, ticked, onTick, onPickDate, onLeave, nowMs }) {
     const { candidate, destinationKey } = row
     const dateText = getDestinationDateText(destinationKey, nowMs)
     return (
-        <View style={s.taskRow}>
+        <View style={[s.taskRow, last && s.taskRowLast]}>
             <TouchableOpacity
                 testID={`daily-plan-postpone-${row.key}`}
                 style={s.tickArea}
@@ -63,12 +63,12 @@ function PostponeRow({ row, ticked, onTick, onPickDate, onLeave, nowMs }) {
 
 /** The tasks Anna is sure about, per project and goal, each with its date. */
 export function PostponeList({ projects, projectsById, isTicked, onTick, onPickDate, onLeave, getNote, nowMs }) {
-    return projects.map(project => {
+    return projects.map((project, index) => {
         const { projectId, rows, goals, tickedCount } = project
         const allTicked = tickedCount === rows.length
         const note = getNote?.(project)
         return (
-            <View key={projectId} testID={`daily-plan-postpone-project-${projectId}`}>
+            <View key={projectId} style={index > 0 && s.projectGap} testID={`daily-plan-postpone-project-${projectId}`}>
                 <DailyPlanProjectLine
                     project={projectsById[projectId]}
                     meta={translate('dailyPlan ticked of', { ticked: tickedCount, total: rows.length })}
@@ -84,13 +84,15 @@ export function PostponeList({ projects, projectsById, isTicked, onTick, onPickD
                     </TouchableOpacity>
                 </DailyPlanProjectLine>
                 <DailyPlanGoalGroups
+                    project={projectsById[projectId]}
                     projectId={projectId}
                     goals={goals}
                     onLeave={onLeave}
-                    renderRow={row => (
+                    renderRow={(row, last) => (
                         <PostponeRow
                             key={row.key}
                             row={row}
+                            last={last}
                             ticked={isTicked(row)}
                             onTick={onTick}
                             onPickDate={onPickDate}

@@ -46,15 +46,16 @@ export const LOAD_TIGHT = 'tight'
 export const LOAD_OVER = 'over'
 
 /**
- * What of `leftCount` open tasks still fits into today (zones chosen by the owner, 2026-12-21). "Usually 44–55", 15
- * done: `green` up to 40 (the most the user usually finishes), `yellow` up to 51 (20 % more than that on the whole
- * day, at least one task), red beyond. `over` = tasks beyond green. Null when "usually" is not known.
+ * The whole day against what the user usually finishes (zones chosen by the owner, 2026-12-21): `total` = finished
+ * today plus `leftCount`. "Usually 44–55": `green` up to 55, `yellow` up to 66 (20 % more, at least one task), red
+ * beyond. `over` = how many of the open tasks are beyond green. Null when "usually" is not known.
  */
-export const getDayRoom = (throughput, leftCount) => {
+export const getDayLoad = (throughput, leftCount) => {
     if (!throughput?.usual) return null
-    const { usual, doneToday } = throughput
-    const green = Math.max(0, usual.max - doneToday)
-    const yellow = Math.max(0, Math.ceil((usual.max * 12) / 10) - doneToday)
-    const level = leftCount <= green ? LOAD_FITS : leftCount <= yellow ? LOAD_TIGHT : LOAD_OVER
-    return { green, yellow, over: Math.max(0, leftCount - green), level }
+    const green = throughput.usual.max
+    const yellow = Math.ceil((green * 12) / 10)
+    const total = throughput.doneToday + leftCount
+    const over = Math.min(leftCount, Math.max(0, total - green))
+    const level = over === 0 ? LOAD_FITS : total <= yellow ? LOAD_TIGHT : LOAD_OVER
+    return { total, green, yellow, over, level }
 }

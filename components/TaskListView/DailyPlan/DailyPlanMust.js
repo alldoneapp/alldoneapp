@@ -10,21 +10,33 @@ import DailyPlanTaskName from './DailyPlanTaskName'
 import { planStyles as s } from './dailyPlanStyles'
 import { getMustReason, getUsualText, translateCount } from './dailyPlanText'
 
-/** How much the user usually finishes next to what is open now, and what a tap does. */
-export function MustIntro({ throughput, openCount, proposedCount }) {
-    const usual = getUsualText(throughput)
+/** Under the title: what Anna proposes and what a tap does, then what a usual day looks like (when known). */
+export function MustIntro({ throughput, proposedCount, onClear }) {
+    const day = [
+        getUsualText(throughput),
+        throughput?.doneToday > 0 && translate('dailyPlan done today', { done: throughput.doneToday }),
+    ].filter(Boolean)
     return (
         <View style={s.intro} testID="daily-plan-must-intro">
-            <Text style={s.introText} testID="daily-plan-throughput">
-                {!!usual && `${usual} `}
-                {throughput?.doneToday > 0
-                    ? translateCount('dailyPlan open after done', openCount, { done: throughput.doneToday })
-                    : translateCount('dailyPlan open today', openCount)}
-            </Text>
-            <Text style={s.introHint}>
+            <Text style={s.introText}>
                 {proposedCount > 0 && `${translateCount('dailyPlan must proposed', proposedCount)} `}
                 {translate('dailyPlan must hint')}
             </Text>
+            {day.length > 0 && (
+                <Text style={s.introHint} testID="daily-plan-throughput">
+                    {day.join(' ')}
+                </Text>
+            )}
+            {!!onClear && (
+                <TouchableOpacity
+                    style={s.clearAll}
+                    testID="daily-plan-clear-priorities"
+                    accessibilityRole="button"
+                    onPress={onClear}
+                >
+                    <Text style={s.linkText}>{translate('dailyPlan must clear')}</Text>
+                </TouchableOpacity>
+            )}
         </View>
     )
 }
@@ -51,7 +63,7 @@ function PriorityButton({ row, priority, name, onTap }) {
 }
 
 /** One task with its Should and its Must button. An observed task has none: its priority belongs to its owner. */
-function MustRow({ row, onTap, onLeave, nowMs }) {
+function MustRow({ row, last, onTap, onLeave, nowMs }) {
     const { candidate } = row
     const isMust = row.priority === TASK_PRIORITY_MUST_DO
     const reason = candidate.isObservedTask
@@ -60,7 +72,10 @@ function MustRow({ row, onTap, onLeave, nowMs }) {
           ? getMustReason(row, nowMs)
           : ''
     return (
-        <View style={s.taskRow} testID={`daily-plan-${candidate.isObservedTask ? 'must-observed' : 'row'}-${row.key}`}>
+        <View
+            style={[s.taskRow, last && s.taskRowLast]}
+            testID={`daily-plan-${candidate.isObservedTask ? 'must-observed' : 'row'}-${row.key}`}
+        >
             <View style={s.rowText}>
                 <View style={s.taskNameLine}>
                     <DailyPlanTaskName candidate={candidate} onLeave={onLeave} />
@@ -81,8 +96,8 @@ function MustRow({ row, onTap, onLeave, nowMs }) {
 
 /** Everything that is open today, per project and goal, each task with its Should and Must button. */
 export function MustList({ projects, projectsById, onTap, onLeave, nowMs }) {
-    return projects.map(({ projectId, rows, goals, mustCount, shouldCount }) => (
-        <View key={projectId} testID={`daily-plan-must-project-${projectId}`}>
+    return projects.map(({ projectId, rows, goals, mustCount, shouldCount }, index) => (
+        <View key={projectId} style={index > 0 && s.projectGap} testID={`daily-plan-must-project-${projectId}`}>
             <DailyPlanProjectLine
                 project={projectsById[projectId]}
                 meta={translate(shouldCount > 0 ? 'dailyPlan must should of open' : 'dailyPlan must of open', {
@@ -92,10 +107,13 @@ export function MustList({ projects, projectsById, onTap, onLeave, nowMs }) {
                 })}
             />
             <DailyPlanGoalGroups
+                project={projectsById[projectId]}
                 projectId={projectId}
                 goals={goals}
                 onLeave={onLeave}
-                renderRow={row => <MustRow key={row.key} row={row} onTap={onTap} onLeave={onLeave} nowMs={nowMs} />}
+                renderRow={(row, last) => (
+                    <MustRow key={row.key} row={row} last={last} onTap={onTap} onLeave={onLeave} nowMs={nowMs} />
+                )}
             />
         </View>
     ))

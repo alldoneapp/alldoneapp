@@ -1,6 +1,6 @@
 import moment from 'moment'
 
-import { getDayRoom, getThroughput, toDayNumber } from './dailyThroughput'
+import { getDayLoad, getThroughput, toDayNumber } from './dailyThroughput'
 
 // Monday 21 Dec 2026, 9:00.
 const NOW = new Date(2026, 11, 21, 9, 0).getTime()
@@ -47,16 +47,19 @@ test('says nothing about "usually" with fewer than 4 days, and nothing at all wh
     expect(getThroughput(null, NOW)).toBeNull()
 })
 
-test('the room of the day: green to the most that is usual, yellow 20 % beyond it, then red', () => {
+test('the whole day: green to the most that is usual, yellow 20 % beyond it, then red', () => {
     const throughput = { usual: { min: 44, max: 55 }, doneToday: 15 }
-    expect(getDayRoom(throughput, 66)).toEqual({ green: 40, yellow: 51, over: 26, level: 'over' })
-    expect(getDayRoom(throughput, 52).level).toBe('over')
-    expect(getDayRoom(throughput, 51)).toEqual({ green: 40, yellow: 51, over: 11, level: 'tight' })
-    expect(getDayRoom(throughput, 41).level).toBe('tight')
-    expect(getDayRoom(throughput, 40)).toEqual({ green: 40, yellow: 51, over: 0, level: 'fits' })
+    const zones = { green: 55, yellow: 66 }
+    expect(getDayLoad(throughput, 66)).toEqual({ ...zones, total: 81, over: 26, level: 'over' })
+    expect(getDayLoad(throughput, 52).level).toBe('over')
+    expect(getDayLoad(throughput, 51)).toEqual({ ...zones, total: 66, over: 11, level: 'tight' })
+    expect(getDayLoad(throughput, 41).level).toBe('tight')
+    expect(getDayLoad(throughput, 40)).toEqual({ ...zones, total: 55, over: 0, level: 'fits' })
+    // Finished more than usual already: only open tasks can be too many.
+    expect(getDayLoad({ ...throughput, doneToday: 70 }, 3)).toMatchObject({ total: 73, over: 3, level: 'over' })
+    expect(getDayLoad({ ...throughput, doneToday: 70 }, 0)).toMatchObject({ over: 0, level: 'fits' })
     // Few tasks a day: still one in yellow.
-    expect(getDayRoom({ usual: { min: 1, max: 2 }, doneToday: 0 }, 3)).toMatchObject({ yellow: 3, level: 'tight' })
-    expect(getDayRoom({ ...throughput, doneToday: 70 }, 3)).toMatchObject({ green: 0, yellow: 0, over: 3 })
-    expect(getDayRoom({ usual: null, doneToday: 5 }, 3)).toBeNull()
-    expect(getDayRoom(null, 3)).toBeNull()
+    expect(getDayLoad({ usual: { min: 1, max: 2 }, doneToday: 0 }, 3)).toMatchObject({ yellow: 3, level: 'tight' })
+    expect(getDayLoad({ usual: null, doneToday: 5 }, 3)).toBeNull()
+    expect(getDayLoad(null, 3)).toBeNull()
 })

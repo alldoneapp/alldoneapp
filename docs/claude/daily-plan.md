@@ -24,7 +24,9 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
 
 ## The Must step
 
-- **Layout:** a heading that says what the list is, one sentence with the numbers, one line on what a tap does, then
+- **Layout** (owner 2026-12-21): the title is the number ("You still have 66 open tasks"), below it the question
+  ("Decide which ones matter most to you today."), one line on what Anna proposes and what a tap does, one grey line
+  with the usual day and what is finished, then what the first step postponed next to the way back to it. Then
   per project ("3 Must · 11 open") its tasks under their goals, no indentation. Projects in sidebar order; the focus
   task's project is not moved up as on Today. **A tap never moves a row**. The reason is
   grey text behind the name and only shown while Anna's proposal stands. One primary button per step.
@@ -34,6 +36,8 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
   focus task, priority, list order. So Anna's Must tasks stand at their goal and no longer lead the project. Goals or
   milestones not loaded: everything is a general task and no goal line is shown, as in the list. Unlike there, tasks of
   the list's extra sections (workflow, mentions, observed) stand under their goal too.
+  They also look like there: a card in the project's color with progress box and progress bar in its header. The dialog is
+  navy in both color modes, so the colors are mixed for navy (`tintForContrast`), not read from the project palette.
 - **Two buttons per task, Should left of Must** (owner 2026-12-21, `role="switch"`): they set or take away the
   normal task priority (`togglePriority`), so a task has one of the two at most. A stored Should starts switched on;
   Anna proposes only Must. Taking away a Must that was set on a stored Should gives the Should back, a tap on Should then
@@ -47,6 +51,9 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
 - **Apply** sends `mode: 'must'`: Must and Should are set or taken away (→ no priority), nothing else changes. Today stays
   unfiltered; "Only show the plan" in the popover filters by the priorities the plan has set (`getPlanFilter`: Must and
   Should, also Could for a plan applied from a chat card).
+- **"Switch off all Must and Should"** (owner 2026-12-21, `clearPriorities`): one tap clears the proposal and the
+  stored ones on screen; written with Apply like every other tap.
+- The step is about priorities, not a "plan" (owner 2026-12-21): its texts and the way to it say so.
 - An observed task is listed without a button: its priority is the owner's.
 - Nothing is written before Apply. The snapshot of Today is frozen when the dialog opens; the server re-checks
   every task. Deterministic: no model call, no Gold. Manual entry only (no morning popup).
@@ -148,12 +155,13 @@ ever moved without that click.
   that device (localStorage). The step stays while any task reaches 50 %, also when none reaches the chosen value. The night
   stores `pTriage` for every task, so the slider needs nothing from the server. Owner's days 15–20 Dec, same-day
   hits / done misses: 50 % 94.2 / 5.8, 70 % 96.7 / 3.3, 80 % 96.4 / 3.6, 95 % 98.5 / 1.5.
-- **What is left for today** (`DailyPlanDayLoad.js`, zones chosen by the owner 2026-12-21): "66 tasks are left for
-  today", a badge ("fits", "11 more than usual", "26 too many": both numbers count beyond green), and a bar with three zones
-  (`getDayRoom`; usually 44–55, 15 done today): **green** up to the most the user usually finishes (55 − 15 = 40),
-  **yellow** up to 20 % more on the whole day (66 − 15 = 51, at least one task), **red** beyond. The bar's width is
-  everything open now, so the zones stand still while the slider moves the rest. No zones and no badge when "usually"
-  is unknown or already reached.
+- **What would be left for today** (`DailyPlanDayLoad.js`): open for today − postponed = would be left. Below it the
+  **whole day**, finished + left ("81 tasks today: 15 finished + 66 left"), on a bar with the owner's zones
+  (2026-12-21; `getDayLoad`, usually 44–55): **green** up to the most the user usually finishes (55), **yellow** up to
+  20 % more (66, at least one task), **red** beyond. The limits are these numbers as they are; an earlier version
+  subtracted the finished tasks from them ("green up to 40") and was not understood. The badge ("fits", "11 more than
+  usual", "26 too many") counts the open tasks beyond green. The bar's width is the day with nothing postponed, so the
+  zones stand still under the slider. No bar and no badge when "usually" is unknown.
 - **More later the same day**: "Postpone more or plan again" in the plan menu opens this step again, also after a
   plan was applied. Every round is its own request, undo record and `suggestions/{requestId}`.
 - **Names** in both steps are rendered like in the task lists (`DailyPlanTaskName`: `extendedName` through

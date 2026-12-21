@@ -130,6 +130,9 @@ export const planStyles = StyleSheet.create({
         color: colors.Text03,
     },
     // project groups
+    projectGap: {
+        marginTop: 32,
+    },
     projectHeader: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -176,6 +179,9 @@ export const planStyles = StyleSheet.create({
         paddingVertical: 4,
         borderBottomWidth: 1,
         borderBottomColor: colors.Secondary300,
+    },
+    taskRowLast: {
+        borderBottomWidth: 0,
     },
     rowText: {
         flex: 1,
@@ -253,7 +259,24 @@ export const planStyles = StyleSheet.create({
         borderTopWidth: 1,
         borderTopColor: colors.Secondary200,
     },
+    loadCounts: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        columnGap: 12,
+    },
+    loadCount: {
+        flexShrink: 1,
+        minWidth: 0,
+    },
+    loadNumber: {
+        ...styles.title5,
+        color: '#ffffff',
+    },
+    loadNumberQuiet: {
+        color: colors.Text03,
+    },
     loadLine: {
+        marginTop: 12,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -295,44 +318,93 @@ export const planStyles = StyleSheet.create({
     loadZone: {
         opacity: 0.35,
     },
-    // Goal groups inside a project
+    // Goal groups inside a project: the goal card of the task list (TaskHierarchy, GoalItemPresentation) on navy
+    goalGroup: {
+        marginTop: 8,
+        borderWidth: 1,
+        borderRadius: 8,
+        borderColor: colors.Secondary200,
+    },
+    goalRows: {
+        paddingHorizontal: 8,
+    },
     goalLine: {
         flexDirection: 'row',
         alignItems: 'center',
-        minHeight: 36,
-        marginTop: 8,
-        paddingHorizontal: 8,
+        minHeight: 40,
         paddingVertical: 4,
-        borderRadius: 4,
+        paddingLeft: 4,
+        paddingRight: 8,
+        borderTopLeftRadius: 7,
+        borderTopRightRadius: 7,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.Secondary200,
+        overflow: 'hidden',
+    },
+    goalBar: {
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        left: 0,
         backgroundColor: colors.Secondary300,
     },
     goalProgress: {
-        ...styles.caption1,
-        color: colors.UtilityGreen200,
-        minWidth: 32,
-        marginRight: 8,
+        width: 52,
+        height: 32,
+        flexShrink: 0,
+        borderRadius: 4,
+        borderWidth: 2,
+        borderColor: colors.Text03,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 15,
+    },
+    goalProgressText: {
+        ...styles.subtitle1,
+        color: colors.Text03,
     },
     goalName: {
-        ...styles.subtitle2,
+        ...styles.body1,
         color: '#ffffff',
+    },
+    generalLine: {
+        minHeight: 36,
+        paddingTop: 8,
+        paddingBottom: 5,
+        marginHorizontal: 8,
+        justifyContent: 'flex-end',
+        borderBottomWidth: 1,
+        borderBottomColor: colors.Secondary200,
+    },
+    generalName: {
+        ...styles.subtitle2,
+        color: colors.Text03,
     },
     // The line above the Must list that leads back to the first step
     suggestionsLine: {
         marginBottom: 12,
     },
+    postponedLine: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        flexWrap: 'wrap',
+        columnGap: 12,
+    },
     // Must step
     intro: {
-        marginBottom: 4,
+        marginBottom: 8,
     },
     introText: {
-        ...styles.subtitle1,
+        ...styles.body2,
         color: '#ffffff',
     },
     introHint: {
         ...styles.body2,
         color: colors.Text03,
-        marginTop: 4,
-        marginBottom: 8,
+    },
+    clearAll: {
+        alignSelf: 'flex-start',
+        paddingVertical: 8,
     },
     // The padding makes the small buttons easy to hit on a phone.
     priorityTouch: {

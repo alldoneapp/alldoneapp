@@ -68,7 +68,9 @@ async function desktop(browser, base, problems) {
     check('nothing is applied before Apply', (await page.evaluate(() => window.__applyCalls.length)) === 0)
     check(
         'dialog: says what the list is and how much is open, without a time budget',
-        /Deine offenen Aufgaben für heute|Heute ist nichts fällig/.test(await textOf(page, 'daily-plan-modal'))
+        /Du hast noch (\d+ offene Aufgaben|1 offene Aufgabe)|Heute ist nichts fällig/.test(
+            await textOf(page, 'daily-plan-modal')
+        )
     )
     check(
         'dialog: "Zeitstatistik" link',

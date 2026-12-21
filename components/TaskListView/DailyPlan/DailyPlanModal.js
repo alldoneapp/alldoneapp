@@ -13,6 +13,7 @@ import { translate } from '../../../i18n/TranslationService'
 import {
     buildMustRequest,
     buildMustView,
+    clearPriorities,
     isForToday,
     buildPlanCandidates,
     proposeMust,
@@ -41,7 +42,7 @@ import {
     loadTodayInboxDay,
 } from '../../../utils/backends/Tasks/dailyPlan'
 import { planStyles as s } from './dailyPlanStyles'
-import { getMustApplyText } from './dailyPlanText'
+import { getMustApplyText, translateCount } from './dailyPlanText'
 import { MustIntro, MustList } from './DailyPlanMust'
 import DailyPlanCertainty from './DailyPlanCertainty'
 import { PostponeList } from './DailyPlanPostpone'
@@ -89,7 +90,12 @@ function MeasuringCard({ measuredDays }) {
 function SuggestionsLink({ load, available, onOpen, onRetry }) {
     if (load === FAILED) {
         return (
-            <TouchableOpacity testID="daily-plan-suggestions-retry" accessibilityRole="button" onPress={onRetry}>
+            <TouchableOpacity
+                testID="daily-plan-suggestions-retry"
+                accessibilityRole="button"
+                onPress={onRetry}
+                style={{ flexShrink: 1 }}
+            >
                 <Text style={[s.infoText, s.suggestionsLine]}>
                     {`${translate('dailyPlan suggestion failed')} `}
                     <Text style={s.linkText}>{translate('dailyPlan suggestion retry')}</Text>
@@ -347,7 +353,7 @@ export function DailyPlanDialog({
 
     const suggestionResultText = suggestionResult && (
         <Text style={[s.infoText, s.ok, { marginBottom: 12 }]} testID="daily-plan-suggestions-result">
-            {translate('dailyPlan suggestion result', { count: suggestionResult.count })}
+            {translateCount('dailyPlan suggestion result', suggestionResult.count)}
             {suggestionResult.skippedCount > 0
                 ? ` ${translate('dailyPlan applied with skipped', { count: suggestionResult.skippedCount })}`
                 : ''}
@@ -441,20 +447,32 @@ export function DailyPlanDialog({
         const nothingToApply =
             mustView.mustCount + mustView.shouldCount === 0 &&
             !mustView.rows.some(row => !row.candidate.isObservedTask && isForToday(row.candidate.priority))
-        title = translate('dailyPlan must title')
+        const openCount = mustView.rows.length
+        title = translateCount('dailyPlan must title', openCount)
+        if (openCount > 1) subtitle = translate('dailyPlan must subtitle')
         body = (
             <View testID="daily-plan-must">
-                {suggestionResultText}
-                <MustIntro throughput={throughput} openCount={mustView.rows.length} proposedCount={proposal.size} />
+                <MustIntro
+                    throughput={throughput}
+                    proposedCount={proposal.size}
+                    onClear={
+                        mustView.mustCount + mustView.shouldCount > 0
+                            ? () => setPriorities(previous => clearPriorities(mustView, previous))
+                            : null
+                    }
+                />
                 {measuredDays !== null && measuredDays < MIN_MEASURED_DAYS ? (
                     <MeasuringCard measuredDays={measuredDays} />
                 ) : (
-                    <SuggestionsLink
-                        load={load}
-                        available={hasSuggestions || hasLateSuggestions}
-                        onOpen={openSuggestions}
-                        onRetry={loadSuggestions}
-                    />
+                    <View style={s.postponedLine}>
+                        {suggestionResultText}
+                        <SuggestionsLink
+                            load={load}
+                            available={hasSuggestions || hasLateSuggestions}
+                            onOpen={openSuggestions}
+                            onRetry={loadSuggestions}
+                        />
+                    </View>
                 )}
                 <MustList
                     projects={mustView.projects}
@@ -519,7 +537,9 @@ export function DailyPlanDialog({
                 accessibilityViewIsModal={true}
             >
                 <View style={s.header}>
-                    <Text style={s.title}>{title}</Text>
+                    <Text style={s.title} testID="daily-plan-title">
+                        {title}
+                    </Text>
                     {!!subtitle && <Text style={s.subtitle}>{subtitle}</Text>}
                 </View>
                 <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={s.scroll}>
