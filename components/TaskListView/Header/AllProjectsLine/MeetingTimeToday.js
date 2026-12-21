@@ -37,7 +37,7 @@ import { CALENDAR_SYNC_FAILED, CALENDAR_SYNC_SYNCING } from '../../../../utils/c
  * no time part at all without a connected calendar.
  *
  * AT-3157: once today's working hours are over (`isAfterWorkView`, the clock, not a 0 figure) the
- * part reads "Feierabend" with a moon and the button turns neutral; 0h because meetings fill the
+ * part reads "Feierabend" with a moon and a lighter icon; 0h because meetings fill the
  * rest of the day stays "0h free".
  */
 
@@ -126,7 +126,7 @@ export const TIME_KIND_NO_CALENDAR = 'noCalendar'
  * - `minutes`: the remaining free minutes (ready only)
  * - `pending`: dimmed (working hours or meetings loading, calendar still syncing)
  * - `warning`: the orange warning icon (failed sync, unreadable calendar)
- * - `neutral`: after work, the button is grey instead of blue
+ * - `neutral`: after work: lighter icon (Text03), grey tint when the day is planned
  */
 export const getTimeStatus = view => {
     if (!view) return null
@@ -176,8 +176,8 @@ export const getTimeText = (status, density = TIME_BUTTON_DENSITY_FULL, planned 
 }
 
 /**
- * The leading icon and the time part. `tint` is the button's colour (blue, grey after work);
- * the figure itself is in the normal text colour so it reads first.
+ * The leading icon and the time part. `tint` is the icon colour (Text02, Text03 after work; AT-3332:
+ * no longer blue); the figure itself is in the normal text colour so it reads first.
  */
 export default function MeetingTimeToday({ status, density = TIME_BUTTON_DENSITY_FULL, tint, planned = false }) {
     if (!status) return null
