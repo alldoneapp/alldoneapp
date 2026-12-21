@@ -33,11 +33,10 @@ import {
     countWorkdaysLeft,
     formatPlanDuration,
     getDestinationDate,
-    getDefaultDestinationKey,
-    getNextDestinationKey,
+    getDestinationKey,
     getMilestonesAtRisk,
     groupPlanByProject,
-    isRowTicked,
+    isDefaultTicked,
     isMilestoneImminent,
     proposePlan,
     resolveTaskMilestone,
@@ -193,15 +192,15 @@ describe('candidates', () => {
         expect(UNKNOWN_ESTIMATE_MINUTES).toBe(30)
     })
 
-    it('lists and ranks the projects in the given (sidebar) order', () => {
+    it('ranks by the project-list order, which can differ from the display order of the groups', () => {
         const { candidates, projectIds } = build(
             { product: { p: task('p') }, client: { c: task('c') } },
-            { projectOrder: ['client', 'product'] }
+            { projectOrder: ['client', 'product'], projectPriorityOrder: ['product', 'client'] }
         )
-        expect(projectIds).toEqual(['client', 'product'])
+        expect(projectIds).toEqual(['client', 'product']) // display: e.g. focus project on top
         const byId = Object.fromEntries(candidates.map(candidate => [candidate.taskId, candidate]))
-        expect(byId.c.projectRank).toBe(0)
-        expect(byId.p.projectRank).toBe(1)
+        expect(byId.p.projectRank).toBe(0)
+        expect(byId.c.projectRank).toBe(1)
     })
 })
 
@@ -383,74 +382,47 @@ describe('postpone confirmation', () => {
             t0: task('t0', { timesPostponed: 0 }),
             t1: task('t1', { timesPostponed: 1 }),
             t6: task('t6', { timesPostponed: 6 }),
-            prot: task('prot', { timesPostponed: 4, postponeStep: 4, parentGoalId: 'g' }),
+            prot: task('prot', { timesPostponed: 4, parentGoalId: 'g' }),
         },
         client: { c0: task('c0'), c6: task('c6', { timesPostponed: 9 }) },
         private: { obs: task('obs', { isObservedTask: true, timesPostponed: 8, dueDateByObserversIds: { u1: NOW } }) },
     }
 
-    it('continues from where the task was last moved, not from how often; never proposes Someday', () => {
-        const key = fields => getDefaultDestinationKey(task('x', fields))
-        // Moved to tomorrow / by 7 days last time, 22 postpones or not.
-        expect(key({ timesPostponed: 22, postponeStep: 0 })).toBe('3d')
-        expect(key({ timesPostponed: 22, postponeStep: 2 })).toBe('1m')
-        expect([0, 1, 2, 3, 4, 5, 6].map(postponeStep => key({ postponeStep }))).toEqual([
+    it('maps the existing ladder to destinations (observed tasks always 3 days)', () => {
+        expect([0, 1, 2, 3, 4, 5, 6, 12].map(count => getDestinationKey(count, false))).toEqual([
             '3d',
             '1w',
             '1m',
             '3m',
             '6m',
             '1y',
-            '1y',
+            'someday',
+            'someday',
         ])
-        // Last moved before the step was recorded: the count says nothing about the distance.
-        expect([0, 1, 6, 30].map(timesPostponed => key({ timesPostponed }))).toEqual(['3d', '1w', '1w', '1w'])
-        expect(key({ isObservedTask: true, timesPostponed: 8, postponeStep: 4 })).toBe('3d')
-    })
-
-    it('steps through every date; an observer has no Someday', () => {
-        expect(getNextDestinationKey('1d')).toBe('3d')
-        expect(getNextDestinationKey('1y')).toBe(DESTINATION_SOMEDAY)
-        expect(getNextDestinationKey(DESTINATION_SOMEDAY)).toBe('1d')
-        expect(getNextDestinationKey('1y', true)).toBe('1d')
-    })
-
-    it('resolves dates', () => {
+        expect(getDestinationKey(8, true)).toBe('3d')
         expect(getDestinationDate('1w', NOW)).toBe(NOW + 7 * DAY)
         expect(getDestinationDate(DESTINATION_SOMEDAY, NOW)).toBe(Number.MAX_SAFE_INTEGER)
     })
 
-    const summaryWith = (destinationOverrides, options = {}) => {
-        const { candidates, projectIds, proposal } = plan(openTasksMap, capacity)
-        const summary = summarizePlan({ candidates, proposal, destinationOverrides, capacity, ...options })
-        return { summary, projectIds }
-    }
-
-    it('one flat list per project, everything ticked', () => {
+    it('groups destination first, project second; only Someday is opt-in (no protection for postponed goal work)', () => {
         const { summary, projectIds } = plan(openTasksMap, capacity)
         const view = buildPostponeView(summary, projectIds)
-        expect(view.projects.map(({ projectId, tickedCount }) => [projectId, tickedCount])).toEqual([
-            ['product', 4],
-            ['client', 2],
-            ['private', 1],
-        ])
-        expect(view.totals).toEqual({ planned: 0, postponed: 7, stays: 0, all: 7 })
-    })
-
-    it('a changed date stays with its row and does not reorder the list', () => {
-        const before = buildPostponeView(plan(openTasksMap, capacity).summary, ['product', 'client', 'private'])
-        const { summary, projectIds } = summaryWith({ 'product:t1': '1d', 'client:c6': DESTINATION_SOMEDAY })
-        const view = buildPostponeView(summary, projectIds)
-        const keys = ({ projects }) => projects.flatMap(project => project.rows.map(row => row.key))
-        expect(keys(view)).toEqual(keys(before))
-        expect(view.projects[0].rows.find(row => row.key === 'product:t1').destinationKey).toBe('1d')
+        expect(view.groups.map(group => group.key)).toEqual(['3d', '1w', '6m', 'someday'])
+        expect(view.groups[0].projects.map(project => project.projectId)).toEqual(['product', 'client', 'private'])
+        const someday = view.groups.find(group => group.isSomeday)
+        expect(someday.projects.map(project => project.projectId)).toEqual(['product', 'client'])
+        expect(someday.tickedCount).toBe(0)
+        // The goal task postponed 4× is ticked like any other task.
+        expect(view.groups.find(group => group.key === '6m').tickedCount).toBe(1)
+        expect(view.totals).toEqual({ planned: 0, postponed: 5, stays: 2, all: 7 })
     })
 
     it('reconciles planned + postponed + stays = due today per project and overall after toggles', () => {
         const { summary, projectIds } = plan(openTasksMap, capacity, { tierOverrides: { 'product:t0': TIER_SHOULD } })
         let view = buildPostponeView(summary, projectIds)
-        const productRows = view.projects[0].rows.filter(row => row.destinationKey === '1w')
-        const ticks = toggleTicks({}, productRows, false)
+        const someday = view.groups.find(group => group.isSomeday)
+        let ticks = toggleTicks({}, someday.projects[0].rows, true) // opt into Someday for Product only
+        ticks = toggleTicks(ticks, [view.groups[0].projects[1].rows[0]], false) // untick one client task
         view = buildPostponeView(summary, projectIds, ticks)
         view.perProject.forEach(project =>
             expect(project.planned + project.postponed + project.stays).toBe(project.all)
@@ -458,19 +430,21 @@ describe('postpone confirmation', () => {
         expect(view.totals.planned + view.totals.postponed + view.totals.stays).toBe(view.totals.all)
         expect(view.perProject.find(project => project.projectId === 'product')).toMatchObject({
             planned: 1,
-            postponed: 1,
-            stays: 2,
+            postponed: 3,
+            stays: 0,
         })
-        expect(isRowTicked(productRows[0], toggleTicks(ticks, productRows, true))).toBe(true)
+
+        // Opting back out removes the explicit tick again.
+        expect(toggleTicks(ticks, someday.projects[0].rows, false)).not.toHaveProperty('product:t6')
     })
 
-    it('builds the apply payload: plan with priorities, postpone with its date, keep the rest', () => {
-        const { summary, projectIds } = summaryWith(
-            { 'client:c6': DESTINATION_SOMEDAY },
-            { tierOverrides: { 'product:t0': TIER_MUST, 'client:c0': TIER_COULD } }
-        )
-        const t6 = summary.rows.find(row => row.key === 'product:t6')
-        const tasks = buildApplyTasks(summary, buildPostponeView(summary, projectIds, toggleTicks({}, [t6], false)))
+    it('builds the apply payload: plan with priorities, postpone with Someday confirmation, keep the rest', () => {
+        const { summary, projectIds } = plan(openTasksMap, capacity, {
+            tierOverrides: { 'product:t0': TIER_MUST, 'client:c0': TIER_COULD },
+        })
+        const someday = buildPostponeView(summary, projectIds).groups.find(group => group.isSomeday)
+        const ticks = toggleTicks({}, someday.projects[1].rows, true)
+        const tasks = buildApplyTasks(summary, buildPostponeView(summary, projectIds, ticks))
         const byKey = Object.fromEntries(tasks.map(item => [`${item.projectId}:${item.taskId}`, item]))
         // Anna had no room for t0; the user made it a Must. Both go to the server for the dataset.
         expect(byKey['product:t0']).toEqual({
@@ -484,22 +458,11 @@ describe('postpone confirmation', () => {
             estimateMinutes: 30,
         })
         expect(byKey['client:c0'].priority).toBe('could_do')
-        expect(byKey['client:c6']).toMatchObject({
-            decision: 'postpone',
-            destinationKey: DESTINATION_SOMEDAY,
-            confirmSomeday: true,
-        })
-        expect(byKey['product:t1']).toMatchObject({
-            decision: 'postpone',
-            destinationKey: '1w',
-            confirmSomeday: false,
-        })
+        expect(byKey['client:c6']).toMatchObject({ decision: 'postpone', confirmSomeday: true })
+        expect(byKey['product:t1']).toMatchObject({ decision: 'postpone', confirmSomeday: false })
         expect(byKey['product:t6'].decision).toBe('keep')
-        expect(byKey['private:obs']).toMatchObject({
-            decision: 'postpone',
-            isObservedTask: true,
-            destinationKey: '3d',
-        })
+        expect(byKey['product:prot']).toMatchObject({ decision: 'postpone', confirmSomeday: false })
+        expect(byKey['private:obs']).toMatchObject({ decision: 'postpone', isObservedTask: true })
         expect(tasks).toHaveLength(summary.allCount)
     })
 })
@@ -589,9 +552,14 @@ describe('postponing never promotes or protects', () => {
         expect(proposal['client:c'].tier).toBe(TIER_LATER)
     })
 
-    it('a frequently postponed goal task is ticked for postponing like any other', () => {
-        expect(isRowTicked({ key: 'k', destinationKey: '1y' })).toBe(true)
-        expect(isRowTicked({ key: 'k', destinationKey: '1y' }, { k: false })).toBe(false)
+    it('a frequently postponed goal task is ticked for postponing like any other; only Someday is opt-in', () => {
+        const row = destinationKey => ({
+            key: 'k',
+            rule: RULE_NO_ROOM,
+            candidate: { destinationKey, timesPostponed: 5, goalLinked: true },
+        })
+        expect(isDefaultTicked(row('1y'))).toBe(true)
+        expect(isDefaultTicked(row(DESTINATION_SOMEDAY))).toBe(false)
     })
 })
 

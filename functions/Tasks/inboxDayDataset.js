@@ -3,7 +3,6 @@
 const admin = require('firebase-admin')
 const moment = require('moment-timezone')
 
-const { hasPostponeStep } = require('../shared/postponeLadder')
 const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Utils/HelperFunctionsCloud')
 
 /**
@@ -35,8 +34,7 @@ const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Ut
  */
 
 const INBOX_DAYS_COLLECTION = 'inboxDays'
-const INBOX_DAY_SCHEMA_VERSION = 4
-const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions' // below a day; written by dailyPlanService.js
+const INBOX_DAY_SCHEMA_VERSION = 3
 const MAX_INBOX_DAY_TASKS = 500
 const MAX_TASK_NAME_LENGTH = 200
 
@@ -216,7 +214,6 @@ function buildTaskEntry(
         overdueDays: isFiniteNumber(dueDate) ? getOverdueDays(dueDate, timezoneContext, now) : null,
         created: isFiniteNumber(task.created) ? task.created : null,
         timesPostponed: task.timesPostponed || 0,
-        postponeStep: hasPostponeStep(task) ? task.postponeStep : null,
         priority: task.priority || 'none',
         estimateMinutes: getEstimateMinutes(task, userId, isObservedTask),
         parentGoalId: task.parentGoalId || null,
@@ -475,30 +472,6 @@ function countOutcomes(entries) {
     return counts
 }
 
-const mapSuggestion = item => ({
-    accepted: item.accepted === true,
-    preselected: item.preselected === true,
-    suggestedDestination: item.suggestedDestination || null,
-    destination: item.destination || null,
-})
-
-/** The day's use of the postpone block; `declinedDone` = kept by the user and done that day. */
-function countSuggestions(entries) {
-    const counts = { offered: 0, accepted: 0, declined: 0, redirected: 0, declinedDone: 0 }
-    entries.forEach(({ suggestion, outcome }) => {
-        if (!suggestion) return
-        counts.offered++
-        if (suggestion.accepted) {
-            counts.accepted++
-            if (suggestion.destination !== suggestion.suggestedDestination) counts.redirected++
-        } else {
-            counts.declined++
-            if (outcome?.result === OUTCOME_DONE) counts.declinedDone++
-        }
-    })
-    return counts
-}
-
 /**
  * Closes the day `localDateKey`: an outcome for every listed task, plus the tasks that came onto
  * Today after the snapshot (postponed later that day, or still left open). Done tasks that were
@@ -547,17 +520,6 @@ async function closeInboxDay({ db, userId, localDateKey, timezoneContext, todayE
         needsRead.map((entry, index) => [entry.key, docs[index].exists ? docs[index].data() || {} : null])
     )
 
-    // What the user did with the postpone block of "Plan my day" (AT-3177, dailyPlanService.js), so
-    // moves they confirmed there can be told apart from moves they made unprompted.
-    const suggestionsSnapshot = await db
-        .collection(`${dayPath(userId, localDateKey)}/${INBOX_DAY_SUGGESTIONS_COLLECTION}`)
-        .get()
-    const suggestionByKey = new Map()
-    suggestionsSnapshot.docs
-        .map(doc => doc.data() || {})
-        .sort((a, b) => (a.appliedAt || 0) - (b.appliedAt || 0))
-        .forEach(record => (record.offered || []).forEach(item => suggestionByKey.set(item.key, item)))
-
     const withOutcome = entry => ({
         ...entry,
         outcome: resolveOutcome({
@@ -568,7 +530,6 @@ async function closeInboxDay({ db, userId, localDateKey, timezoneContext, todayE
             dayEnd,
             events,
         }),
-        ...(suggestionByKey.has(entry.key) && { suggestion: mapSuggestion(suggestionByKey.get(entry.key)) }),
     })
     const tasks = listed.map(withOutcome)
     const addedTasks = added.slice(0, MAX_INBOX_DAY_TASKS).map(withOutcome)
@@ -582,7 +543,6 @@ async function closeInboxDay({ db, userId, localDateKey, timezoneContext, todayE
             addedCounts: countOutcomes(addedTasks),
             // Phase 1 silent test run: how the snapshot's predictions held up (AT-3169).
             predictionScore: prediction().scorePredictions(tasks, { timezoneOffset: day.timezoneOffset }),
-            suggestionCounts: countSuggestions(tasks),
             postponeEventCount: events.length,
             postponeEventsBeforeSnapshot: allEvents.length - events.length,
         },
@@ -634,25 +594,15 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
         // After the close, so yesterday's outcomes are learned from too. Never blocks the snapshot.
         let predictedEntries = todayEntries
         let predictionDays = 0
-        let predictionReliability = null
         try {
-            const { loadHistoryDays, buildPredictionModel, predictEntry, buildReliability, isPreselected } =
-                prediction()
+            const { loadHistoryDays, buildPredictionModel, predictEntry } = prediction()
             const history = await loadHistoryDays({ db, userId, localDateKey, collection: INBOX_DAYS_COLLECTION })
             const model = buildPredictionModel(history, { now })
             predictionDays = model.days
-            predictionReliability = buildReliability(history)
-            predictedEntries = todayEntries.map(entry => {
-                const entryPrediction = predictEntry(model, entry, { now })
-                return {
-                    ...entry,
-                    prediction: {
-                        ...entryPrediction,
-                        // Starts ticked in the postpone block of "Plan my day" (AT-3177).
-                        preselect: isPreselected(predictionReliability, entry, entryPrediction),
-                    },
-                }
-            })
+            predictedEntries = todayEntries.map(entry => ({
+                ...entry,
+                prediction: predictEntry(model, entry, { now }),
+            }))
         } catch (error) {
             console.warn('[inboxDayDataset] Could not predict the day', { userId, error: error.message })
         }
@@ -672,7 +622,6 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
                 truncated: todayEntries.length > MAX_INBOX_DAY_TASKS,
                 // Closed days the predictions learned from (0: no prediction has a basis yet).
                 predictionDays,
-                predictionReliability,
                 tasks: predictedEntries.slice(0, MAX_INBOX_DAY_TASKS),
             },
             { merge: true }
@@ -687,7 +636,6 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
 module.exports = {
     INBOX_DAYS_COLLECTION,
     INBOX_DAY_SCHEMA_VERSION,
-    INBOX_DAY_SUGGESTIONS_COLLECTION,
     MAX_INBOX_DAY_TASKS,
     OUTCOME_DONE,
     OUTCOME_POSTPONED,

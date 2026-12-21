@@ -15,7 +15,6 @@ const {
     generateSortIndex,
 } = require('../Utils/HelperFunctionsCloud')
 const { mapProjectData, mapTaskData } = require('../Utils/MapDataFuncions')
-const { getPostponeStep, getPostponeStepUpdate } = require('../shared/postponeLadder')
 const { FieldValue } = require('firebase-admin/firestore')
 
 const AUTO_POSTPONE_AFTER_DAYS_OVERDUE_DEFAULT = 3
@@ -139,21 +138,20 @@ function mergeTaskCandidate(taskMap, candidate) {
     }
 }
 
-/** `step`: `getPostponeStep(task)` for a task, `timesPostponed` for a goal. */
-function getDateToMoveTaskInAutoPostpone(step, isObservedTask, timezoneContext, now = Date.now()) {
+function getDateToMoveTaskInAutoPostpone(timesPostponed, isObservedTask, timezoneContext, now = Date.now()) {
     let nextDate = getMomentInTimezone(now, timezoneContext)
 
-    if (!step || isObservedTask) {
+    if (!timesPostponed || isObservedTask) {
         nextDate.add(3, 'days')
-    } else if (step === 1) {
+    } else if (timesPostponed === 1) {
         nextDate.add(1, 'week')
-    } else if (step === 2) {
+    } else if (timesPostponed === 2) {
         nextDate.add(1, 'month')
-    } else if (step === 3) {
+    } else if (timesPostponed === 3) {
         nextDate.add(3, 'months')
-    } else if (step === 4) {
+    } else if (timesPostponed === 4) {
         nextDate.add(6, 'months')
-    } else if (step === 5) {
+    } else if (timesPostponed === 5) {
         nextDate.add(1, 'year')
     } else {
         return BACKLOG_DATE_NUMERIC
@@ -170,7 +168,7 @@ function getDateToMoveTaskInAutoPostpone(step, isObservedTask, timezoneContext, 
  */
 function isHeldFromSomeday({ eligibleTask, projectId, somedayHoldTaskKeys, timezoneContext, now = Date.now() }) {
     if (eligibleTask.isObservedTask) return false
-    const nextDate = getDateToMoveTaskInAutoPostpone(getPostponeStep(eligibleTask.task), false, timezoneContext, now)
+    const nextDate = getDateToMoveTaskInAutoPostpone(eligibleTask.task.timesPostponed, false, timezoneContext, now)
     if (nextDate !== BACKLOG_DATE_NUMERIC) return false
     if (somedayHoldTaskKeys === null) return true
     return somedayHoldTaskKeys.has(`${projectId}:${eligibleTask.task.id}`)
@@ -342,8 +340,7 @@ async function autoPostponeTaskCloud({
     now = Date.now(),
 }) {
     const oldDueDate = isObservedTask ? task.dueDateByObserversIds?.[userId] : task.dueDate
-    const newDueDate = getDateToMoveTaskInAutoPostpone(getPostponeStep(task), isObservedTask, timezoneContext, now)
-    const stepUpdate = getPostponeStepUpdate(newDueDate, getMomentInTimezone(now, timezoneContext))
+    const newDueDate = getDateToMoveTaskInAutoPostpone(task.timesPostponed, isObservedTask, timezoneContext, now)
     const updateData = {
         sortIndex: generateSortIndex(),
         lastEditionDate: now,
@@ -353,7 +350,6 @@ async function autoPostponeTaskCloud({
 
     if (isPostponingPrimaryDueDate) {
         updateData.timesPostponed = FieldValue.increment(1)
-        Object.assign(updateData, stepUpdate)
         updateData.priority = TASK_PRIORITY_NONE
         if (shouldSaveRecurrenceOriginalDueDate(task, task.dueDate, newDueDate)) {
             updateData.recurrenceOriginalDueDate = task.dueDate
@@ -399,7 +395,6 @@ async function autoPostponeTaskCloud({
                 dueDate: newDueDate,
                 priority: TASK_PRIORITY_NONE,
                 timesPostponed: FieldValue.increment(1),
-                ...stepUpdate,
                 lastEditionDate: now,
                 lastEditorId: editorUserId,
             })

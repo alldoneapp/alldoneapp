@@ -90,9 +90,6 @@ function mapDay(key, data, { level, events = null }) {
         postponeEventCount: closed && isFiniteNumber(data.postponeEventCount) ? data.postponeEventCount : null,
         predictionDays: isFiniteNumber(data.predictionDays) ? data.predictionDays : null,
         predictionScore: closed ? data.predictionScore || null : null,
-        // From schema 4 on (AT-3177): left out on earlier days.
-        ...(data.predictionReliability && { predictionReliability: data.predictionReliability }),
-        ...(closed && data.suggestionCounts && { suggestionCounts: data.suggestionCounts }),
     }
     if (level !== DETAIL_SUMMARY) {
         day.tasks = Array.isArray(data.tasks) ? data.tasks : []
@@ -160,7 +157,6 @@ async function getInboxDays({ db, userId, userData = {}, startDate, endDate, det
             'Schema 1 days (before 2026-12-02) have no people, project-order or milestone features, and their waitingForOther is always false.',
             'Tasks created and finished on the same day never appear; count real completions for capacity.',
             'From schema 3 (2026-12-02 on) every task has a silent prediction (rec keep/postpone/someday, conf, pDone, pTriage, basis, hardLimits) and a closed day has predictionScore (triage precision and recall, done misses, calibration, by origin and by postpone count). Since 2026-12-07 (scores with hitRule "sameDay") a hit is a move off Today by the user at any time that day and only pTriage >= 0.8 is predicted postpone; earlier scores counted only moves before 11:00 and used 0.5.',
-            'From schema 4 on, prediction.preselect marks the postpone predictions that start ticked in the postpone block of "Plan my day" (predictionReliability holds the done misses per project behind it). A closed day has suggestionCounts and, per task the user reviewed there, suggestion (accepted, suggestedDestination, destination): moves confirmed there are not unprompted moves, so keep them apart when judging the prediction.',
         ],
     }
 }

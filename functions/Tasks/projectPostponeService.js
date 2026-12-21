@@ -4,7 +4,6 @@ const moment = require('moment')
 const { assertProjectAccess, canAccessObject } = require('../shared/privacyAccess')
 const { createUndoActionRecord, MAX_OPERATIONS_PER_ACTION } = require('../shared/UndoActionService')
 const { getDateToMoveTaskInAutoPostpone } = require('./autoPostponeTasksCloud')
-const { getPostponeStep, getPostponeStepUpdate } = require('../shared/postponeLadder')
 const { FocusTaskService } = require('../shared/FocusTaskService')
 const { ALL_USERS, DYNAMIC_PERCENT } = require('../Utils/HelperFunctionsCloud')
 
@@ -159,7 +158,7 @@ async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(
             const dueDate =
                 mode === 'auto'
                     ? getDateToMoveTaskInAutoPostpone(
-                          getPostponeStep(task),
+                          task.timesPostponed,
                           false,
                           { offsetMinutes: timezoneOffset },
                           now
@@ -168,7 +167,6 @@ async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(
             const after = { dueDate, sortIndex: now + index }
             if (dueDate > task.dueDate) {
                 after.timesPostponed = (task.timesPostponed || 0) + 1
-                Object.assign(after, getPostponeStepUpdate(dueDate, moment(now).utcOffset(timezoneOffset)))
                 after.priority = 'none'
                 const recurrence = typeof task.recurrence === 'object' ? task.recurrence?.type : task.recurrence
                 if (recurrence && recurrence !== 'never' && !task.recurrenceOriginalDueDate) {

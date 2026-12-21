@@ -8,7 +8,7 @@
  *
  * Checks: the cross-project capacity and per-project subtotals add up in the DOM, rows are in
  * priority order inside each project, Not today is collapsed per project, editing updates the
- * figures, the postpone step is one flat list per project without Someday and reconciles, Apply
+ * figures, the postpone step is destination-first with Someday unticked and reconciles, Apply
  * sends one consistent payload and switches Today to the plan filter, Undo restores, overload
  * and missing-calendar states, and no horizontal overflow at 390 px.
  *
@@ -87,8 +87,7 @@ const minutes = text => {
 }
 
 async function openPage(browser, base, query, viewport, problems) {
-    // The checks read the English texts, whatever language the computer is set to.
-    const page = await browser.newPage({ viewport, locale: process.env.HARNESS_LOCALE || 'en-US' })
+    const page = await browser.newPage({ viewport })
     await page.route('**/*', route => {
         const url = route.request().url()
         if (url.startsWith(base)) return route.continue()
@@ -263,22 +262,22 @@ async function main() {
             assert.equal(await page.locator('[data-testid^="daily-plan-row-"]').count(), 1)
             await page.fill(tid('daily-plan-search'), '')
 
-            // Postpone check: flat per project, all ticked; no Someday unless picked.
+            // Postpone check: destination first, project second, Someday opt-in.
             await page.click(tid('daily-plan-next'))
             await page.waitForSelector(tid('daily-plan-postpone'))
             const before = await reconciliation(page)
             assert.equal(before.planned, afterRemove.count + 1)
-            assert.equal(before.stays, 0)
-            // The projects are in sidebar order, each task directly under its project line.
-            const postponeProjects = await page.evaluate(() =>
-                [...document.querySelectorAll('[data-testid^="daily-plan-postpone-project-"]')].map(node =>
-                    node.getAttribute('data-testid').replace('daily-plan-postpone-project-', '')
-                )
-            )
-            assert.deepEqual(postponeProjects, ['product', 'client', 'home'])
-            await page.click(tid('daily-plan-postpone-all-product'))
+            const someday = await text(page, 'daily-plan-destination-someday')
+            assert.match(someday, /Someday · opt-in/)
+            assert.match(someday, /0 of \d+ ticked/)
+            await page.click(tid('daily-plan-destination-expand-someday'))
+            const somedayProject = await page
+                .locator('[data-testid^="daily-plan-destination-project-someday-"]')
+                .first()
+                .getAttribute('data-testid')
+            await page.click(tid(somedayProject))
             const after = await reconciliation(page)
-            assert(after.postponed < before.postponed, 'unticking a project did not count')
+            assert(after.postponed > before.postponed, 'opting into Someday did not count')
             const totalRow = await text(page, 'daily-plan-reconcile-total')
             assert.deepEqual(totalRow.match(/\d+/g).map(Number), [
                 after.planned,
@@ -299,7 +298,10 @@ async function main() {
             assert.equal(payload.filter(item => item.decision === 'plan').length, after.planned)
             assert.equal(payload.filter(item => item.decision === 'postpone').length, after.postponed)
             assert.equal(payload.filter(item => item.decision === 'keep').length, after.stays)
-            assert(!payload.some(item => item.confirmSomeday === true), 'Someday without being picked')
+            assert(
+                payload.some(item => item.confirmSomeday === true),
+                'Someday opt-in not sent'
+            )
             assert(!payload.some(item => item.taskId === 'meeting'), 'a meeting was part of the plan')
             const filters = await page.evaluate(() => window.__store.getState().taskPriorityFilters)
             assert.deepEqual(filters, ['must_do', 'should_do', 'could_do'])
@@ -383,57 +385,6 @@ async function main() {
             await page.close()
         })
 
-        for (const [label, query, viewport] of [
-            ['desktop', 'scenario=suggestions', { width: 1280, height: 900 }],
-            ['390', 'scenario=suggestions&mobile', { width: 390, height: 844 }],
-        ]) {
-            await check(`AT-3177 suggested to postpone: tick, change the date, apply, plan on (${label})`, async () => {
-                const page = await openPage(browser, base, query, viewport, problems)
-                await page.click(tid('daily-plan-open'))
-                await page.waitForSelector(tid('daily-plan-suggestions'))
-                assert.match(
-                    await text(page, 'daily-plan-postpone-project-client'),
-                    /0 of 3 ticked\s*prediction less reliable/
-                )
-                assert.equal(await page.locator('[data-testid^="daily-plan-postpone-date-"]').count(), 10)
-                // No hierarchy: every task starts at the left edge of its project line.
-                const lefts = await page.evaluate(() => {
-                    const left = node => Math.round(node.getBoundingClientRect().left)
-                    return [
-                        ...document.querySelectorAll(
-                            '[data-testid^="daily-plan-postpone-project-"], [data-testid^="daily-plan-postpone-product:"]'
-                        ),
-                    ].map(left)
-                })
-                assert.equal(new Set(lefts).size, 1, `rows are indented: ${lefts}`)
-                await shot(page, `9-suggestions-${label}`)
-                const chip = tid('daily-plan-postpone-date-product:product-3')
-                const dateBefore = await page.innerText(chip)
-                const distance = tid('daily-plan-postpone-distance-product:product-3')
-                assert.match(await page.innerText(distance), /^• (Tomorrow|In \d+ \w+)$/)
-                assert.match(dateBefore, /^\w{3} \d+ \w{3}/)
-                await page.click(chip)
-                assert.notEqual(await page.innerText(chip), dateBefore, 'tapping the date changed nothing')
-                const button = () => text(page, 'daily-plan-suggestions-apply')
-                const count = Number((await button()).match(/\d+/)[0])
-                await page.click(tid('daily-plan-postpone-product:product-12'))
-                assert.equal(Number((await button()).match(/\d+/)[0]), count - 1)
-                await noHorizontalOverflow(page, `suggestions ${label}`)
-                await page.click(tid('daily-plan-suggestions-apply'))
-                await page.waitForSelector(tid('daily-plan-review'))
-                const [call] = await page.evaluate(() => window.__suggestionCalls)
-                assert.equal(call.tasks.length, count - 1)
-                assert.equal(call.offered.length, 10)
-                await assertSubtotalsAddUp(page, 'after suggestions')
-                await noHorizontalOverflow(page, `review after suggestions ${label}`)
-                await shot(page, `10-suggestions-applied-${label}`)
-                await page.click(tid('daily-plan-next'))
-                await page.waitForSelector(tid('daily-plan-postpone'))
-                await reconciliation(page)
-                await page.close()
-            })
-        }
-
         await check('phone width 390 px: review and postpone check fit, no horizontal overflow', async () => {
             const page = await openPage(browser, base, 'scenario=normal&mobile', { width: 390, height: 844 }, problems)
             await page.click(tid('daily-plan-open'))
@@ -443,6 +394,7 @@ async function main() {
             await shot(page, '6-review-390')
             await page.click(tid('daily-plan-next'))
             await page.waitForSelector(tid('daily-plan-postpone'))
+            await page.click(tid('daily-plan-destination-expand-3d'))
             await noHorizontalOverflow(page, 'postpone 390')
             await shot(page, '7-postpone-390')
             await page.keyboard.press('Escape')

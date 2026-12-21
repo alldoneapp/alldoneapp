@@ -243,14 +243,6 @@ export const planStyles = StyleSheet.create({
         borderBottomWidth: 1,
         borderBottomColor: colors.Secondary300,
     },
-    projectHeaderText: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        flex: 1,
-        minWidth: 0,
-        marginRight: 8,
-    },
     projectDot: {
         width: 10,
         height: 10,
@@ -298,22 +290,6 @@ export const planStyles = StyleSheet.create({
         ...styles.body2,
         color: '#ffffff',
     },
-    // The distance follows the name and moves to the next line, never cut off, when the name is long.
-    taskNameLine: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'baseline',
-    },
-    taskNameInLine: {
-        flexShrink: 1,
-        minWidth: 0,
-        marginRight: 6,
-    },
-    postponeDistance: {
-        ...styles.body2,
-        color: colors.Text03,
-        flexShrink: 0,
-    },
     reason: {
         ...styles.caption2,
         color: colors.Text03,
@@ -351,17 +327,21 @@ export const planStyles = StyleSheet.create({
         marginLeft: 4,
     },
     // postpone
-    tickArea: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flex: 1,
-        minWidth: 0,
-        minHeight: 48,
-    },
     reconciliation: {
         ...styles.body2,
         color: '#ffffff',
         marginBottom: 8,
+    },
+    destinationRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 48,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.Secondary300,
+    },
+    destinationTitle: {
+        ...styles.subtitle2,
+        color: '#ffffff',
     },
     checkbox: {
         width: 20,
@@ -376,6 +356,15 @@ export const planStyles = StyleSheet.create({
     checkboxChecked: {
         backgroundColor: colors.Primary100,
         borderColor: colors.Primary100,
+    },
+    partialMark: {
+        width: 10,
+        height: 2,
+        borderRadius: 1,
+        backgroundColor: '#ffffff',
+    },
+    nested: {
+        marginLeft: 32,
     },
     table: {
         marginTop: 12,

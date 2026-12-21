@@ -929,6 +929,24 @@ same cases in WebKit (no CDP there, so the phone canvas is scrolled programmatic
 `cp -R -f replacement_node_modules/* node_modules/`; Playwright can come from `PLAYWRIGHT_HOME`.
 45/45 on the fix; the unfixed code fails 25 of the 45.
 
+### `at3328/` — the task chat takes the compact header while its text field is in use
+
+Renders the task detailed view's chat tab as `TaskDetailedView` composes it: the real task `Header`,
+`NavigationBar` (hidden in the compact layout), workflow bar and `ChatBoard` with
+`expandOnInputFocus` (and through it the real `ChatInput` / `CustomTextInput3` / Quill 2 and
+`MessageItem`s), with the DV's `isFullscreen` state in the harness. Only data reads are replaced
+(`setup.js`: a synthetic 30-message thread and the AT-3236 synthetic authors); `run.js` aborts every
+request that is not to the local harness server. Desktop (1280px) uses the real mouse and keyboard,
+the phone (390px, touch) Playwright taps and raw CDP touch swipes. Checks: open (with the desktop
+auto-focus) keeps the full header; scroll-only behaviour is unchanged; click/tap and typing (not
+`Tab`) into the field take the compact header at the bottom, keep focus, caret and draft, and do not
+remount the composer; scrolling anywhere while focused keeps it; blur at the bottom and near it
+restores the header with the thread still on the newest message, and the message next to the
+composer does not move in any frame of either switch; blur mid-thread stays compact (scroll calls for
+it) until scrolling back to the newest message. `--shots <dir>` saves screenshots;
+`--expect-broken` runs with `expand=0` (the DV not opting in = before the change). 69/69 on the
+fix; `expand=0` fails 13 of the 69 (every focus check, none of the scroll ones).
+
 ### `at3324/` — the inline task editor's action bar stays inside the editor
 
 Renders the real add-task line (`NewTaskSection`) and a real existing task opened into `EditTask`,

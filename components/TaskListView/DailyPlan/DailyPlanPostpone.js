@@ -2,22 +2,33 @@ import React from 'react'
 import { Text, TouchableOpacity, View } from 'react-native'
 
 import Icon from '../../Icon'
+import { colors } from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
-import { getNextDestinationKey, isMilestoneImminent } from '../../../utils/dailyPlan/dailyPlanModel'
+import { isMilestoneImminent, isRowTicked } from '../../../utils/dailyPlan/dailyPlanModel'
 import { planStyles as s } from './dailyPlanStyles'
 import { getDestinationDateText, getDestinationLabel, getMilestoneText } from './dailyPlanText'
 
-function Checkbox({ checked }) {
+function Checkbox({ checked, partial, testID }) {
     return (
         <View
+            testID={testID}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: !!checked }}
-            style={[s.checkbox, checked && s.checkboxChecked]}
+            accessibilityState={{ checked: partial ? 'mixed' : !!checked }}
+            style={[s.checkbox, (checked || partial) && s.checkboxChecked]}
         >
-            {checked ? <Icon name="check" size={14} color="#ffffff" /> : null}
+            {checked ? (
+                <Icon name="check" size={14} color="#ffffff" />
+            ) : partial ? (
+                <View style={s.partialMark} />
+            ) : null}
         </View>
     )
 }
+
+const tickState = (tickedCount, total) => ({
+    checked: total > 0 && tickedCount === total,
+    partial: tickedCount > 0 && tickedCount < total,
+})
 
 /** The reconciliation line: planned + postponed + stay = due today. */
 export function Reconciliation({ totals }) {
@@ -28,101 +39,110 @@ export function Reconciliation({ totals }) {
     )
 }
 
-/** One task with how far it moves and the date (grey "• In 1 week" behind the name, as in the postpone popup). A tap on the date steps to the next one (tomorrow … Someday). */
-function PostponeRow({ row, ticked, onTick, onSetDestination, nowMs }) {
-    const { candidate, destinationKey } = row
-    const dateText = getDestinationDateText(destinationKey, nowMs)
+/** Destination first (3 days … 1 year, Someday), then project within each destination. */
+export function DestinationGroup({ group, projectsById, expanded, onToggleExpanded, onTick, ticks, nowMs }) {
+    const state = tickState(group.tickedCount, group.rows.length)
+    const dateText = getDestinationDateText(group.key, nowMs)
     return (
-        <View style={s.taskRow}>
-            <TouchableOpacity
-                testID={`daily-plan-postpone-${row.key}`}
-                style={s.tickArea}
-                onPress={() => onTick([row], !ticked)}
-            >
-                <Checkbox checked={ticked} />
-                <View style={s.rowText}>
-                    <View style={s.taskNameLine}>
-                        <Text style={[s.taskName, s.taskNameInLine]} numberOfLines={2}>
-                            {candidate.name}
+        <View testID={`daily-plan-destination-${group.key}`}>
+            <View style={s.destinationRow}>
+                <TouchableOpacity
+                    testID={`daily-plan-destination-tick-${group.key}`}
+                    style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minHeight: 48 }}
+                    onPress={() => onTick(group.rows, !state.checked)}
+                >
+                    <Checkbox checked={state.checked} partial={state.partial} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={s.destinationTitle} numberOfLines={1}>
+                            {getDestinationLabel(group.key)}
+                            {dateText ? ` · ${dateText}` : ''}
+                            {group.isSomeday ? ` · ${translate('dailyPlan opt in')}` : ''}
                         </Text>
-                        {!!dateText && (
-                            <Text style={s.postponeDistance} testID={`daily-plan-postpone-distance-${row.key}`}>
-                                {`• ${getDestinationLabel(destinationKey)}`}
-                            </Text>
-                        )}
+                        <Text style={s.mutedText} numberOfLines={1}>
+                            {translate('dailyPlan ticked of', { ticked: group.tickedCount, total: group.rows.length })}
+                            {' · '}
+                            {group.projects
+                                .map(project => `${projectsById[project.projectId]?.name || ''} ${project.rows.length}`)
+                                .join(', ')}
+                        </Text>
                     </View>
-                    {isMilestoneImminent(candidate.milestone) && (
-                        <Text style={[s.reason, s.warning]} testID={`daily-plan-postpone-risk-${row.key}`}>
-                            {translate('dailyPlan postpone milestone warning', {
-                                milestone: getMilestoneText(candidate, nowMs),
+                </TouchableOpacity>
+                <TouchableOpacity
+                    testID={`daily-plan-destination-expand-${group.key}`}
+                    style={{ width: 40, height: 48, alignItems: 'center', justifyContent: 'center' }}
+                    onPress={() => onToggleExpanded(group.key)}
+                    accessibilityState={{ expanded }}
+                >
+                    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.Text03} />
+                </TouchableOpacity>
+            </View>
+            {group.isSomeday && (
+                <Text style={[s.mutedText, { marginTop: 4, marginBottom: 4 }]}>
+                    {translate('dailyPlan someday note')}
+                </Text>
+            )}
+            {expanded &&
+                group.projects.map(project => {
+                    const projectState = tickState(project.tickedCount, project.rows.length)
+                    return (
+                        <View key={project.projectId} style={s.nested}>
+                            <TouchableOpacity
+                                testID={`daily-plan-destination-project-${group.key}-${project.projectId}`}
+                                style={s.destinationRow}
+                                onPress={() => onTick(project.rows, !projectState.checked)}
+                            >
+                                <Checkbox checked={projectState.checked} partial={projectState.partial} />
+                                <View
+                                    style={[
+                                        s.projectDot,
+                                        !!projectsById[project.projectId]?.color && {
+                                            backgroundColor: projectsById[project.projectId].color,
+                                        },
+                                    ]}
+                                />
+                                <Text style={s.projectName} numberOfLines={1}>
+                                    {projectsById[project.projectId]?.name || ''}
+                                </Text>
+                                <Text style={s.projectMeta}>
+                                    {translate('dailyPlan ticked of', {
+                                        ticked: project.tickedCount,
+                                        total: project.rows.length,
+                                    })}
+                                </Text>
+                            </TouchableOpacity>
+                            {project.rows.map(row => {
+                                const ticked = isRowTicked(row, ticks)
+                                return (
+                                    <TouchableOpacity
+                                        key={row.key}
+                                        testID={`daily-plan-postpone-${row.key}`}
+                                        style={[s.taskRow, s.nested]}
+                                        onPress={() => onTick([row], !ticked)}
+                                    >
+                                        <Checkbox checked={ticked} />
+                                        <View style={s.rowText}>
+                                            <Text style={s.taskName} numberOfLines={1}>
+                                                {row.candidate.name}
+                                            </Text>
+                                            {isMilestoneImminent(row.candidate.milestone) && (
+                                                <Text
+                                                    style={[s.reason, s.warning]}
+                                                    testID={`daily-plan-postpone-risk-${row.key}`}
+                                                >
+                                                    {translate('dailyPlan postpone milestone warning', {
+                                                        milestone: getMilestoneText(row.candidate, nowMs),
+                                                    })}
+                                                </Text>
+                                            )}
+                                        </View>
+                                    </TouchableOpacity>
+                                )
                             })}
-                        </Text>
-                    )}
-                </View>
-            </TouchableOpacity>
-            <TouchableOpacity
-                testID={`daily-plan-postpone-date-${row.key}`}
-                style={s.smallChip}
-                onPress={() =>
-                    onSetDestination(row.key, getNextDestinationKey(destinationKey, candidate.isObservedTask))
-                }
-                accessibilityLabel={translate('dailyPlan change date')}
-            >
-                <Text style={s.smallChipText}>{dateText || getDestinationLabel(destinationKey)}</Text>
-            </TouchableOpacity>
+                        </View>
+                    )
+                })}
         </View>
     )
-}
-
-/**
- * The tasks to postpone as one flat list: the project line, then its tasks, each with its date. Used by
- * the first step (what Anna is sure about) and the last one (the rest).
- */
-export function PostponeList({ projects, projectsById, isTicked, onTick, onSetDestination, getNote, nowMs }) {
-    return projects.map(project => {
-        const { projectId, rows, tickedCount } = project
-        const allTicked = tickedCount === rows.length
-        const note = getNote?.(project)
-        return (
-            <View key={projectId} testID={`daily-plan-postpone-project-${projectId}`}>
-                <View style={[s.projectHeader, { flexWrap: 'nowrap' }]}>
-                    <View style={s.projectHeaderText}>
-                        <View
-                            style={[
-                                s.projectDot,
-                                !!projectsById[projectId]?.color && { backgroundColor: projectsById[projectId].color },
-                            ]}
-                        />
-                        <Text style={s.projectName} numberOfLines={1}>
-                            {projectsById[projectId]?.name || ''}
-                        </Text>
-                        <Text style={s.projectMeta}>
-                            {translate('dailyPlan ticked of', { ticked: tickedCount, total: rows.length })}
-                        </Text>
-                        {!!note && <Text style={s.tierCounts}>{note}</Text>}
-                    </View>
-                    <TouchableOpacity
-                        testID={`daily-plan-postpone-all-${projectId}`}
-                        onPress={() => onTick(rows, !allTicked)}
-                    >
-                        <Text style={s.linkText}>
-                            {translate(allTicked ? 'dailyPlan tick none' : 'dailyPlan tick all')}
-                        </Text>
-                    </TouchableOpacity>
-                </View>
-                {rows.map(row => (
-                    <PostponeRow
-                        key={row.key}
-                        row={row}
-                        ticked={isTicked(row)}
-                        onTick={onTick}
-                        onSetDestination={onSetDestination}
-                        nowMs={nowMs}
-                    />
-                ))}
-            </View>
-        )
-    })
 }
 
 /**

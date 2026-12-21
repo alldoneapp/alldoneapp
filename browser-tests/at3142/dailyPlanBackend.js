@@ -50,35 +50,6 @@ export const applyDailyPlan = async tasks => {
     return { success: true, actionId: 'action-1', skipped: [], plannedCount: planned.length }
 }
 
-// ?scenario=suggestions (AT-3177): what the nightly prediction left for today. Product and home are
-// reliable (ticked), client is not.
-export const loadTodayInboxDay = async () => {
-    if (new URLSearchParams(window.location.search).get('scenario') !== 'suggestions') return null
-    const sure = (projectId, index, preselect) => ({
-        key: `${projectId}:${projectId}-${index}`,
-        prediction: { rec: 'postpone', conf: 0.95 - index / 100, preselect, hardLimits: [] },
-    })
-    return {
-        tasks: [
-            ...[3, 5, 6, 11, 12].map(index => sure('product', index, true)),
-            ...[1, 2, 3].map(index => sure('client', index, false)),
-            ...[2, 4].map(index => sure('home', index, true)),
-        ],
-    }
-}
-
-window.__suggestionCalls = []
-export const applyPostponeSuggestions = async request => {
-    window.__suggestionCalls.push(request)
-    const next = { ...store.getState().openTasksMap }
-    request.tasks.forEach(({ projectId, taskId }) => {
-        next[projectId] = { ...next[projectId] }
-        delete next[projectId][taskId]
-    })
-    store.dispatch({ type: 'harness/openTasksMap', openTasksMap: next })
-    return { success: true, skipped: [] }
-}
-
 export const watchDailyPlan = (userId, dateKey, callback) => {
     planListeners.add(callback)
     callback(plan)

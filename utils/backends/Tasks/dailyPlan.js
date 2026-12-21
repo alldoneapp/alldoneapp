@@ -30,46 +30,6 @@ export const applyDailyPlan = (tasks, { requestId = v4(), nowMs = Date.now(), bu
         { timeout: 120000 }
     )
 
-/**
- * AT-3177 — postpones only the confirmed rows of the postpone block; the user goes on planning.
- * `tasks` and `offered` come from `buildSuggestionRequest` (utils/dailyPlan/dailyPlanSuggestions.js).
- */
-export const applyPostponeSuggestions = ({ tasks, offered }, { requestId = v4(), nowMs = Date.now() } = {}) =>
-    runHttpsCallableFunction(
-        'applyDailyPlanSecondGen',
-        {
-            requestId,
-            timezoneOffset: moment(nowMs).utcOffset(),
-            localDateKey: getLocalPlanDateKey(nowMs),
-            mode: 'suggestions',
-            tasks,
-            offered,
-        },
-        { timeout: 120000 }
-    )
-
-const PREDICTIONS_TIMEOUT_MS = 4000
-
-/**
- * Today's inbox day with the nightly predictions (functions/Tasks/inboxDayDataset.js), or null. The
- * dialog waits for it, so it never rejects and never takes longer than the timeout (offline, slow).
- */
-export const loadTodayInboxDay = (userId, nowMs = Date.now()) => {
-    let timer
-    const timeout = new Promise(resolve => {
-        timer = setTimeout(() => resolve(null), PREDICTIONS_TIMEOUT_MS)
-    })
-    const read = getDb()
-        .doc(`users/${userId}/inboxDays/${getLocalPlanDateKey(nowMs)}`)
-        .get()
-        .then(doc => (doc.exists ? doc.data() : null))
-        .catch(error => {
-            console.warn('[dailyPlan] predictions could not be read', error?.message)
-            return null
-        })
-    return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
-}
-
 /** Today's applied plan record (null when none). Owner-readable, server-written. */
 export const watchDailyPlan = (userId, dateKey, callback) =>
     getDb()

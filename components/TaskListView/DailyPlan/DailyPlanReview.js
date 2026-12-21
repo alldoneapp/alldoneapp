@@ -239,7 +239,9 @@ function PlanRow({ row, onSetTier, onSetEstimate, compact }) {
                     {row.candidate.name}
                 </Text>
                 <Text style={s.reason} numberOfLines={2} testID={`daily-plan-reason-${row.key}`}>
-                    {selected ? getRowReason(row) : `${getRowReason(row)} · ${getDestinationLabel(row.destinationKey)}`}
+                    {selected
+                        ? getRowReason(row)
+                        : `${getRowReason(row)} · ${getDestinationLabel(row.candidate.destinationKey)}`}
                 </Text>
             </View>
             <View style={s.rowControls}>

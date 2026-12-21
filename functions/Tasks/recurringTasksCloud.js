@@ -248,7 +248,6 @@ async function createNewRecurringTask(projectId, originalTask, nextDate) {
     newTaskData.completedTime = null
     newTaskData.comments = []
     newTaskData.timesPostponed = 0
-    delete newTaskData.postponeStep
     newTaskData.lockKey = ''
     delete newTaskData.recurrenceOriginalDueDate
     delete newTaskData.recurrenceBaseDateOverride
@@ -437,7 +436,6 @@ async function createSubtasksCopiesInCloudFunction(projectId, newParentTaskId, o
                 lockKey: '',
             }
 
-            delete newSubtask.postponeStep
             delete newSubtask.id // Remove id from data to be stored
 
             batch.set(admin.firestore().doc(`items/${projectId}/tasks/${newSubtaskId}`), newSubtask)
