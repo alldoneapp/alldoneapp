@@ -1710,6 +1710,13 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   `SIDEBAR_ROW_HEIGHT` (48, was 56), both in `styles/global.js`; the header is 64px (was 72) with
   16px below it, and the Anna button 6px/8px. On the Duo's inner display Settings ends about 58pt
   higher. `InvitePeopleButton` and `Version` keep their own heights.
+  **The sidebar body reserves exactly the collapse row** (AT-3338): `CustomSideMenu`'s three container
+  styles are `calc(100% - SIDEBAR_ROW_HEIGHT px)`. They kept a literal 56px after the row became 48,
+  and the 8px strip let the floating row's upward shadow (`0 -16px 16px rgba(0,0,0,.56)`, normally
+  hidden under the sidebar's z-index) show as a dark bar that users read as a horizontal scrollbar
+  above "Collapse sidebar". Nothing in the sidebar scrolls sideways (RNW's vertical ScrollView is
+  `overflow-x: hidden`). Pinned by `CustomSideMenu.test.js` and `browser-tests/at3338/` (geometry and
+  real horizontal overflow in Chromium, expanded/collapsed/hover/docked/phone, long names).
 - **Both from about 800px.** Beside the chat Alldone may take its phone layout in its pane, so
   `MIN_ALLDONE_WIDTH` is 360 (a small phone) plus the frame anna.css really draws (10 + 2 + two
   gutters of 8 or 12px); it was 612 plus the old AT-2911 frame, so Both opened from about 1036px

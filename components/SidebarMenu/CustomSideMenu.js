@@ -3,7 +3,7 @@ import { Animated, Dimensions, StyleSheet, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
 import { setWebSideBarLayout } from '../../redux/actions'
-import { SIDEBAR_MENU_COLLAPSED_WIDTH, SIDEBAR_MENU_WIDTH } from '../styles/global'
+import { SIDEBAR_MENU_COLLAPSED_WIDTH, SIDEBAR_MENU_WIDTH, SIDEBAR_ROW_HEIGHT } from '../styles/global'
 import { getTheme } from '../../Themes/Themes'
 import { Themes } from './Themes/index'
 import CollapseButton from './ProjectFolding/Common/CollapseButton'
@@ -84,15 +84,21 @@ function SideMenu({ navigation }) {
     )
 }
 
+// The sidebar body ends exactly where the "Collapse sidebar" row (CollapseButton, SIDEBAR_ROW_HEIGHT
+// high, absolute at the bottom) starts. AT-3338: a hard-coded 56px outlived the row's move to 48px and
+// left an 8px strip between them, where the floating row's upward shadow showed as a dark bar that
+// looked like a horizontal scrollbar.
+const SIDEBAR_BODY_HEIGHT = `calc(100% - ${SIDEBAR_ROW_HEIGHT}px)`
+
 const styles = StyleSheet.create({
     container: {
-        height: 'calc(100% - 56px)',
+        height: SIDEBAR_BODY_HEIGHT,
         width: SIDEBAR_MENU_WIDTH,
         zIndex: 10,
         overflow: 'hidden',
     },
     floatingContainer: {
-        height: 'calc(100% - 56px)',
+        height: SIDEBAR_BODY_HEIGHT,
         position: 'absolute',
         zIndex: 10,
         boxShadow: '0px -16px 16px rgba(0,0,0,0.56)',
@@ -100,7 +106,7 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
     },
     overlayContainer: {
-        height: 'calc(100% - 56px)',
+        height: SIDEBAR_BODY_HEIGHT,
         position: 'absolute',
         left: 0,
         zIndex: 100,
