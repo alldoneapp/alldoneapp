@@ -41,6 +41,15 @@ export const getMustReason = ({ rule, candidate }, nowMs = Date.now()) => {
 export const translateCount = (key, count, params = {}) =>
     translate(count === 1 ? `${key} one` : key, { ...params, count })
 
+/** "On workdays you usually finish 30–35 tasks.", '' when that is not known. */
+export const getUsualText = throughput => {
+    const usual = throughput?.usual
+    if (!usual) return ''
+    return translate(throughput.weekend ? 'dailyPlan usual weekend' : 'dailyPlan usual workday', {
+        range: usual.min === usual.max ? `${usual.min}` : `${usual.min}–${usual.max}`,
+    })
+}
+
 const DESTINATION_LABEL_KEYS = {
     '1d': 'Tomorrow',
     '3d': 'dailyPlan destination 3d',

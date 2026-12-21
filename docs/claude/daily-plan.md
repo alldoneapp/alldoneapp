@@ -117,8 +117,8 @@ new date. Moved by 7 days → 1 month next; to tomorrow → 3 days next; to Some
 
 ## Suggested to postpone (AT-3177)
 
-The first step of the dialog: the tasks the nightly prediction is sure about (`rec` postpone or
-someday, `pTriage` ≥ 0.8, no hard limit). One button postpones the ticked ones, then the user chooses
+The first step of the dialog: the tasks the user would probably postpone anyway (nightly `pTriage` at or above
+the slider's value, no hard limit). One button postpones the ticked ones, then the user chooses
 the Must tasks; Skip goes on without postponing. Without such tasks the dialog opens on the Must step. Nothing is
 ever moved without that click.
 
@@ -127,9 +127,18 @@ ever moved without that click.
   destination groups (`PostponeList` in `DailyPlanPostpone.js`). Someday is never proposed, only picked by the user
   (v1 sent everything postponed 6 times or more there: 486 of 768 rows in the owner's week of 14–20 Dec, while the
   owner moves such tasks 1–8 days). A task of a milestone at risk shows "postponing may miss it".
-- The hint (`dailyPlan suggestion hint`) says what "sure" means instead of "Anna is sure": ≥ 80 % and
-  the day's `predictionDays` (measured days, at most `HISTORY_DAYS` = 28). The 80 % is
-  `TRIAGE_THRESHOLD` in `inboxDayPrediction.js`; change the text with it.
+- **How sure Anna has to be is the user's choice** (owner 2026-12-21): a slider from 50 to 95 % in steps of 5
+  (`DailyPlanCertainty.js`, `CERTAINTY_LEVELS`), 80 % at first (`TRIAGE_THRESHOLD`), then the last value on
+  that device (localStorage). Below it: how many tasks move, how many are left for today, and how many the user
+  usually finishes. The step stays while any task reaches 50 %, also when none reaches the chosen value. The night
+  stores `pTriage` for every task, so the slider needs nothing from the server. Owner's days 15–20 Dec, same-day
+  hits / done misses: 50 % 94.2 / 5.8, 70 % 96.7 / 3.3, 80 % 96.4 / 3.6, 95 % 98.5 / 1.5.
+- **More later the same day**: "Postpone more or plan again" in the plan menu opens this step again, also after a
+  plan was applied. Every round is its own request, undo record and `suggestions/{requestId}`.
+- **Names** in both steps are rendered like in the task lists (`DailyPlanTaskName`: `extendedName` through
+  `WordsList`; plain names stay one `Text`). A tag opens its target and never ticks the row; one that opens inside
+  the app closes the dialog, which would cover it.
+- The hint (`dailyPlan suggestion hint`) names the basis: the day's `predictionDays` (at most `HISTORY_DAYS` = 28).
 - **At least 7 measured days** (`MIN_MEASURED_DAYS`, `readMeasuredDays`; owner 2026-12-21). Without the
   bar two morning postpones on one day were enough for a suggestion. Until then the Must step shows
   "3 of 7 days measured" and what comes then (`MeasuringCard`); its text names the 11:00 cutoff
@@ -143,11 +152,14 @@ ever moved without that click.
   not offered when they go back.
 - `utils/dailyPlan/dailyPlanSuggestions.js` (pure). The dialog reads today's
   `inboxDays/{date}` once (`loadTodayInboxDay`, never rejects, 4 s limit) and the dialog waits for
-  it. No document, offline, or a day before schema 4: no block, everything else works.
+  it. No document or offline: no block, everything else works. A day recorded without
+  `preselect` (before schema 4) starts ticked. Requiring it hid the whole step on the day of the update (2026-12-21):
+  the night before had been recorded by the old version.
 - The list is from midnight, so Must, Should, focus and milestone at risk are checked again.
 - **Ticked by default** = `prediction.preselect`, set at the snapshot (`buildReliability`,
   `isPreselected`): the project's share of sure postpones that were done after all over 28 days,
   shrunk towards the user's overall share (20 pseudo-cases), is ≤ 5 %, with ≥ 20 cases overall.
+  A project without a sure task follows the others: ticked when any project is reliable.
   Other projects are listed unticked with "prediction less reliable here, please check". No project is
   hardcoded.
 - Callable `mode: 'suggestions'`: only postpones, its own undo record, **no** `dailyPlans` record (so

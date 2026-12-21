@@ -13,7 +13,7 @@ const END_OF_DAY = new Date(2026, 11, 21, 23, 59, 59, 999).getTime()
 const task = (id, fields = {}) => ({ id, name: id, dueDate: NOW, priority: 'none', timesPostponed: 9, ...fields })
 const entry = (key, fields = {}) => ({
     key,
-    prediction: { rec: 'postpone', conf: 0.92, preselect: true, hardLimits: [], ...fields },
+    prediction: { rec: 'postpone', pTriage: 0.92, preselect: true, hardLimits: [], ...fields },
 })
 
 const openTasksMap = {
@@ -25,10 +25,10 @@ const inboxDay = {
     tasks: [
         entry('team:a'),
         entry('team:b'),
-        entry('team:other', { rec: 'keep' }),
-        entry('work:c', { preselect: false, conf: 0.85 }),
-        entry('work:must'), // became a Must after the prediction was made
-        entry('work:gone'), // no longer on Today
+        entry('team:other', { rec: 'keep', pTriage: 0.6, preselect: false }),
+        entry('work:c', { preselect: false, pTriage: 0.85 }),
+        entry('work:must', { preselect: false }), // became a Must after the prediction was made
+        entry('work:gone', { preselect: false }), // no longer on Today
     ],
 }
 const setup = () => {
@@ -44,9 +44,23 @@ const setup = () => {
 }
 
 describe('readPredictions', () => {
-    test('nothing without a day, or from a day recorded before the block existed', () => {
-        expect(readPredictions(null)).toBeNull()
-        expect(readPredictions({ predictionDays: 7, tasks: [entry('team:a', { preselect: undefined })] })).toEqual({})
+    test('nothing without a day', () => expect(readPredictions(null)).toBeNull())
+    // 2026-12-21: the step was missing on the day of the update, because the night's record had no `preselect`.
+    test('a day recorded before `preselect` existed is offered, ticked', () => {
+        const day = { predictionDays: 7, tasks: [entry('team:a', { preselect: undefined })] }
+        expect(readPredictions(day)).toEqual({ 'team:a': { confidence: 0.92, preselect: true } })
+    })
+    test('every task from the lowest slider level on; a project without a sure one follows the others', () => {
+        const low = { rec: 'keep', pTriage: 0.5, preselect: false }
+        const tasks = [entry('x:1'), entry('x:2', low), entry('y:1', low), entry('z:1', { ...low, pTriage: 0.49 })]
+        const read = list => readPredictions({ predictionDays: 7, tasks: list })
+        expect(read(tasks)).toEqual({
+            'x:1': { confidence: 0.92, preselect: true },
+            'x:2': { confidence: 0.5, preselect: true },
+            'y:1': { confidence: 0.5, preselect: true },
+        })
+        expect(read([entry('y:1', low)])['y:1'].preselect).toBe(false) // nothing is known to be reliable yet
+        expect(read([entry('x:1', { preselect: false }), entry('y:1', low)])['y:1'].preselect).toBe(false)
     })
     test('only sure postpones without a hard limit', () => {
         expect(
@@ -60,6 +74,15 @@ describe('readPredictions', () => {
 
 test('a task the user made a Must since is not offered', () => {
     expect([...setup().suggested.keys()]).toEqual(['team:a', 'team:b', 'work:c'])
+})
+
+test('the certainty decides what is offered', () => {
+    const { candidates } = setup()
+    const keys = certainty => [...getSuggestedCandidates(candidates, readPredictions(inboxDay), certainty).keys()]
+    expect(keys(50)).toEqual(['team:a', 'team:b', 'team:other', 'work:c'])
+    expect(keys(85)).toEqual(['team:a', 'team:b', 'work:c'])
+    expect(keys(90)).toEqual(['team:a', 'team:b'])
+    expect(keys(95)).toEqual([])
 })
 
 test('preselected tasks are not proposed as a Must', () => {

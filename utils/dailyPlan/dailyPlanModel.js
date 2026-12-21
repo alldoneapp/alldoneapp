@@ -204,7 +204,9 @@ export const buildPlanCandidates = ({
                 key: `${projectId}:${task.id}`,
                 projectId,
                 taskId: task.id,
-                name: task.name || task.extendedName || '',
+                // As the task lists show it: `extendedName` still has the links and mentions.
+                name: task.extendedName || task.name || '',
+                task,
                 priority: task.priority || 'none',
                 isObservedTask: !!task.isObservedTask,
                 storedEstimate,

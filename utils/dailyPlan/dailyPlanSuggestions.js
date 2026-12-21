@@ -6,14 +6,19 @@
  * and read from today's `users/{uid}/inboxDays/{date}`. It covers the list as it was at midnight, so
  * everything that would keep a task on Today is checked again here against its current state.
  *
- * `preselect` comes from the server: such predictions rarely hid a task the user then did in that
- * project. Other sure tasks are offered unticked. Nothing moves until the user confirms the block.
+ * The user decides with a slider how sure Anna has to be (`minConfidence`). `preselect`: in projects where such
+ * predictions rarely hid a task the user then did, the rows start ticked, elsewhere unticked. Nothing moves
+ * until the user confirms the block.
  */
 
 import { TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO } from '../TaskPriority'
 import { groupRowsByProject, isMilestoneImminent } from './dailyPlanModel'
 
 const PREDICTED_POSTPONE = ['postpone', 'someday']
+
+/** The slider: the least probability (in %) that the user postpones a task anyway. */
+export const CERTAINTY_LEVELS = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95]
+export const DEFAULT_CERTAINTY = 80 // TRIAGE_THRESHOLD in inboxDayPrediction.js
 
 /** Days that must be measured before anything is suggested; until then the review explains the wait. */
 export const MIN_MEASURED_DAYS = 7
@@ -26,19 +31,33 @@ export const readMeasuredDays = inboxDay => {
     return inboxDay.predictionDays
 }
 
-/** `{ [key]: { confidence, preselect } }` of the sure tasks in an inbox-day document; null without one or
- * while too few days are measured. */
+/**
+ * Whether a project's rows start ticked, as decided by the server at midnight for its sure predictions. A project
+ * without a sure one follows the others. Days recorded without the decision (before 2026-12-22) start ticked.
+ */
+const getProjectPreselect = tasks => {
+    const byProject = {}
+    let recorded = false
+    tasks.forEach(({ key, prediction }) => {
+        if (typeof prediction.preselect !== 'boolean') return
+        recorded = true
+        if (PREDICTED_POSTPONE.includes(prediction.rec)) byProject[key.split(':')[0]] = prediction.preselect
+    })
+    const fallback = !recorded || Object.values(byProject).some(Boolean)
+    return projectId => byProject[projectId] ?? fallback
+}
+
+/** `{ [key]: { confidence, preselect } }` of every task from the slider's lowest level on in an inbox-day
+ * document; null without one or while too few days are measured. */
 export const readPredictions = inboxDay => {
     if (!(readMeasuredDays(inboxDay) >= MIN_MEASURED_DAYS)) return null
+    const isPreselected = getProjectPreselect(inboxDay.tasks)
     const predictions = {}
-    inboxDay.tasks.forEach(entry => {
-        const prediction = entry?.prediction
-        // `preselect` is missing on days recorded before the block existed: nothing to offer yet.
-        if (!prediction || !PREDICTED_POSTPONE.includes(prediction.rec) || typeof prediction.preselect !== 'boolean') {
-            return
-        }
+    inboxDay.tasks.forEach(({ key, prediction }) => {
+        const confidence = Number(prediction.pTriage) || 0
+        if (confidence * 100 < CERTAINTY_LEVELS[0]) return
         if (Array.isArray(prediction.hardLimits) && prediction.hardLimits.length > 0) return
-        predictions[entry.key] = { confidence: Number(prediction.conf) || 0, preselect: prediction.preselect }
+        predictions[key] = { confidence, preselect: isPreselected(key.split(':')[0]) }
     })
     return predictions
 }
@@ -49,13 +68,14 @@ const isProtectedNow = candidate =>
     candidate.isFocus ||
     isMilestoneImminent(candidate.milestone)
 
-/** The candidates that belong into the block right now: `Map(key → { confidence, preselect })`. */
-export const getSuggestedCandidates = (candidates, predictions) => {
+/** The candidates that belong into the block at this certainty (in %): `Map(key → { confidence, preselect })`. */
+export const getSuggestedCandidates = (candidates, predictions, certainty = DEFAULT_CERTAINTY) => {
     const suggested = new Map()
     if (!predictions) return suggested
     candidates.forEach(candidate => {
         const prediction = predictions[candidate.key]
-        if (prediction && !isProtectedNow(candidate)) suggested.set(candidate.key, prediction)
+        if (prediction && prediction.confidence * 100 >= certainty && !isProtectedNow(candidate))
+            suggested.set(candidate.key, prediction)
     })
     return suggested
 }
@@ -112,3 +132,23 @@ export const buildSuggestionRequest = (view, suggested) => ({
         suggestedDestination: row.candidate.destinationKey,
     })),
 })
+
+const CERTAINTY_KEY = 'dailyPlanCertainty'
+
+/** The certainty chosen last on this device. */
+export const loadCertainty = () => {
+    try {
+        const stored = Number(window.localStorage.getItem(CERTAINTY_KEY))
+        return CERTAINTY_LEVELS.includes(stored) ? stored : DEFAULT_CERTAINTY
+    } catch (error) {
+        return DEFAULT_CERTAINTY
+    }
+}
+
+export const storeCertainty = certainty => {
+    try {
+        window.localStorage.setItem(CERTAINTY_KEY, String(certainty))
+    } catch (error) {
+        // Private mode: the choice lasts as long as the dialog.
+    }
+}

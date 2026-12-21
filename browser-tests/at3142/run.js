@@ -93,6 +93,7 @@ async function openPage(browser, base, query, viewport, problems) {
         if (message.type() === 'error') problems.console.push(message.text())
     })
     page.on('pageerror', error => problems.console.push(String(error)))
+    page.setDefaultTimeout(8000)
     await page.goto(`${base}?${query}`)
     await page.waitForSelector(tid('daily-plan-open'))
     return page
@@ -323,6 +324,34 @@ async function main() {
                 })
                 assert.equal(new Set(lefts).size, 1, `rows are indented: ${lefts}`)
                 await shot(page, `6-suggestions-${label}`)
+                // The slider: fewer or more tasks, and the numbers for today with it.
+                const slider = page.locator(tid('daily-plan-certainty-slider'))
+                const numbers = async () => {
+                    const line = await text(page, 'daily-plan-certainty-left')
+                    const [, moved, left] = line.match(/^Postpone (\d+), then (\d+) tasks are left for today\. .*30–35/)
+                    assert.equal(Number(moved) + Number(left), 34, line)
+                    return Number(moved)
+                }
+                const rowCount = () => page.locator('[data-testid^="daily-plan-postpone-date-"]').count()
+                assert.equal(await numbers(), 7)
+                await slider.fill('60')
+                assert.equal(await rowCount(), 12)
+                assert.equal(await numbers(), 9)
+                await slider.fill('95')
+                assert.equal(await rowCount(), 0)
+                assert.equal(await numbers(), 0)
+                await shot(page, `9-nothing-sure-${label}`)
+                await slider.fill('80')
+                assert.equal(await rowCount(), 10)
+                // Names as in the task lists; a tag opens its target and does not tick the row.
+                const linkRow = page.locator(tid('daily-plan-postpone-product:product-3'))
+                assert.equal(await linkRow.locator('a[href="https://example.com/issues/42"]').count(), 1)
+                assert.doesNotMatch(await linkRow.innerText(), /https:/)
+                await page.evaluate(() => (window.open = url => (window.__opened = url)))
+                await linkRow.locator('a').click()
+                assert.equal(await page.evaluate(() => window.__opened), 'https://example.com/issues/42')
+                assert.equal(await numbers(), 7)
+                assert.equal(await page.locator(tid('daily-plan-modal')).count(), 1)
                 const chip = tid('daily-plan-postpone-date-product:product-3')
                 const dateBefore = await page.innerText(chip)
                 const distance = tid('daily-plan-postpone-distance-product:product-3')
@@ -345,6 +374,26 @@ async function main() {
                 assert(!after.rows.some(row => postponed.includes(row.key)), 'a postponed task is still listed')
                 await noHorizontalOverflow(page, `plan after suggestions ${label}`)
                 await shot(page, `7-suggestions-applied-${label}`)
+
+                // Later the same day: with the plan active, back to the slider and postpone more.
+                await page.click(tid('daily-plan-apply'))
+                await page.waitForSelector(tid('daily-plan-pill'))
+                await page.click(tid('daily-plan-pill'))
+                await page.click(tid('daily-plan-replan'))
+                await page.waitForSelector(tid('daily-plan-suggestions'))
+                const rowsAt80 = await rowCount()
+                await page.locator(tid('daily-plan-certainty-slider')).fill('55')
+                assert.equal(await rowCount(), rowsAt80 + 2)
+                await shot(page, `10-postpone-more-${label}`)
+                await page.click(tid('daily-plan-suggestions-apply'))
+                await page.waitForSelector(tid('daily-plan-must'))
+                const calls = await page.evaluate(() => window.__suggestionCalls)
+                assert.equal(calls.length, 2)
+                assert(
+                    calls[1].tasks.some(item => item.taskId === 'product-7'),
+                    'the lower level was not postponed'
+                )
+                await noHorizontalOverflow(page, `postpone more ${label}`)
                 await page.close()
             })
         }

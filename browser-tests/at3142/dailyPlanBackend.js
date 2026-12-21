@@ -58,7 +58,7 @@ export const loadTodayInboxDay = async () => {
     if (params.get('scenario') !== 'suggestions') return null
     const sure = (projectId, index, preselect) => ({
         key: `${projectId}:${projectId}-${index}`,
-        prediction: { rec: 'postpone', conf: 0.95 - index / 100, preselect, hardLimits: [] },
+        prediction: { rec: 'postpone', pTriage: 0.95 - index / 100, preselect, hardLimits: [] },
     })
     return {
         predictionDays: 24,
@@ -66,6 +66,11 @@ export const loadTodayInboxDay = async () => {
             ...[3, 5, 6, 11, 12].map(index => sure('product', index, true)),
             ...[1, 2, 3].map(index => sure('client', index, false)),
             ...[2, 4].map(index => sure('home', index, true)),
+            // Only offered when the slider asks for less certainty.
+            ...[7, 8].map(index => ({
+                key: `product:product-${index}`,
+                prediction: { rec: 'keep', pTriage: 0.6, preselect: false, hardLimits: [] },
+            })),
         ],
     }
 }

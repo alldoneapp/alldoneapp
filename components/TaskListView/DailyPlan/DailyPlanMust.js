@@ -3,20 +3,19 @@ import { Text, TouchableOpacity, View } from 'react-native'
 
 import Icon from '../../Icon'
 import { translate } from '../../../i18n/TranslationService'
+import { cleanTextMetaData } from '../../../functions/Utils/parseTextUtils'
 import DailyPlanProjectLine from './DailyPlanProjectLine'
+import DailyPlanTaskName from './DailyPlanTaskName'
 import { planStyles as s } from './dailyPlanStyles'
-import { getMustReason, translateCount } from './dailyPlanText'
+import { getMustReason, getUsualText, translateCount } from './dailyPlanText'
 
 /** How much the user usually finishes next to what is open now, and what a tap does. */
 export function MustIntro({ throughput, openCount, proposedCount }) {
-    const usual = throughput?.usual
+    const usual = getUsualText(throughput)
     return (
         <View style={s.intro} testID="daily-plan-must-intro">
             <Text style={s.introText} testID="daily-plan-throughput">
-                {!!usual &&
-                    `${translate(throughput.weekend ? 'dailyPlan usual weekend' : 'dailyPlan usual workday', {
-                        range: usual.min === usual.max ? `${usual.min}` : `${usual.min}–${usual.max}`,
-                    })} `}
+                {!!usual && `${usual} `}
                 {throughput?.doneToday > 0
                     ? translateCount('dailyPlan open after done', openCount, { done: throughput.doneToday })
                     : translateCount('dailyPlan open today', openCount)}
@@ -30,7 +29,7 @@ export function MustIntro({ throughput, openCount, proposedCount }) {
 }
 
 /** One task. The whole row is the button: one tap makes it a Must or takes that away again. */
-function MustRow({ row, onToggle, nowMs }) {
+function MustRow({ row, onToggle, onLeave, nowMs }) {
     const { candidate, must } = row
     const reason = candidate.isObservedTask
         ? translate('dailyPlan observed')
@@ -41,9 +40,7 @@ function MustRow({ row, onToggle, nowMs }) {
         <>
             <View style={s.rowText}>
                 <View style={s.taskNameLine}>
-                    <Text style={[s.taskName, s.taskNameInLine]} numberOfLines={2}>
-                        {candidate.name}
-                    </Text>
+                    <DailyPlanTaskName candidate={candidate} onLeave={onLeave} />
                     {!!reason && (
                         <Text style={s.taskNote} testID={`daily-plan-must-reason-${row.key}`}>{`• ${reason}`}</Text>
                     )}
@@ -72,7 +69,7 @@ function MustRow({ row, onToggle, nowMs }) {
             accessibilityRole="switch"
             accessibilityState={{ checked: must }}
             aria-checked={must}
-            accessibilityLabel={`${candidate.name}, ${translate('dailyPlan must')}`}
+            accessibilityLabel={`${cleanTextMetaData(candidate.name)}, ${translate('dailyPlan must')}`}
             onPress={() => onToggle(row.key, !must)}
         >
             {content}
@@ -81,7 +78,7 @@ function MustRow({ row, onToggle, nowMs }) {
 }
 
 /** Everything that is open today, per project, each task with its Must button. */
-export function MustList({ projects, projectsById, onToggle, nowMs }) {
+export function MustList({ projects, projectsById, onToggle, onLeave, nowMs }) {
     return projects.map(({ projectId, rows, tickedCount }) => (
         <View key={projectId} testID={`daily-plan-must-project-${projectId}`}>
             <DailyPlanProjectLine
@@ -89,7 +86,7 @@ export function MustList({ projects, projectsById, onToggle, nowMs }) {
                 meta={translate('dailyPlan must of open', { must: tickedCount, open: rows.length })}
             />
             {rows.map(row => (
-                <MustRow key={row.key} row={row} onToggle={onToggle} nowMs={nowMs} />
+                <MustRow key={row.key} row={row} onToggle={onToggle} onLeave={onLeave} nowMs={nowMs} />
             ))}
         </View>
     ))

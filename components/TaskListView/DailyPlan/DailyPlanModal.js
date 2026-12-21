@@ -24,9 +24,12 @@ import {
     getHeldKeys,
     getSuggestedCandidates,
     isSuggestionTicked,
+    CERTAINTY_LEVELS,
+    loadCertainty,
     MIN_MEASURED_DAYS,
     readMeasuredDays,
     readPredictions,
+    storeCertainty,
 } from '../../../utils/dailyPlan/dailyPlanSuggestions'
 import { getThroughput } from '../../../utils/dailyPlan/dailyThroughput'
 import {
@@ -38,6 +41,7 @@ import {
 import { planStyles as s } from './dailyPlanStyles'
 import { translateCount } from './dailyPlanText'
 import { MustIntro, MustList } from './DailyPlanMust'
+import DailyPlanCertainty from './DailyPlanCertainty'
 import { PostponeList } from './DailyPlanPostpone'
 
 // At most two steps with one main button each: what Anna is sure the user would postpone (only when there
@@ -134,6 +138,7 @@ export function DailyPlanDialog({
 
     const [ticks, setTicks] = useState({})
     const [destinations, setDestinations] = useState({})
+    const [certainty, setCertainty] = useState(loadCertainty)
     const [mustOverrides, setMustOverrides] = useState({})
     // Anna's nightly prediction: undefined while it is read, null when there is none.
     const [inboxDay, setInboxDay] = useState(undefined)
@@ -161,12 +166,23 @@ export function DailyPlanDialog({
     const ready = inboxDay !== undefined
     const predictions = useMemo(() => (ready ? readPredictions(inboxDay) : undefined), [inboxDay])
     const measuredDays = readMeasuredDays(inboxDay)
-    const suggested = useMemo(() => getSuggestedCandidates(candidates, predictions), [candidates, predictions])
+    const suggested = useMemo(
+        () => getSuggestedCandidates(candidates, predictions, certainty),
+        [candidates, predictions, certainty]
+    )
+    // The step stays while the slider offers something at any level, also when nothing is left at this one.
+    const hasSuggestions = useMemo(
+        () =>
+            [...getSuggestedCandidates(candidates, predictions, CERTAINTY_LEVELS[0]).keys()].some(
+                key => !mustOverrides[key]
+            ),
+        [candidates, predictions, mustOverrides]
+    )
     const suggestionView = useMemo(
         () => buildSuggestionView(candidates, projectIds, suggested, { ticks, destinations, must: mustOverrides }),
         [candidates, projectIds, suggested, ticks, destinations, mustOverrides]
     )
-    // `ticks` only change in the first step, so the proposal stays as it is while the user reviews it.
+    // `ticks` and `certainty` only change in the first step, so the proposal stays as it is while the user reviews it.
     const proposal = useMemo(
         () => proposeMust(candidates, getHeldKeys(suggested, ticks)),
         [candidates, suggested, ticks]
@@ -176,12 +192,15 @@ export function DailyPlanDialog({
         [candidates, projectIds, proposal, mustOverrides]
     )
 
-    const hasSuggestions = suggestionView.rows.length > 0
     const currentStep = step === STEP_SUGGESTIONS && !hasSuggestions ? STEP_MUST : step
 
     const setTicked = (rows, value) => setTicks(previous => toggleTicks(previous, rows, value))
     const setDestination = (key, destinationKey) =>
         setDestinations(previous => ({ ...previous, [key]: destinationKey }))
+    const changeCertainty = value => {
+        setCertainty(value)
+        storeCertainty(value)
+    }
     const setMust = (key, value) => setMustOverrides(previous => ({ ...previous, [key]: value }))
 
     const showError = applyError => {
@@ -278,12 +297,26 @@ export function DailyPlanDialog({
         body = (
             <View testID="daily-plan-suggestions">
                 {suggestionResultText}
+                <DailyPlanCertainty
+                    certainty={certainty}
+                    onChange={changeCertainty}
+                    movedCount={tickedCount}
+                    leftCount={candidates.length - tickedCount}
+                    throughput={throughput}
+                    disabled={applying}
+                />
+                {suggestionView.rows.length === 0 && (
+                    <Text style={s.bodyText} testID="daily-plan-suggestions-none">
+                        {translate('dailyPlan suggestion none')}
+                    </Text>
+                )}
                 <PostponeList
                     projects={suggestionView.projects}
                     projectsById={projectsById}
                     isTicked={row => isSuggestionTicked(row, suggested, ticks)}
                     onTick={setTicked}
                     onSetDestination={setDestination}
+                    onLeave={close}
                     getNote={project => (project.preselected ? '' : translate('dailyPlan suggestion check'))}
                     nowMs={nowMs}
                 />
@@ -330,7 +363,13 @@ export function DailyPlanDialog({
                 {measuredDays !== null && measuredDays < MIN_MEASURED_DAYS && (
                     <MeasuringCard measuredDays={measuredDays} />
                 )}
-                <MustList projects={mustView.projects} projectsById={projectsById} onToggle={setMust} nowMs={nowMs} />
+                <MustList
+                    projects={mustView.projects}
+                    projectsById={projectsById}
+                    onToggle={setMust}
+                    onLeave={close}
+                    nowMs={nowMs}
+                />
                 <View style={s.links}>
                     <TouchableOpacity
                         testID="daily-plan-time-statistics"

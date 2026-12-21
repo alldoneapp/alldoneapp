@@ -197,6 +197,17 @@ export const planStyles = StyleSheet.create({
         minWidth: 0,
         marginRight: 6,
     },
+    // A name with tags: the words flow as in the task lists and are cut after three lines.
+    taskNameWords: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        flexShrink: 1,
+        minWidth: 0,
+        maxHeight: 90,
+        overflow: 'hidden',
+        marginRight: 2,
+    },
     taskNote: {
         ...styles.body2,
         color: colors.Text03,
@@ -218,6 +229,21 @@ export const planStyles = StyleSheet.create({
     },
     smallChipText: {
         ...styles.caption1,
+        color: '#ffffff',
+    },
+    // How sure Anna has to be
+    certaintyLine: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        columnGap: 12,
+    },
+    certaintyLabel: {
+        ...styles.subtitle2,
+        color: '#ffffff',
+    },
+    certaintyValue: {
+        ...styles.subtitle2,
         color: '#ffffff',
     },
     // Must step

@@ -50,6 +50,12 @@ jest.mock('../../../utils/backends/Tasks/dailyPlan', () => ({
     watchDailyPlan: () => () => {},
     watchDailyPlanUndoStatus: () => () => {},
 }))
+// Its tag renderer loads the whole app; DailyPlanTaskName.test.js covers it.
+jest.mock('./DailyPlanTaskName', () => {
+    const React = require('react')
+    const { Text } = require('react-native')
+    return props => React.createElement(Text, null, props.candidate.name)
+})
 jest.mock('../../UIControls/Button', () => {
     const React = require('react')
     const { Text, TouchableOpacity } = require('react-native')
@@ -393,9 +399,10 @@ describe('applied plan summary (Today pill)', () => {
 })
 
 describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
+    beforeEach(() => window.localStorage.clear()) // the certainty chosen last
     const sure = (key, fields = {}) => ({
         key,
-        prediction: { rec: 'postpone', conf: 0.93, preselect: true, hardLimits: [], ...fields },
+        prediction: { rec: 'postpone', pTriage: 0.93, preselect: true, hardLimits: [], ...fields },
     })
     const inboxDay = {
         predictionDays: 9,
@@ -419,6 +426,42 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
         ;['client:old', 'client:c2', 'home:goal'].forEach(key =>
             expect(exists(tree, `daily-plan-postpone-date-${key}`)).toBe(true)
         )
+    })
+
+    describe('how sure Anna has to be', () => {
+        const day = {
+            ...inboxDay,
+            tasks: [...inboxDay.tasks, sure('product:a', { rec: 'keep', pTriage: 0.6, preselect: false })],
+        }
+        const slide = (tree, value) =>
+            act(() =>
+                tree.root
+                    .find(node => node.props['data-testid'] === 'daily-plan-certainty-slider')
+                    .props.onChange({ target: { value: String(value) } })
+            )
+        const left = tree => params(textOf(tree, 'daily-plan-certainty-left'), 'dailyPlan certainty left')
+
+        it('the slider changes the list, and the numbers follow it and every tick', async () => {
+            const tree = await render({ loadInboxDay: () => day })
+            expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(false)
+            expect(left(tree)).toEqual({ moved: 2, count: 7 })
+            slide(tree, 60)
+            expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(true)
+            expect(left(tree)).toEqual({ moved: 3, count: 6 })
+            press(tree, 'daily-plan-postpone-product:a')
+            expect(left(tree)).toEqual({ moved: 2, count: 7 })
+        })
+
+        it('keeps the step when nothing is left at this level, and remembers the level', async () => {
+            const tree = await render({ loadInboxDay: () => day })
+            slide(tree, 95)
+            expect(exists(tree, 'daily-plan-suggestions-none')).toBe(true)
+            expect(textOf(tree, 'daily-plan-suggestions-apply')).toBe('dailyPlan suggestion continue')
+            const again = await render({ loadInboxDay: () => day })
+            expect(params(textOf(again, 'daily-plan-certainty-value'), 'dailyPlan certainty value')).toEqual({
+                percent: 95,
+            })
+        })
     })
 
     it('every step has exactly one primary button', async () => {

@@ -109,6 +109,11 @@ const build = () => {
             })
         })
     })
+    if (scenario === 'suggestions') {
+        // Names as members write them: the lists show links, mentions and hashtags as tags.
+        map.product['product-3'].extendedName = 'Fix login flicker https://example.com/issues/42 before the release'
+        map.product['product-5'].extendedName = 'Plan Q1 OKRs with @Karla#karla #planning'
+    }
     map.product.meeting = task('product', 'meeting', 'Weekly sync', {
         calendarData: { start: { dateTime: 'x' }, end: { dateTime: 'y' } },
     })
