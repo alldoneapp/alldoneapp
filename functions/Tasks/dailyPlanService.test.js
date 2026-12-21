@@ -616,11 +616,39 @@ describe("mode 'must' (the dialog)", () => {
     })
     const keep = taskId => item(taskId, { decision: 'keep', priority: undefined })
 
-    it('only sets and removes Must', () => {
+    it('only sets and removes Must and Should', () => {
         const normalize = tasks => normalizeDailyPlanRequest(request(tasks, { mode: 'must' }))
         expect(normalize([item('a'), keep('b')]).tasks).toHaveLength(2)
-        expect(() => normalize([item('a', { priority: 'should_do' })])).toThrow(DailyPlanError)
+        expect(normalize([item('a', { priority: 'should_do' })]).tasks[0].priority).toBe('should_do')
+        expect(() => normalize([item('a', { priority: 'could_do' })])).toThrow(DailyPlanError)
         expect(() => normalize([item('a', { decision: 'postpone', priority: undefined })])).toThrow(DailyPlanError)
+    })
+
+    it('sets a Should, and takes one away only when the dialog says so', async () => {
+        const fixture = buildDb({
+            docs: baseDocs({
+                'p1/tasks/new': task({ priority: 'none' }),
+                'p1/tasks/removed': task({ priority: 'should_do' }),
+                'p1/tasks/untouched': task({ priority: 'should_do' }), // a plain keep: dialogs before the button
+                'p1/tasks/changed': task({ priority: 'could_do' }), // changed elsewhere meanwhile
+            }),
+        })
+        const priorityOf = taskId => fixture.store.get(`items/p1/tasks/${taskId}`).priority
+        const none = taskId => keepWith(taskId, 'none')
+        const keepWith = (taskId, priority) => item(taskId, { decision: 'keep', priority })
+        await apply(
+            fixture,
+            request([item('new', { priority: 'should_do' }), none('removed'), keep('untouched'), none('changed')], {
+                mode: 'must',
+            })
+        )
+        expect(['new', 'removed', 'untouched', 'changed'].map(priorityOf)).toEqual([
+            'should_do',
+            'none',
+            'should_do',
+            'could_do',
+        ])
+        expect(fixture.store.get('users/u1/undoActions/req-1').label).toBe('Set 0 Must and 1 Should tasks for today')
     })
 
     it('leaves every other task exactly as it is, holds nothing back from Someday, and can be undone', async () => {

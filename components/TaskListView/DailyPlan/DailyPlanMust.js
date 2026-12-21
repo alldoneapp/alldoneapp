@@ -1,9 +1,9 @@
 import React from 'react'
 import { Text, TouchableOpacity, View } from 'react-native'
 
-import Icon from '../../Icon'
 import { translate } from '../../../i18n/TranslationService'
 import { cleanTextMetaData } from '../../../functions/Utils/parseTextUtils'
+import { TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO } from '../../../utils/TaskPriority'
 import DailyPlanProjectLine from './DailyPlanProjectLine'
 import DailyPlanTaskName from './DailyPlanTaskName'
 import { planStyles as s } from './dailyPlanStyles'
@@ -28,16 +28,38 @@ export function MustIntro({ throughput, openCount, proposedCount }) {
     )
 }
 
-/** One task. The whole row is the button: one tap makes it a Must or takes that away again. */
-function MustRow({ row, onToggle, onLeave, nowMs }) {
-    const { candidate, must } = row
+/** Sets one of the app's task priorities or takes it away. A task has one of the two at most. */
+function PriorityButton({ row, priority, name, onTap }) {
+    const on = row.priority === priority
+    const label = translate(`dailyPlan ${name}`)
+    return (
+        <TouchableOpacity
+            style={s.priorityTouch}
+            testID={`daily-plan-${name}-${row.key}`}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: on }}
+            aria-checked={on}
+            accessibilityLabel={`${cleanTextMetaData(row.candidate.name)}, ${label}`}
+            onPress={() => onTap(row, priority)}
+        >
+            <View style={[s.priorityChip, on && (name === 'must' ? s.mustChipOn : s.shouldChipOn)]}>
+                <Text style={[s.priorityChipText, on && s.priorityChipTextOn]}>{label}</Text>
+            </View>
+        </TouchableOpacity>
+    )
+}
+
+/** One task with its Should and its Must button. An observed task has none: its priority belongs to its owner. */
+function MustRow({ row, onTap, onLeave, nowMs }) {
+    const { candidate } = row
+    const isMust = row.priority === TASK_PRIORITY_MUST_DO
     const reason = candidate.isObservedTask
         ? translate('dailyPlan observed')
-        : must && row.rule
+        : isMust && row.rule
           ? getMustReason(row, nowMs)
           : ''
-    const content = (
-        <>
+    return (
+        <View style={s.taskRow} testID={`daily-plan-${candidate.isObservedTask ? 'must-observed' : 'row'}-${row.key}`}>
             <View style={s.rowText}>
                 <View style={s.taskNameLine}>
                     <DailyPlanTaskName candidate={candidate} onLeave={onLeave} />
@@ -47,46 +69,29 @@ function MustRow({ row, onToggle, onLeave, nowMs }) {
                 </View>
             </View>
             {!candidate.isObservedTask && (
-                <View style={[s.mustChip, must && s.mustChipOn]}>
-                    {must && <Icon name="check" size={14} color="#ffffff" />}
-                    <Text style={[s.mustChipText, must && s.mustChipTextOn]}>{translate('dailyPlan must')}</Text>
-                </View>
+                <>
+                    <PriorityButton row={row} priority={TASK_PRIORITY_SHOULD_DO} name="should" onTap={onTap} />
+                    <PriorityButton row={row} priority={TASK_PRIORITY_MUST_DO} name="must" onTap={onTap} />
+                </>
             )}
-        </>
-    )
-    // An observed task's priority belongs to its owner.
-    if (candidate.isObservedTask) {
-        return (
-            <View style={s.taskRow} testID={`daily-plan-must-observed-${row.key}`}>
-                {content}
-            </View>
-        )
-    }
-    return (
-        <TouchableOpacity
-            style={s.taskRow}
-            testID={`daily-plan-must-${row.key}`}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: must }}
-            aria-checked={must}
-            accessibilityLabel={`${cleanTextMetaData(candidate.name)}, ${translate('dailyPlan must')}`}
-            onPress={() => onToggle(row.key, !must)}
-        >
-            {content}
-        </TouchableOpacity>
+        </View>
     )
 }
 
-/** Everything that is open today, per project, each task with its Must button. */
-export function MustList({ projects, projectsById, onToggle, onLeave, nowMs }) {
-    return projects.map(({ projectId, rows, tickedCount }) => (
+/** Everything that is open today, per project, each task with its Should and Must button. */
+export function MustList({ projects, projectsById, onTap, onLeave, nowMs }) {
+    return projects.map(({ projectId, rows, mustCount, shouldCount }) => (
         <View key={projectId} testID={`daily-plan-must-project-${projectId}`}>
             <DailyPlanProjectLine
                 project={projectsById[projectId]}
-                meta={translate('dailyPlan must of open', { must: tickedCount, open: rows.length })}
+                meta={translate(shouldCount > 0 ? 'dailyPlan must should of open' : 'dailyPlan must of open', {
+                    must: mustCount,
+                    ...(shouldCount > 0 && { should: shouldCount }),
+                    open: rows.length,
+                })}
             />
             {rows.map(row => (
-                <MustRow key={row.key} row={row} onToggle={onToggle} onLeave={onLeave} nowMs={nowMs} />
+                <MustRow key={row.key} row={row} onTap={onTap} onLeave={onLeave} nowMs={nowMs} />
             ))}
         </View>
     ))

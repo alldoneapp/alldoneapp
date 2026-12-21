@@ -107,7 +107,9 @@ test('groups by project; only preselected rows start ticked and a tick of the us
 
 test('a task the user made a Must in the plan is not offered any more', () => {
     const { candidates, projectIds, suggested } = setup()
-    const view = buildSuggestionView(candidates, projectIds, suggested, { must: { 'team:a': true, 'work:c': false } })
+    const view = buildSuggestionView(candidates, projectIds, suggested, {
+        priorities: { 'team:a': 'should_do', 'work:c': 'none' },
+    })
     expect(view.rows.map(row => row.key)).toEqual(['team:b', 'work:c'])
 })
 

@@ -6,7 +6,7 @@ import React from 'react'
 import moment from 'moment'
 import renderer, { act } from 'react-test-renderer'
 
-import { DailyPlanDialog } from './DailyPlanModal'
+import { DailyPlanDialog, SUGGESTIONS_WAIT_MS } from './DailyPlanModal'
 import { getOpenPlannedKey, getPlanFilter, summarizeAppliedPlan } from './DailyPlanEntry'
 import { toDayNumber } from '../../../utils/dailyPlan/dailyThroughput'
 
@@ -213,6 +213,37 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
         press(tree, 'daily-plan-must-product:a')
         expect(mustKeys(tree)).toHaveLength(4)
         expect(textOf(tree, 'daily-plan-apply')).toBe('dailyPlan must apply {"count":4}')
+    })
+
+    it('Should is a second button per task: sets and removes the priority, never together with Must', async () => {
+        const applyPlan = jest.fn(() => Promise.resolve({ skipped: [] }))
+        const tree = await render({ applyPlan })
+        const isShould = key =>
+            findAll(tree, `daily-plan-should-${key}`).find(node => node.props.onPress).props.accessibilityState.checked
+        press(tree, 'daily-plan-must-product:b') // a stored Should Anna suggested as Must
+        expect([isMust(tree, 'product:b'), isShould('product:b')]).toEqual([false, true])
+        press(tree, 'daily-plan-should-product:a') // Must → Should in one tap
+        expect([isMust(tree, 'product:a'), isShould('product:a')]).toEqual([false, true])
+        expect(params(textOf(tree, 'daily-plan-must-project-product'), 'dailyPlan must should of open')).toEqual({
+            must: 1,
+            should: 2,
+            open: 4,
+        })
+        press(tree, 'daily-plan-should-client:c1')
+        press(tree, 'daily-plan-should-product:b')
+        expect(isShould('product:b')).toBe(false)
+        expect(textOf(tree, 'daily-plan-apply')).toBe('dailyPlan must should apply {"must":1,"should":2}')
+        await pressAsync(tree, 'daily-plan-apply')
+        const sent = Object.fromEntries(
+            applyPlan.mock.calls[0][0].map(item => [item.taskId, [item.decision, item.priority]])
+        )
+        expect(sent).toMatchObject({
+            must: ['plan', 'must_do'],
+            a: ['plan', 'should_do'],
+            c1: ['plan', 'should_do'],
+            b: ['keep', 'none'],
+            h1: ['keep', undefined],
+        })
     })
 
     it('sends the choice once and reports back; nothing is postponed', async () => {
@@ -536,14 +567,50 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
         expect(await card(null)).toBe(false)
     })
 
-    it('waits for the prediction, and plans without the block when it cannot be read', async () => {
-        let reject
-        const tree = await render({
-            loadInboxDay: () => new Promise((_resolve, rejectPromise) => (reject = rejectPromise)),
+    // 2026-12-21: the read took longer than the dialog waited, and the step was gone without a word.
+    describe('a slow or failed read never hides the step', () => {
+        beforeEach(() => {
+            jest.useFakeTimers()
+            jest.spyOn(console, 'warn').mockImplementation(() => {})
         })
-        expect(exists(tree, 'daily-plan-loading')).toBe(true)
-        await act(async () => reject(new Error('x')))
-        expect(exists(tree, 'daily-plan-suggestions')).toBe(false)
-        expect(mustKeys(tree)).toHaveLength(3)
+        afterEach(() => {
+            jest.useRealTimers()
+            console.warn.mockRestore()
+        })
+
+        it('slow: goes on with the plan, then offers the step without changing the proposed Must tasks', async () => {
+            let resolve
+            const tree = await render({ loadInboxDay: () => new Promise(resolvePromise => (resolve = resolvePromise)) })
+            expect(exists(tree, 'daily-plan-loading')).toBe(true)
+            await act(async () => jest.advanceTimersByTime(SUGGESTIONS_WAIT_MS))
+            expect(textOf(tree, 'daily-plan-suggestions-status')).toBe('dailyPlan suggestion loading')
+            const proposed = mustKeys(tree)
+            await act(async () => resolve(inboxDay))
+            expect(exists(tree, 'daily-plan-must')).toBe(true)
+            expect(mustKeys(tree)).toEqual(proposed)
+            press(tree, 'daily-plan-suggestions-open')
+            expect(exists(tree, 'daily-plan-postpone-date-client:old')).toBe(true)
+        })
+
+        it('failed: says so, and another try opens the step', async () => {
+            const loadDay = jest.fn(() => Promise.reject(new Error('x')))
+            const tree = await render({ loadInboxDay: loadDay })
+            expect(exists(tree, 'daily-plan-must')).toBe(true)
+            expect(mustKeys(tree)).toHaveLength(3)
+            loadDay.mockImplementation(() => Promise.resolve(inboxDay))
+            await pressAsync(tree, 'daily-plan-suggestions-retry')
+            expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
+            await act(async () => jest.advanceTimersByTime(SUGGESTIONS_WAIT_MS))
+            expect(exists(tree, 'daily-plan-suggestions')).toBe(true) // the wait ended with the read
+        })
+    })
+
+    it('the plan always shows the way back to the step, or that there is nothing to suggest', async () => {
+        const tree = await render({ loadInboxDay })
+        press(tree, 'daily-plan-suggestions-skip')
+        press(tree, 'daily-plan-suggestions-open')
+        expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
+        const none = await render({ loadInboxDay: () => ({ tasks: [], predictionDays: 24 }) })
+        expect(textOf(none, 'daily-plan-suggestions-status')).toBe('dailyPlan suggestion nothing')
     })
 })

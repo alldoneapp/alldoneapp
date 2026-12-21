@@ -24,6 +24,7 @@ import {
     getNextDestinationKey,
     isMilestoneImminent,
     proposeMust,
+    togglePriority,
     resolveTaskMilestone,
 } from './dailyPlanModel'
 
@@ -349,7 +350,7 @@ describe('the Must list', () => {
 
     it('lists everything that is open, per project in sidebar order, the proposed tasks first', () => {
         const view = buildMustView(candidates, projectIds, proposal)
-        expect(view.projects.map(({ projectId, tickedCount }) => [projectId, tickedCount])).toEqual([
+        expect(view.projects.map(({ projectId, mustCount }) => [projectId, mustCount])).toEqual([
             ['product', 3],
             ['client', 0],
         ])
@@ -360,13 +361,19 @@ describe('the Must list', () => {
 
     it('a tap changes the count but never moves a row', () => {
         const before = keysOf(buildMustView(candidates, projectIds, proposal))
-        const view = buildMustView(candidates, projectIds, proposal, { 'product:must': false, 'client:c1': true })
+        const view = buildMustView(candidates, projectIds, proposal, {
+            'product:must': 'none',
+            'client:c1': 'must_do',
+        })
         expect(keysOf(view)).toEqual(before)
-        expect(view.projects.map(project => project.tickedCount)).toEqual([2, 1])
+        expect(view.projects.map(project => project.mustCount)).toEqual([2, 1])
     })
 
     it('sends what is a Must and what is not, with Anna’s own proposal; observed tasks stay out', () => {
-        const view = buildMustView(candidates, projectIds, proposal, { 'product:must': false, 'client:c1': true })
+        const view = buildMustView(candidates, projectIds, proposal, {
+            'product:must': 'none',
+            'client:c1': 'must_do',
+        })
         const byKey = Object.fromEntries(
             buildMustRequest(view).map(({ projectId, taskId, isObservedTask, ...rest }) => [taskId, rest])
         )
@@ -391,11 +398,43 @@ describe('the Must list', () => {
         })
     })
 
+    it('Should: a stored one is shown, set and taken away like the Must; one priority per task', () => {
+        const day = build({
+            product: {
+                s1: task('s1', { priority: 'should_do', sortIndex: 1 }),
+                s2: task('s2', { priority: 'should_do', sortIndex: 2 }),
+                watched: task('watched', {
+                    isObservedTask: true,
+                    dueDateByObserversIds: { u1: NOW },
+                    priority: 'should_do',
+                }),
+                x: task('x'),
+            },
+        })
+        const proposed = new Map([['product:s1', RULE_RANKED]])
+        const viewOf = overrides => buildMustView(day.candidates, day.projectIds, proposed, overrides)
+        const rowOf = (view, id) => view.rows.find(row => row.key === `product:${id}`)
+        const initial = viewOf()
+        expect(initial).toMatchObject({ mustCount: 1, shouldCount: 1 })
+        expect(rowOf(initial, 'watched').priority).toBe('none')
+
+        // Anna's Must taken away gives the stored Should back; a second tap takes that away too.
+        expect(togglePriority(rowOf(initial, 's1'), 'must_do')).toBe('should_do')
+        expect(togglePriority(rowOf(initial, 's2'), 'should_do')).toBe('none')
+        expect(togglePriority(rowOf(initial, 's2'), 'must_do')).toBe('must_do')
+        expect(togglePriority(rowOf(initial, 'x'), 'should_do')).toBe('should_do')
+
+        const sent = buildMustRequest(viewOf({ 'product:s2': 'none', 'product:x': 'should_do' }))
+        const byId = Object.fromEntries(sent.map(item => [item.taskId, [item.decision, item.priority]]))
+        // Only a Should that was taken away says so: the server leaves a plain `keep` alone.
+        expect(byId).toEqual({ s1: ['plan', 'must_do'], s2: ['keep', 'none'], x: ['plan', 'should_do'] })
+    })
+
     it('a very long list never loses a task whose priority changes', () => {
         const many = Object.fromEntries(Array.from({ length: 600 }, (_, index) => [`t${index}`, task(`t${index}`)]))
         const long = build({ product: many, private: { last: task('last', { priority: 'must_do' }) } })
         const view = buildMustView(long.candidates, long.projectIds, proposeMust(long.candidates), {
-            'private:last': false,
+            'private:last': 'none',
         })
         const sent = buildMustRequest(view)
         expect(sent.length).toBeLessThan(500) // MAX_PLAN_TASKS on the server

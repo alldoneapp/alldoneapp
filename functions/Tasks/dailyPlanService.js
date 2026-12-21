@@ -36,8 +36,9 @@ const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions'
  * what the user made of it goes to `users/{uid}/inboxDays/{localDateKey}/suggestions/{requestId}`
  * (server-owned like the day), where closing the day picks it up (inboxDayDataset.js).
  *
- * `mode: 'must'` is what the dialog sends since 2026-12-21: `plan` makes the task a Must, `keep` only takes a
- * Must away again. Every other task keeps its date and priority, because the user goes on in the normal
+ * `mode: 'must'` is what the dialog sends since 2026-12-21: `plan` makes the task a Must or a Should, `keep` takes
+ * a Must away again and, only with `priority: 'none'`, a Should (dialogs before the Should button sent a plain
+ * `keep` for every untouched Should). Every other task keeps its date and priority, because the user goes on in the normal
  * lists, and nothing is held back from Someday (nobody was asked). Requests without a mode keep the
  * rules above (the plan card in chats, older clients).
  *
@@ -134,7 +135,7 @@ function normalizeDailyPlanRequest(data) {
         if (typeof isObservedTask !== 'boolean') throw invalid()
         if (decision === 'plan' && !PLAN_PRIORITIES.has(item.priority)) throw invalid()
         if (mode === MODE_SUGGESTIONS && decision !== 'postpone') throw invalid()
-        if (mode === MODE_MUST && (decision === 'postpone' || (decision === 'plan' && item.priority !== 'must_do'))) {
+        if (mode === MODE_MUST && (decision === 'postpone' || (decision === 'plan' && item.priority === 'could_do'))) {
             throw invalid()
         }
         const hasDestination = item.destinationKey !== undefined && item.destinationKey !== null
@@ -154,6 +155,7 @@ function normalizeDailyPlanRequest(data) {
             decision,
             isObservedTask,
             priority: decision === 'plan' ? item.priority : null,
+            clearShould: mode === MODE_MUST && decision === 'keep' && item.priority === 'none',
             confirmSomeday: decision === 'postpone' && item.confirmSomeday === true,
             destinationKey: hasDestination ? item.destinationKey : null,
             estimateMinutes:
@@ -336,11 +338,17 @@ function resolveTaskChange({
     const after = {}
     if (request.decision === 'plan' && currentPriority !== request.priority) after.priority = request.priority
     if (mode === MODE_MUST) {
-        if (request.decision === 'keep' && currentPriority === 'must_do') after.priority = 'none'
+        const takenAway = currentPriority === 'must_do' || (request.clearShould && currentPriority === 'should_do')
+        if (request.decision === 'keep' && takenAway) after.priority = 'none'
         return { status: 'ok', after, postponed: false, somedayHold: false }
     }
     if (request.decision === 'keep' && PLAN_PRIORITIES.has(currentPriority)) after.priority = 'do_later'
     return { status: 'ok', after, postponed: false, somedayHold: request.decision === 'keep' && wouldGoToSomeday }
+}
+
+const getPrioritiesLabel = planned => {
+    const should = planned.filter(item => item.priority === 'should_do').length
+    return `Set ${planned.length - should} Must${should > 0 ? ` and ${should} Should` : ''} tasks for today`
 }
 
 async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore(), now = Date.now() }) {
@@ -513,7 +521,7 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                         mode === MODE_SUGGESTIONS
                             ? `Postponed ${postponedTaskKeys.length} suggested tasks`
                             : mode === MODE_MUST
-                              ? `Set ${planned.length} Must tasks for today`
+                              ? getPrioritiesLabel(planned)
                               : `Applied today’s plan (${planned.length} planned, ${postponedTaskKeys.length} postponed)`,
                     operations: operations.map(({ operation }) => operation),
                     createdAt: now,

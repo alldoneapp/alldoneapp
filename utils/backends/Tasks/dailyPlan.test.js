@@ -47,11 +47,9 @@ describe('loadTodayInboxDay', () => {
         expect(await loadTodayInboxDay('u1', NOW)).toEqual({ tasks: [], predictionDays: 23 })
     })
 
-    it('is null when the record cannot be read (offline), not "0 days"', async () => {
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    it('rejects when the record cannot be read, so the dialog can say so and offer another try', async () => {
         mockDocs[TODAY] = new Error('offline')
-        expect(await loadTodayInboxDay('u1', NOW)).toBeNull()
-        warn.mockRestore()
+        await expect(loadTodayInboxDay('u1', NOW)).rejects.toThrow('offline')
     })
 })
 

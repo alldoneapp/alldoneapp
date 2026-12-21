@@ -56,6 +56,12 @@ export const loadTodayInboxDay = async () => {
     const params = new URLSearchParams(window.location.search)
     if (params.has('measured')) return { tasks: [], predictionDays: Number(params.get('measured')) }
     if (params.get('scenario') !== 'suggestions') return null
+    // ?slow: longer than the dialog waits. ?broken: the first read fails.
+    if (params.has('slow')) await new Promise(resolve => setTimeout(resolve, 5500))
+    if (params.has('broken') && !window.__readFailed) {
+        window.__readFailed = true
+        throw new Error('unavailable')
+    }
     const sure = (projectId, index, preselect) => ({
         key: `${projectId}:${projectId}-${index}`,
         prediction: { rec: 'postpone', pTriage: 0.95 - index / 100, preselect, hardLimits: [] },

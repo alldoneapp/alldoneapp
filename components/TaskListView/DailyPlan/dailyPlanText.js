@@ -41,6 +41,14 @@ export const getMustReason = ({ rule, candidate }, nowMs = Date.now()) => {
 export const translateCount = (key, count, params = {}) =>
     translate(count === 1 ? `${key} one` : key, { ...params, count })
 
+/** What the button of the plan step does; the Should part only when there is one. */
+export const getMustApplyText = ({ mustCount, shouldCount }) => {
+    if (mustCount === 0 && shouldCount === 0) return translate('dailyPlan must apply none')
+    if (shouldCount === 0) return translateCount('dailyPlan must apply', mustCount)
+    if (mustCount === 0) return translateCount('dailyPlan should apply', shouldCount)
+    return translate('dailyPlan must should apply', { must: mustCount, should: shouldCount })
+}
+
 /** "On workdays you usually finish 30–35 tasks.", '' when that is not known. */
 export const getUsualText = throughput => {
     const usual = throughput?.usual

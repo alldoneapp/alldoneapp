@@ -12,7 +12,7 @@
  */
 
 import { TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO } from '../TaskPriority'
-import { groupRowsByProject, isMilestoneImminent } from './dailyPlanModel'
+import { groupRowsByProject, isForToday, isMilestoneImminent } from './dailyPlanModel'
 
 const PREDICTED_POSTPONE = ['postpone', 'someday']
 
@@ -90,17 +90,17 @@ export const getHeldKeys = (suggested, ticks = {}) =>
     new Set([...suggested.keys()].filter(key => isTickedKey(key, suggested, ticks)))
 
 /**
- * The first step's list, per project in display order; without the tasks the user made a Must (coming back
- * from the plan). `{ projects: [{ projectId, rows, tickedCount, preselected }], rows, ticked }`.
+ * The first step's list, per project in display order; without the tasks the user made a Must or a Should
+ * (`priorities`: key → priority, coming back from the plan). `{ projects: [{ projectId, rows, tickedCount, preselected }], rows, ticked }`.
  */
 export const buildSuggestionView = (
     candidates,
     projectIds,
     suggested,
-    { ticks = {}, destinations = {}, must = {} } = {}
+    { ticks = {}, destinations = {}, priorities = {} } = {}
 ) => {
     const rows = candidates
-        .filter(candidate => suggested.has(candidate.key) && !must[candidate.key])
+        .filter(candidate => suggested.has(candidate.key) && !isForToday(priorities[candidate.key]))
         .map(candidate => ({
             key: candidate.key,
             candidate,

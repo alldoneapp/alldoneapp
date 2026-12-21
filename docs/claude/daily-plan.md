@@ -16,7 +16,7 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Entry: ONE button with the remaining time, "☀ 1h 30m frei · Tag planen" (All projects line, task boards and My Day); with a plan "… · Plan n/N offen ▾" opens the plan popover (AT-3315) | `components/TaskListView/DailyPlan/DailyPlanEntry.js`, mounted by `Header/AllProjectsLine/AllProjectsMeetingTime.js` (shares its `useMeetingTimeToday` view, no extra listeners) |
 | 1. "Suggested to postpone" (only when there is something, see below)                                                                                                                     | `DailyPlanModal.js`, `DailyPlanPostpone.js`                                                                                                                                      |
-| 2. "Your open tasks for today": the two numbers, then every open task per project with its Must button                                                                                   | `DailyPlanModal.js`, `DailyPlanMust.js`                                                                                                                                          |
+| 2. "Your open tasks for today": the two numbers, then every open task per project with its Should and Must button                                                                        | `DailyPlanModal.js`, `DailyPlanMust.js`                                                                                                                                          |
 | Project line, the same in both steps                                                                                                                                                     | `DailyPlanProjectLine.js`                                                                                                                                                        |
 | Must proposal, list, payload                                                                                                                                                             | `utils/dailyPlan/dailyPlanModel.js` (pure)                                                                                                                                       |
 | "On workdays you usually finish 30–35 tasks"                                                                                                                                             | `utils/dailyPlan/dailyThroughput.js` (pure), read by `loadDoneTasksByDay`                                                                                                        |
@@ -27,17 +27,20 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
 - **Layout:** a heading that says what the list is, one sentence with the numbers, one line on what a tap does, then
   one flat list: project line ("3 Must · 11 open"), its tasks, no indentation. Sidebar order; the focus task's
   project is not moved up as on Today. Proposed tasks lead their project; **a tap never moves a row**. The reason is
-  grey text behind the name and only shown while Anna's proposal stands. The whole row is the button
-  (`role="switch"`). One primary button per step.
+  grey text behind the name and only shown while Anna's proposal stands. One primary button per step.
+- **Two buttons per task, Should left of Must** (owner 2026-12-21, `role="switch"`): they set or take away the
+  normal task priority (`togglePriority`), so a task has one of the two at most. A stored Should starts switched on;
+  Anna proposes only Must. Taking away a Must that was set on a stored Should gives the Should back, a tap on Should then
+  removes it. The project line, the button and the plan pill count the Should tasks too.
 - **The numbers:** finished tasks per day from `statistics/{projectId}/{userId}` (`doneTasks`, the source of the
   statistics modal), summed over the active projects. "Usually" = 25th to 75th percentile of the last 28 days on which anything was
   finished, only days of the same kind as today (Mon–Fri or weekend), at least 4 of them, else that sentence is left
   out. Unreadable statistics: left out too, never a partial sum. Do not take the number from `inboxDays`: it lacks
   tasks created and finished on the same day (19 instead of 38 on 18 Dec 2026). "Still open" = the rows of the list (no
   meetings).
-- **Apply** sends `mode: 'must'`: Must is set or taken away (→ no priority), nothing else changes. Today stays
-  unfiltered; "Only show the plan" in the popover filters by the priorities the plan has set (`getPlanFilter`: Must, or
-  also Should / Could for a plan applied from a chat card).
+- **Apply** sends `mode: 'must'`: Must and Should are set or taken away (→ no priority), nothing else changes. Today stays
+  unfiltered; "Only show the plan" in the popover filters by the priorities the plan has set (`getPlanFilter`: Must and
+  Should, also Could for a plan applied from a chat card).
 - An observed task is listed without a button: its priority is the owner's.
 - Nothing is written before Apply. The snapshot of Today is frozen when the dialog opens; the server re-checks
   every task. Deterministic: no model call, no Gold. Manual entry only (no morning popup).
@@ -75,7 +78,9 @@ readable (`unknown`).
 - Caller = `request.auth.uid`; membership `projects/{pid}.userIds` read inside the transaction;
   task visibility via `canAccessObject`; observer tasks need the caller in `observersIds`. Same
   authority as the existing bulk auto-postpone callable — no escalation.
-- Modes: `must` (the dialog: `plan` = Must, `keep` = take a Must away, everything else untouched, no Someday holds),
+- Modes: `must` (the dialog: `plan` = Must or Should, `keep` = take a Must away, with `priority: 'none'` also a
+  Should, everything else untouched, no Someday holds; a plain `keep` must leave a Should alone, because dialogs
+  before the Should button sent it for every untouched one),
   `suggestions` (below), and no mode / `plan` = the November rules, still used by the plan card in chats
   (`chatUiActions.js`) and older clients: `plan` sets Must/Should/Could, `postpone` moves, `keep` turns a
   Must/Should/Could into Do later. Do not change those for the dialog's sake.
@@ -148,11 +153,15 @@ ever moved without that click.
 - Learning curve, replayed on the owner's 11–20 Dec 2026 with only the last k days as history: same-day hits
   94.5 % (k=1), 95.3 % (3), 97.0 % (7), 95.6 % (10), 96.2 % (14). It gets better in the first week and
   then stays level, so the text does not promise more than that.
-- Ticked tasks are never proposed as a Must (`getHeldKeys`), unticked ones can be. A task the user makes a Must is
+- Ticked tasks are never proposed as a Must (`getHeldKeys`), unticked ones can be. A task the user makes a Must or a Should is
   not offered when they go back.
 - `utils/dailyPlan/dailyPlanSuggestions.js` (pure). The dialog reads today's
-  `inboxDays/{date}` once (`loadTodayInboxDay`, never rejects, 4 s limit) and the dialog waits for
-  it. No document or offline: no block, everything else works. A day recorded without
+  `inboxDays/{date}` when it opens (`loadTodayInboxDay`). **The step never disappears silently** (2026-12-21: the
+  read was given up after 4 s and the owner landed on the plan without a hint; right after a reload it took
+  2.2 s in Chrome). After 4 s (`SUGGESTIONS_WAIT_MS`) the plan opens and its line above the list
+  (`SuggestionsLink`) says that the suggestions are loading, leads to the step once they arrive, offers another
+  try when the read failed, or says that there is nothing to suggest. A late arrival never changes the shown
+  Must proposal; it is taken over when the user opens the step. A day recorded without
   `preselect` (before schema 4) starts ticked. Requiring it hid the whole step on the day of the update (2026-12-21):
   the night before had been recorded by the old version.
 - The list is from midnight, so Must, Should, focus and milestone at risk are checked again.

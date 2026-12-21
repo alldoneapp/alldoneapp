@@ -246,6 +246,10 @@ export const planStyles = StyleSheet.create({
         ...styles.subtitle2,
         color: '#ffffff',
     },
+    // The line above the Must list that leads back to the first step
+    suggestionsLine: {
+        marginBottom: 12,
+    },
     // Must step
     intro: {
         marginBottom: 4,
@@ -260,28 +264,36 @@ export const planStyles = StyleSheet.create({
         marginTop: 4,
         marginBottom: 8,
     },
-    mustChip: {
-        flexDirection: 'row',
+    // The padding makes the small buttons easy to hit on a phone.
+    priorityTouch: {
+        paddingVertical: 8,
+        paddingLeft: 6,
+        flexShrink: 0,
+    },
+    priorityChip: {
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 4,
-        minWidth: 72,
+        minWidth: 58,
         minHeight: 28,
-        paddingHorizontal: 10,
+        paddingHorizontal: 8,
         borderRadius: 14,
         borderWidth: 1,
         borderColor: colors.Secondary200,
-        flexShrink: 0,
+    },
+    // Quieter than a Must, so the Must tasks still stand out.
+    shouldChipOn: {
+        backgroundColor: colors.Secondary200,
+        borderColor: colors.Primary100,
     },
     mustChipOn: {
         backgroundColor: colors.Primary100,
         borderColor: colors.Primary100,
     },
-    mustChipText: {
+    priorityChipText: {
         ...styles.caption1,
         color: colors.Text03,
     },
-    mustChipTextOn: {
+    priorityChipTextOn: {
         color: '#ffffff',
     },
     // postpone

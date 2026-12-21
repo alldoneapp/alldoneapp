@@ -24,6 +24,7 @@ import {
     TASK_PRIORITY_COULD_DO,
     TASK_PRIORITY_DO_LATER,
     TASK_PRIORITY_MUST_DO,
+    TASK_PRIORITY_NONE,
     TASK_PRIORITY_SHOULD_DO,
 } from '../TaskPriority'
 
@@ -333,43 +334,72 @@ export const groupRowsByProject = (rows, projectIds, isTicked) =>
         })
         .filter(project => project.rows.length > 0)
 
+/** Is a Must or a Should: the user wants it today. */
+export const isForToday = priority => priority === TASK_PRIORITY_MUST_DO || priority === TASK_PRIORITY_SHOULD_DO
+
 /**
- * Every task still open today, per project in display order, with whether it is a Must. The user's choice
- * (`overrides`: key → boolean) wins over the proposal. Proposed tasks lead their project; a tap never moves a
- * row. `{ projects: [{ projectId, rows, tickedCount }], rows, mustCount }`.
+ * The priority after a tap on a row's Must or Should button. Each button sets its priority or takes it away; a task
+ * has only one. Taking away a Must that was set on a stored Should gives the Should back.
+ */
+export const togglePriority = (row, priority) => {
+    if (row.priority !== priority) return priority
+    return priority === TASK_PRIORITY_MUST_DO && row.candidate.priority === TASK_PRIORITY_SHOULD_DO
+        ? TASK_PRIORITY_SHOULD_DO
+        : TASK_PRIORITY_NONE
+}
+
+/**
+ * Every task still open today, per project in display order, with its `priority` for today: Must, Should or none of
+ * the two. The user's choice (`overrides`: key → priority) wins over the proposal, which wins over a stored Should.
+ * Proposed tasks lead their project; a tap never moves a row.
+ * `{ projects: [{ projectId, rows, mustCount, shouldCount }], rows, mustCount, shouldCount }`.
  */
 export const buildMustView = (candidates, projectIds, proposal, overrides = {}) => {
     const rows = candidates.map(candidate => ({
         key: candidate.key,
         candidate,
         rule: proposal.get(candidate.key) || null,
-        must: overrides[candidate.key] ?? proposal.has(candidate.key),
+        priority:
+            overrides[candidate.key] ??
+            (proposal.has(candidate.key)
+                ? TASK_PRIORITY_MUST_DO
+                : isForToday(candidate.priority) && !candidate.isObservedTask
+                  ? candidate.priority
+                  : TASK_PRIORITY_NONE),
     }))
-    const projects = groupRowsByProject(rows, projectIds, row => row.must).map(project => ({
-        ...project,
+    const count = list => ({
+        mustCount: list.filter(row => row.priority === TASK_PRIORITY_MUST_DO).length,
+        shouldCount: list.filter(row => row.priority === TASK_PRIORITY_SHOULD_DO).length,
+    })
+    const projects = groupRowsByProject(rows, projectIds, () => false).map(project => ({
+        projectId: project.projectId,
+        ...count(project.rows),
         rows: [...project.rows.filter(row => row.rule), ...project.rows.filter(row => !row.rule)],
     }))
-    return { projects, rows, mustCount: rows.filter(row => row.must).length }
+    return { projects, rows, ...count(rows) }
 }
 
 const MAX_REQUEST_TASKS = 400 // below MAX_PLAN_TASKS in dailyPlanService.js
 
 /**
- * The callable payload (`mode: 'must'`): `plan` = is a Must today, `keep` = is not. Rows that change
- * something come first, so a very long list never loses one; the rest only describes the proposal.
+ * The callable payload (`mode: 'must'`): `plan` = is a Must or a Should today, `keep` = is neither. `priority:
+ * 'none'` on a `keep` takes a Should away: without it the server only takes a Must away, because clients before
+ * 2026-12-21 sent every untouched Should as a plain `keep`. Rows that change something come first, so a very long list never loses one; the rest only describes the proposal.
  */
 export const buildMustRequest = view => {
-    const matters = row => row.must || row.candidate.priority === TASK_PRIORITY_MUST_DO
+    const matters = row => isForToday(row.priority) || isForToday(row.candidate.priority)
     return view.rows
         .filter(row => !row.candidate.isObservedTask)
         .sort((a, b) => Number(matters(b)) - Number(matters(a)))
         .slice(0, MAX_REQUEST_TASKS)
-        .map(({ candidate, must, rule }) => ({
+        .map(({ candidate, priority, rule }) => ({
             projectId: candidate.projectId,
             taskId: candidate.taskId,
             isObservedTask: false,
-            decision: must ? 'plan' : 'keep',
-            ...(must && { priority: TASK_PRIORITY_MUST_DO, estimateMinutes: candidate.storedEstimate }),
+            decision: isForToday(priority) ? 'plan' : 'keep',
+            ...(isForToday(priority) && { priority, estimateMinutes: candidate.storedEstimate }),
+            ...(!isForToday(priority) &&
+                candidate.priority === TASK_PRIORITY_SHOULD_DO && { priority: TASK_PRIORITY_NONE }),
             proposedTier: rule ? 'must' : 'later',
             ...(rule && { proposedRule: rule }),
         }))

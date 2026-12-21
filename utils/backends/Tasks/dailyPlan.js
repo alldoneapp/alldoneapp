@@ -49,35 +49,22 @@ export const applyPostponeSuggestions = ({ tasks, offered }, { requestId = v4(),
         { timeout: 120000 }
     )
 
-const PREDICTIONS_TIMEOUT_MS = 4000
-
 /**
- * Today's inbox day with the nightly predictions (functions/Tasks/inboxDayDataset.js), or null when it
- * cannot be read. Before it is recorded only the number of measured days (`predictionDays`). The
- * dialog waits for it, so it never rejects and never takes longer than the timeout (offline, slow).
+ * Today's inbox day with the nightly predictions (functions/Tasks/inboxDayDataset.js). Before it is recorded
+ * only the number of measured days (`predictionDays`). Rejects when it cannot be read: the dialog must be able
+ * to tell "nothing to suggest" from "could not load" and offer another try.
  */
-export const loadTodayInboxDay = (userId, nowMs = Date.now()) => {
-    let timer
-    const timeout = new Promise(resolve => {
-        timer = setTimeout(() => resolve(null), PREDICTIONS_TIMEOUT_MS)
-    })
+export const loadTodayInboxDay = async (userId, nowMs = Date.now()) => {
     const readDay = dayMs =>
         getDb()
             .doc(`users/${userId}/inboxDays/${getLocalPlanDateKey(dayMs)}`)
             .get()
             .then(doc => (doc.exists ? doc.data() : null))
+    const today = await readDay(nowMs)
+    if (today) return today
     // Not recorded yet: a new user, or the first hour of the day. Yesterday's record tells them apart.
-    const readWithoutToday = async () => {
-        const yesterday = await readDay(moment(nowMs).subtract(1, 'day').valueOf())
-        return { tasks: [], predictionDays: yesterday ? yesterday.predictionDays : 0 }
-    }
-    const read = readDay(nowMs)
-        .then(today => today || readWithoutToday())
-        .catch(error => {
-            console.warn('[dailyPlan] predictions could not be read', error?.message)
-            return null
-        })
-    return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
+    const yesterday = await readDay(moment(nowMs).subtract(1, 'day').valueOf())
+    return { tasks: [], predictionDays: yesterday ? yesterday.predictionDays : 0 }
 }
 
 /**

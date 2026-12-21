@@ -130,10 +130,14 @@ async function readMust(page) {
     return page.evaluate(() => {
         const id = node => node.getAttribute('data-testid')
         const projects = [...document.querySelectorAll('[data-testid^="daily-plan-must-project-"]')].map(node => {
-            const rows = [...node.querySelectorAll('[role="switch"]')].map(row => ({
-                key: id(row).replace('daily-plan-must-', ''),
-                must: row.getAttribute('aria-checked') === 'true',
-            }))
+            const checked = button => button.getAttribute('aria-checked') === 'true'
+            const rows = [...node.querySelectorAll('[role="switch"][data-testid^="daily-plan-must-"]')].map(button => {
+                const key = id(button).replace('daily-plan-must-', '')
+                const should = node.querySelector(`[data-testid="daily-plan-should-${key}"]`)
+                const [left, right] = [should, button].map(element => element.getBoundingClientRect())
+                const besides = left.right <= right.left + 1 && Math.abs(left.top - right.top) < 1
+                return { key, must: checked(button), should: checked(should), besides }
+            })
             return { projectId: id(node).replace('daily-plan-must-project-', ''), rows, text: node.innerText }
         })
         const read = name => document.querySelector(`[data-testid="${name}"]`)?.innerText || ''
@@ -145,18 +149,26 @@ async function readMust(page) {
 async function assertCounts(page, label) {
     const view = await readMust(page)
     view.projects.forEach(({ projectId, rows, text: projectText }) => {
-        const [must, open] = projectText
-            .match(/(\d+) Must · (\d+) open/)
+        const [must, should, open] = projectText
+            .match(/(\d+) Must(?: · (\d+) Should)? · (\d+) open/)
             .slice(1)
-            .map(Number)
+            .map(value => Number(value || 0))
+        assert.equal(should, rows.filter(row => row.should).length, `${label}: Should count of ${projectId}`)
+        assert(
+            rows.every(row => row.besides && !(row.must && row.should)),
+            `${label}: Should is not left of Must, or both are on`
+        )
         assert.equal(must, rows.filter(row => row.must).length, `${label}: Must count of ${projectId}`)
         assert.equal(open, rows.length, `${label}: open count of ${projectId}`)
     })
     const rows = view.projects.flatMap(project => project.rows)
     const must = rows.filter(row => row.must).map(row => row.key)
     assert.match(view.throughput, new RegExp(`\\b${rows.length}\\b[^.]*still open`), `${label}: ${view.throughput}`)
-    assert.match(view.button, new RegExp(`Set ${must.length} Must task`), `${label}: ${view.button}`)
-    return { ...view, rows, must }
+    assert.match(view.button, new RegExp(`Set ${must.length} Must`), `${label}: ${view.button}`)
+    const should = rows.filter(row => row.should).map(row => row.key)
+    if (should.length > 0)
+        assert.match(view.button, new RegExp(`, ${should.length} Should$`), `${label}: ${view.button}`)
+    return { ...view, rows, must, should }
 }
 
 async function main() {
@@ -210,10 +222,13 @@ async function main() {
                 // One tap away, one tap added; no row moves.
                 const off = first.must[0]
                 const on = first.rows.find(row => !row.must).key
+                const should = first.rows.filter(row => !row.must && !row.should).pop().key
                 await page.click(tid(`daily-plan-must-${off}`))
                 await page.click(tid(`daily-plan-must-${on}`))
+                await page.click(tid(`daily-plan-should-${should}`))
                 const changed = await assertCounts(page, 'after two taps')
                 assert(changed.must.includes(on) && !changed.must.includes(off), 'a tap did not change its task')
+                assert(changed.should.includes(should), 'the Should button did not change its task')
                 assert.deepEqual(
                     changed.rows.map(row => row.key),
                     first.rows.map(row => row.key)
@@ -226,12 +241,12 @@ async function main() {
                 assert.equal(calls.length, 1)
                 const keyOf = item => `${item.projectId}:${item.taskId}`
                 const sent = calls[0].filter(item => item.decision === 'plan').map(keyOf)
-                assert.deepEqual(sent.sort(), [...changed.must].sort())
+                assert.deepEqual(sent.sort(), [...changed.must, ...changed.should].sort())
                 assert(!calls[0].some(item => item.decision === 'postpone'), 'the plan postponed something')
                 assert(!calls[0].some(item => item.taskId === 'meeting'), 'a meeting was part of the plan')
                 const filters = () => page.evaluate(() => window.__store.getState().taskPriorityFilters)
                 assert.deepEqual(await filters(), [], 'Today is filtered after Apply')
-                const count = changed.must.length
+                const count = changed.must.length + changed.should.length
                 assert.match(await text(page, 'daily-plan-pill'), new RegExp(`${count}/${count} left`))
                 await page.click(tid('daily-plan-pill'))
                 await page.waitForSelector(tid('daily-plan-summary'))
@@ -251,7 +266,7 @@ async function main() {
                 assert.notEqual(visibility.background, 'rgba(0, 0, 0, 0)', 'summary popover has no card colour')
                 await shot(page, '3-plan-menu-desktop')
                 await page.click(tid('daily-plan-toggle-filter'))
-                assert.deepEqual(await filters(), ['must_do'])
+                assert.deepEqual(await filters(), ['must_do', 'should_do'])
 
                 // Undo restores and leaves the normal Today.
                 await page.click(tid('daily-plan-undo'))
@@ -397,6 +412,29 @@ async function main() {
                 await page.close()
             })
         }
+
+        await check('AT-3177 slow or failed read: the step stays reachable from the plan (390)', async () => {
+            const viewport = { width: 390, height: 844 }
+            const slow = await openPage(browser, base, 'scenario=suggestions&mobile&slow', viewport, problems)
+            await slow.click(tid('daily-plan-open'))
+            await slow.waitForSelector(tid('daily-plan-must'))
+            assert.match(await text(slow, 'daily-plan-suggestions-status'), /still loading/)
+            await slow.waitForSelector(tid('daily-plan-suggestions-open'))
+            await noHorizontalOverflow(slow, 'late suggestions 390')
+            await shot(slow, '11-late-390')
+            await slow.click(tid('daily-plan-suggestions-open'))
+            await slow.waitForSelector(tid('daily-plan-suggestions'))
+            await slow.close()
+
+            const broken = await openPage(browser, base, 'scenario=suggestions&mobile&broken', viewport, problems)
+            await broken.click(tid('daily-plan-open'))
+            await broken.waitForSelector(tid('daily-plan-suggestions-retry'))
+            await noHorizontalOverflow(broken, 'failed suggestions 390')
+            await shot(broken, '12-failed-390')
+            await broken.click(tid('daily-plan-suggestions-retry'))
+            await broken.waitForSelector(tid('daily-plan-suggestions'))
+            await broken.close()
+        })
 
         await check('phone width 390 px: fits without horizontal overflow; Escape changes nothing', async () => {
             const page = await openPage(browser, base, 'scenario=normal&mobile', { width: 390, height: 844 }, problems)
