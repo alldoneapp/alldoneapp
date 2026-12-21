@@ -110,16 +110,19 @@ describe('user chat header in fullscreen (AT-3307)', () => {
         const tree = render(true, accessGranted)
         const [header, titleRow] = tree.root.findAllByType(View)
 
-        expect(StyleSheet.flatten(header.props.style).height).toBe('auto')
+        // AT-3337: the regular header is a minimum height (a long name wraps), so fullscreen drops it.
+        expect(StyleSheet.flatten(header.props.style).minHeight).toBe(0)
+        expect(StyleSheet.flatten(header.props.style).height).toBeUndefined()
         expect(StyleSheet.flatten(header.props.style).paddingBottom).toBe(0)
         expect(StyleSheet.flatten(titleRow.props.style).paddingBottom).toBe(8)
         expect(header.props.children.filter(Boolean)).toHaveLength(1)
     })
 
-    it('keeps the regular header height outside fullscreen', () => {
+    it('keeps the regular header height outside fullscreen, growing for a wrapped name (AT-3337)', () => {
         const tree = render(false, true)
         const header = tree.root.findAllByType(View)[0]
 
-        expect(StyleSheet.flatten(header.props.style).height).toBe(140)
+        expect(StyleSheet.flatten(header.props.style).minHeight).toBe(140)
+        expect(StyleSheet.flatten(header.props.style).height).toBeUndefined()
     })
 })

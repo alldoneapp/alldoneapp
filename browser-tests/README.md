@@ -973,3 +973,18 @@ It also checks that Refresh is the element hit at its centre and that a tap reac
 (recorded, not performed). `--webkit` for WebKit; `--before` with `AT3336_BUILD_DIR` measures a
 master build without asserting (master fails the three outer-portrait Assistant-mode cases at
 74.5..391.5). Every non-local request is aborted.
+
+### `at3337/` — the contact profile header shows the whole name
+
+Renders the real `ContactDetailedView/Header` and `UserDetailedView/Header` (both use `UserTitle`)
+in the frame `ContactDetailedView` gives them (16/56/104px side padding, the sidebar's width as a
+stand-in, the desktop back button), with synthetic contacts: a long two-part name with a long job
+title, an unbroken 49-letter word, a seven-word name and a short one. 26 cases: 320px, a standard
+iPhone, the Duo's outer display (column right 84, landscape left 84 and right 106, dark mode), the
+inner display with the sidebar expanded or collapsed beside the right column, the inner portrait
+with the docked sidebar, tablet and desktop. It checks that every word of the name is inside the
+title block and none is clipped, that the job title stays inside the row and never overlaps the
+name, that avatar, type icon and every button are whole, on screen, reachable (a column capsule
+that scrolls counts once scrolled to) and clear of the name, that nothing overflows sideways, and
+that tapping the name opens the name editor. `--webkit` for WebKit; `--before` with
+`AT3337_BUILD_DIR` takes master screenshots without asserting. Every non-local request is aborted.

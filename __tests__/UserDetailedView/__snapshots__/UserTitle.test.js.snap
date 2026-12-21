@@ -2,25 +2,19 @@
 
 exports[`UserTitle component UserTitle snapshot test should render correctly 1`] = `
 <div
-  className="css-view-g5y9jx"
+  className="css-view-g5y9jx r-minHeight-adacv r-width-13qz1uu"
   dir={null}
-  style={
-    {
-      "flex": 1,
-      "height": "64px",
-    }
-  }
 >
   <div
     className="css-view-g5y9jx r-backgroundColor-nl0xfs r-height-mabqd8"
     dir={null}
   />
   <div
-    className="css-view-g5y9jx r-alignItems-1awozwy r-backgroundColor-nl0xfs r-flex-13awgt0 r-flexDirection-18u37iz r-height-mabqd8 r-justifyContent-1h0z5md"
+    className="css-view-g5y9jx r-alignItems-1habvwh r-backgroundColor-nl0xfs r-flexDirection-18u37iz r-justifyContent-1h0z5md r-minHeight-15ysp7h"
     dir={null}
   >
     <div
-      className="css-view-g5y9jx r-borderRadius-18c69zk r-height-mabqd8 r-marginLeft-13kc5u0 r-padding-146eth8 r-width-1yvhtrz"
+      className="css-view-g5y9jx r-borderRadius-18c69zk r-flexShrink-1q142lx r-height-mabqd8 r-marginLeft-13kc5u0 r-padding-146eth8 r-width-1yvhtrz"
       dir={null}
     >
       <div
@@ -137,57 +131,55 @@ exports[`UserTitle component UserTitle snapshot test should render correctly 1`]
       </div>
     </div>
     <div
-      className="css-view-g5y9jx"
+      className="css-view-g5y9jx r-alignItems-obd0qt r-columnGap-9wfyu0 r-flexDirection-18u37iz r-flexGrow-16y2uox r-flexWrap-1w6e6rj r-marginLeft-19u6a5r r-marginRight-1kb76zh r-width-1h2t8mc"
+      data-user-title-texts="true"
       dir={null}
-      style={
-        {
-          "flexShrink": 1,
-          "flexWrap": "nowrap",
-          "marginLeft": "12px",
-          "maxWidth": "50%",
-        }
-      }
     >
       <div
-        className="css-view-g5y9jx r-transitionProperty-1i6wzkk r-userSelect-lrvibr r-cursor-1loqt21 r-touchAction-1otgn73"
+        className="css-view-g5y9jx r-justifyContent-1777fci r-maxWidth-dnmrzs r-minHeight-15ysp7h"
+        data-user-title-name="true"
         dir={null}
-        onClick={[Function]}
-        onContextMenu={[Function]}
-        onKeyDown={[Function]}
-        style={
-          {
-            "transitionDuration": "0s",
-          }
-        }
-        tabIndex="0"
       >
         <div
-          className="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-wordWrap-1iln25a r-color-a7285f r-fontFamily-1k9400p r-fontSize-1x35g6 r-lineHeight-37tt59 r-whiteSpace-yrgyi6"
-          dir="auto"
+          className="css-view-g5y9jx r-transitionProperty-1i6wzkk r-userSelect-lrvibr r-cursor-1loqt21 r-touchAction-1otgn73"
+          dir={null}
+          onClick={[Function]}
+          onContextMenu={[Function]}
+          onKeyDown={[Function]}
+          style={
+            {
+              "transitionDuration": "0s",
+            }
+          }
+          tabIndex="0"
         >
-          a b
+          <div
+            className="css-text-146c3p1 r-color-a7285f r-fontFamily-1k9400p r-fontSize-1x35g6 r-lineHeight-37tt59 r-overflowWrap-1vpq4w0 r-whiteSpace-1jeg54m r-wordBreak-1rozpwm"
+            dir="auto"
+          >
+            a b
+          </div>
         </div>
       </div>
-    </div>
-    <div
-      className="css-view-g5y9jx r-alignSelf-173mn98 r-flexShrink-1wbh5a2 r-height-1472mwg r-justifyContent-1777fci r-marginRight-1kb76zh"
-      dir={null}
-    >
       <div
-        className="css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a"
-        dir="auto"
-        style={
-          {
-            "color": "var(--ad-Text03)",
-            "fontFamily": "Roboto-Regular",
-            "fontSize": "12px",
-            "letterSpacing": "0.48px",
-            "lineHeight": "20px",
-            "marginLeft": "12px",
-          }
-        }
+        className="css-view-g5y9jx r-flexShrink-1wbh5a2 r-height-1472mwg r-justifyContent-1777fci r-maxWidth-dnmrzs r-minWidth-bcqeeo"
+        data-user-title-role="true"
+        dir={null}
       >
-         • 
+        <div
+          className="css-text-146c3p1 r-overflow-1udh08x r-textOverflow-1udbk01 r-whiteSpace-3s2u2q r-wordWrap-1iln25a r-color-1phcoeb r-maxWidth-dnmrzs"
+          dir="auto"
+          style={
+            {
+              "fontFamily": "Roboto-Regular",
+              "fontSize": "12px",
+              "letterSpacing": "0.48px",
+              "lineHeight": "20px",
+            }
+          }
+        >
+           • 
+        </div>
       </div>
     </div>
   </div>

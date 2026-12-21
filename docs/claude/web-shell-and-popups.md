@@ -1969,6 +1969,17 @@ showGold`) so navigation + notifications fit above the lifted "+". Where they st
   (`StatusColumnBar hidden`): unmounting them unmounted the button and closed its sheet at once, so
   Karsten saw "nothing happens" (2026-12-14). `CopyLinkButton` shows a ✓ for 1.5s after copying: its
   "Link copied" tooltip only opens on a mouse click.
+- **Contact and user headers: the name first (AT-3337, 2026-12-21).** Karsten's screenshot
+  (IMG_0348, outer display) cut a contact's name mid-surname while the job title beside it took the
+  rest of the row: `UserTitle` capped the name at `maxWidth: '50%'` on one unwrapped line
+  (`whiteSpace: 'pre'`). Name and title now share one wrapping row (`flexWrap`, `columnGap: 12`):
+  the name takes up to the whole row and wraps (an unbroken word breaks, `overflowWrap: 'anywhere'`),
+  the title stays beside it where both fit (desktop, unchanged) and otherwise drops to its own line,
+  cut with "…". Both headers are `minHeight: 140` (were a fixed 140 with `overflow: hidden`, which
+  would have cut a second name line); fullscreen sets `minHeight: 0`. SocialText adds 3px above and
+  below each wrapped word, so the name's `lineHeight` is 26 to keep the 32px line pitch; a single
+  word that itself wraps (a long hyphenated part at 320px) has 26px between its own lines.
+  `node browser-tests/at3337/run.js [--webkit]`.
 - **Topic chat on the Duo (2026-12-16).** `ChatDetailedView` shares a single `DetailViewStatusColumn`
   between the header and the composer. The chat board keeps the column in fullscreen mode, with Back
   and Exit fullscreen below the system glyphs. The assistant stays accessible from the composer avatar.
