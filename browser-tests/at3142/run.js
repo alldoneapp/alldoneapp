@@ -517,6 +517,41 @@ async function main() {
             await broken.close()
         })
 
+        await check(
+            'AT-3152 goals worked on yesterday: unticked with a reason, then at most 2 Must (390)',
+            async () => {
+                const viewport = { width: 390, height: 844 }
+                const page = await openPage(browser, base, 'scenario=suggestions&mobile&yesterday', viewport, problems)
+                await page.click(tid('daily-plan-open'))
+                await page.waitForSelector(tid('daily-plan-suggestions'))
+                assert.match(await text(page, 'daily-plan-postpone-project-product'), /4 of 5 ticked/)
+                const reason = /you worked on this goal (yesterday|on Friday)/
+                assert.match(await text(page, 'daily-plan-postpone-yesterday-product:product-5'), reason)
+                assert.equal(await page.locator('[data-testid^="daily-plan-postpone-yesterday-"]').count(), 1)
+                await noHorizontalOverflow(page, 'yesterday 390')
+                await page.locator(tid('daily-plan-postpone-product:product-5')).scrollIntoViewIfNeeded()
+                await shot(page, '9-yesterday-postpone-390')
+                await page.click(tid('daily-plan-suggestions-skip'))
+                await page.waitForSelector(tid('daily-plan-must'))
+                const reasons = await page.locator('[data-testid^="daily-plan-must-reason-"]').allInnerTexts()
+                assert.equal(reasons.filter(value => reason.test(value)).length, 2, reasons.join(' | '))
+                await noHorizontalOverflow(page, 'yesterday must 390')
+                const covered = await page.evaluate(
+                    () =>
+                        [...document.querySelectorAll('[data-testid^="daily-plan-must-reason-"]')].filter(node => {
+                            const button = node
+                                .closest('[data-testid^="daily-plan-row-"]')
+                                .querySelector('[role="switch"]')
+                            return node.getBoundingClientRect().right > button.getBoundingClientRect().left
+                        }).length
+                )
+                assert.equal(covered, 0, 'a reason runs under the buttons')
+                await page.locator('[data-testid^="daily-plan-must-reason-"]').first().scrollIntoViewIfNeeded()
+                await shot(page, '10-yesterday-must-390')
+                await page.close()
+            }
+        )
+
         await check('phone width 390 px: fits without horizontal overflow; Escape changes nothing', async () => {
             const page = await openPage(browser, base, 'scenario=normal&mobile', { width: 390, height: 844 }, problems)
             await page.click(tid('daily-plan-open'))

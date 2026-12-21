@@ -3998,6 +3998,8 @@
     "dailyPlan observed": "beobachtet",
     "dailyPlan reason your must": "schon auf Muss",
     "dailyPlan reason focus": "deine Fokusaufgabe",
+    "dailyPlan reason yesterday": "gestern an diesem Ziel gearbeitet",
+    "dailyPlan reason friday": "am Freitag an diesem Ziel gearbeitet",
     "dailyPlan reason ranked": "Annas Vorschlag",
     "dailyPlan milestone date": "Meilenstein {{date}}",
     "dailyPlan milestone overdue": "Meilenstein {{date}} überfällig",

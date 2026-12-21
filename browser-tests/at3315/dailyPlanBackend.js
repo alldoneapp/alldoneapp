@@ -18,6 +18,7 @@ export const getLocalPlanDateKey = () => 'harness-day'
 // No prediction, no suggestions step, no statistics.
 export const loadTodayInboxDay = async () => null
 export const loadDoneTasksByDay = async () => ({})
+export const loadYesterdaysGoalWork = async () => ({})
 export const applyPostponeSuggestions = async () => ({ success: true, skipped: [] })
 
 export const applyDailyPlan = async tasks => {

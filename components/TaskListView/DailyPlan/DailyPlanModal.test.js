@@ -63,6 +63,7 @@ jest.mock('../../../utils/backends/Tasks/dailyPlan', () => ({
     applyPostponeSuggestions: jest.fn(),
     loadTodayInboxDay: () => null,
     loadDoneTasksByDay: () => null,
+    loadYesterdaysGoalWork: () => null,
     getLocalPlanDateKey: () => '2026-11-23',
     watchDailyPlan: () => () => {},
     watchDailyPlanUndoStatus: () => () => {},
@@ -714,5 +715,62 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
         const none = await render({ loadInboxDay: () => ({ tasks: [], predictionDays: 24 }) })
         expect(textOf(none, 'daily-plan-suggestions-status')).toBe('dailyPlan suggestion nothing')
         expect(textOf(none, 'daily-plan-cancel')).toBe('Cancel')
+    })
+})
+
+describe('DailyPlanDialog — goals worked on yesterday (AT-3152)', () => {
+    beforeEach(() => {
+        window.localStorage.clear()
+        mockState = buildState({
+            product: { a: task('a'), b: task('b'), c: task('c') },
+            home: {
+                go: task('go', { parentGoalId: 'g' }),
+                often: task('often', { parentGoalId: 'g', timesPostponed: 8 }),
+                rest: task('rest', { timesPostponed: 8 }),
+            },
+        })
+    })
+    const sure = key => ({ key, prediction: { rec: 'postpone', pTriage: 0.93, preselect: true, hardLimits: [] } })
+    const loadInboxDay = () => ({ predictionDays: 9, tasks: [sure('home:often'), sure('home:rest')] })
+    const loadGoalWork = jest.fn(() => ({ 'home:g': 2 }))
+
+    it('reads only the projects with goal tasks and proposes their tasks with the reason', async () => {
+        const tree = await render({ loadGoalWork })
+        expect(loadGoalWork).toHaveBeenCalledWith('u1', ['home'], expect.any(Number))
+        expect(mustKeys(tree).sort()).toEqual(['home:go', 'home:often', 'product:a'])
+        expect(textOf(tree, 'daily-plan-must-reason-home:go')).toMatch(/dailyPlan reason (yesterday|friday)$/)
+    })
+
+    it('the postpone step shows such a task with the reason, but not ticked', async () => {
+        const tree = await render({ loadInboxDay, loadGoalWork })
+        expect(params(textOf(tree, 'daily-plan-suggestions-apply'), 'dailyPlan suggestion apply')).toEqual({ count: 1 })
+        expect(textOf(tree, 'daily-plan-postpone-yesterday-home:often')).toMatch(/dailyPlan reason/)
+        expect(exists(tree, 'daily-plan-postpone-yesterday-home:rest')).toBe(false)
+        press(tree, 'daily-plan-postpone-home:often')
+        expect(params(textOf(tree, 'daily-plan-suggestions-apply'), 'dailyPlan suggestion apply')).toEqual({ count: 2 })
+    })
+
+    it('a failed read changes nothing else', async () => {
+        const tree = await render({ loadInboxDay, loadGoalWork: () => Promise.reject(new Error('x')) })
+        expect(params(textOf(tree, 'daily-plan-suggestions-apply'), 'dailyPlan suggestion apply')).toEqual({ count: 2 })
+    })
+
+    it('waits as long as for the prediction, then drops what arrives late', async () => {
+        jest.useFakeTimers()
+        try {
+            let resolve
+            const tree = await render({
+                loadInboxDay,
+                loadGoalWork: () => new Promise(resolvePromise => (resolve = resolvePromise)),
+            })
+            expect(exists(tree, 'daily-plan-loading')).toBe(true)
+            await act(async () => jest.advanceTimersByTime(SUGGESTIONS_WAIT_MS))
+            const count = () => params(textOf(tree, 'daily-plan-suggestions-apply'), 'dailyPlan suggestion apply').count
+            expect(count()).toBe(2)
+            await act(async () => resolve({ 'home:g': 2 }))
+            expect(count()).toBe(2)
+        } finally {
+            jest.useRealTimers()
+        }
     })
 })

@@ -88,6 +88,10 @@ export const loadDoneTasksByDay = async () => {
     return days
 }
 
+// ?yesterday (AT-3152): two tasks finished for the goal "goal-1" of the product project.
+export const loadYesterdaysGoalWork = async () =>
+    new URLSearchParams(window.location.search).has('yesterday') ? { 'product:goal-1': 2 } : {}
+
 window.__suggestionCalls = []
 export const applyPostponeSuggestions = async request => {
     window.__suggestionCalls.push(request)

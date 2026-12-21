@@ -208,6 +208,7 @@ export const planStyles = StyleSheet.create({
         ...styles.body2,
         color: colors.Text03,
         flexShrink: 0,
+        maxWidth: '100%', // a long reason breaks instead of running under the buttons
     },
     reason: {
         ...styles.caption2,

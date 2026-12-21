@@ -4386,6 +4386,8 @@
     "dailyPlan observed": "observada",
     "dailyPlan reason your must": "ya marcada",
     "dailyPlan reason focus": "tu tarea en foco",
+    "dailyPlan reason yesterday": "ayer trabajaste en este objetivo",
+    "dailyPlan reason friday": "el viernes trabajaste en este objetivo",
     "dailyPlan reason ranked": "propuesta de Anna",
     "dailyPlan milestone date": "Hito {{date}}",
     "dailyPlan milestone overdue": "Hito {{date}} vencido",
