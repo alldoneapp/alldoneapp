@@ -53,7 +53,7 @@ import { isEnterActivation } from './annaKeyboard'
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
 import { markAnnaActivityRead } from './annaActivityReadState'
 import { hasAnnaActivityReadTargets } from './annaActivityReadTargets'
-import { getAnnaActivityObject, groupAnnaTimeline, isAnnaActivityInOwnChat } from './annaActivityGroups'
+import { getAnnaActivityObject, groupAnnaTimeline } from './annaActivityGroups'
 import AssistantProgress from '../ChatsView/ChatDV/EditorView/AssistantProgress'
 import useAnnaChatScroll from './useAnnaChatScroll'
 import useAnnaFileDrop from './useAnnaFileDrop'
@@ -145,14 +145,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     const trackedProjectNotices = useAnnaProjectSwitchNotices(user.uid, conversation, projectSwitch)
     const viewNotice = showNavigationNotices ? trackedViewNotice : null
     const projectNotices = showNavigationNotices ? trackedProjectNotices : []
-    const trackedActivityNotices = useAnnaActivityNotices(user.uid, conversation, active)
-    // AT-3334: a card about a message of the chat it is filed in is not shown there: the thread shows
-    // that message itself. The notice stays in the timeline (shared with other devices), its read
-    // state stays the badges', and every card about another chat or object is unchanged.
-    const activityNotices = useMemo(
-        () => trackedActivityNotices.filter(notice => !isAnnaActivityInOwnChat(notice)),
-        [trackedActivityNotices]
-    )
+    const activityNotices = useAnnaActivityNotices(user.uid, conversation, active)
     const unreadActivityIds = useAnnaUnreadActivityIds()
     const contextNotices = [...projectNotices, ...activityNotices].sort((a, b) => a.created - b.created)
     const assistantName = assistant?.displayName?.trim() || translate('Assistant')

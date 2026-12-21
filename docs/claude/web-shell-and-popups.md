@@ -1032,21 +1032,6 @@ counters, so the fix is server-side: the created/followed feeds of a task asked 
 the automatic goal routing on the creator's own task do not count as unread for that user
 (`acknowledgedUserIds`, see `notes-tasks-feeds.md`, "A task you asked for is not unread for you").
 
-**A card never repeats a message of the chat it is filed in (AT-3334, 2026-12-21).** Reported on the
-iPhone: Anna's reply showed in full and right below it again as a card (same preview, "Antwort").
-Cause: a reply that stays unread (the app in the background, so `useAnnaMessageReadState` does not
-acknowledge it) is a followed red chat notification like any other, and `useAnnaActivityNotices`
-files its card in the thread open at that moment, which is the reply's own chat. Decided with the
-product owner: such a card is never shown there, whether or not the message has loaded. Then neither
-arrival order (message or card first, thread still loading, a copy from another device) makes it
-flash. `isAnnaActivityInOwnChat` (`annaActivityGroups.js`) compares the notice id's source
-(`chat/{projectId}/{chatId}/…`) with the thread it is filed in (`projectId`/`chatId`), never text or
-time. `AnnaConversation` filters it out before rendering and before "Mark all as read". The notice
-stays in the local and shared timeline, and the notifications, badges and read state are unchanged.
-Cards about another chat, another day's Anna thread, another project or an object update show,
-link and mark read as before. Pinned by the AT-3334 blocks of `AnnaConversation.test.js` and
-`annaActivityGroups.test.js`.
-
 **Returning to a busy Assistant Mode (AT-3293).** In `useAnnaActivityNotices`, chat arrivals
 from one snapshot share one 300ms check of the unread list and one state update. Individual reads
 and shared copies still cancel just their own ids. Each later snapshot gets its own deadline.

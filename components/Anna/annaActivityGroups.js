@@ -22,18 +22,6 @@ export const getAnnaActivityObject = notice => {
     return null
 }
 
-// AT-3334: a chat card filed in the very chat its message belongs to repeats that message, which the
-// thread already shows in full (an answer of Anna's that stayed unread, e.g. while the app was in the
-// background). Identity only: the source chat comes from the notice id
-// (chat/{projectId}/{chatId}/{commentId}), the placement from the thread it was filed in. Never the
-// text and never a time window, and it does not depend on whether the message has loaded yet, so the
-// card stays hidden whichever arrives first. Cards about any other chat or object are unaffected.
-export const isAnnaActivityInOwnChat = notice => {
-    if (notice?.kind !== 'chat' || !notice.projectId || !notice.chatId) return false
-    const parts = typeof notice.id === 'string' ? notice.id.split('/') : []
-    return parts.length === 4 && parts[0] === 'chat' && parts[1] === notice.projectId && parts[2] === notice.chatId
-}
-
 // AT-3087: every card names what it is about with a small grey icon left of its title. The icons
 // are the ones the chat list already uses per object type (`getChatIcon`), so a task reads as a
 // task everywhere. They are object types only: what happened (completed, a reply) stays the blue

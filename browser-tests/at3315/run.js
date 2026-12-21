@@ -143,6 +143,44 @@ const lineState = page =>
             titleBox: box(title),
             titleTruncated: title ? title.scrollWidth > title.clientWidth + 1 : null,
             border: button && getComputedStyle(button).borderTopColor,
+            // AT-3332: the quiet style (colours, weights, contrast of "Tag planen" on the button).
+            ...(() => {
+                const action = button && button.querySelector('[data-testid="daily-plan-action"]')
+                const time = button && button.querySelector('[data-testid="meeting-time-primary-value"]')
+                const more = [...line.querySelectorAll('[tabindex="0"]')].filter(node => node !== button).pop()
+                const rgb = value => (value.match(/[\d.]+/g) || []).map(Number)
+                const luminance = ([r, g, b]) => {
+                    const c = [r, g, b].map(v => {
+                        const x = v / 255
+                        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+                    })
+                    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+                }
+                // Button surface over the line's own background (the surface is 85 % opaque).
+                const over = (top, bottom) => {
+                    const [r, g, b, a = 1] = rgb(top)
+                    const [R, G, B] = rgb(bottom)
+                    return [r * a + R * (1 - a), g * a + G * (1 - a), b * a + B * (1 - a)]
+                }
+                const weight = node => (/Medium/.test(getComputedStyle(node).fontFamily) ? 500 : 400)
+                const lineBackground = getComputedStyle(line.firstElementChild).backgroundColor
+                const actionColor = action ? getComputedStyle(action).color : null
+                let contrast = null
+                if (action) {
+                    const l1 = luminance(rgb(actionColor))
+                    const l2 = luminance(over(getComputedStyle(button).backgroundColor, lineBackground))
+                    contrast = Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 10) / 10
+                }
+                return {
+                    actionColor,
+                    // The app picks the weight by font family (Roboto-Medium / Roboto-Regular).
+                    actionWeight: action ? weight(action) : null,
+                    timeColor: time ? getComputedStyle(time).color : null,
+                    timeWeight: time ? weight(time) : null,
+                    moreBackground: more ? getComputedStyle(more).backgroundColor : null,
+                    contrast,
+                }
+            })(),
             background: button && getComputedStyle(button).backgroundColor,
             overflowing,
             pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
