@@ -29,6 +29,7 @@ import AnalyticsConsent from './Properties/AnalyticsConsent'
 import AutoArchiveProjectsAfterDays from './Properties/AutoArchiveProjectsAfterDays'
 import FeatureModelsSection from './Properties/FeatureModelsSection'
 import DictationMicrophone from './Properties/DictationMicrophone'
+import DictationTranscription from './Properties/DictationTranscription'
 
 const Customizations = () => {
     useTranslator()
@@ -83,6 +84,7 @@ const Customizations = () => {
                         notificationEmail={loggedUser.notificationEmail}
                     />
                     <DictationMicrophone />
+                    <DictationTranscription userId={loggedUser.uid} />
                     <AnalyticsConsent />
                     <ServerTime />
                     <UserTimezone />

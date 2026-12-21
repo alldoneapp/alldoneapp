@@ -99,6 +99,7 @@ export function runDetachedRambleSubmit({
     mimeType,
     durationSeconds,
     deviceLabel,
+    liveTranscription,
     submit,
     // PT-5425: told when no text could be handed to `submit` (the transcription failed or came back
     // empty) or `submit` threw, after the user has been told why — the host puts its draft back.
@@ -122,6 +123,7 @@ export function runDetachedRambleSubmit({
                 currentText,
                 durationSeconds,
                 language: store.getState().loggedUser?.language,
+                liveTranscription,
             })
         } catch (error) {
             reportRambleProcessingError(error, deviceLabel)
@@ -226,7 +228,7 @@ export function useRambleController({
     }, [])
 
     const handleRecordingComplete = useCallback(
-        async ({ audioBase64, mimeType, durationSeconds, deviceLabel }) => {
+        async ({ audioBase64, mimeType, durationSeconds, deviceLabel, liveTranscription }) => {
             const shouldSubmit = submitOnCompleteRef.current
             submitOnCompleteRef.current = false
             const detachedSubmit = detachedSubmitRef.current
@@ -241,6 +243,7 @@ export function useRambleController({
                     mimeType,
                     durationSeconds,
                     deviceLabel,
+                    liveTranscription,
                     submit: detachedSubmit.submit,
                     onFailed: detachedSubmit.onFailed,
                 })
@@ -257,12 +260,14 @@ export function useRambleController({
                     currentText,
                     durationSeconds,
                     language: store.getState().loggedUser?.language,
+                    liveTranscription,
                 })
                 // requestMs minus the server totalMs ≈ network + cold start; see the matching
                 // '[processRamble] timing' line in the function logs for the server breakdown.
                 console.log('[rambler] timing', {
                     requestMs: Date.now() - requestStartedAt,
                     audioSeconds: durationSeconds,
+                    liveTranscription: liveTranscription ? 'scribe' : null,
                     ...(result?.timings || {}),
                 })
                 if (result?.text) {

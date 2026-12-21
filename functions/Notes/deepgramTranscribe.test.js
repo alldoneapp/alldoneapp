@@ -17,6 +17,7 @@ const {
     transcribeAudioBase64,
     getDeepgramClient,
     buildTranscriptionOptions,
+    resolveDeepgramLanguage,
     formatTranscript,
     extractDetectedLanguages,
     extractHintedLanguages,
@@ -733,5 +734,87 @@ describe('stripDataUrlPrefix', () => {
 
     test('leaves a bare base64 payload alone', () => {
         expect(stripDataUrlPrefix('QUJD')).toBe('QUJD')
+    })
+})
+
+describe('dictation language (2026-12-21)', () => {
+    test('a hint goes out only under multi, never next to a monolingual model', () => {
+        const { buildTranscriptionOptions } = require('./deepgramTranscribe')
+        expect(buildTranscriptionOptions({ language: 'de', languageHint: 'de' })).not.toHaveProperty('language_hint')
+        expect(buildTranscriptionOptions({ language: 'multi', languageHint: 'de' })).toMatchObject({
+            language: 'multi',
+            language_hint: 'de',
+        })
+        // Anything that is neither multi nor an app-language model is ignored, never sent.
+        expect(buildTranscriptionOptions({ language: 'detect' }).language).toBe('multi')
+    })
+
+    test('maps the app languages to the monolingual Nova-3 model', () => {
+        expect(resolveDeepgramLanguage('de')).toBe('de')
+        expect(resolveDeepgramLanguage('en')).toBe('en')
+        expect(resolveDeepgramLanguage('es')).toBe('es')
+        expect(resolveDeepgramLanguage('de-DE')).toBe('de')
+        expect(resolveDeepgramLanguage(' DE ')).toBe('de')
+    })
+
+    test('anything else keeps multilingual', () => {
+        expect(resolveDeepgramLanguage('fr')).toBe('multi')
+        expect(resolveDeepgramLanguage('')).toBe('multi')
+        expect(resolveDeepgramLanguage(undefined)).toBe('multi')
+        expect(resolveDeepgramLanguage(42)).toBe('multi')
+    })
+
+    test('an explicit language reaches the wire, together with the keyterms', async () => {
+        const result = await transcribeAudioBase64('AAAA', { language: 'de' })
+
+        const params = queryOf(requestUrls[0])
+        expect(params.get('model')).toBe('nova-3')
+        expect(params.get('language')).toBe('de')
+        expect(params.get('detect_language')).toBeNull()
+        expect(params.getAll('keyterm')).toContain('Alldone')
+        expect(result).toEqual(expect.objectContaining({ language: 'de', model: 'nova-3' }))
+    })
+
+    test('the keyterm-free retry keeps the requested language', async () => {
+        globalThis.fetch = jest
+            .fn()
+            .mockImplementationOnce(async url => {
+                requestUrls.push(String(url))
+                return jsonResponse({ err_msg: 'bad keyterm' }, 400)
+            })
+            .mockImplementation(async url => {
+                requestUrls.push(String(url))
+                return jsonResponse(TRANSCRIPT_BODY)
+            })
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+        const result = await transcribeAudioBase64('AAAA', { language: 'es' })
+
+        expect(requestUrls).toHaveLength(2)
+        expect(queryOf(requestUrls[1]).get('language')).toBe('es')
+        expect(queryOf(requestUrls[1]).getAll('keyterm')).toEqual([])
+        expect(result.keytermFallback).toBe(true)
+    })
+
+    test('reports confidence and the provider request id for later comparison', async () => {
+        globalThis.fetch = jest.fn(async url => {
+            requestUrls.push(String(url))
+            return jsonResponse({
+                results: { channels: [{ alternatives: [{ transcript: 'hallo', confidence: 0.91 }] }] },
+                metadata: { duration: 3, request_id: 'req-1' },
+            })
+        })
+
+        const result = await transcribeAudioBase64('AAAA', { language: 'de' })
+
+        expect(result.confidence).toBe(0.91)
+        expect(result.providerRequestId).toBe('req-1')
+    })
+
+    test('meeting transcription, which passes no language, still gets multi', async () => {
+        const result = await transcribeAudioBase64('AAAA')
+        expect(queryOf(requestUrls[0]).get('language')).toBe('multi')
+        expect(result.language).toBe('multi')
+        expect(result.confidence).toBeNull()
     })
 })

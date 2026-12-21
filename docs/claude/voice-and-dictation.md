@@ -312,6 +312,19 @@ mixed-language sentence cannot be represented by picking one language. Detection
 those ten transcribes worse than it did under detection; the logged `detectedLanguages` is what
 makes that visible if it ever happens.
 
+**Dictation now asks for the app language, meetings keep `multi` (2026-12-21).** Karsten found
+German dictation quality poor. `multi` is the ten-language code-switching model and is weaker on
+plain German than Nova-3's monolingual model. So `processRamble` resolves
+`resolveDeepgramLanguage(appLanguage)` (the same value AT-3335 hints with and the cleanup prompt
+reads: the client's `language`, else `users/{uid}.language`): `en`/`de`/`es` (region suffix allowed)
+get the monolingual model, anything else keeps `multi` (plus the AT-3335 hint, see below). Still an explicit language, so `keyterm` keeps working, and
+`detect_language` stays banned. The keyterm-free retry and the empty-dictation retry keep the same
+language. Meeting transcription passes no language and keeps `multi`. The trade-off: a user whose
+app language differs from the spoken language (English UI, German speech) now gets a wrong-language
+model; the `deepgramLanguage` and `transcriptConfidence` fields in the `[processRamble] timing` log
+make that visible. Pinned by the `dictation language` blocks in `deepgramTranscribe.test.js` and
+`processRamble.test.js`. The samples below exist to judge this change and the next model choice.
+
 **Failure is absorbed, not predicted.** Keyterm support per detected language is not documented, and
 a rejected parameter would take down dictation for whoever speaks that language — far worse than
 losing a spelling boost. So a 4xx-shaped rejection retries **once** without keyterms and sets
@@ -454,6 +467,14 @@ repeat the Deepgram call inline with its own copy of the options; it now calls
 
 ## Dictation language hint (AT-3335, follow-up to AT-3333)
 
+> **Superseded for en/de/es on 2026-12-21.** Karsten chose the monolingual Nova-3 model of the app
+> language over `multi` + hint (see "Dictation now asks for the app language" above). The hint code
+> stays: `processRamble` passes it only when `resolveDeepgramLanguage` returned `multi`, and
+> `buildTranscriptionOptions` attaches it only under `multi`. With today's two allowlists (both
+> `de`/`en`/`es`) no hint reaches the wire; it becomes live again if a language is hinted but not
+> given its own model. The comparison script below and the kept dictation samples are how to decide
+> between the two on real audio.
+
 AT-3333 found that the app language the client sends to `processRambleSecondGen` (`language`, from
 `loggedUser.language`) reached the cleanup prompt but never Deepgram. Microphone dictation now also
 sends it as Nova-3's **`language_hint`**, on top of `model=nova-3&language=multi`, which stays the
@@ -492,6 +513,67 @@ terms can still come through.
   WER and the English terms that survived to one HTML report. Its input is either labeled test
   recordings of `dictationHintSentences.de.json` or real dictations only with
   `--confirm-real-dictations`. The `--dry-run` mode prints the request URLs without a key.
+
+## Kept dictation samples for model comparisons (2026-12-21)
+
+To compare transcription models and settings on real audio, `functions/Assistant/dictationSamples.js`
+keeps each dictation of the accounts in `DICTATION_SAMPLE_USER_IDS` (only Karsten's, his decision;
+widening it is a privacy change that needs consent and a privacy-policy note). Everyone else's
+dictation is still neither stored nor logged.
+
+- **What:** the audio in the default bucket at `dictationSamples/{uid}/{sampleId}.{webm|m4a}`, and a
+  document `dictationSamples/{sampleId}` with `rawTranscript` (Deepgram), `cleanedText` (after the
+  LLM), `transcription` (model, language, detected languages, confidence, keyterm count/fallback,
+  Deepgram request id), `cleanup` (model key, failed), `appLanguage`, `targetKind`, `timings` and
+  `audio` (path, bytes, mime type, client duration, `saveError` if the upload failed). Empty
+  transcripts are kept too (`rawTranscript: ''`): those are the takes most worth re-running.
+- **Who can read it:** only the Admin SDK. Neither the storage folder nor the collection is matched by
+  `storage.rules` / `firestore.rules`, so both are denied to every browser.
+- **Retention:** 30 days. `expiresAt` is set on write; the daily `cleanupExpiredDictationSamples`
+  (03:30 UTC) deletes expired documents with their audio, then any audio file older than 30 days that
+  no document points to.
+- **Never costs the dictation:** `saveDictationSampleBounded` runs beside the Gold settlement, waits
+  at most 8 s, never throws and logs no dictated words.
+
+Pinned by `functions/Assistant/dictationSamples.test.js` and the `dictation samples` block in
+`processRamble.test.js`.
+
+## Optional engine: ElevenLabs Scribe v2 Realtime (2026-12-21)
+
+Settings → Customizations → "Dictation transcription" (`users/{uid}.dictationTranscriptionProvider`,
+`'deepgram'` default or `'scribe'`, row `DictationTranscription.js`). With Scribe the browser streams
+the microphone to ElevenLabs while the user speaks, so the transcript exists when they stop and only
+the cleanup is left. The recording is still made and uploaded as before: it is the fallback and it
+feeds the kept samples.
+
+- **Token, never the key:** `createScribeRealtimeSessionSecondGen` (`functions/Assistant/scribeRealtime.js`)
+  checks auth and the Gold pre-check, mints a single-use token (`POST /v1/single-use-token/realtime_scribe`,
+  `xi-api-key`, `max_session_duration_seconds=330`), records `scribeSessions/{sessionId}` (Admin SDK
+  only) and returns token, model `scribe_v2_realtime`, the app language (`de`/`en`/`es`, else Scribe
+  detects) and up to 100 keyterms / 1000 chars from the shared dictation vocabulary. Needs
+  `ELEVENLABS_API_KEY` in the functions env (`envFunctionsHelper.js`, GitLab `GOOGLE_FUNCTIONS_ENV_*`).
+- **Browser (`utils/scribeLiveTranscription.js`):** starts with the take in `useRambleRecorder` on the
+  same stream; an AudioWorklet (ScriptProcessor fallback) taps the mic, a linear resampler makes
+  16 kHz Int16, 250 ms chunks go over `wss://api.elevenlabs.io/v1/speech-to-text/realtime` with
+  `commit_strategy=vad`. Audio captured before `session_started` is buffered (the token callable can
+  be cold). `finish()` sends the final `commit: true` and waits for the last `committed_transcript`
+  (1.2 s if nothing was pending, else 4 s). It never throws: no session → `null`; an error mid-take →
+  the session id with empty text, because an incomplete live transcript must not replace the recording.
+- **Server (`processRamble`):** `liveTranscription` is consumed once per session by its owner within
+  15 minutes (`consumeScribeSession`, a transaction). A valid session with text skips Deepgram; an
+  invalid session, empty text or a failed check falls back to Deepgram on the uploaded audio.
+- **Billing:** the session's server-measured wall-clock time (start of session to submission, capped
+  at 330 s) at `SCRIBE_GOLD_PER_SECOND` = 0.03 (1.8 Gold/min) plus the cleanup tokens, as one
+  `rambler` transaction. Wall clock is an upper bound of what ElevenLabs bills (it bills open session
+  seconds) and the client cannot shorten it. Deepgram stays 0.02 (1.2 Gold/min). The premium is a
+  product decision, not cost: Scribe lists at about $0.22/h + $0.05/h keyterms, similar to Nova-3.
+  A Scribe session with empty text is billed and the Deepgram fallback is billed too.
+- **Comparison:** for accounts that keep samples, a Scribe take also runs through Deepgram (unbilled,
+  bounded by the sample save) and lands in the sample's `comparison` field.
+- Pinned by `scribeRealtime.test.js`, the `Scribe realtime transcript` block in `processRamble.test.js`,
+  `utils/scribeLiveTranscription.test.js`, the `Scribe live transcription` block in
+  `useRambleRecorder.test.js` and `DictationTranscription.test.js` (which also keeps the shown Gold
+  rates equal to the server's).
 
 ## Rambler dictation latency optimizations (2026-12-09)
 

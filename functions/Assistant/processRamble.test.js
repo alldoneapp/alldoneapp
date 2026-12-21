@@ -31,6 +31,20 @@ jest.mock('../Notes/deepgramTranscribe', () => ({
     // The REAL allowlist: these tests pin which app language reaches Deepgram as a hint.
     resolveDictationLanguageHint: (...args) =>
         jest.requireActual('../Notes/deepgramTranscribe').resolveDictationLanguageHint(...args),
+    resolveDeepgramLanguage: jest.requireActual('../Notes/deepgramTranscribe').resolveDeepgramLanguage,
+}))
+
+const mockSaveDictationSampleBounded = jest.fn()
+const mockShouldKeepDictationSample = jest.fn(() => false)
+jest.mock('./dictationSamples', () => ({
+    saveDictationSampleBounded: (...args) => mockSaveDictationSampleBounded(...args),
+    shouldKeepDictationSample: (...args) => mockShouldKeepDictationSample(...args),
+}))
+
+const mockConsumeScribeSession = jest.fn()
+jest.mock('./scribeRealtime', () => ({
+    ...jest.requireActual('./scribeRealtime'),
+    consumeScribeSession: (...args) => mockConsumeScribeSession(...args),
 }))
 
 const mockLoadRambleCleanupContext = jest.fn()
@@ -94,6 +108,7 @@ beforeEach(() => {
     mockGetTokensPerGold.mockReturnValue(100)
     mockDeductGold.mockResolvedValue({ success: true })
     mockGetUserVocabularyTerms.mockResolvedValue({ terms: [], cacheState: 'fresh', pendingRebuild: null })
+    mockSaveDictationSampleBounded.mockResolvedValue(null)
 })
 
 afterEach(() => {
@@ -559,21 +574,25 @@ describe('per-user dictation vocabulary', () => {
     })
 })
 
-// AT-3335: the app language the client already sends becomes Deepgram's `language_hint`, on the
-// dictation path only. Meeting transcription is covered in `Notes/transcribeMeeting.test.js`.
-describe('dictation language hint', () => {
+// AT-3335 sent the app language as `language_hint` on top of `multi`. Since 2026-12-21 en/de/es
+// dictation asks for the monolingual Nova-3 model instead, and the hint is only sent with `multi`, so
+// with today's allowlists no hint reaches the wire. Meeting transcription is covered in
+// `Notes/transcribeMeeting.test.js`.
+describe('dictation language and hint', () => {
     const transcribeOptions = () => mockTranscribeAudioBase64.mock.calls[0][1]
 
-    test('German app language sends the de hint next to the unchanged keyterms', async () => {
+    test('German app language asks for the monolingual de model next to the unchanged keyterms', async () => {
         const { PRODUCT_KEYTERMS } = require('../shared/transcriptionVocabulary')
         await callHandler({ ...BASE_DATA, language: 'de' })
 
         expect(transcribeOptions()).toMatchObject({
-            languageHint: 'de',
+            language: 'de',
             keyterms: PRODUCT_KEYTERMS,
             retryEmptyTranscript: true,
         })
-        // The cleanup prompt reads the same value the hint came from.
+        // Deepgram reads a hint only under `multi`, so none is sent next to a monolingual model.
+        expect(transcribeOptions()).not.toHaveProperty('languageHint')
+        // The cleanup prompt reads the same value the language came from.
         expect(mockCleanupRamble.mock.calls[0][0].appLanguage).toBe('de')
     })
 
@@ -582,15 +601,16 @@ describe('dictation language hint', () => {
         ['de_AT', 'de'],
         ['en', 'en'],
         ['es', 'es'],
-    ])('app language %s resolves to the %s hint', async (language, hint) => {
+    ])('app language %s resolves to the %s model', async (language, deepgramLanguage) => {
         await callHandler({ ...BASE_DATA, language })
-        expect(transcribeOptions().languageHint).toBe(hint)
+        expect(transcribeOptions().language).toBe(deepgramLanguage)
+        expect(transcribeOptions()).not.toHaveProperty('languageHint')
     })
 
     test('falls back to the stored user language when the client sent none', async () => {
         // beforeEach stores `language: 'de'` on the user doc.
         await callHandler(BASE_DATA)
-        expect(transcribeOptions().languageHint).toBe('de')
+        expect(transcribeOptions().language).toBe('de')
     })
 
     test.each([
@@ -599,40 +619,170 @@ describe('dictation language hint', () => {
         ['unsupported (fr)', 'fr', { language: 'de' }],
         ['malformed', 'de; drop', { language: 'de' }],
         ['not a string', 42, {}],
-    ])('sends no hint when the app language is %s', async (_label, language, storedUser) => {
+    ])('keeps multi with no hint when the app language is %s', async (_label, language, storedUser) => {
         mockUserGet.mockResolvedValue({ exists: true, data: () => ({ gold: 50, ...storedUser }) })
         const data = language === undefined ? BASE_DATA : { ...BASE_DATA, language }
 
         await callHandler(data)
 
-        // Not even an undefined key: the request is exactly the pre-AT-3335 one.
+        // Not even an undefined key: the request is the plain multilingual one.
         expect(transcribeOptions()).not.toHaveProperty('languageHint')
-        expect(transcribeOptions()).toMatchObject({ retryEmptyTranscript: true })
+        expect(transcribeOptions()).toMatchObject({ language: 'multi', retryEmptyTranscript: true })
     })
 
-    test('logs the requested hint, the applied hint and the fallback flag, never the transcript', async () => {
+    test('logs the language and the hint fields, never the transcript', async () => {
         const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {})
         try {
             mockTranscribeAudioBase64.mockResolvedValue({
                 transcript: 'Bitte den Deploy Hook prüfen',
                 durationSeconds: 5,
-                languageHint: null,
-                languageHintFallback: true,
-                languagesHinted: [],
             })
 
             await callHandler({ ...BASE_DATA, language: 'de' })
 
             const payload = logSpy.mock.calls.find(call => call[0] === '[processRamble] timing')?.[1]
             expect(payload).toMatchObject({
-                languageHintRequested: 'de',
+                deepgramLanguage: 'de',
+                languageHintRequested: null,
                 languageHint: null,
-                languageHintFallback: true,
-                languagesHinted: [],
+                languageHintFallback: false,
             })
             expect(JSON.stringify(payload)).not.toContain('Deploy Hook')
         } finally {
             logSpy.mockRestore()
         }
+    })
+})
+
+describe('dictation language (2026-12-21)', () => {
+    test('asks Deepgram for the monolingual model of the stored app language', async () => {
+        await callHandler()
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledWith(
+            BASE_DATA.audio,
+            expect.objectContaining({ language: 'de', retryEmptyTranscript: true })
+        )
+    })
+
+    test('the client copy of the app language wins, as for the cleanup prompt (AT-3335)', async () => {
+        mockUserGet.mockResolvedValue({ exists: true, data: () => ({ gold: 50, language: 'es' }) })
+        await callHandler({ ...BASE_DATA, language: 'en' })
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledWith(
+            BASE_DATA.audio,
+            expect.objectContaining({ language: 'en' })
+        )
+    })
+
+    test('a language outside en/de/es keeps Nova-3 multilingual', async () => {
+        mockUserGet.mockResolvedValue({ exists: true, data: () => ({ gold: 50, language: 'fr' }) })
+        await callHandler()
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledWith(
+            BASE_DATA.audio,
+            expect.objectContaining({ language: 'multi' })
+        )
+    })
+})
+
+describe('dictation samples (2026-12-21)', () => {
+    test('hands the audio, raw transcript and cleaned text to the sample store', async () => {
+        await callHandler({ ...BASE_DATA, mimeType: 'audio/webm;codecs=opus', durationSeconds: 12 })
+        expect(mockSaveDictationSampleBounded).toHaveBeenCalledTimes(1)
+        expect(mockSaveDictationSampleBounded).toHaveBeenCalledWith(
+            expect.objectContaining({
+                userId: 'user-1',
+                projectId: 'project-1',
+                audioBase64: BASE_DATA.audio,
+                mimeType: 'audio/webm;codecs=opus',
+                clientDurationSeconds: 12,
+                targetKind: 'comment',
+                appLanguage: 'de',
+                transcript: 'raw transcript',
+                text: 'cleaned text',
+                cleanupModelKey: 'MODEL_GPT6_SOL',
+                cleanupFailed: false,
+            })
+        )
+    })
+
+    test('keeps an empty-transcript take too, and still charges nothing', async () => {
+        mockTranscribeAudioBase64.mockResolvedValue({ transcript: '', durationSeconds: 5 })
+        await expect(callHandler()).rejects.toMatchObject({ message: 'EMPTY_TRANSCRIPT' })
+        expect(mockSaveDictationSampleBounded).toHaveBeenCalledWith(
+            expect.objectContaining({ transcript: '', text: '' })
+        )
+        expect(mockDeductGold).not.toHaveBeenCalled()
+    })
+
+    test('a failing sample store never costs the user the text', async () => {
+        mockSaveDictationSampleBounded.mockResolvedValue(null)
+        const result = await callHandler()
+        expect(result.text).toBe('cleaned text')
+    })
+})
+
+describe('Scribe realtime transcript (2026-12-21)', () => {
+    const LIVE = { provider: 'scribe', sessionId: 'session-1', text: 'live transcript', languageCode: 'de' }
+
+    test('uses the live transcript, skips Deepgram and bills the session at the Scribe rate', async () => {
+        mockConsumeScribeSession.mockResolvedValue({ valid: true, billedSeconds: 60 })
+
+        const result = await callHandler({ ...BASE_DATA, liveTranscription: LIVE })
+
+        expect(mockConsumeScribeSession).toHaveBeenCalledWith(
+            expect.objectContaining({ userId: 'user-1', sessionId: 'session-1' })
+        )
+        expect(mockTranscribeAudioBase64).not.toHaveBeenCalled()
+        expect(mockCleanupRamble).toHaveBeenCalledWith(expect.objectContaining({ transcript: 'live transcript' }))
+        // 60s * 0.03 = 1.8 gold Scribe + 1000 tokens / 100 = 10 gold cleanup → round(11.8) = 12
+        expect(mockDeductGold).toHaveBeenCalledWith('user-1', 12, expect.objectContaining({ source: 'rambler' }))
+        expect(result.transcript).toBe('live transcript')
+    })
+
+    test('a rejected session falls back to Deepgram and bills only Deepgram', async () => {
+        mockConsumeScribeSession.mockResolvedValue({ valid: false, reason: 'already-consumed' })
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+        const result = await callHandler({ ...BASE_DATA, liveTranscription: LIVE })
+
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledTimes(1)
+        expect(result.transcript).toBe('raw transcript')
+        expect(mockDeductGold).toHaveBeenCalledWith('user-1', 11, expect.anything())
+    })
+
+    test('an empty live text falls back to Deepgram but still bills the session it used', async () => {
+        mockConsumeScribeSession.mockResolvedValue({ valid: true, billedSeconds: 20 })
+
+        const result = await callHandler({ ...BASE_DATA, liveTranscription: { ...LIVE, text: '  ' } })
+
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledTimes(1)
+        expect(result.transcript).toBe('raw transcript')
+        // 60s * 0.02 + 20s * 0.03 + 10 = 11.8 → 12
+        expect(mockDeductGold).toHaveBeenCalledWith('user-1', 12, expect.anything())
+    })
+
+    test('a broken session check never costs the dictation', async () => {
+        mockConsumeScribeSession.mockRejectedValue(new Error('firestore down'))
+        jest.spyOn(console, 'error').mockImplementation(() => {})
+
+        const result = await callHandler({ ...BASE_DATA, liveTranscription: LIVE })
+
+        expect(result.text).toBe('cleaned text')
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledTimes(1)
+    })
+
+    test('for kept samples, the same audio also runs through Deepgram for comparison', async () => {
+        mockConsumeScribeSession.mockResolvedValue({ valid: true, billedSeconds: 60 })
+        mockShouldKeepDictationSample.mockReturnValue(true)
+
+        await callHandler({ ...BASE_DATA, liveTranscription: LIVE })
+
+        expect(mockTranscribeAudioBase64).toHaveBeenCalledTimes(1)
+        const params = mockSaveDictationSampleBounded.mock.calls[0][0]
+        expect(params.transcription).toEqual(expect.objectContaining({ provider: 'scribe', scribeSeconds: 60 }))
+        await expect(params.comparisonTranscription).resolves.toEqual(
+            expect.objectContaining({ transcript: 'raw transcript' })
+        )
+        // The comparison is not billed: Scribe time plus cleanup only.
+        expect(mockDeductGold).toHaveBeenCalledWith('user-1', 12, expect.anything())
+        mockShouldKeepDictationSample.mockReturnValue(false)
     })
 })

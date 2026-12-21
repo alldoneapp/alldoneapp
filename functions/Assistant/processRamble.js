@@ -155,11 +155,16 @@ async function loadCleanupContext({ db, userData, projectData, projectId, userId
     }
 }
 
-function calculateRambleGoldCost({ durationSeconds, totalTokens, modelKey }) {
+// `durationSeconds` is Deepgram audio (0 when Deepgram did not run); `scribeSeconds` is the server-
+// measured length of a consumed Scribe realtime session, billed at its own, higher rate.
+function calculateRambleGoldCost({ durationSeconds, totalTokens, modelKey, scribeSeconds = 0 }) {
     const { getTokensPerGold } = require('./assistantModelRuntime')
+    const { SCRIBE_GOLD_PER_SECOND } = require('./scribeRealtime')
     const tokensPerGold = getTokensPerGold(modelKey)
     const effectiveRate = tokensPerGold > 0 ? tokensPerGold : FALLBACK_TOKENS_PER_GOLD
-    const transcriptionGold = (durationSeconds > 0 ? durationSeconds : 0) * TRANSCRIPTION_GOLD_PER_SECOND
+    const transcriptionGold =
+        (durationSeconds > 0 ? durationSeconds : 0) * TRANSCRIPTION_GOLD_PER_SECOND +
+        (scribeSeconds > 0 ? scribeSeconds : 0) * SCRIBE_GOLD_PER_SECOND
     const tokenGold = (totalTokens > 0 ? totalTokens : 0) / effectiveRate
     return Math.max(1, Math.round(transcriptionGold + tokenGold))
 }
@@ -274,7 +279,7 @@ const processRambleSecondGen = onCall(
             return handleRambleWarmup({ auth, projectId: data?.projectId })
         }
 
-        const { projectId, audio, targetKind, currentText, language } = data || {}
+        const { projectId, audio, targetKind, currentText, language, mimeType, durationSeconds } = data || {}
         if (!projectId || typeof projectId !== 'string') {
             throw new HttpsError('invalid-argument', 'projectId is required')
         }
@@ -309,14 +314,31 @@ const processRambleSecondGen = onCall(
 
         const normalizedTargetKind = normalizeTargetKind(targetKind)
 
-        const { transcribeAudioBase64, resolveDictationLanguageHint } = require('../Notes/deepgramTranscribe')
+        const {
+            transcribeAudioBase64,
+            resolveDictationLanguageHint,
+            resolveDeepgramLanguage,
+        } = require('../Notes/deepgramTranscribe')
         // The app language the client already sends (AT-3333 found it never reached Deepgram). The
-        // cleanup prompt and the acoustic hint read the SAME value, so they cannot disagree.
+        // cleanup prompt and the acoustic side read the SAME value, so they cannot disagree.
         const appLanguage = typeof language === 'string' ? language : userData.language || ''
-        // AT-3335: an allowlisted base code (de/en/es) becomes Deepgram's `language_hint` on top of
-        // `language=multi`. Anything else (missing, malformed, unsupported) keeps the request
-        // exactly as before: `multi` with no hint.
-        const languageHint = resolveDictationLanguageHint(appLanguage)
+        // 2026-12-21: en/de/es dictation asks for the monolingual Nova-3 model of that language.
+        // Anything else keeps `multi`, and only then does the AT-3335 `language_hint` apply (Deepgram
+        // reads the hint only under `multi`; today the two allowlists are the same three languages).
+        const deepgramLanguage = resolveDeepgramLanguage(appLanguage)
+        const languageHint = deepgramLanguage === 'multi' ? resolveDictationLanguageHint(appLanguage) : null
+        const { saveDictationSampleBounded, shouldKeepDictationSample } = require('./dictationSamples')
+        const { parseLiveTranscription } = require('./scribeRealtime')
+        const liveTranscription = parseLiveTranscription(data?.liveTranscription)
+        const sampleParams = {
+            userId: auth.uid,
+            projectId,
+            audioBase64: audio,
+            mimeType,
+            clientDurationSeconds: durationSeconds,
+            targetKind: normalizedTargetKind,
+            appLanguage,
+        }
         const contextCacheKey = `${auth.uid}:${projectId}`
         const cachedContext = readWarmCache(warmContextCache, contextCacheKey)
         const pendingWarmContext = !cachedContext ? inFlightWarmContext.get(contextCacheKey) : null
@@ -419,15 +441,70 @@ const processRambleSecondGen = onCall(
         // cold build attributed to the wrong subsystem, with `vocabularyMs` sitting next to it
         // looking like an independent measurement.
         const transcriptionStartedAt = Date.now()
-        try {
-            transcription = await transcribeAudioBase64(audio, {
+        const runDeepgram = () =>
+            transcribeAudioBase64(audio, {
                 ...(keyterms.length ? { keyterms } : {}),
                 ...(languageHint ? { languageHint } : {}),
                 retryEmptyTranscript: true,
+                language: deepgramLanguage,
             })
-        } catch (error) {
-            console.error('[processRamble] Transcription failed:', error)
-            await failAfterDraining('internal', 'Failed to transcribe audio')
+
+        // Scribe realtime (scribeRealtime.js): the browser already has the transcript. The session is
+        // consumed once and its server-measured length billed; an invalid session or an empty live
+        // text falls through to Deepgram on the uploaded audio, as if Scribe had not been selected.
+        let scribeSeconds = 0
+        let comparisonPromise = null
+        if (liveTranscription) {
+            try {
+                const { consumeScribeSession, SCRIBE_MODEL_ID } = require('./scribeRealtime')
+                const consumed = await consumeScribeSession({
+                    db,
+                    userId: auth.uid,
+                    sessionId: liveTranscription.sessionId,
+                })
+                if (consumed.valid) {
+                    scribeSeconds = consumed.billedSeconds
+                    if (liveTranscription.text) {
+                        transcription = {
+                            transcript: liveTranscription.text,
+                            durationSeconds: 0,
+                            provider: 'scribe',
+                            model: SCRIBE_MODEL_ID,
+                            language: liveTranscription.languageCode || '',
+                            detectedLanguages: [],
+                            confidence: null,
+                            keytermCount: liveTranscription.keytermCount || 0,
+                            keytermFallback: false,
+                            emptyTranscriptRetried: false,
+                            scribeSessionId: liveTranscription.sessionId,
+                            scribeSeconds,
+                        }
+                        // For the kept samples only: the same audio through Deepgram, unbilled, so the
+                        // two engines can be compared on identical takes. Runs beside the cleanup.
+                        if (shouldKeepDictationSample(auth.uid)) {
+                            comparisonPromise = runDeepgram().catch(error => {
+                                console.error('[processRamble] Comparison transcription failed:', error?.message)
+                                return null
+                            })
+                        }
+                    }
+                } else {
+                    console.warn('[processRamble] Scribe session rejected, using Deepgram', {
+                        reason: consumed.reason,
+                    })
+                }
+            } catch (error) {
+                console.error('[processRamble] Scribe session check failed, using Deepgram:', error)
+            }
+        }
+
+        if (!transcription) {
+            try {
+                transcription = { ...(await runDeepgram()), provider: 'deepgram' }
+            } catch (error) {
+                console.error('[processRamble] Transcription failed:', error)
+                await failAfterDraining('internal', 'Failed to transcribe audio')
+            }
         }
         timings.transcriptionMs = Date.now() - transcriptionStartedAt
         const contextWaitStartedAt = Date.now()
@@ -442,7 +519,10 @@ const processRambleSecondGen = onCall(
                 payloadChars: audio.length,
                 audioSeconds: transcription.durationSeconds,
                 emptyTranscriptRetried: transcription.emptyTranscriptRetried === true,
+                deepgramLanguage,
             })
+            // Kept too: an empty result is exactly the audio worth re-running on another model.
+            await saveDictationSampleBounded({ ...sampleParams, transcription, transcript: '', text: '', timings })
             await failAfterDraining('failed-precondition', 'EMPTY_TRANSCRIPT')
         }
 
@@ -484,6 +564,7 @@ const processRambleSecondGen = onCall(
             durationSeconds: transcription.durationSeconds,
             totalTokens,
             modelKey,
+            scribeSeconds,
         })
         const billingStartedAt = Date.now()
         // Transcription and cleanup are already paid for upstream, so this settles: the full cost,
@@ -502,6 +583,19 @@ const processRambleSecondGen = onCall(
             // Overlap any pending vocabulary rebuild drain with the Gold transaction so it adds
             // no extra tail latency after settlement finishes.
             drainVocabularyRebuild(),
+            // Only for the accounts in dictationSamples.js; resolves immediately for everyone else.
+            // Bounded and never throws, so it cannot cost the user the text they paid for.
+            saveDictationSampleBounded({
+                ...sampleParams,
+                transcription,
+                transcript,
+                text,
+                cleanupModelKey: modelKey,
+                cleanupFailed,
+                timings: { ...timings },
+                // A promise: the bounded save waits for it, so a slow comparison cannot hold the reply.
+                comparisonTranscription: comparisonPromise,
+            }),
         ])
         if (!goldResult?.success) {
             await failAfterDraining('resource-exhausted', 'Insufficient Gold to process dictation.')
@@ -558,6 +652,11 @@ const processRambleSecondGen = onCall(
             languageHint: transcription.languageHint ?? null,
             languageHintFallback: transcription.languageHintFallback === true,
             languagesHinted: transcription.languagesHinted ?? null,
+            // The Deepgram language actually requested: the app language for en/de/es, else multi.
+            deepgramLanguage,
+            transcriptionProvider: transcription.provider || 'deepgram',
+            scribeSeconds,
+            transcriptConfidence: transcription.confidence ?? null,
             vocabularyTerms: vocabulary.terms,
             vocabularyConfusable: vocabulary.confusable,
             // The per-user half (PT-4648). `cacheState` says which path this dictation took —

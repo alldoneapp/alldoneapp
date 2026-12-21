@@ -11,6 +11,7 @@ import {
     rememberLearnedCaptureMode,
 } from './rambleMicCapture'
 import { keepScreenAwake } from '../utils/screenWakeLock'
+import { isScribeDictationSelected, startScribeLiveTranscription } from '../utils/scribeLiveTranscription'
 
 /**
  * One-shot mic recorder for the rambler dictation feature: start → talk → stop → a single
@@ -58,7 +59,8 @@ export function isDictationSupported() {
 /**
  * @param {{
  *   onComplete: (
- *     audio: { audioBase64: string, mimeType: string, durationSeconds: number, deviceLabel?: string },
+ *     audio: { audioBase64: string, mimeType: string, durationSeconds: number, deviceLabel?: string,
+ *              liveTranscription?: object|null },
  *   ) => void,
  *   onError: (
  *     code: 'permission-denied' | 'too-large' | 'not-supported' | 'recorder-error'
@@ -88,6 +90,14 @@ export default function useRambleRecorder({ onComplete, onError }) {
     const releaseWakeLockRef = useRef(null)
     // PT-5424: a take stopped with `{ detach: true }` is still delivered after its host unmounts.
     const detachedRef = useRef(false)
+    // Scribe v2 Realtime (2026-12-21): the live transcription running next to this take, if the user
+    // selected it. Its transcript rides along with the recording; the recording stays the fallback.
+    const liveRef = useRef(null)
+    const cancelLive = () => {
+        const live = liveRef.current
+        liveRef.current = null
+        live?.cancel()
+    }
 
     const onCompleteRef = useRef(onComplete)
     onCompleteRef.current = onComplete
@@ -95,6 +105,7 @@ export default function useRambleRecorder({ onComplete, onError }) {
     onErrorRef.current = onError
 
     const cleanup = useCallback(() => {
+        cancelLive()
         releaseWakeLockRef.current?.()
         releaseWakeLockRef.current = null
         if (timerRef.current) {
@@ -312,11 +323,18 @@ export default function useRambleRecorder({ onComplete, onError }) {
             const usedDeviceId = deviceIdRef.current
             const deviceLabel = deviceLabelRef.current
             const triedDeviceLabels = (triedDevicesRef.current || []).map(device => device.label).filter(Boolean)
+            // Taken out before `cleanup()`, which would cancel it; every early return below cancels it.
+            const live = liveRef.current
+            liveRef.current = null
             cleanup()
-            if (wasCancelled) return
+            if (wasCancelled) {
+                live?.cancel()
+                return
+            }
 
             const blob = new Blob(chunks, { type: recordedMimeType })
             if (!blob.size) {
+                live?.cancel()
                 onErrorRef.current?.('recorder-error')
                 return
             }
@@ -333,6 +351,7 @@ export default function useRambleRecorder({ onComplete, onError }) {
                 durationSeconds,
             })
             if (isSilentCapture(peak)) {
+                live?.cancel()
                 // Never upload silence: it costs Gold and comes back as "No speech detected".
                 const details = { deviceLabel, captureMode: usedCaptureMode, peak, triedDeviceLabels }
                 // An explicit user setting is reported, never overridden — the whole point of the
@@ -354,11 +373,15 @@ export default function useRambleRecorder({ onComplete, onError }) {
                 return
             }
             if (blob.size > RAMBLE_MAX_AUDIO_BYTES) {
+                live?.cancel()
                 onErrorRef.current?.('too-large')
                 return
             }
+            // The live transcript's final commit runs while the recording is base64-encoded.
+            const livePromise = live ? live.finish().catch(() => null) : Promise.resolve(null)
             const reader = new FileReader()
-            reader.onloadend = () => {
+            reader.onloadend = async () => {
+                const liveTranscription = await livePromise
                 if (typeof reader.result === 'string' && reader.result.length > 0) {
                     onCompleteRef.current?.({
                         audioBase64: reader.result,
@@ -368,6 +391,7 @@ export default function useRambleRecorder({ onComplete, onError }) {
                         // actually listened to: a device that is alive but WRONG passes every local
                         // check — it records the room while the user talks into another mic.
                         deviceLabel,
+                        liveTranscription,
                     })
                 } else {
                     onErrorRef.current?.('recorder-error')
@@ -387,6 +411,13 @@ export default function useRambleRecorder({ onComplete, onError }) {
             return
         }
         startingRef.current = false
+        if (isScribeDictationSelected()) {
+            try {
+                liveRef.current = startScribeLiveTranscription({ stream })
+            } catch (error) {
+                liveRef.current = null
+            }
+        }
         releaseWakeLockRef.current = keepScreenAwake()
         setIsRecording(true)
         setElapsedSeconds(0)
@@ -425,6 +456,7 @@ export default function useRambleRecorder({ onComplete, onError }) {
                 setTimeout(() => {
                     if (recorderRef.current !== pending || cancelledRef.current) return
                     cancelledRef.current = true
+                    cancelLive()
                     if (monitorRef.current) monitorRef.current.close()
                     monitorRef.current = null
                     if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop())
@@ -436,6 +468,7 @@ export default function useRambleRecorder({ onComplete, onError }) {
             }
             cancelledRef.current = true
             abortedTokenRef.current = startTokenRef.current
+            cancelLive()
             releaseWakeLockRef.current?.()
             releaseWakeLockRef.current = null
             const recorder = recorderRef.current

@@ -98,6 +98,26 @@ function resolveDictationLanguageHint(appLanguage) {
     return DICTATION_LANGUAGE_HINTS.includes(base) ? base : null
 }
 
+// Dictation (the mic button) asks for the monolingual Nova-3 model of the app language (2026-12-21,
+// Karsten's decision after AT-3335 had sent `multi` + `language_hint`): plain German, English or
+// Spanish dictation is what users do, and the monolingual model transcribes it better than the
+// ten-language code-switching one. Any other or missing language keeps `multi` (where the AT-3335
+// `language_hint` still applies), and meeting transcription passes nothing and keeps `multi`.
+// All three are Nova-3 monolingual languages with keyterm support; the keyterm retry still covers a
+// rejected combination. The kept dictation samples (Assistant/dictationSamples.js) and
+// `Notes/eval/compareDictationLanguageHint.js` are how the two choices get compared on real audio.
+const NOVA3_MONOLINGUAL_APP_LANGUAGES = Object.freeze(['en', 'de', 'es'])
+
+/**
+ * Deepgram `language` for a dictation, from the user's app language (`users/{uid}.language`, e.g.
+ * 'de'). Region suffixes ('de-DE') are accepted. Anything else falls back to Nova-3 multilingual.
+ */
+function resolveDeepgramLanguage(appLanguage) {
+    if (typeof appLanguage !== 'string') return DEEPGRAM_TRANSCRIPTION_OPTIONS.language
+    const base = appLanguage.trim().toLowerCase().split(/[-_]/)[0]
+    return NOVA3_MONOLINGUAL_APP_LANGUAGES.includes(base) ? base : DEEPGRAM_TRANSCRIPTION_OPTIONS.language
+}
+
 function stripDataUrlPrefix(base64Audio) {
     return base64Audio.replace(/^data:audio\/[a-zA-Z0-9-+\.]+;.*base64,/, '')
 }
@@ -168,8 +188,10 @@ function formatTranscript(result) {
  * only for an allowlisted value, and only together with `language: 'multi'`, the one mode where
  * Deepgram applies it.
  */
-function buildTranscriptionOptions({ keyterms, languageHint } = {}) {
+function buildTranscriptionOptions({ keyterms, languageHint, language } = {}) {
     const options = { ...DEEPGRAM_TRANSCRIPTION_OPTIONS }
+    // Only `multi` or an explicit monolingual code from resolveDeepgramLanguage; never detect_language.
+    if (language === 'multi' || NOVA3_MONOLINGUAL_APP_LANGUAGES.includes(language)) options.language = language
     if (Array.isArray(keyterms) && keyterms.length > 0) {
         options.keyterm = [...keyterms]
     }
@@ -243,7 +265,7 @@ function isLikelyLanguageHintError(error) {
 // transcription and every other caller send exactly the request they sent before AT-3335.
 async function transcribeAudioBase64(
     base64Audio,
-    { keyterms = getTranscriptionKeyterms(), retryEmptyTranscript = false, languageHint = null } = {}
+    { keyterms = getTranscriptionKeyterms(), retryEmptyTranscript = false, languageHint = null, language } = {}
 ) {
     const env = getEnvFunctions()
     const apiKey = env.DEEPGRAM_API_KEY
@@ -261,6 +283,7 @@ async function transcribeAudioBase64(
         buildTranscriptionOptions({
             keyterms: useKeyterms ? requestedKeyterms : [],
             languageHint: useHint ? requestedHint : null,
+            language,
         })
 
     // Bounded: every retry turns one optional parameter off for good, so this makes at most three
@@ -325,6 +348,8 @@ async function transcribeAudioBase64(
     }
 
     const metadataDuration = Number(result?.metadata?.duration)
+    const confidence = Number(result?.results?.channels?.[0]?.alternatives?.[0]?.confidence)
+    const sentOptions = currentOptions()
     return {
         transcript: formatTranscript(result).trim(),
         durationSeconds: Number.isFinite(metadataDuration) && metadataDuration > 0 ? metadataDuration : 0,
@@ -332,6 +357,10 @@ async function transcribeAudioBase64(
         keytermFallback,
         detectedLanguages: extractDetectedLanguages(result),
         emptyTranscriptRetried,
+        language: sentOptions.language,
+        model: sentOptions.model,
+        confidence: Number.isFinite(confidence) ? confidence : null,
+        providerRequestId: result?.metadata?.request_id || null,
         // Only present when the caller asked for a hint, so every other path returns what it did
         // before AT-3335. `languageHint` is the hint the final transcript was produced with.
         ...(requestedHint
@@ -355,7 +384,9 @@ module.exports = {
     isLikelyBadRequestError,
     isLikelyLanguageHintError,
     resolveDictationLanguageHint,
+    resolveDeepgramLanguage,
     DICTATION_LANGUAGE_HINTS,
+    NOVA3_MONOLINGUAL_APP_LANGUAGES,
     DEEPGRAM_EU_BASE_URL,
     DEEPGRAM_TRANSCRIPTION_OPTIONS,
 }
