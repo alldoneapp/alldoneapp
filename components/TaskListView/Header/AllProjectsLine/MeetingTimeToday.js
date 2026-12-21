@@ -22,6 +22,7 @@ import { CALENDAR_SYNC_FAILED, CALENDAR_SYNC_SYNCING } from '../../../../utils/c
  * "Plan my day" button in the All projects line (Variant A of AT-3313):
  *
  *     ☀ 1h 30m free · Plan my day          ☾ Done for today · Plan my day
+ *     ☀ 1h 30m free to get it all done     (the day is planned)
  *
  * Presentational only. The button around it (DailyPlanEntry) owns the click, the tooltip and the
  * accessibility label; this file decides what the time part says for a `view` from
@@ -48,10 +49,9 @@ export const TIME_BUTTON_DENSITY_MINIMAL = 'minimal'
 // button gets the compact and the full form in the one-row (mobile / narrow) line. Measured in
 // Chromium with the real line (browser-tests/at3315): avatar, "Alle Projekte" with its grouping
 // toggle below, the menu, and the German labels with an active plan. At 350 "1h 30m · Planen" fits
-// beside an untruncated "Alle Projekte" (a 390px phone has a ~358px line), at 500 "1h 30m frei ·
-// Plan 2/5 offen" does. The longer Spanish title ("Todos los proyectos") is truncated a little
-// earlier, as before. Below the compact width the button keeps the time and a visible arrow (› or
-// ▾) as its action signal.
+// beside an untruncated "Alle Projekte" (a 390px phone has a ~358px line), at 500 the longest text,
+// "1h 30m frei, um alles zu schaffen", does. The longer Spanish title ("Todos los proyectos") is truncated a little
+// earlier, as before. Below the compact width the button keeps the time and a visible arrow (›) as its action signal.
 export const TIME_BUTTON_COMPACT_MIN_LINE_WIDTH = 350
 export const TIME_BUTTON_FULL_MIN_LINE_WIDTH = 500
 // AT-3157: "Feierabend" / "Jornada terminada" is wider than a figure.
@@ -149,8 +149,11 @@ export const getTimeStatus = view => {
     return { kind: TIME_KIND_NO_CALENDAR, icon: 'sun' }
 }
 
-/** The words of the time part for a density, '' when it shows none (icon only or no calendar). */
-export const getTimeText = (status, density = TIME_BUTTON_DENSITY_FULL) => {
+/**
+ * The words of the time part for a density, '' when it shows none (icon only or no calendar). `planned`: the day is
+ * planned, so the time is all the button says ("21m free to get it all done").
+ */
+export const getTimeText = (status, density = TIME_BUTTON_DENSITY_FULL, planned = false) => {
     if (!status) return ''
     const full = density === TIME_BUTTON_DENSITY_FULL
     switch (status.kind) {
@@ -158,7 +161,10 @@ export const getTimeText = (status, density = TIME_BUTTON_DENSITY_FULL) => {
             return '…'
         case TIME_KIND_READY: {
             const duration = formatDurationCompact(status.minutes)
-            return full ? translate('planButton free', { duration }) : duration
+            if (planned && full) return translate('planButton free planned', { duration })
+            return full || (planned && density === TIME_BUTTON_DENSITY_COMPACT)
+                ? translate('planButton free', { duration })
+                : duration
         }
         case TIME_KIND_AFTER_WORK:
             return translate('meetingTime after work')
@@ -173,9 +179,9 @@ export const getTimeText = (status, density = TIME_BUTTON_DENSITY_FULL) => {
  * The leading icon and the time part. `tint` is the button's colour (blue, grey after work);
  * the figure itself is in the normal text colour so it reads first.
  */
-export default function MeetingTimeToday({ status, density = TIME_BUTTON_DENSITY_FULL, tint }) {
+export default function MeetingTimeToday({ status, density = TIME_BUTTON_DENSITY_FULL, tint, planned = false }) {
     if (!status) return null
-    const text = getTimeText(status, density)
+    const text = getTimeText(status, density, planned)
     const minimal = density === TIME_BUTTON_DENSITY_MINIMAL
     const afterWork = status.kind === TIME_KIND_AFTER_WORK
     return (

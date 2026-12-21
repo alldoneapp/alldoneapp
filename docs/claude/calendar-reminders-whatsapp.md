@@ -169,22 +169,21 @@ Rules live in `utils/meetingTimeToday.js` and are pinned by `utils/meetingTimeTo
   of its accessibility label. The meeting total is no longer in the header: it stays in that
   tooltip, and in the time statistics.
     - Words: `☀ 1h 30m frei · Tag planen`; after the working hours neutral grey
-      `☾ Feierabend · Tag planen` (still clickable); active plan `… · Plan 2/5 offen ▾` with a light
-      tint. Calendar loading / working hours loading: `… · Tag planen` (dimmed); syncing: figure
+      `☾ Feierabend · Tag planen` (still clickable); day planned (a plan record not undone)
+      `☀ 1h 30m frei, um alles zu schaffen` with a light tint, no task count (owner 2026-12-21). Calendar loading / working hours loading: `… · Tag planen` (dimmed); syncing: figure
       dimmed; sync failed: figure + orange `alert-circle`; unavailable: warning icon +
       "Kalender nicht verfügbar"; no calendar: `☀ Tag planen` (the dialog has a link to
       connect one); 0 left because of meetings: `0h frei` (after work wins over 0h, by the clock).
-    - Click: no plan → planning dialog (nothing written before Apply); active plan → the existing
-      plan popover (show only plan / all, Undo, Plan again, plus a "Zeitstatistik" link). While the
+    - Click: always the planning dialog, planned or not (nothing written before Apply; the former plan menu is gone). While the
       plan record or its undo record has not answered (`getPlanStatus` → `loading`) the action part
       is a dimmed "…", `aria-busy`, and a press does nothing, so "Tag planen" never flashes.
     - Widths (`getTimeButtonDensity`, measured in Chromium by `browser-tests/at3315`): full from a
-      500px line, compact from 350px (`1h 30m · Planen`, `1h 30m · 2/5 ▾`), minimal below (time +
-      a visible `›` / `▾`, never hover- or screen-reader-only). After work asks 30px more. Desktop
+      500px line, compact from 350px (`1h 30m · Planen`, planned `1h 30m frei ›`), minimal below (time +
+      a visible `›`, never hover- or screen-reader-only). After work asks 30px more. Desktop
       rows are always full. Touch height 32px on the one-row line. Check again with the browser
       test when the line gets another element.
-    - Settings > Customizations is no longer one click from the header; the dialog's and the
-      popover's "Zeitstatistik" link opens the time statistics, which link on to the working hours.
+    - Settings > Customizations is no longer one click from the header; the dialog's
+      "Zeitstatistik" link opens the time statistics, which link on to the working hours.
     - Pinned by `MeetingTimeToday.test.js`, `AllProjectsMeetingTime.test.js`,
       `DailyPlanEntry.test.js`, `DailyPlanModal.test.js` and `browser-tests/at3315/run.js`.
 - The previous layouts (a separate row under the line on mobile, `wrap-reverse` secondary text

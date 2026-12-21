@@ -21,7 +21,6 @@ async function waitForModal(page, open = true) {
     else await page.waitForSelector(tid('daily-plan-modal'), { state: 'detached', timeout: 3000 })
 }
 const modalOpen = page => page.evaluate(() => !!document.querySelector('[data-testid="daily-plan-modal"]'))
-const summaryOpen = page => page.evaluate(() => !!document.querySelector('[data-testid="daily-plan-summary"]'))
 const textOf = (page, id) => page.locator(tid(id)).first().innerText()
 
 async function focusButton(page) {
@@ -126,50 +125,25 @@ async function desktop(browser, base, problems) {
     const seen = await page.evaluate(() => [...new Set(window.__seen)])
     check(
         'no "Tag planen" flash before the active plan appears',
-        !seen.some(text => /Tag planen/.test(text)) && /Plan 2\/5 offen/.test(seen[seen.length - 1]),
+        !seen.some(text => /Tag planen/.test(text)) && /1h 30m frei, um alles zu schaffen/.test(seen[seen.length - 1]),
         seen.join(' → ')
     )
 
-    // --- Active plan: "Plan 2/5 offen ▾" opens the existing menu with all its actions.
+    // --- The day is planned: only the time left, and a click opens the dialog again.
     await render(page, { language: 'de', plan: 'active', scenario: 'ready' })
     s = await lineState(page)
     check(
-        'active plan: "1h 30m frei · Plan 2/5 offen ▾"',
-        words(s) === '1h 30m frei · Plan 2/5 offen' && s.arrowDown,
+        'planned day: "1h 30m frei, um alles zu schaffen"',
+        words(s) === '1h 30m frei, um alles zu schaffen',
         words(s)
     )
-    check('active plan: tinted background as state signal', s.background !== 'rgba(0, 0, 0, 0)', s.background)
-    await shoot(
-        page,
-        'desktop-plan-active',
-        'Aktiver Plan: „☀ 1h 30m frei · Plan 2/5 offen ▾“ (echte Zählung, getönt).'
-    )
+    check('planned day: tinted background as state signal', s.background !== 'rgba(0, 0, 0, 0)', s.background)
+    await shoot(page, 'desktop-plan-active', 'Tag geplant: „☀ 1h 30m frei, um alles zu schaffen“ (getönt).')
     await page.click(BUTTON)
-    await page.waitForSelector(tid('daily-plan-summary'))
-    const actions = await page.evaluate(() =>
-        [
-            'daily-plan-toggle-filter',
-            'daily-plan-undo',
-            'daily-plan-replan',
-            'daily-plan-summary-time-statistics',
-        ].filter(id => document.querySelector(`[data-testid="${id}"]`))
-    )
-    check(
-        'plan menu keeps "Nur Plan/Alle", "Rückgängig", "Neu planen" + adds "Zeitstatistik"',
-        actions.length === 4,
-        actions.join(', ')
-    )
-    check('aria-expanded follows the menu', (await lineState(page)).expanded === 'true')
-    check('no dialog opened by the plan button', !(await modalOpen(page)))
-    await shoot(
-        page,
-        'desktop-plan-popover',
-        'Klick mit aktivem Plan: bestehendes Plan-Popover, alle Aktionen erhalten, plus Link „Zeitstatistik →“.',
-        { clip: 'page', group: 'Dialog' }
-    )
-    await page.keyboard.press('Escape')
-    await page.waitForSelector(tid('daily-plan-summary'), { state: 'detached', timeout: 1500 }).catch(() => null)
-    check('Escape closes the plan menu', !(await summaryOpen(page)))
+    await waitForModal(page)
+    check('planned day: click opens the planning dialog', await modalOpen(page))
+    await page.click(tid('daily-plan-close'))
+    await waitForModal(page, false)
 
     // --- Keyboard: Tab to the button, Enter / Space.
     await render(page, { language: 'de', plan: 'none', scenario: 'ready' })
@@ -185,8 +159,9 @@ async function desktop(browser, base, problems) {
     focused = await focusButton(page)
     await page.keyboard.press(' ')
     await page.waitForTimeout(300)
-    check('keyboard: Space opens the plan menu', focused === 'daily-plan-pill' && (await summaryOpen(page)))
-    await page.keyboard.press('Escape')
+    check('keyboard: Space opens it on a planned day', focused === 'daily-plan-pill' && (await modalOpen(page)))
+    await page.click(tid('daily-plan-close'))
+    await waitForModal(page, false)
 
     // --- After work: neutral, still clickable, dialog explains the whole-day budget.
     await render(page, { language: 'de', plan: 'none', scenario: 'after' })
@@ -208,12 +183,8 @@ async function desktop(browser, base, problems) {
     await waitForModal(page, false)
     await render(page, { language: 'de', plan: 'active', scenario: 'after' })
     s = await lineState(page)
-    check(
-        'after work + plan: "Feierabend · Plan 2/5 offen ▾"',
-        words(s) === 'Feierabend · Plan 2/5 offen' && s.arrowDown,
-        words(s)
-    )
-    await shoot(page, 'desktop-after-work-plan', 'Feierabend mit aktivem Plan: „☾ Feierabend · Plan 2/5 offen ▾“.')
+    check('after work + plan: "Feierabend · Tag planen"', words(s) === 'Feierabend · Tag planen', words(s))
+    await shoot(page, 'desktop-after-work-plan', 'Feierabend, Tag geplant: „☾ Feierabend · Tag planen“ (getönt).')
 
     // --- Calendar states and 0h.
     const STATES = [
@@ -245,14 +216,14 @@ async function desktop(browser, base, problems) {
 
     // --- Languages (full form).
     for (const [language, none, active] of [
-        ['en', '1h 30m free · Plan my day', '1h 30m free · Plan 2/5 left'],
-        ['es', '1h 30m libre · Planificar mi día', '1h 30m libre · Plan 2/5 pendientes'],
+        ['en', '1h 30m free · Plan my day', '1h 30m free to get it all done'],
+        ['es', '1h 30m libre · Planificar mi día', '1h 30m libre para terminarlo todo'],
     ]) {
         await render(page, { language, plan: 'none', scenario: 'ready' })
         check(`${language}: "${none}"`, words(await lineState(page)) === none, words(await lineState(page)))
         await render(page, { language, plan: 'active', scenario: 'ready' })
         check(`${language}: "${active}"`, words(await lineState(page)) === active, words(await lineState(page)))
-        await shoot(page, `desktop-${language}-plan-active`, `${language.toUpperCase()}: „${active} ▾“.`, {
+        await shoot(page, `desktop-${language}-plan-active`, `${language.toUpperCase()}: „${active}“.`, {
             group: 'Sprachen',
         })
         await render(page, { language, plan: 'none', scenario: 'after' })
@@ -266,8 +237,8 @@ async function desktop(browser, base, problems) {
 
     // --- Narrow desktop line (Both mode beside the chat): one-row line.
     for (const [lineWidth, expected] of [
-        [540, '1h 30m frei · Plan 2/5 offen'],
-        [420, '1h 30m · 2/5'],
+        [540, '1h 30m frei, um alles zu schaffen'],
+        [420, '1h 30m frei'],
     ]) {
         await render(page, { language: 'de', plan: 'active', scenario: 'ready', lineWidth })
         s = await lineState(page)
@@ -279,7 +250,7 @@ async function desktop(browser, base, problems) {
         await shoot(
             page,
             `narrow-line-${lineWidth}`,
-            `Schmale Zeile ${lineWidth}px (z. B. Both-Modus): „${expected} ▾“.`,
+            `Schmale Zeile ${lineWidth}px (z. B. Both-Modus): „${expected}“.`,
             { group: 'Schmal' }
         )
     }
@@ -294,8 +265,8 @@ async function desktop(browser, base, problems) {
 
 async function phones(browser, base, problems) {
     const PHONES = [
-        [430, '1h 30m · Planen', '1h 30m · 2/5', 'Feierabend · Planen', 'compact'],
-        [390, '1h 30m · Planen', '1h 30m · 2/5', 'Feierabend', 'compact'],
+        [430, '1h 30m · Planen', '1h 30m frei', 'Feierabend · Planen', 'compact'],
+        [390, '1h 30m · Planen', '1h 30m frei', 'Feierabend', 'compact'],
         [360, '1h 30m', '1h 30m', 'Feierabend', 'minimal'],
         [320, '1h 30m', '1h 30m', 'Feierabend', 'minimal'],
     ]
@@ -311,20 +282,20 @@ async function phones(browser, base, problems) {
         ]) {
             await render(page, { language: 'de', plan, scenario })
             const s = await lineState(page)
-            const signal = expected.includes('·') || s.arrowRight || s.arrowDown
+            const signal = expected.includes('·') || s.arrowRight
             check(
                 `${width}px ${plan}/${scenario}: "${expected}" (${form}), visible action signal, fits, ≥32px high`,
                 words(s) === expected && signal && buttonFits(s) && s.button.height >= 32,
-                `${words(s)} | arrow ${s.arrowRight ? '›' : s.arrowDown ? '▾' : '-'} | h ${s.button.height} | title ${s.titleTruncated ? 'truncated' : 'ok'}`
+                `${words(s)} | arrow ${s.arrowRight ? '›' : '-'} | h ${s.button.height} | title ${s.titleTruncated ? 'truncated' : 'ok'}`
             )
             await shoot(
                 page,
                 `phone-${width}-${plan}-${scenario}`,
-                `${width}px, ${plan === 'active' ? 'aktiver Plan' : scenario === 'after' ? 'nach Feierabend' : 'kein Plan'}: „${words(s)}${s.arrowRight ? ' ›' : s.arrowDown ? ' ▾' : ''}“.`,
+                `${width}px, ${plan === 'active' ? 'aktiver Plan' : scenario === 'after' ? 'nach Feierabend' : 'kein Plan'}: „${words(s)}${s.arrowRight ? ' ›' : ''}“.`,
                 { group: 'Schmal' }
             )
         }
-        // Touch: a tap opens the dialog (sheet on phones) or the plan menu.
+        // Touch: a tap opens the dialog (sheet on phones), planned or not.
         await render(page, { language: 'de', plan: 'none', scenario: 'ready' })
         await page.tap(BUTTON)
         await page.waitForTimeout(400)
@@ -337,18 +308,13 @@ async function phones(browser, base, problems) {
         await render(page, { language: 'de', plan: 'active', scenario: 'ready' })
         await page.tap(BUTTON)
         await page.waitForTimeout(400)
-        check(`${width}px: tap with a plan opens the plan menu`, await summaryOpen(page))
-        if (width === 360)
-            await shoot(page, 'phone-360-plan-menu', '360px: Tippen mit aktivem Plan öffnet das Plan-Menü (Sheet).', {
-                clip: 'page',
-                group: 'Dialog',
-            })
+        check(`${width}px: tap on a planned day opens the dialog`, await modalOpen(page))
         if (width === 390) {
             for (const language of ['en', 'es']) {
                 await render(page, { language, plan: 'active', scenario: 'ready' })
                 const s = await lineState(page)
                 check(`390px ${language}: compact "${words(s)}" fits`, buttonFits(s), words(s))
-                await shoot(page, `phone-390-${language}`, `390px ${language.toUpperCase()}: „${words(s)} ▾“.`, {
+                await shoot(page, `phone-390-${language}`, `390px ${language.toUpperCase()}: „${words(s)} ›“.`, {
                     group: 'Sprachen',
                 })
             }
@@ -366,7 +332,7 @@ function writeArtifact() {
         Zustände: 'Kalenderzustände und 0h',
         Schmal: 'Schmale Breiten und Handy',
         Sprachen: 'Sprachen und Dark Mode',
-        Dialog: 'Dialog, Plan-Popover und Touch',
+        Dialog: 'Dialog und Touch',
     }
     const passed = h.results.filter(result => result.ok).length
     const mr = process.env.MR_URL
@@ -389,7 +355,7 @@ td{border-bottom:1px solid #eef1f4;padding:4px 8px;vertical-align:top} td.ok{col
 details{margin-top:8px}
 </style></head><body><main>
 <h1>AT-3315 – Variante A: Restzeit und „Tag planen“ als ein Button</h1>
-<p class="lead">Echte Komponenten (AllProjectsLine, Plan-Button, Planungsdialog, Plan-Popover) in Chromium, synthetische Daten, Netz blockiert. ${passed}/${h.results.length} Browser-Checks bestanden.</p>
+<p class="lead">Echte Komponenten (AllProjectsLine, Plan-Button, Planungsdialog) in Chromium, synthetische Daten, Netz blockiert. ${passed}/${h.results.length} Browser-Checks bestanden.</p>
 ${mr ? `<p><a class="mr" href="${esc(mr)}">Merge Request öffnen</a></p>` : ''}
 ${groups
     .map(group => {

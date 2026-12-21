@@ -6,11 +6,10 @@ import store from './store'
 /**
  * In-memory stand-in for applyDailyPlanSecondGen (mode 'must') + the plan record + the undo record. It
  * applies the decisions to the fixture's openTasksMap the way the server writes them (Must set, Must taken
- * away, everything else untouched) so the Today pill can be checked after Apply and after Undo.
+ * away, everything else untouched) so the Today pill can be checked after Apply.
  */
 let plan = null
 let status = null
-let before = null
 const planListeners = new Set()
 const statusListeners = new Set()
 const notify = () => {
@@ -18,14 +17,12 @@ const notify = () => {
     statusListeners.forEach(listener => listener(status))
 }
 window.__applyCalls = []
-window.__undoCalls = 0
 
 export const getLocalPlanDateKey = () => 'harness-day'
 
 export const applyDailyPlan = async tasks => {
     window.__applyCalls.push(tasks)
     const map = store.getState().openTasksMap
-    before = map
     const next = {}
     Object.keys(map).forEach(projectId => {
         next[projectId] = { ...map[projectId] }
@@ -113,12 +110,4 @@ export const watchDailyPlanUndoStatus = (userId, actionId, callback) => {
     statusListeners.add(callback)
     callback(status)
     return () => statusListeners.delete(callback)
-}
-
-export const undoDailyPlan = async () => {
-    window.__undoCalls++
-    store.dispatch({ type: 'harness/openTasksMap', openTasksMap: before })
-    status = 'undone'
-    setTimeout(notify, 20)
-    return { success: true, status: 'undone', skippedOperationCount: 0 }
 }
