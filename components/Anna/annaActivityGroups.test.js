@@ -4,6 +4,7 @@ import {
     getAnnaActivityType,
     ANNA_ACTIVITY_TYPES,
     ANNA_ACTIVITY_GROUP_WINDOW_MS,
+    isAnnaActivityInOwnChat,
 } from './annaActivityGroups'
 
 const feed = (feedId, created, objectId = 'task1', objectType = 'tasks') => ({
@@ -158,5 +159,32 @@ describe('getAnnaActivityType (AT-3087)', () => {
             const translations = require(`../../i18n/translations/${language}.json`)
             Object.values(ANNA_ACTIVITY_TYPES).forEach(({ label }) => expect(translations[label]).toBeTruthy())
         })
+    })
+})
+
+describe('isAnnaActivityInOwnChat (AT-3334)', () => {
+    // A notice is filed in a thread (projectId/chatId) and is about a source chat (its id).
+    const filed = (id, kind, projectId = 'p1', chatId = 'anna_u1') => ({ id, kind, projectId, chatId })
+
+    it('matches a chat card about a message of the very chat it is filed in', () => {
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/anna_u1/reply1', 'chat'))).toBe(true)
+    })
+
+    it('keeps cards about another chat, another project or any object update', () => {
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/otherChat/reply1', 'chat'))).toBe(false)
+        // The same chat id in another project is another chat.
+        expect(isAnnaActivityInOwnChat(filed('chat/p2/anna_u1/reply1', 'chat'))).toBe(false)
+        // Yesterday's Anna thread is another chat, even though it is the same assistant.
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/anna_u1_yesterday/reply1', 'chat'))).toBe(false)
+        // A feed about an object whose id happens to equal the chat id is an independent activity.
+        expect(isAnnaActivityInOwnChat(filed('feed/p1/topics/anna_u1/feed1', 'feed'))).toBe(false)
+    })
+
+    it('never matches on a malformed id or a notice without placement', () => {
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/anna_u1', 'chat'))).toBe(false)
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/anna_u1/reply1/extra', 'chat'))).toBe(false)
+        expect(isAnnaActivityInOwnChat(filed('feed/p1/anna_u1/reply1', 'chat'))).toBe(false)
+        expect(isAnnaActivityInOwnChat({ id: 'chat/p1/anna_u1/reply1', kind: 'chat' })).toBe(false)
+        expect(isAnnaActivityInOwnChat(null)).toBe(false)
     })
 })
