@@ -63,17 +63,6 @@ export const planStyles = StyleSheet.create({
         borderTopWidth: 1,
         borderTopColor: colors.Secondary300,
     },
-    footerStacked: {
-        flexDirection: 'column-reverse',
-        flexWrap: 'nowrap',
-        alignItems: 'stretch',
-        rowGap: 8,
-    },
-    footerButtonStacked: {
-        alignSelf: 'stretch',
-        maxWidth: '100%',
-        justifyContent: 'center',
-    },
     footerSpacer: {
         flex: 1,
         minWidth: 8,
@@ -106,6 +95,27 @@ export const planStyles = StyleSheet.create({
     },
     ok: {
         color: colors.UtilityGreen200,
+    },
+    // chips and small buttons
+    chipRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        marginTop: 8,
+    },
+    chip: {
+        minHeight: 28,
+        paddingHorizontal: 10,
+        borderRadius: 14,
+        backgroundColor: colors.Secondary200,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 6,
+        marginBottom: 4,
+    },
+    chipText: {
+        ...styles.caption1,
+        color: '#ffffff',
     },
     linkText: {
         ...styles.caption1,
@@ -370,20 +380,13 @@ export const planStyles = StyleSheet.create({
         ...styles.subtitle2,
         color: colors.Text03,
     },
-    // Above the Must list. Left: what the first step postponed, or why there is no way back to it. Right: the button
-    // that switches everything off, above the column of the Should and Must buttons (goal card: border + padding).
-    listActions: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        columnGap: 12,
-        rowGap: 8,
-        paddingRight: 9,
-        marginBottom: 4,
+    // The line above the Must list that leads back to the first step
+    suggestionsLine: {
+        marginBottom: 12,
     },
     postponedLine: {
-        flexShrink: 1,
         flexDirection: 'row',
+        alignItems: 'baseline',
         flexWrap: 'wrap',
         columnGap: 12,
     },
@@ -400,21 +403,8 @@ export const planStyles = StyleSheet.create({
         color: colors.Text03,
     },
     clearAll: {
-        marginLeft: 'auto',
-        flexShrink: 0,
-        justifyContent: 'center',
-        minHeight: 32,
-        paddingHorizontal: 12,
-        borderRadius: 4,
-        borderWidth: 1,
-        borderColor: colors.Text03,
-    },
-    clearAllDisabled: {
-        opacity: 0.4,
-    },
-    clearAllText: {
-        ...styles.subtitle2,
-        color: '#ffffff',
+        alignSelf: 'flex-start',
+        paddingVertical: 8,
     },
     // The padding makes the small buttons easy to hit on a phone.
     priorityTouch: {
@@ -469,6 +459,24 @@ export const planStyles = StyleSheet.create({
     checkboxChecked: {
         backgroundColor: colors.Primary100,
         borderColor: colors.Primary100,
+    },
+    tableRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 28,
+    },
+    tableName: {
+        ...styles.caption1,
+        color: '#ffffff',
+        flex: 1,
+        minWidth: 0,
+    },
+    tableCell: {
+        ...styles.caption1,
+        color: colors.Grey400,
+        width: 64,
+        paddingLeft: 6,
+        textAlign: 'right',
     },
     error: {
         ...styles.body2,

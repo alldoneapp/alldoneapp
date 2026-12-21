@@ -43,7 +43,7 @@ import {
 } from '../../../utils/backends/Tasks/dailyPlan'
 import { planStyles as s } from './dailyPlanStyles'
 import { getMustApplyText, translateCount } from './dailyPlanText'
-import { ClearPrioritiesButton, MustIntro, MustList } from './DailyPlanMust'
+import { MustIntro, MustList } from './DailyPlanMust'
 import DailyPlanCertainty from './DailyPlanCertainty'
 import { PostponeList } from './DailyPlanPostpone'
 
@@ -86,8 +86,8 @@ function MeasuringCard({ measuredDays }) {
     )
 }
 
-/** Why the second step has no way back to the first one. Never silent (owner 2026-12-21). */
-function SuggestionsStatus({ load, onRetry }) {
+/** The way to the first step from the plan, or why there is none. Never silent (owner 2026-12-21). */
+function SuggestionsLink({ load, available, onOpen, onRetry }) {
     if (load === FAILED) {
         return (
             <TouchableOpacity
@@ -96,15 +96,22 @@ function SuggestionsStatus({ load, onRetry }) {
                 onPress={onRetry}
                 style={{ flexShrink: 1 }}
             >
-                <Text style={s.infoText}>
+                <Text style={[s.infoText, s.suggestionsLine]}>
                     {`${translate('dailyPlan suggestion failed')} `}
                     <Text style={s.linkText}>{translate('dailyPlan suggestion retry')}</Text>
                 </Text>
             </TouchableOpacity>
         )
     }
+    if (available) {
+        return (
+            <TouchableOpacity testID="daily-plan-suggestions-open" accessibilityRole="button" onPress={onOpen}>
+                <Text style={[s.linkText, s.suggestionsLine]}>{`${translate('dailyPlan suggestion open')} →`}</Text>
+            </TouchableOpacity>
+        )
+    }
     return (
-        <Text style={s.infoText} testID="daily-plan-suggestions-status">
+        <Text style={[s.infoText, s.suggestionsLine]} testID="daily-plan-suggestions-status">
             {translate(load === LOADING ? 'dailyPlan suggestion loading' : 'dailyPlan suggestion nothing')}
         </Text>
     )
@@ -345,7 +352,7 @@ export function DailyPlanDialog({
     }
 
     const suggestionResultText = suggestionResult && (
-        <Text style={[s.infoText, s.ok]} testID="daily-plan-suggestions-result">
+        <Text style={[s.infoText, s.ok, { marginBottom: 12 }]} testID="daily-plan-suggestions-result">
             {translateCount('dailyPlan suggestion result', suggestionResult.count)}
             {suggestionResult.skippedCount > 0
                 ? ` ${translate('dailyPlan applied with skipped', { count: suggestionResult.skippedCount })}`
@@ -357,7 +364,6 @@ export function DailyPlanDialog({
     let subtitle = ''
     let body
     let footer
-    let stackFooter = false
     if (candidates.length === 0) {
         body = (
             <View>
@@ -381,7 +387,7 @@ export function DailyPlanDialog({
         subtitle = translate('dailyPlan suggestion hint', { days: measuredDays })
         body = (
             <View testID="daily-plan-suggestions">
-                {!!suggestionResultText && <View style={{ marginBottom: 12 }}>{suggestionResultText}</View>}
+                {suggestionResultText}
                 <DailyPlanCertainty
                     certainty={certainty}
                     onChange={changeCertainty}
@@ -442,28 +448,32 @@ export function DailyPlanDialog({
             mustView.mustCount + mustView.shouldCount === 0 &&
             !mustView.rows.some(row => !row.candidate.isObservedTask && isForToday(row.candidate.priority))
         const openCount = mustView.rows.length
-        const measuring = measuredDays !== null && measuredDays < MIN_MEASURED_DAYS
-        const canGoBack = hasSuggestions || (hasLateSuggestions && !measuring)
-        // These texts do not fit next to each other on a phone.
-        stackFooter = isSheet && (canGoBack || (mustView.mustCount > 0 && mustView.shouldCount > 0))
         title = translateCount('dailyPlan must title', openCount)
         if (openCount > 1) subtitle = translate('dailyPlan must subtitle')
         body = (
             <View testID="daily-plan-must">
-                <MustIntro throughput={throughput} proposedCount={proposal.size} />
-                {measuring && <MeasuringCard measuredDays={measuredDays} />}
-                <View style={s.listActions}>
+                <MustIntro
+                    throughput={throughput}
+                    proposedCount={proposal.size}
+                    onClear={
+                        mustView.mustCount + mustView.shouldCount > 0
+                            ? () => setPriorities(previous => clearPriorities(mustView, previous))
+                            : null
+                    }
+                />
+                {measuredDays !== null && measuredDays < MIN_MEASURED_DAYS ? (
+                    <MeasuringCard measuredDays={measuredDays} />
+                ) : (
                     <View style={s.postponedLine}>
                         {suggestionResultText}
-                        {!measuring && !canGoBack && <SuggestionsStatus load={load} onRetry={loadSuggestions} />}
-                    </View>
-                    {openCount > 0 && (
-                        <ClearPrioritiesButton
-                            disabled={applying || mustView.mustCount + mustView.shouldCount === 0}
-                            onPress={() => setPriorities(previous => clearPriorities(mustView, previous))}
+                        <SuggestionsLink
+                            load={load}
+                            available={hasSuggestions || hasLateSuggestions}
+                            onOpen={openSuggestions}
+                            onRetry={loadSuggestions}
                         />
-                    )}
-                </View>
+                    </View>
+                )}
                 <MustList
                     projects={mustView.projects}
                     projectsById={projectsById}
@@ -493,14 +503,14 @@ export function DailyPlanDialog({
         )
         footer = (
             <>
-                {!stackFooter && <View style={s.footerSpacer} />}
+                <View style={s.footerSpacer} />
                 <Button
                     type="secondary"
-                    testID={canGoBack ? 'daily-plan-back-to-suggestions' : 'daily-plan-cancel'}
-                    title={translate(canGoBack ? 'dailyPlan back to postpone' : 'Cancel')}
-                    onPress={canGoBack ? openSuggestions : close}
+                    testID={hasSuggestions ? 'daily-plan-back-to-suggestions' : 'daily-plan-cancel'}
+                    title={translate(hasSuggestions ? 'Back' : 'Cancel')}
+                    onPress={hasSuggestions ? () => setStep(STEP_SUGGESTIONS) : close}
                     disabled={applying}
-                    buttonStyle={stackFooter ? s.footerButtonStacked : { marginRight: 8 }}
+                    buttonStyle={{ marginRight: 8 }}
                 />
                 <Button
                     type="primary"
@@ -508,7 +518,6 @@ export function DailyPlanDialog({
                     title={applying ? translate('dailyPlan applying') : getMustApplyText(mustView)}
                     onPress={applyMust}
                     disabled={applying || nothingToApply}
-                    buttonStyle={stackFooter && s.footerButtonStacked}
                 />
             </>
         )
@@ -541,7 +550,7 @@ export function DailyPlanDialog({
                         {error}
                     </Text>
                 )}
-                <View style={[s.footer, stackFooter && s.footerStacked]}>{footer}</View>
+                <View style={s.footer}>{footer}</View>
                 <TouchableOpacity testID="daily-plan-close" style={s.closeButton} onPress={close} disabled={applying}>
                     <Icon name="x" size={22} color={colors.Text03} />
                 </TouchableOpacity>

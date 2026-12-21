@@ -1215,3 +1215,174 @@ describe('writeMeetingCategorySuggestion (AT-3137)', () => {
         expect(admin.__mock.refs.get('users/user-1/meetingReviews/event-1')).toBeUndefined()
     })
 })
+
+// AT-3331 - "JO-4020 and JO-4023 show the same 'Daily - Juno Blocker' at 12:00-12:10".
+//
+// Verified on production (read-only, 2026-12-21): the series is a Reclaim personal-sync copy of an
+// Outlook daily, which lands on Google as ONE STANDALONE EVENT PER DAY (own id, no
+// recurringEventId). JO-4020 is the 20.12. event, created by the sync on 20.12. and then postponed
+// into 21.12. by a postpone (timesPostponed 1); JO-4023 is the 21.12. event. Both events still exist
+// on Google. So the sync made exactly one task per event and the two rows are two meetings, not a
+// duplicate. These tests pin that the sync keeps doing exactly that: it never creates a second task
+// for one event however often it runs, never deletes the carried-over occurrence, and never merges
+// two events because they share a title and a time.
+describe('AT-3331 - one task per calendar event, distinct occurrences are kept', () => {
+    const { getUserData } = require('../Users/usersFirestore')
+    const { addCalendarEvents, removeCalendarTasks } = require('./calendarTasks')
+
+    const USER_ID = 'user-1'
+    const EMAIL = 'me@example.com'
+    const SYNC_PROJECT = 'private-project'
+    const JUNO_PROJECT = 'juno-project'
+    const BERLIN_OFFSET = 60
+    // Synthetic stand-ins for the Reclaim ids: same series, one id per day.
+    const SUNDAY_ID = 'reclaimdailyblocker20261220t110000z'
+    const MONDAY_ID = 'reclaimdailyblocker20261221t110000z'
+
+    const dailyBlocker = (id, day) => ({
+        id,
+        status: 'confirmed',
+        summary: 'Daily - Juno Blocker',
+        description: '',
+        htmlLink: `https://www.google.com/calendar/event?eid=${id}`,
+        start: { dateTime: `${day}T12:00:00+01:00`, timeZone: 'Europe/Berlin' },
+        end: { dateTime: `${day}T12:10:00+01:00`, timeZone: 'Europe/Berlin' },
+        organizer: { email: EMAIL, self: true },
+        attendees: [],
+        recurringEventId: null,
+    })
+    const sundayEvent = dailyBlocker(SUNDAY_ID, '2026-12-20')
+    const mondayEvent = dailyBlocker(MONDAY_ID, '2026-12-21')
+
+    // JO-4020 as stored: synced on Sunday, then postponed into Monday's list.
+    const postponedSundayTask = {
+        userId: USER_ID,
+        projectId: JUNO_PROJECT,
+        name: sundayEvent.summary,
+        extendedName: sundayEvent.summary,
+        done: false,
+        inDone: false,
+        dueDate: Date.parse('2026-12-21T13:26:37.505Z'),
+        timesPostponed: 1,
+        estimations: { open: 10 },
+        calendarData: {
+            start: sundayEvent.start,
+            end: sundayEvent.end,
+            link: sundayEvent.htmlLink,
+            email: EMAIL,
+            provider: 'google',
+            originalProjectId: SYNC_PROJECT,
+            projectRouting: { commentId: 'comment-sunday', chosenProjectId: JUNO_PROJECT },
+        },
+    }
+
+    const tasksPath = projectId => `items/${projectId}/tasks`
+    const seedTasks = (projectId, tasksById) =>
+        admin.__mock.setCollectionDocs(
+            tasksPath(projectId),
+            Object.entries(tasksById).map(([id, data]) => ({ id, data }))
+        )
+    const taskRef = (projectId, id) => admin.__mock.refs.get(`${tasksPath(projectId)}/${id}`)
+    const taskRefs = () => [...admin.__mock.refs.values()].filter(ref => ref.path.startsWith('items/'))
+    const createdTaskPaths = () =>
+        taskRefs()
+            .filter(ref => ref.set.mock.calls.length > 0)
+            .map(ref => ref.path)
+
+    beforeEach(() => {
+        admin.__mock.reset()
+        getUserData.mockReset()
+        getUserData.mockResolvedValue({ uid: USER_ID, projectIds: [SYNC_PROJECT, JUNO_PROJECT] })
+    })
+
+    test("Monday's sync creates Monday's task and leaves the postponed Sunday task alone", async () => {
+        seedTasks(JUNO_PROJECT, { [SUNDAY_ID]: postponedSundayTask })
+
+        await addCalendarEvents([mondayEvent], SYNC_PROJECT, USER_ID, EMAIL, BERLIN_OFFSET)
+
+        expect(createdTaskPaths()).toEqual([`${tasksPath(SYNC_PROJECT)}/${MONDAY_ID}`])
+        expect(taskRef(SYNC_PROJECT, MONDAY_ID).set.mock.calls[0][0].calendarData.start).toEqual(mondayEvent.start)
+        // Not touched, not moved, not deleted: it is the user's own postponed meeting.
+        expect(taskRef(JUNO_PROJECT, SUNDAY_ID)).toBeUndefined()
+    })
+
+    test('repeated syncs of the same day create nothing new and write nothing', async () => {
+        seedTasks(JUNO_PROJECT, { [SUNDAY_ID]: postponedSundayTask })
+        await addCalendarEvents([mondayEvent], SYNC_PROJECT, USER_ID, EMAIL, BERLIN_OFFSET)
+        const mondayTask = taskRef(SYNC_PROJECT, MONDAY_ID).set.mock.calls[0][0]
+
+        // What Firestore holds after the first sync.
+        admin.__mock.reset()
+        getUserData.mockResolvedValue({ uid: USER_ID, projectIds: [SYNC_PROJECT, JUNO_PROJECT] })
+        seedTasks(SYNC_PROJECT, { [MONDAY_ID]: mondayTask })
+        seedTasks(JUNO_PROJECT, { [SUNDAY_ID]: postponedSundayTask })
+
+        for (let run = 0; run < 3; run++) {
+            await addCalendarEvents([mondayEvent], SYNC_PROJECT, USER_ID, EMAIL, BERLIN_OFFSET)
+            await removeCalendarTasks(USER_ID, SYNC_PROJECT, '21122026', [mondayEvent], false, EMAIL, BERLIN_OFFSET)
+        }
+
+        taskRefs().forEach(ref => {
+            expect(ref.set).not.toHaveBeenCalled()
+            expect(ref.update).not.toHaveBeenCalled()
+            expect(ref.delete).not.toHaveBeenCalled()
+        })
+    })
+
+    test('the cleanup keeps a postponed occurrence of an earlier day (it is not an orphan)', async () => {
+        seedTasks(JUNO_PROJECT, {
+            [SUNDAY_ID]: postponedSundayTask,
+            [MONDAY_ID]: {
+                ...postponedSundayTask,
+                dueDate: Date.parse('2026-12-20T23:13:51Z'),
+                timesPostponed: 0,
+                calendarData: { ...postponedSundayTask.calendarData, start: mondayEvent.start, end: mondayEvent.end },
+            },
+        })
+
+        // Google returns only Monday's event for Monday's window; Sunday's is outside it.
+        await removeCalendarTasks(USER_ID, SYNC_PROJECT, '21122026', [mondayEvent], false, EMAIL, BERLIN_OFFSET)
+
+        expect(taskRefs().filter(ref => ref.delete.mock.calls.length > 0)).toEqual([])
+    })
+
+    test('two events with the same title and time are two tasks: no title/time dedup', async () => {
+        // Same title, same slot, but a different event (e.g. a second invite to the same blocker).
+        const otherEventSameSlot = { ...mondayEvent, id: 'otherinvitesameblocker', htmlLink: 'https://x/other' }
+
+        await addCalendarEvents([mondayEvent, otherEventSameSlot], SYNC_PROJECT, USER_ID, EMAIL, BERLIN_OFFSET)
+
+        expect(createdTaskPaths().sort()).toEqual(
+            [`${tasksPath(SYNC_PROJECT)}/${MONDAY_ID}`, `${tasksPath(SYNC_PROJECT)}/otherinvitesameblocker`].sort()
+        )
+    })
+
+    test("a native Google recurring series keeps one task per occurrence, yesterday's included", async () => {
+        const instance = day => ({
+            ...dailyBlocker(`series123_${day.replace(/-/g, '')}T110000Z`, day),
+            recurringEventId: 'series123',
+        })
+        const sundayInstance = instance('2026-12-20')
+        const mondayInstance = instance('2026-12-21')
+        seedTasks(JUNO_PROJECT, {
+            [sundayInstance.id]: { ...postponedSundayTask, calendarData: { ...postponedSundayTask.calendarData } },
+        })
+
+        await addCalendarEvents([mondayInstance], SYNC_PROJECT, USER_ID, EMAIL, BERLIN_OFFSET)
+        await removeCalendarTasks(USER_ID, SYNC_PROJECT, '21122026', [mondayInstance], false, EMAIL, BERLIN_OFFSET)
+
+        expect(createdTaskPaths()).toEqual([`${tasksPath(SYNC_PROJECT)}/${mondayInstance.id}`])
+        expect(taskRef(JUNO_PROJECT, sundayInstance.id)).toBeUndefined()
+    })
+
+    test('the same event id met again on another day updates its one task instead of adding one', async () => {
+        // A single event moved from Sunday to Monday keeps its id: the task follows it.
+        const movedSundayEvent = { ...mondayEvent, id: SUNDAY_ID }
+        seedTasks(JUNO_PROJECT, { [SUNDAY_ID]: postponedSundayTask })
+
+        await addCalendarEvents([movedSundayEvent], SYNC_PROJECT, USER_ID, EMAIL, BERLIN_OFFSET)
+
+        expect(createdTaskPaths()).toEqual([])
+        expect(taskRef(JUNO_PROJECT, SUNDAY_ID).update.mock.calls[0][0].calendarData.start).toEqual(mondayEvent.start)
+    })
+})

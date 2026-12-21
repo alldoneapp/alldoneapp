@@ -138,6 +138,7 @@ const lineState = page =>
             haspopup: button && button.getAttribute('aria-haspopup'),
             expanded: button && button.getAttribute('aria-expanded'),
             arrowRight: !!(button && button.querySelector('[data-testid="daily-plan-arrow-right"]')),
+            arrowDown: !!(button && button.querySelector('[data-testid="daily-plan-arrow-down"]')),
             line: box(line.firstElementChild),
             button: box(button),
             titleBox: box(title),

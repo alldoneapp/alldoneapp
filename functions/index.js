@@ -5470,7 +5470,6 @@ exports.onUpdateTaskSecondGen = onDocumentUpdated(
             reconcileFeedPrivacy(event, 'tasks'),
             invalidateKnowledgeSourcesOnUpdate(event, 'tasks'),
             require('./Tasks/inboxDayDataset').recordInboxPostponesIfChanged(event),
-            require('./Tasks/inboxDayDataset').recordInboxPriorityChange(event),
         ])
     }
 )

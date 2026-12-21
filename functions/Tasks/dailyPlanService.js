@@ -6,7 +6,6 @@ const { createUndoActionRecord, MAX_OPERATIONS_PER_ACTION } = require('../shared
 const { FocusTaskService } = require('../shared/FocusTaskService')
 const { getDateToMoveTaskInAutoPostpone } = require('./autoPostponeTasksCloud')
 const { getPostponeStep, getPostponeStepUpdate } = require('../shared/postponeLadder')
-const { PRIORITY_ROUND_SCHEMA_VERSION, buildPriorityRoundRow, getPriorityRoundPath } = require('./priorityRounds')
 
 // = inboxDayDataset.INBOX_DAY_SUGGESTIONS_COLLECTION; not required from there to keep this callable light.
 const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions'
@@ -42,10 +41,6 @@ const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions'
  * `keep` for every untouched Should). Every other task keeps its date and priority, because the user goes on in the normal
  * lists, and nothing is held back from Someday (nobody was asked). Requests without a mode keep the
  * rules above (the plan card in chats, older clients).
- *
- * Every applied plan (all modes but `suggestions`) also writes its own round, `priorityRounds/{requestId}` below the
- * inbox day (priorityRounds.js): Anna's proposal, the priority before and the user's choice per task. The plan record
- * is only the latest one. Undo marks the round (`undoneAt`), it does not delete it.
  *
  * Someday is opt-in: a `postpone` whose stored counter leads to Someday is only applied with
  * `confirmSomeday: true`, so a counter that changed between the review and the apply cannot send a
@@ -379,8 +374,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
     const suggestionsRef = db.doc(
         `users/${actorUserId}/inboxDays/${localDateKey}/${INBOX_DAY_SUGGESTIONS_COLLECTION}/${requestId}`
     )
-    const roundRef =
-        mode === MODE_SUGGESTIONS ? null : db.doc(getPriorityRoundPath(actorUserId, localDateKey, requestId))
     const userRef = db.doc(`users/${actorUserId}`)
     const projectIds = [...new Set(tasks.map(task => task.projectId))]
 
@@ -389,10 +382,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         if (existing.exists) {
             const operations = Array.isArray(existing.data()?.operations) ? existing.data().operations : []
             return { actionId: requestId, updatedTaskCount: operations.length, duplicate: true, skipped: [] }
-        }
-        // A round that changed no task has no undo record; its retry must not replace a newer plan either.
-        if (roundRef && (await transaction.get(roundRef)).exists) {
-            return { actionId: null, updatedTaskCount: 0, duplicate: true, skipped: [] }
         }
 
         // Membership is projects/{pid}.userIds, read inside the transaction.
@@ -417,7 +406,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         const planned = []
         const postponedTaskKeys = []
         const keptTaskKeys = []
-        const roundRows = []
         const subtaskReads = []
         let postponedFocusTask = null
 
@@ -452,10 +440,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                 postponedTaskKeys.push(request.key)
             } else {
                 keptTaskKeys.push(request.key)
-            }
-            // The owner's priority is not the observer's choice, and a postpone is recorded as an event of the day.
-            if (request.decision !== 'postpone' && !request.isObservedTask) {
-                roundRows.push(buildPriorityRoundRow({ request, task, after: change.after, mode }))
             }
 
             if (Object.keys(change.after).length > 0) {
@@ -534,8 +518,9 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
 
         const actionId = operations.length > 0 ? requestId : null
         if (actionId) {
-            transaction.set(actionRef, {
-                ...createUndoActionRecord({
+            transaction.set(
+                actionRef,
+                createUndoActionRecord({
                     actionId,
                     initiatorId: actorUserId,
                     label:
@@ -546,10 +531,8 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                               : `Applied today’s plan (${planned.length} planned, ${postponedTaskKeys.length} postponed)`,
                     operations: operations.map(({ operation }) => operation),
                     createdAt: now,
-                }),
-                // Lets Undo find and mark the round.
-                ...(roundRef && { priorityRoundDate: localDateKey }),
-            })
+                })
+            )
         }
 
         if (mode === MODE_SUGGESTIONS) {
@@ -568,17 +551,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                 somedayHoldTaskKeys,
                 budgetMinutes,
                 proposal: buildProposalRecord(tasks),
-            })
-            transaction.set(roundRef, {
-                schemaVersion: PRIORITY_ROUND_SCHEMA_VERSION,
-                localDateKey,
-                requestId,
-                actionId,
-                appliedAt: now,
-                timezoneOffset,
-                mode,
-                undoneAt: null,
-                tasks: roundRows,
             })
         }
 

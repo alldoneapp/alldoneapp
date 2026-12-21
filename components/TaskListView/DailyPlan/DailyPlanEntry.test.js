@@ -3,6 +3,7 @@
  */
 
 import React from 'react'
+import moment from 'moment'
 import renderer, { act } from 'react-test-renderer'
 import { Text } from 'react-native'
 
@@ -18,15 +19,20 @@ import {
     TIME_BUTTON_DENSITY_MINIMAL,
 } from '../Header/AllProjectsLine/MeetingTimeToday'
 import { applyDailyPlan } from '../../../utils/backends/Tasks/dailyPlan'
+import SettingsHelper from '../../SettingsView/SettingsHelper'
+import { DV_TAB_SETTINGS_MEETING_TIME } from '../../../utils/TabNavigationConstants'
 
 let mockState
+const mockDispatch = jest.fn()
 jest.mock('react-redux', () => ({
     useSelector: selector => selector(mockState),
+    useDispatch: () => mockDispatch,
+    shallowEqual: (a, b) => a === b,
 }))
 jest.mock('../../../i18n/TranslationService', () => ({
     translate: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
 }))
-// The popover renders its content inline while open, so the note can be read.
+// The popover renders its content inline while open, so the menu can be read and pressed.
 jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({
     __esModule: true,
     default: ({ children, content, isOpen }) => {
@@ -35,11 +41,24 @@ jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({
     },
 }))
 jest.mock('./DailyPlanModal', () => ({ __esModule: true, default: 'DailyPlanModal' }))
+let mockEscape = null
+jest.mock('../../../hooks/useEscapeKey', () => ({
+    __esModule: true,
+    default: handler => {
+        mockEscape = handler
+    },
+}))
+jest.mock('../../../utils/NavigationService', () => ({ __esModule: true, default: { navigate: jest.fn() } }))
+jest.mock('../../SettingsView/SettingsHelper', () => ({
+    __esModule: true,
+    default: { processURLSettingsTab: jest.fn() },
+}))
 let mockPlanCallback
 let mockUndoCallback
 jest.mock('../../../utils/backends/Tasks/dailyPlan', () => ({
     applyDailyPlan: jest.fn(),
     getLocalPlanDateKey: () => '2026-12-17',
+    undoDailyPlan: jest.fn(() => Promise.resolve({})),
     watchDailyPlan: (userId, dateKey, callback) => {
         mockPlanCallback = callback
         return () => {}
@@ -69,12 +88,20 @@ const READY = {
 }
 const AFTER = { ...READY, freeMinutes: 0, workdayPhase: 'after' }
 
+const today = moment().startOf('day').add(8, 'hours').valueOf()
+const openTask = id => ({ id, dueDate: today, done: false, inDone: false, parentId: null })
+// Five planned tasks, two of them still open on Today: "Plan 2/5 left".
 const PLAN = {
     actionId: 'action-1',
     planned: ['a', 'b', 'c', 'd', 'e'].map(id => ({ key: `product:${id}`, projectId: 'product', priority: 'must_do' })),
 }
 
-const buildState = () => ({ loggedUser: { uid: 'u1', projectIds: ['product'] } })
+const buildState = () => ({
+    loggedUser: { uid: 'u1', projectIds: ['product'] },
+    loggedUserProjectsMap: { product: { name: 'Product', color: '#123456' } },
+    taskPriorityFilters: [],
+    openTasksMap: { product: { a: openTask('a'), b: openTask('b') } },
+})
 
 const render = (view = READY, density = TIME_BUTTON_DENSITY_FULL) => {
     let tree
@@ -115,9 +142,12 @@ const flatStyle = node => Object.assign({}, ...[].concat(node.props.style).flat(
 
 beforeEach(() => {
     mockState = buildState()
+    mockDispatch.mockClear()
+    mockEscape = null
     mockPlanCallback = null
     mockUndoCallback = null
     applyDailyPlan.mockClear()
+    SettingsHelper.processURLSettingsTab.mockClear()
 })
 
 describe('getPlanStatus (AT-3315: no "Plan my day" flash while the status loads)', () => {
@@ -158,39 +188,71 @@ describe('DailyPlanEntry — one button for time and "Plan my day" (AT-3315)', (
         press(tree, 'daily-plan-open')
         expect(modalVisible(tree)).toBe(true)
         expect(applyDailyPlan).not.toHaveBeenCalled()
+        expect(mockDispatch).not.toHaveBeenCalled()
         // The whole button is the one pressable (time and action are inside it).
         expect(button(tree).findAll(node => node.props.testID === 'meeting-time-today').length).toBeGreaterThan(0)
         expect(button(tree).findAll(node => node.props.testID === 'daily-plan-action').length).toBeGreaterThan(0)
     })
 
-    it('once the day is planned: "1h 30m free to get it all done", and a click opens the same dialog again', () => {
+    it('with an active plan: "Plan 2/5 left ▾" next to the time opens the plan menu with all its actions', () => {
         const tree = render()
         answerPlan(PLAN, 'applied')
         expect(button(tree).props.testID).toBe('daily-plan-pill')
-        expect(buttonText(tree)).toBe('planButton free planned {"duration":"1h 30m"}')
-        expect(has(tree, 'daily-plan-arrow-right')).toBe(false)
-        expect(flatStyle(button(tree)).backgroundColor).toBeTruthy()
+        expect(buttonText(tree)).toBe(
+            'planButton free {"duration":"1h 30m"} · planButton plan active {"left":2,"count":5}'
+        )
+        expect(has(tree, 'daily-plan-arrow-down')).toBe(true)
+        expect(has(tree, 'daily-plan-summary')).toBe(false)
+
         press(tree, 'daily-plan-pill')
+        expect(modalVisible(tree)).toBe(false)
+        expect(has(tree, 'daily-plan-summary')).toBe(true)
+        expect(button(tree).props['aria-expanded']).toBe(true)
+        ;[
+            'daily-plan-toggle-filter',
+            'daily-plan-undo',
+            'daily-plan-replan',
+            'daily-plan-summary-time-statistics',
+        ].forEach(testID => expect(pressables(tree, testID).length).toBeGreaterThan(0))
+
+        // Escape closes the menu (keyboard use).
+        act(() => mockEscape())
+        expect(has(tree, 'daily-plan-summary')).toBe(false)
+
+        // "Plan again" still opens the dialog.
+        press(tree, 'daily-plan-pill')
+        press(tree, 'daily-plan-replan')
         expect(modalVisible(tree)).toBe(true)
     })
 
-    it('a plan without a Must or Should is a planned day too', () => {
+    it('opens the time statistics from the plan menu', () => {
         const tree = render()
-        answerPlan({ actionId: 'action-1', planned: [] }, 'applied')
-        expect(button(tree).props.testID).toBe('daily-plan-pill')
+        answerPlan(PLAN, 'applied')
+        press(tree, 'daily-plan-pill')
+        press(tree, 'daily-plan-summary-time-statistics')
+        expect(SettingsHelper.processURLSettingsTab).toHaveBeenCalledWith(
+            expect.anything(),
+            DV_TAB_SETTINGS_MEETING_TIME
+        )
+        expect(has(tree, 'daily-plan-summary')).toBe(false)
     })
 
-    it('says after applying when tasks had changed meanwhile, on narrow lines in a popover', () => {
-        const applied = { skipped: [{ taskId: 'a' }] }
+    it('leaves Today unfiltered after applying; "only the plan" shows the Must tasks', () => {
         const tree = render()
-        act(() => tree.root.findByType('DailyPlanModal').props.onApplied(applied))
-        expect(has(tree, 'daily-plan-message')).toBe(true)
-        const narrow = render(READY, TIME_BUTTON_DENSITY_COMPACT)
+        answerPlan(null)
+        mockDispatch.mockClear()
+        act(() => tree.root.findByType('DailyPlanModal').props.onApplied({ skipped: [] }))
+        expect(mockDispatch).not.toHaveBeenCalled()
         answerPlan(PLAN, 'applied')
-        act(() => narrow.root.findByType('DailyPlanModal').props.onApplied(applied))
-        expect(has(narrow, 'daily-plan-message-popover')).toBe(true)
-        press(narrow, 'daily-plan-pill')
-        expect(has(narrow, 'daily-plan-message-popover')).toBe(false)
+        press(tree, 'daily-plan-pill')
+        press(tree, 'daily-plan-toggle-filter')
+        expect(mockDispatch).toHaveBeenCalledWith(expect.objectContaining({ priorities: ['must_do'] }))
+    })
+
+    it('a plan without a Must task has nothing to show', () => {
+        const tree = render()
+        answerPlan({ actionId: 'action-1', planned: [] }, 'applied')
+        expect(button(tree).props.testID).toBe('daily-plan-open')
     })
 
     it('treats an undone plan as no plan', () => {
@@ -209,10 +271,10 @@ describe('DailyPlanEntry — one button for time and "Plan my day" (AT-3315)', (
         expect(modalVisible(tree)).toBe(true)
     })
 
-    it('after the working hours the planned day has no time to name: "Feierabend · Plan my day"', () => {
+    it('after the working hours with a plan: "Feierabend · Plan 2/5 left ▾"', () => {
         const tree = render(AFTER)
         answerPlan(PLAN, 'applied')
-        expect(buttonText(tree)).toBe('meetingTime after work · dailyPlan plan my day')
+        expect(buttonText(tree)).toBe('meetingTime after work · planButton plan active {"left":2,"count":5}')
     })
 
     it('0h free stays a figure, not "Feierabend"', () => {
@@ -249,15 +311,15 @@ describe('DailyPlanEntry — one button for time and "Plan my day" (AT-3315)', (
 })
 
 describe('DailyPlanEntry — narrow layouts (AT-3315)', () => {
-    it('compact: "1h 30m · Plan", and "1h 30m free ›" with a plan', () => {
+    it('compact: "1h 30m · Plan", and "1h 30m · 2/5 ▾" with a plan', () => {
         const tree = render(READY, TIME_BUTTON_DENSITY_COMPACT)
         answerPlan(null)
         expect(buttonText(tree)).toBe('1h 30m · planButton plan short')
 
         const active = render(READY, TIME_BUTTON_DENSITY_COMPACT)
         answerPlan(PLAN, 'applied')
-        expect(buttonText(active)).toBe('planButton free {"duration":"1h 30m"}')
-        expect(has(active, 'daily-plan-arrow-right')).toBe(true)
+        expect(buttonText(active)).toBe('1h 30m · 2/5')
+        expect(has(active, 'daily-plan-arrow-down')).toBe(true)
     })
 
     it('minimal: the time keeps priority, with a VISIBLE arrow as the action signal', () => {
@@ -269,14 +331,15 @@ describe('DailyPlanEntry — narrow layouts (AT-3315)', () => {
         expect(modalVisible(tree)).toBe(true)
     })
 
-    it('minimal with a plan: "☀ 1h 30m ›" on a tinted button', () => {
+    it('minimal with a plan: "☀ 1h 30m ▾" on a tinted button; the counts are in the accessible name', () => {
         const tree = render(READY, TIME_BUTTON_DENSITY_MINIMAL)
         answerPlan(PLAN, 'applied')
         expect(buttonText(tree)).toBe('1h 30m')
-        expect(has(tree, 'daily-plan-arrow-right')).toBe(true)
+        expect(has(tree, 'daily-plan-arrow-down')).toBe(true)
         expect(flatStyle(button(tree)).backgroundColor).toBeTruthy()
+        expect(button(tree).props.accessibilityLabel).toContain('dailyPlan pill {"left":2,"count":5}')
         press(tree, 'daily-plan-pill')
-        expect(modalVisible(tree)).toBe(true)
+        expect(has(tree, 'daily-plan-summary')).toBe(true)
     })
 
     it('minimal after work keeps "Feierabend" with the arrow', () => {
@@ -319,12 +382,12 @@ describe('DailyPlanEntry — accessible name and tooltip (AT-3315)', () => {
         expect(accessibilityLabel).toContain('meetingTime working hours {"range":"9–18"}')
     })
 
-    it('names the dialog also when the day is planned, in the smallest form too', () => {
+    it('names the plan menu when a plan is active, also in the smallest form', () => {
         const tree = render(READY, TIME_BUTTON_DENSITY_MINIMAL)
         answerPlan(PLAN, 'applied')
         const label = button(tree).props.accessibilityLabel
         expect(label.startsWith('1h 30m')).toBe(true)
-        expect(label).toContain('planButton a11y open')
+        expect(label).toContain('planButton a11y menu')
     })
 
     it('says the status is loading while it is', () => {

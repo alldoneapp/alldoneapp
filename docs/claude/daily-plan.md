@@ -12,22 +12,21 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
 
 ## Flow and files
 
-| Step                                                                                                                                                                                                                                                                    | Where                                                                                                                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entry: ONE button with the remaining time, "☀ 1h 30m frei · Tag planen" (All projects line, task boards and My Day); once the day is planned "☀ 1h 30m frei, um alles zu schaffen"; a click always opens the dialog (AT-3315, owner 2026-12-21: no menu, no task count) | `components/TaskListView/DailyPlan/DailyPlanEntry.js`, mounted by `Header/AllProjectsLine/AllProjectsMeetingTime.js` (shares its `useMeetingTimeToday` view, no extra listeners) |
-| 1. "Suggested to postpone" (only when there is something, see below)                                                                                                                                                                                                    | `DailyPlanModal.js`, `DailyPlanPostpone.js`                                                                                                                                      |
-| 2. "Your open tasks for today": the two numbers, then every open task per project with its Should and Must button                                                                                                                                                       | `DailyPlanModal.js`, `DailyPlanMust.js`                                                                                                                                          |
-| Project line, the same in both steps                                                                                                                                                                                                                                    | `DailyPlanProjectLine.js`                                                                                                                                                        |
-| Must proposal, list, payload                                                                                                                                                                                                                                            | `utils/dailyPlan/dailyPlanModel.js` (pure)                                                                                                                                       |
-| "On workdays you usually finish 30–35 tasks"                                                                                                                                                                                                                            | `utils/dailyPlan/dailyThroughput.js` (pure), read by `loadDoneTasksByDay`                                                                                                        |
-| Apply (one transaction + one undo record + plan record)                                                                                                                                                                                                                 | `functions/Tasks/dailyPlanService.js`, callable `applyDailyPlanSecondGen`                                                                                                        |
+| Step                                                                                                                                                                                     | Where                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry: ONE button with the remaining time, "☀ 1h 30m frei · Tag planen" (All projects line, task boards and My Day); with a plan "… · Plan n/N offen ▾" opens the plan popover (AT-3315) | `components/TaskListView/DailyPlan/DailyPlanEntry.js`, mounted by `Header/AllProjectsLine/AllProjectsMeetingTime.js` (shares its `useMeetingTimeToday` view, no extra listeners) |
+| 1. "Suggested to postpone" (only when there is something, see below)                                                                                                                     | `DailyPlanModal.js`, `DailyPlanPostpone.js`                                                                                                                                      |
+| 2. "Your open tasks for today": the two numbers, then every open task per project with its Should and Must button                                                                        | `DailyPlanModal.js`, `DailyPlanMust.js`                                                                                                                                          |
+| Project line, the same in both steps                                                                                                                                                     | `DailyPlanProjectLine.js`                                                                                                                                                        |
+| Must proposal, list, payload                                                                                                                                                             | `utils/dailyPlan/dailyPlanModel.js` (pure)                                                                                                                                       |
+| "On workdays you usually finish 30–35 tasks"                                                                                                                                             | `utils/dailyPlan/dailyThroughput.js` (pure), read by `loadDoneTasksByDay`                                                                                                        |
+| Apply (one transaction + one undo record + plan record)                                                                                                                                  | `functions/Tasks/dailyPlanService.js`, callable `applyDailyPlanSecondGen`                                                                                                        |
 
 ## The Must step
 
 - **Layout** (owner 2026-12-21): the title is the number ("You still have 66 open tasks"), below it the question
   ("Decide which ones matter most to you today."), one line on what Anna proposes and what a tap does, one grey line
-  with the usual day and what is finished, then what the first step postponed. The way back
-  is the button "Back to postponing" (stacked under the main button on phones), no second link. Then
+  with the usual day and what is finished, then what the first step postponed next to the way back to it. Then
   per project ("3 Must · 11 open") its tasks under their goals, no indentation. Projects in sidebar order; the focus
   task's project is not moved up as on Today. **A tap never moves a row**. The reason is
   grey text behind the name and only shown while Anna's proposal stands. One primary button per step.
@@ -42,7 +41,7 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
 - **Two buttons per task, Should left of Must** (owner 2026-12-21, `role="switch"`): they set or take away the
   normal task priority (`togglePriority`), so a task has one of the two at most. A stored Should starts switched on;
   Anna proposes only Must. Taking away a Must that was set on a stored Should gives the Should back, a tap on Should then
-  removes it. The project line and the button count the Should tasks too.
+  removes it. The project line, the button and the plan pill count the Should tasks too.
 - **The numbers:** finished tasks per day from `statistics/{projectId}/{userId}` (`doneTasks`, the source of the
   statistics modal), summed over the active projects. "Usually" = 25th to 75th percentile of the last 28 days on which anything was
   finished, only days of the same kind as today (Mon–Fri or weekend), at least 4 of them, else that sentence is left
@@ -50,10 +49,9 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
   tasks created and finished on the same day (19 instead of 38 on 18 Dec 2026). "Still open" = the rows of the list (no
   meetings).
 - **Apply** sends `mode: 'must'`: Must and Should are set or taken away (→ no priority), nothing else changes. Today stays
-  unfiltered. Undo is the app's undo bar; to see only Must and Should there is the list's own priority filter.
-- **"Switch off all Must and Should"** (owner 2026-12-21, `clearPriorities`; an outlined button on the
-  right above the Should and Must column, as a text link it
-  was overlooked): one tap clears the proposal and the
+  unfiltered; "Only show the plan" in the popover filters by the priorities the plan has set (`getPlanFilter`: Must and
+  Should, also Could for a plan applied from a chat card).
+- **"Switch off all Must and Should"** (owner 2026-12-21, `clearPriorities`): one tap clears the proposal and the
   stored ones on screen; written with Apply like every other tap.
 - The step is about priorities, not a "plan" (owner 2026-12-21): its texts and the way to it say so.
 - An observed task is listed without a button: its priority is the owner's.
@@ -109,7 +107,6 @@ readable (`unknown`).
 - One undo record (`users/{uid}/undoActions/{requestId}`, max 450 operations, checked before the
   subtask reads); `requestId` makes Apply idempotent. Every operation has `skipIfChanged: true` and
   `requiredCurrentFields: { inDone: false }`.
-- Every applied plan also records its own round (`priorityRounds`, see "Record of the Must/Should choices").
 - `localDateKey` must equal the caller's local day (offset-based) — a dialog left open over
   midnight is refused.
 - No feed entries are written (same as the project postpone with Undo); the Undo bar shows the action.
@@ -165,7 +162,7 @@ ever moved without that click.
   subtracted the finished tasks from them ("green up to 40") and was not understood. The badge ("fits", "11 more than
   usual", "26 too many") counts the open tasks beyond green. The bar's width is the day with nothing postponed, so the
   zones stand still under the slider. No bar and no badge when "usually" is unknown.
-- **More later the same day**: the button in the All projects line opens this step again, also after a
+- **More later the same day**: "Postpone more or plan again" in the plan menu opens this step again, also after a
   plan was applied. Every round is its own request, undo record and `suggestions/{requestId}`.
 - **Names** in both steps are rendered like in the task lists (`DailyPlanTaskName`: `extendedName` through
   `WordsList`; plain names stay one `Text`). A tag opens its target and never ticks the row; one that opens inside
@@ -185,9 +182,9 @@ ever moved without that click.
 - `utils/dailyPlan/dailyPlanSuggestions.js` (pure). The dialog reads today's
   `inboxDays/{date}` when it opens (`loadTodayInboxDay`). **The step never disappears silently** (2026-12-21: the
   read was given up after 4 s and the owner landed on the plan without a hint; right after a reload it took
-  2.2 s in Chrome). After 4 s (`SUGGESTIONS_WAIT_MS`) the second step opens and a line above the list
-  (`SuggestionsStatus`) says that the suggestions are loading, offers another try when the read failed, or says that
-  there is nothing to suggest. Once they arrive, the back button leads to them. A late arrival never changes the shown
+  2.2 s in Chrome). After 4 s (`SUGGESTIONS_WAIT_MS`) the plan opens and its line above the list
+  (`SuggestionsLink`) says that the suggestions are loading, leads to the step once they arrive, offers another
+  try when the read failed, or says that there is nothing to suggest. A late arrival never changes the shown
   Must proposal; it is taken over when the user opens the step. A day recorded without
   `preselect` (before schema 4) starts ticked. Requiring it hid the whole step on the day of the update (2026-12-21):
   the night before had been recorded by the old version.
@@ -199,51 +196,11 @@ ever moved without that click.
   Other projects are listed unticked with "prediction less reliable here, please check". No project is
   hardcoded.
 - Callable `mode: 'suggestions'`: only postpones, its own undo record, **no** `dailyPlans` record (so
-  the button and the Someday holds are unaffected). It writes
+  the pill and the Someday holds are unaffected). It writes
   `inboxDays/{date}/suggestions/{requestId}` with every offered row and what the user made of it.
 - Closing the day adds `suggestion` to those tasks and `suggestionCounts` (offered, accepted,
   declined, redirected, declinedDone). Confirmed moves are not unprompted moves: keep them apart when
   judging the prediction.
-
-## Record of the Must/Should choices (`priorityRounds`)
-
-`users/{uid}/inboxDays/{YYYY-MM-DD}/priorityRounds/{requestId}` (`functions/Tasks/priorityRounds.js`), so that the Must
-proposals can learn from the user's choices later. **Nothing learns from it yet.** One document per Apply, written in
-the same transaction as the plan. `dailyPlans/{date}` stays the latest plan only (Someday holds, the "Plan my day" button).
-
-- Fields: `schemaVersion`, `localDateKey`, `requestId`, `actionId` (null when no task changed), `appliedAt`,
-  `timezoneOffset`, `mode` (`must` = the dialog, `plan` = plan card in a chat or an older client, without a
-  proposal), `undoneAt`, `tasks`.
-- Per task: `key` (joins `inboxDays/{date}.tasks`), `proposedTier` / `proposedRule` (Anna; `must` with a rule, or
-  `later`), `priorityBefore` (stored when Apply ran) and `priorityChosen`: `must_do`, `should_do` or `none` = neither
-  of the two, also when a Could do or Do later stays on the task (`could_do` only from a chat card). A rejected
-  proposal is `proposedTier: 'must'` with another `priorityChosen` than `must_do`.
-- Not in it: skipped tasks, observed tasks, postpones (they are `events` of the day).
-- **`yourMust` is not always the user's own choice.** A Must accepted in one round is a stored Must in the next and
-  comes back as `yourMust`, on the same day or, when it stays open, on a later one. Look for the earlier round with the
-  same key and another rule before counting it as the user's.
-- **Undo** sets `undoneAt`, Redo sets it back to null; the choices stay. Leave undone rounds out when learning. The
-  undo record itself expires after 7 days, so the round has to know. It names only the day (`priorityRoundDate`);
-  `reverseAction` builds the path below the caller, because the owner can write undo records.
-- **A retry** is recognized by the undo record or, when no task changed, by the round. Before, a late retry of such an
-  Apply replaced a newer plan.
-- Known gaps: rounds before this change are lost except the last one of each day in `dailyPlans`. Must and Should set
-  in the normal task list are recorded only since then, see below.
-
-**Must and Should outside the dialog: `inboxDays/{date}/priorityChanges/{eventId}`** (`recordInboxPriorityChange` in
-`inboxDayDataset.js`, from `onUpdateTaskSecondGen`; owner's decision 2026-12-21). One document per Must or Should set or
-taken away on an open top-level task that is due today or earlier, for the user who has it on their Today.
-
-- Fields: `at`, `key`, `from`, `to`, `editorId`, `editionDate`, `viaUndo`, and `task` = its features before the change.
-- `editorId` tells the user's own choice from an assistant's or a colleague's. `viaUndo` = an Undo or Redo (it stamps
-  no edit, so `editorId` is the editor before it).
-- **Changes from the dialog or a chat card are left out**: Apply stamps its tasks with the round's `appliedAt`, and
-  the trigger looks for a round with the task's `lastEditionDate`. The Undo of a round is left out the same way.
-- A postpone clears the priority too, but it takes the task off Today and is already in `events`.
-- Kept apart from `events`, because closing the day counts every document there as a postpone.
-- Cost: 2 reads and 1 write per such change, nothing for any other task update.
-- Known gaps: a task created with a Must or Should (no update), a Must set on a task due later, a change made while
-  the trigger fails (no retry).
 
 ## Undo: `skipIfChanged`
 
@@ -270,8 +227,7 @@ user that night). A new applied plan replaces the holds; Undo does not clear the
   step, numbers, apply, offline, observed tasks, suggestions step, measuring card); `DailyPlanEntry.test.js`.
 - `utils/backends/Tasks/dailyPlan.test.js` — today's prediction record, statistics per day, request mode.
 - `functions/Tasks/dailyPlanService.test.js` — validation, permissions, Someday confirmation,
-  observed tasks, subtasks, idempotency, day check, focus refresh, limits, Apply → edit → Undo, `must` mode, the record of each round (two rounds, rejected proposal, retry, Undo).
-- `functions/Tasks/inboxDayDataset.test.js` — the day record, postpone events, Must/Should changes outside the dialog.
+  observed tasks, subtasks, idempotency, day check, focus refresh, limits, Apply → edit → Undo, `must` mode.
 - `functions/Tasks/autoPostponeTasksCloud.test.js` (holds), `functions/shared/UndoActionService.test.js`
   (`skipIfChanged`), `__tests__/Firestore/firestoreRules.emulator.test.js` (dailyPlans server-owned).
 - `utils/dailyPlan/dailyPlanSuggestions.test.js`, `functions/shared/postponeLadder.test.js` (app and
@@ -346,8 +302,7 @@ it only records, never changes a task.
   it stood at Apply; since 2026-12-21 only `must` or `later`) and until then `budgetMinutes`; the server keeps only known values
   and stores `proposal: [{ key, tier, rule, decision }]` and `budgetMinutes` in the
   `dailyPlans/{date}` record. Descriptive only: it never decides what Apply writes. Keys are
-  `${projectId}:${taskId}` in both collections, so a day's plan joins its inbox day. Every round of the day with the
-  priority before and the user's choice: `priorityRounds` above.
+  `${projectId}:${taskId}` in both collections, so a day's plan joins its inbox day.
 - Both collections are server-owned and owner-readable (`isServerOwnedUserCollection`), pinned in the
   rules emulator suite. Live only after `deploy:firestore:rules:production`; until then the owner
   could also write them (nothing reads them for authority).

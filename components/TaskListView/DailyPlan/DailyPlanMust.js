@@ -11,7 +11,7 @@ import { planStyles as s } from './dailyPlanStyles'
 import { getMustReason, getUsualText, translateCount } from './dailyPlanText'
 
 /** Under the title: what Anna proposes and what a tap does, then what a usual day looks like (when known). */
-export function MustIntro({ throughput, proposedCount }) {
+export function MustIntro({ throughput, proposedCount, onClear }) {
     const day = [
         getUsualText(throughput),
         throughput?.doneToday > 0 && translate('dailyPlan done today', { done: throughput.doneToday }),
@@ -27,22 +27,17 @@ export function MustIntro({ throughput, proposedCount }) {
                     {day.join(' ')}
                 </Text>
             )}
+            {!!onClear && (
+                <TouchableOpacity
+                    style={s.clearAll}
+                    testID="daily-plan-clear-priorities"
+                    accessibilityRole="button"
+                    onPress={onClear}
+                >
+                    <Text style={s.linkText}>{translate('dailyPlan must clear')}</Text>
+                </TouchableOpacity>
+            )}
         </View>
-    )
-}
-
-/** Switches every Must and Should off. Stays in place when there is none, so the list does not jump. */
-export function ClearPrioritiesButton({ disabled, onPress }) {
-    return (
-        <TouchableOpacity
-            style={[s.clearAll, disabled && s.clearAllDisabled]}
-            testID="daily-plan-clear-priorities"
-            accessibilityRole="button"
-            disabled={disabled}
-            onPress={onPress}
-        >
-            <Text style={s.clearAllText}>{translate('dailyPlan must clear')}</Text>
-        </TouchableOpacity>
     )
 }
 

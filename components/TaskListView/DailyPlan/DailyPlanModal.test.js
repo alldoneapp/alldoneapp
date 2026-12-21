@@ -8,6 +8,7 @@ import moment from 'moment'
 import renderer, { act } from 'react-test-renderer'
 
 import { DailyPlanDialog, SUGGESTIONS_WAIT_MS } from './DailyPlanModal'
+import { getOpenPlannedKey, getPlanFilter, summarizeAppliedPlan } from './DailyPlanEntry'
 import { toDayNumber } from '../../../utils/dailyPlan/dailyThroughput'
 
 let mockState
@@ -64,6 +65,7 @@ jest.mock('../../../utils/backends/Tasks/dailyPlan', () => ({
     loadTodayInboxDay: () => null,
     loadDoneTasksByDay: () => null,
     getLocalPlanDateKey: () => '2026-11-23',
+    undoDailyPlan: jest.fn(),
     watchDailyPlan: () => () => {},
     watchDailyPlanUndoStatus: () => () => {},
 }))
@@ -244,7 +246,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
         press(tree, 'daily-plan-clear-priorities')
         expect(mustKeys(tree)).toEqual([])
         expect(textOf(tree, 'daily-plan-apply')).toBe('dailyPlan must apply none')
-        expect(findAll(tree, 'daily-plan-clear-priorities').some(node => node.props.disabled)).toBe(true) // nothing left to switch off
+        expect(exists(tree, 'daily-plan-clear-priorities')).toBe(false) // nothing left to switch off
         expect(applyPlan).not.toHaveBeenCalled()
         await pressAsync(tree, 'daily-plan-apply') // the user's own Must and Should are taken away
         const sent = applyPlan.mock.calls[0][0]
@@ -458,6 +460,43 @@ describe('DailyPlanDialog — responsive and empty', () => {
         mockState = buildState({})
         const tree = await render()
         expect(exists(tree, 'daily-plan-empty')).toBe(true)
+    })
+})
+
+describe('applied plan summary (Today pill)', () => {
+    it('counts planned tasks still open per project', () => {
+        const plan = {
+            planned: [
+                { key: 'product:a', projectId: 'product' },
+                { key: 'product:b', projectId: 'product' },
+                { key: 'client:c', projectId: 'client' },
+            ],
+        }
+        const endOfDay = moment().endOf('day').valueOf()
+        const openTasksMap = {
+            product: { a: task('a'), b: task('b', { done: true }) },
+            client: { c: task('c', { dueDate: endOfDay + 1000 }) },
+        }
+        const key = getOpenPlannedKey(openTasksMap, plan.planned, 'u1', endOfDay)
+        expect(key).toBe('client=0|product=1')
+        const summary = summarizeAppliedPlan(plan, { product: 1, client: 0 }, ['product', 'client'])
+        expect(summary).toMatchObject({ count: 3, left: 1 })
+        expect(summary.projects.map(project => [project.projectId, project.count, project.left])).toEqual([
+            ['product', 2, 1],
+            ['client', 1, 0],
+        ])
+    })
+
+    it('"only the plan" filters by the priorities the plan has set', () => {
+        const planned = priorities => ({ planned: priorities.map(priority => ({ key: 'p:t', priority })) })
+        expect(getPlanFilter(planned(['must_do', 'must_do']))).toEqual(['must_do'])
+        // Applied from a chat card.
+        expect(getPlanFilter(planned(['could_do', 'must_do', 'should_do']))).toEqual([
+            'must_do',
+            'should_do',
+            'could_do',
+        ])
+        expect(getPlanFilter(null)).toEqual(['must_do'])
     })
 })
 
@@ -687,7 +726,7 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
             await act(async () => resolve(inboxDay))
             expect(exists(tree, 'daily-plan-must')).toBe(true)
             expect(mustKeys(tree)).toEqual(proposed)
-            press(tree, 'daily-plan-back-to-suggestions')
+            press(tree, 'daily-plan-suggestions-open')
             expect(exists(tree, 'daily-plan-postpone-date-client:old')).toBe(true)
         })
 
@@ -707,12 +746,9 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
     it('the plan always shows the way back to the step, or that there is nothing to suggest', async () => {
         const tree = await render({ loadInboxDay })
         press(tree, 'daily-plan-suggestions-skip')
-        expect(textOf(tree, 'daily-plan-back-to-suggestions')).toBe('dailyPlan back to postpone')
-        expect(exists(tree, 'daily-plan-suggestions-status')).toBe(false)
-        press(tree, 'daily-plan-back-to-suggestions')
+        press(tree, 'daily-plan-suggestions-open')
         expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
         const none = await render({ loadInboxDay: () => ({ tasks: [], predictionDays: 24 }) })
         expect(textOf(none, 'daily-plan-suggestions-status')).toBe('dailyPlan suggestion nothing')
-        expect(textOf(none, 'daily-plan-cancel')).toBe('Cancel')
     })
 })

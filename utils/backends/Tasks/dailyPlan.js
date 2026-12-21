@@ -2,6 +2,7 @@ import moment from 'moment'
 import v4 from 'uuid/v4'
 
 import { getDb, runHttpsCallableFunction } from '../firestore'
+import { reverseUndoAction } from '../../undo/undoActions'
 import { THROUGHPUT_DAYS, toDayNumber } from '../../dailyPlan/dailyThroughput'
 
 /**
@@ -116,3 +117,6 @@ export const watchDailyPlanUndoStatus = (userId, actionId, callback) =>
             doc => callback(doc.exists ? doc.data()?.status || null : null),
             () => callback(null)
         )
+
+/** Same path as the Undo bar: the server restores only what the plan changed. */
+export const undoDailyPlan = actionId => reverseUndoAction(actionId, 'undo')

@@ -1,8 +1,6 @@
 const { isEqual } = require('lodash')
 const { FieldValue } = require('firebase-admin/firestore')
 
-const { getPriorityRoundRefOfAction } = require('../Tasks/priorityRounds')
-
 const ACTION_STATUS_APPLIED = 'applied'
 const ACTION_STATUS_UNDONE = 'undone'
 const DEFAULT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
@@ -232,11 +230,6 @@ async function reverseAction({ db, userId, actionId, direction }) {
             objectSnapshots.push(await transaction.get(getObjectRef(db, operation)))
         }
 
-        // AT-3177: the recorded Must/Should choices of a daily plan are kept, but marked as taken back. This record
-        // expires after 7 days, so the round has to know it itself.
-        const priorityRoundRef = getPriorityRoundRefOfAction(db, userId, actionId, action)
-        const priorityRoundSnapshot = priorityRoundRef ? await transaction.get(priorityRoundRef) : null
-
         const skippedOperationIndexes = []
         const previouslySkippedIndexes = Array.isArray(action.skippedOperationIndexes)
             ? action.skippedOperationIndexes
@@ -321,9 +314,6 @@ async function reverseAction({ db, userId, actionId, direction }) {
             [direction === 'undo' ? 'undoneAt' : 'redoneAt']: changedAt,
             skippedOperationIndexes,
         })
-        if (priorityRoundSnapshot?.exists) {
-            transaction.update(priorityRoundRef, { undoneAt: direction === 'undo' ? changedAt : null })
-        }
 
         return {
             success: true,

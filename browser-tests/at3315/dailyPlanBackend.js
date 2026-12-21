@@ -12,6 +12,7 @@ export const PLAN = {
     })),
 }
 window.__applyCalls = []
+window.__undoCalls = 0
 
 export const getLocalPlanDateKey = () => 'harness-day'
 
@@ -37,4 +38,9 @@ export const watchDailyPlan = (userId, dateKey, callback) => {
 export const watchDailyPlanUndoStatus = (userId, actionId, callback) => {
     callback('applied')
     return () => {}
+}
+
+export const undoDailyPlan = async () => {
+    window.__undoCalls++
+    return { success: true, status: 'undone', skippedOperationCount: 0 }
 }
