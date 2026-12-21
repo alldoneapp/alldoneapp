@@ -604,3 +604,47 @@ describe('chosen dates and the postpone block (AT-3177)', () => {
         ])
     })
 })
+
+describe("mode 'must' (the dialog)", () => {
+    const item = (taskId, fields = {}) => ({
+        projectId: 'p1',
+        taskId,
+        isObservedTask: false,
+        decision: 'plan',
+        priority: 'must_do',
+        ...fields,
+    })
+    const keep = taskId => item(taskId, { decision: 'keep', priority: undefined })
+
+    it('only sets and removes Must', () => {
+        const normalize = tasks => normalizeDailyPlanRequest(request(tasks, { mode: 'must' }))
+        expect(normalize([item('a'), keep('b')]).tasks).toHaveLength(2)
+        expect(() => normalize([item('a', { priority: 'should_do' })])).toThrow(DailyPlanError)
+        expect(() => normalize([item('a', { decision: 'postpone', priority: undefined })])).toThrow(DailyPlanError)
+    })
+
+    it('leaves every other task exactly as it is, holds nothing back from Someday, and can be undone', async () => {
+        const fixture = buildDb({
+            docs: baseDocs({
+                'p1/tasks/new': task({ priority: 'none' }),
+                'p1/tasks/removed': task({ priority: 'must_do' }),
+                'p1/tasks/should': task({ priority: 'should_do', timesPostponed: 7 }),
+                'p1/tasks/later': task({ priority: 'do_later' }),
+            }),
+        })
+        const stored = taskId => fixture.store.get(`items/p1/tasks/${taskId}`)
+        const untouched = ['should', 'later'].map(stored)
+        const result = await apply(
+            fixture,
+            request([item('new'), keep('removed'), keep('should'), keep('later')], { mode: 'must' })
+        )
+        expect(result).toMatchObject({ success: true, plannedCount: 1, skipped: [] })
+        expect(stored('new').priority).toBe('must_do')
+        expect(stored('removed')).toMatchObject({ priority: 'none', dueDate: NOW - DAY })
+        expect(['should', 'later'].map(stored)).toEqual(untouched)
+        const plan = fixture.store.get(`users/u1/dailyPlans/${DATE_KEY}`)
+        expect(plan.planned).toEqual([expect.objectContaining({ key: 'p1:new', priority: 'must_do' })])
+        expect(plan.somedayHoldTaskKeys).toEqual([])
+        expect(fixture.store.get('users/u1/undoActions/req-1').label).toBe('Set 1 Must tasks for today')
+    })
+})

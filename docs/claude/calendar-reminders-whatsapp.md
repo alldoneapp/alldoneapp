@@ -167,13 +167,13 @@ Rules live in `utils/meetingTimeToday.js` and are pinned by `utils/meetingTimeTo
   part, `getTimeText` its words per density, `buildTimeTooltip` the unchanged time details
   (working hours, meetings, free from/until, sync state), which are the button's `title` and the end
   of its accessibility label. The meeting total is no longer in the header: it stays in that
-  tooltip, in the dialog's calculation line and in the time statistics.
+  tooltip, and in the time statistics.
     - Words: `☀ 1h 30m frei · Tag planen`; after the working hours neutral grey
       `☾ Feierabend · Tag planen` (still clickable); active plan `… · Plan 2/5 offen ▾` with a light
       tint. Calendar loading / working hours loading: `… · Tag planen` (dimmed); syncing: figure
       dimmed; sync failed: figure + orange `alert-circle`; unavailable: warning icon +
-      "Kalender nicht verfügbar"; no calendar: `☀ Tag planen` (the dialog shows the connect
-      banner); 0 left because of meetings: `0h frei` (after work wins over 0h, by the clock).
+      "Kalender nicht verfügbar"; no calendar: `☀ Tag planen` (the dialog has a link to
+      connect one); 0 left because of meetings: `0h frei` (after work wins over 0h, by the clock).
     - Click: no plan → planning dialog (nothing written before Apply); active plan → the existing
       plan popover (show only plan / all, Undo, Plan again, plus a "Zeitstatistik" link). While the
       plan record or its undo record has not answered (`getPlanStatus` → `loading`) the action part
@@ -246,9 +246,8 @@ Rules live in `utils/meetingTimeToday.js` and are pinned by `utils/meetingTimeTo
     - Day rollover: the same clock gives the local day key. A new day re-opens the listeners and
       the line shows "…" until they answer (`tasksState.key` mismatch), never yesterday's figures.
       `utils/DailyAppReload.js` then reloads a page kept alive across midnight (deferred while offline); a page booting on the new day is not reloaded again.
-    - `dailyPlanModel.computePlanCapacity` (AT-3142) still reads `windowMinutes − meetingMinutes`
-      (whole day) and ignores `freeMinutes`; it was deliberately not changed with this (open product
-      question whether Plan my day should plan against the remaining time).
+    - Since 2026-12-21 "Plan my day" uses no time budget at all (`daily-plan.md`), so the header figure has no
+      second number to disagree with.
     - Pinned by "remaining time to work (live)" in `meetingTimeToday.test.js`, "live remaining time
       to work" in `useMeetingTimeToday.test.js` (fake clock: ticks, resume, unmount, midnight),
       `hooks/useMinuteClock.test.js` and the tooltip cases in `MeetingTimeToday.test.js`.

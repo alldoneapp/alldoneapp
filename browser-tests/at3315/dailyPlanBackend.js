@@ -5,12 +5,21 @@
  */
 export const PLAN = {
     actionId: 'action-1',
-    planned: ['a', 'b', 'c', 'd', 'e'].map(id => ({ key: `p-product:${id}`, projectId: 'p-product', minutes: 30 })),
+    planned: ['a', 'b', 'c', 'd', 'e'].map(id => ({
+        key: `p-product:${id}`,
+        projectId: 'p-product',
+        priority: 'must_do',
+    })),
 }
 window.__applyCalls = []
 window.__undoCalls = 0
 
 export const getLocalPlanDateKey = () => 'harness-day'
+
+// No prediction, no suggestions step, no statistics.
+export const loadTodayInboxDay = async () => null
+export const loadDoneTasksByDay = async () => ({})
+export const applyPostponeSuggestions = async () => ({ success: true, skipped: [] })
 
 export const applyDailyPlan = async tasks => {
     window.__applyCalls.push(tasks)

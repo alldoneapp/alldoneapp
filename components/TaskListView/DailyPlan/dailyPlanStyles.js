@@ -67,104 +67,28 @@ export const planStyles = StyleSheet.create({
         flex: 1,
         minWidth: 8,
     },
-    footerNote: {
-        ...styles.caption2,
-        color: colors.Text03,
-        flexShrink: 1,
-    },
-    // prominent connect-calendar banner when no calendar is linked
-    connectCalendarBanner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 12,
-        backgroundColor: 'rgba(0, 127, 255, 0.16)',
-        borderWidth: 1.5,
-        borderColor: colors.Primary100,
-        borderRadius: 8,
-        padding: 14,
-        marginBottom: 12,
-    },
-    connectCalendarLeft: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flex: 1,
-        minWidth: 220,
-    },
-    connectCalendarIconWrap: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
-        backgroundColor: colors.Primary100,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 12,
-        flexShrink: 0,
-    },
-    connectCalendarCopy: {
-        flex: 1,
-        minWidth: 0,
-    },
-    connectCalendarTitle: {
-        ...styles.subtitle2,
-        color: '#ffffff',
-    },
-    connectCalendarText: {
-        ...styles.caption1,
-        color: colors.Grey300,
-        marginTop: 2,
-    },
-    // capacity card
-    capacityCard: {
+    infoCard: {
         backgroundColor: colors.Secondary300,
         borderRadius: 6,
         padding: 12,
         marginBottom: 12,
     },
-    capacityRow: {
-        flexDirection: 'row',
-        alignItems: 'baseline',
-        flexWrap: 'wrap',
-    },
-    capacityBig: {
-        ...styles.title6,
+    measuringTitle: {
+        ...styles.subtitle2,
         color: '#ffffff',
-        marginRight: 6,
     },
-    capacityLabel: {
-        ...styles.caption1,
-        color: colors.Grey400,
-        marginRight: 12,
-    },
-    capacityDetail: {
+    infoText: {
         ...styles.caption2,
         color: colors.Text03,
         marginTop: 4,
     },
-    // AT-3315: "Time statistics" under the calculation line (the header no longer links there).
-    statisticsLink: {
-        alignSelf: 'flex-start',
-        marginTop: 2,
-    },
-    statisticsLinkText: {
-        ...styles.caption1,
-        color: colors.Primary100,
-    },
-    barTrack: {
-        height: 8,
-        borderRadius: 4,
-        backgroundColor: colors.Secondary200,
-        marginTop: 10,
-        overflow: 'hidden',
+    // Under the list: time statistics (AT-3315: the header no longer links there), connect a calendar.
+    links: {
         flexDirection: 'row',
-    },
-    barFill: {
-        height: 8,
-        backgroundColor: colors.Primary100,
-    },
-    barOver: {
-        backgroundColor: colors.UtilityOrange200,
+        flexWrap: 'wrap',
+        columnGap: 24,
+        rowGap: 8,
+        paddingVertical: 12,
     },
     warning: {
         color: colors.UtilityOrange200,
@@ -189,9 +113,6 @@ export const planStyles = StyleSheet.create({
         marginRight: 6,
         marginBottom: 4,
     },
-    chipSelected: {
-        backgroundColor: colors.Primary100,
-    },
     chipText: {
         ...styles.caption1,
         color: '#ffffff',
@@ -200,18 +121,6 @@ export const planStyles = StyleSheet.create({
         ...styles.caption1,
         color: colors.UtilityBlue125 || colors.Primary100,
     },
-    // overload
-    overloadCard: {
-        borderWidth: 1,
-        borderColor: colors.UtilityOrange200,
-        borderRadius: 6,
-        padding: 12,
-        marginBottom: 12,
-    },
-    overloadTitle: {
-        ...styles.subtitle2,
-        color: colors.UtilityOrange200,
-    },
     bodyText: {
         ...styles.body2,
         color: '#ffffff',
@@ -219,19 +128,6 @@ export const planStyles = StyleSheet.create({
     mutedText: {
         ...styles.caption2,
         color: colors.Text03,
-    },
-    // search
-    search: {
-        ...styles.body2,
-        color: '#ffffff',
-        backgroundColor: themed.PopupFieldFill,
-        borderWidth: 1,
-        borderColor: themed.PopupFieldBorder,
-        borderRadius: 4,
-        paddingHorizontal: 10,
-        minHeight: 36,
-        marginBottom: 8,
-        outlineStyle: 'none',
     },
     // project groups
     projectHeader: {
@@ -269,7 +165,7 @@ export const planStyles = StyleSheet.create({
         color: colors.Grey400,
         marginRight: 8,
     },
-    tierCounts: {
+    projectNote: {
         ...styles.caption2,
         color: colors.Text03,
     },
@@ -281,14 +177,6 @@ export const planStyles = StyleSheet.create({
         borderBottomWidth: 1,
         borderBottomColor: colors.Secondary300,
     },
-    rowButton: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 8,
-    },
     rowText: {
         flex: 1,
         minWidth: 0,
@@ -298,7 +186,7 @@ export const planStyles = StyleSheet.create({
         ...styles.body2,
         color: '#ffffff',
     },
-    // The distance follows the name and moves to the next line, never cut off, when the name is long.
+    // The note follows the name and moves to the next line, never cut off, when the name is long.
     taskNameLine: {
         flexDirection: 'row',
         flexWrap: 'wrap',
@@ -309,7 +197,7 @@ export const planStyles = StyleSheet.create({
         minWidth: 0,
         marginRight: 6,
     },
-    postponeDistance: {
+    taskNote: {
         ...styles.body2,
         color: colors.Text03,
         flexShrink: 0,
@@ -317,11 +205,6 @@ export const planStyles = StyleSheet.create({
     reason: {
         ...styles.caption2,
         color: colors.Text03,
-    },
-    rowControls: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flexShrink: 0,
     },
     smallChip: {
         minHeight: 26,
@@ -337,18 +220,43 @@ export const planStyles = StyleSheet.create({
         ...styles.caption1,
         color: '#ffffff',
     },
-    unknownEstimate: {
-        color: colors.UtilityOrange400 || colors.UtilityOrange200,
+    // Must step
+    intro: {
+        marginBottom: 4,
     },
-    laterToggle: {
+    introText: {
+        ...styles.subtitle1,
+        color: '#ffffff',
+    },
+    introHint: {
+        ...styles.body2,
+        color: colors.Text03,
+        marginTop: 4,
+        marginBottom: 8,
+    },
+    mustChip: {
         flexDirection: 'row',
         alignItems: 'center',
-        minHeight: 36,
+        justifyContent: 'center',
+        gap: 4,
+        minWidth: 72,
+        minHeight: 28,
+        paddingHorizontal: 10,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.Secondary200,
+        flexShrink: 0,
     },
-    laterToggleText: {
+    mustChipOn: {
+        backgroundColor: colors.Primary100,
+        borderColor: colors.Primary100,
+    },
+    mustChipText: {
         ...styles.caption1,
-        color: colors.Grey400,
-        marginLeft: 4,
+        color: colors.Text03,
+    },
+    mustChipTextOn: {
+        color: '#ffffff',
     },
     // postpone
     tickArea: {
@@ -357,11 +265,6 @@ export const planStyles = StyleSheet.create({
         flex: 1,
         minWidth: 0,
         minHeight: 48,
-    },
-    reconciliation: {
-        ...styles.body2,
-        color: '#ffffff',
-        marginBottom: 8,
     },
     checkbox: {
         width: 20,
@@ -376,10 +279,6 @@ export const planStyles = StyleSheet.create({
     checkboxChecked: {
         backgroundColor: colors.Primary100,
         borderColor: colors.Primary100,
-    },
-    table: {
-        marginTop: 12,
-        marginBottom: 8,
     },
     tableRow: {
         flexDirection: 'row',
@@ -398,16 +297,6 @@ export const planStyles = StyleSheet.create({
         width: 64,
         paddingLeft: 6,
         textAlign: 'right',
-    },
-    tableSum: {
-        ...styles.caption1,
-        color: colors.Grey400,
-        marginLeft: 8,
-        textAlign: 'right',
-    },
-    tableTotal: {
-        borderTopWidth: 1,
-        borderTopColor: colors.Secondary300,
     },
     error: {
         ...styles.body2,

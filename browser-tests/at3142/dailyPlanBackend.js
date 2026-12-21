@@ -1,10 +1,12 @@
+import moment from 'moment'
+
+import { toDayNumber } from '../../utils/dailyPlan/dailyThroughput'
 import store from './store'
 
 /**
- * In-memory stand-in for applyDailyPlanSecondGen + the plan record + the undo record. It applies
- * the decisions to the fixture's openTasksMap the way the server writes them (postponed tasks
- * leave Today, planned tasks get their priority, kept Must/Should/Could become Do later) so the
- * Today pill and the filter can be checked after Apply and after Undo.
+ * In-memory stand-in for applyDailyPlanSecondGen (mode 'must') + the plan record + the undo record. It
+ * applies the decisions to the fixture's openTasksMap the way the server writes them (Must set, Must taken
+ * away, everything else untouched) so the Today pill can be checked after Apply and after Undo.
  */
 let plan = null
 let status = null
@@ -30,10 +32,8 @@ export const applyDailyPlan = async tasks => {
     })
     tasks.forEach(item => {
         const task = next[item.projectId][item.taskId]
-        if (item.decision === 'postpone') delete next[item.projectId][item.taskId]
-        else if (item.decision === 'plan') next[item.projectId][item.taskId] = { ...task, priority: item.priority }
-        else if (['must_do', 'should_do', 'could_do'].includes(task.priority))
-            next[item.projectId][item.taskId] = { ...task, priority: 'do_later' }
+        if (item.decision === 'plan') next[item.projectId][item.taskId] = { ...task, priority: 'must_do' }
+        else if (task.priority === 'must_do') next[item.projectId][item.taskId] = { ...task, priority: 'none' }
     })
     store.dispatch({ type: 'harness/openTasksMap', openTasksMap: next })
     const planned = tasks
@@ -53,18 +53,31 @@ export const applyDailyPlan = async tasks => {
 // ?scenario=suggestions (AT-3177): what the nightly prediction left for today. Product and home are
 // reliable (ticked), client is not.
 export const loadTodayInboxDay = async () => {
-    if (new URLSearchParams(window.location.search).get('scenario') !== 'suggestions') return null
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('measured')) return { tasks: [], predictionDays: Number(params.get('measured')) }
+    if (params.get('scenario') !== 'suggestions') return null
     const sure = (projectId, index, preselect) => ({
         key: `${projectId}:${projectId}-${index}`,
         prediction: { rec: 'postpone', conf: 0.95 - index / 100, preselect, hardLimits: [] },
     })
     return {
+        predictionDays: 24,
         tasks: [
             ...[3, 5, 6, 11, 12].map(index => sure('product', index, true)),
             ...[1, 2, 3].map(index => sure('client', index, false)),
             ...[2, 4].map(index => sure('home', index, true)),
         ],
     }
+}
+
+// Finished tasks per day: 30 or 35 on every past day (so any weekday shows 30–35); ?done=12 for today.
+// ?nostats: a new user without statistics.
+export const loadDoneTasksByDay = async () => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('nostats')) return {}
+    const days = { [toDayNumber(moment())]: Number(params.get('done')) || 0 }
+    for (let back = 1; back <= 28; back++) days[toDayNumber(moment().subtract(back, 'days'))] = back <= 14 ? 30 : 35
+    return days
 }
 
 window.__suggestionCalls = []

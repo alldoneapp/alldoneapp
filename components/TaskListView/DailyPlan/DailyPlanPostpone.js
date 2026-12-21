@@ -4,6 +4,7 @@ import { Text, TouchableOpacity, View } from 'react-native'
 import Icon from '../../Icon'
 import { translate } from '../../../i18n/TranslationService'
 import { getNextDestinationKey, isMilestoneImminent } from '../../../utils/dailyPlan/dailyPlanModel'
+import DailyPlanProjectLine from './DailyPlanProjectLine'
 import { planStyles as s } from './dailyPlanStyles'
 import { getDestinationDateText, getDestinationLabel, getMilestoneText } from './dailyPlanText'
 
@@ -19,16 +20,10 @@ function Checkbox({ checked }) {
     )
 }
 
-/** The reconciliation line: planned + postponed + stay = due today. */
-export function Reconciliation({ totals }) {
-    return (
-        <Text style={s.reconciliation} testID="daily-plan-reconciliation">
-            {translate('dailyPlan reconciliation', totals)}
-        </Text>
-    )
-}
-
-/** One task with how far it moves and the date (grey "• In 1 week" behind the name, as in the postpone popup). A tap on the date steps to the next one (tomorrow … Someday). */
+/**
+ * One task with how far it moves (grey "• In 1 week" behind the name, as in the postpone popup) and the date.
+ * A tap on the date steps to the next one (tomorrow … Someday).
+ */
 function PostponeRow({ row, ticked, onTick, onSetDestination, nowMs }) {
     const { candidate, destinationKey } = row
     const dateText = getDestinationDateText(destinationKey, nowMs)
@@ -46,7 +41,7 @@ function PostponeRow({ row, ticked, onTick, onSetDestination, nowMs }) {
                             {candidate.name}
                         </Text>
                         {!!dateText && (
-                            <Text style={s.postponeDistance} testID={`daily-plan-postpone-distance-${row.key}`}>
+                            <Text style={s.taskNote} testID={`daily-plan-postpone-distance-${row.key}`}>
                                 {`• ${getDestinationLabel(destinationKey)}`}
                             </Text>
                         )}
@@ -74,10 +69,7 @@ function PostponeRow({ row, ticked, onTick, onSetDestination, nowMs }) {
     )
 }
 
-/**
- * The tasks to postpone as one flat list: the project line, then its tasks, each with its date. Used by
- * the first step (what Anna is sure about) and the last one (the rest).
- */
+/** The tasks Anna is sure about as one flat list: the project line, then its tasks, each with its date. */
 export function PostponeList({ projects, projectsById, isTicked, onTick, onSetDestination, getNote, nowMs }) {
     return projects.map(project => {
         const { projectId, rows, tickedCount } = project
@@ -85,22 +77,11 @@ export function PostponeList({ projects, projectsById, isTicked, onTick, onSetDe
         const note = getNote?.(project)
         return (
             <View key={projectId} testID={`daily-plan-postpone-project-${projectId}`}>
-                <View style={[s.projectHeader, { flexWrap: 'nowrap' }]}>
-                    <View style={s.projectHeaderText}>
-                        <View
-                            style={[
-                                s.projectDot,
-                                !!projectsById[projectId]?.color && { backgroundColor: projectsById[projectId].color },
-                            ]}
-                        />
-                        <Text style={s.projectName} numberOfLines={1}>
-                            {projectsById[projectId]?.name || ''}
-                        </Text>
-                        <Text style={s.projectMeta}>
-                            {translate('dailyPlan ticked of', { ticked: tickedCount, total: rows.length })}
-                        </Text>
-                        {!!note && <Text style={s.tierCounts}>{note}</Text>}
-                    </View>
+                <DailyPlanProjectLine
+                    project={projectsById[projectId]}
+                    meta={translate('dailyPlan ticked of', { ticked: tickedCount, total: rows.length })}
+                    note={note}
+                >
                     <TouchableOpacity
                         testID={`daily-plan-postpone-all-${projectId}`}
                         onPress={() => onTick(rows, !allTicked)}
@@ -109,7 +90,7 @@ export function PostponeList({ projects, projectsById, isTicked, onTick, onSetDe
                             {translate(allTicked ? 'dailyPlan tick none' : 'dailyPlan tick all')}
                         </Text>
                     </TouchableOpacity>
-                </View>
+                </DailyPlanProjectLine>
                 {rows.map(row => (
                     <PostponeRow
                         key={row.key}
@@ -123,38 +104,4 @@ export function PostponeList({ projects, projectsById, isTicked, onTick, onSetDe
             </View>
         )
     })
-}
-
-/**
- * Per project and overall: planned + postponed + stay = due today, as one sum per line so it reads
- * the same as the sentence above and fits a phone (four labelled columns do not).
- */
-export function ReconciliationTable({ view, projectsById }) {
-    const Row = ({ name, values, total, testID }) => (
-        <View style={[s.tableRow, total && s.tableTotal]} testID={testID}>
-            <Text style={s.tableName} numberOfLines={1}>
-                {name}
-            </Text>
-            <Text style={s.tableSum}>{`${values[0]} + ${values[1]} + ${values[2]} = ${values[3]}`}</Text>
-        </View>
-    )
-    return (
-        <View style={s.table} testID="daily-plan-reconciliation-table">
-            <Text style={[s.mutedText, { textAlign: 'right' }]}>{translate('dailyPlan table legend')}</Text>
-            {view.perProject.map(project => (
-                <Row
-                    key={project.projectId}
-                    testID={`daily-plan-reconcile-${project.projectId}`}
-                    name={projectsById[project.projectId]?.name || ''}
-                    values={[project.planned, project.postponed, project.stays, project.all]}
-                />
-            ))}
-            <Row
-                total
-                testID="daily-plan-reconcile-total"
-                name={translate('dailyPlan all projects')}
-                values={[view.totals.planned, view.totals.postponed, view.totals.stays, view.totals.all]}
-            />
-        </View>
-    )
 }

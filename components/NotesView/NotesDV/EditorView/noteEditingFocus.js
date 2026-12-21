@@ -18,10 +18,6 @@
 // The controller only reports intent; the view decides what each signal does to the layout
 // (manual maximize/minimize override). It is plain DOM so it can be tested in jsdom with real
 // events and works the same with mouse, touch and keyboard.
-//
-// AT-3328: the task chat composer reuses this controller with two options (`engageOnFocus: false`,
-// `leaveOnOutsidePress: false`); see `ChatsView/ChatDV/useChatInputFocus.js`. Notes keep the
-// defaults, so nothing above changes for them.
 
 import { exitsOpenModals } from '../../../ModalsManager/modalsManager'
 import { POPOVER_CONTAINER_CLASS } from '../../../UIComponents/ModalShell/AppPopover'
@@ -72,16 +68,6 @@ const anyModalOpen = () => {
  * @param {() => number} [options.now]
  * @param {(node: Node) => boolean} [options.isOverlay]
  * @param {() => boolean} [options.isModalOpen]
- * @param {boolean} [options.engageOnFocus]  Focus arriving in the editor engages (Notes: yes). The
- *   chat composer is focused programmatically from many places (auto-focus on open, quotes,
- *   drafts, mention popups), so there only a press or a keystroke in the text engages.
- * @param {boolean} [options.leaveOnOutsidePress]  A press outside the editing flow leaves (Notes:
- *   yes). With `false` only focus decides: a press outside leaves only when focus is no longer in
- *   the flow (a touch scroll of the chat with the keyboard still up keeps the layout), and a blur
- *   to nothing from anywhere in the flow (a composer button, a popup) leaves, not only one from
- *   the text.
- * @param {string[]} [options.ignoredKeys]  More keys that are not editing (the chat: `Tab`, which
- *   switches the detail tabs).
  */
 export const createNoteEditingFocusController = ({
     getEditorRoot,
@@ -92,9 +78,6 @@ export const createNoteEditingFocusController = ({
     now = () => Date.now(),
     isOverlay = node => isInEditingOverlay(node),
     isModalOpen = anyModalOpen,
-    engageOnFocus = true,
-    leaveOnOutsidePress = true,
-    ignoredKeys = [],
 }) => {
     let editing = false
     let programmatic = 0
@@ -111,10 +94,6 @@ export const createNoteEditingFocusController = ({
     const inEditor = node => contains(editorRoot(), node)
     const inScope = node => contains(getScopeRoot() || editorRoot(), node)
     const inFlow = node => inScope(node) || isOverlay(node)
-    const focusInFlow = () => {
-        const active = doc.activeElement
-        return !!active && active !== doc.body && inFlow(active)
-    }
 
     const engage = kind => {
         if (disposed || !editable()) return
@@ -135,9 +114,6 @@ export const createNoteEditingFocusController = ({
             if (!pointerInEditor) lastControlPressAt = now()
             return
         }
-        // Focus-only mode: the press itself says nothing while the caret is still in the flow; if
-        // it does take the focus away, the focus events below report it.
-        if (!leaveOnOutsidePress && focusInFlow()) return
         leave()
     }
 
@@ -161,7 +137,7 @@ export const createNoteEditingFocusController = ({
     }
 
     const onKeyDown = event => {
-        if (!inEditor(event.target) || isNonEditingKey(event.key) || ignoredKeys.includes(event.key)) return
+        if (!inEditor(event.target) || isNonEditingKey(event.key)) return
         engage(ENGAGE_KEY)
     }
 
@@ -171,7 +147,6 @@ export const createNoteEditingFocusController = ({
         blurTimer = null
         if (inEditor(target)) {
             if (programmatic > 0 || pointerInEditor) return // press: wait for click
-            if (!engageOnFocus) return
             // Focus coming back from the toolbar or a popup is still the same edit session (and
             // must not undo a minimize). Before any editing, tabbing in from the toolbar engages.
             if (editing && inFlow(event.relatedTarget)) return
@@ -183,15 +158,15 @@ export const createNoteEditingFocusController = ({
     }
 
     const onFocusOut = event => {
-        if (!editing) return
-        if (!inEditor(event.target) && (leaveOnOutsidePress || !inFlow(event.target))) return
+        if (!editing || !inEditor(event.target)) return
         if (event.relatedTarget) return // the focusin of the new target decides
         // Focus is going to nothing. Wait a tick: a toolbar handler or popup may hand it back.
         clearTimeout(blurTimer)
         blurTimer = setTimeout(() => {
             blurTimer = null
             if (disposed || !editing) return
-            if (focusInFlow()) return
+            const active = doc.activeElement
+            if (active && active !== doc.body && inFlow(active)) return
             // Tab switch, app switch or a native file dialog: the caret is still in the note.
             if (typeof doc.hasFocus === 'function' && !doc.hasFocus()) return
             if (now() - lastControlPressAt < CONTROL_PRESS_GRACE_MS) return

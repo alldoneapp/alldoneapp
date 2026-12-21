@@ -1,16 +1,10 @@
-import {
-    RULE_SUGGESTED,
-    TIER_LATER,
-    TIER_SHOULD,
-    buildPlanCandidates,
-    proposePlan,
-    summarizePlan,
-} from './dailyPlanModel'
+import { buildPlanCandidates, proposeMust } from './dailyPlanModel'
 import {
     buildSuggestionRequest,
     buildSuggestionView,
     getHeldKeys,
     getSuggestedCandidates,
+    readMeasuredDays,
     readPredictions,
 } from './dailyPlanSuggestions'
 
@@ -27,6 +21,7 @@ const openTasksMap = {
     work: { c: task('c'), must: task('must', { priority: 'must_do' }) },
 }
 const inboxDay = {
+    predictionDays: 7,
     tasks: [
         entry('team:a'),
         entry('team:b'),
@@ -36,7 +31,7 @@ const inboxDay = {
         entry('work:gone'), // no longer on Today
     ],
 }
-const setup = (overrides = {}) => {
+const setup = () => {
     const { candidates, projectIds } = buildPlanCandidates({
         openTasksMap,
         projectOrder: ['team', 'work'],
@@ -45,19 +40,20 @@ const setup = (overrides = {}) => {
         nowMs: NOW,
     })
     const suggested = getSuggestedCandidates(candidates, readPredictions(inboxDay))
-    const proposal = proposePlan(candidates, 60, { suggestedKeys: getHeldKeys(suggested) })
-    const summary = summarizePlan({ candidates, proposal, capacity: { budgetMinutes: 60 }, ...overrides })
-    return { candidates, projectIds, suggested, proposal, summary }
+    return { candidates, projectIds, suggested }
 }
 
 describe('readPredictions', () => {
     test('nothing without a day, or from a day recorded before the block existed', () => {
         expect(readPredictions(null)).toBeNull()
-        expect(readPredictions({ tasks: [entry('team:a', { preselect: undefined })] })).toEqual({})
+        expect(readPredictions({ predictionDays: 7, tasks: [entry('team:a', { preselect: undefined })] })).toEqual({})
     })
     test('only sure postpones without a hard limit', () => {
         expect(
-            readPredictions({ tasks: [entry('x:1', { hardLimits: ['calendar'] }), entry('x:2', { rec: 'someday' })] })
+            readPredictions({
+                predictionDays: 7,
+                tasks: [entry('x:1', { hardLimits: ['calendar'] }), entry('x:2', { rec: 'someday' })],
+            })
         ).toEqual({ 'x:2': { confidence: 0.92, preselect: true } })
     })
 })
@@ -66,30 +62,30 @@ test('a task the user made a Must since is not offered', () => {
     expect([...setup().suggested.keys()]).toEqual(['team:a', 'team:b', 'work:c'])
 })
 
-test('preselected tasks do not take room in the plan', () => {
-    const { proposal } = setup()
-    expect(proposal['team:a']).toMatchObject({ tier: TIER_LATER, rule: RULE_SUGGESTED })
-    expect(proposal['team:other'].tier).toBe(TIER_SHOULD)
+test('preselected tasks are not proposed as a Must', () => {
+    const { candidates, suggested } = setup()
+    expect([...proposeMust(candidates, getHeldKeys(suggested)).keys()]).toEqual(['work:must', 'team:other', 'work:c'])
 })
 
 test('groups by project; only preselected rows start ticked and a tick of the user wins', () => {
-    const { summary, projectIds, suggested } = setup({ tierOverrides: { 'work:c': TIER_LATER } })
-    const view = buildSuggestionView(summary, projectIds, suggested)
+    const { candidates, projectIds, suggested } = setup()
+    const view = buildSuggestionView(candidates, projectIds, suggested)
     expect(
         view.projects.map(({ projectId, tickedCount, preselected }) => [projectId, tickedCount, preselected])
     ).toEqual([
         ['team', 2, true],
         ['work', 0, false],
     ])
-    const changed = buildSuggestionView(summary, projectIds, suggested, { 'team:a': false, 'work:c': true })
+    const changed = buildSuggestionView(candidates, projectIds, suggested, {
+        ticks: { 'team:a': false, 'work:c': true },
+    })
     expect(changed.ticked.map(row => row.key).sort()).toEqual(['team:b', 'work:c'])
 })
 
-test('lists what the proposal would plan, but not what the user put on today’s plan', () => {
-    const { summary, projectIds, suggested, proposal } = setup({ tierOverrides: { 'team:a': TIER_SHOULD } })
-    const keys = buildSuggestionView(summary, projectIds, suggested).rows.map(row => row.key)
-    expect(keys).toEqual(['team:b', 'work:c'])
-    expect(proposal['work:c'].rule).not.toBe(RULE_SUGGESTED) // not ticked, so it competes for the day
+test('a task the user made a Must in the plan is not offered any more', () => {
+    const { candidates, projectIds, suggested } = setup()
+    const view = buildSuggestionView(candidates, projectIds, suggested, { must: { 'team:a': true, 'work:c': false } })
+    expect(view.rows.map(row => row.key)).toEqual(['team:b', 'work:c'])
 })
 
 test('only ticked tasks are held back from the plan', () => {
@@ -98,11 +94,9 @@ test('only ticked tasks are held back from the plan', () => {
 })
 
 test('the request postpones the ticked rows and reports everything that was offered', () => {
-    const { summary, projectIds, suggested } = setup({
-        tierOverrides: { 'work:c': TIER_LATER },
-        destinationOverrides: { 'team:a': '1d' },
-    })
-    const request = buildSuggestionRequest(buildSuggestionView(summary, projectIds, suggested), suggested)
+    const { candidates, projectIds, suggested } = setup()
+    const view = buildSuggestionView(candidates, projectIds, suggested, { destinations: { 'team:a': '1d' } })
+    const request = buildSuggestionRequest(view, suggested)
     expect(
         request.tasks.map(({ taskId, decision, destinationKey }) => [taskId, decision, destinationKey]).sort()
     ).toEqual([
@@ -117,4 +111,16 @@ test('the request postpones the ticked rows and reports everything that was offe
         confidence: 0.92,
         suggestedDestination: '1w',
     })
+})
+
+test('nothing is suggested before 7 measured days', () => {
+    expect(readPredictions({ ...inboxDay, predictionDays: 6 })).toBeNull()
+    expect(Object.keys(readPredictions(inboxDay))).toContain('team:a')
+})
+
+test('a failed prediction is not "0 days measured"', () => {
+    expect(readMeasuredDays({ predictionDays: 3, tasks: inboxDay.tasks })).toBe(3)
+    expect(readMeasuredDays({ predictionDays: 0, tasks: [] })).toBe(0)
+    expect(readMeasuredDays({ predictionDays: 0, tasks: [{ key: 'team:a' }] })).toBeNull()
+    expect(readMeasuredDays(null)).toBeNull()
 })

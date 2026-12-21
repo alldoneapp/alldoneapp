@@ -67,18 +67,8 @@ async function desktop(browser, base, problems) {
     check('click on the time part opens the planning dialog', await modalOpen(page))
     check('nothing is applied before Apply', (await page.evaluate(() => window.__applyCalls.length)) === 0)
     check(
-        'dialog: big figure labelled "frei am ganzen Tag" (whole-day budget)',
-        (await textOf(page, 'daily-plan-free-all-day-label')) === 'frei am ganzen Tag'
-    )
-    const note = await textOf(page, 'daily-plan-header-note')
-    check(
-        'dialog: says the header shows the time still free from now',
-        /Restzeit ab jetzt: 1h 30m frei \(14:05–18:00\)/.test(note),
-        note
-    )
-    check(
-        'dialog: meeting time stays in the calculation line',
-        /Meetings 2h 30m/.test(await textOf(page, 'daily-plan-equation'))
+        'dialog: says what the list is and how much is open, without a time budget',
+        /Deine offenen Aufgaben für heute|Heute ist nichts fällig/.test(await textOf(page, 'daily-plan-modal'))
     )
     check(
         'dialog: "Zeitstatistik" link',
@@ -87,7 +77,7 @@ async function desktop(browser, base, problems) {
     await shoot(
         page,
         'dialog-during-day',
-        'Planungsdialog: „6h 30m frei am ganzen Tag“ (Budget) vs. Hinweis auf die Restzeit in der Kopfzeile; Rechenzeile mit Meetings und Link „Zeitstatistik →“.',
+        'Planungsdialog: offene Aufgaben pro Projekt mit Muss-Vorschlag und Link „Zeitstatistik →“.',
         { clip: 'page', group: 'Dialog' }
     )
     await page.keyboard.press('Escape')
@@ -211,18 +201,7 @@ async function desktop(browser, base, problems) {
     )
     await page.click(BUTTON)
     await waitForModal(page)
-    const afterNote = await textOf(page, 'daily-plan-header-note')
-    check(
-        'after work: click opens the dialog; it says the plan uses the whole day',
-        /Feierabend/.test(afterNote) && /ganzen Tages/.test(afterNote),
-        afterNote
-    )
-    await shoot(
-        page,
-        'dialog-after-work',
-        'Dialog nach Feierabend: Kopfzeile zeigt „Feierabend“, geplant wird trotzdem mit dem Arbeitsbudget des ganzen Tages.',
-        { clip: 'page', group: 'Dialog' }
-    )
+    check('after work: click opens the dialog', await modalOpen(page))
     await page.click(tid('daily-plan-close'))
     await waitForModal(page, false)
     await render(page, { language: 'de', plan: 'active', scenario: 'after' })
@@ -256,8 +235,8 @@ async function desktop(browser, base, problems) {
     await page.click(BUTTON)
     await waitForModal(page)
     check(
-        'no calendar: click opens the dialog with the connect banner',
-        await page.isVisible(tid('daily-plan-connect-calendar-banner'))
+        'no calendar: click opens the dialog with a link to connect one',
+        await page.isVisible(tid('daily-plan-connect-calendar'))
     )
     await page.click(tid('daily-plan-close'))
     await waitForModal(page, false)

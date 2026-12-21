@@ -1388,27 +1388,6 @@ header rows and a one-row workflow bar.
   30–60px to ~100–128px. The enter thresholds in `chatScrollFullscreen.js` were raised (mobile
   120→200, tablet 160→220, desktop 200→240) so that entering cannot immediately satisfy the exit
   condition; `browser-tests/at3307` measures the dropped chrome against the threshold gap.
-- **The task chat also goes compact while its text field is in use (AT-3328, 2026-12-21).**
-  `TaskDetailedView` passes `expandOnInputFocus` to `ChatBoard`; no other chat opts in (topic, goal,
-  contact, user, note, skill, assistant chats and the artifact chat keep the scroll-only rule).
-  `ChatBoard` keeps the scroll decision (`scrollWantsFullscreenRef`, the old `resolveChatFullscreenChange`
-  hysteresis, unchanged) apart from the composer's focus; the layout is the OR of both, so focus
-  leaving falls back to exactly what scrolling would show (blur mid-thread stays compact, blur near
-  an edge restores the header). Focus comes from the Notes controller (`noteEditingFocus.js`)
-  through `ChatDV/useChatInputFocus.js` in **focus-only mode**: only a click/tap into the text or an
-  editing keystroke engages (the composer is focused programmatically on open on desktop, after a
-  quote, a draft hand-off, a mention pick, so focus alone never does; `Tab` switches the detail
-  tabs and does not count), and only focus leaving the composer and anything it opened ends it — a
-  touch swipe of the thread with the phone keyboard up keeps the layout. A focus-driven switch
-  keeps the thread's distance from the newest message in a layout effect (before paint), so the
-  messages next to the composer never move and a thread at the bottom stays there; it also starts
-  the 300ms cooldown so that re-anchor's scroll event cannot flip the layout. The composer is
-  wrapped in a `display: contents` View only in the opted-in chat, so it is never remounted (focus,
-  caret and draft survive). A DV-side collapse while focused suppresses typing-to-expand until the
-  next click/tap (the Notes minimize rule). Pinned by "ChatBoard compact layout while the composer
-  is in use" in `ChatBoard.test.js`, "focus-only mode" in `noteEditingFocus.test.js` and
-  `browser-tests/at3328` (69 checks, desktop + 390px touch). Same Android gap as Notes: a keyboard
-  hidden by the back gesture without a blur keeps the compact header until focus actually leaves.
 - **What stays in the metadata row:** project, task ID, recurrence and estimation chips, Copy link
   and the assistant button. Search, Open view in new window and the default **Project-wide**
   visibility live in the "⋯" menu (`TaskHeaderOverflowButton` → `TaskHeaderOverflowModal`). A

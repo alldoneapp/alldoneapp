@@ -11,13 +11,25 @@
  */
 
 import { TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO } from '../TaskPriority'
-import { RULE_YOU, groupRowsByProject, isMilestoneImminent } from './dailyPlanModel'
+import { groupRowsByProject, isMilestoneImminent } from './dailyPlanModel'
 
 const PREDICTED_POSTPONE = ['postpone', 'someday']
 
-/** `{ [key]: { confidence, preselect } }` of the sure tasks in an inbox-day document; null without one. */
+/** Days that must be measured before anything is suggested; until then the review explains the wait. */
+export const MIN_MEASURED_DAYS = 7
+
+/** How many closed days the prediction learned from (at most 28); null when that is not known. */
+export const readMeasuredDays = inboxDay => {
+    if (!inboxDay || !Array.isArray(inboxDay.tasks) || !Number.isFinite(inboxDay.predictionDays)) return null
+    // The night's prediction failed: its 0 does not mean that nothing was measured.
+    if (inboxDay.tasks.some(entry => !entry?.prediction)) return null
+    return inboxDay.predictionDays
+}
+
+/** `{ [key]: { confidence, preselect } }` of the sure tasks in an inbox-day document; null without one or
+ * while too few days are measured. */
 export const readPredictions = inboxDay => {
-    if (!inboxDay || !Array.isArray(inboxDay.tasks)) return null
+    if (!(readMeasuredDays(inboxDay) >= MIN_MEASURED_DAYS)) return null
     const predictions = {}
     inboxDay.tasks.forEach(entry => {
         const prediction = entry?.prediction
@@ -53,16 +65,27 @@ const isTickedKey = (key, suggested, ticks) =>
     Object.prototype.hasOwnProperty.call(ticks, key) ? !!ticks[key] : !!suggested.get(key)?.preselect
 export const isSuggestionTicked = (row, suggested, ticks = {}) => isTickedKey(row.key, suggested, ticks)
 
-/** Keys the proposal must not fill the day with: what is ticked to be postponed. */
+/** What is ticked to be postponed: never proposed as a Must. */
 export const getHeldKeys = (suggested, ticks = {}) =>
     new Set([...suggested.keys()].filter(key => isTickedKey(key, suggested, ticks)))
 
 /**
- * The first step's list, per project in display order; without rows the user has put on today's plan
- * (coming back from the review). `{ projects: [{ projectId, rows, tickedCount, preselected }], rows, ticked }`.
+ * The first step's list, per project in display order; without the tasks the user made a Must (coming back
+ * from the plan). `{ projects: [{ projectId, rows, tickedCount, preselected }], rows, ticked }`.
  */
-export const buildSuggestionView = (summary, projectIds, suggested, ticks = {}) => {
-    const rows = summary.rows.filter(row => suggested.has(row.key) && !(row.selected && row.rule === RULE_YOU))
+export const buildSuggestionView = (
+    candidates,
+    projectIds,
+    suggested,
+    { ticks = {}, destinations = {}, must = {} } = {}
+) => {
+    const rows = candidates
+        .filter(candidate => suggested.has(candidate.key) && !must[candidate.key])
+        .map(candidate => ({
+            key: candidate.key,
+            candidate,
+            destinationKey: destinations[candidate.key] || candidate.destinationKey,
+        }))
     const isTicked = row => isSuggestionTicked(row, suggested, ticks)
     const projects = groupRowsByProject(rows, projectIds, isTicked).map(project => ({
         ...project,

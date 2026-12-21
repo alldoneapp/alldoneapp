@@ -1,33 +1,20 @@
 /**
- * AT-3142 — "Plan my day": capacity-aware positive daily selection.
+ * AT-3142 — "Plan my day": Anna proposes today's Must tasks, the user changes them with one tap per task.
  *
- * Pure maths, no Firestore and no React (`dailyPlanModel.test.js` pins every rule). The modal
- * (`components/TaskListView/DailyPlan/`) feeds it a FROZEN snapshot of the Today tasks taken when it
- * opens, so the list never re-flows under the user while they review; the server
- * (`functions/Tasks/dailyPlanService.js`) re-checks every task and computes the real postpone dates.
+ * Pure, no Firestore and no React (`dailyPlanModel.test.js`). The modal (`components/TaskListView/DailyPlan/`)
+ * feeds it a FROZEN snapshot of the Today tasks taken when it opens, so the list never re-flows under the
+ * user while they review; the server (`functions/Tasks/dailyPlanService.js`) re-checks every task.
  *
- * Decisions (see docs/claude/daily-plan.md):
- *   - Capacity: "Time to work" (AT-3136: working hours minus merged meetings) × 80%; the other 20%
- *     stays unplanned buffer. Without a connected/readable calendar the user picks an assumed
- *     meeting time and the capacity is marked provisional.
- *   - Proposal: deterministic rules, no model call. In this order:
- *       1. your Must tasks (never dropped, even when they alone exceed the budget),
- *       2. the focus task,
- *       3. milestones at risk: a goal whose DATED (fixed) milestone is at most 3 workdays away (or
- *          up to 14 days overdue) gets today's share of its due work (work ÷ workdays left) ahead
- *          of the project order, with a visible reason,
- *       4. everything else in the user's project-list order (sidebar, `sortIndexByUser`); inside a
- *          project: Should → Could → none, then the nearer goal milestone, then FEWER postpones,
- *          then the list order.
- *     Filled while it fits. Do later tasks are never proposed. How often a task was postponed never
- *     promotes or protects it; at otherwise equal rank the more postponed task comes later.
- *   - Unknown estimates count as 30 minutes and are flagged.
- *   - Meetings (calendar tasks) are already subtracted as meeting time, so they are neither counted
- *     nor postponed. Tasks waiting for an assistant are not on the user's Today at all.
- *   - Nothing is written until Apply.
- *   - Postponing (AT-3177): the date follows the auto-postpone ladder, which continues from the distance the
- *     task was last moved, not from how often. Someday only when the user picks it. The tasks Anna is
- *     sure about are offered as one block (dailyPlanSuggestions.js).
+ * Rules (product owner, 2026-12-21; docs/claude/daily-plan.md):
+ *   - Your own Must tasks and the focus task are always in. Anna fills up to MUST_COUNT with milestones
+ *     at risk first, then in the user's project-list order (sidebar, `sortIndexByUser`); inside a
+ *     project: Should → Could → none, then the nearer goal milestone, then FEWER postpones, then the
+ *     list order. No time budget and no estimates.
+ *   - Do later tasks, observed tasks (their priority is the owner's) and what is ticked to be postponed
+ *     are never proposed.
+ *   - Meetings (calendar tasks) are neither listed nor counted.
+ *   - Postponing what is left happens in the normal lists; only the tasks Anna is sure about are offered
+ *     as a first step (dailyPlanSuggestions.js).
  */
 
 import moment from 'moment'
@@ -40,43 +27,21 @@ import {
     TASK_PRIORITY_SHOULD_DO,
 } from '../TaskPriority'
 
-export const PLAN_FILL_SHARE = 0.8
+export const MUST_COUNT = 3 // Anna fills up to this many; more only when the user has more Must tasks
 export const UNKNOWN_ESTIMATE_MINUTES = 30
 // Milestone urgency (agreed with the product owner 2026-11-24).
 export const MILESTONE_AT_RISK_WORKDAYS = 3 // today + the next 2 workdays (Mon–Fri)
 export const MILESTONE_OVERDUE_GRACE_DAYS = 14 // older open milestones are treated as stale
-export const ASSUMED_MEETING_OPTIONS = [0, 60, 120, 180]
-export const ESTIMATE_OPTIONS = [15, 30, 60, 120, 240]
 const BACKLOG_DATE = Number.MAX_SAFE_INTEGER
 const DYNAMIC_PERCENT = 'DYNAMIC_PERCENT' // GoalsHelper.DYNAMIC_PERCENT
 const GOAL_SCHEDULE_MODE_DYNAMIC = 'dynamic' // GoalMilestonesHelper
 const OPEN_STEP = -1
 
-export const TIER_MUST = 'must'
-export const TIER_SHOULD = 'should'
-export const TIER_COULD = 'could'
-export const TIER_LATER = 'later'
-export const PLAN_TIERS = [TIER_MUST, TIER_SHOULD, TIER_COULD]
-
-export const TIER_PRIORITY = {
-    [TIER_MUST]: TASK_PRIORITY_MUST_DO,
-    [TIER_SHOULD]: TASK_PRIORITY_SHOULD_DO,
-    [TIER_COULD]: TASK_PRIORITY_COULD_DO,
-}
-
-const TIER_ORDER = { [TIER_MUST]: 0, [TIER_SHOULD]: 1, [TIER_COULD]: 2, [TIER_LATER]: 3 }
-
-// Why a task is where it is (shown under each row).
+// Why a task is a Must (shown behind its name). The same names as PROPOSAL_RULES in dailyPlanService.js.
 export const RULE_YOUR_MUST = 'yourMust'
 export const RULE_FOCUS = 'focus'
-export const RULE_YOUR_PRIORITY = 'yourPriority'
 export const RULE_MILESTONE_AT_RISK = 'milestoneAtRisk'
-export const RULE_GOAL = 'goal'
 export const RULE_RANKED = 'ranked'
-export const RULE_NO_ROOM = 'noRoom'
-export const RULE_DO_LATER = 'doLater'
-export const RULE_YOU = 'you'
-export const RULE_SUGGESTED = 'suggested' // starts ticked in the postpone block (AT-3177)
 
 // Milestone of a goal-linked task (candidate.milestone.status).
 export const MILESTONE_NONE = 'none' // no goal, goal in Backlog, goal complete, milestone closed
@@ -130,42 +95,6 @@ export const getDestinationDate = (key, nowMs = Date.now()) => {
     const destination = DESTINATIONS.find(item => item.key === key)
     if (!destination || !destination.unit) return BACKLOG_DATE
     return moment(nowMs).add(destination.amount, destination.unit).valueOf()
-}
-
-// ---------------------------------------------------------------- capacity
-
-/**
- * `view` is `useMeetingTimeToday()`'s result (utils/meetingTimeToday.js). Returns
- *   { status: 'loading' } while the working hours or the meetings are not known yet, else
- *   { status: 'ready', provisional, calendarState, windowMinutes, meetingMinutes, freeMinutes,
- *     budgetMinutes, bufferMinutes }.
- * `provisional` = the meeting time is the user's assumption (no calendar, or it could not be read).
- */
-export const computePlanCapacity = (view, assumedMeetingMinutes = 0) => {
-    if (!view || !view.workingHours || view.status === 'loading' || view.status === 'calendarLoading') {
-        return { status: 'loading' }
-    }
-    const windowMinutes = Math.max(0, Math.round(view.windowMinutes || 0))
-    const provisional = view.status !== 'ready'
-    const meetingMinutes = Math.min(
-        windowMinutes,
-        Math.max(0, Math.round(provisional ? Number(assumedMeetingMinutes) || 0 : view.meetingMinutes || 0))
-    )
-    const freeMinutes = windowMinutes - meetingMinutes
-    const budgetMinutes = Math.round(freeMinutes * PLAN_FILL_SHARE)
-    return {
-        status: 'ready',
-        provisional,
-        calendarState: view.status,
-        workingHours: view.workingHours,
-        windowMinutes,
-        meetingMinutes,
-        // Only a read calendar has counted meetings; an assumption has none.
-        meetingCount: provisional ? 0 : Number(view.meetingCount) || 0,
-        freeMinutes,
-        budgetMinutes,
-        bufferMinutes: freeMinutes - budgetMinutes,
-    }
 }
 
 // ---------------------------------------------------------------- today tasks
@@ -264,14 +193,10 @@ export const buildPlanCandidates = ({
 }) => {
     const rank = new Map(projectOrder.map((projectId, index) => [projectId, index]))
     const candidates = []
-    let meetingCount = 0
     Object.keys(openTasksMap || {}).forEach(projectId => {
         Object.values(openTasksMap[projectId] || {}).forEach(task => {
             if (!task || !task.id || !isPlanTodayTask(task, userId, endOfDay)) return
-            if (task.calendarData) {
-                meetingCount++
-                return
-            }
+            if (task.calendarData) return
             const storedEstimate = getStoredEstimateMinutes(task)
             const timesPostponed = Number(task.timesPostponed) || 0
             const goalId = task.parentGoalId || null
@@ -283,7 +208,6 @@ export const buildPlanCandidates = ({
                 priority: task.priority || 'none',
                 isObservedTask: !!task.isObservedTask,
                 storedEstimate,
-                estimateKnown: storedEstimate > 0,
                 timesPostponed,
                 goalLinked: !!goalId,
                 goalKey: goalId ? `${projectId}:${goalId}` : null,
@@ -301,8 +225,7 @@ export const buildPlanCandidates = ({
             })
         })
     })
-    // Static goal effort (stored estimates) for the order inside a project; the proposal recomputes
-    // it with the user's estimate edits.
+    // Goal effort (stored estimates) for the order inside a project.
     const effort = computeGoalEffort(candidates)
     candidates.forEach(candidate => {
         candidate.goalEffortMinutes = candidate.goalKey ? effort.get(candidate.goalKey) || 0 : 0
@@ -311,7 +234,7 @@ export const buildPlanCandidates = ({
     const projectIds = [...new Set(candidates.map(candidate => candidate.projectId))].sort(
         (a, b) => projectRank(a) - projectRank(b) || a.localeCompare(b)
     )
-    return { candidates, meetingCount, projectIds }
+    return { candidates, projectIds }
 }
 
 // ---------------------------------------------------------------- proposal
@@ -325,15 +248,13 @@ const PROPOSAL_PRIORITY_RANK = {
 }
 const priorityRank = priority => PROPOSAL_PRIORITY_RANK[priority] || PROPOSAL_PRIORITY_RANK.none
 
-export const getEstimate = (candidate, estimateOverrides = {}) =>
-    estimateOverrides[candidate.key] || candidate.storedEstimate || UNKNOWN_ESTIMATE_MINUTES
-
 /** Minutes of due work per goal (Do later excluded): `Map(goalKey → minutes)`. */
-export const computeGoalEffort = (candidates, estimateOverrides = {}) => {
+export const computeGoalEffort = candidates => {
     const effort = new Map()
     candidates.forEach(candidate => {
         if (!candidate.goalKey || candidate.priority === TASK_PRIORITY_DO_LATER) return
-        effort.set(candidate.goalKey, (effort.get(candidate.goalKey) || 0) + getEstimate(candidate, estimateOverrides))
+        const minutes = candidate.storedEstimate || UNKNOWN_ESTIMATE_MINUTES
+        effort.set(candidate.goalKey, (effort.get(candidate.goalKey) || 0) + minutes)
     })
     return effort
 }
@@ -353,8 +274,7 @@ const compareMilestones = (a, b) => {
 }
 
 /**
- * Best fit first. Also the order of each project's Not today list and (reversed) of the overload
- * suggestions. Project-list order first, then priority, milestone, fewer postpones, list order.
+ * Best fit first. Project-list order first, then priority, milestone, fewer postpones, list order.
  * The due date is deliberately not a key: being overdue longer is not a reason to rank higher.
  */
 export const compareByFit = (a, b) =>
@@ -365,284 +285,40 @@ export const compareByFit = (a, b) =>
     b.sortIndex - a.sortIndex ||
     a.name.localeCompare(b.name)
 
-const tierFromPriority = priority =>
-    priority === TASK_PRIORITY_MUST_DO ? TIER_MUST : priority === TASK_PRIORITY_COULD_DO ? TIER_COULD : TIER_SHOULD
-
 /**
- * Goals whose dated milestone is imminent: `[{ goalKey, milestone, effortMinutes, workdaysLeft,
- * shareMinutes }]`, nearest milestone first, then project-list order. `shareMinutes` = the goal's due
- * work spread evenly over the workdays left (rounded up): what has to happen today so that further
- * delay does not jeopardize the milestone.
+ * Anna's Must tasks: `Map(key → rule)`. The user's own Must tasks and the focus task always; then up to
+ * MUST_COUNT in all, milestones at risk before the project order. `heldKeys` (Set) are the tasks ticked to
+ * be postponed.
  */
-export const getMilestonesAtRisk = (candidates, estimateOverrides = {}) => {
-    const effort = computeGoalEffort(candidates, estimateOverrides)
-    const byGoal = new Map()
+export const proposeMust = (candidates, heldKeys = new Set()) => {
+    const proposal = new Map()
     candidates.forEach(candidate => {
-        if (!candidate.goalKey || byGoal.has(candidate.goalKey) || !isMilestoneImminent(candidate.milestone)) return
-        const effortMinutes = effort.get(candidate.goalKey) || 0
-        if (effortMinutes <= 0) return
-        const workdaysLeft = candidate.milestone.workdaysLeft
-        byGoal.set(candidate.goalKey, {
-            goalKey: candidate.goalKey,
-            projectRank: candidate.projectRank ?? Number.MAX_SAFE_INTEGER,
-            milestone: candidate.milestone,
-            effortMinutes,
-            workdaysLeft,
-            shareMinutes: Math.ceil(effortMinutes / workdaysLeft),
-        })
+        if (candidate.isObservedTask) return
+        if (candidate.priority === TASK_PRIORITY_MUST_DO) proposal.set(candidate.key, RULE_YOUR_MUST)
+        else if (candidate.isFocus) proposal.set(candidate.key, RULE_FOCUS)
     })
-    return [...byGoal.values()].sort(
-        (a, b) =>
-            a.milestone.date - b.milestone.date || a.projectRank - b.projectRank || a.goalKey.localeCompare(b.goalKey)
-    )
-}
-
-/**
- * Anna's proposal: `{ [key]: { tier, rule, detail? } }`. Runs when the review opens and on an
- * explicit "Re-propose"; the user's own edits are overrides on top and are never re-flowed silently.
- * `keepTiers` (the user's overrides) are honoured first so a re-proposal fills around them.
- * `suggestedKeys` (Set): tasks that start ticked in the postpone block; never proposed for today.
- * `detail` (milestone rows): `{ shareMinutes, effortMinutes, workdaysLeft }` for the visible reason.
- */
-export const proposePlan = (
-    candidates,
-    budgetMinutes,
-    { estimateOverrides = {}, keepTiers = {}, suggestedKeys = null } = {}
-) => {
-    const proposal = {}
-    let used = 0
-    const take = (candidate, tier, rule, detail) => {
-        proposal[candidate.key] = detail ? { tier, rule, detail } : { tier, rule }
-        if (tier !== TIER_LATER) used += getEstimate(candidate, estimateOverrides)
-    }
-
-    candidates.forEach(candidate => {
-        if (keepTiers[candidate.key]) take(candidate, keepTiers[candidate.key], RULE_YOU)
-    })
-    const open = () => candidates.filter(candidate => !proposal[candidate.key])
-
-    if (suggestedKeys) {
-        open()
-            .filter(candidate => suggestedKeys.has(candidate.key))
-            .forEach(candidate => take(candidate, TIER_LATER, RULE_SUGGESTED))
-    }
-
-    open()
-        .filter(candidate => candidate.priority === TASK_PRIORITY_MUST_DO)
-        .forEach(candidate => take(candidate, TIER_MUST, RULE_YOUR_MUST))
-    open()
-        .filter(candidate => candidate.isFocus && candidate.priority !== TASK_PRIORITY_DO_LATER)
-        .forEach(candidate => take(candidate, tierFromPriority(candidate.priority), RULE_FOCUS))
-
-    // Milestones at risk: today's share of the goal's due work, ahead of the project order.
-    const atRisk = getMilestonesAtRisk(candidates, estimateOverrides)
-    const riskByGoal = new Map(atRisk.map(goal => [goal.goalKey, goal]))
-    atRisk.forEach(goal => {
-        const goalCandidates = candidates.filter(candidate => candidate.goalKey === goal.goalKey)
-        let needed =
-            goal.shareMinutes -
-            goalCandidates
-                .filter(candidate => proposal[candidate.key] && proposal[candidate.key].tier !== TIER_LATER)
-                .reduce((total, candidate) => total + getEstimate(candidate, estimateOverrides), 0)
-        const detail = {
-            shareMinutes: goal.shareMinutes,
-            effortMinutes: goal.effortMinutes,
-            workdaysLeft: goal.workdaysLeft,
-        }
-        goalCandidates
-            .filter(candidate => !proposal[candidate.key] && candidate.priority !== TASK_PRIORITY_DO_LATER)
-            .sort(compareByFit)
-            .forEach(candidate => {
-                if (needed <= 0) return
-                const estimate = getEstimate(candidate, estimateOverrides)
-                if (used + estimate > budgetMinutes) return
-                take(candidate, tierFromPriority(candidate.priority), RULE_MILESTONE_AT_RISK, detail)
-                needed -= estimate
-            })
-    })
-
-    open()
-        .filter(candidate => candidate.priority !== TASK_PRIORITY_DO_LATER)
+    const free = candidates
+        .filter(
+            candidate =>
+                !proposal.has(candidate.key) &&
+                !candidate.isObservedTask &&
+                candidate.priority !== TASK_PRIORITY_DO_LATER &&
+                !heldKeys.has(candidate.key)
+        )
         .sort(compareByFit)
-        .forEach(candidate => {
-            const estimate = getEstimate(candidate, estimateOverrides)
-            const risk = candidate.goalKey ? riskByGoal.get(candidate.goalKey) : null
-            if (used + estimate > budgetMinutes) {
-                proposal[candidate.key] = risk
-                    ? {
-                          tier: TIER_LATER,
-                          rule: RULE_NO_ROOM,
-                          detail: {
-                              shareMinutes: risk.shareMinutes,
-                              effortMinutes: risk.effortMinutes,
-                              workdaysLeft: risk.workdaysLeft,
-                          },
-                      }
-                    : { tier: TIER_LATER, rule: RULE_NO_ROOM }
-                return
-            }
-            const rule =
-                candidate.priority === TASK_PRIORITY_SHOULD_DO || candidate.priority === TASK_PRIORITY_COULD_DO
-                    ? RULE_YOUR_PRIORITY
-                    : candidate.goalLinked
-                      ? RULE_GOAL
-                      : RULE_RANKED
-            take(candidate, tierFromPriority(candidate.priority), rule)
+    const fill = (list, rule) =>
+        list.forEach(candidate => {
+            if (proposal.size < MUST_COUNT && !proposal.has(candidate.key)) proposal.set(candidate.key, rule)
         })
-
-    open().forEach(candidate => {
-        proposal[candidate.key] = { tier: TIER_LATER, rule: RULE_DO_LATER }
-    })
+    fill(
+        free
+            .filter(candidate => isMilestoneImminent(candidate.milestone))
+            .sort((a, b) => a.milestone.date - b.milestone.date || compareByFit(a, b)),
+        RULE_MILESTONE_AT_RISK
+    )
+    fill(free, RULE_RANKED)
     return proposal
 }
-
-// ---------------------------------------------------------------- summary
-
-/**
- * The current plan = proposal + the user's overrides, with every derived number. All totals are
- * sums over the same rows, so project subtotals always add up to the overall figures.
- */
-export const summarizePlan = ({
-    candidates,
-    proposal,
-    tierOverrides = {},
-    estimateOverrides = {},
-    destinationOverrides = {},
-    capacity,
-}) => {
-    const rows = candidates.map(candidate => {
-        const proposed = proposal[candidate.key] || { tier: TIER_LATER, rule: RULE_NO_ROOM }
-        const override = tierOverrides[candidate.key]
-        const tier = override || proposed.tier
-        return {
-            key: candidate.key,
-            candidate,
-            tier,
-            proposedTier: proposed.tier,
-            proposedRule: proposed.rule,
-            rule: override && override !== proposed.tier ? RULE_YOU : proposed.rule,
-            detail: override && override !== proposed.tier ? null : proposed.detail || null,
-            estimate: getEstimate(candidate, estimateOverrides),
-            estimateKnown: !!estimateOverrides[candidate.key] || candidate.estimateKnown,
-            selected: tier !== TIER_LATER,
-            destinationKey: destinationOverrides[candidate.key] || candidate.destinationKey,
-        }
-    })
-    const selectedRows = rows.filter(row => row.selected)
-    const minutesOf = list => list.reduce((total, row) => total + row.estimate, 0)
-    const tierCounts = {}
-    const tierMinutes = {}
-    PLAN_TIERS.forEach(tier => {
-        const tierRows = selectedRows.filter(row => row.tier === tier)
-        tierCounts[tier] = tierRows.length
-        tierMinutes[tier] = minutesOf(tierRows)
-    })
-    const selectedMinutes = minutesOf(selectedRows)
-    const budgetMinutes = capacity?.status === 'ready' ? capacity.budgetMinutes : 0
-    const freeMinutes = capacity?.status === 'ready' ? capacity.freeMinutes : 0
-    return {
-        rows,
-        selectedCount: selectedRows.length,
-        selectedMinutes,
-        laterCount: rows.length - selectedRows.length,
-        allCount: rows.length,
-        tierCounts,
-        tierMinutes,
-        mustMinutes: tierMinutes[TIER_MUST],
-        unknownEstimateCount: selectedRows.filter(row => !row.estimateKnown).length,
-        budgetMinutes,
-        freeMinutes,
-        remainingMinutes: budgetMinutes - selectedMinutes,
-        overMinutes: Math.max(0, selectedMinutes - budgetMinutes),
-        isOverBudget: selectedMinutes > budgetMinutes,
-        // Even your Must tasks alone do not fit: the "Overload" state.
-        isOverloaded: tierMinutes[TIER_MUST] > budgetMinutes,
-    }
-}
-
-/**
- * Overload help: the selected tasks Anna suggests moving out to get back within the budget —
- * weakest fit first (lowest project first), Could before Should, milestone-at-risk rows last. Your Must tasks and the focus task are never suggested;
- * `remainingOverMinutes` is what is still over when they alone exceed the budget.
- */
-export const suggestOverloadMoves = summary => {
-    if (!summary.isOverBudget) return { moves: [], remainingOverMinutes: 0 }
-    const movable = summary.rows
-        .filter(row => row.selected && row.tier !== TIER_MUST && !row.candidate.isFocus)
-        .sort(
-            (a, b) =>
-                Number(a.rule === RULE_MILESTONE_AT_RISK) - Number(b.rule === RULE_MILESTONE_AT_RISK) ||
-                TIER_ORDER[b.tier] - TIER_ORDER[a.tier] ||
-                compareByFit(b.candidate, a.candidate)
-        )
-    const moves = []
-    let over = summary.overMinutes
-    for (const row of movable) {
-        if (over <= 0) break
-        moves.push(row)
-        over -= row.estimate
-    }
-    return { moves, remainingOverMinutes: Math.max(0, over) }
-}
-
-// ---------------------------------------------------------------- project grouping
-
-/** Selected rows: Must → Should → Could, then best fit (the task list's priority-first order). */
-export const compareSelectedRows = (a, b) =>
-    TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || compareByFit(a.candidate, b.candidate)
-
-const rowMatches = (row, query) => !query || row.candidate.name.toLowerCase().includes(query)
-
-/**
- * Per-project groups in sidebar order (`projectIds` from buildPlanCandidates). `query` filters the
- * rows by name; the counts and minutes always describe the whole project.
- */
-export const groupPlanByProject = (summary, projectIds, query = '') => {
-    const normalizedQuery = (query || '').trim().toLowerCase()
-    const projects = projectIds
-        .map(projectId => {
-            const rows = summary.rows.filter(row => row.candidate.projectId === projectId)
-            if (rows.length === 0) return null
-            const selected = rows.filter(row => row.selected).sort(compareSelectedRows)
-            const later = rows.filter(row => !row.selected).sort((a, b) => compareByFit(a.candidate, b.candidate))
-            const tierCounts = {}
-            PLAN_TIERS.forEach(tier => {
-                tierCounts[tier] = selected.filter(row => row.tier === tier).length
-            })
-            return {
-                projectId,
-                selected,
-                later,
-                visibleSelected: selected.filter(row => rowMatches(row, normalizedQuery)),
-                visibleLater: later.filter(row => rowMatches(row, normalizedQuery)),
-                selectedCount: selected.length,
-                selectedMinutes: selected.reduce((total, row) => total + row.estimate, 0),
-                laterCount: later.length,
-                allCount: rows.length,
-                tierCounts,
-            }
-        })
-        .filter(Boolean)
-    return {
-        projects,
-        totals: {
-            selectedCount: projects.reduce((total, project) => total + project.selectedCount, 0),
-            selectedMinutes: projects.reduce((total, project) => total + project.selectedMinutes, 0),
-            laterCount: projects.reduce((total, project) => total + project.laterCount, 0),
-            allCount: projects.reduce((total, project) => total + project.allCount, 0),
-        },
-    }
-}
-
-// ---------------------------------------------------------------- postpone confirmation
-
-/**
- * Default tick in the postpone check: everything. A far date or Someday is only there because the user
- * picked it for that task, so it needs no second confirmation. A task whose milestone is at risk is
- * ticked too but shows the warning.
- */
-export const isRowTicked = (row, ticks = {}) =>
-    Object.prototype.hasOwnProperty.call(ticks, row.key) ? !!ticks[row.key] : true
 
 /** `rows` as flat lists per project in display order: `[{ projectId, rows, tickedCount }]`. */
 export const groupRowsByProject = (rows, projectIds, isTicked) =>
@@ -656,38 +332,45 @@ export const groupRowsByProject = (rows, projectIds, isTicked) =>
         .filter(project => project.rows.length > 0)
 
 /**
- * What is not planned, per project. Also the reconciliation per project and overall:
- * planned + postponed + stays = due today.
+ * Every task still open today, per project in display order, with whether it is a Must. The user's choice
+ * (`overrides`: key → boolean) wins over the proposal. Proposed tasks lead their project; a tap never moves a
+ * row. `{ projects: [{ projectId, rows, tickedCount }], rows, mustCount }`.
  */
-export const buildPostponeView = (summary, projectIds, ticks = {}) => {
-    const later = summary.rows.filter(row => !row.selected)
-    const projects = groupRowsByProject(later, projectIds, row => isRowTicked(row, ticks))
-    const moved = later.filter(row => isRowTicked(row, ticks))
-    const stays = later.filter(row => !isRowTicked(row, ticks))
-    const perProject = projectIds
-        .map(projectId => {
-            const rows = summary.rows.filter(row => row.candidate.projectId === projectId)
-            return {
-                projectId,
-                planned: rows.filter(row => row.selected).length,
-                postponed: moved.filter(row => row.candidate.projectId === projectId).length,
-                stays: stays.filter(row => row.candidate.projectId === projectId).length,
-                all: rows.length,
-            }
-        })
-        .filter(project => project.all > 0)
-    return {
-        projects,
-        moved,
-        stays,
-        perProject,
-        totals: {
-            planned: summary.selectedCount,
-            postponed: moved.length,
-            stays: stays.length,
-            all: summary.allCount,
-        },
-    }
+export const buildMustView = (candidates, projectIds, proposal, overrides = {}) => {
+    const rows = candidates.map(candidate => ({
+        key: candidate.key,
+        candidate,
+        rule: proposal.get(candidate.key) || null,
+        must: overrides[candidate.key] ?? proposal.has(candidate.key),
+    }))
+    const projects = groupRowsByProject(rows, projectIds, row => row.must).map(project => ({
+        ...project,
+        rows: [...project.rows.filter(row => row.rule), ...project.rows.filter(row => !row.rule)],
+    }))
+    return { projects, rows, mustCount: rows.filter(row => row.must).length }
+}
+
+const MAX_REQUEST_TASKS = 400 // below MAX_PLAN_TASKS in dailyPlanService.js
+
+/**
+ * The callable payload (`mode: 'must'`): `plan` = is a Must today, `keep` = is not. Rows that change
+ * something come first, so a very long list never loses one; the rest only describes the proposal.
+ */
+export const buildMustRequest = view => {
+    const matters = row => row.must || row.candidate.priority === TASK_PRIORITY_MUST_DO
+    return view.rows
+        .filter(row => !row.candidate.isObservedTask)
+        .sort((a, b) => Number(matters(b)) - Number(matters(a)))
+        .slice(0, MAX_REQUEST_TASKS)
+        .map(({ candidate, must, rule }) => ({
+            projectId: candidate.projectId,
+            taskId: candidate.taskId,
+            isObservedTask: false,
+            decision: must ? 'plan' : 'keep',
+            ...(must && { priority: TASK_PRIORITY_MUST_DO, estimateMinutes: candidate.storedEstimate }),
+            proposedTier: rule ? 'must' : 'later',
+            ...(rule && { proposedRule: rule }),
+        }))
 }
 
 /** Ticks after toggling a set of rows (a task or a project). */
@@ -697,48 +380,4 @@ export const toggleTicks = (ticks, rows, value) => {
         next[row.key] = value
     })
     return next
-}
-
-// ---------------------------------------------------------------- apply
-
-/** The callable payload (functions/Tasks/dailyPlanService.js). */
-export const buildApplyTasks = (summary, postponeView) => {
-    const moved = new Set(postponeView.moved.map(row => row.key))
-    return summary.rows.map(row => {
-        const base = {
-            projectId: row.candidate.projectId,
-            taskId: row.candidate.taskId,
-            isObservedTask: row.candidate.isObservedTask,
-            // Anna's proposal for the row, stored with the plan next to the user's decision so the
-            // daily inbox dataset can learn from the corrections (functions/Tasks/inboxDayDataset.js).
-            proposedTier: row.proposedTier,
-            proposedRule: row.proposedRule,
-        }
-        if (row.selected) {
-            return { ...base, decision: 'plan', priority: TIER_PRIORITY[row.tier], estimateMinutes: row.estimate }
-        }
-        if (moved.has(row.key)) {
-            return {
-                ...base,
-                decision: 'postpone',
-                destinationKey: row.destinationKey,
-                confirmSomeday: row.destinationKey === DESTINATION_SOMEDAY,
-            }
-        }
-        return { ...base, decision: 'keep' }
-    })
-}
-
-// ---------------------------------------------------------------- formatting
-
-/** "2h 30m", "45m", "0m"; negative values get a minus sign. */
-export const formatPlanDuration = minutes => {
-    const value = Math.round(Number(minutes) || 0)
-    const sign = value < 0 ? '−' : ''
-    const total = Math.abs(value)
-    const hours = Math.floor(total / 60)
-    const rest = total % 60
-    if (hours && rest) return `${sign}${hours}h ${rest}m`
-    if (hours) return `${sign}${hours}h`
-    return `${sign}${rest}m`
 }

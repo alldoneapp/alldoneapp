@@ -6,7 +6,7 @@ import moment from 'moment'
 import DailyPlanEntry from '../../components/TaskListView/DailyPlan/DailyPlanEntry'
 import store from './store'
 
-// Synthetic data only. ?scenario=normal|overload|nocal|milestone|suggestions, ?mobile for the phone layout.
+// Synthetic data only. ?scenario=normal|milestone|suggestions, ?mobile for the phone layout.
 const params = new URLSearchParams(window.location.search)
 const scenario = params.get('scenario') || 'normal'
 const mobile = params.has('mobile')
@@ -100,7 +100,7 @@ const build = () => {
             const id = `${projectId}-${index}`
             map[projectId][id] = task(projectId, id, name, {
                 estimations: { [-1]: ESTIMATES[k] },
-                priority: scenario === 'overload' && index < 5 ? 'must_do' : PRIORITIES[k],
+                priority: PRIORITIES[k],
                 timesPostponed: POSTPONED[k],
                 parentGoalId: index % 4 === 1 ? 'goal-1' : null,
                 daysOverdue: POSTPONED[k],
@@ -124,23 +124,10 @@ const views = {
         freeMinutes: 450,
         meetingCount: 2,
     },
-    overload: {
-        status: 'ready',
-        workingHours: { start: '09:00', end: '18:00', isDefault: false },
-        windowMinutes: 540,
-        meetingMinutes: 330,
-        freeMinutes: 210,
-        meetingCount: 5,
-    },
-    nocal: {
-        status: 'noCalendar',
-        workingHours: { start: '09:00', end: '18:00', isDefault: true },
-        windowMinutes: 540,
-    },
 }
 
-// "milestone": the bottom project's goal has a dated milestone today, so its work is planned ahead of
-// the project order with a visible reason.
+// "milestone": the bottom project's goal has a dated milestone today, so its task is proposed as a Must ahead
+// of the project order with a visible reason.
 views.milestone = views.normal
 views.suggestions = views.normal
 const milestoneToday = moment().startOf('day').add(12, 'hours').valueOf()

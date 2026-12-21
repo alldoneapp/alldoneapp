@@ -8,7 +8,7 @@
  * plan status loads; keyboard (Tab + Enter / Space, Escape) and touch (tap); accessible names and
  * tooltip; narrow lines (Both mode 540 px, phones 430/390/360/320 px): the button fits next to the
  * title, keeps the time and a visible action signal, is at least 32 px high; the dialog's
- * "free all day" figure, header note (also after hours) and the time statistics link.
+ * heading, the time statistics link and the link to connect a calendar.
  *
  * Requirements (not part of CI's Jest jobs):
  *   nvm use 22

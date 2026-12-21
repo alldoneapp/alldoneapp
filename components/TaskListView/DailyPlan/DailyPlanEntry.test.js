@@ -93,7 +93,7 @@ const openTask = id => ({ id, dueDate: today, done: false, inDone: false, parent
 // Five planned tasks, two of them still open on Today: "Plan 2/5 left".
 const PLAN = {
     actionId: 'action-1',
-    planned: ['a', 'b', 'c', 'd', 'e'].map(id => ({ key: `product:${id}`, projectId: 'product', minutes: 30 })),
+    planned: ['a', 'b', 'c', 'd', 'e'].map(id => ({ key: `product:${id}`, projectId: 'product', priority: 'must_do' })),
 }
 
 const buildState = () => ({
@@ -158,7 +158,7 @@ describe('getPlanStatus (AT-3315: no "Plan my day" flash while the status loads)
         expect(getPlanStatus(PLAN, 'applied')).toBe(PLAN_STATUS_ACTIVE)
         expect(getPlanStatus(PLAN, 'undone')).toBe(PLAN_STATUS_NONE)
         expect(getPlanStatus(PLAN, null)).toBe(PLAN_STATUS_NONE) // undo record expired or missing
-        expect(getPlanStatus({ planned: [] }, undefined)).toBe(PLAN_STATUS_ACTIVE) // no undo record
+        expect(getPlanStatus({ planned: PLAN.planned }, undefined)).toBe(PLAN_STATUS_ACTIVE) // no undo record
     })
 })
 
@@ -235,6 +235,24 @@ describe('DailyPlanEntry — one button for time and "Plan my day" (AT-3315)', (
             DV_TAB_SETTINGS_MEETING_TIME
         )
         expect(has(tree, 'daily-plan-summary')).toBe(false)
+    })
+
+    it('leaves Today unfiltered after applying; "only the plan" shows the Must tasks', () => {
+        const tree = render()
+        answerPlan(null)
+        mockDispatch.mockClear()
+        act(() => tree.root.findByType('DailyPlanModal').props.onApplied({ skipped: [] }))
+        expect(mockDispatch).not.toHaveBeenCalled()
+        answerPlan(PLAN, 'applied')
+        press(tree, 'daily-plan-pill')
+        press(tree, 'daily-plan-toggle-filter')
+        expect(mockDispatch).toHaveBeenCalledWith(expect.objectContaining({ priorities: ['must_do'] }))
+    })
+
+    it('a plan without a Must task has nothing to show', () => {
+        const tree = render()
+        answerPlan({ actionId: 'action-1', planned: [] }, 'applied')
+        expect(button(tree).props.testID).toBe('daily-plan-open')
     })
 
     it('treats an undone plan as no plan', () => {

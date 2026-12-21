@@ -3,6 +3,7 @@ import v4 from 'uuid/v4'
 
 import { getDb, runHttpsCallableFunction } from '../firestore'
 import { reverseUndoAction } from '../../undo/undoActions'
+import { THROUGHPUT_DAYS, toDayNumber } from '../../dailyPlan/dailyThroughput'
 
 /**
  * AT-3142 — client side of "Plan my day". The server (`applyDailyPlanSecondGen`,
@@ -13,19 +14,19 @@ import { reverseUndoAction } from '../../undo/undoActions'
 export const getLocalPlanDateKey = (nowMs = Date.now()) => moment(nowMs).format('YYYY-MM-DD')
 
 /**
- * `tasks` comes from `buildApplyTasks` (utils/dailyPlan/dailyPlanModel.js). One requestId per Apply
- * press makes the write idempotent if the call is retried. Online-only: the callable funnel throws
- * `code: 'offline'` immediately when there is no connection.
+ * `tasks` comes from `buildMustRequest` (utils/dailyPlan/dailyPlanModel.js). One requestId per press makes
+ * the write idempotent if the call is retried. Online-only: the callable funnel throws `code: 'offline'`
+ * immediately when there is no connection.
  */
-export const applyDailyPlan = (tasks, { requestId = v4(), nowMs = Date.now(), budgetMinutes = null } = {}) =>
+export const applyDailyPlan = (tasks, { requestId = v4(), nowMs = Date.now() } = {}) =>
     runHttpsCallableFunction(
         'applyDailyPlanSecondGen',
         {
             requestId,
             timezoneOffset: moment(nowMs).utcOffset(),
             localDateKey: getLocalPlanDateKey(nowMs),
+            mode: 'must',
             tasks,
-            budgetMinutes,
         },
         { timeout: 120000 }
     )
@@ -51,7 +52,8 @@ export const applyPostponeSuggestions = ({ tasks, offered }, { requestId = v4(),
 const PREDICTIONS_TIMEOUT_MS = 4000
 
 /**
- * Today's inbox day with the nightly predictions (functions/Tasks/inboxDayDataset.js), or null. The
+ * Today's inbox day with the nightly predictions (functions/Tasks/inboxDayDataset.js), or null when it
+ * cannot be read. Before it is recorded only the number of measured days (`predictionDays`). The
  * dialog waits for it, so it never rejects and never takes longer than the timeout (offline, slow).
  */
 export const loadTodayInboxDay = (userId, nowMs = Date.now()) => {
@@ -59,15 +61,53 @@ export const loadTodayInboxDay = (userId, nowMs = Date.now()) => {
     const timeout = new Promise(resolve => {
         timer = setTimeout(() => resolve(null), PREDICTIONS_TIMEOUT_MS)
     })
-    const read = getDb()
-        .doc(`users/${userId}/inboxDays/${getLocalPlanDateKey(nowMs)}`)
-        .get()
-        .then(doc => (doc.exists ? doc.data() : null))
+    const readDay = dayMs =>
+        getDb()
+            .doc(`users/${userId}/inboxDays/${getLocalPlanDateKey(dayMs)}`)
+            .get()
+            .then(doc => (doc.exists ? doc.data() : null))
+    // Not recorded yet: a new user, or the first hour of the day. Yesterday's record tells them apart.
+    const readWithoutToday = async () => {
+        const yesterday = await readDay(moment(nowMs).subtract(1, 'day').valueOf())
+        return { tasks: [], predictionDays: yesterday ? yesterday.predictionDays : 0 }
+    }
+    const read = readDay(nowMs)
+        .then(today => today || readWithoutToday())
         .catch(error => {
             console.warn('[dailyPlan] predictions could not be read', error?.message)
             return null
         })
     return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Finished tasks per day over all of the user's projects, today included: `{ [YYYYMMDD]: count }`. The same
+ * documents as the statistics modal, one small range per project. Null when any project cannot be read,
+ * because a partial sum would understate the day.
+ */
+export const loadDoneTasksByDay = async (userId, projectIds, nowMs = Date.now()) => {
+    try {
+        const snapshots = await Promise.all(
+            projectIds.map(projectId =>
+                getDb()
+                    .collection(`statistics/${projectId}/${userId}`)
+                    .where('day', '>=', toDayNumber(moment(nowMs).subtract(THROUGHPUT_DAYS, 'days')))
+                    .where('day', '<=', toDayNumber(nowMs))
+                    .get()
+            )
+        )
+        const doneByDay = {}
+        snapshots.forEach(snapshot =>
+            snapshot.forEach(doc => {
+                const { day, doneTasks } = doc.data() || {}
+                if (day) doneByDay[day] = (doneByDay[day] || 0) + (Number(doneTasks) || 0)
+            })
+        )
+        return doneByDay
+    } catch (error) {
+        console.warn('[dailyPlan] statistics could not be read', error?.message)
+        return null
+    }
 }
 
 /** Today's applied plan record (null when none). Owner-readable, server-written. */

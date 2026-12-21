@@ -9,7 +9,7 @@ import styles, { colors } from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
 import { clearTaskPriorityFilters, setTaskPriorityFilters } from '../../../redux/actions'
 import { TASK_PRIORITY_COULD_DO, TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO } from '../../../utils/TaskPriority'
-import { formatPlanDuration, isPlanTodayTask } from '../../../utils/dailyPlan/dailyPlanModel'
+import { isPlanTodayTask } from '../../../utils/dailyPlan/dailyPlanModel'
 import {
     getLocalPlanDateKey,
     undoDailyPlan,
@@ -29,10 +29,13 @@ import useEscapeKey from '../../../hooks/useEscapeKey'
 import { alphaColor, themed } from '../../../Themes/colorMode'
 import { planStyles as s } from './dailyPlanStyles'
 
-// "Focused Today" is the existing priority filter: after Apply the planned tasks are exactly the
-// Must/Should/Could ones (the rest was postponed, or set to Do later when it stays). The list stays
-// the normal project-grouped Today, with its own filter chips to switch back.
-export const PLAN_FILTER = [TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO, TASK_PRIORITY_COULD_DO]
+// "Only show the plan" is the existing priority filter with the priorities the plan has set: Must for a plan
+// from the dialog; a plan applied from a chat card can have Should and Could too.
+export const getPlanFilter = plan => {
+    const used = new Set((plan?.planned || []).map(item => item.priority))
+    const filter = [TASK_PRIORITY_MUST_DO, TASK_PRIORITY_SHOULD_DO, TASK_PRIORITY_COULD_DO].filter(key => used.has(key))
+    return filter.length > 0 ? filter : [TASK_PRIORITY_MUST_DO]
+}
 
 /**
  * Planned tasks still open on Today, per project, as a stable string so the selector only
@@ -64,9 +67,8 @@ export const summarizeAppliedPlan = (plan, leftByProject, projectOrder = []) => 
     const rank = new Map(projectOrder.map((projectId, index) => [projectId, index]))
     const byProject = {}
     ;(plan?.planned || []).forEach(item => {
-        const entry = byProject[item.projectId] || { projectId: item.projectId, count: 0, minutes: 0 }
+        const entry = byProject[item.projectId] || { projectId: item.projectId, count: 0 }
         entry.count++
-        entry.minutes += Number(item.minutes) || 0
         byProject[item.projectId] = entry
     })
     const projects = Object.values(byProject)
@@ -79,7 +81,6 @@ export const summarizeAppliedPlan = (plan, leftByProject, projectOrder = []) => 
     return {
         projects,
         count: projects.reduce((total, project) => total + project.count, 0),
-        minutes: projects.reduce((total, project) => total + project.minutes, 0),
         left: projects.reduce((total, project) => total + project.left, 0),
     }
 }
@@ -94,7 +95,8 @@ export const PLAN_STATUS_ACTIVE = 'active'
 
 export const getPlanStatus = (plan, undoStatus) => {
     if (plan === undefined) return PLAN_STATUS_LOADING
-    if (!plan) return PLAN_STATUS_NONE
+    // No planned task (the user only took Must away): there is nothing to count or to show.
+    if (!plan?.planned?.length) return PLAN_STATUS_NONE
     if (!plan.actionId) return PLAN_STATUS_ACTIVE
     if (undoStatus === undefined) return PLAN_STATUS_LOADING
     return undoStatus === 'applied' ? PLAN_STATUS_ACTIVE : PLAN_STATUS_NONE
@@ -143,7 +145,7 @@ function EscapeCloses({ onClose }) {
  *
  * A click anywhere on it does the one thing; the dialog changes nothing before Apply. The time
  * details stay the tooltip (and the end of the accessibility label); the meeting total is shown in
- * the tooltip and the dialog's calculation line, not in the header. `density` (AllProjectsMeetingTime)
+ * the tooltip, not in the header. `density` (AllProjectsMeetingTime)
  * shortens the words on narrow lines ("1h 30m · Plan", "1h 30m · 2/5 ▾") and in the smallest form
  * keeps the time with an arrow (› or ▾) as the visible action signal.
  */
@@ -213,7 +215,8 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
     if (!meetingView) return null
 
     const full = density === TIME_BUTTON_DENSITY_FULL
-    const showingPlan = PLAN_FILTER.every(key => filters.includes(key)) && filters.length === PLAN_FILTER.length
+    const planFilter = getPlanFilter(plan)
+    const showingPlan = filters.length === planFilter.length && planFilter.every(key => filters.includes(key))
     const neutral = !!timeStatus?.neutral
     const tint = neutral ? colors.Text03 : colors.Primary100
 
@@ -221,7 +224,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
         setMessage(
             result?.skipped?.length ? translate('dailyPlan applied with skipped', { count: result.skipped.length }) : ''
         )
-        dispatch(setTaskPriorityFilters(PLAN_FILTER))
+        // Today stays unfiltered: the user goes on there with everything that is not a Must.
         // Narrow: the skipped-tasks note has no line of its own, the summary (which shows it) opens.
         if (!full && result?.skipped?.length) setPopoverOpen(true)
     }
@@ -241,7 +244,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
         setUndoing(true)
         undoDailyPlan(actionId)
             .then(result => {
-                dispatch(clearTaskPriorityFilters())
+                if (showingPlan) dispatch(clearTaskPriorityFilters())
                 setPopoverOpen(false)
                 setMessage(
                     result?.skippedOperationCount
@@ -262,11 +265,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
             {popoverOpen && <EscapeCloses onClose={() => setPopoverOpen(false)} />}
             <Text style={s.title}>{translate('dailyPlan todays plan')}</Text>
             <Text style={[s.subtitle, { marginBottom: 8 }]}>
-                {translate('dailyPlan applied summary', {
-                    count: applied.count,
-                    duration: formatPlanDuration(applied.minutes),
-                    left: applied.left,
-                })}
+                {translate('dailyPlan project left', { left: applied.left, count: applied.count })}
             </Text>
             {applied.projects.map(project => (
                 <View key={project.projectId} style={s.tableRow} testID={`daily-plan-summary-${project.projectId}`}>
@@ -284,7 +283,6 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
                     <Text style={[s.tableCell, { width: 96 }]}>
                         {translate('dailyPlan project left', { left: project.left, count: project.count })}
                     </Text>
-                    <Text style={s.tableCell}>{formatPlanDuration(project.minutes)}</Text>
                 </View>
             ))}
             <View style={s.chipRow}>
@@ -292,7 +290,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
                     testID="daily-plan-toggle-filter"
                     style={s.chip}
                     onPress={() =>
-                        dispatch(showingPlan ? clearTaskPriorityFilters() : setTaskPriorityFilters(PLAN_FILTER))
+                        dispatch(showingPlan ? clearTaskPriorityFilters() : setTaskPriorityFilters(planFilter))
                     }
                 >
                     <Text style={s.chipText}>
@@ -413,8 +411,8 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
             )}
             <DailyPlanModal
                 visible={open}
+                calendarMissing={meetingView.status === 'noCalendar'}
                 onClose={() => setOpen(false)}
-                meetingView={meetingView}
                 onApplied={onApplied}
             />
         </View>

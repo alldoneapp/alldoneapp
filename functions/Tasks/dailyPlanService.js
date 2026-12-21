@@ -36,6 +36,11 @@ const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions'
  * what the user made of it goes to `users/{uid}/inboxDays/{localDateKey}/suggestions/{requestId}`
  * (server-owned like the day), where closing the day picks it up (inboxDayDataset.js).
  *
+ * `mode: 'must'` is what the dialog sends since 2026-12-21: `plan` makes the task a Must, `keep` only takes a
+ * Must away again. Every other task keeps its date and priority, because the user goes on in the normal
+ * lists, and nothing is held back from Someday (nobody was asked). Requests without a mode keep the
+ * rules above (the plan card in chats, older clients).
+ *
  * Someday is opt-in: a `postpone` whose stored counter leads to Someday is only applied with
  * `confirmSomeday: true`, so a counter that changed between the review and the apply cannot send a
  * task to Someday the user did not see. Tasks that would have gone to Someday but were kept are
@@ -56,6 +61,8 @@ const PLAN_PRIORITIES = new Set(['must_do', 'should_do', 'could_do'])
 const DECISIONS = new Set(['plan', 'postpone', 'keep'])
 const MODE_PLAN = 'plan'
 const MODE_SUGGESTIONS = 'suggestions'
+const MODE_MUST = 'must'
+const MODES = new Set([MODE_PLAN, MODE_SUGGESTIONS, MODE_MUST])
 const DESTINATION_SOMEDAY = 'someday'
 // Keep in step with DESTINATIONS in utils/dailyPlan/dailyPlanModel.js.
 const DESTINATION_OFFSETS = {
@@ -114,7 +121,7 @@ function normalizeDailyPlanRequest(data) {
     }
 
     const mode = data.mode === undefined ? MODE_PLAN : data.mode
-    if (mode !== MODE_PLAN && mode !== MODE_SUGGESTIONS) {
+    if (!MODES.has(mode)) {
         throw new DailyPlanError('invalid-argument', 'mode is not valid')
     }
 
@@ -127,6 +134,9 @@ function normalizeDailyPlanRequest(data) {
         if (typeof isObservedTask !== 'boolean') throw invalid()
         if (decision === 'plan' && !PLAN_PRIORITIES.has(item.priority)) throw invalid()
         if (mode === MODE_SUGGESTIONS && decision !== 'postpone') throw invalid()
+        if (mode === MODE_MUST && (decision === 'postpone' || (decision === 'plan' && item.priority !== 'must_do'))) {
+            throw invalid()
+        }
         const hasDestination = item.destinationKey !== undefined && item.destinationKey !== null
         if (hasDestination && (decision !== 'postpone' || !isDestinationKey(item.destinationKey))) throw invalid()
         // An observer only moves their own due date and has no Someday (as on the ladder).
@@ -255,7 +265,16 @@ function buildPostponeFields(task, newDueDate, sortIndex, localNow) {
  *   { status: 'skipped', reason } or
  *   { status: 'ok', after (may be empty), postponed, newDueDate, somedayHold }.
  */
-function resolveTaskChange({ request, task, actorUserId, endOfToday, timezoneOffset, now, sortIndex }) {
+function resolveTaskChange({
+    request,
+    task,
+    actorUserId,
+    endOfToday,
+    timezoneOffset,
+    now,
+    sortIndex,
+    mode = MODE_PLAN,
+}) {
     if (!task) return { status: 'skipped', reason: 'not-found' }
     if (task.done === true || task.inDone === true) return { status: 'skipped', reason: 'completed' }
     if (task.parentId !== null && task.parentId !== undefined) return { status: 'skipped', reason: 'subtask' }
@@ -316,6 +335,10 @@ function resolveTaskChange({ request, task, actorUserId, endOfToday, timezoneOff
     const currentPriority = task.priority || 'none'
     const after = {}
     if (request.decision === 'plan' && currentPriority !== request.priority) after.priority = request.priority
+    if (mode === MODE_MUST) {
+        if (request.decision === 'keep' && currentPriority === 'must_do') after.priority = 'none'
+        return { status: 'ok', after, postponed: false, somedayHold: false }
+    }
     if (request.decision === 'keep' && PLAN_PRIORITIES.has(currentPriority)) after.priority = 'do_later'
     return { status: 'ok', after, postponed: false, somedayHold: request.decision === 'keep' && wouldGoToSomeday }
 }
@@ -383,6 +406,7 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                 timezoneOffset,
                 now,
                 sortIndex: now + index,
+                mode,
             })
             if (change.somedayHold) somedayHoldTaskKeys.push(request.key)
             if (change.status === 'skipped') {
@@ -488,7 +512,9 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                     label:
                         mode === MODE_SUGGESTIONS
                             ? `Postponed ${postponedTaskKeys.length} suggested tasks`
-                            : `Applied today’s plan (${planned.length} planned, ${postponedTaskKeys.length} postponed)`,
+                            : mode === MODE_MUST
+                              ? `Set ${planned.length} Must tasks for today`
+                              : `Applied today’s plan (${planned.length} planned, ${postponedTaskKeys.length} postponed)`,
                     operations: operations.map(({ operation }) => operation),
                     createdAt: now,
                 })
