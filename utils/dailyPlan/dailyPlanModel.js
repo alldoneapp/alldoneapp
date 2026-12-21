@@ -24,11 +24,15 @@
  *   - Unknown estimates count as 30 minutes and are flagged.
  *   - Meetings (calendar tasks) are already subtracted as meeting time, so they are neither counted
  *     nor postponed. Tasks waiting for an assistant are not on the user's Today at all.
- *   - Nothing is written until Apply. Someday is opt-in.
+ *   - Nothing is written until Apply.
+ *   - Postponing (AT-3177): the date follows the auto-postpone ladder, which continues from the distance the
+ *     task was last moved, not from how often. Someday only when the user picks it. The tasks Anna is
+ *     sure about are offered as one block (dailyPlanSuggestions.js).
  */
 
 import moment from 'moment'
 
+import { hasPostponeStep } from '../postponeLadder'
 import {
     TASK_PRIORITY_COULD_DO,
     TASK_PRIORITY_DO_LATER,
@@ -72,6 +76,7 @@ export const RULE_RANKED = 'ranked'
 export const RULE_NO_ROOM = 'noRoom'
 export const RULE_DO_LATER = 'doLater'
 export const RULE_YOU = 'you'
+export const RULE_SUGGESTED = 'suggested' // starts ticked in the postpone block (AT-3177)
 
 // Milestone of a goal-linked task (candidate.milestone.status).
 export const MILESTONE_NONE = 'none' // no goal, goal in Backlog, goal complete, milestone closed
@@ -83,8 +88,10 @@ export const MILESTONE_STALE = 'stale' // longer overdue: neutral
 export const MILESTONE_KIND_DATED = 'dated' // fixed goal schedule: a real date, may override project order
 export const MILESTONE_KIND_PERIOD = 'period' // dynamic goal schedule (e.g. "1 Nov – 30 Nov"): ranks inside its project only
 
-// The existing auto-postpone ladder (autoPostponeTasksCloud.getDateToMoveTaskInAutoPostpone).
+// Where a task can be postponed to, nearest first. Keep in step with DESTINATION_OFFSETS in
+// functions/Tasks/dailyPlanService.js.
 export const DESTINATIONS = [
+    { key: '1d', amount: 1, unit: 'day' },
     { key: '3d', amount: 3, unit: 'days' },
     { key: '1w', amount: 1, unit: 'week' },
     { key: '1m', amount: 1, unit: 'month' },
@@ -95,9 +102,27 @@ export const DESTINATIONS = [
 ]
 export const DESTINATION_SOMEDAY = 'someday'
 
-export const getDestinationKey = (timesPostponed, isObservedTask) => {
-    if (isObservedTask || !timesPostponed) return DESTINATIONS[0].key
-    return DESTINATIONS[Math.min(Math.max(Math.floor(timesPostponed), 0), DESTINATIONS.length - 1)].key
+// The ladder option (utils/postponeLadder.js) as a destination. The plan stops at one year: Someday is
+// only ever the user's own pick here.
+const LADDER_DESTINATIONS = ['3d', '1w', '1m', '3m', '6m', '1y', '1y']
+
+/**
+ * The proposed destination: what the ladder offers next, which follows the task's last real postpone
+ * (moved by 7 days → 1 month). A task last moved before that was recorded only has its postpone count, which
+ * says nothing about the distance, so it gets 3 days (never postponed) or one week.
+ */
+export const getDefaultDestinationKey = task => {
+    if (task.isObservedTask) return '3d'
+    if (hasPostponeStep(task)) return LADDER_DESTINATIONS[task.postponeStep]
+    return task.timesPostponed ? '1w' : '3d'
+}
+
+/** The next date to offer after `key`. An observer has no Someday: they only move their own date. */
+export const getNextDestinationKey = (key, isObservedTask = false) => {
+    const choices = DESTINATIONS.map(destination => destination.key).filter(
+        choice => !isObservedTask || choice !== DESTINATION_SOMEDAY
+    )
+    return choices[(choices.indexOf(key) + 1) % choices.length]
 }
 
 /** The date a destination resolves to from `nowMs` (local time), or BACKLOG for Someday. */
@@ -222,15 +247,13 @@ export const isMilestoneImminent = milestone =>
 /**
  * The Today tasks of all projects, frozen into plan candidates. `openTasksMap` is the redux map
  * `{ [projectId]: { [taskId]: task } }` the task lists already load (the same source as the
- * existing Auto-postpone modal). `projectOrder` is the display order of the project groups;
- * `projectPriorityOrder` is the user's project-list order used for ranking (defaults to
- * `projectOrder`). `goalsByProject` / `openMilestonesByProject` are the redux maps the Today list
+ * existing Auto-postpone modal). `projectOrder` is the sidebar's project order, for the
+ * lists and for the ranking. `goalsByProject` / `openMilestonesByProject` are the redux maps the Today list
  * loads per project; a project without them simply has no milestone data (neutral).
  */
 export const buildPlanCandidates = ({
     openTasksMap,
     projectOrder = [],
-    projectPriorityOrder = null,
     userId,
     endOfDay,
     nowMs = Date.now(),
@@ -240,9 +263,6 @@ export const buildPlanCandidates = ({
     openMilestonesByProject = {},
 }) => {
     const rank = new Map(projectOrder.map((projectId, index) => [projectId, index]))
-    const priorityRankMap = new Map(
-        (projectPriorityOrder || projectOrder).map((projectId, index) => [projectId, index])
-    )
     const candidates = []
     let meetingCount = 0
     Object.keys(openTasksMap || {}).forEach(projectId => {
@@ -273,11 +293,11 @@ export const buildPlanCandidates = ({
                     openMilestones: openMilestonesByProject?.[projectId],
                     nowMs,
                 }),
-                projectRank: priorityRankMap.has(projectId) ? priorityRankMap.get(projectId) : Number.MAX_SAFE_INTEGER,
+                projectRank: rank.has(projectId) ? rank.get(projectId) : Number.MAX_SAFE_INTEGER,
                 isFocus: task.id === focusTaskId && (!focusProjectId || focusProjectId === projectId),
                 dueDate: getEffectiveDueDate(task, userId),
                 sortIndex: Number(task.sortIndex) || 0,
-                destinationKey: getDestinationKey(timesPostponed, !!task.isObservedTask),
+                destinationKey: getDefaultDestinationKey(task),
             })
         })
     })
@@ -381,9 +401,14 @@ export const getMilestonesAtRisk = (candidates, estimateOverrides = {}) => {
  * Anna's proposal: `{ [key]: { tier, rule, detail? } }`. Runs when the review opens and on an
  * explicit "Re-propose"; the user's own edits are overrides on top and are never re-flowed silently.
  * `keepTiers` (the user's overrides) are honoured first so a re-proposal fills around them.
+ * `suggestedKeys` (Set): tasks that start ticked in the postpone block; never proposed for today.
  * `detail` (milestone rows): `{ shareMinutes, effortMinutes, workdaysLeft }` for the visible reason.
  */
-export const proposePlan = (candidates, budgetMinutes, { estimateOverrides = {}, keepTiers = {} } = {}) => {
+export const proposePlan = (
+    candidates,
+    budgetMinutes,
+    { estimateOverrides = {}, keepTiers = {}, suggestedKeys = null } = {}
+) => {
     const proposal = {}
     let used = 0
     const take = (candidate, tier, rule, detail) => {
@@ -395,6 +420,12 @@ export const proposePlan = (candidates, budgetMinutes, { estimateOverrides = {},
         if (keepTiers[candidate.key]) take(candidate, keepTiers[candidate.key], RULE_YOU)
     })
     const open = () => candidates.filter(candidate => !proposal[candidate.key])
+
+    if (suggestedKeys) {
+        open()
+            .filter(candidate => suggestedKeys.has(candidate.key))
+            .forEach(candidate => take(candidate, TIER_LATER, RULE_SUGGESTED))
+    }
 
     open()
         .filter(candidate => candidate.priority === TASK_PRIORITY_MUST_DO)
@@ -471,7 +502,14 @@ export const proposePlan = (candidates, budgetMinutes, { estimateOverrides = {},
  * The current plan = proposal + the user's overrides, with every derived number. All totals are
  * sums over the same rows, so project subtotals always add up to the overall figures.
  */
-export const summarizePlan = ({ candidates, proposal, tierOverrides = {}, estimateOverrides = {}, capacity }) => {
+export const summarizePlan = ({
+    candidates,
+    proposal,
+    tierOverrides = {},
+    estimateOverrides = {},
+    destinationOverrides = {},
+    capacity,
+}) => {
     const rows = candidates.map(candidate => {
         const proposed = proposal[candidate.key] || { tier: TIER_LATER, rule: RULE_NO_ROOM }
         const override = tierOverrides[candidate.key]
@@ -487,6 +525,7 @@ export const summarizePlan = ({ candidates, proposal, tierOverrides = {}, estima
             estimate: getEstimate(candidate, estimateOverrides),
             estimateKnown: !!estimateOverrides[candidate.key] || candidate.estimateKnown,
             selected: tier !== TIER_LATER,
+            destinationKey: destinationOverrides[candidate.key] || candidate.destinationKey,
         }
     })
     const selectedRows = rows.filter(row => row.selected)
@@ -598,45 +637,31 @@ export const groupPlanByProject = (summary, projectIds, query = '') => {
 // ---------------------------------------------------------------- postpone confirmation
 
 /**
- * Default tick in the postpone check: only Someday is opt-in. How often a task was postponed gives
- * it no protection; a task whose milestone is at risk is ticked too but shows the warning.
+ * Default tick in the postpone check: everything. A far date or Someday is only there because the user
+ * picked it for that task, so it needs no second confirmation. A task whose milestone is at risk is
+ * ticked too but shows the warning.
  */
-export const isDefaultTicked = row => row.candidate.destinationKey !== DESTINATION_SOMEDAY
-
 export const isRowTicked = (row, ticks = {}) =>
-    Object.prototype.hasOwnProperty.call(ticks, row.key) ? !!ticks[row.key] : isDefaultTicked(row)
+    Object.prototype.hasOwnProperty.call(ticks, row.key) ? !!ticks[row.key] : true
+
+/** `rows` as flat lists per project in display order: `[{ projectId, rows, tickedCount }]`. */
+export const groupRowsByProject = (rows, projectIds, isTicked) =>
+    projectIds
+        .map(projectId => {
+            const projectRows = rows
+                .filter(row => row.candidate.projectId === projectId)
+                .sort((a, b) => compareByFit(a.candidate, b.candidate))
+            return { projectId, rows: projectRows, tickedCount: projectRows.filter(isTicked).length }
+        })
+        .filter(project => project.rows.length > 0)
 
 /**
- * Destination first, project second. Also the reconciliation per project and overall:
+ * What is not planned, per project. Also the reconciliation per project and overall:
  * planned + postponed + stays = due today.
  */
 export const buildPostponeView = (summary, projectIds, ticks = {}) => {
     const later = summary.rows.filter(row => !row.selected)
-    const projectRank = new Map(projectIds.map((projectId, index) => [projectId, index]))
-    const byProject = (a, b) =>
-        (projectRank.get(a) ?? Number.MAX_SAFE_INTEGER) - (projectRank.get(b) ?? Number.MAX_SAFE_INTEGER)
-
-    const groups = DESTINATIONS.map(destination => {
-        const rows = later.filter(row => row.candidate.destinationKey === destination.key)
-        const projects = [...new Set(rows.map(row => row.candidate.projectId))].sort(byProject).map(projectId => {
-            const projectRows = rows
-                .filter(row => row.candidate.projectId === projectId)
-                .sort((a, b) => compareByFit(a.candidate, b.candidate))
-            return {
-                projectId,
-                rows: projectRows,
-                tickedCount: projectRows.filter(row => isRowTicked(row, ticks)).length,
-            }
-        })
-        return {
-            key: destination.key,
-            isSomeday: destination.key === DESTINATION_SOMEDAY,
-            rows,
-            projects,
-            tickedCount: rows.filter(row => isRowTicked(row, ticks)).length,
-        }
-    }).filter(group => group.rows.length > 0)
-
+    const projects = groupRowsByProject(later, projectIds, row => isRowTicked(row, ticks))
     const moved = later.filter(row => isRowTicked(row, ticks))
     const stays = later.filter(row => !isRowTicked(row, ticks))
     const perProject = projectIds
@@ -652,7 +677,7 @@ export const buildPostponeView = (summary, projectIds, ticks = {}) => {
         })
         .filter(project => project.all > 0)
     return {
-        groups,
+        projects,
         moved,
         stays,
         perProject,
@@ -665,12 +690,11 @@ export const buildPostponeView = (summary, projectIds, ticks = {}) => {
     }
 }
 
-/** Ticks after toggling a set of rows (a task, a project inside a destination, a destination). */
+/** Ticks after toggling a set of rows (a task or a project). */
 export const toggleTicks = (ticks, rows, value) => {
     const next = { ...ticks }
     rows.forEach(row => {
-        if (value === isDefaultTicked(row)) delete next[row.key]
-        else next[row.key] = value
+        next[row.key] = value
     })
     return next
 }
@@ -697,7 +721,8 @@ export const buildApplyTasks = (summary, postponeView) => {
             return {
                 ...base,
                 decision: 'postpone',
-                confirmSomeday: row.candidate.destinationKey === DESTINATION_SOMEDAY,
+                destinationKey: row.destinationKey,
+                confirmSomeday: row.destinationKey === DESTINATION_SOMEDAY,
             }
         }
         return { ...base, decision: 'keep' }

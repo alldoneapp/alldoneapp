@@ -6,7 +6,7 @@ import moment from 'moment'
 import DailyPlanEntry from '../../components/TaskListView/DailyPlan/DailyPlanEntry'
 import store from './store'
 
-// Synthetic data only. ?scenario=normal|overload|nocal|milestone, ?mobile for the phone layout.
+// Synthetic data only. ?scenario=normal|overload|nocal|milestone|suggestions, ?mobile for the phone layout.
 const params = new URLSearchParams(window.location.search)
 const scenario = params.get('scenario') || 'normal'
 const mobile = params.has('mobile')
@@ -104,6 +104,8 @@ const build = () => {
                 timesPostponed: POSTPONED[k],
                 parentGoalId: index % 4 === 1 ? 'goal-1' : null,
                 daysOverdue: POSTPONED[k],
+                // Moved by a day, a week, or before the ladder step was recorded.
+                ...(scenario === 'suggestions' && index % 3 !== 0 ? { postponeStep: index % 3 === 1 ? 0 : 2 } : {}),
             })
         })
     })
@@ -140,6 +142,7 @@ const views = {
 // "milestone": the bottom project's goal has a dated milestone today, so its work is planned ahead of
 // the project order with a visible reason.
 views.milestone = views.normal
+views.suggestions = views.normal
 const milestoneToday = moment().startOf('day').add(12, 'hours').valueOf()
 if (scenario === 'milestone') {
     store.dispatch({

@@ -16,17 +16,29 @@ import {
     buildPostponeView,
     computePlanCapacity,
     groupPlanByProject,
+    isRowTicked,
     proposePlan,
     suggestOverloadMoves,
     summarizePlan,
     toggleTicks,
     TIER_LATER,
 } from '../../../utils/dailyPlan/dailyPlanModel'
-import { applyDailyPlan } from '../../../utils/backends/Tasks/dailyPlan'
+import {
+    buildSuggestionRequest,
+    buildSuggestionView,
+    getHeldKeys,
+    getSuggestedCandidates,
+    isSuggestionTicked,
+    readPredictions,
+} from '../../../utils/dailyPlan/dailyPlanSuggestions'
+import { applyDailyPlan, applyPostponeSuggestions, loadTodayInboxDay } from '../../../utils/backends/Tasks/dailyPlan'
 import { planStyles as s } from './dailyPlanStyles'
 import { CapacityCard, OverloadCard, ProjectGroup, SearchField } from './DailyPlanReview'
-import { DestinationGroup, Reconciliation, ReconciliationTable } from './DailyPlanPostpone'
+import { PostponeList, Reconciliation, ReconciliationTable } from './DailyPlanPostpone'
 
+// At most three steps with one main button each: what Anna is sure about (only when there is something),
+// the plan, the rest.
+const STEP_SUGGESTIONS = 'suggestions'
 const STEP_REVIEW = 'review'
 const STEP_POSTPONE = 'postpone'
 
@@ -58,7 +70,7 @@ function ConnectCalendarBanner({ onConnect }) {
                 </View>
             </View>
             <Button
-                type="primary"
+                type="secondary"
                 icon="calendar"
                 title={translate('meetingTime connect calendar')}
                 testID="daily-plan-connect-calendar"
@@ -75,24 +87,20 @@ function ConnectCalendarBanner({ onConnect }) {
  */
 export const takePlanSnapshot = (state, nowMs = Date.now()) => {
     const loggedUser = state.loggedUser || {}
-    const sortedProjectIds = inFocusTaskProjectId =>
-        ProjectHelper.getNormalAndGuideProjectsSortedBySortedAndWithProjectInFocusAtTheTop(
-            loggedUser.projectIds || [],
-            loggedUser.guideProjectIds || [],
-            loggedUser.archivedProjectIds || [],
-            loggedUser.templateProjectIds || [],
-            state.loggedUserProjectsMap || {},
-            loggedUser.uid,
-            inFocusTaskProjectId
-        )
-    // Groups are shown as on Today (focus project on top); the RANKING uses the plain project-list
-    // order of the sidebar, so having the focus task in a project does not promote its other tasks.
-    const projectOrder = sortedProjectIds(loggedUser.inFocusTaskProjectId)
-    const projectPriorityOrder = sortedProjectIds(null)
+    // The order of the sidebar, for the lists and for the ranking. The focus task's project is not moved up
+    // as on Today: having the focus task there does not promote its other tasks either.
+    const projectOrder = ProjectHelper.getNormalAndGuideProjectsSortedBySortedAndWithProjectInFocusAtTheTop(
+        loggedUser.projectIds || [],
+        loggedUser.guideProjectIds || [],
+        loggedUser.archivedProjectIds || [],
+        loggedUser.templateProjectIds || [],
+        state.loggedUserProjectsMap || {},
+        loggedUser.uid,
+        null
+    )
     const { candidates, projectIds, meetingCount } = buildPlanCandidates({
         openTasksMap: state.openTasksMap || {},
         projectOrder,
-        projectPriorityOrder,
         userId: loggedUser.uid,
         endOfDay: moment(nowMs).endOf('day').valueOf(),
         nowMs,
@@ -103,7 +111,14 @@ export const takePlanSnapshot = (state, nowMs = Date.now()) => {
         goalsByProject: state.goalsByProjectInTasks || {},
         openMilestonesByProject: state.openMilestonesByProjectInTasks || {},
     })
-    return { candidates, projectIds, meetingCount, projectsById: state.loggedUserProjectsMap || {}, nowMs }
+    return {
+        candidates,
+        projectIds,
+        meetingCount,
+        projectsById: state.loggedUserProjectsMap || {},
+        nowMs,
+        userId: loggedUser.uid,
+    }
 }
 
 export function DailyPlanDialog({
@@ -111,12 +126,16 @@ export function DailyPlanDialog({
     onClose,
     onApplied,
     applyPlan = applyDailyPlan,
+    applySuggestions = applyPostponeSuggestions,
+    loadInboxDay = loadTodayInboxDay,
     onConnectCalendar = defaultConnectCalendar,
     onOpenTimeStatistics = defaultOpenTimeStatistics,
 }) {
     const store = useStore()
     const [snapshot] = useState(() => takePlanSnapshot(store.getState()))
-    const { candidates, projectIds, meetingCount, projectsById, nowMs } = snapshot
+    const { projectIds, meetingCount, projectsById, nowMs } = snapshot
+    // Shrinks when the first step is applied: those tasks are off Today, the rest is planned on.
+    const [candidates, setCandidates] = useState(snapshot.candidates)
     const { width, maxHeight, isSheet } = useModalSizing({ size: 'WIDE' })
 
     const [assumedMeetings, setAssumedMeetings] = useState(0)
@@ -138,22 +157,52 @@ export function DailyPlanDialog({
     const [ticks, setTicks] = useState({})
     const [query, setQuery] = useState('')
     const [laterOpen, setLaterOpen] = useState({})
-    const [expandedDestinations, setExpandedDestinations] = useState({})
     const [overloadAccepted, setOverloadAccepted] = useState(false)
-    const [step, setStep] = useState(STEP_REVIEW)
+    const [destinationOverrides, setDestinationOverrides] = useState({})
+    // Anna's nightly prediction: undefined while it is read, null when there is none.
+    const [predictions, setPredictions] = useState(undefined)
+    const [suggestionResult, setSuggestionResult] = useState(null)
+    const [step, setStep] = useState(STEP_SUGGESTIONS)
     const [applying, setApplying] = useState(false)
     const [error, setError] = useState('')
 
     useEffect(() => {
-        if (proposal || capacity.status !== 'ready') return
-        setProposal(proposePlan(candidates, capacity.budgetMinutes))
+        const inboxDay = snapshot.candidates.length > 0 ? loadInboxDay(snapshot.userId, nowMs) : null
+        if (!inboxDay?.then) {
+            setPredictions(readPredictions(inboxDay))
+            return
+        }
+        let active = true
+        inboxDay.then(day => active && setPredictions(readPredictions(day))).catch(() => active && setPredictions(null))
+        return () => {
+            active = false
+        }
+        // Once per opened dialog: the prediction is made at night and does not change during the day.
+    }, [])
+
+    const suggested = useMemo(() => getSuggestedCandidates(candidates, predictions), [candidates, predictions])
+
+    // The proposal waits for the prediction, so it is not re-flowed when that arrives.
+    useEffect(() => {
+        if (proposal || capacity.status !== 'ready' || predictions === undefined) return
+        setProposal(proposePlan(candidates, capacity.budgetMinutes, { suggestedKeys: getHeldKeys(suggested) }))
         setProposalBudget(capacity.budgetMinutes)
-    }, [capacity, proposal, candidates])
+    }, [capacity, proposal, candidates, predictions, suggested])
 
     const ready = capacity.status === 'ready' && !!proposal
     const summary = useMemo(
-        () => (ready ? summarizePlan({ candidates, proposal, tierOverrides, estimateOverrides, capacity }) : null),
-        [ready, candidates, proposal, tierOverrides, estimateOverrides, capacity]
+        () =>
+            ready
+                ? summarizePlan({
+                      candidates,
+                      proposal,
+                      tierOverrides,
+                      estimateOverrides,
+                      destinationOverrides,
+                      capacity,
+                  })
+                : null,
+        [ready, candidates, proposal, tierOverrides, estimateOverrides, destinationOverrides, capacity]
     )
     const grouped = useMemo(
         () => (summary ? groupPlanByProject(summary, projectIds, query) : null),
@@ -164,6 +213,13 @@ export function DailyPlanDialog({
         () => (summary ? buildPostponeView(summary, projectIds, ticks) : null),
         [summary, projectIds, ticks]
     )
+    const suggestionView = useMemo(
+        () => (summary ? buildSuggestionView(summary, projectIds, suggested, ticks) : null),
+        [summary, projectIds, suggested, ticks]
+    )
+
+    const hasSuggestions = !!suggestionView && suggestionView.rows.length > 0
+    const currentStep = step === STEP_SUGGESTIONS && !hasSuggestions ? STEP_REVIEW : step
 
     const setTier = (key, tier) => {
         setTierOverrides(previous => {
@@ -182,17 +238,66 @@ export function DailyPlanDialog({
         setOverloadAccepted(false)
     }
     const setEstimate = (key, minutes) => setEstimateOverrides(previous => ({ ...previous, [key]: minutes }))
+    const setTicked = (rows, value) => setTicks(previous => toggleTicks(previous, rows, value))
+    const setDestination = (key, destinationKey) =>
+        setDestinationOverrides(previous => ({ ...previous, [key]: destinationKey }))
     const reset = () => {
+        setDestinationOverrides({})
         setTierOverrides({})
         setEstimateOverrides({})
         setTicks({})
         setOverloadAccepted(false)
     }
-    const repropose = () => {
-        setProposal(proposePlan(candidates, capacity.budgetMinutes, { estimateOverrides, keepTiers: tierOverrides }))
+    const repropose = (planCandidates = candidates) => {
+        setProposal(
+            proposePlan(planCandidates, capacity.budgetMinutes, {
+                estimateOverrides,
+                keepTiers: tierOverrides,
+                suggestedKeys: getHeldKeys(suggested, ticks),
+            })
+        )
         setProposalBudget(capacity.budgetMinutes)
     }
     const moveOut = keys => keys.forEach(key => setTier(key, TIER_LATER))
+
+    const showError = applyError => {
+        setApplying(false)
+        setError(
+            applyError?.code === 'offline'
+                ? translate('dailyPlan offline')
+                : (applyError?.message || translate('dailyPlan apply failed')).replace(/^.*?:\s*/, '')
+        )
+    }
+    // The plan is made from what the first step leaves: what the user unticked there may be planned.
+    const continueToPlan = planCandidates => {
+        repropose(planCandidates)
+        setError('')
+        setStep(STEP_REVIEW)
+    }
+    const postponeSuggestions = () => {
+        if (applying) return
+        if (suggestionView.ticked.length === 0) {
+            continueToPlan(candidates)
+            return
+        }
+        setApplying(true)
+        setError('')
+        applySuggestions(buildSuggestionRequest(suggestionView, suggested))
+            .then(result => {
+                const sent = new Set(suggestionView.ticked.map(row => row.key))
+                const skippedCount = result?.skipped?.length || 0
+                // Skipped tasks changed meanwhile (done, moved): they are not plannable either.
+                const remaining = candidates.filter(candidate => !sent.has(candidate.key))
+                setCandidates(remaining)
+                continueToPlan(remaining)
+                setSuggestionResult(previous => ({
+                    count: (previous?.count || 0) + sent.size - skippedCount,
+                    skippedCount: (previous?.skippedCount || 0) + skippedCount,
+                }))
+                setApplying(false)
+            })
+            .catch(showError)
+    }
 
     const apply = () => {
         if (applying || !summary) return
@@ -203,14 +308,7 @@ export function DailyPlanDialog({
                 onApplied?.(result, { plannedCount: summary.selectedCount, plannedMinutes: summary.selectedMinutes })
                 onClose()
             })
-            .catch(applyError => {
-                setApplying(false)
-                setError(
-                    applyError?.code === 'offline'
-                        ? translate('dailyPlan offline')
-                        : (applyError?.message || translate('dailyPlan apply failed')).replace(/^.*?:\s*/, '')
-                )
-            })
+            .catch(showError)
     }
 
     const close = () => {
@@ -228,12 +326,32 @@ export function DailyPlanDialog({
     }
     const calendarDisconnected = meetingView?.status === 'noCalendar'
 
+    const suggestionResultText = suggestionResult && (
+        <Text style={[s.capacityDetail, s.ok, { marginBottom: 12 }]} testID="daily-plan-suggestions-result">
+            {translate('dailyPlan suggestion result', { count: suggestionResult.count })}
+            {suggestionResult.skippedCount > 0
+                ? ` ${translate('dailyPlan applied with skipped', { count: suggestionResult.skippedCount })}`
+                : ''}
+        </Text>
+    )
+
+    let title = translate('dailyPlan title')
+    let subtitle = translate('dailyPlan subtitle')
+    if (ready && currentStep === STEP_SUGGESTIONS) {
+        title = translate('dailyPlan suggestion title', { count: suggestionView.rows.length })
+        subtitle = translate('dailyPlan suggestion hint')
+    } else if (ready && currentStep === STEP_POSTPONE) {
+        title = translate('dailyPlan postpone title')
+        subtitle = translate('dailyPlan postpone subtitle')
+    }
+
     let body
     let footer
     if (candidates.length === 0) {
         body = (
             <View>
                 {calendarDisconnected && <ConnectCalendarBanner onConnect={connectCalendar} />}
+                {suggestionResultText}
                 <Text style={[s.bodyText, { paddingVertical: 16 }]} testID="daily-plan-empty">
                     {translate('dailyPlan nothing due')}
                 </Text>
@@ -256,11 +374,57 @@ export function DailyPlanDialog({
             </View>
         )
         footer = <Button type="secondary" title={translate('Cancel')} onPress={close} />
-    } else if (step === STEP_REVIEW) {
+    } else if (currentStep === STEP_SUGGESTIONS) {
+        const tickedCount = suggestionView.ticked.length
+        body = (
+            <View testID="daily-plan-suggestions">
+                {suggestionResultText}
+                <PostponeList
+                    projects={suggestionView.projects}
+                    projectsById={projectsById}
+                    isTicked={row => isSuggestionTicked(row, suggested, ticks)}
+                    onTick={setTicked}
+                    onSetDestination={setDestination}
+                    getNote={project => (project.preselected ? '' : translate('dailyPlan suggestion check'))}
+                    nowMs={nowMs}
+                />
+                <View style={{ height: 12 }} />
+            </View>
+        )
+        footer = (
+            <>
+                <View style={s.footerSpacer} />
+                {tickedCount > 0 && (
+                    <Button
+                        type="secondary"
+                        testID="daily-plan-suggestions-skip"
+                        title={translate('Skip')}
+                        onPress={() => continueToPlan(candidates)}
+                        disabled={applying}
+                        buttonStyle={{ marginRight: 8 }}
+                    />
+                )}
+                <Button
+                    type="primary"
+                    testID="daily-plan-suggestions-apply"
+                    title={
+                        applying
+                            ? translate('dailyPlan applying')
+                            : tickedCount > 0
+                              ? translate('dailyPlan suggestion apply', { count: tickedCount })
+                              : translate('dailyPlan suggestion continue')
+                    }
+                    onPress={postponeSuggestions}
+                    disabled={applying}
+                />
+            </>
+        )
+    } else if (currentStep === STEP_REVIEW) {
         const edited = Object.keys(tierOverrides).length > 0 || Object.keys(estimateOverrides).length > 0
         body = (
             <View testID="daily-plan-review">
                 {calendarDisconnected && <ConnectCalendarBanner onConnect={connectCalendar} />}
+                {suggestionResultText}
                 <CapacityCard
                     capacity={capacity}
                     meetingView={meetingView}
@@ -272,7 +436,7 @@ export function DailyPlanDialog({
                     meetingCount={meetingCount}
                     assumedMeetings={assumedMeetings}
                     onAssume={setAssumedMeetings}
-                    onRepropose={repropose}
+                    onRepropose={() => repropose()}
                     proposalStale={proposalBudget !== capacity.budgetMinutes}
                 />
                 {summary.isOverBudget && !overloadAccepted && (
@@ -316,7 +480,22 @@ export function DailyPlanDialog({
             <>
                 <Text style={s.footerNote}>{translate('dailyPlan nothing changes yet')}</Text>
                 <View style={s.footerSpacer} />
-                <Button type="secondary" title={translate('Cancel')} onPress={close} buttonStyle={{ marginRight: 8 }} />
+                {hasSuggestions ? (
+                    <Button
+                        type="secondary"
+                        testID="daily-plan-back-to-suggestions"
+                        title={translate('Back')}
+                        onPress={() => setStep(STEP_SUGGESTIONS)}
+                        buttonStyle={{ marginRight: 8 }}
+                    />
+                ) : (
+                    <Button
+                        type="secondary"
+                        title={translate('Cancel')}
+                        onPress={close}
+                        buttonStyle={{ marginRight: 8 }}
+                    />
+                )}
                 <Button
                     type="primary"
                     testID="daily-plan-next"
@@ -329,23 +508,17 @@ export function DailyPlanDialog({
         body = (
             <View testID="daily-plan-postpone">
                 <Reconciliation totals={postponeView.totals} />
-                {postponeView.groups.length === 0 && (
+                {postponeView.projects.length === 0 && (
                     <Text style={s.mutedText}>{translate('dailyPlan nothing to postpone')}</Text>
                 )}
-                {postponeView.groups.map(group => (
-                    <DestinationGroup
-                        key={group.key}
-                        group={group}
-                        projectsById={projectsById}
-                        expanded={!!expandedDestinations[group.key]}
-                        onToggleExpanded={key =>
-                            setExpandedDestinations(previous => ({ ...previous, [key]: !previous[key] }))
-                        }
-                        onTick={(rows, value) => setTicks(previous => toggleTicks(previous, rows, value))}
-                        ticks={ticks}
-                        nowMs={nowMs}
-                    />
-                ))}
+                <PostponeList
+                    projects={postponeView.projects}
+                    projectsById={projectsById}
+                    isTicked={row => isRowTicked(row, ticks)}
+                    onTick={setTicked}
+                    onSetDestination={setDestination}
+                    nowMs={nowMs}
+                />
                 <ReconciliationTable view={postponeView} projectsById={projectsById} />
                 <Text style={[s.mutedText, { marginBottom: 12 }]}>{translate('dailyPlan stays note')}</Text>
             </View>
@@ -385,14 +558,8 @@ export function DailyPlanDialog({
                 accessibilityViewIsModal={true}
             >
                 <View style={s.header}>
-                    <Text style={s.title}>
-                        {step === STEP_POSTPONE ? translate('dailyPlan postpone title') : translate('dailyPlan title')}
-                    </Text>
-                    <Text style={s.subtitle}>
-                        {step === STEP_POSTPONE
-                            ? translate('dailyPlan postpone subtitle')
-                            : translate('dailyPlan subtitle')}
-                    </Text>
+                    <Text style={s.title}>{title}</Text>
+                    <Text style={s.subtitle}>{subtitle}</Text>
                 </View>
                 <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={s.scroll}>
                     {body}

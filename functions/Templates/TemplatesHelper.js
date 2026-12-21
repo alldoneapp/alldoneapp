@@ -334,6 +334,7 @@ const generateNewTasks = (
         newTask.linkBack = ''
         newTask.comments = []
         newTask.timesPostponed = 0
+        delete newTask.postponeStep
         newTask.timesFollowed = 0
         newTask.timesDoneInExpectedDay = 0
         newTask.timesDone = 0

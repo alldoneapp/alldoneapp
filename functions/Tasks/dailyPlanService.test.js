@@ -519,3 +519,88 @@ describe('loadSomedayHoldTaskKeys', () => {
         expect(await loadSomedayHoldTaskKeys(fixture.db, 'u1')).toBeNull()
     })
 })
+
+describe('chosen dates and the postpone block (AT-3177)', () => {
+    const postpone = (taskId, fields = {}) => ({
+        projectId: 'p1',
+        taskId,
+        decision: 'postpone',
+        isObservedTask: false,
+        ...fields,
+    })
+
+    it('rejects unknown dates, dates outside a postpone, and Someday for an observer', () => {
+        const bad = [
+            request([postpone('a', { destinationKey: '2w' })]),
+            request([postpone('a', { destinationKey: 'constructor' })]),
+            request([postpone('a', { decision: 'keep', destinationKey: '1w' })]),
+            request([postpone('a', { isObservedTask: true, destinationKey: 'someday', confirmSomeday: true })]),
+            request([postpone('a')], { mode: 'other' }),
+            request([postpone('a', { decision: 'keep' })], { mode: 'suggestions' }),
+        ]
+        bad.forEach(data => expect(() => normalizeDailyPlanRequest(data)).toThrow(DailyPlanError))
+    })
+
+    it('uses the chosen date and sets the ladder to the option after it', async () => {
+        const fixture = buildDb({
+            docs: baseDocs({
+                'p1/tasks/tomorrow': task({ timesPostponed: 9 }),
+                'p1/tasks/week': task({ timesPostponed: 9 }),
+                'p1/tasks/unconfirmed': task(),
+                'p1/tasks/ladder': task({ timesPostponed: 9, postponeStep: 1 }),
+            }),
+        })
+        const result = await apply(
+            fixture,
+            request([
+                postpone('tomorrow', { destinationKey: '1d' }),
+                postpone('week', { destinationKey: '1w' }),
+                postpone('unconfirmed', { destinationKey: 'someday' }),
+                postpone('ladder'),
+            ])
+        )
+        const stored = id => fixture.store.get(`items/p1/tasks/${id}`)
+        expect(stored('tomorrow')).toMatchObject({ dueDate: NOW + DAY, postponeStep: 0, timesPostponed: 10 })
+        expect(stored('week')).toMatchObject({ dueDate: NOW + 7 * DAY, postponeStep: 2 })
+        expect(stored('ladder')).toMatchObject({ dueDate: NOW + 7 * DAY, postponeStep: 2 })
+        expect(result.skipped).toEqual([{ projectId: 'p1', taskId: 'unconfirmed', reason: 'someday-not-confirmed' }])
+    })
+
+    it('applies only the block, undoable on its own, and leaves today’s plan record alone', async () => {
+        const planPath = `users/u1/dailyPlans/${DATE_KEY}`
+        const fixture = buildDb({
+            docs: baseDocs({ 'p1/tasks/a': task(), 'p1/tasks/b': task() }, { [planPath]: { requestId: 'earlier' } }),
+        })
+        const offered = [
+            { projectId: 'p1', taskId: 'a', preselected: true, confidence: 0.9, suggestedDestination: '1w' },
+            { projectId: 'p1', taskId: 'b', preselected: false, confidence: 7, suggestedDestination: 'nope' },
+            { projectId: 'p1/x', taskId: 'b' },
+        ]
+        const result = await apply(
+            fixture,
+            request([postpone('a', { destinationKey: '1d' })], { mode: 'suggestions', offered })
+        )
+        expect(result).toMatchObject({ success: true, postponedCount: 1 })
+        expect(fixture.store.get(planPath)).toEqual({ requestId: 'earlier' })
+        expect(fixture.store.get('users/u1/undoActions/req-1').label).toBe('Postponed 1 suggested tasks')
+        expect(fixture.store.get('items/p1/tasks/b').dueDate).toBe(NOW - DAY)
+        expect(fixture.store.get(`users/u1/inboxDays/${DATE_KEY}/suggestions/req-1`).offered).toEqual([
+            {
+                key: 'p1:a',
+                preselected: true,
+                confidence: 0.9,
+                suggestedDestination: '1w',
+                accepted: true,
+                destination: '1d',
+            },
+            {
+                key: 'p1:b',
+                preselected: false,
+                confidence: null,
+                suggestedDestination: null,
+                accepted: false,
+                destination: null,
+            },
+        ])
+    })
+})
