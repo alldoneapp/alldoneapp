@@ -420,3 +420,127 @@ it('opens with the full header even when the shared fullscreen flag was left on 
     view.unmount()
     await act(async () => resolveDownload(originalBytes))
 })
+
+// AT-3341: MCP writes as the user who has the note open, so `lastEditorId` is our own id.
+describe('content written by the server while the note is open', () => {
+    const noteAt = (lastEditionDate, serverContentRevision, lastEditorId = 'user') => ({
+        ...{ ...props.note, lastEditionDate, lastEditorId, serverContentRevision },
+    })
+    // The stored document after an edit that started from what this editor loaded.
+    const storedWith = text => {
+        const doc = new Y.Doc()
+        Y.applyUpdate(doc, mockSeed)
+        doc.getText('quill').insert(0, text)
+        return Y.encodeStateAsUpdate(doc)
+    }
+    const openNote = async (note, { finishLoading = true } = {}) => {
+        let view
+        await act(async () => {
+            view = render(<NotesEditorView {...props} note={note} />)
+        })
+        if (finishLoading) {
+            await act(async () => resolveDownload(mockSeed))
+            mockDownload.mockClear()
+            mockSave.mockClear()
+        }
+        const receive = next => act(async () => view.rerender(<NotesEditorView {...props} note={next} />))
+        return { view, receive }
+    }
+    const text = () => exportRef.getEditor().getText()
+
+    it('appears in a clean editor without a local save', async () => {
+        const { view, receive } = await openNote(noteAt(1, 'r1'))
+        await receive(noteAt(2, 'r2'))
+        expect(mockDownload).toHaveBeenCalledTimes(1)
+        await act(async () => resolveDownload(storedWith('MCP ')))
+        expect(text()).toBe('MCP Cached Original\n')
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(15000)
+        })
+        expect(mockSave).not.toHaveBeenCalled() // received text is not this user's edit (AT-2340)
+        view.unmount()
+    })
+
+    it('is noticed even when this editor stamped a newer edition over it', async () => {
+        const { view, receive } = await openNote(noteAt(5, 'r1'))
+        await receive(noteAt(5, 'r2'))
+        expect(mockDownload).toHaveBeenCalledTimes(1)
+        view.unmount()
+    })
+
+    it('merges into unsaved typing, which the next autosave stores together with it', async () => {
+        const { view, receive } = await openNote(noteAt(1, 'r1'))
+        act(() => exportRef.getEditor().insertText(7, 'TYPED ', 'user'))
+        await receive(noteAt(2, 'r2'))
+        await act(async () => resolveDownload(storedWith('MCP ')))
+        expect(text()).toBe('MCP Cached TYPED Original\n')
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(15000)
+        })
+        expect(mockSave).toHaveBeenCalledTimes(1)
+        const saved = new Y.Doc()
+        Y.applyUpdate(saved, mockSave.mock.calls[0][2])
+        expect(saved.getText('quill').toString()).toBe('MCP Cached TYPED Original\n')
+        view.unmount()
+    })
+
+    it('appears when an autosave is the first to find it', async () => {
+        const { view } = await openNote(noteAt(1, 'r1'))
+        act(() => exportRef.getEditor().insertText(7, 'TYPED ', 'user'))
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(15000)
+        })
+        const { onStoredContent, uploadBase } = mockSave.mock.calls[0][6]
+        expect(uploadBase).toEqual({})
+        await act(async () => onStoredContent(storedWith('MCP ')))
+        expect(text()).toBe('MCP Cached TYPED Original\n')
+        view.unmount()
+        expect(() => onStoredContent(storedWith('Late '))).not.toThrow()
+    })
+
+    it('is not missed when it arrives while the note is still opening', async () => {
+        mockSeed = Y.encodeStateAsUpdate(new Y.Doc()) // nothing cached: the editor waits for the download
+        const { view, receive } = await openNote(noteAt(1, 'r1'), { finishLoading: false })
+        await receive(noteAt(2, 'r2'))
+        const finishOpening = resolveDownload
+        await act(async () => finishOpening(originalBytes))
+        expect(mockDownload).toHaveBeenCalledTimes(2)
+        view.unmount()
+    })
+
+    it('is not downloaded for our own saves, other field changes or the revision we opened with', async () => {
+        const { view, receive } = await openNote(noteAt(1, 'r1'))
+        await receive(noteAt(2, 'r1'))
+        await receive({ ...noteAt(3, 'r1'), title: 'Renamed' })
+        expect(mockDownload).not.toHaveBeenCalled()
+        await receive(noteAt(4, 'r1', 'someone-else')) // a collaborator, as before
+        expect(mockDownload).toHaveBeenCalledTimes(1)
+        view.unmount()
+    })
+
+    it('stops with the editor: a download that ends after closing changes nothing', async () => {
+        const { view, receive } = await openNote(noteAt(1, 'r1'))
+        await receive(noteAt(2, 'r2'))
+        view.unmount()
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        await act(async () => resolveDownload(storedWith('MCP ')))
+        window.dispatchEvent(new Event('online'))
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(120000)
+        })
+        expect(mockDownload).toHaveBeenCalledTimes(1)
+        expect(mockSave).not.toHaveBeenCalled()
+        expect(warn).not.toHaveBeenCalled()
+        warn.mockRestore()
+    })
+})
+
+// The listener maps a note field by field, so a field it does not name never reaches the editor.
+it('keeps serverContentRevision in the note the listener delivers', () => {
+    const source = require('fs').readFileSync(require('path').resolve('utils/backends/firestore.js'), 'utf8')
+    const mapper = source.slice(
+        source.indexOf('export function mapNoteData'),
+        source.indexOf('export function mapGoalData')
+    )
+    expect(mapper).toMatch(/serverContentRevision: note\.serverContentRevision/)
+})

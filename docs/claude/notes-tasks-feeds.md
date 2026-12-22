@@ -61,6 +61,43 @@ successful: if the document update fails, the body has changed, the note documen
 `functions/Notes/onCreateNoteFunctions.test.js` and
 `functions/shared/NoteService.persistOrder.test.js`.
 
+## A note open in the editor follows edits made by the server (AT-3341)
+
+`update_note` (MCP, assistants) and the menubar push edit the stored Yjs file; they do not join the
+collaboration room. An open editor therefore learns of the edit only from the note document, and
+until AT-3341 it ignored exactly the MCP case: the refresh skipped every edition whose
+`lastEditorId` was the signed-in user, and an MCP client writes **as** that user. Worse, the editor's
+next autosave uploaded its own whole document over the file, so the confirmed MCP edit was erased.
+
+- **Signal**: every server-side content write stamps `serverContentRevision` on the note, after the
+  file is stored. Only `NoteService` writes it. `lastEditionDate` cannot carry this: the editor's own
+  autosave stamps it too and can replace a server value before it was ever delivered. `mapNoteData`
+  names fields one by one, so a new field must be added there or the editor never sees it. A new
+  server path that edits an existing note's content must stamp it.
+- **Live update**: `NotesEditorView` downloads the file when the revision changes
+  (`noteServerRefresh.js`: one download at a time, retry with backoff, resume on `online`, stops with
+  the editor) and applies it to the live `Y.Doc`. That is a CRDT union, so unsaved typing and the
+  caret stay, as with a human collaborator, and there is no conflict dialog. The received text is not
+  recorded as this user's edit (AT-2340).
+- **Autosave never replaces what it has not seen**: `setNoteData` uploads through
+  `utils/Notes/noteContentUpload.js`, which compares the file's generation with the one this editor
+  session stored last and merges the file in when they differ. Cost: one metadata read per save, and
+  a download only for the first save of a session or after somebody else stored something. If the
+  file cannot be read nothing is uploaded; the pending-upload marker and IndexedDB keep the edit.
+- **Server writes are conditional**: `functions/shared/noteContentStorage.js` commits with
+  `ifGenerationMatch` and on a conflict merges and retries. It never re-applies the edit (a prepend
+  would be duplicated). The browser SDK has no upload precondition, so an editor upload already under
+  way can still land on top; `confirmContentStored` checks once more right before the tool reports
+  success, and an open editor that received the edit live stores it again with its next save. What
+  remains is an upload that lands after that check from an editor that closes before it got the edit.
+- A prepend whose file could not be read or stored now fails the tool call. It used to report success,
+  and after a failed download it even stored the new text over the whole note.
+
+Pinned by `noteContentStorage.test.js`, `NoteService.test.js`, `noteContentUpload.test.js`,
+`noteServerRefresh.test.js`, `setNoteDataContentOnly.test.js`, `NotesEditorViewPerformance.test.js`, and end to end
+(real MCP server, emulators, real editor) by `browser-tests/at3341/`. The Storage emulator ignores
+`ifGenerationMatch`, so the precondition itself is covered by the unit tests only.
+
 ## Never read a note with `Y.Text.toString()` where a model or an offset is involved
 
 `toString()` concatenates string content only, so every embed (URL chip, mention, task tag,

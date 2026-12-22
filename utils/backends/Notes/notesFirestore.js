@@ -31,6 +31,7 @@ import { isBrowserOffline } from '../../connectionState'
 import { awaitWriteAck } from '../offlineWriteAck'
 import { getServerNow } from '../../serverClock'
 import { queueNoteUpload } from '../../Notes/noteUploadQueue'
+import { uploadNoteContent } from '../../Notes/noteContentUpload'
 import { clearPendingNoteUpload, registerPendingNoteUpload } from '../../Notes/pendingNoteUploads'
 import { stampCreatorAsFollower } from './noteCreationFollow'
 import ProjectHelper from '../../../components/SettingsView/ProjectsSettings/ProjectHelper'
@@ -405,6 +406,10 @@ export async function updateNoteHighlight(projectId, noteId, hasStar) {
  * durability safety net, but recording the local user as its last editor is
  * simply false, and it made every open client pay the full save fan-out for
  * text somebody else typed (AT-2340).
+ *
+ * The upload merges anything stored by somebody else since this editor's last one (AT-3341, see
+ * noteContentUpload.js). `options.uploadBase` is the editor session's object that remembers it, and
+ * `options.onStoredContent` receives the stored bytes when they held something new.
  */
 export async function setNoteData(
     objectId,
@@ -429,7 +434,13 @@ export async function setNoteData(
     const contentUploaded = options.deferContentUpload
         ? Promise.resolve(false)
         : queueNoteUpload(objectId, noteId, () =>
-              storageRef.child(`notesData/${objectId}/${noteId}`).put(encodedStateData)
+              uploadNoteContent({
+                  storageRef: storageRef.child(`notesData/${objectId}/${noteId}`),
+                  encodedState: encodedStateData,
+                  loadStored: () => getNoteData(objectId, noteId),
+                  base: options.uploadBase,
+                  onStoredContent: options.onStoredContent,
+              })
           )
               .then(() => {
                   // Metadata is queued before the bytes finish uploading. Publish a distinct

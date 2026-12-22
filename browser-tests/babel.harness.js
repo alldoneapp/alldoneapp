@@ -11,6 +11,9 @@
  * render components and measure the DOM, so the values are irrelevant and only
  * the names have to exist. Use the developer's real `.env` when there is one,
  * and fall back to the committed placeholder otherwise.
+ *
+ * A harness that talks to local emulators names its own values through HARNESS_ENV_FILE, so it can
+ * never pick up a developer's real project.
  */
 const fs = require('fs')
 const path = require('path')
@@ -19,7 +22,7 @@ const base = require('../web-bundler/babel.config.js')
 
 const ROOT_ENV = path.resolve(__dirname, '..', '.env')
 const FALLBACK_ENV = path.join(__dirname, 'env.harness')
-const envPath = fs.existsSync(ROOT_ENV) ? ROOT_ENV : FALLBACK_ENV
+const envPath = process.env.HARNESS_ENV_FILE || (fs.existsSync(ROOT_ENV) ? ROOT_ENV : FALLBACK_ENV)
 
 const isDotenvPlugin = plugin => Array.isArray(plugin) && String(plugin[0]).includes('react-native-dotenv')
 

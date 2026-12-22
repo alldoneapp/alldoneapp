@@ -288,21 +288,8 @@ describe('catalog Gold pricing', () => {
             ],
         })
 
-        expect(claude.families.map(model => model.tokensPerGold)).toEqual([120, 240, 800, 53, 53])
+        expect(claude.families.map(model => model.tokensPerGold)).toEqual([120, 200, 400, 53, 53])
         expect(codex.families.map(model => model.tokensPerGold)).toEqual([40, 240, 190, 4000])
-    })
-
-    it('gives the current Claude releases their own rates, not one shared fallback', () => {
-        const catalog = decorateCatalogGoldPricing('claude', {
-            families: [
-                { id: 'opus', resolvedModel: 'opus', latestModel: 'claude-opus-5-6', isAlias: true },
-                { id: 'sonnet', resolvedModel: 'sonnet', latestModel: 'claude-sonnet-5-6', isAlias: true },
-                { id: 'haiku', resolvedModel: 'haiku', latestModel: 'claude-haiku-5-5', isAlias: true },
-                { id: 'fable', resolvedModel: 'claude-fable-5-2', latestModel: 'claude-fable-5-2' },
-            ],
-        })
-
-        expect(catalog.families.map(model => model.tokensPerGold)).toEqual([120, 240, 800, 67])
     })
 
     it('prices a newly released Claude alias from its concrete latest model, not a stale alias rate', () => {

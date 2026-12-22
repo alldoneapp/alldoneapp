@@ -21,6 +21,7 @@ jest.mock('lib0/webcrypto', () => {
 const Y = require('yjs')
 
 const { NoteService, seedCurrentNoteFeedObject } = require('./NoteService')
+const { createStoredFile } = require('./storedNoteFileTestDouble')
 
 const createService = options =>
     new NoteService({
@@ -260,7 +261,7 @@ describe('NoteService patch storage updates', () => {
     test('updates storage content and metadata for a safe patch', async () => {
         let savedBuffer = null
         const file = {
-            exists: jest.fn(async () => [true]),
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [encodePlainContent('Hello old world')]),
             save: jest.fn(async buffer => {
                 savedBuffer = buffer
@@ -299,7 +300,7 @@ describe('NoteService patch storage updates', () => {
     test('converts markdown in patch replacement to Quill formatting', async () => {
         let savedBuffer = null
         const file = {
-            exists: jest.fn(async () => [true]),
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [encodePlainContent('Meeting Notes\nplaceholder')]),
             save: jest.fn(async buffer => {
                 savedBuffer = buffer
@@ -342,7 +343,7 @@ describe('NoteService patch storage updates', () => {
     test('keeps later patch edits aligned when markdown conversion changes length', async () => {
         let savedBuffer = null
         const file = {
-            exists: jest.fn(async () => [true]),
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [encodePlainContent('AAA\nBBB')]),
             save: jest.fn(async buffer => {
                 savedBuffer = buffer
@@ -376,7 +377,7 @@ describe('NoteService patch storage updates', () => {
 
     test('does not save storage or metadata when a patch is ambiguous', async () => {
         const file = {
-            exists: jest.fn(async () => [true]),
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [encodePlainContent('same same')]),
             save: jest.fn(async () => {}),
         }
@@ -403,14 +404,7 @@ describe('NoteService patch storage updates', () => {
     })
 
     test('ignores stray top-level content when valid patch edits are provided', async () => {
-        let savedBuffer = null
-        const file = {
-            exists: jest.fn(async () => [true]),
-            download: jest.fn(async () => [encodePlainContent('Keep old value')]),
-            save: jest.fn(async buffer => {
-                savedBuffer = buffer
-            }),
-        }
+        const file = createStoredFile(encodePlainContent('Keep old value'))
         const update = jest.fn(async () => {})
         const get = jest.fn(async () => ({
             exists: true,
@@ -437,7 +431,104 @@ describe('NoteService patch storage updates', () => {
         })
 
         expect(result.success).toBe(true)
-        expect(decodeContent(savedBuffer)).toBe('Keep new value')
+        expect(decodeContent(file.stored.bytes)).toBe('Keep new value')
+    })
+
+    // AT-3341: an MCP edit of a note that is open in the editor.
+    describe('writes that an open editor has to notice', () => {
+        const update = params => ({
+            noteId: 'note-1',
+            projectId: 'project-1',
+            currentNote: { id: 'note-1', title: 'Note' },
+            feedUser: { uid: 'user-1', displayName: 'Ada' },
+            ...params,
+        })
+        const patch = { mode: 'patch', edits: [{ type: 'replace_text', find: 'old', replaceWith: 'new' }] }
+        const setup = (file, onUpdate = () => {}) => {
+            const writes = []
+            const noteDoc = {
+                update: jest.fn(async data => {
+                    writes.push(data)
+                    await onUpdate(data)
+                }),
+                get: jest.fn(async () => ({ exists: true, data: () => ({}) })),
+            }
+            const service = createService({
+                moment: require('moment'),
+                storage: { bucket: jest.fn(() => ({ file: jest.fn(() => file) })) },
+                database: { doc: jest.fn(() => noteDoc) },
+            })
+            return { service, writes }
+        }
+
+        test('a prepend and a patch each stamp a new content revision, after the content is stored', async () => {
+            const file = createStoredFile(encodePlainContent('Keep old value'))
+            const storedAtStamp = []
+            const { service, writes } = setup(file, () => storedAtStamp.push(decodeContent(file.stored.bytes)))
+
+            await service.updateAndPersistNote(update({ content: 'Added' }))
+            await service.updateAndPersistNote(update(patch))
+
+            expect(writes).toHaveLength(2)
+            expect(writes[0].serverContentRevision).toBeTruthy()
+            expect(writes[1].serverContentRevision).toBeTruthy()
+            expect(writes[1].serverContentRevision).not.toBe(writes[0].serverContentRevision)
+            expect(storedAtStamp[0]).toContain('Added')
+            expect(storedAtStamp[1]).toContain('Keep new value')
+        })
+
+        test('a rename alone is not a content revision', async () => {
+            const { service, writes } = setup(createStoredFile(encodePlainContent('Text')))
+            await service.updateAndPersistNote(update({ title: 'Renamed' }))
+            expect(writes[0]).toMatchObject({ title: 'Renamed' })
+            expect(writes[0]).not.toHaveProperty('serverContentRevision')
+        })
+
+        test('merges with an editor save that lands between its read and its write', async () => {
+            const file = createStoredFile(encodePlainContent('Keep old value'))
+            file.beforeSave = () => file.editorSaves(doc => doc.getText('quill').insert(0, 'TYPED '))
+            const { service } = setup(file)
+
+            const result = await service.updateAndPersistNote(update(patch))
+
+            expect(result.success).toBe(true)
+            expect(decodeContent(file.stored.bytes)).toBe('TYPED Keep new value')
+        })
+
+        test('puts the edit back, and says so, when an editor save replaced it before the confirmation', async () => {
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+            const beforeEdit = encodePlainContent('Keep old value')
+            const file = createStoredFile(beforeEdit)
+            let overwritten = false
+            const { service, writes } = setup(file, () => {
+                if (overwritten) return
+                overwritten = true
+                // Encoded by an editor that never saw the edit.
+                file.editorSaves(doc => doc.getText('quill').insert(0, 'TYPED '), beforeEdit)
+            })
+
+            await service.updateAndPersistNote(update(patch))
+
+            expect(decodeContent(file.stored.bytes)).toBe('TYPED Keep new value')
+            expect(writes).toHaveLength(2)
+            expect(writes[1].serverContentRevision).not.toBe(writes[0].serverContentRevision)
+            warn.mockRestore()
+        })
+
+        test('does not confirm a prepend that could not be stored', async () => {
+            const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+            const file = createStoredFile(encodePlainContent('Precious'))
+            file.download.mockRejectedValue(new Error('storage unavailable'))
+            const { service, writes } = setup(file)
+
+            await expect(service.updateAndPersistNote(update({ content: 'Added' }))).rejects.toThrow(
+                /storage unavailable/
+            )
+            // It used to start from an empty document here and store that over the note.
+            expect(decodeContent(file.stored.bytes)).toBe('Precious')
+            expect(writes).toEqual([])
+            error.mockRestore()
+        })
     })
 
     test('returns a safe failure when patch mode has top-level content but no edits', async () => {
@@ -866,7 +957,8 @@ describe('NoteService notes with embeds', () => {
 
     const createStorageService = (buffer, onSave = () => {}) => {
         const file = {
-            exists: jest.fn(async () => [true]),
+            exists: jest.fn(async () => [true]), // getStorageContent
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [buffer]),
             save: jest.fn(async saved => onSave(saved)),
         }

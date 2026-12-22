@@ -102,6 +102,7 @@ import { setNoteData } from '../../../../utils/backends/Notes/notesFirestore'
 import { loadNoteContentWithRetry } from './noteContentLoader'
 import { createLocalFirstNoteSession } from './noteLocalFirst'
 import { createNoteCollaborationProvider } from './noteCollaborationProvider'
+import { createNoteServerRefresh } from './noteServerRefresh'
 import { storageIsMissingLocalState } from './noteCollaborationRecovery'
 import { createNoteLocalPersistence } from './noteLocalPersistence'
 import { isBrowserOffline } from '../../../../utils/connectionState'
@@ -251,6 +252,12 @@ const NotesEditorView = ({
     const maxLengthWarningDisplayed = useRef(false)
     const innerTasksIdsRef = useRef([])
     const lastSeenEditionDateRef = useRef(null)
+    // From the first render, i.e. before the content is downloaded: a revision that arrives while
+    // the note is still opening counts as new.
+    const seenServerRevisionRef = useRef(note?.serverContentRevision)
+    const serverRefreshRef = useRef(null)
+    // What this editor stored last (noteContentUpload.js).
+    const uploadBaseRef = useRef({})
     const noteCollabUnsubRef = useRef(null)
     const noteEditorPresenceRegisteredRef = useRef(false)
 
@@ -405,6 +412,13 @@ const NotesEditorView = ({
         }
     }
 
+    // The document is a CRDT, so this only ever adds what we do not have yet: unsaved local typing
+    // stays, and y-quill turns the difference into a remote change that keeps the caret.
+    const applyStoredContent = update => {
+        if (noteUnmountedRef.current || !ydoc.current || update.length === 0) return
+        Y.applyUpdate(ydoc.current, update, 'remote-storage-refresh')
+    }
+
     const captureSave = (local, closing = false) => {
         if (!ydoc.current || loadingRef.current || readOnlyRef.current) return null
         // Cached content is editable while Storage downloads. Do not upload a
@@ -430,6 +444,8 @@ const NotesEditorView = ({
             contentOnly: !local,
             pendingRevision,
             deferContentUpload,
+            uploadBase: uploadBaseRef.current,
+            onStoredContent: applyStoredContent,
         })
             .catch(error => {
                 console.warn('Note save could not be started; local persistence retains the changes', error)
@@ -1062,33 +1078,39 @@ const NotesEditorView = ({
     }, [readOnly])
 
     useEffect(() => {
-        if (!dataLoaded) return
-        if (lastSeenEditionDateRef.current === null) {
-            lastSeenEditionDateRef.current = note?.lastEditionDate ?? 0
-            return
+        const refresh = createNoteServerRefresh({
+            load: () =>
+                loadNoteContentWithRetry(() => Backend.getNoteData(projectId, note.id), { attemptTimeoutMs: 10000 }),
+            apply: applyStoredContent,
+            isOffline: isBrowserOffline,
+        })
+        serverRefreshRef.current = refresh
+        window.addEventListener('online', refresh.resume)
+        return () => {
+            window.removeEventListener('online', refresh.resume)
+            refresh.dispose()
         }
+    }, [])
 
-        const remoteEditionDate = note?.lastEditionDate ?? 0
-        if (remoteEditionDate <= lastSeenEditionDateRef.current) return
+    useEffect(() => {
+        if (!dataLoaded) return
 
-        lastSeenEditionDateRef.current = remoteEditionDate
+        // Written by the server, whoever it says the editor is: an MCP client writes as the very
+        // user who has the note open, so `lastEditorId` cannot tell it from our own save (AT-3341).
+        const serverRevision = note?.serverContentRevision
+        const writtenByServer = !!serverRevision && serverRevision !== seenServerRevisionRef.current
+        seenServerRevisionRef.current = serverRevision
 
-        // Local user's own edits already live in the Yjs doc via the WebSocket provider.
-        // Only pull from storage for out-of-band writes (e.g. the assistant editing via a Cloud Function).
-        if (note?.lastEditorId === loggedUser.uid) return
+        const editionDate = note?.lastEditionDate ?? 0
+        const previousEditionDate = lastSeenEditionDateRef.current
+        const newEdition = previousEditionDate !== null && editionDate > previousEditionDate
+        if (previousEditionDate === null || newEdition) lastSeenEditionDateRef.current = editionDate
+        // Our own edits already live in the Yjs doc. A collaborator's usually arrive through the
+        // collaboration server first; the stored copy covers the case where they did not.
+        const writtenByOther = newEdition && note?.lastEditorId !== loggedUser.uid
 
-        Backend.getNoteData(projectId, note.id)
-            .then(data => {
-                if (noteUnmountedRef.current || !ydoc.current) return
-                const update = new Uint8Array(data)
-                if (update.length > 0) {
-                    Y.applyUpdate(ydoc.current, update, 'remote-storage-refresh')
-                }
-            })
-            .catch(error => {
-                console.warn('Failed to refresh note from storage after remote edit', error)
-            })
-    }, [dataLoaded, note?.lastEditionDate, note?.lastEditorId])
+        if (writtenByServer || writtenByOther) serverRefreshRef.current?.request()
+    }, [dataLoaded, note?.serverContentRevision, note?.lastEditionDate, note?.lastEditorId])
 
     useEffect(() => {
         const editorElement = document.getElementsByClassName(`ql-editor-${note.id}`)[0]

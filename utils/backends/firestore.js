@@ -3711,6 +3711,9 @@ export function mapNoteData(noteId, note) {
         created: note.created ? note.created : Date.now(),
         lastEditorId: note.lastEditorId ? note.lastEditorId : '',
         lastEditionDate: note.lastEditionDate ? note.lastEditionDate : Date.now(),
+        // Set by NoteService on every content write from the server (MCP, assistants); an open
+        // editor follows it (AT-3341).
+        serverContentRevision: note.serverContentRevision || '',
         views: note.views ? note.views : 0,
         creatorId: note.creatorId ? note.creatorId : '',
         hasStar: hasStar,
