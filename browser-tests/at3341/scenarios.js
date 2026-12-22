@@ -143,6 +143,39 @@ exports['ordinary editing: own autosaves do not download the note again'] = asyn
     await editor.context.close()
 }
 
+exports['focus: an MCP edit neither expands the canvas nor takes the keyboard'] = async h => {
+    await h.seedNote('focus', 'Launch plan', BASE)
+    const editor = await h.openNote('focus')
+    const state = () =>
+        editor.page.evaluate(() => ({
+            inEditor: !!document.activeElement.closest('.ql-editor'),
+            fullHeader: document.body.innerText.includes('Backlinks'),
+            outside: document.getElementById('outside')?.value,
+        }))
+    await h.mcp('update_note', { ...target('focus'), content: 'While reading' })
+    await h.until(() => editor.shows('While reading'))
+    await h.wait(300)
+    const reading = await state()
+    h.check('a reader keeps the full header and no caret appears', reading.fullHeader && !reading.inEditor, reading)
+
+    // Somebody types next to the note, as in the side chat, after having had the caret in the text.
+    await editor.page.evaluate(() => {
+        const input = document.createElement('input')
+        input.id = 'outside'
+        input.style.cssText = 'position:fixed;top:0;right:0;z-index:9999'
+        document.body.appendChild(input)
+    })
+    await editor.page.click('#outside')
+    await editor.page.keyboard.type('before ')
+    await h.mcp('update_note', { ...target('focus'), content: 'While chatting' })
+    await h.until(() => editor.shows('While chatting'))
+    await h.wait(300)
+    await editor.page.keyboard.type('after')
+    const chatting = await state()
+    h.check('typing next to the note goes on where it was', chatting.outside === 'before after', chatting)
+    await editor.context.close()
+}
+
 exports['two people: both open editors follow, nobody is stamped as author of received text'] = async h => {
     await h.seedNote('shared', 'Launch plan', BASE)
     const first = await h.openNote('shared', 'user-1')

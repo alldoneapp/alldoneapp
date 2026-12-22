@@ -433,17 +433,18 @@ describe('content written by the server while the note is open', () => {
         doc.getText('quill').insert(0, text)
         return Y.encodeStateAsUpdate(doc)
     }
-    const openNote = async (note, { finishLoading = true } = {}) => {
+    const openNote = async (note, { finishLoading = true, setFullscreen = props.setFullscreen } = {}) => {
         let view
         await act(async () => {
-            view = render(<NotesEditorView {...props} note={note} />)
+            view = render(<NotesEditorView {...props} note={note} setFullscreen={setFullscreen} />)
         })
         if (finishLoading) {
             await act(async () => resolveDownload(mockSeed))
             mockDownload.mockClear()
             mockSave.mockClear()
         }
-        const receive = next => act(async () => view.rerender(<NotesEditorView {...props} note={next} />))
+        const receive = next =>
+            act(async () => view.rerender(<NotesEditorView {...props} note={next} setFullscreen={setFullscreen} />))
         return { view, receive }
     }
     const text = () => exportRef.getEditor().getText()
@@ -459,6 +460,29 @@ describe('content written by the server while the note is open', () => {
         })
         expect(mockSave).not.toHaveBeenCalled() // received text is not this user's edit (AT-2340)
         view.unmount()
+    })
+
+    it('leaves the focus and the layout to whoever had them', async () => {
+        const setFullscreen = jest.fn()
+        const input = document.body.appendChild(document.createElement('input'))
+        const { view, receive } = await openNote(noteAt(1, 'r1'), { setFullscreen })
+        act(() => input.focus())
+        // The browser keeps the note's selection when the focus moves to a control beside it.
+        exportRef.getEditor().selection.setNativeRange(exportRef.getEditor().root.firstChild, 0)
+        act(() => input.focus())
+        setFullscreen.mockClear()
+        await receive(noteAt(2, 'r2'))
+        await act(async () => resolveDownload(storedWith('MCP ')))
+        expect(text()).toBe('MCP Cached Original\n')
+        expect(document.activeElement).toBe(input)
+        expect(setFullscreen).not.toHaveBeenCalled()
+
+        act(() => exportRef.getEditor().focus())
+        await receive(noteAt(3, 'r3'))
+        await act(async () => resolveDownload(storedWith('Again ')))
+        expect(document.activeElement).toBe(exportRef.getEditor().root)
+        view.unmount()
+        input.remove()
     })
 
     it('is noticed even when this editor stamped a newer edition over it', async () => {

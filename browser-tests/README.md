@@ -994,10 +994,10 @@ that tapping the name opens the name editor. `--webkit` for WebKit; `--before` w
 End to end, nothing faked: the real MCP server class behind HTTP, called with `tools/call` as the same
 user who has the note open; the Auth, Firestore and Storage emulators (project
 `demo-alldone-at3341`, so no real project can be reached); a real y-websocket server; and the real
-`Sections` → `NotesEditorView` in Chromium fed by `Backend.watchNote`. 8 scenarios: clean editor
+`Sections` → `NotesEditorView` in Chromium fed by `Backend.watchNote`. 9 scenarios: clean editor
 (prepend and patch), unsaved typing plus an MCP edit (both stay, caret included), an autosave that
-starts before the MCP edit, an upload already in flight, ordinary autosaves (no extra download), two
-people, a closed note, and leaving the page right after typing. Needs Java for the emulators and
+starts before the MCP edit, an upload already in flight, ordinary autosaves (no extra download), focus
+(a reader keeps the header, typing beside the note goes on), two people, a closed note, and leaving the page right after typing. Needs Java for the emulators and
 `functions/node_modules`. `harness.env` is passed through `HARNESS_ENV_FILE`, so a developer's `.env` is never used.
 Child processes get a scrubbed environment. `--only <text>` runs one scenario, `--shots <dir>` takes
 screenshots.

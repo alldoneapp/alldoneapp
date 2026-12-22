@@ -77,7 +77,9 @@ next autosave uploaded its own whole document over the file, so the confirmed MC
 - **Live update**: `NotesEditorView` downloads the file when the revision changes
   (`noteServerRefresh.js`: one download at a time, retry with backoff, resume on `online`, stops with
   the editor) and applies it to the live `Y.Doc`. That is a CRDT union, so unsaved typing and the
-  caret stay, as with a human collaborator, and there is no conflict dialog. The received text is not
+  caret stay, as with a human collaborator, and there is no conflict dialog.
+  Quill focuses itself when it restores its selection after a change, so the previous focus is handed
+  back: the header stays for a reader and typing in the chat beside the note goes on. The received text is not
   recorded as this user's edit (AT-2340).
 - **Autosave never replaces what it has not seen**: `setNoteData` uploads through
   `utils/Notes/noteContentUpload.js`, which compares the file's generation with the one this editor

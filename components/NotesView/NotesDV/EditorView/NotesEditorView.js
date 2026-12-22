@@ -416,7 +416,16 @@ const NotesEditorView = ({
     // stays, and y-quill turns the difference into a remote change that keeps the caret.
     const applyStoredContent = update => {
         if (noteUnmountedRef.current || !ydoc.current || update.length === 0) return
-        Y.applyUpdate(ydoc.current, update, 'remote-storage-refresh')
+        const editorRoot = quillRef.current.root
+        const focused = document.activeElement
+        focusProgrammatically(() => {
+            Y.applyUpdate(ydoc.current, update, 'remote-storage-refresh')
+            // Quill restores its selection after a change, which also focuses the editor. Nobody asked
+            // for that: hand the focus back to whoever had it (the chat next to the note, or nobody).
+            if (editorRoot.contains(focused) || document.activeElement !== editorRoot) return
+            if (focused && focused !== document.body) focused.focus({ preventScroll: true })
+            else editorRoot.blur()
+        })
     }
 
     const captureSave = (local, closing = false) => {
