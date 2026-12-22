@@ -177,7 +177,7 @@ ever moved without that click.
 - **How sure Anna has to be is the user's choice** (owner 2026-12-21, two sliders since 2026-12-22): two sliders in
   one row, each from 50 to 95 % in steps of 5 (`DailyPlanCertainty.js`, `CERTAINTY_LEVELS`). **Ticked from** (80 % at
   first, `TRIAGE_THRESHOLD`): a task from this certainty starts ticked (where the project's predictions are reliable
-  and no goal was worked on yesterday). **Shown from** (50 % at first, `DEFAULT_SHOW_FROM`): a task between the two
+  and no goal was worked on yesterday). **Shown from** (60 % at first since 2026-12-22, owner; was 50 %; `DEFAULT_SHOW_FROM`): a task between the two
   values is listed unticked, a candidate the user can add. One slider pushes the other instead of crossing it
   (`changeThreshold`); both are kept per device (localStorage `dailyPlanCertainty`, `dailyPlanShowFrom`). The step
   stays while any task reaches 50 %, also when none reaches "shown from". The night stores `pTriage` for every task,

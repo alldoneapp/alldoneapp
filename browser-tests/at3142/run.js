@@ -318,10 +318,10 @@ async function main() {
                     await text(page, 'daily-plan-postpone-project-client'),
                     /0 of 3 ticked\s*prediction less reliable/
                 )
-                // Ticked from 80 %, shown from 50 %: the two 60 % tasks are listed, unticked.
+                // Ticked from 80 %, shown from 60 %: the two 60 % tasks are listed, unticked.
                 assert.equal(await page.locator('[data-testid^="daily-plan-postpone-date-"]').count(), 12)
                 assert.equal(await text(page, 'daily-plan-certainty-value'), '80%')
-                assert.equal(await text(page, 'daily-plan-show-from-value'), '50%')
+                assert.equal(await text(page, 'daily-plan-show-from-value'), '60%')
                 assert.match(await text(page, 'daily-plan-postpone-project-product'), /5 of 7 ticked/)
                 const sliders = await Promise.all(
                     ['certainty', 'show-from'].map(name => page.locator(tid(`daily-plan-${name}-slider`)).boundingBox())
@@ -410,7 +410,7 @@ async function main() {
                 await slider.fill('80')
                 assert.equal(await text(page, 'daily-plan-show-from-value'), '80%')
                 assert.equal(await rowCount(), 10)
-                await showFrom.fill('50')
+                await showFrom.fill('60')
                 assert.equal(await rowCount(), 12)
                 // Names as in the task lists; a tag opens its target and does not tick the row.
                 const linkRow = page.locator(tid('daily-plan-postpone-product:product-3'))

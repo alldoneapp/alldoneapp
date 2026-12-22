@@ -21,7 +21,7 @@ const PREDICTED_POSTPONE = ['postpone', 'someday']
 export const CERTAINTY_LEVELS = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95]
 export const DEFAULT_CERTAINTY = 80 // TRIAGE_THRESHOLD in inboxDayPrediction.js
 /** The second slider: from which certainty a task is still shown, unticked. */
-export const DEFAULT_SHOW_FROM = CERTAINTY_LEVELS[0]
+export const DEFAULT_SHOW_FROM = 60
 
 /** Days that must be measured before anything is suggested; until then the review explains the wait. */
 export const MIN_MEASURED_DAYS = 7
