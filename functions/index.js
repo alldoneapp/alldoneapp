@@ -8512,21 +8512,6 @@ exports.transcribeMeetingAudio = require('./Notes/transcribeMeeting').transcribe
 // RAMBLER DICTATION - audio → transcript → assistant-context LLM cleanup, returned to the input
 exports.processRambleSecondGen = require('./Assistant/processRamble').processRambleSecondGen
 
-// Scribe v3 Live dictation (functions/Assistant/scribeRealtime.js): a single-use ElevenLabs
-// token for the browser's live transcription socket.
-exports.createScribeRealtimeSessionSecondGen = onCall(
-    {
-        timeoutSeconds: 30,
-        memory: '256MiB',
-        region: 'europe-west1',
-        cors: true,
-    },
-    async request => {
-        const { createScribeRealtimeSession } = require('./Assistant/scribeRealtime')
-        return createScribeRealtimeSession({ auth: request.auth })
-    }
-)
-
 // Retention for the kept dictation recordings (functions/Assistant/dictationSamples.js): 30 days.
 // Also drops used and expired Scribe session documents.
 exports.cleanupExpiredDictationSamples = onSchedule(

@@ -42,9 +42,11 @@ jest.mock('./dictationSamples', () => ({
 }))
 
 const mockConsumeScribeSession = jest.fn()
+const mockCreateScribeRealtimeSession = jest.fn()
 jest.mock('./scribeRealtime', () => ({
     ...jest.requireActual('./scribeRealtime'),
     consumeScribeSession: (...args) => mockConsumeScribeSession(...args),
+    createScribeRealtimeSession: (...args) => mockCreateScribeRealtimeSession(...args),
 }))
 
 const mockLoadRambleCleanupContext = jest.fn()
@@ -716,6 +718,27 @@ describe('dictation samples (2026-12-21)', () => {
         mockSaveDictationSampleBounded.mockResolvedValue(null)
         const result = await callHandler()
         expect(result.text).toBe('cleaned text')
+    })
+})
+
+// 2026-12-22: the Scribe token comes from this function (the one the recording start warms up), not
+// from a second callable that could be cold.
+describe('Scribe session from the dictation function', () => {
+    test('scribeSession returns the session for the caller and transcribes nothing', async () => {
+        const session = { sessionId: 's1', token: 'sutkn_x', modelId: 'scribe_v3_live' }
+        mockCreateScribeRealtimeSession.mockResolvedValue(session)
+
+        await expect(callHandler({ scribeSession: true })).resolves.toEqual(session)
+
+        expect(mockCreateScribeRealtimeSession).toHaveBeenCalledWith({ auth: AUTH })
+        expect(mockTranscribeAudioBase64).not.toHaveBeenCalled()
+        expect(mockCleanupRamble).not.toHaveBeenCalled()
+        expect(mockDeductGold).not.toHaveBeenCalled()
+    })
+
+    test('scribeSession still requires a signed-in caller', async () => {
+        await expect(callHandler({ scribeSession: true }, null)).rejects.toMatchObject({ code: 'permission-denied' })
+        expect(mockCreateScribeRealtimeSession).not.toHaveBeenCalled()
     })
 })
 

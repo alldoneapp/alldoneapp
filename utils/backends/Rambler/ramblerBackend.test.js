@@ -3,7 +3,7 @@ jest.mock('../firestore', () => ({
     runHttpsCallableFunction: (...args) => mockRunHttpsCallableFunction(...args),
 }))
 
-import { processRamble, PROCESS_RAMBLE_TIMEOUT_MS } from './ramblerBackend'
+import { createScribeRealtimeSession, processRamble, PROCESS_RAMBLE_TIMEOUT_MS } from './ramblerBackend'
 
 describe('processRamble backend wrapper', () => {
     test('calls the callable with an explicit long timeout — the SDK default (~70s) is too short for audio + LLM', async () => {
@@ -23,5 +23,16 @@ describe('processRamble backend wrapper', () => {
         })
         expect(PROCESS_RAMBLE_TIMEOUT_MS).toBeGreaterThanOrEqual(120000)
         expect(result).toEqual({ text: 'cleaned' })
+    })
+})
+
+describe('createScribeRealtimeSession', () => {
+    test('asks the warmed dictation function, not a second callable (2026-12-22)', async () => {
+        await createScribeRealtimeSession()
+        expect(mockRunHttpsCallableFunction).toHaveBeenCalledWith(
+            'processRambleSecondGen',
+            { scribeSession: true },
+            expect.objectContaining({ timeout: expect.any(Number) })
+        )
     })
 })

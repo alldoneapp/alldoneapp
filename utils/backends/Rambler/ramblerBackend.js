@@ -31,9 +31,15 @@ export function processRamble({
 }
 
 // Scribe v3 Live (functions/Assistant/scribeRealtime.js): a single-use token for the live
-// transcription socket, plus the session id the dictation is later billed against.
+// transcription socket, plus the session id the dictation is later billed against. Served by
+// processRambleSecondGen itself (2026-12-22), the function the recording start already warms up,
+// so the live session does not wait for a second cold function.
 export function createScribeRealtimeSession() {
-    return runHttpsCallableFunction('createScribeRealtimeSessionSecondGen', {}, { timeout: SCRIBE_SESSION_TIMEOUT_MS })
+    return runHttpsCallableFunction(
+        'processRambleSecondGen',
+        { scribeSession: true },
+        { timeout: SCRIBE_SESSION_TIMEOUT_MS }
+    )
 }
 
 export { PROCESS_RAMBLE_TIMEOUT_MS }

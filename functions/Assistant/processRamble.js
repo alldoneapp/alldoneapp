@@ -279,6 +279,14 @@ const processRambleSecondGen = onCall(
             return handleRambleWarmup({ auth, projectId: data?.projectId })
         }
 
+        // Scribe v3 Live (2026-12-22): the single-use token for the live socket comes from this
+        // function, not a callable of its own, so the one instance the recording start warms up also
+        // serves the token and a cold second function can no longer delay the live session.
+        if (data?.scribeSession === true) {
+            const { createScribeRealtimeSession } = require('./scribeRealtime')
+            return createScribeRealtimeSession({ auth })
+        }
+
         const { projectId, audio, targetKind, currentText, language, mimeType, durationSeconds } = data || {}
         if (!projectId || typeof projectId !== 'string') {
             throw new HttpsError('invalid-argument', 'projectId is required')

@@ -552,12 +552,18 @@ the microphone to ElevenLabs while the user speaks, so the transcript exists whe
 the cleanup is left. The recording is still made and uploaded as before: it is the fallback and it
 feeds the kept samples.
 
-- **Token, never the key:** `createScribeRealtimeSessionSecondGen` (`functions/Assistant/scribeRealtime.js`)
-  checks auth and the Gold pre-check, mints a single-use token (`POST /v1/single-use-token/realtime_scribe`,
+- **Token, never the key:** `processRambleSecondGen({ scribeSession: true })` (handler
+  `createScribeRealtimeSession` in `functions/Assistant/scribeRealtime.js`) checks auth and the Gold pre-check, mints a single-use token (`POST /v1/single-use-token/realtime_scribe`,
   `xi-api-key`, `max_session_duration_seconds=330`), records `scribeSessions/{sessionId}` (Admin SDK
   only) and returns token, model `scribe_v3_live`, the app language (`de`/`en`/`es`, else Scribe
   detects) and up to 100 keyterms / 1000 chars from the shared dictation vocabulary. Needs
   `ELEVENLABS_API_KEY` in the functions env (`envFunctionsHelper.js`, GitLab `GOOGLE_FUNCTIONS_ENV_*`).
+- **One function, one cold start (2026-12-22):** the token used to come from a callable of its own,
+  `createScribeRealtimeSessionSecondGen`. That second function was never warmed, so a cold start
+  delayed `session_started` by seconds and a short take could hit the 5 s start timeout and fall back
+  to Deepgram. The token now comes from `processRambleSecondGen`, which the recording start already
+  warms (`warmRambleBackend`), and the separate callable is gone (it was never in production). Do not
+  split it out again without warming it too.
 - **Browser (`utils/scribeLiveTranscription.js`):** starts with the take in `useRambleRecorder` on the
   same stream; an AudioWorklet (ScriptProcessor fallback) taps the mic, a linear resampler makes
   16 kHz Int16, 250 ms chunks go over `wss://api.elevenlabs.io/v1/speech-to-text/realtime` with

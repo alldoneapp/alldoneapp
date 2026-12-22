@@ -9,7 +9,7 @@
  * ElevenLabs while the user speaks, so the transcript is ready when they stop and only the LLM
  * cleanup is left. The browser never sees the account key:
  *
- *   1. `createScribeRealtimeSessionSecondGen` mints a single-use ElevenLabs token (15 minutes, one
+ *   1. `processRambleSecondGen({ scribeSession: true })` mints a single-use ElevenLabs token (15 minutes, one
  *      connection, session capped at SCRIBE_MAX_SESSION_SECONDS) and records a session document
  *      `scribeSessions/{sessionId}` with its start time. Only the Admin SDK reads that collection.
  *   2. The browser streams 16 kHz PCM to the realtime WebSocket with that token.
@@ -134,7 +134,9 @@ async function consumeScribeSession({ db, userId, sessionId, now = Date.now() })
 }
 
 /**
- * Handler of `createScribeRealtimeSessionSecondGen`. Kept free of `onCall` so it is testable.
+ * Handler of `processRambleSecondGen({ scribeSession: true })` (2026-12-22; it was a callable of its
+ * own the day before). Served by the dictation function so the instance the recording start warms up
+ * also answers this, and no second cold function sits in front of the live session.
  * Returns what the browser needs to open the socket.
  */
 async function createScribeRealtimeSession({ auth, deps = {} }) {
