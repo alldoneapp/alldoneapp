@@ -514,9 +514,9 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
                     accessibilityRole: 'checkbox',
                 }).props.accessibilityState.checked
 
-        it('ticked from 80 %, shown unticked from 50 %; the numbers follow both sliders and every tick', async () => {
+        it('ticked from 80 %, shown unticked from 60 %; the numbers follow both sliders and every tick', async () => {
             const tree = await render({ loadInboxDay: () => day })
-            expect([percent(tree, 'certainty'), percent(tree, 'show-from')]).toEqual([80, 50])
+            expect([percent(tree, 'certainty'), percent(tree, 'show-from')]).toEqual([80, 60])
             // 60 %: a candidate the user can add.
             expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(true)
             expect(ticked(tree, 'product:a')).toBe(false)

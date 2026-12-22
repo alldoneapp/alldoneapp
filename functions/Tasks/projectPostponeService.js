@@ -250,4 +250,10 @@ async function executeProjectPostpone({ actorUserId, data, db = admin.firestore(
     return response
 }
 
-module.exports = { executeProjectPostpone, normalizeRequest, ProjectPostponeError }
+module.exports = {
+    buildGoalOperation,
+    executeProjectPostpone,
+    isGoalOnActorsToday,
+    normalizeRequest,
+    ProjectPostponeError,
+}
