@@ -108,6 +108,14 @@ readable (`unknown`).
   step (`getDateToMoveTaskInAutoPostpone(getPostponeStep(task))`). **Someday needs `confirmSomeday`**;
   otherwise the task is skipped and kept (`someday-not-confirmed`).
 - Subtasks of a postponed task move with it (as in `autoPostponeTaskCloud`).
+- **A goal goes with its last tasks on Today** (owner 2026-12-22, `readGoalsToMove`): when the plan postpones a goal's
+  tasks and none of the user's other open tasks of that goal (`currentReviewerId` = user, top level) is due today or
+  earlier, the goal moves to the **earliest** date those tasks got (Someday only when they all went there). Otherwise it
+  would stay on Today as an empty goal. Only goals on the user's Today through the user's **own** reminder, with the
+  project postpone's gates and write (`isGoalOnActorsToday`, `buildGoalOperation` from `projectPostponeService.js`):
+  only `assigneesReminderDate.<user>` and the goal's `timesPostponed` change, no cascade to other tasks. The goal
+  operation is in the same undo record, with `skipIfChanged`; the response has `updatedGoalCount`. The tasks query
+  has equality filters only (single-field indexes).
 - One undo record (`users/{uid}/undoActions/{requestId}`, max 450 operations, checked before the
   subtask reads); `requestId` makes Apply idempotent. Every operation has `skipIfChanged: true` and
   `requiredCurrentFields: { inDone: false }`.

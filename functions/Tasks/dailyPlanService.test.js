@@ -36,7 +36,7 @@ const task = fields => ({
 })
 
 // Minimal Firestore double: path-addressed docs, a transaction that records writes and applies
-// them on commit, and the one query loadSomedayHoldTaskKeys runs.
+// them on commit, the one query loadSomedayHoldTaskKeys runs and equality queries in a transaction.
 function buildDb({ docs = {}, failPlanQuery = false } = {}) {
     const store = new Map(Object.entries(docs).map(([path, data]) => [path, JSON.parse(JSON.stringify(data))]))
     const writes = []
@@ -61,9 +61,26 @@ function buildDb({ docs = {}, failPlanQuery = false } = {}) {
         if (value === '__delete__') delete current[parts[parts.length - 1]]
         else current[parts[parts.length - 1]] = value
     }
+    const whereQuery = (path, filters) => ({
+        query: { path, filters },
+        where: (field, op, value) => whereQuery(path, [...filters, [field, op, value]]),
+    })
+    const runQuery = ({ path, filters }) => {
+        reads.push(`${path}?${filters.map(([field, , value]) => `${field}=${value}`).join('&')}`)
+        const docs = [...store.entries()]
+            .filter(([key]) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/'))
+            .filter(([, data]) => filters.every(([field, op, value]) => op === '==' && data[field] === value))
+            .map(([key, data]) => ({
+                id: key.slice(path.length + 1),
+                ref: ref(key),
+                data: () => JSON.parse(JSON.stringify(data)),
+            }))
+        return { docs }
+    }
     const db = {
         doc: ref,
         collection: path => ({
+            where: (field, op, value) => whereQuery(path, [[field, op, value]]),
             orderBy: () => ({
                 limit: () => ({
                     get: async () => {
@@ -83,7 +100,7 @@ function buildDb({ docs = {}, failPlanQuery = false } = {}) {
             const result = await callback({
                 get: async reference => {
                     if (wrote) throw new Error('Firestore transactions require all reads before writes')
-                    return get(reference.path)
+                    return reference.query ? runQuery(reference.query) : get(reference.path)
                 },
                 update: (reference, data) => {
                     wrote = true
@@ -412,6 +429,108 @@ describe('executeApplyDailyPlan', () => {
         expect(fixture.store.get('items/p1/tasks/s2').dueDate).toBe(NOW - DAY)
         const subOperation = fixture.store.get('users/u1/undoActions/req-1').operations[1]
         expect(subOperation.requiredCurrentFields).toEqual({ inDone: false, parentId: 'parent' })
+    })
+
+    describe('a goal goes with its last tasks on Today (AT-3177)', () => {
+        const goal = fields => ({
+            assigneesIds: ['u1', 'u2'],
+            assigneesReminderDate: { u1: NOW - DAY, u2: NOW - DAY },
+            ownerId: 'ALL_USERS',
+            isPublicFor: [0],
+            progress: 0,
+            timesPostponed: 2,
+            ...fields,
+        })
+        const postpone = (taskId, destinationKey) => ({
+            projectId: 'p1',
+            taskId,
+            decision: 'postpone',
+            isObservedTask: false,
+            ...(destinationKey && { destinationKey }),
+        })
+        const suggestions = tasks => request(tasks, { mode: 'suggestions', offered: [] })
+        const goalPath = 'goals/p1/items/g1'
+
+        it('moves the goal to the earliest date its tasks got, and undo moves it back', async () => {
+            const fixture = buildDb({
+                docs: baseDocs(
+                    {
+                        'p1/tasks/a': task({ parentGoalId: 'g1' }),
+                        'p1/tasks/b': task({ parentGoalId: 'g1' }),
+                        'p1/tasks/later': task({ parentGoalId: 'g1', dueDate: NOW + 5 * DAY }),
+                        'p1/tasks/someoneElses': task({ parentGoalId: 'g1', currentReviewerId: 'u2' }),
+                        'p1/tasks/done': task({ parentGoalId: 'g1', inDone: true }),
+                    },
+                    { [goalPath]: goal() }
+                ),
+            })
+            const result = await apply(fixture, suggestions([postpone('a', '1m'), postpone('b', '1w')]))
+            const weekLater = fixture.store.get('items/p1/tasks/b').dueDate
+            expect(weekLater).toBe(NOW + 7 * DAY)
+            expect(result).toMatchObject({ updatedTaskCount: 2, updatedGoalCount: 1 })
+            expect(fixture.store.get(goalPath)).toMatchObject({
+                assigneesReminderDate: { u1: weekLater, u2: NOW - DAY },
+                timesPostponed: 3,
+            })
+            const action = fixture.store.get('users/u1/undoActions/req-1')
+            expect(action.label).toBe('Postponed 2 suggested tasks and 1 goals')
+            expect(action.operations[2]).toMatchObject({
+                objectType: 'goal',
+                projectId: 'p1',
+                objectId: 'g1',
+                before: { 'assigneesReminderDate.u1': NOW - DAY, timesPostponed: 2 },
+                after: { 'assigneesReminderDate.u1': weekLater, timesPostponed: 3 },
+                skipIfChanged: true,
+            })
+
+            await reverseAction({ db: fixture.db, userId: 'u1', actionId: 'req-1', direction: 'undo' })
+            expect(fixture.store.get(goalPath)).toMatchObject({
+                assigneesReminderDate: { u1: NOW - DAY, u2: NOW - DAY },
+                timesPostponed: 2,
+            })
+        })
+
+        it("leaves the goal while one of the user's tasks of it stays on Today", async () => {
+            const fixture = buildDb({
+                docs: baseDocs(
+                    {
+                        'p1/tasks/a': task({ parentGoalId: 'g1' }),
+                        'p1/tasks/stays': task({ parentGoalId: 'g1' }),
+                    },
+                    { [goalPath]: goal() }
+                ),
+            })
+            const result = await apply(fixture, suggestions([postpone('a', '1w')]))
+            expect(result.updatedGoalCount).toBe(0)
+            expect(fixture.store.get(goalPath).assigneesReminderDate.u1).toBe(NOW - DAY)
+        })
+
+        it("leaves a goal that is not on the user's Today through the user's own reminder", async () => {
+            const fixture = buildDb({
+                docs: baseDocs(
+                    { 'p1/tasks/a': task({ parentGoalId: 'g1' }), 'p1/tasks/b': task({ parentGoalId: 'g2' }) },
+                    {
+                        [goalPath]: goal({ assigneesReminderDate: { u1: NOW + 2 * DAY } }),
+                        'goals/p1/items/g2': goal({ progress: 100 }),
+                    }
+                ),
+            })
+            const result = await apply(fixture, suggestions([postpone('a', '1w'), postpone('b', '1w')]))
+            expect(result.updatedGoalCount).toBe(0)
+            expect(fixture.store.get(goalPath).assigneesReminderDate.u1).toBe(NOW + 2 * DAY)
+            expect(fixture.store.get('goals/p1/items/g2').assigneesReminderDate.u1).toBe(NOW - DAY)
+        })
+
+        it('sends the goal to Someday with tasks that all went there, without counting a postpone', async () => {
+            const fixture = buildDb({
+                docs: baseDocs({ 'p1/tasks/a': task({ parentGoalId: 'g1' }) }, { [goalPath]: goal() }),
+            })
+            await apply(fixture, suggestions([{ ...postpone('a', 'someday'), confirmSomeday: true }]))
+            expect(fixture.store.get(goalPath)).toMatchObject({
+                assigneesReminderDate: { u1: BACKLOG },
+                timesPostponed: 2,
+            })
+        })
     })
 
     it('is idempotent per requestId', async () => {
