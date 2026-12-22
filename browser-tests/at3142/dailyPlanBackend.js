@@ -69,7 +69,7 @@ export const loadTodayInboxDay = async () => {
             ...[3, 5, 6, 11, 12].map(index => sure('product', index, true)),
             ...[1, 2, 3].map(index => sure('client', index, false)),
             ...[2, 4].map(index => sure('home', index, true)),
-            // Only offered when the slider asks for less certainty.
+            // Shown unticked from 50 %; ticked once "Ticked from" goes down to 60 %.
             ...[7, 8].map(index => ({
                 key: `product:product-${index}`,
                 prediction: { rec: 'keep', pTriage: 0.6, preselect: false, hardLimits: [] },

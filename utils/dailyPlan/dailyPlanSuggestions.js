@@ -6,8 +6,9 @@
  * and read from today's `users/{uid}/inboxDays/{date}`. It covers the list as it was at midnight, so
  * everything that would keep a task on Today is checked again here against its current state.
  *
- * The user decides with a slider how sure Anna has to be (`minConfidence`). `preselect`: in projects where such
- * predictions rarely hid a task the user then did, the rows start ticked, elsewhere unticked. A task of a goal the
+ * Two sliders (owner 2026-12-22): from which certainty a task starts ticked (80 % at first) and from which it is still
+ * shown, unticked, as a candidate the user can add (50 % at first). `preselect`: in projects where sure
+ * predictions rarely hid a task the user then did, the sure rows start ticked, elsewhere unticked. A task of a goal the
  * user worked on yesterday starts unticked everywhere (`continued`). Nothing moves until the user confirms the block.
  */
 
@@ -19,6 +20,8 @@ const PREDICTED_POSTPONE = ['postpone', 'someday']
 /** The slider: the least probability (in %) that the user postpones a task anyway. */
 export const CERTAINTY_LEVELS = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95]
 export const DEFAULT_CERTAINTY = 80 // TRIAGE_THRESHOLD in inboxDayPrediction.js
+/** The second slider: from which certainty a task is still shown, unticked. */
+export const DEFAULT_SHOW_FROM = CERTAINTY_LEVELS[0]
 
 /** Days that must be measured before anything is suggested; until then the review explains the wait. */
 export const MIN_MEASURED_DAYS = 7
@@ -69,21 +72,33 @@ const isProtectedNow = candidate =>
     isMilestoneImminent(candidate.milestone)
 
 /**
- * The candidates that belong into the block at this certainty (in %): `Map(key → { confidence, preselect, continued })`.
- * `goalWork`: what the user finished yesterday per goal (`countGoalWork`).
+ * The candidates shown from this certainty (in %): `Map(key → { confidence, preselect, continued, sure })`.
+ * `goalWork`: what the user finished yesterday per goal (`countGoalWork`). `sure`: it reaches `tickFrom`, so it may
+ * start ticked; below it the task is a candidate the user can add.
  */
-export const getSuggestedCandidates = (candidates, predictions, certainty = DEFAULT_CERTAINTY, goalWork = null) => {
+export const getSuggestedCandidates = (
+    candidates,
+    predictions,
+    showFrom = DEFAULT_CERTAINTY,
+    goalWork = null,
+    tickFrom = Math.max(showFrom, DEFAULT_CERTAINTY)
+) => {
     const suggested = new Map()
     if (!predictions) return suggested
     candidates.forEach(candidate => {
         const prediction = predictions[candidate.key]
-        if (prediction && prediction.confidence * 100 >= certainty && !isProtectedNow(candidate))
-            suggested.set(candidate.key, { ...prediction, continued: getGoalWork(candidate, goalWork) > 0 })
+        const percent = prediction ? prediction.confidence * 100 : 0
+        if (prediction && percent >= showFrom && !isProtectedNow(candidate))
+            suggested.set(candidate.key, {
+                ...prediction,
+                continued: getGoalWork(candidate, goalWork) > 0,
+                sure: percent >= tickFrom,
+            })
     })
     return suggested
 }
 
-const startsTicked = suggestion => !!suggestion?.preselect && !suggestion.continued
+const startsTicked = suggestion => !!suggestion?.sure && !!suggestion.preselect && !suggestion.continued
 
 /** A tick the user set wins; otherwise how the row starts. */
 const isTickedKey = (key, suggested, ticks) =>
@@ -139,21 +154,37 @@ export const buildSuggestionRequest = (view, suggested) => ({
 })
 
 const CERTAINTY_KEY = 'dailyPlanCertainty'
+const SHOW_FROM_KEY = 'dailyPlanShowFrom'
 
-/** The certainty chosen last on this device. */
-export const loadCertainty = () => {
+const load = (key, fallback) => {
     try {
-        const stored = Number(window.localStorage.getItem(CERTAINTY_KEY))
-        return CERTAINTY_LEVELS.includes(stored) ? stored : DEFAULT_CERTAINTY
+        const stored = Number(window.localStorage.getItem(key))
+        return CERTAINTY_LEVELS.includes(stored) ? stored : fallback
     } catch (error) {
-        return DEFAULT_CERTAINTY
+        return fallback
     }
 }
 
-export const storeCertainty = certainty => {
+const store = (key, value) => {
     try {
-        window.localStorage.setItem(CERTAINTY_KEY, String(certainty))
+        window.localStorage.setItem(key, String(value))
     } catch (error) {
         // Private mode: the choice lasts as long as the dialog.
     }
+}
+
+/** Both sliders as chosen last on this device; "shown from" never above "ticked from". */
+export const loadThresholds = () => {
+    const tickFrom = load(CERTAINTY_KEY, DEFAULT_CERTAINTY)
+    return { tickFrom, showFrom: Math.min(load(SHOW_FROM_KEY, DEFAULT_SHOW_FROM), tickFrom) }
+}
+
+/** One slider moved: the other follows when it would cross it. */
+export const changeThreshold = (thresholds, name, value) => {
+    const next = { ...thresholds, [name]: value }
+    if (name === 'tickFrom' && next.showFrom > value) next.showFrom = value
+    if (name === 'showFrom' && next.tickFrom < value) next.tickFrom = value
+    store(CERTAINTY_KEY, next.tickFrom)
+    store(SHOW_FROM_KEY, next.showFrom)
+    return next
 }

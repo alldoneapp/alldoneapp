@@ -174,11 +174,15 @@ ever moved without that click.
   postpone" writes the stored task directly. The date becomes a `destinationKey` (`toDestinationKey`): `1d` … `1y`,
   `someday`, or `YYYY-MM-DD` for any other day. Picking today unticks the task, any later date ticks it. Escape or a
   click beside the popup closes only the popup.
-- **How sure Anna has to be is the user's choice** (owner 2026-12-21): a slider from 50 to 95 % in steps of 5
-  (`DailyPlanCertainty.js`, `CERTAINTY_LEVELS`), 80 % at first (`TRIAGE_THRESHOLD`), then the last value on
-  that device (localStorage). The step stays while any task reaches 50 %, also when none reaches the chosen value. The night
-  stores `pTriage` for every task, so the slider needs nothing from the server. Owner's days 15–20 Dec, same-day
-  hits / done misses: 50 % 94.2 / 5.8, 70 % 96.7 / 3.3, 80 % 96.4 / 3.6, 95 % 98.5 / 1.5.
+- **How sure Anna has to be is the user's choice** (owner 2026-12-21, two sliders since 2026-12-22): two sliders in
+  one row, each from 50 to 95 % in steps of 5 (`DailyPlanCertainty.js`, `CERTAINTY_LEVELS`). **Ticked from** (80 % at
+  first, `TRIAGE_THRESHOLD`): a task from this certainty starts ticked (where the project's predictions are reliable
+  and no goal was worked on yesterday). **Shown from** (50 % at first, `DEFAULT_SHOW_FROM`): a task between the two
+  values is listed unticked, a candidate the user can add. One slider pushes the other instead of crossing it
+  (`changeThreshold`); both are kept per device (localStorage `dailyPlanCertainty`, `dailyPlanShowFrom`). The step
+  stays while any task reaches 50 %, also when none reaches "shown from". The night stores `pTriage` for every task,
+  so the sliders need nothing from the server; `offered[].preselected` records how each row started. Owner's days
+  15–20 Dec, same-day hits / done misses: 50 % 94.2 / 5.8, 70 % 96.7 / 3.3, 80 % 96.4 / 3.6, 95 % 98.5 / 1.5.
 - **What would be left for today** (`DailyPlanDayLoad.js`): open for today − postponed = would be left. Below it the
   **whole day**, finished + left ("81 tasks today: 15 finished + 66 left"), on a bar with the owner's zones
   (2026-12-21; `getDayLoad`, usually 44–55): **green** up to the most the user usually finishes (55), **yellow** up to

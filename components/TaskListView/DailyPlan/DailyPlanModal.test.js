@@ -497,23 +497,45 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
             ...inboxDay,
             tasks: [...inboxDay.tasks, sure('product:a', { rec: 'keep', pTriage: 0.6, preselect: false })],
         }
-        const slide = (tree, value) =>
+        const slide = (tree, value, slider = 'certainty') =>
             act(() =>
                 tree.root
-                    .find(node => node.props['data-testid'] === 'daily-plan-certainty-slider')
+                    .find(node => node.props['data-testid'] === `daily-plan-${slider}-slider`)
                     .props.onChange({ target: { value: String(value) } })
             )
+        const percent = (tree, slider) =>
+            params(textOf(tree, `daily-plan-${slider}-value`), 'dailyPlan certainty value').percent
         const left = tree => Number(textOf(tree, 'daily-plan-load-left'))
 
-        it('the slider changes the list, and the numbers follow it and every tick', async () => {
+        const ticked = (tree, key) =>
+            tree.root
+                .find(node => node.props.testID === `daily-plan-postpone-${key}`)
+                .findByProps({
+                    accessibilityRole: 'checkbox',
+                }).props.accessibilityState.checked
+
+        it('ticked from 80 %, shown unticked from 50 %; the numbers follow both sliders and every tick', async () => {
             const tree = await render({ loadInboxDay: () => day })
-            expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(false)
+            expect([percent(tree, 'certainty'), percent(tree, 'show-from')]).toEqual([80, 50])
+            // 60 %: a candidate the user can add.
+            expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(true)
+            expect(ticked(tree, 'product:a')).toBe(false)
             expect(left(tree)).toBe(7)
             slide(tree, 60)
-            expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(true)
+            expect(ticked(tree, 'product:a')).toBe(true)
             expect(left(tree)).toBe(6)
             press(tree, 'daily-plan-postpone-product:a')
             expect(left(tree)).toBe(7)
+            slide(tree, 65, 'show-from')
+            expect(exists(tree, 'daily-plan-postpone-product:a')).toBe(false)
+        })
+
+        it('one slider pushes the other instead of crossing it', async () => {
+            const tree = await render({ loadInboxDay: () => day })
+            slide(tree, 85, 'show-from')
+            expect([percent(tree, 'certainty'), percent(tree, 'show-from')]).toEqual([85, 85])
+            slide(tree, 55)
+            expect([percent(tree, 'certainty'), percent(tree, 'show-from')]).toEqual([55, 55])
         })
 
         it('shows how many tasks are too many against the zones, or that it fits', async () => {
@@ -554,13 +576,11 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
 
         it('keeps the step when nothing is left at this level, and remembers the level', async () => {
             const tree = await render({ loadInboxDay: () => day })
-            slide(tree, 95)
+            slide(tree, 95, 'show-from')
             expect(exists(tree, 'daily-plan-suggestions-none')).toBe(true)
             expect(textOf(tree, 'daily-plan-suggestions-apply')).toBe('dailyPlan suggestion continue')
             const again = await render({ loadInboxDay: () => day })
-            expect(params(textOf(again, 'daily-plan-certainty-value'), 'dailyPlan certainty value')).toEqual({
-                percent: 95,
-            })
+            expect([percent(again, 'certainty'), percent(again, 'show-from')]).toEqual([95, 95])
         })
     })
 

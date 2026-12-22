@@ -3,7 +3,9 @@ import {
     buildSuggestionRequest,
     buildSuggestionView,
     getHeldKeys,
+    changeThreshold,
     getSuggestedCandidates,
+    loadThresholds,
     readMeasuredDays,
     readPredictions,
 } from './dailyPlanSuggestions'
@@ -83,6 +85,27 @@ test('the certainty decides what is offered', () => {
     expect(keys(85)).toEqual(['team:a', 'team:b', 'work:c'])
     expect(keys(90)).toEqual(['team:a', 'team:b'])
     expect(keys(95)).toEqual([])
+})
+
+test('below "ticked from" a task is shown but starts unticked', () => {
+    const { candidates, projectIds } = setup()
+    const suggested = getSuggestedCandidates(candidates, readPredictions(inboxDay), 50, null, 90)
+    const view = buildSuggestionView(candidates, projectIds, suggested)
+    expect(view.rows.map(row => row.key)).toEqual(['team:a', 'team:b', 'team:other', 'work:c'])
+    expect(view.ticked.map(row => row.key)).toEqual(['team:a', 'team:b'])
+    expect(suggested.get('team:other').sure).toBe(false)
+    expect([...getHeldKeys(suggested)]).toEqual(['team:a', 'team:b'])
+})
+
+test('the sliders are remembered and never cross', () => {
+    window.localStorage.clear()
+    expect(loadThresholds()).toEqual({ tickFrom: 80, showFrom: 50 })
+    expect(changeThreshold({ tickFrom: 80, showFrom: 50 }, 'showFrom', 90)).toEqual({ tickFrom: 90, showFrom: 90 })
+    expect(changeThreshold({ tickFrom: 90, showFrom: 90 }, 'tickFrom', 70)).toEqual({ tickFrom: 70, showFrom: 70 })
+    expect(loadThresholds()).toEqual({ tickFrom: 70, showFrom: 70 })
+    window.localStorage.setItem('dailyPlanShowFrom', '95') // an older value above "ticked from"
+    expect(loadThresholds()).toEqual({ tickFrom: 70, showFrom: 70 })
+    window.localStorage.clear()
 })
 
 test('preselected tasks are not proposed as a Must', () => {

@@ -28,11 +28,11 @@ import {
     getSuggestedCandidates,
     isSuggestionTicked,
     CERTAINTY_LEVELS,
-    loadCertainty,
+    changeThreshold,
+    loadThresholds,
     MIN_MEASURED_DAYS,
     readMeasuredDays,
     readPredictions,
-    storeCertainty,
 } from '../../../utils/dailyPlan/dailyPlanSuggestions'
 import { getThroughput } from '../../../utils/dailyPlan/dailyThroughput'
 import {
@@ -175,7 +175,7 @@ export function DailyPlanDialog({
 
     const [ticks, setTicks] = useState({})
     const [destinations, setDestinations] = useState({})
-    const [certainty, setCertainty] = useState(loadCertainty)
+    const [thresholds, setThresholds] = useState(loadThresholds)
     const [priorities, setPriorities] = useState({})
     // Anna's nightly prediction. `lateDay`: it arrived after the plan was shown and is taken over when the user
     // opens the first step, so the proposed Must tasks do not change under their finger.
@@ -258,8 +258,8 @@ export function DailyPlanDialog({
     const measuredDays = readMeasuredDays(lateDay || inboxDay)
     const latePredictions = useMemo(() => readPredictions(lateDay), [lateDay])
     const suggested = useMemo(
-        () => getSuggestedCandidates(candidates, predictions, certainty, goalWork),
-        [candidates, predictions, certainty, goalWork]
+        () => getSuggestedCandidates(candidates, predictions, thresholds.showFrom, goalWork, thresholds.tickFrom),
+        [candidates, predictions, thresholds, goalWork]
     )
     // The step stays while the slider offers something at any level, also when nothing is left at this one.
     const hasSuggestions = useMemo(
@@ -277,7 +277,7 @@ export function DailyPlanDialog({
         () => buildSuggestionView(candidates, projectIds, suggested, { ticks, destinations, priorities }),
         [candidates, projectIds, suggested, ticks, destinations, priorities]
     )
-    // `ticks` and `certainty` only change in the first step, so the proposal stays as it is while the user reviews it.
+    // `ticks` and `thresholds` only change in the first step, so the proposal stays as it is while the user reviews it.
     const proposal = useMemo(
         () => proposeMust(candidates, getHeldKeys(suggested, ticks), goalWork),
         [candidates, suggested, ticks, goalWork]
@@ -296,10 +296,7 @@ export function DailyPlanDialog({
         setTicked([row], destinationKey !== null)
         if (destinationKey) setDestinations(previous => ({ ...previous, [row.key]: destinationKey }))
     }
-    const changeCertainty = value => {
-        setCertainty(value)
-        storeCertainty(value)
-    }
+    const changeThresholds = (name, value) => setThresholds(previous => changeThreshold(previous, name, value))
     const tapPriority = (row, priority) =>
         setPriorities(previous => ({ ...previous, [row.key]: togglePriority(row, priority) }))
 
@@ -399,8 +396,9 @@ export function DailyPlanDialog({
             <View testID="daily-plan-suggestions">
                 {!!suggestionResultText && <View style={{ marginBottom: 12 }}>{suggestionResultText}</View>}
                 <DailyPlanCertainty
-                    certainty={certainty}
-                    onChange={changeCertainty}
+                    tickFrom={thresholds.tickFrom}
+                    showFrom={thresholds.showFrom}
+                    onChange={changeThresholds}
                     leftCount={candidates.length - tickedCount}
                     openCount={candidates.length}
                     throughput={throughput}

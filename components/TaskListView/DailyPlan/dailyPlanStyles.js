@@ -229,6 +229,17 @@ export const planStyles = StyleSheet.create({
         color: '#ffffff',
     },
     // How sure Anna has to be
+    certaintyRow: {
+        flexDirection: 'row',
+        columnGap: 16,
+        marginTop: 8,
+    },
+    // "grow from zero": width 0 + flexGrow (index.html resets flex-basis)
+    certaintyColumn: {
+        width: 0,
+        flexGrow: 1,
+        minWidth: 0,
+    },
     certaintyLine: {
         flexDirection: 'row',
         justifyContent: 'space-between',

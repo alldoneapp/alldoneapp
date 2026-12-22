@@ -318,7 +318,17 @@ async function main() {
                     await text(page, 'daily-plan-postpone-project-client'),
                     /0 of 3 ticked\s*prediction less reliable/
                 )
-                assert.equal(await page.locator('[data-testid^="daily-plan-postpone-date-"]').count(), 10)
+                // Ticked from 80 %, shown from 50 %: the two 60 % tasks are listed, unticked.
+                assert.equal(await page.locator('[data-testid^="daily-plan-postpone-date-"]').count(), 12)
+                assert.equal(await text(page, 'daily-plan-certainty-value'), '80%')
+                assert.equal(await text(page, 'daily-plan-show-from-value'), '50%')
+                assert.match(await text(page, 'daily-plan-postpone-project-product'), /5 of 7 ticked/)
+                const sliders = await Promise.all(
+                    ['certainty', 'show-from'].map(name => page.locator(tid(`daily-plan-${name}-slider`)).boundingBox())
+                )
+                assert(Math.abs(sliders[0].y - sliders[1].y) < 2, 'the two sliders are not in one row')
+                assert(sliders[0].x + sliders[0].width < sliders[1].x, 'the two sliders overlap')
+                assert(sliders[1].width > 120, `the sliders are too narrow (${sliders[1].width})`)
                 // Goal cards start at the project line, and all rows at one edge just inside them.
                 const lefts = await page.evaluate(() =>
                     ['project-', 'product:', 'client:', 'home:'].map(name => [
@@ -383,16 +393,25 @@ async function main() {
                 assert.match(groups[0][1], /^40%\s*Launch\s+the\s+new/)
                 assert.match(groups[1][1], /^General tasks/)
                 const rowCount = () => page.locator('[data-testid^="daily-plan-postpone-date-"]').count()
+                const showFrom = page.locator(tid('daily-plan-show-from-slider'))
                 assert.equal(await numbers(), 7)
                 await slider.fill('60')
                 assert.equal(await rowCount(), 12)
                 assert.equal(await numbers(), 9)
                 await slider.fill('95')
-                assert.equal(await rowCount(), 0)
+                assert.equal(await rowCount(), 12)
                 assert.equal(await numbers(), 0)
-                await shot(page, `9-nothing-sure-${label}`)
-                await slider.fill('80')
+                await showFrom.fill('65')
                 assert.equal(await rowCount(), 10)
+                await showFrom.fill('95')
+                assert.equal(await rowCount(), 0)
+                await shot(page, `9-nothing-sure-${label}`)
+                // "Ticked from" below "shown from" pulls it along.
+                await slider.fill('80')
+                assert.equal(await text(page, 'daily-plan-show-from-value'), '80%')
+                assert.equal(await rowCount(), 10)
+                await showFrom.fill('50')
+                assert.equal(await rowCount(), 12)
                 // Names as in the task lists; a tag opens its target and does not tick the row.
                 const linkRow = page.locator(tid('daily-plan-postpone-product:product-3'))
                 assert.equal(await linkRow.locator('a[href="https://example.com/issues/42"]').count(), 1)
@@ -429,7 +448,13 @@ async function main() {
                 await isOpen(true)
                 // On another row (the sheet leaves only the header free): the popup closes, the row keeps its tick.
                 const before = await text(page, 'daily-plan-suggestions-apply')
-                const row = await page.locator(tid('daily-plan-postpone-product:product-12')).boundingBox()
+                // A visible row below the chip's (the list is longer than the desktop window).
+                const row = await page.evaluate(height => {
+                    const boxes = ['product-11', 'product-12', 'product-5', 'product-6']
+                        .map(id => document.querySelector(`[data-testid="daily-plan-postpone-product:${id}"]`))
+                        .map(node => node.getBoundingClientRect())
+                    return boxes.find(box => box.y > 0 && box.y + box.height < height - 100)
+                }, viewport.height)
                 await page.mouse.click(row.x + 10, viewport.width > 600 ? row.y + row.height / 2 : 60)
                 await isOpen(false)
                 assert.equal(await text(page, 'daily-plan-suggestions-apply'), before)
@@ -455,7 +480,8 @@ async function main() {
                 await page.waitForSelector(tid('daily-plan-must'))
                 const [call] = await page.evaluate(() => window.__suggestionCalls)
                 assert.equal(call.tasks.length, count - 1)
-                assert.equal(call.offered.length, 10)
+                assert.equal(call.offered.length, 12)
+                assert.equal(call.offered.filter(item => item.preselected).length, 7)
                 const picked = call.tasks.find(item => item.taskId === 'product-3')
                 assert.match(picked.destinationKey, /^\d{4}-\d{2}-\d{2}$/)
                 const after = await assertCounts(page, 'after suggestions')
@@ -477,9 +503,11 @@ async function main() {
                 await page.waitForSelector(tid('daily-plan-pill'))
                 await page.click(tid('daily-plan-pill'))
                 await page.waitForSelector(tid('daily-plan-suggestions'))
-                const rowsAt80 = await rowCount()
+                const tickedNow = async () =>
+                    Number((await text(page, 'daily-plan-suggestions-apply')).match(/\d+/)?.[0] || 0)
+                const tickedAt80 = await tickedNow()
                 await page.locator(tid('daily-plan-certainty-slider')).fill('55')
-                assert.equal(await rowCount(), rowsAt80 + 2)
+                assert.equal(await tickedNow(), tickedAt80 + 2)
                 await shot(page, `10-postpone-more-${label}`)
                 await page.click(tid('daily-plan-suggestions-apply'))
                 await page.waitForSelector(tid('daily-plan-must'))
@@ -524,7 +552,7 @@ async function main() {
                 const page = await openPage(browser, base, 'scenario=suggestions&mobile&yesterday', viewport, problems)
                 await page.click(tid('daily-plan-open'))
                 await page.waitForSelector(tid('daily-plan-suggestions'))
-                assert.match(await text(page, 'daily-plan-postpone-project-product'), /4 of 5 ticked/)
+                assert.match(await text(page, 'daily-plan-postpone-project-product'), /4 of 7 ticked/)
                 const reason = /you worked on this goal (yesterday|on Friday)/
                 assert.match(await text(page, 'daily-plan-postpone-yesterday-product:product-5'), reason)
                 assert.equal(await page.locator('[data-testid^="daily-plan-postpone-yesterday-"]').count(), 1)
