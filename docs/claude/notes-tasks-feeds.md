@@ -81,24 +81,33 @@ next autosave uploaded its own whole document over the file, so the confirmed MC
   Quill focuses itself when it restores its selection after a change, so the previous focus is handed
   back: the header stays for a reader and typing in the chat beside the note goes on. The received text is not
   recorded as this user's edit (AT-2340).
-- **Autosave never replaces what it has not seen**: `setNoteData` uploads through
-  `utils/Notes/noteContentUpload.js`, which compares the file's generation with the one this editor
-  session stored last and merges the file in when they differ. Cost: one metadata read per save, and
-  a download only for the first save of a session or after somebody else stored something. If the
-  file cannot be read nothing is uploaded; the pending-upload marker and IndexedDB keep the edit.
-- **Server writes are conditional**: `functions/shared/noteContentStorage.js` commits with
-  `ifGenerationMatch` and on a conflict merges and retries. It never re-applies the edit (a prepend
-  would be duplicated). The browser SDK has no upload precondition, so an editor upload already under
-  way can still land on top; `confirmContentStored` checks once more right before the tool reports
-  success, and an open editor that received the edit live stores it again with its next save. What
-  remains is an upload that lands after that check from an editor that closes before it got the edit.
+- **An editor's save is committed by the server**: `setNoteData` and the catch-up sweep send the
+  document to the callable `saveNoteContent` (`functions/Notes/saveNoteContent.js`, client side
+  `utils/Notes/noteContentUpload.js`), which merges it into the stored one and commits it. **The browser
+  must not `put` a note body**: its SDK has no upload precondition, so any check beforehand is
+  outdated by the time a slow upload lands. That was the last way to lose a confirmed edit: autosave
+  stalls, the note is closed, MCP confirms, the old upload lands, and no editor is left to repair it.
+  The callable decides access exactly like `storage.notes.rules` (`decideNoteRoomAccess`). It returns
+  what the stored note had more, so an open editor shows it. Repeating a save is always safe.
+- **All commits are conditional**: `functions/shared/noteContentStorage.js` commits MCP edits and
+  editor saves alike with `ifGenerationMatch`, and on a conflict merges and retries. It never
+  re-applies an edit (a prepend would be duplicated).
+- **A failed save is not silent**: the text stays in y-indexeddb and on the pending list, and
+  `NotesOfflineCatchUp` retries after 5s, then with growing pauses, also when the note is closed. If a
+  retry fails while online, `ConnectionStateToast` says that a note is not synced (`noteSaveRecovery.js`).
+- **Direct browser writes that remain**: the empty body of a new note, a restored version (a
+  replacement on purpose) and the copy written when a note moves to another project. Tabs still running
+  a client from before AT-3341 also upload directly until they reload; for them
+  `confirmContentStored` checks once more right before the tool reports success.
 - A prepend whose file could not be read or stored now fails the tool call. It used to report success,
   and after a failed download it even stored the new text over the whole note.
 
-Pinned by `noteContentStorage.test.js`, `NoteService.test.js`, `noteContentUpload.test.js`,
-`noteServerRefresh.test.js`, `setNoteDataContentOnly.test.js`, `NotesEditorViewPerformance.test.js`, and end to end
-(real MCP server, emulators, real editor) by `browser-tests/at3341/`. The Storage emulator ignores
-`ifGenerationMatch`, so the precondition itself is covered by the unit tests only.
+Pinned by `saveNoteContent.test.js`, `noteContentStorage.test.js`, `NoteService.test.js`,
+`noteContentUpload.test.js`, `NotesOfflineCatchUp.test.js`, `noteServerRefresh.test.js`,
+`setNoteDataContentOnly.test.js`, `NotesEditorViewPerformance.test.js`, and end to end (real MCP server,
+real callable, emulators, real editor) by `browser-tests/at3341/`. The Storage emulator ignores
+`ifGenerationMatch`, so that harness enforces it in front of the emulator; with
+`AT3341_NO_PRECONDITION=1` the commit-time scenario must fail.
 
 ## Never read a note with `Y.Text.toString()` where a model or an offset is involved
 

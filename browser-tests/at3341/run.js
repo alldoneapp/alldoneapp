@@ -95,14 +95,17 @@ html,body,#root{margin:0;height:100%;box-sizing:border-box;font-family:Roboto,Ar
 body{display:flex}#root{flex:1;display:flex}*{flex-basis:auto !important}</style></head>
 <body><div id="root"></div><script src="/harness.js"></script></body></html>`
 
-// Like the dev server: the app plus the Auth emulator on one origin.
+// Like the dev server: the app plus the Auth emulator and the callables on one origin.
 function serve() {
     fs.writeFileSync(path.join(BUILD_DIR, 'index.html'), HTML)
     const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
     const server = http.createServer((req, res) => {
         const url = decodeURIComponent(req.url.split('?')[0])
-        if (/^\/(emulator\/auth|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com)/.test(url)) {
-            const options = { host: '127.0.0.1', port: PORTS.auth, path: req.url, method: req.method }
+        const toAuth = /^\/(emulator\/auth|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com)/.test(url)
+        // The real callables run in mcpServer.js, next to the MCP server.
+        if (toAuth || url.startsWith('/emulator/functions/')) {
+            const port = toAuth ? PORTS.auth : PORTS.mcp
+            const options = { host: '127.0.0.1', port, path: req.url, method: req.method }
             const proxied = http.request({ ...options, headers: req.headers }, answer => {
                 res.writeHead(answer.statusCode, answer.headers)
                 answer.pipe(res)
@@ -133,6 +136,9 @@ const storedText = async noteId => {
     Y.applyUpdate(doc, new Uint8Array((await noteFile(noteId).download())[0]))
     return doc.getText('quill').toString()
 }
+// `POST /test/stall` holds the next note write inside the server, between its read and its commit.
+const controlServer = async action =>
+    (await fetch(`http://127.0.0.1:${PORTS.mcp}/test/${action}`, { method: 'POST' })).json()
 const noteDocument = async noteId => (await admin.firestore().doc(`noteItems/proj-1/notes/${noteId}`).get()).data()
 
 async function seed() {
@@ -210,13 +216,25 @@ async function createMcpClient(uid) {
     }
 }
 
-const isUpload = request => request.method() === 'POST' && /\/v0\/b\/.*[?&]name=notesData/.test(request.url())
+// The save of a note, whichever way it takes: the callable, or (before it existed) a direct upload.
+const isUpload = request =>
+    request.method() === 'POST' &&
+    (/\/saveNoteContent$/.test(request.url()) || /\/v0\/b\/.*[?&]name=notesData/.test(request.url()))
 const isDownload = request => request.method() === 'GET' && /notesData.*alt=media/.test(request.url())
 
 async function openNote(browser, port, noteId, uid = 'user-1', sameBrowser = null) {
     const context = sameBrowser || (await browser.newContext({ viewport: { width: 1180, height: 720 } }))
     const page = await context.newPage()
-    const session = { context, page, downloads: 0, uploads: 0, navigations: 0, errors: [], hold: null }
+    const session = {
+        context,
+        page,
+        downloads: 0,
+        uploads: 0,
+        navigations: 0,
+        errors: [],
+        hold: null,
+        failSaves: false,
+    }
     page.on('framenavigated', frame => frame === page.mainFrame() && session.navigations++)
     page.on('pageerror', error => session.errors.push(error.message))
     if (process.env.HARNESS_DEBUG) page.on('console', m => console.log(`[${uid}] ${m.type()}: ${m.text()}`))
@@ -229,6 +247,7 @@ async function openNote(browser, port, noteId, uid = 'user-1', sameBrowser = nul
             hold.hit()
             await hold.released
         }
+        if (session.failSaves && isUpload(request)) return route.abort()
         if (isUpload(request)) session.uploads++
         if (isDownload(request)) session.downloads++
         return route.continue().catch(() => {})
@@ -302,7 +321,11 @@ async function main() {
         { ready: /All emulators ready/, log: 'emulators.log' }
     )
     await start(process.execPath, [path.join(__dirname, 'mcpServer.js')], {
-        env: { PORT: String(PORTS.mcp), FUNCTIONS_EMULATOR: 'true' },
+        env: {
+            PORT: String(PORTS.mcp),
+            FUNCTIONS_EMULATOR: 'true',
+            AT3341_NO_PRECONDITION: process.env.AT3341_NO_PRECONDITION || '',
+        },
         ready: /MCP_READY/,
         log: 'mcp.log',
     })
@@ -317,7 +340,7 @@ async function main() {
     const browser = await playwright.chromium.launch()
     const mcp = await createMcpClient('user-1')
     const helpers = {
-        ...{ check, until, wait, mcp, seedNote, storedText, noteDocument, isUpload, isDownload },
+        ...{ check, until, wait, mcp, seedNote, storedText, noteDocument, isUpload, isDownload, controlServer },
         openNote: (noteId, uid, sameBrowser) => openNote(browser, server.address().port, noteId, uid, sameBrowser),
     }
     for (const [name, scenario] of Object.entries(require('./scenarios'))) {

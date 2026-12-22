@@ -1738,6 +1738,8 @@
     "Adding person": "Adding person",
     "Person could not be added": "Person could not be added. Please try again.",
     "Alldone is online": "Alldone is online",
+    "A note is not synced yet": "A note is not synced yet",
+    "Your latest changes to it are saved on this device. Alldone keeps trying to sync them.": "Your latest changes to it are saved on this device. Alldone keeps trying to sync them.",
     "Alldone is offline": "Alldone is offline",
     "This conversation is not available offline yet.": "This conversation is not available offline yet.",
     "You are offline. You can read saved messages and write a draft. Reconnect to send.": "You are offline. You can read saved messages and write a draft. Reconnect to send.",

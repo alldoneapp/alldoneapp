@@ -991,13 +991,17 @@ that tapping the name opens the name editor. `--webkit` for WebKit; `--before` w
 
 ### `at3341/` — an open note follows an `update_note` made over MCP
 
-End to end, nothing faked: the real MCP server class behind HTTP, called with `tools/call` as the same
-user who has the note open; the Auth, Firestore and Storage emulators (project
+End to end: the real MCP server class behind HTTP, called with `tools/call` as the same user who has the
+note open, and next to it the real `saveNoteContent` callable; the Auth, Firestore and Storage emulators (project
 `demo-alldone-at3341`, so no real project can be reached); a real y-websocket server; and the real
-`Sections` → `NotesEditorView` in Chromium fed by `Backend.watchNote`. 9 scenarios: clean editor
+`Sections` → `NotesEditorView` in Chromium fed by `Backend.watchNote`. One thing is added: the Storage emulator ignores
+`ifGenerationMatch`, so `mcpServer.js` enforces it as Cloud Storage does. 12 scenarios: clean editor
 (prepend and patch), unsaved typing plus an MCP edit (both stay, caret included), an autosave that
-starts before the MCP edit, an upload already in flight, ordinary autosaves (no extra download), focus
-(a reader keeps the header, typing beside the note goes on), two people, a closed note, and leaving the page right after typing. Needs Java for the emulators and
+starts before the MCP edit, a save already in flight, ordinary autosaves (no extra download), focus
+(a reader keeps the header, typing beside the note goes on), two people, a closed note, leaving the page right after typing, a note closed while its autosave hangs and before it
+heard of the MCP edit (held on the wire, and held in the server between read and commit), and a note
+closed while saving fails. `AT3341_NO_PRECONDITION=1` is the negative control: the commit scenario must
+then fail. Needs Java for the emulators and
 `functions/node_modules`. `harness.env` is passed through `HARNESS_ENV_FILE`, so a developer's `.env` is never used.
 Child processes get a scrubbed environment. `--only <text>` runs one scenario, `--shots <dir>` takes
 screenshots.

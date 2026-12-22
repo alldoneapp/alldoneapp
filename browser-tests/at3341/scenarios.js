@@ -72,13 +72,13 @@ exports['dirty editor: unsaved typing and the MCP edit both survive'] = async h 
 exports['autosave race: a save that starts before the MCP edit does not erase it'] = async h => {
     await h.seedNote('race', 'Launch plan', BASE)
     const editor = await h.openNote('race')
-    // The first Storage request of the autosave is on the wire when the MCP edit lands.
-    const hold = editor.holdNext(request => /127\.0\.0\.1:9199/.test(request.url()))
+    // The server holds the save between its read of the note and its commit when the MCP edit lands.
+    await h.controlServer('stall')
     await editor.typeAt('Third paragraph', ' TYPED')
-    await hold.reached
+    await h.controlServer('stalled')
     const prepend = await h.mcp('update_note', { ...target('race'), content: 'Racing MCP edit' })
     h.check('MCP confirms during the autosave', prepend.ok, prepend.message)
-    hold.release()
+    await h.controlServer('release')
     h.check(
         'Storage ends with both edits',
         (await h.until(async () => {
@@ -95,7 +95,7 @@ exports['autosave race: a save that starts before the MCP edit does not erase it
     await editor.context.close()
 }
 
-exports['autosave race: an upload already in flight heals from the live update'] = async h => {
+exports['autosave race: a save already in flight does not erase the MCP edit'] = async h => {
     await h.seedNote('inflight', 'Launch plan', BASE)
     const editor = await h.openNote('inflight')
     const hold = editor.holdNext(h.isUpload)
@@ -108,8 +108,10 @@ exports['autosave race: an upload already in flight heals from the live update']
         (await h.until(() => editor.shows('In-flight MCP edit'))) !== null,
         await editor.text()
     )
-    hold.release() // the stale bytes now overwrite the MCP revision in Storage
+    hold.release()
     await h.wait(1500)
+    const landed = await h.storedText('inflight')
+    h.check('the late save lands beside it', landed.includes('In-flight MCP edit') && landed.includes('TYPED'), landed)
     await editor.page.evaluate(() => window.__closeNote())
     h.check(
         'closing the note leaves both edits in Storage',
@@ -247,6 +249,111 @@ exports['leaving the page right after typing: nothing is lost, also not the MCP 
             return stored.includes('LAST WORDS') && stored.includes('While leaving')
         }, 20000)) !== null,
         await h.storedText('leave')
+    )
+    await editor.context.close()
+}
+
+// The ordering of the reviewed defect: an autosave stalls, the note is closed before it hears of the
+// MCP edit, MCP commits and confirms, and only then does the stale save go through. `stall` decides
+// where it is held. The stored file is sampled all along: not even a moment without the MCP edit.
+const closeDuringAutosave = async (h, noteId, stall) => {
+    await h.seedNote(noteId, 'Launch plan', BASE)
+    const editor = await h.openNote(noteId)
+    const release = await stall(editor, () => editor.typeAt('Third paragraph', ' TYPED'))
+    await editor.page.keyboard.type(' UNSAVED') // typed while the save hangs: saved by closing, if at all
+    await editor.shot(`${noteId}-1-stalled`)
+    await editor.page.evaluate(() => window.__closeNote())
+    // Strictly before the MCP edit: from here on no editor is left that could receive it.
+    h.check('the note is closed', (await h.until(async () => (await editor.text()) === '')) !== null)
+
+    const edit = await h.mcp('update_note', { ...target(noteId), content: 'Confirmed MCP edit' })
+    h.check('MCP confirms its edit after the note was closed', edit.ok, edit.message)
+    const confirmed = await h.storedText(noteId)
+    h.check(
+        'at that point Storage has the MCP edit and not yet the stalled typing',
+        confirmed.includes('Confirmed MCP edit') && !confirmed.includes('TYPED'),
+        confirmed
+    )
+
+    await release()
+    let missing = null
+    const settled = await h.until(async () => {
+        const stored = await h.storedText(noteId)
+        if (!stored.includes('Confirmed MCP edit')) missing = stored
+        return stored.includes('TYPED UNSAVED')
+    }, 15000)
+    await h.wait(1500)
+    const stored = await h.storedText(noteId)
+    h.check('the MCP edit was never gone from Storage', missing === null, missing)
+    h.check('Storage ends with the MCP edit, once', stored.split('Confirmed MCP edit').length === 2, stored)
+    h.check('and with everything typed before closing', settled !== null && stored.includes('TYPED UNSAVED'), stored)
+    h.check(
+        'nothing is left waiting for a retry',
+        (await editor.page.evaluate(() => localStorage.getItem('alldone_notes_pending_upload_v1') || '{}')) === '{}'
+    )
+
+    // A different browser: what it shows can only come from the server.
+    const elsewhere = await h.openNote(noteId)
+    const shown = await elsewhere.text()
+    h.check(
+        'the note opened in another browser shows both',
+        shown.includes('Confirmed MCP edit') && shown.includes('TYPED UNSAVED'),
+        shown
+    )
+    await elsewhere.shot(`${noteId}-2-reopened`)
+    await elsewhere.context.close()
+    await editor.context.close()
+}
+
+exports['closed during an autosave: the save is stalled on its way to the server'] = h =>
+    closeDuringAutosave(h, 'closed-wire', async (editor, type) => {
+        const hold = editor.holdNext(h.isUpload)
+        await type()
+        await hold.reached
+        return async () => hold.release()
+    })
+
+exports['closed during an autosave: the save is stalled at the commit, after it read the old note'] = h =>
+    closeDuringAutosave(h, 'closed-commit', async (editor, type) => {
+        await h.controlServer('stall')
+        await type()
+        await h.controlServer('stalled')
+        return async () => {
+            await h.controlServer('release')
+            const refused = await h.until(async () =>
+                (await h.controlServer('refused')).includes('notesData/proj-1/closed-commit')
+            )
+            h.check('Storage refused the stale commit', refused !== null)
+        }
+    })
+
+exports['closed while saving fails: the text is kept, the user is told, and it is saved later'] = async h => {
+    await h.seedNote('failing', 'Launch plan', BASE)
+    const editor = await h.openNote('failing')
+    editor.failSaves = true
+    await editor.typeAt('Third paragraph', ' TYPED')
+    await editor.page.evaluate(() => window.__closeNote())
+    const edit = await h.mcp('update_note', { ...target('failing'), content: 'Confirmed MCP edit' })
+    h.check('MCP confirms', edit.ok, edit.message)
+    const says = text => editor.page.evaluate(value => document.body.innerText.includes(value), text)
+    h.check(
+        'the app says that a note is not synced',
+        (await h.until(() => says('A note is not synced yet'), 15000)) !== null
+    )
+    await editor.shot('failing-1-notice')
+    h.check('Storage has only the MCP edit so far', !(await h.storedText('failing')).includes('TYPED'))
+
+    editor.failSaves = false
+    const saved = await h.until(async () => (await h.storedText('failing')).includes('TYPED'), 30000)
+    const stored = await h.storedText('failing')
+    h.check(
+        'without the note being opened again both edits end up in Storage',
+        saved !== null && stored.includes('Confirmed MCP edit'),
+        stored
+    )
+    h.check(
+        'and the notice goes away',
+        (await h.until(async () => !(await says('A note is not synced yet')), 5000)) !== null
     )
     await editor.context.close()
 }

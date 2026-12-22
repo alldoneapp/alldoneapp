@@ -1,6 +1,6 @@
-const mockPut = jest.fn(() => Promise.resolve())
-const mockGetMetadata = jest.fn(() => Promise.reject({ code: 'storage/object-not-found' }))
-const mockGetNoteData = jest.fn()
+const mockSaveContent = jest.fn(() => Promise.resolve({ changed: true, missing: null }))
+const mockDirectPut = jest.fn()
+const mockRequestRecovery = jest.fn()
 const mockUpdate = jest.fn(() => Promise.resolve())
 const mockUpdateNotesEditedDailyList = jest.fn()
 const mockStartEditNoteFeedsChain = jest.fn()
@@ -8,11 +8,12 @@ const mockStartEditNoteFeedsChain = jest.fn()
 jest.mock('../firestore', () => ({
     __esModule: true,
     getDb: () => ({ doc: () => ({ update: mockUpdate }) }),
-    notesStorage: { ref: () => ({ child: () => ({ put: mockPut, getMetadata: mockGetMetadata }) }) },
+    notesStorage: { ref: () => ({ child: () => ({ put: mockDirectPut }) }) },
+    runHttpsCallableFunction: (...args) => mockSaveContent(...args),
     updateNotesEditedDailyList: (...args) => mockUpdateNotesEditedDailyList(...args),
     startEditNoteFeedsChain: (...args) => mockStartEditNoteFeedsChain(...args),
     getId: () => 'generated-id',
-    getNoteData: (...args) => mockGetNoteData(...args),
+    getNoteData: jest.fn(),
     logEvent: jest.fn(),
     createGenericTaskWhenMentionInTitleEdition: jest.fn(),
     createNoteFeedsChain: jest.fn(),
@@ -43,6 +44,8 @@ jest.mock('../../Notes/pendingNoteUploads', () => ({
     registerPendingNoteUpload: jest.fn(),
     clearPendingNoteUpload: jest.fn(),
 }))
+
+jest.mock('../../Notes/noteSaveRecovery', () => ({ requestNoteSaveRecovery: () => mockRequestRecovery() }))
 
 // Keep this persistence regression at the backend boundary; importing the
 // unrelated modal/task graph both consumes gigabytes and initializes Firebase.
@@ -76,7 +79,7 @@ describe('setNoteData', () => {
 
         await setNoteData('p1', 'n1', new Uint8Array([1, 2, 3]), 'a preview', firstEditionRef, true)
 
-        expect(mockPut).toHaveBeenCalledTimes(1)
+        expect(mockSaveContent).toHaveBeenCalledTimes(1)
         expect(mockUpdate).toHaveBeenCalledWith(
             expect.objectContaining({ preview: 'a preview', lastEditorId: 'me', lastEditionDate: 1700000000000 })
         )
@@ -89,7 +92,7 @@ describe('setNoteData', () => {
         await setNoteData('p1', 'n1', new Uint8Array([1, 2, 3]), null, null, true, { contentOnly: true })
 
         // The merged document is still made durable...
-        expect(mockPut).toHaveBeenCalledTimes(1)
+        expect(mockSaveContent).toHaveBeenCalledTimes(1)
         // ...but nothing claims this user edited it.
         expect(mockUpdate).not.toHaveBeenCalled()
         expect(mockUpdateNotesEditedDailyList).not.toHaveBeenCalled()
@@ -115,46 +118,46 @@ describe('setNoteData', () => {
 })
 
 it('keeps metadata durable but defers unverified cached bytes instead of overwriting Storage', async () => {
-    mockPut.mockClear()
+    mockSaveContent.mockClear()
     mockUpdate.mockClear()
     const uploaded = await setNoteData('p', 'n', new Uint8Array([1]), 'offline preview', { current: false }, true, {
         deferContentUpload: true,
         pendingRevision: 'latest-edit',
     })
     expect(uploaded).toBe(false)
-    expect(mockPut).not.toHaveBeenCalled()
+    expect(mockSaveContent).not.toHaveBeenCalled()
+    expect(mockRequestRecovery).toHaveBeenCalledTimes(1)
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ preview: 'offline preview' }))
 })
 it('serializes older and newer snapshots to the same canonical Storage object', async () => {
-    mockPut.mockClear()
+    mockSaveContent.mockClear()
     let release
-    mockPut
-        .mockImplementationOnce(
-            () =>
-                new Promise(resolve => {
-                    release = resolve
-                })
-        )
-        .mockResolvedValueOnce()
+    mockSaveContent.mockImplementationOnce(
+        () =>
+            new Promise(resolve => {
+                release = () => resolve({ changed: true, missing: null })
+            })
+    )
     const first = setNoteData('p', 'n', new Uint8Array([1]), null, null, true, { contentOnly: true })
     const second = setNoteData('p', 'n', new Uint8Array([2]), null, null, true, { contentOnly: true })
     await new Promise(resolve => setTimeout(resolve))
-    expect(mockPut).toHaveBeenCalledTimes(1)
+    expect(mockSaveContent).toHaveBeenCalledTimes(1)
     release()
     await first
     await second
-    expect(mockPut.mock.calls.map(([bytes]) => Array.from(bytes))).toEqual([[1], [2]])
+    expect(mockSaveContent.mock.calls.map(([, { content }]) => content)).toEqual([btoa('\x01'), btoa('\x02')])
 })
 it('retains the pending upload on network failure and allows a subsequent retry', async () => {
     const { registerPendingNoteUpload, clearPendingNoteUpload } = require('../../Notes/pendingNoteUploads')
     jest.clearAllMocks()
     const warning = jest.spyOn(console, 'warn').mockImplementation(() => {})
-    mockPut.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce()
+    mockSaveContent.mockRejectedValueOnce(new Error('offline'))
     await expect(setNoteData('p', 'n', new Uint8Array([1]), null, null, true, { contentOnly: true })).resolves.toBe(
         false
     )
     expect(registerPendingNoteUpload).toHaveBeenCalled()
     expect(clearPendingNoteUpload).not.toHaveBeenCalled()
+    expect(mockRequestRecovery).toHaveBeenCalledTimes(1) // the note may be closed by now
     await expect(setNoteData('p', 'n', new Uint8Array([2]), null, null, true, { contentOnly: true })).resolves.toBe(
         true
     )
@@ -165,10 +168,10 @@ it('retains the pending upload on network failure and allows a subsequent retry'
 it('announces a new upload revision only after Storage has accepted the local content', async () => {
     jest.clearAllMocks()
     let complete
-    mockPut.mockImplementationOnce(
+    mockSaveContent.mockImplementationOnce(
         () =>
             new Promise(resolve => {
-                complete = resolve
+                complete = () => resolve({ changed: true, missing: null })
             })
     )
     const save = setNoteData('p', 'n', new Uint8Array([1]), 'preview', null, true)
@@ -182,48 +185,25 @@ it('announces a new upload revision only after Storage has accepted the local co
 it('does not announce an upload revision when Storage failed', async () => {
     jest.clearAllMocks()
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-    mockPut.mockRejectedValueOnce(new Error('offline'))
+    mockSaveContent.mockRejectedValueOnce(new Error('offline'))
     await setNoteData('p', 'n', new Uint8Array([1]), 'preview', null, true)
     expect(mockUpdate.mock.calls.some(([data]) => data.uploadsRevision)).toBe(false)
     warn.mockRestore()
 })
 
-// AT-3341: an MCP client stored an edit since this editor's last upload.
-it('merges what somebody else stored into the upload and hands it to the editor', async () => {
-    const Y = require('yjs')
+// AT-3341: an upload has no precondition, so a slow one replaces what was stored in the meantime.
+it('never uploads to Storage itself, and hands the editor what the stored note had more', async () => {
     jest.clearAllMocks()
-    const base = new Y.Doc()
-    base.getText('quill').insert(0, 'Base')
-    const server = new Y.Doc()
-    Y.applyUpdate(server, Y.encodeStateAsUpdate(base))
-    server.getText('quill').insert(0, 'MCP ')
-    base.getText('quill').insert(4, ' TYPED')
-    mockGetMetadata.mockResolvedValueOnce({ generation: '2' })
-    mockGetNoteData.mockResolvedValueOnce(Y.encodeStateAsUpdate(server))
+    mockSaveContent.mockResolvedValueOnce({ changed: true, missing: btoa('\x07\xff') })
     const onStoredContent = jest.fn()
-
-    await expect(
-        setNoteData('p', 'n', Y.encodeStateAsUpdate(base), 'preview', null, true, {
-            uploadBase: { generation: '1' },
-            onStoredContent,
-        })
-    ).resolves.toBe(true)
-
-    expect(mockGetNoteData).toHaveBeenCalledWith('p', 'n')
-    const uploaded = new Y.Doc()
-    Y.applyUpdate(uploaded, mockPut.mock.calls[0][0])
-    expect(uploaded.getText('quill').toString()).toBe('MCP Base TYPED')
-    expect(onStoredContent).toHaveBeenCalledTimes(1)
-})
-
-it('keeps the upload pending instead of overwriting content it could not read', async () => {
-    const { clearPendingNoteUpload } = require('../../Notes/pendingNoteUploads')
-    jest.clearAllMocks()
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-    mockGetMetadata.mockResolvedValueOnce({ generation: '2' })
-    mockGetNoteData.mockRejectedValueOnce(new Error('download failed'))
-    await expect(setNoteData('p', 'n', new Uint8Array([1]), 'preview', null, true)).resolves.toBe(false)
-    expect(mockPut).not.toHaveBeenCalled()
-    expect(clearPendingNoteUpload).not.toHaveBeenCalled()
-    warn.mockRestore()
+    await expect(setNoteData('p', 'n', new Uint8Array([1]), 'preview', null, true, { onStoredContent })).resolves.toBe(
+        true
+    )
+    expect(mockSaveContent).toHaveBeenCalledWith(
+        'saveNoteContent',
+        { projectId: 'p', noteId: 'n', content: btoa('\x01') },
+        { timeout: 60000 }
+    )
+    expect(mockDirectPut).not.toHaveBeenCalled()
+    expect(Array.from(onStoredContent.mock.calls[0][0])).toEqual([7, 255])
 })

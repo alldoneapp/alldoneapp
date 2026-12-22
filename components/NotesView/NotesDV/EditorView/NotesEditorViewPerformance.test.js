@@ -3,6 +3,7 @@ import { render, act } from '@testing-library/react'
 import * as Y from 'yjs'
 import NotesEditorView, { exportRef } from './NotesEditorView'
 import { installAppResumeListener } from '../../../../utils/appResume'
+import { clearPendingNoteUpload, hasPendingNoteUpload } from '../../../../utils/Notes/pendingNoteUploads'
 
 const mockToolbar = jest.fn(() => null)
 const mockSave = jest.fn(() => Promise.resolve(true))
@@ -427,10 +428,10 @@ describe('content written by the server while the note is open', () => {
         ...{ ...props.note, lastEditionDate, lastEditorId, serverContentRevision },
     })
     // The stored document after an edit that started from what this editor loaded.
-    const storedWith = text => {
+    const storedWith = (text, index = 0) => {
         const doc = new Y.Doc()
         Y.applyUpdate(doc, mockSeed)
-        doc.getText('quill').insert(0, text)
+        doc.getText('quill').insert(index, text)
         return Y.encodeStateAsUpdate(doc)
     }
     const openNote = async (note, { finishLoading = true, setFullscreen = props.setFullscreen } = {}) => {
@@ -514,12 +515,26 @@ describe('content written by the server while the note is open', () => {
         await act(async () => {
             await jest.advanceTimersByTimeAsync(15000)
         })
-        const { onStoredContent, uploadBase } = mockSave.mock.calls[0][6]
-        expect(uploadBase).toEqual({})
+        const { onStoredContent } = mockSave.mock.calls[0][6]
         await act(async () => onStoredContent(storedWith('MCP ')))
         expect(text()).toBe('MCP Cached TYPED Original\n')
         view.unmount()
         expect(() => onStoredContent(storedWith('Late '))).not.toThrow()
+    })
+
+    it('may be anywhere in the text: a change that is not at the top is received like any other', async () => {
+        const { view } = await openNote(noteAt(1, 'r1'))
+        act(() => exportRef.getEditor().insertText(0, 'TYPED ', 'user'))
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(15000)
+        })
+        clearPendingNoteUpload('note')
+        const { onStoredContent } = mockSave.mock.calls[0][6]
+        // Used to throw on the leading `retain`, which made a save that had succeeded look failed.
+        expect(() => act(() => onStoredContent(storedWith('MCP ', 7)))).not.toThrow()
+        expect(text()).toBe('TYPED Cached MCP Original\n')
+        expect(hasPendingNoteUpload('note')).toBe(true) // kept until this editor has stored it as well
+        view.unmount()
     })
 
     it('is not missed when it arrives while the note is still opening', async () => {

@@ -8509,6 +8509,9 @@ exports.runGmailLabelingSyncSecondGen = onCall(
 
 exports.transcribeMeetingAudio = require('./Notes/transcribeMeeting').transcribeMeetingAudio
 
+// An editor's save of a note body, merged and committed on the server (AT-3341).
+exports.saveNoteContent = require('./Notes/saveNoteContent').saveNoteContent
+
 // RAMBLER DICTATION - audio → transcript → assistant-context LLM cleanup, returned to the input
 exports.processRambleSecondGen = require('./Assistant/processRamble').processRambleSecondGen
 

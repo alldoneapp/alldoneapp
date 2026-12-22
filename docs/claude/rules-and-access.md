@@ -246,8 +246,9 @@ server-only, and nothing may be listed outside the member-scoped avatar folders.
 
 Four things are load-bearing. **The Admin SDK and token download URLs bypass these rules**, so they
 only decide what a browser may do through the Storage SDK (`put`, `getDownloadURL`, `listAll`,
-`delete`) — inventory those call sites (`utils/backends/firestore.js`, `notesFirestore.js`,
-`NotesOfflineCatchUp.js`) before adding a folder. **A note body follows the note's own access
+`delete`) — inventory those call sites (`utils/backends/firestore.js`, `notesFirestore.js`)
+before adding a folder. A note's saves go through the callable `saveNoteContent`, which makes the same
+decision in code: change both together (AT-3341). **A note body follows the note's own access
 exactly as `canAccessObjectWhileProjectionIsPending` does**: the projected fields (`readerIds` and
 its siblings) when they exist, `isPublicFor` while none exist yet — the browser writes the empty body
 right after creating the note document, before the server trigger has projected `readerIds` — and

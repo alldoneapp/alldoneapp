@@ -256,8 +256,6 @@ const NotesEditorView = ({
     // the note is still opening counts as new.
     const seenServerRevisionRef = useRef(note?.serverContentRevision)
     const serverRefreshRef = useRef(null)
-    // What this editor stored last (noteContentUpload.js).
-    const uploadBaseRef = useRef({})
     const noteCollabUnsubRef = useRef(null)
     const noteEditorPresenceRegisteredRef = useRef(false)
 
@@ -453,7 +451,6 @@ const NotesEditorView = ({
             contentOnly: !local,
             pendingRevision,
             deferContentUpload,
-            uploadBase: uploadBaseRef.current,
             onStoredContent: applyStoredContent,
         })
             .catch(error => {
@@ -1148,7 +1145,7 @@ const NotesEditorView = ({
 
     const storeInitialUserMentions = ops => {
         for (let i = 0; i < ops.length; i++) {
-            const { mention } = ops[i].insert
+            const mention = ops[i].insert?.mention // a received change also has retain and delete ops
             if (mention && mention.userId !== NOT_USER_MENTIONED) {
                 initialUserMentionsIdsRef.current[mention.id] = true
             }

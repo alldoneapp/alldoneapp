@@ -15,6 +15,8 @@ import store from '../../redux/store'
 import Backend from '../../utils/BackendBridge'
 import { initFirebase } from '../../utils/backends/firestore'
 import Sections from '../../components/NotesView/NotesDV/Sections'
+import ConnectionStateToast from '../../components/UIComponents/FloatModals/ConnectionStateToast'
+import { scheduleNotesOfflineCatchUp } from '../../utils/NotesOfflineCatchUp'
 import { DV_TAB_NOTE_EDITOR } from '../../utils/TabNavigationConstants'
 
 const params = new URLSearchParams(window.location.search)
@@ -76,6 +78,7 @@ const startApp = () => {
         return (
             <View nativeID="note-dv" style={{ width: 0, flexGrow: 1 }}>
                 {open && note && <Sections projectId={PROJECT_ID} note={note} project={project} navigation={null} />}
+                <ConnectionStateToast />
             </View>
         )
     }
@@ -84,6 +87,7 @@ const startApp = () => {
             <Harness />
         </Provider>
     )
+    scheduleNotesOfflineCatchUp() // as AppContent does after login
     window.__ready = true
 }
 

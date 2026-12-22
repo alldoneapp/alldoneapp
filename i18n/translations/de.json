@@ -1602,6 +1602,8 @@
     "Adding person": "Person wird hinzugefügt",
     "Person could not be added": "Person konnte nicht hinzugefügt werden. Bitte versuche es erneut.",
     "Alldone is online": "Alldone ist online",
+    "A note is not synced yet": "Eine Notiz ist noch nicht synchronisiert",
+    "Your latest changes to it are saved on this device. Alldone keeps trying to sync them.": "Deine letzten Änderungen daran sind auf diesem Gerät gespeichert. Alldone versucht weiter, sie zu synchronisieren.",
     "Alldone is offline": "Alldone ist offline",
     "This conversation is not available offline yet.": "Diese Unterhaltung ist noch nicht offline verfügbar.",
     "You are offline. You can read saved messages and write a draft. Reconnect to send.": "Du bist offline. Du kannst gespeicherte Nachrichten lesen und einen Entwurf schreiben. Zum Senden brauchst du wieder eine Verbindung.",
