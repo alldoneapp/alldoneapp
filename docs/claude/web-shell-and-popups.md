@@ -1229,8 +1229,21 @@ Gold, project-switch and voice-call guards apply and a refused send leaves the t
 details: the mic calls `onSubmit` while its phase is still `processing`, so `send` lets exactly this
 path past the `dictationBusy` check; and `insertDictation` reports whether the transcript landed,
 so an empty or failed take can never send the bare draft. No focus after a voice send, so a phone
-keyboard stays closed. Pinned by the AT-2929 block of `AnnaConversation.test.js` and the
-hold-to-send step of `browser-tests/anna-workspace` (`DICTATION_ONLY=1`).
+keyboard stays closed (since AT-3346 this holds for every send). Pinned by the AT-2929 block of
+`AnnaConversation.test.js` and the hold-to-send step of `browser-tests/anna-workspace` (`DICTATION_ONLY=1`).
+
+**A send ends the focus, the composer stays (AT-3346, 2026-12-22).** Requested by Karsten, also for
+the iPhone Duo. `AnnaConversation.send` used to focus the Anna composer again after every typed send,
+which kept a phone's keyboard over the answer. It now calls `composer.blur()` after the clear, for the
+Send button, Enter and a held dictation, on every screen size (desktop too: the next message starts
+with a click or tap in the field). The field is never hidden or unmounted. Everything that refuses a
+send returns before that (empty draft, offline, no Gold, chat still opening, voice call), so draft and
+focus stay; Shift+Enter and the mention picker's Enter are not sends. Nothing focuses later either, so
+a tap made while the message is still on its way keeps its focus. Card answers, templates and a
+resumed request leave the focus alone. Only the Anna composer: `ChatInput` and the assistant line are
+unchanged. Pinned by the AT-3346 block of `AnnaConversation.test.js` and `browser-tests/at3346` (real
+Quill in Chromium and WebKit: desktop, iPhone, the Duo's displays with the status column, simulated
+keyboard).
 
 **Anna composer toolbar order (AT-3029, AT-3032).** Like the assistant line's composer:
 `.anna-composer-tools` (left) holds + then **Templates**; `.anna-composer-actions` (right,
@@ -1689,7 +1702,7 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   synchronously so a phone opened its keyboard, which then covered the conversation that just
   opened. `focusChatInput` now focuses only the conversation where `opensOnScreenKeyboard()`
   (`utils/virtualKeyboard.js`: `pointer: coarse` without any fine pointer) holds; a tablet with a
-  trackpad keeps the focus. Focus after sending a message is unchanged.
+  trackpad keeps the focus. Since AT-3346 a send ends the focus everywhere, see there.
 - **The "+" in the status-bar column.** Where the right inset holds the 56px task action with 8px
   on each side (`isFloatingActionInInsetColumn`, 72px; a landscape iPhone's camera inset is 47–59px),
   the action sits centred in it and the undo bar runs to the right gap. The app tree ends where

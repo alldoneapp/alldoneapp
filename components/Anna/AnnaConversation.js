@@ -389,9 +389,10 @@ const AnnaConversation = forwardRef(function AnnaConversation(
             // the same frame cannot send the same draft twice.
             changeDraft('')
             composer.current?.clear()
-            // Hold-to-send must not pull focus into the field: on a phone that would open
-            // the keyboard right after the user sent by voice (the AT-2422 lesson).
-            if (!fromDictation) composer.current?.focus()
+            // AT-3346: a sent message ends the writing. The field lets go of the focus, which
+            // closes a phone's keyboard, and stays where it is for the next tap. Every refusal
+            // returned above, so a draft that did not go out keeps its focus.
+            composer.current?.blur()
         }
     }
     // AT-3209: a chat card's answer is posted like a typed message, through the same queue

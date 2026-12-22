@@ -43,6 +43,7 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
 
     useImperativeHandle(ref, () => ({
         focus: () => input.current?.focus(),
+        blur: () => input.current?.blur(),
         clear: () => {
             input.current?.clear()
             selection.current = { index: 0, length: 0 }

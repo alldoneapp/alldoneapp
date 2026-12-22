@@ -60,6 +60,7 @@ jest.mock('../Feeds/CommentsTextInput/CustomTextInput3', () => {
         }
         React.useImperativeHandle(ref, () => ({
             focus: () => node.current.focus(),
+            blur: () => node.current.blur(),
             clear: () => change(''),
             clearAndSetContent: change,
         }))
@@ -1864,7 +1865,100 @@ it('keeps the draft and reports a failed voice target lookup', async () => {
     expect(startCall).toHaveBeenCalledTimes(1)
 })
 
-it('shows text and frees the focused composer before conversation resolution completes', async () => {
+// AT-3346: a sent message ends the writing: the field lets go of the focus (a phone's keyboard
+// closes) but stays on screen, usable with the next tap. A send that is refused changes nothing.
+describe('composer focus after a send (AT-3346)', () => {
+    const field = () => container.querySelector('textarea')
+    const enter = (options = {}) =>
+        act(async () =>
+            field().dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options })
+            )
+        )
+    const write = text => {
+        act(() => field().focus())
+        type(text)
+    }
+    const expectUsable = input => {
+        expect(field()).toBe(input)
+        expect(input.disabled).toBe(false)
+        expect(input.closest('[inert], [aria-hidden="true"]')).toBeNull()
+        act(() => input.focus())
+        expect(document.activeElement).toBe(input)
+    }
+
+    it.each([
+        ['the Send button', () => act(async () => container.querySelector('.anna-send').click())],
+        ['Enter', () => enter()],
+    ])('leaves the field with %s, keeps it, and a new tap writes the next message', async (_, sendMessage) => {
+        render()
+        const input = field()
+        write('First')
+        await sendMessage()
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+        expect(input.value).toBe('')
+        expect(document.activeElement).toBe(document.body)
+        expectUsable(input)
+        type('Second')
+        await sendMessage()
+        expect(createObjectMessage).toHaveBeenCalledTimes(2)
+        expect(createObjectMessage.mock.calls[1][2]).toBe('Second')
+        expect(document.activeElement).toBe(document.body)
+    })
+
+    it('does not take back a focus the user set while the message was on its way', async () => {
+        const resolution = deferred()
+        render({ resolveConversation: () => resolution.promise })
+        write('First')
+        await enter()
+        act(() => field().focus())
+        type('Next draft')
+        await act(async () => resolution.resolve({ projectId: 'p1', id: 'today', assistantId: 'a1' }))
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+        expect(document.activeElement).toBe(field())
+        expect(field().value).toBe('Next draft')
+    })
+
+    it.each([
+        ['an empty draft', '   ', {}],
+        ['no Gold', 'Keep me', { user: { uid: 'u1', gold: 0 } }],
+        ['no connection', 'Keep me', { offline: true }],
+        ['a chat that is still opening', 'Keep me', { switching: true }],
+    ])('keeps the focus and the draft when nothing is sent: %s', async (_, text, props) => {
+        render(props)
+        write(text)
+        await enter()
+        await submit()
+        expect(createObjectMessage).not.toHaveBeenCalled()
+        expect(field().value).toBe(text)
+        expect(document.activeElement).toBe(field())
+    })
+
+    it('keeps the focus on Shift+Enter and while the mention picker has Enter', async () => {
+        render()
+        write('Line')
+        await enter({ shiftKey: true })
+        expect(document.activeElement).toBe(field())
+        act(() => mockRichInputProps.setMentionsModalActive(true))
+        await enter()
+        expect(createObjectMessage).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(field())
+    })
+
+    it('leaves the field after a held dictation sent what was typed before', async () => {
+        render()
+        write('Please')
+        act(() => mockDictation.onPhaseChange('processing'))
+        await act(async () => {
+            mockDictation.onTextReady('call Sam.')
+            mockDictation.onSubmit()
+        })
+        expect(createObjectMessage.mock.calls[0][2]).toBe('Please call Sam.')
+        expect(document.activeElement).toBe(document.body)
+    })
+})
+
+it('shows text and frees the composer before conversation resolution completes', async () => {
     const resolution = deferred()
     const resolveConversation = jest.fn(() => resolution.promise)
     render({ resolveConversation })
@@ -1874,7 +1968,6 @@ it('shows text and frees the focused composer before conversation resolution com
     expect(container.querySelector('.anna-message-user').textContent).toContain('First message')
     expect(input.value).toBe('')
     expect(input.disabled).toBe(false)
-    expect(document.activeElement).toBe(input)
     expect(createObjectMessage).not.toHaveBeenCalled()
     type('Next draft')
     await act(async () => resolution.resolve({ projectId: 'p1', id: 'today', assistantId: 'a1' }))

@@ -1005,3 +1005,16 @@ then fail. Needs Java for the emulators and
 `functions/node_modules`. `harness.env` is passed through `HARNESS_ENV_FILE`, so a developer's `.env` is never used.
 Child processes get a scrubbed environment. `--only <text>` runs one scenario, `--shots <dir>` takes
 screenshots.
+
+### `at3346/` — a sent message ends the focus, the assistant composer stays
+
+The real `AnnaShell`, `AnnaConversation`, Quill composer and `utils/virtualKeyboard.js` on the
+`anna-workspace` fixtures, at desktop (Both and chat only), an iPhone and the iPhone Duo (outer display
+portrait and landscape on both sides, inner display with the chat alone and Both) with the status
+column's insets. For Send and Enter it checks that the field is cleared and unfocused, that the
+keyboard closes and nothing focuses the field again while the message is delivered, that the composer
+is the same element back at its resting place, reachable and clear of the column, and that the next tap
+writes the next message. An empty draft, Shift+Enter and an offline Enter keep focus and draft; a field
+beside the chat keeps its focus. The keyboard is a stand-in (`visualViewport` shrinks while a field has
+focus). `--webkit` for WebKit; `--before` takes screenshots of a master build without asserting. Every
+non-local request is aborted.

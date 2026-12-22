@@ -7,7 +7,7 @@ import AnnaChatComposer, { ANNA_COMPOSER_MIN_HEIGHT } from './AnnaChatComposer'
 import { insertAttachmentInsideEditor, insertFilesAsAttachments } from '../Feeds/CommentsTextInput/textInputHelper'
 
 let mockInputProps, mockEditor
-const mockInput = { clear: jest.fn(), focus: jest.fn(), clearAndSetContent: jest.fn() }
+const mockInput = { clear: jest.fn(), focus: jest.fn(), blur: jest.fn(), clearAndSetContent: jest.fn() }
 jest.mock('react-quill-new', () => ({ Quill: { import: () => require('quill-delta').default } }))
 jest.mock('../Feeds/CommentsTextInput/textInputHelper', () => ({
     TASK_THEME: 'task',
@@ -186,6 +186,13 @@ it('clears both the editor and mention state after send', () => {
     expect(mockInput.clear).toHaveBeenCalledTimes(1)
     key()
     expect(onSubmit).toHaveBeenCalledTimes(1)
+})
+
+it('hands blur to the editor, so a send can close the keyboard (AT-3346)', () => {
+    render()
+    composer.current.blur()
+    expect(mockInput.blur).toHaveBeenCalledTimes(1)
+    expect(mockInput.focus).not.toHaveBeenCalled()
 })
 
 describe('addFiles (AT-2928)', () => {
