@@ -44,22 +44,30 @@ describe('Sol is the baseline the whole table hangs off', () => {
 
     test('current Claude aliases use official prices relative to the 100-token Sol baseline', () => {
         expect(resolveTokensPerGold('opus')).toBe(120)
-        expect(resolveTokensPerGold('sonnet')).toBe(200)
-        expect(resolveTokensPerGold('haiku')).toBe(400)
-        expect(resolveTokensPerGold('fable')).toBe(53)
-        expect(resolveTokensPerGold('mythos')).toBe(53)
+        expect(resolveTokensPerGold('sonnet')).toBe(240)
+        // Haiku 5.5's price for prompts over 100K tokens; the lower tier would be 4000.
+        expect(resolveTokensPerGold('haiku')).toBe(800)
+        expect(resolveTokensPerGold('fable')).toBe(67)
+        expect(resolveTokensPerGold('mythos')).toBe(67)
         expect(resolveTokensPerGold('fable')).toBeLessThan(resolveTokensPerGold('opus'))
     })
 
     test('concrete Claude versions keep their own official price instead of inheriting an alias', () => {
+        expect(resolveTokensPerGold('claude-fable-5-2')).toBe(67)
+        expect(resolveTokensPerGold('claude-mythos-5-2')).toBe(67)
         expect(resolveTokensPerGold('claude-fable-5-1')).toBe(53)
+        expect(resolveTokensPerGold('claude-mythos-5-1')).toBe(53)
         expect(resolveTokensPerGold('claude-fable-5')).toBe(40)
+        expect(resolveTokensPerGold('claude-opus-5-6')).toBe(120)
         expect(resolveTokensPerGold('claude-opus-5-5')).toBe(120)
         expect(resolveTokensPerGold('claude-opus-5')).toBe(80)
         expect(resolveTokensPerGold('claude-opus-4-8')).toBe(80)
         expect(resolveTokensPerGold('claude-opus-4-1-20250805')).toBe(26)
+        expect(resolveTokensPerGold('claude-sonnet-5-6')).toBe(240)
+        expect(resolveTokensPerGold('claude-sonnet-5-5')).toBe(240)
         expect(resolveTokensPerGold('claude-sonnet-5')).toBe(200)
         expect(resolveTokensPerGold('claude-sonnet-4-6')).toBe(130)
+        expect(resolveTokensPerGold('claude-haiku-5-5')).toBe(800)
         expect(resolveTokensPerGold('claude-haiku-4-5-20251001')).toBe(400)
         expect(resolveTokensPerGold('claude-3-5-haiku-20241022')).toBe(500)
         expect(resolveTokensPerGold('claude-3-haiku-20240307')).toBe(1400)
@@ -74,6 +82,40 @@ describe('Sol is the baseline the whole table hangs off', () => {
             resolveConservativeNativeRate('claude-opus-5-5', 100)
         )
         expect(resolveTokensPerGold('claude-opus-5-5')).toBeGreaterThan(resolveTokensPerGold('claude-opus-5'))
+    })
+
+    test('an unlisted release of a known Claude family bills at the dearest price of its newest generation', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        try {
+            // Opus 5 / Sonnet 5 / Haiku 5.5 / Fable 5, never the retired Opus 4.1 rate (26).
+            expect(resolveTokensPerGold('claude-opus-5-9')).toBe(80)
+            expect(resolveTokensPerGold('claude-opus-6')).toBe(80)
+            expect(resolveTokensPerGold('claude-opus-6-20270101')).toBe(80)
+            expect(resolveTokensPerGold('claude-sonnet-5-9')).toBe(200)
+            expect(resolveTokensPerGold('claude-haiku-6')).toBe(800)
+            expect(resolveTokensPerGold('claude-fable-6')).toBe(40)
+            // An unlisted OLDER generation and an unknown family keep the provider-wide rate.
+            expect(resolveTokensPerGold('claude-opus-4-3')).toBe(26)
+            expect(resolveTokensPerGold('claude-saga-1')).toBe(26)
+        } finally {
+            warn.mockRestore()
+        }
+    })
+
+    test('an unpriced model is logged once, a priced one never', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        try {
+            resolveTokensPerGold('claude-opus-7-1')
+            resolveTokensPerGold('claude-opus-7-1')
+            resolveTokensPerGold('claude-opus-5-6')
+            expect(warn).toHaveBeenCalledTimes(1)
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('No official price'), {
+                model: 'claude-opus-7-1',
+                tokensPerGold: 80,
+            })
+        } finally {
+            warn.mockRestore()
+        }
     })
 
     test('every researched Claude price derives from the same Sol blend', () => {
@@ -126,9 +168,25 @@ describe('OpenAI model rates track the current upstream price table', () => {
         expect(sol / luna).toBeCloseTo(4000 / 240, 2)
     })
 
-    test('an unpriced future generation takes the conservative native rate', () => {
-        expect(resolveTokensPerGold('gpt-7-luna')).toBe(resolveConservativeNativeRate('gpt-7-luna', 100))
-        expect(resolveTokensPerGold('gpt-7-terra')).toBe(resolveConservativeNativeRate('gpt-7-terra', 100))
+    test('an unlisted GPT release bills at the dearest price of its family newest generation', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        try {
+            // GPT-6 Sol / 6.1 Terra / 6 Luna / 6 Astra, never the Astra rate for a cheaper family.
+            expect(resolveTokensPerGold('gpt-6.3-sol')).toBe(200)
+            expect(resolveTokensPerGold('gpt-7-sol')).toBe(200)
+            expect(resolveTokensPerGold('gpt-7-terra')).toBe(480)
+            expect(resolveTokensPerGold('gpt-7-luna')).toBe(4000)
+            expect(resolveTokensPerGold('gpt-7-astra')).toBe(40)
+            // An unlisted OLDER generation and an unknown family keep the provider-wide rate.
+            expect(resolveTokensPerGold('gpt-5.7-sol')).toBe(60)
+            expect(resolveTokensPerGold('gpt-7-nova')).toBe(60)
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('No official price'), {
+                model: 'gpt-6.3-sol',
+                tokensPerGold: 200,
+            })
+        } finally {
+            warn.mockRestore()
+        }
     })
 
     // Exactly 0.04x in decimal is 24.999999999999996 in binary; a bare floor() to two significant
@@ -407,8 +465,9 @@ describe('the rate is disclosed to the user', () => {
         expect(formatTokenDiscountNote(undefined)).toBe('')
 
         expect(formatTokenDiscountNote('opus')).toContain('2x the Sol rate')
-        expect(formatTokenDiscountNote('sonnet')).toContain('1.2x the Sol rate')
-        expect(formatTokenDiscountNote('fable')).toContain('4.5x the Sol rate')
+        expect(formatTokenDiscountNote('sonnet')).toBe('')
+        expect(formatTokenDiscountNote('claude-sonnet-5')).toContain('1.2x the Sol rate')
+        expect(formatTokenDiscountNote('fable')).toContain('3.6x the Sol rate')
         expect(formatTokenDiscountNote(LUNA)).toContain('1/16.7')
         expect(formatTokenDiscountNote(TERRA)).toContain('1/2 of the Sol rate')
         expect(formatTokenDiscountNote(LEGACY_TERRA)).toContain('1.3x the Sol rate')
