@@ -54,11 +54,20 @@ describe('DictationTranscription', () => {
         expect(mockSetProvider).toHaveBeenCalledWith('u1', 'deepgram')
     })
 
+    // Read from the source text, not required: the web test job has no functions/node_modules, so
+    // requiring a functions module (it loads firebase-admin) fails there although it passes locally.
+    const serverRate = (file, name) => {
+        const fs = require('fs')
+        const path = require('path')
+        const source = fs.readFileSync(path.join(__dirname, '../../../../functions/Assistant', file), 'utf8')
+        const match = source.match(new RegExp(`const ${name} = ([0-9.]+)`))
+        expect(match).not.toBeNull()
+        return Number(match[1])
+    }
+
     test('the shown rates match what the server charges', () => {
-        const { SCRIBE_GOLD_PER_SECOND } = require('../../../../functions/Assistant/scribeRealtime')
         const rates = Object.fromEntries(DICTATION_TRANSCRIPTION_OPTIONS.map(o => [o.value, o.goldPerMinute]))
-        expect(rates.scribe).toBeCloseTo(SCRIBE_GOLD_PER_SECOND * 60)
-        // processRamble.js TRANSCRIPTION_GOLD_PER_SECOND = 0.02
-        expect(rates.deepgram).toBeCloseTo(0.02 * 60)
+        expect(rates.scribe).toBeCloseTo(serverRate('scribeRealtime.js', 'SCRIBE_GOLD_PER_SECOND') * 60)
+        expect(rates.deepgram).toBeCloseTo(serverRate('processRamble.js', 'TRANSCRIPTION_GOLD_PER_SECOND') * 60)
     })
 })
