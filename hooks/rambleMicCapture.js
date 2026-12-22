@@ -222,9 +222,12 @@ export function writePreferredInputDevice(device) {
 }
 
 /**
- * The device the automatic walk proved alive, remembered so the next recording starts there instead
- * of paying the walk again. Retired exactly like the learned mode: on any device change, and when
- * it can no longer be acquired.
+ * The device the automatic walk proved alive, remembered as the first RESCUE to try when the
+ * browser's own choice is dead, so a broken browser preference does not pay the whole walk on every
+ * recording. Never the starting point (2026-12-22): the browser's choice is always measured first,
+ * because a remembered device outlives the situation that needed it (headphones connected while the
+ * tab was closed fire no `devicechange` here). Retired on any device change, and when it is gone or
+ * silent the next time it is needed.
  */
 export function readLearnedInputDevice() {
     return readDeviceRecord(LEARNED_DEVICE_STORAGE_KEY)
@@ -599,21 +602,28 @@ export async function acquireDictationStream({
     enumerateDevices = listAudioInputDevices,
 }) {
     const learned = setting === MIC_MODE_AUTO ? readLearnedCaptureMode() : null
-    // An explicit device wins over a learned one; the learned device only fills the gap left by
-    // "let the browser decide", which is where the wrong-microphone failure lives.
-    const learnedDevice = preferredDevice ? null : readLearnedInputDevice()
-    let deviceLocked = !!preferredDevice
-    let requestedDeviceId = preferredDevice?.deviceId || learnedDevice?.deviceId || SYSTEM_DEFAULT_DEVICE_ID
-    let captureMode = setting === MIC_MODE_AUTO ? learned?.mode || CAPTURE_MODE_PROCESSED : setting
+    // The learned device is a RESCUE, not a starting point (2026-12-22). It used to be opened
+    // first, so a microphone the walk once found (say the built-in mic on a day without headphones)
+    // outranked the browser's choice for good: `devicechange` only retires it while the page is
+    // open, and AirPods connected while the tab was closed left dictation recording the built-in
+    // mic, which hands the page silence while the output plays on the AirPods. Now the browser's
+    // choice is measured first, and the learned device is tried only when that choice is dead.
+    const learnedDevice = preferredDevice || setting !== MIC_MODE_AUTO ? null : readLearnedInputDevice()
+    const deviceLocked = !!preferredDevice
+    let requestedDeviceId = preferredDevice?.deviceId || SYSTEM_DEFAULT_DEVICE_ID
+    // A learned capture mode belongs to the device it was learned on. When that is the learned
+    // rescue device, the browser's choice starts with the normal defaults and gets its own verdict.
+    const learnedModeIsForRescueDevice = !!learnedDevice && learned?.deviceId === learnedDevice.deviceId
+    let captureMode =
+        setting === MIC_MODE_AUTO ? (!learnedModeIsForRescueDevice && learned?.mode) || CAPTURE_MODE_PROCESSED : setting
 
     let capture = await openCapture(requestStream, captureMode, requestedDeviceId)
     if (requestedDeviceId && !capture.pinned) {
-        // The remembered/chosen microphone is no longer there. Fall back to the browser's choice and
-        // stop treating it as a lock, so the walk can still rescue this recording.
-        if (!preferredDevice) forgetLearnedInputDevice()
-        deviceLocked = false
+        // The chosen microphone is no longer there. Fall back to the browser's choice; the setting
+        // itself stays, so the device is used again once it is back.
         requestedDeviceId = SYSTEM_DEFAULT_DEVICE_ID
     }
+    const lockedToDevice = deviceLocked && capture.pinned
 
     const tried = []
     let switchedDevice = false
@@ -649,11 +659,28 @@ export async function acquireDictationStream({
 
     if (await isCaptureAlive(capture)) return result()
 
-    // The device handed us bit-exact silence. Re-acquire with the processing chain off BEFORE a
-    // single byte is recorded, so the broken take never happens and no speech is lost — PINNED to
-    // the device we just measured, so the rescue cannot silently land on different hardware.
     const first = describeCapture(capture)
     tried.push(first)
+
+    // The browser's choice is dead with its normal settings. A device the walk proved alive before
+    // is the cheapest rescue: one pinned raw acquisition, before the slower checks below.
+    if (learnedDevice && learnedDevice.deviceId !== first.deviceId) {
+        const rescue = await openLearnedDevice({ requestStream, learnedDevice, tried })
+        if (rescue) {
+            releaseCapture(capture)
+            capture = rescue
+            captureMode = CAPTURE_MODE_RAW
+            requestedDeviceId = learnedDevice.deviceId
+            switchedDevice = true
+            return result()
+        }
+        // Gone or silent: it is no longer a rescue worth remembering.
+        forgetLearnedInputDevice()
+    }
+
+    // Re-acquire with the processing chain off BEFORE a single byte is recorded, so the broken take
+    // never happens and no speech is lost — PINNED to the device we just measured, so the rescue
+    // cannot silently land on different hardware.
     releaseCapture(capture)
     captureMode = CAPTURE_MODE_RAW
     capture = await openCapture(requestStream, captureMode, first.deviceId || requestedDeviceId)
@@ -670,7 +697,7 @@ export async function acquireDictationStream({
     // Silent both ways: this microphone is not producing audio at all, and no capture setting can
     // change that. The browser's microphone choice is not the system input source, so the device it
     // gave us may simply be the wrong one — try the others before charging the user for silence.
-    if (deviceLocked) return result()
+    if (lockedToDevice) return result()
 
     const rescue = await findWorkingInputDevice({ requestStream, enumerateDevices, tried })
     if (!rescue) return result()
@@ -685,6 +712,32 @@ export async function acquireDictationStream({
         deviceLabel: getInputDeviceLabel(capture.stream) || rescue.device.label,
     })
     return result()
+}
+
+/**
+ * Opens the remembered rescue device raw and pinned, the way the walk proved it alive. Returns the
+ * capture when it delivers audio, otherwise releases it and returns null. Recorded in `tried` either
+ * way, so the walk does not measure it a second time.
+ */
+async function openLearnedDevice({ requestStream, learnedDevice, tried }) {
+    let capture
+    try {
+        capture = await openCapture(requestStream, CAPTURE_MODE_RAW, learnedDevice.deviceId, {
+            fallbackToDefault: false,
+        })
+    } catch (error) {
+        tried.push({ deviceId: learnedDevice.deviceId, label: learnedDevice.label, groupId: '' })
+        return null
+    }
+    const description = describeCapture(capture)
+    tried.push({
+        deviceId: learnedDevice.deviceId,
+        label: learnedDevice.label || description.label,
+        groupId: description.groupId,
+    })
+    if (capture.pinned && (await isCaptureAlive(capture))) return capture
+    releaseCapture(capture)
+    return null
 }
 
 /**

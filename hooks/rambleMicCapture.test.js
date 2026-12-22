@@ -599,18 +599,57 @@ describe('acquireDictationStream', () => {
         expect(result.captureMode).toBe(CAPTURE_MODE_RAW)
     })
 
-    test('a remembered device that is gone falls back instead of failing the recording', async () => {
+    // 2026-12-22: the learned device is a rescue, not a starting point. Karsten's report: AirPods
+    // set in macOS and in Chrome, yet dictation recorded the built-in mic the walk had once learned.
+    test("the browser's working microphone wins over a remembered rescue device", async () => {
+        rememberLearnedInputDevice({ deviceId: 'builtin-1', label: 'MacBook Pro Microphone' })
+        rememberLearnedCaptureMode({ deviceId: 'builtin-1', deviceLabel: 'MacBook Pro Microphone' })
+        const { requestStream, run } = acquire([0.3], { streams: [{ deviceId: 'airpods-1', label: 'AirPods' }] })
+        const result = await run()
+
+        // Browser's choice, normal processing (the learned raw mode belongs to the built-in mic).
+        expect(requestStream).toHaveBeenCalledTimes(1)
+        expect(requestStream).toHaveBeenCalledWith(true)
+        expect(result.deviceId).toBe('airpods-1')
+        expect(result.captureMode).toBe(CAPTURE_MODE_PROCESSED)
+        expect(result.switchedDevice).toBe(false)
+        // Still remembered for the day the browser's choice is dead again.
+        expect(readLearnedInputDevice()).toEqual({ deviceId: 'builtin-1', label: 'MacBook Pro Microphone' })
+    })
+
+    test('a dead browser choice is rescued by the remembered device before the slower checks', async () => {
         rememberLearnedInputDevice({ deviceId: 'webcam-1', label: 'HD Webcam' })
-        const { requestStream, run } = acquire([0.3], {
-            unavailableDeviceIds: ['webcam-1'],
-            streams: [{ deviceId: 'builtin-1' }],
+        const enumerateDevices = jest.fn(async () => [])
+        const { requestStream, run } = acquire([0, 0.3], {
+            streams: [{ deviceId: 'builtin-1' }, { deviceId: 'webcam-1', label: 'HD Webcam' }],
+            args: { enumerateDevices },
         })
         const result = await run()
 
-        expect(requestStream).toHaveBeenNthCalledWith(1, { deviceId: { exact: 'webcam-1' } })
-        expect(requestStream).toHaveBeenNthCalledWith(2, true)
+        expect(requestStream).toHaveBeenCalledTimes(2)
+        expect(requestStream).toHaveBeenNthCalledWith(1, true)
+        expect(requestStream).toHaveBeenNthCalledWith(2, { deviceId: { exact: 'webcam-1' }, ...RAW_CONSTRAINTS })
+        expect(result.deviceId).toBe('webcam-1')
+        expect(result.captureMode).toBe(CAPTURE_MODE_RAW)
+        expect(result.switchedDevice).toBe(true)
+        expect(enumerateDevices).not.toHaveBeenCalled()
+    })
+
+    test('a remembered device that is gone is forgotten and the recording still goes ahead', async () => {
+        rememberLearnedInputDevice({ deviceId: 'webcam-1', label: 'HD Webcam' })
+        const { requestStream, run } = acquire([0, 0.3], {
+            unavailableDeviceIds: ['webcam-1'],
+            streams: [{ deviceId: 'builtin-1' }, { deviceId: 'builtin-1' }],
+        })
+        const result = await run()
+
+        // Browser's choice (silent), the gone device (skipped, never retried unpinned), then the
+        // browser's choice raw — which is alive, so it records there.
+        expect(requestStream).toHaveBeenNthCalledWith(1, true)
+        expect(requestStream).toHaveBeenNthCalledWith(2, { deviceId: { exact: 'webcam-1' }, ...RAW_CONSTRAINTS })
+        expect(requestStream).toHaveBeenNthCalledWith(3, { deviceId: { exact: 'builtin-1' }, ...RAW_CONSTRAINTS })
+        expect(requestStream).toHaveBeenCalledTimes(3)
         expect(result.deviceId).toBe('builtin-1')
-        // The unplugged device is not remembered any longer.
         expect(readLearnedInputDevice()).toBeNull()
     })
 

@@ -148,6 +148,20 @@ labels are empty until permission has been granted once, hence the opt-in "Show 
 The failure message had to change too: naming only the device we recorded from reads as an
 accusation to someone who picked a different one in macOS, and it sends them to the one place that
 cannot fix it — it now says the microphone is the **browser's** choice and points at the picker.
+
+**The learned device is a rescue, never the starting point (2026-12-22).** It used to be opened
+first, ahead of the browser's choice. Karsten had AirPods set in macOS and in Chrome's microphone
+setting, and dictation still recorded "MacBook Pro Microphone" and reported no speech: the walk had
+once learned the built-in mic, and `devicechange` only retires that record while a page is open, so
+AirPods connected with the tab closed never cleared it. The built-in mic then delivered silence while
+the output ran on the AirPods. Now `acquireDictationStream` always measures the browser's choice
+first (with the normal processing unless the learned raw mode belongs to that very device). Only
+when it is dead does it try the learned device (one pinned raw acquisition, before the raw retry of
+the browser's choice and before the walk); a learned device that is gone or silent then is
+forgotten. Cost: nothing on a working microphone, one ~350 ms probe more when the browser's choice
+is the broken one. An explicit device in Settings still wins over everything and is never walked
+away from. Pinned by the three tests after "the walk stops after MAX_FALLBACK_DEVICES" in
+`hooks/rambleMicCapture.test.js`.
 The reporting user confirmed both halves: Chrome's site-settings microphone was pinned to
 "MacBook Pro Microphone", and he was in the **installed PWA**, whose entry is separate from the
 browser tab's. He also could not open DevTools — which is why `rambler.lastDevice` records the
