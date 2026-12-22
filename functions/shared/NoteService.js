@@ -14,10 +14,12 @@
 let NoteModelBuilder, NoteValidator, NoteFeedGenerator, getNextNoteId
 
 // Import markdown to Yjs converter for AI assistant content
-let insertMarkdownToYjs, containsMarkdown
+let insertMarkdownToYjs, containsMarkdown, parseLineType, getMarkdownTableAt
 try {
     const markdownToYjs = require('../Assistant/markdownToYjs')
     insertMarkdownToYjs = markdownToYjs.insertMarkdownToYjs
+    parseLineType = markdownToYjs.parseLineType
+    getMarkdownTableAt = markdownToYjs.getMarkdownTableAt
     containsMarkdown = markdownToYjs.containsMarkdown
 } catch (error) {
     console.warn('NoteService: markdownToYjs not available:', error.message)
@@ -26,6 +28,7 @@ try {
 }
 
 const { projectYText, toYIndex, getProjectedHeadingTexts } = require('./noteTextProjection')
+const { deleteYTextRange, getLineBreakAttributes } = require('./yTextEdits')
 
 const NOTE_UPDATE_MODE_PREPEND = 'prepend'
 const NOTE_UPDATE_MODE_PATCH = 'patch'
@@ -1489,6 +1492,12 @@ class NoteService {
         return { success: true, operation, change }
     }
 
+    /** Whether the content starts with ordinary text, not with a heading, list item or table. */
+    isPlainFirstLine(content) {
+        const lines = content.split('\n')
+        return ['text', 'empty'].includes(parseLineType(lines[0]).type) && !getMarkdownTableAt(lines, 0)
+    }
+
     insertPatchContent(ytext, index, content) {
         if (!content) return 0
 
@@ -1496,8 +1505,34 @@ class NoteService {
         // Yjs formatting (headers, lists, bold/italic/strike) just like the prepend and
         // create-note paths do. Without this, patch edits insert raw markdown that renders
         // as literal "##"/"_..._"/"- " characters in the note.
+        // Several lines written at the end of a formatted line (a heading, a list item): the first
+        // one continues that line, the others are new lines below it. Inserting them in front of
+        // the line's own break would hand its format to the LAST inserted line instead, so the
+        // heading becomes plain text and the text below it becomes the heading.
+        const firstBreak = content.indexOf('\n')
+        if (firstBreak !== -1 && parseLineType && this.isPlainFirstLine(content)) {
+            const lineBreak = getLineBreakAttributes(projectYText(ytext), index)
+            if (lineBreak && Object.keys(lineBreak).length > 0) {
+                const firstLength = this.insertPatchContent(ytext, index, content.slice(0, firstBreak))
+                const rest = `${content.slice(firstBreak + 1)}\n`
+                return firstLength + this.insertPatchContent(ytext, index + firstLength + 1, rest)
+            }
+        }
+
         if (insertMarkdownToYjs && containsMarkdown && containsMarkdown(content)) {
             const endPosition = insertMarkdownToYjs(ytext, index, content)
+            // A heading or list item always brings its own line break. When it replaces the text
+            // of an existing line, that line's break is still there and would stay behind as an
+            // empty line in the old format (an empty heading, for example).
+            if (!content.endsWith('\n')) {
+                const projection = projectYText(ytext)
+                if (
+                    getLineBreakAttributes(projection, endPosition - 1) &&
+                    getLineBreakAttributes(projection, endPosition)
+                ) {
+                    deleteYTextRange(ytext, endPosition, 1)
+                }
+            }
             return endPosition - index
         }
 
@@ -1540,7 +1575,7 @@ class NoteService {
             if (operation.deleteLength > 0) {
                 const yStart = toYIndex(projection, operation.index, 'before')
                 const yEnd = toYIndex(projection, operation.index + operation.deleteLength, 'after')
-                if (yEnd > yStart) ytext.delete(yStart, yEnd - yStart)
+                deleteYTextRange(ytext, yStart, yEnd - yStart)
                 this.insertPatchContent(ytext, yStart, operation.insertText)
             } else {
                 const bias = operation.type === 'insert_after' ? 'after' : 'before'

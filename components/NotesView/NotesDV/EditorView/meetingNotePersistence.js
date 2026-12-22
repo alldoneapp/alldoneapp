@@ -52,7 +52,9 @@ export function insertMeetingTranscript({ document, chunk, editor }) {
                 const prefix = text.length && !text.toString().endsWith('\n') ? '\n' : ''
                 value = `${prefix}${chunk.text.trim()}\n`
             }
-            text.insert(index, value)
+            // Appended lines are new lines: with `{}` they cannot inherit the format of a heading or
+            // list item the note ends with. Speech at the caret continues the text around it.
+            text.insert(index, value, target ? undefined : {})
             if (target) {
                 positions.set(
                     chunk.sessionId,

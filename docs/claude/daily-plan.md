@@ -108,14 +108,6 @@ readable (`unknown`).
   step (`getDateToMoveTaskInAutoPostpone(getPostponeStep(task))`). **Someday needs `confirmSomeday`**;
   otherwise the task is skipped and kept (`someday-not-confirmed`).
 - Subtasks of a postponed task move with it (as in `autoPostponeTaskCloud`).
-- **A goal goes with its last tasks on Today** (owner 2026-12-22, `readGoalsToMove`): when the plan postpones a goal's
-  tasks and none of the user's other open tasks of that goal (`currentReviewerId` = user, top level) is due today or
-  earlier, the goal moves to the **earliest** date those tasks got (Someday only when they all went there). Otherwise it
-  would stay on Today as an empty goal. Only goals on the user's Today through the user's **own** reminder, with the
-  project postpone's gates and write (`isGoalOnActorsToday`, `buildGoalOperation` from `projectPostponeService.js`):
-  only `assigneesReminderDate.<user>` and the goal's `timesPostponed` change, no cascade to other tasks. The goal
-  operation is in the same undo record, with `skipIfChanged`; the response has `updatedGoalCount`. The tasks query
-  has equality filters only (single-field indexes).
 - One undo record (`users/{uid}/undoActions/{requestId}`, max 450 operations, checked before the
   subtask reads); `requestId` makes Apply idempotent. Every operation has `skipIfChanged: true` and
   `requiredCurrentFields: { inDone: false }`.
@@ -185,7 +177,7 @@ ever moved without that click.
 - **How sure Anna has to be is the user's choice** (owner 2026-12-21, two sliders since 2026-12-22): two sliders in
   one row, each from 50 to 95 % in steps of 5 (`DailyPlanCertainty.js`, `CERTAINTY_LEVELS`). **Ticked from** (80 % at
   first, `TRIAGE_THRESHOLD`): a task from this certainty starts ticked (where the project's predictions are reliable
-  and no goal was worked on yesterday). **Shown from** (60 % at first since 2026-12-22, owner; was 50 %; `DEFAULT_SHOW_FROM`): a task between the two
+  and no goal was worked on yesterday). **Shown from** (50 % at first, `DEFAULT_SHOW_FROM`): a task between the two
   values is listed unticked, a candidate the user can add. One slider pushes the other instead of crossing it
   (`changeThreshold`); both are kept per device (localStorage `dailyPlanCertainty`, `dailyPlanShowFrom`). The step
   stays while any task reaches 50 %, also when none reaches "shown from". The night stores `pTriage` for every task,

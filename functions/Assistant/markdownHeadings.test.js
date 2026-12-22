@@ -67,7 +67,7 @@ describe('assistant note Markdown heading conversion', () => {
         'does not detect invalid or code-block syntax %p',
         markdown => {
             expect(containsMarkdown(markdown)).toBe(false)
-            expect(convert(markdown)).toEqual([{ position: 0, insert: markdown }])
+            expect(convert(markdown)).toEqual([{ position: 0, insert: markdown, attributes: {} }])
         }
     )
 

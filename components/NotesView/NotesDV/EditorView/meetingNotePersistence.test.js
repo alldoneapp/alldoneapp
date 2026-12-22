@@ -186,3 +186,16 @@ test('recording in the middle of a paragraph inserts between existing words', ()
     expect(state.editor.getText()).toBe('Before Recorded words. after\nOld notes\n')
     state.close()
 })
+
+test('text appended to a note that ends with a heading does not become a heading', () => {
+    const state = setup()
+    state.editor.setContents([{ insert: 'Heading' }, { insert: '\n', attributes: { header: 2 } }], 'user')
+    insertMeetingTranscript({ ...state, chunk: { id: 'session:0', text: 'Spoken text.' } })
+    expect(state.document.getText('quill').toDelta()).toEqual([
+        { insert: 'Heading' },
+        { insert: '\n', attributes: { header: 2 } },
+        expect.objectContaining({ insert: expect.stringMatching(/^Spoken text\.\n/) }),
+    ])
+    expect(state.document.getText('quill').toDelta()[2].attributes).toBeUndefined()
+    state.close()
+})

@@ -7,7 +7,6 @@ const { FocusTaskService } = require('../shared/FocusTaskService')
 const { getDateToMoveTaskInAutoPostpone } = require('./autoPostponeTasksCloud')
 const { getPostponeStep, getPostponeStepUpdate } = require('../shared/postponeLadder')
 const { PRIORITY_ROUND_SCHEMA_VERSION, buildPriorityRoundRow, getPriorityRoundPath } = require('./priorityRounds')
-const { buildGoalOperation, isGoalOnActorsToday } = require('./projectPostponeService')
 
 // = inboxDayDataset.INBOX_DAY_SUGGESTIONS_COLLECTION; not required from there to keep this callable light.
 const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions'
@@ -364,66 +363,6 @@ const getPrioritiesLabel = planned => {
     return `Set ${planned.length - should} Must${should > 0 ? ` and ${should} Should` : ''} tasks for today`
 }
 
-/**
- * AT-3177 (owner 2026-12-22): a goal whose last tasks on the user's Today this plan postpones goes with them, to the
- * earliest date one of them got; otherwise it stays behind on Today as an empty goal. Only a goal that is on the
- * user's Today through the user's own reminder (as for the project postpone, `isGoalOnActorsToday`), and only when
- * none of the user's other open tasks of that goal is due today or earlier. Reads only; returns the goal writes.
- */
-async function readGoalsToMove({
-    transaction,
-    db,
-    goalMoves,
-    projectsById,
-    actorUserId,
-    endOfToday,
-    timezoneOffset,
-    now,
-}) {
-    const goalUpdates = []
-    for (const move of goalMoves.values()) {
-        const goalRef = db.doc(`goals/${move.projectId}/items/${move.goalId}`)
-        const goalSnapshot = await transaction.get(goalRef)
-        const goal = goalSnapshot.exists ? goalSnapshot.data() : null
-        const isGuide = !!projectsById[move.projectId]?.parentTemplateId
-        if (!goal || !isGoalOnActorsToday(goal, actorUserId, endOfToday, isGuide)) continue
-
-        // Equality filters only: served by the single-field indexes, no composite index.
-        const goalTasks = await transaction.get(
-            db
-                .collection(`items/${move.projectId}/tasks`)
-                .where('parentGoalId', '==', move.goalId)
-                .where('currentReviewerId', '==', actorUserId)
-                .where('inDone', '==', false)
-        )
-        const somethingStaysToday = goalTasks.docs.some(doc => {
-            if (move.taskIds.has(doc.id)) return false
-            const task = doc.data()
-            return (
-                !task.parentId &&
-                task.done !== true &&
-                canAccessObject(task, actorUserId) &&
-                Number.isFinite(task.dueDate) &&
-                task.dueDate <= endOfToday
-            )
-        })
-        if (somethingStaysToday) continue
-
-        const { ref, after, operation } = buildGoalOperation({
-            doc: { id: move.goalId, ref: goalSnapshot.ref || goalRef, data: () => goal },
-            actorUserId,
-            mode: 'date',
-            date: move.date,
-            timezoneOffset,
-            now,
-            projectId: move.projectId,
-        })
-        // Like the tasks of the plan: an undo leaves a goal alone that was moved again since.
-        goalUpdates.push({ ref, after, operation: { ...operation, skipIfChanged: true } })
-    }
-    return goalUpdates
-}
-
 async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore(), now = Date.now() }) {
     if (!actorUserId) throw new DailyPlanError('permission-denied', 'Authentication required')
     const { requestId, timezoneOffset, localDateKey, mode, tasks, offered, budgetMinutes } =
@@ -450,14 +389,7 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         const existing = await transaction.get(actionRef)
         if (existing.exists) {
             const operations = Array.isArray(existing.data()?.operations) ? existing.data().operations : []
-            const updatedGoalCount = operations.filter(operation => operation.objectType === 'goal').length
-            return {
-                actionId: requestId,
-                updatedTaskCount: operations.length - updatedGoalCount,
-                updatedGoalCount,
-                duplicate: true,
-                skipped: [],
-            }
+            return { actionId: requestId, updatedTaskCount: operations.length, duplicate: true, skipped: [] }
         }
         // A round that changed no task has no undo record; its retry must not replace a newer plan either.
         if (roundRef && (await transaction.get(roundRef)).exists) {
@@ -465,14 +397,12 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         }
 
         // Membership is projects/{pid}.userIds, read inside the transaction.
-        const projectsById = {}
         for (const projectId of projectIds) {
             const projectSnapshot = await transaction.get(db.doc(`projects/${projectId}`))
             const userIds = projectSnapshot.exists ? projectSnapshot.data()?.userIds : null
             if (!Array.isArray(userIds) || !userIds.includes(actorUserId)) {
                 throw new DailyPlanError('permission-denied', `No access to project: ${projectId}`)
             }
-            projectsById[projectId] = projectSnapshot.data()
         }
 
         const userSnapshot = await transaction.get(userRef)
@@ -490,7 +420,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         const keptTaskKeys = []
         const roundRows = []
         const subtaskReads = []
-        const goalMoves = new Map()
         let postponedFocusTask = null
 
         tasks.forEach((request, index) => {
@@ -535,19 +464,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                     ref: snapshot.ref || db.doc(`items/${request.projectId}/tasks/${request.taskId}`),
                     operation: buildOperation(request.projectId, request.taskId, task, change.after),
                 })
-            }
-
-            if (change.postponed && !request.isObservedTask && isValidId(task.parentGoalId)) {
-                const goalKey = taskKey(request.projectId, task.parentGoalId)
-                const move = goalMoves.get(goalKey) || {
-                    projectId: request.projectId,
-                    goalId: task.parentGoalId,
-                    date: change.newDueDate,
-                    taskIds: new Set(),
-                }
-                move.date = Math.min(move.date, change.newDueDate)
-                move.taskIds.add(request.taskId)
-                goalMoves.set(goalKey, move)
             }
 
             if (change.postponed && !request.isObservedTask && Array.isArray(task.subtaskIds)) {
@@ -606,18 +522,7 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
             })
         })
 
-        const goalUpdates = await readGoalsToMove({
-            transaction,
-            db,
-            goalMoves,
-            projectsById,
-            actorUserId,
-            endOfToday,
-            timezoneOffset,
-            now,
-        })
-
-        if (operations.length + goalUpdates.length > MAX_OPERATIONS_PER_ACTION) {
+        if (operations.length > MAX_OPERATIONS_PER_ACTION) {
             throw new DailyPlanError(
                 'failed-precondition',
                 'This plan changes too many tasks to undo as one action. Please postpone fewer tasks.'
@@ -627,10 +532,8 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         operations.forEach(({ ref, operation }) => {
             transaction.update(ref, { ...operation.after, lastEditionDate: now, lastEditorId: actorUserId })
         })
-        // As the project postpone writes a goal: only the reminder (and the goal's own postpone count).
-        goalUpdates.forEach(({ ref, after }) => transaction.update(ref, after))
 
-        const actionId = operations.length + goalUpdates.length > 0 ? requestId : null
+        const actionId = operations.length > 0 ? requestId : null
         if (actionId) {
             transaction.set(actionRef, {
                 ...createUndoActionRecord({
@@ -638,16 +541,11 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
                     initiatorId: actorUserId,
                     label:
                         mode === MODE_SUGGESTIONS
-                            ? `Postponed ${postponedTaskKeys.length} suggested tasks${
-                                  goalUpdates.length ? ` and ${goalUpdates.length} goals` : ''
-                              }`
+                            ? `Postponed ${postponedTaskKeys.length} suggested tasks`
                             : mode === MODE_MUST
                               ? getPrioritiesLabel(planned)
                               : `Applied today’s plan (${planned.length} planned, ${postponedTaskKeys.length} postponed)`,
-                    operations: [
-                        ...operations.map(({ operation }) => operation),
-                        ...goalUpdates.map(({ operation }) => operation),
-                    ],
+                    operations: operations.map(({ operation }) => operation),
                     createdAt: now,
                 }),
                 // Lets Undo find and mark the round.
@@ -688,7 +586,6 @@ async function executeApplyDailyPlan({ actorUserId, data, db = admin.firestore()
         return {
             actionId,
             updatedTaskCount: operations.length,
-            updatedGoalCount: goalUpdates.length,
             plannedCount: planned.length,
             postponedCount: postponedTaskKeys.length,
             keptCount: keptTaskKeys.length,

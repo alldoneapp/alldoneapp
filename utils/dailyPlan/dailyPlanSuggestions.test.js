@@ -99,8 +99,8 @@ test('below "ticked from" a task is shown but starts unticked', () => {
 
 test('the sliders are remembered and never cross', () => {
     window.localStorage.clear()
-    expect(loadThresholds()).toEqual({ tickFrom: 80, showFrom: 60 })
-    expect(changeThreshold({ tickFrom: 80, showFrom: 60 }, 'showFrom', 90)).toEqual({ tickFrom: 90, showFrom: 90 })
+    expect(loadThresholds()).toEqual({ tickFrom: 80, showFrom: 50 })
+    expect(changeThreshold({ tickFrom: 80, showFrom: 50 }, 'showFrom', 90)).toEqual({ tickFrom: 90, showFrom: 90 })
     expect(changeThreshold({ tickFrom: 90, showFrom: 90 }, 'tickFrom', 70)).toEqual({ tickFrom: 70, showFrom: 70 })
     expect(loadThresholds()).toEqual({ tickFrom: 70, showFrom: 70 })
     window.localStorage.setItem('dailyPlanShowFrom', '95') // an older value above "ticked from"

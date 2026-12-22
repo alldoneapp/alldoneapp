@@ -29,6 +29,8 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import Quill from 'quill'
+import * as Y from 'yjs'
+import { QuillBinding } from 'y-quill'
 
 import {
     applyPastedClipboard,
@@ -813,5 +815,74 @@ describe('the notes paste handler wiring (AT-2519)', () => {
         const listener = source().slice(source().indexOf("addEventListener('paste'"))
 
         expect(listener).toMatch(/if \(!noteEditorOwnsPaste\(/)
+    })
+})
+
+describe('pasting several lines next to a formatted line', () => {
+    const contents = () =>
+        new Delta()
+            .insert('Head')
+            .insert('\n', { header: 2 })
+            .insert('text\nitem')
+            .insert('\n', { list: 'bullet' })
+            .insert('end\n')
+
+    const linesOf = ops => {
+        const lines = []
+        let text = ''
+        ops.forEach(({ insert, attributes = {} }) => {
+            const parts = insert.split('\n')
+            parts.forEach((part, index) => {
+                text += part
+                if (index === parts.length - 1) return
+                lines.push(`${attributes.header ? `h${attributes.header}` : attributes.list || 'p'}: ${text}`)
+                text = ''
+            })
+        })
+        return lines
+    }
+
+    // Through the real Yjs binding: what is saved must match what the editor shows.
+    const paste = (index, length, toDelta) => {
+        const editor = buildEditor()
+        const type = new Y.Doc().getText('quill')
+        type.applyDelta(contents().ops)
+        new QuillBinding(type, editor)
+        editor.setSelection(index, length)
+        applyPastedDeltaToEditor(editor, toDelta(editor), Delta)
+        expect(linesOf(type.toDelta())).toEqual(linesOf(editor.getContents().ops))
+        return { lines: linesOf(editor.getContents().ops), caret: editor.getSelection().index }
+    }
+
+    const plain = () => new Delta().insert('X\nY')
+    const rest = ['p: text', 'bullet: item', 'p: end']
+
+    it('keeps the heading where it was when pasting at its end', () => {
+        expect(paste(4, 0, plain)).toEqual({ lines: ['h2: HeadX', 'p: Y', ...rest], caret: 7 })
+    })
+
+    it('keeps the heading format on the first line when its text is replaced', () => {
+        expect(paste(0, 4, plain)).toEqual({ lines: ['h2: X', 'p: Y', ...rest], caret: 3 })
+    })
+
+    it('keeps both halves of a heading that is split by the paste', () => {
+        expect(paste(2, 0, plain).lines).toEqual(['h2: HeX', 'h2: Yad', ...rest])
+    })
+
+    it('does not turn a heading into a list item when a list is pasted behind it', () => {
+        const list = editor => convertHtml(editor, '<ul><li>X</li><li>Y</li></ul>')
+        expect(paste(4, 0, list).lines).toEqual(['h2: HeadX', 'bullet: Y', ...rest])
+    })
+
+    it('keeps a list item when pasting at its end', () => {
+        expect(paste(14, 0, plain).lines).toEqual(['h2: Head', 'p: text', 'bullet: itemX', 'p: Y', 'p: end'])
+    })
+
+    it('leaves the section alone when the line below a heading is replaced', () => {
+        expect(paste(5, 4, plain).lines).toEqual(['h2: Head', 'p: X', 'p: Y', 'bullet: item', 'p: end'])
+    })
+
+    it('still pastes a single line into a heading as part of it', () => {
+        expect(paste(4, 0, () => new Delta().insert('X')).lines).toEqual(['h2: HeadX', ...rest])
     })
 })

@@ -368,7 +368,7 @@ describe('NoteService patch storage updates', () => {
         expect(result.success).toBe(true)
         // The second (plain) edit still lands on BBB even though the first edit's
         // markdown conversion shortened the inserted text relative to the raw markdown.
-        expect(decodeContent(savedBuffer)).toBe('Heading\n\nCCC')
+        expect(decodeContent(savedBuffer)).toBe('Heading\nCCC')
         expect(decodeDelta(savedBuffer)).toEqual(
             expect.arrayContaining([expect.objectContaining({ insert: '\n', attributes: { header: 2 } })])
         )
@@ -520,6 +520,118 @@ describe('NoteService patch storage updates', () => {
                 feedData: expect.objectContaining({ feedId: 'feed-1' }),
             })
         )
+    })
+})
+
+// A line's block format is stored on its line break, closed by a marker right behind it. Every case
+// below used to move or lose one of the two, so text next to a heading turned into a heading.
+describe('NoteService patch edits next to formatted lines', () => {
+    const Y = require('yjs')
+
+    const reload = doc => {
+        const copy = new Y.Doc()
+        Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc))
+        return copy
+    }
+
+    const linesOf = doc => {
+        const lines = []
+        let text = ''
+        for (const { insert, attributes = {} } of doc.getText('quill').toDelta()) {
+            if (typeof insert !== 'string') {
+                text += '[embed]'
+                continue
+            }
+            const parts = insert.split('\n')
+            parts.forEach((part, index) => {
+                text += part
+                if (index === parts.length - 1) return
+                const format = attributes.header ? `h${attributes.header}` : attributes.list || 'p'
+                lines.push(`${format}: ${text}`)
+                text = ''
+            })
+        }
+        return lines
+    }
+
+    // Each batch runs on a freshly decoded document, like separate update_note calls.
+    const patch = (markdown, ...batches) => {
+        const service = createService()
+        let doc = new Y.Doc()
+        require('../Assistant/markdownToYjs').insertMarkdownToYjs(doc.getText('quill'), 0, markdown)
+        for (const edits of batches) {
+            doc = reload(doc)
+            expect(service.applyPatchEditsToYText(doc.getText('quill'), edits).success).toBe(true)
+        }
+        return linesOf(doc)
+    }
+
+    test('replacing the line below a heading leaves the rest of the section alone', () => {
+        const result = patch(
+            '## Team\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nLead\n## Plan\n- Q1\n',
+            [
+                {
+                    type: 'replace_section',
+                    heading: 'Team',
+                    content: '24 people:\n\n- **App:** 5 [open]\n\nLead\n\nWhy?\n',
+                },
+            ],
+            [
+                { type: 'replace_text', find: '[open]', replaceWith: 'later' },
+                { type: 'replace_text', find: '24 people:', replaceWith: '24 people in total:' },
+            ]
+        )
+
+        expect(result).toEqual([
+            'h2: Team',
+            'p: 24 people in total:',
+            'p: ',
+            'bullet: App: 5 later',
+            'p: ',
+            'p: Lead',
+            'p: ',
+            'p: Why?',
+            'h2: Plan',
+            'bullet: Q1',
+        ])
+    })
+
+    test('content that starts with a blank line or a table does not become a heading', () => {
+        const table = '| a | b |\n| --- | --- |\n| 1 | 2 |'
+        expect(
+            patch('## Team\nold\n## Plan\n', [
+                { type: 'replace_section', heading: 'Team', content: `\n${table}\n\nLead\n` },
+            ])
+        ).toEqual(['h2: Team', 'p: ', 'p: [embed]', 'p: ', 'p: Lead', 'h2: Plan'])
+        expect(patch(`## Team\n${table}\n\nLead\n`)).toEqual(['h2: Team', 'p: [embed]', 'p: ', 'p: Lead'])
+    })
+
+    test('replacing a heading with a markdown heading leaves no empty heading behind', () => {
+        expect(patch('## Team\ntext\n', [{ type: 'replace_text', find: 'Team', replaceWith: '### Our team' }])).toEqual(
+            ['h3: Our team', 'p: text']
+        )
+    })
+
+    test.each([
+        ['insert_after', { type: 'insert_after', anchor: 'Team', content: '\nnew line' }],
+        ['replace_text', { type: 'replace_text', find: 'Team', replaceWith: 'Team\nnew line' }],
+    ])('%s with several lines at a heading keeps the heading where it was', (_name, edit) => {
+        expect(patch('## Team\ntext\n', [edit])).toEqual(['h2: Team', 'p: new line', 'p: text'])
+    })
+
+    test('markdown inserted behind a heading or a list item keeps both formats', () => {
+        expect(patch('## Team\ntext\n', [{ type: 'insert_after', anchor: 'Team', content: '\n- item' }])).toEqual([
+            'h2: Team',
+            'bullet: item',
+            'p: text',
+        ])
+        expect(patch('- one\n- two\n', [{ type: 'insert_after', anchor: 'two', content: '\n\n---\n' }])).toEqual([
+            'bullet: one',
+            'bullet: two',
+            'p: ',
+            'p: ────────────────────',
+            'p: ',
+        ])
     })
 })
 
