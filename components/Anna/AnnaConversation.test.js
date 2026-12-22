@@ -50,6 +50,9 @@ jest.mock('../Feeds/CommentsTextInput/CustomTextInput3', () => {
     return React.forwardRef((props, ref) => {
         mockRichInputProps = props
         const node = React.useRef(null)
+        // As Quill and react-quill (AT-3346): the caret outlives a DOM blur, and changing the content puts
+        // it back, which focuses the editor. Only the editor's own blur() forgets it.
+        const rememberedCaret = React.useRef(false)
         const [text, setText] = React.useState(props.initialTextExtended || '')
         const current = React.useRef(props)
         current.current = props
@@ -60,27 +63,36 @@ jest.mock('../Feeds/CommentsTextInput/CustomTextInput3', () => {
         }
         React.useImperativeHandle(ref, () => ({
             focus: () => node.current.focus(),
-            blur: () => node.current.blur(),
-            clear: () => change(''),
+            clear: () => {
+                change('')
+                if (rememberedCaret.current) node.current.focus()
+            },
             clearAndSetContent: change,
         }))
         React.useLayoutEffect(() => {
             props.setEditor({
                 root: node.current,
+                hasFocus: () => node.current.ownerDocument.activeElement === node.current,
+                blur: () => {
+                    rememberedCaret.current = false
+                    node.current.blur()
+                },
                 getSelection: () => ({
                     index: node.current.selectionStart,
                     length: node.current.selectionEnd - node.current.selectionStart,
                 }),
                 getText: (index, length) => (node.current.value + '\n').slice(index, index + length),
                 getLength: () => node.current.value.length + 1,
-                updateContents: delta =>
+                updateContents: delta => {
                     change(
                         new Delta()
                             .insert(node.current.value)
                             .compose(delta)
                             .ops.map(op => op.insert)
                             .join('')
-                    ),
+                    )
+                    if (rememberedCaret.current) node.current.focus()
+                },
                 setSelection: index => {
                     node.current.focus()
                     node.current.setSelectionRange(index, index)
@@ -93,6 +105,7 @@ jest.mock('../Feeds/CommentsTextInput/CustomTextInput3', () => {
                 value={text}
                 placeholder={props.placeholder}
                 disabled={props.disabledEdition}
+                onFocus={() => (rememberedCaret.current = true)}
                 onChange={event => change(event.target.value)}
             />
         )
@@ -1865,58 +1878,109 @@ it('keeps the draft and reports a failed voice target lookup', async () => {
     expect(startCall).toHaveBeenCalledTimes(1)
 })
 
-// AT-3346: a sent message ends the writing: the field lets go of the focus (a phone's keyboard
-// closes) but stays on screen, usable with the next tap. A send that is refused changes nothing.
+// AT-3346: sending leaves the focus alone. The field keeps it (and a phone's open keyboard) when it
+// had it, and nothing brings it back, now or later, when the user has left the field.
 describe('composer focus after a send (AT-3346)', () => {
     const field = () => container.querySelector('textarea')
+    const sendButton = () => container.querySelector('.anna-send')
     const enter = (options = {}) =>
         act(async () =>
             field().dispatchEvent(
                 new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options })
             )
         )
+    // jsdom does not move the focus on a press. A browser does, on the mousedown (for touch on the one
+    // it derives from the tap), unless that is cancelled; Safari focuses nothing instead of the button.
+    const press = target =>
+        act(async () => {
+            const moves = target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+            if (moves) document.activeElement?.blur()
+            target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }))
+            target.click()
+        })
     const write = text => {
         act(() => field().focus())
         type(text)
     }
-    const expectUsable = input => {
-        expect(field()).toBe(input)
-        expect(input.disabled).toBe(false)
-        expect(input.closest('[inert], [aria-hidden="true"]')).toBeNull()
-        act(() => input.focus())
-        expect(document.activeElement).toBe(input)
+    // Every focus event of the field; a blur followed by a focus would close and reopen a keyboard.
+    const watchFocus = () => {
+        const events = []
+        field().addEventListener('focus', () => events.push('focus'))
+        field().addEventListener('blur', () => events.push('blur'))
+        return events
     }
-
-    it.each([
-        ['the Send button', () => act(async () => container.querySelector('.anna-send').click())],
+    const routes = [
+        ['the Send button', () => press(sendButton())],
         ['Enter', () => enter()],
-    ])('leaves the field with %s, keeps it, and a new tap writes the next message', async (_, sendMessage) => {
+    ]
+
+    it.each(routes)('keeps a focused field focused with %s, ready for the next message', async (_, sendMessage) => {
         render()
         const input = field()
         write('First')
+        const events = watchFocus()
         await sendMessage()
         expect(createObjectMessage).toHaveBeenCalledTimes(1)
         expect(input.value).toBe('')
-        expect(document.activeElement).toBe(document.body)
-        expectUsable(input)
         type('Second')
         await sendMessage()
         expect(createObjectMessage).toHaveBeenCalledTimes(2)
         expect(createObjectMessage.mock.calls[1][2]).toBe('Second')
-        expect(document.activeElement).toBe(document.body)
+        expect(field()).toBe(input)
+        expect(input.disabled).toBe(false)
+        expect(document.activeElement).toBe(input)
+        expect(events).toEqual([])
     })
 
-    it('does not take back a focus the user set while the message was on its way', async () => {
+    it('does not focus a field the user had left before pressing Send', async () => {
+        render()
+        write('Written, then the keyboard was closed')
+        act(() => field().blur())
+        const events = watchFocus()
+        await press(sendButton())
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+        expect(field().value).toBe('')
+        expect(document.activeElement).toBe(document.body)
+        expect(events).toEqual([])
+    })
+
+    it('leaves a press on Send alone while the focus is in another field', async () => {
+        const other = document.body.appendChild(document.createElement('input'))
+        render()
+        type('Sent from beside the chat')
+        act(() => other.focus())
+        const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+        act(() => void sendButton().dispatchEvent(mouseDown))
+        expect(mouseDown.defaultPrevented).toBe(false)
+        other.remove()
+    })
+
+    it.each(routes)('does not take the focus back when the user leaves during delivery: %s', async (_, sendMessage) => {
         const resolution = deferred()
         render({ resolveConversation: () => resolution.promise })
         write('First')
-        await enter()
-        act(() => field().focus())
-        type('Next draft')
+        await sendMessage()
+        expect(document.activeElement).toBe(field())
+        expect(createObjectMessage).not.toHaveBeenCalled()
+        act(() => field().blur())
+        const events = watchFocus()
         await act(async () => resolution.resolve({ projectId: 'p1', id: 'today', assistantId: 'a1' }))
         expect(createObjectMessage).toHaveBeenCalledTimes(1)
-        expect(document.activeElement).toBe(field())
-        expect(field().value).toBe('Next draft')
+        expect(document.activeElement).toBe(document.body)
+        expect(events).toEqual([])
+    })
+
+    it('leaves the focus in another field the user moved to during delivery', async () => {
+        const resolution = deferred()
+        const other = document.body.appendChild(document.createElement('input'))
+        render({ resolveConversation: () => resolution.promise })
+        write('First')
+        await enter()
+        act(() => other.focus())
+        await act(async () => resolution.resolve({ projectId: 'p1', id: 'today', assistantId: 'a1' }))
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+        expect(document.activeElement).toBe(other)
+        other.remove()
     })
 
     it.each([
@@ -1934,40 +1998,45 @@ describe('composer focus after a send (AT-3346)', () => {
         expect(document.activeElement).toBe(field())
     })
 
-    it('keeps the focus on Shift+Enter and while the mention picker has Enter', async () => {
+    it('sends nothing on Shift+Enter or while the mention picker has Enter', async () => {
         render()
         write('Line')
         await enter({ shiftKey: true })
-        expect(document.activeElement).toBe(field())
         act(() => mockRichInputProps.setMentionsModalActive(true))
         await enter()
         expect(createObjectMessage).not.toHaveBeenCalled()
         expect(document.activeElement).toBe(field())
     })
 
-    it('leaves the field after a held dictation sent what was typed before', async () => {
+    it.each([
+        ['keeps the focus of a focused field', true],
+        ['does not focus a field the user has left', false],
+    ])('a held dictation %s', async (_, focused) => {
         render()
         write('Please')
+        if (!focused) act(() => field().blur())
         act(() => mockDictation.onPhaseChange('processing'))
         await act(async () => {
             mockDictation.onTextReady('call Sam.')
             mockDictation.onSubmit()
         })
         expect(createObjectMessage.mock.calls[0][2]).toBe('Please call Sam.')
-        expect(document.activeElement).toBe(document.body)
+        expect(document.activeElement).toBe(focused ? field() : document.body)
     })
 })
 
-it('shows text and frees the composer before conversation resolution completes', async () => {
+it('shows text and frees the focused composer before conversation resolution completes', async () => {
     const resolution = deferred()
     const resolveConversation = jest.fn(() => resolution.promise)
     render({ resolveConversation })
+    act(() => container.querySelector('textarea').focus())
     type('First message')
     await submit()
     const input = container.querySelector('textarea')
     expect(container.querySelector('.anna-message-user').textContent).toContain('First message')
     expect(input.value).toBe('')
     expect(input.disabled).toBe(false)
+    expect(document.activeElement).toBe(input)
     expect(createObjectMessage).not.toHaveBeenCalled()
     type('Next draft')
     await act(async () => resolution.resolve({ projectId: 'p1', id: 'today', assistantId: 'a1' }))

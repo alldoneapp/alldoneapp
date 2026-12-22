@@ -7,7 +7,7 @@ import AnnaChatComposer, { ANNA_COMPOSER_MIN_HEIGHT } from './AnnaChatComposer'
 import { insertAttachmentInsideEditor, insertFilesAsAttachments } from '../Feeds/CommentsTextInput/textInputHelper'
 
 let mockInputProps, mockEditor
-const mockInput = { clear: jest.fn(), focus: jest.fn(), blur: jest.fn(), clearAndSetContent: jest.fn() }
+const mockInput = { clear: jest.fn(), focus: jest.fn(), clearAndSetContent: jest.fn() }
 jest.mock('react-quill-new', () => ({ Quill: { import: () => require('quill-delta').default } }))
 jest.mock('../Feeds/CommentsTextInput/textInputHelper', () => ({
     TASK_THEME: 'task',
@@ -61,6 +61,8 @@ beforeEach(() => {
         getLength: jest.fn(() => 100),
         updateContents: jest.fn(),
         setSelection: jest.fn(),
+        hasFocus: jest.fn(() => true),
+        blur: jest.fn(),
     }
     root = createRoot(container)
 })
@@ -188,11 +190,30 @@ it('clears both the editor and mention state after send', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1)
 })
 
-it('hands blur to the editor, so a send can close the keyboard (AT-3346)', () => {
-    render()
-    composer.current.blur()
-    expect(mockInput.blur).toHaveBeenCalledTimes(1)
-    expect(mockInput.focus).not.toHaveBeenCalled()
+// AT-3346: Quill puts a remembered caret back when the content changes, which focuses the editor.
+describe('a send from a field the user has left (AT-3346)', () => {
+    const caret = { index: 4, length: 0 }
+
+    it('forgets the caret before clearing', () => {
+        render()
+        mockEditor.hasFocus.mockReturnValue(false)
+        mockEditor.getSelection.mockReturnValue(caret)
+        composer.current.clear()
+        expect(mockEditor.blur).toHaveBeenCalledTimes(1)
+        expect(mockEditor.blur.mock.invocationCallOrder[0]).toBeLessThan(mockInput.clear.mock.invocationCallOrder[0])
+    })
+
+    it.each([
+        ['the field has the focus', true, caret],
+        ["the page's caret is in another editor", false, null],
+    ])('leaves the caret alone when %s', (_, focused, selection) => {
+        render()
+        mockEditor.hasFocus.mockReturnValue(focused)
+        mockEditor.getSelection.mockReturnValue(selection)
+        composer.current.clear()
+        expect(mockInput.clear).toHaveBeenCalledTimes(1)
+        expect(mockEditor.blur).not.toHaveBeenCalled()
+    })
 })
 
 describe('addFiles (AT-2928)', () => {

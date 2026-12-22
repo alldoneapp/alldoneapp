@@ -41,10 +41,20 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
         return () => observer.disconnect()
     }, [onResize])
 
+    // AT-3346: closing a phone's keyboard takes the focus but leaves the caret, and both Quill and
+    // react-quill put a remembered caret back when the content changes, which focuses the editor. So
+    // sending from a field the user had left would open the keyboard again. Quill's own blur drops the
+    // caret. Only when it is in this editor: the page has one selection, and it may be in a note.
+    const forgetCaret = () => {
+        if (editor.current?.getSelection()) editor.current.blur()
+    }
+
     useImperativeHandle(ref, () => ({
         focus: () => input.current?.focus(),
-        blur: () => input.current?.blur(),
+        hasFocus: () => !!editor.current?.hasFocus(),
+        blur: forgetCaret,
         clear: () => {
+            if (!editor.current?.hasFocus()) forgetCaret()
             input.current?.clear()
             selection.current = { index: 0, length: 0 }
             mentionsActive.current = false

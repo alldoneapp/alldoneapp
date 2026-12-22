@@ -1228,22 +1228,31 @@ the draft (text typed before plus the transcript) through the ordinary `send()`,
 Gold, project-switch and voice-call guards apply and a refused send leaves the text in place. Two
 details: the mic calls `onSubmit` while its phase is still `processing`, so `send` lets exactly this
 path past the `dictationBusy` check; and `insertDictation` reports whether the transcript landed,
-so an empty or failed take can never send the bare draft. No focus after a voice send, so a phone
-keyboard stays closed (since AT-3346 this holds for every send). Pinned by the AT-2929 block of
-`AnnaConversation.test.js` and the hold-to-send step of `browser-tests/anna-workspace` (`DICTATION_ONLY=1`).
+so an empty or failed take can never send the bare draft. A voice send leaves the focus as it
+was before the transcript (AT-3346), so a closed phone keyboard stays closed. Pinned by the AT-2929
+block of `AnnaConversation.test.js`, `browser-tests/at3346` and the hold-to-send step of
+`browser-tests/anna-workspace` (`DICTATION_ONLY=1`).
 
-**A send ends the focus, the composer stays (AT-3346, 2026-12-22).** Requested by Karsten, also for
-the iPhone Duo. `AnnaConversation.send` used to focus the Anna composer again after every typed send,
-which kept a phone's keyboard over the answer. It now calls `composer.blur()` after the clear, for the
-Send button, Enter and a held dictation, on every screen size (desktop too: the next message starts
-with a click or tap in the field). The field is never hidden or unmounted. Everything that refuses a
-send returns before that (empty draft, offline, no Gold, chat still opening, voice call), so draft and
-focus stay; Shift+Enter and the mention picker's Enter are not sends. Nothing focuses later either, so
-a tap made while the message is still on its way keeps its focus. Card answers, templates and a
-resumed request leave the focus alone. Only the Anna composer: `ChatInput` and the assistant line are
-unchanged. Pinned by the AT-3346 block of `AnnaConversation.test.js` and `browser-tests/at3346` (real
-Quill in Chromium and WebKit: desktop, iPhone, the Duo's displays with the status column, simulated
-keyboard).
+**A send leaves the composer's focus alone (AT-3346, 2026-12-22).** Decided by Karsten, also for the
+iPhone Duo: a field that has the focus when a message is sent keeps it, with a phone's keyboard open,
+so the next message can be typed at once. A field the user has left stays left, before the send or
+while it is on its way. (`send` used to call `focus()` after every typed send, which also opened a
+closed keyboard; an interim version of the same MR blurred the field.) So `AnnaConversation.send`
+calls neither `focus()` nor `blur()`; three things around it matter:
+
+- A press on Send cancels its `mousedown` while the field has the focus (`keepComposerFocus`).
+  Without that the browser moves the focus on the press, for a tap too, and the keyboard closes.
+- A DOM blur (closing the keyboard) leaves the caret behind, and Quill and react-quill put a
+  remembered caret back when the content changes, which focuses the editor. `AnnaChatComposer.clear`
+  drops it first when the field has no focus, but only a caret inside this editor: the page has one
+  selection and it may be in a note. Jest editor doubles do not show this; the double in
+  `AnnaConversation.test.js` models it.
+- Inserting a held take's transcript restores the caret the same way, so `sendDictation` blurs again
+  when the field had no focus before. A tapped take, which stays for review, is unchanged.
+
+Only the Anna composer: `ChatInput`, the assistant line and the shared `CustomTextInput3` are
+unchanged. Pinned by the AT-3346 blocks of `AnnaConversation.test.js` and `AnnaChatComposer.test.js`
+and by `browser-tests/at3346` (real Quill in Chromium and WebKit, simulated keyboard).
 
 **Anna composer toolbar order (AT-3029, AT-3032).** Like the assistant line's composer:
 `.anna-composer-tools` (left) holds + then **Templates**; `.anna-composer-actions` (right,
@@ -1702,7 +1711,7 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   synchronously so a phone opened its keyboard, which then covered the conversation that just
   opened. `focusChatInput` now focuses only the conversation where `opensOnScreenKeyboard()`
   (`utils/virtualKeyboard.js`: `pointer: coarse` without any fine pointer) holds; a tablet with a
-  trackpad keeps the focus. Since AT-3346 a send ends the focus everywhere, see there.
+  trackpad keeps the focus. A send leaves the focus as it is (AT-3346).
 - **The "+" in the status-bar column.** Where the right inset holds the 56px task action with 8px
   on each side (`isFloatingActionInInsetColumn`, 72px; a landscape iPhone's camera inset is 47–59px),
   the action sits centred in it and the undo bar runs to the right gap. The app tree ends where
@@ -2099,7 +2108,7 @@ showGold`) so navigation + notifications fit above the lifted "+". Where they st
   about 10px into the right column (at 74.5 to 391.5 of 466). `ShellInsetPainter` then painted
   the column navy from the card's band, so the card seemed to reach the screen edge under the
   capsules. The cause: with the pane hidden behind the chat, `WorkspaceOverlayLayer
-  visibleWhenWorkspaceHidden` (reload prompts) and `fullWindow` (the new-day popup) render
+visibleWhenWorkspaceHidden` (reload prompts) and `fullWindow` (the new-day popup) render
   window-relative (`display: contents`). `useSafeAreaOverlayPadding` still used
   `getWorkspaceInsets()`, which trims the insets to the hidden pane (0..382). That pane already
   ends at the column, so the trimmed right inset was 0 and the card was centred on the whole
@@ -2108,7 +2117,7 @@ showGold`) so navigation + notifications fit above the lifted "+". Where they st
   own insets (`getWindowSafeAreaOverlayPadding`), so the column is padded on either side. A
   pane-scoped layer (Both, App below the strip) keeps the trimmed insets; otherwise the pane
   would get a second 84px gap. `ConfirmPopup` passes `useFixedModalOverlayPadding({ horizontal:
-  MODAL_EDGE_GAP })`, a 16px side floor with minimum semantics. The two reload cards
+MODAL_EDGE_GAP })`, a 16px side floor with minimum semantics. The two reload cards
   (`NotificationModalMandatory`, `NotificationTimeout`) are `maxWidth: '100%'` with `minHeight`
   instead of a fixed height, so on 320px they shrink and wrap instead of touching the edges.
   `WorkspaceOverlayLayer.test.js` pins this. `node browser-tests/at3336/run.js [--webkit]` checks

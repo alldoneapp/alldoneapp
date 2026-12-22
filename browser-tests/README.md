@@ -1006,15 +1006,16 @@ then fail. Needs Java for the emulators and
 Child processes get a scrubbed environment. `--only <text>` runs one scenario, `--shots <dir>` takes
 screenshots.
 
-### `at3346/` — a sent message ends the focus, the assistant composer stays
+### `at3346/` — a sent message leaves the assistant composer's focus alone
 
 The real `AnnaShell`, `AnnaConversation`, Quill composer and `utils/virtualKeyboard.js` on the
 `anna-workspace` fixtures, at desktop (Both and chat only), an iPhone and the iPhone Duo (outer display
 portrait and landscape on both sides, inner display with the chat alone and Both) with the status
-column's insets. For Send and Enter it checks that the field is cleared and unfocused, that the
-keyboard closes and nothing focuses the field again while the message is delivered, that the composer
-is the same element back at its resting place, reachable and clear of the column, and that the next tap
-writes the next message. An empty draft, Shift+Enter and an offline Enter keep focus and draft; a field
-beside the chat keeps its focus. The keyboard is a stand-in (`visualViewport` shrinks while a field has
-focus). `--webkit` for WebKit; `--before` takes screenshots of a master build without asserting. Every
-non-local request is aborted.
+column's insets. For Send (a tap on the touch screens) and Enter it checks that a focused field gets no
+blur or focus event during the send and the delivery, that the keyboard stays open, that composer and
+status column do not move, and that typing at once writes the next message. A field left before the send
+(also with Space on the Send button) or during the delivery stays left with the keyboard closed. A held
+microphone leaves the focus as it was (touch only in Chromium). An empty draft, Shift+Enter and an
+offline Enter keep focus and draft. The keyboard is a stand-in (`visualViewport` shrinks while a field
+has focus). `--webkit` for WebKit, `--only=<scenario>` for one screen, `--build=<dir>` for a bundle built
+from another branch. Every non-local request is aborted.
