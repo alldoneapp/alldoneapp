@@ -505,11 +505,17 @@ export default function Comment({
                             }
                         })}
                     {/* AT-3317: the answer's chat cards, as in the chat view, on a surface of their
-                        own so they read the same inside the popup's bubble. A link on a card closes
-                        the popup before the app opens its object. */}
+                        own so they read the same inside the popup's bubble; the marker gives that
+                        surface the page's palette, dark in dark mode (AT-3350). A link on a card
+                        closes the popup before the app opens its object. */}
                     {showsCards && (
                         <ChatUiNavigationContext.Provider value={onNavigateAway || null}>
-                            <View style={localStyles.cards} testID="feed-comment-cards" onMouseDown={keepComposerFocus}>
+                            <View
+                                style={localStyles.cards}
+                                dataSet={{ adPagePalette: 'true' }}
+                                testID="feed-comment-cards"
+                                onMouseDown={keepComposerFocus}
+                            >
                                 <ChatUiMessageCards {...cardProps} />
                             </View>
                         </ChatUiNavigationContext.Provider>

@@ -82,6 +82,16 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
   on the page. No effect in light mode or outside popups. Before 2026-11-13 the card was a white
   panel in the dark comment popup (AT-3039). Pinned by `Themes/colorMode.test.js` and
   `VmInteractionCard.test.js`.
+- Chat cards (A2UI, `ChatUi/ChatUiCard.js`) carry the same marker on their root, and so does the
+  panel the comment popup draws around them (`Comment.js`), so every card follows the mode on every
+  surface (AT-3350; both were white in the dark popup). Their accents are `ChatUi/chatUiColors.js`:
+  `Primary100` in light mode (Karsten, 2026-12-23: light mode stays as it is, although captions are
+  3.1:1 and links 3.8:1 there), lighter or stronger blues and a lighter red in dark mode, so all text
+  reaches 4.5:1. A new catalog component takes its accents from there.
+- The app hides every focus outline (`*:focus { outline: none }`, `HelperFunctions.setRootStyles`), so
+  a new surface has no visible keyboard focus until it adds a `:focus-visible` rule. Chat cards do in
+  `ChatUi/chatUi.css` (scope `data-ad-chat-ui`). Pinned by `ChatUi/ChatUiTheme.test.js` and
+  `browser-tests/at3350` (contrast, ring and live switch in the chat, popup and Assistant Mode).
 - Blue text on a blue tint (milestone date chips) uses `themed.AccentText`, not `Primary300`,
   which is too dark on the dark tint. For a runtime pair with no token (a project's own colour),
   `modeColor(lightValue, darkValue)` returns one `var()` that flips with the mode.

@@ -393,7 +393,10 @@ describe('feed Comment chat cards in the comment popup (AT-3317)', () => {
             })
         )
         // On a surface of its own inside the popup's bubble, so its text reads in both colour modes.
-        expect(tree.root.findAll(node => node.props.testID === 'feed-comment-cards').length).toBeGreaterThan(0)
+        const surfaces = tree.root.findAll(node => node.props.testID === 'feed-comment-cards')
+        expect(surfaces.length).toBeGreaterThan(0)
+        // AT-3350: with the page's palette, or the popup would keep that surface white in dark mode.
+        expect(surfaces[0].props.dataSet).toEqual({ adPagePalette: 'true' })
         // The narrow popup gives a bubble with cards the bubble maximum, so titles are not cut.
         const bubble = tree.root.find(node => node.props.testID === 'feed-comment-bubble' && node.props.style)
         expect(StyleSheet.flatten(bubble.props.style).width).toBe(

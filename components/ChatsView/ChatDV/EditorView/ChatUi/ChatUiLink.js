@@ -1,10 +1,10 @@
 import React from 'react'
 import { StyleSheet, Text, TouchableOpacity } from 'react-native'
 
-import { colors } from '../../../../styles/global'
 import Icon from '../../../../Icon'
 import { getSafeNavigationUrl } from '../../../../../utils/safeUrl'
 import { resolveText } from './chatUiModel'
+import { CHAT_UI_ACCENT } from './chatUiColors'
 import ChatUiOpenLink from './ChatUiOpenLink'
 
 // A Link on a chat card: an in-app path opens in the app's own router, an https address in a new tab.
@@ -28,7 +28,7 @@ export default function ChatUiLink({ component, dataModel }) {
         return (
             <ChatUiOpenLink style={styles.link} path={target.url} testID="chat-ui-link">
                 <Text style={styles.text}>{label}</Text>
-                <Icon name="arrow-right" size={14} color={colors.Primary100} />
+                <Icon name="arrow-right" size={14} color={CHAT_UI_ACCENT} />
             </ChatUiOpenLink>
         )
     }
@@ -44,7 +44,7 @@ export default function ChatUiLink({ component, dataModel }) {
             testID="chat-ui-link"
         >
             <Text style={styles.text}>{label}</Text>
-            <Icon name="external-link" size={14} color={colors.Primary100} />
+            <Icon name="external-link" size={14} color={CHAT_UI_ACCENT} />
         </TouchableOpacity>
     )
 }
@@ -58,6 +58,6 @@ const styles = StyleSheet.create({
     text: {
         marginRight: 4,
         fontSize: 14,
-        color: colors.Primary100,
+        color: CHAT_UI_ACCENT,
     },
 })

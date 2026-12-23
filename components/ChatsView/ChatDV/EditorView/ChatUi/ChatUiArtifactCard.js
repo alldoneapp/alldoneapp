@@ -6,6 +6,7 @@ import Icon from '../../../../Icon'
 import { translate } from '../../../../../i18n/TranslationService'
 import { useArtifactPreviewLive, useSeenOnScreen } from './chatArtifactPreviews'
 import { useOpenChatUiPath } from './ChatUiOpenLink'
+import { CHAT_UI_ACCENT, CHAT_UI_MUTED } from './chatUiColors'
 
 /**
  * An artifact in a chat answer (AT-3209, docs/claude/artifacts.md "Artifacts in chats"): the
@@ -371,7 +372,7 @@ const styles = StyleSheet.create({
     },
     mutedText: {
         marginLeft: 8,
-        color: colors.Text03,
+        color: CHAT_UI_MUTED,
         fontSize: 13,
     },
     title: {
@@ -391,7 +392,7 @@ const styles = StyleSheet.create({
     },
     action: {
         marginLeft: 12,
-        color: colors.Primary100,
+        color: CHAT_UI_ACCENT,
         fontSize: 13,
     },
     preview: {

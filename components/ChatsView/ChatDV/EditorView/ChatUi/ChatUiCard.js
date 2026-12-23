@@ -13,6 +13,7 @@ import { pressChatCard } from './chatUiPress'
 import { chatUiErrorText } from './chatUiErrors'
 import { actionLabel, describeHostAction } from './chatUiHost'
 import { loadChatUiChart } from './loadChatUiChart'
+import { CHAT_UI_ACCENT, CHAT_UI_DANGER, CHAT_UI_FILL } from './chatUiColors'
 import { isTaskCardAction, taskActionFits, taskCardStateOf, useLiveTask } from './chatUiTaskWorkflow'
 import { openTaskPostponePicker, postponedText } from './chatUiPostpone'
 import {
@@ -28,6 +29,11 @@ import {
     readChatUiSurface,
     resolveText,
 } from './chatUiModel'
+import './chatUi.css'
+
+// A card is drawn for the page. In a popup, whose content keeps the light palette in dark mode, the
+// first marker brings the page's palette back (docs/claude/dark-mode.md); the second is chatUi.css's.
+const SURFACE_DATASET = { adPagePalette: 'true', adChatUi: 'true' }
 
 // A press that crashed mid-run leaves a `running` claim the server releases after this long
 // (RUNNING_STALE_MS in functions/Assistant/chatUi/chatUiState.js); then the card may be pressed again.
@@ -477,7 +483,7 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
     const undoSpec = state?.status === 'done' && state.undo && !state.undone ? actions[state.componentId] : null
     const canUndo = !!undoSpec && undoSpec.ownerUserId === me
     return (
-        <View style={styles.surface} testID="chat-ui-surface">
+        <View style={styles.surface} dataSet={SURFACE_DATASET} testID="chat-ui-surface">
             {renderNode('root', 0, new Set())}
             {!!local.busy && <Text style={styles.status}>{translate('chat_ui_sending')}</Text>}
             {!local.busy && !!postponed && (
@@ -607,14 +613,15 @@ const styles = StyleSheet.create({
         marginBottom: 8,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: colors.Primary100,
+        borderColor: CHAT_UI_ACCENT,
         backgroundColor: 'transparent',
     },
     chipChosen: {
-        backgroundColor: colors.Primary100,
+        borderColor: CHAT_UI_FILL,
+        backgroundColor: CHAT_UI_FILL,
     },
     chipText: {
-        color: colors.Primary100,
+        color: CHAT_UI_ACCENT,
         fontSize: 14,
     },
     chipTextChosen: {
@@ -642,7 +649,7 @@ const styles = StyleSheet.create({
         paddingVertical: 6,
         paddingHorizontal: 8,
         borderLeftWidth: 3,
-        borderLeftColor: colors.Primary100,
+        borderLeftColor: CHAT_UI_ACCENT,
         backgroundColor: colors.Surface,
     },
     confirm: {
@@ -666,12 +673,12 @@ const styles = StyleSheet.create({
     button_primary: {
         // Same height as an outlined button next to it in a row of task actions (AT-3243).
         borderWidth: 1,
-        borderColor: colors.Primary100,
-        backgroundColor: colors.Primary100,
+        borderColor: CHAT_UI_FILL,
+        backgroundColor: CHAT_UI_FILL,
     },
     button_default: {
         borderWidth: 1,
-        borderColor: colors.Primary100,
+        borderColor: CHAT_UI_ACCENT,
         backgroundColor: 'transparent',
     },
     button_borderless: {
@@ -685,10 +692,10 @@ const styles = StyleSheet.create({
         color: '#ffffff',
     },
     buttonText_default: {
-        color: colors.Primary100,
+        color: CHAT_UI_ACCENT,
     },
     buttonText_borderless: {
-        color: colors.Primary100,
+        color: CHAT_UI_ACCENT,
     },
     disabled: {
         opacity: 0.5,
@@ -707,7 +714,7 @@ const styles = StyleSheet.create({
     error: {
         marginRight: 8,
         fontSize: 12,
-        color: colors.UtilityRed200,
+        color: CHAT_UI_DANGER,
     },
     inlineButton: {
         alignSelf: 'flex-start',
@@ -715,6 +722,6 @@ const styles = StyleSheet.create({
     },
     inlineButtonText: {
         fontSize: 12,
-        color: colors.Primary100,
+        color: CHAT_UI_ACCENT,
     },
 })

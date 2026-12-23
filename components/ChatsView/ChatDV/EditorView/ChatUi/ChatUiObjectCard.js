@@ -8,6 +8,7 @@ import { OBJECT_CARD_TYPES } from './chatUiModel'
 import ChatUiArtifactCard from './ChatUiArtifactCard'
 import { taskCardStateOf, taskWorkflowStatusText } from './chatUiTaskWorkflow'
 import ChatUiOpenLink from './ChatUiOpenLink'
+import { CHAT_UI_ACCENT, CHAT_UI_MUTED } from './chatUiColors'
 
 // Lazy for the same reason as chatUiReply.js: tests that render a message need no Firebase client.
 const tasksBackend = () => require('../../../../../utils/backends/Tasks/tasksFirestore')
@@ -98,7 +99,7 @@ function ChatUiStoredObjectCard({ objectType, projectId, objectId }) {
             }
             testID="chat-ui-object-card"
         >
-            <Icon name={done ? 'check-circle' : type.icon} size={16} color={done ? colors.Text03 : colors.Primary100} />
+            <Icon name={done ? 'check-circle' : type.icon} size={16} color={done ? colors.Text03 : CHAT_UI_ACCENT} />
             <View style={styles.body}>
                 <Text style={[styles.title, done && styles.doneTitle]} numberOfLines={2}>
                     {titleOf(objectType, object)}
@@ -153,7 +154,7 @@ const styles = StyleSheet.create({
     },
     mutedText: {
         marginLeft: 8,
-        color: colors.Text03,
+        color: CHAT_UI_MUTED,
         fontSize: 13,
     },
     // Grows from zero (index.html resets flex-basis to auto, see CLAUDE.md), so a long title wraps
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
     },
     open: {
         marginLeft: 8,
-        color: colors.Primary100,
+        color: CHAT_UI_ACCENT,
         fontSize: 13,
     },
 })
