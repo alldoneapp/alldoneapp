@@ -809,19 +809,28 @@ describe('MCP tools grouped by app (./mcpAppGroups)', () => {
 })
 
 describe('persisted dynamic tool cache', () => {
-    test.each([false, true])('preserves MCP tools across memory expiry (legacy entry: %s)', async legacy => {
-        const context = { projectId: `mcp-cache-${legacy}`, assistantId: 'assistant', requestUserId: 'user' }
-        let now = Date.now()
-        const clock = jest.spyOn(Date, 'now').mockImplementation(() => now)
-        const key = JSON.stringify({ ...context, allowedTools: ['mcp_servers'], contextVersion: 'p0:g0:x0' })
-        let persisted = legacy
-            ? { key, timestamp: now, data: { delegationToolSchemas: [], externalToolSchemas: [] } }
-            : null
-        mockListMcpTools
-            .mockReset()
-            .mockResolvedValue([
-                { name: 'find_records', description: 'Find records', inputSchema: { type: 'object', properties: {} } },
-            ])
+    const MINUTE = 60 * 1000
+    const context = name => ({ projectId: `mcp-cache-${name}`, assistantId: 'assistant', requestUserId: 'user' })
+    const load = name => getDynamicToolSchemasWithCache(['mcp_servers'], context(name))
+    const tool = (inputSchema = { type: 'object', properties: {} }) => ({
+        name: 'find_records',
+        description: 'Find records',
+        inputSchema,
+    })
+    // Firestore's own limit, which the real client enforces on set().
+    const depthOf = value =>
+        value && typeof value === 'object' && !Buffer.isBuffer(value)
+            ? 1 + Math.max(0, ...Object.values(value).map(depthOf))
+            : 0
+    let now
+    let clock
+    let persisted
+
+    beforeEach(() => {
+        now = Date.now()
+        clock = jest.spyOn(Date, 'now').mockImplementation(() => now)
+        persisted = null
+        mockListMcpTools.mockReset().mockResolvedValue([tool()])
         mockDocGet.mockImplementation(function () {
             if (this.path.startsWith('runtimeCaches/dynamicToolSchemas/')) {
                 return Promise.resolve({ exists: !!persisted, data: () => persisted })
@@ -835,22 +844,57 @@ describe('persisted dynamic tool cache', () => {
             return Promise.resolve({ exists: false })
         })
         mockDocSet.mockImplementation(async function (data) {
-            if (this.path.startsWith('runtimeCaches/dynamicToolSchemas/')) persisted = JSON.parse(JSON.stringify(data))
+            if (!this.path.startsWith('runtimeCaches/dynamicToolSchemas/')) return
+            if (depthOf(data) > 20) throw new Error('Input object is deeper than 20 levels or contains a cycle.')
+            persisted = data
         })
-        try {
-            const built = await getDynamicToolSchemasWithCache(['mcp_servers'], context)
-            expect(built.mcpToolSchemas).toHaveLength(1)
-            expect(persisted.data.mcpToolSchemas).toEqual(built.mcpToolSchemas)
-            expect(persisted.data.mcpApps).toEqual(built.mcpApps)
-            now += 6 * 60 * 1000
-            const restored = await getDynamicToolSchemasWithCache(['mcp_servers'], context)
-            expect(restored).toEqual(built)
-            expect(mockListMcpTools).toHaveBeenCalledTimes(1)
-        } finally {
-            clock.mockRestore()
-            mockDocGet.mockReset()
-            mockDocSet.mockReset().mockResolvedValue(undefined)
+    })
+
+    afterEach(() => {
+        clock.mockRestore()
+        mockDocGet.mockReset()
+        mockDocSet.mockReset().mockResolvedValue(undefined)
+    })
+
+    test.each([false, true])('preserves MCP tools across memory expiry (legacy entry: %s)', async legacy => {
+        const name = `expiry-${legacy}`
+        if (legacy) {
+            const key = JSON.stringify({ ...context(name), allowedTools: ['mcp_servers'], contextVersion: 'p0:g0:x0' })
+            const data = { delegationToolSchemas: [], externalToolSchemas: [], mcpToolSchemas: [], mcpApps: [] }
+            persisted = { key, timestamp: now, data }
         }
+        const built = await load(name)
+        expect(built.mcpToolSchemas).toHaveLength(1)
+        now += 6 * MINUTE
+        expect(await load(name)).toEqual(built)
+        expect(mockListMcpTools).toHaveBeenCalledTimes(1)
+    })
+
+    test('stores input schemas nested deeper than Firestore allows for a map', async () => {
+        let nested = { type: 'string' }
+        for (let level = 0; level < 15; level++) nested = { type: 'object', properties: { child: nested } }
+        mockListMcpTools.mockResolvedValue([tool(nested)])
+        const built = await load('deep')
+        expect(depthOf(built)).toBeGreaterThan(20)
+        now += 6 * MINUTE
+        expect(await load('deep')).toEqual(built)
+        expect(mockListMcpTools).toHaveBeenCalledTimes(1)
+    })
+
+    test('asks the MCP server again after an hour, so its new tools show up', async () => {
+        await load('stale')
+        mockListMcpTools.mockResolvedValue([tool(), { ...tool(), name: 'new_tool' }])
+        now += 61 * MINUTE
+        expect((await load('stale')).mcpToolSchemas).toHaveLength(2)
+    })
+
+    test('does not persist a list that misses a server which did not respond', async () => {
+        mockListMcpTools.mockRejectedValueOnce(new Error('timeout'))
+        expect((await load('outage')).mcpToolSchemas).toHaveLength(0)
+        expect(persisted).toBeNull()
+        now += 6 * MINUTE
+        expect((await load('outage')).mcpToolSchemas).toHaveLength(1)
+        expect(persisted).not.toBeNull()
     })
 })
 

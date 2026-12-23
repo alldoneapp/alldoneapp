@@ -262,6 +262,15 @@ delegation tool under "assistant settings" is exactly what makes tool search mis
 overflow also pushed the real settings tools into an `assistant_settings_2` chunk. The prefix test
 now runs first.
 
+**The stored tool list is compressed JSON and expires after an hour with MCP tools (2026-12-23).**
+`getDynamicToolSchemasWithCache` keeps the list in memory (5 minutes) and in
+`runtimeCaches/dynamicToolSchemas/items`. It used to be stored as a map, which Firestore rejects beyond
+20 levels: with Linear's tools every write failed (`PERSISTED_WRITE_FAILED`) and each cold start asked
+the MCP servers again (1.8 s). It is now one gzip field, `dataGzip`. An entry without MCP tools still
+lives 30 days, because our own changes bump the cache version. A remote server's changes do not, so an
+entry with MCP tools is rebuilt after an hour, and a list built while a server did not respond is not
+stored at all.
+
 **MCP tools are grouped by app, and only what a run needs reaches the model (`Assistant/mcpAppGroups.js`).**
 `getReachableMcpTools` used to keep the first 60 tools of all MCP servers together and drop the rest
 silently. alldone.team/mcp serves Story Builder (66 tools), Judy (50) and Property Screener (17) over

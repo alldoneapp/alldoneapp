@@ -13,6 +13,7 @@ const {
 const { v4: uuidv4 } = require('uuid')
 const admin = require('firebase-admin')
 const crypto = require('crypto')
+const zlib = require('zlib')
 const { debugLog } = require('../Utils/debugLog')
 const { executeToolCallBatch, canRunToolInParallel } = require('./toolCallBatch')
 const { mapAssistantGoalForToolResponse } = require('./goalListingContext')
@@ -1077,6 +1078,9 @@ const dynamicToolSchemasCache = new Map()
 const DYNAMIC_TOOL_SCHEMAS_CACHE_TTL = 5 * 60 * 1000
 const DYNAMIC_TOOL_SCHEMAS_CACHE_MAX_ENTRIES = 200
 const DYNAMIC_TOOL_SCHEMAS_PERSISTED_CACHE_TTL = 30 * 24 * 60 * 60 * 1000
+// A remote MCP server changes its tools without telling us (no version bump), so entries that hold
+// MCP tools are rebuilt much sooner.
+const DYNAMIC_TOOL_SCHEMAS_PERSISTED_CACHE_MCP_TTL = 60 * 60 * 1000
 const DYNAMIC_TOOL_SCHEMAS_PERSISTED_CACHE_COLLECTION = 'runtimeCaches/dynamicToolSchemas/items'
 const MAX_EXTERNAL_TOOL_FILE_SIZE_BYTES = 10 * 1024 * 1024
 const MAX_CHAT_MEDIA_CONTEXT_LIMIT = 20
@@ -1761,7 +1765,7 @@ async function getAssistantMcpServers(projectId, assistantId) {
 // Discover the tools reachable across all enabled MCP servers for this assistant.
 // Each server is queried in parallel; a server that fails to respond is skipped
 // (its tools just don't appear) so one bad server can't break the whole request.
-async function getReachableMcpTools(toolRuntimeContext) {
+async function getReachableMcpTools(toolRuntimeContext, { onServerError } = {}) {
     const { projectId, assistantId, requestUserId } = toolRuntimeContext || {}
     const servers = await getAssistantMcpServers(projectId, assistantId)
     if (!servers.length) return []
@@ -1817,6 +1821,7 @@ async function getReachableMcpTools(toolRuntimeContext) {
                     serverId: server.id,
                     error: err && err.message ? err.message : String(err),
                 })
+                onServerError?.(server, err)
                 return []
             }
         })
@@ -1859,8 +1864,14 @@ async function getDynamicMcpTools(allowedTools, toolRuntimeContext = null) {
     if (!Array.isArray(allowedTools) || !allowedTools.includes(MCP_SERVERS_TOOL_KEY)) {
         return { mcpToolSchemas: [], mcpApps: [] }
     }
-    const targets = (await getReachableMcpTools(toolRuntimeContext)).filter(isModelVisibleMcpTarget)
-    return { mcpToolSchemas: targets.map(buildMcpToolSchema), mcpApps: describeMcpApps(targets) }
+    let incomplete = false
+    const reachable = await getReachableMcpTools(toolRuntimeContext, {
+        onServerError: () => {
+            incomplete = true
+        },
+    })
+    const targets = reachable.filter(isModelVisibleMcpTarget)
+    return { mcpToolSchemas: targets.map(buildMcpToolSchema), mcpApps: describeMcpApps(targets), incomplete }
 }
 
 async function resolveMcpToolTargetByName(toolName, toolRuntimeContext = null) {
@@ -2220,23 +2231,29 @@ async function getDynamicToolSchemasFromPersistedCache(key) {
     const payload = snapshot.data() || {}
     if (payload.key !== key) return null
     const timestamp = Number(payload.timestamp || 0)
-    if (!timestamp || Date.now() - timestamp >= DYNAMIC_TOOL_SCHEMAS_PERSISTED_CACHE_TTL) return null
+    if (!timestamp || !payload.dataGzip) return null
 
-    return normalizeDynamicToolSchemasCacheData(payload.data)
+    // Entries from before 2026-12-23 hold a plain `data` map instead and are rebuilt.
+    const data = normalizeDynamicToolSchemasCacheData(JSON.parse(zlib.gunzipSync(payload.dataGzip).toString('utf8')))
+    const ttl = data?.mcpToolSchemas.length
+        ? DYNAMIC_TOOL_SCHEMAS_PERSISTED_CACHE_MCP_TTL
+        : DYNAMIC_TOOL_SCHEMAS_PERSISTED_CACHE_TTL
+    return Date.now() - timestamp < ttl ? data : null
 }
 
 async function writeDynamicToolSchemasToPersistedCache(key, data) {
     const normalizedData = normalizeDynamicToolSchemasCacheData(data)
     if (!normalizedData) return
 
-    const serializableData = JSON.parse(JSON.stringify(normalizedData))
     const docId = buildDynamicToolSchemasPersistedCacheDocId(key)
     const docRef = admin.firestore().doc(`${DYNAMIC_TOOL_SCHEMAS_PERSISTED_CACHE_COLLECTION}/${docId}`)
 
     await docRef.set({
         key,
         timestamp: Date.now(),
-        data: serializableData,
+        // Compressed JSON, not a map: Firestore rejects maps nested deeper than 20 levels, which MCP
+        // input schemas reach (Linear), and a few hundred schemas come close to its 1 MiB limit.
+        dataGzip: zlib.gzipSync(JSON.stringify(normalizedData)),
     })
 }
 
@@ -2330,15 +2347,18 @@ async function getDynamicToolSchemasWithCache(allowedTools, toolRuntimeContext =
         requestUserId: toolRuntimeContext?.requestUserId || null,
     })
     const inFlightPromise = (async () => {
-        const [delegationToolSchemas, externalToolSchemas, { mcpToolSchemas, mcpApps }] = await Promise.all([
+        const [delegationToolSchemas, externalToolSchemas, mcpTools] = await Promise.all([
             getDynamicDelegationToolSchemas(allowedTools, toolRuntimeContext),
             getDynamicExternalToolSchemas(allowedTools, toolRuntimeContext),
             getDynamicMcpTools(allowedTools, toolRuntimeContext),
         ])
 
+        const { mcpToolSchemas, mcpApps, incomplete } = mcpTools
         const data = { delegationToolSchemas, externalToolSchemas, mcpToolSchemas, mcpApps }
         // Persist asynchronously so the OpenAI call is not blocked on a cross-region cache write.
-        writeDynamicToolSchemasToPersistedCache(key, data).catch(error => {
+        // A list that misses a server which did not respond stays in this instance's memory only.
+        const persisting = incomplete ? Promise.resolve() : writeDynamicToolSchemasToPersistedCache(key, data)
+        persisting.catch(error => {
             console.warn('🔧 TOOL SCHEMAS CACHE: PERSISTED_WRITE_FAILED', {
                 contextVersion,
                 projectId: toolRuntimeContext?.projectId || null,
