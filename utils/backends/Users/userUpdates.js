@@ -29,6 +29,7 @@ import {
     FEED_USER_ROLE_CHANGED,
     FEED_USER_UNFOLLOWED,
     FEED_USER_WORKFLOW_CHANGED_DESC,
+    FEED_PUBLIC_FOR_ALL,
 } from '../../../components/Feeds/Utils/FeedsConstants'
 import HelperFunctions from '../../HelperFunctions'
 
@@ -40,6 +41,8 @@ export function generateUserObjectModel(currentMilliseconds, userId, assistantId
         lastChangeDate: currentMilliseconds,
         userId: userId,
         assistantId,
+        // Without it the object gets no readerIds and no member can load its Updates card.
+        isPublicFor: [FEED_PUBLIC_FOR_ALL],
     }
 }
 
