@@ -38,7 +38,6 @@ const {
 const { getGlobalState } = require('../GlobalState/globalState')
 const { BatchWrapper } = require('../BatchWrapper/batchWrapper')
 const { reconcileObjectFeedPrivacy } = require('./objectFeedPrivacy')
-const { ensureMemberWideFeedObjectAudience } = require('./memberWideFeedObject')
 const { FieldValue } = require('firebase-admin/firestore')
 const { withoutAccessProjection } = require('../shared/objectAccessProjection')
 const { getActorChannelFields, isMcpActor } = require('../shared/mcpActor')
@@ -449,10 +448,7 @@ async function loadFeedObject(projectId, objectId, objectTypes, lastChangeDate, 
         feedObject = batch.feedObjects[objectId]
         feedObject.lastChangeDate = lastChangeDate
     } else {
-        feedObject = ensureMemberWideFeedObjectAudience(
-            objectTypes,
-            await getFeedObjectLastState(projectId, objectTypes, objectId)
-        )
+        feedObject = await getFeedObjectLastState(projectId, objectTypes, objectId)
         if (feedObject) {
             batch.feedObjects = { ...batch.feedObjects, [objectId]: feedObject }
             feedObject.lastChangeDate = lastChangeDate

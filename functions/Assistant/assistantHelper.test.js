@@ -1635,8 +1635,46 @@ describe('Responses API compatibility helpers', () => {
         expect(serialized).toContain('An attached image could not be loaded')
     })
 
-    test('does not call the provider counter or generate when text alone exceeds the limit', async () => {
+    test('counts a deferred tool by name and description, and a direct tool in full', () => {
+        const parameters = { type: 'object', properties: { value: { description: 'x'.repeat(400000) } } }
+        const tool = { type: 'function', name: 'mcp_linear_updateissue', description: 'Update an issue', parameters }
+        const request = tools => ({ input: [{ role: 'user', content: 'Hi' }], tools })
+        const deferred = request([
+            { type: 'tool_search' },
+            { type: 'namespace', name: 'linear', description: 'Linear', tools: [{ ...tool, defer_loading: true }] },
+        ])
+        const original = JSON.stringify(deferred)
+        const estimate = enforceOpenAiInputTokenPreflight(deferred)
+        expect(estimate.payloadBytes).toBeGreaterThan(400000)
+        expect(estimate.estimatedInputTokens).toBeLessThan(200)
+        expect(JSON.stringify(deferred)).toBe(original)
+
+        mockTiktokenEncode.mockClear()
         mockTiktokenEncode.mockReturnValueOnce({ length: OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT })
+        expect(() => enforceOpenAiInputTokenPreflight(request([tool]))).toThrow(
+            expect.objectContaining({ code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT' })
+        )
+        expect(mockTiktokenEncode.mock.calls[0][0]).toContain('x'.repeat(1000))
+    })
+
+    test('asks the provider before blocking text just over the limit', async () => {
+        const prompt = [['user', 'x'.repeat(210000)]]
+        mockTiktokenEncode.mockReturnValueOnce({ length: 201481 }).mockReturnValueOnce({ length: 201481 })
+        mockResponsesInputTokensCount.mockResolvedValue({ input_tokens: 150000 })
+        mockResponsesCreate.mockResolvedValue([])
+        await interactWithChatStream(prompt, 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', [])
+        expect(mockResponsesInputTokensCount).toHaveBeenCalledTimes(1)
+        expect(mockResponsesCreate).toHaveBeenCalledTimes(1)
+
+        mockResponsesInputTokensCount.mockResolvedValue({ input_tokens: 200000 })
+        await expect(interactWithChatStream(prompt, 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', [])).rejects.toMatchObject({
+            code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT',
+        })
+        expect(mockResponsesCreate).toHaveBeenCalledTimes(1)
+    })
+
+    test('does not call the provider counter or generate when text alone is far over the limit', async () => {
+        mockTiktokenEncode.mockReturnValueOnce({ length: OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT * 1.25 })
         await expect(
             interactWithChatStream(imageHeavyPrompt(), 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', [])
         ).rejects.toMatchObject({ code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT' })

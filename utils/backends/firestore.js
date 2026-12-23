@@ -87,7 +87,6 @@ import { buildBacklinkToken, getBacklinkIdsVisibleToField } from './firestoreAcc
 import { handleOptionalSnapshotError } from './optionalSnapshotError'
 import { isTransientMissingDocSnapshot } from '../InitialLoad/projectsInitialDataHelper'
 import { withoutServerAccessProjection } from './accessProjection'
-import { ensureMemberWideFeedObjectAudience } from '../../functions/Feeds/memberWideFeedObject'
 import { applyVisibleFeedPrivacy, deleteVisibleFollowedFeeds, getFeedPrivacyReaders } from './Feeds/feedPrivacy'
 import { isUserAuthoredFeed, queueObjectActivityFeedUnreadClear } from './Feeds/activityFeedReadState'
 import { queueSummaryFeedTabClear, subscribeActivitySummary } from './Feeds/activityUnreadSummary'
@@ -4393,10 +4392,7 @@ export async function loadFeedObject(projectId, objectId, objectTypes, dateForma
     if (batch.feedObjects && batch.feedObjects[objectId]) {
         feedObject = batch.feedObjects[objectId]
     } else {
-        feedObject = ensureMemberWideFeedObjectAudience(
-            objectTypes,
-            await getFeedObjectLastState(projectId, objectTypes, objectId)
-        )
+        feedObject = await getFeedObjectLastState(projectId, objectTypes, objectId)
         if (!feedObject) {
             feedObject = await generateMissingFeedObject(projectId, dateFormated, objectTypes, objectId, lastChangeDate)
         }

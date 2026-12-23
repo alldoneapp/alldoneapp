@@ -207,6 +207,8 @@ const {
 } = require('./assistantModelRuntime')
 
 const OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT = OPENAI_INPUT_TOKEN_TARGET_CEILING
+// A local text count up to this factor over the limit is checked with the provider before blocking.
+const OPENAI_INPUT_TOKEN_COUNT_DOUBT_FACTOR = 1.25
 
 const TEMPERATURE_VERY_LOW = 'TEMPERATURE_VERY_LOW'
 const TEMPERATURE_LOW = 'TEMPERATURE_LOW'
@@ -16080,6 +16082,19 @@ function buildAssistantPromptCacheKey(modelKey, toolRuntimeContext = null) {
     return `alldone-${digest}`
 }
 
+// Behind hosted tool search the model starts with only the name and description of a deferred
+// function; its parameter schema enters the context when the model loads it. Counting every schema
+// blocked a one-message chat at 201,481 tokens because a connected MCP app brought ~185 tools
+// (2026-12-23). Tools without `defer_loading` are counted in full. Never mutates the request.
+function buildTokenCountingTools(tools = []) {
+    const countTool = tool => {
+        if (Array.isArray(tool?.tools)) return { ...tool, tools: tool.tools.map(countTool) }
+        if (tool?.defer_loading !== true) return tool
+        return { type: tool.type, name: tool.name, description: tool.description }
+    }
+    return tools.map(countTool)
+}
+
 function estimateOpenAiRequestInputTokens(requestParams = {}) {
     const serializedPayload = JSON.stringify({
         input: requestParams.input || [],
@@ -16096,7 +16111,9 @@ function estimateOpenAiRequestInputTokens(requestParams = {}) {
         }
         return value
     })
-    const tokenCountingPayload = `{"input":${tokenCountingInput},"tools":${JSON.stringify(requestParams.tools || [])}}`
+    const tokenCountingPayload = `{"input":${tokenCountingInput},"tools":${JSON.stringify(
+        buildTokenCountingTools(requestParams.tools || [])
+    )}}`
     const tokenCountingBytes = Buffer.byteLength(tokenCountingPayload, 'utf8')
     // Conservative reserve, not a billing calculation. The documented vision families can use
     // up to 36K patch tokens or 48,169 tile tokens per image. Keep headroom without tokenizing
@@ -16134,8 +16151,9 @@ function enforceOpenAiInputTokenPreflight(requestParams, { route = 'unknown', mo
     return assertOpenAiInputTokenEstimate(estimate, { route, model })
 }
 
-// Only image-heavy requests that would otherwise be blocked need the provider's model-aware
-// count. The 50K/image reserve is a worst-case budget, not evidence of a 200K-token prompt.
+// Only a request that would otherwise be blocked needs the provider's model-aware count, and only
+// when the local numbers leave room for doubt: the 50K/image reserve is a worst-case budget, and the
+// local tokenizer (cl100k) is not the model's own. Text far over the limit is blocked right away.
 // The installed SDK's /responses/input_tokens endpoint counts text, images and tool schemas
 // without generating a response. Keep the local guard if counting is unavailable or fails.
 async function enforceOpenAiResponsesInputTokenPreflight(requestParams, openai, context) {
@@ -16143,8 +16161,7 @@ async function enforceOpenAiResponsesInputTokenPreflight(requestParams, openai, 
     const estimatedTextTokens = estimate.estimatedInputTokens - estimate.imageTokenReserve
     if (
         estimate.estimatedInputTokens >= OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT &&
-        estimate.imageCount > 0 &&
-        estimatedTextTokens < OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT &&
+        estimatedTextTokens < OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT * OPENAI_INPUT_TOKEN_COUNT_DOUBT_FACTOR &&
         typeof openai.responses.inputTokens?.count === 'function'
     ) {
         const countParams = {}
@@ -16176,13 +16193,13 @@ async function enforceOpenAiResponsesInputTokenPreflight(requestParams, openai, 
                 shouldRetryWithoutToolSearch(error)
             )
                 throw error
-            console.warn('Assistant: could not verify image token budget; keeping local limit', {
+            console.warn('Assistant: could not verify the input token count; keeping local limit', {
                 status: error.status || null,
                 code: error.code || null,
             })
         }
         if (Number.isInteger(counted?.input_tokens) && counted.input_tokens >= 0) {
-            console.log('Assistant: verified image-heavy input token count', {
+            console.log('Assistant: verified input token count', {
                 route: context.route,
                 model: context.model,
                 imageCount: estimate.imageCount,

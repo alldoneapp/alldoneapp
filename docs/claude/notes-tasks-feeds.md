@@ -368,23 +368,6 @@ prior unread, existing unread, other members), `Assistant/ownTaskCreationAcknowl
 the AT-3327 cases of `Followers/followerHelper.test.js` and the feed assertion in
 `Tasks/taskGoalRouting.test.js`.
 
-## A project or user feed object without `isPublicFor` is counted but never shown (2026-12-23)
-
-Reported: the Updates bell showed 1, the page only the project's header. `projectsFeeds` documents get
-their `readerIds` from `isPublicFor`; without it the list is empty and the rules refuse every member.
-The browser's project and user models did not write the field, and server writers copy the stored
-`feedsObjectsLastStates` document, so a calendar or email entry on such a project inherited the gap.
-The list then retried for about 25s under an empty header, dropped the entry and cleared the counter.
-(Derived from the code and the screenshot; the production document was not read.)
-
-Now both browser models and the server's user fallback write `isPublicFor: [0]`, and both
-`loadFeedObject` functions fill it in for member-wide types only
-(`functions/Feeds/memberWideFeedObject.js`: projects, users, assistants, wiki), so the next entry
-repairs a stored last state. Types that can be private are never widened. While the first pass
-waits between retries, `FeedsGlobalList` shows ghost rows. Pinned by
-`functions/Feeds/memberWideFeedObject.test.js`, `__tests__/Feeds/memberWideFeedObjectModels.test.js`
-and the retry case in `components/Feeds/FeedsGlobalList.test.js`.
-
 ## A privacy change reaches the stored activity in two halves, and a browser owns only one
 
 Every activity entry of an object — `feedsStore/{projectId}/all`, each member's

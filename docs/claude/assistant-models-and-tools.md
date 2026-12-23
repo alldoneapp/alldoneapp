@@ -148,6 +148,16 @@ counting call. Coverage: `imageDownloadFallback.test.js` and the Responses compa
 `assistantHelper.test.js` (including workflow-style full tools, the exact 231,953 estimate,
 the 200K boundary, failed counting, cancellation and a 403 during counting).
 
+**Deferred tools count by name and description only (2026-12-23).** A one-message task chat was
+blocked at an estimated 201,481 tokens: the assistant had 243 tools, about 185 of them from MCP
+servers (mostly Linear), and 199 were deferred behind tool search. The preflight counted every
+deferred parameter schema, although the model gets a schema only when it loads the tool.
+`buildTokenCountingTools` now strips the parameters of `defer_loading` tools in the counting copy;
+the request itself is unchanged, and direct tools (also the `fallbackTools` of the retry without tool
+search) count in full. A local text count between the limit and 1.25 times the limit is also verified
+with `responses.inputTokens.count`, with the same fail-closed rules as above; text beyond that is
+blocked without a counting call.
+
 **A chat image is fetchable, and `get_chat_attachment` used to say otherwise.** The tool and its
 fallback filtered `media.kind === 'file'`, while WhatsApp and web uploads store a photo as
 `kind: 'image'` — and `list_recent_chat_media` advertises those images together with their

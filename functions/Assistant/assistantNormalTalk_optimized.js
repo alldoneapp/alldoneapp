@@ -76,6 +76,10 @@ async function askToOpenAIBotOptimized(
         timeToFirstTokenStart,
     })
 
+    // Until the answer's own comment exists, nothing in the thread can show that the run failed.
+    let answerCommentStarted = false
+    let answeringAssistantId = assistantId
+
     try {
         const db = admin.firestore()
         const assistantRunLockRef = assistantRunLockId ? db.doc(`assistantRunLocks/${assistantRunLockId}`) : null
@@ -146,6 +150,7 @@ async function askToOpenAIBotOptimized(
         // Extract user timezone
         const userTimezoneOffset = resolveUserTimezoneOffset(user)
         const runtimeAssistantId = assistant.uid || assistantId
+        answeringAssistantId = runtimeAssistantId
         const automaticCommentReply = runOptions.automaticCommentReply === true
         const allowKnowledgeCorrections = !automaticCommentReply
         const baseToolRuntimeContext = {
@@ -354,6 +359,7 @@ async function askToOpenAIBotOptimized(
 
         // Step 5: Process stream with pre-fetched data
         const step5Start = Date.now()
+        answerCommentStarted = true
         const aiCommentText = await storeBotAnswerStreamOptimized(
             projectId,
             objectType,
@@ -462,7 +468,54 @@ async function askToOpenAIBotOptimized(
             projectId,
             assistantId,
         })
+        // An automatic reply answers another assistant's comment; nobody is waiting for it.
+        if (!answerCommentStarted && runOptions.automaticCommentReply !== true) {
+            await postRunFailureNotice(error, {
+                userId,
+                projectId,
+                objectType,
+                objectId,
+                assistantId: answeringAssistantId,
+                isPublicFor,
+                followerIds,
+            })
+        }
         throw error
+    }
+}
+
+// A run that fails before its answer comment exists (oversized request, provider error, failed
+// compaction) used to leave the user's message unanswered with no sign of it: the client only logs
+// the rejected callable, and the missed-run check sees a settled lock. Once the comment exists,
+// storeBotAnswerStream finalizes it itself. Best effort: the original error is what the caller gets.
+async function postRunFailureNotice(
+    error,
+    { userId, projectId, objectType, objectId, assistantId, isPublicFor, followerIds }
+) {
+    const { isAssistantRunCancelledError } = require('./assistantRunIdempotency')
+    if (isAssistantRunCancelledError(error) || !projectId || !objectId || !assistantId) return
+    try {
+        const { createInitialStatusMessage } = require('./assistantStatusHelper')
+        const { loadNoticeLanguage, noticeText } = require('./noticeLanguage')
+        const language = await loadNoticeLanguage(admin.firestore(), userId)
+        const key = error?.code === 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT' ? 'run.tooLarge' : 'run.failed'
+        await createInitialStatusMessage(
+            projectId,
+            objectType || 'tasks',
+            objectId,
+            assistantId,
+            noticeText(language, key),
+            [userId],
+            isPublicFor,
+            followerIds
+        )
+    } catch (noticeError) {
+        console.error('Assistant: could not tell the user that the run failed', {
+            projectId,
+            objectType,
+            objectId,
+            error: noticeError.message,
+        })
     }
 }
 

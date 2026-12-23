@@ -71,6 +71,10 @@ const NOTICE_STRINGS = {
         'vmResult.interrupted': 'was interrupted',
         'vmResult.failed': 'failed',
 
+        'run.failed': '⚠️ I could not answer this message because of a technical error. Please send it again.',
+        'run.tooLarge':
+            '⚠️ I could not answer this message: the request was too large. This can happen when many tools are connected to me. Disconnect the ones you do not need, or shorten the message, and send it again.',
+
         'taskLink.follow': 'Follow it here:',
         'taskLink.followId': 'Follow {id} here:',
 
@@ -141,6 +145,11 @@ const NOTICE_STRINGS = {
         'vmResult.interrupted': 'wurde unterbrochen',
         'vmResult.failed': 'ist fehlgeschlagen',
 
+        'run.failed':
+            '⚠️ Ich konnte diese Nachricht wegen eines technischen Fehlers nicht beantworten. Bitte sende sie noch einmal.',
+        'run.tooLarge':
+            '⚠️ Ich konnte diese Nachricht nicht beantworten: Die Anfrage war zu groß. Das kann passieren, wenn viele Tools mit mir verbunden sind. Trenne nicht benötigte Tools oder kürze die Nachricht und sende sie noch einmal.',
+
         'taskLink.follow': 'Hier geht es weiter:',
         'taskLink.followId': 'Hier geht es mit {id} weiter:',
 
@@ -210,6 +219,10 @@ const NOTICE_STRINGS = {
         'vmResult.cancelled': 'fue cancelada',
         'vmResult.interrupted': 'fue interrumpida',
         'vmResult.failed': 'falló',
+
+        'run.failed': '⚠️ No pude responder a este mensaje por un error técnico. Envíalo de nuevo, por favor.',
+        'run.tooLarge':
+            '⚠️ No pude responder a este mensaje: la solicitud era demasiado grande. Puede ocurrir cuando tengo muchas herramientas conectadas. Desconecta las que no necesites o acorta el mensaje y envíalo de nuevo.',
 
         'taskLink.follow': 'Síguelo aquí:',
         'taskLink.followId': 'Sigue {id} aquí:',
