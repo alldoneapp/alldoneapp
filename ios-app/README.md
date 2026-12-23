@@ -175,6 +175,23 @@ headphones: speaker -> earpiece -> AirPods, attach/detach during a muted call,
 denied device access, and background/return. Mocked and simulator checks cannot
 prove Bluetooth audibility or microphone capture on physical hardware.
 
+## Camera and photo library in file inputs (AT-3351)
+
+There is no native upload code. Every `<input type="file">` in the web app opens WebKit's own menu
+(`WKFileUploadPanel`), and its entries need different things from this app:
+
+- **Take Photo or Video** opens `UIImagePickerController`. iOS terminates an app that opens the
+  camera without `NSCameraUsageDescription`, so the key must stay in `ios/App/App/Info.plist`
+  (pinned by `__tests__/IosShellPrivacyKeys.test.js`). Recording a video also uses
+  `NSMicrophoneUsageDescription`. The same camera key is what lets "Record a video"
+  (`getUserMedia`) work: WebKit refuses the camera without it.
+- **Photo Library** opens `PHPickerViewController`, created without a photo library. It runs
+  outside the app and needs no permission, so `NSPhotoLibraryUsageDescription` is deliberately
+  absent. A crash there has another cause: get the crash log before adding keys.
+
+These keys are native: they reach a phone with a new Xcode, TestFlight or App Store build, never
+over the air. The simulator has no camera and does not show the camera entry, so test on a device.
+
 ## Roadmap (in order)
 
 1. **Push notifications** — `@capacitor/push-notifications` via APNs/FCM,
