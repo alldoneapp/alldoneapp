@@ -1657,8 +1657,53 @@ describe('Responses API compatibility helpers', () => {
         expect(mockTiktokenEncode.mock.calls[0][0]).toContain('x'.repeat(1000))
     })
 
+    // Over the tokenizer threshold in total, but no message is long enough to be shortened.
+    const manyShortMessages = () => Array.from({ length: 30 }, () => ['system', 'x'.repeat(7900)])
+
+    test('shortens the longest context instead of failing, and keeps the request and the tools', async () => {
+        mockTiktokenEncode.mockReturnValueOnce({ length: 260000 }).mockReturnValueOnce({ length: 170000 })
+        mockResponsesCreate.mockResolvedValue([])
+        await interactWithChatStream(
+            [
+                ['system', 'c'.repeat(1000000)],
+                ['user', 'Write the Teams message'],
+            ],
+            'MODEL_GPT6_SOL',
+            'TEMPERATURE_NORMAL',
+            ['get_tasks']
+        )
+        expect(mockResponsesCreate).toHaveBeenCalledTimes(1)
+        const { input, tools } = mockResponsesCreate.mock.calls[0][0]
+        expect(JSON.stringify(input)).toContain('characters left out')
+        expect(JSON.stringify(input).length).toBeLessThan(700000)
+        expect(input.at(-1)).toEqual({ role: 'user', content: 'Write the Teams message' })
+        expect(tools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'get_tasks' })]))
+    })
+
+    test('moves the tools of an unattended run behind tool search before cutting any context', async () => {
+        const additionalToolSchemas = Array.from({ length: 12 }, (_, index) => ({
+            type: 'function',
+            function: {
+                name: `external_tool_big_${index}`,
+                description: 'Big tool',
+                parameters: { type: 'object', properties: { value: { description: 'd'.repeat(20000) } } },
+            },
+        }))
+        mockTiktokenEncode.mockReturnValueOnce({ length: 260000 })
+        mockResponsesCreate.mockResolvedValue([])
+        await interactWithChatStream([['user', 'Do the work']], 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', [], {
+            disableToolSearch: true,
+            additionalToolSchemas,
+        })
+        expect(mockResponsesCreate).toHaveBeenCalledTimes(1)
+        const { input, tools } = mockResponsesCreate.mock.calls[0][0]
+        expect(tools[0]).toEqual({ type: 'tool_search' })
+        expect(tools.filter(tool => tool.type === 'namespace').flatMap(tool => tool.tools)).toHaveLength(12)
+        expect(JSON.stringify(input)).not.toContain('characters left out')
+    })
+
     test('asks the provider before blocking text just over the limit', async () => {
-        const prompt = [['user', 'x'.repeat(210000)]]
+        const prompt = [...manyShortMessages(), ['user', 'Hi']]
         mockTiktokenEncode.mockReturnValueOnce({ length: 201481 }).mockReturnValueOnce({ length: 201481 })
         mockResponsesInputTokensCount.mockResolvedValue({ input_tokens: 150000 })
         mockResponsesCreate.mockResolvedValue([])
@@ -1903,7 +1948,7 @@ describe('Responses API compatibility helpers', () => {
 
     test('recovers a preflight block without dispatching the oversized request or replaying tools', async () => {
         const prompt = [
-            ['system', 'Original instructions '.repeat(12000)],
+            ...manyShortMessages(),
             ['user', 'Find the meeting'],
             { role: 'assistant', tool_calls: [{ id: 'search-1', function: { name: 'search', arguments: '{}' } }] },
             {
@@ -1927,7 +1972,7 @@ describe('Responses API compatibility helpers', () => {
 
     test('returns actual source links when the compacted request is still blocked', async () => {
         const prompt = [
-            ['system', 'Original instructions '.repeat(12000)],
+            ...manyShortMessages(),
             ['user', 'Find the meeting'],
             { role: 'assistant', tool_calls: [{ id: 'search-1', function: { name: 'search', arguments: '{}' } }] },
             {

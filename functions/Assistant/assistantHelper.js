@@ -3259,6 +3259,7 @@ async function interactWithChatStream(
             store: false,
         }
         let responsesToolConfig = null
+        let buildDeferredToolConfig = null
 
         const reasoningEffort = normalizeAssistantReasoningEffort(toolRuntimeContext?.openAiReasoningEffort, model)
         if (modelSupportsAssistantReasoningEffort(modelKey) && isValidAssistantReasoningEffort(reasoningEffort)) {
@@ -3386,6 +3387,11 @@ async function interactWithChatStream(
                     messages,
                     toolSchemas.map(schema => schema.function.name)
                 )
+                buildDeferredToolConfig = () =>
+                    buildResponsesTools(toolSchemas, modelKey, {
+                        alwaysDirectToolNames: promptReferencedToolNames,
+                        namespaceIndex: mcpNamespaceIndex,
+                    })
                 responsesToolConfig = buildResponsesTools(toolSchemas, modelKey, {
                     disableToolSearch: toolRuntimeContext?.disableToolSearch === true,
                     alwaysDirectToolNames: promptReferencedToolNames,
@@ -3498,7 +3504,7 @@ async function interactWithChatStream(
                 return sendResponsesRequest()
             }
         }
-        const createResponsesStream = async () => {
+        const createFullResponsesStream = async () => {
             try {
                 return await dispatchResponsesRequest()
             } catch (error) {
@@ -3519,6 +3525,59 @@ async function interactWithChatStream(
                 }
                 return dispatchResponsesRequest()
             }
+        }
+        // A request over the input limit is made smaller instead of failing: first the tool schemas
+        // move behind tool search (also for unattended runs, which normally send them all), then the
+        // longest messages are shortened. Only a request that is still too large is given up.
+        const createResponsesStream = async () => {
+            let limitError
+            try {
+                return await createFullResponsesStream()
+            } catch (error) {
+                if (error.code !== 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT') throw error
+                limitError = error
+            }
+            const retrySmaller = async (step, details) => {
+                console.warn('Assistant: request over the input limit; retrying smaller', {
+                    step,
+                    model,
+                    estimatedInputTokens: limitError.estimatedInputTokens,
+                    ...details,
+                })
+                try {
+                    return await createFullResponsesStream()
+                } catch (error) {
+                    if (error.code !== 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT') throw error
+                    limitError = error
+                    return null
+                }
+            }
+
+            if (activeRequestParams.tools && responsesToolConfig && !responsesToolConfig.toolSearchEnabled) {
+                const deferredConfig = buildDeferredToolConfig?.()
+                if (deferredConfig?.toolSearchEnabled) {
+                    responsesToolConfig = deferredConfig
+                    activeRequestParams = { ...activeRequestParams, tools: deferredConfig.tools }
+                    const smaller = await retrySmaller('tool_search', {
+                        deferredFunctionCount: deferredConfig.deferredFunctionCount,
+                    })
+                    if (smaller) return smaller
+                }
+            }
+
+            const { shrinkOversizedInput } = require('./oversizedRequest')
+            // The size per token is an estimate, so a second pass may be needed.
+            for (let pass = 0; pass < 2; pass++) {
+                const { input, shortenedCount } = shrinkOversizedInput(activeRequestParams.input, {
+                    estimatedInputTokens: limitError.estimatedInputTokens,
+                    limit: OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT,
+                })
+                if (!shortenedCount) break
+                activeRequestParams = { ...activeRequestParams, input }
+                const smaller = await retrySmaller('shorten_messages', { shortenedCount })
+                if (smaller) return smaller
+            }
+            throw limitError
         }
         let stream
         try {

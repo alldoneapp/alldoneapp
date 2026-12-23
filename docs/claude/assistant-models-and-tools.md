@@ -158,6 +158,17 @@ search) count in full. A local text count between the limit and 1.25 times the l
 with `responses.inputTokens.count`, with the same fail-closed rules as above; text beyond that is
 blocked without a counting call.
 
+**A request over the limit is made smaller, not given up (2026-12-23, Karsten).** On a preflight block
+`createResponsesStream` retries in this order: (1) put the function schemas behind tool search if they
+were sent directly, which also applies to unattended runs although they normally switch it off;
+(2) shorten the longest messages (`oversizedRequest.js`), at most two passes. Nothing under 8,000 bytes
+is cut, the newest user message only when nothing else is left, and each cut leaves a marker telling
+the model that text is missing. Tool results are not cut there (they are JSON); the research recovery
+still shrinks them by structure. A request that stays too large, for example because of very many
+images or messages, still fails, and the chat says so. The log line is `request over the input limit;
+retrying smaller` with its `step`. An MCP server with more than 30 tools never reaches an unattended run
+whole: `open_mcp_app` (below) already covers that.
+
 **A chat image is fetchable, and `get_chat_attachment` used to say otherwise.** The tool and its
 fallback filtered `media.kind === 'file'`, while WhatsApp and web uploads store a photo as
 `kind: 'image'` — and `list_recent_chat_media` advertises those images together with their
