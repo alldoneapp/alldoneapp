@@ -62,6 +62,18 @@ describe('WorkflowBarButtons (AT-3081)', () => {
         expect(forward.props.accessibilityLabel).toBe('Send forward: Check what AI did')
     })
 
+    it('fills a row of its own on a phone sheet (AT-3352)', () => {
+        const flatten = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean))
+        const style = (tree, id) => flatten(byTestId(tree, id)[0].props.buttonStyle)
+        const tree = renderButtons({ fullWidth: true })
+
+        expect(style(tree, 'workflow-bar-backward')).toMatchObject({ flexGrow: 1, marginLeft: 0 })
+        expect(style(tree, 'workflow-bar-forward')).toMatchObject({ flexGrow: 1, marginLeft: 8 })
+        // Forward alone (an open task) starts at the edge.
+        expect(style(renderButtons({ fullWidth: true, currentStep: -1 }), 'workflow-bar-forward').marginLeft).toBe(0)
+        expect(style(renderButtons(), 'workflow-bar-forward').flexGrow).toBeUndefined()
+    })
+
     it('stays one 32px row', () => {
         const tree = renderButtons()
         const flatten = style =>

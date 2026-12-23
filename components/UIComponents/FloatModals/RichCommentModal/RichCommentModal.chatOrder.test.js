@@ -71,7 +71,8 @@ jest.mock(
 jest.mock('../AttachmentsSelectorModal', () => 'AttachmentsSelectorModal')
 jest.mock('../../../Icon', () => 'Icon')
 jest.mock('../../../../utils/HelperFunctions', () => ({ applyPopoverWidthV2: () => ({}) }))
-jest.mock('../../../../utils/useWindowSize', () => () => [1280, 800])
+let mockWindowSize = [1280, 800]
+jest.mock('../../../../utils/useWindowSize', () => () => mockWindowSize)
 jest.mock('../../../Feeds/CommentsTextInput/textInputHelper', () => ({
     insertAttachmentInsideEditor: jest.fn(),
     RECORD_SCREEN_MODAL_ID: 'record-screen',
@@ -337,5 +338,54 @@ describe('RichCommentModal opening at the first unread comment (AT-3309)', () =>
         expect(unreadAnchor).toEqual(expect.objectContaining({ id: null, pending: false }))
         expect(tree.root.findByType('CommentsList').props.firstUnreadId).toBeNull()
         expect(useGetMessages).toHaveBeenCalledWith(true, true, 'p1', 't1', 'tasks', 5)
+    })
+})
+
+describe('RichCommentModal project row (AT-3352)', () => {
+    const { ModalShellContext } = require('../../ModalShell/ModalShellContext')
+    afterEach(() => {
+        mockWindowSize = [1280, 800]
+    })
+
+    const renderInSheet = async ([width, height], props = {}) => {
+        mockWindowSize = [width, height]
+        let tree
+        await act(async () => {
+            tree = renderer.create(
+                <ModalShellContext.Provider
+                    value={{ presentation: 'sheet', contentMaxHeight: height - 60, sheetWidth: width }}
+                >
+                    <RichCommentModal
+                        projectId="p1"
+                        objectType="tasks"
+                        objectId="t1"
+                        closeModal={jest.fn()}
+                        processDone={jest.fn(async () => {})}
+                        {...props}
+                    />
+                </ModalShellContext.Provider>
+            )
+        })
+        return tree
+    }
+    const isInline = tree => tree.root.findByType('CommentPopupObjectHeader').props.inline
+
+    it.each([
+        ['a phone', [390, 844]],
+        ["the Duo's inner display upright", [669, 951]],
+        // The keyboard makes the window wider than high; the header must not jump back.
+        ["the Duo's inner display upright, keyboard up", [669, 585]],
+    ])('puts the project on its own row on %s, with close and maximize on it', async (_, size) => {
+        for (const objectType of ['tasks', 'topics']) {
+            const tree = await renderInSheet(size, { objectType })
+            expect(isInline(tree)).toBe(false)
+            expect(tree.root.findByType('CloseButton').props.top).toBe(0)
+        }
+    })
+
+    it('keeps the project beside the object on a wide sheet', async () => {
+        const tree = await renderInSheet([951, 669])
+        expect(isInline(tree)).toBe(true)
+        expect(tree.root.findByType('CloseButton').props.top).toBe(6)
     })
 })

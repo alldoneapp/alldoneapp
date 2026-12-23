@@ -254,7 +254,7 @@ async function duoCase(
             )
         }
         if (topic === 'email') {
-            check(initial.header.height <= (inset ? 122 : 112), name + ' compact topic and archive controls')
+            check(initial.header.height <= (inset ? 122 : 152), name + ' compact topic and archive controls')
             check(
                 (await page.getByText('Alle E-Mails archivieren').count()) === (inset ? 0 : 1),
                 name + ' archive label only without a column'
@@ -272,12 +272,14 @@ async function duoCase(
             check((await page.locator('[data-testid="workflow-step-bar"]').count()) === 1, name + ' slim workflow')
             const project = await page.getByTestId('comment-popup-project-line').boundingBox()
             const task = await page.getByTestId('comment-popup-object-surface-tasks').boundingBox()
-            check(
-                Math.abs(project.y - task.y) <= 1 && project.x + project.width <= task.x,
-                name + ' project and task share a row'
-            )
-            // The task tag may wrap once on the narrower inner display.
-            check(initial.header.height < (width < 760 ? 124 : 100), name + ' compact workflow header')
+            if (width > 720)
+                check(
+                    Math.abs(project.y - task.y) <= 1 && project.x + project.width <= task.x,
+                    name + ' project and task share a row'
+                )
+            // AT-3352: upright the project has its own row, so the task gets the full width.
+            else check(project.y + project.height <= task.y, name + ' project above the task')
+            check(initial.header.height < (width > 720 ? 100 : 136), name + ' compact workflow header')
         }
         await page.tap('[data-testid="comment-composer-field"] .ql-editor')
         await page.setViewportSize({ width, height: height - keyboardHeight })

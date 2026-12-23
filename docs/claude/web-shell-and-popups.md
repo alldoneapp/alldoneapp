@@ -1465,7 +1465,8 @@ header rows and a one-row workflow bar.
   "Send forward" (the action word is the fallback when a step has no name). On a phone the selector
   drops its "Current step:" prefix and Back becomes an arrow. The full "action: destination" text
   is always the accessible name. The comment popup still
-  uses the stacked `MainButtons` panel, so leave `layout` unset there. Tests:
+  uses the stacked `MainButtons` panel on desktop (in a sheet it takes this bar, on a phone in two rows,
+  AT-3352), so leave `layout` unset there. Tests:
   `CommentPopupWorkflowControls.test.js` (slim bar block), `WorkflowBarButtons.test.js`,
   `TagListSharedActions.test.js`, `TaskHeaderOverflow*.test.js`, `HeaderSharedChat.test.js`.
 - `accessibilityHint` is dropped by react-native-web 0.21. Use `accessibilityState` (`expanded`)
@@ -2090,11 +2091,24 @@ showGold`) so navigation + notifications fit above the lifted "+". Where they st
   `RichCommentModal` stretches its dismiss surface and skips the desktop width and shadow. Its
   focus and deferral rules use the sheet presentation even on a wide display, so an unread chat
   opens for reading. Open topic headers omit the last comment and unread previews at every size.
-  From 640px the project shares a line with the task or topic. Without a status
+  Above 720px of width (`MODAL_SHEET_MAX_SHORT_SIDE`) the project shares a line with the task or
+  topic; narrower it has its own row (AT-3352, below). Without a status
   column a workflow uses the slim bar. Short sheets keep a single input row while typing, with
   tools beside it from 600px and under More below that width. Below 400px of available sheet
   content height the header and thread can scroll independently to keep Send visible. The Duo
   cases in `browser-tests/at3248` exercise an unread chat, the keyboard and sending by touch.
+- **Project on its own row in every portrait comment sheet (AT-3352, 2026-12-23).** Karsten's
+  IMG_0357 is the Duo's inner display upright (669px), where the shared line left the task 427px and
+  cut all three workflow labels ("← O…"). Up to 720px the project stands above the object with ⤢ and
+  × on its row. The rule reads the width only: with a keyboard up 669×585 looks like landscape. A
+  667px landscape phone therefore gets the row too (6px more header).
+  Below 640px of sheet width the three labels do not fit on one line even so. Karsten chose two rows
+  (current step, then Back / Forward at full width) that fold into the task view's compact row while
+  the keyboard is up (`useVirtualKeyboardVisible`), so the thread keeps its height. Both states render
+  the same elements and change styles only: a tap on Forward blurs the editor and unfolds the bar, and
+  must still land. The sheet header clips at the card's edge (`headerInSheet`): the task row breaks out
+  16px for the desktop card and made the sheet draggable 8px sideways.
+  `node browser-tests/at3352/run.js [--webkit]`. Simulated only, not checked on a device.
 - **Add Task on short displays (AT-3282).** Use `useShortSheetStyle()` for the card inside
   the sheet. It reads `contentMaxHeight` after the keyboard, handle and safe areas have been
   deducted. The project and assignee share the title row. From 640px of pane width the actions

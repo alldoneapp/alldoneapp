@@ -34,8 +34,6 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSCameraUsageDescription</key>
-	<string>Alldone uses the camera so you can take photos and record videos to attach to your chats, notes and tasks, or to use as a profile picture.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Alldone uses the microphone to let you dictate tasks, notes and messages, and to talk to your assistant in voice calls.</string>
 	<key>UIBackgroundModes</key>
