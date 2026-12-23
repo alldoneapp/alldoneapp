@@ -379,7 +379,8 @@ export default function FeedsGlobalList({
                 )
             })}
 
-            {activeMode === NEW_FEEDS_MODE && feedsOrderedArray.length === 0 && hasInitialNewFeeds && (
+            {/* LOADING_MODE too: that is where the first pass waits between retries. */}
+            {activeMode !== HISTORICAL_MODE && feedsOrderedArray.length === 0 && hasInitialNewFeeds && (
                 <FeedsListSkeleton rowCount={resolveGhostRowCount(pendingInitialFeedCount)} />
             )}
 
