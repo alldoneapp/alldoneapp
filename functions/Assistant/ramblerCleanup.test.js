@@ -88,9 +88,18 @@ describe('system prompt contract', () => {
         expect(RAMBLER_SYSTEM_PROMPT).toContain('Remove filler words, hesitations and accidental repetitions')
     })
 
-    test('replaces likely misheard words with what the speaker most likely meant (AT-3253)', () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('speech recognition, which sometimes mishears words')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('replace it with the word the speaker most likely meant in context')
+    // AT-3339 (2026-12-24): kept samples showed the "replace what does not fit" rule turning correct
+    // transcripts into different content (a request inverted, an English part dropped, words added).
+    test('changes the wording, never the content, and no longer guesses at misheard words (AT-3339)', () => {
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('light-to-medium edit of the wording, never of the content')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('Smoothing changes how something is said, never what is said')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('every request, statement, negation and condition')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('Keep parts spoken in another language as they were spoken')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('The transcript is usually right')
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('keep it close to the transcript instead of guessing')
+        // The general misheard-word rule must not come back.
+        expect(RAMBLER_SYSTEM_PROMPT).not.toContain('sometimes mishears words')
+        expect(RAMBLER_SYSTEM_PROMPT).not.toContain('the word the speaker most likely meant')
     })
 
     test('leaves the judgment calls to the model and never summarizes or adds (AT-3105, AT-3253)', () => {

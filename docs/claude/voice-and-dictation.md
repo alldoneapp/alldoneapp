@@ -171,7 +171,7 @@ row reading "System default" teaches a mis-pinned user nothing.
 Pinned by `components/UIControls/RambleButton.test.js` (message branch) plus the device blocks in
 the three suites above.
 
-## Dictation gets a light-to-medium edit, nothing cut (AT-3105, AT-3127, AT-3253)
+## Dictation gets a light-to-medium edit, nothing cut (AT-3105, AT-3127, AT-3253, AT-3339)
 
 The rambler's LLM cleanup (`functions/Assistant/ramblerCleanup.js`) has been tuned in both
 directions, and both ends failed. Originally it asked for "clear, coherent, well-written" text,
@@ -203,6 +203,21 @@ decision: no special rules or thresholds. `processRamble` still returns the raw 
 the cleanup throws or comes back empty (billing transcription only), with no retry. The per-target
 layout rules are unchanged. `ramblerCleanup.test.js` pins the prompt, fails if the AT-3105 verbatim
 wording or the restructuring permission returns, and fails if any prompt part asks for brevity.
+
+**AT-3339 (2026-12-24) removed the misheard-word rule and fenced the content.** The kept dictation
+samples (15 takes, Scribe v3 Live with a Deepgram comparison) showed the transcripts right and Luna
+changing the content in 3 of 10 takes: an unclear sentence asking for the input to keep focus came
+out as the opposite request with an invented "visible", the English half of a code-switched sentence
+was dropped, and words were added that were never said. The AT-3253 sentence "where a word does not
+fit, replace it with the word the speaker most likely meant" invited exactly that guessing. The
+prompt now says: an edit of the wording, never of the content; every request, statement, negation
+and condition must keep its meaning; parts in another language stay as spoken; the transcript is
+usually right, so only glossary spellings are corrected; an unclear passage stays close to the
+transcript instead of being guessed. Edit strength, smoothing and the per-target rules are
+unchanged, so this is not a return to the AT-3105 near-verbatim wording (the test still forbids it).
+Reasoning stays `none`; it was not tested because the comparison had no OpenAI key, and the errors
+traced to the instruction, not to missing reasoning. Pinned by the AT-3339 test in
+`ramblerCleanup.test.js`, which also fails if the misheard-word rule returns.
 
 ## Holding the floating "+" is a hold on the add-task mic (AT-2823)
 
