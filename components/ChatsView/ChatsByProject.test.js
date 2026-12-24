@@ -32,7 +32,8 @@ jest.mock('./MarkAsRead', () => () => null)
 jest.mock('./UnreadTriage/UnreadTriageMarkAsRead', () => () => null)
 jest.mock('./UnreadTriage/UnreadMessagesList', () => () => 'UnreadMessagesList')
 // Renders only what this suite asserts on: the header's right-hand actions.
-jest.mock('../TaskListView/Header/ProjectHeader', () => props => props.customRight || null)
+const mockProjectHeader = jest.fn(props => props.customRight || null)
+jest.mock('../TaskListView/Header/ProjectHeader', () => props => mockProjectHeader(props))
 jest.mock('./ArchiveUnreadEmailsButton', () => {
     const React = require('react')
     const { View } = require('react-native')
@@ -111,6 +112,25 @@ describe('ChatsByProject chats-amount watcher', () => {
         // Every unread chat, not the first page: the Unread chip counts all of their messages.
         expect(useGetUnreadChats.mock.calls[useGetUnreadChats.mock.calls.length - 1][4]).toBe(UNREAD_LIST_CHAT_LIMIT)
         act(() => tree.unmount())
+    })
+
+    it('keeps the project line with the bulk actions at the top on the Unread filter only (AT-3355)', () => {
+        // All Projects draws no line for a project without chats.
+        const chats = { 20261224: [{ id: 'chat-1', lastEditionDate: 1798100000000 }] }
+        useGetChats.mockReturnValue(chats)
+        useGetUnreadChats.mockReturnValue({ chats, stickyChats: [], total: 1 })
+        const stickyOf = (isInAllProjects, unreadOnly) => {
+            mockProjectHeader.mockClear()
+            const tree = renderView(buildState(3, isInAllProjects ? -1 : 0), { isInAllProjects, unreadOnly })
+            const values = [...new Set(mockProjectHeader.mock.calls.map(([props]) => props.sticky))]
+            act(() => tree.unmount())
+            return values
+        }
+
+        expect(stickyOf(true, true)).toEqual([true])
+        expect(stickyOf(false, true)).toEqual([true])
+        expect(stickyOf(true, false)).toEqual([false])
+        expect(stickyOf(false, false)).toEqual([false])
     })
 
     it('caps the amount query at the number of chats it renders in All Projects', () => {

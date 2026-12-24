@@ -127,6 +127,19 @@ describe('the project card leaving the board (AT-2535)', () => {
         expect(countOf(tree, 'project-completed-sweep')).toBe(0)
     })
 
+    it('sticks to the top of the list only where a view asks for it (AT-3355)', async () => {
+        const lineStyle = async props => {
+            let tree
+            await act(async () => {
+                tree = renderer.create(<ProjectHeader projectIndex={0} projectId={PROJECT} {...props} />)
+            })
+            return StyleSheet.flatten(lineNode(tree).props.style) || {}
+        }
+
+        expect((await lineStyle()).position).toBeUndefined()
+        expect(await lineStyle({ sticky: true })).toMatchObject({ position: 'sticky', top: 0, zIndex: 1 })
+    })
+
     it('costs every other board in the app nothing — no run id, no exit, ever', async () => {
         // Chats, contacts, notes, goals, done and pending all render this component and pass neither
         // prop. A mask left on for them would be a permanent compositing layer per project card.

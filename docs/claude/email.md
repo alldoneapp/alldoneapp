@@ -185,6 +185,18 @@ this tag", but only once every project with unread chats has registered `loaded`
 first snapshots), so it does not flash while messages arrive. The single-project view keeps its
 header (it carries the page navigation) and the local line.
 
+**The project line sticks while its emails scroll by (AT-3355, 2026-12-24).** On the Unread filter
+`ChatsByProject` passes `sticky` to `ProjectHeader`, so "Archive emails", "Mark as read" and the menu
+stay in reach down a long list. Decided with Karsten: the project line only (not the All projects
+line, which would cost another 56px), and only on Unread; "All" is unchanged. It is plain
+`position: sticky; top: 0`: the scroll container is the `ScrollView` inside `CustomScrollView`
+(`#main-task-list-viewport`), which starts below the top bar, so no offset is needed, and the project
+section is the containing block, so the next project's line pushes the current one out. An
+`overflow: hidden` on any View between the two (`ProjectSection`, `ChatsView`) would silently stop it.
+Do not combine `sticky` with `allowProjectPostpone`: the swipe wrapper is only as tall as the line. The
+connection pill (`CONNECTION_OVERLAY_TOP`, 76) floats below the 56px line. Pinned by
+`ChatsByProject.test.js`, `ProjectHeaderLineExit.test.js` and `browser-tests/at3355`.
+
 **Unread comments are read by id, never as "the newest N" (AT-3149, 2026-11-24).** The chip said
 "Unread 2" and the list showed one email: `useGetUnreadChatMessages` read the newest "unread + 5"
 comments of the chat and kept the unread ones. In a "Daily emails" topic newer emails are read or

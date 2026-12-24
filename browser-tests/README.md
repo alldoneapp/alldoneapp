@@ -1019,3 +1019,17 @@ microphone leaves the focus as it was (touch only in Chromium). An empty draft, 
 offline Enter keep focus and draft. The keyboard is a stand-in (`visualViewport` shrinks while a field
 has focus). `--webkit` for WebKit, `--only=<scenario>` for one screen, `--build=<dir>` for a bundle built
 from another branch. Every non-local request is aborted.
+
+### `at3355/` — the project line sticks above the unread emails
+
+The real `RootView` (sidebar, top bar, `MainViewsContainer` and its scroll container) on the Chats tab
+with 44 synthetic unread emails in three projects, under the shell CSS of `web-bundler/index.html`.
+Sizes: the Duo's inner display (the reported screenshot, light and dark), an iPhone, a tablet, two
+desktop widths, and one selected project on three of them. It scrolls the whole page in 90px steps and
+checks that the current project's line is at the top with both bulk buttons hit at their centre, that no
+line covers the top bar, the chat filters or another line, and that only the main view scrolls. It then
+presses Archive, Mark as read and the menu halfway down the list, and Archive with a tag filter on. The
+mailbox and read-state modules are recording stand-ins: exactly the emails of that project must arrive.
+On the "All" filter the line must not stick. `--webkit` for WebKit; `--before` uses `.build-before`,
+built with the old `components/` checked out (there the sticky checks must fail). Every non-local
+request is aborted. Not covered: the assistant workspace's own top strip and a real device.
