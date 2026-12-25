@@ -7,7 +7,9 @@ import {
     installShellOtaUpdater,
     queueBundleForNextStart,
     checkShellOtaNow,
+    SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS,
 } from './shellOtaUpdater'
+import { SHELL_UPDATE_RELOAD_KEY } from './shellUpdateReloadMarker'
 
 const mockDb = { terminate: jest.fn(() => Promise.resolve()) }
 const mockGlobalWatcherUnsub = {}
@@ -212,6 +214,56 @@ describe('applyQueuedShellUpdate (the Reload of the update popup in the iOS shel
         jest.spyOn(console, 'error').mockImplementation(() => {})
         await expect(applyQueuedShellUpdate(updater)).resolves.toBe(false)
         console.error.mockRestore()
+    })
+
+    describe('when Firestore takes long to stop', () => {
+        beforeEach(() => {
+            jest.useFakeTimers()
+            window.localStorage.removeItem(SHELL_UPDATE_RELOAD_KEY)
+        })
+        afterEach(() => jest.useRealTimers())
+
+        // 2026-12-25: terminate() was still queued behind the initial sync after 5s, the switch went
+        // ahead, and the new page's Firestore hung for six minutes.
+        it('switches only once terminate() is done, also after more than 5 seconds', async () => {
+            const { applyQueuedShellUpdate } = load()
+            let finishTerminate
+            mockDb.terminate.mockImplementationOnce(() => new Promise(resolve => (finishTerminate = resolve)))
+            const updater = createUpdater({ id: 'b9', version: 'ddd444' })
+
+            const result = applyQueuedShellUpdate(updater)
+            await jest.advanceTimersByTimeAsync(12000)
+            expect(mockDb.terminate).toHaveBeenCalledTimes(1)
+            expect(updater.set).not.toHaveBeenCalled()
+
+            finishTerminate()
+            await expect(result).resolves.toBe(true)
+            expect(updater.set).toHaveBeenCalledWith({ id: 'b9' })
+            expect(window.localStorage.getItem(SHELL_UPDATE_RELOAD_KEY)).not.toBeNull()
+        })
+
+        it('leaves the bundle queued and the reload to the caller when it never stops', async () => {
+            const { applyQueuedShellUpdate } = load()
+            mockDb.terminate.mockImplementationOnce(() => new Promise(() => {}))
+            jest.spyOn(console, 'warn').mockImplementation(() => {})
+            const updater = createUpdater({ id: 'b9', version: 'ddd444' })
+
+            const result = applyQueuedShellUpdate(updater)
+            await jest.advanceTimersByTimeAsync(SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS)
+            await expect(result).resolves.toBe(false)
+            expect(updater.set).not.toHaveBeenCalled()
+            // The ordinary reload can meet the same IndexedDB lock, so the next page checks too.
+            expect(window.localStorage.getItem(SHELL_UPDATE_RELOAD_KEY)).not.toBeNull()
+            console.warn.mockRestore()
+        })
+
+        it('still switches when terminate() fails, because the client has stopped', async () => {
+            const { applyQueuedShellUpdate } = load()
+            mockDb.terminate.mockImplementationOnce(() => Promise.reject(new Error('shutdown failed')))
+            const updater = createUpdater({ id: 'b9', version: 'ddd444' })
+            await expect(applyQueuedShellUpdate(updater)).resolves.toBe(true)
+            expect(updater.set).toHaveBeenCalledWith({ id: 'b9' })
+        })
     })
 
     it('checkShellOtaNow is a no-op outside the shell', () => {

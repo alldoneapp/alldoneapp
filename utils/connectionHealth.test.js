@@ -24,6 +24,11 @@ import {
 } from './connectionHealth'
 import { resetFirestoreRestartLeaseForTests } from './backends/firestoreRestartLease'
 import { setFirestoreNetworkReleasedToVisibleTab } from './backends/firestoreNetworkRelease'
+import {
+    SHELL_UPDATE_RELOAD_KEY,
+    SHELL_UPDATE_RELOAD_MAX_AGE_MS,
+    markShellUpdateReload,
+} from './shellUpdateReloadMarker'
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -801,6 +806,126 @@ describe('connectionHealth', () => {
             expect(outcome).toBe(CONNECTION_HEALTH_OFFLINE)
             expect(db.calls.disableNetwork).toBe(0)
             expect(requestClientReload).not.toHaveBeenCalled()
+            stop()
+        })
+    })
+
+    // 2026-12-25: after the Reload of an update the new page's Firestore hung, and nothing noticed
+    // for six minutes.
+    describe('the first seconds after a shell update', () => {
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+        // `cache` is what a cache read does: 'hang' is a blocked SDK queue.
+        const createDb = ({ server, cache }) => {
+            const db = createFakeDb(['ok'])
+            const answer = behaviour =>
+                behaviour === 'hang'
+                    ? new Promise(() => {})
+                    : behaviour === 'ok'
+                      ? Promise.resolve({ exists: true })
+                      : Promise.reject({ code: 'unavailable' })
+            db.doc = () => ({ get: ({ source }) => answer(source === 'cache' ? cache : server) })
+            return db
+        }
+        const installAfterUpdate = options => {
+            const requestClientReload = jest.fn(() => true)
+            const monitor = install({
+                updateReloadCheckMs: 10,
+                probeServerDirectly: () => Promise.resolve({ exists: true }),
+                requestClientReload,
+                ...options,
+            })
+            return { ...monitor, requestClientReload }
+        }
+
+        beforeEach(() => window.localStorage.removeItem(SHELL_UPDATE_RELOAD_KEY))
+
+        it('replaces a client whose queue is blocked', async () => {
+            markShellUpdateReload()
+            const { requestClientReload, stop } = installAfterUpdate({
+                db: createDb({ server: 'hang', cache: 'hang' }),
+            })
+            await wait(50)
+            expect(requestClientReload).toHaveBeenCalledTimes(1)
+            expect(requestClientReload).toHaveBeenCalledWith('update_reload_hang')
+            stop()
+        })
+
+        it('checks one boot only, so the replacement page cannot reload again', async () => {
+            markShellUpdateReload()
+            installAfterUpdate({ db: createDb({ server: 'hang', cache: 'hang' }) }).stop()
+            resetConnectionHealthForTests()
+            const { requestClientReload, stop } = installAfterUpdate({
+                db: createDb({ server: 'hang', cache: 'hang' }),
+            })
+            await wait(50)
+            expect(requestClientReload).not.toHaveBeenCalled()
+            stop()
+        })
+
+        it('ignores a marker left over from long ago', async () => {
+            window.localStorage.setItem(
+                SHELL_UPDATE_RELOAD_KEY,
+                String(Date.now() - SHELL_UPDATE_RELOAD_MAX_AGE_MS - 1000)
+            )
+            const { requestClientReload, stop } = installAfterUpdate({
+                db: createDb({ server: 'hang', cache: 'hang' }),
+            })
+            await wait(50)
+            expect(requestClientReload).not.toHaveBeenCalled()
+            stop()
+        })
+
+        it('does nothing once a server snapshot has arrived', async () => {
+            markShellUpdateReload()
+            const { requestClientReload, stop } = installAfterUpdate({
+                db: createDb({ server: 'hang', cache: 'hang' }),
+            })
+            markServerContact('snapshot')
+            await wait(50)
+            expect(requestClientReload).not.toHaveBeenCalled()
+            stop()
+        })
+
+        it.each(['ok', 'unavailable'])(
+            'rebuilds the connection instead of the page when the queue still works (cache read: %s)',
+            async cache => {
+                markShellUpdateReload()
+                const db = createDb({ server: 'hang', cache })
+                const { requestClientReload, stop } = installAfterUpdate({ db })
+                await wait(60)
+                expect(requestClientReload).not.toHaveBeenCalled()
+                expect(db.calls.disableNetwork).toBe(1)
+                expect(getConnectionHealth()).toBe(CONNECTION_HEALTH_STALE)
+                stop()
+            }
+        )
+
+        it('keeps the page while the server cannot be reached, then replaces the client', async () => {
+            markShellUpdateReload()
+            let online = false
+            const { requestClientReload, stop } = installAfterUpdate({
+                db: createDb({ server: 'hang', cache: 'hang' }),
+                probeServerDirectly: () => (online ? Promise.resolve({}) : Promise.reject(new Error('network'))),
+            })
+            await wait(60)
+            expect(requestClientReload).not.toHaveBeenCalled()
+            online = true
+            await wait(60)
+            expect(requestClientReload).toHaveBeenCalledWith('update_reload_hang')
+            stop()
+        })
+
+        it('waits while the page is hidden', async () => {
+            markShellUpdateReload()
+            const { documentObject, requestClientReload, stop } = installAfterUpdate({
+                db: createDb({ server: 'hang', cache: 'hang' }),
+            })
+            documentObject.visibilityState = 'hidden'
+            await wait(60)
+            expect(requestClientReload).not.toHaveBeenCalled()
+            documentObject.visibilityState = 'visible'
+            await wait(60)
+            expect(requestClientReload).toHaveBeenCalledWith('update_reload_hang')
             stop()
         })
     })

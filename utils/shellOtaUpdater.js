@@ -1,4 +1,5 @@
 import { isCapacitorShell } from './CapacitorShell'
+import { markShellUpdateReload } from './shellUpdateReloadMarker'
 
 // Self-hosted over-the-air updates for the iOS Capacitor shell.
 //
@@ -176,9 +177,12 @@ const announceQueuedUpdate = () => {
 // again on 2026-12-15 when a 1.5s cap timed out mid-boot) left the new page's Firestore deadlocked
 // on WebKit's IndexedDB (`firestore-restart_timeout`) because `terminate()` had not finished
 // removing its `pagehide` handler and closing its IDB handle before `WKWebView.load()`. Detaching
-// active watchers stops new callbacks from queueing work, and a 5s ceiling lets `terminate()` finish
-// cleanly (it returns in ~50–300ms when idle) while still never hanging forever.
-export const SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS = 5000
+// active watchers stops new callbacks from queueing work. `terminate()` returns in ~50–300ms when
+// idle, but it waits behind everything already in the SDK queue: during the initial sync that was
+// more than the 5s this used to allow, and the switch went ahead anyway (2026-12-25, the same
+// 6-minute hang). So the bundle is only switched once Firestore has stopped. The ceiling is for a
+// client that never stops; it then reloads without switching.
+export const SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS = 20000
 
 const unwatchActiveFirestoreListeners = firestoreModule => {
     const watchers = firestoreModule?.globalWatcherUnsub
@@ -196,19 +200,27 @@ const unwatchActiveFirestoreListeners = firestoreModule => {
     })
 }
 
+// Resolves true once Firestore no longer works on IndexedDB, false when it is still busy after
+// SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS. A rejected terminate() counts as stopped: the SDK queue ran it
+// (or refuses all work), so nothing of the old page is still in flight.
 const shutDownFirestore = async () => {
+    let timer
     try {
         // eslint-disable-next-line global-require
         const firestoreModule = require('./backends/firestore')
         unwatchActiveFirestoreListeners(firestoreModule)
         const db = typeof firestoreModule.getDb === 'function' ? firestoreModule.getDb() : null
-        if (!db || typeof db.terminate !== 'function') return
-        await Promise.race([
-            db.terminate(),
-            new Promise(resolve => setTimeout(resolve, SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS)),
+        if (!db || typeof db.terminate !== 'function') return true
+        return await Promise.race([
+            db.terminate().then(() => true),
+            new Promise(resolve => {
+                timer = setTimeout(() => resolve(false), SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS)
+            }),
         ])
     } catch (error) {
-        // The switch must happen anyway.
+        return true
+    } finally {
+        clearTimeout(timer)
     }
 }
 
@@ -219,7 +231,8 @@ let switchingBundle = false
  * update popup or the sidebar refresher, the daily reload, the error boundary): all of them reload
  * the page anyway, and in the shell `location.reload()` would boot the old bundle again.
  * Resolves false when there is nothing to switch to (outside the shell, no queued bundle, or the
- * plugin refused), so the caller reloads the ordinary way.
+ * plugin refused) or Firestore did not stop, so the caller reloads the ordinary way. The bundle then
+ * stays queued for the next start.
  */
 export const applyQueuedShellUpdate = async (updater = getUpdaterPlugin()) => {
     if (!updater) return false
@@ -236,7 +249,14 @@ export const applyQueuedShellUpdate = async (updater = getUpdaterPlugin()) => {
     if (!bundleId) return false
 
     switchingBundle = true
-    await shutDownFirestore()
+    const firestoreStopped = await shutDownFirestore()
+    // Either way this page is about to be replaced; the next one checks its Firestore early.
+    markShellUpdateReload()
+    if (!firestoreStopped) {
+        switchingBundle = false
+        console.warn('[shellOta] Firestore did not stop in time; reloading without switching the bundle.')
+        return false
+    }
     try {
         await updater.set({ id: bundleId })
         return true

@@ -15,6 +15,7 @@ import {
     normalizeOkrNumber,
 } from '../../../components/TaskListView/OKRs/okrHelper'
 import { getChatMeta } from '../Chats/chatsFirestore'
+import { getObjectLinkRetryDelay } from '../objectLinkSnapshot'
 import { FEED_PUBLIC_FOR_ALL } from '../../../components/Feeds/Utils/FeedsConstants'
 import { scheduleTaskColdStartCachePersist } from '../../InitialLoad/taskColdStartCache'
 
@@ -55,28 +56,55 @@ export function watchProjectOKRs(projectId, ownerId, watcherKey) {
     const { uid: loggedUserId, isAnonymous } = store.getState().loggedUser
     const accessReaderId = isAnonymous ? FEED_PUBLIC_FOR_ALL : loggedUserId
 
-    globalWatcherUnsub[watcherKey] = getDb()
+    const query = getDb()
         .collection(`okrs/${projectId}/${OKRS_COLLECTION}`)
         .where('readerIds', 'array-contains', accessReaderId)
         .where('ownerId', '==', ownerId)
         .where('status', '==', OKR_STATUS_ACTIVE)
-        .onSnapshot(snapshot => {
-            const okrs = []
-            const { loggedUser } = store.getState()
-            snapshot.forEach(doc => {
-                const okr = mapOKRData(doc.id, doc.data())
-                if (canUserSeeOkr(okr, loggedUser.uid)) okrs.push(okr)
-            })
-            okrs.sort((a, b) => {
-                if (a.periodEnd !== b.periodEnd) return a.periodEnd - b.periodEnd
-                return a.created - b.created
-            })
-            store.dispatch(setOKRsInProjectInTasks(projectId, okrs))
-            // OKRs deliberately start after the foreground task wave. Persist when their own
-            // snapshot lands so the next cold start can paint them immediately even when no task
-            // update happens afterwards. The same late watcher remains authoritative.
-            scheduleTaskColdStartCachePersist(store.getState)
+
+    const onOKRs = snapshot => {
+        failedWatches = 0
+        const okrs = []
+        const { loggedUser } = store.getState()
+        snapshot.forEach(doc => {
+            const okr = mapOKRData(doc.id, doc.data())
+            if (canUserSeeOkr(okr, loggedUser.uid)) okrs.push(okr)
         })
+        okrs.sort((a, b) => {
+            if (a.periodEnd !== b.periodEnd) return a.periodEnd - b.periodEnd
+            return a.created - b.created
+        })
+        store.dispatch(setOKRsInProjectInTasks(projectId, okrs))
+        // OKRs deliberately start after the foreground task wave. Persist when their own
+        // snapshot lands so the next cold start can paint them immediately even when no task
+        // update happens afterwards. The same late watcher remains authoritative.
+        scheduleTaskColdStartCachePersist(store.getState)
+    }
+
+    // The SDK ends a failed listener for good, and `permission-denied` can be a passing
+    // rules-evaluation error (AT-2484). Without a new listener the OKRs stayed away until the next
+    // reload. What is on screen stays as it is meanwhile.
+    let unsubscribe = null
+    let retryTimer = null
+    let failedWatches = 0
+    let stopped = false
+    const onError = error => {
+        if (stopped) return
+        const retryDelay = getObjectLinkRetryDelay(failedWatches)
+        failedWatches++
+        console.warn('[OKRs] listener failed', { projectId, code: error?.code, retryInMs: retryDelay })
+        if (retryDelay !== null) retryTimer = setTimeout(subscribe, retryDelay)
+    }
+    const subscribe = () => {
+        unsubscribe = query.onSnapshot(onOKRs, onError)
+    }
+    subscribe()
+
+    globalWatcherUnsub[watcherKey] = () => {
+        stopped = true
+        clearTimeout(retryTimer)
+        unsubscribe?.()
+    }
 }
 
 // One-time fetch of every OKR (active + closed) the user owns in a project, for the

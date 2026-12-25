@@ -230,7 +230,7 @@ refresher, once per JS context. A release published mid-session (`info/version` 
 `Observers.js`) no longer raises the popup at once in the shell: `checkShellOtaNow()` fetches the
 bundle first, the popup follows when it is queued (a Reload before that would boot the old bundle
 again). Every deliberate reload goes through `appReloader.reload`, which in the shell first calls
-`applyQueuedShellUpdate()`: detach active Firestore watchers, terminate Firestore (5s cap, so
+`applyQueuedShellUpdate()`: detach active Firestore watchers, wait until Firestore has terminated (so
 `IndexedDbPersistence.shutdown()` removes its `pagehide` handler and closes its IndexedDB handle
 before `WKWebView` navigates — on 2026-12-15 a 1.5s cap timed out mid-boot behind
 `selectRandomSomedayTask`'s pre-reload queries and deadlocked the new page's Firestore for 6 minutes
@@ -245,6 +245,19 @@ checks and downloads never swap the running bundle (pinned in `shellOtaUpdater.t
 `__tests__/utils/ObserversShellUpdate.test.js`). Checked in the iPhone Duo simulator: a queued
 bundle, `set()` after terminate, the new bundle booted. A device running a release from before
 this receives it silently once; only after that one restart do later releases show the popup.
+
+**The bundle switches only once Firestore has stopped, and the page after it is checked early**
+(2026-12-25). `terminate()` waits behind everything already in the SDK queue, which during the
+initial sync took longer than the 5s allowed until then. The switch went ahead anyway and the new
+page showed "Not up to date" with no tasks and no OKRs for six minutes. `shutDownFirestore` now
+reports whether it finished, with a 20s ceiling (`SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS`); at the
+ceiling the bundle stays queued and the caller reloads the ordinary way. Second line of defence:
+`applyQueuedShellUpdate` leaves a one-time marker (`utils/shellUpdateReloadMarker.js`), and
+`connectionHealth` checks the page that consumes it after 15s without server contact. Server read and
+cache read both silent for 5s means the SDK queue is blocked: the client is replaced
+(`firestore-update_reload_hang` in `runtimeErrors`). A cache read that settles means a working client
+with a bad connection, which gets the ordinary transport restart, never a reload. The replacement
+page carries no marker, so this cannot loop.
 
 **A mandatory release waits for its bundle in the shell too** (2026-12-14). `info/version.isMandatory`
 is only ever set by hand (deploys bump the version without it); in browsers it still raises the
