@@ -24,6 +24,7 @@ import IframeModal from './FloatModals/IframeModal/IframeModal'
 import McpAppModal from '../ChatsView/ChatDV/EditorView/McpAppModal'
 import GlobalPreConfigTaskModal from './FloatModals/PreConfigTaskGeneratorModal/GlobalPreConfigTaskModal'
 import ConnectionStateToast from './FloatModals/ConnectionStateToast'
+import ShellUpdateNotice from './FloatModals/ShellUpdateNotice'
 import DictationTaskRecoveryModal from './FloatModals/RichCreateTaskModal/DictationTaskRecoveryModal'
 
 export default function GlobalModalsContainerApp() {
@@ -113,6 +114,10 @@ export default function GlobalModalsContainerApp() {
                 {/* PT-5425: a dictated task whose background creation failed comes back here. */}
                 <DictationTaskRecoveryModal />
                 <ConnectionStateToast />
+            </WorkspaceOverlayLayer>
+            {/* The whole app waits for the switch, the assistant included. Last, so it covers the rest. */}
+            <WorkspaceOverlayLayer fullWindow>
+                <ShellUpdateNotice />
             </WorkspaceOverlayLayer>
         </>
     )

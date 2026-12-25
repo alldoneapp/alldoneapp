@@ -251,7 +251,9 @@ this receives it silently once; only after that one restart do later releases sh
 initial sync took longer than the 5s allowed until then. The switch went ahead anyway and the new
 page showed "Not up to date" with no tasks and no OKRs for six minutes. `shutDownFirestore` now
 reports whether it finished, with a 20s ceiling (`SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS`); at the
-ceiling the bundle stays queued and the caller reloads the ordinary way. Second line of defence:
+ceiling the bundle stays queued and the caller reloads the ordinary way. While it waits,
+`ShellUpdateNotice` covers the app with "Preparing update": the client is already shutting down, so
+anything typed or ticked then would be lost. Second line of defence:
 `applyQueuedShellUpdate` leaves a one-time marker (`utils/shellUpdateReloadMarker.js`), and
 `connectionHealth` checks the page that consumes it after 15s without server contact. Server read and
 cache read both silent for 5s means the SDK queue is blocked: the client is replaced

@@ -225,6 +225,19 @@ const shutDownFirestore = async () => {
 }
 
 let switchingBundle = false
+const switchListeners = new Set()
+const setSwitchingBundle = value => {
+    switchingBundle = value
+    switchListeners.forEach(listener => listener())
+}
+
+// Waiting for Firestore can take up to SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS after the tap on Reload.
+// ShellUpdateNotice shows it, so the app does not look frozen.
+export const isPreparingShellUpdate = () => switchingBundle
+export const subscribeShellUpdatePreparation = listener => {
+    switchListeners.add(listener)
+    return () => switchListeners.delete(listener)
+}
 
 /**
  * Switches to the queued bundle NOW. Only for a reload the user asked for (the Reload of the
@@ -248,12 +261,12 @@ export const applyQueuedShellUpdate = async (updater = getUpdaterPlugin()) => {
     }
     if (!bundleId) return false
 
-    switchingBundle = true
+    setSwitchingBundle(true)
     const firestoreStopped = await shutDownFirestore()
     // Either way this page is about to be replaced; the next one checks its Firestore early.
     markShellUpdateReload()
     if (!firestoreStopped) {
-        switchingBundle = false
+        setSwitchingBundle(false)
         console.warn('[shellOta] Firestore did not stop in time; reloading without switching the bundle.')
         return false
     }
@@ -261,7 +274,7 @@ export const applyQueuedShellUpdate = async (updater = getUpdaterPlugin()) => {
         await updater.set({ id: bundleId })
         return true
     } catch (error) {
-        switchingBundle = false
+        setSwitchingBundle(false)
         console.error('[shellOta] could not switch to the queued bundle:', error)
         return false
     }

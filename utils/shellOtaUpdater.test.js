@@ -243,14 +243,19 @@ describe('applyQueuedShellUpdate (the Reload of the update popup in the iOS shel
         })
 
         it('leaves the bundle queued and the reload to the caller when it never stops', async () => {
-            const { applyQueuedShellUpdate } = load()
+            const { applyQueuedShellUpdate, isPreparingShellUpdate, subscribeShellUpdatePreparation } = load()
             mockDb.terminate.mockImplementationOnce(() => new Promise(() => {}))
             jest.spyOn(console, 'warn').mockImplementation(() => {})
             const updater = createUpdater({ id: 'b9', version: 'ddd444' })
+            const seen = []
+            const unsubscribe = subscribeShellUpdatePreparation(() => seen.push(isPreparingShellUpdate()))
 
             const result = applyQueuedShellUpdate(updater)
             await jest.advanceTimersByTimeAsync(SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS)
             await expect(result).resolves.toBe(false)
+            // "Preparing update" is shown for the wait and goes away with it.
+            expect(seen).toEqual([true, false])
+            unsubscribe()
             expect(updater.set).not.toHaveBeenCalled()
             // The ordinary reload can meet the same IndexedDB lock, so the next page checks too.
             expect(window.localStorage.getItem(SHELL_UPDATE_RELOAD_KEY)).not.toBeNull()
