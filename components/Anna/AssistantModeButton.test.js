@@ -41,9 +41,9 @@ it('opens the chat through its shell context using the panel icon without an ava
 it('enables assistant mode without changing the current page through the default context', () => {
     const component = renderer.create(<AssistantModeButton />)
     act(() => component.root.findByType(TouchableOpacity).props.onPress())
-    expect(resolveAnnaLayout(window.location)).toBe('split')
+    expect(resolveAnnaLayout(window.location)).toBe('chat')
     expect(window.location.pathname).toBe('/projects/p1/notes/n1')
-    expect(window.location.search).toBe('?filter=open&assistant=1')
+    expect(window.location.search).toBe('?filter=open&assistant=chat')
     expect(window.location.hash).toBe('#draft')
 })
 

@@ -318,8 +318,8 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   was written only by the Settings pick, never stamped into user documents.
 
 - **Anna button** (`SectionsTop/SidebarAnnaButton.js`, through `AnnaSidebarModeContext`): one big
-  button at the very top. It opens the chat as it was last shown (alone the first time,
-  `lastAnnaLayout`), and with the chat open it goes back to it (composer focused, latest messages).
+  button at the very top. It opens the chat alone (never Both, see "Both only opens by a click"), and
+  with the chat open it goes back to it (composer focused, latest messages).
   Marked only while the chat is on screen: filled and framed with Anna alone, a ring around the photo
   beside Alldone; closed (the chat's ✕ ends assistant mode) it is a plain row with no fill or border.
   Anna alone has no ✕ (she is a mode, not an
@@ -473,20 +473,6 @@ WebKit then drops the tap's click, so the editor never took focus and a second t
 hook takes `focusField` (`focusComposerAtEnd`) and calls it when that press ends (pointerup /
 mouseup / touchend, on the document, since the box grows under the finger), still inside the tap,
 as iOS needs to raise the keyboard. Only a press that started while it rested as one row does this.
-
-**The tap that opens the one-row composer must not blur it again (AT-3360, 2026-12-27).** Karsten,
-iPhone Duo, iOS app, iOS 27.3 or newer: in the task comment popup every tap on the field only made the
-keyboard flicker. The hook focuses the editor on `pointerup`, before the tap is over; the browser
-still sends the tap's `mousedown`/`click` to the same spot of the screen. If they arrive after the
-keyboard has shrunk the page (678 to 306px), the popup's composer (y 600) is no longer there: the
-`mousedown` hits `<html>`, blurs the editor and counts as a press outside, so the box is one row again
-and the next tap does the same. iPhones taller than 720px never use the one-row composer. The hook
-now cancels the `touchend` of exactly that tap, and ignores its mouse events if they come anyway, until
-the next press or for `TAP_MOUSE_EVENTS_IGNORE_MS`. Taps in the open composer and real mouse presses
-stay with the browser. The assistant line shares the hook. Pinned by
-`useCompactAssistantComposer.test.js` and `node browser-tests/at3360/run.js [--webkit]`. The late
-mouse events are simulated there; that iOS sends them this late is inferred from the symptom, not
-measured on a device.
 
 **The composer box outline (AT-3031).** The assistant line's composer box rests on a 1px
 `colors.UtilityBlue150` border (adaptive: light pastel blue / blue mixed into the dark surface;
@@ -726,14 +712,33 @@ notes below.
   is null and Home is the open task list.
 - **App start**: at a root URL (`/`, login, onboarding, payment return) without an explicit layout the
   saved mode decides the view, once per page load (`applyLaunchLayout`, `utils/annaMode.js`). An opened
-  link keeps its own view, and Both stays as it was left.
+  link keeps its own view. A start never opens Both (see below).
 - **The sidebar's button** (`SidebarAnnaButton`, first row of `LoggedUserSidebarBody`) is back for every
-  account (not for anonymous viewers of shared links). It opens the chat as it was last shown, alone or
-  in Both. A desktop shows no app sidebar beside the assistant alone (`shellSidebar` is off), so the
+  account (not for anonymous viewers of shared links). It opens the chat alone. A desktop shows no app sidebar beside the assistant alone (`shellSidebar` is off), so the
   ways to the app there are "Tasks today" and Alldone in the picker.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,
   `annaMode.test.js`, `HomeButton.test.js`, `LoggedUserSidebarBody.test.js`, `ContactsHelper.test.js`
   `HomeMode.test.js` and `browser-tests/at3356` (desktop, phone and the Duo's displays, light and dark).
+
+**Both only opens by a click (AT-3361, 2026-12-27).** Product owner: the app never turns Both on by itself; it
+opens only from a click in the chat (a link, a card, "Open" on what the assistant wants to show, a
+browser takeover, "View Premium") or from the Both button (`anna-open-both`). Everything else that opens
+the assistant opens it alone (`setAnnaLayout('chat')`; `setAnnaMode(true)` means Both, so never use it
+to "open the assistant"):
+
+- **App start**: a device layout saved as `split` starts as `chat` (`restoreAnnaLayout`), and so does
+  `anna.alldone.app` without a parameter. A reload keeps `?assistant=1`: it changes nothing on screen.
+- **Back and Forward** to an entry left in Both keep the view in front (`onHistoryPop`); an entry left in
+  the chat or in Alldone still opens as it was left.
+- **The sidebar's button and the assistant line** open the chat alone, also after Both was closed.
+- **"Open in assistant mode"** in an embed window shows the app in front in the assistant's one card.
+- **A window that gets wider** (the iPhone Duo unfolds): on a phone the layout is `split` without Both
+  ever being on screen, so AnnaShell's `bothShown` turns it into the assistant alone with the same pane
+  in front. A Both that was on screen before the window shrank does come back.
+- **Alldone's own sidebar** inside the one card (a screen in front) keeps the one card.
+
+Pinned by "Both only opens by a click" in `AnnaShell.test.js`, `annaMode.test.js` and
+`browser-tests/at3356`.
 
 **Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top
@@ -796,7 +801,7 @@ and the chat comes to the front when the window shrinks from both. The layout is
 put; below it the chat or the screen (`anna-screen-only`, no bezel). Its picker offers "Chat"
 (`chat`, a chat bubble, also on the button: the row shows the assistant already) beside Alldone (as it does whenever the chat is alone, Anna only on a wide window too: `chatPicker`), then Browser, VMs and apps. Chat
 in the picker brings the chat back and keeps the split layout, so both
-return when the window widens (2026-11-16).
+return when the window widens, if Both was on screen before (2026-11-16, narrowed 2026-12-27).
 While the strip shows, the workspace viewport owner is on in plain
 Alldone too (`.anna-has-strip` also gives `.anna-workspace-content` its transform), so modals and
 inline fixed overlays use the pane below the strip. Both and the assistant alone, entered from
