@@ -698,9 +698,13 @@
    AT-3075: unread is the red of the followed unread badges (--anna-unread, UtilityRed200) that
    created the row, no longer blue; read stays the grey line. Colors are Anna's tokens, so light
    and dark both follow. */
+/* AT-3376: a card is as wide as an answer bubble (.anna-message): on the left, fitting its content up
+   to the same responsive maximum, never the whole column. */
 .anna-activity-notice {
     position: relative;
     display: block;
+    width: fit-content;
+    max-width: var(--anna-bubble-max);
     margin: 8px 0;
 }
 .anna-activity-notice a {
@@ -1961,11 +1965,6 @@
     text-align: center;
 }
 @media (max-width: 760px) {
-    /* AT-3373: a popup over the chat that is not a sheet (a mouse window of 640-760px) has no z-index,
-       so the chat's fade and its floating pills must not count outside the chat. */
-    .anna-conversation {
-        isolation: isolate;
-    }
     .anna-header-note {
         display: none;
     }

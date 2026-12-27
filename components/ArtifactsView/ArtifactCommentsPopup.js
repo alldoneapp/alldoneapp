@@ -17,9 +17,7 @@ import { createObjectMessage } from '../../utils/backends/Chats/chatsComments'
 // The artifact's chat in the comment popup every other object uses (AT-2888): the same
 // RichCommentModal, placement and dismissal as a goal's or a task's comment button, on the
 // artifact's own `artifacts` thread. `renderTrigger({ open, isOpen })` draws the button.
-// A host that is a popup itself (ArtifactPopup, AT-3373) learns through `onOpenChange` whether the
-// comments are open on top of it, and opens the full chat its own way with `onOpenChat(path)`.
-export default function ArtifactCommentsPopup({ projectId, artifact, renderTrigger, onOpenChange, onOpenChat }) {
+export default function ArtifactCommentsPopup({ projectId, artifact, renderTrigger }) {
     const isQuillTagEditorOpen = useSelector(state => state.isQuillTagEditorOpen)
     const openModals = useSelector(state => state.openModals)
     const [isOpen, setIsOpen] = useState(false)
@@ -37,12 +35,6 @@ export default function ArtifactCommentsPopup({ projectId, artifact, renderTrigg
         setIsOpen(false)
         popupLock.release()
     }, [artifact.id])
-
-    useEffect(() => {
-        if (!isOpen || !onOpenChange) return undefined
-        onOpenChange(true)
-        return () => onOpenChange(false)
-    }, [isOpen, onOpenChange])
 
     // A nested popup of the composer (mentions, assistant options, recording) owns the click.
     const nestedPopupIsOpen =
@@ -100,7 +92,6 @@ export default function ArtifactCommentsPopup({ projectId, artifact, renderTrigg
                     objectName={artifact.title}
                     initialObject={artifact}
                     externalAssistantId={artifact.assistantId}
-                    onOpenChat={onOpenChat}
                 />
             }
             onClickOutside={close}

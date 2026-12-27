@@ -1195,6 +1195,15 @@ card's root is a `div`, because the avatar renders `div`s, which a `p` may not c
 AT-3367 blocks of `AnnaActivityNotice.test.js`, `annaActivityContent.test.js` and
 `annaActivityHistory.test.js`, and by `browser-tests/at3367`.
 
+**Activity cards are as wide as the answer bubbles (AT-3376, 2026-12-27).** Asked for by the product
+owner (IMG_0834): the cards spanned the whole column between narrower answers. `.anna-activity-notice`
+now sizes by the rule of `.anna-message`: `width: fit-content` up to `--anna-bubble-max`, on the left.
+So a card with little text is short, like a short answer, and one with a preview or a long title ends
+where the long answers end. The link still fills the card, so the free room beside it opens nothing.
+The project-switch and view dividers keep the whole column. Pinned by the AT-3376 case in
+`annaMessageBubble.test.js` and by `browser-tests/at3376`, which measures the cards against a rendered
+answer rather than a percentage.
+
 **A notification that asks for an answer opens the task's comment popup in place (AT-3244, 2026-12-09).**
 Decided with the product owner. Three entry points open `TaskChatPopup`
 (`components/UIComponents/FloatModals/RichCommentModal/TaskChatPopup.js`) instead of the task detail
@@ -1280,36 +1289,12 @@ activity card whose chat path is a topic, known from the stored chat type `resol
 read (it now answers `objectType: 'topics'`), or, when that read could not tell (offline), from the
 card's own type badge (`data-anna-activity-type`). It never matches the title or the `DailyBriefing_`
 id. The "Antwort" label is part of the card link (AT-3046), not an action of its own, so it opens the
-same popup. Unchanged: goal, note, contact and task-change cards (artifact cards: AT-3373), and topic links inside a
+same popup. Unchanged: goal, note, contact, artifact and task-change cards, and topic links inside a
 message. "Open chat" in the popup opens the topic the way Anna links do. Pinned by the AT-3252 block
 of `AnnaShell.test.js`, `annaReplyTarget.test.js`, `annaActivityNavigation.test.js`,
 `TaskChatPopup.test.js` and `browser-tests/at3252`. Known, not changed: reopening a popup within a
 second of its "Open chat" can need a second Escape (the previous popup's layers are still on the
 escape stack for a moment).
-
-**On a phone, every artifact card opens the artifact in a popup over the chat (AT-3373, 2026-12-27).**
-Below 760px a screen replaces the chat, so tapping "created artifact" lost the conversation. Decided
-with the product owner: all activity cards about the artifact itself (created, new version, renamed, …)
-open `ArtifactsView/ArtifactPopup.js`, a sheet like the comment popup with title, full screen,
-comments, close and the scrolling preview. No tabs: details, updates and versions stay in the artifact
-view. The decision is `getAnnaArtifactPopupTarget` (`annaReplyTarget.js`), after the same target check
-as every card. Unchanged: desktop windows (the artifact opens beside the chat), a card with a message in
-the artifact's chat (`…/artifacts/{id}/chat`), and artifact links and previews in Anna's answers.
-
-- The comments open on top (`ArtifactCommentsPopup`, `onOpenChange`). While they are open, the artifact
-  popup ignores outside clicks and its `useEscapeKey` layer is **disabled**: an enabled layer that
-  refuses to close still swallows the key, and the comments' popover (not on the stack) never got it.
-- "Open chat" in the comments needs `onOpenChat`; without it the app hidden behind Anna navigates.
-- Opening the popup also marks the artifact as read (decided 2026-12-27): `markAnnaArtifactUpdatesRead`
-  passes every unread Updates entry of that artifact to `markAnnaActivityRead`, the write behind the
-  card's ✓✓ button (AT-3075). Other artifacts and messages in the artifact's chat stay unread. The popup
-  opens first and never waits: a failed save (offline) only leaves the card red, with its button. A
-  deleted artifact opens no popup and marks nothing; on a desktop the click itself marks nothing.
-- 640-760px with a mouse is a popover without a z-index, so `.anna-conversation` is `isolation: isolate`
-  in the phone layout; before, the chat's floating pills were drawn over the popup.
-
-Pinned by the AT-3373 blocks of `AnnaShell.test.js`, `annaActivityReadState.test.js` and
-`annaReplyTarget.test.js`, `ArtifactPopup.test.js` and `browser-tests/at3373`.
 
 **Every comment popup reads like a chat (AT-3248, 2026-12-09).** Decided with the product owner:
 for all comment popups (one component, `RichCommentModal`), not only the one Assistant Mode opens.
