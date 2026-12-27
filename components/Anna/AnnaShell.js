@@ -48,8 +48,10 @@ import BrowserTakeoverPanel from '../ChatsView/ChatDV/EditorView/BrowserTakeover
 import { isAnnaNavigationPath, resolveAnnaLink } from './annaNavigation'
 import { getAppLinkOrigin } from '../../utils/LinkingHelper'
 import { getAnnaTargetErrorMessage, resolveAnnaActivityPath } from './annaActivityNavigation'
-import { getAnnaChatPopupTarget } from './annaReplyTarget'
+import { markAnnaArtifactUpdatesRead } from './annaActivityReadState'
+import { getAnnaArtifactPopupTarget, getAnnaChatPopupTarget } from './annaReplyTarget'
 import TaskChatPopup from '../UIComponents/FloatModals/RichCommentModal/TaskChatPopup'
+import ArtifactPopup from '../ArtifactsView/ArtifactPopup'
 import { ChatUiOpenerContext } from '../ChatsView/ChatDV/EditorView/ChatUi/ChatUiOpenLink'
 import getAllProjectsOpenTasksAmount from '../../utils/Tasks/getAllProjectsOpenTasksAmount'
 import { isAnnaWorkspacePath } from '../../functions/Assistant/annaWorkspaceContract'
@@ -399,6 +401,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     // AT-3244: the task (AT-3252: or chat topic) whose comment popup is open over the conversation
     // (reply in place): `{ projectId, objectType, objectId, key }`.
     const [taskChatPopup, setTaskChatPopup] = useState(null)
+    // AT-3373: the artifact whose popup is open over the conversation (phones only), or null.
+    const [artifactPopup, setArtifactPopup] = useState(null)
     const navigationTail = useRef(Promise.resolve())
     const revealGeneration = useRef(0)
     const mobile = useMobilePane()
@@ -1060,6 +1064,24 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     acknowledge(presentation, 'opened')
                     return
                 }
+                // AT-3373: on a phone the artifact's screen would replace the chat, so its card opens it
+                // in a popup over the chat. Elsewhere it opens beside the chat, as always.
+                const artifactTarget =
+                    presentation.manual &&
+                    getAnnaArtifactPopupTarget(path, { ...presentation.replyIn, phone: isAnnaPhoneWindow() })
+                if (artifactTarget) {
+                    setArtifactPopup({ ...artifactTarget, key: presentation.id })
+                    acknowledge(presentation, 'opened')
+                    // Not awaited: the popup never depends on the write. When it fails (offline), the
+                    // card stays unread and keeps its own "Mark as read" button.
+                    markAnnaArtifactUpdatesRead(artifactTarget).catch(error =>
+                        console.error('[Anna] Could not mark the opened artifact as read', {
+                            code: error?.code,
+                            message: error?.message,
+                        })
+                    )
+                    return
+                }
                 // The routes resolve their target asynchronously (they read the object first), so
                 // two quick clicks could otherwise finish in the wrong order and leave the first
                 // one open. Wait for the previous navigation (bounded), then only the latest runs.
@@ -1312,21 +1334,24 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         })
     }
     // "Open chat" inside the reply popup opens the task chat the way Anna's links do (beside the
-    // conversation, or the App view when Both does not fit).
+    // conversation, or the App view when Both does not fit). So do the comments of an artifact popup.
     const openTaskChatFromPopup = useCallback(
         path => {
             setTaskChatPopup(null)
+            setArtifactPopup(null)
             present({ path, id: `link-${Date.now()}`, view: 'link', manual: true })
         },
         [present]
     )
     const closeTaskChatPopup = useCallback(() => setTaskChatPopup(null), [])
+    const closeArtifactPopup = useCallback(() => setArtifactPopup(null), [])
     // AT-3317: the popup sits outside the shell's click capture, so a chat card's object (a task, a
     // note, an in-app Link) inside it would navigate the app hidden behind Anna. It opens like the
     // popup's "Open chat" instead: the popup goes, the object opens as Anna's links do.
     const openChatUiPathFromPopup = useCallback(
         path => {
             setTaskChatPopup(null)
+            setArtifactPopup(null)
             if (!isAnnaNavigationPath(path)) return false
             present({ path, id: `link-${Date.now()}`, view: 'link', manual: true })
             return true
@@ -2117,6 +2142,19 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                                                     objectType={taskChatPopup.objectType}
                                                                     objectId={taskChatPopup.objectId}
                                                                     onClose={closeTaskChatPopup}
+                                                                    onOpenChat={openTaskChatFromPopup}
+                                                                />
+                                                            </ChatUiOpenerContext.Provider>
+                                                        )}
+                                                        {artifactPopup && (
+                                                            <ChatUiOpenerContext.Provider
+                                                                value={openChatUiPathFromPopup}
+                                                            >
+                                                                <ArtifactPopup
+                                                                    key={artifactPopup.key}
+                                                                    projectId={artifactPopup.projectId}
+                                                                    artifactId={artifactPopup.artifactId}
+                                                                    onClose={closeArtifactPopup}
                                                                     onOpenChat={openTaskChatFromPopup}
                                                                 />
                                                             </ChatUiOpenerContext.Provider>

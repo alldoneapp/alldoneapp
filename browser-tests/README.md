@@ -1022,6 +1022,19 @@ offline Enter keep focus and draft. The keyboard is a stand-in (`visualViewport`
 has focus). `--webkit` for WebKit, `--only=<scenario>` for one screen, `--build=<dir>` for a bundle built
 from another branch. Every non-local request is aborted.
 
+### `at3373/` — an artifact card opens the artifact over the chat on a phone
+
+The real AnnaShell (`anna-workspace` harness) on phones, light and dark, and in the 700px phone layout:
+the card opens exactly its artifact, the artifact scrolls, and closing by ×, backdrop, Escape or the back
+button leaves the same chat, scroll position and draft. The tap marks all updates of that artifact as
+read and no other card; with a failing save the popup opens all the same. A deleted artifact, a task card and the desktop
+are checked too. A second bundle opens the real comment popup on top of the real artifact popup.
+`--expect-broken` shows the old behaviour on older code. No network.
+
+```bash
+node browser-tests/at3373/run.js [--skip-build] [--shots <dir>] [--expect-broken]
+```
+
 ### `at3366/` — Chat and Both in the assistant's one dropdown
 
 The real AnnaShell through the `anna-workspace` harness, on a desktop in English, German and Spanish,

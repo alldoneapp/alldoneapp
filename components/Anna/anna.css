@@ -1965,6 +1965,11 @@
     text-align: center;
 }
 @media (max-width: 760px) {
+    /* AT-3373: a popup over the chat that is not a sheet (a mouse window of 640-760px) has no z-index,
+       so the chat's fade and its floating pills must not count outside the chat. */
+    .anna-conversation {
+        isolation: isolate;
+    }
     .anna-header-note {
         display: none;
     }
