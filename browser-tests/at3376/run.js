@@ -25,9 +25,9 @@ const CASES = [
     { name: 'phone-669', width: 669, height: 1200, touch: true, query: 'layout=chat-only' },
     { name: 'desktop-both-420', width: 1440, height: 1400, query: 'layout=both&width=420' },
     { name: 'desktop-both-720', width: 1440, height: 1200, query: 'layout=both&width=720' },
-    { name: 'desktop-chat', width: 1440, height: 1100, query: 'layout=chat-only' },
+    { name: 'desktop-chat', width: 1440, height: 1300, query: 'layout=chat-only' },
 ]
-const CARDS = ['workflow', 'reply', 'short', 'long-unread', 'short-unread']
+const CARDS = ['workflow', 'reply', 'short', 'long-unread', 'short-unread', 'all-lines']
 
 const HTML = `<!doctype html><html><head><meta charset="utf-8"><title>AT-3376</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -91,8 +91,26 @@ const measure = () => {
             const preview = node.querySelector('.anna-activity-preview')
             const button = node.querySelector('button[data-anna-mark-read]')
             const card = box(node)
+            const badge = node.querySelector('.anna-activity-type')
+            const time = node.querySelector('time')
+            const [first, ...below] = [...node.querySelector('.anna-activity-content').children].map(box)
+            const badgeBox = box(badge)
             return {
                 ...card,
+                // AT-3379: the first line sits beside the type badge, every other line under it.
+                badge: badgeBox,
+                badgeHit: badge.contains(
+                    document.elementFromPoint(
+                        (badgeBox.left + badgeBox.right) / 2,
+                        (badgeBox.top + badgeBox.bottom) / 2
+                    )
+                ),
+                first,
+                below,
+                timeWhole:
+                    time.scrollWidth <= time.clientWidth + 1 &&
+                    box(time).right <= card.right &&
+                    time.getBoundingClientRect().height < 20,
                 link: box(link),
                 titleCut: title.scrollWidth > title.clientWidth,
                 previewLines: preview
@@ -169,9 +187,23 @@ const measure = () => {
                     )
                     check(inside, `${at}: something leaves the card`)
                     check(!buttonOverTime, `${at}: the read button covers the time`)
+                    const { badge, badgeHit, first, below, timeWhole } = card[name]
+                    check(timeWhole, `${at}: the time wraps or is cut`)
+                    check(
+                        Math.abs(badge.left - left - 15) <= 0.5 && Math.abs(first.left - badge.right - 10) <= 0.5,
+                        `${at}: badge at ${badge.left - left}, first line at ${first.left - left}`
+                    )
+                    check(badgeHit, `${at}: the type badge is covered`)
+                    check(
+                        below.length > 0 &&
+                            below.every(
+                                line => Math.abs(line.left - badge.left) <= 0.5 && line.top >= badge.bottom - 0.5
+                            ),
+                        `${at}: lines below the badge start at ${below.map(line => line.left - left)}`
+                    )
                 }
                 // Enough text: exactly the width of a long answer. Little text: it fits, like a short answer.
-                for (const name of ['reply', 'long-unread'])
+                for (const name of ['reply', 'long-unread', 'all-lines'])
                     check(
                         Math.abs(card[name].width - answer.width) <= 0.5,
                         `${tag} "${name}": ${card[name].width}px instead of ${answer.width}px`

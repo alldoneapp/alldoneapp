@@ -634,7 +634,7 @@ describe('a type icon on every card (AT-3087)', () => {
             expect(badgeRules[0]).not.toMatch(/align-self|grid-row/)
         })
 
-        it('keeps a column of its own and lets the content shrink, so narrow cards still ellipsise', () => {
+        it('sits beside the content, which shrinks, so narrow cards still ellipsise', () => {
             expect(rule('.anna-activity-notice a')).toMatch(/display:\s*flex;/)
             expect(rule('.anna-activity-notice a')).toMatch(/align-items:\s*flex-start;/)
             expect(rule('.anna-activity-content')).toMatch(/min-width:\s*0;/)
@@ -642,6 +642,17 @@ describe('a type icon on every card (AT-3087)', () => {
             // Two classes: `.anna-context-notice span { flex: 1 }` (one class + element) cannot
             // stretch the badge.
             expect(rule('.anna-context-notice span')).toMatch(/flex:\s*1;/)
+        })
+
+        it('indents only the first line by the badge, the lines below start under it (AT-3379)', () => {
+            const px = (selector, property) =>
+                Number(rule(selector).match(new RegExp(`\\n\\s*${property}:\\s*(-?\\d+)px;`))[1])
+            const badgeColumn =
+                px('.anna-activity-card > .anna-activity-type', 'width') + px('.anna-activity-notice a', 'gap')
+            expect(px('.anna-activity-content', 'margin-left')).toBe(-badgeColumn)
+            expect(px('.anna-activity-content > :first-child', 'margin-left')).toBe(badgeColumn)
+            // Above the content box that reaches under it, so its tooltip still works.
+            expect(rule('.anna-activity-card > .anna-activity-type')).toMatch(/position:\s*relative;/)
         })
     })
 })

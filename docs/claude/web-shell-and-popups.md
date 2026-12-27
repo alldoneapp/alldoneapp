@@ -1166,8 +1166,8 @@ the blue labels at the bottom already say what happened. The icons are `getChatI
 (`check-square`, `file-text`, `target`, `comments-thread`, …); a chat message whose thread type is
 unknown is `chat` (`comments-thread`), custom objects and notices without an object are `update`
 (`bell`). `getAnnaActivityType` (`annaActivityGroups.js`) takes the type from any notice of the
-group. The badge is the first child of the card link, a 22px grey circle in a column of its own
-left of the content, at the top of the card beside its first line: the title, or the
+group. The badge is the first child of the card link, a 22px grey circle
+left of the content's first line (the lines below start under it, AT-3379), at the top of the card beside its first line: the title, or the
 `Project · Actor` line when there is one, and its first row when the names wrap (AT-3375, asked for
 by the product owner; it sat on the title line before). It is drawn from the icon font through
 `data-icon`/`::before` like the labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
@@ -1176,7 +1176,7 @@ actions/links or the red of unread, and never a glyph of the action labels (`che
 `message-circle`) or the ✓✓ button. Its selector has two classes, because
 `.anna-context-notice span { flex: 1 }` would stretch it. Pinned by the AT-3087 blocks of
 `AnnaActivityNotice.test.js` and `annaActivityGroups.test.js` and `browser-tests/at3046` (now 9
-cards incl. a note and a topic: badge present, left of the title and centred on the first line,
+cards incl. a note and a topic: badge present, left of the first line and centred on it,
 clear of the read button, colours; dark/light at 300/380/560px).
 
 **The project's colour and the assistant's avatar on a card (AT-3367, 2026-12-27).** Decided with the
@@ -1203,6 +1203,14 @@ where the long answers end. The link still fills the card, so the free room besi
 The project-switch and view dividers keep the whole column. Pinned by the AT-3376 case in
 `annaMessageBubble.test.js` and by `browser-tests/at3376`, which measures the cards against a rendered
 answer rather than a percentage.
+
+**Only a card's first line sits beside the type badge (AT-3379, 2026-12-28).** Asked for by the product
+owner (IMG_0836): title, preview and labels were indented by the badge's column, which wasted room on a
+phone. `.anna-activity-content` reaches back under the badge (`margin-left: -32px`, badge plus gap) and
+its first child gets the 32px back. So the names (or the title, on a card without them) stay beside the
+badge, and every line below starts at the badge's left edge. Change the badge's size or the card's `gap`
+and both margins together. The badge is positioned so the content box does not cover its tooltip. Pinned
+by the AT-3379 case in `AnnaActivityNotice.test.js` and by `browser-tests/at3376`.
 
 **A notification that asks for an answer opens the task's comment popup in place (AT-3244, 2026-12-09).**
 Decided with the product owner. Three entry points open `TaskChatPopup`

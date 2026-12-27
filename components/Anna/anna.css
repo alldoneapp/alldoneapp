@@ -709,7 +709,7 @@
 }
 .anna-activity-notice a {
     position: relative;
-    /* AT-3087: the type badge is a column of its own left of the content. */
+    /* AT-3087: the type badge comes first, left of the content's first line. */
     display: flex;
     align-items: flex-start;
     gap: 10px;
@@ -747,12 +747,20 @@
     outline: none;
     text-decoration: none;
 }
+/* AT-3379: only the first line (the names, else the title) sits beside the type badge. The content
+   reaches back under the badge, so every line below starts at the card's inner left edge. 32px is
+   the badge (22px) plus the card's gap (10px). A margin, not a padding, on the first line: it must not
+   lie over the badge and take its tooltip. */
 .anna-activity-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-width: 0;
+    margin-left: -32px;
     gap: 3px;
+}
+.anna-activity-content > :first-child {
+    margin-left: 32px;
 }
 /* AT-3087: every card shows what it is about (task, note, goal, chat, …) as a small grey badge
    left of its content. Grey on purpose: blue is for the action labels and links, red for unread,
@@ -760,8 +768,10 @@
    the badge sits at the top of the card, beside its first line, whether that is the title or the
    "Project · Actor" line (and its first row when the names wrap). Anna tokens only (--anna-border
    fill, --anna-muted glyph), so light and dark mode both follow. Two classes, so
-   .anna-context-notice span's flex: 1 never stretches it. */
+   .anna-context-notice span's flex: 1 never stretches it. Positioned, so it stays above the content
+   box that reaches under it (AT-3379). */
 .anna-activity-card > .anna-activity-type {
+    position: relative;
     display: inline-flex;
     flex: none;
     align-items: center;

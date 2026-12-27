@@ -183,6 +183,26 @@ const ITEMS = [
             ),
         ],
     },
+    // AT-3379, IMG_0836: project line, title, preview, workflow label and reply label on one card.
+    {
+        id: 'all-lines',
+        notices: [
+            notice(
+                'all-lines',
+                53,
+                {
+                    objectName: 'iOS: Header bei aktiver Live Activity sauber layouten',
+                    ...workflow('AI: Please merge', 'Test on Production once build is ready'),
+                },
+                { kind: 'feed' }
+            ),
+            notice('all-lines', 53, {
+                objectName: 'iOS: Header bei aktiver Live Activity sauber layouten',
+                preview:
+                    'Der Merge hat geklappt, und die Pipeline danach ist grün. Auf deinem iPhone ist der Fix aber noch nicht sichtbar, weil die App erst neu gebaut werden muss.',
+            }),
+        ],
+    },
 ]
 
 function Item({ item }) {

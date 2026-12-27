@@ -14,6 +14,8 @@ and checks that:
 - a card with a long title or preview has exactly the long answer's width, one with little text fits
   its content without cutting its title;
 - long titles, links, words and action labels stay inside the card, and the chat never scrolls sideways;
+- the first line sits beside the type badge, every line below starts at the badge's left edge, the badge
+  is not covered and the time stays whole (AT-3379);
 - the link fills the card and ends with it, a press at either edge opens the object, and "Mark as
   read" marks the card without opening it.
 

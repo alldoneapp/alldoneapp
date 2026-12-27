@@ -165,7 +165,7 @@ const measure = () => {
                     type: badge.dataset.annaActivityType,
                     label: badge.getAttribute('aria-label'),
                     size: [Math.round(r.width), Math.round(r.height)],
-                    leftOfTitle: r.right <= titleRect.left + 0.5,
+                    leftOfFirstLine: r.right <= firstRect.left + 0.5,
                     inCard: inside(badge) && r.top >= rect.top - 0.5 && r.bottom <= rect.bottom + 0.5,
                     firstLineCentred: Math.abs((r.top + r.bottom) / 2 - (firstRect.top + firstRect.bottom) / 2) <= 3,
                     clearOfButton:
@@ -253,7 +253,7 @@ const measure = () => {
                     check(!!type && type.count === 1 && type.first, `${at}: type badge ${JSON.stringify(type)}`)
                     if (type) {
                         check(type.size[0] === 22 && type.size[1] === 22, `${at}: type badge size ${type.size}`)
-                        check(type.leftOfTitle && type.inCard, `${at}: type badge not left of the title`)
+                        check(type.leftOfFirstLine && type.inCard, `${at}: type badge not left of the first line`)
                         check(type.firstLineCentred, `${at}: type badge not on the first line`)
                         check(type.clearOfButton, `${at}: type badge under the read button`)
                         check(type.icon && type.icon !== 'none', `${at}: type badge has no icon`)
