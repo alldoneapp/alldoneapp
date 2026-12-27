@@ -698,14 +698,14 @@ leads into the assistant. This replaces `AnnaViewSwitch` (removed) and every "sw
 notes below.
 
 - **The field** is `users/{uid}.homeMode`, `assistant` or `app` (`utils/homeMode.js`,
-  `setUserHomeMode`). New accounts get `assistant` (`getNewDefaultUser`). Accounts from before the
-  field have none and nothing is written for them: `getHomeMode` falls back to the view this device
-  last showed, until the person picks a mode once.
-- **Only an explicit choice saves a mode.** `assistant`: the sidebar's button and the assistant line's
-  (`openChat`). `app`: "Tasks today", Alldone in the screen picker while the chat is alone, the chat
-  card's ✕ in Both and the assistant line's close button (`switchToApp`). Passing through (search,
-  chats, updates, gold, a project, the focus task, a link, browser Back, opening Both) saves nothing,
-  so Home still leads back.
+  `setUserHomeMode`). New accounts get `assistant` (`getNewDefaultUser`), and an account without the
+  field counts as `assistant` too (`getHomeMode`; decided with the product owner). Never derive it from
+  the view shown last: Home then only leads to the view already open.
+- **Only the setting changes the mode**: "Home opens" in Settings > Customizations
+  (`Properties/HomeMode.js`). The first version (live for a few hours on 2026-12-27) saved the mode on
+  every explicit switch (sidebar button, assistant line, "Tasks today", Alldone in the picker, the chat's
+  X). On a phone those are nearly all the ways between the views, so Home always stayed in the current
+  one (reported on the iPhone Duo). Now they only switch the view and Home leads back.
 - **Home** (`TopBar/HomeButton`, told by `AnnaHomeContext`) opens the chat alone at its latest message
   or the open tasks of all projects (`goHome`), also from Both. It never changes the mode. The
   open-task badge shows only where Home opens the tasks. Outside AnnaShell (shared links) the context
@@ -719,7 +719,7 @@ notes below.
   ways to the app there are "Tasks today" and Alldone in the picker.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,
   `annaMode.test.js`, `HomeButton.test.js`, `LoggedUserSidebarBody.test.js`, `ContactsHelper.test.js`
-  and `browser-tests/at3356` (desktop and phone, light and dark).
+  `HomeMode.test.js` and `browser-tests/at3356` (desktop, phone and the Duo's displays, light and dark).
 
 **Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top

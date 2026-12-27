@@ -420,24 +420,6 @@ const proposeMust = (candidates, heldKeys = new Set(), goalWork = null) => {
     return proposal
 }
 
-/**
- * Whether the user has confirmed today's choice: `plan` is the record `users/{uid}/dailyPlans/{date}`, `undoStatus` the
- * status of its undo record. A plan that changed no task has no undo record and counts too.
- */
-const isPlanConfirmed = (plan, undoStatus, dateKey) =>
-    !!plan && plan.localDateKey === dateKey && (!plan.actionId || undoStatus === 'applied')
-
-/**
- * Once the user has confirmed their choice today, it stands (owner 2026-12-27, AT-3359): only their stored Must tasks,
- * nothing filled up and no focus task, so what was confirmed empty opens empty.
- */
-const keepConfirmedMust = candidates =>
-    new Map(
-        candidates
-            .filter(candidate => !candidate.isObservedTask && candidate.priority === TASK_PRIORITY_MUST_DO)
-            .map(candidate => [candidate.key, RULE_YOUR_MUST])
-    )
-
 // The task list's order (MainSection, sortTasksByPriority): the goal groups, inside one the focus task, then the
 // priority, then the list order.
 const compareAsListed = (a, b) =>
@@ -487,22 +469,15 @@ const togglePriority = (row, priority) => {
         : TASK_PRIORITY_NONE
 }
 
-/**
- * The user's choices after taking every Must and Should of the list away at once. Every row gets the choice, not only
- * those that are on: a proposal that changes later (other ticks in the first step) must not fill the list again. The
- * others keep their stored Could do or Do later, see `buildMustRequest`.
- */
+/** The user's choices after switching every Must and Should of the list off at once. */
 const clearPriorities = (view, overrides) => ({
     ...overrides,
     ...Object.fromEntries(
-        view.rows.filter(row => !row.candidate.isObservedTask).map(row => [row.key, TASK_PRIORITY_NONE])
+        view.rows
+            .filter(row => !row.candidate.isObservedTask && isForToday(row.priority))
+            .map(row => [row.key, TASK_PRIORITY_NONE])
     ),
 })
-
-/** There was a Must or a Should, proposed or stored, and the user took all of them away. */
-const isEmptiedByUser = view =>
-    view.mustCount + view.shouldCount === 0 &&
-    view.rows.some(row => !row.candidate.isObservedTask && (row.rule || isForToday(row.candidate.priority)))
 
 /**
  * Every task still open today, per project in display order, with its `priority` for today: Must, Should or none of
@@ -611,13 +586,10 @@ module.exports = {
     countGoalWork,
     getGoalWork,
     proposeMust,
-    isPlanConfirmed,
-    keepConfirmedMust,
     groupRowsByProject,
     isForToday,
     togglePriority,
     clearPriorities,
-    isEmptiedByUser,
     buildMustView,
     buildMustRequest,
     toggleTicks,

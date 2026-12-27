@@ -1,42 +1,29 @@
 import fs from 'fs'
 import path from 'path'
-import { DEFAULT_HOME_MODE, getHomeMode, getStoredHomeMode } from './homeMode'
+import { DEFAULT_HOME_MODE, getHomeMode } from './homeMode'
 
 const LAYOUT_KEY = 'anna-mobile-layout:v1'
 
 afterEach(() => window.localStorage.clear())
 
-it('starts new accounts in the assistant mode', () => {
+it('reads the set mode, and is the assistant where none is set', () => {
     expect(DEFAULT_HOME_MODE).toBe('assistant')
-})
-
-it('reads only the two known modes', () => {
-    expect(getStoredHomeMode({ homeMode: 'app' })).toBe('app')
-    expect(getStoredHomeMode({ homeMode: 'assistant' })).toBe('assistant')
-    expect(getStoredHomeMode({ homeMode: 'both' })).toBeNull()
-    expect(getStoredHomeMode({})).toBeNull()
-    expect(getStoredHomeMode(null)).toBeNull()
-})
-
-it('prefers the saved mode over what the device last showed', () => {
-    window.localStorage.setItem(LAYOUT_KEY, 'chat')
     expect(getHomeMode({ homeMode: 'app' })).toBe('app')
-    window.localStorage.setItem(LAYOUT_KEY, 'alldone')
     expect(getHomeMode({ homeMode: 'assistant' })).toBe('assistant')
+    expect(getHomeMode({ homeMode: 'both' })).toBe('assistant')
+    expect(getHomeMode({ homeMode: null })).toBe('assistant')
+    expect(getHomeMode({})).toBe('assistant')
 })
 
-it.each([
-    ['chat', 'assistant'],
-    ['split', 'assistant'],
-    ['alldone', 'app'],
-    [null, 'app'],
-])('for an account without a mode, a device that last showed %s means %s', (layout, mode) => {
-    if (layout) window.localStorage.setItem(LAYOUT_KEY, layout)
-    expect(getHomeMode({ uid: 'u1' })).toBe(mode)
+it('never depends on the view the device last showed', () => {
+    ;['chat', 'split', 'alldone'].forEach(layout => {
+        window.localStorage.setItem(LAYOUT_KEY, layout)
+        expect(getHomeMode({ uid: 'u1' })).toBe('assistant')
+        expect(getHomeMode({ homeMode: 'app' })).toBe('app')
+    })
 })
 
 it('has no assistant home for anonymous visitors', () => {
-    window.localStorage.setItem(LAYOUT_KEY, 'chat')
     expect(getHomeMode({ isAnonymous: true, homeMode: 'assistant' })).toBe('app')
 })
 

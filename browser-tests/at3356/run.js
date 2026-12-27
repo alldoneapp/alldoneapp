@@ -3,13 +3,14 @@
  *
  * Builds the REAL AnnaShell, AnnaTopStrip, TopBarMobile, HomeButton and SidebarAnnaButton through the
  * anna-workspace harness (synthetic account and transport) and checks in Chromium, on a desktop
- * (1440px) and a phone (390px), light and dark:
+ * (1440px), a phone (390px) and the iPhone Duo's two displays (outer 466px, inner 669px and 951px),
+ * light and dark:
  * - the top bar has one Home button in the middle and no view switch;
- * - an account saved as `assistant` starts in the chat, one saved as `app` in Alldone, whatever the
- *   device showed last; an opened link keeps its own view;
- * - the sidebar's assistant button opens the chat and saves `assistant`; Alldone in the screen picker
- *   (and "Tasks today" on desktop) leaves it and saves `app`;
- * - Home leads back to the assistant or to Alldone by the saved mode, and saves nothing itself.
+ * - an account set to `assistant` (or without a mode) starts in the chat, one set to `app` in Alldone,
+ *   whatever the device showed last; an opened link keeps its own view;
+ * - the sidebar's assistant button opens the chat, Alldone in the screen picker (and "Tasks today" on
+ *   desktop) leaves it, and neither saves a mode;
+ * - so Home always leads back to the mode that was set, from both sides.
  * Every request that leaves the local server is aborted. Screenshots go to the given directory
  * (default `.build/`).
  *
@@ -74,6 +75,9 @@ const server = http.createServer((req, res) => {
 const DEVICES = {
     desktop: { viewport: { width: 1440, height: 900 } },
     phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+    'duo-outer': { viewport: { width: 466, height: 678 }, hasTouch: true, isMobile: true },
+    'duo-inner': { viewport: { width: 669, height: 951 }, hasTouch: true, isMobile: true },
+    'duo-inner-landscape': { viewport: { width: 951, height: 669 }, hasTouch: true, isMobile: true },
 }
 
 async function open(browser, device, { homeMode, deviceLayout, url = '/', dark = false }) {
@@ -118,66 +122,57 @@ async function checkHomeInTheMiddle(page, label) {
 
 async function checkDevice(browser, device, dark) {
     const label = `${device}${dark ? '-dark' : ''}`
-    const pick = async page => {
-        if (device === 'phone') return page.locator('.anna-header-picker select').selectOption('alldone')
+    const wide = DEVICES[device].viewport.width > 760
+    const pickAlldone = async page => {
+        if (!wide) return page.locator('.anna-header-picker select').selectOption('alldone')
         await page.locator('.anna-screen-picker').click()
         await page.locator('.anna-screen-menu [data-surface="alldone"]').click()
     }
+    const sidebarAssistant = page => page.getByTestId('sidebar-anna-button').click()
+    const goHome = page => homeButton(page).click()
+    const expectView = async (page, expected, step) => {
+        await settle(page)
+        assert.equal(await view(page), expected, `${label}: ${step}`)
+    }
 
-    // Saved as assistant: starts in the chat although the device last showed Alldone.
-    let run = await open(browser, device, { homeMode: 'assistant', deviceLayout: 'alldone', dark })
-    assert.equal(await view(run.page), 'chat', `${label}: assistant mode starts in the chat`)
-    const inChat = await checkHomeInTheMiddle(run.page, `${label} chat`)
-    await shot(run.page, `${label}-assistant-mode`)
+    // Set to the assistant, or never set: starts in the chat although the device last showed Alldone,
+    // and Home leads back to it after every way out.
+    for (const homeMode of ['assistant', '']) {
+        const mode = homeMode || 'no mode'
+        const { page, context, errors } = await open(browser, device, { homeMode, deviceLayout: 'alldone', dark })
+        await expectView(page, 'chat', `${mode} starts in the chat`)
+        const inChat = await checkHomeInTheMiddle(page, `${label} ${mode} chat`)
+        if (homeMode) await shot(page, `${label}-assistant-mode`)
+        await pickAlldone(page)
+        await expectView(page, 'alldone', `${mode}: Alldone in the picker leaves the chat`)
+        const inApp = await checkHomeInTheMiddle(page, `${label} ${mode} app`)
+        // Without the app's sidebar beside it here, Home stays where it was across the views.
+        if (wide) assert.ok(Math.abs(inApp.x - inChat.x) <= 1, `${label}: Home keeps its place`)
+        await goHome(page)
+        await expectView(page, 'chat', `${mode}: Home leads back to the assistant`)
+        await goHome(page)
+        await expectView(page, 'chat', `${mode}: Home in the chat stays there`)
+        if (wide) {
+            await page.getByTestId('anna-tasks-today').click()
+            await expectView(page, 'alldone', `${mode}: Tasks today opens the app`)
+            await goHome(page)
+            await expectView(page, 'chat', `${mode}: Home leads back after Tasks today`)
+        }
+        assert.deepEqual(await saved(page), [], `${label} ${mode}: switching saves nothing`)
+        assert.deepEqual(errors, [], `${label}: page errors`)
+        await context.close()
+    }
 
-    await pick(run.page)
-    await settle(run.page)
-    assert.equal(await view(run.page), 'alldone', `${label}: Alldone in the picker leaves the chat`)
-    assert.deepEqual(await saved(run.page), ['app'], `${label}: and saves the app mode`)
+    // Set to the app: starts in Alldone although the device last showed the chat, and Home leads back
+    // to it from the assistant.
+    let run = await open(browser, device, { homeMode: 'app', deviceLayout: 'chat', dark })
+    await expectView(run.page, 'alldone', 'the app mode starts in Alldone')
     await shot(run.page, `${label}-app-mode`)
-    const inApp = device === 'phone' ? null : await checkHomeInTheMiddle(run.page, `${label} app`)
-    // Without the app's sidebar beside it here, Home stays where it was across the views.
-    if (inApp) assert.ok(Math.abs(inApp.x - inChat.x) <= 1, `${label}: Home keeps its place`)
-
-    // The sidebar's button leads back, and saves the assistant mode.
-    await run.page.getByTestId('sidebar-anna-button').click()
-    await settle(run.page)
-    assert.equal(await view(run.page), 'chat', `${label}: the sidebar button opens the chat`)
-    assert.deepEqual(await saved(run.page), ['app', 'assistant'], `${label}: and saves the assistant mode`)
-
-    // Home in the chat keeps it there and saves nothing.
-    await homeButton(run.page).click()
-    await settle(run.page)
-    assert.equal(await view(run.page), 'chat', `${label}: Home stays in the assistant`)
-    assert.deepEqual(await saved(run.page), ['app', 'assistant'], `${label}: Home saves nothing`)
-
-    if (device === 'desktop') {
-        // Passing through the app (browser Back, a link) keeps the mode: Home leads back to the chat.
-        await run.page.evaluate(() => window.zoomAnna(false))
-        await settle(run.page)
-        assert.equal(await view(run.page), 'alldone')
-        await homeButton(run.page).click()
-        await settle(run.page)
-        assert.equal(await view(run.page), 'chat', `${label}: Home leads back to the assistant`)
-        await run.page.getByTestId('anna-tasks-today').click()
-        await settle(run.page)
-        assert.equal(await view(run.page), 'alldone', `${label}: Tasks today opens the app`)
-        assert.deepEqual(await saved(run.page), ['app', 'assistant', 'app'], `${label}: and saves the app mode`)
-    }
-    assert.deepEqual(run.errors, [], `${label}: page errors`)
-    await run.context.close()
-
-    // Saved as app: starts in Alldone although the device last showed the chat.
-    run = await open(browser, device, { homeMode: 'app', deviceLayout: 'chat', dark })
-    assert.equal(await view(run.page), 'alldone', `${label}: app mode starts in Alldone`)
-    if (device === 'desktop') {
-        await run.page.evaluate(() => window.zoomAnna(true))
-        await settle(run.page)
-        await homeButton(run.page).click()
-        await settle(run.page)
-        assert.equal(await view(run.page), 'alldone', `${label}: Home leads to Alldone in the app mode`)
-    }
-    assert.deepEqual(await saved(run.page), [], `${label}: starting saves nothing`)
+    await sidebarAssistant(run.page)
+    await expectView(run.page, 'chat', 'the sidebar button opens the chat in the app mode')
+    await goHome(run.page)
+    await expectView(run.page, 'alldone', 'Home leads back to Alldone in the app mode')
+    assert.deepEqual(await saved(run.page), [], `${label}: and the app mode stays`)
     assert.deepEqual(run.errors, [], `${label}: page errors`)
     await run.context.close()
 
@@ -193,7 +188,7 @@ async function main() {
     const browser = await loadPlaywright().chromium.launch()
     try {
         await Promise.all(
-            ['desktop', 'phone'].flatMap(device => [false, true].map(dark => checkDevice(browser, device, dark)))
+            Object.keys(DEVICES).flatMap(device => [false, true].map(dark => checkDevice(browser, device, dark)))
         )
     } finally {
         await browser.close()
