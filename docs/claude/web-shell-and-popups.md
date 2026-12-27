@@ -869,8 +869,8 @@ and is the part that shrinks. Pinned by `AnnaFocusTask.test.js`. The chat's menu
 dark card under `:root[data-theme='dark']`, because popup scope keeps light tokens there. Pinned
 by `AnnaShell.test.js` (`layoutButton`, `pickScreen` helpers; "the strip in plain Alldone", "a desktop
 window too narrow for both"; the file runs at a 1440px window), `TopBarContainer.test.js`,
-`responsiveLayout.test.js` and `UseCollapsibleSidebar.test.js`. `browser-tests/anna-workspace` still
-expects both side by side at 1024px.
+`responsiveLayout.test.js` and `UseCollapsibleSidebar.test.js`. `browser-tests/anna-workspace`
+runs at 1440, 1024 and 390px: Both fits at the first two, the phone shows one card.
 
 **The phone's chat header gives the focus task the room (AT-3056).** On a phone (`mobile`, the
 `(max-width: 760px)` query) the chat header carries `.anna-header-phone`, and its grid is

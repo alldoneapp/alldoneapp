@@ -206,13 +206,10 @@ async function checkDevice(browser, device, dark) {
     if (wide) {
         await run.page.getByTestId('anna-open-both').click()
         await expectView(run.page, 'split', 'the Both button opens Both')
-        // The harness has no X on the Duo: its store takes the phone navigation beside the chat there.
-        if (await run.page.getByTestId('anna-chat-close').count()) {
-            await run.page.getByTestId('anna-chat-close').click()
-            await expectView(run.page, 'alldone', 'the chat’s X leaves Both')
-            await sidebarAssistant(run.page)
-            await expectView(run.page, 'chat', 'the sidebar button opens the assistant alone after Both')
-        }
+        await run.page.getByTestId('anna-chat-close').click()
+        await expectView(run.page, 'alldone', 'the chat’s X leaves Both')
+        await sidebarAssistant(run.page)
+        await expectView(run.page, 'chat', 'the sidebar button opens the assistant alone after Both')
     }
     if (!wide) {
         await pickAlldone(run.page)

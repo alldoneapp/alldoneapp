@@ -102,7 +102,9 @@ async function checkWorkspaceOverlays(page, width) {
         await page.getByLabel('Message Carl Code Mentor').fill('Chat remains interactive')
     }
     await page.screenshot({ path: path.join(BUILD, `dialog-${width}.png`) })
-    await closeChat(page)
+    // On a phone the dialog covers every control, so the view changes under it as Back would do it.
+    if (isPhone(page)) await page.evaluate(() => window.zoomAnna(false))
+    else await closeChat(page)
     assert.equal(await readInput(globalDraft), 'Draft survives global resize')
     const full = await page.getByTestId('global-dialog-overlay').boundingBox()
     assert.ok(
@@ -152,6 +154,54 @@ async function checkWorkspaceOverlays(page, width) {
     await page.getByText('Toggle notifications', { exact: true }).click()
     if (width > 760) await page.getByLabel('Message Carl Code Mentor').fill('Unsent conversation draft')
 }
+// How long after the Enter or click the page shows a sent message, measured in the page itself. The activity
+// card's 3D scene compiles its shaders on the first send; without a GPU (headless Chromium) that alone holds
+// the main thread for about 1.5s right after the message is on screen, so a wait from out here measured the
+// software renderer and not the chat.
+async function timeSend(page, text) {
+    await page.evaluate(text => {
+        const timing = (window.__sendTiming = {})
+        let sent = null
+        const start = event => {
+            if (sent === null && (event.type === 'click' || event.key === 'Enter')) sent = performance.now()
+        }
+        const visible = node => !!node && node.getClientRects().length > 0
+        const withText = (root, wanted) =>
+            [...(root?.querySelectorAll('*') || [])].find(
+                node => !node.children.length && node.textContent.trim() === wanted && visible(node)
+            )
+        const check = () => {
+            if (sent === null) return
+            const card = document.querySelector('.anna-pending-activity')
+            const found = {
+                bubble: withText(document.querySelector('.anna-messages'), text),
+                progress: visible(card?.querySelector('[data-testid="assistant-progress"]')),
+                sending: withText(card, 'Sending your message'),
+            }
+            for (const name of Object.keys(found))
+                if (found[name] && !(name in timing)) timing[name] = Math.round(performance.now() - sent)
+        }
+        document.addEventListener('keydown', start, true)
+        document.addEventListener('click', start, true)
+        new MutationObserver(check).observe(document.body, { childList: true, subtree: true, characterData: true })
+    }, text)
+}
+async function sendTiming(page) {
+    // Only collects the times; the callers assert that each stays below a second.
+    await page.waitForFunction(() => ['bubble', 'progress', 'sending'].every(name => name in window.__sendTiming))
+    return page.evaluate(() => window.__sendTiming)
+}
+// How far the chat's content is wider than its card. On desktop the card's notch (`::after`) points into the
+// gap beside the screen on purpose, so it is left out for the measurement; everything else counts.
+const chatOverflow = page =>
+    page.locator('.anna-conversation').evaluate(node => {
+        const style = document.createElement('style')
+        style.textContent = '.anna-conversation::after { display: none !important; }'
+        document.head.appendChild(style)
+        const overflow = Math.max(0, node.scrollWidth - node.clientWidth)
+        style.remove()
+        return { overflow }
+    })
 async function checkImmediateSending(page, width) {
     // A slow thread lookup and slow delivery must not delay the bubble or input.
     await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1&slowConversation=1&slowSending=1`)
@@ -170,26 +220,22 @@ async function checkImmediateSending(page, width) {
     await page.mouse.wheel(0, 100)
     if (width <= 760) await showChat(page)
     await input.fill('First quick message')
+    await timeSend(page, 'First quick message')
     await input.press('Enter')
-    await page.getByText('First quick message', { exact: true }).waitFor({ timeout: 1000 })
-    await page
-        .locator('.anna-pending-activity')
-        .getByTestId('assistant-progress')
-        .waitFor({ timeout: 1000 })
-        .catch(async error => {
-            console.error(await page.locator('.anna-messages').innerHTML())
-            await page.screenshot({ path: path.join(BUILD, `pending-failure-${width}.png`) })
-            throw error
-        })
-    await page.getByText('Sending your message', { exact: true }).waitFor({ timeout: 1000 })
+    const shown = await sendTiming(page)
+    assert.ok(shown.bubble < 1000, `The message shows at once: ${JSON.stringify(shown)}`)
+    assert.ok(shown.progress < 1000, `The activity card shows at once: ${JSON.stringify(shown)}`)
+    assert.ok(shown.sending < 1000, `The card says it is sending: ${JSON.stringify(shown)}`)
     assert.equal(await page.getByText('Carl Code Mentor is working…', { exact: true }).count(), 0)
-    assert.equal(await page.locator('.anna-conversation').evaluate(node => node.scrollWidth <= node.clientWidth), true)
+    assert.deepEqual(await chatOverflow(page), { overflow: 0 }, 'Nothing is wider than the chat card')
     assert.equal(await readInput(input), '')
     assert.equal(await input.isEnabled(), true)
     assert.equal(await input.evaluate(element => element === document.activeElement), true)
     await input.fill('Second quick message')
+    await timeSend(page, 'Second quick message')
     await page.getByLabel('Send message', { exact: true }).click()
-    await page.getByText('Second quick message', { exact: true }).waitFor({ timeout: 1000 })
+    const shownSecond = await sendTiming(page)
+    assert.ok(shownSecond.bubble < 1000, `The follow-up shows at once: ${JSON.stringify(shownSecond)}`)
     assert.equal(await input.evaluate(element => element === document.activeElement), true)
     await input.fill('A later draft that must survive')
     if (width <= 760) await showWorkspace(page)
@@ -301,41 +347,58 @@ async function checkWorkspaceReveal(page, width) {
         `PASS ${width}px: navigate to assignee list and reveal in real ScrollView; home only after completed request; user interaction cancels return; drafts and reduced motion are preserved`
     )
 }
-async function showWorkspace(page) {
+// Phones show the chat or a screen; every desktop width used here has room for both (useAnnaChatWidth).
+const isPhone = page => page.viewportSize().width <= 760
+// Phones have a native select in the chat header; desktop has a menu, in that header (chat alone) or in
+// the bar above the screen (Both).
+const screenPicker = page => page.locator(isPhone(page) ? '.anna-header-picker select' : '.anna-screen-picker:visible')
+async function pickScreen(page, value) {
+    if (isPhone(page)) return screenPicker(page).selectOption(value)
+    await screenPicker(page).click()
+    await page.locator(`.anna-screen-menu [data-surface="${value}"]`).click()
+    await page.locator('.anna-screen-menu').waitFor({ state: 'detached' })
+}
+async function selectedScreen(page) {
+    if (!isPhone(page)) return screenPicker(page).getAttribute('data-surface')
+    if (await screenPicker(page).count()) return screenPicker(page).inputValue()
+    // Alldone in front of the chat on a phone: its own bar only, no chat header and no picker.
+    assert.equal(await page.locator('.anna-stage').getAttribute('aria-hidden'), 'false')
+    return (await page.locator('.anna-workspace').getAttribute('aria-hidden')) === 'false' ? 'alldone' : null
+}
+// Brings a screen in front of the chat where only one of them fits. Picking Alldone there leaves the chat
+// for the app (AT-3356), so Alldone inside assistant mode comes from the workspace's own navigation.
+async function showWorkspace(page, surface = 'alldone') {
     if ((await page.locator('.anna-stage').getAttribute('aria-hidden')) !== 'true') return
-    if (page.viewportSize().width <= 760) {
-        const picker = page.locator('.anna-header-picker select')
-        const surface = await picker.evaluate(select => {
-            const label = select.selectedOptions[0].textContent
-            return [...select.options].find(option => option.value && option.textContent.startsWith(label)).value
-        })
-        if (surface === 'alldone') await page.evaluate(() => window.__annaShowWorkspace())
-        else await picker.selectOption(surface)
-    } else await page.getByRole('button', { name: 'Show workspace', exact: true }).click()
+    if (surface === 'alldone') await page.evaluate(() => window.__annaShowWorkspace())
+    else await pickScreen(page, surface)
+    await page.waitForFunction(() => document.querySelector('.anna-stage').getAttribute('aria-hidden') !== 'true')
 }
 async function showChat(page) {
     if (await page.locator('.anna-fullscreen').count()) await page.evaluate(() => window.zoomAnna(true))
-    else if (page.viewportSize().width <= 760 && (await page.locator('.anna-mobile-workspace').count()))
-        await page.locator('.anna-header-picker select').selectOption('chat')
+    else if ((await page.locator('.anna-conversation').getAttribute('aria-hidden')) === 'true') {
+        // With Alldone in front a phone shows no chat header; its assistant button leads back.
+        if (await screenPicker(page).count()) await pickScreen(page, 'chat')
+        else await page.getByTestId('top-bar-assistant-mode').click()
+    }
+    await page.getByLabel('Message Carl Code Mentor').waitFor({ state: 'visible' })
 }
 async function closeChat(page) {
     await showChat(page)
-    if (await page.locator('.anna-header-tasks').isVisible()) await page.locator('.anna-header-tasks').click()
-    else {
-        await selectWorkspaceSurface(page, 'alldone')
-        await page.getByLabel('Carl Code Mentor: Close assistant chat', { exact: true }).first().click()
-    }
+    if (isPhone(page)) await pickScreen(page, 'alldone')
+    else await page.getByTestId('anna-chat-close').click()
+    await page.locator('.anna-fullscreen').waitFor()
 }
 async function selectWorkspaceSurface(page, surface) {
     if (await page.locator('.anna-fullscreen').count()) await page.evaluate(() => window.zoomAnna(true))
-    await page.locator('.anna-header-picker select').selectOption(surface.startsWith('vm:') ? 'vms' : surface)
+    if (!(await screenPicker(page).count())) await showChat(page)
+    await pickScreen(page, surface.startsWith('vm:') ? 'vms' : surface)
     if (surface.startsWith('vm:')) {
         const index = surface.slice(3) === 'vm1' ? 0 : 1
         await page.locator('.anna-vm-surface').nth(index).focus()
     }
 }
 async function assertSelectedSurface(page, surface) {
-    assert.equal(await page.locator('.anna-header-picker select').inputValue(), surface)
+    assert.equal(await selectedScreen(page), surface)
 }
 async function assertClearOfSelector(page, locator) {
     if (page.viewportSize().width > 760) return
@@ -442,7 +505,7 @@ async function checkBrowserLogin(page, width) {
     await chat.fill('A message while signing in')
     await chat.press('Enter')
     await page.locator('.anna-pending-activity').waitFor({ state: 'detached' })
-    if (width <= 760) await showWorkspace(page)
+    if (width <= 760) await showWorkspace(page, 'browser')
     assert.equal(await readInput(input), 'Fixture private input', 'Sending chat does not close or release login')
     assert.equal(captures, 1, 'Switching panes or reopening must not create another paid snapshot')
     await login.getByText(translations.browser_takeover_type, { exact: true }).click()
@@ -634,7 +697,11 @@ async function checkDictation(page, width) {
     })
     const sendsBefore = await page.locator('.anna-messages').getByText('Book the train.', { exact: true }).count()
     assert.equal(sendsBefore, 0)
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    // AT-3025: the composer is empty now, so the mic sits in Send's place, not where it was above.
+    await page.getByRole('button', { name: 'Send message', exact: true }).waitFor({ state: 'hidden' })
+    const sendSlotBox = await mic.boundingBox()
+    assert.ok(sendSlotBox.x >= box.x + box.width, `Mic in Send's place: ${JSON.stringify([box, sendSlotBox])}`)
+    await page.mouse.move(sendSlotBox.x + sendSlotBox.width / 2, sendSlotBox.y + sendSlotBox.height / 2)
     await page.mouse.down()
     await page.getByTestId('ramble-hold-card').waitFor({ state: 'visible' })
     await page.waitForTimeout(500)
@@ -1632,12 +1699,23 @@ async function main() {
             await page.screenshot({ path: path.join(BUILD, `chat-${width}.png`) })
             assert.equal(new URL(page.url()).searchParams.get('assistant'), '1')
             await page.reload()
-            await page.locator('.anna-header').waitFor({ state: 'visible' })
+            // A reload keeps the view: on desktop both cards (the picker sits above the screen), on a phone the chat.
+            await screenPicker(page).waitFor({ state: 'visible' })
+            assert.equal(await page.locator('.anna-stage').getAttribute('aria-hidden'), String(width <= 760))
             await closeChat(page)
             assert.equal(new URL(page.url()).searchParams.has('assistant'), false)
+            // Without a layout in the address the saved home mode decides the view (AT-3356): the assistant alone
+            // for an account that has not set one, Alldone alone for "app first".
+            await page.reload()
+            await page.locator('.anna-chat-only').waitFor({ state: 'attached' })
+            assert.equal(await page.locator('.anna-stage').getAttribute('aria-hidden'), 'true', 'never opens Both')
+            assert.equal(new URL(page.url()).searchParams.get('assistant'), 'chat')
+            await page.goto(`http://127.0.0.1:${server.address().port}/?homeMode=app`)
             await page.reload()
             await page.getByText('Zoom out to assistant', { exact: true }).waitFor({ state: 'visible' })
-            assert.equal(await page.locator('.anna-header-tasks').isVisible(), false)
+            assert.equal(await page.locator('.anna-fullscreen').count(), 1, 'Alldone alone survives the reload')
+            assert.equal(await page.locator('.anna-header, .anna-stage-bar').count(), 0, 'and shows no chat header')
+            assert.equal(new URL(page.url()).searchParams.has('assistant'), false)
             await checkImmediateSending(page, width)
             assert.deepEqual(errors, [])
             console.log(

@@ -2,6 +2,7 @@
 export * from '../at2718/dependencies'
 import { useSyncExternalStore } from 'react'
 import { getResponsiveLayoutState } from '../../utils/responsiveLayout'
+import { isAnnaPhoneWindow } from '../../components/Anna/AnnaTopStripContext'
 import { getWorkspaceViewport, WORKSPACE_VIEWPORT_EVENT } from '../../utils/workspaceViewport'
 import { DV_TAB_NOTE_EDITOR } from '../../utils/TabNavigationConstants'
 import { getAnnaHistoryWindow } from '../../functions/Assistant/annaHistoryWindow'
@@ -102,7 +103,13 @@ const getState = () => {
         defaultAssistant: assistant,
         globalAssistants: [assistant],
         connectionState: new URLSearchParams(window.location.search).has('floating') ? 'offline' : 'online',
-        smallScreenNavigation: (window.__alldoneWorkspaceViewport?.width || window.innerWidth) < 640,
+        // As in AppNavigator: below the desktop strip Alldone never takes the phone navigation, however
+        // narrow its pane beside the chat is (`underStrip`).
+        smallScreenNavigation: getResponsiveLayoutState({
+            width: viewport.width,
+            preferCompactNavigation: viewport.active,
+            underStrip: !isAnnaPhoneWindow(),
+        }).smallScreenNavigation,
         ...(new URLSearchParams(window.location.search).has('noteWidth')
             ? getResponsiveLayoutState({
                   width: viewport.width,
