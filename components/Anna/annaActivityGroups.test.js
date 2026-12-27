@@ -1,5 +1,7 @@
+import { FEED_TASK_MOVED_IN_WORKFLOW } from '../Feeds/Utils/FeedsConstants'
 import {
     groupAnnaTimeline,
+    getAnnaActivityBothTarget,
     getAnnaActivityTarget,
     getAnnaActivityType,
     ANNA_ACTIVITY_TYPES,
@@ -186,5 +188,33 @@ describe('isAnnaActivityInOwnChat (AT-3334)', () => {
         expect(isAnnaActivityInOwnChat(filed('feed/p1/anna_u1/reply1', 'chat'))).toBe(false)
         expect(isAnnaActivityInOwnChat({ id: 'chat/p1/anna_u1/reply1', kind: 'chat' })).toBe(false)
         expect(isAnnaActivityInOwnChat(null)).toBe(false)
+    })
+})
+
+// AT-3372: in Both, a "Workflow changed" card opens its task on the Chat tab.
+describe('getAnnaActivityBothTarget (AT-3372)', () => {
+    const withContent = (entry, content) => ({ ...entry.notice, content })
+    const workflow = (id, created) =>
+        withContent(feed(id, created), { actionKey: 'Anna activity workflow changed', entryText: '' })
+
+    it('is the chat of the task for a workflow change, saved or live', () => {
+        expect(getAnnaActivityBothTarget([workflow('a', 1)])).toBe('/projects/p1/tasks/task1/chat')
+        const live = { ...feed('a', 1).notice, source: { type: FEED_TASK_MOVED_IN_WORKFLOW } }
+        expect(getAnnaActivityBothTarget([live])).toBe('/projects/p1/tasks/task1/chat')
+        // The card's own target, used outside Both, stays the task's properties.
+        expect(getAnnaActivityTarget([workflow('a', 1)])).toBe('/projects/p1/tasks/task1/properties')
+    })
+
+    it('counts a workflow change anywhere in a grouped card', () => {
+        expect(getAnnaActivityBothTarget([workflow('a', 1), feed('b', 2).notice])).toBe('/projects/p1/tasks/task1/chat')
+    })
+
+    it('leaves every other card alone', () => {
+        expect(getAnnaActivityBothTarget([feed('a', 1).notice])).toBe('')
+        // "created artifact" keeps opening the artifact (decided with the product owner).
+        const artifact = withContent(feed('a', 1, 'art1', 'artifacts'), { entryText: 'created artifact' })
+        expect(getAnnaActivityBothTarget([artifact])).toBe('')
+        // With a message the card already targets the chat, in its popup (AT-3244).
+        expect(getAnnaActivityBothTarget([workflow('a', 1), chat('task1', 'c', 2, 'tasks').notice])).toBe('')
     })
 })

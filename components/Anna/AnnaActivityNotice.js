@@ -8,7 +8,12 @@ import { loadAnnaActivityContent } from './annaActivityContent'
 import { annaActivityHistory } from './annaActivityHistory'
 import { getAnnaActivityAction, getAnnaActivityLabel } from './annaActivityText'
 import { publishAnnaActivityContext } from './annaActivityContext'
-import { getAnnaActivityObject, getAnnaActivityTarget, getAnnaActivityType } from './annaActivityGroups'
+import {
+    getAnnaActivityBothTarget,
+    getAnnaActivityObject,
+    getAnnaActivityTarget,
+    getAnnaActivityType,
+} from './annaActivityGroups'
 import { splitActivityPreview } from './annaActivityLinks'
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
 import AssistantAvatar from '../AdminPanel/Assistants/AssistantAvatar'
@@ -246,6 +251,8 @@ export function AnnaActivityGroup({ notices, onChange, unread = false, context =
             <a
                 href={target}
                 data-anna-activity-link=""
+                // AT-3372: where AnnaShell opens it instead while Both is on screen.
+                data-anna-activity-both-path={getAnnaActivityBothTarget(entries) || undefined}
                 className={`anna-activity-card${unread ? ' anna-activity-card-unread' : ''}${
                     markRead ? ' anna-activity-card-has-action' : ''
                 }${showMetadata ? ' anna-activity-card-has-meta' : ''}`}

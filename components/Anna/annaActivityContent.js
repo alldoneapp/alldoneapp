@@ -3,6 +3,7 @@ import store from '../../redux/store'
 import { getAssistantAuthorProjectIds, getAssistantFromState } from '../AdminPanel/Assistants/assistantStateLookup'
 import { findAssistantAuthor } from '../../utils/backends/Assistants/assistantAuthorLookup'
 import { getFeedObjectDate, getFeedObjectDateCandidates } from '../../utils/backends/Feeds/feedObjectDate'
+import { ANNA_WORKFLOW_CHANGED_ACTION } from './annaActivityGroups'
 import { annaActivityPreview } from './annaActivityText'
 import { commentTextWithCards } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiText'
 import * as types from '../Feeds/Utils/FeedsConstants'
@@ -144,7 +145,7 @@ async function readAnnaActivityContent(notice, userId) {
         content.actionKey = 'Anna activity assigned to'
         content.actionParams = { name: (await author(feed.newAssigneeId || feed.newOwnerId)).name }
     } else if (feed.type === types.FEED_TASK_MOVED_IN_WORKFLOW) {
-        content.actionKey = 'Anna activity workflow changed'
+        content.actionKey = ANNA_WORKFLOW_CHANGED_ACTION
         content.actionParams = {
             from: annaActivityPreview(feed.fromStepDescription, 80),
             to: annaActivityPreview(feed.toStepDescription, 80),

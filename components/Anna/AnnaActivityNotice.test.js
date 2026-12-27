@@ -638,6 +638,32 @@ describe('a type icon on every card (AT-3087)', () => {
     })
 })
 
+// AT-3372: the card names its Both target beside its ordinary one; AnnaShell picks (AnnaShell.test.js).
+it('gives only a workflow card a chat to open in Both (AT-3372)', async () => {
+    const card = () => container.querySelector('a.anna-activity-card')
+    notice = feedNotice('moved', 1000, '')
+    loadAnnaActivityContent.mockResolvedValue({
+        version: 1,
+        objectName: 'Sprintplanung',
+        actorName: 'Alldone CTO',
+        preview: '',
+        actionKey: 'Anna activity workflow changed',
+        actionParams: { from: 'AI: please build', to: 'Check what AI did' },
+    })
+    await render()
+    expect(container.querySelector('.anna-activity-actions').textContent).toBe(
+        'Workflow geändert: AI: please build → Check what AI did'
+    )
+    expect(card().getAttribute('href')).toBe('/projects/p1/tasks/task1/properties')
+    expect(card().getAttribute('data-anna-activity-both-path')).toBe('/projects/p1/tasks/task1/chat')
+
+    notice = feedNotice('done', 2000, 'checked task as Done', 'task2')
+    loadAnnaActivityContent.mockResolvedValue({ ...details, entryText: 'checked task as Done' })
+    await render()
+    expect(card().getAttribute('href')).toBe('/projects/p1/tasks/task2/properties')
+    expect(card().hasAttribute('data-anna-activity-both-path')).toBe(false)
+})
+
 describe('the project colour and the assistant avatar (AT-3367)', () => {
     const { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM, PROJECT_COLOR_VIOLET } = jest.requireActual(
         '../../Themes/Modern/ProjectColors'

@@ -733,6 +733,9 @@ notes below.
   the picker.
 - **"Tasks today"** (`anna-tasks-today`) sits left of the focus task on every device. A phone header up
   to 480px wide shows an icon instead of the label, so the focus task keeps the room.
+  "Get a focus task" beside it has the same type (13px/500/18px, AT-3374). A header button's `font-*`
+  needs the `.anna-shell .anna-header` prefix: `.anna-shell button { font: inherit }` beats a single
+  class, and the label then falls back to the browser's 16px. Pinned by `annaPhoneHeader.test.js`.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,
   `annaMode.test.js`, `HomeButton.test.js`, `LoggedUserSidebarBody.test.js`, `ContactsHelper.test.js`
   `HomeMode.test.js` and `browser-tests/at3356` (desktop, phone and the Duo's displays, light and dark).
@@ -1201,7 +1204,8 @@ entry points:
 
 1. An Anna activity card about **messages in a task chat**, whose target is `/tasks/{id}/chat`, for
    every task-chat card including new comments and @mentions. A card about task changes only
-   (`/properties`) still opens the details, and goal, note and topic cards are unchanged.
+   (`/properties`) still opens the details (a workflow card in Both: its Chat tab, AT-3372), and
+   goal, note and topic cards are unchanged.
 2. The task link of a server notice that carries a structured **`replyTarget`**
    (`functions/Assistant/noticeReplyTarget.js`, stored by `createInitialStatusMessage`'s options).
    Three notices carry it: VM input, plan review and tool approval (`vmInputNotice`), a template
@@ -1250,6 +1254,18 @@ Generated chat cards had the same defect without the shell: a card's task was a 
 so Anna never saw it. Since AT-3317 every card destination is a real link (`ChatUiOpenLink`), and a card
 inside Anna's task chat popup opens through `ChatUiOpenerContext`; details in
 `assistant-models-and-tools.md`, "A card's object opens the same way in every chat".
+
+**A "Workflow changed" card opens its task on the Chat tab in Both (AT-3372, 2026-12-27).** Reported as
+"the created artifact card opens the task's properties"; the card clicked was the workflow card below
+it. Decided with the product owner: only the workflow card changes, because what a step produced is in
+the task's chat. "Created artifact" keeps opening the artifact (AT-3066). The card keeps its `href`
+(`/properties`) and names the chat in `data-anna-activity-both-path` (`getAnnaActivityBothTarget`,
+recognised by feed type or saved `actionKey`, never the label). `AnnaShell.interceptLink` uses that
+path only while Both is on screen (`splitSideBySide`) and skips the comment popup for it (AT-3244), so
+the task itself opens beside the chat. The chat alone, a window too narrow for Both and phones keep the
+properties; a card that also holds a chat message keeps its popup. Pinned by the AT-3372 cases in
+`annaActivityGroups.test.js`, `AnnaActivityNotice.test.js` and `AnnaShell.test.js`, and
+`browser-tests/at3372`.
 
 **Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
 with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened

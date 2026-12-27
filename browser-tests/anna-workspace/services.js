@@ -64,6 +64,8 @@ const data = {
     'feedsObjectsLastStates/p1/tasks/task1': { name: 'Discuss the visit with Daniela' },
     'items/p1/tasks/task1': { name: 'Discuss the visit with Daniela' },
     'items/p1/tasks/chat1': { name: 'Sprint planning' },
+    // AT-3372: an artifact made in that task, for its "created artifact" card.
+    'artifactItems/p1/artifacts/art1': { title: 'Review', parentObject: { type: 'tasks', id: 'task1' } },
     'chatObjects/p1/chats/chat1': { title: 'Sprint planning', type: 'tasks' },
     'chatComments/p1/tasks/chat1/comments/message1': {
         creatorId: 'a1',

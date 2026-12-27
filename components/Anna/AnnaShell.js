@@ -1289,6 +1289,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         event.preventDefault()
         event.stopPropagation()
         const activityCard = anchor.hasAttribute('data-anna-activity-link')
+        // AT-3372: in Both, a "Workflow changed" card opens its task beside the chat, on the Chat tab.
+        const bothPath = (activityCard && splitSideBySide && anchor.getAttribute('data-anna-activity-both-path')) || ''
         // AT-3244: the structured reply target of the message the link sits in (never its wording).
         const replyPath = anchor.closest?.('[data-anna-reply-path]')?.getAttribute('data-anna-reply-path') || ''
         // AT-3252: the object type the card shows (its type badge), for a topic whose chat object
@@ -1296,9 +1298,10 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         const cardType = activityCard
             ? anchor.querySelector?.('[data-anna-activity-type]')?.getAttribute('data-anna-activity-type') || ''
             : ''
-        const replyIn = { activityCard, replyPath, cardType }
+        // The task itself is wanted there, so that click never becomes the comment popup (AT-3244).
+        const replyIn = bothPath ? {} : { activityCard, replyPath, cardType }
         present({
-            path,
+            path: bothPath || path,
             id: `link-${Date.now()}`,
             view: 'link',
             manual: true,
