@@ -1022,6 +1022,17 @@ offline Enter keep focus and draft. The keyboard is a stand-in (`visualViewport`
 has focus). `--webkit` for WebKit, `--only=<scenario>` for one screen, `--build=<dir>` for a bundle built
 from another branch. Every non-local request is aborted.
 
+### `at3366/` — Chat and Both in the assistant's one dropdown
+
+The real AnnaShell through the `anna-workspace` harness, on a desktop in English, German and Spanish,
+light and dark: no button beside the dropdown, Chat and Both above the screens with the active view and
+screen marked, both ways between Chat and Both (the chat focused, the screen kept), Escape, a low window,
+and no Both in a window too narrow for it or on a phone. No network.
+
+```bash
+node browser-tests/at3366/run.js [screenshotDir] [--skip-build]
+```
+
 ### `at3360/` — the tap that opens the comment popup's one-row composer keeps the keyboard
 
 The real comment popup (entry and data of `at3352`) on the Duo's displays, an iPhone SE and an
@@ -1040,7 +1051,7 @@ in the synthetic account, an empty value leaves it unset), on a desktop, a phone
 displays, light and dark: one Home button and no view switch, the app starts in the set mode (the
 assistant when none is set) whatever the device showed last, opening and leaving the chat saves nothing,
 so Home leads back to the set mode from both sides, an opened link keeps its own view, and Both opens
-by its button only (not by a start, the sidebar's button or unfolding a phone). No network.
+from the dropdown only (not by a start, the sidebar's button or unfolding a phone). No network.
 
 ```bash
 node browser-tests/at3356/run.js [screenshotDir] [--skip-build]

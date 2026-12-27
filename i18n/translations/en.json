@@ -109,6 +109,7 @@
     "Hide workspace — chat only": "Hide workspace — chat only",
     "Show workspace": "Show workspace",
     "Both": "Both",
+    "Assistant view": "Assistant view",
     "Show on screen": "Show on screen",
     "Get a focus task": "Get a focus task",
     "Open focus task in %{projectName}: %{taskName}": "Open focus task in %{projectName}: %{taskName}",

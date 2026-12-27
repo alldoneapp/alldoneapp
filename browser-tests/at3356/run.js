@@ -12,7 +12,7 @@
  *   desktop) leaves it, and neither saves a mode;
  * - the chat has no menu button for the app's sidebar, and shows the open tasks beside the focus task;
  * - so Home always leads back to the mode that was set, from both sides;
- * - Both opens by its button only: not by a start, the sidebar's button or unfolding a phone.
+ * - Both opens from the dropdown only: not by a start, the sidebar's button or unfolding a phone.
  * Every request that leaves the local server is aborted. Screenshots go to the given directory
  * (default `.build/`).
  *
@@ -204,8 +204,9 @@ async function checkDevice(browser, device, dark) {
     run = await open(browser, device, { homeMode: 'assistant', deviceLayout: 'split', dark })
     await expectView(run.page, 'chat', 'a start after Both opens the assistant alone')
     if (wide) {
-        await run.page.getByTestId('anna-open-both').click()
-        await expectView(run.page, 'split', 'the Both button opens Both')
+        await run.page.locator('.anna-screen-picker').click()
+        await run.page.locator('.anna-screen-menu [data-surface="split"]').click()
+        await expectView(run.page, 'split', 'Both in the dropdown opens Both')
         await run.page.getByTestId('anna-chat-close').click()
         await expectView(run.page, 'alldone', 'the chat’s X leaves Both')
         await sidebarAssistant(run.page)

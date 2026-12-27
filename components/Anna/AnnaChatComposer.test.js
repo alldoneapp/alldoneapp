@@ -274,6 +274,13 @@ describe('resting height', () => {
         expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('var(--anna-composer-notice, 0px)')
     })
 
+    it('puts the clear × on the first line, which starts at the top of the field (AT-3370)', () => {
+        render()
+        // The two belong together: the shared default (6) is for editors with a top padding.
+        expect(css).toMatch(/\.anna-rich-composer \.ql-editor \{[^}]*padding: 0 4px !important/)
+        expect(mockInputProps.clearButtonTop).toBe(0)
+    })
+
     it('rests at one 24px line and follows the text up and down', () => {
         render()
         expect(ANNA_COMPOSER_MIN_HEIGHT).toBe(24)
