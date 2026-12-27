@@ -181,6 +181,12 @@ const pressAsync = (tree, testID) =>
             .find(node => node.props.onPress)
             .props.onPress()
     })
+// Past the first step, where the dialog always opens (AT-3359).
+const renderMust = async props => {
+    const tree = await render(props)
+    if (exists(tree, 'daily-plan-postpone-empty')) press(tree, 'daily-plan-suggestions-apply')
+    return tree
+}
 const testIDs = (tree, pattern) => [
     ...new Set(
         tree.root
@@ -202,7 +208,7 @@ beforeEach(() => {
 
 describe('DailyPlanDialog — today’s Must tasks', () => {
     it('lists all open tasks under their project line in sidebar order, Anna’s Must tasks first', async () => {
-        const tree = await render()
+        const tree = await renderMust()
         expect(textOf(tree, 'daily-plan-modal')).toContain('dailyPlan must title')
         expect(testIDs(tree, /^daily-plan-must-project-/)).toEqual([
             'daily-plan-must-project-product',
@@ -224,7 +230,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
     })
 
     it('one tap changes one task; the row stays where it is', async () => {
-        const tree = await render()
+        const tree = await renderMust()
         const order = testIDs(tree, /^daily-plan-must-[a-z]+:/)
         press(tree, 'daily-plan-must-product:a')
         press(tree, 'daily-plan-must-home:goal')
@@ -240,7 +246,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
 
     it('one tap switches every Must and Should off, also the stored ones; nothing is written before Apply', async () => {
         const applyPlan = jest.fn(() => Promise.resolve({ skipped: [] }))
-        const tree = await render({ applyPlan })
+        const tree = await renderMust({ applyPlan })
         press(tree, 'daily-plan-should-client:c1')
         press(tree, 'daily-plan-clear-priorities')
         expect(mustKeys(tree)).toEqual([])
@@ -255,7 +261,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
 
     it('Should is a second button per task: sets and removes the priority, never together with Must', async () => {
         const applyPlan = jest.fn(() => Promise.resolve({ skipped: [] }))
-        const tree = await render({ applyPlan })
+        const tree = await renderMust({ applyPlan })
         const isShould = key =>
             findAll(tree, `daily-plan-should-${key}`).find(node => node.props.onPress).props.accessibilityState.checked
         press(tree, 'daily-plan-must-product:b') // a stored Should Anna suggested as Must
@@ -302,7 +308,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
             doneMilestonesByProjectInTasks: { home: [] },
         }
         mockState = buildState(normalDay(), withGoals)
-        const tree = await render()
+        const tree = await renderMust()
         expect(testIDs(tree, /^daily-plan-goal-/)).toEqual([
             'daily-plan-goal-product-general',
             'daily-plan-goal-client-general',
@@ -318,7 +324,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
         const applyPlan = jest.fn(() => Promise.resolve({ actionId: 'a1', skipped: [] }))
         const onApplied = jest.fn()
         const onClose = jest.fn()
-        const tree = await render({ applyPlan, onApplied, onClose })
+        const tree = await renderMust({ applyPlan, onApplied, onClose })
         press(tree, 'daily-plan-must-product:must')
         await pressAsync(tree, 'daily-plan-apply')
         expect(applyPlan).toHaveBeenCalledTimes(1)
@@ -332,25 +338,77 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
         expect(onClose).toHaveBeenCalled()
     })
 
-    it('without any Must the button only works when one of the user’s own was taken away', async () => {
-        mockState = buildState({ product: { a: task('a') } })
-        const disabled = tree => findAll(tree, 'daily-plan-apply').find(node => node.props.onPress).props.disabled
-        const tree = await render()
-        expect(disabled(tree)).toBe(false)
-        press(tree, 'daily-plan-must-product:a')
-        expect(textOf(tree, 'daily-plan-apply')).toBe('dailyPlan must apply none')
-        expect(disabled(tree)).toBe(true)
+    describe('without any Must or Should (AT-3359)', () => {
+        const applied = () => jest.fn(() => Promise.resolve({ actionId: null, skipped: [] }))
 
-        mockState = buildState({ product: { m: task('m', { priority: 'must_do' }) } })
-        const own = await render()
-        press(own, 'daily-plan-must-product:m')
-        expect(disabled(own)).toBe(false)
+        it('can be confirmed when only Anna’s proposals were taken away: sent, reported, closed', async () => {
+            mockState = buildState({ product: { a: task('a'), b: task('b') } })
+            const [applyPlan, onApplied, onClose] = [applied(), jest.fn(), jest.fn()]
+            const tree = await renderMust({ applyPlan, onApplied, onClose })
+            press(tree, 'daily-plan-must-product:a')
+            press(tree, 'daily-plan-must-product:b')
+            expect(textOf(tree, 'daily-plan-apply')).toBe('dailyPlan must apply none')
+            expect(findAll(tree, 'daily-plan-apply').find(node => node.props.onPress).props.disabled).toBe(false)
+            await pressAsync(tree, 'daily-plan-apply')
+            const sent = applyPlan.mock.calls[0][0]
+            expect(sent.map(item => [item.taskId, item.decision, item.priority])).toEqual([
+                ['a', 'keep', undefined],
+                ['b', 'keep', undefined],
+            ])
+            expect(onApplied).toHaveBeenCalledTimes(1)
+            expect(onClose).toHaveBeenCalledTimes(1)
+        })
+
+        it('the reset takes away Must and Should only: Could do, Do later and observed tasks are left alone', async () => {
+            const observed = { isObservedTask: true, priority: 'must_do', dueDateByObserversIds: { u1: today } }
+            const day = normalDay()
+            day.home.watched = task('watched', observed)
+            mockState = buildState(day)
+            const applyPlan = applied()
+            const tree = await renderMust({ applyPlan })
+            press(tree, 'daily-plan-clear-priorities')
+            await pressAsync(tree, 'daily-plan-apply')
+            const sent = Object.fromEntries(applyPlan.mock.calls[0][0].map(item => [item.taskId, item]))
+            expect(Object.values(sent).every(item => item.decision === 'keep')).toBe(true)
+            // The server takes a Should away only with `none`, and a Must with any `keep`; nothing else changes.
+            expect(Object.keys(sent).filter(id => sent[id].priority !== undefined)).toEqual(['b'])
+            expect(sent.watched).toBeUndefined()
+        })
+
+        it('only observed tasks: the button closes the dialog without a request', async () => {
+            mockState = buildState({
+                product: { o: task('o', { isObservedTask: true, dueDateByObserversIds: { u1: today } }) },
+            })
+            const [applyPlan, onClose] = [applied(), jest.fn()]
+            const tree = await renderMust({ applyPlan, onClose })
+            await pressAsync(tree, 'daily-plan-apply')
+            expect(applyPlan).not.toHaveBeenCalled()
+            expect(onClose).toHaveBeenCalledTimes(1)
+        })
+
+        it('opened again after confirming: exactly the confirmed choice, no proposal and no focus task', async () => {
+            const day = normalDay()
+            mockState = buildState(day)
+            mockState.loggedUser.inFocusTaskId = 'a'
+            mockState.loggedUser.inFocusTaskProjectId = 'product'
+            const some = await renderMust({ confirmedToday: true })
+            expect(mustKeys(some)).toEqual(['product:must'])
+            expect(textOf(some, 'daily-plan-must-intro')).toBe('dailyPlan must hint')
+
+            day.product.must.priority = 'none'
+            day.product.b.priority = 'none'
+            const none = await renderMust({ confirmedToday: true })
+            expect(mustKeys(none)).toEqual([])
+            expect(textOf(none, 'daily-plan-apply')).toBe('dailyPlan must apply none')
+            press(none, 'daily-plan-must-product:a') // still changeable
+            expect(mustKeys(none)).toEqual(['product:a'])
+        })
     })
 
     it('an observed task is listed but its priority is the owner’s', async () => {
         const observed = { isObservedTask: true, dueDateByObserversIds: { u1: today } }
         mockState = buildState({ product: { a: task('a'), o: task('o', observed) } })
-        const tree = await render()
+        const tree = await renderMust()
         expect(textOf(tree, 'daily-plan-must-observed-product:o')).toBe('Task o• dailyPlan observed')
         expect(exists(tree, 'daily-plan-must-product:o')).toBe(false)
     })
@@ -358,7 +416,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
     it('keeps the dialog open with a clear message when offline', async () => {
         const offline = Object.assign(new Error('x'), { code: 'offline' })
         const onClose = jest.fn()
-        const tree = await render({ applyPlan: jest.fn(() => Promise.reject(offline)), onClose })
+        const tree = await renderMust({ applyPlan: jest.fn(() => Promise.reject(offline)), onClose })
         await pressAsync(tree, 'daily-plan-apply')
         expect(textOf(tree, 'daily-plan-error')).toBe('dailyPlan offline')
         expect(onClose).not.toHaveBeenCalled()
@@ -376,7 +434,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
         )
         mockState.loggedUser.inFocusTaskId = 'focus'
         mockState.loggedUser.inFocusTaskProjectId = 'home'
-        const tree = await render()
+        const tree = await renderMust()
         expect(testIDs(tree, /^daily-plan-must-project-/)).toEqual([
             'daily-plan-must-project-product',
             'daily-plan-must-project-home',
@@ -388,7 +446,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
     it('links to the time statistics and closes the dialog', async () => {
         const onClose = jest.fn()
         const onOpenTimeStatistics = jest.fn()
-        const tree = await render({ onClose, onOpenTimeStatistics })
+        const tree = await renderMust({ onClose, onOpenTimeStatistics })
         expect(textOf(tree, 'daily-plan-time-statistics')).toBe('Meeting time statistics →')
         press(tree, 'daily-plan-time-statistics')
         expect(onClose).toHaveBeenCalled()
@@ -399,7 +457,7 @@ describe('DailyPlanDialog — today’s Must tasks', () => {
     it('without a calendar a link connects one', async () => {
         const onClose = jest.fn()
         const onConnectCalendar = jest.fn()
-        const tree = await render({ calendarMissing: true, onClose, onConnectCalendar })
+        const tree = await renderMust({ calendarMissing: true, onClose, onConnectCalendar })
         press(tree, 'daily-plan-connect-calendar')
         expect(onClose).toHaveBeenCalled()
         expect(onConnectCalendar).toHaveBeenCalled()
@@ -416,7 +474,7 @@ describe('DailyPlanDialog — what the user usually finishes', () => {
         ])
     }
     const line = async doneByDay =>
-        textOf(await render({ loadDoneTasks: () => Promise.resolve(doneByDay) }), 'daily-plan-throughput')
+        textOf(await renderMust({ loadDoneTasks: () => Promise.resolve(doneByDay) }), 'daily-plan-throughput')
 
     it('says what is usual', async () => {
         const text = await line(everyDay(30))
@@ -429,10 +487,10 @@ describe('DailyPlanDialog — what the user usually finishes', () => {
 
     it('only says what is open when the statistics are missing or cannot be read', async () => {
         for (const doneByDay of [{}, null]) {
-            const tree = await render({ loadDoneTasks: () => Promise.resolve(doneByDay) })
+            const tree = await renderMust({ loadDoneTasks: () => Promise.resolve(doneByDay) })
             expect(exists(tree, 'daily-plan-throughput')).toBe(false)
         }
-        const failed = await render({ loadDoneTasks: () => Promise.reject(new Error('x')) })
+        const failed = await renderMust({ loadDoneTasks: () => Promise.reject(new Error('x')) })
         expect(exists(failed, 'daily-plan-throughput')).toBe(false)
         expect(textOf(failed, 'daily-plan-title')).toBe('dailyPlan must title {"count":9}')
     })
@@ -440,7 +498,7 @@ describe('DailyPlanDialog — what the user usually finishes', () => {
     it('asks for all projects of the sidebar, not only those with open tasks', async () => {
         mockState = buildState({ client: { c: task('c') } })
         const loadDoneTasks = jest.fn(() => null)
-        await render({ loadDoneTasks })
+        await renderMust({ loadDoneTasks })
         expect(loadDoneTasks).toHaveBeenCalledWith('u1', ['product', 'client', 'home'], expect.any(Number))
     })
 })
@@ -448,7 +506,7 @@ describe('DailyPlanDialog — what the user usually finishes', () => {
 describe('DailyPlanDialog — responsive and empty', () => {
     it('uses the modal sizing (full-width sheet on phones) and wraps long names', async () => {
         mockSizing = { width: 358, maxHeight: 600, isSheet: true }
-        const tree = await render()
+        const tree = await renderMust()
         const card = findAll(tree, 'daily-plan-modal')[0]
         const style = [].concat(card.props.style).reduce((all, item) => ({ ...all, ...(item || {}) }), {})
         expect(style).toMatchObject({ width: 358, maxHeight: 600 })
@@ -457,7 +515,7 @@ describe('DailyPlanDialog — responsive and empty', () => {
 
     it('says so when nothing is due today', async () => {
         mockState = buildState({})
-        const tree = await render()
+        const tree = await renderMust()
         expect(exists(tree, 'daily-plan-empty')).toBe(true)
     })
 })
@@ -674,9 +732,12 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
     it('explains the wait and suggests nothing until 7 days are measured', async () => {
         const tree = await render({ loadInboxDay: () => ({ ...inboxDay, predictionDays: 3 }) })
         expect(exists(tree, 'daily-plan-suggestions')).toBe(false)
+        expect(exists(tree, 'daily-plan-must')).toBe(false)
         const card = textOf(tree, 'daily-plan-measuring')
         expect(params(card, 'dailyPlan measuring title')).toEqual({ days: 3, needed: 7 })
         expect(card).toContain('dailyPlan measuring text')
+        press(tree, 'daily-plan-suggestions-apply')
+        expect(exists(tree, 'daily-plan-measuring')).toBe(false) // said once
         expect(mustKeys(tree)).toHaveLength(3) // Anna suggests Must tasks as usual
     })
 
@@ -698,31 +759,122 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
             console.warn.mockRestore()
         })
 
-        it('slow: goes on with the plan, then offers the step without changing the proposed Must tasks', async () => {
-            let resolve
-            const tree = await render({ loadInboxDay: () => new Promise(resolvePromise => (resolve = resolvePromise)) })
-            expect(exists(tree, 'daily-plan-loading')).toBe(true)
-            await act(async () => jest.advanceTimersByTime(SUGGESTIONS_WAIT_MS))
+        const deferred = () => {
+            let settle
+            const promise = new Promise(resolve => (settle = resolve))
+            return { load: () => promise, settle: value => act(async () => settle(value)) }
+        }
+        const wait = ms => act(async () => jest.advanceTimersByTime(ms))
+        const onPostponeStep = tree => {
+            expect(exists(tree, 'daily-plan-must')).toBe(false)
+            expect(exists(tree, 'daily-plan-apply')).toBe(false)
+        }
+
+        it('slow: stays on the first step however long it takes, and fills it in place', async () => {
+            const day = deferred()
+            const tree = await render({ loadInboxDay: day.load })
+            onPostponeStep(tree)
+            expect(textOf(tree, 'daily-plan-title')).toBe('dailyPlan postpone title')
+            expect(textOf(tree, 'daily-plan-suggestions-status')).toBe('dailyPlan suggestion loading')
+            await wait(SUGGESTIONS_WAIT_MS * 5)
+            onPostponeStep(tree)
+            await day.settle(inboxDay)
+            onPostponeStep(tree)
+            expect(exists(tree, 'daily-plan-postpone-date-client:old')).toBe(true)
+        })
+
+        it('slow and nothing to suggest: says so and waits for the click', async () => {
+            const day = deferred()
+            const tree = await render({ loadInboxDay: day.load })
+            await day.settle({ tasks: [], predictionDays: 24 })
+            onPostponeStep(tree)
+            expect(textOf(tree, 'daily-plan-suggestions-status')).toBe('dailyPlan suggestion nothing')
+            await wait(SUGGESTIONS_WAIT_MS * 5)
+            onPostponeStep(tree)
+            press(tree, 'daily-plan-suggestions-apply')
+            expect(exists(tree, 'daily-plan-must')).toBe(true)
+        })
+
+        it('skipped while loading: what arrives later changes neither the step nor the proposed Must tasks', async () => {
+            const [day, goals] = [deferred(), deferred()]
+            const tree = await render({ loadInboxDay: day.load, loadGoalWork: goals.load })
+            press(tree, 'daily-plan-suggestions-skip')
             expect(textOf(tree, 'daily-plan-suggestions-status')).toBe('dailyPlan suggestion loading')
             const proposed = mustKeys(tree)
-            await act(async () => resolve(inboxDay))
+            await goals.settle({ 'home:g': 2 })
+            await day.settle(inboxDay)
+            await wait(SUGGESTIONS_WAIT_MS)
             expect(exists(tree, 'daily-plan-must')).toBe(true)
             expect(mustKeys(tree)).toEqual(proposed)
             press(tree, 'daily-plan-back-to-suggestions')
             expect(exists(tree, 'daily-plan-postpone-date-client:old')).toBe(true)
         })
 
-        it('failed: says so, and another try opens the step', async () => {
+        it('either read may answer first: the first step shows only when both are there', async () => {
+            for (const first of ['day', 'goals']) {
+                const reads = { day: deferred(), goals: deferred() }
+                const values = { day: inboxDay, goals: {} }
+                const second = first === 'day' ? 'goals' : 'day'
+                const tree = await render({ loadInboxDay: reads.day.load, loadGoalWork: reads.goals.load })
+                await reads[first].settle(values[first])
+                onPostponeStep(tree)
+                expect(exists(tree, 'daily-plan-suggestions')).toBe(false)
+                await reads[second].settle(values[second])
+                onPostponeStep(tree)
+                expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
+            }
+        })
+
+        it('opened again: starts on the first step, also when the last one was left on the priorities', async () => {
+            const tree = await render({ loadInboxDay })
+            press(tree, 'daily-plan-suggestions-skip')
+            expect(exists(tree, 'daily-plan-must')).toBe(true)
+            act(() => tree.unmount())
+            for (const confirmedToday of [false, true]) {
+                const day = deferred()
+                const again = await render({ loadInboxDay: day.load, confirmedToday })
+                onPostponeStep(again)
+                await day.settle(inboxDay)
+                onPostponeStep(again)
+            }
+        })
+
+        it('failed: says so on the first step, and another try fills it', async () => {
             const loadDay = jest.fn(() => Promise.reject(new Error('x')))
             const tree = await render({ loadInboxDay: loadDay })
-            expect(exists(tree, 'daily-plan-must')).toBe(true)
+            onPostponeStep(tree)
+            loadDay.mockImplementation(() => Promise.resolve(inboxDay))
+            await pressAsync(tree, 'daily-plan-suggestions-retry')
+            expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
+            await wait(SUGGESTIONS_WAIT_MS)
+            expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
+        })
+
+        it('failed: the priorities can be set without it, and offer another try too', async () => {
+            const loadDay = jest.fn(() => Promise.reject(new Error('x')))
+            const tree = await render({ loadInboxDay: loadDay })
+            press(tree, 'daily-plan-suggestions-apply')
             expect(mustKeys(tree)).toHaveLength(3)
             loadDay.mockImplementation(() => Promise.resolve(inboxDay))
             await pressAsync(tree, 'daily-plan-suggestions-retry')
             expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
-            await act(async () => jest.advanceTimersByTime(SUGGESTIONS_WAIT_MS))
-            expect(exists(tree, 'daily-plan-suggestions')).toBe(true) // the wait ended with the read
         })
+    })
+
+    it.each([
+        ['the reset', tree => press(tree, 'daily-plan-clear-priorities')],
+        ['single taps', tree => mustKeys(tree).forEach(key => press(tree, `daily-plan-must-${key}`))],
+    ])('emptied by %s it stays empty after going back and changing the ticks', async (name, empty) => {
+        mockState = buildState({ client: { old: task('old'), c2: task('c2') }, home: { h1: task('h1') } })
+        const tree = await render({ loadInboxDay })
+        press(tree, 'daily-plan-suggestions-skip')
+        expect(mustKeys(tree)).toEqual(['home:h1'])
+        empty(tree)
+        press(tree, 'daily-plan-back-to-suggestions')
+        press(tree, 'daily-plan-postpone-client:c2') // free for a proposal now
+        press(tree, 'daily-plan-suggestions-skip')
+        expect(mustKeys(tree)).toEqual([])
+        expect(textOf(tree, 'daily-plan-apply')).toBe('dailyPlan must apply none')
     })
 
     it('the plan always shows the way back to the step, or that there is nothing to suggest', async () => {
@@ -732,7 +884,7 @@ describe('DailyPlanDialog — suggested to postpone (AT-3177)', () => {
         expect(exists(tree, 'daily-plan-suggestions-status')).toBe(false)
         press(tree, 'daily-plan-back-to-suggestions')
         expect(exists(tree, 'daily-plan-suggestions')).toBe(true)
-        const none = await render({ loadInboxDay: () => ({ tasks: [], predictionDays: 24 }) })
+        const none = await renderMust({ loadInboxDay: () => ({ tasks: [], predictionDays: 24 }) })
         expect(textOf(none, 'daily-plan-suggestions-status')).toBe('dailyPlan suggestion nothing')
         expect(textOf(none, 'daily-plan-cancel')).toBe('Cancel')
     })
@@ -755,7 +907,7 @@ describe('DailyPlanDialog — goals worked on yesterday (AT-3152)', () => {
     const loadGoalWork = jest.fn(() => ({ 'home:g': 2 }))
 
     it('reads only the projects with goal tasks and proposes their tasks with the reason', async () => {
-        const tree = await render({ loadGoalWork })
+        const tree = await renderMust({ loadGoalWork })
         expect(loadGoalWork).toHaveBeenCalledWith('u1', ['home'], expect.any(Number))
         expect(mustKeys(tree).sort()).toEqual(['home:go', 'home:often', 'product:a'])
         expect(textOf(tree, 'daily-plan-must-reason-home:go')).toMatch(/dailyPlan reason (yesterday|friday)$/)
@@ -783,7 +935,7 @@ describe('DailyPlanDialog — goals worked on yesterday (AT-3152)', () => {
                 loadInboxDay,
                 loadGoalWork: () => new Promise(resolvePromise => (resolve = resolvePromise)),
             })
-            expect(exists(tree, 'daily-plan-loading')).toBe(true)
+            expect(exists(tree, 'daily-plan-suggestions')).toBe(false)
             await act(async () => jest.advanceTimersByTime(SUGGESTIONS_WAIT_MS))
             const count = () => params(textOf(tree, 'daily-plan-suggestions-apply'), 'dailyPlan suggestion apply').count
             expect(count()).toBe(2)

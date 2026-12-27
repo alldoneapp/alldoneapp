@@ -195,6 +195,49 @@ describe('DailyPlanEntry — one button for time and "Plan my day" (AT-3315)', (
         expect(has(narrow, 'daily-plan-message-popover')).toBe(false)
     })
 
+    describe('tells the dialog that today’s choice is confirmed (AT-3359)', () => {
+        const today = { actionId: 'action-1', planned: [], localDateKey: '2026-12-17' }
+        const modal = tree => tree.root.findByType('DailyPlanModal').props
+        const confirm = tree => act(() => modal(tree).onApplied({ skipped: [] }))
+
+        it('with a plan of today, also an empty one without an undo record; not after Undo or for another day', () => {
+            const tree = render()
+            expect(modal(tree).confirmedToday).toBe(false)
+            answerPlan(null)
+            expect(modal(tree).confirmedToday).toBe(false)
+            answerPlan({ ...today, actionId: null })
+            expect(modal(tree).confirmedToday).toBe(true)
+            answerPlan(today, 'applied')
+            expect(modal(tree).confirmedToday).toBe(true)
+            answerPlan(today, 'undone')
+            expect(modal(tree).confirmedToday).toBe(false)
+            answerPlan({ ...today, actionId: null, localDateKey: '2026-12-16' })
+            expect(modal(tree).confirmedToday).toBe(false)
+        })
+
+        it('at once after confirming, before the plan record arrives; Undo still ends it', () => {
+            const tree = render()
+            answerPlan(null)
+            press(tree, 'daily-plan-open')
+            confirm(tree)
+            expect(modal(tree).confirmedToday).toBe(true)
+            answerPlan(today, 'applied')
+            expect(modal(tree).confirmedToday).toBe(true)
+            act(() => mockUndoCallback('undone'))
+            expect(modal(tree).confirmedToday).toBe(false)
+        })
+
+        it('Undo ends it also when the plan record came before the answer of the server', () => {
+            const tree = render()
+            answerPlan(null)
+            press(tree, 'daily-plan-open')
+            answerPlan(today, 'applied')
+            confirm(tree)
+            act(() => mockUndoCallback('undone'))
+            expect(modal(tree).confirmedToday).toBe(false)
+        })
+    })
+
     it('treats an undone plan as no plan', () => {
         const tree = render()
         answerPlan(PLAN, 'undone')

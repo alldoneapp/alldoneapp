@@ -751,7 +751,9 @@ synthetic tasks; only the store, the project helper and the callable wrapper are
 project subtotals add up to the cross-project capacity, rows are Must → Should → Could per project,
 the postpone check is destination-first with Someday unticked and reconciles, Apply sends one
 consistent payload and leaves Today unfiltered, the button opens the dialog again on a planned day, the overload and
-missing-calendar states, and no horizontal overflow at 390 px. `--screenshots` writes PNGs to
+missing-calendar states, and no horizontal overflow at 390 px. AT-3359: the dialog opens on the postpone step and only a
+click leads to the priorities, with a slow, empty or failed read (every step shown is recorded, so a flash fails), and
+after a reset and a confirmation without Must and Should it opens empty again. `--screenshots` writes PNGs to
 `at3142/.build/screenshots/`.
 
 ### `at3208/` — Calendar, Messages and Regular tasks chips in the task filters
