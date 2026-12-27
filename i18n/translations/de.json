@@ -3534,6 +3534,7 @@
     "Meeting microphone interrupted": "Mikrofonaufnahme unterbrochen. Gesicherte Blöcke bleiben erhalten. Gerät prüfen und erneut starten.",
     "Meeting microphone gold error": "Nicht genug Gold. Aufnahme gestoppt; gesichertes Audio bleibt erhalten. Gold aufladen und erneut versuchen.",
     "Meeting microphone note pending": "Warte auf das Speichern der Notiz. Audio bleibt lokal gesichert.",
+    "Meeting microphone insert error": "Transkript liegt vor, konnte aber noch nicht in die Notiz eingefügt werden. Audio und Text bleiben lokal gesichert; wir versuchen es automatisch erneut.",
     "Meeting microphone retry error": "Übertragung oder Transkription ausstehend. Audio bleibt lokal gesichert; wir versuchen es automatisch erneut.",
     "Meeting microphone offline error": "Du bist offline. Audio bleibt lokal gesichert und wird verarbeitet, sobald die Verbindung wiederhergestellt ist.",
     "Meeting microphone service error": "Der Transkriptionsdienst ist vorübergehend nicht verfügbar. Audio bleibt lokal gesichert; wir versuchen es automatisch erneut.",

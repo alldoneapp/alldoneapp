@@ -1059,3 +1059,20 @@ mailbox and read-state modules are recording stand-ins: exactly the emails of th
 On the "All" filter the line must not stick. `--webkit` for WebKit; `--before` uses `.build-before`,
 built with the old `components/` checked out (there the sticky checks must fail). Every non-local
 request is aborted. Not covered: the assistant workspace's own top strip and a real device.
+
+### `at3218/` — note microphone transcript reaches the note; toolbar under the recording banner
+
+The real note screen (`NoteEditorContainer` → `NotesEditorView` → `EditorToolbar`, banner, recorder
+hook, AudioWorklet capture, IndexedDB queue, Quill/Yjs) with a generated 440Hz tone. Faked:
+Backend/Firestore (`fakeBackend.js`: simulated `transcribeMeetingAudio`, note upload kept in
+localStorage) and the collaboration websocket. The page includes `web-bundler/index.html`'s
+`flex-basis: auto !important` reset; without it the toolbar never gets squeezed. Checks: toolbar
+and recording controls visible and hit-testable with and without banner in eight layouts (desktop,
+fullscreen, 900px, "Both" at 760/520/440px, phones 390/320); record → stop → transcript once;
+service outage with manual and automatic retry; failed note save with manual retry; offline take
+recovered after reload; one provider call per chunk. `--screenshots <dir>` writes the review images.
+Fails on the unfixed code (`desktop with banner: toolbar overlaps the editor`).
+
+```bash
+NODE_PATH=/tmp/pw/node_modules node browser-tests/at3218/run.js [--screenshots /tmp/at3218]
+```

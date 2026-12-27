@@ -340,3 +340,90 @@ test('getInputLevel reads the running capture only while recording (AT-3251)', a
     // After stop the waveform must not keep reading a capture that no longer records.
     expect(current.getInputLevel()).toBeNull()
 })
+
+// AT-3218: the transcript existed, but putting it into the note threw (a TypeError in the editor's
+// change handler). The banner then claimed "transmission or transcription pending".
+test('an insertion exception is reported as note-insert, keeps audio and transcript, and the automatic retry inserts once without transcribing again', async () => {
+    rows.set('s:0', { id: 's:0', owner: 'u:n', sessionId: 's', sequence: 0, createdAt: 1, blob: new Blob(['a']) })
+    persist.mockRejectedValueOnce(new TypeError("Cannot destructure property 'mention' of 'ops[i].insert'"))
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    await mount()
+    expect(current.error).toBe('note-insert')
+    expect(current.pending).toBe(1)
+    expect(rows.get('s:0').text).toBe('transcript')
+    expect(rows.get('s:0').blob).toBeDefined()
+    await act(async () => {
+        jest.advanceTimersByTime(4000)
+        await flush()
+    })
+    expect(current.error).toBe('')
+    expect(current.pending).toBe(0)
+    expect(rows.size).toBe(0)
+    expect(runHttpsCallableFunction).toHaveBeenCalledTimes(1)
+    expect(persist).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+})
+
+test('a transcription outage is retried automatically and by the Retry action; each chunk is transcribed and inserted once', async () => {
+    rows.set('s:0', { id: 's:0', owner: 'u:n', sessionId: 's', sequence: 0, createdAt: 1, blob: new Blob(['a']) })
+    rows.set('s:1', { id: 's:1', owner: 'u:n', sessionId: 's', sequence: 1, createdAt: 1, blob: new Blob(['b']) })
+    const unavailable = Object.assign(new Error('unavailable'), { code: 'functions/unavailable' })
+    runHttpsCallableFunction.mockRejectedValue(unavailable)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    await mount()
+    expect(current.error).toBe('unavailable')
+    expect(current.pending).toBe(2)
+    // Still down at the first automatic retry: nothing lost, nothing inserted.
+    await act(async () => {
+        jest.advanceTimersByTime(4000)
+        await flush()
+    })
+    expect(rows.size).toBe(2)
+    expect(persist).not.toHaveBeenCalled()
+    // Service back: the next automatic retry drains chunk 0; the Retry action takes the rest.
+    runHttpsCallableFunction.mockImplementation(async (_name, { chunkIndex }) => {
+        if (chunkIndex === 1 && !runHttpsCallableFunction.failedOnce) {
+            runHttpsCallableFunction.failedOnce = true
+            throw unavailable
+        }
+        return { text: `text-${chunkIndex}` }
+    })
+    await act(async () => {
+        jest.advanceTimersByTime(8000)
+        await flush()
+    })
+    expect(persist.mock.calls.map(([chunk]) => chunk.text)).toEqual(['text-0'])
+    await act(async () => {
+        await current.retry()
+        await flush()
+    })
+    expect(persist.mock.calls.map(([chunk]) => chunk.text)).toEqual(['text-0', 'text-1'])
+    expect(rows.size).toBe(0)
+    expect(current.error).toBe('')
+    warn.mockRestore()
+})
+
+test('a pass that inserted chunks retries at the base delay instead of backing off further', async () => {
+    for (const sequence of [0, 1, 2])
+        rows.set(`s:${sequence}`, { id: `s:${sequence}`, owner: 'u:n', sessionId: 's', sequence, createdAt: 1 })
+    // Every pass inserts one chunk and then fails on the next one.
+    let calls = 0
+    persist.mockImplementation(async () => {
+        calls++
+        if (calls === 2 || calls === 4) throw new Error('note-pending')
+        return true
+    })
+    await mount()
+    expect(rows.size).toBe(2)
+    await act(async () => {
+        jest.advanceTimersByTime(2000)
+        await flush()
+    })
+    expect(rows.size).toBe(1)
+    await act(async () => {
+        jest.advanceTimersByTime(2000)
+        await flush()
+    })
+    expect(rows.size).toBe(0)
+    expect(current.error).toBe('')
+})

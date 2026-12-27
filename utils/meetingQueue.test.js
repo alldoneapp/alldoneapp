@@ -79,3 +79,27 @@ test('closing during transcription commits result but leaves insertion for recov
     expect(run.rows.get('s:0').text).toBe('saved result')
     expect(run.persist).not.toHaveBeenCalled()
 })
+
+// AT-3218: an exception while putting a transcript into the note (not a "note not saved yet"
+// answer) surfaced as "transmission or transcription pending" although transcription had worked.
+test('an exception while inserting is reported as note-insert; audio and transcript stay queued and the retry does not transcribe again', async () => {
+    const run = setup(2)
+    const cause = new TypeError("Cannot destructure property 'mention' of 'ops[i].insert' as it is undefined.")
+    run.persist.mockRejectedValueOnce(cause)
+    const failure = drainMeetingQueue(run)
+    await expect(failure).rejects.toThrow('note-insert')
+    await failure.catch(error => expect(error.cause).toBe(cause))
+    expect(run.rows.size).toBe(2)
+    expect(run.rows.get('s:0').text).toBe('text-0')
+    expect(run.rows.get('s:0').blob).toBe('audio-0')
+    await drainMeetingQueue(run)
+    expect(run.transcribe).toHaveBeenCalledTimes(2)
+    expect(run.rows.size).toBe(0)
+})
+
+test('a note that is not ready yet is still reported as note-pending, not as an insert failure', async () => {
+    const run = setup(1)
+    run.persist.mockRejectedValueOnce(new Error('note-pending'))
+    await expect(drainMeetingQueue(run)).rejects.toThrow('note-pending')
+    expect(run.rows.size).toBe(1)
+})
