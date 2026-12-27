@@ -146,6 +146,8 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
                 disabledEdition={disabled}
                 keepBreakLines
                 hideDictation
+                // AT-3370: anna.css gives the editor no top padding, so the first 24px line starts at 0.
+                clearButtonTop={0}
                 insertAssistantAsMention
                 getMentionViewport={() => {
                     const bounds = frame.current?.closest('.anna-conversation')?.getBoundingClientRect()
