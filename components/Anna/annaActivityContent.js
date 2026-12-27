@@ -3,6 +3,7 @@ import store from '../../redux/store'
 import { getAssistantAuthorProjectIds, getAssistantFromState } from '../AdminPanel/Assistants/assistantStateLookup'
 import { findAssistantAuthor } from '../../utils/backends/Assistants/assistantAuthorLookup'
 import { getFeedObjectDate, getFeedObjectDateCandidates } from '../../utils/backends/Feeds/feedObjectDate'
+import { ANNA_WORKFLOW_CHANGED_ACTION } from './annaActivityGroups'
 import { annaActivityPreview } from './annaActivityText'
 import { commentTextWithCards } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiText'
 import * as types from '../Feeds/Utils/FeedsConstants'
@@ -57,26 +58,15 @@ async function readAnnaActivityContent(notice, userId) {
             )
         return reads.get(path)
     }
-    // `assistantId` is '' for a person (or an unknown author): only an assistant's card shows an
-    // avatar (AT-3367), and only an id that is known to be an assistant's is saved.
     const author = async (id, fromAssistant = false) => {
-        if (!validId(id) || store.getState().loggedUser?.uid !== userId) return { name: '', assistantId: '' }
+        if (!validId(id) || store.getState().loggedUser?.uid !== userId) return ''
         const cached = cachedAuthor(id)
-        if (cached) {
-            const isAssistant = fromAssistant || cached === getAssistantFromState(store.getState(), id)
-            return { name: nameOf(cached), assistantId: isAssistant ? id : '' }
-        }
-        const [user, assistant] = (
-            await Promise.allSettled([
-                fromAssistant ? null : read(`users/${id}`),
-                findAssistantAuthor(id, getAssistantAuthorProjectIds(state), userId),
-            ])
-        ).map(result => (result.status === 'fulfilled' && result.value) || null)
-        return { name: nameOf(user || assistant), assistantId: fromAssistant || (!user && assistant) ? id : '' }
-    }
-    const setActor = ({ name, assistantId }) => {
-        content.actorName = name
-        content.actorAssistantId = assistantId
+        if (cached) return nameOf(cached)
+        const results = await Promise.allSettled([
+            fromAssistant ? null : read(`users/${id}`),
+            findAssistantAuthor(id, getAssistantAuthorProjectIds(state), userId),
+        ])
+        return nameOf(results.find(result => result.status === 'fulfilled' && result.value)?.value)
     }
     const content = { version: 1, objectName: '', actorName: '', preview: '' }
 
@@ -91,11 +81,9 @@ async function readAnnaActivityContent(notice, userId) {
         content.objectType = chatType
         // An answer that is a chat card previews as the card's plain text (AT-3209).
         content.preview = annaActivityPreview(message?.previewText || commentTextWithCards(message, userId))
-        setActor(
-            await author(
-                message?.creatorId || notice.source?.creatorId,
-                message?.fromAssistant || notice.source?.creatorType === 'assistant'
-            )
+        content.actorName = await author(
+            message?.creatorId || notice.source?.creatorId,
+            message?.fromAssistant || notice.source?.creatorType === 'assistant'
         )
         return content
     }
@@ -116,7 +104,7 @@ async function readAnnaActivityContent(notice, userId) {
         object = await read(`feedsObjectsLastStates/${projectId}/${objectOrChatId}/${lastId}`).catch(() => undefined)
     }
     content.objectName = nameOf(object)
-    setActor(await author(feed.creatorId))
+    content.actorName = await author(feed.creatorId)
 
     if (feed.entryText) {
         content.entryText = feed.entryText
@@ -142,9 +130,9 @@ async function readAnnaActivityContent(notice, userId) {
         }
     } else if (feed.type === types.FEED_TASK_ASSIGNEE_CHANGED || feed.type === types.FEED_NOTE_OWNER_CHANGED) {
         content.actionKey = 'Anna activity assigned to'
-        content.actionParams = { name: (await author(feed.newAssigneeId || feed.newOwnerId)).name }
+        content.actionParams = { name: await author(feed.newAssigneeId || feed.newOwnerId) }
     } else if (feed.type === types.FEED_TASK_MOVED_IN_WORKFLOW) {
-        content.actionKey = 'Anna activity workflow changed'
+        content.actionKey = ANNA_WORKFLOW_CHANGED_ACTION
         content.actionParams = {
             from: annaActivityPreview(feed.fromStepDescription, 80),
             to: annaActivityPreview(feed.toStepDescription, 80),

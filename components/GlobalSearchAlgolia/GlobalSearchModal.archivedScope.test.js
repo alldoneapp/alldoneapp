@@ -18,13 +18,11 @@
  * 2. The scope offers exactly two groups, Active and Archived.
  *
  * 3. "All archived" is offered alongside the individual archived projects, and
- *    picking it searches every archived project.
- *
- * The all-projects scope covers active AND archived projects (AT-2524). The
- * "Without archived" chip starts off and narrows it to active ones (AT-3371).
+ *    picking it searches every archived project — while the default all-active
+ *    scope keeps searching only active ones.
  */
 import React from 'react'
-import { Animated, TouchableOpacity } from 'react-native'
+import { Animated } from 'react-native'
 import renderer, { act } from 'react-test-renderer'
 import { Provider } from 'react-redux'
 
@@ -185,14 +183,9 @@ describe('GlobalSearchModal — project scope groups (AT-2390)', () => {
 
     // Presses the chip the way the user does rather than reaching for a state
     // setter, so the assertions cover the wiring and not just the reducer.
-    const setWithoutArchived = async value => {
+    const setIncludeArchived = async value => {
         if (archivedChip().props.selected === value) return
         await act(async () => archivedChip().props.onPress())
-    }
-
-    const toggle = async testID => {
-        const chip = component.root.findAllByType(ToggleChip).find(toggleChip => toggleChip.props.testID === testID)
-        await act(async () => chip.props.onPress())
     }
 
     const searchedProjectIds = () => {
@@ -474,9 +467,10 @@ describe('GlobalSearchModal — project scope groups (AT-2390)', () => {
 
     it('searches active AND archived projects by default (AT-2524)', async () => {
         // AT-2390 pinned the opposite here ("still searches only the active
-        // projects by default"). AT-2524 reversed that on purpose, and AT-3371
-        // kept it: only the chip was turned around. Guide projects are still
-        // excluded — that half of the AT-2390 rule stands.
+        // projects by default"). AT-2524 reversed that decision on purpose: the
+        // "Include archived" chip is ON when the popup opens, so the default
+        // all-projects search now spans both. Guide projects are still excluded
+        // — that half of the AT-2390 rule stands.
         await mount()
         await search('venture')
 
@@ -489,9 +483,9 @@ describe('GlobalSearchModal — project scope groups (AT-2390)', () => {
         expect(searchedProjectIds()).not.toContain(GUIDE_PROJECT.id)
     })
 
-    it('searches only the active projects once "Without archived" is turned on', async () => {
+    it('searches only the active projects once the archived chip is turned off', async () => {
         await mount()
-        await setWithoutArchived(true)
+        await setIncludeArchived(false)
         await search('venture')
 
         expect(searchedProjectIds()).toEqual(['project-active', 'project-active-2'])
@@ -543,7 +537,8 @@ describe('GlobalSearchModal — project scope groups (AT-2390)', () => {
         await mount()
         await search('venture')
         // The default group scope is active + archived since AT-2524; picking
-        // "All archived" narrows it to archived ONLY.
+        // "All archived" narrows it to archived ONLY, which is the distinction
+        // the chip and the scope now divide between them.
         expect(searchedProjectIds()).toEqual([
             'project-active',
             'project-active-2',
@@ -565,13 +560,14 @@ describe('GlobalSearchModal — project scope groups (AT-2390)', () => {
         expect(searchCalls).toHaveLength(0)
     })
 
-    it('offers "Without archived" beside the scope chip, off by default (AT-3371)', async () => {
+    it('offers the archived chip beside the scope chip, on by default (AT-2524)', async () => {
+        // AT-2390 pinned this chip as absent. It is back, and the two archived
+        // controls no longer overlap: the chip widens a group scope to active
+        // AND archived, the picker's "All archived" searches archived only.
         await mount()
 
         expect(archivedChip()).toBeTruthy()
-        expect(archivedChip().props.label).toBe('Without archived')
-        expect(archivedChip().props.selected).toBe(false)
-        expect(archivedChip().findByType(TouchableOpacity).props['aria-checked']).toBe(false)
+        expect(archivedChip().props.selected).toBe(true)
     })
 
     it('shows the archived chip in the popup itself, on desktop and on mobile', async () => {
@@ -601,31 +597,22 @@ describe('GlobalSearchModal — project scope groups (AT-2390)', () => {
         expect(archivedChip()).toBeUndefined()
     })
 
-    it('hides "Without archived" for the all-archived scope, which it would contradict', async () => {
-        // An active "Without archived" beside results that are all archived
-        // would be a false label. The choice itself is kept: it applies again,
-        // visibly, as soon as the user returns to all projects.
+    it('keeps the chip for the all-archived scope but lets it change nothing', async () => {
+        // The scope is already entirely archived; widening it is a no-op. The
+        // chip stays visible because the scope is still a GROUP scope and the
+        // user is one press from going back to all-projects.
         await mount()
-        await setWithoutArchived(true)
         await chooseScope(ALL_ARCHIVED_PROJECTS_OPTION)
-        expect(archivedChip()).toBeUndefined()
+        expect(archivedChip()).toBeTruthy()
 
+        searchCalls.length = 0
         await search('venture')
         expect(searchedProjectIds()).toEqual(['project-archived', 'project-archived-2'])
 
         searchCalls.length = 0
-        await chooseScope(ALL_PROJECTS_OPTION)
-        expect(archivedChip().props.selected).toBe(true)
-        expect(searchedProjectIds()).toEqual(['project-active', 'project-active-2'])
-    })
-
-    it('searches a picked archived project even while "Without archived" is on', async () => {
-        await mount()
-        await setWithoutArchived(true)
-        await chooseScope(ARCHIVED_PROJECT.id)
+        await setIncludeArchived(false)
         await search('venture')
-
-        expect(searchedProjectIds()).toEqual(['project-archived'])
+        expect(searchedProjectIds()).toEqual(['project-archived', 'project-archived-2'])
     })
 
     it('hides the archived chip for a user with no archived projects', async () => {
@@ -636,75 +623,28 @@ describe('GlobalSearchModal — project scope groups (AT-2390)', () => {
         expect(archivedChip()).toBeUndefined()
     })
 
-    it('re-runs an existing search immediately when the archived chip is toggled, in both directions', async () => {
+    it('re-runs an existing search immediately when the archived chip is toggled', async () => {
         await mount()
         await search('venture')
         expect(searchedProjectIds()).toHaveLength(4)
 
         searchCalls.length = 0
-        artifactSearchCalls.length = 0
-        await setWithoutArchived(true)
+        await setIncludeArchived(false)
 
-        expect(archivedChip().findByType(TouchableOpacity).props['aria-checked']).toBe(true)
         expect(searchCalls).toHaveLength(5)
         expect(searchedProjectIds()).toEqual(['project-active', 'project-active-2'])
-        // Artifacts and wiki pages have their own requests and must narrow too.
-        expect(artifactSearchCalls).toHaveLength(2)
-        artifactSearchCalls.forEach(call => expect(call.filters).not.toContain('project-archived'))
-
-        searchCalls.length = 0
-        await setWithoutArchived(false)
-
-        expect(archivedChip().findByType(TouchableOpacity).props['aria-checked']).toBe(false)
-        expect(searchCalls).toHaveLength(5)
-        expect(searchedProjectIds()).toEqual([
-            'project-active',
-            'project-active-2',
-            'project-archived',
-            'project-archived-2',
-        ])
-    })
-
-    it('combines with the created-by-me and open-tasks filters without changing them', async () => {
-        await mount()
-        await search('venture')
-        await toggle('search-filter-created-by-me')
-        searchCalls.length = 0
-        await toggle('search-filter-open-tasks')
-        const included = searchCalls.map(call => call.filters)
-
-        searchCalls.length = 0
-        await setWithoutArchived(true)
-        const excluded = searchCalls.map(call => call.filters)
-
-        // Only the project list differs; every other condition is identical.
-        const withoutProjects = filters => filters.replace(/projectId:=\[.*?\]/, 'projectId')
-        expect(searchedProjectIds()).toEqual(['project-active', 'project-active-2'])
-        expect(excluded.map(withoutProjects)).toEqual(included.map(withoutProjects))
-        const tasksFilter = searchCalls.find(call => call.indexName === 'dev_tasks').filters
-        expect(tasksFilter).toContain('user-1')
-        expect(tasksFilter).toContain('done:=false')
-    })
-
-    it('opens back at the default after the popup was closed with the chip on', async () => {
-        await mount()
-        await setWithoutArchived(true)
-        await act(async () => component.unmount())
-
-        await mount()
-        expect(archivedChip().props.selected).toBe(false)
     })
 
     it('does not fire a search when the archived chip is toggled with an empty term', async () => {
         await mount()
-        await setWithoutArchived(true)
+        await setIncludeArchived(false)
 
         expect(searchCalls).toHaveLength(0)
     })
 
-    it('does not fire a search merely by opening', async () => {
-        // The re-run effect must be seeded with the chip's default or every
-        // open would fire a search.
+    it('does not fire a search merely by opening with the chip on', async () => {
+        // The chip defaults to ON, so the re-run effect must be seeded with
+        // that default or every open would fire a search for an empty term.
         await mount()
 
         expect(searchCalls).toHaveLength(0)

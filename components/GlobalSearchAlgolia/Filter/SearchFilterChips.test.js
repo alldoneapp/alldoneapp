@@ -11,13 +11,14 @@
  * only by picking one as the scope).
  *
  * The archived toggle is NOT in that category any more. AT-2390 removed it as
- * an overlapping second archived control; AT-2524 brought it back and made the
- * all-projects search cover archived projects. AT-3371 turned the chip around:
- * it reads "Without archived", starts OFF like its siblings, and narrows the
- * search when it is turned on. It stays hidden where it could not mean that.
+ * an overlapping second archived control; AT-2524 brought it back as "Include
+ * archived" with a distinct meaning — the chip widens a group scope to active
+ * AND archived, while the picker's "All archived" scope searches archived only.
+ * What is pinned here now is that distinction: the chip renders for a group
+ * scope, is ON by default, and stays hidden where it could not mean anything.
  */
 import React from 'react'
-import { StyleSheet, TouchableOpacity } from 'react-native'
+import { StyleSheet } from 'react-native'
 import renderer, { act } from 'react-test-renderer'
 
 import {
@@ -44,7 +45,7 @@ import SearchFilterChips, {
 import { translate } from '../../../i18n/TranslationService'
 
 // The defaults mirror what GlobalSearchModal passes on open: a group scope,
-// every toggle off, "without archived" shown.
+// "only created by me" off, "include archived" ON and shown.
 const render = props => {
     let component
     act(() => {
@@ -54,8 +55,8 @@ const render = props => {
                 onOpenScope={jest.fn()}
                 createdByMeOnly={false}
                 onToggleCreatedByMe={jest.fn()}
-                withoutArchived={false}
-                onToggleWithoutArchived={jest.fn()}
+                includeArchived={true}
+                onToggleArchived={jest.fn()}
                 showArchivedChip={true}
                 openTasksOnly={false}
                 onToggleOpenTasks={jest.fn()}
@@ -98,8 +99,8 @@ describe('SearchFilterChips', () => {
     // results, and the chips used to be hidden, so archived and the others could not be reached
     // while typing (2026-12-14). They now stay as one horizontally scrolling row.
     it('keeps every chip in one horizontally scrolling row when singleRow is set', () => {
-        const onToggleWithoutArchived = jest.fn()
-        const component = render({ mobile: true, singleRow: true, onToggleWithoutArchived })
+        const onToggleArchived = jest.fn()
+        const component = render({ mobile: true, singleRow: true, onToggleArchived })
         const row = component.root.findByProps({ testID: 'global-search-filter-chip-row' })
 
         expect(row.props.horizontal).toBe(true)
@@ -108,7 +109,7 @@ describe('SearchFilterChips', () => {
         expect(component.root.findAllByType(ScopeChip)).toHaveLength(1)
         expect(component.root.findAllByType(ToggleChip)).toHaveLength(3)
         act(() => chipByTestID(component, 'search-filter-archived').props.onPress())
-        expect(onToggleWithoutArchived).toHaveBeenCalledTimes(1)
+        expect(onToggleArchived).toHaveBeenCalledTimes(1)
         act(() => component.unmount())
     })
 
@@ -128,18 +129,21 @@ describe('SearchFilterChips', () => {
         act(() => hidden.unmount())
     })
 
-    it('renders the archived chip directly in the row (AT-2524)', () => {
+    it('renders the archived chip directly in the row, selected by default (AT-2524)', () => {
         // "Directly" is the requirement: reachable without opening the scope
-        // picker, the same discoverability rule the created-by-me chip has.
+        // picker, the same discoverability rule the created-by-me chip already
+        // has. And it opens ON, so an all-projects search covers archived work
+        // unless the user narrows it.
         const component = render()
 
+        expect(chipByTestID(component, 'search-filter-archived').props.selected).toBe(true)
         expect(JSON.stringify(component.toJSON())).toContain(translate(ARCHIVED_CHIP_LABEL))
         act(() => component.unmount())
     })
 
     it('hides the archived chip when the modal says it cannot mean anything', () => {
-        // The modal owns the decision (single-project or all-archived scope, or a
-        // user with no archived projects); the row just honours it. Hidden rather
+        // The modal owns the decision (single-project scope, or a user with no
+        // archived projects at all); the row just honours it. Hidden rather
         // than inert: a chip that is visibly ON and changes nothing is worse
         // than no chip.
         const hidden = render({ showArchivedChip: false })
@@ -151,24 +155,14 @@ describe('SearchFilterChips', () => {
         act(() => hidden.unmount())
     })
 
-    it.each([false, true])('reflects "without archived" = %s in the chip and toggles on press', withoutArchived => {
-        const onToggleWithoutArchived = jest.fn()
-        const component = render({ withoutArchived, onToggleWithoutArchived })
-        const chip = chipByTestID(component, 'search-filter-archived')
+    it('reflects the archived state in the chip selection and toggles on press', () => {
+        const onToggleArchived = jest.fn()
+        const off = render({ includeArchived: false, onToggleArchived })
 
-        expect(chip.props.selected).toBe(withoutArchived)
-        // What a screen reader hears has to match the background.
-        expect(chip.findByType(TouchableOpacity).props['aria-checked']).toBe(withoutArchived)
-        act(() => chip.props.onPress())
-        expect(onToggleWithoutArchived).toHaveBeenCalledTimes(1)
-        act(() => component.unmount())
-    })
-
-    it('names the archived chip as an exclusion in every locale (AT-3371)', () => {
-        expect(ARCHIVED_CHIP_LABEL).toBe('Without archived')
-        expect(require('../../../i18n/translations/en.json')[ARCHIVED_CHIP_LABEL]).toBe('Without archived')
-        expect(require('../../../i18n/translations/de.json')[ARCHIVED_CHIP_LABEL]).toBe('Ohne Archivierte')
-        expect(require('../../../i18n/translations/es.json')[ARCHIVED_CHIP_LABEL]).toBe('Sin archivados')
+        expect(chipByTestID(off, 'search-filter-archived').props.selected).toBe(false)
+        act(() => chipByTestID(off, 'search-filter-archived').props.onPress())
+        expect(onToggleArchived).toHaveBeenCalledTimes(1)
+        act(() => off.unmount())
     })
 
     it('labels the scope chip for each group scope', () => {

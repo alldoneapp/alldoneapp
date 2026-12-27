@@ -7,8 +7,6 @@ const validContent = content =>
     ) &&
     (content.entryText === undefined || typeof content.entryText === 'string') &&
     (content.objectType === undefined || validId(content.objectType)) &&
-    // The assistant who acted, '' for a person; missing on rows saved before AT-3367.
-    (content.actorAssistantId === undefined || content.actorAssistantId === '' || validId(content.actorAssistantId)) &&
     (content.actionKey === undefined || typeof content.actionKey === 'string') &&
     (content.actionParams === undefined ||
         (content.actionParams &&
@@ -102,14 +100,8 @@ export const createAnnaActivityHistory = (storage = () => localStorage) => {
             const { source, ...savedNotice } = notice
             // Keep the original arrival/thread even if another tab already enriched this row.
             const original = this.append(userId, savedNotice)
-            const saved = original.content?.version === 1 ? original.content : null
-            // A row saved before AT-3367 only learns whose avatar it shows; its text stays as saved.
-            if (saved && (saved.actorAssistantId !== undefined || content.actorAssistantId === undefined))
-                return original
-            const entry = {
-                ...original,
-                content: saved ? { ...saved, actorAssistantId: content.actorAssistantId } : content,
-            }
+            if (original.content?.version === 1) return original
+            const entry = { ...original, content }
             if (!validNotice(entry, userId)) return notice
             try {
                 storage().setItem(userPrefix(userId) + encodeURIComponent(entry.id), JSON.stringify(entry))

@@ -764,27 +764,8 @@
     font-size: 12px;
     line-height: 1;
 }
-/* AT-3367: with the "Project · Actor" line on top, the card is a grid, so the badge stays centred on
-   the title line however many lines the names above it take. */
-.anna-activity-notice a.anna-activity-card-has-meta {
-    display: grid;
-    grid-template-columns: 22px minmax(0, 1fr);
-    gap: 3px 10px;
-}
-.anna-activity-card-has-meta > .anna-activity-content {
-    display: contents;
-}
-.anna-activity-card-has-meta > .anna-activity-content > * {
-    grid-column: 2;
-}
-.anna-activity-card-has-meta > .anna-activity-content > .anna-activity-head {
-    grid-row: 2;
-}
 .anna-activity-card.anna-activity-card-has-meta > .anna-activity-type {
-    grid-row: 2;
-    grid-column: 1;
-    align-self: center;
-    margin: -2px 0;
+    margin-top: 17px;
 }
 .anna-activity-card > .anna-activity-type[data-icon]::before {
     /* Decorative: the badge's aria-label names the type. */
@@ -887,67 +868,13 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
 }
-/* Only on a card from another project or actor (AT-3046). AT-3367: the project is a chip in its own
-   colour, each assistant has its avatar. The names stay in the text colour, readable on every tint
-   in both modes; on a narrow card the people wrap under the project instead of being cut off. */
+/* Only on a card from another project or actor (AT-3046), so it reads as a hint in blue. */
 .anna-activity-meta {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    min-width: 0;
-    margin-bottom: 2px;
-    gap: 4px 8px;
-    color: var(--anna-ink);
-    font-size: 11px;
-    line-height: 18px;
-}
-.anna-activity-meta > .anna-activity-project,
-.anna-activity-meta > .anna-activity-actor {
-    display: inline-flex;
-    flex: 0 1 auto;
-    align-items: center;
-    box-sizing: border-box;
-    min-width: 0;
-    max-width: 100%;
-    gap: 5px;
-}
-.anna-activity-meta > .anna-activity-project {
-    padding: 0 8px 0 6px;
-    border: 1px solid var(--anna-project, var(--anna-bezel));
-    border-radius: 999px;
-    background: var(--anna-project-tint, var(--anna-border));
-    font-weight: 500;
-}
-.anna-activity-project > .anna-project-dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    background: var(--anna-project, var(--anna-placeholder));
-}
-.anna-activity-actor > .anna-activity-avatar {
-    display: flex;
-    flex: none;
-    width: 18px;
-    height: 18px;
     overflow: hidden;
-    border-radius: 50%;
-    background: var(--anna-border);
-}
-.anna-activity-meta .anna-activity-meta-name {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
+    color: var(--anna-accent-text);
+    font-size: 10px;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-.anna-activity-meta > .anna-activity-meta-separator {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: pre;
 }
 .anna-messages {
     /* The conversation scrolls vertically only (AT-2917). Wide content owns its own
