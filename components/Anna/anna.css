@@ -1075,6 +1075,10 @@
     padding: 8px 0 max(8px, env(safe-area-inset-bottom));
     container: anna-composer / inline-size;
 }
+/* A notice above the field takes its room from a long draft, see ANNA_COMPOSER_MAX_HEIGHT. */
+.anna-composer:has(> .anna-muted, > .anna-error) {
+    --anna-composer-notice: 56px;
+}
 .anna-composer-slot {
     position: relative;
 }

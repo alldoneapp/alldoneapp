@@ -61,19 +61,7 @@ export async function drainMeetingQueue({ queue, owner, transcribe, persist, isA
             await queue.put(chunk)
         }
         if (!isActive()) return
-        let persisted
-        try {
-            persisted = await persist(chunk)
-        } catch (error) {
-            if (error?.message === 'note-pending') throw error
-            // The transcript exists (stored with the chunk above); only putting it into the note
-            // failed. Say so instead of surfacing a raw exception as "transmission or transcription
-            // pending" (AT-3218). The audio and its text stay queued for the next attempt.
-            const insertError = new Error('note-insert')
-            insertError.cause = error
-            throw insertError
-        }
-        if (!persisted) throw new Error('note-pending')
+        if (!(await persist(chunk))) throw new Error('note-pending')
         await queue.remove(chunk.id)
         onPending?.(--pending)
     }

@@ -9,41 +9,68 @@ const fixture = path.join(__dirname, '../anna-workspace')
 const baseline = process.argv.includes('--baseline')
 const output = path.join(__dirname, '.build', baseline ? 'baseline' : '')
 
+const PLUS = 'Select kind of file to add'
+const MODEL = 'Select model'
+const CALL = 'Talk with Carl Code Mentor'
+const SEND = 'Send message'
+
 async function geometry(page, name) {
     const toolbar = page.locator('.anna-composer-toolbar')
     const buttons = toolbar.locator('[aria-label="Dictate"], [role="button"], button')
     const boxes = await buttons.evaluateAll(nodes =>
-        nodes.map(node => {
-            const icon = node.firstElementChild.getBoundingClientRect()
-            return {
-                label: node.getAttribute('aria-label'),
-                ...node.getBoundingClientRect().toJSON(),
-                iconCenter: icon.y + icon.height / 2,
-            }
-        })
+        nodes
+            .filter(node => node.getClientRects().length)
+            .map(node => {
+                const icon = node.firstElementChild.getBoundingClientRect()
+                return {
+                    label: node.getAttribute('aria-label'),
+                    ...node.getBoundingClientRect().toJSON(),
+                    iconCenter: icon.y + icon.height / 2,
+                }
+            })
     )
     console.log(
         `${name}: ${boxes.map(box => `${box.label} ${box.width}x${box.height} center=${box.y + box.height / 2}, icon=${box.iconCenter}`).join('; ')}`
     )
     if (baseline) return
-    assert.equal(boxes.length, name.endsWith('offline') ? 3 : 4, 'available controls remain in the toolbar')
+    const state = name.split(' ').slice(1).join(' ')
+    // +, the model (AT-3162, a 32px chip icon) and Templates on the left; dictation, call and Send on the
+    // right. An empty draft has its mic in Send's place (AT-3025); offline there is no dictation.
+    const left = [PLUS, MODEL, 'Templates']
+    const right = state === 'empty' ? [CALL, 'Dictate'] : state === 'offline' ? [CALL, SEND] : ['Dictate', CALL, SEND]
+    const labels = boxes.map(box => (box.label.startsWith(MODEL) ? MODEL : box.label))
+    assert.deepEqual(labels, [...left, ...right], 'available controls remain in the toolbar, in order')
     const field = await page.locator('.anna-composer-field').boundingBox()
     const input = await page.locator('.anna-rich-composer').boundingBox()
+    const bar = await toolbar.boundingBox()
     const center = boxes[0].y + boxes[0].height / 2
     assert(input.y + input.height <= boxes[0].y, 'toolbar remains below the input as it expands')
-    for (const box of boxes) {
-        assert.equal(box.width, 40, `${box.label}: full 40px touch width`)
-        assert.equal(box.height, 40, `${box.label}: full 40px touch height`)
+    for (const [index, box] of boxes.entries()) {
+        if (labels[index] === MODEL) assert.deepEqual([box.width, box.height], [32, 32], 'model: 32px chip icon')
+        // Templates shows its icon in a 36px box in a narrow composer, its name beside it in a wide one.
+        else if (labels[index] === 'Templates')
+            assert(box.height >= 32 && box.width >= 36, `Templates: ${box.width}x${box.height}`)
+        else assert.deepEqual([box.width, box.height], [40, 40], `${box.label}: full 40px touch target`)
         assert(Math.abs(box.y + box.height / 2 - center) <= 1, `${box.label}: target is vertically centered`)
         assert(Math.abs(box.iconCenter - center) <= 1, `${box.label}: icon is vertically centered`)
         assert(box.x >= field.x && box.x + box.width <= field.x + field.width, 'control stays inside composer')
+        // The offline notice and one line of text do not fit in 306px; nothing can be sent then anyway.
+        const height = page.viewportSize().height
+        if (state !== 'offline' || height >= 320)
+            assert(box.y + box.height <= height, `${box.label}: a long draft never pushes it off screen`)
         assert(box.y >= field.y && box.y + box.height <= field.y + field.height, 'toolbar stays below input')
     }
-    const plusIndex = boxes.findIndex(box => box.label === 'Select kind of file to add')
-    if (plusIndex) assert.equal(boxes[1].x - boxes[0].x - boxes[0].width, 8, 'left controls retain 8px spacing')
-    const [plus, phone, send] = boxes.slice(plusIndex)
-    assert.equal(send.x - phone.x - phone.width, 8, 'right controls retain 8px spacing')
-    assert(plus.x + plus.width + 8 <= phone.x, 'left and right controls do not overlap')
+    // The narrowest composers close their gaps to 4px (anna.css, `anna-composer` up to 340px).
+    const gap = (await page.locator('.anna-composer').boundingBox()).width <= 340 ? 4 : 8
+    const gapAfter = index => boxes[index + 1].x - boxes[index].x - boxes[index].width
+    for (let index = 0; index < boxes.length - 1; index++) {
+        if (index === left.length - 1) assert(gapAfter(index) >= gap, 'left and right controls do not overlap')
+        else assert.equal(gapAfter(index), gap, `${boxes[index].label}: ${gap}px to the next control`)
+    }
+    const last = boxes[boxes.length - 1]
+    assert(Math.abs(last.x + last.width - bar.x - bar.width) <= 1, 'the last control ends the row')
+    // The chat card's notch (`::after`) points into the gap beside the screen on purpose.
+    await page.addStyleTag({ content: '.anna-conversation::after { display: none !important; }' })
     assert(await page.locator('.anna-conversation').evaluate(node => node.scrollWidth <= node.clientWidth))
 }
 
@@ -89,6 +116,8 @@ async function main() {
             [390, 844],
             [320, 568],
             [568, 320],
+            // A small phone with its keyboard open.
+            [375, 306],
         ]
         for (const [width, height] of measurements) {
             const page = await browser.newPage({ viewport: { width, height }, hasTouch: width <= 760 })
@@ -108,7 +137,7 @@ async function main() {
             const menu = page.getByText('Select kind of file to add', { exact: true })
             await geometry(page, `${width}x${height} empty`)
             const emptyInputHeight = (await page.locator('.anna-rich-composer').boundingBox()).height
-            assert(await send.isDisabled(), 'empty draft cannot send')
+            assert.equal(await send.count(), 0, 'an empty draft has the mic in place of Send')
             if (width === 390 || width === 1440) {
                 await page.screenshot({
                     path: path.join(output, `${width}-${baseline ? 'before' : 'after'}-empty.png`),

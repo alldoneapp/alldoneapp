@@ -8,6 +8,7 @@ import TopBarMobile from '../../components/TopBar/TopBarMobile/TopBarMobile'
 import AssistantModeButton from '../../components/Anna/AssistantModeButton'
 import SidebarAnnaButton from '../../components/SidebarMenu/SectionsTop/SidebarAnnaButton'
 import AnnaChatNavigationContext from '../../components/Anna/AnnaChatNavigationContext'
+import { AnnaSidebarModeContext } from '../../components/Anna/AnnaShellSidebarContext'
 import AnnaWorkspaceNavigationContext from '../../components/Anna/AnnaWorkspaceNavigationContext'
 import { restoreAnnaLayout, setAnnaMode } from '../../utils/annaMode'
 import { GlobalOverlayFixture, OverlayLaunchers } from './overlay-fixture'
@@ -168,6 +169,7 @@ function WorkspaceNavigationFixture() {
 }
 function AssistantEntryFixture() {
     const openChat = useContext(AnnaChatNavigationContext)
+    const sidebarMode = useContext(AnnaSidebarModeContext)
     const trackFocus = new URLSearchParams(window.location.search).has('assistantFocus')
     const buttons = (
         <>
@@ -175,20 +177,22 @@ function AssistantEntryFixture() {
         </>
     )
     if (!trackFocus) return buttons
+    const tracked = open => () => {
+        open()
+        const log = document.querySelector('.anna-messages')
+        // Inspect the real action before returning to either button's tap
+        // handler. Native event listeners can run microtasks between phases.
+        window.__assistantOpeningTap = {
+            focused: !!document.activeElement?.matches('.anna-rich-composer .ql-editor'),
+            latest: !!log?.clientHeight && log.scrollHeight - log.scrollTop - log.clientHeight < 2,
+        }
+    }
     return (
-        <AnnaChatNavigationContext.Provider
-            value={() => {
-                openChat()
-                const log = document.querySelector('.anna-messages')
-                // Inspect the real action before returning to either button's tap
-                // handler. Native event listeners can run microtasks between phases.
-                window.__assistantOpeningTap = {
-                    focused: !!document.activeElement?.matches('.anna-rich-composer .ql-editor'),
-                    latest: !!log?.clientHeight && log.scrollHeight - log.scrollTop - log.clientHeight < 2,
-                }
-            }}
-        >
+        <AnnaChatNavigationContext.Provider value={tracked(openChat)}>
             {buttons}
+            <AnnaSidebarModeContext.Provider value={{ ...sidebarMode, onOpenChat: tracked(sidebarMode.onOpenChat) }}>
+                <SidebarAnnaButton />
+            </AnnaSidebarModeContext.Provider>
         </AnnaChatNavigationContext.Provider>
     )
 }

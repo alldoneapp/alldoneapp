@@ -384,9 +384,15 @@ async function showChat(page) {
 }
 async function closeChat(page) {
     await showChat(page)
-    if (isPhone(page)) await pickScreen(page, 'alldone')
-    else await page.getByTestId('anna-chat-close').click()
+    // Both has the chat's X; the chat alone (and a phone) leaves through Alldone in its screen picker.
+    if (await page.locator('.anna-stage-bar').count()) await page.getByTestId('anna-chat-close').click()
+    else await pickScreen(page, 'alldone')
     await page.locator('.anna-fullscreen').waitFor()
+}
+// Desktop: from the chat alone to Both. Only this button and a click in the chat open it (AT-3361).
+async function openBoth(page) {
+    await page.getByTestId('anna-open-both').click()
+    await page.locator('.anna-stage-bar').waitFor()
 }
 async function selectWorkspaceSurface(page, surface) {
     if (await page.locator('.anna-fullscreen').count()) await page.evaluate(() => window.zoomAnna(true))
@@ -415,17 +421,24 @@ async function checkSurfaceSelectorLayout(page, width) {
     await page.goto(`http://127.0.0.1:${server.address().port}/projects/tasks/open?assistant=1&vm=1&floating=1`)
     const chat = page.getByLabel('Message Carl Code Mentor')
     await chat.fill('Keep this mobile draft')
-    const picker = page.locator('.anna-header-picker select')
+    const picker = screenPicker(page)
     assert.equal(await page.locator('.anna-workspace-switcher').count(), 0)
-    assert.equal(await page.locator('.anna-header').count(), 1)
     assert.equal(await picker.isVisible(), true)
     if (width > 760) {
-        await selectWorkspaceSurface(page, 'browser')
-        await selectWorkspaceSurface(page, 'alldone')
-        assert.equal(await page.locator('.anna-zoom-active').count(), 1, 'Desktop retains split mode')
+        // Both: the picker sits in the bar above the screen, the chat has no header (AT-3308).
+        assert.equal(await page.locator('.anna-stage-bar').count(), 1)
+        assert.equal(await page.locator('.anna-header').count(), 0)
+        for (const surface of ['browser', 'alldone']) {
+            await selectWorkspaceSurface(page, surface)
+            await assertSelectedSurface(page, surface)
+            assert.equal(await page.locator('.anna-stage-bar').count(), 1, `${surface} keeps Both`)
+            assert.equal(await readInput(chat), 'Keep this mobile draft')
+        }
+        console.info(`PASS ${width}px: the screen picker switches screens beside the chat; draft kept`)
         return
     }
     const header = page.locator('.anna-header')
+    assert.equal(await header.count(), 1)
     const originalUrl = new URL(page.url())
     assert.ok((await header.boundingBox()).height <= 80, 'Only one header row')
     await page.screenshot({ path: path.join(BUILD, `compact-chat-${width}.png`) })
@@ -436,7 +449,10 @@ async function checkSurfaceSelectorLayout(page, width) {
         assert.equal(await page.locator('.anna-workspace-switcher').count(), 0)
         const bounds = await header.boundingBox()
         const stage = await page.locator('.anna-stage').boundingBox()
-        assert.equal(bounds.y, 0, 'Header stays at the top of the viewport')
+        // Alldone's own phone bar is the first line, the chat's row the second.
+        const phoneBar = await page.locator('.anna-phone-bar').boundingBox()
+        assert.equal(phoneBar.y, 0, 'The phone bar stays at the top of the viewport')
+        assert.equal(bounds.y, phoneBar.y + phoneBar.height, 'The chat row follows it')
         assert.ok(bounds.y + bounds.height <= stage.y + 1, 'Header occupies its own row above the surface')
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
         await picker.focus()
@@ -723,77 +739,128 @@ async function checkDictation(page, width) {
 async function checkLaunchLayout(page, width) {
     const origin = `http://127.0.0.1:${server.address().port}`
     const preferenceKey = 'anna-mobile-layout:v1'
+    const wide = width > 760
+    // What is in front, by what a person can use: the chat, Alldone, or both.
+    const shown = async () => {
+        const chat = await page.getByLabel('Message Carl Code Mentor').isVisible()
+        const alldone = await page.getByLabel('Workspace draft').isVisible()
+        return chat && alldone ? 'split' : chat ? 'chat' : alldone ? 'alldone' : 'none'
+    }
+    const expectShown = async (expected, reason) => {
+        const selector = { split: '.anna-stage-bar', chat: '.anna-conversation[aria-hidden="false"]' }
+        await page.locator(selector[expected] || '.anna-fullscreen').waitFor()
+        assert.equal(await shown(), expected, reason)
+        const layout = expected === 'split' ? '1' : expected === 'chat' ? 'chat' : null
+        // A phone has one pane: its Both shows the chat.
+        if (wide) assert.equal(new URL(page.url()).searchParams.get('assistant'), layout, reason)
+    }
+    const saved = () => page.evaluate(key => localStorage.getItem(key), preferenceKey)
     for (const layout of ['split', 'chat', 'alldone']) {
-        // An explicit layout link is authoritative, even with an older preference.
+        // An explicit layout link is authoritative, even with an older preference, and survives a reload.
         const setting = layout === 'split' ? '1' : layout === 'chat' ? 'chat' : '0'
         await page.goto(`${origin}/?assistant=${setting}`)
         await page.locator('.anna-shell').waitFor()
-        assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), layout)
-
-        // A fresh document at the installed PWA's start_url has no layout parameter.
-        await page.goto(`${origin}/?utm_source=web_app_manifest`)
+        assert.equal(await saved(), layout)
+        await page.reload()
         await page.locator('.anna-shell').waitFor()
-        assert.equal(await page.locator('.anna-fullscreen').count(), Number(layout === 'alldone'))
-        assert.equal(await page.locator('.anna-chat-only').count(), Number(layout === 'chat'))
-        assert.equal(await page.getByLabel('Message Carl Code Mentor').isVisible(), layout !== 'alldone')
-        assert.equal(
-            await page.getByLabel('Workspace draft').isVisible(),
-            layout === 'alldone' || (layout === 'split' && width > 760)
-        )
-        assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), layout)
+        assert.equal(await shown(), layout === 'split' && !wide ? 'chat' : layout, `A reload keeps ${layout}`)
+
+        // A fresh document at the installed PWA's start_url has no layout parameter: the saved home mode
+        // decides (AT-3356; the assistant when none is set), whatever this device showed last. Never Both.
+        await page.goto(`${origin}/?utm_source=web_app_manifest`)
+        await expectShown('chat', `No mode set, last shown ${layout}`)
+        assert.equal(await saved(), 'chat')
+        await page.goto(`${origin}/?assistant=${setting}`)
+        await page.goto(`${origin}/?utm_source=web_app_manifest&homeMode=app`)
+        await expectShown('alldone', `App first, last shown ${layout}`)
+        await page.goto(`${origin}/?assistant=${setting}`)
+        await page.goto(`${origin}/?utm_source=web_app_manifest&homeMode=assistant`)
+        await expectShown('chat', `Agent first, last shown ${layout}`)
+        // An opened link is not a start: it shows its page.
+        await page.goto(`${origin}/projects/tasks/open`)
+        await expectShown('alldone', 'A link to a page opens the page')
     }
 
-    // Exercise the actual controls as well as explicit links, then cold-launch again.
-    await page.getByText('Zoom out to assistant', { exact: true }).click()
+    // The actual controls, then cold launches again.
     await page.goto(`${origin}/`)
-    await page.getByLabel('Message Carl Code Mentor').waitFor()
-    if (width > 760) {
-        await page.getByRole('button', { name: 'Hide workspace — chat only' }).click()
+    await expectShown('chat', 'Start')
+    if (wide) {
+        await openBoth(page)
+        await expectShown('split', 'The Both button')
         await page.goto(`${origin}/`)
-        await page.locator('.anna-chat-only').waitFor()
-        await page.getByRole('button', { name: 'Show workspace', exact: true }).click()
+        await expectShown('chat', 'Both is not restored by a start')
+        await openBoth(page)
+        await page.getByTestId('anna-screen-close').click()
+        await expectShown('chat', "The screen's X leaves the assistant alone")
+        await openBoth(page)
+        await page.getByTestId('anna-chat-close').click()
+        await expectShown('alldone', "The chat's X leaves Alldone alone")
+        await page.goto(`${origin}/`)
+        await expectShown('chat', 'Start')
     }
     await closeChat(page)
-    await page.goto(`${origin}/`)
-    await page.locator('.anna-fullscreen').waitFor()
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), 'alldone')
-    console.info(`PASS ${width}px: PWA cold launch restores split/chat/closed layouts and remembers pane controls`)
+    await expectShown('alldone', 'Alldone in the picker leaves the chat')
+    assert.equal(await saved(), 'alldone')
+    console.info(
+        `PASS ${width}px: links and reloads keep their layout; a cold launch follows the home mode, never Both`
+    )
 }
 
 async function checkAssistantLayouts(page, width) {
+    const wide = width > 760
     await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1&vm=1`)
     const chat = page.getByLabel('Message Carl Code Mentor')
     await chat.fill('Keep the conversation draft')
     const chatNode = await chat.elementHandle()
-    assert.equal(await page.locator('.anna-shell > header').count(), 0)
-    const header = await page.locator('.anna-header').boundingBox()
-    assert.ok(header.height <= 64, 'The header fits in one compact row')
-    if (width > 760) {
+    if (wide) {
+        const strip = await page.getByTestId('anna-top-strip').boundingBox()
+        const card = await page.locator('.anna-conversation').boundingBox()
         const stage = await page.locator('.anna-stage').boundingBox()
-        assert.equal(stage.y, 0, 'Workspace starts at the top of the window')
-        assert.ok(header.x + header.width <= stage.x, 'Header belongs entirely to the chat pane')
+        const bar = await page.locator('.anna-stage-bar').boundingBox()
+        assert.equal(strip.y, 0, 'The strip is the first line of the window')
+        assert.ok(strip.y + strip.height <= stage.y, 'Both cards start below the strip')
+        assert.equal(stage.y, card.y, 'Both cards start at the same height')
+        assert.ok(card.x + card.width <= stage.x, 'The cards do not overlap')
+        assert.equal(await page.locator('.anna-header').count(), 0, 'The chat card has no header (AT-3308)')
+        assert.ok(bar.height <= 64, "The screen's bar is one compact row")
+        assert.ok(bar.x >= stage.x && bar.x + bar.width <= stage.x + stage.width, 'and belongs to the screen')
     } else {
-        assert.equal(await page.locator('.anna-pane-toggle-right').count(), 0)
+        // The phone's own bar, then the chat's row across the window.
+        const bar = await page.locator('.anna-phone-bar').boundingBox()
+        const header = await page.locator('.anna-shell > .anna-header').boundingBox()
+        assert.equal(bar.y, 0)
+        assert.equal(header.y, bar.y + bar.height)
+        assert.ok(header.height <= 80, 'The header fits in one compact row')
+        assert.equal(await page.locator('.anna-pane-toggle').count(), 0, 'No Both on a phone')
         await showWorkspace(page)
     }
     await page.getByLabel('Workspace draft').fill('Keep the workspace draft')
     const editorNode = await page.getByLabel('Workspace draft').elementHandle()
     await showChat(page)
-    if (width > 760) {
-        await page.getByRole('button', { name: 'Hide workspace — chat only' }).click()
+    const showChatAlone = async () => {
+        await page.getByTestId('anna-screen-close').click()
+        await page.locator('.anna-chat-only').waitFor()
+    }
+    if (wide) {
+        await showChatAlone()
         assert.equal(await page.getByLabel('Workspace draft').isVisible(), false)
         assert.equal(await page.locator('.anna-divider').isVisible(), false)
+        const header = await page.locator('.anna-header').boundingBox()
+        const layout = await page.locator('.anna-layout').boundingBox()
+        assert.ok(header.height <= 64, 'The header fits in one compact row')
+        assert.ok(header.x >= layout.x && header.x + header.width <= layout.x + layout.width)
         await page.evaluate(() => window.__annaBrowserFixture('running'))
+        await page.waitForTimeout(300)
         assert.equal(await page.locator('.anna-chat-only').count(), 1, 'Background activity cannot reopen the pane')
-        await page.getByRole('button', { name: 'Show workspace', exact: true }).click()
-        assert.equal(await page.locator('.anna-header-picker select').inputValue(), 'alldone')
+        await openBoth(page)
+        await assertSelectedSurface(page, 'alldone')
         assert.equal(await readInput(chatNode), 'Keep the conversation draft')
         await page.getByText('Open global dialog', { exact: true }).click()
         await page.getByLabel('Global dialog draft').fill('Keep this dialog draft')
         const dialogNode = await page.getByLabel('Global dialog draft').elementHandle()
-        await page.getByRole('button', { name: 'Hide workspace — chat only' }).click()
+        await showChatAlone()
         assert.equal(await page.getByLabel('Global dialog draft').isVisible(), false)
-        await page.getByRole('button', { name: 'Show workspace', exact: true }).click()
+        await openBoth(page)
         assert.equal(await readInput(dialogNode), 'Keep this dialog draft')
         await page.getByText('Close dialog', { exact: true }).click()
     }
@@ -804,20 +871,22 @@ async function checkAssistantLayouts(page, width) {
     await page.getByText('Zoom out to assistant', { exact: true }).click()
     assert.equal(await readInput(chatNode), 'Keep the conversation draft')
     assert.equal(await readInput(editorNode), 'Keep the workspace draft')
-    if (width > 760) {
+    if (wide) {
         const divider = page.locator('.anna-divider')
+        const initial = await divider.getAttribute('aria-valuenow')
         await divider.focus()
         await page.keyboard.press('ArrowRight')
         const preferred = await divider.getAttribute('aria-valuenow')
-        await page.getByRole('button', { name: 'Hide workspace — chat only' }).click()
+        assert.notEqual(preferred, initial, 'The arrow key moves the divider')
+        await showChatAlone()
         await page.screenshot({ path: path.join(BUILD, `chat-only-${width}.png`) })
         await page.reload()
         await page.locator('.anna-chat-only').waitFor()
-        await page.getByRole('button', { name: 'Show workspace', exact: true }).click()
+        await openBoth(page)
         assert.equal(await divider.getAttribute('aria-valuenow'), preferred)
     }
     const geometry = await page
-        .locator('.anna-header')
+        .locator(wide ? '.anna-stage-bar' : '.anna-header')
         .evaluate(el => ({ width: el.clientWidth, scrollWidth: el.scrollWidth }))
     assert.ok(geometry.scrollWidth <= geometry.width + 1, JSON.stringify(geometry))
     await page.screenshot({ path: path.join(BUILD, `new-layout-${width}.png`) })
@@ -827,14 +896,22 @@ async function checkAssistantLayouts(page, width) {
 }
 
 async function checkActivityNotices(page, width) {
+    const wide = width > 760
     await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1`)
     await page.getByLabel('Message Carl Code Mentor').waitFor()
-    if (width <= 760) assert.equal(await page.getByLabel('20 open tasks today').innerText(), '20')
-    else assert.equal(await page.locator('.anna-header-tasks').count(), 0)
+    const tasksToday = page.getByTestId('anna-tasks-today')
+    // "Tasks today" is in the chat's header row; Both has none, Alldone beside the chat shows the tasks.
+    if (wide) assert.equal(await tasksToday.count(), 0)
+    else {
+        assert.equal(await tasksToday.getAttribute('aria-label'), '20 open tasks today')
+        assert.equal(await tasksToday.locator('.anna-tasks-today-count').textContent(), '20')
+    }
     await page.evaluate(() => {
         const now = Date.now()
         window.__annaActivity({
             sidebarNumbers: { p1: { demo: 123 } },
+            // A card opens only objects of a project this session can select.
+            loggedUserProjectsMap: { p1: { id: 'p1', name: 'Launch', index: 0 } },
             followedFeedsAmount: 1,
             followedFeedsData: {
                 p1: [
@@ -856,41 +933,62 @@ async function checkActivityNotices(page, width) {
             },
         })
     })
-    await page.getByText('New chat message: Sprint planning', { exact: true }).waitFor()
-    await page.getByText('created task: Discuss the visit with Daniela', { exact: true }).waitFor()
-    await page
+    // One card per object (AT-3046): its name, what happened, and the message's text.
+    const cardOf = name =>
+        page.locator('.anna-activity-notice').filter({
+            has: page.locator('.anna-activity-title').getByText(name, { exact: true }),
+        })
+    const taskCard = cardOf('Discuss the visit with Daniela')
+    const chatCard = cardOf('Sprint planning')
+    await taskCard.getByText('created task', { exact: true }).waitFor()
+    await chatCard.getByText('Reply', { exact: true }).waitFor()
+    await chatCard
         .getByText('Review finished. Two decisions need your input before we can release the next version.', {
             exact: true,
         })
         .waitFor()
     assert.equal(await page.locator('.anna-activity-notice').count(), 2)
-    const header = await page.locator('.anna-header').boundingBox()
-    const badge = width <= 760 ? await page.getByLabel('123 open tasks today').boundingBox() : null
-    const picker = await page.locator('.anna-header-picker').boundingBox()
-    // AT-3045: the workspace picker is the last control; the first right-hand control bounds the left group.
-    const controls = await page.locator('.anna-header-right > *').first().boundingBox()
-    const brand = await page.locator('.anna-brand').boundingBox()
-    assert.ok(brand.height <= 20, 'Assistant name stays on one line (AT-3040)')
-    if (badge) {
-        assert.ok(badge.x >= brand.x + brand.width - 1, 'Badge follows assistant name')
-        assert.ok(badge.x + badge.width <= controls.x, 'Badge must not overlap header controls')
+    if (wide) {
+        const bar = await page.locator('.anna-stage-bar').boundingBox()
+        const picker = await screenPicker(page).boundingBox()
+        const close = await page.getByTestId('anna-screen-close').boundingBox()
+        assert.ok(picker.x >= bar.x && picker.x + picker.width <= close.x, 'The picker does not reach the X')
+        assert.ok(close.x + close.width <= bar.x + bar.width, "The X stays inside the screen's bar")
     } else {
-        assert.equal(await page.locator('.anna-header-tasks').count(), 0)
-        assert.ok(brand.x + brand.width <= controls.x, 'Assistant name must not overlap header controls')
+        assert.equal(await tasksToday.locator('.anna-tasks-today-count').textContent(), '123')
+        const header = await page.locator('.anna-header').boundingBox()
+        const tasks = await tasksToday.boundingBox()
+        const focus = await page.locator('.anna-focus-get').boundingBox()
+        const picker = await page.locator('.anna-header-picker').boundingBox()
+        assert.ok(tasks.x >= header.x, 'The task count starts inside the header')
+        assert.ok(tasks.x + tasks.width <= focus.x, 'The count does not reach the focus task')
+        assert.ok(focus.x + focus.width <= picker.x, 'The focus task does not reach the picker')
+        assert.ok(picker.x + picker.width <= header.x + header.width, 'The picker stays inside the header (AT-3045)')
     }
-    assert.ok(controls.x <= picker.x, 'Workspace picker sits at the far right (AT-3045)')
-    assert.ok(picker.x + picker.width <= header.x + header.width, 'Header stays inside chat pane')
-    assert.equal(await page.locator('.anna-conversation').evaluate(node => node.scrollWidth <= node.clientWidth), true)
+    assert.deepEqual(await chatOverflow(page), { overflow: 0 }, 'Nothing is wider than the chat card')
     await page.screenshot({ path: path.join(BUILD, `activity-${width}.png`) })
-    await page.getByText('created task: Discuss the visit with Daniela', { exact: true }).click()
-    await page.waitForURL(url => url.pathname === '/projects/p1/user/demo/updates/followed')
-    if (width <= 760) await showChat(page)
-    await page.getByText('New chat message: Sprint planning', { exact: true }).click()
-    await page.waitForURL(url => url.pathname === '/projects/p1/user/demo/chats/followed')
-    if (width <= 760) await showChat(page)
+    // A card about messages opens the task's chat popup in place (AT-3244): no navigation, same view.
+    const before = page.url()
+    await chatCard.locator('a').click()
+    const popup = page.getByTestId('task-chat-popup')
+    await popup.waitFor()
+    assert.equal(await popup.getAttribute('data-target'), 'p1/tasks/chat1')
+    assert.equal(page.url(), before)
+    assert.equal(await page.locator('.anna-conversation').getAttribute('aria-hidden'), 'false')
+    await popup.getByRole('button', { name: 'Close popup' }).click()
+    await popup.waitFor({ state: 'detached' })
+    // A card about a change opens the object itself: beside the chat, or in front of it on a phone.
+    await taskCard.locator('a').click()
+    await page.waitForURL(url => url.pathname === '/projects/p1/tasks/task1/properties')
+    await page.locator('.anna-stage[aria-hidden="false"]').waitFor()
+    assert.equal(
+        await page.locator('.anna-conversation').getAttribute('aria-hidden'),
+        String(!wide),
+        'Both on desktop, the task in front on a phone'
+    )
     await closeChat(page)
-    await page.waitForURL(url => url.pathname === '/projects/tasks/open')
-    console.info(`PASS ${width}px: substantive activity/chat previews, feature links, task badge and header geometry`)
+    assert.equal(new URL(page.url()).pathname, '/projects/p1/tasks/task1/properties', 'Leaving the chat keeps the page')
+    console.info(`PASS ${width}px: activity cards, chat popup in place, object link, task count and header geometry`)
 }
 
 async function checkNoteWidth(page, width) {
@@ -983,10 +1081,7 @@ async function checkAssistantOpenFocus(page, width) {
     await page.waitForFunction(() => !!localStorage.getItem('alldone.annaConversation.v1:demo:p1'))
     for (const entry of ['top-bar', 'sidebar']) {
         await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=0&assistantFocus=1`)
-        const button =
-            entry === 'top-bar'
-                ? page.getByTestId('top-bar-assistant-mode')
-                : page.getByTestId('sidebar-assistant-entry').getByRole('button')
+        const button = page.getByTestId(entry === 'top-bar' ? 'top-bar-assistant-mode' : 'sidebar-anna-button')
         const open = async () => {
             await page.evaluate(() => (window.__assistantOpeningTap = null))
             if (mobile) await button.tap()
@@ -996,10 +1091,13 @@ async function checkAssistantOpenFocus(page, width) {
         // First opening mounts the cached composer synchronously.
         await open()
         const input = page.getByLabel('Message Carl Code Mentor')
+        // On a touch screen the keyboard would cover the chat that just opened: the chat itself takes the
+        // focus and the person taps the composer to type (iPhone Duo, 2026-12-11).
         await page.waitForFunction(
-            () => document.querySelector('.anna-rich-composer .ql-editor') === document.activeElement
+            selector => document.querySelector(selector) === document.activeElement,
+            mobile ? '.anna-conversation' : '.anna-rich-composer .ql-editor'
         )
-        if (mobile) assert.equal((await page.evaluate(() => window.__assistantOpeningTap)).focused, true)
+        assert.equal((await page.evaluate(() => window.__assistantOpeningTap)).focused, !mobile)
         const chatNode = await input.elementHandle()
         await input.fill('Keep my unsent message')
         const draft = await readInput(chatNode)
@@ -1023,7 +1121,7 @@ async function checkAssistantOpenFocus(page, width) {
         )
         await open()
         const tap = await page.evaluate(() => window.__assistantOpeningTap)
-        assert.deepEqual(tap, { focused: true, latest: true })
+        assert.deepEqual(tap, { focused: !mobile, latest: true })
         assert.equal(await input.evaluate((node, original) => node === original, chatNode), true)
         assert.equal(await readInput(chatNode), draft)
         assert.equal(
@@ -1059,7 +1157,10 @@ async function checkAssistantOpenFocus(page, width) {
             })
             await closeChat(page)
             await open()
-            assert.deepEqual(await page.evaluate(() => window.__assistantOpeningTap), { focused: true, latest: true })
+            assert.deepEqual(await page.evaluate(() => window.__assistantOpeningTap), {
+                focused: !mobile,
+                latest: true,
+            })
         }
         // The global mode switch is used by zoom/URL-based navigation, outside
         // the shared top-bar/sidebar action. It must also discard old positions.
@@ -1073,7 +1174,9 @@ async function checkAssistantOpenFocus(page, width) {
             const log = document.querySelector('.anna-messages')
             return log.scrollHeight - log.scrollTop - log.clientHeight < 2
         })
-        for (const layout of ['chat', '1']) {
+        // Back or Forward to an entry of the chat shows its latest message; one left in Both never turns
+        // Both on by itself, Alldone stays in front (AT-3361).
+        for (const layout of ['1', 'chat']) {
             await page.locator('.anna-messages').evaluate(log => {
                 log.scrollTop = 0
                 log.dispatchEvent(new Event('scroll'))
@@ -1085,6 +1188,12 @@ async function checkAssistantOpenFocus(page, width) {
                 history.replaceState(null, '', url)
                 window.dispatchEvent(new PopStateEvent('popstate'))
             }, layout)
+            if (layout === '1') {
+                await page.waitForTimeout(100)
+                assert.equal(await page.locator('.anna-fullscreen').count(), 1, 'Going back never opens Both')
+                assert.equal(new URL(page.url()).searchParams.has('assistant'), false)
+                continue
+            }
             await page.waitForFunction(() => {
                 const log = document.querySelector('.anna-messages')
                 return log.clientHeight > 0 && log.scrollHeight - log.scrollTop - log.clientHeight < 2
@@ -1103,7 +1212,10 @@ async function checkAssistantOpenFocus(page, width) {
             await showWorkspace(page)
             await page.evaluate(() => (window.__assistantOpeningTap = null))
             await page.getByTestId('top-bar-assistant-mode').tap()
-            assert.deepEqual(await page.evaluate(() => window.__assistantOpeningTap), { focused: true, latest: true })
+            assert.deepEqual(await page.evaluate(() => window.__assistantOpeningTap), {
+                focused: !mobile,
+                latest: true,
+            })
             // Resizing must respect a user who deliberately reads older messages.
             await page.locator('.anna-messages').evaluate(log => {
                 log.scrollTop = 0
@@ -1127,12 +1239,14 @@ async function checkAssistantOpenFocus(page, width) {
         await page.locator('.anna-composer-skeleton').waitFor({ state: 'visible' })
         if (!retainFocus) {
             if (mobile) await showWorkspace(page)
+            else await openBoth(page)
             await page.getByLabel('Workspace draft').focus()
         }
         await page.getByLabel('Message Carl Code Mentor').waitFor({ state: 'attached' })
         if (retainFocus) {
             await page.waitForFunction(
-                () => document.querySelector('.anna-rich-composer .ql-editor') === document.activeElement
+                selector => document.querySelector(selector) === document.activeElement,
+                mobile ? '.anna-conversation' : '.anna-rich-composer .ql-editor'
             )
         } else {
             assert.equal(
@@ -1339,26 +1453,30 @@ async function checkCallAudioControls(page, width) {
     )
 }
 
-// AT-2903/AT-3034: the assistant picker at the top left switches the chat to another project and
-// its assistant. AT-3055: it is the only switch; the composer shows no project chip.
+// AT-2903/AT-3034: the assistant picker switches the chat to another project and its assistant. It sits
+// first in the composer's toolbar. AT-3055: it is the only switch; the composer shows no project chip.
 async function checkProjectSwitcher(page, width) {
     await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1&projects=1`)
-    const picker = page.locator('.anna-header-left .anna-assistant-picker')
+    const picker = page.locator('.anna-composer-toolbar .anna-assistant-picker')
     await picker.waitFor({ state: 'visible' })
     await page.locator('.anna-composer-toolbar').waitFor({ state: 'visible' })
     // AT-3024: "Automatic" (the default assistant) is the default selection.
     assert.equal(await picker.getAttribute('aria-label'), 'Assistant: Carl Code Mentor')
-    // AT-3029/AT-3032: + and Templates on the left; mic, call and send on the right. An empty draft
-    // shows its mic in Send's place instead (AT-3025), so it has no separate Send button.
+    // AT-3029/AT-3032/AT-3162: the assistant, +, the model and Templates on the left; mic, call and send on
+    // the right. An empty draft shows its mic in Send's place instead (AT-3025), so it has no Send button.
     const TEMPLATES = '[data-testid="assistant-task-search-button"]'
     const EMPTY_ORDER = [
+        '.anna-assistant-picker',
         '[aria-label="Select kind of file to add"]',
+        '[aria-label^="Select model"]',
         TEMPLATES,
         '.anna-voice-button',
         '[aria-label="Dictate"]',
     ]
     const TYPED_ORDER = [
+        '.anna-assistant-picker',
         '[aria-label="Select kind of file to add"]',
+        '[aria-label^="Select model"]',
         TEMPLATES,
         '[aria-label="Dictate"]',
         '.anna-voice-button',
@@ -1390,8 +1508,8 @@ async function checkProjectSwitcher(page, width) {
             return {
                 chipInComposer,
                 templatesLabel: templates.textContent.replace(/\p{Co}/gu, '').trim(),
-                // ANNA_TEMPLATES_COMPACT_WIDTH: icon only in a composer narrower than 360px.
-                templatesExpected: composer.width < 360 ? '' : 'Templates',
+                // Icon only in a composer narrower than 460px while it carries the assistant picker.
+                templatesExpected: composer.width < 460 ? '' : 'Templates',
                 composerWidth: composer.width,
                 templatesName: templates.getAttribute('aria-label'),
                 inside: items.every(item => item.left >= box.left - 1 && item.right <= box.right + 1),
@@ -1489,7 +1607,7 @@ async function checkProjectSwitcher(page, width) {
     await product.waitFor()
     assert.equal(await readInput(product), 'Unsent for the product team', 'The draft survives the switch')
     assert.equal(await picker.getAttribute('aria-label'), 'Assistant: Alldone CTO')
-    await page.getByLabel('Alldone CTO – Latest messages').waitFor()
+    assert.equal(await picker.locator('.anna-composer-assistant-avatar').textContent(), 'A')
     await page.waitForFunction(() =>
         [...document.querySelectorAll('.anna-date-divider')].some(node => node.textContent.includes('Alldone CTO'))
     )
@@ -1503,8 +1621,11 @@ async function checkProjectSwitcher(page, width) {
     await picker.click()
     await page.locator('.anna-project-option', { hasText: 'Carl Code Mentor' }).click()
     await page.getByLabel('Message Carl Code Mentor').waitFor()
-    const sections = await page.locator('.anna-date-divider').allTextContents()
-    assert.ok(sections.at(-1).includes('Launch'), JSON.stringify(sections))
+    // The chat shows only the chosen project's own thread (AT-3036). The default project's needs no
+    // project name above it, so the other project's divider goes.
+    assert.equal(await picker.getAttribute('aria-label'), 'Assistant: Carl Code Mentor')
+    await page.locator('.anna-date-divider', { hasText: 'Alldone Product' }).waitFor({ state: 'detached' })
+    await page.getByText('Please organize the launch and keep me updated.', { exact: true }).waitFor()
     console.info(
         `PASS ${width}px: no composer chip, assistant picker menu in the window, assistant switch, draft kept, reload and switch back`
     )

@@ -15,6 +15,12 @@ const Delta = ReactQuill.Quill.import('delta')
 // AT-3262: the field rests at one 24px line (it rested at two until 2026-12-11) and grows as the
 // text wraps, up to `maxHeight`. anna.css gives the editor the same `min-height`.
 export const ANNA_COMPOSER_MIN_HEIGHT = 24
+// A short page (a small phone in landscape, or one with its keyboard open) has less than 35% left:
+// the bars above, the edge of the messages and the composer's own toolbar take about 254px. A longer
+// draft scrolls inside the field there instead of pushing + and Send below the edge of the screen.
+// `--anna-composer-notice` (anna.css) is the room of an offline or error line above the field.
+export const ANNA_COMPOSER_MAX_HEIGHT =
+    'min(240px, 35dvh, max(24px, 100dvh - var(--app-keyboard-inset, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 254px - var(--anna-composer-notice, 0px)))'
 
 // Reuse the chat editor's picker, embeds and serialization. Anna keeps its own
 // dictation controls and send lifecycle, including concurrent messages/retries.
@@ -133,7 +139,7 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
                 focusOnInitialText={false}
                 autoExpand
                 fixedHeight={height}
-                maxHeight="min(240px, 35dvh)"
+                maxHeight={ANNA_COMPOSER_MAX_HEIGHT}
                 onContentSizeChange={(_, naturalHeight) => setHeight(Math.max(ANNA_COMPOSER_MIN_HEIGHT, naturalHeight))}
                 characterLimit={CHAT_INPUT_LIMIT_IN_CHARACTERS}
                 otherFormats={['image', 'attachment', 'customImageFormat', 'videoFormat']}

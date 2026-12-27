@@ -53,6 +53,11 @@ module.exports = (config, webpack) => ({
             /(AnnaWorkspaceHighlight|useAnnaMessageReadState|VoiceMicrophoneStatus|AssistantVoiceCallButton|MentionsModal\/GoalProgress|TopBar\/TopBarStatisticArea|TopBar\/NotificationArea|\/ChatsButton)$/,
             path.join(__dirname, 'empty.js')
         ),
+        // The real popup is checked by at3244; here only which chat it opens for.
+        new webpack.NormalModuleReplacementPlugin(
+            /RichCommentModal\/TaskChatPopup$/,
+            path.join(__dirname, 'task-chat-popup.js')
+        ),
         new webpack.NormalModuleReplacementPlugin(
             /ChatsView\/ChatDV\/EditorView\/MessageItemBody$/,
             path.join(__dirname, 'message.js')

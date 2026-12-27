@@ -1576,24 +1576,6 @@
 [data-note-editor] .ql-container {
     padding-inline: 0;
 }
-/* AT-3218: the last resort after every overflow stage is folded (notesToolbarOverflow.js) is a
-   second row, never controls pushed past the edge where they cannot be seen or clicked. A bar
-   that fits stays the single 56px row it always was. */
-[data-note-editor] #toolbar.ql-toolbar.ql-snow {
-    flex-wrap: wrap;
-    row-gap: 4px;
-    height: auto;
-    min-height: 56px;
-}
-.ql-toolbar-editors-slot {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    width: 0;
-    flex-grow: 1;
-    min-width: 0;
-    overflow: hidden;
-}
 [data-note-editor] .ql-editor.ql-blank::before {
     inset-inline: var(--note-editor-gutter, 0px);
     padding-inline: 0;

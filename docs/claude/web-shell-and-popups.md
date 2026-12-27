@@ -1312,12 +1312,13 @@ unchanged. Pinned by the AT-3346 blocks of `AnnaConversation.test.js` and `AnnaC
 and by `browser-tests/at3346` (real Quill in Chromium and WebKit, simulated keyboard).
 
 **Anna composer toolbar order (AT-3029, AT-3032).** Like the assistant line's composer:
-`.anna-composer-tools` (left) holds + then **Templates**; `.anna-composer-actions` (right,
+`.anna-composer-tools` (left) holds the assistant picker (moved here from the header), +, the model
+button (AT-3162) and **Templates**; `.anna-composer-actions` (right,
 `flex: none`) holds mic, call, send. With an empty draft the small mic hides and the AT-3025
 send-slot mic takes Send's place, so the right group reads call, mic (`voice-and-dictation.md`).
 Offline hides the mic only. Templates is the assistant line's own `AssistantTaskSearchButtonWrapper`
 (same list, same pre-configured task run), not a copy. Below a 360px composer
-(`ANNA_TEMPLATES_COMPACT_WIDTH`, measured on the form) it shows only its icon, keeping its accessible
+(`ANNA_TEMPLATES_COMPACT_WIDTH`, measured on the form; 460px beside the assistant picker) it shows only its icon, keeping its accessible
 name, so the row fits at 320px. Anna passes it `position` (open upwards) and a window-sized
 `getPopoverViewport`. Without a viewport, any popover is clamped to `window.__alldoneWorkspaceViewport`
 and the list opened inside the workspace pane, away from its button. The same applies to any other
@@ -1327,7 +1328,9 @@ popup put in the Anna chat pane: pass a viewport.
 keyboard open): the blank second line under the placeholder cost height. `ANNA_COMPOSER_MIN_HEIGHT`
 (24, `AnnaChatComposer.js`) and the `.anna-rich-composer .ql-editor` `min-height` in `anna.css`
 must stay equal: the editor's `scrollHeight` (which includes the CSS min-height) feeds
-`fixedHeight`. Wrapping still grows the field up to `min(240px, 35dvh)`; the empty box is 98px
+`fixedHeight`. Wrapping still grows the field up to `min(240px, 35dvh)`, and never past what a short
+page has left (`ANNA_COMPOSER_MAX_HEIGHT`, 2026-12-27: at 568x320 a long draft pushed + and Send below
+the screen; pinned by `browser-tests/at2739`); the empty box is 98px
 (was 122px). A call's `.anna-call-audio` covers exactly that resting box (AT-2779: no layout jump
 when a call starts or ends), so inside `.anna-composer-field` its summary is ONE 24px row (22px
 meters, label beside the clock); decided with the product owner instead of letting the box grow
@@ -1340,7 +1343,7 @@ project chip (AT-2903; on the field's top edge since AT-3032). The product owner
 "Dont show the project tag in the assistant mode chat input field. Its enough to just select the
 assistant at the top." `AnnaShell` no longer passes `renderProjectSwitcher`, `AnnaConversation` has
 no `.anna-composer-project` slot, and the CSS that reserved room for the chip is gone, so the field
-keeps its chip-less geometry at every width. The assistant picker at the top left is the only
+keeps its chip-less geometry at every width. The assistant picker (now first in the composer's toolbar) is the only
 switch, with the same state and `selectProjectFromChat`. Accepted consequence: a project the
 default assistant answers in can no longer be picked in the chat (the picker lists assistants);
 it is still reached from the assistant line, a jump to another project's chat or the workspace.

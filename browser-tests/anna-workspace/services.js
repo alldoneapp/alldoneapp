@@ -62,6 +62,8 @@ const data = {
     [`chatObjects/p1/chats/${chat.id}`]: chat,
     'users/demo/private/annaConversation': { projectId: 'p1', chatId: chat.id, assistantId: 'a1' },
     'feedsObjectsLastStates/p1/tasks/task1': { name: 'Discuss the visit with Daniela' },
+    'items/p1/tasks/task1': { name: 'Discuss the visit with Daniela' },
+    'items/p1/tasks/chat1': { name: 'Sprint planning' },
     'chatObjects/p1/chats/chat1': { title: 'Sprint planning', type: 'tasks' },
     'chatComments/p1/tasks/chat1/comments/message1': {
         creatorId: 'a1',
@@ -114,6 +116,7 @@ const getState = () => {
             ? getResponsiveLayoutState({
                   width: viewport.width,
                   preferCompactNavigation: viewport.active,
+                  underStrip: !isAnnaPhoneWindow(),
                   route: 'NotesDetailedView',
               })
             : {}),
@@ -251,7 +254,12 @@ export const commentOutbox = {
 export const getDb = () => ({
     runTransaction: fn => fn({ get: ref => ref.get(), set: (ref, patch) => ref.set(patch) }),
     doc: path => ({
-        get: async () => ({ exists: !!data[path], data: () => data[path] }),
+        get: async options => {
+            // A cold account has nothing in Firestore's own cache either.
+            if (options?.source === 'cache' && new URLSearchParams(window.location.search).has('coldConversation'))
+                throw Object.assign(new Error('Not in the cache'), { code: 'unavailable' })
+            return { exists: !!data[path], data: () => data[path] }
+        },
         onSnapshot: (...args) => {
             const callback = args.find(value => typeof value === 'function')
             listeners.set(path, callback)

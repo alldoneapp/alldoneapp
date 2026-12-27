@@ -127,11 +127,6 @@ export const measureToolbarWidths = element => {
 
     let contentWidth = 0
     let measuredAnyChild = false
-    // AT-3218: once every stage is folded the bar wraps onto a second row instead of pushing the
-    // recording buttons past the edge. A wrapped group sits inside the bar's width, so its right
-    // edge alone would read as "fits" and the bar would expand again; its width counts as overflow.
-    let firstRowBottom = null
-    let wrappedWidth = 0
     const children = element.children || []
     for (let i = 0; i < children.length; i++) {
         const child = children[i]
@@ -141,19 +136,8 @@ export const measureToolbarWidths = element => {
         // or the collapsed bar would still measure as overflowing and never come back.
         if (!childRect || (childRect.width === 0 && childRect.height === 0)) continue
         measuredAnyChild = true
-        if (firstRowBottom === null) {
-            firstRowBottom = isUsableNumber(childRect.bottom) ? childRect.bottom : undefined
-        } else if (
-            isUsableNumber(firstRowBottom) &&
-            isUsableNumber(childRect.top) &&
-            childRect.top >= firstRowBottom - OVERFLOW_TOLERANCE_PX
-        ) {
-            wrappedWidth += childRect.width
-            continue
-        }
         contentWidth = Math.max(contentWidth, childRect.right - rect.left)
     }
-    if (wrappedWidth > 0) contentWidth = Math.max(contentWidth, availableWidth) + wrappedWidth
 
     if (!measuredAnyChild && isUsableNumber(element.scrollWidth)) contentWidth = element.scrollWidth
 

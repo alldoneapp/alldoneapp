@@ -13,7 +13,6 @@ const ERROR_KEYS = {
     'capture-interrupted': 'Meeting microphone interrupted',
     'resource-exhausted': 'Meeting microphone gold error',
     'note-pending': 'Meeting microphone note pending',
-    'note-insert': 'Meeting microphone insert error',
     offline: 'Meeting microphone offline error',
     internal: 'Meeting microphone service error',
     unavailable: 'Meeting microphone service error',

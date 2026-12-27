@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import Delta from 'quill-delta'
 import fs from 'fs'
 import path from 'path'
-import AnnaChatComposer, { ANNA_COMPOSER_MIN_HEIGHT } from './AnnaChatComposer'
+import AnnaChatComposer, { ANNA_COMPOSER_MAX_HEIGHT, ANNA_COMPOSER_MIN_HEIGHT } from './AnnaChatComposer'
 import { insertAttachmentInsideEditor, insertFilesAsAttachments } from '../Feeds/CommentsTextInput/textInputHelper'
 
 let mockInputProps, mockEditor
@@ -266,12 +266,20 @@ describe('resting height', () => {
         return Number(rule.match(/min-height:\s*(\d+)px/)[1])
     }
 
+    it('leaves room for the toolbar on a short page, also above the keyboard', () => {
+        // The browser check (browser-tests/at2739, 568x320 and 375x306) measures the result.
+        expect(ANNA_COMPOSER_MAX_HEIGHT.startsWith('min(240px, 35dvh, max(24px, 100dvh - ')).toBe(true)
+        expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('var(--app-keyboard-inset, 0px)')
+        expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('env(safe-area-inset-bottom, 0px)')
+        expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('var(--anna-composer-notice, 0px)')
+    })
+
     it('rests at one 24px line and follows the text up and down', () => {
         render()
         expect(ANNA_COMPOSER_MIN_HEIGHT).toBe(24)
         expect(mockInputProps.fixedHeight).toBe(24)
         expect(mockInputProps.autoExpand).toBe(true)
-        expect(mockInputProps.maxHeight).toBe('min(240px, 35dvh)')
+        expect(mockInputProps.maxHeight).toBe(ANNA_COMPOSER_MAX_HEIGHT)
         act(() => mockInputProps.onContentSizeChange(300, 72))
         expect(mockInputProps.fixedHeight).toBe(72)
         act(() => mockInputProps.onContentSizeChange(300, 24))

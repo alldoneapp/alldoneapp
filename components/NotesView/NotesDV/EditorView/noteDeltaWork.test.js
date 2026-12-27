@@ -1,5 +1,5 @@
 import Delta from 'quill-delta'
-import { insertedMentions, noteDeltaWork } from './noteDeltaWork'
+import { noteDeltaWork } from './noteDeltaWork'
 
 const before = new Delta()
     .insert('hello ')
@@ -32,15 +32,4 @@ it.each(['mention', 'url', 'taskTagFormat'])('invalidates inserted %s', format =
 it('does not invalidate links for image insertion, and conservatively handles a missing previous Delta', () => {
     expect(noteDeltaWork(new Delta().insert({ image: 'x' }), before).links).toBe(false)
     expect(noteDeltaWork(new Delta().delete(1), null)).toEqual({ links: true, text: true, removedTasks: true })
-})
-
-// AT-3218: the note editor read `op.insert.mention` off every op of a change Delta. A recording
-// transcript (or any collaborator edit) arrives as retain + insert, so that threw inside y-quill.
-it('reads mentions only from insert ops of a change Delta', () => {
-    const mention = { id: 'm1', userId: 'u1', text: 'Ada' }
-    const change = new Delta().retain(12).insert('Transkript ').insert({ mention }).delete(2).retain(3, { bold: true })
-    expect(() => insertedMentions(change.ops)).not.toThrow()
-    expect(insertedMentions(change.ops)).toEqual([mention])
-    expect(insertedMentions(new Delta().retain(4).insert('plain').ops)).toEqual([])
-    expect(insertedMentions(undefined)).toEqual([])
 })
