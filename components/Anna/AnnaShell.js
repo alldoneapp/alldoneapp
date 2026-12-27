@@ -400,7 +400,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const mobile = useMobilePane()
     // A desktop window too narrow for Alldone beside the chat (with its collapsed sidebar) shows one
     // or the other, like a phone does: `mobilePane` says which. The strip then offers App and the
-    // assistant only, and Both returns by itself once the window is wide enough again.
+    // assistant only. Widening it again brings back a Both that was on screen before, never a new one
+    // (`bothShown` below).
     const narrow = !mobile && !splitFits
     // Read by `present` after its navigation, which may finish after a resize.
     const narrowRef = useRef(narrow)
@@ -571,10 +572,19 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             requestGeneration.current++
             setSurface(`app:${view.viewId}`)
             if (auto && singlePane) return
+            if (!active && !mobile) {
+                // "Open in assistant mode" in an embed window: the assistant alone with the app in
+                // front in its one card. Both opens only from the chat or its button.
+                focusAfterSwitch.current = 'workspace'
+                previousLayout.current = 'chat'
+                setAnnaLayout('chat')
+                setMobilePane('workspace')
+                return
+            }
             if (singlePane) focusAfterSwitch.current = 'workspace'
             bringScreenForward()
         },
-        [singlePane, bringScreenForward]
+        [active, mobile, singlePane, bringScreenForward]
     )
     // The view's own "show in chat" button: close the pane and show Alldone again. The view stays
     // mounted, so its card reopens it as it was.
@@ -771,14 +781,15 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             flushSync(() => {
                 setVisited(true)
                 setMobilePane('chat')
-                if (options?.layout) setAnnaLayout(options.layout)
-                else setAnnaMode(true)
+                // The assistant alone. A phone has no Both: there 'split' only means that a screen may
+                // come in front of the chat, and `bothShown` keeps it from becoming Both on unfolding.
+                setAnnaLayout(options?.layout || (mobile ? 'split' : 'chat'))
             })
             focusAfterSwitch.current = null
             focusChatInput()
             chatConversation.current?.scrollToLatest()
         },
-        [focusChatInput]
+        [focusChatInput, mobile]
     )
     const showAlldoneNavigation = useCallback(() => {
         if (!active) return
@@ -788,7 +799,9 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         else focusAfterSwitch.current = 'workspace'
         setSurface('alldone')
         setMobilePane('workspace')
-        setAnnaLayout('split')
+        // From the chat (its "View Premium") Alldone opens beside it. With a screen of the one card in
+        // front the press came from Alldone's own sidebar there, which never opens Both.
+        if (!visibleWorkspace) setAnnaLayout('split')
     }, [active, visibleWorkspace, surface])
     // Anna only starts with the chat in front, however it was entered (Home, the sidebar, a link, Back).
     const previousLayout = useRef(layoutMode)
@@ -796,6 +809,22 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         if (layoutMode === 'chat' && previousLayout.current !== 'chat') setMobilePane('chat')
         previousLayout.current = layoutMode
     }, [layoutMode])
+    // Both only ever opens by a click. The layout can be 'split' without Both having been on screen: on
+    // a phone or in a window too narrow for it. When the room appears (the iPhone Duo unfolds, the
+    // window widens), that stays the assistant alone with the same pane in front. A Both the person had
+    // open before the window shrank comes back. After the effect above, whose record it corrects.
+    const roomForBoth = !mobile && !narrow
+    const bothShown = useRef(false)
+    const hadRoomForBoth = useRef(roomForBoth)
+    useLayoutEffect(() => {
+        const widened = roomForBoth && !hadRoomForBoth.current
+        hadRoomForBoth.current = roomForBoth
+        if (layoutMode !== 'split') bothShown.current = false
+        else if (widened && !bothShown.current) {
+            previousLayout.current = 'chat'
+            setAnnaLayout('chat')
+        } else if (roomForBoth) bothShown.current = true
+    }, [layoutMode, roomForBoth])
     // Shrinking the window from both to one shows the chat; the picker and App reach the rest.
     const showedBoth = useRef(!singlePane)
     useEffect(() => {
@@ -1502,18 +1531,16 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             </div>
         </header>
     )
-    // AT-3121: the Anna button at the top of the "Anna on top" sidebar. It opens the chat as it was
-    // last shown, alone or with Alldone beside it (alone the first time; Both and the X buttons switch
-    // between the two), and with the chat already open it goes back to it: the composer, the latest
-    // messages. A project, All projects or a section picked in the sidebar while Anna is alone leaves
-    // the chat for Alldone (`onLeaveChat`, which keeps the page); beside Alldone the chat stays.
+    // AT-3121: the Anna button at the top of the "Anna on top" sidebar. It opens the chat alone (Both
+    // only from its button or the chat), and with the chat already open it goes back to it: the
+    // composer, the latest messages. A project, All projects or a section picked in the sidebar while
+    // Anna is alone leaves the chat for Alldone (`onLeaveChat`, which keeps the page); beside Alldone
+    // the chat stays.
     // Through refs, so the context value only changes with what the sidebar shows.
-    const lastAnnaLayout = useRef('chat')
-    if (layoutMode === 'chat' || layoutMode === 'split') lastAnnaLayout.current = layoutMode
     const sidebarAnnaActions = useRef(null)
     sidebarAnnaActions.current = {
         open: () => {
-            if (!active) return selectLayout(mobile ? 'chat' : lastAnnaLayout.current)
+            if (!active) return selectLayout('chat')
             if (frontPane === 'workspace') backToChat()
             focusChatInput()
             chatConversation.current?.scrollToLatest()

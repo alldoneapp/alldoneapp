@@ -11,7 +11,8 @@
  * - the sidebar's assistant button opens the chat, Alldone in the screen picker (and "Tasks today" on
  *   desktop) leaves it, and neither saves a mode;
  * - the chat has no menu button for the app's sidebar, and shows the open tasks beside the focus task;
- * - so Home always leads back to the mode that was set, from both sides.
+ * - so Home always leads back to the mode that was set, from both sides;
+ * - Both opens by its button only: not by a start, the sidebar's button or unfolding a phone.
  * Every request that leaves the local server is aborted. Screenshots go to the given directory
  * (default `.build/`).
  *
@@ -195,6 +196,32 @@ async function checkDevice(browser, device, dark) {
     await goHome(run.page)
     await expectView(run.page, 'alldone', 'Home leads back to Alldone in the app mode')
     assert.deepEqual(await saved(run.page), [], `${label}: and the app mode stays`)
+    assert.deepEqual(run.errors, [], `${label}: page errors`)
+    await run.context.close()
+
+    // Both only opens by a click: not by a start on a device that last showed it, not by the sidebar's
+    // button after it was left, and not by unfolding a phone.
+    run = await open(browser, device, { homeMode: 'assistant', deviceLayout: 'split', dark })
+    await expectView(run.page, 'chat', 'a start after Both opens the assistant alone')
+    if (wide) {
+        await run.page.getByTestId('anna-open-both').click()
+        await expectView(run.page, 'split', 'the Both button opens Both')
+        // The harness has no X on the Duo: its store takes the phone navigation beside the chat there.
+        if (await run.page.getByTestId('anna-chat-close').count()) {
+            await run.page.getByTestId('anna-chat-close').click()
+            await expectView(run.page, 'alldone', 'the chat’s X leaves Both')
+            await sidebarAssistant(run.page)
+            await expectView(run.page, 'chat', 'the sidebar button opens the assistant alone after Both')
+        }
+    }
+    if (!wide) {
+        await pickAlldone(run.page)
+        await sidebarAssistant(run.page)
+        await expectView(run.page, 'chat', 'the assistant on the phone')
+        await run.page.setViewportSize(DEVICES['duo-inner-landscape'].viewport)
+        await expectView(run.page, 'chat', 'unfolding shows the assistant alone')
+        await shot(run.page, `${label}-unfolded`)
+    }
     assert.deepEqual(run.errors, [], `${label}: page errors`)
     await run.context.close()
 
