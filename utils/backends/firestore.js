@@ -4068,7 +4068,7 @@ export function mapUserData(userId, user) {
         // Kept unset (null) when the user never picked a mode, so it follows
         // DEFAULT_SIDEBAR_NAVIGATION_MODE through the SidebarNavigationModes helpers (AT-3122).
         sidebarNavigationMode: user.sidebarNavigationMode || null,
-        // Null until the person sets a mode, so it follows getHomeMode (utils/homeMode.js, AT-3356).
+        // Null until the person picks a mode, so it follows getHomeMode (utils/homeMode.js, AT-3356).
         homeMode: user.homeMode || null,
         sidebarExpanded: user.sidebarExpanded ? user.sidebarExpanded : SIDEBAR_COLLAPSED,
         gold: user.gold ? user.gold : 0,

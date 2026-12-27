@@ -3,8 +3,6 @@ import { ScrollView, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import { createRoot } from 'react-dom/client'
 import AnnaShell from '../../components/Anna/AnnaShell'
-import { AnnaPhoneLayoutContext } from '../../components/Anna/AnnaTopStripContext'
-import TopBarMobile from '../../components/TopBar/TopBarMobile/TopBarMobile'
 import AssistantModeButton from '../../components/Anna/AssistantModeButton'
 import SidebarAnnaButton from '../../components/SidebarMenu/SectionsTop/SidebarAnnaButton'
 import AnnaChatNavigationContext from '../../components/Anna/AnnaChatNavigationContext'
@@ -192,15 +190,6 @@ function AssistantEntryFixture() {
         </AnnaChatNavigationContext.Provider>
     )
 }
-// AT-3356: Alldone's own phone bar, where TopBarContainer draws it (its Home button leads back).
-function PhoneBarFixture() {
-    if (!useContext(AnnaPhoneLayoutContext)) return null
-    return (
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
-            <TopBarMobile />
-        </div>
-    )
-}
 function Fixture() {
     const [dialog, setDialog] = useState(false)
     const [notifications, setNotifications] = useState(false)
@@ -220,12 +209,9 @@ function Fixture() {
                 <WorkspaceNavigationFixture />
                 {/* AT-3356: the sidebar's assistant button, the way from the app into the assistant. */}
                 {new URLSearchParams(window.location.search).has('homeMode') && (
-                    <>
-                        <div style={{ width: 263, paddingTop: 80, background: 'var(--ad-Surface, #ffffff)' }}>
-                            <SidebarAnnaButton />
-                        </div>
-                        <PhoneBarFixture />
-                    </>
+                    <div style={{ width: 263, background: 'var(--ad-Surface, #ffffff)' }}>
+                        <SidebarAnnaButton />
+                    </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', background: 'white' }}>
                     <AssistantEntryFixture />

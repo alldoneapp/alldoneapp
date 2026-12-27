@@ -474,6 +474,20 @@ hook takes `focusField` (`focusComposerAtEnd`) and calls it when that press ends
 mouseup / touchend, on the document, since the box grows under the finger), still inside the tap,
 as iOS needs to raise the keyboard. Only a press that started while it rested as one row does this.
 
+**The tap that opens the one-row composer must not blur it again (AT-3360, 2026-12-27).** Karsten,
+iPhone Duo, iOS app, iOS 27.3 or newer: in the task comment popup every tap on the field only made the
+keyboard flicker. The hook focuses the editor on `pointerup`, before the tap is over; the browser
+still sends the tap's `mousedown`/`click` to the same spot of the screen. If they arrive after the
+keyboard has shrunk the page (678 to 306px), the popup's composer (y 600) is no longer there: the
+`mousedown` hits `<html>`, blurs the editor and counts as a press outside, so the box is one row again
+and the next tap does the same. iPhones taller than 720px never use the one-row composer. The hook
+now cancels the `touchend` of exactly that tap, and ignores its mouse events if they come anyway, until
+the next press or for `TAP_MOUSE_EVENTS_IGNORE_MS`. Taps in the open composer and real mouse presses
+stay with the browser. The assistant line shares the hook. Pinned by
+`useCompactAssistantComposer.test.js` and `node browser-tests/at3360/run.js [--webkit]`. The late
+mouse events are simulated there; that iOS sends them this late is inferred from the symptom, not
+measured on a device.
+
 **The composer box outline (AT-3031).** The assistant line's composer box rests on a 1px
 `colors.UtilityBlue150` border (adaptive: light pastel blue / blue mixed into the dark surface;
 `Grey300` vanished on the `Grey200` card). While the editor has focus, `assistantInput.css` turns
@@ -698,14 +712,14 @@ leads into the assistant. This replaces `AnnaViewSwitch` (removed) and every "sw
 notes below.
 
 - **The field** is `users/{uid}.homeMode`, `assistant` or `app` (`utils/homeMode.js`,
-  `setUserHomeMode`). New accounts get `assistant` (`getNewDefaultUser`), and an account without the
-  field counts as `assistant` too (`getHomeMode`; decided with the product owner). Never derive it from
-  the view shown last: Home then only leads to the view already open.
-- **Only the setting changes the mode**: "Home opens" in Settings > Customizations
-  (`Properties/HomeMode.js`). The first version (live for a few hours on 2026-12-27) saved the mode on
-  every explicit switch (sidebar button, assistant line, "Tasks today", Alldone in the picker, the chat's
-  X). On a phone those are nearly all the ways between the views, so Home always stayed in the current
-  one (reported on the iPhone Duo). Now they only switch the view and Home leads back.
+  `setUserHomeMode`). New accounts get `assistant` (`getNewDefaultUser`). Accounts from before the
+  field have none and nothing is written for them: `getHomeMode` falls back to the view this device
+  last showed, until the person picks a mode once.
+- **Only an explicit choice saves a mode.** `assistant`: the sidebar's button and the assistant line's
+  (`openChat`). `app`: "Tasks today", Alldone in the screen picker while the chat is alone, the chat
+  card's ✕ in Both and the assistant line's close button (`switchToApp`). Passing through (search,
+  chats, updates, gold, a project, the focus task, a link, browser Back, opening Both) saves nothing,
+  so Home still leads back.
 - **Home** (`TopBar/HomeButton`, told by `AnnaHomeContext`) opens the chat alone at its latest message
   or the open tasks of all projects (`goHome`), also from Both. It never changes the mode. The
   open-task badge shows only where Home opens the tasks. Outside AnnaShell (shared links) the context
@@ -719,7 +733,7 @@ notes below.
   ways to the app there are "Tasks today" and Alldone in the picker.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,
   `annaMode.test.js`, `HomeButton.test.js`, `LoggedUserSidebarBody.test.js`, `ContactsHelper.test.js`
-  `HomeMode.test.js` and `browser-tests/at3356` (desktop, phone and the Duo's displays, light and dark).
+  and `browser-tests/at3356` (desktop and phone, light and dark).
 
 **Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top

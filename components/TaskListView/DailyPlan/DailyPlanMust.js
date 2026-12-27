@@ -31,7 +31,7 @@ export function MustIntro({ throughput, proposedCount }) {
     )
 }
 
-/** Takes every Must and Should away, no other priority. Stays in place when there is none, so the list does not jump. */
+/** Switches every Must and Should off. Stays in place when there is none, so the list does not jump. */
 export function ClearPrioritiesButton({ disabled, onPress }) {
     return (
         <TouchableOpacity

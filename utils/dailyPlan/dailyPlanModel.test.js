@@ -29,9 +29,6 @@ import {
     isMilestoneImminent,
     proposeMust,
     togglePriority,
-    clearPriorities,
-    isEmptiedByUser,
-    keepConfirmedMust,
     resolveTaskMilestone,
     toDestinationKey,
 } from './dailyPlanModel'
@@ -583,42 +580,6 @@ describe('the Must list', () => {
         const byId = Object.fromEntries(sent.map(item => [item.taskId, [item.decision, item.priority]]))
         // Only a Should that was taken away says so: the server leaves a plain `keep` alone.
         expect(byId).toEqual({ s1: ['plan', 'must_do'], s2: ['keep', 'none'], x: ['plan', 'should_do'] })
-    })
-
-    it('taking all away covers every row, so a later proposal cannot fill the list again (AT-3359)', () => {
-        const { candidates, projectIds } = build({
-            product: {
-                m: task('m', { priority: 'must_do' }),
-                could: task('could', { priority: 'could_do' }),
-                x: task('x'),
-                o: task('o', { priority: 'must_do', isObservedTask: true, dueDateByObserversIds: { u1: NOW } }),
-            },
-        })
-        const all = ['m', 'could', 'x'].map(id => `product:${id}`)
-        const before = buildMustView(candidates, projectIds, new Map([['product:m', 'yourMust']]))
-        expect(isEmptiedByUser(before)).toBe(false)
-        const overrides = clearPriorities(before, {})
-        expect(Object.keys(overrides).sort()).toEqual([...all].sort())
-        const after = buildMustView(candidates, projectIds, new Map(all.map(key => [key, 'ranked'])), overrides)
-        expect([after.mustCount, after.shouldCount, isEmptiedByUser(after)]).toEqual([0, 0, true])
-        // Never anything there: not the user's doing, so a later proposal may still come.
-        const plain = candidates.filter(candidate => candidate.taskId === 'x')
-        expect(isEmptiedByUser(buildMustView(plain, projectIds, new Map()))).toBe(false)
-    })
-
-    it('a confirmed choice stands: only the stored Must tasks, no focus task, nobody else’s (AT-3359)', () => {
-        const { candidates } = build(
-            {
-                product: {
-                    m: task('m', { priority: 'must_do' }),
-                    s: task('s', { priority: 'should_do' }),
-                    focus: task('focus'),
-                    o: task('o', { priority: 'must_do', isObservedTask: true, dueDateByObserversIds: { u1: NOW } }),
-                },
-            },
-            { focusTaskId: 'focus' }
-        )
-        expect([...keepConfirmedMust(candidates)]).toEqual([['product:m', 'yourMust']])
     })
 
     it('a very long list never loses a task whose priority changes', () => {
