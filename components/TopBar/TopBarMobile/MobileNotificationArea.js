@@ -28,6 +28,7 @@ import {
 } from '../topBarNavSelection'
 import ChatsButton from '../ChatsButton'
 import StatusColumnMoreButton from './StatusColumnMoreButton'
+import { GLOBAL_SEARCH_BUTTON_DATASET } from '../../GlobalSearchAlgolia/globalSearchButton'
 
 // `columnButtonSize`: in the iPhone Duo's status-bar column (StatusColumnBar), the buttons stacked as
 // circles of that size. `inRow` (AT-3318): the same circles side by side, in the status bar's strip
@@ -103,6 +104,7 @@ export default function MobileNotificationArea({
                 onPress={onPressSearch}
                 accessible={false}
                 testID="top-bar-search-button"
+                dataSet={GLOBAL_SEARCH_BUTTON_DATASET}
             >
                 <Icon size={24} name={'search'} color={theme.searchIcon} />
             </TouchableOpacity>

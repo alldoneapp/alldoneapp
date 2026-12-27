@@ -21,8 +21,8 @@ import { STATUS_COLUMN_GOLD_HEIGHT } from '../TopBar/StatusColumn/statusColumnLa
  * statistics and quota on the left, search, chats and updates on the right, and in the middle the
  * Home button (AT-3356; it replaced the assistant | App switch), which opens the assistant or the open
  * tasks, by the person's saved mode. In assistant mode a click on anything left or right of it
- * (gold, statistics, search, chats, updates) first leaves the chat for the app (`onLeaveChat`), and
- * then does what it always does there. `showTasksStatistics`: the done-task count, where the window
+ * (gold, statistics, chats, updates) first leaves the chat for the app (`onLeaveChat`), and
+ * then does what it always does there; search opens over the assistant instead (AT-3368). `showTasksStatistics`: the done-task count, where the window
  * has the room. Where the strip spans the window
  * (`showLogo`: assistant mode, and screens without a top bar slot) it starts with Alldone's logo, at
  * the spot where the sidebar shows it in the App view; like the sidebar's, it opens All projects,
@@ -48,8 +48,8 @@ export default function AnnaTopStrip(props) {
     return <AnnaStripRow {...props} />
 }
 
-// In the column: everything but Home belongs to the app, so in assistant mode it leaves the chat
-// first, as the strip's sides do. The logo stays out: the sidebar has it.
+// In the column: everything but Home and search belongs to the app, so in assistant mode it leaves the
+// chat first, as the strip's sides do. The logo stays out: the sidebar has it.
 function AnnaStripColumn({ column, onLeaveChat }) {
     const buttonStyle = {
         width: column.buttonSize,

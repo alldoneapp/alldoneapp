@@ -10,6 +10,7 @@ import {
     MODAL_WIDTH_S,
     MODAL_WIDTH_WIDE_MAX,
 } from '../components/styles/modals'
+import { setWorkspaceViewport } from '../utils/workspaceViewport'
 
 let latest
 
@@ -277,5 +278,26 @@ describe('isSheetPresentation', () => {
     it('keeps the popover in a short window with a mouse', () => {
         setScreen({ touch: false, height: 600 })
         expect(isSheetPresentation(1200)).toBe(false)
+    })
+
+    // AT-3368: global search over the assistant, whose Alldone pane is hidden or a part of the window.
+    it('measures the window instead of the Alldone pane when windowScoped', () => {
+        setWindowSize(1440, 900)
+        act(() => setWorkspaceViewport({ top: 60, left: 860, width: 560, height: 820 }))
+        try {
+            renderProbe({ size: 'WIDE' })
+            expect(latest).toMatchObject({ isSheet: true, windowWidth: 560, portalInsets: { left: 860 } })
+
+            renderProbe({ size: 'WIDE', windowScoped: true })
+            expect(latest).toMatchObject({
+                isSheet: false,
+                windowWidth: 1440,
+                windowHeight: 900,
+                width: MODAL_WIDTH_WIDE_MAX,
+                portalInsets: { top: 0, left: 0, right: 0, bottom: 0 },
+            })
+        } finally {
+            act(() => setWorkspaceViewport(null))
+        }
     })
 })

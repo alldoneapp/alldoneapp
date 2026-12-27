@@ -3,7 +3,7 @@ import { View } from 'react-native'
 
 import ProjectHeader from '../Common/ProjectHeader'
 import MentionsContacts from '../../../Feeds/CommentsTextInput/MentionsModal/MentionsContacts'
-import { goToObjectDetailView } from '../../searchFunctions'
+import { goToInactiveProjectResult, goToObjectDetailView } from '../../searchFunctions'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 import { getDvMainTabLink } from '../../../../utils/LinkingHelper'
 
@@ -14,7 +14,7 @@ export default function ContactByProject({ project, contacts, activeItemIndex, a
         const { inactive, projectType } = ProjectHelper.checkIfProjectIdBelongsToInactiveProject(project.id)
         if (inactive) {
             const url = getDvMainTabLink(project.id, contact.uid, contact.recorderUserId ? 'contacts' : 'users')
-            ProjectHelper.navigateToInactiveProject(projectType, url)
+            goToInactiveProjectResult(projectType, url)
         } else {
             goToObjectDetailView(project.id, contact.uid, 'contacts', 'people')
         }

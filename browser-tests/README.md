@@ -1033,6 +1033,18 @@ and no Both in a window too narrow for it or on a phone. No network.
 node browser-tests/at3366/run.js [screenshotDir] [--skip-build]
 ```
 
+### `at3368/` — global search over the assistant
+
+The real AnnaShell, top bars, modal host, search dialog and Alt+F on the `anna-workspace` harness with
+synthetic hits, on two desktop widths, a phone and the Duo's outer size, light and dark: search opens and
+closes over the chat without the shell showing the app for a single frame or the address changing, the
+draft, caret and focus come back, results open in Both (in front on a phone), and the app keeps its own
+search. No network.
+
+```bash
+node browser-tests/at3368/run.js [screenshotDir] [--skip-build] [--webkit]
+```
+
 ### `at3360/` — the tap that opens the comment popup's one-row composer keeps the keyboard
 
 The real comment popup (entry and data of `at3352`) on the Duo's displays, an iPhone SE and an
