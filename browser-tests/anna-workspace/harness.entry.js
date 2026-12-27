@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux'
 import { createRoot } from 'react-dom/client'
 import AnnaShell from '../../components/Anna/AnnaShell'
 import AssistantModeButton from '../../components/Anna/AssistantModeButton'
+import SidebarAnnaButton from '../../components/SidebarMenu/SectionsTop/SidebarAnnaButton'
 import AnnaChatNavigationContext from '../../components/Anna/AnnaChatNavigationContext'
 import AnnaWorkspaceNavigationContext from '../../components/Anna/AnnaWorkspaceNavigationContext'
 import { restoreAnnaLayout, setAnnaMode } from '../../utils/annaMode'
@@ -206,6 +207,12 @@ function Fixture() {
             <GlobalOverlayFixture dialog={dialog} notifications={notifications} closeDialog={() => setDialog(false)} />
             <AnnaShell routeId="fixture-note">
                 <WorkspaceNavigationFixture />
+                {/* AT-3356: the sidebar's assistant button, the way from the app into the assistant. */}
+                {new URLSearchParams(window.location.search).has('homeMode') && (
+                    <div style={{ width: 263, background: 'var(--ad-Surface, #ffffff)' }}>
+                        <SidebarAnnaButton />
+                    </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', background: 'white' }}>
                     <AssistantEntryFixture />
                 </div>

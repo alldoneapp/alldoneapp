@@ -52,7 +52,7 @@ export default function StatusColumnBar({
                 ...(scrollable ? { maxHeight } : null),
                 '--status-column-button-size': `${buttonSize}px`,
                 zIndex: SYSTEM_INSET_PAINT_Z_INDEX + 1,
-                // The Anna | App switch reads AnnaShell's colours, and <body> is outside the shell.
+                // For content that reads AnnaShell's colours: <body> is outside the shell.
                 ...ANNA_THEME_VARIABLES,
             }}
         >

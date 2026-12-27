@@ -29,6 +29,7 @@ import AnnaTopStripContext, {
     AnnaStripSlotContext,
     isAnnaPhoneWindow,
     AnnaPhoneBarContext,
+    AnnaPhoneLayoutContext,
 } from './AnnaTopStripContext'
 import AnnaScreenPicker from './AnnaScreenPicker'
 import AnnaFocusTask from './AnnaFocusTask'
@@ -36,7 +37,7 @@ import { scrollToTaskWhenShown } from './annaFocusTaskScroll'
 import TopBarMobile from '../TopBar/TopBarMobile/TopBarMobile'
 import { getDesktopTopBarMargins } from '../TopBar/topBarLayout'
 import { getResponsiveLayoutState } from '../../utils/responsiveLayout'
-import { AnnaViewSwitchContext } from './AnnaViewSwitch'
+import AnnaHomeContext from './AnnaHomeContext'
 import AnnaBrowserTakeoverContext from './AnnaBrowserTakeoverContext'
 import AnnaChatNavigationContext, {
     AnnaSidebarCloseContext,
@@ -58,7 +59,11 @@ import { getDb } from '../../utils/backends/firestore'
 import { setAnnaWorkspaceContext } from '../../utils/annaWorkspaceContext'
 import { getAppModelContext } from '../../utils/annaAppModelContext'
 import { buildAnnaPaneContext } from './annaPaneContext'
-import { setAnnaMode, setAnnaLayout, useAnnaLayout } from '../../utils/annaMode'
+import { applyLaunchLayout, setAnnaMode, setAnnaLayout, useAnnaLayout } from '../../utils/annaMode'
+import { getHomeMode, getStoredHomeMode, HOME_MODE_APP, HOME_MODE_ASSISTANT } from '../../utils/homeMode'
+import { setUserHomeMode } from '../../utils/backends/Users/usersFirestore'
+import { storeLoggedUser } from '../../redux/actions'
+import { dismissAllPopups } from '../../utils/HelperFunctions'
 import useAnnaChatWidth, { MIN_CHAT_WIDTH } from './useAnnaChatWidth'
 import NavigationService from '../../utils/NavigationService'
 import navigateToHome from '../../utils/navigateToHome'
@@ -160,6 +165,23 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     autoFollow.current = active && !chatOnly
     const user = useSelector(state => state.loggedUser)
     const dispatch = useDispatch()
+    // AT-3356: the saved mode decides the first view of a normal app start (not of an opened link).
+    useLayoutEffect(() => {
+        const homeMode = getStoredHomeMode(user)
+        applyLaunchLayout(homeMode && homeMode === HOME_MODE_ASSISTANT)
+    }, [])
+    // Only an explicit switch saves the mode: the assistant's own buttons, or "Tasks today", Alldone in
+    // the screen picker and the chat's X for the app. What merely passes through the other side
+    // (search, chats, updates, a project, a link) leaves it, so Home still leads back.
+    const saveHomeMode = useCallback(
+        homeMode => {
+            const { loggedUser } = store.getState()
+            if (!loggedUser?.uid || loggedUser.homeMode === homeMode) return
+            dispatch(storeLoggedUser({ ...loggedUser, homeMode }))
+            setUserHomeMode(loggedUser.uid, homeMode)
+        },
+        [dispatch]
+    )
     const openTasksAmount = useSelector(state =>
         getAllProjectsOpenTasksAmount(
             state.sidebarNumbers,
@@ -243,7 +265,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     // While the selected project's chat resolves, preview the assistant that will answer there.
     const assistant = (switching ? activeChoice?.assistant : resolvedAssistant) || resolvedAssistant || NO_ASSISTANT
     const assistantName = assistant.displayName?.trim() || translate('Assistant')
-    // The header and the view switch name whoever answers next: the current default assistant in the
+    // The header and the sidebar's button name whoever answers next: the current default assistant in the
     // default project, the selected project's assistant everywhere else. Until that project's chat is
     // loaded (it loads only in assistant mode), the project's own assistant stands in for it.
     const projectChatLoaded = !!conversation && !switching
@@ -414,7 +436,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     // strip there, right of the sidebar, which then runs up to the top; others keep it above everything.
     const showTopStrip = !mobile
     // AT-3121, the "Sections on top" sidebar: on a wide desktop window Anna's card at its top opens
-    // and closes the chat, in place of the strip's view switch. With the chat open the shell draws
+    // the chat. With the chat open the shell draws
     // the one sidebar left of the chat (sidebar | chat | Alldone) and the screens leave theirs out;
     // the strip then stays over Alldone instead of spanning the window. Every other mode, a phone and
     // a narrow window (Alldone's own phone layout) keep the layout as it was.
@@ -534,7 +556,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         if (singlePane && nextSurface === 'alldone') {
             // Choosing Alldone over the app must not bring the app back as a window.
             appOnExit.current = null
-            closeChat()
+            switchToApp()
             return
         }
         requestGeneration.current++
@@ -657,7 +679,11 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         setMobilePane('chat')
         setAnnaMode(false)
     }, [])
-    // The header's Home button always lands on the open task list, never on whatever
+    const switchToApp = () => {
+        saveHomeMode(HOME_MODE_APP)
+        closeChat()
+    }
+    // Home in the app always lands on the open task list, never on whatever
     // page the workspace happened to show last (AT-2920). The X keeps that page.
     const goHome = useCallback(() => {
         // Home means the task list, so an app open in the pane does not come back as a window.
@@ -684,11 +710,11 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         leaveChatForApp()
         setTimeout(() => setStripHeld(false), 0)
     }, [leaveChatForApp])
-    // The phone bar above the chat is Alldone's own: everything but the switch acts in the app. It
+    // The phone bar above the chat is Alldone's own: everything but Home acts in the app. It
     // leaves the chat only after the control's own handler: leaving at once would swap this bar for
     // Alldone's before the click reaches the control, so the menu would never open the sidebar.
     const leaveChatFromPhoneBar = event => {
-        if (!event.target.closest?.('.anna-strip-switch')) setTimeout(leaveChatForApp, 0)
+        if (!event.target.closest?.('[data-home-button]')) setTimeout(leaveChatForApp, 0)
     }
     // The focus task in the chat header: like App from the chat, it leaves for the open task list
     // (AT-2920), and then scrolls the list to the task once its row is there.
@@ -702,14 +728,10 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         },
         [goHome]
     )
-    // The desktop strip's view switch. "App" works like the header did before (AT-2920): beside a
-    // visible screen it leaves assistant mode and keeps that page, like the X; from the chat alone,
-    // and again from plain Alldone, it opens the open task list, like the Home button. "Both" and the
-    // assistant alone switch the layout; entered from plain Alldone they open the chat focused, like
-    // the assistant button. In a window too narrow for both, the assistant brings the chat to the
-    // front and keeps the layout, so Both comes back when the window widens.
+    // Opens the assistant, alone or beside Alldone (Both). Entered from plain Alldone it opens the
+    // chat focused, like the assistant button. In a window too narrow for both, the assistant brings
+    // the chat to the front and keeps the layout, so Both comes back when the window widens.
     const selectLayout = next => {
-        if (next === 'alldone') return visibleWorkspace ? closeChat() : goHome()
         if (next === 'chat' && active && frontPane === 'workspace') return backToChat()
         // Phones enter the assistant like its line in the task list does: the chat in front, typing.
         if (next === 'chat' && !active && mobile) return openChat()
@@ -759,6 +781,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     followLineProjectRef.current = followLineProject
     const openChat = useCallback(
         options => {
+            saveHomeMode(HOME_MODE_ASSISTANT)
             followLineProjectRef.current(options)
             requestGeneration.current++
             // Reveal and mount the editor within the gesture, including on desktop.
@@ -773,7 +796,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             focusChatInput()
             chatConversation.current?.scrollToLatest()
         },
-        [focusChatInput]
+        [focusChatInput, saveHomeMode]
     )
     const showAlldoneNavigation = useCallback(() => {
         if (!active) return
@@ -785,7 +808,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         setMobilePane('workspace')
         setAnnaLayout('split')
     }, [active, visibleWorkspace, surface])
-    // Anna only starts with the chat in front, however it was entered (the switch, a link, Back).
+    // Anna only starts with the chat in front, however it was entered (Home, the sidebar, a link, Back).
     const previousLayout = useRef(layoutMode)
     useLayoutEffect(() => {
         if (layoutMode === 'chat' && previousLayout.current !== 'chat') setMobilePane('chat')
@@ -1315,18 +1338,19 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         },
         ...appViews.map(view => ({ value: `app:${view.viewId}`, label: appViewLabel(view), icon: 'box' })),
     ]
-    // The chat alone (Anna only on desktop, or one card at a time in a narrow window or on a phone),
-    // with App already showing Alldone: there the picker switches between the chat ("Chat", a chat
-    // bubble rather than the assistant's photo, which the row shows already) and its screens. Only
-    // beside the screen (Both) it chooses what that screen shows, Alldone included.
+    // The chat alone (Anna only on desktop, or one card at a time in a narrow window or on a phone):
+    // there the picker switches between the chat ("Chat", a chat bubble rather than the assistant's
+    // photo, which the row shows already) and its screens, and Alldone leaves for the app (AT-3356:
+    // no switch in the top bar any more; on a phone this is the way there). Beside the screen (Both)
+    // it chooses what that screen shows.
     const pickerOptions = singlePane
         ? [
               { value: 'chat', label: translate('Chat'), icon: 'message-circle', buttonIcon: 'message-circle' },
-              ...screenOptions.filter(option => option.value !== 'alldone'),
+              ...screenOptions,
           ]
         : screenOptions
     const pickerValue = singlePane && !visibleWorkspace ? 'chat' : vmSurface ? 'vms' : surface
-    // What is in front, for the view switch: the chat, Alldone (plain, or alone on a single pane),
+    // What is in front: the chat, Alldone (plain, or alone on a single pane),
     // both, or another screen (null).
     const shownLayout =
         frontPane === 'chat' ? 'chat' : frontPane ? (surface === 'alldone' ? 'alldone' : null) : layoutMode
@@ -1403,7 +1427,10 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                         className="anna-tasks-today"
                         data-testid="anna-tasks-today"
                         title={translate('%{count} open tasks today', { count: openTasksAmount })}
-                        onClick={goHome}
+                        onClick={() => {
+                            saveHomeMode(HOME_MODE_APP)
+                            goHome()
+                        }}
                     >
                         <span className="anna-tasks-today-label">{translate('Tasks today')}</span>
                         <span
@@ -1437,7 +1464,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                         <Icon name="new-window" size={18} color="currentColor" />
                     </button>
                 )}
-                {/* AT-3121: the "Anna on top" sidebar has no view switch in the strip. Anna alone opens
+                {/* AT-3121: with the "Sections on top" sidebar, Anna alone opens
                     Both from here (two columns; not where the window is too narrow for both) and has no
                     close button. In Both the chat uses the full height without a header and the right
                     stage bar carries the screen picker and its X. */}
@@ -1455,7 +1482,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 )}
                 {mobile && (
                     // The phone's screen picker, at the far right (AT-3045): the assistant and its
-                    // screens; Alldone is App in the switch, and leaving the chat is App too.
+                    // screens, and Alldone, which leaves the chat for the app (AT-3356).
                     // AT-3056: it shows the chosen view's icon; the native select lies over it,
                     // transparent, so a tap still opens the system list with every label.
                     // AT-3056 follow-up: laid out like the assistant picker on the left: a round mark (the
@@ -1491,19 +1518,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             </div>
         </header>
     )
-    // Alldone's own phone bar carries the same switch as the chat header (TopBarMobile). AT-3121: not
-    // with the "Sections on top" sidebar, whose Anna card (in the phone menu) switches instead; the
-    // Phones (including iPhone Duo outer display) always carry the compact 2-way App | Assistant
-    // switch in the top bar / right status column.
-    const phoneViewSwitch = mobile
-        ? {
-              layout: shownLayout,
-              assistantName: headerAssistantName,
-              photo,
-              openTasksAmount,
-              onSelect: selectLayout,
-          }
-        : null
     // AT-3121: the Anna button at the top of the "Anna on top" sidebar. It opens the chat as it was
     // last shown, alone or with Alldone beside it (alone the first time; Both and the X buttons switch
     // between the two), and with the chat already open it goes back to it: the composer, the latest
@@ -1515,6 +1529,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const sidebarAnnaActions = useRef(null)
     sidebarAnnaActions.current = {
         open: () => {
+            saveHomeMode(HOME_MODE_ASSISTANT)
             if (!active) return selectLayout(mobile ? 'chat' : lastAnnaLayout.current)
             if (frontPane === 'workspace') backToChat()
             focusChatInput()
@@ -1547,6 +1562,18 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         focusChatInput()
         chatConversation.current?.scrollToLatest()
     }
+    // AT-3356: the Home button of the top bars, on every layout. It opens the home of the person's
+    // saved mode: the assistant's chat alone, at its latest messages, or the open tasks. It never
+    // changes the mode.
+    const opensAssistant = getHomeMode(user) === HOME_MODE_ASSISTANT
+    const homeAction = useRef(null)
+    homeAction.current = () => {
+        if (!opensAssistant) return goHome()
+        dismissAllPopups(true, true, true)
+        if (active) openChatFromLogo()
+        else selectLayout('chat')
+    }
+    const home = useMemo(() => ({ opensAssistant, goHome: () => homeAction.current() }), [opensAssistant])
     // Above everything the strip spans the window; in Alldone's top bar slot it sits right of the
     // sidebar, whose logo is beside it.
     const stripAboveEverything = showTopStrip && !(stripInApp && stripSlotClaims > 0)
@@ -1555,16 +1582,9 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             // The shell's sidebar, left of the strip, already starts with the logo.
             showLogo={stripAboveEverything && !shellSidebar}
             onLogoClick={active ? openChatFromLogo : undefined}
-            layout={shownLayout}
-            canSplit={sidebarCardSwitches ? false : splitFits}
-            assistantName={headerAssistantName}
-            photo={photo}
-            openTasksAmount={openTasksAmount}
-            onSelect={selectLayout}
+            showTasksStatistics={sidebarCardSwitches ? false : splitFits}
             // AT-3121: with Alldone beside the chat its actions act there, and the chat stays.
             onLeaveChat={active && !(shellOwnsSidebar && alldoneShown) ? leaveChatFromStrip : undefined}
-            showSwitch={true}
-            switchIconsOnly={sidebarCardSwitches}
         />
     )
 
@@ -1582,7 +1602,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             }}
             onClickCapture={interceptLink}
         >
-            {/* Phones show Alldone's own bar on top in every view, with the Anna | App switch, and the
+            {/* Phones show Alldone's own bar on top in every view, with the Home button, and the
                 chat header as the second line. With Alldone in front, Alldone's bar is already there. */}
             {phoneBarShown && (
                 <>
@@ -1615,7 +1635,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     {/* AT-3308: in Both the chat card has no header; a small X floats at its top right
                         and leaves Both for Alldone alone in one click. Alldone beside the chat stays
                         mounted, so its page, scroll and open details carry over as they are
-                        (`closeChat`, like App in the strip). The right pane's own X is unchanged. */}
+                        (`closeChat`). The right pane's own X is unchanged. */}
                     {splitSideBySide && sidebarCardSwitches && (
                         <button
                             type="button"
@@ -1623,12 +1643,12 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                             aria-label={translate('Close chat')}
                             title={translate('Close chat')}
                             data-testid="anna-chat-close"
-                            onClick={closeChat}
+                            onClick={switchToApp}
                             onKeyDown={event => {
                                 // The composer cancels every Enter on the document (annaKeyboard.js).
                                 if (!isEnterActivation(event)) return
                                 event.preventDefault()
-                                closeChat()
+                                switchToApp()
                             }}
                         >
                             <Icon name="x" size={16} color="currentColor" />
@@ -2011,48 +2031,54 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         </div>
     )
     return (
-        <AnnaBrowserTakeoverContext.Provider
-            value={{ open: openBrowserTakeover, approvalId: browserTakeover?.approval.approvalId }}
-        >
-            <AnnaChatNavigationContext.Provider value={openChat}>
-                <AnnaSidebarCloseContext.Provider value={active && !chatOnly && !mobile ? closeChat : null}>
-                    <AnnaSidebarProjectContext.Provider value={projectSelection.projectId}>
-                        <AnnaWorkspaceNavigationContext.Provider value={showAlldoneNavigation}>
-                            <AnnaTopStripContext.Provider value={showTopStrip}>
-                                <AnnaStripSlotContext.Provider
-                                    value={stripInApp ? { strip: topStrip, claim: claimStripSlot } : null}
-                                >
-                                    <AnnaViewSwitchContext.Provider value={phoneViewSwitch}>
-                                        <AnnaAppShownContext.Provider
-                                            value={!active || (visibleWorkspace && surface === 'alldone')}
-                                        >
-                                            <AnnaSidebarModeContext.Provider value={sidebarMode}>
-                                                <AnnaPhoneBarContext.Provider value={phoneBarShown ? 'behind' : null}>
-                                                    {content}
-                                                    {/* AT-3244: outside the shell's click capture, so a
+        <AnnaHomeContext.Provider value={home}>
+            <AnnaBrowserTakeoverContext.Provider
+                value={{ open: openBrowserTakeover, approvalId: browserTakeover?.approval.approvalId }}
+            >
+                <AnnaChatNavigationContext.Provider value={openChat}>
+                    <AnnaSidebarCloseContext.Provider value={active && !chatOnly && !mobile ? switchToApp : null}>
+                        <AnnaSidebarProjectContext.Provider value={projectSelection.projectId}>
+                            <AnnaWorkspaceNavigationContext.Provider value={showAlldoneNavigation}>
+                                <AnnaTopStripContext.Provider value={showTopStrip}>
+                                    <AnnaStripSlotContext.Provider
+                                        value={stripInApp ? { strip: topStrip, claim: claimStripSlot } : null}
+                                    >
+                                        <AnnaPhoneLayoutContext.Provider value={mobile}>
+                                            <AnnaAppShownContext.Provider
+                                                value={!active || (visibleWorkspace && surface === 'alldone')}
+                                            >
+                                                <AnnaSidebarModeContext.Provider value={sidebarMode}>
+                                                    <AnnaPhoneBarContext.Provider
+                                                        value={phoneBarShown ? 'behind' : null}
+                                                    >
+                                                        {content}
+                                                        {/* AT-3244: outside the shell's click capture, so a
                                                     click inside the popup is the popup's own. */}
-                                                    {taskChatPopup && (
-                                                        <ChatUiOpenerContext.Provider value={openChatUiPathFromPopup}>
-                                                            <TaskChatPopup
-                                                                key={taskChatPopup.key}
-                                                                projectId={taskChatPopup.projectId}
-                                                                objectType={taskChatPopup.objectType}
-                                                                objectId={taskChatPopup.objectId}
-                                                                onClose={closeTaskChatPopup}
-                                                                onOpenChat={openTaskChatFromPopup}
-                                                            />
-                                                        </ChatUiOpenerContext.Provider>
-                                                    )}
-                                                </AnnaPhoneBarContext.Provider>
-                                            </AnnaSidebarModeContext.Provider>
-                                        </AnnaAppShownContext.Provider>
-                                    </AnnaViewSwitchContext.Provider>
-                                </AnnaStripSlotContext.Provider>
-                            </AnnaTopStripContext.Provider>
-                        </AnnaWorkspaceNavigationContext.Provider>
-                    </AnnaSidebarProjectContext.Provider>
-                </AnnaSidebarCloseContext.Provider>
-            </AnnaChatNavigationContext.Provider>
-        </AnnaBrowserTakeoverContext.Provider>
+                                                        {taskChatPopup && (
+                                                            <ChatUiOpenerContext.Provider
+                                                                value={openChatUiPathFromPopup}
+                                                            >
+                                                                <TaskChatPopup
+                                                                    key={taskChatPopup.key}
+                                                                    projectId={taskChatPopup.projectId}
+                                                                    objectType={taskChatPopup.objectType}
+                                                                    objectId={taskChatPopup.objectId}
+                                                                    onClose={closeTaskChatPopup}
+                                                                    onOpenChat={openTaskChatFromPopup}
+                                                                />
+                                                            </ChatUiOpenerContext.Provider>
+                                                        )}
+                                                    </AnnaPhoneBarContext.Provider>
+                                                </AnnaSidebarModeContext.Provider>
+                                            </AnnaAppShownContext.Provider>
+                                        </AnnaPhoneLayoutContext.Provider>
+                                    </AnnaStripSlotContext.Provider>
+                                </AnnaTopStripContext.Provider>
+                            </AnnaWorkspaceNavigationContext.Provider>
+                        </AnnaSidebarProjectContext.Provider>
+                    </AnnaSidebarCloseContext.Provider>
+                </AnnaChatNavigationContext.Provider>
+            </AnnaBrowserTakeoverContext.Provider>
+        </AnnaHomeContext.Provider>
     )
 }

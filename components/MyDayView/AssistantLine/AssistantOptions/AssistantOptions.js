@@ -348,7 +348,7 @@ export default function AssistantOptions({
             <View testID="assistant-line-header" style={localStyles.headerRow}>
                 {/* AT-3069: the edit pencil sits at the top left on every line, where the
                     assistant-mode button was (AT-3034). It opens the line's assistant's settings;
-                    assistant mode is entered through the Anna | App switch. */}
+                    assistant mode is entered from the sidebar or the line's enlarge button. */}
                 <View style={localStyles.headerSide}>
                     {!isAnonymous && (
                         <EditAssistantButton
