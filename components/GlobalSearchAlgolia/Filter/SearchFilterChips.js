@@ -16,7 +16,7 @@ import { shrinkTagText } from '../../../functions/Utils/parseTextUtils'
 import { translate } from '../../../i18n/TranslationService'
 
 export const CREATED_BY_ME_CHIP_LABEL = 'Only created by me'
-export const ARCHIVED_CHIP_LABEL = 'Include archived'
+export const ARCHIVED_CHIP_LABEL = 'Without archived'
 export const OPEN_TASKS_CHIP_LABEL = 'Only open tasks'
 
 /**
@@ -31,25 +31,23 @@ export const OPEN_TASKS_CHIP_LABEL = 'Only open tasks'
  * the scope.
  *
  * The scope chip is a PICKER (opens SelectProjectModalInSearch, alt+1). The
- * general toggles are "Only created by me" and "Include archived"; Tasks also
+ * general toggles are "Only created by me" and "Without archived"; Tasks also
  * exposes "Only open tasks" while that result tab is selected.
  *
- * "Include archived" is back (AT-2524) after AT-2390 removed it, and the two
- * archived controls no longer overlap because they answer DIFFERENT questions:
- * the chip widens the "All projects" group scope to active **and** archived,
- * while the picker's "All archived" scope searches archived **only**. That
- * distinction is what AT-2390 could not express — it accepted "active and
- * archived can no longer be searched together in one query" as a cost, and this
- * is the task that decided the cost was too high. The chip is therefore ON by
- * default: a user searching their whole workspace expects to find what they
- * archived, and having to know about a picker to reach it is the discoverability
- * problem AT-2258 already hit once.
+ * An all-projects search covers active **and** archived projects by default
+ * (AT-2524): a user searching their whole workspace expects to find what they
+ * archived. "Without archived" narrows that to active projects only. It used to
+ * be the same switch the other way round ("Include archived", on by default);
+ * AT-3371 reversed the chip, not the default search, so that every toggle in
+ * this row starts off and narrows the results when it is turned on.
  *
- * The chip only ever ADDS archived projects to a group scope. It is hidden —
- * not merely inert — whenever it could not mean anything: with one specific
- * project as the scope (a picked project is always searched, archived or not)
- * and for a user with no archived projects at all. `showArchivedChip` is
- * resolved by the modal, which owns both facts. *
+ * The chip only ever REMOVES archived projects from the all-projects scope. It
+ * is hidden, not merely inert, whenever it could not mean that: with one
+ * specific project as the scope (always searched, archived or not), with the
+ * picker's "All archived" scope (archived only, so "Without archived" would
+ * contradict the results) and for a user with no archived projects at all.
+ * `showArchivedChip` is resolved by the modal, which owns these facts.
+ *
  * `singleRow`: one horizontally scrolling row instead of wrapping. Global search uses it with the
  * keyboard up on a short sheet (the iPhone Duo's outer display), where the wrapped rows left no room
  * for results and the chips were hidden altogether, so the filters could not be reached while typing
@@ -60,8 +58,8 @@ export default function SearchFilterChips({
     onOpenScope,
     createdByMeOnly,
     onToggleCreatedByMe,
-    includeArchived,
-    onToggleArchived,
+    withoutArchived,
+    onToggleWithoutArchived,
     showArchivedChip,
     openTasksOnly,
     onToggleOpenTasks,
@@ -84,8 +82,8 @@ export default function SearchFilterChips({
             {showArchivedChip && (
                 <ToggleChip
                     label={ARCHIVED_CHIP_LABEL}
-                    selected={includeArchived}
-                    onPress={onToggleArchived}
+                    selected={withoutArchived}
+                    onPress={onToggleWithoutArchived}
                     disabled={disabled}
                     testID={'search-filter-archived'}
                 />
@@ -182,7 +180,8 @@ export function ToggleChip({ label, selected, onPress, disabled, testID }) {
             onPress={onPress}
             testID={testID}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: !!selected, disabled: !!disabled }}
+            // react-native-web 0.21 drops `accessibilityState.checked`; only this reaches the DOM.
+            aria-checked={!!selected}
         >
             <Text style={[localStyles.chipText, selected && localStyles.chipTextSelected]}>{translate(label)}</Text>
         </TouchableOpacity>

@@ -4393,14 +4393,14 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         fireEvent.click(screen.getByLabelText('Anna button'))
         expect(shell().contains('anna-chat-only')).toBe(true)
         expect(probe().dataset.chatShown).toBe('true')
-        // Both in her dropdown brings Alldone beside her.
-        pickScreen('split')
+        // Both (two columns) brings Alldone beside her.
+        fireEvent.click(document.querySelector('[data-testid="anna-open-both"]'))
         expect(shell().contains('anna-chat-only')).toBe(false)
 
         // A project picked in the sidebar while Anna is alone leaves the chat (the sidebar decides when).
         fireEvent.click(screen.getByLabelText('Leave chat'))
         expect(shell().contains('anna-fullscreen')).toBe(true)
-        // And Anna comes back alone: Both opens only from the dropdown or the chat.
+        // And Anna comes back alone: Both opens only from its button or the chat.
         fireEvent.click(screen.getByLabelText('Anna button'))
         expect(shell().contains('anna-zoom-active')).toBe(true)
         expect(shell().contains('anna-chat-only')).toBe(true)
@@ -4430,6 +4430,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         // In a bar of its own above the screen, with the screen picker directly to the left of the X.
         const stageBar = () => document.querySelector('.anna-stage > .anna-stage-bar')
         const screenClose = () => stageBar()?.querySelector('[data-testid="anna-screen-close"]') ?? null
+        const openBoth = () => document.querySelector('.anna-header [data-testid="anna-open-both"]')
         expect(document.querySelector('.anna-conversation > .anna-header')).toBeNull()
         // AT-3308: the chat card's X floats over the conversation, not in a header row.
         expect(chatClose().parentElement.classList.contains('anna-conversation')).toBe(true)
@@ -4439,107 +4440,21 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(screenPicker().closest('.anna-stage-bar-center')).toBeTruthy()
         expect(screenPicker().closest('.anna-stage-bar')).toBe(stageBar())
         expect(screenClose().compareDocumentPosition(screenPicker()) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+        expect(openBoth()).toBeNull()
 
-        // The screen's X leaves Anna alone: a mode with a header holding Focus task and the screen picker.
+        // The screen's X leaves Anna alone: a mode with a header holding Focus task, screen picker, and Both.
         fireEvent.click(screenClose())
         expect(shell().contains('anna-chat-only')).toBe(true)
         expect(chatClose()).toBeNull()
         expect(screenClose()).toBeNull()
-        // AT-3366: Both is in that picker, not a button beside it.
-        const right = document.querySelector('.anna-header-right')
-        expect([...right.querySelectorAll('button')]).toEqual([screenPicker()])
+        expect(openBoth().getAttribute('aria-label')).toBe('Both')
 
-        pickScreen('split')
+        fireEvent.click(openBoth())
         expect(shell().contains('anna-zoom-active')).toBe(true)
         expect(shell().contains('anna-chat-only')).toBe(false)
         expect(document.querySelector('.anna-conversation > .anna-header')).toBeNull()
         expect(screenPicker().closest('.anna-stage-bar-center')).toBeTruthy()
         expect(screenPicker().closest('.anna-stage-bar')).toBe(stageBar())
-    })
-
-    // AT-3366: one dropdown for the assistant's view (Chat, Both) and what its screen shows.
-    describe('Chat and Both in the dropdown (AT-3366)', () => {
-        // The menu's lists, each as its values with the checked ones.
-        const lists = () => {
-            fireEvent.click(screenPicker())
-            const result = [...document.querySelectorAll('.anna-screen-menu [role="listbox"]')].map(list => ({
-                name: list.getAttribute('aria-label'),
-                values: [...list.querySelectorAll('[data-surface]')].map(option => option.dataset.surface),
-                checked: [...list.querySelectorAll('[aria-selected="true"] [data-surface]')].map(
-                    option => option.dataset.surface
-                ),
-            }))
-            fireEvent.click(screenPicker())
-            return result
-        }
-        const views = checked => ({ name: 'Assistant view', values: ['chat', 'split'], checked })
-        const screens = checked => ({ name: 'Show on screen', values: ['alldone', 'browser', 'vms'], checked })
-
-        it('offers both views in both views, marks the active one, and names the button as before', () => {
-            setAnnaLayout('chat')
-            render(shellWithSidebar())
-            expect(lists()).toEqual([views(['chat']), screens([])])
-            expect(selectedSurfaceLabel()).toBe('Chat')
-            expect(screenOptionLabel('split')).toBe('Both')
-
-            pickScreen('split')
-            expect(shownView()).toBe('split')
-            expect(window.location.search).toContain('assistant=1')
-            expect(lists()).toEqual([views(['split']), screens(['alldone'])])
-            expect(selectedSurfaceLabel()).toBe('Alldone')
-        })
-
-        it('goes from Both to the chat, focused, and back to the same screen, unmounting nothing', () => {
-            setAnnaLayout('split')
-            render(shellWithSidebar())
-            const workspace = screen.getByLabelText('Real workspace editor')
-            workspace.value = 'Keep my note'
-            pickScreen('browser')
-            expect(shownView()).toBe('split')
-            expect(lists()).toEqual([views(['split']), screens(['browser'])])
-
-            pickScreen('chat')
-            expect(shownView()).toBe('chat')
-            expect(shell().contains('anna-chat-only')).toBe(true)
-            expect(window.location.search).toContain('assistant=chat')
-            expect(document.activeElement).toBe(screen.getByLabelText('Persistent conversation'))
-
-            pickScreen('split')
-            expect(shownView()).toBe('split')
-            expect(selectedSurface()).toBe('browser')
-            expect(screen.getByLabelText('Real workspace editor')).toBe(workspace)
-            expect(workspace.value).toBe('Keep my note')
-            expect(mockUnmounts).toBe(0)
-        })
-
-        it('keeps Both open when it is picked again', () => {
-            setAnnaLayout('split')
-            render(shellWithSidebar())
-            pickScreen('browser')
-            pickScreen('split')
-            expect(shownView()).toBe('split')
-            expect(selectedSurface()).toBe('browser')
-        })
-
-        it('marks the screen, not a view, while a screen covers the chat, and opens it beside the chat', () => {
-            setAnnaLayout('chat')
-            render(shellWithSidebar())
-            pickScreen('browser')
-            expect(shownView()).toBe('chat')
-            expect(lists()).toEqual([views([]), screens(['browser'])])
-            pickScreen('split')
-            expect(shownView()).toBe('split')
-            expect(selectedSurface()).toBe('browser')
-        })
-
-        it('offers no Both in a window too narrow for it', () => {
-            window.innerWidth = NARROW_FOR_BOTH
-            setAnnaLayout('chat')
-            render(shellWithSidebar())
-            expect(lists()).toEqual([
-                { name: 'Show on screen', values: ['chat', 'alldone', 'browser', 'vms'], checked: ['chat'] },
-            ])
-        })
     })
 
     it("leaves Both for Alldone alone from the chat card's floating X in one click, keeping the screen beside it as it was (AT-3308)", () => {
@@ -4627,7 +4542,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(mockScrollToLatest).toHaveBeenCalledTimes(1)
         expect(mockDispatch).not.toHaveBeenCalledWith(HOME_NAVIGATION)
 
-        pickScreen('split')
+        fireEvent.click(document.querySelector('[data-testid="anna-open-both"]'))
         expect(shell().contains('anna-chat-only')).toBe(false)
         withHomeMode('app')
         view.rerender(shellWithSlot())
@@ -4697,7 +4612,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(document.querySelector('[data-testid="anna-shell-sidebar"]')).toBeNull()
         expect(probe().dataset.shellDraws).toBe('false')
         expect(homeButton()).toBeTruthy()
-        expect(screenOptionValues()).toEqual(['alldone', 'browser', 'vms'])
+        expect(document.querySelector('[data-testid="anna-open-both"]')).toBeNull()
         expect(document.querySelector('[data-testid="anna-chat-close"]')).toBeNull()
         expect(document.querySelector('[data-testid="anna-screen-close"]')).toBeNull()
     })

@@ -105,9 +105,6 @@ export let quillTextInputRefs = {}
 export let quillTextInputProjectIds = {}
 export let quillTextInputIsCalendarTask = {}
 
-// Centers the clear × on the first text line, like the mic (see localDictationWrapperStyle).
-const DEFAULT_CLEAR_BUTTON_TOP = 6
-
 function CustomTextInput3(
     {
         placeholder,
@@ -193,8 +190,6 @@ function CustomTextInput3(
         getMentionViewport,
         // AT-3314: opt out of the one-tap clear × (shown while the field is editable and holds text).
         hideClearButton = false,
-        // Top of the ×'s 24px band. A host whose editor has no top padding passes 0 (AT-3370).
-        clearButtonTop = DEFAULT_CLEAR_BUTTON_TOP,
     },
     ref
 ) {
@@ -1794,7 +1789,7 @@ function CustomTextInput3(
                         <View
                             pointerEvents={'box-none'}
                             testID={'inline-clear-control'}
-                            style={[localClearWrapperStyle, { top: clearButtonTop, right: clearButtonRight }]}
+                            style={[localClearWrapperStyle, { right: clearButtonRight }]}
                         >
                             <ClearTextButton onClear={clearAllText} style={localClearButtonStyle} />
                         </View>
@@ -1882,10 +1877,10 @@ const localStackedControlsStyle = {
     height: 'auto',
 }
 
-// AT-3314: the clear × band, 24px like the mic band and by default at its top (clearButtonTop).
-// Geometry: clearInputText.js.
+// AT-3314: the clear × band, anchored like the mic band (top: 6, 24px). Geometry: clearInputText.js.
 const localClearWrapperStyle = {
     position: 'absolute',
+    top: 6,
     height: 24,
     width: 24,
     alignItems: 'center',

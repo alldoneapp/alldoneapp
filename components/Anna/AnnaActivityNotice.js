@@ -11,15 +11,12 @@ import { publishAnnaActivityContext } from './annaActivityContext'
 import { getAnnaActivityObject, getAnnaActivityTarget, getAnnaActivityType } from './annaActivityGroups'
 import { splitActivityPreview } from './annaActivityLinks'
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
-import AssistantAvatar from '../AdminPanel/Assistants/AssistantAvatar'
-import useGetUserPresentationData from '../ContactsView/Utils/useGetUserPresentationData'
-import { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM } from '../../Themes/Modern/ProjectColors'
 
 const isOffline = connectionState => connectionState === 'offline' || isBrowserOffline()
 
 // Saved content first, then what this mount enriched. Every notice keeps its own history entry
 // and its own assistant-context document; grouping changes only how they are drawn.
-function useAnnaActivityContents(notices, onChange, context) {
+function useAnnaActivityContents(notices, onChange) {
     const userId = useSelector(state => state.loggedUser?.uid)
     const connectionState = useSelector(state => state.connectionState)
     const [resolved, setResolved] = useState({})
@@ -31,11 +28,6 @@ function useAnnaActivityContents(notices, onChange, context) {
     )
     const contents = notices.map((notice, index) => resolved[`${userId}/${notice.id}`] || saved[index])
     const contentsKey = contents.map(content => (content?.version === 1 ? JSON.stringify(content) : '')).join('\n')
-    // AT-3367: rows saved before the assistant's id was kept read it once, and only on a card that
-    // shows the "Project · Actor" line.
-    const showsActors = isForeignAnnaActivity(getAnnaActivityOrigin(notices, contents), context)
-    const isComplete = content =>
-        content?.version === 1 && (!showsActors || !content.actorName || content.actorAssistantId !== undefined)
 
     useEffect(() => {
         if (!userId || isOffline(connectionState)) return
@@ -62,7 +54,7 @@ function useAnnaActivityContents(notices, onChange, context) {
         if (!userId || isOffline(connectionState)) return
         let active = true
         notices.forEach((notice, index) => {
-            if (notice.userId !== userId || isComplete(contents[index])) return
+            if (notice.userId !== userId || contents[index]?.version === 1) return
             loadAnnaActivityContent(notice, userId).then(details => {
                 if (!active || !details) return
                 const enriched = annaActivityHistory.enrich(userId, notice, details)
@@ -74,83 +66,17 @@ function useAnnaActivityContents(notices, onChange, context) {
         }
         // Not keyed on contents: one row resolving must not discard the loads of the others.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [userId, ids, connectionState, showsActors])
+    }, [userId, ids, connectionState])
 
     return contents
 }
 
-// Whose card this is: the object's project and everyone who acted on it, each once.
-function getAnnaActivityOrigin(notices, contents) {
-    const last = notices[notices.length - 1]
-    return {
-        projectId: getAnnaActivityObject(last)?.projectId || last.sourceProjectId,
-        actors: [...new Set(contents.map(content => content?.actorName).filter(Boolean))],
-    }
-}
-
 // The project's current name (it may have been renamed since the notice was saved), then the
 // saved one; a project this session does not know is still named, never left blank.
-function useAnnaActivityProjectName(notice, projectId) {
+function useAnnaActivityProjectName(notice) {
+    const projectId = getAnnaActivityObject(notice)?.projectId || notice.sourceProjectId
     const liveName = useSelector(state => (projectId ? state.loggedUserProjectsMap?.[projectId]?.name : '') || '')
     return liveName || notice.projectName || translate('Anna activity unknown project')
-}
-
-// AT-3367: the project as a chip in its own colour. Like everywhere else, a project without a valid
-// colour has the default one; a project this session does not know stays neutral grey.
-function ActivityProject({ projectId, name }) {
-    const color = useSelector(state => {
-        const project = projectId ? state.loggedUserProjectsMap?.[projectId] : null
-        if (!project) return ''
-        return PROJECT_COLOR_SYSTEM[project.color] ? project.color : PROJECT_COLOR_DEFAULT
-    })
-    const system = PROJECT_COLOR_SYSTEM[color]
-    return (
-        <span
-            className="anna-activity-project"
-            data-anna-activity-project-color={color || undefined}
-            style={
-                system && {
-                    '--anna-project': system.MARKER,
-                    '--anna-project-tint': system.PROJECT_ITEM_SECTION_ACTIVE,
-                }
-            }
-        >
-            <span className="anna-project-dot" aria-hidden="true" />
-            <span className="anna-activity-meta-name">{name}</span>
-        </span>
-    )
-}
-
-// The picture follows the assistant's current profile (also of a project that is not loaded yet),
-// with the generic avatar until then and for an assistant without one. The name says who it is.
-function ActivityAssistantAvatar({ assistantId }) {
-    const { photoURL, isUnknownUser } = useGetUserPresentationData(assistantId, { fromAssistant: true })
-    return (
-        <span className="anna-activity-avatar" aria-hidden="true">
-            <AssistantAvatar photoURL={isUnknownUser ? '' : photoURL} assistantId={assistantId} size={18} />
-        </span>
-    )
-}
-
-// The separators are only heard (and kept in copied text): the chip and the avatars set the
-// names apart on screen.
-const MetaSeparator = ({ children }) => <span className="anna-activity-meta-separator">{children}</span>
-
-function ActivityMeta({ projectId, projectName, actors, title }) {
-    return (
-        <span className="anna-activity-meta" title={title}>
-            <ActivityProject projectId={projectId} name={projectName} />
-            {actors.map(({ name, assistantId }, index) => (
-                <React.Fragment key={name}>
-                    <MetaSeparator>{index ? ', ' : ' · '}</MetaSeparator>
-                    <span className="anna-activity-actor">
-                        {assistantId ? <ActivityAssistantAvatar assistantId={assistantId} /> : null}
-                        <span className="anna-activity-meta-name">{name}</span>
-                    </span>
-                </React.Fragment>
-            ))}
-        </span>
-    )
 }
 
 function ActivityPreview({ text }) {
@@ -219,15 +145,16 @@ export function isForeignAnnaActivity({ projectId, actors }, context) {
 // the bottom. An unread card with `onMarkRead` offers "Mark as read" beside its link (AT-3075).
 // Every card starts with a grey badge naming its object type (AT-3087, `getAnnaActivityType`).
 export function AnnaActivityGroup({ notices, onChange, unread = false, context = null, onMarkRead = null }) {
-    const contents = useAnnaActivityContents(notices, onChange, context)
+    const contents = useAnnaActivityContents(notices, onChange)
     const entries = notices.map((notice, index) => ({ ...notice, content: contents[index] }))
     const last = entries[entries.length - 1]
     const objectName = [...entries].reverse().find(entry => entry.content?.objectName)?.content.objectName || ''
     const actions = summarizeAnnaActivityActions(entries)
     const actionsText = actions.map(action => action.text).join(' · ')
     const preview = [...entries].reverse().find(entry => entry.content?.preview)?.content.preview || ''
-    const { projectId, actors } = getAnnaActivityOrigin(notices, contents)
-    const projectName = useAnnaActivityProjectName(last, projectId)
+    const actors = [...new Set(entries.map(entry => entry.content?.actorName).filter(Boolean))]
+    const projectName = useAnnaActivityProjectName(last)
+    const projectId = getAnnaActivityObject(last)?.projectId || last.sourceProjectId
     // Project before people (AT-2906): rows from several projects are told apart before reading them.
     const metadata = [projectName, actors.join(', ')].filter(Boolean).join(' · ')
     const showMetadata = isForeignAnnaActivity({ projectId, actors }, context)
@@ -238,7 +165,7 @@ export function AnnaActivityGroup({ notices, onChange, unread = false, context =
     const typeLabel = translate(type.label)
 
     return (
-        <div
+        <p
             className="anna-context-notice anna-activity-notice"
             data-anna-activity-count={entries.length > 1 ? entries.length : undefined}
             data-anna-activity-unread={unread ? '' : undefined}
@@ -263,17 +190,9 @@ export function AnnaActivityGroup({ notices, onChange, unread = false, context =
                 />
                 <span className="anna-activity-content">
                     {showMetadata ? (
-                        <ActivityMeta
-                            projectId={projectId}
-                            projectName={projectName}
-                            title={metadata}
-                            actors={actors.map(name => ({
-                                name,
-                                assistantId: contents.find(
-                                    content => content?.actorName === name && content.actorAssistantId
-                                )?.actorAssistantId,
-                            }))}
-                        />
+                        <span className="anna-activity-meta" title={metadata}>
+                            {metadata}
+                        </span>
                     ) : null}
                     <span className="anna-activity-head">
                         {/* Not enriched (yet, or unreadable): the action is the most useful title. */}
@@ -314,7 +233,7 @@ export function AnnaActivityGroup({ notices, onChange, unread = false, context =
                     }
                 />
             ) : null}
-        </div>
+        </p>
     )
 }
 

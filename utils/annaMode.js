@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 const LAYOUT_KEY = 'anna-mobile-layout:v1'
 const layouts = new Set(['alldone', 'split', 'chat'])
 // Both ('split', the chat beside Alldone) only ever opens by a click: on something in the chat, or on
-// Both in its dropdown. Starting the app or going Back never turns it on; a reload keeps the view it had.
+// the Both button. Starting the app or going Back never turns it on; a reload keeps the view it had.
 
 // The URL owns the current layout, so a reload or a copied link opens the same view.
 // Replacing only the current history entry keeps the workspace mounted.

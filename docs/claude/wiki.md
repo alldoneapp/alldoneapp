@@ -27,7 +27,7 @@ projects get ONE complete wiki build, then pause (AT-2893, narrowed by AT-3095)*
 (`users/{uid}.archivedProjectIds`, per member) means "done with this project", not "forget what we
 learned in it", and the one build is what makes a past project's knowledge usable in search,
 `read_knowledge_page`/`search_knowledge` and global search (which includes archived projects by
-default, AT-2524). AT-2893 had kept archived projects current every night; Karsten decided on
+default, AT-2524; its "Without archived" chip starts off, AT-3371). AT-2893 had kept archived projects current every night; Karsten decided on
 2026-11-18 that this was only ever meant to give them a wiki at all. So once a wiki has caught up
 (`hasKnowledgeBaseCaughtUp`: `caughtUpAt`, written by the first completed run, or a last run that
 completed on wikis older than the field), a run whose payer has the project archived stops with
