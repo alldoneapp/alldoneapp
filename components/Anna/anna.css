@@ -138,13 +138,6 @@
     background: transparent;
     color: var(--anna-muted);
 }
-/* AT-3374: the same type as "Tasks today" beside it. It needs the longer selector: the shell's
-   `button { font: inherit }` beats a single class and left this label at the browser's 16px. */
-.anna-shell .anna-header .anna-focus-get {
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 18px;
-}
 .anna-focus-task:hover,
 .anna-focus-get:hover:not(:disabled) {
     border-color: var(--anna-focus);
@@ -751,11 +744,12 @@
     gap: 3px;
 }
 /* AT-3087: every card shows what it is about (task, note, goal, chat, …) as a small grey badge
-   left of its title. Grey on purpose: blue is for the action labels and links, red for unread, and
-   the ✓✓ read button sits at the top right; a type never reads as a status or an action. The
-   badge is centred on the title line, also when the "Project · Actor" line sits above it. Anna
-   tokens only (--anna-border fill, --anna-muted glyph), so light and dark mode both follow. Two
-   classes, so .anna-context-notice span's flex: 1 never stretches it. */
+   left of its content. Grey on purpose: blue is for the action labels and links, red for unread,
+   and the ✓✓ read button sits at the top right; a type never reads as a status or an action. AT-3375:
+   the badge sits at the top of the card, beside its first line, whether that is the title or the
+   "Project · Actor" line (and its first row when the names wrap). Anna tokens only (--anna-border
+   fill, --anna-muted glyph), so light and dark mode both follow. Two classes, so
+   .anna-context-notice span's flex: 1 never stretches it. */
 .anna-activity-card > .anna-activity-type {
     display: inline-flex;
     flex: none;
@@ -770,28 +764,6 @@
     color: var(--anna-muted);
     font-size: 12px;
     line-height: 1;
-}
-/* AT-3367: with the "Project · Actor" line on top, the card is a grid, so the badge stays centred on
-   the title line however many lines the names above it take. */
-.anna-activity-notice a.anna-activity-card-has-meta {
-    display: grid;
-    grid-template-columns: 22px minmax(0, 1fr);
-    gap: 3px 10px;
-}
-.anna-activity-card-has-meta > .anna-activity-content {
-    display: contents;
-}
-.anna-activity-card-has-meta > .anna-activity-content > * {
-    grid-column: 2;
-}
-.anna-activity-card-has-meta > .anna-activity-content > .anna-activity-head {
-    grid-row: 2;
-}
-.anna-activity-card.anna-activity-card-has-meta > .anna-activity-type {
-    grid-row: 2;
-    grid-column: 1;
-    align-self: center;
-    margin: -2px 0;
 }
 .anna-activity-card > .anna-activity-type[data-icon]::before {
     /* Decorative: the badge's aria-label names the type. */

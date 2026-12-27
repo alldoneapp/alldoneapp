@@ -59,11 +59,7 @@ import { getDb } from '../../utils/backends/firestore'
 import { setAnnaWorkspaceContext } from '../../utils/annaWorkspaceContext'
 import { getAppModelContext } from '../../utils/annaAppModelContext'
 import { buildAnnaPaneContext } from './annaPaneContext'
-import { applyLaunchLayout, setAnnaMode, setAnnaLayout, useAnnaLayout, withAnnaLayout } from '../../utils/annaMode'
-import { whenSheetHistoryUnwound } from '../../utils/sheetHistoryLayers'
-import { isGlobalSearchButtonEvent } from '../GlobalSearchAlgolia/globalSearchButton'
-import { registerAnnaSearchResults } from './annaSearchResultBridge'
-import useAnnaSearchFocusReturn from './useAnnaSearchFocusReturn'
+import { applyLaunchLayout, setAnnaMode, setAnnaLayout, useAnnaLayout } from '../../utils/annaMode'
 import { getHomeMode, HOME_MODE_ASSISTANT } from '../../utils/homeMode'
 import { dismissAllPopups } from '../../utils/HelperFunctions'
 import useAnnaChatWidth, { MIN_CHAT_WIDTH } from './useAnnaChatWidth'
@@ -459,7 +455,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const shellSidebar = false
     // A click on the strip that leaves the chat (leaveChatFromStrip) keeps the strip where it is until
     // the click is over: moving it into the slot remounts it, and the browser re-renders between the
-    // click's capture and bubble phases, so chats or updates would never get their click.
+    // click's capture and bubble phases, so search, chats or updates would never get their click.
     const [stripHeld, setStripHeld] = useState(false)
     const stripInApp = !active && showTopStrip && !stripHeld
     // AT-3121: with the shell's sidebar the strip spans everything right of it whenever the chat is
@@ -688,9 +684,9 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         closeChat()
         navigateToHome(dispatch)
     }, [closeChat, dispatch])
-    // The strip's statistics, chats and updates belong to the app: a click on them in assistant mode
-    // leaves the chat first, like App, but keeps the focus where their own action puts it (a popup),
-    // so no focus move is queued here. Search is not the app's (AT-3368): it opens over the assistant.
+    // The strip's statistics, search, chats and updates belong to the app: a click on them in
+    // assistant mode leaves the chat first, like App, but keeps the focus where their own action puts
+    // it (the search field, a popup), so no focus move is queued here.
     const leaveChatForApp = useCallback(() => {
         appOnExit.current = null
         requestGeneration.current++
@@ -699,23 +695,18 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         setMobilePane('chat')
         setAnnaMode(false)
     }, [])
-    // Desktop: the strip leaves the chat before the control acts, so what it opens (chats, updates,
-    // the profile) opens in plain Alldone, and holds the strip in place until the click has
+    // Desktop: the strip leaves the chat before the control acts, so what it opens (search, chats,
+    // updates, the profile) opens in plain Alldone, and holds the strip in place until the click has
     // reached the control (`stripHeld`); then the strip moves into Alldone's top bar slot.
-    const leaveChatFromStrip = useCallback(
-        event => {
-            if (isGlobalSearchButtonEvent(event)) return
-            setStripHeld(true)
-            leaveChatForApp()
-            setTimeout(() => setStripHeld(false), 0)
-        },
-        [leaveChatForApp]
-    )
-    // The phone bar above the chat is Alldone's own: everything but Home and search acts in the app.
-    // It leaves the chat only after the control's own handler: leaving at once would swap this bar for
-    // Alldone's before the click reaches the control, so chats or updates would never open.
+    const leaveChatFromStrip = useCallback(() => {
+        setStripHeld(true)
+        leaveChatForApp()
+        setTimeout(() => setStripHeld(false), 0)
+    }, [leaveChatForApp])
+    // The phone bar above the chat is Alldone's own: everything but Home acts in the app. It
+    // leaves the chat only after the control's own handler: leaving at once would swap this bar for
+    // Alldone's before the click reaches the control, so search or updates would never open.
     const leaveChatFromPhoneBar = event => {
-        if (isGlobalSearchButtonEvent(event)) return
         if (!event.target.closest?.('[data-home-button]')) setTimeout(leaveChatForApp, 0)
     }
     // The focus task in the chat header: like App from the chat, it leaves for the open task list
@@ -1009,11 +1000,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         },
         [conversation?.projectId, conversation?.id, conversation?.annaPresentation?.id]
     )
-    // `appPath` (AT-3368): the path was built by the app itself (a search result), not named by a chat
-    // or a tool, so every route is allowed and it opens as search always opened it. A second argument
-    // on purpose: `presentation` can be a stored document.
     const present = useCallback(
-        async (presentation, { appPath = false } = {}) => {
+        async presentation => {
             const generation = ++requestGeneration.current
             setNavigationError('')
             if (presentation.view === 'anna') {
@@ -1022,7 +1010,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 return
             }
             if (
-                !appPath &&
                 !(presentation.manual
                     ? isAnnaNavigationPath(presentation.path)
                     : isAnnaWorkspacePath(presentation.path))
@@ -1071,8 +1058,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 try {
                     await settleWithin(previous, NAVIGATION_SETTLE_MS)
                     if (generation !== requestGeneration.current) return
-                    if (appPath) await URLTrigger.directProcessUrl(NavigationService, path)
-                    else await URLTrigger.processUrl(NavigationService.createNavigationProp(), path)
+                    await URLTrigger.processUrl(NavigationService.createNavigationProp(), path)
                 } finally {
                     settle()
                 }
@@ -1096,24 +1082,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         },
         [acknowledge, visibleWorkspace, leaveChatForApp]
     )
-
-    // AT-3368: global search opens over the assistant and closes back to it. A picked result opens like
-    // a link in the chat: beside it (Both), or in front where there is no room for both.
-    const skipSearchFocusReturn = useAnnaSearchFocusReturn({ active, chatPane, focusChatInput })
-    const presentRef = useRef(present)
-    presentRef.current = present
-    useLayoutEffect(() => {
-        if (!active) return undefined
-        return registerAnnaSearchResults({
-            open: async path => {
-                skipSearchFocusReturn()
-                // On a phone the search sheet gives its history entry back first.
-                await whenSheetHistoryUnwound()
-                presentRef.current({ path, id: `search-${Date.now()}`, view: 'link', manual: true }, { appPath: true })
-            },
-            reloadUrl: path => withAnnaLayout(path, roomForBoth ? 'split' : 'alldone'),
-        })
-    }, [active, roomForBoth, skipSearchFocusReturn])
 
     useEffect(() => {
         const presentation = conversation?.annaPresentation

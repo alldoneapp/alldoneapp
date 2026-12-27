@@ -4,7 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Icon from '../../../Icon'
 import styles, { colors } from '../../../styles/global'
 import ProjectHeader from '../Common/ProjectHeader'
-import { goToInactiveProjectResult, goToObjectDetailView } from '../../searchFunctions'
+import { goToObjectDetailView } from '../../searchFunctions'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 import { getArtifactKindIcon } from '../../../ArtifactsView/artifactPresentation'
 import { FEED_PUBLIC_FOR_ALL } from '../../../Feeds/Utils/FeedsConstants'
@@ -24,7 +24,7 @@ export default function ArtifactByProject({ project, artifacts, activeItemIndex,
     const open = artifact => {
         const path = `/projects/${project.id}/artifacts/${artifact.id}`
         const { inactive, projectType } = ProjectHelper.checkIfProjectIdBelongsToInactiveProject(project.id)
-        if (inactive) goToInactiveProjectResult(projectType, path)
+        if (inactive) ProjectHelper.navigateToInactiveProject(projectType, path)
         else goToObjectDetailView(project.id, artifact.id, 'artifacts', 'artifact')
     }
 

@@ -128,20 +128,3 @@ describe('the phone chat header (AT-3056)', () => {
         expect(rule('.anna-tasks-today-icon')).toMatch(/display:\s*none;/)
     })
 })
-
-// AT-3374: "Get a focus task" stood at the browser's 16px beside "Tasks today" at 13px: a single class
-// loses to the shell's `button { font: inherit }`. The type therefore sits on the longer selector.
-describe('the type of "Get a focus task" (AT-3374)', () => {
-    const type = body =>
-        ['font-size', 'font-weight', 'line-height'].map(
-            property => body.match(new RegExp(`(?:^|\\s)${property}:\\s*([^;]*);`))?.[1]
-        )
-
-    it('is that of "Tasks today", on a selector that beats the shell reset', () => {
-        const focus = rule('.anna-shell .anna-header .anna-focus-get')
-        const tasks = rule('.anna-shell .anna-header .anna-tasks-today,\n.anna-tasks-today')
-        expect(focus).not.toBeNull()
-        expect(type(focus)).toEqual(['13px', '500', '18px'])
-        expect(type(focus)).toEqual(type(tasks))
-    })
-})

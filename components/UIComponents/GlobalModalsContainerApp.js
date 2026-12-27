@@ -26,7 +26,6 @@ import GlobalPreConfigTaskModal from './FloatModals/PreConfigTaskGeneratorModal/
 import ConnectionStateToast from './FloatModals/ConnectionStateToast'
 import ShellUpdateNotice from './FloatModals/ShellUpdateNotice'
 import DictationTaskRecoveryModal from './FloatModals/RichCreateTaskModal/DictationTaskRecoveryModal'
-import { useAnnaMode } from '../../utils/annaMode'
 
 export default function GlobalModalsContainerApp() {
     const dispatch = useDispatch()
@@ -43,7 +42,6 @@ export default function GlobalModalsContainerApp() {
     const screenRecordingModalData = useSelector(state => state.screenRecordingModalData)
     const taskSuggestedCommentModalData = useSelector(state => state.taskSuggestedCommentModalData)
     const showGlobalSearchPopup = useSelector(state => state.showGlobalSearchPopup)
-    const assistantMode = useAnnaMode()
     const showAccessDeniedPopup = useSelector(state => state.showAccessDeniedPopup)
     const confirmPopupDataVisible = useSelector(state => state.showConfirmPopupData.visible)
     const confirmPopupTrigger = useSelector(state => state.showConfirmPopupData.trigger)
@@ -71,7 +69,7 @@ export default function GlobalModalsContainerApp() {
                 {showEndCopyProjectPopupData && <EndCopyProjectNotification />}
                 {showCheatSheet && !smallScreenNavigation && <CheatSheetModal />}
                 {showAccessDeniedPopup && <AccessDeniedPopup />}
-                {showGlobalSearchPopup && !assistantMode && <GlobalSearchModal />}
+                {showGlobalSearchPopup && <GlobalSearchModal />}
                 {taskSuggestedCommentModalData.visible && (
                     <TaskSuggestedComment
                         projectId={taskSuggestedCommentModalData.projectId}
@@ -116,11 +114,6 @@ export default function GlobalModalsContainerApp() {
                 {/* PT-5425: a dictated task whose background creation failed comes back here. */}
                 <DictationTaskRecoveryModal />
                 <ConnectionStateToast />
-            </WorkspaceOverlayLayer>
-            {/* AT-3368: in assistant mode search opens over the whole window: the Alldone pane, where it
-                belongs in the app, is hidden behind the chat or only a part of the window (Both). */}
-            <WorkspaceOverlayLayer fullWindow>
-                {showGlobalSearchPopup && assistantMode && <GlobalSearchModal />}
             </WorkspaceOverlayLayer>
             {/* The whole app waits for the switch, the assistant included. Last, so it covers the rest. */}
             <WorkspaceOverlayLayer fullWindow>

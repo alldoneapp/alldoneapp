@@ -170,19 +170,13 @@ let mockCardOpenerResult = null
 jest.mock('../TopBar/GoldArea', () => () => null)
 let mockPhoneBarPresses = 0
 // Alldone's phone bar, which AnnaShell shows above the chat on phones: its Home button, and a button
-// standing in for chats and updates, and search, which opens over the assistant (AT-3368).
+// standing in for search, chats and updates.
 jest.mock('../TopBar/TopBarMobile/TopBarMobile', () => {
     const MockHomeButton = require('../TopBar/HomeButton')
     return ({ showMenu = true }) => (
         <div data-testid="shell-top-bar-mobile" data-menu={String(showMenu)}>
             <MockHomeButton />
-            <button type="button" aria-label="Phone bar updates" onClick={() => mockPhoneBarPresses++} />
-            <button
-                type="button"
-                aria-label="Phone bar search"
-                data-global-search-button="true"
-                onClick={() => mockPhoneBarPresses++}
-            />
+            <button type="button" aria-label="Phone bar search" onClick={() => mockPhoneBarPresses++} />
         </div>
     )
 })
@@ -197,27 +191,16 @@ jest.mock('../TopBar/TopBarStatisticArea', () => props => {
     mockStatisticProps = props
     return null
 })
-// Stands in for chats and updates, whose click opens something the app owns, and for search, which
-// opens over the assistant (AT-3368).
+// Stands in for search, chats and updates; its click opens something the app owns.
 let mockStripActionLayout = null
 jest.mock('../TopBar/NotificationArea', () => () => (
-    <>
-        <button
-            type="button"
-            data-testid="strip-search"
-            data-global-search-button="true"
-            onClick={() => {
-                mockStripActionLayout = new URLSearchParams(global.location.search).get('assistant')
-            }}
-        />
-        <button
-            type="button"
-            data-testid="strip-updates"
-            onClick={() => {
-                mockStripActionLayout = new URLSearchParams(global.location.search).get('assistant')
-            }}
-        />
-    </>
+    <button
+        type="button"
+        data-testid="strip-search"
+        onClick={() => {
+            mockStripActionLayout = new URLSearchParams(global.location.search).get('assistant')
+        }}
+    />
 ))
 jest.mock('../TopBar/ConnectionStatusChip', () => () => null)
 // The strip's buttons in the iPhone Duo's status-bar column (AnnaTopStrip); no column in these tests.
@@ -363,10 +346,7 @@ jest.mock('../../utils/NavigationService', () => ({
 }))
 jest.mock('../../URLSystem/URLTrigger', () => ({
     __esModule: true,
-    default: {
-        processUrl: jest.fn().mockResolvedValue(undefined),
-        directProcessUrl: jest.fn().mockResolvedValue(undefined),
-    },
+    default: { processUrl: jest.fn().mockResolvedValue(undefined) },
 }))
 jest.mock('../../redux/actions', () => ({
     showGlobalSearchPopup: () => ({ type: 'SEARCH' }),
@@ -1365,7 +1345,7 @@ it('leaves the chat on a phone once the top bar’s own controls have acted, but
         await act(async () => new Promise(resolve => setTimeout(resolve, 0)))
         expect(document.querySelector('.anna-zoom-active.anna-mobile-chat')).toBeTruthy()
         mockPhoneBarPresses = 0
-        fireEvent.click(screen.getByLabelText('Phone bar updates'))
+        fireEvent.click(screen.getByLabelText('Phone bar search'))
         // The control acted while its bar was still there (the menu opens the sidebar this way) ...
         expect(mockPhoneBarPresses).toBe(1)
         // ... and only then the chat gives way to the app.
@@ -2477,19 +2457,19 @@ describe('a desktop window too narrow for both', () => {
 })
 
 it.each(['split', 'chat'])(
-    'leaves the chat (%s) for the app before a strip action such as updates runs, without moving focus',
+    'leaves the chat (%s) for the app before a strip action such as search runs, without moving focus',
     layout => {
         setAnnaLayout(layout)
         render(content(1))
         mockStripActionLayout = 'unset'
-        const updates = document.querySelector('.anna-strip-right [data-testid="strip-updates"]')
-        act(() => updates.focus())
-        fireEvent.click(updates)
+        const search = document.querySelector('.anna-strip-right [data-testid="strip-search"]')
+        act(() => search.focus())
+        fireEvent.click(search)
         // The action already runs in plain Alldone, so a route it opens carries no assistant layout.
         expect(mockStripActionLayout).toBeNull()
         expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
         expect(shownView()).toBe('alldone')
-        expect(document.activeElement).toBe(updates)
+        expect(document.activeElement).toBe(search)
         expect(URLTrigger.processUrl).not.toHaveBeenCalled()
     }
 )
@@ -2498,7 +2478,7 @@ it('lets strip actions run as they are in plain Alldone', () => {
     setAnnaMode(false)
     render(content(1))
     mockStripActionLayout = 'unset'
-    fireEvent.click(document.querySelector('[data-testid="strip-updates"]'))
+    fireEvent.click(document.querySelector('[data-testid="strip-search"]'))
     expect(mockStripActionLayout).toBeNull()
     expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
 })
@@ -2561,7 +2541,7 @@ it('puts the strip in Alldone’s top bar slot in plain Alldone, and above every
 
 // Leaving the chat moves the strip into Alldone's top bar slot, which remounts it; the browser
 // re-renders between the click's capture and bubble phases, so the strip must stay put until the
-// click has reached chats or updates, or they would only switch views.
+// click has reached search, chats or updates, or they would only switch views.
 it('keeps the strip in place for a strip click that leaves the chat, then moves it into the slot', async () => {
     const TopBarSlot = () => {
         const slot = React.useContext(AnnaStripSlotContext)
@@ -2578,7 +2558,7 @@ it('keeps the strip in place for a strip click that leaves the chat, then moves 
     const before = strip()
     expect(before.closest('[data-testid="top-bar-slot"]')).toBeNull()
     mockStripActionLayout = 'unset'
-    fireEvent.click(document.querySelector('.anna-strip-right [data-testid="strip-updates"]'))
+    fireEvent.click(document.querySelector('.anna-strip-right [data-testid="strip-search"]'))
     // The action runs in plain Alldone, on the very strip that was clicked.
     expect(mockStripActionLayout).toBeNull()
     expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
@@ -4665,7 +4645,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(strip().querySelector('.anna-strip-logo')).toBeTruthy()
 
         mockStripActionLayout = 'unset'
-        fireEvent.click(document.querySelector('.anna-strip-right [data-testid="strip-updates"]'))
+        fireEvent.click(document.querySelector('.anna-strip-right [data-testid="strip-search"]'))
         expect(mockStripActionLayout).toBeNull()
         expect(shell().contains('anna-fullscreen')).toBe(true)
     })
@@ -4677,7 +4657,7 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(document.querySelectorAll('[data-testid="anna-top-strip"]')).toHaveLength(1)
         expect(strip().parentElement.classList.contains('anna-shell')).toBe(true)
         expect(strip().querySelector('.anna-strip-logo')).toBeTruthy()
-        fireEvent.click(document.querySelector('[data-testid="strip-updates"]'))
+        fireEvent.click(document.querySelector('[data-testid="strip-search"]'))
         expect(shell().contains('anna-zoom-active')).toBe(true)
     })
 
@@ -4863,7 +4843,7 @@ describe('the saved home mode (AT-3356)', () => {
     )
 
     it.each([
-        ['updates in the top bar', () => fireEvent.click(document.querySelector('[data-testid="strip-updates"]'))],
+        ['search in the top bar', () => fireEvent.click(document.querySelector('[data-testid="strip-search"]'))],
         ['a project in the sidebar', () => fireEvent.click(screen.getByLabelText('Sidebar project'))],
         ['the focus task', () => fireEvent.click(document.querySelector('[data-testid="anna-focus-task"]'))],
         ['browser Back', () => act(() => setAnnaMode(false))],
@@ -4911,140 +4891,5 @@ describe('the saved home mode (AT-3356)', () => {
         render(sectionsShell())
         expect(shownView()).toBe(shown)
         expect(savedModes()).toEqual([])
-    })
-})
-
-describe('global search over the assistant (AT-3368)', () => {
-    const { openSearchResultInAnna, getSearchResultReloadUrl } = require('./annaSearchResultBridge')
-    const RESULT = '/projects/p1/wiki/pricing'
-    const stripSearch = () => document.querySelector('.anna-strip-right [data-testid="strip-search"]')
-    const composer = () => screen.getByLabelText('Persistent conversation')
-    const pressDown = element => act(() => element.dispatchEvent(new Event('pointerdown', { bubbles: true })))
-    const showSearch = (view, open) => {
-        mockWorkspaceState = { ...mockWorkspaceState, showGlobalSearchPopup: open }
-        view.rerender(content(1))
-    }
-    const settle = () => act(async () => new Promise(resolve => setTimeout(resolve, 20)))
-    const withPhone = async run => {
-        const originalMatchMedia = window.matchMedia
-        window.matchMedia = () => ({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() })
-        try {
-            await run()
-        } finally {
-            if (originalMatchMedia) window.matchMedia = originalMatchMedia
-            else delete window.matchMedia
-        }
-    }
-
-    beforeEach(() => {
-        URLTrigger.processUrl.mockClear()
-        URLTrigger.directProcessUrl.mockClear()
-    })
-
-    it.each([
-        ['chat', 'chat'],
-        ['split', '1'],
-    ])('keeps the view (%s), the address and the strip when search is pressed', async (layout, param) => {
-        setAnnaLayout(layout)
-        render(content(1))
-        const strip = document.querySelector('[data-testid="anna-top-strip"]')
-        const before = window.location.href
-        mockStripActionLayout = 'unset'
-        fireEvent.click(stripSearch())
-        // Never through the app, not even while the click is handled.
-        expect(mockStripActionLayout).toBe(param)
-        await settle()
-        expect(shownView()).toBe(layout)
-        expect(window.location.href).toBe(before)
-        expect(document.querySelector('[data-testid="anna-top-strip"]')).toBe(strip)
-        expect(mockUnmounts).toBe(0)
-    })
-
-    it('keeps the chat on a phone when search is pressed', () =>
-        withPhone(async () => {
-            setAnnaLayout('chat')
-            render(content(1))
-            mockPhoneBarPresses = 0
-            fireEvent.click(screen.getByLabelText('Phone bar search'))
-            expect(mockPhoneBarPresses).toBe(1)
-            await settle()
-            expect(document.querySelector('.anna-zoom-active.anna-mobile-chat')).toBeTruthy()
-            expect(window.location.search).toContain('assistant=chat')
-        }))
-
-    it('gives the composer its focus back when search closes, and only if it had it', () => {
-        setAnnaLayout('chat')
-        const view = render(content(1))
-        act(() => composer().focus())
-        pressDown(stripSearch())
-        act(() => composer().blur())
-        showSearch(view, true)
-        expect(document.activeElement).not.toBe(composer())
-        showSearch(view, false)
-        expect(document.activeElement).toBe(composer())
-
-        act(() => composer().blur())
-        pressDown(stripSearch())
-        showSearch(view, true)
-        showSearch(view, false)
-        expect(document.activeElement).not.toBe(composer())
-    })
-
-    it.each(['chat', 'split'])('opens a result beside the chat (from %s) and leaves the focus to it', async layout => {
-        setAnnaLayout(layout)
-        const view = render(content(1))
-        act(() => composer().focus())
-        pressDown(stripSearch())
-        act(() => composer().blur())
-        showSearch(view, true)
-        // Also a route that links in the chat may not open: search built the path itself.
-        expect(openSearchResultInAnna(RESULT)).toBe(true)
-        showSearch(view, false)
-        await settle()
-        expect(URLTrigger.directProcessUrl).toHaveBeenCalledTimes(1)
-        expect(URLTrigger.directProcessUrl.mock.calls[0][1]).toBe(RESULT)
-        expect(shownView()).toBe('split')
-        expect(window.location.search).toContain('assistant=1')
-        expect(document.activeElement).not.toBe(composer())
-    })
-
-    it('brings a result to the front on a phone', () =>
-        withPhone(async () => {
-            setAnnaLayout('chat')
-            render(content(1))
-            expect(openSearchResultInAnna(RESULT)).toBe(true)
-            await settle()
-            expect(document.querySelector('.anna-mobile-workspace')).toBeTruthy()
-        }))
-
-    it('leaves results to the app in plain Alldone', () => {
-        setAnnaMode(false)
-        render(content(1))
-        expect(openSearchResultInAnna(RESULT)).toBe(false)
-        expect(getSearchResultReloadUrl(RESULT)).toBe(RESULT)
-    })
-
-    it('comes back in Both after the page load an archived result needs', () => {
-        setAnnaLayout('chat')
-        render(content(1))
-        expect(new URL(getSearchResultReloadUrl(RESULT)).pathname).toBe(RESULT)
-        expect(new URL(getSearchResultReloadUrl(RESULT)).searchParams.get('assistant')).toBe('1')
-        // Asking for the address changes nothing yet.
-        expect(shownView()).toBe('chat')
-    })
-
-    it('does not let a stored presentation skip the check of its path', async () => {
-        setAnnaLayout('split')
-        useAnnaConversation.mockReturnValue({
-            ...state,
-            conversation: {
-                ...conversation,
-                annaPresentation: { id: 'x1', path: RESULT, view: 'link', appPath: true, createdAt: Date.now() },
-            },
-        })
-        render(content(1))
-        await settle()
-        expect(URLTrigger.directProcessUrl).not.toHaveBeenCalled()
-        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
     })
 })

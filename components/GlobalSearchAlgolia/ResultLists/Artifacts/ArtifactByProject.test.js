@@ -1,11 +1,12 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
-jest.mock('../../searchFunctions', () => ({ goToInactiveProjectResult: jest.fn(), goToObjectDetailView: jest.fn() }))
+jest.mock('../../searchFunctions', () => ({ goToObjectDetailView: jest.fn() }))
 jest.mock('../../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
     __esModule: true,
     default: {
         checkIfProjectIdBelongsToInactiveProject: jest.fn(() => ({ inactive: false })),
+        navigateToInactiveProject: jest.fn(),
     },
 }))
 jest.mock('../Common/ProjectHeader', () => () => null)
@@ -13,7 +14,7 @@ jest.mock('../../../Icon', () => () => null)
 jest.mock('../../../ArtifactsView/artifactPresentation', () => ({ getArtifactKindIcon: () => 'globe' }))
 
 import ArtifactByProject from './ArtifactByProject'
-import { goToInactiveProjectResult, goToObjectDetailView } from '../../searchFunctions'
+import { goToObjectDetailView } from '../../searchFunctions'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 
 const PROJECT = { id: 'p1', name: 'Product' }
@@ -40,7 +41,7 @@ describe('ArtifactByProject', () => {
             projectType: 'archived',
         })
         act(() => tree.root.findByProps({ testID: 'search-artifact-a2' }).props.onPress())
-        expect(goToInactiveProjectResult).toHaveBeenCalledWith('archived', '/projects/p1/artifacts/a2')
+        expect(ProjectHelper.navigateToInactiveProject).toHaveBeenCalledWith('archived', '/projects/p1/artifacts/a2')
         act(() => tree.unmount())
     })
 

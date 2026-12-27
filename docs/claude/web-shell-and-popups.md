@@ -733,9 +733,6 @@ notes below.
   the picker.
 - **"Tasks today"** (`anna-tasks-today`) sits left of the focus task on every device. A phone header up
   to 480px wide shows an icon instead of the label, so the focus task keeps the room.
-  "Get a focus task" beside it has the same type (13px/500/18px, AT-3374). A header button's `font-*`
-  needs the `.anna-shell .anna-header` prefix: `.anna-shell button { font: inherit }` beats a single
-  class, and the label then falls back to the browser's 16px. Pinned by `annaPhoneHeader.test.js`.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,
   `annaMode.test.js`, `HomeButton.test.js`, `LoggedUserSidebarBody.test.js`, `ContactsHelper.test.js`
   `HomeMode.test.js` and `browser-tests/at3356` (desktop, phone and the Duo's displays, light and dark).
@@ -774,31 +771,6 @@ two-columns button beside the "Chat" dropdown (`anna-open-both`) is gone. `AnnaS
 
 Pinned by "Chat and Both in the dropdown (AT-3366)" in `AnnaShell.test.js` and `browser-tests/at3366`.
 
-**Global search over the assistant (AT-3368, 2026-12-27).** Karsten: search pressed in assistant mode
-opens as the normal popup right there; it used to switch to the app first and leave the person there
-after closing. Decided with him: a result opens in Both, and in Both the popup covers the whole window.
-
-- **The press** no longer leaves the chat: the top bars' search buttons carry
-  `data-global-search-button` (`globalSearchButton.js`), which `leaveChatFromStrip` and
-  `leaveChatFromPhoneBar` skip. A new search button in a top bar needs the mark too.
-- **The dialog** is mounted by `GlobalModalsContainerApp` in a `WorkspaceOverlayLayer fullWindow` while
-  assistant mode is on (the pane it belongs to in the app is hidden behind the chat, or a part of the
-  window), and in the pane's layer in the app, as before. Such a dialog must also be sized by the window:
-  `useModalSizing({ windowScoped })`, `useWindowSize({ windowScoped })` and `BottomSheet windowScoped`, fed
-  by `useOverlayWindowScope()`. Opt-in, because popovers anchored in the pane need the pane's sizes.
-- **Closing** gives the composer its focus and caret back if it had them (`useAnnaSearchFocusReturn`); on
-  a touch screen the keyboard stays down.
-- **A result** goes through `annaSearchResultBridge.js` to `present(…, { appPath: true })`: beside the chat,
-  or in front on a phone. `appPath` skips the check of which routes a chat may open (a wiki page, a note
-  tab); it is a second argument so that a stored `annaPresentation` can never set it. An archived project's
-  result still loads the page anew, with `?assistant=1` where Both fits.
-- **On a phone** the search sheet owns a history entry and gives it back with `history.back()` after the
-  tap. A route opened before that lands is taken back with it, so the result waits for
-  `whenSheetHistoryUnwound()`.
-- Pinned by the AT-3368 blocks of `AnnaShell.test.js`, `sheetHistoryLayers.test.js`,
-  `useModalSizing.test.js` and `GlobalReloadPopups.test.js`, by `searchFunctions.test.js` and by
-  `browser-tests/at3368`.
-
 **Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top
 bar slot shows it there instead (2026-11-16: `AnnaStripSlotContext`; RootView's `TopBarContainer`
@@ -831,11 +803,10 @@ inset where the sidebar shows its logo in the App view, so the logo stays put ac
 sidebar's it opens All projects (`navigateToHome`), but in the view the person chose: unlike the rest
 of the strip's left side it does not leave the chat (Anna stays Anna; the chat follows All projects
 like any project the person opens). In the slot it has none: the sidebar's is beside it
-(2026-11-16). In assistant mode a click on anything left or right of the Home button except search
-(AT-3368, see "Global search over the assistant" below)
+(2026-11-16). In assistant mode a click on anything left or right of the Home button
 first leaves the chat for the app (`leaveChatFromStrip` through `onLeaveChat`, on click capture), so
-gold, statistics, chats and updates act in plain Alldone; it queues no focus move, so a popup keeps
-the focus it takes. Leaving moves the strip into Alldone's top bar slot,
+gold, statistics, search, chats and updates act in plain Alldone; it queues no focus move, so the
+search field keeps the focus its popup gives it. Leaving moves the strip into Alldone's top bar slot,
 which remounts it, and the browser re-renders between the click's capture and bubble phases, so the
 strip is held in place (`stripHeld`, released on a `setTimeout`) until the click has reached the
 control; without that hold the controls only switched views (2026-11-16). jsdom's `fireEvent` does
@@ -876,10 +847,9 @@ header). A notch (`.anna-conversation::after`) in `--anna-workspace-notch-color`
 `--anna-bezel` gray) points from the picker into the screen and turns accent with the bezel
 (`anna-workspace-busy`). Phones (2026-11-16) mirror the desktop narrow window: the first line is Alldone's
 own phone bar (`TopBarMobile`), which AnnaShell renders above the chat in assistant mode
-(`.anna-phone-bar`; a click on anything but Home (`data-home-button`) and search
-(`data-global-search-button`, AT-3368) leaves the chat once the control has acted,
+(`.anna-phone-bar`; a click on anything but Home (`data-home-button`) leaves the chat once the control has acted,
 `leaveChatFromPhoneBar` on a `setTimeout`: leaving at once swaps this bar for Alldone's in the
-microtask between React's capture and bubble listeners, so chats or updates would
+microtask between React's capture and bubble listeners, so search, chats or updates would
 never get the click; jsdom runs no microtask there, so only a browser shows this)
 and which plain Alldone shows anyway. `TopBarContainer` takes this phone bar whenever
 `AnnaPhoneLayoutContext` is true, also
@@ -1167,24 +1137,24 @@ the blue labels at the bottom already say what happened. The icons are `getChatI
 unknown is `chat` (`comments-thread`), custom objects and notices without an object are `update`
 (`bell`). `getAnnaActivityType` (`annaActivityGroups.js`) takes the type from any notice of the
 group. The badge is the first child of the card link, a 22px grey circle in a column of its own
-left of the content, centred on the title line (`anna-activity-card-has-meta` shifts it under the
-`Project · Actor` line). It is drawn from the icon font through `data-icon`/`::before` like the
-labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
+left of the content, at the top of the card beside its first line: the title, or the
+`Project · Actor` line when there is one, and its first row when the names wrap (AT-3375, asked for
+by the product owner; it sat on the title line before). It is drawn from the icon font through
+`data-icon`/`::before` like the labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
 <type>`), and uses only `--anna-border` (fill) and `--anna-muted` (glyph): never the blue of
 actions/links or the red of unread, and never a glyph of the action labels (`check`,
 `message-circle`) or the ✓✓ button. Its selector has two classes, because
 `.anna-context-notice span { flex: 1 }` would stretch it. Pinned by the AT-3087 blocks of
 `AnnaActivityNotice.test.js` and `annaActivityGroups.test.js` and `browser-tests/at3046` (now 9
-cards incl. a note and a topic: badge present, left of and centred on the title, clear of the
-read button, colours; dark/light at 300/380/560px).
+cards incl. a note and a topic: badge present, left of the title and centred on the first line,
+clear of the read button, colours; dark/light at 300/380/560px).
 
 **The project's colour and the assistant's avatar on a card (AT-3367, 2026-12-27).** Decided with the
 product owner: the `Project · Actor` line is a chip in the project's colour (dot and border `MARKER`,
 fill `PROJECT_ITEM_SECTION_ACTIVE`) followed by each assistant's 18px avatar and name. It still shows only
 when project or actor differ from the thread's (`isForeignAnnaActivity`), and the red/grey edge (read
 state) and the grey type badge keep their meaning. Names are always there, in `--anna-ink`, never the
-colour alone, and wrap under the chip on a narrow card. With this line the card is a CSS grid, so the
-badge stays on the title line however many lines the names take. Fallbacks: a project without a valid
+colour alone, and wrap under the chip on a narrow card. Fallbacks: a project without a valid
 colour has the default one, a project the session does not know a grey chip, an assistant without a
 photo or profile the generic avatar, a person only the name. The saved content keeps the author's id
 as `actorAssistantId` ('' for a person), never the picture: `useGetUserPresentationData` reads the

@@ -50,13 +50,7 @@ import {
 import { buildTypesenseSearchFilters, getCreatedByMeBoost } from './typesenseSearchFilters'
 import { multiSearchTypesense, warmTypesenseSearchCredentials } from '../../utils/typesenseSearch'
 import Backend from '../../utils/BackendBridge'
-import {
-    convertNoteObjectType,
-    getInitialTab,
-    getWikiPagePath,
-    goToInactiveProjectResult,
-    goToObjectDetailView,
-} from './searchFunctions'
+import { convertNoteObjectType, getInitialTab, getWikiPagePath, goToObjectDetailView } from './searchFunctions'
 import SearchFilterChips from './Filter/SearchFilterChips'
 import Line from '../UIComponents/FloatModals/GoalMilestoneModal/Line'
 import SelectProjectModalInSearch, {
@@ -72,7 +66,6 @@ import BottomSheet from '../UIComponents/ModalShell/BottomSheet'
 import { highResNow, shouldIgnorePressFromBeforeOpen } from '../../utils/popupDismissGuard'
 import useEscapeKey from '../../hooks/useEscapeKey'
 import useSafeAreaOverlayPadding from '../../hooks/useSafeAreaOverlayPadding'
-import { useOverlayWindowScope } from '../UIComponents/overlayScopeContext'
 
 // The `real*` id sets are written by `updateInactiveProjectsData` (redux/store.js)
 // and are the unmasked truth; the plain sets next to them are trimmed by the
@@ -353,7 +346,7 @@ export default function GlobalSearchModal() {
                                   }/note`
                                 : getDvMainTabLink(activeItemData.projectId, objectId, objectType)
 
-                    goToInactiveProjectResult(projectType, url)
+                    ProjectHelper.navigateToInactiveProject(projectType, url)
                 } else {
                     goToObjectDetailView(activeItemData.projectId, objectId, objectType, detailedViewType)
                 }
@@ -925,15 +918,13 @@ export default function GlobalSearchModal() {
     // so unlike a short confirmation sheet it uses all of that available
     // height. The previous 512px cap left roughly a third of a modern phone
     // unused while showing only a few results.
-    // Over the assistant the dialog covers the whole window (AT-3368), so it is sized by the window too.
-    const windowScoped = useOverlayWindowScope()
     const {
         isSheet: isPhone,
         width: cardWidth,
         maxHeight: sheetMaxHeight,
         keyboardInset,
         keyboardVisible,
-    } = useModalSizing({ size: 'WIDE', windowScoped })
+    } = useModalSizing({ size: 'WIDE' })
     const { compact: compactMobileLayout, keyboardTight } = getGlobalSearchSheetLayout({
         isPhone,
         keyboardInset,
@@ -1104,7 +1095,7 @@ export default function GlobalSearchModal() {
     // AT-2236 mount grace is baked into the sheet's backdrop too).
     if (isPhone) {
         return (
-            <BottomSheet isOpen={true} onRequestClose={hidePopup} windowScoped={windowScoped}>
+            <BottomSheet isOpen={true} onRequestClose={hidePopup}>
                 {body}
             </BottomSheet>
         )

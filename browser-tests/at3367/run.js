@@ -100,6 +100,7 @@ const measure = () => {
         const badge = card.querySelector('.anna-activity-type').getBoundingClientRect()
         const button = wrapper.querySelector('button[data-anna-mark-read]')?.getBoundingClientRect()
         const items = Array.from(card.querySelectorAll('.anna-activity-project, .anna-activity-actor'))
+        const first = items.length ? items[0].getBoundingClientRect() : title
         const names = Array.from(card.querySelectorAll('.anna-activity-meta-name'))
         const chipStyle = chip && getComputedStyle(chip)
         return {
@@ -114,7 +115,8 @@ const measure = () => {
                     const r = item.getBoundingClientRect()
                     return r.right <= button.left + 0.5 || r.top >= button.bottom || r.bottom <= button.top
                 }),
-            badgeOnTitle: Math.abs((badge.top + badge.bottom) / 2 - (title.top + title.bottom) / 2) <= 1.5,
+            // AT-3375: centred on the first line, the names' first row or else the title.
+            badgeOnFirstLine: Math.abs((badge.top + badge.bottom) / 2 - (first.top + first.bottom) / 2) <= 1.5,
             badgeSize: [Math.round(badge.width), Math.round(badge.height)],
             wholeNames: names.every(name => name.scrollWidth <= name.clientWidth + 1),
             nameContrast: names.map(name =>
@@ -213,7 +215,7 @@ const AVATARS = {
                     check(card.inPane && card.itemsInside, `${at}: something leaves the card or the pane`)
                     check(card.aboveTitle, `${at}: names not above the title`)
                     check(card.clearOfButton, `${at}: names under the read button`)
-                    check(card.badgeOnTitle, `${at}: type badge not on the title line`)
+                    check(card.badgeOnFirstLine, `${at}: type badge not on the first line`)
                     check(`${card.badgeSize}` === '22,22', `${at}: type badge ${card.badgeSize}`)
                     check(
                         card.nameContrast.every(value => value >= MIN_TEXT_CONTRAST),
