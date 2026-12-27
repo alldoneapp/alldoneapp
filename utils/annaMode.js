@@ -132,7 +132,8 @@ export function withAnnaMode(url, enabled = isAnnaMode()) {
     return withAnnaLayout(url, enabled ? (getAnnaLayout() === 'chat' ? 'chat' : 'split') : 'alldone')
 }
 
-function withAnnaLayout(url, layout) {
+// The address that opens in this layout after a page load, whatever view is in front now.
+export function withAnnaLayout(url, layout) {
     if (typeof window === 'undefined') return url
     const target = new URL(url, window.location.href)
     if (target.origin !== window.location.origin) return url

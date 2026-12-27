@@ -2,7 +2,14 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import store from '../../redux/store'
-import { hideConfirmPopup, setShowOptionalVersionNotification, showConfirmPopup } from '../../redux/actions'
+import {
+    hideConfirmPopup,
+    hideGlobalSearchPopup,
+    setShowOptionalVersionNotification,
+    showConfirmPopup,
+    showGlobalSearchPopup,
+} from '../../redux/actions'
+import { setAnnaLayout } from '../../utils/annaMode'
 import GlobalModalsContainerApp from '../../components/UIComponents/GlobalModalsContainerApp'
 import {
     CONFIRM_POPUP_MANDATORY_NOTIFICATION,
@@ -24,7 +31,10 @@ jest.mock('../../components/MediaBar/RecordVideo/RecordVideo', () => () => null)
 jest.mock('../../components/MediaBar/ScreenRecording/NotAvailableScreenRecording', () => () => null)
 jest.mock('../../components/MediaBar/ScreenRecording/ScreenRecording', () => () => null)
 jest.mock('../../components/Suggeted/TaskSuggestedComment', () => () => null)
-jest.mock('../../components/GlobalSearchAlgolia/GlobalSearchModal', () => () => null)
+jest.mock('../../components/GlobalSearchAlgolia/GlobalSearchModal', () => () => {
+    const { useOverlayWindowScope } = require('../../components/UIComponents/overlayScopeContext')
+    return <div data-testid="global-search">{useOverlayWindowScope() ? 'window' : 'pane'}</div>
+})
 jest.mock('../../components/UIComponents/AccessDeniedPopup', () => () => null)
 jest.mock('../../components/UIComponents/ShortcutCheatSheet/CheatSheetModal', () => () => null)
 jest.mock(
@@ -64,6 +74,10 @@ jest.mock('../../redux/store', () => {
                 return { ...state, showConfirmPopupData: { visible: false, object: {} } }
             case 'Set optional version notification':
                 return { ...state, showOptionalVersionNotification: action.showOptionalVersionNotification }
+            case 'Show global search popup':
+                return { ...state, showGlobalSearchPopup: true }
+            case 'Hide global search popup':
+                return { ...state, showGlobalSearchPopup: false }
             default:
                 return state
         }
@@ -174,4 +188,37 @@ it('keeps unrelated confirmations confined to the workspace even beside an optio
     mount()
     expect(layerOf(screen.getByText(/Workspace confirmation/)).getAttribute('aria-hidden')).toBe('true')
     expect(layerOf(screen.getByText('Reload')).getAttribute('aria-hidden')).toBeNull()
+})
+
+// AT-3368: the pane search belongs to in the app is hidden behind the chat, or only a part of the window.
+describe('global search', () => {
+    afterEach(() => {
+        act(() => {
+            store.dispatch(hideGlobalSearchPopup())
+            setAnnaLayout('alldone')
+        })
+    })
+
+    it.each([
+        ['the chat alone', 'chat', false],
+        ['Both', 'split', true],
+    ])('opens over the whole window in %s', (_name, layout, visible) => {
+        setAnnaLayout(layout)
+        setWorkspaceViewport(pane, visible)
+        store.dispatch(showGlobalSearchPopup(false))
+        mount()
+        const search = screen.getByTestId('global-search')
+        expect(search.textContent).toBe('window')
+        expect(layerOf(search).getAttribute('aria-hidden')).toBeNull()
+        expect(getComputedStyle(layerOf(search)).display).toBe('contents')
+    })
+
+    it('stays in the Alldone pane in the app', () => {
+        setWorkspaceViewport(pane, true)
+        store.dispatch(showGlobalSearchPopup(false))
+        mount()
+        const search = screen.getByTestId('global-search')
+        expect(search.textContent).toBe('pane')
+        expect(layerOf(search).style.width).toBe('920px')
+    })
 })

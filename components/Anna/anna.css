@@ -138,13 +138,6 @@
     background: transparent;
     color: var(--anna-muted);
 }
-/* AT-3374: the same type as "Tasks today" beside it. It needs the longer selector: the shell's
-   `button { font: inherit }` beats a single class and left this label at the browser's 16px. */
-.anna-shell .anna-header .anna-focus-get {
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 18px;
-}
 .anna-focus-task:hover,
 .anna-focus-get:hover:not(:disabled) {
     border-color: var(--anna-focus);

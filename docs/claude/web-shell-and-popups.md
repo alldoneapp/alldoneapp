@@ -733,9 +733,6 @@ notes below.
   the picker.
 - **"Tasks today"** (`anna-tasks-today`) sits left of the focus task on every device. A phone header up
   to 480px wide shows an icon instead of the label, so the focus task keeps the room.
-  "Get a focus task" beside it has the same type (13px/500/18px, AT-3374). A header button's `font-*`
-  needs the `.anna-shell .anna-header` prefix: `.anna-shell button { font: inherit }` beats a single
-  class, and the label then falls back to the browser's 16px. Pinned by `annaPhoneHeader.test.js`.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,
   `annaMode.test.js`, `HomeButton.test.js`, `LoggedUserSidebarBody.test.js`, `ContactsHelper.test.js`
   `HomeMode.test.js` and `browser-tests/at3356` (desktop, phone and the Duo's displays, light and dark).
@@ -774,6 +771,31 @@ two-columns button beside the "Chat" dropdown (`anna-open-both`) is gone. `AnnaS
 
 Pinned by "Chat and Both in the dropdown (AT-3366)" in `AnnaShell.test.js` and `browser-tests/at3366`.
 
+**Global search over the assistant (AT-3368, 2026-12-27).** Karsten: search pressed in assistant mode
+opens as the normal popup right there; it used to switch to the app first and leave the person there
+after closing. Decided with him: a result opens in Both, and in Both the popup covers the whole window.
+
+- **The press** no longer leaves the chat: the top bars' search buttons carry
+  `data-global-search-button` (`globalSearchButton.js`), which `leaveChatFromStrip` and
+  `leaveChatFromPhoneBar` skip. A new search button in a top bar needs the mark too.
+- **The dialog** is mounted by `GlobalModalsContainerApp` in a `WorkspaceOverlayLayer fullWindow` while
+  assistant mode is on (the pane it belongs to in the app is hidden behind the chat, or a part of the
+  window), and in the pane's layer in the app, as before. Such a dialog must also be sized by the window:
+  `useModalSizing({ windowScoped })`, `useWindowSize({ windowScoped })` and `BottomSheet windowScoped`, fed
+  by `useOverlayWindowScope()`. Opt-in, because popovers anchored in the pane need the pane's sizes.
+- **Closing** gives the composer its focus and caret back if it had them (`useAnnaSearchFocusReturn`); on
+  a touch screen the keyboard stays down.
+- **A result** goes through `annaSearchResultBridge.js` to `present(…, { appPath: true })`: beside the chat,
+  or in front on a phone. `appPath` skips the check of which routes a chat may open (a wiki page, a note
+  tab); it is a second argument so that a stored `annaPresentation` can never set it. An archived project's
+  result still loads the page anew, with `?assistant=1` where Both fits.
+- **On a phone** the search sheet owns a history entry and gives it back with `history.back()` after the
+  tap. A route opened before that lands is taken back with it, so the result waits for
+  `whenSheetHistoryUnwound()`.
+- Pinned by the AT-3368 blocks of `AnnaShell.test.js`, `sheetHistoryLayers.test.js`,
+  `useModalSizing.test.js` and `GlobalReloadPopups.test.js`, by `searchFunctions.test.js` and by
+  `browser-tests/at3368`.
+
 **Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top
 bar slot shows it there instead (2026-11-16: `AnnaStripSlotContext`; RootView's `TopBarContainer`
@@ -806,10 +828,11 @@ inset where the sidebar shows its logo in the App view, so the logo stays put ac
 sidebar's it opens All projects (`navigateToHome`), but in the view the person chose: unlike the rest
 of the strip's left side it does not leave the chat (Anna stays Anna; the chat follows All projects
 like any project the person opens). In the slot it has none: the sidebar's is beside it
-(2026-11-16). In assistant mode a click on anything left or right of the Home button
+(2026-11-16). In assistant mode a click on anything left or right of the Home button except search
+(AT-3368, see "Global search over the assistant" below)
 first leaves the chat for the app (`leaveChatFromStrip` through `onLeaveChat`, on click capture), so
-gold, statistics, search, chats and updates act in plain Alldone; it queues no focus move, so the
-search field keeps the focus its popup gives it. Leaving moves the strip into Alldone's top bar slot,
+gold, statistics, chats and updates act in plain Alldone; it queues no focus move, so a popup keeps
+the focus it takes. Leaving moves the strip into Alldone's top bar slot,
 which remounts it, and the browser re-renders between the click's capture and bubble phases, so the
 strip is held in place (`stripHeld`, released on a `setTimeout`) until the click has reached the
 control; without that hold the controls only switched views (2026-11-16). jsdom's `fireEvent` does
@@ -850,9 +873,10 @@ header). A notch (`.anna-conversation::after`) in `--anna-workspace-notch-color`
 `--anna-bezel` gray) points from the picker into the screen and turns accent with the bezel
 (`anna-workspace-busy`). Phones (2026-11-16) mirror the desktop narrow window: the first line is Alldone's
 own phone bar (`TopBarMobile`), which AnnaShell renders above the chat in assistant mode
-(`.anna-phone-bar`; a click on anything but Home (`data-home-button`) leaves the chat once the control has acted,
+(`.anna-phone-bar`; a click on anything but Home (`data-home-button`) and search
+(`data-global-search-button`, AT-3368) leaves the chat once the control has acted,
 `leaveChatFromPhoneBar` on a `setTimeout`: leaving at once swaps this bar for Alldone's in the
-microtask between React's capture and bubble listeners, so search, chats or updates would
+microtask between React's capture and bubble listeners, so chats or updates would
 never get the click; jsdom runs no microtask there, so only a browser shows this)
 and which plain Alldone shows anyway. `TopBarContainer` takes this phone bar whenever
 `AnnaPhoneLayoutContext` is true, also
@@ -1177,8 +1201,7 @@ entry points:
 
 1. An Anna activity card about **messages in a task chat**, whose target is `/tasks/{id}/chat`, for
    every task-chat card including new comments and @mentions. A card about task changes only
-   (`/properties`) still opens the details (a workflow card in Both: its Chat tab, AT-3372), and
-   goal, note and topic cards are unchanged.
+   (`/properties`) still opens the details, and goal, note and topic cards are unchanged.
 2. The task link of a server notice that carries a structured **`replyTarget`**
    (`functions/Assistant/noticeReplyTarget.js`, stored by `createInitialStatusMessage`'s options).
    Three notices carry it: VM input, plan review and tool approval (`vmInputNotice`), a template
@@ -1227,18 +1250,6 @@ Generated chat cards had the same defect without the shell: a card's task was a 
 so Anna never saw it. Since AT-3317 every card destination is a real link (`ChatUiOpenLink`), and a card
 inside Anna's task chat popup opens through `ChatUiOpenerContext`; details in
 `assistant-models-and-tools.md`, "A card's object opens the same way in every chat".
-
-**A "Workflow changed" card opens its task on the Chat tab in Both (AT-3372, 2026-12-27).** Reported as
-"the created artifact card opens the task's properties"; the card clicked was the workflow card below
-it. Decided with the product owner: only the workflow card changes, because what a step produced is in
-the task's chat. "Created artifact" keeps opening the artifact (AT-3066). The card keeps its `href`
-(`/properties`) and names the chat in `data-anna-activity-both-path` (`getAnnaActivityBothTarget`,
-recognised by feed type or saved `actionKey`, never the label). `AnnaShell.interceptLink` uses that
-path only while Both is on screen (`splitSideBySide`) and skips the comment popup for it (AT-3244), so
-the task itself opens beside the chat. The chat alone, a window too narrow for Both and phones keep the
-properties; a card that also holds a chat message keeps its popup. Pinned by the AT-3372 cases in
-`annaActivityGroups.test.js`, `AnnaActivityNotice.test.js` and `AnnaShell.test.js`, and
-`browser-tests/at3372`.
 
 **Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
 with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened
