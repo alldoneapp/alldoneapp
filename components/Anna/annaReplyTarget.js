@@ -17,12 +17,18 @@
 // notice or a WhatsApp day topic. The assistant line already opened the same topic in the popup,
 // so the card opening the topic's detail view read as "sometimes the popup, sometimes the details".
 // A topic is recognised by its chat object's stored `type` (checked by resolveAnnaActivityPath),
-// or, when that read could not answer (offline), by the type the card itself shows. Goal, note,
-// contact and artifact cards keep opening their object.
+// or, when that read could not answer (offline), by the type the card itself shows. Goal, note and
+// contact cards keep opening their object.
+//
+// AT-3373 (decided with the product owner, 2026-12-27): on a phone, where a screen replaces the
+// chat, every activity card about an artifact itself ("created artifact", a new version, …) opens the
+// artifact in a popup over the chat (ArtifactPopup). Elsewhere it opens beside the chat as before, and
+// so does a card with a message in the artifact's chat (`…/chat`) everywhere.
 
 const id = '[a-zA-Z0-9_-]{1,200}'
 const TASK_CHAT_PATH = new RegExp(`^/projects/(${id})/tasks/(${id})/chat$`)
 const TOPIC_CHAT_PATH = new RegExp(`^/projects/(${id})/chats/(${id})/chat$`)
+const ARTIFACT_PATH = new RegExp(`^/projects/(${id})/artifacts/(${id})$`)
 const validId = value => typeof value === 'string' && new RegExp(`^${id}$`).test(value)
 
 /** `{ projectId, objectType: 'tasks', objectId }` for a task chat path, else null. */
@@ -77,4 +83,16 @@ export function getAnnaChatPopupTarget(path, source = {}) {
     if (!topic) return null
     const type = source.objectType || source.cardType
     return type === 'topics' ? topic : null
+}
+
+/**
+ * The artifact a click on `path` opens in a popup over the chat, or null to navigate (AT-3373).
+ * @param {string} path the (resolved) path the link opens
+ * @param {{ activityCard?: boolean, phone?: boolean }} source where the link was clicked
+ * @returns {{ projectId: string, artifactId: string } | null}
+ */
+export function getAnnaArtifactPopupTarget(path, { activityCard = false, phone = false } = {}) {
+    if (!activityCard || !phone) return null
+    const match = typeof path === 'string' ? path.match(ARTIFACT_PATH) : null
+    return match ? { projectId: match[1], artifactId: match[2] } : null
 }

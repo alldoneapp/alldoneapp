@@ -4,7 +4,10 @@ import { BatchWrapper } from '../../functions/BatchWrapper/batchWrapper'
 import { awaitWriteAck, isAppOffline } from '../../utils/backends/offlineWriteAck'
 import { markChatMessagesAsRead } from '../../utils/backends/Chats/chatReadNotifications'
 import { queueObjectActivityFeedUnreadClear } from '../../utils/backends/Feeds/activityFeedReadState'
+import { getFollowedFeedAmount } from '../../utils/notificationBadges'
+import { getAnnaActivityObject } from './annaActivityGroups'
 import { getAnnaActivityReadTargets } from './annaActivityReadTargets'
+import { collectAnnaActivity } from './useAnnaActivityNotices'
 
 // AT-3075: "Mark as read" on an Assistant-mode activity card. It clears exactly what opening the
 // item would clear, through the same persisted read state the app's red badges read, so the card's
@@ -36,4 +39,29 @@ export async function markAnnaActivityRead(notices = []) {
     // Every target is attempted; a failure of one does not keep the others unread.
     const failure = (await Promise.allSettled(work)).find(result => result.status === 'rejected')
     if (failure) throw failure.reason
+}
+
+/**
+ * AT-3373: opening an artifact's card in the popup marks it as read, as the card's own button does:
+ * every unread Updates entry of that artifact, from the same badge state, and nothing else. Messages
+ * in the artifact's chat stay unread (the popup does not show them; opening its comments reads them).
+ */
+export async function markAnnaArtifactUpdatesRead({ projectId, artifactId }) {
+    const state = store.getState()
+    if (!state?.loggedUser?.uid) return
+    const unread = collectAnnaActivity({
+        user: state.loggedUser,
+        projects: [],
+        feeds: state.followedFeedsData || {},
+        feedAmount: getFollowedFeedAmount(state),
+        chats: {},
+    })
+    await markAnnaActivityRead(
+        unread.filter(notice => {
+            const object = getAnnaActivityObject(notice)
+            return (
+                object?.projectId === projectId && object.objectType === 'artifacts' && object.objectId === artifactId
+            )
+        })
+    )
 }
