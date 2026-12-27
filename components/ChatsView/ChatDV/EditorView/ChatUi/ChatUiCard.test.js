@@ -21,6 +21,7 @@ const mockCallable = jest.fn()
 const mockProcessUrl = jest.fn()
 let mockOffline = false
 let mockGold = 10
+const mockGetTaskData = jest.fn()
 
 jest.mock('../../../../../utils/backends/Tasks/tasksFirestore', () => ({
     watchTask: (projectId, taskId, key, callback, onError) => {
@@ -31,6 +32,7 @@ jest.mock('../../../../../utils/backends/Tasks/tasksFirestore', () => ({
 jest.mock('../../../../../utils/backends/firestore', () => ({
     unwatch: key => mockUnwatch(key),
     getNote: () => Promise.resolve(null),
+    getTaskData: (...args) => mockGetTaskData(...args),
     runHttpsCallableFunction: (...args) => mockCallable(...args),
 }))
 jest.mock('../../../../../utils/backends/Chats/chatsComments', () => ({
@@ -48,6 +50,8 @@ jest.mock('../../../../../redux/store', () => ({
                 { id: 'p1', name: 'Alldone' },
                 { id: 'p2', name: 'Privat' },
             ],
+            loggedUserProjectsMap: { p1: { name: 'Alldone' }, p2: { name: 'Privat' } },
+            openTasksMap: { p1: { t1: { name: 'Old newsletter' } } },
             projectUsers: {
                 p1: [
                     { uid: 'u1', displayName: 'Karsten' },
@@ -604,6 +608,109 @@ describe('ChatUiCard: actions', () => {
             uiState: { [SURFACE]: done },
         })
         expect(byTestId(other, 'chat-ui-undo')).toHaveLength(0)
+    })
+})
+
+describe('ChatUiCard: a step of "Plan my day" (AT-3354)', () => {
+    const planCard = (host, ownerUserId = 'u1') =>
+        ui(
+            [
+                { id: 'root', component: 'Card', child: 'plan' },
+                {
+                    id: 'plan',
+                    component: 'ConfirmCard',
+                    text: 'Plan my day',
+                    action: {
+                        event: { name: 'applyDayPlan', context: { step: host.step, localDateKey: '2026-12-16' } },
+                    },
+                },
+            ],
+            {},
+            { plan: { name: 'applyDayPlan', personal: true, ownerUserId, ownerName: 'Karsten', host } }
+        )
+    const POSTPONE = {
+        kind: 'applyDayPlan',
+        step: 'postpone',
+        postponeCount: 3,
+        rows: [
+            { projectId: 'p1', taskId: 't1', to: '1w', date: '2026-12-23' },
+            { projectId: 'p1', taskId: 't2', to: 'someday', date: null },
+            { projectId: 'p2', taskId: 't3', to: '3d', date: '2026-12-19' },
+        ],
+    }
+    const renderLoaded = async props => {
+        let tree
+        await act(async () => {
+            tree = render(props)
+        })
+        return tree
+    }
+
+    beforeEach(() => {
+        mockGetTaskData.mockReset()
+        mockGetTaskData.mockImplementation((_, taskId) =>
+            taskId === 't2' ? Promise.resolve({ name: 'Clean the garage' }) : Promise.reject(new Error('denied'))
+        )
+    })
+
+    test('the owner sees every task with its new date before confirming; names come from their own access', async () => {
+        const tree = await renderLoaded({ ui: planCard(POSTPONE) })
+        const shown = texts(tree)
+        expect(shown).toEqual(
+            expect.arrayContaining(['dailyPlan suggestion apply:{"count":3}', 'Alldone', 'Old newsletter', 'Privat'])
+        )
+        expect(shown[shown.indexOf('Old newsletter') + 1]).toMatch(/23/)
+        expect(shown[shown.indexOf('Clean the garage') + 1]).toBe('Someday')
+        expect(shown[shown.indexOf('chat_ui_not_available') + 1]).toMatch(/19/)
+        expect(mockGetTaskData.mock.calls).toEqual([
+            ['p1', 't2'],
+            ['p2', 't3'],
+        ])
+
+        mockCallable.mockResolvedValue({
+            ok: true,
+            state: {
+                status: 'done',
+                kind: 'action',
+                action: 'applyDayPlan',
+                componentId: 'plan',
+                by: { uid: 'u1', name: 'Karsten' },
+                at: 5,
+                result: { appliedCount: 2, skippedCount: 1 },
+                undo: { actionId: 'a1' },
+            },
+        })
+        await pressOn(byTestId(tree, 'chat-ui-approve')[0])
+        expect(mockCallable.mock.calls[0][1]).toEqual(
+            expect.objectContaining({ componentId: 'plan', values: { decision: 'approve' } })
+        )
+        expect(texts(tree)).not.toContain('Old newsletter')
+        expect(texts(tree).join()).toContain(
+            'dailyPlan suggestion apply:{"count":2} · dailyPlan applied with skipped one:{"count":1}'
+        )
+        expect(byTestId(tree, 'chat-ui-undo')).toHaveLength(1)
+    })
+
+    test('another member sees the counts only and cannot press', async () => {
+        const tree = await renderLoaded({ ui: planCard(POSTPONE, 'u9') })
+        expect(texts(tree).join()).not.toMatch(/Old newsletter|Clean the garage/)
+        expect(mockGetTaskData).not.toHaveBeenCalled()
+        expect(byTestId(tree, 'chat-ui-approve')[0].props.disabled).toBe(true)
+        expect(byTestId(tree, 'chat-ui-reject')[0].props.disabled).toBe(true)
+    })
+
+    test('the Must step shows the priority of each task', async () => {
+        const rows = [
+            { projectId: 'p1', taskId: 't1', priority: 'must_do' },
+            { projectId: 'p1', taskId: 't2', priority: 'none' },
+        ]
+        const tree = await renderLoaded({
+            ui: planCard({ kind: 'applyDayPlan', step: 'must', mustCount: 1, shouldCount: 0, clearCount: 1, rows }),
+        })
+        const shown = texts(tree)
+        expect(shown).toContain('dailyPlan must apply one:{"count":1}')
+        expect(shown[shown.indexOf('Old newsletter') + 1]).toBe('Must do')
+        expect(shown[shown.indexOf('Clean the garage') + 1]).toBe('chat_ui_dayPlan_cleared')
     })
 })
 

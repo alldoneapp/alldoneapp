@@ -1219,7 +1219,7 @@ async function checkCallAudioControls(page, width) {
         await sameGeometry(before, 'ended')
     }
     if (width === 1440) {
-        // The "Hide workspace — chat only" button is gone (the top strip leads there).
+        // The "Hide workspace — chat only" button is gone (the top strip's view switch replaced it).
         await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=chat`)
         await editor.waitFor()
         await page.locator('.anna-chat-only').waitFor()

@@ -318,7 +318,7 @@ user that night). A new applied plan replaces the holds; Undo does not clear the
 - Workdays are Mon–Fri; holidays and personal days off are not known.
 - Goal/milestone data comes from what the Today list has loaded; a project whose goals are not
   loaded yet is ranked without milestones (never with a guessed date).
-- Not exposed over MCP / assistant tools yet (parity rule in `mcp.md` applies when it is).
+- Assistants and MCP clients: see "Assistant and MCP tools" at the end of this file.
 - "n left" counts planned tasks still open and due today; a planned task postponed by hand later
   counts as no longer left.
 - Firestore rules change is live only after `deploy:firestore:rules:production`.
@@ -425,3 +425,29 @@ it only records, never changes a task.
   entry with its features and outcome, ≤ 7 days: a day has 100+ entries), `all` (also the events,
   ≤ 7 days). A day document without a `tasks` array (only events, before its snapshot) is reported
   in `missingDates`; today has no outcomes until the next run closes it.
+
+## Assistant and MCP tools (AT-3354)
+
+Two tools, the same code for assistants and MCP (`functions/Tasks/dayPlanTools.js`), each with its own Tools Access
+and MCP key, allowed by default. An assistant with a stored `allowedTools` list gets them only when they are ticked.
+
+- **`get_day_plan`** reads both steps of the dialog for the requesting user and writes nothing. The server builds the
+  proposal (`dayPlanProposal.js`) with the dialog's rules: these moved to `functions/shared/dailyPlan/`, and
+  `utils/dailyPlan/*` only binds `moment` and keeps the sliders. Change a rule there, never in one place alone.
+- **`show_day_plan_card`** posts one step on a chat card and changes no task. **There is no tool that applies a plan**
+  (owner's decision): an agent's "the user confirmed" is only its own statement. The press of the card's owner in
+  Alldone applies it (`dayPlanCard.js`, host action `applyDayPlan`), through `executeApplyDailyPlan` with `suggestions`
+  or `must`, so undo, idempotency and the dataset records are the dialog's.
+- `applyDayPlan` is in `SERVER_ACTION_NAMES` (`chatUiCatalog.js`): no tool schema lists it, and preparing it needs
+  `runtime.dayPlanSelection`, which only this tool sets. A card a model or an MCP client writes with it is refused.
+- **The card stores ids, dates, priorities and counts, never task names**: every member of the chat can read the
+  comment. The app reads the names with the viewer's access and draws the rows for the owner only
+  (`ChatUiDayPlanRows.js`).
+- A card can lie in the chat for hours, so the press refuses another day (`planOtherDay`) and leaves alone what is now
+  the focus task or has another priority than when the card was made; the service skips done and moved tasks.
+- `mapTaskData` in Functions drops `priority`. `collectEligibleTasksForProject` therefore returns `storedPriority`.
+  The nightly snapshot reads the mapped task, so its entries say `none` for a stored Must or Should (found here, not
+  changed).
+- Differences to the dialog: default thresholds (60 / 80 %) instead of the sliders kept per device, no guide projects,
+  no throughput numbers. A goal the user cannot read counts as unknown.
+- Tests: `functions/MCP/mcpDayPlanFlow.test.js` (real MCP server, assistant call, press and undo), `ChatUiCard.test.js`.

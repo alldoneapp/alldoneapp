@@ -5,8 +5,9 @@ import { Dimensions, StyleSheet, View } from 'react-native-web'
 import TopBar from './TopBar'
 import TopBarMobile from './TopBarMobile/TopBarMobile'
 import { getTopBarLayout } from './topBarLayout'
-import AnnaTopStripContext, { AnnaPhoneLayoutContext } from '../Anna/AnnaTopStripContext'
+import AnnaTopStripContext from '../Anna/AnnaTopStripContext'
 import AnnaStripSlot from '../Anna/AnnaStripSlot'
+import { AnnaViewSwitchContext } from '../Anna/AnnaViewSwitch'
 
 export default function TopBarContainer({ containerStyle }) {
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
@@ -17,11 +18,13 @@ export default function TopBarContainer({ containerStyle }) {
     // On desktop AnnaShell's strip is the top bar. In plain Alldone it sits here, right of the sidebar,
     // like this bar did (AnnaStripSlot); in assistant mode AnnaShell shows it above everything.
     const inAnnaStrip = useContext(AnnaTopStripContext)
-    const phoneLayout = useContext(AnnaPhoneLayoutContext)
+    const viewSwitch = useContext(AnnaViewSwitchContext)
     if (inAnnaStrip) return <AnnaStripSlot style={containerStyle} />
 
     // Inside AnnaShell in its phone layout (a window up to 760px) Alldone always takes its phone bar,
-    // even where its own navigation is still the desktop one (a collapsed sidebar keeps it down to 612px).
+    // which carries the Anna | App switch and leaves the XP bar to its second row, even where its
+    // own navigation is still the desktop one (a collapsed sidebar keeps it down to 612px).
+    const phoneLayout = !!viewSwitch
     return (
         <View style={containerStyle} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
             {layout.compact || phoneLayout ? (

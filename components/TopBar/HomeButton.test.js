@@ -3,7 +3,6 @@ import renderer from 'react-test-renderer'
 import { StyleSheet } from 'react-native'
 
 import { colors } from '../styles/global'
-import AnnaHomeContext from '../Anna/AnnaHomeContext'
 
 const mockDispatch = jest.fn()
 let mockState
@@ -44,9 +43,9 @@ describe('HomeButton open tasks badge', () => {
         }
     })
 
-    it('shows the open task amount beside the home icon, from active projects', () => {
+    it('uses the tasks icon alongside the open task amount from active projects', () => {
         const component = renderer.create(<HomeButton color="black" />)
-        expect(component.root.findByType('Icon').props.name).toBe('home')
+        expect(component.root.findByType('Icon').props.name).toBe('check-square')
         const badge = component.root.findByProps({ testID: 'home-open-tasks-badge' })
 
         expect(badge.findByType('AmountTag').props).toEqual(
@@ -69,47 +68,5 @@ describe('HomeButton open tasks badge', () => {
 
         expect(amountTag.props.feedAmount).toBe(123)
         expect(amountTag.props.showFullAmount).toBe(true)
-    })
-})
-
-// AT-3356: inside AnnaShell the button follows the person's saved mode.
-describe('HomeButton by the saved mode', () => {
-    const renderIn = home => {
-        let component
-        renderer.act(() => {
-            component = renderer.create(
-                <AnnaHomeContext.Provider value={home}>
-                    <HomeButton color="black" />
-                </AnnaHomeContext.Provider>
-            )
-        })
-        return component
-    }
-    const press = component => {
-        const button = component.root.findAll(node => node.props.accessibilityLabel && node.props.onPress)[0]
-        renderer.act(() => button.props.onPress())
-    }
-    beforeEach(() => {
-        mockDispatch.mockClear()
-        mockState = { loggedUser: { uid: 'user-1' }, sidebarNumbers: { active: { 'user-1': 43 } } }
-    })
-
-    it('goes where the shell says, with the open tasks counted only where it opens them', () => {
-        const goHome = jest.fn()
-        const app = renderIn({ opensAssistant: false, goHome })
-        expect(app.root.findAllByType('AmountTag')).toHaveLength(1)
-        press(app)
-        expect(goHome).toHaveBeenCalledTimes(1)
-
-        const assistant = renderIn({ opensAssistant: true, goHome })
-        expect(assistant.root.findAllByType('AmountTag')).toHaveLength(0)
-        press(assistant)
-        expect(goHome).toHaveBeenCalledTimes(2)
-        expect(mockDispatch).not.toHaveBeenCalled()
-    })
-
-    it('opens the open tasks of all projects outside the shell', () => {
-        press(renderIn(null))
-        expect(JSON.stringify(mockDispatch.mock.calls)).toContain('all project tasks')
     })
 })

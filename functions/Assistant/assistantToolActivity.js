@@ -119,6 +119,7 @@ const TOOL_ACTIVITY_RULES = {
     get_project_okrs: { plainKey: 'assistant_activity_read_okrs' },
     get_project_happiness: { plainKey: 'assistant_activity_read_happiness' },
     get_inbox_days: { plainKey: 'assistant_activity_read_inbox_days' },
+    get_day_plan: { plainKey: 'assistant_activity_read_day_plan' },
 
     // --- Changing things -------------------------------------------------------
     create_task: {
@@ -167,6 +168,7 @@ const TOOL_ACTIVITY_RULES = {
     },
     update_okr: { plainKey: 'assistant_activity_update_okr' },
     add_chat_comment: { plainKey: 'assistant_activity_add_comment' },
+    show_day_plan_card: { plainKey: 'assistant_activity_show_day_plan_card' },
     update_user_memory: { plainKey: 'assistant_activity_update_memory' },
     compact_thread_context: { plainKey: 'assistant_activity_compact_context' },
 

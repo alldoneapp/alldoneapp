@@ -47,12 +47,6 @@ describe('ContactsHelper class', () => {
     })
 })
 
-describe('getNewDefaultUser home mode (AT-3356)', () => {
-    it('starts new accounts in the assistant mode', () => {
-        expect(getNewDefaultUser({ uid: 'abc' }).homeMode).toBe('assistant')
-    })
-})
-
 describe('getNewDefaultUser identity-field hardening', () => {
     it('uses a bundled profile picture when the provider has no identity fields', () => {
         const user = getNewDefaultUser({ uid: 'abc', displayName: undefined, email: undefined, photoURL: undefined })

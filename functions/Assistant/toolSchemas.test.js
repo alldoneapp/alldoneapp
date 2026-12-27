@@ -596,6 +596,24 @@ describe('Inbox days assistant tool schema', () => {
     })
 })
 
+describe('Day plan assistant tool schemas (AT-3354)', () => {
+    test('exposes each tool only when it is allowed', () => {
+        expect(getToolSchemas(['get_day_plan']).map(schema => schema.function.name)).toEqual(['get_day_plan'])
+        expect(getToolSchemas(['show_day_plan_card']).map(schema => schema.function.name)).toEqual([
+            'show_day_plan_card',
+        ])
+    })
+
+    test('no argument names a user or claims a confirmation', () => {
+        for (const name of ['get_day_plan', 'show_day_plan_card']) {
+            const { properties } = toolSchemas[name].function.parameters
+            expect(Object.keys(properties).filter(key => /user|confirm|approv|apply/i.test(key))).toEqual([])
+        }
+        expect(toolSchemas.show_day_plan_card.function.parameters.required).toEqual(['step'])
+        expect(toolSchemas.show_day_plan_card.function.description).toContain('This tool changes no task')
+    })
+})
+
 describe('Get tasks assistant tool schema', () => {
     test('documents personal task scope as the default', () => {
         const properties = toolSchemas.get_tasks.function.parameters.properties

@@ -11,7 +11,6 @@ jest.mock(
 )
 jest.mock('../../../Themes/Themes', () => ({ getTheme: () => ({ scroll: {} }) }))
 jest.mock('../Themes/index', () => ({ Themes: {} }))
-jest.mock('../SectionsTop/SidebarAnnaButton', () => () => 'anna')
 jest.mock('../AllProjects/AllProjects', () => () => 'all projects')
 jest.mock('../../AddNewProject/AddProject', () => () => 'add project')
 jest.mock('../ActiveProjectsList', () => () => 'projects')
@@ -38,25 +37,24 @@ const items = mode => {
 }
 
 // AT-3121: the "Sections on top" sidebar has the general settings as the last row under All projects
-// (AllProjectsSettings), so it leaves out the Settings item further down. AT-3356: it starts with the
-// assistant's button, the way from the app into assistant mode.
+// (AllProjectsSettings), so it leaves out the Settings item further down, and assistant switching
+// lives in the top bar instead of the sidebar.
 describe('the logged-in sidebar', () => {
-    it('starts with the assistant button, then All projects, and leaves out the lower Settings item', () => {
+    it('starts with All projects (no sidebar Anna card) and leaves out the lower Settings item', () => {
         const shown = items('sectionsTop')
-        expect(shown.slice(0, 2)).toEqual(['anna', 'all projects'])
+        expect(shown[0]).toBe('all projects')
         expect(shown).not.toContain('settings')
     })
 
     it('keeps the Settings item in the simple sidebar of shared links', () => {
         const shown = items('sharedLinkSimple')
         expect(shown).toContain('settings')
-        expect(shown).not.toContain('anna')
     })
 
     // AT-3281: "Sections on top" is the only navigation; a retired pick still stored changes nothing.
     it.each(['simple', 'advanced', undefined])('gives an account with a stored %p mode Sections on top', mode => {
         const shown = items(mode)
-        expect(shown.slice(0, 2)).toEqual(['anna', 'all projects'])
+        expect(shown[0]).toBe('all projects')
         expect(shown).not.toContain('settings')
     })
 })

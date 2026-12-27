@@ -14,6 +14,7 @@ const PARALLEL_READ_TOOLS = new Set([
     'get_project_okrs',
     'get_project_happiness',
     'get_inbox_days',
+    'get_day_plan',
     'get_user_projects',
     'get_focus_task',
     'get_note',

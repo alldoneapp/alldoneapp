@@ -105,7 +105,7 @@ describe('statusColumnLayout', () => {
                 bottomLimit,
             })
 
-        it('keeps the 44px touch target with two navigation buttons, and with three', () => {
+        it('keeps the 44px touch target with menu and home, and with the Anna | App switch', () => {
             expect(sizeFor(2)).toBe(44)
             expect(sizeFor(3)).toBe(44)
         })

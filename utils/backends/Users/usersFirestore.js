@@ -1328,10 +1328,6 @@ export async function setUserSidebarExpanded(userId, expanded) {
     getDb().doc(`users/${userId}`).update({ sidebarExpanded: expanded })
 }
 
-export async function setUserHomeMode(userId, homeMode) {
-    getDb().doc(`users/${userId}`).update({ homeMode })
-}
-
 export async function setUserOKRPrivacyMode(userId, okrPrivacyMode) {
     updateUserData(userId, { okrPrivacyMode }, null)
 }

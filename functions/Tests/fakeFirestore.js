@@ -99,6 +99,8 @@ function createFakeFirestore(initial = {}) {
                 return value < expected
             case 'array-contains':
                 return Array.isArray(value) && value.includes(expected)
+            case 'array-contains-any':
+                return Array.isArray(value) && value.some(item => expected.includes(item))
             case 'in':
                 return Array.isArray(expected) && expected.includes(value)
             default:

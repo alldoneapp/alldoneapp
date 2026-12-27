@@ -6,11 +6,13 @@ import { colors } from '../../../../styles/global'
 import { translate } from '../../../../../i18n/TranslationService'
 import ChatUiObjectCard from './ChatUiObjectCard'
 import ChatUiForm from './ChatUiForm'
+import ChatUiDayPlanRows from './ChatUiDayPlanRows'
 import ChatUiLink from './ChatUiLink'
 import { ChatUiKpi, ChatUiTable } from './ChatUiData'
 import { useChatUiReply } from './chatUiReply'
 import { pressChatCard } from './chatUiPress'
 import { chatUiErrorText } from './chatUiErrors'
+import { translateCount } from '../../../../TaskListView/DailyPlan/dailyPlanText'
 import { actionLabel, describeHostAction } from './chatUiHost'
 import { loadChatUiChart } from './loadChatUiChart'
 import { CHAT_UI_ACCENT, CHAT_UI_DANGER, CHAT_UI_FILL } from './chatUiColors'
@@ -416,6 +418,10 @@ export default function ChatUiCard({ ui, uiState, projectId, objectType, objectI
                             {resolveText(component.text, surface.dataModel)}
                         </Text>
                         <View style={styles.hostBox}>{hostLine(spec, name)}</View>
+                        {/* The tasks behind the counts, for the owner who decides about them (AT-3354). */}
+                        {name === 'applyDayPlan' && !blockedBy(spec) && !isFinalState(state) && (
+                            <ChatUiDayPlanRows host={spec.host} />
+                        )}
                         <View style={styles.row}>
                             {actionButton({
                                 id,
@@ -548,8 +554,12 @@ function outcomeText(state, actions) {
     }
     if (state.kind === 'reply') return translate('chat_ui_answered_by', { name, label: state.label || '' })
     if (state.kind === 'reject') return translate('chat_ui_rejected_by', { name })
-    const what = describeHostAction(actions[state.componentId]) || state.result?.text || state.label || ''
-    const done = `${translate('chat_ui_done_by', { name })}: ${what}`
+    const what = describeHostAction(actions[state.componentId], state.result) || state.result?.text || state.label || ''
+    // AT-3354: tasks of a day plan card that changed after the card was made were left alone.
+    const skipped = state.action === 'applyDayPlan' ? Number(state.result?.skippedCount) || 0 : 0
+    const done = `${translate('chat_ui_done_by', { name })}: ${what}${
+        skipped ? ` · ${translateCount('dailyPlan applied with skipped', skipped)}` : ''
+    }`
     return state.undone ? `${done} · ${translate('chat_ui_undone_by', { name: state.undone.by?.name || '' })}` : done
 }
 

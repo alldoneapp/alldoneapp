@@ -5,21 +5,10 @@ import { getResponsiveLayoutState } from '../../utils/responsiveLayout'
 import { getWorkspaceViewport, WORKSPACE_VIEWPORT_EVENT } from '../../utils/workspaceViewport'
 import { DV_TAB_NOTE_EDITOR } from '../../utils/TabNavigationConstants'
 import { getAnnaHistoryWindow } from '../../functions/Assistant/annaHistoryWindow'
-// Only the account in the store changes (AT-3356: the saved home mode); every other action is dropped.
-const dispatchAction = action => {
-    for (const { type, loggedUser } of [action].flat()) {
-        if (type !== 'Store logged user') continue
-        Object.assign(user, loggedUser)
-        window.__annaActivity({})
-    }
-}
-export const useDispatch = () => dispatchAction
+export const useDispatch = () => () => {}
 // AT-3032: the composer's Templates button (assistant line) imports modules that connect() at load.
 export const connect = () => Component => Component
 const user = { uid: 'demo', displayName: 'Alex', defaultProjectId: 'p1', gold: 1000, premium: { status: 'free' } }
-// AT-3356 `?homeMode=assistant|app`: the mode saved in the account (empty: none yet).
-const homeModeParam = new URLSearchParams(window.location.search).get('homeMode')
-if (homeModeParam !== null) Object.assign(user, { sidebarExpanded: true, homeMode: homeModeParam || null })
 const assistant = { uid: 'a1', displayName: 'Carl Code Mentor' }
 // AT-2903 `?projects`: three member projects, one with its own assistant.
 const projectAssistant = { uid: 'cto', displayName: 'Alldone CTO' }

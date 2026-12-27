@@ -108,3 +108,8 @@ bundler problem.
   hook → now a document-level capture listener in `AppNavigator.js`; ScrollViewBase
   `onScrollWhenDisabled` → had no users; TextInput `outline: none` → covered by the
   global `*:focus` rule) and `react-beautiful-dnd` (→ the @hello-pangea/dnd patch above).
+
+**`GIT_DIR` / `GIT_WORK_TREE` in the environment (AT-3354)**: the CI script tests (`__tests__/CiDeploy*.test.js`,
+`CiFunctionSelection`, `ci/selectTargetedJestFiles`) build throwaway repositories. Where these variables are exported (the
+VM sandbox), they act on the real checkout instead and commit "Fixture" onto its branch. Run the full web suite with
+`env -u GIT_DIR -u GIT_WORK_TREE npx jest`.

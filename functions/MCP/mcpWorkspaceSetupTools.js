@@ -88,6 +88,8 @@ const ASSISTANT_TOOL_KEYS = [
     'get_project_okrs',
     'get_project_happiness',
     'get_inbox_days',
+    'get_day_plan',
+    'show_day_plan_card',
     'get_chats',
     'get_contacts',
     'get_focus_task',

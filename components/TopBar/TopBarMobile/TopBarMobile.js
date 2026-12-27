@@ -12,6 +12,11 @@ import { Themes } from '../Themes'
 import TasksStatisticsArea from '../TasksStatisticsArea'
 import { PLAN_STATUS_PREMIUM } from '../../Premium/PremiumHelper'
 import HomeButton, { HOME_BUTTON_WIDTH } from '../HomeButton'
+import AnnaViewSwitch, {
+    ANNA_VIEW_SWITCH_HEIGHT,
+    ANNA_VIEW_SWITCH_WIDTH,
+    AnnaViewSwitchContext,
+} from '../../Anna/AnnaViewSwitch'
 import GoldArea from '../GoldArea'
 import StatusColumnBar, { StatusColumnGroup, StatusRowSlot } from '../StatusColumn/StatusColumnBar'
 import useStatusColumn from '../StatusColumn/useStatusColumn'
@@ -22,8 +27,9 @@ const SECONDARY_BAR_MOBILE = 36
 const TOP_ROW_PADDING = 16
 const HOME_BUTTON_GAP = 8
 
-// Where the absolutely placed Home button in the middle starts: centred, unless the buttons on the
-// right (`rightWidth`) need the room on a narrow phone; then it moves left until it clears them.
+// Where the absolutely placed middle control (the Home button, or the assistant's view switch that
+// replaces it inside AnnaShell) starts: centred, unless the buttons on the right (`rightWidth`) need
+// the room on a narrow phone; then it moves left until it clears them.
 export const getCenterLeft = (rowWidth, centerWidth = HOME_BUTTON_WIDTH, rightWidth = 0) =>
     Math.min(rowWidth / 2 - centerWidth / 2, rowWidth - TOP_ROW_PADDING - rightWidth - HOME_BUTTON_GAP - centerWidth)
 
@@ -46,19 +52,23 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     const height = useRef(new Animated.Value(0)).current
     const [rowWidth, setRowWidth] = useState(0)
     const [rightWidth, setRightWidth] = useState(0)
-    const leftAreaMaxWidth = getLeftAreaMaxWidth(rowWidth, HOME_BUTTON_WIDTH, rightWidth)
+    // Inside AnnaShell on a phone: the Anna | App switch in the middle, in place of the Home button.
+    const viewSwitch = useContext(AnnaViewSwitchContext)
+    const centerWidth = viewSwitch ? ANNA_VIEW_SWITCH_WIDTH : HOME_BUTTON_WIDTH
+    const leftAreaMaxWidth = getLeftAreaMaxWidth(rowWidth, centerWidth, rightWidth)
     const centerPosition =
-        rowWidth > 0 ? { left: getCenterLeft(rowWidth, HOME_BUTTON_WIDTH, rightWidth), marginLeft: 0 } : null
+        rowWidth > 0 ? { left: getCenterLeft(rowWidth, centerWidth, rightWidth), marginLeft: 0 } : null
 
     const theme = getTheme(Themes, themeName, 'TopBarMobile')
     // iPhone Duo: where the status bar takes a column on the right, the buttons float there as glass
     // capsules (statusColumnLayout.js) and the row goes; the statistics below it stay.
-    // Its capsules: menu (unless the sidebar is docked) with home; search, chats, updates and more; gold.
-    const navigationButtons = (showMenu && !sidebarDocked ? 1 : 0) + 1
+    // Its capsules: menu (unless the sidebar is docked) with home or the Anna | App switch; search,
+    // chats, updates and more; gold.
+    const navigationButtons = (showMenu && !sidebarDocked ? 1 : 0) + (viewSwitch ? 2 : 1)
     // Behind the chat on a phone, AnnaShell's copy of this bar above the chat takes the column.
     const behindChat = useContext(AnnaPhoneBarContext) === 'behind'
     // AT-3318: on the inner display in portrait the status bar is a strip across the top instead; the
-    // same buttons float there in one row (gold, home in the middle, search to ⋯ before
+    // same buttons float there in one row (gold, the switch or home in the middle, search to ⋯ before
     // the clock) and the row below it goes the same way.
     const column = useStatusColumn({
         enabled: !isAnonymous && !behindChat,
@@ -106,6 +116,11 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         </>
     )
 
+    const selectView = next => {
+        if (expandedNavPicker) expandSecondaryBar()
+        viewSwitch.onSelect(next)
+    }
+
     const navigationGroup = (
         <StatusColumnGroup testID="status-column-navigation">
             {showMenu && !sidebarDocked && !column.row && (
@@ -114,11 +129,15 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
                     style={[localStyles.columnButton, columnButtonStyle]}
                 />
             )}
-            <HomeButton
-                color={theme.homeIcon}
-                style={[localStyles.columnHomeButton, columnButtonStyle]}
-                expandSecondaryBar={expandSecondaryBar}
-            />
+            {viewSwitch ? (
+                <AnnaViewSwitch {...viewSwitch} iconsOnly onSelect={selectView} />
+            ) : (
+                <HomeButton
+                    color={theme.homeIcon}
+                    style={[localStyles.columnHomeButton, columnButtonStyle]}
+                    expandSecondaryBar={expandSecondaryBar}
+                />
+            )}
         </StatusColumnGroup>
     )
 
@@ -203,11 +222,17 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
                             <MobileNotificationArea expandSecondaryBar={expandSecondaryBar} compact={compact} />
                         )}
                     </View>
-                    <HomeButton
-                        color={theme.homeIcon}
-                        style={[localStyles.homeButton, centerPosition]}
-                        expandSecondaryBar={expandSecondaryBar}
-                    />
+                    {viewSwitch ? (
+                        <View style={[localStyles.viewSwitch, centerPosition]} testID="top-bar-mobile-view-switch">
+                            <AnnaViewSwitch {...viewSwitch} iconsOnly onSelect={selectView} />
+                        </View>
+                    ) : (
+                        <HomeButton
+                            color={theme.homeIcon}
+                            style={[localStyles.homeButton, centerPosition]}
+                            expandSecondaryBar={expandSecondaryBar}
+                        />
+                    )}
                 </View>
             )}
 
@@ -256,6 +281,12 @@ const localStyles = StyleSheet.create({
         left: '50%',
         marginLeft: -HOME_BUTTON_WIDTH / 2,
         top: 14,
+    },
+    viewSwitch: {
+        position: 'absolute',
+        left: '50%',
+        marginLeft: -ANNA_VIEW_SWITCH_WIDTH / 2,
+        top: (56 - ANNA_VIEW_SWITCH_HEIGHT) / 2,
     },
     itemsContainerMobile: {
         flexDirection: 'row',

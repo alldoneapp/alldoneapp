@@ -1,7 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
-import AnnaTopStrip, { STRIP_COLUMN_GROUPS } from './AnnaTopStrip'
+import AnnaTopStrip, { getStripColumnGroups } from './AnnaTopStrip'
 import { resetStatusColumnClaims } from '../TopBar/StatusColumn/useStatusColumn'
 import {
     getStatusColumnBottomLimit,
@@ -42,6 +42,15 @@ jest.mock('../TopBar/TopBarMobile/MobileNotificationArea', () => props => (
 jest.mock('../TopBar/GoldArea', () => props => <div data-testid="gold" data-vertical={String(!!props.vertical)} />)
 jest.mock('../TopBar/ConnectionStatusChip', () => () => null)
 jest.mock('../TopBar/NotificationArea', () => () => null)
+const mockSwitchPresses = []
+jest.mock('./AnnaViewSwitch', () => props => (
+    <button
+        type="button"
+        data-testid="view-switch"
+        data-icons-only={String(!!props.iconsOnly)}
+        onClick={() => mockSwitchPresses.push('switch')}
+    />
+))
 const mockHomePresses = []
 jest.mock('../TopBar/HomeButton', () => () => (
     <button type="button" data-testid="home-button" onClick={() => mockHomePresses.push('home')} />
@@ -84,7 +93,8 @@ const resizeTo = width =>
         room = width
         resizeCallbacks.forEach(callback => callback())
     })
-const render = () => act(() => root.render(<AnnaTopStrip showTasksStatistics />))
+const render = () =>
+    act(() => root.render(<AnnaTopStrip layout="alldone" canSplit assistantName="Anna" onSelect={() => {}} />))
 
 beforeEach(() => {
     global.IS_REACT_ACT_ENVIRONMENT = true
@@ -150,7 +160,10 @@ describe('the strip’s statistics when short of room', () => {
 // sidebar's, in the view the person chose; in Alldone's top bar slot the sidebar's logo is beside it.
 describe('the strip’s logo', () => {
     const logo = () => container.querySelector('.anna-strip-logo')
-    const renderWith = props => act(() => root.render(<AnnaTopStrip showTasksStatistics {...props} />))
+    const renderWith = props =>
+        act(() =>
+            root.render(<AnnaTopStrip layout="alldone" canSplit assistantName="Anna" onSelect={() => {}} {...props} />)
+        )
 
     it('shows only where the strip spans the window, and opens All projects', () => {
         room = 1000
@@ -175,19 +188,47 @@ describe('the strip’s logo', () => {
     })
 })
 
-// AT-3356: Home is the only control in the middle; where it leads is the button's own business
-// (AnnaHomeContext), so the strip does not leave the chat first.
-describe('the home button', () => {
-    it('stands in the middle and does not leave the chat', () => {
+// AT-3121: with the "Anna on top" sidebar, Anna's button at its top switches, so the strip has no
+// switch; Alldone's home button with the open-task count takes its place, as on a phone.
+describe('the view switch', () => {
+    it.each([
+        [undefined, true],
+        [true, true],
+        [false, false],
+    ])('with showSwitch %s shows it: %s', (showSwitch, shown) => {
+        act(() =>
+            root.render(
+                <AnnaTopStrip
+                    layout="alldone"
+                    canSplit
+                    assistantName="Anna"
+                    onSelect={() => {}}
+                    showSwitch={showSwitch}
+                />
+            )
+        )
+        expect(!!container.querySelector('[data-testid="view-switch"]')).toBe(shown)
+        expect(!!container.querySelector('.anna-strip-home [data-testid="home-button"]')).toBe(!shown)
+        expect(container.querySelector('.anna-strip').children).toHaveLength(3)
+    })
+
+    it('leaves the chat before the home button goes home', () => {
         mockHomePresses.length = 0
-        const onLeaveChat = jest.fn()
-        act(() => root.render(<AnnaTopStrip onLeaveChat={onLeaveChat} />))
-        const strip = container.querySelector('.anna-strip')
-        expect(strip.children).toHaveLength(3)
-        expect(strip.children[1].className).toBe('anna-strip-home')
-        act(() => strip.children[1].querySelector('[data-testid="home-button"]').click())
-        expect(mockHomePresses).toEqual(['home'])
-        expect(onLeaveChat).not.toHaveBeenCalled()
+        const onLeaveChat = jest.fn(() => mockHomePresses.push('leave'))
+        act(() =>
+            root.render(
+                <AnnaTopStrip
+                    layout="chat"
+                    canSplit
+                    assistantName="Anna"
+                    onSelect={() => {}}
+                    onLeaveChat={onLeaveChat}
+                    showSwitch={false}
+                />
+            )
+        )
+        act(() => container.querySelector('[data-testid="home-button"]').click())
+        expect(mockHomePresses).toEqual(['leave', 'home'])
     })
 })
 
@@ -198,15 +239,18 @@ describe('in the status-bar column', () => {
         Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
         Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
     }
-    const renderStrip = props => act(() => root.render(<AnnaTopStrip showTasksStatistics {...props} />))
+    const renderStrip = props =>
+        act(() =>
+            root.render(<AnnaTopStrip layout="chat" canSplit assistantName="Anna" onSelect={() => {}} {...props} />)
+        )
     beforeEach(() => {
         setWindow(951, 669)
         mockInsets = { top: 0, right: 84, bottom: 20, left: 0 }
-        mockHomePresses.length = 0
+        mockSwitchPresses.length = 0
         mockAppPresses.length = 0
     })
 
-    it('drops the row and floats home, the notifications with ⋯ and gold', () => {
+    it('drops the row and floats the switch, the notifications with ⋯ and gold', () => {
         renderStrip()
         expect(container.querySelector('.anna-strip')).toBeNull()
         const groups = [...container.querySelectorAll('[data-testid="status-column-bar"] > div')]
@@ -215,20 +259,31 @@ describe('in the status-bar column', () => {
             'status-column-notifications',
             'status-column-gold',
         ])
-        expect(groups[0].querySelector('[data-testid="home-button"]')).toBeTruthy()
+        expect(container.querySelector('[data-testid="view-switch"]').dataset.iconsOnly).toBe('true')
         expect(container.querySelector('[data-testid="column-notifications"]').dataset.size).toBe(
             String(STATUS_COLUMN_BUTTON_SIZE)
         )
         expect(container.querySelector('[data-testid="gold"]').dataset.vertical).toBe('true')
     })
 
-    it('leaves the chat for the app buttons, not for home', () => {
+    it('leaves the chat for the app buttons, not for the switch', () => {
         const onLeaveChat = jest.fn(() => mockAppPresses.push('leave'))
         renderStrip({ onLeaveChat })
-        act(() => container.querySelector('[data-testid="home-button"]').click())
+        act(() => container.querySelector('[data-testid="view-switch"]').click())
         expect(onLeaveChat).not.toHaveBeenCalled()
         act(() => container.querySelector('[data-testid="column-notifications"]').click())
         expect(mockAppPresses).toEqual(['leave', 'search'])
+    })
+
+    it('puts the home button in the switch’s place without a switch, and leaves the chat first', () => {
+        mockHomePresses.length = 0
+        const onLeaveChat = jest.fn(() => mockHomePresses.push('leave'))
+        renderStrip({ showSwitch: false, onLeaveChat })
+        expect(container.querySelector('[data-testid="view-switch"]')).toBeNull()
+        act(() =>
+            container.querySelector('[data-testid="status-column-navigation"] [data-testid="home-button"]').click()
+        )
+        expect(mockHomePresses).toEqual(['leave', 'home'])
     })
 
     it('keeps the row without the column', () => {
@@ -238,9 +293,9 @@ describe('in the status-bar column', () => {
         expect(container.querySelector('[data-testid="status-column-bar"]')).toBeNull()
     })
 
-    it('fits the full-size buttons above the "+" on the inner display', () => {
+    it('fits the full-size buttons above the "+" on the inner display, Both included', () => {
         const size = getStatusColumnButtonSize({
-            groups: STRIP_COLUMN_GROUPS,
+            groups: getStripColumnGroups({ canSplit: true }),
             top: STATUS_COLUMN_TOP_LANDSCAPE,
             bottomLimit: getStatusColumnBottomLimit(669, 20),
         })

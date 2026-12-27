@@ -638,11 +638,11 @@ node browser-tests/at2911/run.js
 ### `at3318/` — iPhone Duo portrait: the top bar in the status strip
 
 The Duo's inner display in portrait (669×951) has the status bar as an 84px strip across the top.
-Mounts the real `TopBarContainer` → `TopBarMobile` (as in AnnaShell's phone
-layout) and the real `MainSectionTabsHeader` below a drawn stand-in for the iOS clock and
+Mounts the real `TopBarContainer` → `TopBarMobile` (with the Anna | App switch, as in AnnaShell's
+phone layout) and the real `MainSectionTabsHeader` below a drawn stand-in for the iOS clock and
 ring, emulating `env(safe-area-inset-*)` through the probe. Asserts the row sits in the strip and
 before the clock, 44px targets without overlap, the old row gone, the section card still there,
-taps (search, Home, ⋯ panel below the button), in light and dark and outside AnnaShell; and
+taps (search, switch, ⋯ panel below the button), in light and dark and without the switch; and
 that a plain iPhone, the outer display, inner landscape and desktop are unchanged. Synthetic data,
 no network. `SCREENSHOTS=1` writes PNGs; `--before` takes screenshots without assertions (for
 master).
@@ -1019,17 +1019,6 @@ microphone leaves the focus as it was (touch only in Chromium). An empty draft, 
 offline Enter keep focus and draft. The keyboard is a stand-in (`visualViewport` shrinks while a field
 has focus). `--webkit` for WebKit, `--only=<scenario>` for one screen, `--build=<dir>` for a bundle built
 from another branch. Every non-local request is aborted.
-
-### `at3356/` — the saved home mode, the Home button and the sidebar's assistant button
-
-The real AnnaShell through the `anna-workspace` harness (`?homeMode=assistant|app` sets the mode saved
-in the synthetic account), on a desktop and a phone, light and dark: one Home button and no view switch,
-the app starts in the saved mode whatever the device showed last, explicit switches save the mode and
-Home does not, and an opened link keeps its own view. No network.
-
-```bash
-node browser-tests/at3356/run.js [screenshotDir] [--skip-build]
-```
 
 ### `at3355/` — the project line sticks above the unread emails
 
