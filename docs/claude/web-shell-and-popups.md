@@ -474,6 +474,20 @@ hook takes `focusField` (`focusComposerAtEnd`) and calls it when that press ends
 mouseup / touchend, on the document, since the box grows under the finger), still inside the tap,
 as iOS needs to raise the keyboard. Only a press that started while it rested as one row does this.
 
+**The tap that opens the one-row composer must not blur it again (AT-3360, 2026-12-27).** Karsten,
+iPhone Duo, iOS app, iOS 27.3 or newer: in the task comment popup every tap on the field only made the
+keyboard flicker. The hook focuses the editor on `pointerup`, before the tap is over; the browser
+still sends the tap's `mousedown`/`click` to the same spot of the screen. If they arrive after the
+keyboard has shrunk the page (678 to 306px), the popup's composer (y 600) is no longer there: the
+`mousedown` hits `<html>`, blurs the editor and counts as a press outside, so the box is one row again
+and the next tap does the same. iPhones taller than 720px never use the one-row composer. The hook
+now cancels the `touchend` of exactly that tap, and ignores its mouse events if they come anyway, until
+the next press or for `TAP_MOUSE_EVENTS_IGNORE_MS`. Taps in the open composer and real mouse presses
+stay with the browser. The assistant line shares the hook. Pinned by
+`useCompactAssistantComposer.test.js` and `node browser-tests/at3360/run.js [--webkit]`. The late
+mouse events are simulated there; that iOS sends them this late is inferred from the symptom, not
+measured on a device.
+
 **The composer box outline (AT-3031).** The assistant line's composer box rests on a 1px
 `colors.UtilityBlue150` border (adaptive: light pastel blue / blue mixed into the dark surface;
 `Grey300` vanished on the `Grey200` card). While the editor has focus, `assistantInput.css` turns
