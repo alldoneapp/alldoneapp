@@ -3661,10 +3661,20 @@
 .anna-screen-menu {
     width: min(280px, calc(100vw - 24px));
 }
+/* Chat and Both stay whole above the screens; only the screens scroll in a low window. */
+.anna-screen-menu > .anna-project-options:not(:last-child) {
+    flex: none;
+}
 .anna-screen-menu-caption {
     padding: 2px 8px 0;
     color: var(--ad-Text02, #4e5d78);
     font-size: 11px;
+}
+.anna-screen-menu-separator {
+    flex: none;
+    height: 1px;
+    margin: 0 8px;
+    background: var(--ad-hl-DFE3EA, #dfe3ea);
 }
 .anna-screen-option-icon {
     display: inline-flex;
@@ -3689,6 +3699,9 @@
     background: var(--ad-Popup, #1c2230);
     box-shadow: var(--ad-PopupShadow, 0 12px 32px rgba(0, 0, 0, 0.55));
     color: #e6eaf1;
+}
+:root[data-theme='dark'] .anna-screen-menu-separator {
+    background: rgba(255, 255, 255, 0.1);
 }
 :root[data-theme='dark'] .anna-project-search {
     border-color: rgba(255, 255, 255, 0.1);
