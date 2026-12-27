@@ -120,4 +120,11 @@ describe('the phone chat header (AT-3056)', () => {
         expect(rule('.anna-header-phone .anna-focus-task-project', narrow)).toMatch(/border:\s*0;/)
         expect(rule('.anna-header-phone .anna-focus-task-project')).toMatch(/max-width:\s*min\(96px, 30%\);/)
     })
+
+    it('shows the open tasks as icon and number on narrow phones (AT-3356)', () => {
+        const narrow = container(480)
+        expect(rule('.anna-header-phone .anna-tasks-today-label', narrow)).toMatch(/display:\s*none;/)
+        expect(rule('.anna-header-phone .anna-tasks-today-icon', narrow)).toMatch(/display:\s*inline-flex;/)
+        expect(rule('.anna-tasks-today-icon')).toMatch(/display:\s*none;/)
+    })
 })

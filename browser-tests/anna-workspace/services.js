@@ -19,7 +19,13 @@ export const connect = () => Component => Component
 const user = { uid: 'demo', displayName: 'Alex', defaultProjectId: 'p1', gold: 1000, premium: { status: 'free' } }
 // AT-3356 `?homeMode=assistant|app`: the mode saved in the account (empty: none yet).
 const homeModeParam = new URLSearchParams(window.location.search).get('homeMode')
-if (homeModeParam !== null) Object.assign(user, { sidebarExpanded: true, homeMode: homeModeParam || null })
+if (homeModeParam !== null)
+    Object.assign(user, {
+        sidebarExpanded: true,
+        homeMode: homeModeParam || null,
+        inFocusTaskId: 'focus1',
+        inFocusTaskProjectId: 'p1',
+    })
 const assistant = { uid: 'a1', displayName: 'Carl Code Mentor' }
 // AT-2903 `?projects`: three member projects, one with its own assistant.
 const projectAssistant = { uid: 'cto', displayName: 'Alldone CTO' }
@@ -90,6 +96,9 @@ const getState = () => {
     return {
         loggedUser: user,
         loggedUserProjects: [{ id: 'p1', name: 'Launch' }],
+        ...(homeModeParam !== null && {
+            taskInFocus: { id: 'focus1', name: 'Switch between the assistant and the app with one Home button' },
+        }),
         defaultAssistant: assistant,
         globalAssistants: [assistant],
         connectionState: new URLSearchParams(window.location.search).has('floating') ? 'offline' : 'online',

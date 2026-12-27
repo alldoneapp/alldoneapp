@@ -86,6 +86,9 @@
     color: var(--anna-accent);
     box-shadow: 0 2px 8px rgba(0, 127, 255, 0.14);
 }
+.anna-tasks-today-icon {
+    display: none;
+}
 .anna-tasks-today-count {
     display: inline-flex;
     align-items: center;
@@ -3004,7 +3007,12 @@
     grid-template-columns: minmax(0, 1fr) auto;
 }
 .anna-header-phone .anna-header-left {
-    gap: 0;
+    gap: 8px;
+}
+/* AT-3356: the open tasks beside the focus task, as tall as its pill. */
+.anna-shell .anna-header-phone .anna-tasks-today {
+    height: 32px;
+    padding: 0 5px 0 12px;
 }
 .anna-header-phone .anna-header-assistant,
 .anna-header-phone .anna-assistant-picker.anna-assistant-picker-avatar {
@@ -3126,7 +3134,8 @@
     color: var(--anna-accent);
 }
 /* A header up to 480px wide inside its padding (phones up to about 512px): the focus task's project
-   is only its color dot; the link's label and title still name the project. */
+   is only its color dot; the link's label and title still name the project. The open tasks show an
+   icon instead of their label. */
 @container anna-header (max-width: 480px) {
     .anna-header-phone .anna-focus-task-project {
         max-width: none;
@@ -3136,6 +3145,17 @@
         background: transparent;
     }
     .anna-header-phone .anna-focus-task-project-name {
+        display: none;
+    }
+    .anna-shell .anna-header-phone .anna-tasks-today {
+        gap: 5px;
+        padding: 0 5px 0 9px;
+    }
+    .anna-header-phone .anna-tasks-today-icon {
+        display: inline-flex;
+        color: var(--anna-muted);
+    }
+    .anna-header-phone .anna-tasks-today-label {
         display: none;
     }
 }

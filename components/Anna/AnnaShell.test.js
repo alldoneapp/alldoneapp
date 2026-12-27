@@ -173,8 +173,8 @@ let mockPhoneBarPresses = 0
 // standing in for search, chats and updates.
 jest.mock('../TopBar/TopBarMobile/TopBarMobile', () => {
     const MockHomeButton = require('../TopBar/HomeButton')
-    return () => (
-        <div data-testid="shell-top-bar-mobile">
+    return ({ showMenu = true }) => (
+        <div data-testid="shell-top-bar-mobile" data-menu={String(showMenu)}>
             <MockHomeButton />
             <button type="button" aria-label="Phone bar search" onClick={() => mockPhoneBarPresses++} />
         </div>
@@ -1148,7 +1148,7 @@ it('gives the phone Alldone’s bar with Home on top and the chat header as seco
         expect(document.querySelector('.anna-phone-bar').nextElementSibling).toBe(header)
         expect(homeButton().closest('.anna-phone-bar')).toBeTruthy()
         expect([...header.children].map(cell => cell.className)).toEqual(['anna-header-left', 'anna-header-right'])
-        // Focus task takes the full left column.
+        // The open tasks and the focus task take the left column.
         expect(header.classList.contains('anna-header-phone')).toBe(true)
         expect(header.querySelector('.anna-header-left .anna-brand')).toBeNull()
         expect(header.querySelector('.anna-header-left [data-testid="anna-focus-task"]')).toBeTruthy()
@@ -2072,14 +2072,13 @@ it.each([
         await act(async () => {})
 
         expect(document.querySelector('.anna-fullscreen') !== null).toBe(layout === 'alldone')
-        // Both is never opened by a start: the assistant comes back alone.
-        expect(document.querySelector('.anna-chat-only') !== null).toBe(layout !== 'alldone')
+        expect(document.querySelector('.anna-chat-only') !== null).toBe(layout === 'chat')
         expect(useAnnaConversation.mock.calls.at(-1)[1].enabled).toBe(layout !== 'alldone')
         expect(mockConversationProps?.visible ?? false).toBe(layout !== 'alldone')
         expect(screen.getByLabelText('Alldone workspace').getAttribute('aria-hidden')).toBe(
-            String(layout !== 'alldone')
+            String(layout !== 'alldone' && (layout === 'chat' || device === 'mobile'))
         )
-        expect(window.localStorage.getItem('anna-mobile-layout:v1')).toBe(layout === 'split' ? 'chat' : layout)
+        expect(window.localStorage.getItem('anna-mobile-layout:v1')).toBe(layout)
     } finally {
         if (originalMatchMedia) window.matchMedia = originalMatchMedia
         else delete window.matchMedia
@@ -2186,6 +2185,28 @@ it('shows the live task total before the focus task in assistant mode', () => {
     expect(tasksToday().getAttribute('title')).toBe('0 open tasks today')
 })
 
+// AT-3356: a phone shows the same count beside the focus task, and no way into the app's sidebar.
+it('shows the open tasks but no sidebar menu above the chat on a phone', () => {
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = () => ({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() })
+    try {
+        mockSidebarNumbers = { p1: { u1: 27 } }
+        render(content(1))
+        expect(document.querySelector('.anna-phone-bar [data-menu]').dataset.menu).toBe('false')
+        expect(tasksToday().closest('.anna-header-phone .anna-header-left')).toBeTruthy()
+        expect(tasksToday().querySelector('.anna-tasks-today-count').textContent).toBe('27')
+        // Narrow phones hide the label, so the name comes from here.
+        expect(tasksToday().getAttribute('aria-label')).toBe('27 open tasks today')
+        const focusTask = document.querySelector('.anna-header-left [data-testid="anna-focus-task"]')
+        expect(focusTask.previousElementSibling).toBe(tasksToday())
+        fireEvent.click(tasksToday())
+        expect(shownView()).toBe('alldone')
+    } finally {
+        if (originalMatchMedia) window.matchMedia = originalMatchMedia
+        else delete window.matchMedia
+    }
+})
+
 it('hides the duplicated task count in the desktop sidebar and closes it from Alldone', () => {
     render(content(1))
     const workspace = screen.getByLabelText('Real workspace editor')
@@ -2198,10 +2219,10 @@ it('hides the duplicated task count in the desktop sidebar and closes it from Al
     expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
     expect(screen.getByLabelText('Real workspace editor')).toBe(workspace)
     expect(workspace.value).toBe('Keep my edit')
-    // Reopened, the assistant is alone: Both opens only from its button or the chat.
     fireEvent.click(screen.getByLabelText('Anna Alldone: Open assistant chat'))
-    expect(document.querySelector('.anna-zoom-active.anna-chat-only')).toBeTruthy()
+    expect(document.querySelector('.anna-zoom-active')).toBeTruthy()
     expect(document.querySelector('.anna-header-tasks')).toBeNull()
+    expect(screen.getByLabelText('Anna Alldone: Close assistant chat')).toBeTruthy()
     expect(mockUnmounts).toBe(0)
 })
 
@@ -2643,80 +2664,6 @@ describe('Anna only on a wide window', () => {
     })
 })
 
-describe('Both only opens by a click', () => {
-    const shell = () => document.querySelector('.anna-shell').classList
-    const originalMatchMedia = window.matchMedia
-    let phone
-    let listeners
-    const setPhone = matches =>
-        act(() => {
-            phone = matches
-            listeners.forEach(listener => listener())
-        })
-
-    beforeEach(() => {
-        phone = true
-        listeners = new Set()
-        window.matchMedia = () => ({
-            get matches() {
-                return phone
-            },
-            addEventListener: (_event, listener) => listeners.add(listener),
-            removeEventListener: (_event, listener) => listeners.delete(listener),
-        })
-    })
-    afterEach(() => {
-        if (originalMatchMedia) window.matchMedia = originalMatchMedia
-        else delete window.matchMedia
-    })
-
-    it('unfolds a phone to the assistant alone', () => {
-        setAnnaMode(false)
-        render(content(1))
-        fireEvent.click(homeButton())
-        expect(shell().contains('anna-mobile-chat')).toBe(true)
-        setPhone(false)
-        expect(shell().contains('anna-chat-only')).toBe(true)
-        expect(window.location.search).toContain('assistant=chat')
-        expect(mockUnmounts).toBe(0)
-    })
-
-    it('unfolds a phone to the screen that was in front, in one card', () => {
-        setAnnaMode(false)
-        render(content(1))
-        fireEvent.click(homeButton())
-        choose(phoneHeaderSelect(), 'browser')
-        setPhone(false)
-        expect(shell().contains('anna-screen-only')).toBe(true)
-        expect(selectedSurface()).toBe('browser')
-        expect(window.location.search).toContain('assistant=chat')
-    })
-
-    it('brings back a Both that was open before folding', () => {
-        phone = false
-        setAnnaLayout('split')
-        render(content(1))
-        expect(shownView()).toBe('split')
-        setPhone(true)
-        setPhone(false)
-        expect(shownView()).toBe('split')
-    })
-
-    it('opens Both from the chat, but not from Alldone’s own sidebar in the one card', () => {
-        phone = false
-        setAnnaLayout('chat')
-        render(content(1))
-        const showAlldone = () => fireEvent.click(screen.getByLabelText('Show Alldone with chat'))
-        chooseSurface('browser')
-        showAlldone()
-        expect(shell().contains('anna-screen-only')).toBe(true)
-        expect(selectedSurface()).toBe('alldone')
-        pickScreen('chat')
-        showAlldone()
-        expect(shownView()).toBe('split')
-    })
-})
-
 describe('navigation dividers in the chat only in Both (AT-3079)', () => {
     const shown = () => mockConversationProps.showNavigationNotices
 
@@ -2914,11 +2861,10 @@ describe('selected project (AT-2903)', () => {
         render(lineShell('p2'))
         expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
         fireEvent.click(screen.getByLabelText('Line assistant: Open assistant chat'))
-        expect(document.querySelector('.anna-zoom-active.anna-chat-only')).toBeTruthy()
+        expect(document.querySelector('.anna-zoom-active')).toBeTruthy()
         expect(lastProject()).toBe('p2')
         expect(switcher().props.activeProjectId).not.toBe(':automatic')
-        // Beside Alldone (Both) the chat shows this line, so the same button closes it.
-        act(() => setAnnaLayout('split'))
+        // The sidebar now shows this line, so the same button closes it.
         fireEvent.click(screen.getByLabelText('Line assistant: Close assistant chat'))
         expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
     })
@@ -3920,7 +3866,7 @@ describe('an embedded app handed over from its window (AT-2951)', () => {
         expect(getAnnaAppPaneState()).toBe('none')
     })
 
-    it('switches to assistant mode with the app in front, without opening Both', () => {
+    it('switches to assistant mode with the sidebar on the left and the app in the right pane', () => {
         setAnnaMode(false)
         render(content(1))
         expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
@@ -3931,8 +3877,8 @@ describe('an embedded app handed over from its window (AT-2951)', () => {
         })
 
         expect(opened).toBe(true)
-        expect(document.querySelector('.anna-zoom-active.anna-screen-only')).toBeTruthy()
-        expect(window.location.search).toContain('assistant=chat')
+        expect(document.querySelector('.anna-zoom-active')).toBeTruthy()
+        expect(document.querySelector('.anna-chat-only')).toBeNull()
         expect(selectedSurface()).toBe(`app:iframe:${url}`)
         expect(frame()).toBeTruthy()
         expect(frame().closest('.anna-surface-hidden')).toBeNull()
@@ -3973,12 +3919,11 @@ describe('an embedded app handed over from its window (AT-2951)', () => {
         }
     })
 
-    it('shows an app opened from chat-only mode in its one card', () => {
+    it('shows an app opened from chat-only mode next to the chat', () => {
         render(content(1))
         act(() => setAnnaLayout('chat'))
         act(() => openInAnnaAppPane(iframeAppView(url, 'Story Builder')))
-        expect(document.querySelector('.anna-screen-only')).toBeTruthy()
-        expect(window.location.search).toContain('assistant=chat')
+        expect(document.querySelector('.anna-chat-only')).toBeNull()
         expect(selectedSurface()).toBe(`app:iframe:${url}`)
     })
 
@@ -4361,13 +4306,14 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         expect(homeButton()).toBeTruthy()
     })
 
-    it('opens Anna alone from the Anna button, also after Both, and leaves her for Alldone, keeping the workspace', () => {
+    it('opens Anna as she was last shown from the Anna button, and leaves her for Alldone, keeping the workspace', () => {
         setAnnaMode(false)
         render(shellWithSidebar())
         const workspace = screen.getByLabelText('Real workspace editor')
         workspace.value = 'Keep my note'
         expect(probe().dataset.chatShown).toBe('false')
 
+        // The first time Anna is alone.
         fireEvent.click(screen.getByLabelText('Anna button'))
         expect(shell().contains('anna-chat-only')).toBe(true)
         expect(probe().dataset.chatShown).toBe('true')
@@ -4378,10 +4324,10 @@ describe('the "Anna on top" sidebar (AT-3121)', () => {
         // A project picked in the sidebar while Anna is alone leaves the chat (the sidebar decides when).
         fireEvent.click(screen.getByLabelText('Leave chat'))
         expect(shell().contains('anna-fullscreen')).toBe(true)
-        // And Anna comes back alone: Both opens only from its button or the chat.
+        // And Anna comes back as she was left, beside Alldone.
         fireEvent.click(screen.getByLabelText('Anna button'))
         expect(shell().contains('anna-zoom-active')).toBe(true)
-        expect(shell().contains('anna-chat-only')).toBe(true)
+        expect(shell().contains('anna-chat-only')).toBe(false)
 
         expect(screen.getByLabelText('Real workspace editor')).toBe(workspace)
         expect(workspace.value).toBe('Keep my note')
@@ -4713,10 +4659,8 @@ describe('the saved home mode (AT-3356)', () => {
     it.each([
         ['assistant', 'alldone', '/', 'chat'],
         ['app', 'chat', '/', 'alldone'],
-        // Both only ever opens by a click.
-        ['assistant', 'split', '/', 'chat'],
-        [undefined, 'split', '/', 'chat'],
-        ['app', 'split', '/', 'alldone'],
+        // Both beside the chat stays as it was left.
+        ['assistant', 'split', '/', 'split'],
         // A new account comes in through sign-up, on a device without a layout.
         ['assistant', null, '/onboarding', 'chat'],
         // An opened link keeps its view.

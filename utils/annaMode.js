@@ -3,8 +3,6 @@ import { useSyncExternalStore } from 'react'
 // Keep the existing key so mobile installations retain their preference too.
 const LAYOUT_KEY = 'anna-mobile-layout:v1'
 const layouts = new Set(['alldone', 'split', 'chat'])
-// Both ('split', the chat beside Alldone) only ever opens by a click: on something in the chat, or on
-// the Both button. Starting the app or going Back never turns it on; a reload keeps the view it had.
 
 // The URL owns the current layout, so a reload or a copied link opens the same view.
 // Replacing only the current history entry keeps the workspace mounted.
@@ -51,15 +49,14 @@ export function restoreAnnaLayout() {
         // Read before any write: the launch URL's default must not replace the
         // preference saved by the previous app instance.
         const saved = getSavedAnnaLayout()
-        if (saved) setAnnaLayout(saved === 'split' ? 'chat' : saved)
+        if (saved) setAnnaLayout(saved)
     }
-    shownLayout = getAnnaLayout()
     launchOpen = launchOpened
 }
 
 // AT-3356: once the account is known, its saved mode decides the first view; the device's own layout
 // above only bridges the time until then (and stands in for accounts without a mode). It runs once,
-// and never after the person has already changed the view.
+// and never after the person has already changed the view. Both beside the chat stays as it was left.
 export function applyLaunchLayout(assistantFirst) {
     if (!launchOpen) return
     launchOpen = false
@@ -69,30 +66,18 @@ export function applyLaunchLayout(assistantFirst) {
 
 const listeners = new Set()
 const notify = () => listeners.forEach(listener => listener())
-// The layout in front before the browser went Back or Forward (the location has already changed then).
-let shownLayout = null
 const onHistoryPop = () => {
-    // An entry left in Both opens in the view that is in front now, unless that is Both already.
-    if (getAnnaLayout() === 'split' && shownLayout && shownLayout !== 'split') {
-        window.history.replaceState(window.history.state, '', withAnnaLayout(window.location.href, shownLayout))
-    }
-    shownLayout = getAnnaLayout()
-    saveLayout(shownLayout)
+    saveLayout(getAnnaLayout())
     notify()
 }
 const subscribe = listener => {
-    if (!listeners.size && typeof window !== 'undefined') {
-        shownLayout = getAnnaLayout()
-        window.addEventListener('popstate', onHistoryPop)
-    }
+    if (!listeners.size && typeof window !== 'undefined') window.addEventListener('popstate', onHistoryPop)
     listeners.add(listener)
     return () => {
         listeners.delete(listener)
         if (!listeners.size && typeof window !== 'undefined') window.removeEventListener('popstate', onHistoryPop)
     }
 }
-// `true` is Both: only for a click that asks for the chat beside Alldone. Opening the assistant is
-// setAnnaLayout('chat').
 export function setAnnaMode(enabled) {
     setAnnaLayout(enabled ? 'split' : 'alldone')
 }
@@ -101,8 +86,7 @@ export function setAnnaLayout(layout) {
     launchOpen = false
     const url = withAnnaLayout(window.location.href, layout)
     if (url !== window.location.href) window.history.replaceState(window.history.state, '', url)
-    shownLayout = getAnnaLayout()
-    saveLayout(shownLayout)
+    saveLayout(getAnnaLayout())
     notify()
 }
 export const useAnnaMode = () => useSyncExternalStore(subscribe, isAnnaMode, () => false)
@@ -121,7 +105,7 @@ export function resolveAnnaLayout(location) {
     if (['localhost', '127.0.0.1'].includes(location.hostname) && params.has('anna')) {
         return params.get('anna') === '1' ? 'split' : 'alldone'
     }
-    return location.hostname === 'anna.alldone.app' ? 'chat' : 'alldone'
+    return location.hostname === 'anna.alldone.app' ? 'split' : 'alldone'
 }
 
 export const isAnnaMode = () => resolveAnnaMode(typeof window === 'undefined' ? null : window.location)
