@@ -586,13 +586,14 @@ describe('a type icon on every card (AT-3087)', () => {
         expect(container.querySelector('a').firstElementChild).toBe(badge())
     })
 
-    it('marks a card with the "Project · Actor" line so the badge can line up with the title', async () => {
+    it('keeps the badge beside the whole content, "Project · Actor" line included (AT-3375)', async () => {
         await renderGroup([notice], { context: { ...here, projectId: 'p2' } })
-        expect(container.querySelector('.anna-activity-meta')).not.toBeNull()
-        expect(container.querySelector('a').classList.contains('anna-activity-card-has-meta')).toBe(true)
+        const content = badge().nextElementSibling
+        expect(content.className).toBe('anna-activity-content')
+        expect(content.firstElementChild.classList.contains('anna-activity-meta')).toBe(true)
         await renderGroup([notice])
         expect(container.querySelector('.anna-activity-meta')).toBeNull()
-        expect(container.querySelector('a').classList.contains('anna-activity-card-has-meta')).toBe(false)
+        expect(badge().nextElementSibling.firstElementChild.className).toBe('anna-activity-head')
     })
 
     it('reads the type in the language of the user', async () => {
@@ -624,6 +625,13 @@ describe('a type icon on every card (AT-3087)', () => {
             expect(rule('.anna-activity-card > .anna-activity-type[data-icon]::before')).toMatch(
                 /content:\s*attr\(data-icon\) \/ '';/
             )
+        })
+
+        it('starts at the top of the card on every card, with or without names (AT-3375)', () => {
+            expect(rule('.anna-activity-notice a')).toMatch(/align-items:\s*flex-start;/)
+            const badgeRules = css.match(/[^{}]*\.anna-activity-type\s*\{[^}]*\}/g)
+            expect(badgeRules).toHaveLength(1)
+            expect(badgeRules[0]).not.toMatch(/align-self|grid-row/)
         })
 
         it('keeps a column of its own and lets the content shrink, so narrow cards still ellipsise', () => {

@@ -1167,24 +1167,24 @@ the blue labels at the bottom already say what happened. The icons are `getChatI
 unknown is `chat` (`comments-thread`), custom objects and notices without an object are `update`
 (`bell`). `getAnnaActivityType` (`annaActivityGroups.js`) takes the type from any notice of the
 group. The badge is the first child of the card link, a 22px grey circle in a column of its own
-left of the content, centred on the title line (`anna-activity-card-has-meta` shifts it under the
-`Project · Actor` line). It is drawn from the icon font through `data-icon`/`::before` like the
-labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
+left of the content, at the top of the card beside its first line: the title, or the
+`Project · Actor` line when there is one, and its first row when the names wrap (AT-3375, asked for
+by the product owner; it sat on the title line before). It is drawn from the icon font through
+`data-icon`/`::before` like the labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
 <type>`), and uses only `--anna-border` (fill) and `--anna-muted` (glyph): never the blue of
 actions/links or the red of unread, and never a glyph of the action labels (`check`,
 `message-circle`) or the ✓✓ button. Its selector has two classes, because
 `.anna-context-notice span { flex: 1 }` would stretch it. Pinned by the AT-3087 blocks of
 `AnnaActivityNotice.test.js` and `annaActivityGroups.test.js` and `browser-tests/at3046` (now 9
-cards incl. a note and a topic: badge present, left of and centred on the title, clear of the
-read button, colours; dark/light at 300/380/560px).
+cards incl. a note and a topic: badge present, left of the title and centred on the first line,
+clear of the read button, colours; dark/light at 300/380/560px).
 
 **The project's colour and the assistant's avatar on a card (AT-3367, 2026-12-27).** Decided with the
 product owner: the `Project · Actor` line is a chip in the project's colour (dot and border `MARKER`,
 fill `PROJECT_ITEM_SECTION_ACTIVE`) followed by each assistant's 18px avatar and name. It still shows only
 when project or actor differ from the thread's (`isForeignAnnaActivity`), and the red/grey edge (read
 state) and the grey type badge keep their meaning. Names are always there, in `--anna-ink`, never the
-colour alone, and wrap under the chip on a narrow card. With this line the card is a CSS grid, so the
-badge stays on the title line however many lines the names take. Fallbacks: a project without a valid
+colour alone, and wrap under the chip on a narrow card. Fallbacks: a project without a valid
 colour has the default one, a project the session does not know a grey chip, an assistant without a
 photo or profile the generic avatar, a person only the name. The saved content keeps the author's id
 as `actorAssistantId` ('' for a person), never the picture: `useGetUserPresentationData` reads the

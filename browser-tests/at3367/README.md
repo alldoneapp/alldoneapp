@@ -16,7 +16,8 @@ checks that:
   or a card without a known assistant id (name only), a picture that does not load;
 - normal names are never cut off (they wrap below the project), endless ones end in an ellipsis;
 - the names reach 4.5:1 on all 11 project colours, and the colours stay apart;
-- the type badge stays on the title line and nothing sits under the "Mark as read" button;
+- the type badge sits on the first line, the names or else the title (AT-3375), and nothing
+  sits under the "Mark as read" button;
 - a click on the chip, the avatar or the action label, and Enter, open the object once; "Mark as
   read" marks without opening it;
 - the card of the thread's own project and assistant stays compact.
