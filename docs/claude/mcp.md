@@ -711,6 +711,3 @@ show_ui description to learn the format from. Assistants get a short `ui` in `to
   an admin. It would emit A2UI 0.9 (1.0 once Gemini Enterprise upgrades), built from the catalog
   Gemini Enterprise sends rather than our own `chat/v1` catalog. Our ObjectCard, Kpi and host actions
   would have to map to standard components or be dropped.
-
-`show_day_plan_card` (AT-3354) posts a card whose content the server writes itself, through the same
-`buildCommentCard` and comment writer. Over MCP it needs `chatId` or `chatTitle`; see `daily-plan.md`.

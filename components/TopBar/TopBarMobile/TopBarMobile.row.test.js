@@ -49,9 +49,20 @@ jest.mock('../../../Themes/Themes', () => ({
     getTheme: () => ({ container: {}, itemsContainerMobile: {}, homeIcon: 'black' }),
 }))
 jest.mock('../Themes', () => ({ Themes: {} }))
+jest.mock('../../Anna/AnnaViewSwitch', () => {
+    const React = require('react')
+    return {
+        __esModule: true,
+        default: 'AnnaViewSwitch',
+        AnnaViewSwitchContext: React.createContext(null),
+        ANNA_VIEW_SWITCH_WIDTH: 76,
+        ANNA_VIEW_SWITCH_HEIGHT: 38,
+    }
+})
 
 import TopBarMobile from './TopBarMobile'
 import useStatusColumn, { resetStatusColumnClaims } from '../StatusColumn/useStatusColumn'
+import { AnnaViewSwitchContext } from '../../Anna/AnnaViewSwitch'
 
 const mounted = []
 const render = element => {
@@ -86,8 +97,13 @@ describe('TopBarMobile in the status bar strip across the top (iPhone Duo inner 
         setWindow(669, 951)
     })
 
-    it('floats gold, home and search to ⋯ in one row in the strip, and drops its own row', () => {
-        const component = render(<TopBarMobile showMenu={false} />)
+    it('floats gold, the view switch and search to ⋯ in one row in the strip, and drops its own row', () => {
+        const viewSwitch = { layout: 'app', onSelect: jest.fn() }
+        const component = render(
+            <AnnaViewSwitchContext.Provider value={viewSwitch}>
+                <TopBarMobile showMenu={false} />
+            </AnnaViewSwitchContext.Provider>
+        )
         const bars = component.root.findAllByType('StatusColumnBar')
         expect(bars).toHaveLength(1)
         // Centred on the clock's line (48px down), ending before the clock (120px + 12px gap).
@@ -97,7 +113,7 @@ describe('TopBarMobile in the status bar strip across the top (iPhone Duo inner 
         expect(slots).toEqual(['start', 'center', 'end'])
         expect(findByTestID(component, 'status-column-gold')).toHaveLength(1)
         expect(component.root.findAllByType('GoldArea')).toHaveLength(1)
-        expect(component.root.findAllByType('HomeButton')).toHaveLength(1)
+        expect(component.root.findAllByType('AnnaViewSwitch')).toHaveLength(1)
         const notifications = component.root.findAllByType('MobileNotificationArea')
         expect(notifications).toHaveLength(1)
         expect(notifications[0].props).toMatchObject({ inRow: true, columnButtonSize: 44 })
@@ -112,6 +128,7 @@ describe('TopBarMobile in the status bar strip across the top (iPhone Duo inner 
         const component = render(<TopBarMobile showMenu />)
         const goldGroup = findByTestID(component, 'status-column-gold')[0]
         expect(goldGroup.findAllByType('MobileMenuButton')).toHaveLength(1)
+        // Without the view switch the middle holds the home button.
         expect(component.root.findAllByType('HomeButton')).toHaveLength(1)
     })
 

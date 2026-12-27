@@ -5,8 +5,9 @@ import store from './store'
 
 /**
  * In-memory stand-in for applyDailyPlanSecondGen (mode 'must') + the plan record + the undo record. It
- * applies the decisions to the fixture's openTasksMap the way the server writes them (Must set, Must taken
- * away, everything else untouched) so the Today pill can be checked after Apply.
+ * applies the decisions to the fixture's openTasksMap the way the server writes them (Must and Should set, a Must
+ * taken away, a Should only with `priority: 'none'`, everything else untouched) so the Today pill and a second
+ * opening can be checked after Apply. A choice that changes no task has no undo record, as on the server.
  */
 let plan = null
 let status = null
@@ -27,10 +28,14 @@ export const applyDailyPlan = async tasks => {
     Object.keys(map).forEach(projectId => {
         next[projectId] = { ...map[projectId] }
     })
+    let changed = 0
     tasks.forEach(item => {
         const task = next[item.projectId][item.taskId]
-        if (item.decision === 'plan') next[item.projectId][item.taskId] = { ...task, priority: 'must_do' }
-        else if (task.priority === 'must_do') next[item.projectId][item.taskId] = { ...task, priority: 'none' }
+        const takenAway = task.priority === 'must_do' || (task.priority === 'should_do' && item.priority === 'none')
+        const priority = item.decision === 'plan' ? item.priority : takenAway ? 'none' : task.priority
+        if (priority === task.priority) return
+        next[item.projectId][item.taskId] = { ...task, priority }
+        changed++
     })
     store.dispatch({ type: 'harness/openTasksMap', openTasksMap: next })
     const planned = tasks
@@ -41,10 +46,16 @@ export const applyDailyPlan = async tasks => {
             priority: item.priority,
             minutes: item.estimateMinutes,
         }))
-    plan = { actionId: 'action-1', planned, plannedMinutes: planned.reduce((total, item) => total + item.minutes, 0) }
+    const actionId = changed > 0 ? 'action-1' : null
+    plan = {
+        localDateKey: getLocalPlanDateKey(),
+        actionId,
+        planned,
+        plannedMinutes: planned.reduce((total, item) => total + item.minutes, 0),
+    }
     status = 'applied'
     setTimeout(notify, 50)
-    return { success: true, actionId: 'action-1', skipped: [], plannedCount: planned.length }
+    return { success: true, actionId, skipped: [], plannedCount: planned.length }
 }
 
 // ?scenario=suggestions (AT-3177): what the nightly prediction left for today. Product and home are
@@ -52,9 +63,9 @@ export const applyDailyPlan = async tasks => {
 export const loadTodayInboxDay = async () => {
     const params = new URLSearchParams(window.location.search)
     if (params.has('measured')) return { tasks: [], predictionDays: Number(params.get('measured')) }
-    if (params.get('scenario') !== 'suggestions') return null
-    // ?slow: longer than the dialog waits. ?broken: the first read fails.
+    // ?slow: longer than the dialog once waited (4 s). ?broken: the first read fails.
     if (params.has('slow')) await new Promise(resolve => setTimeout(resolve, 5500))
+    if (params.get('scenario') !== 'suggestions') return null
     if (params.has('broken') && !window.__readFailed) {
         window.__readFailed = true
         throw new Error('unavailable')

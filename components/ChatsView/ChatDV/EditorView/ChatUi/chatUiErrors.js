@@ -45,8 +45,6 @@ export const CHAT_UI_ERROR_REASONS = new Set([
     'taskNotCreated',
     'planNotApplied',
     'planNotUndone',
-    'planOtherDay',
-    'planChanged',
     'undoFailed',
     'slotPassed',
     'eventNotCreated',

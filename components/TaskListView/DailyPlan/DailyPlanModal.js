@@ -14,8 +14,10 @@ import {
     buildMustRequest,
     buildMustView,
     clearPriorities,
+    isEmptiedByUser,
     isForToday,
     buildPlanCandidates,
+    keepConfirmedMust,
     proposeMust,
     toDestinationKey,
     togglePriority,
@@ -48,13 +50,14 @@ import { ClearPrioritiesButton, MustIntro, MustList } from './DailyPlanMust'
 import DailyPlanCertainty from './DailyPlanCertainty'
 import { PostponeList } from './DailyPlanPostpone'
 
-// At most two steps with one main button each: what Anna is sure the user would postpone (only when there
-// is something), then today's Must tasks. Everything else is postponed in the normal lists.
+// Two steps with one main button each: what Anna is sure the user would postpone, then today's Must tasks. The dialog
+// always opens on the first one, also while it loads and when there is nothing to suggest, and only a click leads on
+// (owner 2026-12-27, AT-3359). Everything else is postponed in the normal lists.
 const STEP_SUGGESTIONS = 'suggestions'
 const STEP_MUST = 'must'
 
-// Reading the nightly prediction. Right after the app has loaded it can take several seconds, so the dialog
-// waits a moment, then goes on with the plan and offers the first step from there once it has arrived.
+// Reading the nightly prediction. Right after the app has loaded it can take several seconds; the user can wait in the
+// first step or skip it. `SUGGESTIONS_WAIT_MS` is how long the step waits for yesterday's goals.
 const LOADING = 'loading'
 const LOADED = 'loaded'
 const FAILED = 'failed'
@@ -87,7 +90,7 @@ function MeasuringCard({ measuredDays }) {
     )
 }
 
-/** Why the second step has no way back to the first one. Never silent (owner 2026-12-21). */
+/** Why there is no list of suggestions, in both steps. Never silent (owner 2026-12-21). */
 function SuggestionsStatus({ load, onRetry }) {
     if (load === FAILED) {
         return (
@@ -156,6 +159,7 @@ export const takePlanSnapshot = (state, nowMs = Date.now()) => {
 
 export function DailyPlanDialog({
     calendarMissing = false,
+    confirmedToday = false,
     onClose,
     onApplied,
     applyPlan = applyDailyPlan,
@@ -168,6 +172,8 @@ export function DailyPlanDialog({
 }) {
     const store = useStore()
     const [snapshot] = useState(() => takePlanSnapshot(store.getState()))
+    // Frozen like the snapshot: the choice confirmed earlier today stands, Anna proposes nothing on top of it.
+    const [confirmed] = useState(confirmedToday)
     const { projectIds, projectsById, nowMs } = snapshot
     // Shrinks when the first step is applied: those tasks are off Today, the rest is planned on.
     const [candidates, setCandidates] = useState(snapshot.candidates)
@@ -177,14 +183,13 @@ export function DailyPlanDialog({
     const [destinations, setDestinations] = useState({})
     const [thresholds, setThresholds] = useState(loadThresholds)
     const [priorities, setPriorities] = useState({})
-    // Anna's nightly prediction. `lateDay`: it arrived after the plan was shown and is taken over when the user
-    // opens the first step, so the proposed Must tasks do not change under their finger.
+    // Anna's nightly prediction. `lateDay`: it arrived after the user went on to the second step and is taken over
+    // when they open the first one again, so the proposed Must tasks do not change under their finger.
     const [inboxDay, setInboxDay] = useState(null)
     const [lateDay, setLateDay] = useState(null)
     const [load, setLoad] = useState(LOADING)
-    const [waitOver, setWaitOver] = useState(false)
     const mounted = useRef(true)
-    const waitTimer = useRef(null)
+    const wentOn = useRef(false)
     // What the user finished yesterday per goal; undefined until it is settled. Both steps start from it, so they
     // wait for it like for the prediction, and what arrives later is dropped: no tick or Must changes by itself.
     const [goalWork, setGoalWork] = useState(undefined)
@@ -195,21 +200,14 @@ export function DailyPlanDialog({
     const [error, setError] = useState('')
 
     const loadSuggestions = () => {
-        let late = false
         setLoad(LOADING)
-        setWaitOver(false)
-        setStep(STEP_SUGGESTIONS)
-        waitTimer.current = setTimeout(() => {
-            late = true
-            setWaitOver(true)
-            setStep(STEP_MUST)
-        }, SUGGESTIONS_WAIT_MS)
+        openSuggestions()
         Promise.resolve()
             .then(() => loadInboxDay(snapshot.userId, nowMs))
             .then(
                 day => {
                     if (!mounted.current) return
-                    if (late) setLateDay(day || null)
+                    if (wentOn.current) setLateDay(day || null)
                     else setInboxDay(day || null)
                     setLoad(LOADED)
                 },
@@ -218,13 +216,13 @@ export function DailyPlanDialog({
                     if (mounted.current) setLoad(FAILED)
                 }
             )
-            .finally(() => {
-                if (!late) clearTimeout(waitTimer.current)
-            })
     }
     const openSuggestions = () => {
+        wentOn.current = false
         if (lateDay) setInboxDay(lateDay)
         setLateDay(null)
+        // An emptied choice stays empty, whatever Anna would propose after other ticks.
+        if (isEmptiedByUser(mustView)) setPriorities(previous => clearPriorities(mustView, previous))
         setStep(STEP_SUGGESTIONS)
     }
 
@@ -247,13 +245,12 @@ export function DailyPlanDialog({
             .then(doneByDay => mounted.current && setThroughput(getThroughput(doneByDay, nowMs)))
         return () => {
             mounted.current = false
-            clearTimeout(waitTimer.current)
             clearTimeout(goalWorkTimer)
         }
         // Once per opened dialog: the prediction is made at night and does not change during the day.
     }, [])
 
-    const ready = (load !== LOADING && goalWork !== undefined) || waitOver
+    const ready = load !== LOADING && goalWork !== undefined
     const predictions = useMemo(() => readPredictions(inboxDay), [inboxDay])
     const measuredDays = readMeasuredDays(lateDay || inboxDay)
     const latePredictions = useMemo(() => readPredictions(lateDay), [lateDay])
@@ -279,15 +276,16 @@ export function DailyPlanDialog({
     )
     // `ticks` and `thresholds` only change in the first step, so the proposal stays as it is while the user reviews it.
     const proposal = useMemo(
-        () => proposeMust(candidates, getHeldKeys(suggested, ticks), goalWork),
-        [candidates, suggested, ticks, goalWork]
+        () =>
+            confirmed
+                ? keepConfirmedMust(candidates)
+                : proposeMust(candidates, getHeldKeys(suggested, ticks), goalWork),
+        [confirmed, candidates, suggested, ticks, goalWork]
     )
     const mustView = useMemo(
         () => buildMustView(candidates, projectIds, proposal, priorities),
         [candidates, projectIds, proposal, priorities]
     )
-
-    const currentStep = step === STEP_SUGGESTIONS && !hasSuggestions ? STEP_MUST : step
 
     const setTicked = (rows, value) => setTicks(previous => toggleTicks(previous, rows, value))
     // Picking a date is choosing to postpone the task; picking today is choosing not to.
@@ -309,6 +307,9 @@ export function DailyPlanDialog({
         )
     }
     const continueToMust = () => {
+        wentOn.current = true
+        // Not known yet: the proposal is shown now and does not change by itself any more.
+        setGoalWork(previous => (previous === undefined ? null : previous))
         setError('')
         setStep(STEP_MUST)
     }
@@ -338,9 +339,15 @@ export function DailyPlanDialog({
 
     const applyMust = () => {
         if (applying) return
+        const request = buildMustRequest(mustView)
+        // Only observed tasks: there is nothing to decide, and the server refuses an empty request.
+        if (request.length === 0) {
+            onClose()
+            return
+        }
         setApplying(true)
         setError('')
-        applyPlan(buildMustRequest(mustView))
+        applyPlan(request)
             .then(result => {
                 onApplied?.(result)
                 onClose()
@@ -366,6 +373,8 @@ export function DailyPlanDialog({
         </Text>
     )
 
+    const measuring = measuredDays !== null && measuredDays < MIN_MEASURED_DAYS
+
     let title = translate('dailyPlan title')
     let subtitle = ''
     let body
@@ -381,14 +390,41 @@ export function DailyPlanDialog({
             </View>
         )
         footer = <Button type="primary" title={translate('Close')} onPress={close} />
-    } else if (!ready) {
+    } else if (step === STEP_SUGGESTIONS && !(ready && hasSuggestions)) {
+        title = translate('dailyPlan postpone title')
         body = (
-            <Text style={[s.bodyText, { paddingVertical: 16 }]} testID="daily-plan-loading">
-                {translate('dailyPlan loading')}
-            </Text>
+            <View testID="daily-plan-postpone-empty" style={{ paddingVertical: 16 }}>
+                {!!suggestionResultText && <View style={{ marginBottom: 12 }}>{suggestionResultText}</View>}
+                {ready && measuring ? (
+                    <MeasuringCard measuredDays={measuredDays} />
+                ) : (
+                    <SuggestionsStatus load={ready ? load : LOADING} onRetry={loadSuggestions} />
+                )}
+            </View>
         )
-        footer = <Button type="secondary" title={translate('Cancel')} onPress={close} />
-    } else if (currentStep === STEP_SUGGESTIONS) {
+        // While it loads, Skip stands on the left: on the right the button that postpones may appear any moment.
+        footer = ready ? (
+            <>
+                <View style={s.footerSpacer} />
+                <Button
+                    type="primary"
+                    testID="daily-plan-suggestions-apply"
+                    title={translate('dailyPlan suggestion continue')}
+                    onPress={continueToMust}
+                />
+            </>
+        ) : (
+            <>
+                <Button
+                    type="secondary"
+                    testID="daily-plan-suggestions-skip"
+                    title={translate('Skip')}
+                    onPress={continueToMust}
+                />
+                <View style={s.footerSpacer} />
+            </>
+        )
+    } else if (step === STEP_SUGGESTIONS) {
         const tickedCount = suggestionView.ticked.length
         title = translate('dailyPlan suggestion title', { count: suggestionView.rows.length })
         subtitle = translate('dailyPlan suggestion hint', { days: measuredDays })
@@ -452,21 +488,17 @@ export function DailyPlanDialog({
             </>
         )
     } else {
-        // Without a Must or a Should there is only something to apply when one of the user's own was taken away.
-        const nothingToApply =
-            mustView.mustCount + mustView.shouldCount === 0 &&
-            !mustView.rows.some(row => !row.candidate.isObservedTask && isForToday(row.candidate.priority))
         const openCount = mustView.rows.length
-        const measuring = measuredDays !== null && measuredDays < MIN_MEASURED_DAYS
         const canGoBack = hasSuggestions || (hasLateSuggestions && !measuring)
-        // These texts do not fit next to each other on a phone.
-        stackFooter = isSheet && (canGoBack || (mustView.mustCount > 0 && mustView.shouldCount > 0))
+        // Back, both counts or "without Must or Should": these texts do not fit next to Cancel on a phone.
+        stackFooter = isSheet && (canGoBack || !!mustView.mustCount === !!mustView.shouldCount)
         title = translateCount('dailyPlan must title', openCount)
         if (openCount > 1) subtitle = translate('dailyPlan must subtitle')
         body = (
             <View testID="daily-plan-must">
-                <MustIntro throughput={throughput} proposedCount={proposal.size} />
-                {measuring && <MeasuringCard measuredDays={measuredDays} />}
+                <MustIntro throughput={throughput} proposedCount={confirmed ? 0 : proposal.size} />
+                {/* Otherwise the first step has already shown it. */}
+                {measuring && !!lateDay && <MeasuringCard measuredDays={measuredDays} />}
                 <View style={s.listActions}>
                     <View style={s.postponedLine}>
                         {suggestionResultText}
@@ -522,7 +554,7 @@ export function DailyPlanDialog({
                     testID="daily-plan-apply"
                     title={applying ? translate('dailyPlan applying') : getMustApplyText(mustView)}
                     onPress={applyMust}
-                    disabled={applying || nothingToApply}
+                    disabled={applying}
                     buttonStyle={stackFooter && s.footerButtonStacked}
                 />
             </>
@@ -565,10 +597,17 @@ export function DailyPlanDialog({
     )
 }
 
-export default function DailyPlanModal({ visible, calendarMissing, onClose, onApplied }) {
+export default function DailyPlanModal({ visible, calendarMissing, confirmedToday, onClose, onApplied }) {
     return (
         <WorkspaceModal visible={visible} onRequestClose={onClose}>
-            {visible && <DailyPlanDialog calendarMissing={calendarMissing} onClose={onClose} onApplied={onApplied} />}
+            {visible && (
+                <DailyPlanDialog
+                    calendarMissing={calendarMissing}
+                    confirmedToday={confirmedToday}
+                    onClose={onClose}
+                    onApplied={onApplied}
+                />
+            )}
         </WorkspaceModal>
     )
 }

@@ -1,8 +1,6 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-    applyLaunchLayout,
-    getSavedAnnaLayout,
     isAnnaMode,
     resolveAnnaMode,
     resolveAnnaLayout,
@@ -254,50 +252,5 @@ describe.each(['desktop', 'mobile'])('%s launch layout', device => {
             act(() => root.unmount())
             delete global.IS_REACT_ACT_ENVIRONMENT
         }
-    })
-})
-
-// AT-3356: the account's saved home mode picks the first view of a normal start, once.
-describe('applyLaunchLayout', () => {
-    const open = path => {
-        window.history.replaceState(null, '', path)
-        restoreAnnaLayout()
-    }
-    const layout = () => resolveAnnaLayout(window.location)
-
-    it.each(['/', '/index.html', '/login', '/onboarding', '/starttrial/x', '/paymentsuccess'])(
-        'applies the mode to a start at %s',
-        path => {
-            open(path)
-            applyLaunchLayout(true)
-            expect(layout()).toBe('chat')
-            expect(getSavedAnnaLayout()).toBe('chat')
-        }
-    )
-
-    it.each(['/projects/p1/tasks/t1/properties', '/?assistant=0', '/loginx'])('leaves a start at %s alone', path => {
-        open(path)
-        applyLaunchLayout(true)
-        expect(layout()).toBe('alldone')
-    })
-
-    it('applies only once, and not after the person changed the view', () => {
-        open('/')
-        applyLaunchLayout(true)
-        window.history.replaceState(null, '', '/projects/tasks/open')
-        applyLaunchLayout(true)
-        expect(layout()).toBe('alldone')
-
-        open('/')
-        setAnnaLayout('alldone')
-        applyLaunchLayout(true)
-        expect(layout()).toBe('alldone')
-    })
-
-    it('keeps the device’s layout for an account without a mode', () => {
-        window.localStorage.setItem('anna-mobile-layout:v1', 'split')
-        open('/')
-        applyLaunchLayout(null)
-        expect(layout()).toBe('split')
     })
 })

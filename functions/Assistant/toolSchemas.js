@@ -91,29 +91,6 @@ const draftAttachmentSchema = {
 }
 
 const { CHAT_DOCUMENT_TOOLS, CHAT_DOCUMENT_SCHEMAS } = require('./chatDocumentTools')
-
-// AT-3354: arguments of get_day_plan and show_day_plan_card. The levels are the dialog's slider steps.
-const { CERTAINTY_LEVELS } = require('../shared/dailyPlan/dailyPlanSuggestions')
-const DAY_PLAN_SHOW_FROM = {
-    type: 'integer',
-    enum: CERTAINTY_LEVELS,
-    description: 'Optional: suggest postponing from this certainty in percent. Default: 60.',
-}
-const DAY_PLAN_TICK_FROM = {
-    type: 'integer',
-    enum: CERTAINTY_LEVELS,
-    description: 'Optional: preselect from this certainty in percent. Default: 80.',
-}
-const dayPlanTasks = description => ({
-    type: 'array',
-    description,
-    items: {
-        type: 'object',
-        properties: { projectId: { type: 'string' }, taskId: { type: 'string' } },
-        required: ['projectId', 'taskId'],
-    },
-})
-
 const toolSchemas = {
     ...CHAT_DOCUMENT_SCHEMAS,
     show_workspace: require('./annaWorkspaceContract').showWorkspaceSchema,
@@ -753,83 +730,6 @@ const toolSchemas = {
                     },
                 },
                 required: [],
-            },
-        },
-    },
-
-    get_day_plan: {
-        type: 'function',
-        function: {
-            name: 'get_day_plan',
-            description:
-                'Shows what "Plan my day" proposes right now for the current user\'s own Today list, to help them clean up their inbox. Read-only: it changes nothing. postponeStep: tasks the user will probably postpone today, learned from their own past days, each with the certainty in percent, whether it is preselected and the proposed date. mustStep: the proposed Must tasks with the reason, and the tasks that are a Should. Show the proposal, then use show_day_plan_card if the user wants to apply it; never apply it task by task on your own.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    step: {
-                        type: 'string',
-                        enum: ['postpone', 'must'],
-                        description: 'Optional: only this step. Default: both.',
-                    },
-                    showFrom: DAY_PLAN_SHOW_FROM,
-                    tickFrom: DAY_PLAN_TICK_FROM,
-                },
-                required: [],
-            },
-        },
-    },
-
-    show_day_plan_card: {
-        type: 'function',
-        function: {
-            name: 'show_day_plan_card',
-            description:
-                'Puts one step of the user\'s "Plan my day" proposal (see get_day_plan) on a confirmation card in Alldone, with every task and its new date or priority. This tool changes no task: only the user\'s own press on the card applies it, with Undo. The card is valid today only. Without changes it holds the preselected tasks (postpone) or the proposed priorities (must). Use exact ids from get_day_plan. In a chat the card appears under your answer; pass chatId or chatTitle to post it into a topic instead. Do step postpone first, then must.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    step: {
-                        type: 'string',
-                        enum: ['postpone', 'must'],
-                        description: 'postpone: move tasks off Today. must: set the Must and Should of today.',
-                    },
-                    showFrom: DAY_PLAN_SHOW_FROM,
-                    tickFrom: DAY_PLAN_TICK_FROM,
-                    postpone: {
-                        type: 'array',
-                        description:
-                            'Optional: suggested tasks to postpone as well, or with another date than proposed.',
-                        items: {
-                            type: 'object',
-                            properties: {
-                                projectId: { type: 'string' },
-                                taskId: { type: 'string' },
-                                to: {
-                                    type: 'string',
-                                    description:
-                                        'Optional: a "to" value of get_day_plan (such as 1d, 1w, 1m, someday) or a date after today as YYYY-MM-DD.',
-                                },
-                            },
-                            required: ['projectId', 'taskId'],
-                        },
-                    },
-                    keep: dayPlanTasks('Optional: preselected tasks to keep on Today.'),
-                    must: dayPlanTasks('Optional, step must: tasks to make a Must.'),
-                    should: dayPlanTasks('Optional, step must: tasks to make a Should.'),
-                    clear: dayPlanTasks('Optional, step must: tasks that are neither a Must nor a Should today.'),
-                    chatId: { type: 'string', description: 'Optional: the topic to post the card into.' },
-                    chatTitle: {
-                        type: 'string',
-                        description: 'Optional: title of the topic to post the card into, if there is no chatId.',
-                    },
-                    createIfMissing: {
-                        type: 'boolean',
-                        description: 'Optional: create the topic with chatTitle if it does not exist. Default: false.',
-                    },
-                    projectId: { type: 'string', description: 'Optional: the project of the topic.' },
-                    projectName: { type: 'string', description: 'Optional: the project of the topic by name.' },
-                },
-                required: ['step'],
             },
         },
     },

@@ -558,7 +558,6 @@ card on a comment that is not an assistant's counts only with the server's MCP s
 card, with an Undo on the card for the owner), `createCalendarEvent` (a suggested slot),
 `sendEmailDraft` and `archiveEmail` (message-level: removes INBOX). Every other action name is
 refused by the validator.
-`applyDayPlan` (AT-3354) is a server-only action: only `show_day_plan_card` can offer it (`daily-plan.md`).
 
 - **Prepared when the card is stored.** `prepareChatCardActions` checks as the run's user that every
   object exists and fits (a draft exists, a slot is in the future, a task is not done) and writes the

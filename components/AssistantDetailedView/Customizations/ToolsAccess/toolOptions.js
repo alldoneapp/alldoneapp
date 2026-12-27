@@ -29,8 +29,6 @@ export const TOOL_OPTIONS = [
     { key: 'get_project_okrs', labelKey: 'Get project OKRs' },
     { key: 'get_project_happiness', labelKey: 'Get project happiness' },
     { key: 'get_inbox_days', labelKey: 'Get inbox days' },
-    { key: 'get_day_plan', labelKey: 'Get day plan' },
-    { key: 'show_day_plan_card', labelKey: 'Show day plan card' },
     { key: 'get_chats', labelKey: 'Get chats' },
     { key: 'get_contacts', labelKey: 'Get contacts' },
     { key: 'get_focus_task', labelKey: 'Get focus task' },

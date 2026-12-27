@@ -94,9 +94,35 @@ async function openPage(browser, base, query, viewport, problems) {
     })
     page.on('pageerror', error => problems.console.push(String(error)))
     page.setDefaultTimeout(8000)
+    // Every step the dialog ever showed, frame by frame: a flash of the priorities would be in here.
+    await page.addInitScript(() => {
+        window.__steps = []
+        const steps = {
+            'daily-plan-must': 'must',
+            'daily-plan-suggestions': 'postpone',
+            'daily-plan-postpone-empty': 'postpone',
+        }
+        new MutationObserver(() => {
+            const found = Object.keys(steps).find(id => document.querySelector(`[data-testid="${id}"]`))
+            const step = found ? steps[found] : 'closed'
+            if (window.__steps[window.__steps.length - 1] !== step) window.__steps.push(step)
+        }).observe(document, { childList: true, subtree: true })
+    })
     await page.goto(`${base}?${query}`)
     await page.waitForSelector(tid('daily-plan-open'))
     return page
+}
+
+/** Opens the dialog without suggestions: it starts on the first step, and only a click leads to the priorities. */
+async function openMust(page, button = 'daily-plan-open') {
+    await page.evaluate(() => (window.__steps.length = 0))
+    await page.click(tid(button))
+    await page.waitForSelector(tid('daily-plan-postpone-empty'))
+    await page.waitForSelector(tid('daily-plan-suggestions-apply'))
+    assert.equal(await page.locator(tid('daily-plan-must')).count(), 0)
+    await page.click(tid('daily-plan-suggestions-apply'))
+    await page.waitForSelector(tid('daily-plan-must'))
+    assert.deepEqual(await page.evaluate(() => window.__steps.filter(step => step !== 'closed')), ['postpone', 'must'])
 }
 
 async function noHorizontalOverflow(page, label) {
@@ -196,8 +222,7 @@ async function main() {
     try {
         await check('normal day: Must tasks, one tap, apply, unfiltered Today, open again (desktop)', async () => {
             const page = await openPage(browser, base, 'scenario=normal', { width: 1280, height: 900 }, problems)
-            await page.click(tid('daily-plan-open'))
-            await page.waitForSelector(tid('daily-plan-must'))
+            await openMust(page)
             assert.match(
                 await text(page, 'daily-plan-modal'),
                 /You still have 34 open tasks\s+Decide which ones matter most to you today\./
@@ -224,8 +249,7 @@ async function main() {
             assert.equal(await page.locator('[role="switch"][aria-checked="true"]').count(), 0)
             assert.equal(await text(page, 'daily-plan-apply'), 'Continue without Must or Should')
             await page.click(tid('daily-plan-close'))
-            await page.click(tid('daily-plan-open'))
-            await page.waitForSelector(tid('daily-plan-must'))
+            await openMust(page)
             assert.deepEqual((await assertCounts(page, 'opened again')).must, first.must)
 
             // One tap away, one tap added; no row moves.
@@ -258,18 +282,18 @@ async function main() {
             // The planned day: only the time left; a click opens the dialog again with what was chosen.
             assert.match(await text(page, 'daily-plan-pill'), /free to get it all done$/)
             await shot(page, '3-planned-desktop')
-            await page.click(tid('daily-plan-pill'))
-            await page.waitForSelector(tid('daily-plan-must'))
+            await openMust(page, 'daily-plan-pill')
             const again = await assertCounts(page, 'planned, opened again')
-            changed.must.forEach(key => assert(again.must.includes(key), `${key} is no longer a Must`))
+            // The confirmed choice stands (AT-3359): nothing taken away comes back, nothing is filled up.
+            assert.deepEqual(again.must.sort(), changed.must.sort())
+            assert.deepEqual(again.should.sort(), changed.should.sort())
             await page.close()
         })
 
         await check('done today and a new user: only true sentences about the day', async () => {
             const open = async query => {
                 const page = await openPage(browser, base, query, { width: 1280, height: 900 }, problems)
-                await page.click(tid('daily-plan-open'))
-                await page.waitForSelector(tid('daily-plan-must'))
+                await openMust(page)
                 const line = await text(page, 'daily-plan-must-intro')
                 await page.close()
                 return line
@@ -283,8 +307,7 @@ async function main() {
 
         await check('milestone at risk: proposed ahead of the project order with its reason', async () => {
             const page = await openPage(browser, base, 'scenario=milestone', { width: 1280, height: 900 }, problems)
-            await page.click(tid('daily-plan-open'))
-            await page.waitForSelector(tid('daily-plan-must'))
+            await openMust(page)
             const reasons = await page.locator('[data-testid^="daily-plan-must-reason-home:"]').allInnerTexts()
             assert(reasons.length > 0, 'the goal work due today is not proposed')
             reasons.forEach(reason => assert.match(reason, /^• Milestone \w{3} \d+ \w{3}/))
@@ -294,12 +317,13 @@ async function main() {
             await page.close()
         })
 
-        await check('AT-3177 too few measured days: explained in the plan, nothing suggested (390)', async () => {
+        await check('AT-3177 too few measured days: explained in the first step, nothing suggested (390)', async () => {
             const query = 'scenario=normal&mobile&measured=3'
             const page = await openPage(browser, base, query, { width: 390, height: 844 }, problems)
             await page.click(tid('daily-plan-open'))
-            await page.waitForSelector(tid('daily-plan-must'))
+            await page.waitForSelector(tid('daily-plan-measuring'))
             assert.match(await text(page, 'daily-plan-measuring'), /3 of 7 days measured/)
+            assert.equal(await page.locator(tid('daily-plan-must')).count(), 0)
             assert.equal(await page.locator(tid('daily-plan-suggestions')).count(), 0)
             await noHorizontalOverflow(page, 'measuring 390')
             await shot(page, '8-measuring-390')
@@ -522,28 +546,117 @@ async function main() {
             })
         }
 
-        await check('AT-3177 slow or failed read: the step stays reachable from the plan (390)', async () => {
+        await check('AT-3177 / AT-3359 slow or failed read: the first step stays until a click (390)', async () => {
             const viewport = { width: 390, height: 844 }
-            const slow = await openPage(browser, base, 'scenario=suggestions&mobile&slow', viewport, problems)
-            await slow.click(tid('daily-plan-open'))
-            await slow.waitForSelector(tid('daily-plan-must'))
-            assert.match(await text(slow, 'daily-plan-suggestions-status'), /still loading/)
-            await slow.waitForSelector(tid('daily-plan-back-to-suggestions'))
-            await noHorizontalOverflow(slow, 'late suggestions 390')
-            await shot(slow, '11-late-390')
-            await slow.click(tid('daily-plan-back-to-suggestions'))
-            await slow.waitForSelector(tid('daily-plan-suggestions'))
-            await slow.close()
+            const steps = page => page.evaluate(() => window.__steps.filter(step => step !== 'closed'))
+            const open = async query => {
+                const page = await openPage(browser, base, query, viewport, problems)
+                await page.click(tid('daily-plan-open'))
+                await page.waitForSelector(tid('daily-plan-postpone-empty'))
+                return page
+            }
+            const waiting = await open('scenario=suggestions&mobile&slow')
+            assert.match(await text(waiting, 'daily-plan-suggestions-status'), /still loading/)
+            await noHorizontalOverflow(waiting, 'loading 390')
+            await shot(waiting, '11-loading-390')
+            await waiting.waitForSelector(tid('daily-plan-suggestions'))
+            assert.deepEqual(await steps(waiting), ['postpone'])
+            await waiting.close()
 
-            const broken = await openPage(browser, base, 'scenario=suggestions&mobile&broken', viewport, problems)
-            await broken.click(tid('daily-plan-open'))
+            const nothing = await open('scenario=normal&mobile&slow')
+            await nothing.waitForSelector(tid('daily-plan-suggestions-apply'))
+            await nothing.waitForTimeout(500)
+            assert.match(await text(nothing, 'daily-plan-suggestions-status'), /nothing more to postpone/)
+            assert.deepEqual(await steps(nothing), ['postpone'])
+            await shot(nothing, '16-nothing-390')
+            await nothing.close()
+
+            const skipped = await open('scenario=suggestions&mobile&slow')
+            await skipped.click(tid('daily-plan-suggestions-skip'))
+            await skipped.waitForSelector(tid('daily-plan-must'))
+            assert.match(await text(skipped, 'daily-plan-suggestions-status'), /still loading/)
+            const { must } = await assertCounts(skipped, 'skipped')
+            await skipped.waitForSelector(tid('daily-plan-back-to-suggestions'))
+            assert.deepEqual((await assertCounts(skipped, 'skipped, loaded')).must, must)
+            assert.deepEqual(await steps(skipped), ['postpone', 'must'])
+            await noHorizontalOverflow(skipped, 'late suggestions 390')
+            await skipped.click(tid('daily-plan-back-to-suggestions'))
+            await skipped.waitForSelector(tid('daily-plan-suggestions'))
+            await skipped.close()
+
+            const broken = await open('scenario=suggestions&mobile&broken')
             await broken.waitForSelector(tid('daily-plan-suggestions-retry'))
             await noHorizontalOverflow(broken, 'failed suggestions 390')
             await shot(broken, '12-failed-390')
             await broken.click(tid('daily-plan-suggestions-retry'))
             await broken.waitForSelector(tid('daily-plan-suggestions'))
+            assert.deepEqual(await steps(broken), ['postpone'])
             await broken.close()
         })
+
+        for (const [label, query, viewport] of [
+            ['desktop', 'scenario=normal', { width: 1280, height: 900 }],
+            ['390', 'scenario=normal&mobile', { width: 390, height: 844 }],
+        ]) {
+            await check(
+                `AT-3359 reset, confirm without Must and Should, open again: still empty (${label})`,
+                async () => {
+                    const page = await openPage(browser, base, query, viewport, problems)
+                    const priorities = () =>
+                        page.evaluate(() =>
+                            Object.values(window.__store.getState().openTasksMap)
+                                .flatMap(tasks => Object.values(tasks))
+                                .reduce((all, { id, priority }) => ({ ...all, [id]: priority }), {})
+                        )
+                    const before = await priorities()
+                    await openMust(page)
+                    await shot(page, `17-before-reset-${label}`)
+                    assert.equal(await text(page, 'daily-plan-clear-priorities'), 'Reset all priorities')
+                    await page.click(tid('daily-plan-clear-priorities'))
+                    assert.equal(await page.locator('[role="switch"][aria-checked="true"]').count(), 0)
+                    assert.equal(await text(page, 'daily-plan-apply'), 'Continue without Must or Should')
+                    await noHorizontalOverflow(page, `reset ${label}`)
+                    const [cancel, apply] = await Promise.all(
+                        ['daily-plan-cancel', 'daily-plan-apply'].map(name => page.locator(tid(name)).boundingBox())
+                    )
+                    if (viewport.width === 390)
+                        assert(cancel.width === apply.width && cancel.y > apply.y, 'not stacked')
+                    else assert.equal(cancel.y, apply.y, 'the two buttons are not next to each other')
+                    await shot(page, `18-after-reset-${label}`)
+                    await page.click(tid('daily-plan-apply'))
+                    await page.waitForSelector(tid('daily-plan-modal'), { state: 'detached' })
+                    await page.waitForSelector(tid('daily-plan-pill'))
+                    // Only Must and Should are gone; Could do, Do later and none are as they were.
+                    const expected = Object.fromEntries(
+                        Object.entries(before).map(([id, value]) => [
+                            id,
+                            ['must_do', 'should_do'].includes(value) ? 'none' : value,
+                        ])
+                    )
+                    assert.deepEqual(await priorities(), expected)
+
+                    // Twice: now also a confirmation that changes no task at all.
+                    for (const round of [1, 2]) {
+                        await openMust(page, 'daily-plan-pill')
+                        assert.equal(
+                            await page.locator('[role="switch"][aria-checked="true"]').count(),
+                            0,
+                            `round ${round}`
+                        )
+                        assert.equal(
+                            await text(page, 'daily-plan-must-intro').then(value => /suggests/.test(value)),
+                            false
+                        )
+                        if (round === 1) await shot(page, `19-opened-again-${label}`)
+                        await page.click(tid('daily-plan-apply'))
+                        await page.waitForSelector(tid('daily-plan-modal'), { state: 'detached' })
+                    }
+                    assert.equal(await page.evaluate(() => window.__applyCalls.length), 3)
+                    assert.deepEqual(await priorities(), expected)
+                    await page.close()
+                }
+            )
+        }
 
         await check(
             'AT-3152 goals worked on yesterday: unticked with a reason, then at most 2 Must (390)',
@@ -582,8 +695,7 @@ async function main() {
 
         await check('phone width 390 px: fits without horizontal overflow; Escape changes nothing', async () => {
             const page = await openPage(browser, base, 'scenario=normal&mobile', { width: 390, height: 844 }, problems)
-            await page.click(tid('daily-plan-open'))
-            await page.waitForSelector(tid('daily-plan-must'))
+            await openMust(page)
             await assertCounts(page, '390')
             await noHorizontalOverflow(page, 'must 390')
             // Must and Should in the button: too long for one row, so both take the full width, the main one on top.

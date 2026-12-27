@@ -81,6 +81,10 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
     const [plan, setPlan] = useState(undefined)
     const [undoStatus, setUndoStatus] = useState(undefined)
     const [message, setMessage] = useState('')
+    // The plan record on screen when the dialog opened, and the one a confirmed choice has replaced since. Until the
+    // new record arrives the choice counts as confirmed, or a quick second opening would propose tasks again.
+    const [planAtOpen, setPlanAtOpen] = useState(null)
+    const [replaced, setReplaced] = useState(null)
 
     useEffect(() => {
         if (!userId || !meetingView) return undefined
@@ -99,6 +103,10 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
     const tooltip = buildTimeTooltip(meetingView)
     const planStatus = getPlanStatus(plan, undoStatus)
     const planActive = planStatus === PLAN_STATUS_ACTIVE
+    // `localDateKey`: right after midnight the record on screen can still be yesterday's.
+    const confirmedToday =
+        (planActive && plan.localDateKey === dateKey) ||
+        (!!replaced && replaced.dateKey === dateKey && replaced.plan === plan)
     const timeText = getTimeText(timeStatus, density, planActive)
     const action = getActionPart({
         planStatus,
@@ -122,6 +130,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
     const tint = neutral ? colors.Text03 : colors.Text02
 
     const onApplied = result => {
+        setReplaced({ plan: planAtOpen, dateKey })
         setMessage(
             result?.skipped?.length ? translate('dailyPlan applied with skipped', { count: result.skipped.length }) : ''
         )
@@ -130,6 +139,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
     const onPress = () => {
         if (planStatus === PLAN_STATUS_LOADING) return
         setMessage('')
+        setPlanAtOpen(plan)
         setOpen(true)
     }
 
@@ -208,6 +218,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
             <DailyPlanModal
                 visible={open}
                 calendarMissing={meetingView.status === 'noCalendar'}
+                confirmedToday={confirmedToday}
                 onClose={() => setOpen(false)}
                 onApplied={onApplied}
             />

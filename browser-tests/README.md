@@ -638,11 +638,11 @@ node browser-tests/at2911/run.js
 ### `at3318/` — iPhone Duo portrait: the top bar in the status strip
 
 The Duo's inner display in portrait (669×951) has the status bar as an 84px strip across the top.
-Mounts the real `TopBarContainer` → `TopBarMobile` (as in AnnaShell's phone
-layout) and the real `MainSectionTabsHeader` below a drawn stand-in for the iOS clock and
+Mounts the real `TopBarContainer` → `TopBarMobile` (with the Anna | App switch, as in AnnaShell's
+phone layout) and the real `MainSectionTabsHeader` below a drawn stand-in for the iOS clock and
 ring, emulating `env(safe-area-inset-*)` through the probe. Asserts the row sits in the strip and
 before the clock, 44px targets without overlap, the old row gone, the section card still there,
-taps (search, Home, ⋯ panel below the button), in light and dark and outside AnnaShell; and
+taps (search, switch, ⋯ panel below the button), in light and dark and without the switch; and
 that a plain iPhone, the outer display, inner landscape and desktop are unchanged. Synthetic data,
 no network. `SCREENSHOTS=1` writes PNGs; `--before` takes screenshots without assertions (for
 master).
@@ -751,7 +751,9 @@ synthetic tasks; only the store, the project helper and the callable wrapper are
 project subtotals add up to the cross-project capacity, rows are Must → Should → Could per project,
 the postpone check is destination-first with Someday unticked and reconciles, Apply sends one
 consistent payload and leaves Today unfiltered, the button opens the dialog again on a planned day, the overload and
-missing-calendar states, and no horizontal overflow at 390 px. `--screenshots` writes PNGs to
+missing-calendar states, and no horizontal overflow at 390 px. AT-3359: the dialog opens on the postpone step and only a
+click leads to the priorities, with a slow, empty or failed read (every step shown is recorded, so a flash fails), and
+after a reset and a confirmation without Must and Should it opens empty again. `--screenshots` writes PNGs to
 `at3142/.build/screenshots/`.
 
 ### `at3208/` — Calendar, Messages and Regular tasks chips in the task filters
@@ -1019,17 +1021,6 @@ microphone leaves the focus as it was (touch only in Chromium). An empty draft, 
 offline Enter keep focus and draft. The keyboard is a stand-in (`visualViewport` shrinks while a field
 has focus). `--webkit` for WebKit, `--only=<scenario>` for one screen, `--build=<dir>` for a bundle built
 from another branch. Every non-local request is aborted.
-
-### `at3356/` — the saved home mode, the Home button and the sidebar's assistant button
-
-The real AnnaShell through the `anna-workspace` harness (`?homeMode=assistant|app` sets the mode saved
-in the synthetic account), on a desktop and a phone, light and dark: one Home button and no view switch,
-the app starts in the saved mode whatever the device showed last, explicit switches save the mode and
-Home does not, and an opened link keeps its own view. No network.
-
-```bash
-node browser-tests/at3356/run.js [screenshotDir] [--skip-build]
-```
 
 ### `at3355/` — the project line sticks above the unread emails
 

@@ -49,9 +49,20 @@ jest.mock('../../../Themes/Themes', () => ({
     getTheme: () => ({ container: {}, itemsContainerMobile: {}, homeIcon: 'black', iconColor: 'grey' }),
 }))
 jest.mock('../Themes', () => ({ Themes: {} }))
+jest.mock('../../Anna/AnnaViewSwitch', () => {
+    const React = require('react')
+    return {
+        __esModule: true,
+        default: 'AnnaViewSwitch',
+        AnnaViewSwitchContext: React.createContext(null),
+        ANNA_VIEW_SWITCH_WIDTH: 76,
+        ANNA_VIEW_SWITCH_HEIGHT: 38,
+    }
+})
 
 import TopBarMobile from '../TopBarMobile/TopBarMobile'
 import NotificationArea from '../NotificationArea'
+import { AnnaViewSwitchContext } from '../../Anna/AnnaViewSwitch'
 import { applyKeyboardVisible } from '../../../utils/virtualKeyboard'
 import { resetStatusColumnClaims } from './useStatusColumn'
 import { NATIVE_STATUS_COLUMN_TOP_GLOBAL, STATUS_COLUMN_TOP_CHANGE_EVENT } from './statusColumnLayout'
@@ -105,6 +116,22 @@ describe('top bar buttons in the iPhone Duo status-bar column', () => {
             expect(bar.findByType('GoldArea').props.vertical).toBe(true)
             // The expanded statistics stay where they were, under the (now empty) bar.
             expect(tree.root.findByProps({ testID: 'top-bar-mobile-statistics' })).toBeTruthy()
+        })
+
+        it('stands the Anna | App switch on its end and keeps 44px buttons above the lowered "+"', () => {
+            const onSelect = jest.fn()
+            const tree = create(
+                <AnnaViewSwitchContext.Provider value={{ layout: 'alldone', assistantName: 'Anna', onSelect }}>
+                    <TopBarMobile />
+                </AnnaViewSwitchContext.Provider>
+            )
+            const bar = tree.root.findByType('StatusColumnBar')
+            expect(bar.props.buttonSize).toBe(44)
+            expect(bar.findAllByType('HomeButton')).toHaveLength(0)
+            const switchNode = bar.findByType('AnnaViewSwitch')
+            expect(switchNode.props.iconsOnly).toBe(true)
+            act(() => switchNode.props.onSelect('chat'))
+            expect(onSelect).toHaveBeenCalledWith('chat')
         })
 
         it('folds gold into the more panel and lifts the column clear of the bottom-right camera cutout in landscape (678x466)', () => {

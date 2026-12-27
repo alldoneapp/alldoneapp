@@ -15,7 +15,7 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
 | Step                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Where                                                                                                                                                                            |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Entry: ONE button with the remaining time, "☀ 1h 30m frei · Tag planen" (All projects line, task boards and My Day); once the day is planned "☀ 1h 30m frei, um alles zu schaffen"; a click always opens the dialog (AT-3315, owner 2026-12-21: no menu, no task count). Quiet style (AT-3332): no blue outline, the neutral surface of the ⋮ button beside it, time in Text01 medium, icon and "Tag planen" in Text02 regular; only a planned day keeps its light blue tint; browser focus ring kept. Pinned by `DailyPlanEntry.test.js` and `browser-tests/at3315` | `components/TaskListView/DailyPlan/DailyPlanEntry.js`, mounted by `Header/AllProjectsLine/AllProjectsMeetingTime.js` (shares its `useMeetingTimeToday` view, no extra listeners) |
-| 1. "Suggested to postpone" (only when there is something, see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `DailyPlanModal.js`, `DailyPlanPostpone.js`                                                                                                                                      |
+| 1. "Suggested to postpone": always the first step (AT-3359, see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `DailyPlanModal.js`, `DailyPlanPostpone.js`                                                                                                                                      |
 | 2. "Your open tasks for today": the two numbers, then every open task per project with its Should and Must button                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `DailyPlanModal.js`, `DailyPlanMust.js`                                                                                                                                          |
 | Project line, the same in both steps                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `DailyPlanProjectLine.js`                                                                                                                                                        |
 | Must proposal, list, payload                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `utils/dailyPlan/dailyPlanModel.js` (pure)                                                                                                                                       |
@@ -51,10 +51,17 @@ leads to the settings (it replaces the connect-calendar banner; nothing in the d
   meetings).
 - **Apply** sends `mode: 'must'`: Must and Should are set or taken away (→ no priority), nothing else changes. Today stays
   unfiltered. Undo is the app's undo bar; to see only Must and Should there is the list's own priority filter.
-- **"Switch off all Must and Should"** (owner 2026-12-21, `clearPriorities`; an outlined button on the
+- **"Reset all priorities"** (owner 2026-12-21, renamed 2026-12-27; `clearPriorities`; an outlined button on the
   right above the Should and Must column, as a text link it
   was overlooked): one tap clears the proposal and the
-  stored ones on screen; written with Apply like every other tap.
+  stored Must and Should on screen; written with Apply like every other tap. Could do, Do later and observed tasks stay
+  as they are.
+- **No Must and no Should is a valid choice** (AT-3359, owner 2026-12-27): the button always works and records a planned
+  day. An emptied list stays empty in the open dialog, also after going back and changing ticks (`isEmptiedByUser`).
+- **The confirmed choice stands for the day** (AT-3359, owner 2026-12-27; `confirmedToday`, `keepConfirmedMust`): opened
+  again, the dialog shows the stored Must and Should only. Anna fills nothing up and the focus task is not added, until
+  the next day or an Undo. `DailyPlanEntry` knows it from today's plan record, and from the confirmation itself until
+  that record arrives. Closing without Apply confirms nothing.
 - The step is about priorities, not a "plan" (owner 2026-12-21): its texts and the way to it say so.
 - An observed task is listed without a button: its priority is the owner's.
 - Nothing is written before Apply. The snapshot of Today is frozen when the dialog opens; the server re-checks
@@ -163,14 +170,17 @@ One signal for both steps: how many tasks the user finished yesterday per goal (
   proposed as a Must. A tick by the user wins. The dataset's `preselected` is false for it. The nightly prediction is unchanged.
 - Read from the tasks themselves, not `inboxDays` (lacks tasks created and finished on the same day): one query per
   project that has a goal task on Today, on the index of the My Day done list. An unreadable project is left out.
-- Both steps wait for it up to `SUGGESTIONS_WAIT_MS`; what arrives later is dropped, so no tick or Must changes by itself.
+- The first step waits for it up to `SUGGESTIONS_WAIT_MS` (4 s); what arrives later, or after a Skip, is dropped, so no tick or Must changes by itself.
 
 ## Suggested to postpone (AT-3177)
 
 The first step of the dialog: the tasks the user would probably postpone anyway (nightly `pTriage` at or above
 the slider's value, no hard limit). One button postpones the ticked ones, then the user chooses
-the Must tasks; Skip goes on without postponing. Without such tasks the dialog opens on the Must step. Nothing is
-ever moved without that click.
+the Must tasks; Skip goes on without postponing. Nothing is ever moved without that click.
+
+- **The dialog always opens here and only a click leads to the priorities** (AT-3359, owner 2026-12-27): also while the
+  prediction loads, when there is nothing to suggest, when the read failed and when too few days are measured. No timer
+  and no arriving data changes the step. Until then it opened on the Must step in those cases, and after 4 s by itself.
 
 - **Layout (owner's feedback 2026-12-21):** one primary button per step, and one flat list: project line, then its tasks, each with how
   far it moves and the date (grey "• In 1 week" behind the name, as in the postpone popup; the date chip on the right opens that popup), no indentation, nothing to expand, no
@@ -205,7 +215,7 @@ ever moved without that click.
   the app closes the dialog, which would cover it.
 - The hint (`dailyPlan suggestion hint`) names the basis: the day's `predictionDays` (at most `HISTORY_DAYS` = 28).
 - **At least 7 measured days** (`MIN_MEASURED_DAYS`, `readMeasuredDays`; owner 2026-12-21). Without the
-  bar two morning postpones on one day were enough for a suggestion. Until then the Must step shows
+  bar two morning postpones on one day were enough for a suggestion. Until then this step shows
   "3 of 7 days measured" and what comes then (`MeasuringCard`); its text names the 11:00 cutoff
   (`MORNING_CUTOFF_HOUR`) and the 4 weeks. A missing record today (new user, or the first hour of the
   day) takes the number from yesterday's record; unreadable or failed predictions show no card. The nightly
@@ -218,10 +228,11 @@ ever moved without that click.
 - `utils/dailyPlan/dailyPlanSuggestions.js` (pure). The dialog reads today's
   `inboxDays/{date}` when it opens (`loadTodayInboxDay`). **The step never disappears silently** (2026-12-21: the
   read was given up after 4 s and the owner landed on the plan without a hint; right after a reload it took
-  2.2 s in Chrome). After 4 s (`SUGGESTIONS_WAIT_MS`) the second step opens and a line above the list
-  (`SuggestionsStatus`) says that the suggestions are loading, offers another try when the read failed, or says that
-  there is nothing to suggest. Once they arrive, the back button leads to them. A late arrival never changes the shown
-  Must proposal; it is taken over when the user opens the step. A day recorded without
+  2.2 s in Chrome). `SuggestionsStatus` says that the suggestions are loading, offers another try when the read
+  failed, or says that there is nothing to suggest, here and above the list of the second step. While they load, Skip
+  stands on the left, so that no tap meant for it hits the postpone button that appears on the right. After a Skip the
+  back button leads to them once they arrive. A late arrival never changes the shown Must proposal; it is taken over
+  when the user opens the step. A day recorded without
   `preselect` (before schema 4) starts ticked. Requiring it hid the whole step on the day of the update (2026-12-21):
   the night before had been recorded by the old version.
 - The list is from midnight, so Must, Should, focus and milestone at risk are checked again.
@@ -311,14 +322,15 @@ user that night). A new applied plan replaces the holds; Undo does not clear the
   functions copy), `utils/backends/Tasks/recurrenceOriginalDueDateWrites.test.js` (a postpone by hand).
 - `browser-tests/at3142/run.js` — real Chromium, synthetic data, network blocked: Must step with one tap, apply, plan
   filter and undo, the sentences for a new user and after finished tasks, the suggested-to-postpone step (desktop and
-  390 px), goals worked on yesterday in both steps, milestone at risk with its reason, 390 px without horizontal overflow.
+  390 px), the order of the steps with a slow, empty or failed read, reset and confirm without Must and Should and
+  opening again (AT-3359), goals worked on yesterday in both steps, milestone at risk with its reason, 390 px without horizontal overflow.
 
 ## Known limits / follow-ups
 
 - Workdays are Mon–Fri; holidays and personal days off are not known.
 - Goal/milestone data comes from what the Today list has loaded; a project whose goals are not
   loaded yet is ranked without milestones (never with a guessed date).
-- Assistants and MCP clients: see "Assistant and MCP tools" at the end of this file.
+- Not exposed over MCP / assistant tools yet (parity rule in `mcp.md` applies when it is).
 - "n left" counts planned tasks still open and due today; a planned task postponed by hand later
   counts as no longer left.
 - Firestore rules change is live only after `deploy:firestore:rules:production`.
@@ -425,29 +437,3 @@ it only records, never changes a task.
   entry with its features and outcome, ≤ 7 days: a day has 100+ entries), `all` (also the events,
   ≤ 7 days). A day document without a `tasks` array (only events, before its snapshot) is reported
   in `missingDates`; today has no outcomes until the next run closes it.
-
-## Assistant and MCP tools (AT-3354)
-
-Two tools, the same code for assistants and MCP (`functions/Tasks/dayPlanTools.js`), each with its own Tools Access
-and MCP key, allowed by default. An assistant with a stored `allowedTools` list gets them only when they are ticked.
-
-- **`get_day_plan`** reads both steps of the dialog for the requesting user and writes nothing. The server builds the
-  proposal (`dayPlanProposal.js`) with the dialog's rules: these moved to `functions/shared/dailyPlan/`, and
-  `utils/dailyPlan/*` only binds `moment` and keeps the sliders. Change a rule there, never in one place alone.
-- **`show_day_plan_card`** posts one step on a chat card and changes no task. **There is no tool that applies a plan**
-  (owner's decision): an agent's "the user confirmed" is only its own statement. The press of the card's owner in
-  Alldone applies it (`dayPlanCard.js`, host action `applyDayPlan`), through `executeApplyDailyPlan` with `suggestions`
-  or `must`, so undo, idempotency and the dataset records are the dialog's.
-- `applyDayPlan` is in `SERVER_ACTION_NAMES` (`chatUiCatalog.js`): no tool schema lists it, and preparing it needs
-  `runtime.dayPlanSelection`, which only this tool sets. A card a model or an MCP client writes with it is refused.
-- **The card stores ids, dates, priorities and counts, never task names**: every member of the chat can read the
-  comment. The app reads the names with the viewer's access and draws the rows for the owner only
-  (`ChatUiDayPlanRows.js`).
-- A card can lie in the chat for hours, so the press refuses another day (`planOtherDay`) and leaves alone what is now
-  the focus task or has another priority than when the card was made; the service skips done and moved tasks.
-- `mapTaskData` in Functions drops `priority`. `collectEligibleTasksForProject` therefore returns `storedPriority`.
-  The nightly snapshot reads the mapped task, so its entries say `none` for a stored Must or Should (found here, not
-  changed).
-- Differences to the dialog: default thresholds (60 / 80 %) instead of the sliders kept per device, no guide projects,
-  no throughput numbers. A goal the user cannot read counts as unknown.
-- Tests: `functions/MCP/mcpDayPlanFlow.test.js` (real MCP server, assistant call, press and undo), `ChatUiCard.test.js`.

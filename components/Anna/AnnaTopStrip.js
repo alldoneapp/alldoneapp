@@ -7,6 +7,7 @@ import { setTopBarWidth } from '../../redux/actions'
 import Icon from '../Icon'
 import { colors } from '../styles/global'
 import navigateToHome from '../../utils/navigateToHome'
+import AnnaViewSwitch from './AnnaViewSwitch'
 import HomeButton from '../TopBar/HomeButton'
 import ThemedColors from '../../Themes/ThemedColors'
 import GoldArea from '../TopBar/GoldArea'
@@ -19,38 +20,56 @@ import { STATUS_COLUMN_GOLD_HEIGHT } from '../TopBar/StatusColumn/statusColumnLa
  * Desktop: one row above Alldone and, in assistant mode, above the chat. It replaces Alldone's own
  * top bar there (AnnaTopStripContext; Alldone keeps its desktop sidebar below it): gold, task
  * statistics and quota on the left, search, chats and updates on the right, and in the middle the
- * Home button (AT-3356; it replaced the assistant | App switch), which opens the assistant or the open
- * tasks, by the person's saved mode. In assistant mode a click on anything left or right of it
- * (gold, statistics, search, chats, updates) first leaves the chat for the app (`onLeaveChat`), and
- * then does what it always does there. `showTasksStatistics`: the done-task count, where the window
- * has the room. Where the strip spans the window
+ * view switch (AnnaViewSwitch), which stays in one place in all views. "App" replaces the home
+ * button and the assistant toggle and still shows the open-task count. Where the window is too
+ * narrow for Alldone beside the chat (`canSplit`), the switch offers only App and the assistant. `layout` is what the window shows: null while it
+ * shows another screen than Alldone alone. In assistant mode a click on anything left or right of
+ * the switch (gold, statistics, search, chats, updates) first leaves the chat for the app
+ * (`onLeaveChat`), and then does what it always does there. Where the strip spans the window
  * (`showLogo`: assistant mode, and screens without a top bar slot) it starts with Alldone's logo, at
  * the spot where the sidebar shows it in the App view; like the sidebar's, it opens All projects,
- * but keeps the view: in Anna or Both it does not leave the chat.
+ * but keeps the view: in Anna or Both it does not leave the chat. Without the switch (AT-3121, the
+ * "Anna on top" sidebar, whose Anna button switches) the middle holds Alldone's home button with the
+ * open-task count, as on a phone; like the sides, it leaves the chat first.
  */
 // How many things the statistics can give up when short of room (see `squeeze`).
 const STATISTICS_STEPS = 2
 
 // iPhone Duo's inner display (2026-12-14, Karsten: "im aufgeklappten Modus gibts immer noch die
 // Top-Bar zu sehen"): where the status bar takes a column on the right, the strip goes like the phone
-// bar on the outer display and its buttons float there as glass capsules: the home button; search, chats, updates and ⋯ (the statistics, in a panel beside it);
+// bar on the outer display and its buttons float there as glass capsules: the view switch standing on
+// its end (or the home button); search, chats, updates and ⋯ (the statistics, in a panel beside it);
 // gold. Until then only search, chats and updates moved (NotificationArea) and the row stayed.
-export const STRIP_COLUMN_GROUPS = [{ buttons: 1 }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }]
+export const getStripColumnGroups = ({ showSwitch = true, canSplit = false } = {}) => [
+    { buttons: showSwitch ? (canSplit ? 3 : 2) : 1 },
+    { buttons: 4 },
+    { height: STATUS_COLUMN_GOLD_HEIGHT },
+]
 
 export default function AnnaTopStrip(props) {
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
     const column = useStatusColumn({
         enabled: !isAnonymous,
-        groups: STRIP_COLUMN_GROUPS,
+        groups: getStripColumnGroups(props),
         collapsibleGold: true,
     })
     if (column.inColumn) return column.owner ? <AnnaStripColumn {...props} column={column} /> : null
     return <AnnaStripRow {...props} />
 }
 
-// In the column: everything but Home belongs to the app, so in assistant mode it leaves the chat
-// first, as the strip's sides do. The logo stays out: the sidebar has it.
-function AnnaStripColumn({ column, onLeaveChat }) {
+// In the column: everything but the switch belongs to the app, so in assistant mode it leaves the chat
+// first, as the strip's sides do. The logo stays out: the sidebar has it, and the switch's App goes there.
+function AnnaStripColumn({
+    column,
+    layout,
+    canSplit,
+    assistantName,
+    photo,
+    openTasksAmount,
+    onSelect,
+    onLeaveChat,
+    showSwitch = true,
+}) {
     const buttonStyle = {
         width: column.buttonSize,
         height: column.buttonSize,
@@ -64,8 +83,20 @@ function AnnaStripColumn({ column, onLeaveChat }) {
             buttonSize={column.buttonSize}
             maxHeight={column.maxHeight}
         >
-            <StatusColumnGroup testID="status-column-navigation">
-                <HomeButton color={ThemedColors.Primary300} style={buttonStyle} />
+            <StatusColumnGroup testID="status-column-navigation" onClickCapture={showSwitch ? undefined : onLeaveChat}>
+                {showSwitch ? (
+                    <AnnaViewSwitch
+                        layout={layout}
+                        canSplit={canSplit}
+                        assistantName={assistantName}
+                        photo={photo}
+                        openTasksAmount={openTasksAmount}
+                        onSelect={onSelect}
+                        iconsOnly
+                    />
+                ) : (
+                    <HomeButton color={ThemedColors.Primary300} style={buttonStyle} />
+                )}
             </StatusColumnGroup>
             <StatusColumnGroup testID="status-column-notifications" onClickCapture={onLeaveChat}>
                 <MobileNotificationArea columnButtonSize={column.buttonSize} showGoldInMore={column.goldInMore} />
@@ -79,7 +110,19 @@ function AnnaStripColumn({ column, onLeaveChat }) {
     )
 }
 
-function AnnaStripRow({ showLogo = false, onLogoClick, showTasksStatistics, onLeaveChat }) {
+function AnnaStripRow({
+    showLogo = false,
+    onLogoClick,
+    layout,
+    canSplit,
+    assistantName,
+    photo,
+    openTasksAmount,
+    onSelect,
+    onLeaveChat,
+    showSwitch = true,
+    switchIconsOnly = false,
+}) {
     const dispatch = useDispatch()
     const strip = useRef(null)
     // TasksStatisticsArea and the connection chip size themselves from the top bar's width,
@@ -149,14 +192,23 @@ function AnnaStripRow({ showLogo = false, onLogoClick, showTasksStatistics, onLe
                         <Icon size={24} name="logo" color={colors.Primary100} />
                     </button>
                 )}
-                <TopBarStatisticArea
-                    compact={squeeze >= 1}
-                    showTasksStatistics={!!showTasksStatistics && squeeze < 2}
+                <TopBarStatisticArea compact={squeeze >= 1} showTasksStatistics={canSplit && squeeze < 2} />
+            </div>
+            {showSwitch ? (
+                <AnnaViewSwitch
+                    layout={layout}
+                    canSplit={canSplit}
+                    assistantName={assistantName}
+                    photo={photo}
+                    openTasksAmount={openTasksAmount}
+                    onSelect={onSelect}
+                    iconsOnly={switchIconsOnly}
                 />
-            </div>
-            <div className="anna-strip-home">
-                <HomeButton color={ThemedColors.Primary300} />
-            </div>
+            ) : (
+                <div className="anna-strip-home" onClickCapture={onLeaveChat}>
+                    <HomeButton color={ThemedColors.Primary300} />
+                </div>
+            )}
             <div className="anna-strip-right" onClickCapture={onLeaveChat}>
                 <ConnectionStatusChip />
                 <NotificationArea />

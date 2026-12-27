@@ -73,10 +73,6 @@ const ACTION_NAMES = [
     'sendEmailDraft',
     'archiveEmail',
 ]
-// Actions only the server puts on a card, never a model or an MCP client writing one (AT-3354): the
-// validator knows them, the tool schemas do not list them, and preparing one needs what the server's own
-// tool pinned for it (`runtime.dayPlanSelection`, chatUiActions.js).
-const SERVER_ACTION_NAMES = ['applyDayPlan']
 // Form fields a `createTask` form may carry: each one fills that part of the task draft.
 const CREATE_TASK_FORM_FIELDS = { name: 'text', description: 'text', dueDate: 'date', projectId: 'project' }
 const FORM_FIELD_KINDS = ['text', 'date', 'project', 'assignee', 'select']
@@ -133,7 +129,6 @@ const ACTION_CONTEXT_SCHEMAS = {
             `at most ${LIMITS.maxPlanTasks} tasks`
         ),
     undoDailyPlan: z.object({}).strict(),
-    applyDayPlan: z.object({ step: z.enum(['postpone', 'must']), localDateKey: dateKey }).strict(),
     createCalendarEvent: z
         .object({
             summary: plainText(200),
@@ -165,11 +160,10 @@ const actionSchema = allowed =>
         .superRefine((value, ctx) => {
             const { name, context } = value.event
             if (!allowed.includes(name)) {
-                const offered = allowed.filter(candidate => !SERVER_ACTION_NAMES.includes(candidate))
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
                     path: ['event', 'name'],
-                    message: `must be one of ${offered.join(', ')}`,
+                    message: `must be one of ${allowed.join(', ')}`,
                 })
                 return
             }
@@ -324,7 +318,7 @@ const COMPONENT_SCHEMAS = {
             id: componentId,
             component: z.literal('ConfirmCard'),
             text: plainText(LIMITS.maxTextLength),
-            action: actionSchema([...ACTION_NAMES, ...SERVER_ACTION_NAMES]),
+            action: actionSchema(ACTION_NAMES),
         })
         .strict(),
     Form: z
@@ -678,7 +672,6 @@ module.exports = {
     PLAN_PRIORITIES,
     POSTPONE_TARGETS,
     REPLY_ACTION,
-    SERVER_ACTION_NAMES,
     actionReferencesOf,
     childIdsOf,
     isHostAction,

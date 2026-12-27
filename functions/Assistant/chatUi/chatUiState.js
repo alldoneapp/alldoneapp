@@ -136,7 +136,6 @@ const PERSONAL_ACTION_WORDING = {
     createCalendarEvent: 'create a calendar event',
     applyDailyPlan: 'apply today’s plan',
     undoDailyPlan: 'undo today’s plan',
-    applyDayPlan: 'apply day plan suggestions',
 }
 
 /**

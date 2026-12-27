@@ -20,6 +20,11 @@ async function waitForModal(page, open = true) {
     if (open) await page.waitForSelector(tid('daily-plan-modal'), { timeout: 3000 })
     else await page.waitForSelector(tid('daily-plan-modal'), { state: 'detached', timeout: 3000 })
 }
+// The dialog opens on its first step (AT-3359); the list, the statistics and the calendar link are on the second.
+const goToPriorities = async page => {
+    await page.click(tid('daily-plan-suggestions-apply'))
+    await page.waitForSelector(tid('daily-plan-must'))
+}
 const modalOpen = page => page.evaluate(() => !!document.querySelector('[data-testid="daily-plan-modal"]'))
 const textOf = (page, id) => page.locator(tid(id)).first().innerText()
 
@@ -90,6 +95,7 @@ async function desktop(browser, base, problems) {
     await waitForModal(page)
     check('click on the time part opens the planning dialog', await modalOpen(page))
     check('nothing is applied before Apply', (await page.evaluate(() => window.__applyCalls.length)) === 0)
+    await goToPriorities(page)
     check(
         'dialog: says what the list is and how much is open, without a time budget',
         /Du hast noch (\d+ offene Aufgaben|1 offene Aufgabe)|Heute ist nichts fällig/.test(
@@ -236,6 +242,7 @@ async function desktop(browser, base, problems) {
     await render(page, { language: 'de', plan: 'none', scenario: 'nocal' })
     await page.click(BUTTON)
     await waitForModal(page)
+    await goToPriorities(page)
     check(
         'no calendar: click opens the dialog with a link to connect one',
         await page.isVisible(tid('daily-plan-connect-calendar'))

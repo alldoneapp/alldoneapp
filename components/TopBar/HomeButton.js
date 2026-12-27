@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react'
+import React, { useState } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
@@ -9,22 +9,12 @@ import AmountTag from '../Feeds/FollowSwitchableTag/AmountTag'
 import getAllProjectsOpenTasksAmount from '../../utils/Tasks/getAllProjectsOpenTasksAmount'
 import { colors } from '../styles/global'
 import { translate } from '../../i18n/TranslationService'
-import AnnaHomeContext from '../Anna/AnnaHomeContext'
 
 export const HOME_BUTTON_WIDTH = 40
 
-// Marks the button for AnnaShell's phone bar, where every other control leaves the chat.
-const HOME_BUTTON_DATASET = { homeButton: 'true' }
-
-/**
- * AT-3356: the one way home. Inside AnnaShell it opens what the person's saved mode says (the
- * assistant's chat or the open tasks, AnnaHomeContext); elsewhere the open tasks. The open-task count
- * belongs to the tasks, so it only shows while they are what the button opens.
- */
 export default function HomeButton({ color, style, expandSecondaryBar }) {
     const [hovered, setHovered] = useState(false)
     const dispatch = useDispatch()
-    const home = useContext(AnnaHomeContext)
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const archivedProjectIds = useSelector(state => state.loggedUser.archivedProjectIds)
     const templateProjectIds = useSelector(state => state.loggedUser.templateProjectIds)
@@ -41,8 +31,7 @@ export default function HomeButton({ color, style, expandSecondaryBar }) {
         e?.preventDefault()
         if (store.getState().expandedNavPicker) expandSecondaryBar?.()
 
-        if (home) home.goHome()
-        else navigateToHome(dispatch)
+        navigateToHome(dispatch)
     }
 
     return (
@@ -53,10 +42,9 @@ export default function HomeButton({ color, style, expandSecondaryBar }) {
             onMouseLeave={() => setHovered(false)}
             accessibilityRole="button"
             accessibilityLabel={translate('Go to home')}
-            dataSet={HOME_BUTTON_DATASET}
         >
-            <Icon size={20} name={'home'} color={color} />
-            {openTasksAmount > 0 && !home?.opensAssistant && (
+            <Icon size={20} name={'check-square'} color={color} />
+            {openTasksAmount > 0 && (
                 <View style={localStyles.badge} testID="home-open-tasks-badge">
                     <AmountTag
                         feedAmount={openTasksAmount}

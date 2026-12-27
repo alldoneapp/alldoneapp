@@ -3,13 +3,13 @@
  * an 84px strip across the top) the top bar's buttons sit in that strip, left of the clock, and the
  * separate top bar row is gone. Other screens keep what they had.
  *
- * Asserted (Duo portrait, light and dark, inside and outside AnnaShell):
+ * Asserted (Duo portrait, light and dark, with and without the Anna | App switch):
  *   1. one row bar, inside the strip (0..84), ending at least 12px before the clock (x 549);
- *   2. gold, home, search, chats, updates and ⋯ are in it, each at least 44x44, none
+ *   2. gold, the switch (or home), search, chats, updates and ⋯ are in it, each at least 44x44, none
  *      overlapping another or the clock;
  *   3. no top bar row; the section card (Aufgaben / Ziele / Notizen / Mehr, Offen / Workflow /
  *      Erledigt) is still there, and moved up into the row's former place;
- *   4. taps work: search opens global search, home acts, ⋯ opens the statistics below it
+ *   4. taps work: search opens global search, the switch selects, ⋯ opens the statistics below it
  *      inside the screen;
  *   5. nothing scrolls sideways.
  * Unaffected: a plain iPhone (top inset 59) keeps its row; the Duo's outer display (466x678) and the
@@ -127,7 +127,7 @@ const overlaps = (a, b) =>
     b.bottom > a.top + TOLERANCE
 
 async function open(browser, port, scenario) {
-    const { width, height, top = 0, right = 0, rail = false, inShell = true, dark = false } = scenario
+    const { width, height, top = 0, right = 0, rail = false, withSwitch = true, dark = false } = scenario
     const context = await browser.newContext({
         viewport: { width, height },
         deviceScaleFactor: 2,
@@ -146,7 +146,7 @@ async function open(browser, port, scenario) {
         top,
         right,
         rail: rail ? 1 : 0,
-        switch: inShell ? 1 : 0,
+        switch: withSwitch ? 1 : 0,
         dark: dark ? 1 : 0,
     })
     await page.goto(`${base}/?${query}`)
@@ -168,9 +168,9 @@ const log = (label, details) => {
     console.log(`${label.padEnd(44)} ${JSON.stringify(details)}`)
 }
 
-async function checkDuoPortrait(browser, port, { dark = false, inShell = true } = {}) {
-    const label = `duo-portrait${inShell ? '' : '-plain'}${dark ? '-dark' : ''}`
-    const { page, context, errors } = await open(browser, port, { ...DUO_PORTRAIT, rail: true, inShell, dark })
+async function checkDuoPortrait(browser, port, { dark = false, withSwitch = true } = {}) {
+    const label = `duo-portrait${withSwitch ? '' : '-plain'}${dark ? '-dark' : ''}`
+    const { page, context, errors } = await open(browser, port, { ...DUO_PORTRAIT, rail: true, withSwitch, dark })
     await shoot(page, label)
     const m = await page.evaluate(() => window.__measure())
     if (BEFORE) {
@@ -188,13 +188,13 @@ async function checkDuoPortrait(browser, port, { dark = false, inShell = true } 
     const ids = m.buttons.map(button => button.id)
     const expected = [
         'gold-area',
-        'home',
+        ...(withSwitch ? ['chat', 'alldone'] : ['HomeButton']),
         'top-bar-search-button',
         'top-bar-chats-button',
         'top-bar-updates-button',
         'top-bar-more-button',
     ]
-    for (const id of expected) {
+    for (const id of expected.filter(id => id !== 'HomeButton')) {
         assert.ok(ids.includes(id), `${label}: ${id} in the row (has ${ids.join(', ')})`)
     }
     const targets = m.buttons.filter(button => button.id !== 'gold-area' && button.rect)
@@ -232,9 +232,9 @@ async function checkDuoPortrait(browser, port, { dark = false, inShell = true } 
     // Taps.
     await page.getByTestId('top-bar-search-button').tap()
     assert.ok((await page.evaluate(() => window.__measure())).globalSearchOpen, `${label}: search opens`)
-    if (inShell) {
-        await page.locator('.status-row-bar [data-home-button]').tap()
-        assert.deepEqual((await page.evaluate(() => window.__measure())).selected, ['home'], `${label}: home`)
+    if (withSwitch) {
+        await page.locator('.status-row-bar [data-anna-layout="chat"]').tap()
+        assert.deepEqual((await page.evaluate(() => window.__measure())).selected, ['chat'], `${label}: switch`)
     }
     await page.getByTestId('top-bar-more-button').tap()
     await page.getByTestId('status-column-more-panel').waitFor({ timeout: 3000 })
@@ -286,7 +286,7 @@ async function main() {
     try {
         await checkDuoPortrait(browser, port)
         await checkDuoPortrait(browser, port, { dark: true })
-        await checkDuoPortrait(browser, port, { inShell: false })
+        await checkDuoPortrait(browser, port, { withSwitch: false })
         await checkUnaffected(browser, port, 'iphone-portrait', { width: 393, height: 852, top: 59 }, 'row')
         await checkUnaffected(browser, port, 'duo-outer-portrait', { width: 466, height: 678, right: 84 }, 'column')
         await checkUnaffected(
@@ -300,7 +300,7 @@ async function main() {
             browser,
             port,
             'desktop',
-            { width: 1280, height: 800, rail: true, inShell: false },
+            { width: 1280, height: 800, rail: true, withSwitch: false },
             'desktop'
         )
         console.log(`AT-3318 ${BEFORE ? 'before screenshots taken' : 'passed'} (${WEBKIT ? 'WebKit' : 'Chromium'})`)
