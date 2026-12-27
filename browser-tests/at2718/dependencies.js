@@ -15,6 +15,11 @@ export const getDvMainTabLink = (projectId, id, type) => `/projects/${projectId}
 export const formatUrl = text => text
 export const getUrlObject = url => ({ url, type: 'plain' })
 export const isValidArtifactLink = () => false
+export const dismissAllPopups = () => {}
+// AT-3356: the saves of the home mode, for the test to read.
+export const setUserHomeMode = (_userId, homeMode) => {
+    window.__savedHomeModes = [...(window.__savedHomeModes || []), homeMode]
+}
 const Fake = () => null
 Fake.getProjectIndexById = () => 0
 Fake.getPeopleTypeUsingId = () => 'contacts'

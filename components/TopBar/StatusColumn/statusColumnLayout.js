@@ -35,7 +35,7 @@ export const STATUS_COLUMN_GOLD_HEIGHT = 52
 // Where the buttons start: below what the system draws at the top of the column. Measured in the
 // iPhone Duo simulator (iOS 27.2). The outer display (portrait, 466x678) has the front camera, the
 // clock and the Wi-Fi ring there and ends them at 150px (Settings puts its back button at 174; 168
-// leaves room for the Anna | App switch at 40px). The inner display (landscape, 951x669) has only the
+// is a little below that). The inner display (landscape, 951x669) has only the
 // clock and the ring, which end at 98. When a Live Activity runs in the column, iOS pushes the clock
 // and ring ~95px lower; the native iOS shell (StatusColumnInsetObserver.swift) publishes the live
 // occlusion bottom on window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] and announces changes via
@@ -49,10 +49,10 @@ export const STATUS_COLUMN_TOP_SHORT_LANDSCAPE = 104
 // AT-3322 (2026-12-18): how high the capsules may move when they do not fit below 104 there. On the
 // device iOS draws no clock, ring or camera at the top of that column (Karsten's screenshot of the
 // outer display in landscape with the column on the right: the column is empty down to the "+"), and
-// the phone navigation's menu, Anna | App switch, search, chats, updates and ⋯ need 256px at 32px
-// where 104..330 leaves 226. The overflow made the column a clipped scroll box, which the device did
-// not draw at all: no navigation in that orientation, only the "+". 24 keeps the capsule clear of the
-// display's rounded corner.
+// the phone navigation's menu, view switch (two buttons; one Home button since AT-3356), search, chats,
+// updates and ⋯ needed 256px at 32px where 104..330 leaves 226. The overflow made the column a clipped
+// scroll box, which the device did not draw at all: no navigation in that orientation, only the "+".
+// 24 keeps the capsule clear of the display's rounded corner.
 export const STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE = 24
 // AT-3322 follow-up (2026-12-18): the closed Duo turned 180° from that landscape has the same empty
 // inset on the LEFT (Karsten's screenshot 9B1EBA2E: an 84px blank gutter, the navigation in a top row).
