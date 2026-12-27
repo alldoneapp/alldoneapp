@@ -323,8 +323,7 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   Marked only while the chat is on screen: filled and framed with Anna alone, a ring around the photo
   beside Alldone; closed (the chat's ✕ ends assistant mode) it is a plain row with no fill or border.
   Anna alone has no ✕ (she is a mode, not an
-  overlay, left through the sidebar); her header has the two-columns button that opens Both
-  (`anna-open-both`). In Both each side closes with its ✕ (2026-11-21): the chat's
+  overlay, left through the sidebar); Both is in the dropdown of her header (AT-3366, below). In Both each side closes with its ✕ (2026-11-21): the chat's
   (`anna-chat-close`, AnnaShell's `closeChat`) leaves Alldone alone, the one at the right of the bar above
   the screen (`anna-screen-close` in `.anna-stage-bar`, "Close %{screen}") leaves Anna alone. Desktop only,
   not when `narrow`. **AT-3308 (2026-12-17, decided with the product owner after IMG_0281):** the chat card
@@ -740,7 +739,7 @@ notes below.
 
 **Both only opens by a click (AT-3361, 2026-12-27).** Product owner: the app never turns Both on by itself; it
 opens only from a click in the chat (a link, a card, "Open" on what the assistant wants to show, a
-browser takeover, "View Premium") or from the Both button (`anna-open-both`). Everything else that opens
+browser takeover, "View Premium") or from Both in the dropdown (AT-3366, below). Everything else that opens
 the assistant opens it alone (`setAnnaLayout('chat')`; `setAnnaMode(true)` means Both, so never use it
 to "open the assistant"):
 
@@ -757,6 +756,20 @@ to "open the assistant"):
 
 Pinned by "Both only opens by a click" in `AnnaShell.test.js`, `annaMode.test.js` and
 `browser-tests/at3356`.
+
+**Chat and Both in one dropdown (AT-3366, 2026-12-27, decided with the product owner).** The round
+two-columns button beside the "Chat" dropdown (`anna-open-both`) is gone. `AnnaScreenPicker` takes
+`views`: Chat and Both head its menu as a list of their own, above "Show on screen" with the screens.
+
+- The menu is the same with Anna alone and in Both, so either is one pick from the other. Each list has
+  its own check mark: in Both, "Both" and the screen beside the chat are both marked; while a screen covers
+  the chat in Anna's one card, only that screen is.
+- The button keeps naming what it did: "Chat" with Anna alone, the screen (e.g. "Alldone") in Both.
+- Chat picked in Both does what the screen's ✕ does and also focuses the chat; both ✕ stay.
+- The `views` show exactly where the button did, and in Both where the ✕ shows (`sidebarCardSwitches`, not
+  `narrow`). A window too narrow for Both, a phone and shared links keep the plain list without Both.
+
+Pinned by "Chat and Both in the dropdown (AT-3366)" in `AnnaShell.test.js` and `browser-tests/at3366`.
 
 **Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top

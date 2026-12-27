@@ -15,8 +15,20 @@ const EMPTY = []
  * visibly drives what is on it. In a window too narrow for both, AnnaShell offers the chat in place
  * of Alldone; an option's `buttonIcon` replaces the monitor on the button while it is selected.
  * Mobile keeps the native select.
+ * `views` (AT-3366): the assistant's layouts, Chat and Both, as a group above the screens with its own
+ * check mark (`view`), so in Both the menu shows the layout and the screen beside the chat. Without
+ * them (no room for Both) the menu is the plain list.
  */
-export default function AnnaScreenPicker({ options = EMPTY, value, label, onSelect, getViewport, align = 'end' }) {
+export default function AnnaScreenPicker({
+    options = EMPTY,
+    value,
+    views = EMPTY,
+    view,
+    label,
+    onSelect,
+    getViewport,
+    align = 'end',
+}) {
     const dispatch = useDispatch()
     const [open, setOpen] = useState(false)
 
@@ -47,42 +59,57 @@ export default function AnnaScreenPicker({ options = EMPTY, value, label, onSele
     }
     const title = translate('Show on screen')
     const selectedOption = options.find(option => option.value === value)
+    // The views carry Chat themselves, so the list below them is the screens only.
+    const hasViews = views.length > 0
+    const screenOptions = hasViews
+        ? options.filter(option => !views.some(({ value: viewValue }) => viewValue === option.value))
+        : options
+
+    const renderOptions = (items, current, name) => (
+        <ul className="anna-project-options" role="listbox" aria-label={name}>
+            {items.map(option => {
+                const selected = option.value === current
+                return (
+                    <li key={option.value} role="option" aria-selected={selected}>
+                        <button
+                            type="button"
+                            className={`anna-project-option${selected ? ' anna-project-option-selected' : ''}`}
+                            data-surface={option.value}
+                            onClick={() => pick(option.value)}
+                        >
+                            <span className="anna-screen-option-icon" aria-hidden="true">
+                                <Icon name={option.icon} size={16} color="currentColor" />
+                            </span>
+                            <span className="anna-project-option-text">
+                                <strong>{option.label}</strong>
+                                {!!option.detail && <span>{option.detail}</span>}
+                            </span>
+                            {option.live && (
+                                <span
+                                    className="anna-screen-live"
+                                    role="img"
+                                    aria-label={translate('Running')}
+                                    title={translate('Running')}
+                                />
+                            )}
+                            {selected && <Icon name="check" size={16} color="currentColor" />}
+                        </button>
+                    </li>
+                )
+            })}
+        </ul>
+    )
 
     const menu = (
         <div className="anna-project-menu anna-screen-menu" role="dialog" aria-label={title}>
+            {hasViews && (
+                <>
+                    {renderOptions(views, view, translate('Assistant view'))}
+                    <div className="anna-screen-menu-separator" aria-hidden="true" />
+                </>
+            )}
             <div className="anna-screen-menu-caption">{title}</div>
-            <ul className="anna-project-options" role="listbox" aria-label={title}>
-                {options.map(option => {
-                    const selected = option.value === value
-                    return (
-                        <li key={option.value} role="option" aria-selected={selected}>
-                            <button
-                                type="button"
-                                className={`anna-project-option${selected ? ' anna-project-option-selected' : ''}`}
-                                data-surface={option.value}
-                                onClick={() => pick(option.value)}
-                            >
-                                <span className="anna-screen-option-icon" aria-hidden="true">
-                                    <Icon name={option.icon} size={16} color="currentColor" />
-                                </span>
-                                <span className="anna-project-option-text">
-                                    <strong>{option.label}</strong>
-                                    {!!option.detail && <span>{option.detail}</span>}
-                                </span>
-                                {option.live && (
-                                    <span
-                                        className="anna-screen-live"
-                                        role="img"
-                                        aria-label={translate('Running')}
-                                        title={translate('Running')}
-                                    />
-                                )}
-                                {selected && <Icon name="check" size={16} color="currentColor" />}
-                            </button>
-                        </li>
-                    )
-                })}
-            </ul>
+            {renderOptions(screenOptions, value, title)}
         </div>
     )
 
