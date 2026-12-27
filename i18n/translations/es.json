@@ -109,6 +109,7 @@
     "Hide workspace — chat only": "Ocultar espacio de trabajo — solo chat",
     "Show workspace": "Mostrar espacio de trabajo",
     "Both": "Ambos",
+    "Assistant view": "Vista del asistente",
     "Show on screen": "Mostrar en la pantalla",
     "Get a focus task": "Obtener una tarea de enfoque",
     "Open focus task in %{projectName}: %{taskName}": "Abrir tarea de enfoque en %{projectName}: %{taskName}",

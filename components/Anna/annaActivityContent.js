@@ -57,15 +57,26 @@ async function readAnnaActivityContent(notice, userId) {
             )
         return reads.get(path)
     }
+    // `assistantId` is '' for a person (or an unknown author): only an assistant's card shows an
+    // avatar (AT-3367), and only an id that is known to be an assistant's is saved.
     const author = async (id, fromAssistant = false) => {
-        if (!validId(id) || store.getState().loggedUser?.uid !== userId) return ''
+        if (!validId(id) || store.getState().loggedUser?.uid !== userId) return { name: '', assistantId: '' }
         const cached = cachedAuthor(id)
-        if (cached) return nameOf(cached)
-        const results = await Promise.allSettled([
-            fromAssistant ? null : read(`users/${id}`),
-            findAssistantAuthor(id, getAssistantAuthorProjectIds(state), userId),
-        ])
-        return nameOf(results.find(result => result.status === 'fulfilled' && result.value)?.value)
+        if (cached) {
+            const isAssistant = fromAssistant || cached === getAssistantFromState(store.getState(), id)
+            return { name: nameOf(cached), assistantId: isAssistant ? id : '' }
+        }
+        const [user, assistant] = (
+            await Promise.allSettled([
+                fromAssistant ? null : read(`users/${id}`),
+                findAssistantAuthor(id, getAssistantAuthorProjectIds(state), userId),
+            ])
+        ).map(result => (result.status === 'fulfilled' && result.value) || null)
+        return { name: nameOf(user || assistant), assistantId: fromAssistant || (!user && assistant) ? id : '' }
+    }
+    const setActor = ({ name, assistantId }) => {
+        content.actorName = name
+        content.actorAssistantId = assistantId
     }
     const content = { version: 1, objectName: '', actorName: '', preview: '' }
 
@@ -80,9 +91,11 @@ async function readAnnaActivityContent(notice, userId) {
         content.objectType = chatType
         // An answer that is a chat card previews as the card's plain text (AT-3209).
         content.preview = annaActivityPreview(message?.previewText || commentTextWithCards(message, userId))
-        content.actorName = await author(
-            message?.creatorId || notice.source?.creatorId,
-            message?.fromAssistant || notice.source?.creatorType === 'assistant'
+        setActor(
+            await author(
+                message?.creatorId || notice.source?.creatorId,
+                message?.fromAssistant || notice.source?.creatorType === 'assistant'
+            )
         )
         return content
     }
@@ -103,7 +116,7 @@ async function readAnnaActivityContent(notice, userId) {
         object = await read(`feedsObjectsLastStates/${projectId}/${objectOrChatId}/${lastId}`).catch(() => undefined)
     }
     content.objectName = nameOf(object)
-    content.actorName = await author(feed.creatorId)
+    setActor(await author(feed.creatorId))
 
     if (feed.entryText) {
         content.entryText = feed.entryText
@@ -129,7 +142,7 @@ async function readAnnaActivityContent(notice, userId) {
         }
     } else if (feed.type === types.FEED_TASK_ASSIGNEE_CHANGED || feed.type === types.FEED_NOTE_OWNER_CHANGED) {
         content.actionKey = 'Anna activity assigned to'
-        content.actionParams = { name: await author(feed.newAssigneeId || feed.newOwnerId) }
+        content.actionParams = { name: (await author(feed.newAssigneeId || feed.newOwnerId)).name }
     } else if (feed.type === types.FEED_TASK_MOVED_IN_WORKFLOW) {
         content.actionKey = 'Anna activity workflow changed'
         content.actionParams = {
