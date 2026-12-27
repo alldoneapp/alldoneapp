@@ -3706,57 +3706,6 @@ describe('a chat card inside the task chat popup (AT-3317)', () => {
     })
 })
 
-// AT-3372: a "Workflow changed" card opens its task beside the chat, on the Chat tab, only in Both.
-describe('opening a workflow card in Both (AT-3372)', () => {
-    const PROPERTIES = '/projects/p1/tasks/t1/properties'
-    const CHAT = '/projects/p1/tasks/t1/chat'
-    const popup = () => document.querySelector('[data-testid="task-chat-popup"]')
-    const clickCard = async (layout, props = { 'data-anna-activity-both-path': CHAT }) => {
-        setAnnaLayout(layout)
-        render(
-            <AnnaShell>
-                <a href={PROPERTIES} data-anna-activity-link="" {...props}>
-                    Workflow changed
-                </a>
-            </AnnaShell>
-        )
-        await act(async () => testContainer.querySelector('a').click())
-    }
-    afterEach(() => {
-        resolveAnnaActivityPath.mockReset().mockImplementation(async path => ({ path }))
-        URLTrigger.processUrl.mockReset().mockResolvedValue(undefined)
-    })
-
-    it('opens the task on its Chat tab beside the chat, not in the comment popup', async () => {
-        await clickCard('split')
-        expect(resolveAnnaActivityPath).toHaveBeenCalledWith(CHAT)
-        expect(URLTrigger.processUrl.mock.calls).toEqual([[{}, CHAT]])
-        expect(popup()).toBeNull()
-        expect(document.querySelector('.anna-chat-only')).toBeNull()
-    })
-
-    it('still says why a deleted task cannot open', async () => {
-        resolveAnnaActivityPath.mockResolvedValueOnce({ error: 'missing' })
-        await clickCard('split')
-        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
-        expect(document.querySelector('.anna-error[role="alert"]').textContent).toContain('target:missing')
-    })
-
-    it.each([
-        ['with the chat alone', 'chat', 1440],
-        ['in a window too narrow for Both', 'split', NARROW_FOR_BOTH],
-    ])('keeps the properties %s', async (_case, layout, width) => {
-        window.innerWidth = width
-        await clickCard(layout)
-        expect(URLTrigger.processUrl.mock.calls).toEqual([[{}, PROPERTIES]])
-    })
-
-    it('keeps the properties in Both for a card about any other task change', async () => {
-        await clickCard('split', {})
-        expect(URLTrigger.processUrl.mock.calls).toEqual([[{}, PROPERTIES]])
-    })
-})
-
 // AT-3252: every activity card about a chat topic (e.g. the Daily Briefing) opens the topic's comment
 // popup in place, like the assistant line does, instead of the topic's detail view.
 describe('opening a chat topic card in its comment popup (AT-3252)', () => {

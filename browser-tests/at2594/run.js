@@ -90,8 +90,8 @@ async function main() {
             name: 'short landscape phone',
             viewport: { width: 568, height: 320 },
             mobile: true,
-            // The four German chips fit on one line here since "Ohne Archivierte" (AT-3371).
             language: 'de',
+            expectWrappedFilters: true,
         },
     ]
     const failures = []

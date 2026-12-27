@@ -3461,7 +3461,7 @@
     "One earlier unread message": "1 mensaje anterior sin leer",
     "Amount earlier unread messages": "%{amount} mensajes anteriores sin leer",
     "Only created by me": "Solo creado por mí",
-    "Without archived": "Sin archivados",
+    "Include archived": "Incluir archivados",
     "Only open tasks": "Solo tareas abiertas",
     "Automatic project description": "Deja que Alldone elija el proyecto por ti",
     "Automatic project selection": "Selección automática de proyecto",
