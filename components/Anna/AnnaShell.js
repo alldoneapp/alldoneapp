@@ -48,6 +48,7 @@ import BrowserTakeoverPanel from '../ChatsView/ChatDV/EditorView/BrowserTakeover
 import { isAnnaNavigationPath, resolveAnnaLink } from './annaNavigation'
 import { getAppLinkOrigin } from '../../utils/LinkingHelper'
 import { getAnnaTargetErrorMessage, resolveAnnaActivityPath } from './annaActivityNavigation'
+import { markAnnaArtifactUpdatesRead } from './annaActivityReadState'
 import { getAnnaArtifactPopupTarget, getAnnaChatPopupTarget } from './annaReplyTarget'
 import TaskChatPopup from '../UIComponents/FloatModals/RichCommentModal/TaskChatPopup'
 import ArtifactPopup from '../ArtifactsView/ArtifactPopup'
@@ -1071,6 +1072,14 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 if (artifactTarget) {
                     setArtifactPopup({ ...artifactTarget, key: presentation.id })
                     acknowledge(presentation, 'opened')
+                    // Not awaited: the popup never depends on the write. When it fails (offline), the
+                    // card stays unread and keeps its own "Mark as read" button.
+                    markAnnaArtifactUpdatesRead(artifactTarget).catch(error =>
+                        console.error('[Anna] Could not mark the opened artifact as read', {
+                            code: error?.code,
+                            message: error?.message,
+                        })
+                    )
                     return
                 }
                 // The routes resolve their target asynchronously (they read the object first), so

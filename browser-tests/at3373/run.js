@@ -118,18 +118,32 @@ async function openChat(browser, options, dark) {
             entryText,
             lastChangeDate: now + index,
         })
+        let unread = [
+            feed('f1', 'tasks', 'task1', 'Workflow geändert', 0),
+            feed('f2', 'artifacts', 'art1', 'created artifact', 1),
+            feed('f5', 'artifacts', 'art1', 'saved version 2', 1),
+            feed('f3', 'artifacts', 'art2', 'saved version 2', 2),
+            feed('f4', 'artifacts', 'gone', 'created artifact', 3),
+        ]
+        const deliver = () =>
+            window.__annaActivity({ followedFeedsAmount: unread.length, followedFeedsData: { p1: unread } })
+        // The read state's backend: a saved clear comes back through the badge listeners, as in the app.
+        window.__readWrites = []
+        window.__annaBatchCommit = async writes => {
+            const cleared = writes
+                .filter(({ path }) => path === 'feedsCount/p1/demo/followed')
+                .flatMap(({ patch }) =>
+                    Object.entries(patch).flatMap(([type, objects]) => Object.keys(objects).map(id => `${type}/${id}`))
+                )
+            window.__readWrites.push({ paths: writes.map(({ path }) => path), cleared })
+            if (window.__failRead) throw Object.assign(new Error('synthetic failure'), { code: 'unavailable' })
+            unread = unread.filter(({ objectTypes, objectId }) => !cleared.includes(`${objectTypes}/${objectId}`))
+            deliver()
+        }
         window.__annaActivity({
             loggedUserProjectsMap: { p1: { id: 'p1', name: 'Launch', index: 0, userIds: ['demo'] } },
-            followedFeedsAmount: 4,
-            followedFeedsData: {
-                p1: [
-                    feed('f1', 'tasks', 'task1', 'Workflow geändert', 0),
-                    feed('f2', 'artifacts', 'art1', 'created artifact', 1),
-                    feed('f3', 'artifacts', 'art2', 'saved version 2', 2),
-                    feed('f4', 'artifacts', 'gone', 'created artifact', 3),
-                ],
-            },
         })
+        deliver()
     })
     await card(page, 'art1').waitFor()
     await page.waitForTimeout(700)
@@ -149,6 +163,13 @@ const chatState = page =>
             path: window.location.pathname,
         }
     })
+
+// The cards still marked unread, and what opening one of them saved.
+const unreadCards = page =>
+    page
+        .locator('a.anna-activity-card-unread')
+        .evaluateAll(links => links.map(link => link.getAttribute('href').split('/').slice(3, 5).join('/')))
+const readWrites = page => page.evaluate(() => window.__readWrites.map(({ cleared }) => cleared))
 
 const assertSheet = async (page, label) => {
     const box = await popup(page).boundingBox()
@@ -186,8 +207,29 @@ async function phoneCase(browser, name, options, dark) {
         ['escape', 'art1', () => page.keyboard.press('Escape')],
         ...(touch ? [['back', 'art2', () => page.goBack()]] : []),
     ]
+    // Saving the read state fails for the first tap on art2; the popup must not care.
+    const failing = 'backdrop'
+    const all = ['tasks/task1', 'artifacts/art1', 'artifacts/art2', 'artifacts/gone']
+    assert.deepEqual(await unreadCards(page), all, `${name}: every card starts unread`)
+    const expected = {
+        close: { unread: ['tasks/task1', 'artifacts/art2', 'artifacts/gone'], saved: [['artifacts/art1']] },
+        backdrop: {
+            unread: ['tasks/task1', 'artifacts/art2', 'artifacts/gone'],
+            saved: [['artifacts/art1'], ['artifacts/art2']],
+        },
+        // art1 is read already: nothing more is written.
+        escape: {
+            unread: ['tasks/task1', 'artifacts/art2', 'artifacts/gone'],
+            saved: [['artifacts/art1'], ['artifacts/art2']],
+        },
+        back: {
+            unread: ['tasks/task1', 'artifacts/gone'],
+            saved: [['artifacts/art1'], ['artifacts/art2'], ['artifacts/art2']],
+        },
+    }
     for (const [way, id, close] of ways) {
         const label = `${name} ${way}`
+        await page.evaluate(fail => (window.__failRead = fail), way === failing)
         // "Mark all as read" floats over the last cards: Playwright scrolls a covered card free before
         // it taps, so the reader's place is taken right before the tap itself.
         await card(page, id).click({ trial: true })
@@ -216,12 +258,15 @@ async function phoneCase(browser, name, options, dark) {
         await closed(page)
         await page.waitForTimeout(500)
         assert.deepEqual(await chatState(page), before, `${label}: same chat, scroll position and draft`)
+        assert.deepEqual(await unreadCards(page), expected[way].unread, `${label}: only this artifact is read`)
+        assert.deepEqual(await readWrites(page), expected[way].saved, `${label}: only this artifact is saved`)
         if (way === 'close') await shot(page, `${name}-3-closed`)
     }
     assert.deepEqual(navigations, [], `${name}: nothing navigated`)
     assert.equal(await page.evaluate(() => window.__historyPops || 0), 0, `${name}: no history step reached the app`)
 
     // A deleted artifact says so in the chat.
+    const saved = await readWrites(page)
     await press(card(page, 'gone'), touch)
     await page.locator('.anna-error[role="alert"]').waitFor()
     assert.equal(await popup(page).count(), 0)
@@ -231,6 +276,7 @@ async function phoneCase(browser, name, options, dark) {
     await press(card(page, 'task1/properties'), touch)
     await page.waitForTimeout(500)
     assert.deepEqual(navigations, ['/projects/p1/tasks/task1/properties'], `${name}: a task card navigates`)
+    assert.deepEqual(await readWrites(page), saved, `${name}: neither marks anything as read`)
     assert.equal(await popup(page).count(), 0)
     assert.deepEqual(errors, [], `${name}: no page errors`)
     await context.close()
@@ -243,6 +289,7 @@ async function desktopCase(browser) {
     await page.waitForTimeout(800)
     assert.deepEqual(navigations, ['/projects/p1/artifacts/art1'], 'desktop: the card opens the artifact view')
     assert.equal(await popup(page).count(), 0, 'desktop: no popup')
+    assert.deepEqual(await readWrites(page), [], 'desktop: the click itself marks nothing as read')
     assert.ok(await page.locator('.anna-conversation').isVisible(), 'desktop: the chat stays beside it')
     assert.equal((await chatState(page)).chatInert, false)
     await shot(page, 'desktop-card')

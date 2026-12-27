@@ -29,6 +29,7 @@ import AnnaShell from './AnnaShell'
 import useAnnaConversation from './useAnnaConversation'
 import URLTrigger from '../../URLSystem/URLTrigger'
 import { resolveAnnaActivityPath } from './annaActivityNavigation'
+import { markAnnaArtifactUpdatesRead } from './annaActivityReadState'
 import NavigationService from '../../utils/NavigationService'
 import { restoreAnnaLayout, setAnnaMode, setAnnaLayout } from '../../utils/annaMode'
 import AnnaBrowserTakeoverContext from './AnnaBrowserTakeoverContext'
@@ -403,6 +404,8 @@ jest.mock('../../redux/actions', () => ({
     setTaskViewToggleIndex: index => ({ type: 'TASK_INDEX', index }),
     setTaskViewToggleSection: section => ({ type: 'TASK_SECTION', section }),
 }))
+// AT-3373: what it clears is pinned in annaActivityReadState.test.js.
+jest.mock('./annaActivityReadState', () => ({ markAnnaArtifactUpdatesRead: jest.fn() }))
 jest.mock('./annaActivityNavigation', () => ({
     resolveAnnaActivityPath: jest.fn(async path => ({ path })),
     getAnnaTargetErrorMessage: reason => `target:${reason}`,
@@ -3918,11 +3921,46 @@ describe('opening an artifact card over the chat on a phone (AT-3373)', () => {
         </a>
     )
     const click = async () => act(async () => testContainer.querySelector('a').click())
+    beforeEach(() => markAnnaArtifactUpdatesRead.mockReset().mockResolvedValue(undefined))
     afterEach(() => {
         if (originalMatchMedia) window.matchMedia = originalMatchMedia
         else delete window.matchMedia
         resolveAnnaActivityPath.mockReset().mockImplementation(async path => ({ path }))
         URLTrigger.processUrl.mockReset().mockResolvedValue(undefined)
+    })
+
+    it('marks the updates of exactly the opened artifact as read, once', async () => {
+        renderShell(true, card())
+        await click()
+        expect(popup().getAttribute('data-target')).toBe('p1/art1')
+        expect(markAnnaArtifactUpdatesRead.mock.calls).toEqual([[{ projectId: 'p1', artifactId: 'art1' }]])
+        await act(async () => document.querySelector('[data-testid="artifact-popup-close"]').click())
+        expect(markAnnaArtifactUpdatesRead).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+        ['fails', () => Promise.reject(Object.assign(new Error('no connection'), { code: 'offline' }))],
+        ['never answers', () => new Promise(() => {})],
+    ])('opens the popup and keeps chat and draft when saving the read state %s', async (_label, save) => {
+        const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+        markAnnaArtifactUpdatesRead.mockImplementation(save)
+        const unmountsBefore = mockUnmounts
+        renderShell(true, card())
+        const chat = screen.getByLabelText('Persistent conversation')
+        chat.value = 'Keep my chat draft'
+        await click()
+        expect(markAnnaArtifactUpdatesRead).toHaveBeenCalledTimes(1)
+        expect(popup().getAttribute('data-target')).toBe('p1/art1')
+        expect(document.querySelector('.anna-error[role="alert"]')).toBeNull()
+
+        await act(async () => document.querySelector('[data-testid="artifact-popup-close"]').click())
+        expect(popup()).toBeNull()
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+        expect(chatShown()).toBe(true)
+        expect(screen.getByLabelText('Persistent conversation')).toBe(chat)
+        expect(chat.value).toBe('Keep my chat draft')
+        expect(mockUnmounts).toBe(unmountsBefore)
+        logged.mockRestore()
     })
 
     it('opens exactly that artifact without navigating, and closing leaves the same chat', async () => {
@@ -3949,6 +3987,7 @@ describe('opening an artifact card over the chat on a phone (AT-3373)', () => {
         renderShell(true, card())
         await click()
         expect(popup()).toBeNull()
+        expect(markAnnaArtifactUpdatesRead).not.toHaveBeenCalled()
         expect(URLTrigger.processUrl).not.toHaveBeenCalled()
         expect(document.querySelector('.anna-error[role="alert"]').textContent).toContain('target:missing')
     })
@@ -3970,6 +4009,7 @@ describe('opening an artifact card over the chat on a phone (AT-3373)', () => {
         renderShell(phone, children)
         await click()
         expect(popup()).toBeNull()
+        expect(markAnnaArtifactUpdatesRead).not.toHaveBeenCalled()
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, path)
     })
 })

@@ -1300,11 +1300,16 @@ the artifact's chat (`…/artifacts/{id}/chat`), and artifact links and previews
   popup ignores outside clicks and its `useEscapeKey` layer is **disabled**: an enabled layer that
   refuses to close still swallows the key, and the comments' popover (not on the stack) never got it.
 - "Open chat" in the comments needs `onOpenChat`; without it the app hidden behind Anna navigates.
+- Opening the popup also marks the artifact as read (decided 2026-12-27): `markAnnaArtifactUpdatesRead`
+  passes every unread Updates entry of that artifact to `markAnnaActivityRead`, the write behind the
+  card's ✓✓ button (AT-3075). Other artifacts and messages in the artifact's chat stay unread. The popup
+  opens first and never waits: a failed save (offline) only leaves the card red, with its button. A
+  deleted artifact opens no popup and marks nothing; on a desktop the click itself marks nothing.
 - 640-760px with a mouse is a popover without a z-index, so `.anna-conversation` is `isolation: isolate`
   in the phone layout; before, the chat's floating pills were drawn over the popup.
 
-Pinned by the AT-3373 blocks of `AnnaShell.test.js` and `annaReplyTarget.test.js`, `ArtifactPopup.test.js`
-and `browser-tests/at3373`.
+Pinned by the AT-3373 blocks of `AnnaShell.test.js`, `annaActivityReadState.test.js` and
+`annaReplyTarget.test.js`, `ArtifactPopup.test.js` and `browser-tests/at3373`.
 
 **Every comment popup reads like a chat (AT-3248, 2026-12-09).** Decided with the product owner:
 for all comment popups (one component, `RichCommentModal`), not only the one Assistant Mode opens.

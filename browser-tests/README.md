@@ -1026,7 +1026,8 @@ from another branch. Every non-local request is aborted.
 
 The real AnnaShell (`anna-workspace` harness) on phones, light and dark, and in the 700px phone layout:
 the card opens exactly its artifact, the artifact scrolls, and closing by ×, backdrop, Escape or the back
-button leaves the same chat, scroll position and draft. A deleted artifact, a task card and the desktop
+button leaves the same chat, scroll position and draft. The tap marks all updates of that artifact as
+read and no other card; with a failing save the popup opens all the same. A deleted artifact, a task card and the desktop
 are checked too. A second bundle opens the real comment popup on top of the real artifact popup.
 `--expect-broken` shows the old behaviour on older code. No network.
 
