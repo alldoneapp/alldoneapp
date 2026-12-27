@@ -60,9 +60,7 @@ import { setAnnaWorkspaceContext } from '../../utils/annaWorkspaceContext'
 import { getAppModelContext } from '../../utils/annaAppModelContext'
 import { buildAnnaPaneContext } from './annaPaneContext'
 import { applyLaunchLayout, setAnnaMode, setAnnaLayout, useAnnaLayout } from '../../utils/annaMode'
-import { getHomeMode, getStoredHomeMode, HOME_MODE_APP, HOME_MODE_ASSISTANT } from '../../utils/homeMode'
-import { setUserHomeMode } from '../../utils/backends/Users/usersFirestore'
-import { storeLoggedUser } from '../../redux/actions'
+import { getHomeMode, HOME_MODE_ASSISTANT } from '../../utils/homeMode'
 import { dismissAllPopups } from '../../utils/HelperFunctions'
 import useAnnaChatWidth, { MIN_CHAT_WIDTH } from './useAnnaChatWidth'
 import NavigationService from '../../utils/NavigationService'
@@ -165,23 +163,12 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     autoFollow.current = active && !chatOnly
     const user = useSelector(state => state.loggedUser)
     const dispatch = useDispatch()
-    // AT-3356: the saved mode decides the first view of a normal app start (not of an opened link).
+    // AT-3356: the person's mode decides the first view of a normal app start (not of an opened link).
+    // Only the "Home opens" setting changes it: whatever opens or leaves the chat here just switches
+    // the view, so Home always leads back to the mode that was set.
     useLayoutEffect(() => {
-        const homeMode = getStoredHomeMode(user)
-        applyLaunchLayout(homeMode && homeMode === HOME_MODE_ASSISTANT)
+        applyLaunchLayout(user.isAnonymous ? null : getHomeMode(user) === HOME_MODE_ASSISTANT)
     }, [])
-    // Only an explicit switch saves the mode: the assistant's own buttons, or "Tasks today", Alldone in
-    // the screen picker and the chat's X for the app. What merely passes through the other side
-    // (search, chats, updates, a project, a link) leaves it, so Home still leads back.
-    const saveHomeMode = useCallback(
-        homeMode => {
-            const { loggedUser } = store.getState()
-            if (!loggedUser?.uid || loggedUser.homeMode === homeMode) return
-            dispatch(storeLoggedUser({ ...loggedUser, homeMode }))
-            setUserHomeMode(loggedUser.uid, homeMode)
-        },
-        [dispatch]
-    )
     const openTasksAmount = useSelector(state =>
         getAllProjectsOpenTasksAmount(
             state.sidebarNumbers,
@@ -556,7 +543,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         if (singlePane && nextSurface === 'alldone') {
             // Choosing Alldone over the app must not bring the app back as a window.
             appOnExit.current = null
-            switchToApp()
+            closeChat()
             return
         }
         requestGeneration.current++
@@ -679,10 +666,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         setMobilePane('chat')
         setAnnaMode(false)
     }, [])
-    const switchToApp = () => {
-        saveHomeMode(HOME_MODE_APP)
-        closeChat()
-    }
     // Home in the app always lands on the open task list, never on whatever
     // page the workspace happened to show last (AT-2920). The X keeps that page.
     const goHome = useCallback(() => {
@@ -781,7 +764,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     followLineProjectRef.current = followLineProject
     const openChat = useCallback(
         options => {
-            saveHomeMode(HOME_MODE_ASSISTANT)
             followLineProjectRef.current(options)
             requestGeneration.current++
             // Reveal and mount the editor within the gesture, including on desktop.
@@ -796,7 +778,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             focusChatInput()
             chatConversation.current?.scrollToLatest()
         },
-        [focusChatInput, saveHomeMode]
+        [focusChatInput]
     )
     const showAlldoneNavigation = useCallback(() => {
         if (!active) return
@@ -1427,10 +1409,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                         className="anna-tasks-today"
                         data-testid="anna-tasks-today"
                         title={translate('%{count} open tasks today', { count: openTasksAmount })}
-                        onClick={() => {
-                            saveHomeMode(HOME_MODE_APP)
-                            goHome()
-                        }}
+                        onClick={goHome}
                     >
                         <span className="anna-tasks-today-label">{translate('Tasks today')}</span>
                         <span
@@ -1529,7 +1508,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const sidebarAnnaActions = useRef(null)
     sidebarAnnaActions.current = {
         open: () => {
-            saveHomeMode(HOME_MODE_ASSISTANT)
             if (!active) return selectLayout(mobile ? 'chat' : lastAnnaLayout.current)
             if (frontPane === 'workspace') backToChat()
             focusChatInput()
@@ -1643,12 +1621,12 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                             aria-label={translate('Close chat')}
                             title={translate('Close chat')}
                             data-testid="anna-chat-close"
-                            onClick={switchToApp}
+                            onClick={closeChat}
                             onKeyDown={event => {
                                 // The composer cancels every Enter on the document (annaKeyboard.js).
                                 if (!isEnterActivation(event)) return
                                 event.preventDefault()
-                                switchToApp()
+                                closeChat()
                             }}
                         >
                             <Icon name="x" size={16} color="currentColor" />
@@ -2036,7 +2014,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 value={{ open: openBrowserTakeover, approvalId: browserTakeover?.approval.approvalId }}
             >
                 <AnnaChatNavigationContext.Provider value={openChat}>
-                    <AnnaSidebarCloseContext.Provider value={active && !chatOnly && !mobile ? switchToApp : null}>
+                    <AnnaSidebarCloseContext.Provider value={active && !chatOnly && !mobile ? closeChat : null}>
                         <AnnaSidebarProjectContext.Provider value={projectSelection.projectId}>
                             <AnnaWorkspaceNavigationContext.Provider value={showAlldoneNavigation}>
                                 <AnnaTopStripContext.Provider value={showTopStrip}>

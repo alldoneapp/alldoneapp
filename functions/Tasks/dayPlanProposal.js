@@ -26,6 +26,8 @@ const {
     getDestinationDate,
     getGoalWorkDay,
     isForToday,
+    isPlanConfirmed,
+    keepConfirmedMust,
     proposeMust,
 } = require('../shared/dailyPlan/dailyPlanModel')
 const {
@@ -128,6 +130,15 @@ async function loadInboxDay({ db, userId, now, toLocal }) {
     return { tasks: [], predictionDays: yesterday ? yesterday.predictionDays : 0 }
 }
 
+/** Whether the user has confirmed today's priorities, in the dialog or on a card, and not undone them (AT-3359). */
+async function loadConfirmedToday({ db, userId, dateKey }) {
+    const planDoc = await db.doc(`users/${userId}/dailyPlans/${dateKey}`).get()
+    const plan = planDoc.exists ? planDoc.data() : null
+    if (!plan?.actionId) return isPlanConfirmed(plan, null, dateKey)
+    const undoDoc = await db.doc(`users/${userId}/undoActions/${plan.actionId}`).get()
+    return isPlanConfirmed(plan, undoDoc.exists ? undoDoc.data()?.status : null, dateKey)
+}
+
 /** Everything the proposal is made of, frozen at `now`. */
 async function loadDayPlanState({ db, userId, userData, now = Date.now() }) {
     const {
@@ -143,7 +154,8 @@ async function loadDayPlanState({ db, userId, userData, now = Date.now() }) {
     const projects = sortProjectsInListOrder(await getEligibleActiveProjectsForUser(userData, db), userId).filter(
         project => isProjectMemberData(project, userId)
     )
-    const [loaded, inboxDay] = await Promise.all([
+    const localDateKey = toLocal(now).format('YYYY-MM-DD')
+    const [loaded, inboxDay, confirmedToday] = await Promise.all([
         Promise.all(
             projects.map(async ({ id: projectId }) => {
                 const found = await collectEligibleTasksForProject({
@@ -167,6 +179,7 @@ async function loadDayPlanState({ db, userId, userData, now = Date.now() }) {
             })
         ),
         loadInboxDay({ db, userId, now, toLocal }),
+        loadConfirmedToday({ db, userId, dateKey: localDateKey }),
     ])
     const goalWork = await loadGoalWork({
         db,
@@ -202,9 +215,10 @@ async function loadDayPlanState({ db, userId, userData, now = Date.now() }) {
         goalsByProject,
         inboxDay,
         goalWork,
+        confirmedToday,
         now,
         toLocal,
-        localDateKey: toLocal(now).format('YYYY-MM-DD'),
+        localDateKey,
     }
 }
 
@@ -284,7 +298,7 @@ function readChoices({ args, state, suggested }) {
 
 /** Both steps of the dialog with the caller's thresholds and changes. Pure. */
 function buildDayPlan(state, args = {}) {
-    const { candidates, projectIds, inboxDay, goalWork } = state
+    const { candidates, projectIds, inboxDay, goalWork, confirmedToday } = state
     const thresholds = readThresholds(args)
     const suggested = getSuggestedCandidates(
         candidates,
@@ -295,7 +309,10 @@ function buildDayPlan(state, args = {}) {
     )
     const { ticks, destinations, priorities } = readChoices({ args, state, suggested })
     const suggestionView = buildSuggestionView(candidates, projectIds, suggested, { ticks, destinations })
-    const proposal = proposeMust(candidates, getHeldKeys(suggested, ticks), goalWork)
+    // As in the dialog: a choice confirmed today stands, nothing is proposed on top of it.
+    const proposal = confirmedToday
+        ? keepConfirmedMust(candidates)
+        : proposeMust(candidates, getHeldKeys(suggested, ticks), goalWork)
     const mustView = buildMustView(candidates, projectIds, proposal, priorities)
     return { thresholds, suggested, ticks, suggestionView, mustView }
 }
@@ -367,7 +384,11 @@ function describeMustStep(state, { mustView }) {
             : {}),
     })
     const rowsWith = priority => mustView.rows.filter(row => row.priority === priority).map(describeRow)
-    return { must: rowsWith('must_do'), should: rowsWith('should_do') }
+    return {
+        ...(state.confirmedToday ? { confirmedToday: true } : {}),
+        must: rowsWith('must_do'),
+        should: rowsWith('should_do'),
+    }
 }
 
 /** The answer of `get_day_plan`. */

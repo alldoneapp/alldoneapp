@@ -2050,6 +2050,8 @@ it.each([
         removeEventListener: jest.fn(),
     })
     try {
+        // The app mode starts in Alldone, the assistant mode (also when none is set) in the chat (AT-3356).
+        if (layout === 'alldone') withHomeMode('app')
         render(content(1))
         if (layout === 'chat') {
             if (device === 'desktop') hideWorkspace()
@@ -4556,20 +4558,20 @@ describe('the saved home mode (AT-3356)', () => {
         mockUser.sidebarNavigationMode = 'sharedLinkSimple'
     })
 
+    // The reported bug: each of these used to save the view it opened, so Home never led anywhere else.
     it.each([
         ['the sidebar button', () => screen.getByLabelText('Sidebar assistant')],
         ['the assistant line', line],
-    ])('saves the assistant mode from %s', (_name, button) => {
+    ])('opens the chat from %s without changing the app mode, and Home leads back to the app', (_name, button) => {
         withHomeMode('app')
         setAnnaMode(false)
         render(sectionsShell())
         fireEvent.click(button())
         expect(document.querySelector('.anna-zoom-active')).toBeTruthy()
-        expect(savedModes()).toEqual(['u1:assistant'])
-        expect(mockDispatch).toHaveBeenCalledWith({
-            type: 'LOGGED_USER',
-            user: expect.objectContaining({ uid: 'u1', homeMode: 'assistant' }),
-        })
+        expect(homeButton().dataset.opens).toBe('app')
+        fireEvent.click(homeButton())
+        expect(shownView()).toBe('alldone')
+        expect(savedModes()).toEqual([])
     })
 
     it.each([
@@ -4581,23 +4583,30 @@ describe('the saved home mode (AT-3356)', () => {
             () => fireEvent.click(document.querySelector('[data-testid="anna-chat-close"]')),
         ],
         ['the assistant line', 'split', () => fireEvent.click(line())],
-    ])('saves the app mode from %s', (_name, layout, leave) => {
+    ])('leaves the chat from %s without changing the assistant mode, and Home leads back', (_name, layout, leave) => {
         withHomeMode('assistant')
         setAnnaLayout(layout)
         render(sectionsShell())
         leave()
         expect(shownView()).toBe('alldone')
-        expect(savedModes()).toEqual(['u1:app'])
+        expect(homeButton().dataset.opens).toBe('assistant')
+        fireEvent.click(homeButton())
+        expect(shownView()).toBe('chat')
+        expect(savedModes()).toEqual([])
     })
 
-    it('saves the app mode from Alldone in the phone’s picker', () =>
+    it.each([['assistant'], [undefined]])('leads back from Alldone in the phone’s picker (mode %s)', mode =>
         onPhone(() => {
-            withHomeMode('assistant')
+            if (mode) withHomeMode(mode)
             render(content(1))
             choose(phoneHeaderSelect(), 'alldone')
             expect(shownView()).toBe('alldone')
-            expect(savedModes()).toEqual(['u1:app'])
-        }))
+            expect(homeButton().closest('[data-testid="phone-bar"]')).toBeTruthy()
+            fireEvent.click(homeButton())
+            expect(document.querySelector('.anna-zoom-active.anna-mobile-chat')).toBeTruthy()
+            expect(savedModes()).toEqual([])
+        })
+    )
 
     it.each([
         ['search in the top bar', () => fireEvent.click(document.querySelector('[data-testid="strip-search"]'))],
@@ -4616,22 +4625,13 @@ describe('the saved home mode (AT-3356)', () => {
         expect(savedModes()).toEqual([])
     })
 
-    it('does not write a mode that is already saved', () => {
-        withHomeMode('assistant')
-        setAnnaMode(false)
-        render(sectionsShell())
-        fireEvent.click(screen.getByLabelText('Sidebar assistant'))
-        expect(savedModes()).toEqual([])
-    })
-
-    it('goes by the view this device last showed for an account without a mode', () => {
+    it('is the assistant for an account without a mode, whatever is shown', () => {
         setAnnaLayout('chat')
         const view = render(sectionsShell())
         expect(homeButton().dataset.opens).toBe('assistant')
         act(() => setAnnaMode(false))
         view.rerender(sectionsShell())
-        expect(homeButton().dataset.opens).toBe('app')
-        expect(savedModes()).toEqual([])
+        expect(homeButton().dataset.opens).toBe('assistant')
     })
 
     it.each([
@@ -4641,9 +4641,11 @@ describe('the saved home mode (AT-3356)', () => {
         ['assistant', 'split', '/', 'split'],
         // A new account comes in through sign-up, on a device without a layout.
         ['assistant', null, '/onboarding', 'chat'],
-        // An opened link and an account without a mode keep what they have.
+        // An opened link keeps its view.
         ['assistant', 'alldone', '/projects/p1/tasks/t1/properties', 'alldone'],
+        // An account without a mode starts in the assistant.
         [undefined, 'chat', '/', 'chat'],
+        [undefined, 'alldone', '/', 'chat'],
     ])('starts with mode %s and device layout %s at %s in %s', (mode, saved, path, shown) => {
         if (mode) withHomeMode(mode)
         window.localStorage.clear()

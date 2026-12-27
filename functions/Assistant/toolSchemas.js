@@ -762,7 +762,7 @@ const toolSchemas = {
         function: {
             name: 'get_day_plan',
             description:
-                'Shows what "Plan my day" proposes right now for the current user\'s own Today list, to help them clean up their inbox. Read-only: it changes nothing. postponeStep: tasks the user will probably postpone today, learned from their own past days, each with the certainty in percent, whether it is preselected and the proposed date. mustStep: the proposed Must tasks with the reason, and the tasks that are a Should. Show the proposal, then use show_day_plan_card if the user wants to apply it; never apply it task by task on your own.',
+                'Shows what "Plan my day" proposes right now for the current user\'s own Today list, to help them clean up their inbox. Read-only: it changes nothing. postponeStep: tasks the user will probably postpone today, learned from their own past days, each with the certainty in percent, whether it is preselected and the proposed date. mustStep: the proposed Must tasks with the reason, and the tasks that are a Should; with confirmedToday the user has already confirmed today\'s priorities, so it lists only those, possibly none. Show the proposal, then use show_day_plan_card if the user wants to apply it; never apply it task by task on your own.',
             parameters: {
                 type: 'object',
                 properties: {
