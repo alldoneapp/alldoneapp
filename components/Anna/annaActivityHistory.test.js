@@ -77,3 +77,14 @@ it('rejects malformed preview content without removing the original notice', () 
     expect(history.read('user')).toHaveLength(1)
     expect(history.read('user')[0].content).toBeUndefined()
 })
+
+it('adds whose avatar to show to a row saved before AT-3367, once, and nothing else', () => {
+    const history = createAnnaActivityHistory()
+    const content = { version: 1, objectName: 'Task title', actorName: 'Anna', preview: 'Saved' }
+    history.enrich('user', notice, content)
+    const enriched = history.enrich('user', notice, { ...content, preview: 'Later', actorAssistantId: 'anna' })
+    expect(enriched.content).toEqual({ ...content, actorAssistantId: 'anna' })
+    expect(createAnnaActivityHistory().read('user')).toEqual([enriched])
+    expect(history.enrich('user', notice, { ...content, actorAssistantId: '' })).toEqual(enriched)
+    expect(history.enrich('user', notice, { ...content, actorAssistantId: '../other' })).toBe(notice)
+})

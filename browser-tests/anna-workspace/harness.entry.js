@@ -32,6 +32,27 @@ import {
     FLOATING_ACTION_VIEWPORT_GAP,
     getFloatingActionBottom,
 } from '../../components/UIComponents/floatingActionLayout'
+import NavigationBar from '../../components/NavigationBar/NavigationBar'
+import TasksHelper from '../../components/TaskListView/Utils/TasksHelper'
+import URLsTasksTrigger from '../../URLSystem/Tasks/URLsTasksTrigger'
+import {
+    DV_TAB_TASK_BACKLINKS,
+    DV_TAB_TASK_CHAT,
+    DV_TAB_TASK_ESTIMATIONS,
+    DV_TAB_TASK_NOTE,
+    DV_TAB_TASK_PROPERTIES,
+    DV_TAB_TASK_SUBTASKS,
+    DV_TAB_TASK_UPDATES,
+} from '../../utils/TabNavigationConstants'
+const TASK_TABS = [
+    DV_TAB_TASK_PROPERTIES,
+    DV_TAB_TASK_ESTIMATIONS,
+    DV_TAB_TASK_SUBTASKS,
+    DV_TAB_TASK_BACKLINKS,
+    DV_TAB_TASK_NOTE,
+    DV_TAB_TASK_CHAT,
+    DV_TAB_TASK_UPDATES,
+]
 window.zoomAnna = setAnnaMode
 restoreAnnaLayout()
 // Keep real Quill insertion/serialization while isolating each visual embed
@@ -205,6 +226,25 @@ function PhoneBarFixture() {
         </div>
     )
 }
+// AT-3372 `?taskTabs`: which tab the page opens a task on. The REAL route table (URLsTasksTrigger) picks
+// the tab and the REAL NavigationBar shows it; only the task's own data and tab contents are left out.
+function TaskTabsFixture() {
+    const [path, setPath] = useState('')
+    useEffect(() => {
+        TasksHelper.processURLTaskDetailsTab = (_navigation, tab) => window.__annaActivity({ selectedNavItem: tab })
+        return subscribeWorkspaceTasks(() => {
+            const { pathname } = window.location
+            setPath(pathname)
+            if (/^\/projects\/p1\/tasks\/\w+\/\w+$/.test(pathname)) URLsTasksTrigger.trigger({}, pathname)
+        })
+    }, [])
+    return (
+        <View testID="task-tabs" style={{ paddingTop: 16 }}>
+            <span style={{ color: '#73827e', font: '13px Arial' }}>{path || 'Nothing opened yet'}</span>
+            {path.includes('/tasks/') && <NavigationBar isSecondary tabs={TASK_TABS} />}
+        </View>
+    )
+}
 function Fixture() {
     const [dialog, setDialog] = useState(false)
     const [notifications, setNotifications] = useState(false)
@@ -250,7 +290,9 @@ function Fixture() {
                             </p>
                         </>
                     )}
-                    {noteFixture ? (
+                    {new URLSearchParams(window.location.search).has('taskTabs') ? (
+                        <TaskTabsFixture />
+                    ) : noteFixture ? (
                         <NoteWidthFixture />
                     ) : (
                         <textarea

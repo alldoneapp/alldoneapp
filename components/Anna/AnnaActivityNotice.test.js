@@ -11,6 +11,17 @@ jest.mock('react-redux', () => ({ useSelector: selector => selector(mockState) }
 jest.mock('./annaActivityContext', () => ({ publishAnnaActivityContext: jest.fn(async () => {}) }))
 jest.mock('../Icon', () => ({ __esModule: true, default: () => <i />, getIconGlyph: name => `<${name}>` }))
 jest.mock('./annaActivityContent', () => ({ loadAnnaActivityContent: jest.fn() }))
+const mockProfile = jest.fn()
+jest.mock('../ContactsView/Utils/useGetUserPresentationData', () => ({
+    __esModule: true,
+    default: (...args) => mockProfile(...args),
+}))
+jest.mock('../AdminPanel/Assistants/AssistantAvatar', () => ({
+    __esModule: true,
+    default: ({ photoURL, assistantId, size }) => (
+        <img data-avatar={assistantId} data-photo={photoURL} width={size} alt="" />
+    ),
+}))
 jest.mock('../../utils/connectionState', () => ({ isBrowserOffline: () => false }))
 const details = {
     version: 1,
@@ -624,5 +635,158 @@ describe('a type icon on every card (AT-3087)', () => {
             // stretch the badge.
             expect(rule('.anna-context-notice span')).toMatch(/flex:\s*1;/)
         })
+    })
+})
+
+// AT-3372: the card names its Both target beside its ordinary one; AnnaShell picks (AnnaShell.test.js).
+it('gives only a workflow card a chat to open in Both (AT-3372)', async () => {
+    const card = () => container.querySelector('a.anna-activity-card')
+    notice = feedNotice('moved', 1000, '')
+    loadAnnaActivityContent.mockResolvedValue({
+        version: 1,
+        objectName: 'Sprintplanung',
+        actorName: 'Alldone CTO',
+        preview: '',
+        actionKey: 'Anna activity workflow changed',
+        actionParams: { from: 'AI: please build', to: 'Check what AI did' },
+    })
+    await render()
+    expect(container.querySelector('.anna-activity-actions').textContent).toBe(
+        'Workflow geändert: AI: please build → Check what AI did'
+    )
+    expect(card().getAttribute('href')).toBe('/projects/p1/tasks/task1/properties')
+    expect(card().getAttribute('data-anna-activity-both-path')).toBe('/projects/p1/tasks/task1/chat')
+
+    notice = feedNotice('done', 2000, 'checked task as Done', 'task2')
+    loadAnnaActivityContent.mockResolvedValue({ ...details, entryText: 'checked task as Done' })
+    await render()
+    expect(card().getAttribute('href')).toBe('/projects/p1/tasks/task2/properties')
+    expect(card().hasAttribute('data-anna-activity-both-path')).toBe(false)
+})
+
+describe('the project colour and the assistant avatar (AT-3367)', () => {
+    const { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM, PROJECT_COLOR_VIOLET } = jest.requireActual(
+        '../../Themes/Modern/ProjectColors'
+    )
+    const here = { projectId: 'home', assistantName: 'Anna Alldone' }
+    const byAssistant = { ...details, actorName: 'Alldone CTO', actorAssistantId: 'cto' }
+    const renderGroup = (notices = [notice], props = {}) =>
+        act(async () => root.render(<AnnaActivityGroup notices={notices} context={here} {...props} />))
+    const chip = () => container.querySelector('.anna-activity-project')
+    const avatars = () => [...container.querySelectorAll('[data-avatar]')]
+    const project = extra => ({ p1: { id: 'p1', index: 0, name: 'Alldone Product', ...extra } })
+
+    beforeEach(() => {
+        mockProfile.mockReset().mockReturnValue({ photoURL: 'https://cdn.test/cto.png', isAssistant: true })
+        loadAnnaActivityContent.mockResolvedValue(byAssistant)
+        mockState.loggedUserProjectsMap = project({ color: PROJECT_COLOR_VIOLET })
+    })
+
+    it("shows the project in its own colour and the assistant's avatar, both with their names", async () => {
+        await renderGroup()
+        const system = PROJECT_COLOR_SYSTEM[PROJECT_COLOR_VIOLET]
+        expect(chip().textContent).toBe('Alldone Product')
+        expect(chip().style.getPropertyValue('--anna-project')).toBe(system.MARKER)
+        expect(chip().style.getPropertyValue('--anna-project-tint')).toBe(system.PROJECT_ITEM_SECTION_ACTIVE)
+        expect(avatars()).toHaveLength(1)
+        expect(avatars()[0].dataset).toMatchObject({ avatar: 'cto', photo: 'https://cdn.test/cto.png' })
+        expect(container.querySelector('.anna-activity-actor').textContent).toBe('Alldone CTO')
+        expect(mockProfile).toHaveBeenCalledWith('cto', { fromAssistant: true })
+        // The avatar only decorates the name; the line still reads (and is titled) as before.
+        expect(avatars()[0].closest('[aria-hidden="true"]')).not.toBeNull()
+        const meta = container.querySelector('.anna-activity-meta')
+        expect(meta.textContent).toBe('Alldone Product · Alldone CTO')
+        expect(meta.getAttribute('title')).toBe('Alldone Product · Alldone CTO')
+    })
+
+    it.each([[undefined], [''], ['#123456']])(
+        'gives a project with the colour %p the default colour, as everywhere else',
+        async color => {
+            mockState.loggedUserProjectsMap = project({ color })
+            await renderGroup()
+            expect(chip().dataset.annaActivityProjectColor).toBe(PROJECT_COLOR_DEFAULT)
+        }
+    )
+
+    it('keeps the chip neutral, with its saved name, for a project this session does not know', async () => {
+        mockState.loggedUserProjectsMap = {}
+        await renderGroup()
+        expect(chip().textContent).toBe('Familie')
+        expect(chip().hasAttribute('data-anna-activity-project-color')).toBe(false)
+        expect(chip().getAttribute('style')).toBeNull()
+    })
+
+    it('falls back to the generic avatar while, or if, the profile cannot be found', async () => {
+        mockProfile.mockReturnValue({ photoURL: '/icons/Generic-User32px.png', isUnknownUser: true })
+        await renderGroup()
+        expect(avatars()).toHaveLength(1)
+        expect(avatars()[0].dataset.photo).toBe('')
+        expect(container.querySelector('.anna-activity-actor').textContent).toBe('Alldone CTO')
+    })
+
+    it('names a person without an avatar', async () => {
+        loadAnnaActivityContent.mockResolvedValue({ ...details, actorName: 'Daniela', actorAssistantId: '' })
+        await renderGroup()
+        expect(avatars()).toHaveLength(0)
+        expect(container.querySelector('.anna-activity-actor').textContent).toBe('Daniela')
+        expect(mockProfile).not.toHaveBeenCalled()
+    })
+
+    it("gives each assistant of a grouped card its own avatar, once, next to a person's name", async () => {
+        loadAnnaActivityContent.mockImplementation(async ({ id }) =>
+            id.endsWith('/b') ? { ...byAssistant, actorName: 'Karsten', actorAssistantId: '' } : byAssistant
+        )
+        await renderGroup([feedNotice('a', 1000, 'x'), feedNotice('b', 1001, 'y'), feedNotice('c', 1002, 'z')])
+        const actors = [...container.querySelectorAll('.anna-activity-actor')]
+        expect(actors.map(actor => actor.textContent)).toEqual(['Alldone CTO', 'Karsten'])
+        expect(actors.map(actor => !!actor.querySelector('[data-avatar]'))).toEqual([true, false])
+    })
+
+    it("stays compact, without chip or avatar, for the thread's own project and assistant", async () => {
+        await renderGroup([notice], { context: { projectId: 'p1', assistantName: 'Alldone CTO' } })
+        expect(chip()).toBeNull()
+        expect(avatars()).toHaveLength(0)
+    })
+
+    it('looks up whose avatar it is once for a card saved before, and keeps its text', async () => {
+        const { actorAssistantId, ...legacy } = byAssistant
+        annaActivityHistory.enrich('u1', notice, legacy)
+        loadAnnaActivityContent.mockResolvedValue({ ...byAssistant, objectName: 'Umbenannt', preview: 'Neu' })
+        await renderGroup()
+        expect(loadAnnaActivityContent).toHaveBeenCalledTimes(1)
+        expect(avatars()).toHaveLength(1)
+        expect(container.querySelector('.anna-activity-title').textContent).toBe(details.objectName)
+        expect(container.querySelector('.anna-activity-preview').textContent).toBe(details.preview)
+        act(() => root.unmount())
+        root = createRoot(container)
+        await renderGroup()
+        expect(loadAnnaActivityContent).toHaveBeenCalledTimes(1)
+        expect(avatars()).toHaveLength(1)
+    })
+
+    it('does not read a saved card again when it shows no names', async () => {
+        const { actorAssistantId, ...legacy } = byAssistant
+        annaActivityHistory.enrich('u1', notice, legacy)
+        await renderGroup([notice], { context: { projectId: 'p1', assistantName: 'Alldone CTO' } })
+        expect(loadAnnaActivityContent).not.toHaveBeenCalled()
+    })
+
+    it('shows the saved name alone when a card saved before cannot be read again', async () => {
+        const { actorAssistantId, ...legacy } = byAssistant
+        annaActivityHistory.enrich('u1', notice, legacy)
+        loadAnnaActivityContent.mockResolvedValue(null)
+        await renderGroup()
+        expect(avatars()).toHaveLength(0)
+        expect(container.querySelector('.anna-activity-meta').textContent).toBe('Alldone Product · Alldone CTO')
+    })
+
+    it('is valid markup: React reports no nesting problem', async () => {
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+        await renderGroup([notice], { unread: true, onMarkRead: jest.fn() })
+        expect(error).not.toHaveBeenCalled()
+        error.mockRestore()
+        expect(container.querySelectorAll('a')).toHaveLength(1)
+        expect(chip().closest('a').hasAttribute('data-anna-activity-link')).toBe(true)
+        expect(container.querySelector('button[data-anna-mark-read]').closest('a')).toBeNull()
     })
 })

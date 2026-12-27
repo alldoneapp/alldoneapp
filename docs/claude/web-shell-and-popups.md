@@ -1033,7 +1033,8 @@ reducer now falls back to the logged user. Pinned by `annaActivityNavigation.tes
 
 **Activity rows are cards (AT-3046, variant C).** Chosen by the product owner from four drafts
 (A compact list, B bundled block, C cards, D digest). Each `AnnaActivityGroup` is one card, and the
-whole card is the link (no arrow). The order is: `Project · Actor` (blue, only when needed), then
+whole card is the link (no arrow). The order is: `Project · Actor` (only when needed; a colour chip
+and avatars since AT-3367, see below), then
 title with the time on the same line, then up to 2 lines of preview, then small blue type labels
 at the bottom (`💬 Antwort` / `%{count} Antworten` for chat messages, `✓ <action>` for feed
 changes). The icon is the icon font glyph in `data-icon`, drawn by `::before`, so the label stays
@@ -1150,6 +1151,23 @@ actions/links or the red of unread, and never a glyph of the action labels (`che
 cards incl. a note and a topic: badge present, left of and centred on the title, clear of the
 read button, colours; dark/light at 300/380/560px).
 
+**The project's colour and the assistant's avatar on a card (AT-3367, 2026-12-27).** Decided with the
+product owner: the `Project · Actor` line is a chip in the project's colour (dot and border `MARKER`,
+fill `PROJECT_ITEM_SECTION_ACTIVE`) followed by each assistant's 18px avatar and name. It still shows only
+when project or actor differ from the thread's (`isForeignAnnaActivity`), and the red/grey edge (read
+state) and the grey type badge keep their meaning. Names are always there, in `--anna-ink`, never the
+colour alone, and wrap under the chip on a narrow card. With this line the card is a CSS grid, so the
+badge stays on the title line however many lines the names take. Fallbacks: a project without a valid
+colour has the default one, a project the session does not know a grey chip, an assistant without a
+photo or profile the generic avatar, a person only the name. The saved content keeps the author's id
+as `actorAssistantId` ('' for a person), never the picture: `useGetUserPresentationData` reads the
+current profile, also of a project that is not loaded. A card saved before has no id; it is read once
+more when it shows the line, and only the id is added (`history.enrich`). Never match an assistant by
+name. The id stays in the browser: the shared timeline and the assistant context do not carry it. The
+card's root is a `div`, because the avatar renders `div`s, which a `p` may not contain. Pinned by the
+AT-3367 blocks of `AnnaActivityNotice.test.js`, `annaActivityContent.test.js` and
+`annaActivityHistory.test.js`, and by `browser-tests/at3367`.
+
 **A notification that asks for an answer opens the task's comment popup in place (AT-3244, 2026-12-09).**
 Decided with the product owner. Three entry points open `TaskChatPopup`
 (`components/UIComponents/FloatModals/RichCommentModal/TaskChatPopup.js`) instead of the task detail
@@ -1159,7 +1177,8 @@ entry points:
 
 1. An Anna activity card about **messages in a task chat**, whose target is `/tasks/{id}/chat`, for
    every task-chat card including new comments and @mentions. A card about task changes only
-   (`/properties`) still opens the details, and goal, note and topic cards are unchanged.
+   (`/properties`) still opens the details (a workflow card in Both: its Chat tab, AT-3372), and
+   goal, note and topic cards are unchanged.
 2. The task link of a server notice that carries a structured **`replyTarget`**
    (`functions/Assistant/noticeReplyTarget.js`, stored by `createInitialStatusMessage`'s options).
    Three notices carry it: VM input, plan review and tool approval (`vmInputNotice`), a template
@@ -1208,6 +1227,18 @@ Generated chat cards had the same defect without the shell: a card's task was a 
 so Anna never saw it. Since AT-3317 every card destination is a real link (`ChatUiOpenLink`), and a card
 inside Anna's task chat popup opens through `ChatUiOpenerContext`; details in
 `assistant-models-and-tools.md`, "A card's object opens the same way in every chat".
+
+**A "Workflow changed" card opens its task on the Chat tab in Both (AT-3372, 2026-12-27).** Reported as
+"the created artifact card opens the task's properties"; the card clicked was the workflow card below
+it. Decided with the product owner: only the workflow card changes, because what a step produced is in
+the task's chat. "Created artifact" keeps opening the artifact (AT-3066). The card keeps its `href`
+(`/properties`) and names the chat in `data-anna-activity-both-path` (`getAnnaActivityBothTarget`,
+recognised by feed type or saved `actionKey`, never the label). `AnnaShell.interceptLink` uses that
+path only while Both is on screen (`splitSideBySide`) and skips the comment popup for it (AT-3244), so
+the task itself opens beside the chat. The chat alone, a window too narrow for Both and phones keep the
+properties; a card that also holds a chat message keeps its popup. Pinned by the AT-3372 cases in
+`annaActivityGroups.test.js`, `AnnaActivityNotice.test.js` and `AnnaShell.test.js`, and
+`browser-tests/at3372`.
 
 **Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
 with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened
@@ -1545,8 +1576,8 @@ header rows and a one-row workflow bar.
   AT-3352), so leave `layout` unset there. Tests:
   `CommentPopupWorkflowControls.test.js` (slim bar block), `WorkflowBarButtons.test.js`,
   `TagListSharedActions.test.js`, `TaskHeaderOverflow*.test.js`, `HeaderSharedChat.test.js`.
-- `accessibilityHint` is dropped by react-native-web 0.21. Use `accessibilityState` (`expanded`)
-  or the label instead.
+- `accessibilityHint` and `accessibilityState` are dropped by react-native-web 0.21. Use the
+  `aria-*` props (`aria-checked`, `aria-expanded`) or the label instead. Found in the global search filter chips, whose checked state never reached the DOM (AT-3371).
 
 ## Assistant header focus pick: project-list order, calmer reel (AT-3085, 2026-11-18)
 
@@ -2148,8 +2179,8 @@ showGold`) so navigation + notifications fit above the lifted "+". Where they st
   divider filled it, and no result showed while typing. `globalSearchSheetLayout.js`
   `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, divider and × (beside
   the column the × stays, in the column) and shows the chips as one horizontally scrolling row
-  (`SearchFilterChips singleRow`). Hiding the chips as well left Karsten no way to reach "Include
-  archived" and the other filters while typing (2026-12-14). The scrim, a swipe and Escape still
+  (`SearchFilterChips singleRow`). Hiding the chips as well left Karsten no way to reach the
+  archived filter and the others while typing (2026-12-14). The scrim, a swipe and Escape still
   close the sheet, and the full layout returns when the keyboard goes.
   Add Task fits as it is (title, project row, input and buttons in about 265px).
 - **Popup presentation on both Duo orientations (AT-3296).** `isSheetPresentation` uses the
