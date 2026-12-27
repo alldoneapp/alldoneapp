@@ -1,4 +1,5 @@
 import {
+    getAnnaArtifactPopupTarget,
     getAnnaChatPopupTarget,
     getAnnaReplyPath,
     opensInTaskChatPopup,
@@ -89,6 +90,25 @@ describe('annaReplyTarget', () => {
             })
             expect(getAnnaChatPopupTarget(chat, { replyPath: chat })).toEqual(parseTaskChatPath(chat))
             expect(getAnnaChatPopupTarget(chat, {})).toBeNull()
+        })
+    })
+
+    // AT-3373: on a phone every card about an artifact itself opens it in a popup over the chat.
+    describe('getAnnaArtifactPopupTarget (AT-3373)', () => {
+        const ARTIFACT = '/projects/p1/artifacts/-P9tArt_1'
+        const card = { activityCard: true, phone: true }
+
+        it('opens the artifact of an activity card on a phone', () => {
+            expect(getAnnaArtifactPopupTarget(ARTIFACT, card)).toEqual({ projectId: 'p1', artifactId: '-P9tArt_1' })
+        })
+
+        it('keeps navigating on a desktop, for links in messages and for everything else', () => {
+            expect(getAnnaArtifactPopupTarget(ARTIFACT, { activityCard: true })).toBeNull()
+            expect(getAnnaArtifactPopupTarget(ARTIFACT, { phone: true })).toBeNull()
+            expect(getAnnaArtifactPopupTarget(ARTIFACT)).toBeNull()
+            expect(getAnnaArtifactPopupTarget(`${ARTIFACT}/chat`, card)).toBeNull()
+            expect(getAnnaArtifactPopupTarget('/projects/p1/tasks/t1/properties', card)).toBeNull()
+            expect(getAnnaArtifactPopupTarget(null, card)).toBeNull()
         })
     })
 })

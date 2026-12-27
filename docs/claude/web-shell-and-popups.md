@@ -1167,24 +1167,24 @@ the blue labels at the bottom already say what happened. The icons are `getChatI
 unknown is `chat` (`comments-thread`), custom objects and notices without an object are `update`
 (`bell`). `getAnnaActivityType` (`annaActivityGroups.js`) takes the type from any notice of the
 group. The badge is the first child of the card link, a 22px grey circle in a column of its own
-left of the content, at the top of the card beside its first line: the title, or the
-`Project · Actor` line when there is one, and its first row when the names wrap (AT-3375, asked for
-by the product owner; it sat on the title line before). It is drawn from the icon font through
-`data-icon`/`::before` like the labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
+left of the content, centred on the title line (`anna-activity-card-has-meta` shifts it under the
+`Project · Actor` line). It is drawn from the icon font through `data-icon`/`::before` like the
+labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
 <type>`), and uses only `--anna-border` (fill) and `--anna-muted` (glyph): never the blue of
 actions/links or the red of unread, and never a glyph of the action labels (`check`,
 `message-circle`) or the ✓✓ button. Its selector has two classes, because
 `.anna-context-notice span { flex: 1 }` would stretch it. Pinned by the AT-3087 blocks of
 `AnnaActivityNotice.test.js` and `annaActivityGroups.test.js` and `browser-tests/at3046` (now 9
-cards incl. a note and a topic: badge present, left of the title and centred on the first line,
-clear of the read button, colours; dark/light at 300/380/560px).
+cards incl. a note and a topic: badge present, left of and centred on the title, clear of the
+read button, colours; dark/light at 300/380/560px).
 
 **The project's colour and the assistant's avatar on a card (AT-3367, 2026-12-27).** Decided with the
 product owner: the `Project · Actor` line is a chip in the project's colour (dot and border `MARKER`,
 fill `PROJECT_ITEM_SECTION_ACTIVE`) followed by each assistant's 18px avatar and name. It still shows only
 when project or actor differ from the thread's (`isForeignAnnaActivity`), and the red/grey edge (read
 state) and the grey type badge keep their meaning. Names are always there, in `--anna-ink`, never the
-colour alone, and wrap under the chip on a narrow card. Fallbacks: a project without a valid
+colour alone, and wrap under the chip on a narrow card. With this line the card is a CSS grid, so the
+badge stays on the title line however many lines the names take. Fallbacks: a project without a valid
 colour has the default one, a project the session does not know a grey chip, an assistant without a
 photo or profile the generic avatar, a person only the name. The saved content keeps the author's id
 as `actorAssistantId` ('' for a person), never the picture: `useGetUserPresentationData` reads the
@@ -1280,12 +1280,31 @@ activity card whose chat path is a topic, known from the stored chat type `resol
 read (it now answers `objectType: 'topics'`), or, when that read could not tell (offline), from the
 card's own type badge (`data-anna-activity-type`). It never matches the title or the `DailyBriefing_`
 id. The "Antwort" label is part of the card link (AT-3046), not an action of its own, so it opens the
-same popup. Unchanged: goal, note, contact, artifact and task-change cards, and topic links inside a
+same popup. Unchanged: goal, note, contact and task-change cards (artifact cards: AT-3373), and topic links inside a
 message. "Open chat" in the popup opens the topic the way Anna links do. Pinned by the AT-3252 block
 of `AnnaShell.test.js`, `annaReplyTarget.test.js`, `annaActivityNavigation.test.js`,
 `TaskChatPopup.test.js` and `browser-tests/at3252`. Known, not changed: reopening a popup within a
 second of its "Open chat" can need a second Escape (the previous popup's layers are still on the
 escape stack for a moment).
+
+**On a phone, every artifact card opens the artifact in a popup over the chat (AT-3373, 2026-12-27).**
+Below 760px a screen replaces the chat, so tapping "created artifact" lost the conversation. Decided
+with the product owner: all activity cards about the artifact itself (created, new version, renamed, …)
+open `ArtifactsView/ArtifactPopup.js`, a sheet like the comment popup with title, full screen,
+comments, close and the scrolling preview. No tabs: details, updates and versions stay in the artifact
+view. The decision is `getAnnaArtifactPopupTarget` (`annaReplyTarget.js`), after the same target check
+as every card. Unchanged: desktop windows (the artifact opens beside the chat), a card with a message in
+the artifact's chat (`…/artifacts/{id}/chat`), and artifact links and previews in Anna's answers.
+
+- The comments open on top (`ArtifactCommentsPopup`, `onOpenChange`). While they are open, the artifact
+  popup ignores outside clicks and its `useEscapeKey` layer is **disabled**: an enabled layer that
+  refuses to close still swallows the key, and the comments' popover (not on the stack) never got it.
+- "Open chat" in the comments needs `onOpenChat`; without it the app hidden behind Anna navigates.
+- 640-760px with a mouse is a popover without a z-index, so `.anna-conversation` is `isolation: isolate`
+  in the phone layout; before, the chat's floating pills were drawn over the popup.
+
+Pinned by the AT-3373 blocks of `AnnaShell.test.js` and `annaReplyTarget.test.js`, `ArtifactPopup.test.js`
+and `browser-tests/at3373`.
 
 **Every comment popup reads like a chat (AT-3248, 2026-12-09).** Decided with the product owner:
 for all comment popups (one component, `RichCommentModal`), not only the one Assistant Mode opens.

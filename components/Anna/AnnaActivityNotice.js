@@ -255,10 +255,10 @@ export function AnnaActivityGroup({ notices, onChange, unread = false, context =
                 data-anna-activity-both-path={getAnnaActivityBothTarget(entries) || undefined}
                 className={`anna-activity-card${unread ? ' anna-activity-card-unread' : ''}${
                     markRead ? ' anna-activity-card-has-action' : ''
-                }`}
+                }${showMetadata ? ' anna-activity-card-has-meta' : ''}`}
             >
                 {/* AT-3087: what the card is about (task, note, chat, …), on every card, before
-                    the content. A grey badge drawn by CSS from the icon font, so it never reads as
+                    the title. A grey badge drawn by CSS from the icon font, so it never reads as
                     one of the blue action labels or the read-state button. */}
                 <span
                     className="anna-activity-type"
