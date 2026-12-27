@@ -4945,6 +4945,61 @@ async function addChatCommentFromAssistantTool({
     }
 }
 
+/** The comment that carries a day plan card (AT-3354): the writer and the card checks of `add_chat_comment`. */
+async function postDayPlanCardComment({
+    db,
+    comment,
+    input,
+    dayPlanSelection,
+    toolArgs,
+    contextProjectId,
+    assistantId,
+    userId,
+    toolRuntimeContext,
+}) {
+    const targetProject = await resolveProjectTargetForDescriptionUpdate(
+        db,
+        userId,
+        contextProjectId,
+        toolArgs.projectId,
+        toolArgs.projectName
+    )
+    let authorChannelFields = {}
+    if (!assistantId) {
+        const { getActorChannelFields } = require('../shared/mcpActor')
+        authorChannelFields = getActorChannelFields(
+            await getAssistantFeedUserForTool(db, targetProject.id, null, userId, toolRuntimeContext)
+        )
+    }
+    const { buildCommentCard } = require('./chatUi/chatUiCommentCard')
+    const card = await buildCommentCard({
+        db,
+        input,
+        userId,
+        projectId: targetProject.id,
+        assistantId,
+        authorChannelFields,
+        toolRuntimeContext,
+        dayPlanSelection,
+    })
+    if (card.refused) return card.refused
+    // The comment is only there for its card: without one nothing is posted.
+    if (!card.ui) return { success: false, error: 'Cards cannot be shown here.', reason: card.notice?.reason }
+    return addChatCommentFromAssistantTool({
+        ui: card.ui,
+        authorChannelFields,
+        projectId: targetProject.id,
+        projectName: targetProject.name || '',
+        chatId: toolArgs.chatId || '',
+        chatTitle: toolArgs.chatTitle || '',
+        comment,
+        assistantId,
+        userId,
+        createIfMissing: toolArgs.createIfMissing === true,
+        suppressAssistantReply: toolRuntimeContext?.automaticCommentReply === true,
+    })
+}
+
 const getHappinessRatingTextForTool = rating => {
     const labels = {
         1: '1/5 very unhappy',
@@ -7775,6 +7830,38 @@ async function executeToolNativelyImpl(
                 startDate: toolArgs.startDate,
                 endDate: toolArgs.endDate,
                 detail: toolArgs.detail,
+            })
+        }
+
+        case 'get_day_plan':
+        case 'show_day_plan_card': {
+            // AT-3354: "Plan my day" of the requesting user. The first only reads; the second only posts a card,
+            // and a press of that user on it applies the step (Tasks/dayPlanTools.js).
+            const { getDayPlan, showDayPlanCard } = require('../Tasks/dayPlanTools')
+            const db = admin.firestore()
+            const userDoc = await db.collection('users').doc(creatorId).get()
+            if (!userDoc.exists) {
+                throw new Error('User not found')
+            }
+            const request = { db, userId: creatorId, userData: userDoc.data() || {}, toolArgs }
+            if (toolName === 'get_day_plan') return await getDayPlan(request)
+            return await showDayPlanCard({
+                ...request,
+                runtime: {
+                    ...(toolRuntimeContext || {}),
+                    projectId: toolRuntimeContext?.projectId || projectId,
+                    assistantId: toolRuntimeContext?.assistantId || assistantId,
+                },
+                postComment: card =>
+                    postDayPlanCardComment({
+                        db,
+                        ...card,
+                        toolArgs,
+                        contextProjectId: projectId,
+                        assistantId,
+                        userId: creatorId,
+                        toolRuntimeContext,
+                    }),
             })
         }
 

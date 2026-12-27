@@ -5,7 +5,7 @@
  * bar left its row for the column, but its capsules only fitted a clipped scroll box there.
  *
  * Mounts the REAL `TopBarContainer` → `TopBarMobile` → `StatusColumnBar` / `GoldArea` /
- * `AnnaViewSwitch` / `MobileNotificationArea` / `StatusColumnMoreButton` and the REAL
+ * `HomeButton` / `MobileNotificationArea` / `StatusColumnMoreButton` and the REAL
  * `MainSectionTabsHeader` (the project tabs, which are not the global navigation), as Alldone has them
  * in AnnaShell's phone layout. The responsive flags come from the width inside <body>'s side padding,
  * as AppNavigator measures it (678 - 106 = 572: the phone navigation with its menu button). Task rows,
@@ -13,8 +13,8 @@
  * the column (floatingActionLayout.js). All data is synthetic; no network.
  *
  * Query: `top`, `right`, `left` (safe-area insets), `glyphs=0` (no clock/ring in the column: the
- * device in landscape), `rail=1`, `switch=0`, `dark=1`, `mode=anna` (the switch on Anna, as AnnaShell's
- * phone bar above the chat has it).
+ * device in landscape), `rail=1`, `switch=0`, `dark=1`, `mode=anna` (Home leads to the
+ * assistant: the saved mode of AT-3356).
  *
  * Follow-up (2026-12-18): turned 180° in landscape the inset is on the left; the navigation forms a rail
  * there and the "+" sits at its bottom (getFloatingActionPlacement with both side insets).
@@ -29,7 +29,8 @@ import store from '../../redux/store'
 import { initFirebase } from '../../utils/backends/firestore'
 import TopBarContainer from '../../components/TopBar/TopBarContainer'
 import MainSectionTabsHeader from '../../components/TaskListView/Header/MainSectionTabsHeader'
-import { AnnaViewSwitchContext } from '../../components/Anna/AnnaViewSwitch'
+import { AnnaPhoneLayoutContext } from '../../components/Anna/AnnaTopStripContext'
+import AnnaHomeContext from '../../components/Anna/AnnaHomeContext'
 import { getResponsiveLayoutState } from '../../utils/responsiveLayout'
 import { setColorModePreference } from '../../Themes/colorMode'
 import AllDoneFont from '../../assets/fonts/alldone.ttf'
@@ -63,7 +64,7 @@ const RIGHT = Number(params.get('right') || 0)
 const LEFT = Number(params.get('left') || 0)
 const GLYPHS = params.get('glyphs') !== '0'
 const RAIL = params.get('rail') === '1'
-const WITH_SWITCH = params.get('switch') !== '0'
+const IN_SHELL = params.get('switch') !== '0'
 const ANNA_MODE = params.get('mode') === 'anna'
 setLanguage('de')
 if (params.get('dark') === '1') setColorModePreference('dark')
@@ -107,7 +108,7 @@ store.dispatch({
 // AppNavigator measures the View inside <body>, which pads the side insets away: 678 - 106 = 572 on
 // the outer display in landscape, so the phone navigation (menu button) applies there.
 const width = window.innerWidth - LEFT - RIGHT
-const flags = getResponsiveLayoutState({ width, sidebarExpanded: false, preferCompactNavigation: WITH_SWITCH })
+const flags = getResponsiveLayoutState({ width, sidebarExpanded: false, preferCompactNavigation: IN_SHELL })
 store.dispatch([
     toggleReallySmallScreenNavigation(flags.reallySmallScreenNavigation),
     toggleSmallScreenNavigation(flags.smallScreenNavigation),
@@ -126,16 +127,8 @@ try {
 new FontFace('alldone', 'url(' + AllDoneFont + ')').load().then(font => document.fonts.add(font))
 
 window.__selected = []
-const viewSwitch = WITH_SWITCH
-    ? {
-          layout: ANNA_MODE ? 'chat' : 'alldone',
-          canSplit: false,
-          assistantName: 'Anna',
-          photo: '',
-          openTasksAmount: 12,
-          onSelect: next => window.__selected.push(next),
-      }
-    : null
+// What AnnaShell hands down on a phone (AT-3356): its phone layout, and where Home leads.
+const home = IN_SHELL ? { opensAssistant: ANNA_MODE, goHome: () => window.__selected.push('home') } : null
 
 // The iOS status bar as the device draws it: the strip in the top inset, or the column in the right
 // one, with the clock and signal ring centred 48px from that edge. A stand-in for the system, below
@@ -277,11 +270,9 @@ function Harness() {
             <SimulatedPlus />
             <Rail />
             <View style={{ width: 0, flexGrow: 1, paddingHorizontal: RAIL ? 16 : 0 }} nativeID="content">
-                {viewSwitch ? (
-                    <AnnaViewSwitchContext.Provider value={viewSwitch}>{bar}</AnnaViewSwitchContext.Provider>
-                ) : (
-                    bar
-                )}
+                <AnnaPhoneLayoutContext.Provider value={!!home}>
+                    <AnnaHomeContext.Provider value={home}>{bar}</AnnaHomeContext.Provider>
+                </AnnaPhoneLayoutContext.Provider>
                 <View nativeID="section-card" style={{ marginTop: 14 }}>
                     <MainSectionTabsHeader />
                 </View>
@@ -317,7 +308,10 @@ window.__measure = () => {
           )
               .filter(node => !node.parentElement.closest('button, [role="button"]'))
               .map(node => ({
-                  id: node.getAttribute('data-testid') || node.getAttribute('data-anna-layout') || node.tagName,
+                  id:
+                      node.getAttribute('data-testid') ||
+                      (node.hasAttribute('data-home-button') && 'home') ||
+                      node.tagName,
                   label: node.getAttribute('aria-label'),
                   rect: rectOf(node),
               }))

@@ -1,8 +1,7 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 import { useSelector } from 'react-redux'
-import AnnaTopStripContext, { AnnaStripSlotContext } from '../Anna/AnnaTopStripContext'
-import { AnnaViewSwitchContext } from '../Anna/AnnaViewSwitch'
+import AnnaTopStripContext, { AnnaPhoneLayoutContext, AnnaStripSlotContext } from '../Anna/AnnaTopStripContext'
 
 jest.mock('react-redux', () => ({ useSelector: jest.fn(), useDispatch: () => jest.fn() }))
 jest.mock('./TopBar', () => 'TopBar')
@@ -12,14 +11,14 @@ import TopBarColumn from './TopBarColumn'
 
 const flatStyle = node => Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean))
 
-const column = ({ underStrip = false, slot = null, viewSwitch = null }) => (
+const column = ({ underStrip = false, slot = null, phoneLayout = false }) => (
     <AnnaTopStripContext.Provider value={underStrip}>
         <AnnaStripSlotContext.Provider value={slot}>
-            <AnnaViewSwitchContext.Provider value={viewSwitch}>
+            <AnnaPhoneLayoutContext.Provider value={phoneLayout}>
                 <TopBarColumn>
                     <detail-content />
                 </TopBarColumn>
-            </AnnaViewSwitchContext.Provider>
+            </AnnaPhoneLayoutContext.Provider>
         </AnnaStripSlotContext.Provider>
     </AnnaTopStripContext.Provider>
 )
@@ -57,7 +56,7 @@ describe('TopBarColumn', () => {
     })
 
     it('shows the phone bar in AnnaShell’s phone layout, with the menu where navigation is mobile', () => {
-        const tree = render({ viewSwitch: { layout: 'alldone' } }, { smallScreenNavigation: true })
+        const tree = render({ phoneLayout: true }, { smallScreenNavigation: true })
         const bar = tree.root.findByType('TopBarMobile')
         expect(bar.props.showMenu).toBe(true)
         expect(tree.root.findAllByType('TopBar')).toHaveLength(0)

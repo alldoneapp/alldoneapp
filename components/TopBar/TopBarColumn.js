@@ -2,8 +2,7 @@ import React, { useContext } from 'react'
 import { StyleSheet, View } from 'react-native-web'
 
 import TopBarContainer from './TopBarContainer'
-import AnnaTopStripContext from '../Anna/AnnaTopStripContext'
-import { AnnaViewSwitchContext } from '../Anna/AnnaViewSwitch'
+import AnnaTopStripContext, { AnnaPhoneLayoutContext } from '../Anna/AnnaTopStripContext'
 
 /**
  * The column right of a detail view's sidebar, with Alldone's top bar at its top as RootView has it:
@@ -15,7 +14,7 @@ import { AnnaViewSwitchContext } from '../Anna/AnnaViewSwitch'
  */
 export default function TopBarColumn({ children }) {
     const underStrip = useContext(AnnaTopStripContext)
-    const phoneLayout = !!useContext(AnnaViewSwitchContext)
+    const phoneLayout = useContext(AnnaPhoneLayoutContext)
     return (
         <View style={localStyles.column}>
             {(underStrip || phoneLayout) && <TopBarContainer containerStyle={localStyles.topBar} />}

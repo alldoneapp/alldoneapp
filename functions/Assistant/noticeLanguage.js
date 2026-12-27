@@ -94,6 +94,12 @@ const NOTICE_STRINGS = {
         'card.draft.send': 'Send',
         'card.draft.openGmail': 'Open in Gmail',
         'card.draft.openOutlook': 'Open in Outlook',
+        'card.dayPlan.postpone.title': 'Plan my day: tasks to postpone ({date})',
+        'card.dayPlan.postpone.text':
+            'Plan my day, {date}: tasks proposed to postpone: {count}. Nothing is changed until you confirm the card in Alldone.',
+        'card.dayPlan.must.title': 'Plan my day: Must and Should ({date})',
+        'card.dayPlan.must.text':
+            'Plan my day, {date}: {must} Must and {should} Should proposed. Nothing is changed until you confirm the card in Alldone.',
     },
     de: {
         'quote.open': '„',
@@ -169,6 +175,12 @@ const NOTICE_STRINGS = {
         'card.draft.send': 'Senden',
         'card.draft.openGmail': 'In Gmail öffnen',
         'card.draft.openOutlook': 'In Outlook öffnen',
+        'card.dayPlan.postpone.title': 'Tag planen: Aufgaben verschieben ({date})',
+        'card.dayPlan.postpone.text':
+            'Tag planen, {date}: Aufgaben zum Verschieben: {count}. Geändert wird erst etwas, wenn du die Karte in Alldone bestätigst.',
+        'card.dayPlan.must.title': 'Tag planen: Muss und Soll ({date})',
+        'card.dayPlan.must.text':
+            'Tag planen, {date}: {must} Muss und {should} Soll vorgeschlagen. Geändert wird erst etwas, wenn du die Karte in Alldone bestätigst.',
     },
     es: {
         'quote.open': '“',
@@ -243,6 +255,12 @@ const NOTICE_STRINGS = {
         'card.draft.send': 'Enviar',
         'card.draft.openGmail': 'Abrir en Gmail',
         'card.draft.openOutlook': 'Abrir en Outlook',
+        'card.dayPlan.postpone.title': 'Planificar mi día: tareas para aplazar ({date})',
+        'card.dayPlan.postpone.text':
+            'Planificar mi día, {date}: tareas propuestas para aplazar: {count}. Nada cambia hasta que confirmes la tarjeta en Alldone.',
+        'card.dayPlan.must.title': 'Planificar mi día: «Debe» y «Debería» ({date})',
+        'card.dayPlan.must.text':
+            'Planificar mi día, {date}: {must} «Debe» y {should} «Debería» propuestos. Nada cambia hasta que confirmes la tarjeta en Alldone.',
     },
 }
 

@@ -17,8 +17,24 @@ const saveLayout = layout => {
     }
 }
 
+// AT-3356: whether this page was opened at the app itself (or a sign-in page), not at a resource or
+// with an explicit layout. Only then the person's saved mode picks the first view (applyLaunchLayout).
+const APP_ENTRY_PATH = /^\/((login|onboarding|starttrial|paymentsuccess)(\/.*)?|index\.html)?$/
+let launchOpen = false
+
+export function getSavedAnnaLayout() {
+    if (typeof window === 'undefined') return null
+    try {
+        const saved = window.localStorage.getItem(LAYOUT_KEY)
+        return layouts.has(saved) ? saved : null
+    } catch (_) {
+        return null
+    }
+}
+
 export function restoreAnnaLayout() {
     if (typeof window === 'undefined') return
+    launchOpen = false
     const params = new URLSearchParams(window.location.search)
     if (
         params.has('assistant') ||
@@ -28,15 +44,24 @@ export function restoreAnnaLayout() {
         return
     }
     // Resource, booking, auth and share links retain their incoming layout.
-    if (!['/', '/index.html'].includes(window.location.pathname)) return
-    try {
+    const launchOpened = APP_ENTRY_PATH.test(window.location.pathname)
+    if (['/', '/index.html'].includes(window.location.pathname)) {
         // Read before any write: the launch URL's default must not replace the
         // preference saved by the previous app instance.
-        const saved = window.localStorage.getItem(LAYOUT_KEY)
-        if (layouts.has(saved)) setAnnaLayout(saved)
-    } catch (_) {
-        // An unavailable or invalid preference leaves the normal launch view.
+        const saved = getSavedAnnaLayout()
+        if (saved) setAnnaLayout(saved)
     }
+    launchOpen = launchOpened
+}
+
+// AT-3356: once the account is known, its saved mode decides the first view; the device's own layout
+// above only bridges the time until then (and stands in for accounts without a mode). It runs once,
+// and never after the person has already changed the view. Both beside the chat stays as it was left.
+export function applyLaunchLayout(assistantFirst) {
+    if (!launchOpen) return
+    launchOpen = false
+    if (assistantFirst === null || assistantFirst === isAnnaMode()) return
+    setAnnaLayout(assistantFirst ? 'chat' : 'alldone')
 }
 
 const listeners = new Set()
@@ -58,6 +83,7 @@ export function setAnnaMode(enabled) {
 }
 export function setAnnaLayout(layout) {
     if (typeof window === 'undefined') return
+    launchOpen = false
     const url = withAnnaLayout(window.location.href, layout)
     if (url !== window.location.href) window.history.replaceState(window.history.state, '', url)
     saveLayout(getAnnaLayout())

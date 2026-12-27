@@ -84,6 +84,7 @@ import {
 } from '../../AdminPanel/Assistants/assistantsHelper'
 import { getContactData, setContactLastVisitedBoardDate } from '../../../utils/backends/Contacts/contactsFirestore'
 import { updateUserLastVisitedBoardDate } from '../../../utils/backends/Users/usersFirestore'
+import { DEFAULT_HOME_MODE } from '../../../utils/homeMode'
 
 export const PHOTO_SIZE_50 = '50'
 export const PHOTO_SIZE_300 = '300'
@@ -795,6 +796,7 @@ export const getNewDefaultUser = (customData = {}) => {
         workstreams: {},
         themeName: COLORS_THEME_MODERN,
         sidebarExpanded: SIDEBAR_COLLAPSED,
+        homeMode: DEFAULT_HOME_MODE,
         gold: 100,
         dailyGold: DAILY_GOLD_LIMIT,
         statisticsData: { filter: 'Current month', customDateRange: [] },

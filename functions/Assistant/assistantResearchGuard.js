@@ -22,6 +22,7 @@ const RESEARCH_TOOLS = new Set([
     'get_project_okrs',
     'get_project_happiness',
     'get_inbox_days',
+    'get_day_plan',
     'search_gmail',
     'search_calendar_events',
     'web_search',

@@ -37,16 +37,6 @@ jest.mock('./TopBarMobileStatisticArea', () => ({
 }))
 jest.mock('./MobileNotificationArea', () => 'MobileNotificationArea')
 jest.mock('../HomeButton', () => ({ __esModule: true, default: 'HomeButton', HOME_BUTTON_WIDTH: 40 }))
-jest.mock('../../Anna/AnnaViewSwitch', () => {
-    const { createContext } = require('react')
-    return {
-        __esModule: true,
-        default: 'AnnaViewSwitch',
-        ANNA_VIEW_SWITCH_HEIGHT: 40,
-        ANNA_VIEW_SWITCH_WIDTH: 84,
-        AnnaViewSwitchContext: createContext(null),
-    }
-})
 jest.mock('../GoldArea', () => 'GoldArea')
 jest.mock('../QuotaBar/QuotaBar', () => ({ __esModule: true, default: 'QuotaBar', QUOTA_BAR_MOBILE: 'mobile' }))
 jest.mock('../PremiumBar/PremiumBar', () => 'PremiumBar')
@@ -59,7 +49,6 @@ jest.mock('../../../Themes/Themes', () => ({
 jest.mock('../Themes', () => ({ Themes: {} }))
 
 import TopBarMobile from './TopBarMobile'
-import { AnnaViewSwitchContext } from '../../Anna/AnnaViewSwitch'
 import { resetStatusColumnClaims } from '../StatusColumn/useStatusColumn'
 import { SAFE_AREA_CHANGE_EVENT } from '../../../utils/safeAreaInsets'
 import DetailViewStatusColumn from '../StatusColumn/DetailViewStatusColumn'
@@ -73,22 +62,16 @@ import {
     STATUS_COLUMN_TOP_SHORT_LANDSCAPE,
 } from '../StatusColumn/statusColumnLayout'
 
-const VIEW_SWITCH = { layout: 'alldone', canSplit: false, onSelect: () => {} }
-
 const setWindow = (width, height) => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
 }
 
 const mounted = []
-const render = (viewSwitch = VIEW_SWITCH) => {
+const render = () => {
     let component
     act(() => {
-        component = renderer.create(
-            <AnnaViewSwitchContext.Provider value={viewSwitch}>
-                <TopBarMobile />
-            </AnnaViewSwitchContext.Provider>
-        )
+        component = renderer.create(<TopBarMobile />)
     })
     mounted.push(component)
     return component
@@ -126,10 +109,11 @@ describe('TopBarMobile on the closed iPhone Duo in every supported orientation (
         const bar = columnBar(component)
         expect(bar).not.toBeNull()
         expect(bar.props.maxHeight).toBeNull()
-        expect(bar.props.top).toBeLessThan(STATUS_COLUMN_TOP_SHORT_LANDSCAPE)
+        // One button less than with the old view switch (AT-3356): it fits below the usual top.
+        expect(bar.props.top).toBe(STATUS_COLUMN_TOP_SHORT_LANDSCAPE)
         expect(bar.props.buttonSize).toBeGreaterThanOrEqual(32)
         expect(component.root.findAllByType('MobileMenuButton')).toHaveLength(1)
-        expect(component.root.findAllByType('AnnaViewSwitch')).toHaveLength(1)
+        expect(component.root.findAllByType('HomeButton')).toHaveLength(1)
         // Gold folds into the ⋯ panel there, as before.
         expect(component.root.findByType('MobileNotificationArea').props.showGoldInMore).toBe(true)
         expect(topBarRow(component)).toBeNull()
@@ -138,14 +122,11 @@ describe('TopBarMobile on the closed iPhone Duo in every supported orientation (
     // AT-3322 follow-up (Karsten, 2026-12-18, screenshot 9B1EBA2E): turned 180° from that landscape,
     // the empty inset is on the LEFT (84px in the screenshot; 106 as measured on the right). The
     // navigation belongs in a rail there, in Anna and in App mode, with the "+" at its bottom.
-    describe.each([
-        ['App', 'alldone'],
-        ['Anna', 'chat'],
-    ])('landscape with the inset on the left, %s mode', (_mode, layout) => {
+    describe('landscape with the inset on the left', () => {
         it.each([84, 106])('left inset %ipx: every button in a left rail, no row', left => {
             setWindow(678, 466)
             mockInsets.current = { top: 0, right: 0, bottom: 21, left }
-            const component = render({ ...VIEW_SWITCH, layout })
+            const component = render()
             const bar = columnBar(component)
             expect(bar).not.toBeNull()
             expect(bar.props.right).toBeUndefined()
@@ -155,9 +136,9 @@ describe('TopBarMobile on the closed iPhone Duo in every supported orientation (
             // Below the camera in the top-left corner, and ending a stack gap above the "+".
             expect(bar.props.top).toBe(STATUS_COLUMN_TOP_LEFT_COLUMN)
             expect(bar.props.maxHeight).toBeNull()
-            expect(bar.props.buttonSize).toBe(40)
+            expect(bar.props.buttonSize).toBe(44)
             expect(component.root.findAllByType('MobileMenuButton')).toHaveLength(1)
-            expect(component.root.findByType('AnnaViewSwitch').props.layout).toBe(layout)
+            expect(component.root.findAllByType('HomeButton')).toHaveLength(1)
             const notifications = component.root.findByType('MobileNotificationArea')
             expect(notifications.props.columnSide).toBe('left')
             expect(notifications.props.showGoldInMore).toBe(true)
@@ -169,7 +150,7 @@ describe('TopBarMobile on the closed iPhone Duo in every supported orientation (
             mockInsets.current = { top: 0, right: 0, bottom: 21, left: 84 }
             // The shell measures only the right edge; before the turn it may still hold a far-down value.
             window[NATIVE_STATUS_COLUMN_TOP_GLOBAL] = getStatusColumnBottomLimit(466, 678) - 120
-            const component = render({ ...VIEW_SWITCH, layout })
+            const component = render()
             const bar = columnBar(component)
             expect(bar).not.toBeNull()
             expect(bar.props.top).toBe(STATUS_COLUMN_TOP_LEFT_COLUMN)
@@ -192,14 +173,11 @@ describe('TopBarMobile on the closed iPhone Duo in every supported orientation (
         return topBarRow(component) ? 'row' : 'none'
     }
 
-    describe.each([
-        ['App', 'alldone'],
-        ['Anna', 'chat'],
-    ])('rotating both ways, %s mode', (_mode, layout) => {
+    describe('rotating both ways', () => {
         it('the rail follows the inset at once', () => {
             setWindow(PORTRAIT[0], PORTRAIT[1])
             mockInsets.current = PORTRAIT[2]
-            const component = render({ ...VIEW_SWITCH, layout })
+            const component = render()
             const seen = []
             for (const [width, height, insets, expected] of ROTATION) {
                 setWindow(width, height)
@@ -218,7 +196,7 @@ describe('TopBarMobile on the closed iPhone Duo in every supported orientation (
         it('stale insets keep the old placement, the late inset moves it', () => {
             setWindow(PORTRAIT[0], PORTRAIT[1])
             mockInsets.current = PORTRAIT[2]
-            const component = render({ ...VIEW_SWITCH, layout })
+            const component = render()
             let previous = PORTRAIT
             for (const step of ROTATION.slice(1)) {
                 const [width, height, insets, expected] = step

@@ -215,6 +215,10 @@ async function getEligibleActiveProjectsForUser(userData = {}, db) {
         )
 }
 
+/**
+ * The user's open top-level tasks due today or earlier. `storedPriority`: `mapTaskData` drops the priority, so a caller
+ * that needs it (AT-3354) reads it here.
+ */
 async function collectEligibleTasksForProject({
     projectId,
     userId,
@@ -256,6 +260,7 @@ async function collectEligibleTasksForProject({
                 task,
                 isObservedTask: false,
                 effectiveDueDate: task.dueDate,
+                storedPriority: doc.data().priority || TASK_PRIORITY_NONE,
             })
         }
     })
@@ -290,6 +295,7 @@ async function collectEligibleTasksForProject({
                     task,
                     isObservedTask: false,
                     effectiveDueDate: task.dueDate,
+                    storedPriority: doc.data().priority || TASK_PRIORITY_NONE,
                 })
             }
         })
@@ -323,6 +329,7 @@ async function collectEligibleTasksForProject({
                 task,
                 isObservedTask: true,
                 effectiveDueDate: observerDueDate,
+                storedPriority: doc.data().priority || TASK_PRIORITY_NONE,
             })
         }
     })

@@ -7,6 +7,7 @@ import AppPopover from '../../UIComponents/ModalShell/AppPopover'
 import styles, { colors } from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
 import { getLocalPlanDateKey, watchDailyPlan, watchDailyPlanUndoStatus } from '../../../utils/backends/Tasks/dailyPlan'
+import { isPlanConfirmed } from '../../../utils/dailyPlan/dailyPlanModel'
 import DailyPlanModal from './DailyPlanModal'
 import MeetingTimeToday, {
     TIME_BUTTON_DENSITY_FULL,
@@ -105,7 +106,7 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
     const planActive = planStatus === PLAN_STATUS_ACTIVE
     // `localDateKey`: right after midnight the record on screen can still be yesterday's.
     const confirmedToday =
-        (planActive && plan.localDateKey === dateKey) ||
+        isPlanConfirmed(plan, undoStatus, dateKey) ||
         (!!replaced && replaced.dateKey === dateKey && replaced.plan === plan)
     const timeText = getTimeText(timeStatus, density, planActive)
     const action = getActionPart({

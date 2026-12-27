@@ -60,8 +60,7 @@ const LEFT_COLUMN_MIN_TOP = 68
 
 const NAVIGATION = [
     'top-bar-menu-button',
-    'chat',
-    'alldone',
+    'home',
     'top-bar-search-button',
     'top-bar-chats-button',
     'top-bar-updates-button',
@@ -279,9 +278,8 @@ async function checkLandscapeTaps(browser, port, scenario, expectedMode, mode = 
     if (drawerAfter) await page.getByTestId('top-bar-menu-button').tap()
     await page.getByTestId('top-bar-search-button').tap()
     assert.ok((await page.evaluate(() => window.__measure())).globalSearchOpen, `${label}: search opens`)
-    const other = mode === 'anna' ? 'alldone' : 'chat'
-    await page.locator(`.status-column-bar [data-anna-layout="${other}"]`).tap()
-    assert.deepEqual((await page.evaluate(() => window.__measure())).selected, [other], `${label}: switch`)
+    await page.locator('.status-column-bar [data-home-button]').tap()
+    assert.deepEqual((await page.evaluate(() => window.__measure())).selected, ['home'], `${label}: home`)
     await page.evaluate(() => window.__closeGlobalSearch())
     await page.waitForTimeout(600)
     await page.getByTestId('top-bar-more-button').tap()
@@ -300,7 +298,7 @@ async function checkLandscapeTaps(browser, port, scenario, expectedMode, mode = 
     else assert.ok(panel.right <= opened.columnBar.left + TOLERANCE, `${label}: panel left of the column`)
     await shoot(page, `closed-${label}-more-open`)
     assert.deepEqual(errors, [], `${label}: page errors`)
-    log(`${label} taps`, { search: true, switch: other, menu: true, morePanel: panel })
+    log(`${label} taps`, { search: true, home: true, menu: true, morePanel: panel })
     await context.close()
 }
 
