@@ -12,6 +12,10 @@
  *   4. taps work: search opens global search, home acts, ⋯ opens the statistics below it
  *      inside the screen;
  *   5. nothing scrolls sideways.
+ * AT-3377, a Live Activity in the strip (simulated: the clock at x 474 as on IMG_0835, and the reading
+ * the iOS shell publishes): the row ends 12px before the clock, every button keeps 44x44 and works, the
+ * row returns to exactly its usual place when the activity ends, and it goes below the strip as an
+ * ordinary bar where the system leaves too little room.
  * Unaffected: a plain iPhone (top inset 59) keeps its row; the Duo's outer display (466x678) and the
  * inner one in landscape (951x669), right inset 84, keep the column; a desktop window has neither.
  *
@@ -127,7 +131,7 @@ const overlaps = (a, b) =>
     b.bottom > a.top + TOLERANCE
 
 async function open(browser, port, scenario) {
-    const { width, height, top = 0, right = 0, rail = false, inShell = true, dark = false } = scenario
+    const { width, height, top = 0, right = 0, rail = false, inShell = true, dark = false, gold = 12345 } = scenario
     const context = await browser.newContext({
         viewport: { width, height },
         deviceScaleFactor: 2,
@@ -148,6 +152,7 @@ async function open(browser, port, scenario) {
         rail: rail ? 1 : 0,
         switch: inShell ? 1 : 0,
         dark: dark ? 1 : 0,
+        gold,
     })
     await page.goto(`${base}/?${query}`)
     await page.waitForFunction(() => window.__ready === true)
@@ -259,6 +264,74 @@ async function checkDuoPortrait(browser, port, { dark = false, inShell = true } 
     await context.close()
 }
 
+// The clock's left edge beside the Wolt delivery on IMG_0835, and what iOS reports with its 24px clearance.
+const LIVE_ACTIVITY_CLOCK_LEFT = 474
+const SYSTEM_CLEARANCE = 24
+const ROW_BUTTONS = ['gold-area', 'home', 'top-bar-search-button', 'top-bar-chats-button', 'top-bar-updates-button']
+
+async function checkLiveActivity(browser, port, { dark = false, inShell = true } = {}) {
+    const label = `duo-live-activity${inShell ? '' : '-plain'}${dark ? '-dark' : ''}`
+    const scenario = { ...DUO_PORTRAIT, rail: true, inShell, dark, gold: 113306 }
+    const { page, context, errors } = await open(browser, port, scenario)
+    const { width } = DUO_PORTRAIT
+    const set = async (clockLeft, reported) => {
+        await page.evaluate(args => window.__setLiveActivity(...args), [clockLeft, reported])
+        await page.waitForTimeout(100)
+        return page.evaluate(() => window.__measure())
+    }
+    const usual = await page.evaluate(() => window.__measure())
+    await shoot(page, `${label}-none`)
+    const reported = width - LIVE_ACTIVITY_CLOCK_LEFT + SYSTEM_CLEARANCE
+    const live = await set(LIVE_ACTIVITY_CLOCK_LEFT, reported)
+    await shoot(page, label)
+    if (BEFORE) {
+        const covered = live.buttons.filter(button => overlaps(button.rect, live.glyphs)).map(button => button.id)
+        log(label, { rowBarRight: live.rowBar.right, clockLeft: live.glyphs.left, covered })
+        await context.close()
+        return
+    }
+    assert.ok(live.rowBar, `${label}: the buttons stay in the strip`)
+    assert.ok(live.rowBar.right <= LIVE_ACTIVITY_CLOCK_LEFT - 12 + TOLERANCE, `${label}: ends before the clock`)
+    for (const id of [...ROW_BUTTONS, 'top-bar-more-button']) {
+        const button = live.buttons.find(entry => entry.id === id)
+        assert.ok(button, `${label}: ${id} is there`)
+        assert.ok(!overlaps(button.rect, live.glyphs), `${label}: ${id} is clear of the clock`)
+        assert.ok(button.rect.height >= MIN_TOUCH - TOLERANCE, `${label}: ${id} is 44px high`)
+        if (id !== 'gold-area') assert.ok(button.rect.width >= MIN_TOUCH - TOLERANCE, `${label}: ${id} is 44px wide`)
+        assert.ok(button.rect.left >= 0, `${label}: ${id} is on screen`)
+    }
+    for (let i = 0; i < live.capsules.length; i++) {
+        for (let j = i + 1; j < live.capsules.length; j++) {
+            assert.ok(!overlaps(live.capsules[i], live.capsules[j]), `${label}: capsules ${i} and ${j} overlap`)
+        }
+    }
+    assert.equal(live.sectionCard.top, usual.sectionCard.top, `${label}: the content does not move`)
+    await page.getByTestId('top-bar-search-button').tap()
+    assert.ok((await page.evaluate(() => window.__measure())).globalSearchOpen, `${label}: search opens`)
+    await page.getByTestId('top-bar-more-button').tap()
+    await page.getByTestId('status-column-more-panel').waitFor({ timeout: 3000 })
+    await page.getByTestId('top-bar-more-button').tap()
+    await page.waitForTimeout(500)
+
+    // A shell that reports the normal state (iOS 27.2.1: 144) looks exactly like no reading at all.
+    const ended = await set(null, 144)
+    assert.deepEqual(ended.capsules, usual.capsules, `${label}: back to the usual place when it ends`)
+
+    // Nearly the whole strip taken: the bar goes below it, whole.
+    const crowded = await set(330, width - 330 + SYSTEM_CLEARANCE)
+    await shoot(page, `${label}-crowded`)
+    assert.equal(crowded.rowBar, null, `${label}: no row in a strip without room`)
+    assert.ok(crowded.topBarRow.top >= DUO_PORTRAIT.top - TOLERANCE, `${label}: the bar is below the strip`)
+    for (const id of ['top-bar-search-button', 'top-bar-chats-button', 'top-bar-updates-button']) {
+        assert.ok(await page.getByTestId(id).isVisible(), `${label}: ${id} is in the bar below`)
+    }
+    const again = await set(null, null)
+    assert.deepEqual(again.capsules, usual.capsules, `${label}: and back into the strip`)
+    assert.deepEqual(errors, [], `${label}: page errors`)
+    log(label, { usualRight: usual.rowBar.right, liveRight: live.rowBar.right, clockLeft: live.glyphs.left })
+    await context.close()
+}
+
 async function checkUnaffected(browser, port, label, scenario, expectation) {
     const { page, context, errors } = await open(browser, port, scenario)
     await shoot(page, label)
@@ -287,6 +360,9 @@ async function main() {
         await checkDuoPortrait(browser, port)
         await checkDuoPortrait(browser, port, { dark: true })
         await checkDuoPortrait(browser, port, { inShell: false })
+        await checkLiveActivity(browser, port)
+        await checkLiveActivity(browser, port, { dark: true })
+        await checkLiveActivity(browser, port, { inShell: false })
         await checkUnaffected(browser, port, 'iphone-portrait', { width: 393, height: 852, top: 59 }, 'row')
         await checkUnaffected(browser, port, 'duo-outer-portrait', { width: 466, height: 678, right: 84 }, 'column')
         await checkUnaffected(

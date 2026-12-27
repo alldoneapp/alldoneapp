@@ -11,10 +11,14 @@
  * screenshot: clock and ring at x 549-642, y 28-66). All data is synthetic; no network.
  *
  * Query: `top`, `right` (safe-area insets to emulate), `rail=1` (the collapsed sidebar rail),
- * `switch=0` (outside AnnaShell), `dark=1`.
+ * `switch=0` (outside AnnaShell), `dark=1`, `gold` (the balance).
+ *
+ * `window.__setLiveActivity(clockLeft, reported)` (AT-3377) draws a Live Activity in the strip: the pill
+ * at the right edge and the clock and ring pushed left to `clockLeft` (474 on the device's screenshot
+ * IMG_0835), and publishes `reported` the way the iOS shell does (null: a shell that cannot measure it).
  */
 import 'setimmediate'
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
@@ -71,7 +75,7 @@ const user = {
     level: 7,
     skillPoints: 0,
     showSkillPointsNotification: false,
-    gold: 12345,
+    gold: Number(params.get('gold') || 12345),
     monthlyXp: 300,
     monthlyTraffic: 0,
     premium: { status: 0 },
@@ -113,7 +117,18 @@ const home = IN_SHELL ? { opensAssistant: false, goHome: () => window.__selected
 // The iOS status bar as the device draws it: the strip in the top inset, or the column in the right
 // one, with the clock and signal ring centred 48px from that edge. A stand-in for the system, below
 // everything Alldone puts there (the shell paints the top strip at z-index 1 too).
+const SCREEN_CLOCK_LEFT = 549
 function SimulatedStatusBar() {
+    const [clockLeft, setClockLeft] = useState(null)
+    useEffect(() => {
+        window.__setLiveActivity = (nextClockLeft, reported = null) => {
+            setClockLeft(nextClockLeft)
+            // The script StatusColumnInsetObserver.pushToWebView evaluates.
+            window.__alldoneStatusColumnTop = null
+            window.__alldoneStatusRowSystemWidth = reported
+            window.dispatchEvent(new Event('alldone:status-column-top-change'))
+        }
+    }, [])
     if (!TOP && !RIGHT) return null
     const glyph = { position: 'fixed', zIndex: 1, pointerEvents: 'none', fontFamily: 'system-ui', fontWeight: 600 }
     if (TOP) {
@@ -127,8 +142,8 @@ function SimulatedStatusBar() {
                     data-testid="sim-status-glyphs"
                     style={{
                         ...glyph,
-                        left: 549,
-                        width: 93,
+                        left: clockLeft ?? SCREEN_CLOCK_LEFT,
+                        width: clockLeft == null ? 93 : 646 - clockLeft,
                         top: 28,
                         height: 38,
                         display: 'flex',
@@ -140,6 +155,7 @@ function SimulatedStatusBar() {
                 >
                     <span>08:13</span>
                     <span style={ringStyle}>5G</span>
+                    {clockLeft != null && <span style={pillStyle}>Lieferung</span>}
                 </div>
             </>
         )
@@ -165,6 +181,15 @@ function SimulatedStatusBar() {
             <span style={ringStyle}>5G</span>
         </div>
     )
+}
+const pillStyle = {
+    height: 38,
+    lineHeight: '38px',
+    padding: '0 8px',
+    borderRadius: 19,
+    fontSize: 11,
+    color: '#fff',
+    background: '#000',
 }
 const ringStyle = {
     display: 'grid',

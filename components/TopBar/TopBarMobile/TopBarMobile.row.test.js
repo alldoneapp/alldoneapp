@@ -140,6 +140,74 @@ describe('TopBarMobile in the status bar strip across the top (iPhone Duo inner 
     })
 })
 
+// AT-3377: a Live Activity (a Wolt delivery) pushes the clock and ring left in that strip. The iOS shell
+// publishes the width the system takes there; the row follows it live.
+describe('TopBarMobile beside a Live Activity in the strip', () => {
+    const publish = value =>
+        act(() => {
+            window.__alldoneStatusRowSystemWidth = value
+            window.dispatchEvent(new Event('alldone:status-column-top-change'))
+        })
+    const bars = component => component.root.findAllByType('StatusColumnBar')
+
+    beforeEach(() => {
+        resetStatusColumnClaims()
+        mockInsets = { top: 84, right: 0, bottom: 0, left: 0 }
+        mockSidebarDocked = false
+        setWindow(669, 951)
+    })
+    afterEach(() => {
+        delete window.__alldoneStatusRowSystemWidth
+    })
+
+    it('moves the row clear of the clock when it starts, and back when it ends', () => {
+        const component = render(<TopBarMobile showMenu={false} />)
+        expect(bars(component)[0].props.right).toBe(132)
+        publish(144)
+        expect(bars(component)[0].props.right).toBe(132)
+        publish(219)
+        expect(bars(component)[0].props).toMatchObject({ row: true, left: 12, right: 207, buttonSize: 44 })
+        expect(component.root.findAllByType('GoldArea')).toHaveLength(1)
+        expect(component.root.findAllByType('HomeButton')).toHaveLength(1)
+        expect(component.root.findAllByType('MobileNotificationArea')).toHaveLength(1)
+        publish(144)
+        expect(bars(component)[0].props.right).toBe(132)
+    })
+
+    it('still fits with the menu button', () => {
+        const component = render(<TopBarMobile showMenu />)
+        publish(219)
+        expect(bars(component)).toHaveLength(1)
+        expect(component.root.findAllByType('MobileMenuButton')).toHaveLength(1)
+    })
+
+    it('goes back to its own row below the strip where the system leaves too little room', () => {
+        const component = render(<TopBarMobile showMenu />)
+        publish(300)
+        expect(bars(component)).toHaveLength(0)
+        expect(findByTestID(component, 'top-bar-mobile').length).toBeGreaterThan(0)
+        publish(null)
+        expect(bars(component)).toHaveLength(1)
+        expect(findByTestID(component, 'top-bar-mobile')).toHaveLength(0)
+    })
+
+    it('changes nothing on a plain iPhone or in the right column', () => {
+        mockInsets = { top: 59, right: 0, bottom: 34, left: 0 }
+        setWindow(393, 852)
+        const phone = render(<TopBarMobile />)
+        publish(219)
+        expect(bars(phone)).toHaveLength(0)
+        act(() => mounted.splice(0).forEach(component => component.unmount()))
+
+        mockInsets = { top: 0, right: 84, bottom: 34, left: 0 }
+        setWindow(466, 678)
+        const outer = render(<TopBarMobile />)
+        const before = bars(outer)[0].props
+        publish(144)
+        expect(bars(outer)[0].props).toMatchObject({ top: before.top, right: before.right })
+    })
+})
+
 describe('useStatusColumn in the strip across the top', () => {
     beforeEach(() => {
         resetStatusColumnClaims()

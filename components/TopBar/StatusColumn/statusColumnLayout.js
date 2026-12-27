@@ -64,6 +64,9 @@ export const STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE = 24
 export const STATUS_COLUMN_TOP_LEFT_COLUMN = 68
 export const NATIVE_STATUS_COLUMN_TOP_GLOBAL = '__alldoneStatusColumnTop'
 export const STATUS_COLUMN_TOP_CHANGE_EVENT = 'alldone:status-column-top-change'
+// The same reading for the strip across the top (AT-3377, see STATUS_ROW_SYSTEM_WIDTH). Announced by
+// the same event.
+export const NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL = '__alldoneStatusRowSystemWidth'
 
 export const hasStatusColumn = (safeAreaRight = 0) => isFloatingActionInInsetColumn(safeAreaRight)
 
@@ -72,11 +75,14 @@ export const hasLeftStatusColumn = (insets = {}) => getInsetColumnSide(insets) =
 
 const isValidNativeTop = value => typeof value === 'number' && Number.isFinite(value) && value > 0
 
-export const getNativeStatusColumnTop = () => {
+const readNativeValue = name => {
     if (typeof window === 'undefined') return null
-    const value = window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]
+    const value = window[name]
     return isValidNativeTop(value) ? value : null
 }
+
+export const getNativeStatusColumnTop = () => readNativeValue(NATIVE_STATUS_COLUMN_TOP_GLOBAL)
+export const getNativeStatusRowSystemWidth = () => readNativeValue(NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL)
 
 export const getStatusColumnTop = (windowWidth, windowHeight, nativeTop = getNativeStatusColumnTop()) =>
     isValidNativeTop(nativeTop)
@@ -191,27 +197,52 @@ export const getStatusColumnRight = (safeAreaRight, buttonSize = STATUS_COLUMN_B
 export const STATUS_ROW_SYSTEM_WIDTH = 120
 export const STATUS_ROW_SYSTEM_GAP = 12
 export const STATUS_ROW_EDGE_GAP = 12
+// AT-3377 (2026-12-27): a Live Activity (Karsten's Wolt delivery, IMG_0835) puts its pill right of the
+// clock and ring and pushes both left: the clock then starts at x 474, 195px from the right edge, and
+// covered the bell and the ⋯. The safe-area insets do not change. The iOS shell measures the width the
+// system takes (StatusColumnInsetObserver.swift) and includes iOS's own clearance: 144 without a Live
+// Activity, the 120 above plus 24. Taking those 24 off leaves the glyphs' width, so the row stays where
+// it was in the normal state. Without a reading (Safari, the PWA, older shells) the 120 stands, as
+// decided with Karsten: no extra room on a guess.
+export const STATUS_ROW_NATIVE_CLEARANCE = 24
+// Gold beside its coin in the row, up to a seven-digit amount.
+export const STATUS_ROW_GOLD_WIDTH = 120
 
 export const hasStatusRow = (insets = {}) => !hasStatusColumn(insets.right) && isFloatingActionInInsetColumn(insets.top)
 
 // Where the row sits: across the top inset, centred on the clock's line (getInsetColumnRight measures
 // from the near edge, here the top), from the left edge to just before the clock. Fixed to the
 // viewport like the column: <body> pads the app tree by the top inset.
-export const getStatusRowGeometry = (insets, windowWidth, buttonSize = STATUS_COLUMN_BUTTON_SIZE) => {
+// `nativeSystemWidth` is measured from the screen's right edge, so it already holds the right inset. It
+// only ever moves the row further left: a reading below the usual width never lets it under the clock.
+export const getStatusRowGeometry = (
+    insets,
+    windowWidth,
+    buttonSize = STATUS_COLUMN_BUTTON_SIZE,
+    nativeSystemWidth = getNativeStatusRowSystemWidth()
+) => {
     const height = getStatusColumnCapsuleWidth(buttonSize)
+    const left = (insets.left || 0) + STATUS_ROW_EDGE_GAP
+    const usual = (insets.right || 0) + STATUS_ROW_SYSTEM_WIDTH
+    const system = isValidNativeTop(nativeSystemWidth)
+        ? Math.max(usual, nativeSystemWidth - STATUS_ROW_NATIVE_CLEARANCE)
+        : usual
+    const right = system + STATUS_ROW_SYSTEM_GAP
     return {
         top: getInsetColumnRight(insets.top, height),
-        left: (insets.left || 0) + STATUS_ROW_EDGE_GAP,
-        right: (insets.right || 0) + STATUS_ROW_SYSTEM_WIDTH + STATUS_ROW_SYSTEM_GAP,
+        left,
+        right,
         height,
-        width: Math.max(
-            0,
-            windowWidth -
-                (insets.left || 0) -
-                STATUS_ROW_EDGE_GAP -
-                (insets.right || 0) -
-                STATUS_ROW_SYSTEM_WIDTH -
-                STATUS_ROW_SYSTEM_GAP
-        ),
+        width: Math.max(0, windowWidth - left - right),
     }
 }
+
+// The room the row's capsules need side by side. `groups` as for the column; a capsule that is no row
+// of buttons gives its `rowWidth`.
+export const getStatusRowMinWidth = (groups, buttonSize = STATUS_COLUMN_BUTTON_SIZE) =>
+    groups.reduce((total, group, index) => {
+        const content =
+            group.rowWidth ??
+            (group.buttons || 0) * buttonSize + Math.max(0, (group.buttons || 0) - 1) * STATUS_COLUMN_BUTTON_GAP
+        return total + content + CAPSULE_CHROME + (index > 0 ? STATUS_COLUMN_GROUP_GAP : 0)
+    }, 0)

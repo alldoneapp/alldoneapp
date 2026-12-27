@@ -255,18 +255,7 @@ export const commentOutbox = {
 }
 export const getDb = () => ({
     runTransaction: fn => fn({ get: ref => ref.get(), set: (ref, patch) => ref.set(patch) }),
-    // Read-state batches are only handed to the test, which answers them (AT-3373).
-    batch: () => {
-        const writes = []
-        return {
-            set: (ref, patch) => writes.push({ op: 'set', path: ref.path, patch }),
-            update: (ref, patch) => writes.push({ op: 'update', path: ref.path, patch }),
-            delete: ref => writes.push({ op: 'delete', path: ref.path }),
-            commit: async () => window.__annaBatchCommit?.(writes),
-        }
-    },
     doc: path => ({
-        path,
         get: async options => {
             // A cold account has nothing in Firestore's own cache either.
             if (options?.source === 'cache' && new URLSearchParams(window.location.search).has('coldConversation'))

@@ -1,5 +1,6 @@
 import {
     getNativeStatusColumnTop,
+    getNativeStatusRowSystemWidth,
     getStatusColumnBottomLimit,
     getStatusColumnButtonSize,
     getStatusColumnCapsuleWidth,
@@ -8,15 +9,18 @@ import {
     getStatusColumnRight,
     getStatusColumnTop,
     getStatusRowGeometry,
+    getStatusRowMinWidth,
     hasStatusColumn,
     hasStatusRow,
     NATIVE_STATUS_COLUMN_TOP_GLOBAL,
+    NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL,
     resolveStatusColumnLayout,
     STATUS_COLUMN_GOLD_HEIGHT,
     STATUS_COLUMN_MIN_TOP_SHORT_LANDSCAPE,
     STATUS_COLUMN_TOP_LANDSCAPE,
     STATUS_COLUMN_TOP_PORTRAIT,
     STATUS_COLUMN_TOP_SHORT_LANDSCAPE,
+    STATUS_ROW_GOLD_WIDTH,
 } from './statusColumnLayout'
 
 // The iPhone Duo as measured in the simulator (iOS 27.2): outer display 466x678 with an 84px column,
@@ -225,6 +229,52 @@ describe('statusColumnLayout', () => {
             expect(row.top + row.height / 2).toBe(48)
             expect(row.top + row.height).toBeLessThanOrEqual(84)
             expect(669 - row.right).toBeLessThanOrEqual(549 - 12)
+        })
+
+        // AT-3377: a Live Activity pushes the clock and ring left; the iOS shell reports the width.
+        describe('with a native reading of the width the system takes', () => {
+            const insets = { top: 84, right: 0, left: 0 }
+            const usual = getStatusRowGeometry(insets, 669, 44, null)
+
+            afterEach(() => {
+                delete window[NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL]
+            })
+
+            it('does not move the row in the normal state (144 = the glyphs plus the 24 clearance of iOS)', () => {
+                expect(getStatusRowGeometry(insets, 669, 44, 144)).toEqual(usual)
+            })
+
+            it('ends 12px before the clock a Live Activity pushed to x 474 (IMG_0835)', () => {
+                const row = getStatusRowGeometry(insets, 669, 44, 669 - 474 + 24)
+                expect(669 - row.right).toBe(474 - 12)
+                expect(row).toMatchObject({ top: usual.top, left: usual.left, height: usual.height })
+                expect(row.width).toBe(474 - 12 - 12)
+            })
+
+            it('never comes closer to the system than usual, and ignores invalid readings', () => {
+                for (const value of [80, 0, -5, NaN, Infinity, null, '219']) {
+                    expect(getStatusRowGeometry(insets, 669, 44, value)).toEqual(usual)
+                }
+            })
+
+            it('reads the value the shell publishes', () => {
+                expect(getNativeStatusRowSystemWidth()).toBeNull()
+                window[NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL] = 219
+                expect(getNativeStatusRowSystemWidth()).toBe(219)
+                expect(getStatusRowGeometry(insets, 669).right).toBe(207)
+            })
+
+            it('models the room the capsules need', () => {
+                const groups = buttons => [
+                    { buttons },
+                    { buttons: 4 },
+                    { height: STATUS_COLUMN_GOLD_HEIGHT, rowWidth: STATUS_ROW_GOLD_WIDTH },
+                ]
+                // 50 + 188 + 126 and two 10px gaps; the menu button adds 46.
+                expect(getStatusRowMinWidth(groups(1))).toBe(384)
+                expect(getStatusRowMinWidth(groups(2))).toBe(430)
+                expect(getStatusRowGeometry(insets, 669, 44, 219).width).toBeGreaterThanOrEqual(430)
+            })
         })
     })
 })

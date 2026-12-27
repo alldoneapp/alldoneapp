@@ -15,7 +15,7 @@ import HomeButton, { HOME_BUTTON_WIDTH } from '../HomeButton'
 import GoldArea from '../GoldArea'
 import StatusColumnBar, { StatusColumnGroup, StatusRowSlot } from '../StatusColumn/StatusColumnBar'
 import useStatusColumn from '../StatusColumn/useStatusColumn'
-import { STATUS_COLUMN_GOLD_HEIGHT } from '../StatusColumn/statusColumnLayout'
+import { STATUS_COLUMN_GOLD_HEIGHT, STATUS_ROW_GOLD_WIDTH } from '../StatusColumn/statusColumnLayout'
 import { AnnaPhoneBarContext } from '../../Anna/AnnaTopStripContext'
 
 const SECONDARY_BAR_MOBILE = 36
@@ -62,7 +62,11 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     // the clock) and the row below it goes the same way.
     const column = useStatusColumn({
         enabled: !isAnonymous && !behindChat,
-        groups: [{ buttons: navigationButtons }, { buttons: 4 }, { height: STATUS_COLUMN_GOLD_HEIGHT }],
+        groups: [
+            { buttons: navigationButtons },
+            { buttons: 4 },
+            { height: STATUS_COLUMN_GOLD_HEIGHT, rowWidth: STATUS_ROW_GOLD_WIDTH },
+        ],
         collapsibleGold: true,
         allowRow: true,
         // AT-3322: rather than a clipped column, keep the row: the navigation must always show.

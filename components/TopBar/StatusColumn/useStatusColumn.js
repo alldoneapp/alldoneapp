@@ -9,6 +9,7 @@ import { getLayoutHeightWithoutKeyboard } from '../../../utils/virtualKeyboard'
 import '../../../utils/nativeStatusColumn'
 import {
     getNativeStatusColumnTop,
+    getNativeStatusRowSystemWidth,
     getStatusColumnBottomLimit,
     getStatusColumnMinTop,
     getStatusColumnRight,
@@ -16,6 +17,7 @@ import {
     STATUS_COLUMN_PRIMARY_SIZE,
     getStatusColumnTop,
     getStatusRowGeometry,
+    getStatusRowMinWidth,
     hasLeftStatusColumn,
     hasStatusColumn,
     hasStatusRow,
@@ -79,7 +81,8 @@ const subscribeNativeTop = listener => {
  * clock. Detail views and sheets keep their own rows there, so they leave `allowRow` off.
  *
  * `rowIfClipped` (AT-3322): the phone top bar only. Where its capsules would need a scrolling column
- * (not even at 32px with Gold in the ⋯ panel), it stays out of the column and keeps its own row.
+ * (not even at 32px with Gold in the ⋯ panel), it stays out of the column and keeps its own row. The
+ * same where a Live Activity leaves the strip across the top too narrow for its buttons (AT-3377).
  *
  * `leftColumn` (AT-3322 follow-up): the closed Duo turned 180° in landscape has its empty inset on the
  * left (hasLeftStatusColumn). `'draw'` (the phone top bar) puts the capsules there, mirrored
@@ -100,6 +103,7 @@ export default function useStatusColumn({
 } = {}) {
     useWindowSize()
     const nativeTop = useSyncExternalStore(subscribeNativeTop, getNativeStatusColumnTop, () => null)
+    const nativeRowWidth = useSyncExternalStore(subscribeNativeTop, getNativeStatusRowSystemWidth, () => null)
     const insets = typeof window === 'undefined' ? null : getSafeAreaInsets()
     const inRightColumn = enabled && !!insets && hasStatusColumn(insets.right)
     const inRow = enabled && allowRow && !!insets && hasStatusRow(insets)
@@ -125,15 +129,17 @@ export default function useStatusColumn({
     // AT-3322: a top bar whose buttons would only fit a clipped, scrolling column keeps its row
     // instead, so its navigation never disappears. Not while typing: the keyboard only shortens the
     // column for a moment, and a row appearing under the caret would move the field.
-    const clipped = rowIfClipped && !!layout && layout.maxHeight != null && !keyboardVisible
+    const row = inRow ? getStatusRowGeometry(insets, window.innerWidth, undefined, nativeRowWidth) : null
+    const clipped =
+        rowIfClipped &&
+        (row ? row.width < getStatusRowMinWidth(groups) : !!layout && layout.maxHeight != null && !keyboardVisible)
     const claims = wantsColumn && !clipped
     const owner = useColumnClaim(claims)
     // A yielding claimer holds the left column without drawing in it: it keeps its own row.
     if (!claims || (inLeftColumn && !drawsLeft)) return { inColumn: false, owner: false }
     // The row sits in the status bar's own strip, above everything the keyboard can cover, and has
     // room for every button at the full touch size, Gold included.
-    if (inRow) {
-        const row = getStatusRowGeometry(insets, window.innerWidth)
+    if (row) {
         return {
             inColumn: true,
             row: true,

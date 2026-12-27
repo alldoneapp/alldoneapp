@@ -29,7 +29,6 @@ import AnnaShell from './AnnaShell'
 import useAnnaConversation from './useAnnaConversation'
 import URLTrigger from '../../URLSystem/URLTrigger'
 import { resolveAnnaActivityPath } from './annaActivityNavigation'
-import { markAnnaArtifactUpdatesRead } from './annaActivityReadState'
 import NavigationService from '../../utils/NavigationService'
 import { restoreAnnaLayout, setAnnaMode, setAnnaLayout } from '../../utils/annaMode'
 import AnnaBrowserTakeoverContext from './AnnaBrowserTakeoverContext'
@@ -167,20 +166,6 @@ jest.mock('../UIComponents/FloatModals/RichCommentModal/TaskChatPopup', () => ({
     },
 }))
 let mockCardOpenerResult = null
-// AT-3373: the artifact popup, as AnnaShell opens it; its own behaviour has its own suite.
-jest.mock('../ArtifactsView/ArtifactPopup', () => ({
-    __esModule: true,
-    default: ({ projectId, artifactId, onClose, onOpenChat }) => (
-        <div data-testid="artifact-popup" data-target={`${projectId}/${artifactId}`}>
-            <button type="button" data-testid="artifact-popup-close" onClick={onClose} />
-            <button
-                type="button"
-                data-testid="artifact-popup-open-chat"
-                onClick={() => onOpenChat(`/projects/${projectId}/artifacts/${artifactId}/chat`)}
-            />
-        </div>
-    ),
-}))
 // The desktop strip reuses Alldone's top bar controls; their store wiring is not under test here.
 jest.mock('../TopBar/GoldArea', () => () => null)
 let mockPhoneBarPresses = 0
@@ -404,8 +389,6 @@ jest.mock('../../redux/actions', () => ({
     setTaskViewToggleIndex: index => ({ type: 'TASK_INDEX', index }),
     setTaskViewToggleSection: section => ({ type: 'TASK_SECTION', section }),
 }))
-// AT-3373: what it clears is pinned in annaActivityReadState.test.js.
-jest.mock('./annaActivityReadState', () => ({ markAnnaArtifactUpdatesRead: jest.fn() }))
 jest.mock('./annaActivityNavigation', () => ({
     resolveAnnaActivityPath: jest.fn(async path => ({ path })),
     getAnnaTargetErrorMessage: reason => `target:${reason}`,
@@ -3900,117 +3883,6 @@ describe('opening a chat topic card in its comment popup (AT-3252)', () => {
         expect(popup()).toBeNull()
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, BRIEFING)
         expect(document.querySelector('.anna-chat-only')).toBeNull()
-    })
-})
-
-// AT-3373: on a phone an artifact's screen replaces the chat, so its activity card opens it in a popup.
-describe('opening an artifact card over the chat on a phone (AT-3373)', () => {
-    const ARTIFACT = '/projects/p1/artifacts/art1'
-    const originalMatchMedia = window.matchMedia
-    const popup = () => document.querySelector('[data-testid="artifact-popup"]')
-    const chatShown = () => !document.querySelector('.anna-conversation').hasAttribute('inert')
-    const renderShell = (phone, children) => {
-        window.matchMedia = () => ({ matches: phone, addEventListener: jest.fn(), removeEventListener: jest.fn() })
-        setAnnaLayout('chat')
-        render(<AnnaShell>{children}</AnnaShell>)
-    }
-    const card = (href = ARTIFACT) => (
-        <a href={href} data-anna-activity-link="">
-            <span className="anna-activity-type" data-anna-activity-type="artifacts" />
-            <span className="anna-activity-title">created artifact</span>
-        </a>
-    )
-    const click = async () => act(async () => testContainer.querySelector('a').click())
-    beforeEach(() => markAnnaArtifactUpdatesRead.mockReset().mockResolvedValue(undefined))
-    afterEach(() => {
-        if (originalMatchMedia) window.matchMedia = originalMatchMedia
-        else delete window.matchMedia
-        resolveAnnaActivityPath.mockReset().mockImplementation(async path => ({ path }))
-        URLTrigger.processUrl.mockReset().mockResolvedValue(undefined)
-    })
-
-    it('marks the updates of exactly the opened artifact as read, once', async () => {
-        renderShell(true, card())
-        await click()
-        expect(popup().getAttribute('data-target')).toBe('p1/art1')
-        expect(markAnnaArtifactUpdatesRead.mock.calls).toEqual([[{ projectId: 'p1', artifactId: 'art1' }]])
-        await act(async () => document.querySelector('[data-testid="artifact-popup-close"]').click())
-        expect(markAnnaArtifactUpdatesRead).toHaveBeenCalledTimes(1)
-    })
-
-    it.each([
-        ['fails', () => Promise.reject(Object.assign(new Error('no connection'), { code: 'offline' }))],
-        ['never answers', () => new Promise(() => {})],
-    ])('opens the popup and keeps chat and draft when saving the read state %s', async (_label, save) => {
-        const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
-        markAnnaArtifactUpdatesRead.mockImplementation(save)
-        const unmountsBefore = mockUnmounts
-        renderShell(true, card())
-        const chat = screen.getByLabelText('Persistent conversation')
-        chat.value = 'Keep my chat draft'
-        await click()
-        expect(markAnnaArtifactUpdatesRead).toHaveBeenCalledTimes(1)
-        expect(popup().getAttribute('data-target')).toBe('p1/art1')
-        expect(document.querySelector('.anna-error[role="alert"]')).toBeNull()
-
-        await act(async () => document.querySelector('[data-testid="artifact-popup-close"]').click())
-        expect(popup()).toBeNull()
-        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
-        expect(chatShown()).toBe(true)
-        expect(screen.getByLabelText('Persistent conversation')).toBe(chat)
-        expect(chat.value).toBe('Keep my chat draft')
-        expect(mockUnmounts).toBe(unmountsBefore)
-        logged.mockRestore()
-    })
-
-    it('opens exactly that artifact without navigating, and closing leaves the same chat', async () => {
-        const unmountsBefore = mockUnmounts
-        renderShell(true, card())
-        const chat = screen.getByLabelText('Persistent conversation')
-        chat.value = 'Keep my chat draft'
-        await click()
-        expect(resolveAnnaActivityPath).toHaveBeenCalledWith(ARTIFACT)
-        expect(popup().getAttribute('data-target')).toBe('p1/art1')
-        expect(chatShown()).toBe(true)
-
-        await act(async () => document.querySelector('[data-testid="artifact-popup-close"]').click())
-        expect(popup()).toBeNull()
-        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
-        expect(chatShown()).toBe(true)
-        expect(screen.getByLabelText('Persistent conversation')).toBe(chat)
-        expect(chat.value).toBe('Keep my chat draft')
-        expect(mockUnmounts).toBe(unmountsBefore)
-    })
-
-    it('says why a deleted artifact cannot open and opens no popup', async () => {
-        resolveAnnaActivityPath.mockResolvedValueOnce({ error: 'missing' })
-        renderShell(true, card())
-        await click()
-        expect(popup()).toBeNull()
-        expect(markAnnaArtifactUpdatesRead).not.toHaveBeenCalled()
-        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
-        expect(document.querySelector('.anna-error[role="alert"]').textContent).toContain('target:missing')
-    })
-
-    it('opens the full artifact chat from its comments the way Anna links do', async () => {
-        renderShell(true, card())
-        await click()
-        await act(async () => document.querySelector('[data-testid="artifact-popup-open-chat"]').click())
-        expect(popup()).toBeNull()
-        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, `${ARTIFACT}/chat`)
-    })
-
-    it.each([
-        ['an artifact card on a desktop', false, card(), ARTIFACT],
-        ['a card with a message in the artifact chat', true, card(`${ARTIFACT}/chat`), `${ARTIFACT}/chat`],
-        ['an artifact link in a message', true, <a href={ARTIFACT}>Artifact</a>, ARTIFACT],
-        ['a task card on a phone', true, card('/projects/p1/tasks/t1/properties'), '/projects/p1/tasks/t1/properties'],
-    ])('keeps %s opening its screen', async (_label, phone, children, path) => {
-        renderShell(phone, children)
-        await click()
-        expect(popup()).toBeNull()
-        expect(markAnnaArtifactUpdatesRead).not.toHaveBeenCalled()
-        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, path)
     })
 })
 

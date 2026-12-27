@@ -20,10 +20,10 @@ final class AppAppearancePlugin: CAPInstancePlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getStatusColumnTop", returnType: CAPPluginReturnPromise)
     ]
 
-    private let readStatusColumnTop: () -> Double?
+    private let readStatusBar: () -> StatusColumnInsetObserver.Reading
 
-    init(readStatusColumnTop: @escaping () -> Double? = { nil }) {
-        self.readStatusColumnTop = readStatusColumnTop
+    init(readStatusBar: @escaping () -> StatusColumnInsetObserver.Reading = { .init() }) {
+        self.readStatusBar = readStatusBar
         super.init()
     }
 
@@ -42,11 +42,10 @@ final class AppAppearancePlugin: CAPInstancePlugin, CAPBridgedPlugin {
 
     @objc func getStatusColumnTop(_ call: CAPPluginCall) {
         DispatchQueue.main.async { [weak self] in
-            if let top = self?.readStatusColumnTop() {
-                call.resolve(["top": top])
-            } else {
-                call.resolve(["top": NSNull()])
-            }
+            let reading = self?.readStatusBar() ?? .init()
+            let top: Any = reading.top ?? NSNull()
+            let rowSystemWidth: Any = reading.rowSystemWidth ?? NSNull()
+            call.resolve(["top": top, "rowSystemWidth": rowSystemWidth])
         }
     }
 }
