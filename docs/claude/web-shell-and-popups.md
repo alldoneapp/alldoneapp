@@ -1573,8 +1573,8 @@ header rows and a one-row workflow bar.
   AT-3352), so leave `layout` unset there. Tests:
   `CommentPopupWorkflowControls.test.js` (slim bar block), `WorkflowBarButtons.test.js`,
   `TagListSharedActions.test.js`, `TaskHeaderOverflow*.test.js`, `HeaderSharedChat.test.js`.
-- `accessibilityHint` is dropped by react-native-web 0.21. Use `accessibilityState` (`expanded`)
-  or the label instead.
+- `accessibilityHint` and `accessibilityState` are dropped by react-native-web 0.21. Use the
+  `aria-*` props (`aria-checked`, `aria-expanded`) or the label instead. Found in the global search filter chips, whose checked state never reached the DOM (AT-3371).
 
 ## Assistant header focus pick: project-list order, calmer reel (AT-3085, 2026-11-18)
 
@@ -2176,8 +2176,8 @@ showGold`) so navigation + notifications fit above the lifted "+". Where they st
   divider filled it, and no result showed while typing. `globalSearchSheetLayout.js`
   `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, divider and × (beside
   the column the × stays, in the column) and shows the chips as one horizontally scrolling row
-  (`SearchFilterChips singleRow`). Hiding the chips as well left Karsten no way to reach "Include
-  archived" and the other filters while typing (2026-12-14). The scrim, a swipe and Escape still
+  (`SearchFilterChips singleRow`). Hiding the chips as well left Karsten no way to reach the
+  archived filter and the others while typing (2026-12-14). The scrim, a swipe and Escape still
   close the sheet, and the full layout returns when the keyboard goes.
   Add Task fits as it is (title, project row, input and buttons in about 265px).
 - **Popup presentation on both Duo orientations (AT-3296).** `isSheetPresentation` uses the
