@@ -389,9 +389,9 @@ async function closeChat(page) {
     else await pickScreen(page, 'alldone')
     await page.locator('.anna-fullscreen').waitFor()
 }
-// Desktop: from the chat alone to Both. Only the dropdown and a click in the chat open it (AT-3361, AT-3366).
+// Desktop: from the chat alone to Both. Only this button and a click in the chat open it (AT-3361).
 async function openBoth(page) {
-    await pickScreen(page, 'split')
+    await page.getByTestId('anna-open-both').click()
     await page.locator('.anna-stage-bar').waitFor()
 }
 async function selectWorkspaceSurface(page, surface) {
@@ -786,7 +786,7 @@ async function checkLaunchLayout(page, width) {
     await expectShown('chat', 'Start')
     if (wide) {
         await openBoth(page)
-        await expectShown('split', 'Both in the dropdown')
+        await expectShown('split', 'The Both button')
         await page.goto(`${origin}/`)
         await expectShown('chat', 'Both is not restored by a start')
         await openBoth(page)

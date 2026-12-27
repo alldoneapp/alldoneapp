@@ -188,3 +188,44 @@ it('cleans attachments, mention metadata and markup and bounds long previews', (
     )
     expect(annaActivityPreview('x'.repeat(400))).toBe('x'.repeat(239) + '…')
 })
+
+describe('whose avatar a card shows (AT-3367)', () => {
+    const chatNotice = { id: 'chat/p1/chat1/message1', kind: 'chat' }
+    const message = data => {
+        mockDocs['chatObjects/p1/chats/chat1'] = { title: 'Sprintplanung', type: 'tasks' }
+        mockDocs['chatComments/p1/tasks/chat1/comments/message1'] = { commentText: 'Fertig.', ...data }
+    }
+
+    it('keeps the id of a loaded assistant and of one from a project that is not loaded', async () => {
+        expect(await loadAnnaActivityContent(feed, 'u1')).toMatchObject({ actorAssistantId: 'anna' })
+        findAssistantAuthor.mockResolvedValue({ uid: 'delegate', displayName: 'Reviewer' })
+        const content = await loadAnnaActivityContent(
+            { ...feed, id: 'feed/p1/tasks/task1/feed2', source: { ...feed.source, creatorId: 'delegate' } },
+            'u1'
+        )
+        expect(content).toMatchObject({ actorName: 'Reviewer', actorAssistantId: 'delegate' })
+    })
+
+    it('keeps the id a message names as its assistant author, even when the profile is gone', async () => {
+        message({ creatorId: 'removed', fromAssistant: true })
+        expect(await loadAnnaActivityContent(chatNotice, 'u1')).toMatchObject({
+            actorName: '',
+            actorAssistantId: 'removed',
+        })
+    })
+
+    it('never calls a person an assistant', async () => {
+        message({ creatorId: 'u1' })
+        mockState.loggedUser.displayName = 'Karsten'
+        expect(await loadAnnaActivityContent(chatNotice, 'u1')).toMatchObject({
+            actorName: 'Karsten',
+            actorAssistantId: '',
+        })
+        message({ creatorId: 'daniela' })
+        mockDocs['users/daniela'] = { displayName: 'Daniela' }
+        expect(await loadAnnaActivityContent(chatNotice, 'u1')).toMatchObject({
+            actorName: 'Daniela',
+            actorAssistantId: '',
+        })
+    })
+})

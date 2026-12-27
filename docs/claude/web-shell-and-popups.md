@@ -323,7 +323,8 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   Marked only while the chat is on screen: filled and framed with Anna alone, a ring around the photo
   beside Alldone; closed (the chat's ✕ ends assistant mode) it is a plain row with no fill or border.
   Anna alone has no ✕ (she is a mode, not an
-  overlay, left through the sidebar); Both is in the dropdown of her header (AT-3366, below). In Both each side closes with its ✕ (2026-11-21): the chat's
+  overlay, left through the sidebar); her header has the two-columns button that opens Both
+  (`anna-open-both`). In Both each side closes with its ✕ (2026-11-21): the chat's
   (`anna-chat-close`, AnnaShell's `closeChat`) leaves Alldone alone, the one at the right of the bar above
   the screen (`anna-screen-close` in `.anna-stage-bar`, "Close %{screen}") leaves Anna alone. Desktop only,
   not when `narrow`. **AT-3308 (2026-12-17, decided with the product owner after IMG_0281):** the chat card
@@ -739,7 +740,7 @@ notes below.
 
 **Both only opens by a click (AT-3361, 2026-12-27).** Product owner: the app never turns Both on by itself; it
 opens only from a click in the chat (a link, a card, "Open" on what the assistant wants to show, a
-browser takeover, "View Premium") or from Both in the dropdown (AT-3366, below). Everything else that opens
+browser takeover, "View Premium") or from the Both button (`anna-open-both`). Everything else that opens
 the assistant opens it alone (`setAnnaLayout('chat')`; `setAnnaMode(true)` means Both, so never use it
 to "open the assistant"):
 
@@ -756,20 +757,6 @@ to "open the assistant"):
 
 Pinned by "Both only opens by a click" in `AnnaShell.test.js`, `annaMode.test.js` and
 `browser-tests/at3356`.
-
-**Chat and Both in one dropdown (AT-3366, 2026-12-27, decided with the product owner).** The round
-two-columns button beside the "Chat" dropdown (`anna-open-both`) is gone. `AnnaScreenPicker` takes
-`views`: Chat and Both head its menu as a list of their own, above "Show on screen" with the screens.
-
-- The menu is the same with Anna alone and in Both, so either is one pick from the other. Each list has
-  its own check mark: in Both, "Both" and the screen beside the chat are both marked; while a screen covers
-  the chat in Anna's one card, only that screen is.
-- The button keeps naming what it did: "Chat" with Anna alone, the screen (e.g. "Alldone") in Both.
-- Chat picked in Both does what the screen's ✕ does and also focuses the chat; both ✕ stay.
-- The `views` show exactly where the button did, and in Both where the ✕ shows (`sidebarCardSwitches`, not
-  `narrow`). A window too narrow for Both, a phone and shared links keep the plain list without Both.
-
-Pinned by "Chat and Both in the dropdown (AT-3366)" in `AnnaShell.test.js` and `browser-tests/at3366`.
 
 **Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top
@@ -1030,7 +1017,8 @@ reducer now falls back to the logged user. Pinned by `annaActivityNavigation.tes
 
 **Activity rows are cards (AT-3046, variant C).** Chosen by the product owner from four drafts
 (A compact list, B bundled block, C cards, D digest). Each `AnnaActivityGroup` is one card, and the
-whole card is the link (no arrow). The order is: `Project · Actor` (blue, only when needed), then
+whole card is the link (no arrow). The order is: `Project · Actor` (only when needed; a colour chip
+and avatars since AT-3367, see below), then
 title with the time on the same line, then up to 2 lines of preview, then small blue type labels
 at the bottom (`💬 Antwort` / `%{count} Antworten` for chat messages, `✓ <action>` for feed
 changes). The icon is the icon font glyph in `data-icon`, drawn by `::before`, so the label stays
@@ -1146,6 +1134,23 @@ actions/links or the red of unread, and never a glyph of the action labels (`che
 `AnnaActivityNotice.test.js` and `annaActivityGroups.test.js` and `browser-tests/at3046` (now 9
 cards incl. a note and a topic: badge present, left of and centred on the title, clear of the
 read button, colours; dark/light at 300/380/560px).
+
+**The project's colour and the assistant's avatar on a card (AT-3367, 2026-12-27).** Decided with the
+product owner: the `Project · Actor` line is a chip in the project's colour (dot and border `MARKER`,
+fill `PROJECT_ITEM_SECTION_ACTIVE`) followed by each assistant's 18px avatar and name. It still shows only
+when project or actor differ from the thread's (`isForeignAnnaActivity`), and the red/grey edge (read
+state) and the grey type badge keep their meaning. Names are always there, in `--anna-ink`, never the
+colour alone, and wrap under the chip on a narrow card. With this line the card is a CSS grid, so the
+badge stays on the title line however many lines the names take. Fallbacks: a project without a valid
+colour has the default one, a project the session does not know a grey chip, an assistant without a
+photo or profile the generic avatar, a person only the name. The saved content keeps the author's id
+as `actorAssistantId` ('' for a person), never the picture: `useGetUserPresentationData` reads the
+current profile, also of a project that is not loaded. A card saved before has no id; it is read once
+more when it shows the line, and only the id is added (`history.enrich`). Never match an assistant by
+name. The id stays in the browser: the shared timeline and the assistant context do not carry it. The
+card's root is a `div`, because the avatar renders `div`s, which a `p` may not contain. Pinned by the
+AT-3367 blocks of `AnnaActivityNotice.test.js`, `annaActivityContent.test.js` and
+`annaActivityHistory.test.js`, and by `browser-tests/at3367`.
 
 **A notification that asks for an answer opens the task's comment popup in place (AT-3244, 2026-12-09).**
 Decided with the product owner. Three entry points open `TaskChatPopup`
@@ -2278,10 +2283,6 @@ no confirmation, and Cmd/Ctrl+Z brings the text back.
   runs onChangeText(''), lands in the undo stack, and carries **no inserted '\n'**. Never use
   `setContents` for it: title inputs treat an inserted breakline as Enter
   (`forceTriggerEnterActionForBreakLines`) and would submit. Opt out with `hideClearButton`.
-  The band centres the × on the FIRST text line. Its default `top: 6` assumes the shared ~5px editor
-  padding; a host that removes that padding passes `clearButtonTop`. The Anna composer (`padding: 0`
-  in `anna.css`) passes 0: with 6 the × hung 6px low, cut off by the 24px field and close to Send
-  (AT-3370). Pinned by `AnnaChatComposer.test.js` and `browser-tests/at3370`.
 - **react-native `TextInput`** (~55 files): `utils/WebShims/reactNative.js` exports
   `clearableTextInput.js`, which wraps every TextInput in a View. That View takes the placement
   keys of the style (margins, flex, width limits, absolute position); the input keeps its look,

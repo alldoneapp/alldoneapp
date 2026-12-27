@@ -1361,25 +1361,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
           ]
         : screenOptions
     const pickerValue = singlePane && !visibleWorkspace ? 'chat' : vmSurface ? 'vms' : surface
-    // AT-3366: where Both is available (a wide window), Chat and Both head the same menu as a group of
-    // their own, in Anna alone and in Both, so either is one pick away from the other.
-    const viewOptions =
-        sidebarCardSwitches && active && !narrow
-            ? [
-                  { value: 'chat', label: translate('Chat'), icon: 'message-circle' },
-                  { value: 'split', label: translate('Both'), icon: 'columns' },
-              ]
-            : undefined
-    const pickerView = splitSideBySide ? 'split' : frontPane === 'chat' ? 'chat' : null
-    const pickInMenu = next => {
-        if (next === 'split') return selectLayout('split')
-        if (next !== 'chat') return selectSurface(next)
-        if (!splitSideBySide) return backToChat()
-        // From Both, Chat closes the screen like its X, and puts the focus in the chat like Chat does
-        // everywhere else in this menu.
-        focusAfterSwitch.current = 'chat'
-        selectLayout('chat')
-    }
     // What is in front: the chat, Alldone (plain, or alone on a single pane),
     // both, or another screen (null).
     const shownLayout =
@@ -1479,10 +1460,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     <AnnaScreenPicker
                         options={pickerOptions}
                         value={pickerValue}
-                        views={viewOptions}
-                        view={pickerView}
                         label={pickerValue === 'chat' ? translate('Chat') : vmSurface ? translate('VMs') : surfaceLabel}
-                        onSelect={pickInMenu}
+                        onSelect={next => (next === 'chat' ? backToChat() : selectSurface(next))}
                         getViewport={() => rectViewport(chatPane.current?.getBoundingClientRect?.())}
                     />
                 )}
@@ -1496,6 +1475,22 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                         onClick={openSelectedAppInNewTab}
                     >
                         <Icon name="new-window" size={18} color="currentColor" />
+                    </button>
+                )}
+                {/* AT-3121: with the "Sections on top" sidebar, Anna alone opens
+                    Both from here (two columns; not where the window is too narrow for both) and has no
+                    close button. In Both the chat uses the full height without a header and the right
+                    stage bar carries the screen picker and its X. */}
+                {sidebarCardSwitches && active && !narrow && chatOnly && (
+                    <button
+                        type="button"
+                        className="anna-pane-toggle"
+                        aria-label={translate('Both')}
+                        title={translate('Both')}
+                        data-testid="anna-open-both"
+                        onClick={() => selectLayout('split')}
+                    >
+                        <Icon name="columns" size={18} color="currentColor" />
                     </button>
                 )}
                 {mobile && (
@@ -1829,8 +1824,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                 <AnnaScreenPicker
                                     options={pickerOptions}
                                     value={pickerValue}
-                                    views={viewOptions}
-                                    view={pickerView}
                                     label={
                                         pickerValue === 'chat'
                                             ? translate('Chat')
@@ -1839,7 +1832,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                               : surfaceLabel
                                     }
                                     align="center"
-                                    onSelect={pickInMenu}
+                                    onSelect={next => (next === 'chat' ? backToChat() : selectSurface(next))}
                                     getViewport={() => rectViewport(workspaceStage.current?.getBoundingClientRect?.())}
                                 />
                             </div>
