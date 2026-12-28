@@ -9,6 +9,13 @@ import { isPreparingShellUpdate, subscribeShellUpdatePreparation } from '../../.
 // An idle app switches within ~300ms; a notice for that would only flash.
 export const SHELL_UPDATE_NOTICE_DELAY_MS = 400
 
+export const PreparingUpdateCard = () => (
+    <View style={localStyles.card} role="status" aria-live="polite" testID="shell-update-notice">
+        <Spinner containerSize={24} spinnerSize={16} containerColor={colors.Grey200} />
+        <Text style={[styles.subtitle1, localStyles.text]}>{translate('Preparing update')}</Text>
+    </View>
+)
+
 /**
  * iOS shell: shown between the tap on Reload and the switch to the new version, which waits for
  * Firestore to stop (utils/shellOtaUpdater.js). It covers the app because Firestore is already
@@ -35,12 +42,7 @@ export default function ShellUpdateNotice() {
 
     return (
         <View style={[localStyles.cover, visible && localStyles.dimmed]} testID="shell-update-cover">
-            {visible && (
-                <View style={localStyles.card} role="status" aria-live="polite" testID="shell-update-notice">
-                    <Spinner containerSize={24} spinnerSize={16} containerColor={colors.Grey200} />
-                    <Text style={[styles.subtitle1, localStyles.text]}>{translate('Preparing update')}</Text>
-                </View>
-            )}
+            {visible && <PreparingUpdateCard />}
         </View>
     )
 }

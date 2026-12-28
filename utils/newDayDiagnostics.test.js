@@ -37,6 +37,17 @@ it('keeps the original reload time and reason for replay after navigation, witho
     expect(localStorage.getItem('alldone.newDayDiagnostics.v1')).toBe('[]')
 })
 
+// AT-3384: an error while the iOS shell switches bundles can only be reported from here.
+it('sends the message and stack of an error that happened during the update switch', async () => {
+    recordNewDayEvent('shell-update-crash', { errorCode: 'TypeError', errorMessage: 'broken', errorStackTrace: 'at x' })
+    await settle()
+    expect(reportNewDayStatisticsError.mock.calls[0][0]).toMatchObject({
+        code: 'TypeError',
+        message: 'broken',
+        stack: 'at x',
+    })
+})
+
 it('does not send an old account journal from a newly signed-in account', async () => {
     recordNewDayEvent('confirmation-local', { userId: 'u1', acknowledgedDate: 100 })
     await settle()

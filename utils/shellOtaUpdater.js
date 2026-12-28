@@ -239,6 +239,31 @@ export const subscribeShellUpdatePreparation = listener => {
     return () => switchListeners.delete(listener)
 }
 
+// True from the moment Firestore is told to stop until the page is gone. Unlike `switchingBundle` it
+// stays true when the switch fails, because the caller then reloads the page: this Firestore client
+// never works again.
+let replacingPage = false
+export const isShellUpdateReplacingPage = () => replacingPage
+
+/**
+ * AT-3384: a component that starts a listener while the page is being replaced (the startup
+ * listeners mount about five seconds after a cold start, which is when Reload gets tapped). The SDK
+ * throws synchronously from the moment `terminate()` is called, so the throw leaves the effect and
+ * reaches the error boundary. It is a consequence of the switch, not a defect. Any other error, and
+ * this one outside a switch, is a real failure.
+ */
+export const isShellUpdateTeardownError = error =>
+    replacingPage &&
+    error?.code === 'failed-precondition' &&
+    /client has already been terminated/i.test(error?.message || '')
+
+// The page is still here long after it should have been replaced: let the next Reload try again
+// (`switchingBundle` would swallow it).
+export const abandonShellUpdateSwitch = () => {
+    replacingPage = false
+    setSwitchingBundle(false)
+}
+
 /**
  * Switches to the queued bundle NOW. Only for a reload the user asked for (the Reload of the
  * update popup or the sidebar refresher, the daily reload, the error boundary): all of them reload
@@ -262,6 +287,7 @@ export const applyQueuedShellUpdate = async (updater = getUpdaterPlugin()) => {
     if (!bundleId) return false
 
     setSwitchingBundle(true)
+    replacingPage = true
     const firestoreStopped = await shutDownFirestore()
     // Either way this page is about to be replaced; the next one checks its Firestore early.
     markShellUpdateReload()

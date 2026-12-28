@@ -1124,3 +1124,16 @@ Fails on the unfixed code (`desktop with banner: toolbar overlaps the editor`).
 ```bash
 NODE_PATH=/tmp/pw/node_modules node browser-tests/at3218/run.js [--screenshots /tmp/at3218]
 ```
+
+### `at3384/` — Reload on the iOS update card never ends on the crash page
+
+The green update card, `deleteCacheAndRefresh`, the OTA updater, the error boundary and `InitLoadView`
+with the real Firebase SDK and its IndexedDB cache; the native updater plugin and the account are fakes,
+and every non-local request is aborted. `terminate()` takes 2.5s, so the deferred startup listeners
+mount while Firestore is shutting down. Checks: update notice instead of the crash page and one journal
+entry; a quiet switch is unchanged; a real defect during and without a switch still shows the crash page.
+`--webkit` for WebKit; `--before` only records what an unfixed build shows.
+
+```bash
+NODE_PATH=/tmp/pw/node_modules node browser-tests/at3384/run.js [--webkit]
+```

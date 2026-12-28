@@ -261,6 +261,21 @@ cache read both silent for 5s means the SDK queue is blocked: the client is repl
 with a bad connection, which gets the ordinary transport restart, never a reload. The replacement
 page carries no marker, so this cannot loop.
 
+**A listener that starts during the switch is not a crash** (AT-3384, 2026-12-28). The SDK throws "The
+client has already been terminated." synchronously from the moment `terminate()` is called, also while
+it is still running. React keeps mounting components in that window, and most `watch*` functions attach
+their listener directly in an effect, so the throw reached `utils/ErrorBoundary.js`: the crash page,
+whose "Reload app" did nothing because the switch was already running, and then the new version after
+all. Typical trigger: `InitLoadView` mounts its deferred listeners 2.5s after the first tasks, about
+five seconds after a cold start, when the update card gets tapped. The boundary now shows
+`ShellUpdateScreen` ("Preparing update") for exactly that error (`isShellUpdateTeardownError`: this
+message, only while `isShellUpdateReplacingPage()`). Every other error still gets the crash page. If the
+page is still there after 30s, the crash page comes back and its Reload starts a new switch.
+`registerError` writes through the terminated client, so none of this was ever in `runtimeErrors`;
+errors during the switch now go through the lifecycle journal (`shell-update-teardown` once per page,
+`shell-update-crash` for anything else). Pinned in `utils/ErrorBoundary.shellUpdate.test.js` and
+`browser-tests/at3384` (real SDK, Chromium and WebKit).
+
 **A mandatory release waits for its bundle in the shell too** (2026-12-14). `info/version.isMandatory`
 is only ever set by hand (deploys bump the version without it); in browsers it still raises the
 blocking "needs to reload" popup at once. In the shell `Observers.js` used to do the same, and its

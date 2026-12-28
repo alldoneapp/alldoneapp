@@ -4,8 +4,6 @@ const {
     normalizeContentForChatCompletions,
     toChatCompletionsMessages,
 } = require('./openRouterChatClient')
-const { isModelOutputCutOffError } = require('./modelOutputCutOff')
-const { isTransientModelError } = require('./transientModelErrors')
 
 /** Turn a plain array into the async iterable the converter consumes, with no SDK or HTTP layer. */
 async function* asStream(chunks) {
@@ -579,20 +577,6 @@ describe('streamOpenRouterChat retries a transiently broken stream (AT-2870)', (
             )
 
             expect(create).toHaveBeenCalledTimes(2)
-        })
-
-        test('reports tool arguments that are cut off twice as an error the caller can recognise', async () => {
-            const broken = () => rawStream([toolCall('{"body":"Halb', 'tool_calls')])
-            const { client, create } = fakeClient(broken(), broken())
-
-            const error = await open(client, { bufferOutput: true })
-                .then(collect)
-                .catch(caught => caught)
-
-            expect(create).toHaveBeenCalledTimes(2)
-            expect(error.message).toBe('OpenRouter cut off the arguments of write_page')
-            expect(isModelOutputCutOffError(error)).toBe(true)
-            expect(isTransientModelError(error)).toBe(false)
         })
 
         test('does not use up the retries of a broken connection', async () => {

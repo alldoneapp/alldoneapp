@@ -44,7 +44,6 @@ const { FieldValue } = require('firebase-admin/firestore')
 const crypto = require('crypto')
 
 const { HEARTBEAT_PROMPT_MAX_RUN_WALL_CLOCK_MS } = require('../Assistant/assistantRunLimits')
-const { isModelOutputCutOffError } = require('../Assistant/modelOutputCutOff')
 const { isTransientModelError } = require('../Assistant/transientModelErrors')
 const {
     advanceKnowledgeCursor,
@@ -131,16 +130,6 @@ const WIKI_INGEST_RESEARCH_CONTEXT_BYTE_LIMIT = 400000
 // normal answer: rewriting a large page takes up to ~31,000 tokens with its reasoning (measured
 // 2026-12-08 to 12-18), and the first cap of 16,384 cut those calls off mid-JSON and failed the run.
 const WIKI_INGEST_MAX_OUTPUT_TOKENS = 49152
-// An answer that still hits that limit ends its conversation, not the run: the work is asked for
-// again in a smaller piece, and what does not fit even then waits for another night. A run where
-// this keeps happening has a different problem and fails, so it cannot go on spending Gold.
-const MAX_CUT_OFF_CONVERSATIONS_PER_RUN = 8
-const POSTPONED_SOURCE_RETRY_DELAY_MS = 12 * 60 * 60 * 1000
-const MAX_POSTPONED_SOURCE_ATTEMPTS = 3
-const SHORTER_ANSWERS_INSTRUCTION =
-    'A previous attempt at this was cut off because a single answer became too long. Think briefly, change only one page per answer and keep every page compact.'
-const SMALLER_PAGES_INSTRUCTION =
-    'Do not rewrite a very long page in one piece: put new knowledge on a smaller page of its own and link to it.'
 const MAX_SAME_REVISION_READS_PER_CONVERSATION = 2
 const MAX_CORRECTIONS_IN_PROMPT = 30
 // The project description rides in every conversation of a run, so it is capped like a source card.
@@ -172,19 +161,6 @@ class LintBudgetStop extends Error {}
 function startOfNextMonthUtc(now) {
     const date = new Date(now)
     return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
-}
-
-// Sources whose conversation was cut off even in a small piece: `[{ key, attempts, lastAttemptAt }]`
-// on the wiki document. The cursor has moved past them, so this list is what brings them back.
-function readPostponedSources(value) {
-    return new Map(
-        (Array.isArray(value) ? value : [])
-            .filter(entry => entry && typeof entry.key === 'string' && entry.key)
-            .map(({ key, attempts, lastAttemptAt }) => [
-                key,
-                { key, attempts: Number(attempts) || 1, lastAttemptAt: Number(lastAttemptAt) || 0 },
-            ])
-    )
 }
 
 async function claimIngestLease(db, projectId, leaseId, now) {
@@ -661,9 +637,6 @@ async function runKnowledgeBaseIngest({
         descriptionUpdate: null,
         newsScreening: null,
         goldSpent: 0,
-        // Conversations the output limit cut off, and sources left for another night because of it.
-        cutOffConversations: 0,
-        postponedSources: 0,
         truncated: [],
     }
     // Set only when the description step reached a decision (changed, unchanged, conflict).
@@ -673,7 +646,6 @@ async function runKnowledgeBaseIngest({
     let lintReport = null
     let lintState = null
     let cursor = knowledgeBase.cursor || {}
-    const postponedSources = readPostponedSources(knowledgeBase.postponedSources)
     let stopReason = null
     let moreWork = false
     let runDocWritten = false
@@ -745,40 +717,6 @@ async function runKnowledgeBaseIngest({
         })
     }
 
-    // Resolves to false when the output limit cut the conversation off: the caller decides what to
-    // do without it. Every other error, and one cut-off too many, still ends the run.
-    const conversationUnlessCutOff = async args => {
-        try {
-            await conversation(args)
-            return true
-        } catch (error) {
-            if (!isModelOutputCutOffError(error)) throw error
-            stats.cutOffConversations += 1
-            console.warn('[knowledge base] Conversation cut off by the output limit', {
-                projectId,
-                runId: leaseId,
-                label: args.label,
-                cutOffConversations: stats.cutOffConversations,
-                error: error.message,
-            })
-            if (stats.cutOffConversations >= MAX_CUT_OFF_CONVERSATIONS_PER_RUN) throw error
-            return false
-        }
-    }
-
-    // One page, asked for a second time with shorter answers. `buildArgs` runs per attempt: the
-    // tools count what a conversation has read, and pages written by the first attempt are in the index.
-    const conversationAboutPage = async buildArgs => {
-        const first = buildArgs()
-        if (await conversationUnlessCutOff(first)) return true
-        const second = buildArgs()
-        return conversationUnlessCutOff({
-            ...second,
-            label: `${second.label}-shorter`,
-            systemPrompt: `${second.systemPrompt}\n\n${SHORTER_ANSWERS_INSTRUCTION}`,
-        })
-    }
-
     try {
         if (!ownerUserId) throw new KnowledgeBaseRunStop('no_owner')
         // Security audit 2026-11: the payer must still be a member. Removing a member never touched
@@ -835,9 +773,8 @@ async function runKnowledgeBaseIngest({
             const sources = (await loadSourcesByKeys({ db, projectId, keys: remainingKeys, ...sourceOptions })).sort(
                 (left, right) => left.updatedAt - right.updatedAt || (left.key < right.key ? -1 : 1)
             )
-            let answered = true
             if (sources.length) {
-                answered = await conversationAboutPage(() => ({
+                await conversation({
                     label: `rebuild-${page.slug}`,
                     systemPrompt: buildSystemPrompt({
                         projectName,
@@ -861,11 +798,9 @@ async function runKnowledgeBaseIngest({
                         fieldValue,
                         onChange,
                     }),
-                }))
+                })
             }
             const after = pages.get(page.slug)
-            // Cut off, not declined: the page stays withheld and marked, and the next run tries again.
-            if (!answered && after?.needsRebuild === true) continue
             if (after?.needsRebuild === true && after.archived !== true) {
                 // Nothing left to rebuild from, or the model declined: the page stays gone rather than
                 // coming back with what the withdrawn source said.
@@ -909,8 +844,7 @@ async function runKnowledgeBaseIngest({
                 if (sources.length) {
                     const revisionBefore = Number(page.revision) || 0
                     conversations += 1
-                    // Cut off twice: the page keeps its text, which was fine to show until now.
-                    await conversationAboutPage(() => ({
+                    await conversation({
                         label: `rewrite-${slug}`,
                         systemPrompt: buildSystemPrompt({
                             projectName,
@@ -934,7 +868,7 @@ async function runKnowledgeBaseIngest({
                             fieldValue,
                             onChange,
                         }),
-                    }))
+                    })
                     const after = pages.get(slug)
                     if (after?.archived !== true) {
                         if ((Number(after?.revision) || 0) > revisionBefore) stats.rewritten += 1
@@ -952,95 +886,45 @@ async function runKnowledgeBaseIngest({
         }
 
         // 3. Fold in what changed since the last run.
-        const foldIn = (sources, label, extraInstruction = '') =>
-            conversationUnlessCutOff({
-                label,
-                systemPrompt: buildSystemPrompt({
-                    projectName,
-                    projectDescription,
-                    instructions: knowledgeBase.instructions,
-                    index: buildKnowledgeIndex(withoutManagedNewsPages(pages)),
-                    corrections,
-                    task: `The next message holds source cards for what changed in the project (tasks, goals, notes, contacts, comment threads, artifacts) and for documents and knowledge members added to the wiki. Fold what is worth knowing into the wiki.${extraInstruction}`,
-                }),
-                userPrompt: `Source cards, oldest first:\n\n${sources.map(source => source.text).join('\n\n')}`,
-                tools: createWikiTools({
-                    db,
-                    projectId,
-                    pages,
-                    runId: leaseId,
-                    mode: 'ingest',
-                    allowedSourceKeys: new Set([...sources.map(source => source.key), ...correctionKeys]),
-                    sourceLabels: { ...correctionLabels, ...labelsOf(sources) },
-                    now: clock,
-                    fieldValue,
-                    onChange,
-                }),
-            })
-        // A chunk that is cut off is tried again in halves with shorter answers; the half that is cut
-        // off again is postponed, so the chunks after it are still read tonight.
-        const foldInOrPostpone = async (chunk, label) => {
-            const unread = []
-            if (!(await foldIn(chunk, label))) {
-                const middle = Math.ceil(chunk.length / 2)
-                const halves = [chunk.slice(0, middle), chunk.slice(middle)].filter(half => half.length)
-                for (const [index, half] of halves.entries()) {
-                    const instruction = ` ${SHORTER_ANSWERS_INSTRUCTION} ${SMALLER_PAGES_INSTRUCTION}`
-                    if (!(await foldIn(half, `${label}-part-${index}`, instruction))) unread.push(...half)
-                }
-            }
-            const unreadKeys = new Set(unread.map(source => source.key))
-            // A long document sends several cards under one key.
-            for (const key of new Set(chunk.map(source => source.key))) {
-                const attempts = (postponedSources.get(key)?.attempts || 0) + 1
-                postponedSources.delete(key)
-                if (!unreadKeys.has(key)) continue
-                if (attempts < MAX_POSTPONED_SOURCE_ATTEMPTS) {
-                    postponedSources.set(key, { key, attempts, lastAttemptAt: clock() })
-                } else {
-                    console.warn('[knowledge base] Gave up on a source that keeps being cut off', { projectId, key })
-                }
-            }
-            stats.chunks += 1
-            stats.sources += chunk.length - unread.length
-            stats.postponedSources += unread.length
-        }
-        const postponedSourcesUpdate = () => ({
-            postponedSources: postponedSources.size ? [...postponedSources.values()] : fieldValue.delete(),
-        })
         for (let round = 0; round < MAX_COLLECT_ROUNDS; round++) {
             const collected = await collectSources({ db, projectId, cursor, now: clock(), ...sourceOptions })
             stats.truncated.push(...collected.stats.truncated)
             const chunks = chunkKnowledgeSources(collected.sources, { maxTokens: CHUNK_MAX_TOKENS })
             for (const [chunkIndex, chunk] of chunks.entries()) {
-                await foldInOrPostpone(chunk, `ingest-${round}-${chunkIndex}`)
+                await conversation({
+                    label: `ingest-${round}-${chunkIndex}`,
+                    systemPrompt: buildSystemPrompt({
+                        projectName,
+                        projectDescription,
+                        instructions: knowledgeBase.instructions,
+                        index: buildKnowledgeIndex(withoutManagedNewsPages(pages)),
+                        corrections,
+                        task: 'The next message holds source cards for what changed in the project (tasks, goals, notes, contacts, comment threads, artifacts) and for documents and knowledge members added to the wiki. Fold what is worth knowing into the wiki.',
+                    }),
+                    userPrompt: `Source cards, oldest first:\n\n${chunk.map(source => source.text).join('\n\n')}`,
+                    tools: createWikiTools({
+                        db,
+                        projectId,
+                        pages,
+                        runId: leaseId,
+                        mode: 'ingest',
+                        allowedSourceKeys: new Set([...chunk.map(source => source.key), ...correctionKeys]),
+                        sourceLabels: { ...correctionLabels, ...labelsOf(chunk) },
+                        now: clock,
+                        fieldValue,
+                        onChange,
+                    }),
+                })
+                stats.chunks += 1
+                stats.sources += chunk.length
                 cursor = advanceKnowledgeCursor(cursor, chunk)
-                await db.doc(getKnowledgeBasePath(projectId)).update({ cursor, ...postponedSourcesUpdate() })
+                await db.doc(getKnowledgeBasePath(projectId)).update({ cursor })
             }
             // Everything read in this round was handled, including the documents it skipped.
             cursor = collected.nextCursor
             await db.doc(getKnowledgeBasePath(projectId)).update({ cursor })
             if (collected.exhausted) break
             if (round === MAX_COLLECT_ROUNDS - 1) moreWork = true
-        }
-
-        // What an earlier night postponed, once this run has caught up. Loaded by key, so a source
-        // that is gone or private by now simply drops out.
-        const duePostponedKeys = [...postponedSources.values()]
-            .filter(entry => clock() - entry.lastAttemptAt >= POSTPONED_SOURCE_RETRY_DELAY_MS)
-            .map(entry => entry.key)
-        if (!moreWork && duePostponedKeys.length) {
-            const sources = (await loadSourcesByKeys({ db, projectId, keys: duePostponedKeys, ...sourceOptions })).sort(
-                (left, right) => left.updatedAt - right.updatedAt || (left.key < right.key ? -1 : 1)
-            )
-            const readableKeys = new Set(sources.map(source => source.key))
-            for (const key of duePostponedKeys) if (!readableKeys.has(key)) postponedSources.delete(key)
-            const chunks = chunkKnowledgeSources(sources, { maxTokens: CHUNK_MAX_TOKENS })
-            for (const [index, chunk] of chunks.entries()) {
-                await foldInOrPostpone(chunk, `postponed-${index}`)
-                await db.doc(getKnowledgeBasePath(projectId)).update(postponedSourcesUpdate())
-            }
-            if (!chunks.length) await db.doc(getKnowledgeBasePath(projectId)).update(postponedSourcesUpdate())
         }
 
         // 4. The health check (knowledgeLint.js). The rule-based report whenever pages changed in this
@@ -1068,8 +952,7 @@ async function runKnowledgeBaseIngest({
                     for (const [index, batch] of selectLintBatches(withoutManagedNewsPages(pages), report).entries()) {
                         if (lintEdits.remaining <= 0) break
                         const batchKeys = collectBatchSourceKeys(batch)
-                        // Optional work: a batch that is cut off waits for the next health check.
-                        await conversationUnlessCutOff({
+                        await conversation({
                             label: `lint-${index}`,
                             spendLimit,
                             systemPrompt: buildSystemPrompt({
@@ -1145,7 +1028,7 @@ async function runKnowledgeBaseIngest({
             } else {
                 const decision = {}
                 try {
-                    const answered = await conversationUnlessCutOff({
+                    await conversation({
                         label: 'description',
                         spendLimit,
                         goldSource: DESCRIPTION_GOLD_SOURCE,
@@ -1165,8 +1048,6 @@ async function runKnowledgeBaseIngest({
                                 }),
                         }),
                     })
-                    if (!answered && !decision.result)
-                        stats.descriptionUpdate = { result: 'skipped', reason: 'cut_off' }
                 } catch (error) {
                     if (!(error instanceof LintBudgetStop)) throw error
                     if (!decision.result) stats.descriptionUpdate = { result: 'skipped', reason: 'budget' }
@@ -1434,9 +1315,6 @@ module.exports = {
     CHUNK_MAX_TOKENS,
     MAX_REBUILDS_PER_RUN,
     MAX_CURRENT_STATE_REWRITES_PER_RUN,
-    MAX_CUT_OFF_CONVERSATIONS_PER_RUN,
-    MAX_POSTPONED_SOURCE_ATTEMPTS,
-    POSTPONED_SOURCE_RETRY_DELAY_MS,
     CONTINUE_DELAY_MS,
     TRANSIENT_FAILURE_RETRY_DELAY_MS,
     MAX_TRANSIENT_FAILURE_RETRIES,

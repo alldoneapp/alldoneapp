@@ -80,6 +80,8 @@ export const recordNewDayEvent = (stage, context = {}) => {
         errorCode: context.errorCode,
         elapsedMs: context.elapsedMs,
         detail: context.detail,
+        errorMessage: context.errorMessage && shortText(context.errorMessage, 1000),
+        errorStackTrace: context.errorStackTrace && shortText(context.errorStackTrace, 1500),
         connectionState: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
     }
     save([...read(), entry])

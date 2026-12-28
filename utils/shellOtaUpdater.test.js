@@ -197,7 +197,7 @@ describe('applyQueuedShellUpdate (the Reload of the update popup in the iOS shel
     })
 
     it('leaves the ordinary reload to the caller when nothing is queued', async () => {
-        const { applyQueuedShellUpdate } = load()
+        const { applyQueuedShellUpdate, isShellUpdateReplacingPage } = load()
         for (const next of [null, { id: 'builtin', version: 'builtin' }]) {
             const updater = createUpdater(next)
             await expect(applyQueuedShellUpdate(updater)).resolves.toBe(false)
@@ -205,6 +205,7 @@ describe('applyQueuedShellUpdate (the Reload of the update popup in the iOS shel
         }
         expect(mockDb.terminate).not.toHaveBeenCalled()
         await expect(applyQueuedShellUpdate(null)).resolves.toBe(false)
+        expect(isShellUpdateReplacingPage()).toBe(false)
     })
 
     it('reports a refused switch so the caller still reloads', async () => {
@@ -259,6 +260,29 @@ describe('applyQueuedShellUpdate (the Reload of the update popup in the iOS shel
             expect(updater.set).not.toHaveBeenCalled()
             // The ordinary reload can meet the same IndexedDB lock, so the next page checks too.
             expect(window.localStorage.getItem(SHELL_UPDATE_RELOAD_KEY)).not.toBeNull()
+            console.warn.mockRestore()
+        })
+
+        // AT-3384: the caller now reloads the page, and until then every listener still throws.
+        it('still counts as replacing the page when the switch did not happen', async () => {
+            const { applyQueuedShellUpdate, isShellUpdateReplacingPage, isShellUpdateTeardownError } = load()
+            const terminated = Object.assign(new Error('The client has already been terminated.'), {
+                code: 'failed-precondition',
+            })
+            mockDb.terminate.mockImplementationOnce(() => new Promise(() => {}))
+            jest.spyOn(console, 'warn').mockImplementation(() => {})
+            expect(isShellUpdateTeardownError(terminated)).toBe(false)
+
+            const result = applyQueuedShellUpdate(createUpdater({ id: 'b9', version: 'ddd444' }))
+            await jest.advanceTimersByTimeAsync(SHELL_UPDATE_FIRESTORE_SHUTDOWN_MS)
+            await expect(result).resolves.toBe(false)
+
+            expect(isShellUpdateReplacingPage()).toBe(true)
+            expect(isShellUpdateTeardownError(terminated)).toBe(true)
+            const missingIndex = Object.assign(new Error('The query requires an index.'), {
+                code: 'failed-precondition',
+            })
+            expect(isShellUpdateTeardownError(missingIndex)).toBe(false)
             console.warn.mockRestore()
         })
 
