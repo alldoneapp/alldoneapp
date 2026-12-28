@@ -11,12 +11,6 @@ const {
     prepareVmFailureHoldForRun,
     restoreVmFailureWorkflowHold,
 } = require('./vmWorkflowHold')
-const {
-    GOAL_NOT_REACHED_FAILURE_REASON,
-    buildGoalOutcomePromptLines,
-    extractVmGoalOutcome,
-    stripVmGoalMarker,
-} = require('./vmGoalOutcome')
 const { buildVmChatPath, summarizeVmObjectiveForSession } = require('./vmHostTaskHelper')
 const { DEFAULT_APPROVAL_POLICY_LEVEL } = require('./vmAgentApprovalPolicy')
 const { VM_AGENT_TEMPLATES, createAgentSandbox } = require('./vmTemplates')
@@ -728,12 +722,7 @@ async function applyVmCompletionMetadata(
                       reviewerId: failureHoldUserId,
                       triggeredAt: now,
                       failureReason,
-                      // A missed goal only takes the task back from the assistant that worked on
-                      // it, never from another member who reviews it while a chat run goes on.
-                      claimableReviewerIds:
-                          failureReason === GOAL_NOT_REACHED_FAILURE_REASON
-                              ? [assistantId]
-                              : [pendingWebhook.taskReviewerAtRunStart, assistantId],
+                      claimableReviewerIds: [pendingWebhook.taskReviewerAtRunStart, assistantId],
                   })
                 : null
 
@@ -1338,7 +1327,6 @@ async function writeStatusComment(
         assistantRunStatus = null,
         interaction = null,
         failureReason = null,
-        goalNotReached = false,
     } = {}
 ) {
     const { projectId, objectType = 'tasks', objectId, assistantId, statusCommentId } = pendingWebhook
@@ -1434,13 +1422,8 @@ async function writeStatusComment(
                 activateTaskAssistant: objectType === 'tasks' && isFinal && runStatus === 'completed',
                 // ...and they hand the task itself to the user who asked for the run, so the
                 // unfinished work is visible and actionable instead of parked on the assistant.
-                // So does a run that ended cleanly but missed its goal: its workflow step stays.
-                failureHoldUserId: settledUnfinished || goalNotReached ? pendingWebhook.userId : null,
-                failureReason: settledUnfinished
-                    ? failureReason || runStatus
-                    : goalNotReached
-                      ? GOAL_NOT_REACHED_FAILURE_REASON
-                      : null,
+                failureHoldUserId: settledUnfinished ? pendingWebhook.userId : null,
+                failureReason: settledUnfinished ? failureReason || runStatus : null,
             })
         } catch (error) {
             console.warn('🖥️ VM JOB: Failed applying completion metadata', {
@@ -1680,8 +1663,7 @@ function buildAgentPrompt(
         'The VM host owns all task-thread delivery and attributes it to the invoking assistant. Do not use an Alldone app, MCP tool, API, or task-update/comment tool to post your result, progress, status, or questions into the originating task/thread yourself; that would create a duplicate user-authored comment. Return normal output in your final message. In interactive mode, ask through the native interaction mechanism so the host can present the question with the correct assistant identity.',
         'IMPORTANT: Do not create an output file just to return a normal text/chat answer. Put the answer directly in your final message unless the user asked for a file or you genuinely produced an artifact.',
         'If you produce deliverable files (documents, HTML, spreadsheets, images, datasets, etc.) outside the repository, SAVE them into /home/user/output/ using an absolute path. The host publishes each deliverable once as a project artifact and adds its user-facing link automatically. Do not repeat file links, storage URLs, local output paths, attachment listings, or claims that a file is attached in your final answer. Do not paste file contents or base64; return your findings and let the host present the artifact.',
-        'A folder in /home/user/output/ containing index.html becomes one web artifact (relative links keep working, give the page a <title>); every other file becomes its own artifact. To revise an earlier deliverable, write to the same output path. Changed content becomes a new version; unchanged output is reused. Do not recreate a file merely to inspect, download, or attach it elsewhere.',
-        ...buildGoalOutcomePromptLines(vmJob)
+        'A folder in /home/user/output/ containing index.html becomes one web artifact (relative links keep working, give the page a <title>); every other file becomes its own artifact. To revise an earlier deliverable, write to the same output path. Changed content becomes a new version; unchanged output is reused. Do not recreate a file merely to inspect, download, or attach it elsewhere.'
     )
     return parts.join('\n')
 }
@@ -1897,7 +1879,7 @@ function summarizeToolDetail(value, n) {
 }
 
 function formatActivityText(value) {
-    return stripVmGoalMarker(value).trim()
+    return String(value || '').trim()
 }
 
 // Map a Claude Code tool_use block to a friendly, human-readable activity line.
@@ -5179,12 +5161,7 @@ async function notifyVmResultChannels(pendingWebhook, text, opts = {}) {
     const task = await loadVmHostTask(pendingWebhook)
     const postOriginNote =
         !!origin &&
-        !(
-            notificationType === 'completed' &&
-            // The step stays where it is, so no review notice will tell the origin.
-            !opts.goalNotReached &&
-            (await willDelegationReviewNoticeFollow(pendingWebhook, task, origin))
-        )
+        !(notificationType === 'completed' && (await willDelegationReviewNoticeFollow(pendingWebhook, task, origin)))
     if (origin && !postOriginNote) {
         console.log('🖥️ VM JOB: Origin note left to the delegated task review notice', {
             correlationId: pendingWebhook.correlationId,
@@ -5579,7 +5556,7 @@ async function runVmJobByCorrelationId(correlationId) {
             return
         }
         const {
-            output: agentOutput,
+            output,
             usage,
             artifacts,
             outputArtifactGroups = [],
@@ -5587,9 +5564,6 @@ async function runVmJobByCorrelationId(correlationId) {
             attemptRuntimeMs = 0,
             activeRuntimeMs = 0,
         } = agentResult
-        // A run can end cleanly without reaching its goal ("not merged: conflict"). The agent says so
-        // in a marker line, which is for the workflow and not for the reader (vmGoalOutcome.js).
-        const { output, goalNotReached, reason: goalNotReachedReason } = extractVmGoalOutcome(agentOutput)
 
         // Publish deliverables once. Only files that failed artifact publication need a
         // downloadable chat attachment as a fallback.
@@ -5613,18 +5587,12 @@ async function runVmJobByCorrelationId(correlationId) {
         }
 
         // Auto-presentation: the agent's final message (+ attachments) becomes the comment.
-        await writeStatusComment(pendingWebhook, finalText, {
-            isFinal: true,
-            output: finalText,
-            mediaContext,
-            goalNotReached,
-        })
+        await writeStatusComment(pendingWebhook, finalText, { isFinal: true, output: finalText, mediaContext })
         // Outside the thread only Anna's summary and the thread link go out (AT-3074); the report is
         // passed in to be summarized, not forwarded.
         await notifyVmResultChannels(pendingWebhook, appendVmArtifactLinks(output, publishedArtifacts), {
             pendingRef,
             notificationType: 'completed',
-            goalNotReached,
         })
 
         // Metered Gold top-up from actual usage: per-minute (VM compute) + per-token (LLM).
@@ -5663,9 +5631,6 @@ async function runVmJobByCorrelationId(correlationId) {
             .update({
                 status: 'completed',
                 completedAt: Date.now(),
-                // Read by the workflow step this job belongs to: true keeps the task on the step.
-                goalNotReached,
-                ...(goalNotReached ? { goalNotReachedReason } : {}),
                 runtimeMs,
                 vmActiveRuntimeMs: runtimeMs,
                 usage: usage || null,
@@ -5686,7 +5651,6 @@ async function runVmJobByCorrelationId(correlationId) {
         console.log('🖥️ VM JOB RUNNER: Completed', {
             correlationId,
             outputLength: output.length,
-            goalNotReached,
             artifacts: mediaContext.length,
             minutes,
             totalTokens,
@@ -5864,14 +5828,6 @@ async function runVmJobByCorrelationId(correlationId) {
     } finally {
         heartbeat.stop()
         await resolveWorkflowAfterVmJobSettlement(pendingRef, pendingWebhook)
-        // This run took the task back from the user when it started. If the step that had missed its
-        // goal is still not done, the task must not stay with the assistant, where nobody sees it.
-        const releasedHold = failureHoldState?.releasedHold
-        if (releasedHold?.failureReason === GOAL_NOT_REACHED_FAILURE_REASON) {
-            await restoreVmFailureWorkflowHold(db, pendingWebhook, releasedHold, { onlyOnSameStep: true }).catch(
-                () => {}
-            )
-        }
     }
 }
 

@@ -3641,50 +3641,6 @@ describe('VM completion chat metadata', () => {
             expect(update).toEqual(expect.not.objectContaining({ vmInteractionWorkflowStep: expect.anything() }))
         })
 
-        // A merge run that ended cleanly with "not merged: conflict" keeps its workflow step, so the
-        // task must not stay with the assistant, where nobody sees it.
-        test('assigns a run that missed its goal to the user, as a finished answer', async () => {
-            const { transaction, refs } = createFirestoreMock({ taskData: workflowTask })
-
-            await __private__.writeStatusComment(pendingWebhook, 'Not merged: conflict.', {
-                isFinal: true,
-                output: 'Not merged: conflict.',
-                goalNotReached: true,
-            })
-
-            const update = taskUpdate(transaction, refs)
-            expect(update).toMatchObject({
-                isAssistantEnabled: true,
-                currentReviewerId: 'user-1',
-                vmInteractionWorkflowStep: expect.objectContaining({
-                    reason: 'failure',
-                    failureReason: 'goal_not_reached',
-                    workflowStepId: 'ai-step',
-                }),
-            })
-            expect(update).toEqual(expect.not.objectContaining({ stepHistory: expect.anything() }))
-            expect(refs.get('chatComments/project-1/tasks/task-1/comments/comment-1').set).toHaveBeenCalledWith(
-                expect.objectContaining({ assistantRun: expect.objectContaining({ status: 'completed' }) }),
-                { merge: true }
-            )
-        })
-
-        test('a missed goal never takes the task from another member who reviews it', async () => {
-            const { transaction, refs } = createFirestoreMock({
-                taskData: { ...workflowTask, currentReviewerId: 'user-2' },
-            })
-
-            await __private__.writeStatusComment(
-                { ...pendingWebhook, taskReviewerAtRunStart: 'user-2' },
-                'Not merged: conflict.',
-                { isFinal: true, output: 'Not merged: conflict.', goalNotReached: true }
-            )
-
-            expect(taskUpdate(transaction, refs)).toEqual(
-                expect.not.objectContaining({ currentReviewerId: expect.anything() })
-            )
-        })
-
         test('leaves the reviewer alone while a run is still in progress', async () => {
             const { transaction, refs } = createFirestoreMock({ taskData: workflowTask })
 
@@ -4547,21 +4503,6 @@ describe('VM result notices keep the report in the task thread (AT-3074)', () =>
         expect(mockCreateInitialStatusMessage).not.toHaveBeenCalled()
         // Nothing else needs the summary, so none is written (and none is paid for).
         expect(mockSummarizeVmResultForChat).not.toHaveBeenCalled()
-    })
-
-    test('a delegated run that missed its goal reports itself: the task stays, so no review notice follows', async () => {
-        useDocs({
-            'items/project-X/tasks/host-task-1': delegatedTask(),
-            'users/user-1': ownerWorkflow(),
-            'delegatedTaskOrigins/project-X__host-task-1': receipt(),
-        })
-
-        await __private__.notifyVmResultChannels(job(), FULL_REPORT, {
-            notificationType: 'completed',
-            goalNotReached: true,
-        })
-
-        expect(mockCreateInitialStatusMessage).toHaveBeenCalledTimes(1)
     })
 
     test('the delegated task still texts its WhatsApp requester, who gets no review notice', async () => {

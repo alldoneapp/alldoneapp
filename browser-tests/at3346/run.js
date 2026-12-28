@@ -277,13 +277,7 @@ async function checkScenario(browser, scenario) {
         await send()
         check((await read(page)).focused, `${text}: still focused right after the send`)
         if (route === 'button') await page.evaluate(() => document.activeElement.blur())
-        else {
-            // On the log's empty side padding (away from the status column): its middle can hold the
-            // queued message's Remove button.
-            const log = page.locator('.anna-messages')
-            const position = { x: left ? (await log.boundingBox()).width - 12 : 4, y: 60 }
-            await (keyboard ? log.tap({ position }) : log.click({ position }))
-        }
+        else await press(page.locator('.anna-messages'))
         check(!(await read(page)).focused, `${text}: the user left the field`)
         await clearFocusEvents()
         await sent(text)

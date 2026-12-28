@@ -1137,3 +1137,16 @@ entry; a quiet switch is unchanged; a real defect during and without a switch st
 ```bash
 NODE_PATH=/tmp/pw/node_modules node browser-tests/at3384/run.js [--webkit]
 ```
+
+### `at3391/` — "Latest messages" reaches the end while the log still coasts
+
+The real `AnnaShell`, `AnnaConversation` and `utils/virtualKeyboard.js` (the `at3346` harness) on an
+iPhone-sized touch viewport with the keyboard closed and open, and on desktop. The pill is pressed with the
+log at rest, with momentum going on from the jump or along its own path, and with a single position
+reported 10px back; each ends at the newest message. A reader who scrolls away during the jump keeps their
+place. The iOS momentum (a script writing `scrollTop` between frames) and the keyboard are simulated.
+`--webkit` for WebKit, `--build=<dir> --report` for the results of a bundle from another branch.
+
+```bash
+PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright node browser-tests/at3391/run.js [--webkit]
+```

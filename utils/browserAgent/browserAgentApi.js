@@ -308,7 +308,6 @@ export const SYSTEM_OF_RECORD_INSTRUCTIONS = [
     `System of record: ${SYSTEM_OF_RECORD_SUMMARY}`,
     '- Look for the existing object first (get_tasks, get_notes, search) and update it rather than creating a duplicate.',
     '- Work that needs follow-up is a task. Add progress, decisions, blockers and results as a comment on the task it belongs to (update_task with comment), and complete the task when the work is done.',
-    '- When you take over an existing open task to do its work yourself, set executionMode to direct (update_task) so that completing it does not start the workflow. Leave a task that is already in a workflow step as it is.',
     '- Put longer results in a note (create_note / update_note) or an artifact (create_artifact / update_artifact) and mention it in the task comment instead of repeating it.',
     '- Skip trivial or throwaway steps and do not record the same thing in several places. If a tool you need is not in listTools(), tell the user rather than keeping the state elsewhere.',
 ]

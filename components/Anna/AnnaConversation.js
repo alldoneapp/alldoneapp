@@ -680,6 +680,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                     scrollAnchor.current = null
                     chatScroll.onWheel(event)
                 }}
+                onMouseDown={chatScroll.onMouseDown}
                 onTouchStart={event => {
                     scrollAnchor.current = null
                     chatScroll.onTouchStart(event)
