@@ -142,7 +142,7 @@ final class StatusColumnInsetObserver {
             }
         }
         if #available(iOS 27.2, *) {
-            widths.append(view.edgeInsets(for: .bar(onEdge: .top)).right)
+            widths.append(view.edgeInsets(for: .bar(onEdge: UIRectEdge.top)).right)
         }
         return Self.resolveRowSystemWidth(widths, stripWidth: bounds.width)
     }
