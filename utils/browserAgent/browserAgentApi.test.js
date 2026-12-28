@@ -413,6 +413,7 @@ describe('discoverability (AT-2890)', () => {
         for (const line of SYSTEM_OF_RECORD_INSTRUCTIONS) expect(help).toContain(line)
         expect(help).toMatch(/system of record/)
         expect(help).toMatch(/update_task with comment/)
+        expect(help).toMatch(/set executionMode to direct/)
         // The manifest never names tools, so its summary must not either.
         expect(SYSTEM_OF_RECORD_SUMMARY).not.toMatch(/\b[a-z]+_[a-z_]+\b/)
         uninstall()

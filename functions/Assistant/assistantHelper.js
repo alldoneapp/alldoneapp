@@ -12015,6 +12015,21 @@ async function executeToolNativelyImpl(
                         loadAssistantDisplayName(projectId, workAssistantId || assistantId),
                 }
 
+                // Who asked, for the guard of delegated tasks: a request the user typed restarts a failed
+                // step, or sends a task that waits on a person back to its assistant.
+                const delegatedRequester = {
+                    requestUserId,
+                    runtime: toolRuntimeContext,
+                    getFeedUser: taskProjectId =>
+                        getAssistantFeedUserForTool(
+                            admin.firestore(),
+                            taskProjectId,
+                            assistantId,
+                            requestUserId,
+                            toolRuntimeContext
+                        ),
+                }
+
                 const requestedTargetTaskId =
                     typeof toolArgs.target_task_id === 'string' ? toolArgs.target_task_id.trim() : ''
                 if (toolArgs.target_project_id && !requestedTargetTaskId) {
@@ -12094,7 +12109,7 @@ async function executeToolNativelyImpl(
                             db: admin.firestore(),
                             projectId: effectiveProjectId,
                             taskId: effectiveObjectId,
-                            retryAs: { requestUserId, runtime: toolRuntimeContext },
+                            retryAs: delegatedRequester,
                             reactivation: doneTaskReactivationOptions,
                         })
                         if (managed)
@@ -12175,12 +12190,13 @@ async function executeToolNativelyImpl(
                 }
 
                 if (effectiveObjectType === 'tasks' && !requestedTargetTaskId && !workflowOwnsTask()) {
-                    // A request the user typed restarts the step's failed run instead of being refused.
+                    // A request the user typed restarts the step's failed run, or sends the task back to
+                    // its assistant's step, instead of being refused.
                     const managed = await getDelegatedTaskExecution({
                         db: admin.firestore(),
                         projectId: effectiveProjectId,
                         taskId: effectiveObjectId,
-                        retryAs: { requestUserId, runtime: toolRuntimeContext },
+                        retryAs: delegatedRequester,
                         reactivation: doneTaskReactivationOptions,
                     })
                     if (managed)

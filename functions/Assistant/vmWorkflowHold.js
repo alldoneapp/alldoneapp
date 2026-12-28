@@ -235,8 +235,11 @@ async function prepareVmFailureHoldForRun(db, pending) {
  * Puts back a hold this run released and then never replaced — the thread-busy deferral, where the
  * job is re-queued with no failure comment and no settlement of its own. Without this the previous
  * failure silently leaves the user's list and nothing ever puts it back.
+ *
+ * `onlyOnSameStep`: for a run that did settle, after its workflow was resolved. The next step can
+ * belong to the same assistant, so the reviewer alone does not show that the task moved on.
  */
-async function restoreVmFailureWorkflowHold(db, pending, hold) {
+async function restoreVmFailureWorkflowHold(db, pending, hold, { onlyOnSameStep = false } = {}) {
     const taskRef = getVmHoldTaskRef(db, pending)
     if (!taskRef || !hold || !hold.reviewerId) return false
     return db.runTransaction(async transaction => {
@@ -246,6 +249,9 @@ async function restoreVmFailureWorkflowHold(db, pending, hold) {
         // Only undo our own release: a hold taken since, or a workflow move made since, both win.
         if (task[VM_WORKFLOW_HOLD_FIELD]) return false
         if ((task.currentReviewerId ?? null) !== (hold.previousReviewerId ?? null)) return false
+        if (onlyOnSameStep && (task.done || getCurrentWorkflowStepId(task) !== (hold.workflowStepId ?? null))) {
+            return false
+        }
         transaction.set(
             taskRef,
             { currentReviewerId: hold.reviewerId, [VM_WORKFLOW_HOLD_FIELD]: hold },

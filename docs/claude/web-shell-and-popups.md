@@ -1203,6 +1203,16 @@ changes, initial history and backlogs, including a full page whose size stayed t
 and the earlier-message anchor still take precedence. Single live messages and streamed replies
 keep smooth following. Covered by the activity hook, content and conversation tests.
 
+**"Latest messages" on a coasting iPhone log (AT-3391, 2026-12-28).** Reported from the iOS app: the pill
+went away on the tap, but the chat stayed where it was. iOS keeps a scroller's momentum running through a
+tap outside it and through a page's `scrollTop` write (WebKit's `handleScrollPositionRequest` only stops
+programmatic animations), so positions moving up keep arriving between the frames of the jump.
+`useAnnaChatScroll.onScroll` took the first of them for the reader and stopped. A jump asked for with
+`latest()` is now over only once it has rested at the end for 150ms; until then a position alone never
+stops it, only input in the log does (wheel, finger, keys, `onMouseDown` for the scrollbar). The automatic
+follow keeps the old rule. Found from WebKit's source and a simulated momentum, not on a device. Pinned by
+the AT-3391 block of `annaChatMotion.test.js` and `browser-tests/at3391`.
+
 **Every activity card has a type icon (AT-3087, 2026-11-18).** Decided with the product owner: the
 icon names the card's **object type** (task, note, goal, chat topic, contact, member, skill,
 assistant, artifact, project), not the source (update vs. chat message). A card bundles both, and

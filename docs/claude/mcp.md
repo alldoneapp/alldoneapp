@@ -508,8 +508,12 @@ unless the client passes `direct` or `workflow` (`applyMcpCreateTaskDefaults` in
 there, and a review step would only park those tasks with a reviewer. The shared `create_task` code
 and the in-app assistants keep the `workflow` default, because delegated assistant work returns for
 human review (`assistant-runs.md`, "Delegated work stays user-owned"). `update_task` is not
-defaulted. Before the client read `executionMode` (AT-2845, 2026-10-25) even an explicit `direct`
-went through the workflow on the checkbox.
+defaulted: the server cannot tell an agent that takes a task over from one that only comments on it.
+Instead the agent is told (2026-12-28) to set `direct` when it takes over an existing open task to do
+the work itself, and to leave a task alone that is already in a workflow step. The full rule is the
+`update_task` entry in `MCP_DESCRIPTION_NOTES`; the MCP `instructions`, `browserAgentApi.js` and
+`/llms.txt` carry the short form. Before the client read `executionMode` (AT-2845, 2026-10-25) even
+an explicit `direct` went through the workflow on the checkbox.
 
 **Where each capability lives (2026-11-09).** Shared modules, both surfaces:
 
