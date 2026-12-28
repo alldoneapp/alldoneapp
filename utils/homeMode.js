@@ -1,7 +1,8 @@
 // AT-3356: the mode a person works in, stored in `users/{uid}.homeMode`. It decides what the Home
-// button opens and which view the app starts in:
+// button opens, which view the app starts in, and where clearing the last unread messages of the Chats
+// list leads (AT-3380, ChatsView/lastUnreadRedirect.js):
 // - assistant ("agent first"): the assistant's chat
-// - app ("app first"): the open tasks of all projects
+// - app ("app first"): the open tasks of all projects (after the unread messages: the last task list)
 // Only the "Home opens" setting (SettingsView/Customizations/Properties/HomeMode.js) changes it.
 // Opening or leaving the chat never does: then Home could only ever lead to the view already shown.
 export const HOME_MODE_ASSISTANT = 'assistant'

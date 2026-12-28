@@ -5042,6 +5042,46 @@ describe('the saved home mode (AT-3356)', () => {
     })
 })
 
+// AT-3380: what clearing the last unread messages of the Chats list does in the shell
+// (ChatsView/lastUnreadRedirect.js decides when, by the same saved mode).
+describe('the home for the last-unread redirect (AT-3380)', () => {
+    const { isAppShown, leaveChatForAppHome, openAssistantHome } = require('./annaHomeBridge')
+
+    it.each([['alldone'], ['split']])('opens the assistant alone from %s and saves no mode', layout => {
+        withHomeMode('assistant')
+        setAnnaLayout(layout)
+        render(content(1))
+        expect(isAppShown()).toBe(true)
+        act(() => {
+            expect(openAssistantHome()).toBe(true)
+        })
+        expect(shownView()).toBe('chat')
+        expect(isAppShown()).toBe(false)
+        expect(setUserHomeMode).not.toHaveBeenCalled()
+    })
+
+    it('leaves Both for Alldone alone without opening a task list itself', () => {
+        withHomeMode('app')
+        setAnnaLayout('split')
+        render(content(1))
+        mockDispatch.mockClear()
+        act(() => leaveChatForAppHome())
+        expect(shownView()).toBe('alldone')
+        expect(mockDispatch).not.toHaveBeenCalled()
+        act(() => leaveChatForAppHome())
+        expect(shownView()).toBe('alldone')
+    })
+
+    it('goes away with the shell', () => {
+        setAnnaLayout('chat')
+        render(content(1))
+        expect(isAppShown()).toBe(false)
+        act(() => testRoot.unmount())
+        expect(isAppShown()).toBe(true)
+        expect(openAssistantHome()).toBe(false)
+    })
+})
+
 describe('global search over the assistant (AT-3368)', () => {
     const { openSearchResultInAnna, getSearchResultReloadUrl } = require('./annaSearchResultBridge')
     const RESULT = '/projects/p1/wiki/pricing'

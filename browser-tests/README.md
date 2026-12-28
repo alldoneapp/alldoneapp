@@ -1046,6 +1046,18 @@ and no Both in a window too narrow for it or on a phone. No network.
 node browser-tests/at3366/run.js [screenshotDir] [--skip-build]
 ```
 
+### `at3380/` — where clearing the last unread messages leads
+
+The real AnnaShell, home bridge, last-unread redirect and redux actions on the `anna-workspace` harness,
+with small stand-ins for the Chats and Tasks screens, on a desktop and a phone: the assistant alone
+(`assistant` and no saved mode) or the task list visited last (`app`), from Alldone and from Both; nothing
+moves while another project of All Projects is unread, and a late clear leaves a person who has opened the
+assistant there. No network.
+
+```bash
+node browser-tests/at3380/run.js [screenshotDir] [--skip-build]
+```
+
 ### `at3368/` — global search over the assistant
 
 The real AnnaShell, top bars, modal host, search dialog and Alt+F on the `anna-workspace` harness with

@@ -723,6 +723,8 @@ notes below.
   or the open tasks of all projects (`goHome`), also from Both. It never changes the mode. The
   open-task badge shows only where Home opens the tasks. Outside AnnaShell (shared links) the context
   is null and Home is the open task list.
+- **Clearing the last unread messages** of the Chats list leads to the same mode (AT-3380): the chat alone,
+  or the task list visited last (`annaHomeBridge.js`, `email.md`).
 - **App start**: at a root URL (`/`, login, onboarding, payment return) without an explicit layout the
   saved mode decides the view, once per page load (`applyLaunchLayout`, `utils/annaMode.js`). An opened
   link keeps its own view. A start never opens Both (see below).

@@ -65,6 +65,7 @@ import { applyLaunchLayout, setAnnaMode, setAnnaLayout, useAnnaLayout, withAnnaL
 import { whenSheetHistoryUnwound } from '../../utils/sheetHistoryLayers'
 import { isGlobalSearchButtonEvent } from '../GlobalSearchAlgolia/globalSearchButton'
 import { registerAnnaSearchResults } from './annaSearchResultBridge'
+import { registerAnnaHome } from './annaHomeBridge'
 import useAnnaSearchFocusReturn from './useAnnaSearchFocusReturn'
 import { getHomeMode, HOME_MODE_ASSISTANT } from '../../utils/homeMode'
 import { dismissAllPopups } from '../../utils/HelperFunctions'
@@ -684,14 +685,17 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         setMobilePane('chat')
         setAnnaMode(false)
     }, [])
-    // Home in the app always lands on the open task list, never on whatever
-    // page the workspace happened to show last (AT-2920). The X keeps that page.
-    const goHome = useCallback(() => {
+    const leaveChatForTasks = useCallback(() => {
         // Home means the task list, so an app open in the pane does not come back as a window.
         appOnExit.current = null
         closeChat()
+    }, [closeChat])
+    // Home in the app always lands on the open task list, never on whatever
+    // page the workspace happened to show last (AT-2920). The X keeps that page.
+    const goHome = useCallback(() => {
+        leaveChatForTasks()
         navigateToHome(dispatch)
-    }, [closeChat, dispatch])
+    }, [leaveChatForTasks, dispatch])
     // The strip's statistics, chats and updates belong to the app: a click on them in assistant mode
     // leaves the chat first, like App, but keeps the focus where their own action puts it (a popup),
     // so no focus move is queued here. Search is not the app's (AT-3368): it opens over the assistant.
@@ -1641,14 +1645,34 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     // saved mode: the assistant's chat alone, at its latest messages, or the open tasks. It never
     // changes the mode.
     const opensAssistant = getHomeMode(user) === HOME_MODE_ASSISTANT
-    const homeAction = useRef(null)
-    homeAction.current = () => {
-        if (!opensAssistant) return goHome()
+    const openAssistantHome = () => {
         dismissAllPopups(true, true, true)
         if (active) openChatFromLogo()
         else selectLayout('chat')
     }
+    const homeAction = useRef(null)
+    homeAction.current = () => (opensAssistant ? openAssistantHome() : goHome())
     const home = useMemo(() => ({ opensAssistant, goHome: () => homeAction.current() }), [opensAssistant])
+    // AT-3380: clearing the last unread messages of the Chats list leads to the same home, from
+    // outside this tree. In the app mode it opens its own task list (AT-3108), so it only leaves the chat.
+    const appShown = !active || (visibleWorkspace && surface === 'alldone')
+    const homeBridge = useRef(null)
+    homeBridge.current = {
+        isAppShown: () => appShown,
+        openAssistant: openAssistantHome,
+        leaveChat: () => {
+            if (active) leaveChatForTasks()
+        },
+    }
+    useLayoutEffect(
+        () =>
+            registerAnnaHome({
+                isAppShown: () => homeBridge.current.isAppShown(),
+                openAssistant: () => homeBridge.current.openAssistant(),
+                leaveChat: () => homeBridge.current.leaveChat(),
+            }),
+        []
+    )
     // Above everything the strip spans the window; in Alldone's top bar slot it sits right of the
     // sidebar, whose logo is beside it.
     const stripAboveEverything = showTopStrip && !(stripInApp && stripSlotClaims > 0)
@@ -2122,9 +2146,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                         value={stripInApp ? { strip: topStrip, claim: claimStripSlot } : null}
                                     >
                                         <AnnaPhoneLayoutContext.Provider value={mobile}>
-                                            <AnnaAppShownContext.Provider
-                                                value={!active || (visibleWorkspace && surface === 'alldone')}
-                                            >
+                                            <AnnaAppShownContext.Provider value={appShown}>
                                                 <AnnaSidebarModeContext.Provider value={sidebarMode}>
                                                     <AnnaPhoneBarContext.Provider
                                                         value={phoneBarShown ? 'behind' : null}

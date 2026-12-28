@@ -338,6 +338,19 @@ must not require the store itself: that cost ~4.4s in a cold Jest cache and time
 archive test on master pipeline 3085791241. Pinned by `lastUnreadRedirect.test.js` and
 `lastUnreadRedirect.wiring.test.js`.
 
+**AT-3380 (2026-12-28, decided with Karsten): the "Home opens" setting picks the destination.** The step
+"nothing unread left" used to open the task list for everyone, which for somebody working in the
+assistant is nearly always All Projects (the list behind the chat at app start). Now `openHomeFromChats`
+reads `getHomeMode` (`users/{uid}.homeMode`, `web-shell-and-popups.md`), whatever view the messages were
+cleared in: `assistant` (also an account without a mode) opens the assistant's chat alone, like Home;
+`app` opens the AT-3108 task list, NOT Home's All Projects list, and leaves Both like Home does. When it
+fires is unchanged: the view decides (one project counts alone), grey before leaving. The redirect runs
+from a store listener outside React, so AnnaShell registers its actions in `Anna/annaHomeBridge.js`;
+without a shell (shared links) the task list opens. New end of a watch: Alldone no longer on screen
+(`isAppShown`), because the route still says Chats behind the assistant's chat and a late clear would
+otherwise pull the person out of it. Pinned by the AT-3380 blocks of `lastUnreadRedirect.test.js` and
+`AnnaShell.test.js`, and `browser-tests/at3380`.
+
 ## Every email gets a Gmail label: fallback labels and bounded retries (AT-3102, 2026-11-18)
 
 **The invariant.** The project wiki (Email Management) says every incoming email gets a label, with a

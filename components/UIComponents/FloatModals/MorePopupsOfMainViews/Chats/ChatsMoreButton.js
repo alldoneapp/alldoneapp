@@ -36,8 +36,8 @@ export default function ChatsMoreButton({ projectId, userId, wrapperStyle, butto
             projectIdsToClear = difference(realProjectIds, realTemplateProjectIds, realArchivedProjectIds)
         }
         const markAll = () => Promise.all(projectIdsToClear.map(id => markMessagesAsRead(id, userId, chatsActiveTab)))
-        // Clearing the view's last unread messages moves on: grey unread first, then the tasks
-        // (AT-3104), in a single project and in All Projects.
+        // Clearing the view's last unread messages moves on: grey unread first, then the
+        // assistant or the tasks (AT-3104, AT-3380), in a single project and in All Projects.
         runWithLastUnreadRedirect(projectIdsToClear, markAll).catch(error => {
             console.error('[chat read] Could not clear project notifications', {
                 projectIds: projectIdsToClear,

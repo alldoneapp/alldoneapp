@@ -19,7 +19,7 @@ import { runWithLastUnreadRedirect } from '../lastUnreadRedirect'
  *    post-create step).
  * 4. On failure the unread state is restored, then the email becomes `failed`: the row is back,
  *    with a red action and a "try again" line (decided with Karsten, 2026-11-27). If the press has
- *    already opened the tasks, the row is no longer on screen, so an alert says it instead, as the
+ *    already left Chats, the row is no longer on screen, so an alert says it instead, as the
  *    archive buttons do.
  *
  * The state is module-level on purpose: the row that was pressed unmounts at step 1, and the
