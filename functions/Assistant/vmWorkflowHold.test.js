@@ -317,6 +317,35 @@ describe('VM failure workflow hold', () => {
             expect(store['items/project-1/tasks/task-1'].currentReviewerId).toBe('bob')
         })
 
+        test('after a settled run, gives the task back to the user only while it stands on the same step', async () => {
+            const key = 'items/project-1/tasks/task-1'
+            const store = { [key]: workflowTask() }
+            const db = fakeDb(store)
+            const pending = { projectId: 'project-1', objectId: 'task-1', objectType: 'tasks', userId: 'user-1' }
+            await applyVmFailureWorkflowHold(db, pending, {
+                correlationId: 'run-1',
+                reviewerId: 'user-1',
+                now: 1000,
+                failureReason: 'goal_not_reached',
+                claimableReviewerIds: ['assistant-1'],
+            })
+            const { releasedHold } = await prepareVmFailureHoldForRun(db, pending)
+            const released = store[key]
+            const restore = () => restoreVmFailureWorkflowHold(db, pending, releasedHold, { onlyOnSameStep: true })
+
+            // The next step belongs to the same assistant: the reviewer alone would look unchanged.
+            store[key] = { ...released, stepHistory: [...released.stepHistory, 'next-ai-step'] }
+            await expect(restore()).resolves.toBe(false)
+            expect(store[key].currentReviewerId).toBe('assistant-1')
+
+            store[key] = { ...released, done: true }
+            await expect(restore()).resolves.toBe(false)
+
+            store[key] = released
+            await expect(restore()).resolves.toBe(true)
+            expect(store[key].currentReviewerId).toBe('user-1')
+        })
+
         test('ignores non-task threads such as topics', async () => {
             const store = {}
             const db = fakeDb(store)
