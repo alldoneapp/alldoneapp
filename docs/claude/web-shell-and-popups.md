@@ -1521,6 +1521,16 @@ they do at the top (`.anna-messages-fade`, a 0px row with the same 32px gradient
 white line, and the log's bottom padding (32px, 36px in chat-only) keeps the last message out of the fade.
 Pinned by `annaPaneMargins.test.js`.
 
+**With the software keyboard up the log ends 16px above the composer (AT-3389, 2026-12-28).** Karsten, iPhone
+Duo: the 32px padding plus the last card's 8px margin left 40px of blank height above the focused composer. While
+`app-keyboard-visible` is set (not `app-keyboard-open`, which iOS 27.3 never sets), `.anna-messages` ends with 8px
+and the fade is 16px high; change the two together, or the fade dims the last card. While "Mark all as read" floats
+over the end of the log (`.anna-mark-all-read`) both keep their full size, or the pill would cover the last card.
+Keyboard closed and desktop are unchanged. When the keyboard closes, the growing viewport clamps `scrollTop`
+upwards while the padding grows back; `useAnnaChatScroll` read that as a reader scrolling up and stopped following
+(WebKit, iOS 27.3 path), so a scroll event that comes with a new viewport height no longer ends the follow. Pinned
+by `annaPaneMargins.test.js`, `annaChatMotion.test.js` and `node browser-tests/at3389/run.js [--webkit]`.
+
 **Anna composer toolbar order (AT-3029, AT-3032).** Like the assistant line's composer:
 `.anna-composer-tools` (left) holds the assistant picker (moved here from the header), +, the model
 button (AT-3162) and **Templates**; `.anna-composer-actions` (right,
