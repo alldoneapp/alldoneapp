@@ -229,3 +229,17 @@ describe('whose avatar a card shows (AT-3367)', () => {
         })
     })
 })
+
+it.each([
+    ['', undefined],
+    ['', { kind: 'chat', status: 'completed' }],
+    ['live', { kind: 'vm_job', status: 'running' }],
+    ['live', { kind: 'vm_job', status: 'awaiting_user' }],
+    ['settled', { kind: 'vm_job', status: 'completed' }],
+    ['settled', { kind: 'vm_job', status: 'interrupted' }],
+])('says whether a message is a VM run that can still change: %p (AT-3382)', async (vmRun, assistantRun) => {
+    mockDocs['chatObjects/p1/chats/chat1'] = { title: 'Sprintplanung', type: 'tasks' }
+    mockDocs['chatComments/p1/tasks/chat1/comments/message1'] = { creatorId: 'anna', commentText: 'x', assistantRun }
+    const content = await loadAnnaActivityContent({ id: 'chat/p1/chat1/message1', kind: 'chat' }, 'u1')
+    expect(content.vmRun).toBe(vmRun)
+})

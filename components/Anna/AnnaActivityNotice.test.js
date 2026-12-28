@@ -1,6 +1,6 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import AnnaActivityNotice, { AnnaActivityGroup } from './AnnaActivityNotice'
+import AnnaActivityNotice, { AnnaActivityGroup, getAnnaActivityHeaderActors } from './AnnaActivityNotice'
 import { annaActivityHistory } from './annaActivityHistory'
 import { loadAnnaActivityContent } from './annaActivityContent'
 import { publishAnnaActivityContext } from './annaActivityContext'
@@ -22,12 +22,30 @@ jest.mock('../AdminPanel/Assistants/AssistantAvatar', () => ({
         <img data-avatar={assistantId} data-photo={photoURL} width={size} alt="" />
     ),
 }))
+// The comments of the VM runs a card follows (AT-3382), by path.
+const mockListeners = {}
+const mockUnsubscribe = jest.fn()
+jest.mock('../../utils/backends/firestore', () => ({
+    getDb: () => ({
+        doc: path => ({
+            onSnapshot: (next, error) => {
+                mockListeners[path] = { next: data => next({ data: () => data }), error }
+                return () => {
+                    mockUnsubscribe(path)
+                    delete mockListeners[path]
+                }
+            },
+        }),
+    }),
+}))
 jest.mock('../../utils/connectionState', () => ({ isBrowserOffline: () => false }))
 const details = {
     version: 1,
     objectName: 'Sprintplanung',
     actorName: 'Anna Alldone',
     preview: 'Review fertig. Zwei offene Punkte.',
+    // Not a VM's message (AT-3382). Every message read from the chat says so.
+    vmRun: '',
 }
 const render = () => act(async () => root.render(<AnnaActivityNotice notice={notice} />))
 beforeEach(() => {
@@ -807,5 +825,279 @@ describe('the project colour and the assistant avatar (AT-3367)', () => {
         expect(container.querySelectorAll('a')).toHaveLength(1)
         expect(chip().closest('a').hasAttribute('data-anna-activity-link')).toBe(true)
         expect(container.querySelector('button[data-anna-mark-read]').closest('a')).toBeNull()
+    })
+})
+
+describe('a VM that waits for the user, and who is who (AT-3382)', () => {
+    const here = { projectId: 'home', assistantName: 'Anna Alldone' }
+    const COMMENT = 'chatComments/p1/tasks/task1/comments/status1'
+    const chatNotice = (commentId = 'status1', created = 1002) =>
+        annaActivityHistory.append('u1', {
+            id: `chat/p1/task1/${commentId}`,
+            kind: 'chat',
+            sourceProjectId: 'p1',
+            projectId: 'home',
+            chatId: 'anna',
+            created,
+            path: '/projects/p1/user/u1/chats/followed',
+            projectName: 'Alldone Product',
+        })
+    const TITLE = 'Nach dem Aufräumen ungelesener Nachrichten'
+    const moved = {
+        version: 1,
+        objectName: TITLE,
+        actorName: 'Anna Alldone',
+        actorAssistantId: 'anna',
+        preview: '',
+        actionKey: 'Anna activity workflow changed',
+        actionParams: { from: 'Open', to: 'AI: please build' },
+    }
+    const asked = {
+        version: 1,
+        objectName: TITLE,
+        objectType: 'tasks',
+        actorName: 'Alldone CTO',
+        actorAssistantId: 'cto',
+        preview: '💬 Claude needs your input before continuing.',
+        vmRun: 'live',
+    }
+    const comment = (status, interaction, extra = {}) => ({
+        commentText: '💬 Claude needs your input before continuing.',
+        assistantRun: { kind: 'vm_job', runId: 'run1', requestUserId: 'u1', status, interaction, ...extra },
+    })
+    const question = {
+        requestId: 'r1',
+        kind: 'clarification',
+        provider: 'claude',
+        expiresAt: Date.now() + 3600000,
+        questions: [{ question: 'Pro Gerät oder pro Konto?' }, { question: 'Auch auf dem Handy?' }],
+    }
+    const group = () => [feedNotice('moved', 1000, ''), chatNotice()]
+    const renderGroup = (notices = group(), props = {}) =>
+        act(async () => root.render(<AnnaActivityGroup notices={notices} context={here} {...props} />))
+    const snapshot = data => act(async () => mockListeners[COMMENT].next(data))
+    const text = selector => container.querySelector(selector)?.textContent
+    const lines = () => [...container.querySelector('.anna-activity-content').children].map(node => node.className)
+    const labels = () => [...container.querySelectorAll('.anna-activity-action')].map(node => node.textContent)
+
+    beforeEach(() => {
+        Object.keys(mockListeners).forEach(key => delete mockListeners[key])
+        mockUnsubscribe.mockClear()
+        mockProfile.mockReset().mockReturnValue({ photoURL: '', isAssistant: true })
+        loadAnnaActivityContent.mockImplementation(async item => (item.kind === 'chat' ? asked : moved))
+    })
+
+    it('names the assistant of the message in the header and the other one at what she did', async () => {
+        await renderGroup()
+        expect(text('.anna-activity-meta')).toBe('Alldone Product · Alldone CTO')
+        expect(container.querySelector('.anna-activity-meta').getAttribute('title')).toBe(
+            'Alldone Product · Alldone CTO'
+        )
+        expect(container.querySelectorAll('[data-avatar]')).toHaveLength(1)
+        expect(labels()).toEqual(['Workflow geändert: Open → AI: please build · Anna Alldone', 'Antwort'])
+        expect(container.querySelector('.anna-activity-action').getAttribute('title')).toBe(
+            'Workflow geändert: Open → AI: please build · Anna Alldone'
+        )
+    })
+
+    it('shows the question directly under the title, above everything else, and only once', async () => {
+        await renderGroup()
+        await snapshot(comment('awaiting_user', question))
+        expect(lines()).toEqual([
+            'anna-activity-meta',
+            'anna-activity-head',
+            'anna-activity-wait',
+            'anna-activity-actions',
+        ])
+        expect(text('.anna-activity-wait-status')).toBe('Claude wartet auf deine Antwort')
+        expect(text('.anna-activity-wait-detail')).toBe('Pro Gerät oder pro Konto?')
+        expect(text('.anna-activity-wait-more')).toBe('Weitere Fragen: 1')
+        expect(text('.anna-activity-wait-action')).toBe('Jetzt antworten')
+        // No second "needs your input" and no second reply label.
+        expect(container.textContent).not.toContain('needs your input')
+        expect(labels()).toEqual(['Workflow geändert: Open → AI: please build · Anna Alldone'])
+    })
+
+    it('lets the chat correct its scroll position when the box comes and goes', async () => {
+        const onChange = jest.fn()
+        await renderGroup(group(), { onChange })
+        for (const data of [comment('awaiting_user', question), comment('running', null)]) {
+            onChange.mockClear()
+            await snapshot(data)
+            expect(onChange).toHaveBeenCalledWith({ immediate: true })
+        }
+        // A working VM rewrites its message every few seconds: nothing to redraw or realign.
+        onChange.mockClear()
+        await snapshot({ ...comment('running', null), commentText: '🖥️ Working… more output' })
+        expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('keeps the card one link to the task chat, where the question is answered', async () => {
+        await renderGroup(group(), { unread: true, onMarkRead: jest.fn() })
+        await snapshot(comment('awaiting_user', question))
+        const link = container.querySelector('a')
+        expect(container.querySelectorAll('a')).toHaveLength(1)
+        expect(link.getAttribute('href')).toBe('/projects/p1/tasks/task1/chat')
+        expect(link.hasAttribute('data-anna-activity-link')).toBe(true)
+        expect(link.contains(container.querySelector('.anna-activity-wait-action'))).toBe(true)
+        expect(link.querySelector('button')).toBeNull()
+        expect(container.querySelector('button[data-anna-mark-read]')).not.toBeNull()
+    })
+
+    it('keeps waiting apart from unread: a read card still waits, an unread one need not', async () => {
+        await renderGroup(group(), { unread: false })
+        await snapshot(comment('awaiting_user', question))
+        const card = () => container.querySelector('.anna-activity-card')
+        expect(card().classList.contains('anna-activity-card-unread')).toBe(false)
+        expect(container.querySelector('.anna-activity-wait')).not.toBeNull()
+        await renderGroup(group(), { unread: true })
+        await snapshot(comment('running', null))
+        expect(card().classList.contains('anna-activity-card-unread')).toBe(true)
+        expect(container.querySelector('.anna-activity-wait')).toBeNull()
+    })
+
+    it.each([
+        [
+            'plan_review',
+            { plan: '## Plan\n1. Karte umbauen' },
+            'Codex wartet auf deine Plan-Prüfung',
+            'Plan prüfen',
+            'Karte umbauen',
+        ],
+        [
+            'tool_approval',
+            { toolName: 'Bash', reason: 'Paket veröffentlichen', command: 'npm publish --token geheim' },
+            'Codex braucht deine Freigabe',
+            'Freigabe prüfen',
+            'Bash: Paket veröffentlichen',
+        ],
+    ])('names a %s and its agent, and never shows a command', async (kind, payload, status, action, detail) => {
+        await renderGroup()
+        await snapshot(
+            comment('awaiting_user', { ...question, questions: undefined, kind, provider: 'codex', ...payload })
+        )
+        expect(container.querySelector('.anna-activity-wait').dataset.annaActivityWait).toBe(kind)
+        expect(text('.anna-activity-wait-status')).toBe(status)
+        expect(text('.anna-activity-wait-action')).toBe(action)
+        expect(text('.anna-activity-wait-detail')).toContain(detail)
+        expect(container.textContent).not.toContain('npm publish')
+    })
+
+    it.each([
+        ['en', 'Claude is waiting for your answer', 'Answer now'],
+        ['es', 'Claude espera tu respuesta', 'Responder ahora'],
+    ])('speaks %s', async (language, status, action) => {
+        setLanguage(language)
+        await renderGroup()
+        await snapshot(comment('awaiting_user', question))
+        expect(text('.anna-activity-wait-status')).toBe(status)
+        expect(text('.anna-activity-wait-action')).toBe(action)
+    })
+
+    it('stops asking once the question is answered, asks again for the next one, and ends with the result', async () => {
+        await renderGroup()
+        await snapshot(comment('awaiting_user', question))
+        // A merged write can leave the answered interaction behind: the status decides.
+        await snapshot(comment('running', question))
+        expect(container.querySelector('.anna-activity-wait')).toBeNull()
+        expect(text('.anna-activity-preview')).toBe('Arbeitet weiter an der Aufgabe.')
+        await snapshot(
+            comment('awaiting_user', { ...question, requestId: 'r2', questions: [{ question: 'Und jetzt?' }] })
+        )
+        expect(text('.anna-activity-wait-detail')).toBe('Und jetzt?')
+        await snapshot({ ...comment('completed', null), commentText: 'Fertig: der MR ist offen.' })
+        expect(container.querySelector('.anna-activity-wait')).toBeNull()
+        expect(text('.anna-activity-preview')).toBe('Fertig: der MR ist offen.')
+        expect(labels()).toContain('Antwort')
+        // The assistant's own context hears the outcome, too.
+        expect(publishAnnaActivityContext).toHaveBeenLastCalledWith(
+            'u1',
+            expect.objectContaining({ content: expect.objectContaining({ preview: 'Fertig: der MR ist offen.' }) })
+        )
+        // Settled for good: saved, and nothing listens any more.
+        expect(mockUnsubscribe).toHaveBeenCalledWith(COMMENT)
+        expect(mockListeners).toEqual({})
+        act(() => root.unmount())
+        root = createRoot(container)
+        await renderGroup()
+        expect(text('.anna-activity-preview')).toBe('Fertig: der MR ist offen.')
+        expect(mockListeners).toEqual({})
+    })
+
+    it('does not ask after the question expired, even when the server has not said so yet', async () => {
+        jest.useFakeTimers()
+        try {
+            await renderGroup()
+            await snapshot(comment('awaiting_user', { ...question, expiresAt: Date.now() + 1000 }))
+            expect(container.querySelector('.anna-activity-wait')).not.toBeNull()
+            await act(async () => jest.advanceTimersByTime(1100))
+            expect(container.querySelector('.anna-activity-wait')).toBeNull()
+            expect(container.textContent).not.toContain('needs your input')
+        } finally {
+            jest.useRealTimers()
+        }
+    })
+
+    it('does not ask someone who cannot answer', async () => {
+        await renderGroup()
+        await snapshot(comment('awaiting_user', question, { requestUserId: 'someone-else' }))
+        expect(container.querySelector('.anna-activity-wait')).toBeNull()
+        expect(text('.anna-activity-preview')).toBe('Claude wartet auf eine Antwort')
+    })
+
+    it('claims nothing when the message is gone or cannot be read', async () => {
+        await renderGroup()
+        await snapshot(comment('awaiting_user', question))
+        await act(async () => mockListeners[COMMENT].error(new Error('permission-denied')))
+        expect(container.querySelector('.anna-activity-wait')).toBeNull()
+        await snapshot(undefined)
+        expect(container.querySelector('.anna-activity-wait')).toBeNull()
+        expect(container.querySelector('.anna-activity-preview')).toBeNull()
+    })
+
+    it('follows no message that is not a running VM', async () => {
+        loadAnnaActivityContent.mockResolvedValue({ ...asked, vmRun: '' })
+        await renderGroup([chatNotice()])
+        expect(mockListeners).toEqual({})
+    })
+
+    it('finds out once, for a card saved before, that its message is a VM that has moved on', async () => {
+        const { vmRun, ...legacy } = asked
+        const saved = annaActivityHistory.enrich('u1', chatNotice(), legacy)
+        loadAnnaActivityContent.mockResolvedValue({ ...asked, vmRun: 'settled', preview: 'Alles erledigt.' })
+        await renderGroup([saved])
+        expect(text('.anna-activity-preview')).toBe('Alles erledigt.')
+        expect(mockListeners).toEqual({})
+    })
+})
+
+describe('getAnnaActivityHeaderActors (AT-3382)', () => {
+    const anna = { assistantName: 'Anna Alldone' }
+    const by = (kind, actorName) => ({ kind, content: { actorName } })
+    it.each([
+        ['one name stays', [by('feed', 'Anna Alldone')], anna, ['Anna Alldone']],
+        ['authors before changers', [by('feed', 'Daniela'), by('chat', 'CTO')], anna, ['CTO']],
+        [
+            'a change of the CTO on a message of Anna',
+            [by('feed', 'CTO'), by('chat', 'Anna Alldone')],
+            anna,
+            ['Anna Alldone'],
+        ],
+        ['changes only, without the host', [by('feed', 'Anna Alldone'), by('feed', 'CTO')], anna, ['CTO']],
+        [
+            'changes only, in no known thread',
+            [by('feed', 'Anna Alldone'), by('feed', 'CTO')],
+            null,
+            ['Anna Alldone', 'CTO'],
+        ],
+        ['two authors', [by('chat', 'Daniela'), by('chat', 'CTO')], anna, ['Daniela', 'CTO']],
+        ['nothing known yet', [by('chat', undefined)], anna, []],
+    ])('%s', (_, entries, context, expected) => {
+        expect(getAnnaActivityHeaderActors(entries, context)).toEqual(expected)
+    })
+    it('keeps the host when her message is the one shown', () => {
+        const entries = [by('chat', 'CTO'), by('chat', 'Anna Alldone')]
+        expect(getAnnaActivityHeaderActors(entries, anna, entries[1])).toEqual(['CTO', 'Anna Alldone'])
+        expect(getAnnaActivityHeaderActors(entries, anna, entries[0])).toEqual(['CTO'])
     })
 })

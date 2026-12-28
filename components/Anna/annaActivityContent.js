@@ -5,6 +5,7 @@ import { findAssistantAuthor } from '../../utils/backends/Assistants/assistantAu
 import { getFeedObjectDate, getFeedObjectDateCandidates } from '../../utils/backends/Feeds/feedObjectDate'
 import { ANNA_WORKFLOW_CHANGED_ACTION } from './annaActivityGroups'
 import { annaActivityPreview } from './annaActivityText'
+import { getVmRunMarker } from './annaActivityVmRun'
 import { commentTextWithCards } from '../ChatsView/ChatDV/EditorView/ChatUi/chatUiText'
 import * as types from '../Feeds/Utils/FeedsConstants'
 
@@ -92,6 +93,8 @@ async function readAnnaActivityContent(notice, userId) {
         content.objectType = chatType
         // An answer that is a chat card previews as the card's plain text (AT-3209).
         content.preview = annaActivityPreview(message?.previewText || commentTextWithCards(message, userId))
+        // A VM rewrites this comment as it works, asks and answers: the card follows it (AT-3382).
+        content.vmRun = getVmRunMarker(message.assistantRun)
         setActor(
             await author(
                 message?.creatorId || notice.source?.creatorId,

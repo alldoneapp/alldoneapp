@@ -9,6 +9,8 @@ const validContent = content =>
     (content.objectType === undefined || validId(content.objectType)) &&
     // The assistant who acted, '' for a person; missing on rows saved before AT-3367.
     (content.actorAssistantId === undefined || content.actorAssistantId === '' || validId(content.actorAssistantId)) &&
+    // A chat card's VM run ('' when it is not a VM's comment); missing on rows saved before AT-3382.
+    (content.vmRun === undefined || ['', 'live', 'settled'].includes(content.vmRun)) &&
     (content.actionKey === undefined || typeof content.actionKey === 'string') &&
     (content.actionParams === undefined ||
         (content.actionParams &&
@@ -103,14 +105,32 @@ export const createAnnaActivityHistory = (storage = () => localStorage) => {
             // Keep the original arrival/thread even if another tab already enriched this row.
             const original = this.append(userId, savedNotice)
             const saved = original.content?.version === 1 ? original.content : null
-            // A row saved before AT-3367 only learns whose avatar it shows; its text stays as saved.
-            if (saved && (saved.actorAssistantId !== undefined || content.actorAssistantId === undefined))
-                return original
-            const entry = {
-                ...original,
-                content: saved ? { ...saved, actorAssistantId: content.actorAssistantId } : content,
+            // A saved row keeps its text and only learns what it did not know when it was saved: whose
+            // avatar it shows (AT-3367) and whether its message is a VM's. A VM rewrites its message, so
+            // such a row also takes the current text (AT-3382).
+            const learned = {}
+            if (saved && saved.actorAssistantId === undefined && content.actorAssistantId !== undefined)
+                learned.actorAssistantId = content.actorAssistantId
+            if (saved && saved.vmRun === undefined && content.vmRun !== undefined) {
+                learned.vmRun = content.vmRun
+                if (content.vmRun) learned.preview = content.preview
             }
+            if (saved && !Object.keys(learned).length) return original
+            const entry = { ...original, content: saved ? { ...saved, ...learned } : content }
             if (!validNotice(entry, userId)) return notice
+            try {
+                storage().setItem(userPrefix(userId) + encodeURIComponent(entry.id), JSON.stringify(entry))
+            } catch (_) {}
+            return entry
+        },
+        // AT-3382: the card's VM run is over. Its outcome replaces the saved text (a question, by now
+        // answered) for good, and nothing follows the run any more.
+        settleVmRun(userId, notice, preview) {
+            const { source, ...savedNotice } = notice
+            const original = this.append(userId, savedNotice)
+            if (original.content?.vmRun !== 'live') return original
+            const entry = { ...original, content: { ...original.content, preview, vmRun: 'settled' } }
+            if (!validNotice(entry, userId)) return original
             try {
                 storage().setItem(userPrefix(userId) + encodeURIComponent(entry.id), JSON.stringify(entry))
             } catch (_) {}

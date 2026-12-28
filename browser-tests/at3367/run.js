@@ -148,7 +148,8 @@ const METAS = {
     'unknown-project': 'Verlassenes Projekt · Alldone CTO',
     person: 'Alldone Business · Daniela',
     'before-at3367': 'Alldone Product · Alldone CTO',
-    'two-actors': 'Alldone Product · Daniela, Alldone CTO',
+    // AT-3382: the author of the message; Daniela is named at the change she made.
+    'two-actors': 'Alldone Product · Alldone CTO',
     'broken-avatar': 'Alldone Product · Bild fehlt',
     own: null,
 }

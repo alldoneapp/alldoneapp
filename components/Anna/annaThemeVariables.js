@@ -13,6 +13,11 @@ export const ANNA_THEME_VARIABLES = {
     // Blue text that reads on both surfaces (activity card labels, AT-3046).
     '--anna-accent-text': themed.AccentText,
     '--anna-unread': colors.UtilityRed200,
+    // AT-3382: a card whose VM is blocked on the user. Amber, so it is neither unread (red) nor a link.
+    '--anna-attention': colors.UtilityYellow300,
+    '--anna-attention-tint': colors.UtilityYellow112,
+    // White text reads on it in both modes (the plain accent is too light for small text).
+    '--anna-button': colors.Primary300,
     '--anna-neutral': colors.Grey200,
     '--anna-tint': colors.UtilityBlue100,
     '--anna-hover': colors.UtilityBlue112,

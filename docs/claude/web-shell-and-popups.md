@@ -1214,6 +1214,39 @@ badge, and every line below starts at the badge's left edge. Change the badge's 
 and both margins together. The badge is positioned so the content box does not cover its tooltip. Pinned
 by the AT-3379 case in `AnnaActivityNotice.test.js` and by `browser-tests/at3376`.
 
+**A card says who does what, and a VM that waits for the user stands out (AT-3382, 2026-12-28).** Reported with
+IMG_0838: a card named "Anna Alldone" and "Alldone CTO" side by side, and "Claude needs your input before
+continuing" was its muted preview. Checked against that task's documents: `groupAnnaTimeline` had joined
+two arrivals on one object within 10 minutes, the workflow change (the feed's `creatorId` is Anna, 00:10)
+and the VM's status comment (its `creatorId` is the task's assistant, the CTO, 00:13), and the header
+listed every distinct `actorName`. Decided with the product owner:
+
+- **The header names who the card is from; everyone else is named at what they did**
+  (`getAnnaActivityHeaderActors`, `getActionCredit`): the authors of the card's messages, or without a
+  message whoever changed something, leaving out the thread's own assistant while someone else is there
+  (unless the card shows her message). "Workflow geändert: Open → AI: please build · Anna Alldone". A card
+  with one name is unchanged.
+- **An amber box directly under the title** while the VM waits: "Claude wartet auf deine Antwort", the
+  question and "Jetzt antworten"; other words for a plan review and a tool approval (operation and reason,
+  never the command), the agent's name from `interaction.provider`. It replaces that message's preview and
+  "Antwort" label, so the request shows once. The whole card stays the one link to the task's comment
+  popup, so the button is drawn (`span`), not a control inside a link. Waiting is not unread: the red edge
+  and ✓✓ keep their meaning, and a read card still shows the box.
+- **The state is live and structured** (`annaActivityVmRun.js`). A VM run has one comment, rewritten in
+  place, and a card saved its preview once, so it went on claiming "needs your input" after the answer. A
+  chat card's saved content now has `vmRun` (`''` / `live` / `settled`; a card saved before reads it once), and a
+  `live` card listens to that comment's `assistantRun` (`status: 'awaiting_user'`, `requestUserId`,
+  `interaction.expiresAt`). Never use the comment's wording, the notification (reading the chat deletes it
+  while the VM still waits) or the mere presence of `interaction` (merged writes can leave it behind). Only
+  the user who started the run is asked; answered shows "Arbeitet weiter an der Aufgabe.", and the outcome
+  is saved as the preview and ends the listener. A second question reuses the comment and so the card,
+  which keeps its place and time in the chat.
+- Not covered on purpose: a browser approval (its turn has ended, nothing is paused), and Anna's own
+  "needs your input" message for delegated work (`vmInputNotice`), a chat message that stays as written.
+
+Pinned by the AT-3382 blocks of `AnnaActivityNotice.test.js` and `annaActivityContent.test.js` and by
+`browser-tests/at3382`.
+
 **A notification that asks for an answer opens the task's comment popup in place (AT-3244, 2026-12-09).**
 Decided with the product owner. Three entry points open `TaskChatPopup`
 (`components/UIComponents/FloatModals/RichCommentModal/TaskChatPopup.js`) instead of the task detail
@@ -1379,24 +1412,6 @@ Pinned by `openingUnreadBoundary.test.js`, `useChatAutoScroll.unreadAnchor.test.
 cases in `RichCommentModal.chatOrder.test.js`, `CommentsList.test.js` and `ChatBoard.test.js`, and
 `browser-tests/at3309` (several unread, more than 5 unread, delayed load with read transition, late
 growth and a new message, phone sheet, the reader scrolling, and opening without unread messages).
-
-**Review follow-up (2026-12-17): verify through the user's own entry point.** Right after the deploy
-the reviewer opened the popup from the assistant line's "Last comment" card and saw it at the bottom
-without the divider. `browser-tests/at3309` mounts `TaskChatPopup` directly, so it could not speak
-for that click. `browser-tests/at3309-last-comment` renders the real `LastCommentArea` (project line
-and All projects line), waits for the unread card and clicks it, through the real
-`LastAssistantCommentWrapper` → `AppPopover` → `RichCommentModal` with the REAL `useGetMessages` and
-`useLastCommentPreview`; only Firestore leaves are faked (listener with Firestore's
-limit/order/`fromCache` metadata, chat doc, direct reads, read-clear). On the merged code all its
-cases pass (1, 4, 5, 8 unread, delayed load + read transition + late growth + new message, instant
-read-clear, phone sheet, reader scrolling, no unread); built from the commit before AT-3309 it fails
-exactly as reported (no divider, at the end). The production report did not reproduce after a reload
-(the reviewer confirmed it works): the tab was still running the pre-deploy bundle. A green deploy
-pipeline says nothing about the bundle an open tab runs, so ask for a reload before diagnosing a
-"fix not live" report. With a single short unread message the divider cannot reach the top; the
-thread then rests at its end with the divider in view, which is "as high as possible".
-`LastAssistantCommentWrapper.test.js` pins that the card hands the popup the chat key its unread
-state lives under.
 
 **A lost callable response is not a failed message (AT-2921).** The Anna composer starts each run
 with `askToBotSecondGen`, and a phone drops that connection when the app goes to the background.

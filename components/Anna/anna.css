@@ -880,6 +880,92 @@
 .anna-activity-preview {
     color: var(--anna-muted);
 }
+/* AT-3382: who did it, when the card's header names someone else. The credit follows its label and
+   wraps below it on a narrow card; only the label itself is shortened. */
+.anna-activity-actions > span.anna-activity-action-credited {
+    display: flex;
+    align-items: flex-start;
+}
+.anna-activity-action-credited > .anna-activity-action-text {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.anna-activity-action-text > .anna-activity-action-label,
+.anna-activity-action-text > .anna-activity-action-credit {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+}
+.anna-activity-action-text > .anna-activity-action-credit {
+    color: var(--anna-muted);
+}
+/* AT-3382: the VM waits for the user. Amber with ink text, so it is neither unread (the red edge) nor one
+   more blue link; the border keeps it a box where the tint is weak and in forced colours. */
+.anna-activity-content > .anna-activity-wait {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 5px 0 3px;
+    padding: 9px 11px 10px;
+    gap: 5px;
+    border: 1.5px solid var(--anna-attention);
+    border-radius: 10px;
+    background: var(--anna-attention-tint);
+    color: var(--anna-ink);
+}
+.anna-activity-wait > span {
+    flex: none;
+    min-width: 0;
+    max-width: 100%;
+}
+.anna-activity-wait > .anna-activity-wait-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 18px;
+}
+.anna-activity-wait > .anna-activity-wait-status[data-icon]::before {
+    flex: none;
+    content: attr(data-icon);
+    content: attr(data-icon) / '';
+    font-family: alldone;
+    font-size: 16px;
+    font-weight: 400;
+}
+.anna-activity-wait > .anna-activity-wait-detail {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 18px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+.anna-activity-wait > .anna-activity-wait-more {
+    font-size: 12px;
+    line-height: 16px;
+}
+.anna-activity-wait > .anna-activity-wait-action {
+    box-sizing: border-box;
+    min-height: 32px;
+    margin-top: 3px;
+    padding: 7px 14px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--anna-button);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 16px;
+}
 /* A preview hints at the message; the object holds the rest (AT-2906). */
 .anna-activity-preview {
     display: -webkit-box;
