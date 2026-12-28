@@ -195,6 +195,8 @@ function ChatsByProject({ project, isInAllProjects, setChatXProject, unreadOnly 
                     )
                 }
                 showRootSectionNavigation={!isInAllProjects}
+                // AT-3355: "Archive emails" and "Mark as read" stay in reach down a long unread list.
+                sticky={unreadOnly}
             />
             <ProjectSectionBody>
                 {inSelectedProject && <ProjectAssistantLine project={project} />}

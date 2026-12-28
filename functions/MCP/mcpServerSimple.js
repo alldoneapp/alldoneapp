@@ -84,6 +84,8 @@ const MCP_DELEGATED_ASSISTANT_TOOLS = [
     'update_okr',
     'get_project_happiness',
     'get_inbox_days',
+    'get_day_plan',
+    'show_day_plan_card',
     // User memory
     'update_user_memory',
     // Web / maps
@@ -184,6 +186,8 @@ const MCP_DESCRIPTION_NOTES = {
         ' Over MCP there is no current project: pass projectId or projectName (see get_user_projects).',
     add_chat_comment:
         ' Over MCP the comment is written in your name, marked as coming from your MCP client; projectId defaults to your default project.',
+    show_day_plan_card:
+        ' Over MCP pass chatId or chatTitle: the card is posted there as a comment in your name, marked as coming from your MCP client; projectId defaults to your default project.',
     execute_task_in_vm:
         " Over MCP the job runs as the project's assistant (pass projectId; default: your default project), in a new task of that project, and you are notified there when it settles; check it with get_vm_job.",
     get_vm_job: ' Over MCP pass the projectId of the job.',
@@ -212,7 +216,12 @@ const applyMcpCreateTaskDefaults = toolArgs => {
 // MCP tool annotations for delegated tools that declare them (readOnlyHint etc.). Clients that ask the
 // user before a tool call use them to skip that prompt for pure reads and keep it for writes.
 const { PUBLIC_BOOKING_MCP_ANNOTATIONS } = require('../Booking/publicBookingToolSchemas')
-const MCP_TOOL_ANNOTATIONS = { ...PUBLIC_BOOKING_MCP_ANNOTATIONS }
+const MCP_TOOL_ANNOTATIONS = {
+    ...PUBLIC_BOOKING_MCP_ANNOTATIONS,
+    // AT-3354: the card is a comment; no task changes before the user presses it in Alldone.
+    get_day_plan: { readOnlyHint: true, openWorldHint: false },
+    show_day_plan_card: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+}
 
 function adaptToolSchemaForMcp(schema) {
     const adapted = adaptToolSchemaShapeForMcp(schema)
@@ -2566,7 +2575,12 @@ class AlldoneSimpleMCPServer {
                         }
                     }
 
-                    if (toolName === 'read_chat_document' && result?.imageBase64) {
+                    if (
+                        (toolName === 'read_chat_document' ||
+                            toolName === 'read_artifact' ||
+                            toolName === 'get_gmail_attachment') &&
+                        result?.imageBase64
+                    ) {
                         const { imageBase64, mimeType, ...metadata } = result
                         return {
                             jsonrpc: '2.0',

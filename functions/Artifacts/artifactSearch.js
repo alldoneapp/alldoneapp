@@ -2,7 +2,7 @@
 
 const admin = require('firebase-admin')
 
-const { ARTIFACT_KINDS, getArtifactFileStoragePath } = require('./artifactModel')
+const { ARTIFACT_KINDS, getArtifactFileStoragePath, getMimeTypeForPath } = require('./artifactModel')
 const { ARTIFACTS_COLLECTION } = require('../typesenseHelper')
 
 // Search for artifacts (ARTIFACTS_PLAN.md §6): one Typesense document per artifact, in its own
@@ -17,7 +17,9 @@ const { ARTIFACTS_COLLECTION } = require('../typesenseHelper')
 
 const ARTIFACTS_SEARCH_COLLECTION = ARTIFACTS_COLLECTION
 const SEARCHABLE_TEXT_KINDS = [ARTIFACT_KINDS.WEB, ARTIFACT_KINDS.MARKDOWN, ARTIFACT_KINDS.TEXT, ARTIFACT_KINDS.DATA]
+const OFFICE_DOCUMENT_PATTERN = /\.(pdf|docx|pptx|xlsx)$/i
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024
+const MAX_DOCUMENT_SOURCE_BYTES = 15 * 1024 * 1024
 const MAX_INDEXED_CHARS = 20000
 
 // Fields whose change changes what a search should find or who may find it. Anything else (a
@@ -61,19 +63,34 @@ function isWebEntry(artifact) {
     return artifact.kind === ARTIFACT_KINDS.WEB || /\.html?$/i.test(String(artifact.entryPath || ''))
 }
 
-// The searchable text of an artifact's current entry file, or '' when it has none (an image, a
-// PDF, a file too large to read on every edit). Never throws: search is a convenience, and a
-// failed read must not fail the trigger that hosts it.
-async function extractArtifactSearchText({ bucket, projectId, artifactId, artifact }) {
+// The searchable text of an artifact's current entry file, or '' when it has none (an image,
+// audio/video, a file too large to read on every edit). Extracts PDF and Office documents with
+// the same helper the wiki uses. Never throws: search is a convenience, and a failed read must
+// not fail the trigger that hosts it.
+async function extractArtifactSearchText({ bucket, projectId, artifactId, artifact, extractDocumentText }) {
     if (!artifact || !artifact.currentVersionId || !artifact.entryPath) return ''
-    if (!SEARCHABLE_TEXT_KINDS.includes(artifact.kind)) return ''
+    const isDocument = artifact.kind === ARTIFACT_KINDS.PDF || OFFICE_DOCUMENT_PATTERN.test(String(artifact.entryPath))
+    const isText = !isDocument && SEARCHABLE_TEXT_KINDS.includes(artifact.kind)
+    if (!isText && !isDocument) return ''
     try {
         const file = bucket.file(
             getArtifactFileStoragePath(projectId, artifactId, artifact.currentVersionId, artifact.entryPath)
         )
         const [metadata] = await file.getMetadata()
-        if (Number(metadata?.size) > MAX_SOURCE_BYTES) return ''
+        const maxBytes = isDocument ? MAX_DOCUMENT_SOURCE_BYTES : MAX_SOURCE_BYTES
+        if (Number(metadata?.size) > maxBytes) return ''
         const [bytes] = await file.download()
+        if (isDocument) {
+            const extract =
+                extractDocumentText || require('../WhatsApp/whatsAppFileExtraction').extractTextFromWhatsAppFile
+            const { extractedText } = await extract({
+                buffer: bytes,
+                contentType: artifact.mimeType || getMimeTypeForPath(artifact.entryPath),
+                fileName: artifact.entryPath,
+                maxChars: MAX_INDEXED_CHARS,
+            })
+            return normalizeSearchText(extractedText)
+        }
         const text = bytes.toString('utf8')
         return normalizeSearchText(isWebEntry(artifact) ? htmlToText(text) : text)
     } catch (error) {

@@ -1,5 +1,6 @@
 import useWindowSize from '../utils/useWindowSize'
-import { getSafeAreaOverlayPadding } from '../utils/modalSafeArea'
+import { getSafeAreaOverlayPadding, getWindowSafeAreaOverlayPadding } from '../utils/modalSafeArea'
+import { useOverlayWindowScope } from '../components/UIComponents/overlayScopeContext'
 import { FIXED_MODAL_BOTTOM_GAP, FIXED_MODAL_TOP_OFFSET } from '../utils/fixedModalPosition'
 
 /**
@@ -26,8 +27,13 @@ import { FIXED_MODAL_BOTTOM_GAP, FIXED_MODAL_TOP_OFFSET } from '../utils/fixedMo
  */
 export default function useSafeAreaOverlayPadding(minimum) {
     useWindowSize()
+    // A WorkspaceOverlayLayer that renders its children over the whole window
+    // (pane hidden behind Anna, or `fullWindow`) must not use the pane-trimmed
+    // insets, or the side that the pane already clears loses its padding: the
+    // iPhone Duo's status-bar column, on either side (AT-3336).
+    const windowScoped = useOverlayWindowScope()
 
-    return getSafeAreaOverlayPadding(minimum)
+    return windowScoped ? getWindowSafeAreaOverlayPadding(minimum) : getSafeAreaOverlayPadding(minimum)
 }
 
 /**
@@ -42,6 +48,14 @@ export default function useSafeAreaOverlayPadding(minimum) {
  * Spread AFTER fixedModalOverlayStyle so these values win over its static
  * paddingTop/paddingBottom.
  */
-export function useFixedModalOverlayPadding() {
-    return useSafeAreaOverlayPadding({ top: FIXED_MODAL_TOP_OFFSET, bottom: FIXED_MODAL_BOTTOM_GAP })
+export function useFixedModalOverlayPadding({ horizontal = 0 } = {}) {
+    // `horizontal` is an optional side gap with the same minimum semantics
+    // (`max(gap, inset)`), so a fixed-width card cannot touch the screen edge
+    // on a narrow phone; it adds nothing beside an inset that is wider.
+    return useSafeAreaOverlayPadding({
+        top: FIXED_MODAL_TOP_OFFSET,
+        bottom: FIXED_MODAL_BOTTOM_GAP,
+        left: horizontal,
+        right: horizontal,
+    })
 }

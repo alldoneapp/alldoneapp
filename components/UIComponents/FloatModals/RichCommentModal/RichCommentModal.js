@@ -6,7 +6,7 @@ import styles, { colors } from '../../../styles/global'
 import CustomScrollView from '../../../UIControls/CustomScrollView'
 import EditForm from './EditForm'
 import { applyPopoverWidthV2 } from '../../../../utils/HelperFunctions'
-import { MODAL_SHEET_BREAKPOINT } from '../../../styles/modals'
+import { MODAL_SHEET_BREAKPOINT, MODAL_SHEET_MAX_SHORT_SIDE } from '../../../styles/modals'
 import useWindowSize from '../../../../utils/useWindowSize'
 import CloseButton from './CloseButton'
 import {
@@ -150,7 +150,14 @@ export default function RichCommentModal({
     const mobileComposer = inSheet || smallScreenNavigation
     const tightSheet = inSheet && sheetContentMaxHeight != null && sheetContentMaxHeight < 400
     const wideSheet = inSheet && width >= MODAL_SHEET_BREAKPOINT
-    const inlineHeader = wideSheet && (objectType === 'tasks' || objectType === 'topics') && !customHeader
+    // Every portrait sheet (the Duo's 669px inner display included) gives the project its own row, so
+    // the title and the workflow buttons get the full width (AT-3352). Only the width decides: with a
+    // keyboard up the height no longer tells portrait from landscape.
+    const inlineHeader =
+        inSheet &&
+        width > MODAL_SHEET_MAX_SHORT_SIDE &&
+        (objectType === 'tasks' || objectType === 'topics') &&
+        !customHeader
     const editForm = useRef()
     const [assistantId, setAssistantId] = useState(externalAssistantId)
     const [showFileSelector, setShowFileSelector] = useState(false)
@@ -626,7 +633,11 @@ export default function RichCommentModal({
                 >
                     <View
                         testID="comment-popup-header"
-                        style={[localStyles.header, tightSheet && localStyles.tightHeader]}
+                        style={[
+                            localStyles.header,
+                            inSheet && localStyles.headerInSheet,
+                            tightSheet && localStyles.tightHeader,
+                        ]}
                     >
                         {customHeader}
                         <CommentPopupObjectHeader
@@ -852,9 +863,7 @@ const localStyles = StyleSheet.create({
     tightHeader: {
         flexShrink: 1,
         minHeight: 28,
-        // The task row extends 8px into the card padding on each side.
-        marginHorizontal: -8,
-        paddingHorizontal: 8,
+        overflowX: 'hidden',
         overflowY: 'auto',
     },
     tightThread: {
@@ -863,6 +872,13 @@ const localStyles = StyleSheet.create({
     },
     header: {
         flexShrink: 0,
+    },
+    // The task row breaks out 16px per side for the desktop card, but a sheet pads only 8px. Clip it
+    // at the card's edge, otherwise the whole sheet can be dragged 8px sideways.
+    headerInSheet: {
+        marginHorizontal: -8,
+        paddingHorizontal: 8,
+        overflowX: 'clip',
     },
     // Takes the height its comments need and gives it up first when the card hits its maxHeight
     // (grow/shrink only: `flex-basis` stays `auto`, see web-bundler/index.html).

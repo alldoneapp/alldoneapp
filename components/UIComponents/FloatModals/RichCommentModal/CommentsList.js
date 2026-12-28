@@ -31,6 +31,8 @@ export default function CommentsList({
     firstUnreadId = null,
     unreadDividerRef,
 }) {
+    // AT-3317: a card's press and reply go to the chat's comment collection, as the popup loads it.
+    const cardChatType = objectType === 'users' ? 'contacts' : objectType
     return (
         <View>
             {comments.map((item, index) => {
@@ -73,6 +75,9 @@ export default function CommentsList({
                             linkedEmailArchived={archivedEmailKeys.includes(linkedEmail?.key)}
                             onArchiveLinkedEmail={onArchiveLinkedEmail}
                             onNavigateAway={onNavigateAway}
+                            objectType={cardChatType}
+                            objectId={objectId}
+                            showCards={!effectiveIsLoading}
                             contentOverride={
                                 showAssistantProgress ? (
                                     <AssistantProgress

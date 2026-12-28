@@ -1,4 +1,6 @@
+import { FEED_TASK_MOVED_IN_WORKFLOW } from '../Feeds/Utils/FeedsConstants'
 import { isAnnaNavigationPath } from './annaNavigation'
+import { getTaskChatPath } from './annaReplyTarget'
 
 // Activity on one object tends to arrive in bursts: a task completed and a result posted in its
 // chat, a note saved twice within a minute. One row per object keeps every arrival (each is still
@@ -20,6 +22,18 @@ export const getAnnaActivityObject = notice => {
             objectId: parts[2],
         }
     return null
+}
+
+// AT-3334: a chat card filed in the very chat its message belongs to repeats that message, which the
+// thread already shows in full (an answer of Anna's that stayed unread, e.g. while the app was in the
+// background). Identity only: the source chat comes from the notice id
+// (chat/{projectId}/{chatId}/{commentId}), the placement from the thread it was filed in. Never the
+// text and never a time window, and it does not depend on whether the message has loaded yet, so the
+// card stays hidden whichever arrives first. Cards about any other chat or object are unaffected.
+export const isAnnaActivityInOwnChat = notice => {
+    if (notice?.kind !== 'chat' || !notice.projectId || !notice.chatId) return false
+    const parts = typeof notice.id === 'string' ? notice.id.split('/') : []
+    return parts.length === 4 && parts[0] === 'chat' && parts[1] === notice.projectId && parts[2] === notice.chatId
 }
 
 // AT-3087: every card names what it is about with a small grey icon left of its title. The icons
@@ -123,4 +137,25 @@ export function getAnnaActivityTarget(notices) {
         if (path && isAnnaNavigationPath(path)) return path
     }
     return last.path
+}
+
+export const ANNA_WORKFLOW_CHANGED_ACTION = 'Anna activity workflow changed'
+
+// By structure, never by the localized label: the live feed's type, or the action saved with the
+// notice (a card from another device or an earlier session has no `source`).
+const isWorkflowChange = notice =>
+    notice?.kind === 'feed' &&
+    (notice.source?.type === FEED_TASK_MOVED_IN_WORKFLOW || notice.content?.actionKey === ANNA_WORKFLOW_CHANGED_ACTION)
+
+/**
+ * AT-3372: the task chat a "Workflow changed" card opens beside the conversation in Both, or ''.
+ * What a workflow step produced is in the task's chat, not in its properties. AnnaShell uses it only
+ * while Both is on screen; everywhere else the card keeps `getAnnaActivityTarget`. A card that also
+ * holds a chat message already targets the chat and keeps its comment popup (AT-3244).
+ */
+export function getAnnaActivityBothTarget(notices) {
+    if (!notices.some(isWorkflowChange) || notices.some(notice => notice.kind === 'chat')) return ''
+    const object = getAnnaActivityObject(notices[notices.length - 1])
+    if (object?.objectType !== 'tasks' || !validId(object.projectId) || !validId(object.objectId)) return ''
+    return getTaskChatPath(object.projectId, object.objectId)
 }

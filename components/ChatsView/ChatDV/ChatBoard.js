@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActivityIndicator, KeyboardAvoidingView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
@@ -66,8 +66,11 @@ import {
     CHAT_FULLSCREEN_COOLDOWN_MS,
     getChatEdgeAtPosition,
     getChatFullscreenTolerances,
+    getChatScrollDistances,
     resolveChatFullscreenChange,
 } from '../Utils/chatScrollFullscreen'
+import { ENGAGE_KEY } from '../../NotesView/NotesDV/EditorView/noteEditingFocus'
+import useChatInputFocus from './useChatInputFocus'
 import useChatAutoScroll from '../../../hooks/Chats/useChatAutoScroll'
 import useOpeningUnreadBoundary from '../../../hooks/Chats/useOpeningUnreadBoundary'
 import NewMessagesPill from './NewMessagesPill'
@@ -84,6 +87,8 @@ export default function ChatBoard({
     objectType,
     isFullscreen = false,
     setFullscreen,
+    // AT-3328: also take the compact layout while the composer is in use (task chat only).
+    expandOnInputFocus = false,
 }) {
     const dispatch = useDispatch()
     const triggerBotSpinner = useSelector(state => state.triggerBotSpinner)
@@ -114,6 +119,16 @@ export default function ChatBoard({
     const previousFullscreenRef = useRef(isFullscreen)
     const requestedFullscreenRef = useRef(null)
     const suppressExpandUntilEdgeRef = useRef(false)
+    // AT-3328: the layout is "scroll wants it" OR "the composer is in use". The scroll decision is
+    // kept on its own so that focus leaving falls back to exactly what scrolling would show.
+    const scrollWantsFullscreenRef = useRef(isFullscreen)
+    const inputFocusExpandsRef = useRef(false)
+    // After the DV collapsed the layout while the composer was in use, typing alone does not
+    // expand it again; the next click/tap into the text does (the Notes minimize rule).
+    const inputFocusKeySuppressedRef = useRef(false)
+    // Distance from the newest message to keep across a focus-driven switch (see the layout effect).
+    const focusReanchorRef = useRef(null)
+    const composerRef = useRef(null)
     // Read through a ref on unmount so leaving the chat tab always restores the normal layout,
     // even when the parent re-created the callback in the meantime.
     const setFullscreenRef = useRef(setFullscreen)
@@ -283,11 +298,19 @@ export default function ChatBoard({
             scrollY,
             contentHeight,
             viewportHeight,
-            isFullscreen: isFullscreenRef.current,
+            isFullscreen: scrollWantsFullscreenRef.current,
             enter,
             exit,
         })
         if (!change) return
+
+        scrollWantsFullscreenRef.current = change.fullscreen
+        // A focus switch that never reached the DV (engage and leave in one batch) must not leave
+        // its re-anchor behind for this one.
+        focusReanchorRef.current = null
+        // AT-3328: while the composer is in use the layout stays compact wherever the reader
+        // scrolls; the scroll decision is only remembered for when focus leaves.
+        if (inputFocusExpandsRef.current) return
 
         lastFullscreenChangeRef.current = now
         // The prop only catches up a render later, and onScroll fires every frame until then.
@@ -309,6 +332,59 @@ export default function ChatBoard({
             })
         }
     }
+
+    // AT-3328: the composer's focus switches the layout without a scroll, so the edge re-anchoring
+    // above does not apply. The chrome grows or shrinks ABOVE the thread while the composer stays
+    // put, so what keeps the thread still for the reader is its distance from the newest message:
+    // the messages next to the composer do not move, at the bottom the thread stays at the bottom.
+    const switchLayoutForInputFocus = () => {
+        const next = inputFocusExpandsRef.current || scrollWantsFullscreenRef.current
+        if (next === isFullscreenRef.current) return
+
+        const scrollNode = scrollViewRef.current?.getScrollableNode?.()
+        focusReanchorRef.current =
+            scrollNode && !isHoldingAnchor()
+                ? getChatScrollDistances({
+                      scrollY: scrollNode.scrollTop,
+                      contentHeight: scrollNode.scrollHeight,
+                      viewportHeight: scrollNode.clientHeight,
+                  }).distanceFromBottom
+                : null
+        // The re-anchor fires a scroll event in the new layout; it must not be read as the reader
+        // scrolling (e.g. into the middle right after focus left).
+        lastFullscreenChangeRef.current = Date.now()
+        isFullscreenRef.current = next
+        requestedFullscreenRef.current = next
+        setFullscreen(next)
+    }
+
+    useChatInputFocus({
+        enabled: expandOnInputFocus && !!setFullscreen && accessGranted,
+        composerRef,
+        onEngage: kind => {
+            if (kind === ENGAGE_KEY && inputFocusKeySuppressedRef.current) return
+            inputFocusKeySuppressedRef.current = false
+            inputFocusExpandsRef.current = true
+            switchLayoutForInputFocus()
+        },
+        onLeave: () => {
+            inputFocusKeySuppressedRef.current = false
+            inputFocusExpandsRef.current = false
+            switchLayoutForInputFocus()
+        },
+    })
+
+    // Runs after the DV committed the new header and before the browser paints it, so the thread
+    // never shows a frame at the old offset.
+    useLayoutEffect(() => {
+        const distanceFromBottom = focusReanchorRef.current
+        if (distanceFromBottom === null) return
+        focusReanchorRef.current = null
+        const scrollNode = scrollViewRef.current?.getScrollableNode?.()
+        if (!scrollNode) return
+        const maxScroll = Math.max(0, scrollNode.scrollHeight - scrollNode.clientHeight)
+        scrollViewRef.current.scrollTo({ x: 0, y: Math.max(0, maxScroll - distanceFromBottom), animated: false })
+    }, [isFullscreen])
 
     const handleScroll = event => {
         const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
@@ -465,7 +541,15 @@ export default function ChatBoard({
             previousFullscreenRef.current && !isFullscreen && requestedFullscreenRef.current !== false
         previousFullscreenRef.current = isFullscreen
         if (requestedFullscreenRef.current === isFullscreen) requestedFullscreenRef.current = null
-        if (collapsedByTheDv) suppressExpandUntilEdgeRef.current = true
+        if (collapsedByTheDv) {
+            suppressExpandUntilEdgeRef.current = true
+            if (inputFocusExpandsRef.current) {
+                inputFocusExpandsRef.current = false
+                inputFocusKeySuppressedRef.current = true
+            }
+        }
+        // Outside a focus-held layout the scroll decision is the layout, whoever changed it.
+        if (!inputFocusExpandsRef.current) scrollWantsFullscreenRef.current = isFullscreen
     }, [isFullscreen])
 
     // The expanded layout belongs to the chat tab only: leaving it (tab switch, DV close) must
@@ -562,26 +646,42 @@ export default function ChatBoard({
                 </View>
             </CustomScrollView>
             {accessGranted && (
-                <ChatInput
-                    projectId={projectId}
-                    chat={chat}
-                    parentObject={parentObject}
-                    chatTitle={chatTitle}
-                    members={members}
-                    setWaitingForBotAnswer={startWaitingForBotAnswer}
-                    assistantId={assistantId}
-                    setAssistantId={setAssistantId}
-                    objectType={objectType}
-                    setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
-                    onMessageSent={onMessageSent}
-                    autoFocus={shouldAutoFocusInput}
-                />
+                <ComposerFocusScope enabled={expandOnInputFocus} scopeRef={composerRef}>
+                    <ChatInput
+                        projectId={projectId}
+                        chat={chat}
+                        parentObject={parentObject}
+                        chatTitle={chatTitle}
+                        members={members}
+                        setWaitingForBotAnswer={startWaitingForBotAnswer}
+                        assistantId={assistantId}
+                        setAssistantId={setAssistantId}
+                        objectType={objectType}
+                        setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
+                        onMessageSent={onMessageSent}
+                        autoFocus={shouldAutoFocusInput}
+                    />
+                </ComposerFocusScope>
             )}
         </KeyboardAvoidingView>
     )
 }
 
+// AT-3328: a box-less wrapper (display: contents) that gives the focus controller the composer's
+// DOM subtree without changing its layout. Chats that do not opt in render the composer as before.
+const ComposerFocusScope = ({ enabled, scopeRef, children }) =>
+    enabled ? (
+        <View ref={scopeRef} testID="chat-composer-focus-scope" style={localStyles.composerFocusScope}>
+            {children}
+        </View>
+    ) : (
+        children
+    )
+
 const localStyles = StyleSheet.create({
+    composerFocusScope: {
+        display: 'contents',
+    },
     firstUnreadMarker: {
         height: 0,
     },

@@ -9,6 +9,7 @@ import { setAnnaWorkspaceContext } from '../../utils/annaWorkspaceContext'
 import { loadAnnaActivityContent } from './annaActivityContent'
 import { publishAnnaActivityContext } from './annaActivityContext'
 import { markAnnaActivityRead } from './annaActivityReadState'
+import { annaActivityHistory } from './annaActivityHistory'
 import { updateNewAttachmentsData } from '../Feeds/Utils/HelperFunctions'
 import { insertAttachmentInsideEditor, insertFilesAsAttachments } from '../Feeds/CommentsTextInput/textInputHelper'
 import { installAppResumeListener } from '../../utils/appResume'
@@ -49,6 +50,9 @@ jest.mock('../Feeds/CommentsTextInput/CustomTextInput3', () => {
     return React.forwardRef((props, ref) => {
         mockRichInputProps = props
         const node = React.useRef(null)
+        // As Quill and react-quill (AT-3346): the caret outlives a DOM blur, and changing the content puts
+        // it back, which focuses the editor. Only the editor's own blur() forgets it.
+        const rememberedCaret = React.useRef(false)
         const [text, setText] = React.useState(props.initialTextExtended || '')
         const current = React.useRef(props)
         current.current = props
@@ -59,26 +63,36 @@ jest.mock('../Feeds/CommentsTextInput/CustomTextInput3', () => {
         }
         React.useImperativeHandle(ref, () => ({
             focus: () => node.current.focus(),
-            clear: () => change(''),
+            clear: () => {
+                change('')
+                if (rememberedCaret.current) node.current.focus()
+            },
             clearAndSetContent: change,
         }))
         React.useLayoutEffect(() => {
             props.setEditor({
                 root: node.current,
+                hasFocus: () => node.current.ownerDocument.activeElement === node.current,
+                blur: () => {
+                    rememberedCaret.current = false
+                    node.current.blur()
+                },
                 getSelection: () => ({
                     index: node.current.selectionStart,
                     length: node.current.selectionEnd - node.current.selectionStart,
                 }),
                 getText: (index, length) => (node.current.value + '\n').slice(index, index + length),
                 getLength: () => node.current.value.length + 1,
-                updateContents: delta =>
+                updateContents: delta => {
                     change(
                         new Delta()
                             .insert(node.current.value)
                             .compose(delta)
                             .ops.map(op => op.insert)
                             .join('')
-                    ),
+                    )
+                    if (rememberedCaret.current) node.current.focus()
+                },
                 setSelection: index => {
                     node.current.focus()
                     node.current.setSelectionRange(index, index)
@@ -91,6 +105,7 @@ jest.mock('../Feeds/CommentsTextInput/CustomTextInput3', () => {
                 value={text}
                 placeholder={props.placeholder}
                 disabled={props.disabledEdition}
+                onFocus={() => (rememberedCaret.current = true)}
                 onChange={event => change(event.target.value)}
             />
         )
@@ -1236,6 +1251,115 @@ describe('mark as read in Assistant mode (AT-3075)', () => {
     })
 })
 
+describe("Anna's own reply is not repeated as an activity card in its chat (AT-3334)", () => {
+    const cards = () => [...container.querySelectorAll('.anna-activity-notice')]
+    const hrefs = () => cards().map(card => card.querySelector('a').getAttribute('href'))
+    const cardButton = card => card.querySelector('button[data-anna-mark-read]')
+    const markAll = () => container.querySelector('.anna-chat-pills .anna-mark-all-read')
+    const replyCount = () =>
+        (container.querySelector('.anna-messages').textContent.match(/Here is my answer/g) || []).length
+    const storedIds = () => annaActivityHistory.read('u1').map(notice => notice.id)
+    // Anna's reply in this very chat (anna_u1) stayed unread, e.g. while the app was in the background.
+    const reply = { id: 'reply1', creatorId: 'a1', created: 1950, commentText: 'Here is my answer' }
+    // The reply and a message in another chat turn red in the same snapshot (optionally a task update).
+    const turnRed = ({ feed = false } = {}) => {
+        if (feed) {
+            mockActivityState.followedFeedsAmount = 1
+            mockActivityState.followedFeedsData = {
+                p1: [{ id: 'feed1', objectId: 'task1', objectTypes: 'tasks', lastChangeDate: 1940, entryText: 'done' }],
+            }
+        }
+        mockActivityState.projectChatNotifications = {
+            p1: {
+                totalFollowed: 2,
+                anna_u1: { totalFollowed: 1, followedNotifications: [{ commentId: 'reply1', date: 1950 }] },
+                otherChat: { totalFollowed: 1, followedNotifications: [{ commentId: 'message1', date: 1960 }] },
+            },
+        }
+        render()
+        act(() => jest.advanceTimersByTime(300))
+    }
+    let now
+    beforeEach(() => {
+        jest.useFakeTimers()
+        now = jest.spyOn(Date, 'now').mockReturnValue(1000)
+        markAnnaActivityRead.mockReset().mockResolvedValue(undefined)
+    })
+    afterEach(() => now.mockRestore())
+
+    it('shows the reply once when the message arrives before its card', () => {
+        render()
+        now.mockReturnValue(2000)
+        mockMessages = [reply]
+        render()
+        expect(replyCount()).toBe(1)
+        turnRed()
+        expect(replyCount()).toBe(1)
+        // Only the other chat's card is shown, as a link to that chat.
+        expect(hrefs()).toEqual(['/projects/p1/chats/otherChat/chat'])
+        // Nothing is dropped from the activity timeline itself: the arrival is still recorded.
+        expect(storedIds()).toEqual(expect.arrayContaining(['chat/p1/anna_u1/reply1', 'chat/p1/otherChat/message1']))
+    })
+
+    it('never shows the card when it arrives before the message, also before the thread has loaded', () => {
+        mockUnloadedThreads.add('anna_u1')
+        render()
+        now.mockReturnValue(2000)
+        turnRed()
+        expect(hrefs()).toEqual(['/projects/p1/chats/otherChat/chat'])
+        expect(replyCount()).toBe(0)
+        // The thread loads without the reply yet, then the reply arrives.
+        mockUnloadedThreads.clear()
+        render()
+        expect(hrefs()).toEqual(['/projects/p1/chats/otherChat/chat'])
+        mockMessages = [reply]
+        render()
+        expect(replyCount()).toBe(1)
+        expect(hrefs()).toEqual(['/projects/p1/chats/otherChat/chat'])
+        expect(cards()).toHaveLength(1)
+    })
+
+    it('keeps cards for other chats and updates unread, linked and markable as before', async () => {
+        render()
+        now.mockReturnValue(2000)
+        mockMessages = [reply]
+        render()
+        turnRed({ feed: true })
+        expect(hrefs()).toEqual(['/projects/p1/tasks/task1/properties', '/projects/p1/chats/otherChat/chat'])
+        expect(cards().map(card => card.querySelector('a').classList.contains('anna-activity-card-unread'))).toEqual([
+            true,
+            true,
+        ])
+        // "Mark all as read" covers exactly the cards on screen, not the hidden reply.
+        await act(async () => markAll().click())
+        expect(markAnnaActivityRead.mock.calls[0][0].map(notice => notice.id).sort()).toEqual([
+            'chat/p1/otherChat/message1',
+            'feed/p1/tasks/task1/feed1',
+        ])
+        // A card's own button still marks its chat.
+        await act(async () => cardButton(cards()[1]).click())
+        expect(markAnnaActivityRead.mock.calls[1][0].map(notice => notice.id)).toEqual(['chat/p1/otherChat/message1'])
+        // Its edge follows the badges: read elsewhere, it turns grey and stays.
+        mockActivityState = {
+            ...mockActivityState,
+            projectChatNotifications: {
+                p1: {
+                    totalFollowed: 1,
+                    anna_u1: { totalFollowed: 1, followedNotifications: [{ commentId: 'reply1', date: 1950 }] },
+                },
+            },
+        }
+        render()
+        expect(hrefs()).toEqual(['/projects/p1/tasks/task1/properties', '/projects/p1/chats/otherChat/chat'])
+        expect(cards().map(card => card.querySelector('a').classList.contains('anna-activity-card-unread'))).toEqual([
+            true,
+            false,
+        ])
+        // One unread card left on screen: no "Mark all as read", the hidden reply does not count.
+        expect(markAll()).toBeNull()
+    })
+})
+
 it('uses the user date/time setting for messages and every notice, including changes while chat is open', () => {
     jest.useFakeTimers()
     const timestamp = new Date(2026, 9, 12, 13, 7).getTime()
@@ -1754,10 +1878,158 @@ it('keeps the draft and reports a failed voice target lookup', async () => {
     expect(startCall).toHaveBeenCalledTimes(1)
 })
 
+// AT-3346: sending leaves the focus alone. The field keeps it (and a phone's open keyboard) when it
+// had it, and nothing brings it back, now or later, when the user has left the field.
+describe('composer focus after a send (AT-3346)', () => {
+    const field = () => container.querySelector('textarea')
+    const sendButton = () => container.querySelector('.anna-send')
+    const enter = (options = {}) =>
+        act(async () =>
+            field().dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options })
+            )
+        )
+    // jsdom does not move the focus on a press. A browser does, on the mousedown (for touch on the one
+    // it derives from the tap), unless that is cancelled; Safari focuses nothing instead of the button.
+    const press = target =>
+        act(async () => {
+            const moves = target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+            if (moves) document.activeElement?.blur()
+            target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }))
+            target.click()
+        })
+    const write = text => {
+        act(() => field().focus())
+        type(text)
+    }
+    // Every focus event of the field; a blur followed by a focus would close and reopen a keyboard.
+    const watchFocus = () => {
+        const events = []
+        field().addEventListener('focus', () => events.push('focus'))
+        field().addEventListener('blur', () => events.push('blur'))
+        return events
+    }
+    const routes = [
+        ['the Send button', () => press(sendButton())],
+        ['Enter', () => enter()],
+    ]
+
+    it.each(routes)('keeps a focused field focused with %s, ready for the next message', async (_, sendMessage) => {
+        render()
+        const input = field()
+        write('First')
+        const events = watchFocus()
+        await sendMessage()
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+        expect(input.value).toBe('')
+        type('Second')
+        await sendMessage()
+        expect(createObjectMessage).toHaveBeenCalledTimes(2)
+        expect(createObjectMessage.mock.calls[1][2]).toBe('Second')
+        expect(field()).toBe(input)
+        expect(input.disabled).toBe(false)
+        expect(document.activeElement).toBe(input)
+        expect(events).toEqual([])
+    })
+
+    it('does not focus a field the user had left before pressing Send', async () => {
+        render()
+        write('Written, then the keyboard was closed')
+        act(() => field().blur())
+        const events = watchFocus()
+        await press(sendButton())
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+        expect(field().value).toBe('')
+        expect(document.activeElement).toBe(document.body)
+        expect(events).toEqual([])
+    })
+
+    it('leaves a press on Send alone while the focus is in another field', async () => {
+        const other = document.body.appendChild(document.createElement('input'))
+        render()
+        type('Sent from beside the chat')
+        act(() => other.focus())
+        const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+        act(() => void sendButton().dispatchEvent(mouseDown))
+        expect(mouseDown.defaultPrevented).toBe(false)
+        other.remove()
+    })
+
+    it.each(routes)('does not take the focus back when the user leaves during delivery: %s', async (_, sendMessage) => {
+        const resolution = deferred()
+        render({ resolveConversation: () => resolution.promise })
+        write('First')
+        await sendMessage()
+        expect(document.activeElement).toBe(field())
+        expect(createObjectMessage).not.toHaveBeenCalled()
+        act(() => field().blur())
+        const events = watchFocus()
+        await act(async () => resolution.resolve({ projectId: 'p1', id: 'today', assistantId: 'a1' }))
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+        expect(document.activeElement).toBe(document.body)
+        expect(events).toEqual([])
+    })
+
+    it('leaves the focus in another field the user moved to during delivery', async () => {
+        const resolution = deferred()
+        const other = document.body.appendChild(document.createElement('input'))
+        render({ resolveConversation: () => resolution.promise })
+        write('First')
+        await enter()
+        act(() => other.focus())
+        await act(async () => resolution.resolve({ projectId: 'p1', id: 'today', assistantId: 'a1' }))
+        expect(createObjectMessage).toHaveBeenCalledTimes(1)
+        expect(document.activeElement).toBe(other)
+        other.remove()
+    })
+
+    it.each([
+        ['an empty draft', '   ', {}],
+        ['no Gold', 'Keep me', { user: { uid: 'u1', gold: 0 } }],
+        ['no connection', 'Keep me', { offline: true }],
+        ['a chat that is still opening', 'Keep me', { switching: true }],
+    ])('keeps the focus and the draft when nothing is sent: %s', async (_, text, props) => {
+        render(props)
+        write(text)
+        await enter()
+        await submit()
+        expect(createObjectMessage).not.toHaveBeenCalled()
+        expect(field().value).toBe(text)
+        expect(document.activeElement).toBe(field())
+    })
+
+    it('sends nothing on Shift+Enter or while the mention picker has Enter', async () => {
+        render()
+        write('Line')
+        await enter({ shiftKey: true })
+        act(() => mockRichInputProps.setMentionsModalActive(true))
+        await enter()
+        expect(createObjectMessage).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(field())
+    })
+
+    it.each([
+        ['keeps the focus of a focused field', true],
+        ['does not focus a field the user has left', false],
+    ])('a held dictation %s', async (_, focused) => {
+        render()
+        write('Please')
+        if (!focused) act(() => field().blur())
+        act(() => mockDictation.onPhaseChange('processing'))
+        await act(async () => {
+            mockDictation.onTextReady('call Sam.')
+            mockDictation.onSubmit()
+        })
+        expect(createObjectMessage.mock.calls[0][2]).toBe('Please call Sam.')
+        expect(document.activeElement).toBe(focused ? field() : document.body)
+    })
+})
+
 it('shows text and frees the focused composer before conversation resolution completes', async () => {
     const resolution = deferred()
     const resolveConversation = jest.fn(() => resolution.promise)
     render({ resolveConversation })
+    act(() => container.querySelector('textarea').focus())
     type('First message')
     await submit()
     const input = container.querySelector('textarea')

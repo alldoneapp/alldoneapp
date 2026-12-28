@@ -9,12 +9,16 @@
  * `defaultSource` and the `getSize`/`prefetch`/`queryCache` statics change, and only for a link of
  * the retired bucket: every other source is passed through as the same object.
  *
+ * `TextInput` is wrapped as well (AT-3314): every editable text field with text shows the shared
+ * one-tap clear ×. See clearableTextInput.js; opt out with `clearButtonMode="never"`.
+ *
  * Code that imports from 'react-native-web' directly bypasses this; use 'react-native'.
  */
 import React from 'react'
 import { Image as WebImage } from 'react-native-web'
 
 import { resolveLegacyStorageUrl } from '../../functions/shared/legacyStorageUrl'
+import TextInput from './clearableTextInput'
 
 export * from 'react-native-web'
 
@@ -47,4 +51,4 @@ Image.getSize = (uri, success, failure) => WebImage.getSize(resolveLegacyStorage
 Image.prefetch = uri => WebImage.prefetch(resolveLegacyStorageUrl(uri))
 Image.queryCache = uris => WebImage.queryCache(Array.isArray(uris) ? uris.map(resolveLegacyStorageUrl) : uris)
 
-export { Image }
+export { Image, TextInput }

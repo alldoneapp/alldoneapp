@@ -53,6 +53,9 @@ jest.mock('../../../../utils/meetingReview/meetingReviewCompletionPopup', () => 
     interceptCalendarTaskCompletion: jest.fn(() => false),
 }))
 
+let mockKeyboardVisible = false
+jest.mock('../../../../hooks/useVirtualKeyboardVisible', () => () => mockKeyboardVisible)
+
 const workflow = {
     step1: { description: 'First review' },
     step2: { description: 'Second review' },
@@ -83,6 +86,63 @@ describe('CommentPopupWorkflowControls', () => {
         expect(tree.root.findByType('WorkflowBarButtons').props.forwardStepName).toBe('Second review')
         expect(tree.root.findAllByType('MainButtons')).toHaveLength(0)
         tree.unmount()
+    })
+
+    describe('in a sheet on a phone (AT-3352)', () => {
+        afterEach(() => {
+            mockKeyboardVisible = false
+        })
+        const renderInSheet = (sheetWidth, props = {}) => {
+            const element = () => (
+                <ModalShellContext.Provider value={{ presentation: 'sheet', contentMaxHeight: 700, sheetWidth }}>
+                    <CommentPopupWorkflowControls projectId="project-1" task={task} workflow={workflow} {...props} />
+                </ModalShellContext.Provider>
+            )
+            const tree = renderer.create(element())
+            return { tree, rerender: () => act(() => tree.update(element())) }
+        }
+        const read = tree => {
+            const bar = tree.root.findByProps({ testID: 'workflow-step-bar' })
+            const { narrow, fullWidth } = tree.root.findByType('WorkflowBarButtons').props
+            const selector = bar.findByProps({ testID: 'comment-popup-workflow-selector' })
+            return {
+                direction: StyleSheet.flatten(bar.props.style).flexDirection,
+                label: selector.findByType(Text).props.children,
+                narrow,
+                fullWidth,
+            }
+        }
+
+        it('gives the current step and the two moves a row each', () => {
+            const { tree } = renderInSheet(390)
+            expect(read(tree)).toEqual({
+                direction: 'column',
+                label: 'Current workflow step: First review',
+                narrow: false,
+                fullWidth: true,
+            })
+        })
+
+        it('folds into one compact row while the keyboard is up, without remounting the buttons', () => {
+            const { tree, rerender } = renderInSheet(390)
+            const buttons = tree.root.findByType('WorkflowBarButtons')
+            mockKeyboardVisible = true
+            rerender()
+            expect(read(tree)).toEqual({ direction: 'row', label: 'First review', narrow: true, fullWidth: false })
+            expect(tree.root.findByType('WorkflowBarButtons')).toBe(buttons)
+        })
+
+        it('keeps one full row on a wider sheet, with and without the keyboard', () => {
+            for (const visible of [false, true]) {
+                mockKeyboardVisible = visible
+                expect(read(renderInSheet(669).tree)).toEqual({
+                    direction: 'row',
+                    label: 'Current workflow step: First review',
+                    narrow: false,
+                    fullWidth: false,
+                })
+            }
+        })
     })
 
     it('lets the owner approve delegated work or send the same task back to the assistant', async () => {

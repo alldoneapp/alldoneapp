@@ -7,6 +7,13 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
+const mockIsScribeDictationSelected = jest.fn(() => false)
+const mockStartScribeLiveTranscription = jest.fn()
+jest.mock('../utils/scribeLiveTranscription', () => ({
+    isScribeDictationSelected: (...args) => mockIsScribeDictationSelected(...args),
+    startScribeLiveTranscription: (...args) => mockStartScribeLiveTranscription(...args),
+}))
+
 import { readLastUsedInputDevice, readLearnedCaptureMode, readLearnedInputDevice } from './rambleMicCapture'
 import useRambleRecorder, {
     pickSupportedMimeType,
@@ -965,6 +972,114 @@ describe('useRambleRecorder', () => {
             })
 
             expect(hookValue.getInputLevel()).toBeNull()
+        })
+    })
+
+    describe('Scribe live transcription (2026-12-21)', () => {
+        const waitForDelivery = (onComplete, onError) =>
+            new Promise((resolve, reject) => {
+                const startedAt = Date.now()
+                const poll = () => {
+                    if (onComplete.mock.calls.length || onError.mock.calls.length) return resolve()
+                    if (Date.now() - startedAt > 3000) return reject(new Error('never delivered'))
+                    setTimeout(poll, 10)
+                }
+                poll()
+            })
+
+        afterEach(() => {
+            mockIsScribeDictationSelected.mockReturnValue(false)
+            mockStartScribeLiveTranscription.mockReset()
+        })
+
+        test('starts on the same stream when selected and delivers its transcript with the take', async () => {
+            jest.useRealTimers()
+            const live = {
+                finish: jest.fn(async () => ({ provider: 'scribe', sessionId: 's1', text: 'hallo' })),
+                cancel: jest.fn(),
+            }
+            mockIsScribeDictationSelected.mockReturnValue(true)
+            mockStartScribeLiveTranscription.mockReturnValue(live)
+            const onComplete = jest.fn()
+            const onError = jest.fn()
+            renderHook({ onComplete, onError })
+
+            await act(async () => {
+                await hookValue.start()
+            })
+            expect(mockStartScribeLiveTranscription).toHaveBeenCalledWith(
+                expect.objectContaining({ stream: recorderInstances[0].stream })
+            )
+            act(() => {
+                recorderInstances[0].ondataavailable({ data: new Blob(['audio-bytes'], { type: 'audio/webm' }) })
+            })
+            await act(async () => {
+                hookValue.stop()
+                await waitForDelivery(onComplete, onError)
+            })
+
+            expect(live.finish).toHaveBeenCalledTimes(1)
+            expect(live.cancel).not.toHaveBeenCalled()
+            expect(onComplete.mock.calls[0][0]).toEqual(
+                expect.objectContaining({
+                    audioBase64: expect.stringMatching(/^data:/),
+                    liveTranscription: { provider: 'scribe', sessionId: 's1', text: 'hallo' },
+                })
+            )
+        })
+
+        test('a failing live session still delivers the recording, without a transcript', async () => {
+            jest.useRealTimers()
+            mockIsScribeDictationSelected.mockReturnValue(true)
+            mockStartScribeLiveTranscription.mockReturnValue({
+                finish: jest.fn(async () => {
+                    throw new Error('socket closed')
+                }),
+                cancel: jest.fn(),
+            })
+            const onComplete = jest.fn()
+            const onError = jest.fn()
+            renderHook({ onComplete, onError })
+
+            await act(async () => {
+                await hookValue.start()
+            })
+            act(() => {
+                recorderInstances[0].ondataavailable({ data: new Blob(['audio-bytes'], { type: 'audio/webm' }) })
+            })
+            await act(async () => {
+                hookValue.stop()
+                await waitForDelivery(onComplete, onError)
+            })
+
+            expect(onError).not.toHaveBeenCalled()
+            expect(onComplete.mock.calls[0][0].liveTranscription).toBeNull()
+        })
+
+        test('cancelling the take cancels the live session', async () => {
+            jest.useRealTimers()
+            const live = { finish: jest.fn(), cancel: jest.fn() }
+            mockIsScribeDictationSelected.mockReturnValue(true)
+            mockStartScribeLiveTranscription.mockReturnValue(live)
+            renderHook({ onComplete: jest.fn(), onError: jest.fn() })
+
+            await act(async () => {
+                await hookValue.start()
+            })
+            await act(async () => {
+                hookValue.cancel()
+            })
+
+            expect(live.cancel).toHaveBeenCalled()
+            expect(live.finish).not.toHaveBeenCalled()
+        })
+
+        test('Deepgram users never open a live session', async () => {
+            renderHook({ onComplete: jest.fn(), onError: jest.fn() })
+            await act(async () => {
+                await hookValue.start()
+            })
+            expect(mockStartScribeLiveTranscription).not.toHaveBeenCalled()
         })
     })
 })

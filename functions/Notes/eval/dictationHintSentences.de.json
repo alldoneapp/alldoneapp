@@ -1,0 +1,57 @@
+{
+    "label": "AT-3335 TEST RECORDING SCRIPT: synthetic sentences written for this comparison, not real dictations",
+    "language": "de",
+    "instructions": "Read each sentence aloud at normal dictation speed, one recording per sentence, and save it as <id>.<ext> (webm, m4a, mp4, wav, mp3 or ogg) in one folder. Pronounce the English terms the way you would in a real dictation.",
+    "items": [
+        {
+            "id": "de-01-merge-request",
+            "reference": "Bitte erstelle einen Merge Request für den Hotfix und weise ihn mir zum Review zu.",
+            "englishTerms": ["Merge Request", "Hotfix", "Review"]
+        },
+        {
+            "id": "de-02-pipeline",
+            "reference": "Die Pipeline auf Staging ist wieder rot, weil der Deploy der Cloud Functions einen Timeout hatte.",
+            "englishTerms": ["Pipeline", "Staging", "Deploy", "Cloud Functions", "Timeout"]
+        },
+        {
+            "id": "de-03-feature-flag",
+            "reference": "Wir schalten das Feature Flag erst nach dem Rollout für alle Nutzer im Dashboard frei.",
+            "englishTerms": ["Feature Flag", "Rollout", "Dashboard"]
+        },
+        {
+            "id": "de-04-webhook",
+            "reference": "Der Webhook von Stripe schickt den Payload an unseren Endpoint, aber der Retry greift nicht.",
+            "englishTerms": ["Webhook", "Stripe", "Payload", "Endpoint", "Retry"]
+        },
+        {
+            "id": "de-05-alldone-mcp",
+            "reference": "Kannst du in Alldone prüfen, ob der MCP Server das neue Tool schon im Frontend anzeigt?",
+            "englishTerms": ["Alldone", "MCP", "Server", "Tool", "Frontend"]
+        },
+        {
+            "id": "de-06-firestore",
+            "reference": "Im Backend lesen wir die Daten aus Firestore und schreiben das Ergebnis in den Cache.",
+            "englishTerms": ["Backend", "Firestore", "Cache"]
+        },
+        {
+            "id": "de-07-prompt-tokens",
+            "reference": "Der Prompt ist zu lang, deshalb verbrauchen wir bei jedem Request zu viele Tokens.",
+            "englishTerms": ["Prompt", "Request", "Tokens"]
+        },
+        {
+            "id": "de-08-deepgram-keyterm",
+            "reference": "Deepgram bekommt die Keyterms als Query Parameter, das steht im Pull Request von gestern.",
+            "englishTerms": ["Deepgram", "Keyterms", "Query Parameter", "Pull Request"]
+        },
+        {
+            "id": "de-09-sprint-onboarding",
+            "reference": "Im nächsten Sprint bauen wir das Onboarding neu und messen die Activation Metric.",
+            "englishTerms": ["Sprint", "Onboarding", "Activation Metric"]
+        },
+        {
+            "id": "de-10-plain-german",
+            "reference": "Morgen früh rufe ich die Steuerberaterin an und danach gehe ich mit dem Hund spazieren.",
+            "englishTerms": []
+        }
+    ]
+}

@@ -1,11 +1,13 @@
 const { generateCurrentDateObject, generateFeedModel, proccessFeed, loadFeedObject } = require('./globalFeedsHelper')
 const { FEED_USER_DESCRIPTION_CHANGED } = require('./FeedsConstants')
+const { FEED_PUBLIC_FOR_ALL } = require('../Utils/HelperFunctionsCloud')
 
 function generateFallbackUserObjectModel(currentMilliseconds, userId) {
     return {
         type: 'user',
         lastChangeDate: currentMilliseconds,
         userId,
+        isPublicFor: [FEED_PUBLIC_FOR_ALL],
     }
 }
 

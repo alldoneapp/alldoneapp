@@ -2,7 +2,7 @@ import React, { useRef } from 'react'
 import { View } from 'react-native'
 import ProjectHeader from '../Common/ProjectHeader'
 import MentionsItems from '../../../Feeds/CommentsTextInput/MentionsModal/MentionsItems'
-import { goToObjectDetailView } from '../../searchFunctions'
+import { goToInactiveProjectResult, goToObjectDetailView } from '../../searchFunctions'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 import { getDvMainTabLink } from '../../../../utils/LinkingHelper'
 
@@ -13,7 +13,7 @@ export default function ChatsByProject({ project, chats, activeTab, activeItemIn
         const { inactive, projectType } = ProjectHelper.checkIfProjectIdBelongsToInactiveProject(project.id)
         if (inactive) {
             const url = getDvMainTabLink(project.id, chat.id, 'chats')
-            ProjectHelper.navigateToInactiveProject(projectType, url)
+            goToInactiveProjectResult(projectType, url)
         } else {
             goToObjectDetailView(project.id, chat.id, 'chats', 'chat')
         }

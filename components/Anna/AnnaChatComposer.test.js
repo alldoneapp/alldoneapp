@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import Delta from 'quill-delta'
 import fs from 'fs'
 import path from 'path'
-import AnnaChatComposer, { ANNA_COMPOSER_MIN_HEIGHT } from './AnnaChatComposer'
+import AnnaChatComposer, { ANNA_COMPOSER_MAX_HEIGHT, ANNA_COMPOSER_MIN_HEIGHT } from './AnnaChatComposer'
 import { insertAttachmentInsideEditor, insertFilesAsAttachments } from '../Feeds/CommentsTextInput/textInputHelper'
 
 let mockInputProps, mockEditor
@@ -61,6 +61,8 @@ beforeEach(() => {
         getLength: jest.fn(() => 100),
         updateContents: jest.fn(),
         setSelection: jest.fn(),
+        hasFocus: jest.fn(() => true),
+        blur: jest.fn(),
     }
     root = createRoot(container)
 })
@@ -188,6 +190,32 @@ it('clears both the editor and mention state after send', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1)
 })
 
+// AT-3346: Quill puts a remembered caret back when the content changes, which focuses the editor.
+describe('a send from a field the user has left (AT-3346)', () => {
+    const caret = { index: 4, length: 0 }
+
+    it('forgets the caret before clearing', () => {
+        render()
+        mockEditor.hasFocus.mockReturnValue(false)
+        mockEditor.getSelection.mockReturnValue(caret)
+        composer.current.clear()
+        expect(mockEditor.blur).toHaveBeenCalledTimes(1)
+        expect(mockEditor.blur.mock.invocationCallOrder[0]).toBeLessThan(mockInput.clear.mock.invocationCallOrder[0])
+    })
+
+    it.each([
+        ['the field has the focus', true, caret],
+        ["the page's caret is in another editor", false, null],
+    ])('leaves the caret alone when %s', (_, focused, selection) => {
+        render()
+        mockEditor.hasFocus.mockReturnValue(focused)
+        mockEditor.getSelection.mockReturnValue(selection)
+        composer.current.clear()
+        expect(mockInput.clear).toHaveBeenCalledTimes(1)
+        expect(mockEditor.blur).not.toHaveBeenCalled()
+    })
+})
+
 describe('addFiles (AT-2928)', () => {
     const files = [new File(['a'], 'a.pdf'), new File(['b'], 'b.png')]
     beforeEach(() => {
@@ -238,12 +266,27 @@ describe('resting height', () => {
         return Number(rule.match(/min-height:\s*(\d+)px/)[1])
     }
 
+    it('leaves room for the toolbar on a short page, also above the keyboard', () => {
+        // The browser check (browser-tests/at2739, 568x320 and 375x306) measures the result.
+        expect(ANNA_COMPOSER_MAX_HEIGHT.startsWith('min(240px, 35dvh, max(24px, 100dvh - ')).toBe(true)
+        expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('var(--app-keyboard-inset, 0px)')
+        expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('env(safe-area-inset-bottom, 0px)')
+        expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('var(--anna-composer-notice, 0px)')
+    })
+
+    it('puts the clear × on the first line, which starts at the top of the field (AT-3370)', () => {
+        render()
+        // The two belong together: the shared default (6) is for editors with a top padding.
+        expect(css).toMatch(/\.anna-rich-composer \.ql-editor \{[^}]*padding: 0 4px !important/)
+        expect(mockInputProps.clearButtonTop).toBe(0)
+    })
+
     it('rests at one 24px line and follows the text up and down', () => {
         render()
         expect(ANNA_COMPOSER_MIN_HEIGHT).toBe(24)
         expect(mockInputProps.fixedHeight).toBe(24)
         expect(mockInputProps.autoExpand).toBe(true)
-        expect(mockInputProps.maxHeight).toBe('min(240px, 35dvh)')
+        expect(mockInputProps.maxHeight).toBe(ANNA_COMPOSER_MAX_HEIGHT)
         act(() => mockInputProps.onContentSizeChange(300, 72))
         expect(mockInputProps.fixedHeight).toBe(72)
         act(() => mockInputProps.onContentSizeChange(300, 24))

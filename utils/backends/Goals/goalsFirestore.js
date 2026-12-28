@@ -87,6 +87,7 @@ import {
 } from '../../GoalMilestonesHelper'
 import { handleOptionalSnapshotError } from '../optionalSnapshotError'
 import { withoutServerAccessProjection } from '../accessProjection'
+import { getPostponeStepUpdate } from '../../postponeLadder'
 import { resolveFocusAreaForProjectMove } from './goalFocusAreas'
 
 //ACCESS FUNCTIONS
@@ -1203,6 +1204,7 @@ const updateChildTasksDueDate = async (projectId, goalId, newDate) => {
                 dueDate: newDate,
                 sortIndex: generateSortIndex(),
                 timesPostponed: firebase.firestore.FieldValue.increment(1),
+                ...getPostponeStepUpdate(newDate, moment()),
             }
             batch.update(getDb().doc(`items/${projectId}/tasks/${doc.id}`), taskUpdates)
         }

@@ -7,6 +7,7 @@
 // Anything else in the note (what the user or a teammate wrote by hand) is left exactly where it is.
 
 const { projectYText, toYIndex } = require('../shared/noteTextProjection')
+const { deleteYTextRange } = require('../shared/yTextEdits')
 
 const MEMORY_ENTRY_LINE = /^\d{4}-\d{2}-\d{2}: \S/
 
@@ -47,7 +48,7 @@ function findMemoryEntriesInYText(ytext) {
 function removeRangesFromYText(ytext, ranges) {
     const ordered = [...ranges].sort((a, b) => b.yStart - a.yStart)
     for (const range of ordered) {
-        if (range.yLength > 0) ytext.delete(range.yStart, range.yLength)
+        deleteYTextRange(ytext, range.yStart, range.yLength)
     }
 }
 

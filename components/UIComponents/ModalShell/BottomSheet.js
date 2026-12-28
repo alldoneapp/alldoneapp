@@ -103,10 +103,19 @@ export default function BottomSheet({
     onStatusColumnSlots,
     onContentMaxHeight,
     onSheetWidth,
+    // AT-3368: over the whole window while the Alldone pane is the app's viewport (assistant mode).
+    windowScoped = false,
     children,
 }) {
-    const { keyboardInset, safeAreaInsets, windowWidth, windowHeight, portalInsets = {} } = useModalSizing()
-    const workspaceViewport = useWorkspaceViewport()
+    const {
+        keyboardInset,
+        safeAreaInsets,
+        windowWidth,
+        windowHeight,
+        portalInsets = {},
+    } = useModalSizing({ windowScoped })
+    const paneViewport = useWorkspaceViewport()
+    const workspaceViewport = windowScoped ? null : paneViewport
     // When the Alldone workspace pane is hidden (Anna chat-only mode on the iPhone Duo), a sheet
     // opened from the status-bar column (e.g. "+") belongs to the whole screen, not the hidden pane.
     const effectivePortalInsets = workspaceViewport?.hidden ? EMPTY_PORTAL_INSETS : portalInsets

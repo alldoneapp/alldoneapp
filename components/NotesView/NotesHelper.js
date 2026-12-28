@@ -15,33 +15,6 @@ import { getDvMainTabLink } from '../../utils/LinkingHelper'
 export const FOLLOWED_NOTES = true
 export const ALL_NOTES = false
 
-export const TOLERANCE_FULL_SCREEN_MOBILE = 80
-export const TOLERANCE_FULL_SCREEN_TABLET = 120
-export const TOLERANCE_FULL_SCREEN_DESKTOP = 160
-export const TOLERANCE_NORMAL_SCREEN_MOBILE = 40
-export const TOLERANCE_NORMAL_SCREEN_TABLET = 80
-export const TOLERANCE_NORMAL_SCREEN_DESKTOP = 120
-
-export const SCROLL_DIRECTION_TO_FULL = 0
-export const SCROLL_DIRECTION_TO_NORMAL = 1
-
-export const getScrollTolerance = (toFullScreen = true) => {
-    const { smallScreenNavigation: mobile, isMiddleScreen: tablet } = store.getState()
-    if (toFullScreen) {
-        return mobile
-            ? TOLERANCE_FULL_SCREEN_MOBILE
-            : tablet
-              ? TOLERANCE_FULL_SCREEN_TABLET
-              : TOLERANCE_FULL_SCREEN_DESKTOP
-    } else {
-        return mobile
-            ? TOLERANCE_NORMAL_SCREEN_MOBILE
-            : tablet
-              ? TOLERANCE_NORMAL_SCREEN_TABLET
-              : TOLERANCE_NORMAL_SCREEN_DESKTOP
-    }
-}
-
 export const calcNotesAmount = () => {
     const { selectedProjectIndex: index, notesAmounts } = store.getState()
 

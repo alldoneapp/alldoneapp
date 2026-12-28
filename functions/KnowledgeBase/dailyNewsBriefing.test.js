@@ -115,7 +115,7 @@ describe('daily briefing', () => {
         expect(text).toContain('([news.example](https://news.example/a1))')
         expect(text).toContain('[Alle Meldungen im Wiki](https://my.alldone.app/projects/alldone/wiki/external-news)')
         expect(text).toContain(
-            '*Aus dem täglichen News-Screening deiner Projekt-Wikis. Abschalten kannst du das Briefing unter Einstellungen → Anpassungen: https://my.alldone.app/settings/customizations*'
+            '*Aus dem News-Screening deiner Projekt-Wikis. Abschalten kannst du das Briefing unter Einstellungen → Anpassungen: https://my.alldone.app/settings/customizations*'
         )
         // Old, dismissed, archived, template and foreign entries stay out.
         for (const id of ['old', 'gone', 'x', 't', 'f']) expect(text).not.toContain(`Meldung ${id}`)
@@ -284,7 +284,7 @@ describe('daily briefing', () => {
             expect(text.match(/nichts Spannendes/g)).toHaveLength(1)
             for (const name of ['Ohne Wiki', 'Screening aus', 'Lief nicht']) expect(text).not.toContain(name)
             expect(text.indexOf('**Alldone**')).toBeLessThan(text.search(QUIET_LINE_DE))
-            expect(text.search(QUIET_LINE_DE)).toBeLessThan(text.indexOf('*Aus dem täglichen News-Screening'))
+            expect(text.search(QUIET_LINE_DE)).toBeLessThan(text.indexOf('*Aus dem News-Screening'))
             expect(db.read('dailyNewsBriefings/karsten')).toMatchObject({
                 lastProjectCount: 1,
                 lastQuietProjectCount: 2,

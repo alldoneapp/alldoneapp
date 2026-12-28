@@ -837,6 +837,9 @@ describe('gold, premium and the Stripe link are server-owned', () => {
         await testEnv.withSecurityRulesDisabled(async context => {
             await setDoc(doc(context.firestore(), `users/${MEMBER_ID}/inboxDays/2026-11-26`), { tasks: [] })
             await setDoc(doc(context.firestore(), `users/${MEMBER_ID}/inboxDays/2026-11-26/events/e1`), { at: 1 })
+            await setDoc(doc(context.firestore(), `users/${MEMBER_ID}/inboxDays/2026-11-26/priorityRounds/r1`), {
+                tasks: [],
+            })
         })
         const memberDb = testEnv.authenticatedContext(MEMBER_ID).firestore()
         await assertSucceeds(getDoc(doc(memberDb, `users/${MEMBER_ID}/inboxDays/2026-11-26`)))
@@ -844,6 +847,12 @@ describe('gold, premium and the Stripe link are server-owned', () => {
         await assertFails(setDoc(doc(memberDb, `users/${MEMBER_ID}/inboxDays/2026-11-27`), { tasks: [] }))
         await assertFails(updateDoc(doc(memberDb, `users/${MEMBER_ID}/inboxDays/2026-11-26`), { tasks: [] }))
         await assertFails(setDoc(doc(memberDb, `users/${MEMBER_ID}/inboxDays/2026-11-26/events/e2`), { at: 2 }))
+        const roundRef = doc(memberDb, `users/${MEMBER_ID}/inboxDays/2026-11-26/priorityRounds/r1`)
+        await assertSucceeds(getDoc(roundRef))
+        await assertFails(updateDoc(roundRef, { undoneAt: 1 }))
+        await assertFails(
+            setDoc(doc(memberDb, `users/${MEMBER_ID}/inboxDays/2026-11-26/priorityChanges/c1`), { at: 1 })
+        )
         const outsiderDb = testEnv.authenticatedContext(OUTSIDER_ID).firestore()
         await assertFails(getDoc(doc(outsiderDb, `users/${MEMBER_ID}/inboxDays/2026-11-26`)))
     })

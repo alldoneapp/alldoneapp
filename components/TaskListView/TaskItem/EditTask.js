@@ -55,7 +55,7 @@ import MainButtonsArea from './MainButtonsArea'
 import SecondaryButtonsArea from './SecondaryButtonsArea'
 import TaskInputArea from './TaskInputArea'
 import CheckboxAndIcon from './CheckboxAndIcon'
-import { taskEditorLayout } from './TaskEditorLayout'
+import { ACTION_BAR_HORIZONTAL_PADDING, taskEditorLayout } from './TaskEditorLayout'
 import useSingleFlightSubmit, { RELEASE_AFTER_SUBMISSION } from '../../../hooks/useSingleFlightSubmit'
 import useTaskEditorLock from '../../../hooks/useTaskEditorLock'
 import { mergeBackgroundTaskUpdates } from './mergeBackgroundTaskUpdates'
@@ -148,6 +148,8 @@ export default function EditTask({
     })
     const [mentionsModalActive, setMentionsModalActive] = useState(false)
     const [width, setWidth] = useState(Dimensions.get('window').width)
+    const [actionBarWidth, setActionBarWidth] = useState(0)
+    const [mainButtonsWidth, setMainButtonsWidth] = useState(0)
     const [tmpTask, setTmpTask] = useState(() =>
         adding ? generateNewTask(useLoggedUser, inBacklog, activeGoal, parentTask, defaultDate) : cloneDeep(task)
     )
@@ -679,6 +681,15 @@ export default function EditTask({
         setWidth(event.nativeEvent.layout.width)
     }
 
+    // What the action bar leaves its secondary controls once Save (MainButtonsArea) has its place;
+    // SecondaryButtonsArea tightens its spacing when that is less than it needs (AT-3324).
+    const onActionBarLayout = event => setActionBarWidth(event.nativeEvent.layout.width)
+    const onMainButtonsLayout = event => setMainButtonsWidth(event.nativeEvent.layout.width)
+    const secondaryButtonsWidth =
+        actionBarWidth > 0 && mainButtonsWidth > 0
+            ? actionBarWidth - 2 * ACTION_BAR_HORIZONTAL_PADDING - mainButtonsWidth
+            : 0
+
     const hasValidName = () => {
         const cleanedName = tmpTask.extendedName.trim()
         return !!cleanedName
@@ -803,6 +814,7 @@ export default function EditTask({
                 }
             />
             <View
+                onLayout={onActionBarLayout}
                 style={[
                     taskEditorLayout.actionBar,
                     adding && !isSubtask ? taskEditorLayout.inlineActionBar : undefined,
@@ -845,8 +857,10 @@ export default function EditTask({
                     isPending={isPending}
                     parentInTaskOutOfOpen={parentInTaskOutOfOpen}
                     createSubtask={createSubtask}
+                    availableWidth={secondaryButtonsWidth}
                 />
                 <MainButtonsArea
+                    onLayout={onMainButtonsLayout}
                     hasName={hasName}
                     isSuggestedTask={isSuggestedTask}
                     adding={adding}

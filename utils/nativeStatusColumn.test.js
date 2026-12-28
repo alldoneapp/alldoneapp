@@ -2,6 +2,7 @@
 
 import {
     NATIVE_STATUS_COLUMN_TOP_GLOBAL,
+    NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL,
     STATUS_COLUMN_TOP_CHANGE_EVENT,
 } from '../components/TopBar/StatusColumn/statusColumnLayout'
 import { installAppResumeListener } from './appResume'
@@ -21,6 +22,7 @@ describe('nativeStatusColumn', () => {
     afterEach(() => {
         delete window.Capacitor
         delete window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]
+        delete window[NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL]
     })
 
     it('does nothing outside the iOS shell or on shells built before getStatusColumnTop', async () => {
@@ -50,6 +52,28 @@ describe('nativeStatusColumn', () => {
         await expect(syncNativeStatusColumnTop()).resolves.toBe(true)
         expect(window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]).toBeNull()
         expect(listener).toHaveBeenCalledTimes(2)
+
+        window.removeEventListener(STATUS_COLUMN_TOP_CHANGE_EVENT, listener)
+    })
+
+    it('pulls the width a Live Activity leaves in the top strip (AT-3377), null on older shells', async () => {
+        const listener = jest.fn()
+        window.addEventListener(STATUS_COLUMN_TOP_CHANGE_EVENT, listener)
+        installShell(
+            jest
+                .fn()
+                .mockResolvedValueOnce({ top: null, rowSystemWidth: 219 })
+                .mockResolvedValueOnce({ top: null, rowSystemWidth: 219 })
+                .mockResolvedValueOnce({ top: null })
+        )
+
+        await expect(syncNativeStatusColumnTop()).resolves.toBe(true)
+        expect(window[NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL]).toBe(219)
+        expect(window[NATIVE_STATUS_COLUMN_TOP_GLOBAL]).toBeNull()
+        await expect(syncNativeStatusColumnTop()).resolves.toBe(false)
+        expect(listener).toHaveBeenCalledTimes(1)
+        await expect(syncNativeStatusColumnTop()).resolves.toBe(true)
+        expect(window[NATIVE_STATUS_ROW_SYSTEM_WIDTH_GLOBAL]).toBeNull()
 
         window.removeEventListener(STATUS_COLUMN_TOP_CHANGE_EVENT, listener)
     })

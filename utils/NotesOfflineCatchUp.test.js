@@ -2,30 +2,37 @@
  * AT-2340. Firebase Storage has no offline write queue, so a note edited offline
  * and then CLOSED used to sit stale on the server until the user happened to
  * reopen that exact note. These tests drive the reconnect sweep with real Yjs
- * documents — the merge/compare semantics are the whole point, and a mocked
+ * documents — the merge semantics are the whole point, and a mocked
  * CRDT would prove nothing.
  */
 import * as Y from 'yjs'
 
-const mockGetNoteData = jest.fn()
-const mockPut = jest.fn()
 const mockUpdateUploads = jest.fn(() => Promise.resolve())
-const mockChild = jest.fn(() => ({ put: mockPut }))
+const mockSave = jest.fn()
+let mockStored = {}
 let mockStoreState = { activeNoteId: '' }
 let mockBrowserOffline = false
 let mockSeededLocalStateByNote = {}
 
-jest.mock('./BackendBridge', () => ({
-    __esModule: true,
-    default: { getNoteData: (...args) => mockGetNoteData(...args) },
-}))
+// The server side of a save (functions/Notes/saveNoteContent.js): merge, and store only a difference.
+const mockMergeIntoStored = async (_name, { noteId, content }) => {
+    const Y = require('yjs')
+    const document = new Y.Doc()
+    if (mockStored[noteId]) Y.applyUpdate(document, mockStored[noteId])
+    const before = Buffer.from(Y.encodeStateAsUpdate(document))
+    Y.applyUpdate(document, new Uint8Array(Buffer.from(content, 'base64')))
+    mockStored[noteId] = Y.encodeStateAsUpdate(document)
+    return { changed: !before.equals(Buffer.from(mockStored[noteId])), missing: null }
+}
+
 jest.mock('./backends/firestore', () => ({
-    notesStorage: { ref: () => ({ child: (...args) => mockChild(...args) }) },
+    runHttpsCallableFunction: (...args) => mockSave(...args),
     getDb: () => ({ doc: () => ({ update: mockUpdateUploads }) }),
     getId: () => 'caught-up',
 }))
 jest.mock('../redux/store', () => ({ __esModule: true, default: { getState: () => mockStoreState } }))
 jest.mock('./connectionState', () => ({ isBrowserOffline: () => mockBrowserOffline }))
+jest.mock('./Notes/noteSaveRecovery', () => ({ setNoteSaveRecovery: jest.fn(), setNotesUnsynced: jest.fn() }))
 jest.mock('../components/NotesView/NotesDV/EditorView/noteLocalPersistence', () => ({
     createNoteLocalPersistence: (noteId, document) => {
         const seed = mockSeededLocalStateByNote[noteId]
@@ -35,8 +42,13 @@ jest.mock('../components/NotesView/NotesDV/EditorView/noteLocalPersistence', () 
     },
 }))
 
-const { runNotesOfflineCatchUp, resolveNoteCatchUpState } = require('./NotesOfflineCatchUp')
-const { registerPendingNoteUpload, readPendingNoteUploads } = require('./Notes/pendingNoteUploads')
+const { runNotesOfflineCatchUp, readLocalNoteState, scheduleNotesOfflineCatchUp } = require('./NotesOfflineCatchUp')
+const { setNoteSaveRecovery, setNotesUnsynced } = require('./Notes/noteSaveRecovery')
+const {
+    clearPendingNoteUpload,
+    registerPendingNoteUpload,
+    readPendingNoteUploads,
+} = require('./Notes/pendingNoteUploads')
 
 const encodeText = text => {
     const document = new Y.Doc()
@@ -54,74 +66,66 @@ const textOf = update => {
     return text
 }
 
+const edited = (base, edit) => {
+    const document = new Y.Doc()
+    if (base) Y.applyUpdate(document, base)
+    edit(document.getText('quill'))
+    return Y.encodeStateAsUpdate(document)
+}
+
+beforeEach(() => {
+    localStorage.clear()
+    jest.clearAllMocks()
+    mockStored = {}
+    mockStoreState = { activeNoteId: '' }
+    mockBrowserOffline = false
+    mockSeededLocalStateByNote = {}
+    mockSave.mockReset().mockImplementation(mockMergeIntoStored)
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+})
+afterEach(() => console.warn.mockRestore())
+
 describe('NotesOfflineCatchUp', () => {
-    beforeEach(() => {
-        localStorage.clear()
-        jest.clearAllMocks()
-        mockStoreState = { activeNoteId: '' }
-        mockBrowserOffline = false
-        mockSeededLocalStateByNote = {}
-        mockPut.mockResolvedValue(undefined)
-    })
-
-    it('uploads a note the canonical copy is behind on, and clears it from the registry', async () => {
-        const storageState = encodeText('Base')
-        const localDocument = new Y.Doc()
-        Y.applyUpdate(localDocument, storageState)
-        localDocument.getText('quill').insert(4, ' plus an offline edit')
-        mockSeededLocalStateByNote['note-a'] = Y.encodeStateAsUpdate(localDocument)
-        localDocument.destroy()
-
-        mockGetNoteData.mockResolvedValue(storageState)
+    it('saves a note the server is behind on, and clears it from the registry', async () => {
+        const base = encodeText('Base')
+        mockStored['note-a'] = base
+        mockSeededLocalStateByNote['note-a'] = edited(base, text => text.insert(4, ' plus an offline edit'))
         registerPendingNoteUpload('project-1', 'note-a')
 
-        await runNotesOfflineCatchUp()
+        await expect(runNotesOfflineCatchUp()).resolves.toEqual({ failed: false })
 
-        expect(mockChild).toHaveBeenCalledWith('notesData/project-1/note-a')
-        expect(mockPut).toHaveBeenCalledTimes(1)
-        expect(textOf(mockPut.mock.calls[0][0])).toBe('Base plus an offline edit')
+        expect(mockSave.mock.calls[0][0]).toBe('saveNoteContent')
+        expect(mockSave.mock.calls[0][1]).toMatchObject({ projectId: 'project-1', noteId: 'note-a' })
+        expect(textOf(mockStored['note-a'])).toBe('Base plus an offline edit')
         expect(mockUpdateUploads).toHaveBeenCalledWith({ uploadsRevision: 'caught-up' })
         expect(readPendingNoteUploads()).toEqual([])
     })
 
-    it('writes nothing when the server already has the local state', async () => {
-        const storageState = encodeText('Already synced')
-        mockSeededLocalStateByNote['note-a'] = storageState
-        mockGetNoteData.mockResolvedValue(storageState)
+    it('announces nothing when the server already has the local state', async () => {
+        mockStored['note-a'] = mockSeededLocalStateByNote['note-a'] = encodeText('Already synced')
         registerPendingNoteUpload('project-1', 'note-a')
 
         await runNotesOfflineCatchUp()
 
-        expect(mockPut).not.toHaveBeenCalled()
         expect(mockUpdateUploads).not.toHaveBeenCalled()
         // Verified as unnecessary, so the entry is retired rather than retried forever.
         expect(readPendingNoteUploads()).toEqual([])
     })
 
-    it('merges the canonical copy in rather than clobbering an edit made elsewhere', async () => {
-        // We were offline; someone else edited the same note through the collab
-        // server, and their change reached Storage. A blind re-upload of our
-        // local state would erase it.
+    it('keeps an edit made elsewhere, however late it was stored', async () => {
         const base = encodeText('Base')
-
-        const ourDocument = new Y.Doc()
-        Y.applyUpdate(ourDocument, base)
-        ourDocument.getText('quill').insert(4, ' OURS')
-        mockSeededLocalStateByNote['note-a'] = Y.encodeStateAsUpdate(ourDocument)
-        ourDocument.destroy()
-
-        const theirDocument = new Y.Doc()
-        Y.applyUpdate(theirDocument, base)
-        theirDocument.getText('quill').insert(0, 'THEIRS ')
-        mockGetNoteData.mockResolvedValue(Y.encodeStateAsUpdate(theirDocument))
-        theirDocument.destroy()
-
+        mockStored['note-a'] = base
+        mockSeededLocalStateByNote['note-a'] = edited(base, text => text.insert(4, ' OURS'))
+        mockSave.mockImplementationOnce(async (...args) => {
+            // Stored while our save was on its way.
+            mockStored['note-a'] = edited(base, text => text.insert(0, 'THEIRS '))
+            return mockMergeIntoStored(...args)
+        })
         registerPendingNoteUpload('project-1', 'note-a')
+
         await runNotesOfflineCatchUp()
 
-        const uploaded = textOf(mockPut.mock.calls[0][0])
-        expect(uploaded).toContain('OURS')
-        expect(uploaded).toContain('THEIRS')
+        expect(textOf(mockStored['note-a'])).toBe('THEIRS Base OURS')
     })
 
     it('never touches the note open in the live editor', async () => {
@@ -131,56 +135,88 @@ describe('NotesOfflineCatchUp', () => {
 
         await runNotesOfflineCatchUp()
 
-        expect(mockGetNoteData).not.toHaveBeenCalled()
-        expect(mockPut).not.toHaveBeenCalled()
+        expect(mockSave).not.toHaveBeenCalled()
         // Left registered: the editor owns that store and does its own verified
         // catch-up, but if it closes without one this sweep still gets a turn.
         expect(readPendingNoteUploads()).toHaveLength(1)
     })
 
-    it('keeps the entry when the canonical copy cannot be read', async () => {
+    it('keeps the entry when saving fails', async () => {
         mockSeededLocalStateByNote['note-a'] = encodeText('Offline edit')
-        mockGetNoteData.mockRejectedValue(new Error('network down'))
+        mockSave.mockRejectedValue(new Error('network down'))
         registerPendingNoteUpload('project-1', 'note-a')
 
-        await runNotesOfflineCatchUp()
-
-        expect(mockPut).not.toHaveBeenCalled()
-        expect(readPendingNoteUploads()).toHaveLength(1)
-    })
-
-    it('keeps the entry when the upload itself fails', async () => {
-        mockSeededLocalStateByNote['note-a'] = encodeText('Offline edit')
-        mockGetNoteData.mockResolvedValue(new Uint8Array(0))
-        mockPut.mockRejectedValue(new Error('storage unreachable'))
-        registerPendingNoteUpload('project-1', 'note-a')
-
-        await runNotesOfflineCatchUp()
+        await expect(runNotesOfflineCatchUp()).resolves.toEqual({ failed: true })
 
         expect(readPendingNoteUploads()).toHaveLength(1)
     })
 
-    it('does nothing while the browser is offline', async () => {
+    it('does nothing while the browser is offline, or when nothing is pending', async () => {
+        mockSeededLocalStateByNote['note-a'] = encodeText('Offline edit')
+        await runNotesOfflineCatchUp()
         mockBrowserOffline = true
-        mockSeededLocalStateByNote['note-a'] = encodeText('Offline edit')
         registerPendingNoteUpload('project-1', 'note-a')
-
         await runNotesOfflineCatchUp()
 
-        expect(mockGetNoteData).not.toHaveBeenCalled()
+        expect(mockSave).not.toHaveBeenCalled()
         expect(readPendingNoteUploads()).toHaveLength(1)
     })
 
-    it('does no work at all when nothing is pending', async () => {
-        await runNotesOfflineCatchUp()
+    it('has nothing to save when the browser has no local durability', async () => {
+        expect(await readLocalNoteState('unknown-note')).toBeNull()
+    })
+})
 
-        expect(mockGetNoteData).not.toHaveBeenCalled()
-        expect(mockPut).not.toHaveBeenCalled()
+describe('retries after a failed save (AT-3341)', () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => jest.useRealTimers())
+
+    it('goes on until the closed note is saved, tells the user meanwhile, and then stops', async () => {
+        scheduleNotesOfflineCatchUp()
+        await jest.advanceTimersByTimeAsync(0)
+        const [requestRecovery] = setNoteSaveRecovery.mock.calls[0]
+
+        mockSeededLocalStateByNote['note-a'] = encodeText('Typed before closing')
+        mockSave.mockRejectedValue(new Error('unavailable'))
+        registerPendingNoteUpload('project-1', 'note-a')
+        setNotesUnsynced.mockClear()
+        requestRecovery()
+        requestRecovery() // one timer, however many saves fail
+
+        await jest.advanceTimersByTimeAsync(4900)
+        expect(mockSave).not.toHaveBeenCalled()
+        await jest.advanceTimersByTimeAsync(500)
+        expect(mockSave).toHaveBeenCalledTimes(1)
+        expect(setNotesUnsynced).toHaveBeenLastCalledWith(true)
+
+        await jest.advanceTimersByTimeAsync(9000)
+        expect(mockSave).toHaveBeenCalledTimes(1) // growing pauses
+        mockSave.mockImplementation(mockMergeIntoStored)
+        await jest.advanceTimersByTimeAsync(2000)
+        expect(textOf(mockStored['note-a'])).toBe('Typed before closing')
+        expect(setNotesUnsynced).toHaveBeenLastCalledWith(false)
+
+        mockSave.mockClear()
+        await jest.advanceTimersByTimeAsync(3600000)
+        expect(mockSave).not.toHaveBeenCalled()
     })
 
-    it('reports nothing to upload when the browser has no local durability', async () => {
-        // createNoteLocalPersistence returns null (no IndexedDB): there is no
-        // local copy that could be ahead of anything.
-        expect(await resolveNoteCatchUpState('unknown-note', new Uint8Array(0))).toBeNull()
+    it('picks up a note that is closed before its editor could try again', async () => {
+        scheduleNotesOfflineCatchUp()
+        await jest.advanceTimersByTimeAsync(0)
+        const [requestRecovery] = setNoteSaveRecovery.mock.calls[0]
+        mockSeededLocalStateByNote['note-a'] = encodeText('Typed before closing')
+        mockStoreState = { activeNoteId: 'note-a' }
+        registerPendingNoteUpload('project-1', 'note-a')
+        requestRecovery()
+
+        await jest.advanceTimersByTimeAsync(16000)
+        expect(mockSave).not.toHaveBeenCalled()
+        expect(setNotesUnsynced).not.toHaveBeenCalledWith(true)
+
+        mockStoreState = { activeNoteId: '' }
+        await jest.advanceTimersByTimeAsync(6000)
+        expect(textOf(mockStored['note-a'])).toBe('Typed before closing')
+        clearPendingNoteUpload('note-a')
     })
 })

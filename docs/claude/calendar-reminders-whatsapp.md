@@ -86,6 +86,32 @@ the task, so it exists before the onCreate goal routing writes its feed; a sync 
 project does the same in its batch. Tasks created before the fix stay unfollowed until the user
 follows them. Pinned by `functions/GoogleCalendarTasks/calendarTasks.test.js`.
 
+## "The same meeting twice" is usually two days of one series (AT-3331, 2026-12-21)
+
+The sync writes **one task per provider event id** (the task id is the event id) and never merges
+by title or time. A daily series therefore gives one task per day. Reclaim personal-sync copies of
+an Outlook series arrive on Google as standalone events: each day has its own id and
+`recurringEventId` is null. Their ids are base32hex of `reclaim-personal-sync:<series>_<UTC start>`,
+so decoding a task id tells you which occurrence it is. `removeCalendarTasks` deliberately keeps
+tasks of earlier days, so a postponed meeting stays in the list it was moved to. The reported case:
+JO-4020 (event 20.12. 12:00, postponed once into 21.12.) and JO-4023 (event 21.12. 12:00) showed the
+same "12:00 - 12:10" chip in Monday's list. Both events still existed on Google, so this was no sync
+duplicate.
+
+Two consequences, decided with the user:
+
+- The row chip (`CalendarTag` → `getCalendarTagText`) names the date (`DD.MM` / `MM.DD`, from
+  `getDateFormat(true)`) whenever the meeting is not on the reader's today, e.g. `20.12 12:00 - 12:10`.
+  Today's meetings keep the plain time.
+- The Calendar section keeps its oldest-first order (`compareTasksByCalendarPlacement`: event day,
+  then time). A carried-over meeting from an earlier day leads the section. That, not the goal
+  grouping, was the "12:00 above 10:30 and 11:00" report.
+
+Do not "fix" this in the sync by deduplicating on title and time, or by deleting a postponed
+occurrence: both destroy legitimate meetings. Pinned by the AT-3331 cases in
+`functions/GoogleCalendarTasks/calendarTasks.test.js`, `calendarSectionGrouping.test.js` and
+`components/Tags/calendarTagHelper.test.js`.
+
 ## Meeting time and time to work in the All projects line (AT-3136)
 
 The task boards and My Day show the time to work on the right of the All projects line, as a large
@@ -159,6 +185,33 @@ Rules live in `utils/meetingTimeToday.js` and are pinned by `utils/meetingTimeTo
   never picks the full form on mobile and asks 16px more for the compact one. Measured from the font
   metrics, not in a browser; check at 320/360/390px when it is touched again. Pinned by the AT-3157
   cases in `MeetingTimeToday.test.js`, `AllProjectsMeetingTime.test.js` and `meetingTimeToday.test.js`.
+- **AT-3315 (Variant A of AT-3313, 2026-12-17): time and "Plan my day" are ONE button.** This
+  supersedes the large figure, the two small lines, the click to Settings and the density
+  thresholds above (the data rules are unchanged). `AllProjectsMeetingTime` renders only
+  `DailyPlanEntry`, which owns the one touchable (blue outline like the former "Plan my day"
+  button); `MeetingTimeToday.js` is now presentational: `getTimeStatus(view)` decides the time
+  part, `getTimeText` its words per density, `buildTimeTooltip` the unchanged time details
+  (working hours, meetings, free from/until, sync state), which are the button's `title` and the end
+  of its accessibility label. The meeting total is no longer in the header: it stays in that
+  tooltip, and in the time statistics.
+    - Words: `☀ 1h 30m frei · Tag planen`; after the working hours neutral grey
+      `☾ Feierabend · Tag planen` (still clickable); day planned (a plan record not undone)
+      `☀ 1h 30m frei, um alles zu schaffen` with a light tint, no task count (owner 2026-12-21). Calendar loading / working hours loading: `… · Tag planen` (dimmed); syncing: figure
+      dimmed; sync failed: figure + orange `alert-circle`; unavailable: warning icon +
+      "Kalender nicht verfügbar"; no calendar: `☀ Tag planen` (the dialog has a link to
+      connect one); 0 left because of meetings: `0h frei` (after work wins over 0h, by the clock).
+    - Click: always the planning dialog, planned or not (nothing written before Apply; the former plan menu is gone). While the
+      plan record or its undo record has not answered (`getPlanStatus` → `loading`) the action part
+      is a dimmed "…", `aria-busy`, and a press does nothing, so "Tag planen" never flashes.
+    - Widths (`getTimeButtonDensity`, measured in Chromium by `browser-tests/at3315`): full from a
+      500px line, compact from 350px (`1h 30m · Planen`, planned `1h 30m frei ›`), minimal below (time +
+      a visible `›`, never hover- or screen-reader-only). After work asks 30px more. Desktop
+      rows are always full. Touch height 32px on the one-row line. Check again with the browser
+      test when the line gets another element.
+    - Settings > Customizations is no longer one click from the header; the dialog's
+      "Zeitstatistik" link opens the time statistics, which link on to the working hours.
+    - Pinned by `MeetingTimeToday.test.js`, `AllProjectsMeetingTime.test.js`,
+      `DailyPlanEntry.test.js`, `DailyPlanModal.test.js` and `browser-tests/at3315/run.js`.
 - The previous layouts (a separate row under the line on mobile, `wrap-reverse` secondary text
   before the figure) are gone; `utils/meetingTimeToday.js` was not touched by either layout
   revision (only by the solo work block change below).
@@ -218,9 +271,8 @@ Rules live in `utils/meetingTimeToday.js` and are pinned by `utils/meetingTimeTo
     - Day rollover: the same clock gives the local day key. A new day re-opens the listeners and
       the line shows "…" until they answer (`tasksState.key` mismatch), never yesterday's figures.
       `utils/DailyAppReload.js` then reloads a page kept alive across midnight (deferred while offline); a page booting on the new day is not reloaded again.
-    - `dailyPlanModel.computePlanCapacity` (AT-3142) still reads `windowMinutes − meetingMinutes`
-      (whole day) and ignores `freeMinutes`; it was deliberately not changed with this (open product
-      question whether Plan my day should plan against the remaining time).
+    - Since 2026-12-21 "Plan my day" uses no time budget at all (`daily-plan.md`), so the header figure has no
+      second number to disagree with.
     - Pinned by "remaining time to work (live)" in `meetingTimeToday.test.js`, "live remaining time
       to work" in `useMeetingTimeToday.test.js` (fake clock: ticks, resume, unmount, midnight),
       `hooks/useMinuteClock.test.js` and the tooltip cases in `MeetingTimeToday.test.js`.

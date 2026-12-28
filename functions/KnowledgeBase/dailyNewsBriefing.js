@@ -76,7 +76,7 @@ const BRIEFING_TEXTS = {
         quiet: ({ names }) => `Okay, nothing exciting happened in: ${names}.`,
         quietMore: ({ count }) => `${count} more`,
         footer: ({ settingsUrl }) =>
-            `From the daily news screening of your project wikis. You can switch the briefing off in Settings → Customizations: ${settingsUrl}`,
+            `From the news screening of your project wikis. You can switch the briefing off in Settings → Customizations: ${settingsUrl}`,
     },
     de: {
         locale: 'de-DE',
@@ -90,7 +90,7 @@ const BRIEFING_TEXTS = {
         quiet: ({ names }) => `Okay, nichts Spannendes passiert in: ${names}.`,
         quietMore: ({ count }) => `${count} ${count === 1 ? 'weiteres' : 'weiteren'}`,
         footer: ({ settingsUrl }) =>
-            `Aus dem täglichen News-Screening deiner Projekt-Wikis. Abschalten kannst du das Briefing unter Einstellungen → Anpassungen: ${settingsUrl}`,
+            `Aus dem News-Screening deiner Projekt-Wikis. Abschalten kannst du das Briefing unter Einstellungen → Anpassungen: ${settingsUrl}`,
     },
     es: {
         locale: 'es-ES',
@@ -104,7 +104,7 @@ const BRIEFING_TEXTS = {
         quiet: ({ names }) => `Vale, nada interesante en: ${names}.`,
         quietMore: ({ count }) => `${count} más`,
         footer: ({ settingsUrl }) =>
-            `Del análisis diario de noticias de las wikis de tus proyectos. Puedes desactivar el resumen en Ajustes → Personalizaciones: ${settingsUrl}`,
+            `Del monitoreo de noticias de las wikis de tus proyectos. Puedes desactivar el resumen en Ajustes → Personalizaciones: ${settingsUrl}`,
     },
 }
 

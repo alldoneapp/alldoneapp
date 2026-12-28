@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import { setAnnaMode } from '../../utils/annaMode'
+import { setAnnaLayout } from '../../utils/annaMode'
 
 // Only a visible desktop sidebar supplies a close action. Mobile headers keep
 // the assistant toggle as the entry point back to the conversation.
@@ -15,5 +15,5 @@ export const AnnaSidebarProjectContext = createContext(null)
 // active. Standalone navigation consumers can still enable assistant mode.
 // AT-3034: `open({ projectId })` also moves the sidebar to that project's chat
 // (null: "Automatic", the default project's chat). Without an argument the
-// sidebar keeps its project.
-export default createContext(() => setAnnaMode(true))
+// sidebar keeps its project. It opens the assistant alone, never Both.
+export default createContext(() => setAnnaLayout('chat'))

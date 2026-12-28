@@ -29,8 +29,11 @@ export const FLOATING_ACTION_COLUMN_SHORT_LANDSCAPE_MAX_HEIGHT = 500
 export const isShortLandscapeStatusColumn = (windowWidth = 0, windowHeight = 0) =>
     windowWidth > windowHeight && windowHeight > 0 && windowHeight <= FLOATING_ACTION_COLUMN_SHORT_LANDSCAPE_MAX_HEIGHT
 
-export const getInsetColumnFloatingActionBottom = (windowWidth = 0, windowHeight = 0) =>
-    isShortLandscapeStatusColumn(windowWidth, windowHeight)
+// `side` (AT-3322 follow-up): the closed Duo turned 180° from that landscape has the column on the
+// LEFT (getInsetColumnSide). The camera then sits in the column's top-left corner instead, and the
+// bottom of the column holds only the display's rounded corner, so the "+" keeps the 18px gap there.
+export const getInsetColumnFloatingActionBottom = (windowWidth = 0, windowHeight = 0, side = 'right') =>
+    side !== 'left' && isShortLandscapeStatusColumn(windowWidth, windowHeight)
         ? FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE
         : FLOATING_ACTION_COLUMN_BOTTOM
 
@@ -40,6 +43,14 @@ export const getInsetColumnFloatingActionBottom = (windowWidth = 0, windowHeight
 // is narrower and keeps the action where it was.
 export const isFloatingActionInInsetColumn = (safeAreaRight = 0) =>
     safeAreaRight >= FLOATING_ACTION_SIZE + 2 * FLOATING_ACTION_COLUMN_GAP
+
+// AT-3322 follow-up (2026-12-18): the closed iPhone Duo in landscape has the status-bar column on the
+// right in one direction and, turned 180°, the same empty inset on the LEFT (Karsten's screenshot
+// 9B1EBA2E: an 84px blank gutter on the left, the navigation in a top row). Karsten: the navigation
+// belongs in a rail in that left gutter too, with the "+" at its bottom. A right column wins where both
+// sides qualify; a landscape iPhone's camera inset (47–62px) is never wide enough on either side.
+export const getInsetColumnSide = ({ right = 0, left = 0 } = {}) =>
+    isFloatingActionInInsetColumn(right) ? 'right' : isFloatingActionInInsetColumn(left) ? 'left' : null
 
 // iPhone Duo P2 (2026-12-11): beside the chat, Anna's workspace publishes Alldone's pane as the app's
 // viewport and takes the right inset off Alldone's insets (getWorkspaceInsets), so in Both the task
@@ -55,6 +66,12 @@ export const getFloatingActionInsetRight = ({ paneInsetRight = 0, screenInsetRig
     const frame = windowWidth - viewport.right - screenInsetRight
     return frame >= 0 && frame <= PANE_FRAME_SLACK ? screenInsetRight : paneInsetRight
 }
+
+// The left column's counterpart: Anna's workspace only ever takes the right inset off the pane (Both),
+// and Both never opens on the closed Duo, so the pane's left inset is the screen's unless the pane is
+// hidden behind the chat (then the column is the screen's, as on the right).
+export const getFloatingActionInsetLeft = ({ paneInsetLeft = 0, screenInsetLeft = 0, viewport }) =>
+    viewport?.active && viewport.hidden ? screenInsetLeft : paneInsetLeft
 
 // Where a control sits across the status-bar column: under the system's own column, not in the inset's
 // middle. Measured in the iPhone Duo simulator (iOS 27.2, 2026-12-14, Karsten: the buttons felt "ein
@@ -75,10 +92,13 @@ export const getInsetColumnRight = (safeAreaRight, width) => {
 // The task action's horizontal placement. It sits inside the app tree, which <body> pads by the side
 // insets, so the right inset is not added again. In the column it is fixed to the viewport instead:
 // the tree ends where the padding starts, and its scroll containers clip whatever reaches past that.
-export const getFloatingActionPlacement = (safeAreaRight = 0) =>
-    isFloatingActionInInsetColumn(safeAreaRight)
-        ? { position: 'fixed', right: getInsetColumnRight(safeAreaRight, FLOATING_ACTION_SIZE) }
-        : { position: 'absolute', right: FLOATING_ACTION_VIEWPORT_GAP }
+// In a left column (getInsetColumnSide) it is mirrored: the same distance from the left edge.
+export const getFloatingActionPlacement = (safeAreaRight = 0, safeAreaLeft = 0) => {
+    const side = getInsetColumnSide({ right: safeAreaRight, left: safeAreaLeft })
+    if (side === 'right') return { position: 'fixed', right: getInsetColumnRight(safeAreaRight, FLOATING_ACTION_SIZE) }
+    if (side === 'left') return { position: 'fixed', left: getInsetColumnRight(safeAreaLeft, FLOATING_ACTION_SIZE) }
+    return { position: 'absolute', right: FLOATING_ACTION_VIEWPORT_GAP }
+}
 
 export const getLoadingDataBottom = safeAreaBottom =>
     getFloatingActionBottom(safeAreaBottom) + (FLOATING_ACTION_SIZE - LOADING_DATA_CONTAINER_SIZE) / 2

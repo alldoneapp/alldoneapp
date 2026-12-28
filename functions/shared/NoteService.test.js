@@ -21,6 +21,7 @@ jest.mock('lib0/webcrypto', () => {
 const Y = require('yjs')
 
 const { NoteService, seedCurrentNoteFeedObject } = require('./NoteService')
+const { createStoredFile } = require('./storedNoteFileTestDouble')
 
 const createService = options =>
     new NoteService({
@@ -260,7 +261,7 @@ describe('NoteService patch storage updates', () => {
     test('updates storage content and metadata for a safe patch', async () => {
         let savedBuffer = null
         const file = {
-            exists: jest.fn(async () => [true]),
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [encodePlainContent('Hello old world')]),
             save: jest.fn(async buffer => {
                 savedBuffer = buffer
@@ -299,7 +300,7 @@ describe('NoteService patch storage updates', () => {
     test('converts markdown in patch replacement to Quill formatting', async () => {
         let savedBuffer = null
         const file = {
-            exists: jest.fn(async () => [true]),
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [encodePlainContent('Meeting Notes\nplaceholder')]),
             save: jest.fn(async buffer => {
                 savedBuffer = buffer
@@ -342,7 +343,7 @@ describe('NoteService patch storage updates', () => {
     test('keeps later patch edits aligned when markdown conversion changes length', async () => {
         let savedBuffer = null
         const file = {
-            exists: jest.fn(async () => [true]),
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [encodePlainContent('AAA\nBBB')]),
             save: jest.fn(async buffer => {
                 savedBuffer = buffer
@@ -368,7 +369,7 @@ describe('NoteService patch storage updates', () => {
         expect(result.success).toBe(true)
         // The second (plain) edit still lands on BBB even though the first edit's
         // markdown conversion shortened the inserted text relative to the raw markdown.
-        expect(decodeContent(savedBuffer)).toBe('Heading\n\nCCC')
+        expect(decodeContent(savedBuffer)).toBe('Heading\nCCC')
         expect(decodeDelta(savedBuffer)).toEqual(
             expect.arrayContaining([expect.objectContaining({ insert: '\n', attributes: { header: 2 } })])
         )
@@ -376,7 +377,7 @@ describe('NoteService patch storage updates', () => {
 
     test('does not save storage or metadata when a patch is ambiguous', async () => {
         const file = {
-            exists: jest.fn(async () => [true]),
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [encodePlainContent('same same')]),
             save: jest.fn(async () => {}),
         }
@@ -403,14 +404,7 @@ describe('NoteService patch storage updates', () => {
     })
 
     test('ignores stray top-level content when valid patch edits are provided', async () => {
-        let savedBuffer = null
-        const file = {
-            exists: jest.fn(async () => [true]),
-            download: jest.fn(async () => [encodePlainContent('Keep old value')]),
-            save: jest.fn(async buffer => {
-                savedBuffer = buffer
-            }),
-        }
+        const file = createStoredFile(encodePlainContent('Keep old value'))
         const update = jest.fn(async () => {})
         const get = jest.fn(async () => ({
             exists: true,
@@ -437,7 +431,104 @@ describe('NoteService patch storage updates', () => {
         })
 
         expect(result.success).toBe(true)
-        expect(decodeContent(savedBuffer)).toBe('Keep new value')
+        expect(decodeContent(file.stored.bytes)).toBe('Keep new value')
+    })
+
+    // AT-3341: an MCP edit of a note that is open in the editor.
+    describe('writes that an open editor has to notice', () => {
+        const update = params => ({
+            noteId: 'note-1',
+            projectId: 'project-1',
+            currentNote: { id: 'note-1', title: 'Note' },
+            feedUser: { uid: 'user-1', displayName: 'Ada' },
+            ...params,
+        })
+        const patch = { mode: 'patch', edits: [{ type: 'replace_text', find: 'old', replaceWith: 'new' }] }
+        const setup = (file, onUpdate = () => {}) => {
+            const writes = []
+            const noteDoc = {
+                update: jest.fn(async data => {
+                    writes.push(data)
+                    await onUpdate(data)
+                }),
+                get: jest.fn(async () => ({ exists: true, data: () => ({}) })),
+            }
+            const service = createService({
+                moment: require('moment'),
+                storage: { bucket: jest.fn(() => ({ file: jest.fn(() => file) })) },
+                database: { doc: jest.fn(() => noteDoc) },
+            })
+            return { service, writes }
+        }
+
+        test('a prepend and a patch each stamp a new content revision, after the content is stored', async () => {
+            const file = createStoredFile(encodePlainContent('Keep old value'))
+            const storedAtStamp = []
+            const { service, writes } = setup(file, () => storedAtStamp.push(decodeContent(file.stored.bytes)))
+
+            await service.updateAndPersistNote(update({ content: 'Added' }))
+            await service.updateAndPersistNote(update(patch))
+
+            expect(writes).toHaveLength(2)
+            expect(writes[0].serverContentRevision).toBeTruthy()
+            expect(writes[1].serverContentRevision).toBeTruthy()
+            expect(writes[1].serverContentRevision).not.toBe(writes[0].serverContentRevision)
+            expect(storedAtStamp[0]).toContain('Added')
+            expect(storedAtStamp[1]).toContain('Keep new value')
+        })
+
+        test('a rename alone is not a content revision', async () => {
+            const { service, writes } = setup(createStoredFile(encodePlainContent('Text')))
+            await service.updateAndPersistNote(update({ title: 'Renamed' }))
+            expect(writes[0]).toMatchObject({ title: 'Renamed' })
+            expect(writes[0]).not.toHaveProperty('serverContentRevision')
+        })
+
+        test('merges with an editor save that lands between its read and its write', async () => {
+            const file = createStoredFile(encodePlainContent('Keep old value'))
+            file.beforeSave = () => file.editorSaves(doc => doc.getText('quill').insert(0, 'TYPED '))
+            const { service } = setup(file)
+
+            const result = await service.updateAndPersistNote(update(patch))
+
+            expect(result.success).toBe(true)
+            expect(decodeContent(file.stored.bytes)).toBe('TYPED Keep new value')
+        })
+
+        test('puts the edit back, and says so, when an editor save replaced it before the confirmation', async () => {
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+            const beforeEdit = encodePlainContent('Keep old value')
+            const file = createStoredFile(beforeEdit)
+            let overwritten = false
+            const { service, writes } = setup(file, () => {
+                if (overwritten) return
+                overwritten = true
+                // Encoded by an editor that never saw the edit.
+                file.editorSaves(doc => doc.getText('quill').insert(0, 'TYPED '), beforeEdit)
+            })
+
+            await service.updateAndPersistNote(update(patch))
+
+            expect(decodeContent(file.stored.bytes)).toBe('TYPED Keep new value')
+            expect(writes).toHaveLength(2)
+            expect(writes[1].serverContentRevision).not.toBe(writes[0].serverContentRevision)
+            warn.mockRestore()
+        })
+
+        test('does not confirm a prepend that could not be stored', async () => {
+            const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+            const file = createStoredFile(encodePlainContent('Precious'))
+            file.download.mockRejectedValue(new Error('storage unavailable'))
+            const { service, writes } = setup(file)
+
+            await expect(service.updateAndPersistNote(update({ content: 'Added' }))).rejects.toThrow(
+                /storage unavailable/
+            )
+            // It used to start from an empty document here and store that over the note.
+            expect(decodeContent(file.stored.bytes)).toBe('Precious')
+            expect(writes).toEqual([])
+            error.mockRestore()
+        })
     })
 
     test('returns a safe failure when patch mode has top-level content but no edits', async () => {
@@ -520,6 +611,118 @@ describe('NoteService patch storage updates', () => {
                 feedData: expect.objectContaining({ feedId: 'feed-1' }),
             })
         )
+    })
+})
+
+// A line's block format is stored on its line break, closed by a marker right behind it. Every case
+// below used to move or lose one of the two, so text next to a heading turned into a heading.
+describe('NoteService patch edits next to formatted lines', () => {
+    const Y = require('yjs')
+
+    const reload = doc => {
+        const copy = new Y.Doc()
+        Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc))
+        return copy
+    }
+
+    const linesOf = doc => {
+        const lines = []
+        let text = ''
+        for (const { insert, attributes = {} } of doc.getText('quill').toDelta()) {
+            if (typeof insert !== 'string') {
+                text += '[embed]'
+                continue
+            }
+            const parts = insert.split('\n')
+            parts.forEach((part, index) => {
+                text += part
+                if (index === parts.length - 1) return
+                const format = attributes.header ? `h${attributes.header}` : attributes.list || 'p'
+                lines.push(`${format}: ${text}`)
+                text = ''
+            })
+        }
+        return lines
+    }
+
+    // Each batch runs on a freshly decoded document, like separate update_note calls.
+    const patch = (markdown, ...batches) => {
+        const service = createService()
+        let doc = new Y.Doc()
+        require('../Assistant/markdownToYjs').insertMarkdownToYjs(doc.getText('quill'), 0, markdown)
+        for (const edits of batches) {
+            doc = reload(doc)
+            expect(service.applyPatchEditsToYText(doc.getText('quill'), edits).success).toBe(true)
+        }
+        return linesOf(doc)
+    }
+
+    test('replacing the line below a heading leaves the rest of the section alone', () => {
+        const result = patch(
+            '## Team\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nLead\n## Plan\n- Q1\n',
+            [
+                {
+                    type: 'replace_section',
+                    heading: 'Team',
+                    content: '24 people:\n\n- **App:** 5 [open]\n\nLead\n\nWhy?\n',
+                },
+            ],
+            [
+                { type: 'replace_text', find: '[open]', replaceWith: 'later' },
+                { type: 'replace_text', find: '24 people:', replaceWith: '24 people in total:' },
+            ]
+        )
+
+        expect(result).toEqual([
+            'h2: Team',
+            'p: 24 people in total:',
+            'p: ',
+            'bullet: App: 5 later',
+            'p: ',
+            'p: Lead',
+            'p: ',
+            'p: Why?',
+            'h2: Plan',
+            'bullet: Q1',
+        ])
+    })
+
+    test('content that starts with a blank line or a table does not become a heading', () => {
+        const table = '| a | b |\n| --- | --- |\n| 1 | 2 |'
+        expect(
+            patch('## Team\nold\n## Plan\n', [
+                { type: 'replace_section', heading: 'Team', content: `\n${table}\n\nLead\n` },
+            ])
+        ).toEqual(['h2: Team', 'p: ', 'p: [embed]', 'p: ', 'p: Lead', 'h2: Plan'])
+        expect(patch(`## Team\n${table}\n\nLead\n`)).toEqual(['h2: Team', 'p: [embed]', 'p: ', 'p: Lead'])
+    })
+
+    test('replacing a heading with a markdown heading leaves no empty heading behind', () => {
+        expect(patch('## Team\ntext\n', [{ type: 'replace_text', find: 'Team', replaceWith: '### Our team' }])).toEqual(
+            ['h3: Our team', 'p: text']
+        )
+    })
+
+    test.each([
+        ['insert_after', { type: 'insert_after', anchor: 'Team', content: '\nnew line' }],
+        ['replace_text', { type: 'replace_text', find: 'Team', replaceWith: 'Team\nnew line' }],
+    ])('%s with several lines at a heading keeps the heading where it was', (_name, edit) => {
+        expect(patch('## Team\ntext\n', [edit])).toEqual(['h2: Team', 'p: new line', 'p: text'])
+    })
+
+    test('markdown inserted behind a heading or a list item keeps both formats', () => {
+        expect(patch('## Team\ntext\n', [{ type: 'insert_after', anchor: 'Team', content: '\n- item' }])).toEqual([
+            'h2: Team',
+            'bullet: item',
+            'p: text',
+        ])
+        expect(patch('- one\n- two\n', [{ type: 'insert_after', anchor: 'two', content: '\n\n---\n' }])).toEqual([
+            'bullet: one',
+            'bullet: two',
+            'p: ',
+            'p: ────────────────────',
+            'p: ',
+        ])
     })
 })
 
@@ -754,7 +957,8 @@ describe('NoteService notes with embeds', () => {
 
     const createStorageService = (buffer, onSave = () => {}) => {
         const file = {
-            exists: jest.fn(async () => [true]),
+            exists: jest.fn(async () => [true]), // getStorageContent
+            getMetadata: jest.fn(async () => [{ generation: '1' }]),
             download: jest.fn(async () => [buffer]),
             save: jest.fn(async saved => onSave(saved)),
         }

@@ -1308,6 +1308,14 @@ export async function setUserFeatureModelPreference(userId, featureKey, modelKey
         .update({ [`featureModelPreferences.${featureKey}`]: modelKey || null })
 }
 
+// Dictation engine (Settings → Customizations → "Dictation transcription"): 'deepgram' or 'scribe'.
+// The server normalizes anything else to 'deepgram'.
+export async function setUserDictationTranscriptionProvider(userId, provider) {
+    return getDb()
+        .doc(`users/${userId}`)
+        .update({ dictationTranscriptionProvider: provider === 'scribe' ? 'scribe' : 'deepgram' })
+}
+
 export async function setUserAutoPostponeAfterDaysOverdue(userId, autoPostponeAfterDaysOverdue) {
     getDb().doc(`users/${userId}`).update({ autoPostponeAfterDaysOverdue })
 }
@@ -1318,6 +1326,10 @@ export async function setUserAutoArchiveProjectsAfterDays(userId, autoArchivePro
 
 export async function setUserSidebarExpanded(userId, expanded) {
     getDb().doc(`users/${userId}`).update({ sidebarExpanded: expanded })
+}
+
+export async function setUserHomeMode(userId, homeMode) {
+    getDb().doc(`users/${userId}`).update({ homeMode })
 }
 
 export async function setUserOKRPrivacyMode(userId, okrPrivacyMode) {

@@ -33,12 +33,15 @@ export const getWorkflowBarActionLabels = ({ currentStep, backwardStepName, forw
  * ("← AI: please build", "→ Check what AI did"): the words "Send back" / "Send forward" cost the
  * room the step name needs. On narrow screens Back shrinks to its arrow and Forward keeps the step
  * name. The full "action: destination" text is always the accessible name.
+ *
+ * `fullWidth` (AT-3352): the pair has a row of its own under the selector and fills it.
  */
 export default function WorkflowBarButtons({
     currentStep,
     onDonePress,
     disabled,
     narrow = false,
+    fullWidth = false,
     backwardStepName,
     forwardStepName,
     hideForwardButton = false,
@@ -51,7 +54,10 @@ export default function WorkflowBarButtons({
     const showBackward = currentStep !== OPEN_STEP
 
     return (
-        <View testID="workflow-bar-buttons" style={localStyles.container}>
+        <View
+            testID="workflow-bar-buttons"
+            style={[localStyles.container, fullWidth && localStyles.fullWidthContainer]}
+        >
             {showBackward && (
                 <Button
                     testID="workflow-bar-backward"
@@ -62,7 +68,12 @@ export default function WorkflowBarButtons({
                     title={narrow ? null : backwardTitle}
                     disabled={disabled}
                     onPress={() => onDonePress(WORKFLOW_BACKWARD)}
-                    buttonStyle={[localStyles.button, !narrow && localStyles.labelledButton]}
+                    buttonStyle={[
+                        localStyles.button,
+                        !narrow && localStyles.labelledButton,
+                        fullWidth && localStyles.fullWidthButton,
+                        fullWidth && localStyles.firstButton,
+                    ]}
                     titleStyle={localStyles.title}
                     accessible={true}
                     accessibilityRole="button"
@@ -80,7 +91,12 @@ export default function WorkflowBarButtons({
                     title={forwardTitle}
                     disabled={disabled}
                     onPress={() => onDonePress(WORKFLOW_FORWARD)}
-                    buttonStyle={[localStyles.button, localStyles.labelledButton]}
+                    buttonStyle={[
+                        localStyles.button,
+                        localStyles.labelledButton,
+                        fullWidth && localStyles.fullWidthButton,
+                        fullWidth && !showBackward && localStyles.firstButton,
+                    ]}
                     titleStyle={localStyles.title}
                     accessible={true}
                     accessibilityRole="button"
@@ -110,6 +126,17 @@ const localStyles = StyleSheet.create({
         paddingVertical: 0,
         flexShrink: 1,
         minWidth: 0,
+    },
+    fullWidthContainer: {
+        maxWidth: '100%',
+        width: '100%',
+    },
+    // Both grow by the same amount on top of their label, so the longer step name keeps more room.
+    fullWidthButton: {
+        flexGrow: 1,
+    },
+    firstButton: {
+        marginLeft: 0,
     },
     labelledButton: {
         paddingLeft: 8,

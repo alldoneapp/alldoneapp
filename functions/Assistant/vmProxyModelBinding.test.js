@@ -193,6 +193,17 @@ describe('resolveProxyRequestRate', () => {
         expect(result.requestRate).toBe(26)
     })
 
+    test('an unlisted GPT release bills at its own family rate, an auxiliary model at the dearest', async () => {
+        const jobState = { agentModel: 'gpt-6-luna', tokensPerGold: 4000 }
+        const rateFor = async requestedModel =>
+            (await resolveProxyRequestRate({ jobState, provider: 'openai', requestedModel })).requestRate
+
+        await expect(rateFor('gpt-7-luna')).resolves.toBe(4000)
+        await expect(rateFor('gpt-7-sol')).resolves.toBe(200)
+        await expect(rateFor('gpt-7-nova')).resolves.toBe(60)
+        await expect(rateFor('codex-auto-review')).resolves.toBe(60)
+    })
+
     test('an OpenRouter model is priced from the live catalog', async () => {
         const result = await resolveProxyRequestRate({
             jobState: { agentModel: 'openrouter:deepseek/deepseek-v4-flash-0731', tokensPerGold: 3800 },

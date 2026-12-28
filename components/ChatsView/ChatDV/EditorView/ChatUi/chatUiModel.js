@@ -84,6 +84,7 @@ export const HOST_ACTIONS = [
     'createTask',
     'applyDailyPlan',
     'undoDailyPlan',
+    'applyDayPlan',
     'createCalendarEvent',
     'sendEmailDraft',
     'archiveEmail',

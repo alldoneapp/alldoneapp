@@ -115,8 +115,18 @@ it('uses the established per-task auto-postpone dates and saves recurrence/absen
     ])
     expect(action(fixture).operations[0]).toMatchObject({
         after: { recurrenceOriginalDueDate: NOW },
-        beforeMissingFields: ['recurrenceOriginalDueDate'],
+        beforeMissingFields: ['postponeStep', 'recurrenceOriginalDueDate'],
     })
+})
+
+it('AT-3177: the ladder continues from the last real move, not from the count', async () => {
+    const fixture = buildDb([task('weekly', { timesPostponed: 12, postponeStep: 2 })])
+    await execute(fixture, { ...request, mode: 'auto' })
+    // Last moved by a week → one month, and three months next time.
+    const [{ data }] = updates(fixture)
+    expect(new Date(data.dueDate).getUTCMonth()).toBe((new Date(NOW).getUTCMonth() + 1) % 12)
+    expect(data).toMatchObject({ timesPostponed: 13, postponeStep: 3 })
+    expect(action(fixture).operations[0].before).toMatchObject({ postponeStep: 2 })
 })
 
 it('puts all eligible tasks into Someday in one action without touching observer dates', async () => {
@@ -136,7 +146,12 @@ it('records missing fields exactly for undo', async () => {
     delete t.priority
     const fixture = buildDb([t])
     await execute(fixture)
-    expect(action(fixture).operations[0].beforeMissingFields).toEqual(['sortIndex', 'timesPostponed', 'priority'])
+    expect(action(fixture).operations[0].beforeMissingFields).toEqual([
+        'sortIndex',
+        'timesPostponed',
+        'postponeStep',
+        'priority',
+    ])
 })
 
 it('does not increment postpone counts or reset priority when choosing an earlier date', async () => {

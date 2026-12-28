@@ -43,6 +43,7 @@ import { isBrowserOffline } from './connectionState'
 import { runExclusiveFirestoreRestart } from './backends/firestoreRestartLease'
 import { isFirestoreNetworkReleasedToVisibleTab } from './backends/firestoreNetworkRelease'
 import { requestFirestoreClientReload } from './firestoreFatalRecovery'
+import { consumeShellUpdateReload } from './shellUpdateReloadMarker'
 
 export const CONNECTION_HEALTH_LIVE = 'live'
 export const CONNECTION_HEALTH_SLOW = 'slow'
@@ -85,6 +86,14 @@ export const FIRESTORE_RESTART_TIMEOUT_MS = 5000
  */
 export const FIRESTORE_RESTART_RELOAD_GRACE_MS = 60 * 1000
 
+/**
+ * When a page that replaced one for a shell update (utils/shellUpdateReloadMarker.js) is checked for
+ * a Firestore client that never got going. With the PROBE_TIMEOUT_MS probe on top the verdict falls
+ * about 20s after boot. Without it the staleness check finds the hang only after STALE_AFTER_MS plus
+ * the restart grace: about six minutes of an empty app (2026-12-25).
+ */
+export const UPDATE_RELOAD_CHECK_MS = 15 * 1000
+
 /** A full uninterrupted foreground wait before showing slow loading or delayed sync. */
 export const SLOW_CONNECTION_THRESHOLD_MS = 15000
 
@@ -103,6 +112,8 @@ const HEALTH_STATES = new Set([
 let health = CONNECTION_HEALTH_LIVE
 let manualOffline = false
 let lastServerContactAt = null
+let hadServerContact = false
+let updateReloadTimer
 let lastChangeAt = null
 let probeInFlight = null
 let probeCycleId = 0
@@ -343,6 +354,7 @@ export const startConnectionLatencySample = (source = 'server_operation', { sync
  */
 export const markServerContact = (trigger = 'snapshot') => {
     lastServerContactAt = now()
+    hadServerContact = true
     // A late server snapshot from the connection we just parked must not undo an
     // explicit user choice. Reconnect now is the only exit from manual offline.
     if (manualOffline) return
@@ -377,6 +389,32 @@ const probeServer = async () => {
         // permissions problem and send the user chasing their Wi-Fi.
         if (code === 'permission-denied' || code === 'unauthenticated') return 'denied'
         return 'unreachable'
+    } finally {
+        if (timer !== undefined) clearTimeout(timer)
+    }
+}
+
+/**
+ * Does the SDK queue still get through work? A cache read needs the queue and IndexedDB but no
+ * network, so it settles (also by rejecting, when the document is not cached) on a client that is
+ * merely slow or cut off, and never on one that is stuck.
+ */
+const localQueueIsBlocked = async () => {
+    const db = getDbSafe()
+    if (!db || typeof db.doc !== 'function') return false
+    let timer
+    try {
+        return await Promise.race([
+            db
+                .doc('info/version')
+                .get({ source: 'cache' })
+                .then(() => false),
+            new Promise(resolve => {
+                timer = setTimeout(() => resolve(true), deps.probeTimeoutMs || PROBE_TIMEOUT_MS)
+            }),
+        ])
+    } catch (error) {
+        return false
     } finally {
         if (timer !== undefined) clearTimeout(timer)
     }
@@ -498,6 +536,48 @@ const replaceClientIfRestartStaysBlocked = restart => {
 const clearBlockedRestart = () => {
     if (blockedRestart) clearTimeout(blockedRestart.timer)
     blockedRestart = null
+}
+
+const clearUpdateReloadCheck = () => {
+    if (updateReloadTimer !== undefined) clearTimeout(updateReloadTimer)
+    updateReloadTimer = undefined
+}
+
+const scheduleUpdateReloadCheck = () => {
+    clearUpdateReloadCheck()
+    updateReloadTimer = setTimeout(() => {
+        updateReloadTimer = undefined
+        checkClientAfterUpdateReload().catch(() => {})
+    }, deps.updateReloadCheckMs || UPDATE_RELOAD_CHECK_MS)
+}
+
+/**
+ * Runs only on a page that a shell update booted, and only until Firestore has answered once. A
+ * stuck client is replaced right away: the 60s restart grace protects writes of a client that is
+ * still working, which the cache read rules out, and the reload itself still waits for unsaved
+ * drafts and task writes (firestoreFatalRecovery).
+ */
+const checkClientAfterUpdateReload = async () => {
+    if (hadServerContact || manualOffline) return
+    if (documentIsHidden() || browserIsOffline()) {
+        scheduleUpdateReloadCheck()
+        return
+    }
+    const [server, blocked] = await Promise.all([probeServer(), localQueueIsBlocked()])
+    if (hadServerContact || manualOffline) return
+    if (server === 'ok') {
+        markServerContact('update_reload')
+        return
+    }
+    if (server === 'denied') return
+    if (server === 'unreachable' && !blocked) {
+        // The client works, only its connection does not. That is the ordinary recovery's job.
+        await evaluateConnectionHealth({ trigger: 'update_reload' })
+        return
+    }
+    if (blocked && (await requestClientReplacement('update_reload_hang'))) return
+    // No client yet, or no network to reload into.
+    if (!hadServerContact) scheduleUpdateReloadCheck()
 }
 
 const finishFailedRestart = (trigger, restart) => {
@@ -757,9 +837,11 @@ export const installConnectionHealthMonitor = ({
     windowObject.addEventListener('online', onOnline)
 
     if (browserIsOffline()) setHealth(CONNECTION_HEALTH_OFFLINE, 'install')
+    if (consumeShellUpdateReload()) scheduleUpdateReloadCheck()
 
     return () => {
         clearInterval(intervalId)
+        clearUpdateReloadCheck()
         clearRetryTimer()
         clearBlockedRestart()
         windowObject.removeEventListener('offline', onOffline)
@@ -769,6 +851,8 @@ export const installConnectionHealthMonitor = ({
 
 export const resetConnectionHealthForTests = () => {
     clearRetryTimer()
+    clearUpdateReloadCheck()
+    hadServerContact = false
     clearBlockedRestart()
     invalidateLatencySamples()
     health = CONNECTION_HEALTH_LIVE

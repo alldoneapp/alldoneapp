@@ -1,0 +1,7 @@
+/* AT-3350: the keyboard focus on a chat card. The app hides every outline (`*:focus`,
+   HelperFunctions.setRootStyles), so a control on a card showed no focus outside Assistant Mode.
+   Inside Assistant Mode the ring takes the shell's accent, like its own buttons and links. */
+[data-ad-chat-ui] :focus-visible {
+    outline: 2px solid var(--anna-accent, var(--ad-AccentText, #0d55cf));
+    outline-offset: 2px;
+}

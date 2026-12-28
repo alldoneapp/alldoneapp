@@ -14,10 +14,12 @@
 let NoteModelBuilder, NoteValidator, NoteFeedGenerator, getNextNoteId
 
 // Import markdown to Yjs converter for AI assistant content
-let insertMarkdownToYjs, containsMarkdown
+let insertMarkdownToYjs, containsMarkdown, parseLineType, getMarkdownTableAt
 try {
     const markdownToYjs = require('../Assistant/markdownToYjs')
     insertMarkdownToYjs = markdownToYjs.insertMarkdownToYjs
+    parseLineType = markdownToYjs.parseLineType
+    getMarkdownTableAt = markdownToYjs.getMarkdownTableAt
     containsMarkdown = markdownToYjs.containsMarkdown
 } catch (error) {
     console.warn('NoteService: markdownToYjs not available:', error.message)
@@ -26,6 +28,8 @@ try {
 }
 
 const { projectYText, toYIndex, getProjectedHeadingTexts } = require('./noteTextProjection')
+const { deleteYTextRange, getLineBreakAttributes } = require('./yTextEdits')
+const { loadNoteContent, commitNoteContent, restoreNoteContentIfOverwritten } = require('./noteContentStorage')
 
 const NOTE_UPDATE_MODE_PREPEND = 'prepend'
 const NOTE_UPDATE_MODE_PATCH = 'patch'
@@ -871,8 +875,15 @@ class NoteService {
             }
 
             // Handle storage-only updates (content changes)
+            let writtenContent = null
             if (hasPrependContentUpdate && this._dateStamp && this._newContent) {
-                await this.addFormattedContentToStorage(projectId, noteId, this._dateStamp, this._newContent, feedUser)
+                writtenContent = await this.addFormattedContentToStorage(
+                    projectId,
+                    noteId,
+                    this._dateStamp,
+                    this._newContent,
+                    feedUser
+                )
                 // Clear the pending content
                 delete this._dateStamp
                 delete this._newContent
@@ -898,6 +909,7 @@ class NoteService {
                     }
                 }
                 changes.push(...patchResult.changes)
+                writtenContent = patchResult.writtenContent
             }
 
             // Only update Firestore if there are metadata changes (title, etc.)
@@ -955,6 +967,9 @@ class NoteService {
                     console.warn('Failed to generate note update feed:', feedError.message)
                 }
             }
+
+            // As late as possible, so an editor upload that was in flight has landed by now.
+            await this.confirmContentStored(projectId, noteId, writtenContent)
 
             console.log('Note updated successfully:', {
                 noteId,
@@ -1489,6 +1504,12 @@ class NoteService {
         return { success: true, operation, change }
     }
 
+    /** Whether the content starts with ordinary text, not with a heading, list item or table. */
+    isPlainFirstLine(content) {
+        const lines = content.split('\n')
+        return ['text', 'empty'].includes(parseLineType(lines[0]).type) && !getMarkdownTableAt(lines, 0)
+    }
+
     insertPatchContent(ytext, index, content) {
         if (!content) return 0
 
@@ -1496,8 +1517,34 @@ class NoteService {
         // Yjs formatting (headers, lists, bold/italic/strike) just like the prepend and
         // create-note paths do. Without this, patch edits insert raw markdown that renders
         // as literal "##"/"_..._"/"- " characters in the note.
+        // Several lines written at the end of a formatted line (a heading, a list item): the first
+        // one continues that line, the others are new lines below it. Inserting them in front of
+        // the line's own break would hand its format to the LAST inserted line instead, so the
+        // heading becomes plain text and the text below it becomes the heading.
+        const firstBreak = content.indexOf('\n')
+        if (firstBreak !== -1 && parseLineType && this.isPlainFirstLine(content)) {
+            const lineBreak = getLineBreakAttributes(projectYText(ytext), index)
+            if (lineBreak && Object.keys(lineBreak).length > 0) {
+                const firstLength = this.insertPatchContent(ytext, index, content.slice(0, firstBreak))
+                const rest = `${content.slice(firstBreak + 1)}\n`
+                return firstLength + this.insertPatchContent(ytext, index + firstLength + 1, rest)
+            }
+        }
+
         if (insertMarkdownToYjs && containsMarkdown && containsMarkdown(content)) {
             const endPosition = insertMarkdownToYjs(ytext, index, content)
+            // A heading or list item always brings its own line break. When it replaces the text
+            // of an existing line, that line's break is still there and would stay behind as an
+            // empty line in the old format (an empty heading, for example).
+            if (!content.endsWith('\n')) {
+                const projection = projectYText(ytext)
+                if (
+                    getLineBreakAttributes(projection, endPosition - 1) &&
+                    getLineBreakAttributes(projection, endPosition)
+                ) {
+                    deleteYTextRange(ytext, endPosition, 1)
+                }
+            }
             return endPosition - index
         }
 
@@ -1540,7 +1587,7 @@ class NoteService {
             if (operation.deleteLength > 0) {
                 const yStart = toYIndex(projection, operation.index, 'before')
                 const yEnd = toYIndex(projection, operation.index + operation.deleteLength, 'after')
-                if (yEnd > yStart) ytext.delete(yStart, yEnd - yStart)
+                deleteYTextRange(ytext, yStart, yEnd - yStart)
                 this.insertPatchContent(ytext, yStart, operation.insertText)
             } else {
                 const bias = operation.type === 'insert_after' ? 'after' : 'before'
@@ -1549,6 +1596,34 @@ class NoteService {
             changes.push(planned.change)
         }
         return { success: true, changes }
+    }
+
+    /**
+     * Written to the note as `serverContentRevision` after every content write made here, and by
+     * nobody else. It tells an open editor that Storage holds something it did not write itself:
+     * `lastEditorId` cannot, because an MCP client writes as the user who has the note open, and
+     * `lastEditionDate` can be replaced by that editor's own autosave before it was ever seen
+     * (AT-3341). Read by NotesEditorView.
+     */
+    createContentRevision() {
+        return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    }
+
+    /** Last check before a content write is reported as done; see restoreNoteContentIfOverwritten. */
+    async confirmContentStored(projectId, noteId, writtenContent) {
+        if (!writtenContent) return
+        try {
+            const { storageRef, doc, generation } = writtenContent
+            if (!(await restoreNoteContentIfOverwritten(storageRef, doc, generation))) return
+            console.warn(`NoteService: Merged the edit of note ${noteId} back after an editor save replaced it`)
+            await this.options.database?.doc(`noteItems/${projectId}/notes/${noteId}`).update({
+                lastEditionDate: Date.now(),
+                serverContentRevision: this.createContentRevision(),
+            })
+        } catch (error) {
+            // The edit itself was stored; only this extra check failed.
+            console.warn(`NoteService: Could not re-check the stored content of note ${noteId}:`, error.message)
+        }
     }
 
     async updateContentMetadata(projectId, noteId, fullContent, feedUser = null, changes = ['content updated']) {
@@ -1560,6 +1635,7 @@ class NoteService {
         await db.doc(`noteItems/${projectId}/notes/${noteId}`).update({
             preview: preview,
             lastEditionDate: Date.now(),
+            serverContentRevision: this.createContentRevision(),
             ...(feedUser && (feedUser.uid || feedUser.id || feedUser.userId)
                 ? { lastEditorId: feedUser.uid || feedUser.id || feedUser.userId }
                 : {}),
@@ -1607,25 +1683,9 @@ class NoteService {
             }
         }
 
-        const Y = typeof require !== 'undefined' ? require('yjs') : null
-        if (!Y) {
-            return {
-                success: false,
-                error: 'YJS_UNAVAILABLE',
-                message: 'Yjs is not available for patching note content.',
-            }
-        }
-
         const bucketName = await this.getBucketName()
         const storageRef = storage.bucket(bucketName).file(`notesData/${projectId}/${noteId}`)
-        const doc = new Y.Doc()
-
-        const [fileExists] = await storageRef.exists()
-        if (fileExists) {
-            const [buffer] = await storageRef.download()
-            Y.applyUpdate(doc, new Uint8Array(buffer))
-        }
-
+        const { doc, generation: loadedGeneration } = await loadNoteContent(storageRef)
         const ytext = doc.getText('quill')
         const projection = projectYText(ytext)
         const patchPlan = this.buildPatchOperations(projection.text, edits, getProjectedHeadingTexts(projection))
@@ -1639,12 +1699,7 @@ class NoteService {
             return applied
         }
 
-        const encodedStateData = Y.encodeStateAsUpdate(doc)
-        await storageRef.save(Buffer.from(encodedStateData), {
-            metadata: {
-                contentType: 'application/octet-stream',
-            },
-        })
+        const generation = await commitNoteContent(storageRef, doc, loadedGeneration)
 
         const preview = await this.updateContentMetadata(projectId, noteId, ytext.toString(), feedUser, applied.changes)
 
@@ -1653,6 +1708,7 @@ class NoteService {
             changes: applied.changes,
             content: projectYText(ytext).text,
             preview,
+            writtenContent: { storageRef, doc, generation },
         }
     }
 
@@ -1692,25 +1748,9 @@ class NoteService {
             }
         }
 
-        const Y = typeof require !== 'undefined' ? require('yjs') : null
-        if (!Y) {
-            return {
-                success: false,
-                error: 'YJS_UNAVAILABLE',
-                message: 'Yjs is not available for replacing note content.',
-            }
-        }
-
         const bucketName = await this.getBucketName()
         const storageRef = storage.bucket(bucketName).file(`notesData/${projectId}/${noteId}`)
-        const doc = new Y.Doc()
-
-        const [fileExists] = await storageRef.exists()
-        if (fileExists) {
-            const [buffer] = await storageRef.download()
-            Y.applyUpdate(doc, new Uint8Array(buffer))
-        }
-
+        const { doc, generation: loadedGeneration } = await loadNoteContent(storageRef)
         const ytext = doc.getText('quill')
         if (ytext.length > 0) {
             ytext.delete(0, ytext.length)
@@ -1721,15 +1761,11 @@ class NoteService {
             ytext.insert(0, content)
         }
 
-        const encodedStateData = Y.encodeStateAsUpdate(doc)
-        await storageRef.save(Buffer.from(encodedStateData), {
-            metadata: {
-                contentType: 'application/octet-stream',
-            },
-        })
+        const generation = await commitNoteContent(storageRef, doc, loadedGeneration)
 
         const fullContent = ytext.toString()
         const preview = await this.updateContentMetadata(projectId, noteId, fullContent, feedUser, ['content replaced'])
+        await this.confirmContentStored(projectId, noteId, { storageRef, doc, generation })
 
         return {
             success: true,
@@ -1767,33 +1803,12 @@ class NoteService {
                 return
             }
 
-            // Import Yjs for proper note content handling
-            const Y = typeof require !== 'undefined' ? require('yjs') : null
-            if (!Y) {
-                console.warn('NoteService: Yjs not available, skipping storage content update')
-                return
-            }
-
             // Load existing Yjs document and replicate toolbar date button behavior
             const bucketName = await this.getBucketName()
             console.log('NoteService: Using bucket name for update:', bucketName)
             const storageRef = storage.bucket(bucketName).file(`notesData/${projectId}/${noteId}`)
 
-            // Load existing Yjs document state
-            let doc = new Y.Doc()
-            try {
-                const [fileExists] = await storageRef.exists()
-                if (fileExists) {
-                    const [buffer] = await storageRef.download()
-                    console.log(`NoteService: Loading existing Yjs document, size: ${buffer.length} bytes`)
-                    Y.applyUpdate(doc, new Uint8Array(buffer))
-                } else {
-                    console.log(`NoteService: No existing document, creating new one`)
-                }
-            } catch (error) {
-                console.log(`NoteService: Failed to load existing document, creating new:`, error.message)
-                doc = new Y.Doc() // Fresh document
-            }
+            const { doc, generation: loadedGeneration } = await loadNoteContent(storageRef)
 
             const ytext = doc.getText('quill')
             console.log(`NoteService: Current document length: ${ytext.length}`)
@@ -1846,20 +1861,8 @@ class NoteService {
 
             console.log(`NoteService: Total document length after insertions: ${ytext.length}`)
 
-            // Get the full document state
-            const encodedStateData = Y.encodeStateAsUpdate(doc)
-
             console.log(`NoteService: Uploading to storage path: notesData/${projectId}/${noteId}`)
-
-            await storageRef.save(Buffer.from(encodedStateData), {
-                metadata: {
-                    contentType: 'application/octet-stream',
-                },
-            })
-
-            console.log(
-                `NoteService: Added formatted content to storage for note ${noteId}, final encoded size: ${encodedStateData.length} bytes`
-            )
+            const generation = await commitNoteContent(storageRef, doc, loadedGeneration)
 
             // Update preview in Firestore (like the normal app does in setNoteData)
             const fullContent = ytext.toString()
@@ -1872,6 +1875,7 @@ class NoteService {
                     const updateData = {
                         preview: preview,
                         lastEditionDate: Date.now(),
+                        serverContentRevision: this.createContentRevision(),
                         ...(feedUser && (feedUser.uid || feedUser.id || feedUser.userId)
                             ? { lastEditorId: feedUser.uid || feedUser.id || feedUser.userId }
                             : {}),
@@ -1917,9 +1921,11 @@ class NoteService {
                     console.warn(`NoteService: Failed to update metadata:`, error.message)
                 }
             }
+            return { storageRef, doc, generation }
         } catch (error) {
             console.error('NoteService: Failed to add formatted content to storage:', error)
-            // Don't throw - let the update succeed even if storage update fails
+            // The caller must not confirm an edit that was never stored.
+            throw error
         }
     }
 

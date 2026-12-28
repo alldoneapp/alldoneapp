@@ -22,6 +22,7 @@ import {
     setOptimisticGoalPostpone,
 } from '../../../../redux/actions'
 import { postponeGoalWithMotion } from '../../../TaskListView/OpenTasksView/goalPostponeMotion'
+import { getPostponeStep } from '../../../../utils/postponeLadder'
 import { postponeTaskWithMotion } from '../../../TaskListView/TaskItem/TaskPresentation/taskPostponeMotion'
 
 export default function AutoPostpone({
@@ -157,7 +158,7 @@ export default function AutoPostpone({
           ? getDateToMoveGoalInAutoPostpone(goal.timesPostponed)
           : bulkTasks
             ? null
-            : getDateToMoveTaskInAutoPostpone(singleTaskToPostpone?.timesPostponed, isObservedTabActive)
+            : getDateToMoveTaskInAutoPostpone(getPostponeStep(singleTaskToPostpone), isObservedTabActive)
 
     return (
         <TouchableOpacity

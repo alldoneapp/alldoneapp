@@ -135,14 +135,14 @@ export function UnreadEmailArchiveProvider({ children }) {
     // Every archive press in the chat list (row, preview, project line, All Projects line) goes
     // through here, so this is where AT-3104 hooks in: as soon as the unread state is cleared
     // (AT-3108, without waiting for Gmail), a view with no red unread left moves on to its grey
-    // unread messages, and one with nothing unread to its tasks.
+    // unread messages, and one with nothing unread to the assistant or the tasks (AT-3380).
     const archive = {
         ...linkedEmailArchive,
         archiveLinkedEmails: (emails, options) =>
             runWithLastUnreadRedirect(getLinkedEmailsProjectIds(emails), async redirect => {
                 const succeeded = await linkedEmailArchive.archiveLinkedEmails(emails, options)
                 // The bulk buttons show a failure on themselves instead of alerting
-                // (`notifyOnError: false`). Once the redirect has opened the tasks, that button is no
+                // (`notifyOnError: false`). Once the redirect has left Chats, that button is no
                 // longer on screen, so the failure (the email is back as unread) would go unnoticed:
                 // say it the way the row does.
                 if (succeeded === false && options?.notifyOnError === false && redirect?.leftChats?.()) {

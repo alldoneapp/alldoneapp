@@ -184,6 +184,71 @@ export const settlePastedBlockTail = (pastedDelta, editor, pasteEndIndex, Delta)
 }
 
 /**
+ * Keeps the format of the line a multi-line paste lands on where it was.
+ *
+ * A line's block format sits on its line break. Text pasted at the end of a heading goes in FRONT
+ * of that break, so with several pasted lines the heading lost its format and the last pasted line
+ * became the heading instead ("Head" + "X\nY" gave a plain "HeadX" and a heading "Y"). List items
+ * and quotes swapped the same way.
+ *
+ * A paste should not reformat the line it continues, and the lines it adds bring their own format:
+ *
+ *   - The first pasted line break takes the format of the line the paste starts in, when that line
+ *     keeps text of its own in front of the paste or is replaced as a whole within itself.
+ *   - When nothing of the destination follows the paste, its remaining break ends the last pasted
+ *     line, so the old format is cleared from it.
+ *
+ * A paste of a single line is left alone, and so is one that starts in front of existing text: in
+ * both cases the break still belongs to the same text as before.
+ *
+ * @param {object} delta result of `settlePastedBlockTail`
+ * @param {object} editor the quill instance, before the paste is applied
+ * @param {{ index: number, length: number }} selection the range the paste replaces
+ */
+export const keepDestinationLineFormat = (delta, editor, selection, Delta) => {
+    const ops = delta.ops
+    const firstBreakOp = ops.findIndex(op => isTextInsert(op) && op.insert.includes('\n'))
+    if (firstBreakOp === -1) return delta
+
+    const endIndex = selection.index + selection.length
+    const [startLine, startOffset] = editor.getLine(selection.index)
+    const [endLine] = editor.getLine(endIndex)
+    const formatsOf = line => blockAttributesOf(line && line.formats(), editor)
+    const endsAtLineBreak = editor.getText(endIndex, 1) === '\n'
+    const continuesLine = startOffset > 0 || (startLine === endLine && endsAtLineBreak)
+
+    const result = [...ops]
+    const startFormats = continuesLine ? formatsOf(startLine) : null
+    if (startFormats) {
+        const op = ops[firstBreakOp]
+        const breakIndex = op.insert.indexOf('\n')
+        const pastedFormats = blockAttributesOf(op.attributes, editor)
+        // Pasted onto an empty line there is no text to protect: what was copied wins.
+        if (!pastedFormats || startOffset > 0) {
+            const attributes = { ...op.attributes }
+            Object.keys(pastedFormats || {}).forEach(name => delete attributes[name])
+            const pieces = [
+                withText(op, op.insert.slice(0, breakIndex)),
+                { insert: '\n', attributes: { ...attributes, ...startFormats } },
+                withText(op, op.insert.slice(breakIndex + 1)),
+            ].filter(piece => piece.insert !== '')
+            result.splice(firstBreakOp, 1, ...pieces)
+        }
+    }
+
+    const endFormats = endsAtLineBreak ? formatsOf(endLine) : null
+    if (endFormats) {
+        const cleared = Object.fromEntries(Object.keys(endFormats).map(name => [name, null]))
+        const last = result[result.length - 1]
+        // `settlePastedBlockTail` already retains the break when the last pasted line has a format.
+        if (last.retain) result[result.length - 1] = { retain: 1, attributes: { ...cleared, ...last.attributes } }
+        else result.push({ retain: 1, attributes: cleared })
+    }
+
+    return new Delta(result)
+}
+
+/**
  * Applies a pasted content delta at the current selection and leaves the caret behind it.
  *
  * The three paste pipelines in NotesEditorView (markdown, html, plain text) each ended in their
@@ -197,12 +262,13 @@ export const settlePastedBlockTail = (pastedDelta, editor, pasteEndIndex, Delta)
  */
 export const applyPastedDeltaToEditor = (editor, contentDelta, Delta) => {
     const selection = editor.getSelection(true) || { index: 0, length: 0 }
-    const { delta, caretBackstep } = settlePastedBlockTail(
+    const { delta: settledDelta, caretBackstep } = settlePastedBlockTail(
         contentDelta,
         editor,
         selection.index + selection.length,
         Delta
     )
+    const delta = keepDestinationLineFormat(settledDelta, editor, selection, Delta)
 
     const ops = [...delta.ops]
     if (selection.length > 0) ops.unshift({ delete: selection.length })

@@ -149,7 +149,7 @@ function insertInlineSegment(ytext, currentPosition, segment, options = {}, forc
 
     splitInlineUrls(segment.text).forEach(part => {
         if (part.type === 'url') {
-            ytext.insert(currentPosition, { url: createPlainUrlEmbed(part.value, options) })
+            ytext.insert(currentPosition, { url: createPlainUrlEmbed(part.value, options) }, {})
             currentPosition += 1
         } else if (part.value) {
             ytext.insert(currentPosition, part.value, attrs)
@@ -544,6 +544,10 @@ function parseLineType(line) {
  * Insert markdown-formatted content into a Yjs Y.Text at a given position
  * Converts markdown syntax to Quill-compatible formatting attributes
  *
+ * Every insert passes attributes, `{}` when it has none. Without them Yjs lets the text inherit
+ * whatever is active at that position, so a blank line or a table inserted right below a heading
+ * became a heading itself. With `{}` Yjs clears every active format for the inserted text.
+ *
  * @param {Y.Text} ytext - The Yjs text object
  * @param {number} startPosition - Position to start inserting
  * @param {string} markdownContent - Markdown text to convert and insert
@@ -558,7 +562,7 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
     if (!markdownContent || !containsMarkdown(markdownContent)) {
         // No markdown, insert as plain text
         debugLog('markdownToYjs', '[markdownToYjs] No markdown detected, inserting as plain text')
-        ytext.insert(startPosition, markdownContent)
+        ytext.insert(startPosition, markdownContent, {})
         return startPosition + markdownContent.length
     }
 
@@ -577,13 +581,13 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
                 'markdownToYjs',
                 `[markdownToYjs] Line ${lineIndex}: inserting markdown table at pos ${currentPosition}`
             )
-            ytext.insert(currentPosition, { markdownTable: { rows: table.rows, alignments: table.alignments } })
+            ytext.insert(currentPosition, { markdownTable: { rows: table.rows, alignments: table.alignments } }, {})
             currentPosition += 1
             if (!isLastTableLine) {
                 if (previousWasList) {
                     ytext.insert(currentPosition, '\n', { list: null })
                 } else {
-                    ytext.insert(currentPosition, '\n')
+                    ytext.insert(currentPosition, '\n', {})
                 }
                 currentPosition += 1
             }
@@ -623,7 +627,7 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
                         'markdownToYjs',
                         `[markdownToYjs]   -> Inserting empty line (plain \\n) at pos ${currentPosition}`
                     )
-                    ytext.insert(currentPosition, '\n')
+                    ytext.insert(currentPosition, '\n', {})
                 }
                 currentPosition += 1
             }
@@ -633,7 +637,7 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
             // Horizontal rule - insert visual divider (shorter to fit mobile screens)
             debugLog('markdownToYjs', `[markdownToYjs]   -> Inserting HR at pos ${currentPosition}`)
             const hrText = '────────────────────'
-            ytext.insert(currentPosition, hrText)
+            ytext.insert(currentPosition, hrText, {})
             currentPosition += hrText.length
             if (!isLastLine) {
                 if (previousWasList) {
@@ -644,7 +648,7 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
                     ytext.insert(currentPosition, '\n', { list: null })
                 } else {
                     debugLog('markdownToYjs', `[markdownToYjs]   -> HR newline (plain) at pos ${currentPosition}`)
-                    ytext.insert(currentPosition, '\n')
+                    ytext.insert(currentPosition, '\n', {})
                 }
                 currentPosition += 1
             }
@@ -656,20 +660,24 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
                 .update(`${options.editorId || ''}:${parsed.url}`)
                 .digest('hex')
                 .slice(0, 24)
-            ytext.insert(currentPosition, {
-                customImageFormat: {
-                    text: parsed.text || 'Meeting screenshot',
-                    uri: parsed.url,
-                    resizedUri: parsed.url,
-                    isNew: '0',
-                    externalId,
-                    isLoading: '1',
-                    editorId: options.editorId || '',
+            ytext.insert(
+                currentPosition,
+                {
+                    customImageFormat: {
+                        text: parsed.text || 'Meeting screenshot',
+                        uri: parsed.url,
+                        resizedUri: parsed.url,
+                        isNew: '0',
+                        externalId,
+                        isLoading: '1',
+                        editorId: options.editorId || '',
+                    },
                 },
-            })
+                {}
+            )
             currentPosition += 1
             if (!isLastLine) {
-                ytext.insert(currentPosition, '\n')
+                ytext.insert(currentPosition, '\n', {})
                 currentPosition += 1
             }
             previousWasList = false
@@ -749,7 +757,7 @@ function insertMarkdownToYjs(ytext, startPosition, markdownContent, options = {}
                     ytext.insert(currentPosition, '\n', { list: null })
                 } else {
                     debugLog('markdownToYjs', `[markdownToYjs]   -> Text newline (plain) at pos ${currentPosition}`)
-                    ytext.insert(currentPosition, '\n')
+                    ytext.insert(currentPosition, '\n', {})
                 }
                 currentPosition += 1
             }

@@ -36,7 +36,7 @@ const task = fields => ({
 })
 
 // Minimal Firestore double: path-addressed docs, a transaction that records writes and applies
-// them on commit, and the one query loadSomedayHoldTaskKeys runs.
+// them on commit, the one query loadSomedayHoldTaskKeys runs and equality queries in a transaction.
 function buildDb({ docs = {}, failPlanQuery = false } = {}) {
     const store = new Map(Object.entries(docs).map(([path, data]) => [path, JSON.parse(JSON.stringify(data))]))
     const writes = []
@@ -61,9 +61,26 @@ function buildDb({ docs = {}, failPlanQuery = false } = {}) {
         if (value === '__delete__') delete current[parts[parts.length - 1]]
         else current[parts[parts.length - 1]] = value
     }
+    const whereQuery = (path, filters) => ({
+        query: { path, filters },
+        where: (field, op, value) => whereQuery(path, [...filters, [field, op, value]]),
+    })
+    const runQuery = ({ path, filters }) => {
+        reads.push(`${path}?${filters.map(([field, , value]) => `${field}=${value}`).join('&')}`)
+        const docs = [...store.entries()]
+            .filter(([key]) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/'))
+            .filter(([, data]) => filters.every(([field, op, value]) => op === '==' && data[field] === value))
+            .map(([key, data]) => ({
+                id: key.slice(path.length + 1),
+                ref: ref(key),
+                data: () => JSON.parse(JSON.stringify(data)),
+            }))
+        return { docs }
+    }
     const db = {
         doc: ref,
         collection: path => ({
+            where: (field, op, value) => whereQuery(path, [[field, op, value]]),
             orderBy: () => ({
                 limit: () => ({
                     get: async () => {
@@ -83,7 +100,7 @@ function buildDb({ docs = {}, failPlanQuery = false } = {}) {
             const result = await callback({
                 get: async reference => {
                     if (wrote) throw new Error('Firestore transactions require all reads before writes')
-                    return get(reference.path)
+                    return reference.query ? runQuery(reference.query) : get(reference.path)
                 },
                 update: (reference, data) => {
                     wrote = true
@@ -171,6 +188,7 @@ describe('normalizeDailyPlanRequest', () => {
                     { ...base, proposedTier: 'should', proposedRule: 'ranked' },
                     { ...base, taskId: 't2', proposedTier: 'urgent', proposedRule: '<script>' },
                     { ...base, taskId: 't3' },
+                    { ...base, taskId: 't4', proposedTier: 'must', proposedRule: 'workedOnYesterday' },
                 ],
                 { budgetMinutes: 99999 }
             )
@@ -179,6 +197,7 @@ describe('normalizeDailyPlanRequest', () => {
             { proposedTier: 'should', proposedRule: 'ranked' },
             { proposedTier: null, proposedRule: null },
             { proposedTier: null, proposedRule: null },
+            { proposedTier: 'must', proposedRule: 'workedOnYesterday' },
         ])
         expect(normalized.budgetMinutes).toBe(1440)
         expect(normalizeDailyPlanRequest(request([base])).budgetMinutes).toBeNull()
@@ -412,6 +431,108 @@ describe('executeApplyDailyPlan', () => {
         expect(subOperation.requiredCurrentFields).toEqual({ inDone: false, parentId: 'parent' })
     })
 
+    describe('a goal goes with its last tasks on Today (AT-3177)', () => {
+        const goal = fields => ({
+            assigneesIds: ['u1', 'u2'],
+            assigneesReminderDate: { u1: NOW - DAY, u2: NOW - DAY },
+            ownerId: 'ALL_USERS',
+            isPublicFor: [0],
+            progress: 0,
+            timesPostponed: 2,
+            ...fields,
+        })
+        const postpone = (taskId, destinationKey) => ({
+            projectId: 'p1',
+            taskId,
+            decision: 'postpone',
+            isObservedTask: false,
+            ...(destinationKey && { destinationKey }),
+        })
+        const suggestions = tasks => request(tasks, { mode: 'suggestions', offered: [] })
+        const goalPath = 'goals/p1/items/g1'
+
+        it('moves the goal to the earliest date its tasks got, and undo moves it back', async () => {
+            const fixture = buildDb({
+                docs: baseDocs(
+                    {
+                        'p1/tasks/a': task({ parentGoalId: 'g1' }),
+                        'p1/tasks/b': task({ parentGoalId: 'g1' }),
+                        'p1/tasks/later': task({ parentGoalId: 'g1', dueDate: NOW + 5 * DAY }),
+                        'p1/tasks/someoneElses': task({ parentGoalId: 'g1', currentReviewerId: 'u2' }),
+                        'p1/tasks/done': task({ parentGoalId: 'g1', inDone: true }),
+                    },
+                    { [goalPath]: goal() }
+                ),
+            })
+            const result = await apply(fixture, suggestions([postpone('a', '1m'), postpone('b', '1w')]))
+            const weekLater = fixture.store.get('items/p1/tasks/b').dueDate
+            expect(weekLater).toBe(NOW + 7 * DAY)
+            expect(result).toMatchObject({ updatedTaskCount: 2, updatedGoalCount: 1 })
+            expect(fixture.store.get(goalPath)).toMatchObject({
+                assigneesReminderDate: { u1: weekLater, u2: NOW - DAY },
+                timesPostponed: 3,
+            })
+            const action = fixture.store.get('users/u1/undoActions/req-1')
+            expect(action.label).toBe('Postponed 2 suggested tasks and 1 goals')
+            expect(action.operations[2]).toMatchObject({
+                objectType: 'goal',
+                projectId: 'p1',
+                objectId: 'g1',
+                before: { 'assigneesReminderDate.u1': NOW - DAY, timesPostponed: 2 },
+                after: { 'assigneesReminderDate.u1': weekLater, timesPostponed: 3 },
+                skipIfChanged: true,
+            })
+
+            await reverseAction({ db: fixture.db, userId: 'u1', actionId: 'req-1', direction: 'undo' })
+            expect(fixture.store.get(goalPath)).toMatchObject({
+                assigneesReminderDate: { u1: NOW - DAY, u2: NOW - DAY },
+                timesPostponed: 2,
+            })
+        })
+
+        it("leaves the goal while one of the user's tasks of it stays on Today", async () => {
+            const fixture = buildDb({
+                docs: baseDocs(
+                    {
+                        'p1/tasks/a': task({ parentGoalId: 'g1' }),
+                        'p1/tasks/stays': task({ parentGoalId: 'g1' }),
+                    },
+                    { [goalPath]: goal() }
+                ),
+            })
+            const result = await apply(fixture, suggestions([postpone('a', '1w')]))
+            expect(result.updatedGoalCount).toBe(0)
+            expect(fixture.store.get(goalPath).assigneesReminderDate.u1).toBe(NOW - DAY)
+        })
+
+        it("leaves a goal that is not on the user's Today through the user's own reminder", async () => {
+            const fixture = buildDb({
+                docs: baseDocs(
+                    { 'p1/tasks/a': task({ parentGoalId: 'g1' }), 'p1/tasks/b': task({ parentGoalId: 'g2' }) },
+                    {
+                        [goalPath]: goal({ assigneesReminderDate: { u1: NOW + 2 * DAY } }),
+                        'goals/p1/items/g2': goal({ progress: 100 }),
+                    }
+                ),
+            })
+            const result = await apply(fixture, suggestions([postpone('a', '1w'), postpone('b', '1w')]))
+            expect(result.updatedGoalCount).toBe(0)
+            expect(fixture.store.get(goalPath).assigneesReminderDate.u1).toBe(NOW + 2 * DAY)
+            expect(fixture.store.get('goals/p1/items/g2').assigneesReminderDate.u1).toBe(NOW - DAY)
+        })
+
+        it('sends the goal to Someday with tasks that all went there, without counting a postpone', async () => {
+            const fixture = buildDb({
+                docs: baseDocs({ 'p1/tasks/a': task({ parentGoalId: 'g1' }) }, { [goalPath]: goal() }),
+            })
+            await apply(fixture, suggestions([{ ...postpone('a', 'someday'), confirmSomeday: true }]))
+            expect(fixture.store.get(goalPath)).toMatchObject({
+                assigneesReminderDate: { u1: BACKLOG },
+                timesPostponed: 2,
+            })
+        })
+    })
+
     it('is idempotent per requestId', async () => {
         const fixture = buildDb({ docs: baseDocs({ 'p1/tasks/t': task({ timesPostponed: 0 }) }) })
         const data = request([{ projectId: 'p1', taskId: 't', decision: 'postpone', isObservedTask: false }])
@@ -517,5 +638,334 @@ describe('loadSomedayHoldTaskKeys', () => {
         jest.spyOn(console, 'warn').mockImplementation(() => {})
         const fixture = buildDb({ failPlanQuery: true })
         expect(await loadSomedayHoldTaskKeys(fixture.db, 'u1')).toBeNull()
+    })
+})
+
+describe('chosen dates and the postpone block (AT-3177)', () => {
+    const postpone = (taskId, fields = {}) => ({
+        projectId: 'p1',
+        taskId,
+        decision: 'postpone',
+        isObservedTask: false,
+        ...fields,
+    })
+
+    it('rejects unknown dates, today or earlier, and dates outside a postpone', () => {
+        const bad = [
+            request([postpone('a', { destinationKey: '2w' })]),
+            request([postpone('a', { destinationKey: 'constructor' })]),
+            request([postpone('a', { decision: 'keep', destinationKey: '1w' })]),
+            // A date must exist and be after today.
+            request([postpone('a', { destinationKey: '2026-13-40' })]),
+            request([postpone('a', { destinationKey: DATE_KEY })]),
+            request([postpone('a', { destinationKey: '2020-01-01' })]),
+            request([postpone('a', { destinationKey: '2030-1-1' })]),
+            request([postpone('a')], { mode: 'other' }),
+            request([postpone('a', { decision: 'keep' })], { mode: 'suggestions' }),
+        ]
+        bad.forEach(data => expect(() => normalizeDailyPlanRequest(data)).toThrow(DailyPlanError))
+    })
+
+    it('uses the chosen date and sets the ladder to the option after it', async () => {
+        const fixture = buildDb({
+            docs: baseDocs({
+                'p1/tasks/tomorrow': task({ timesPostponed: 9 }),
+                'p1/tasks/week': task({ timesPostponed: 9 }),
+                'p1/tasks/unconfirmed': task(),
+                'p1/tasks/ladder': task({ timesPostponed: 9, postponeStep: 1 }),
+                'p1/tasks/picked': task({ timesPostponed: 1 }),
+            }),
+        })
+        const result = await apply(
+            fixture,
+            request([
+                postpone('tomorrow', { destinationKey: '1d' }),
+                postpone('week', { destinationKey: '1w' }),
+                postpone('unconfirmed', { destinationKey: 'someday' }),
+                postpone('ladder'),
+                postpone('picked', { destinationKey: '2026-12-05' }),
+            ])
+        )
+        const stored = id => fixture.store.get(`items/p1/tasks/${id}`)
+        expect(stored('tomorrow')).toMatchObject({ dueDate: NOW + DAY, postponeStep: 0, timesPostponed: 10 })
+        expect(stored('week')).toMatchObject({ dueDate: NOW + 7 * DAY, postponeStep: 2 })
+        // Any other day from the postpone popup: 12 days are past one week, so one month is next.
+        expect(stored('picked')).toMatchObject({ dueDate: NOW + 12 * DAY, postponeStep: 2, timesPostponed: 2 })
+        expect(stored('ladder')).toMatchObject({ dueDate: NOW + 7 * DAY, postponeStep: 2 })
+        expect(result.skipped).toEqual([{ projectId: 'p1', taskId: 'unconfirmed', reason: 'someday-not-confirmed' }])
+    })
+
+    it('applies only the block, undoable on its own, and leaves today’s plan record alone', async () => {
+        const planPath = `users/u1/dailyPlans/${DATE_KEY}`
+        const fixture = buildDb({
+            docs: baseDocs({ 'p1/tasks/a': task(), 'p1/tasks/b': task() }, { [planPath]: { requestId: 'earlier' } }),
+        })
+        const offered = [
+            { projectId: 'p1', taskId: 'a', preselected: true, confidence: 0.9, suggestedDestination: '1w' },
+            { projectId: 'p1', taskId: 'b', preselected: false, confidence: 7, suggestedDestination: 'nope' },
+            { projectId: 'p1/x', taskId: 'b' },
+        ]
+        const result = await apply(
+            fixture,
+            request([postpone('a', { destinationKey: '1d' })], { mode: 'suggestions', offered })
+        )
+        expect(result).toMatchObject({ success: true, postponedCount: 1 })
+        expect(fixture.store.get(planPath)).toEqual({ requestId: 'earlier' })
+        expect(fixture.store.get('users/u1/undoActions/req-1').label).toBe('Postponed 1 suggested tasks')
+        expect(fixture.store.get('items/p1/tasks/b').dueDate).toBe(NOW - DAY)
+        expect(fixture.store.get(`users/u1/inboxDays/${DATE_KEY}/suggestions/req-1`).offered).toEqual([
+            {
+                key: 'p1:a',
+                preselected: true,
+                confidence: 0.9,
+                suggestedDestination: '1w',
+                accepted: true,
+                destination: '1d',
+            },
+            {
+                key: 'p1:b',
+                preselected: false,
+                confidence: null,
+                suggestedDestination: null,
+                accepted: false,
+                destination: null,
+            },
+        ])
+    })
+})
+
+describe("mode 'must' (the dialog)", () => {
+    const item = (taskId, fields = {}) => ({
+        projectId: 'p1',
+        taskId,
+        isObservedTask: false,
+        decision: 'plan',
+        priority: 'must_do',
+        ...fields,
+    })
+    const keep = taskId => item(taskId, { decision: 'keep', priority: undefined })
+
+    it('only sets and removes Must and Should', () => {
+        const normalize = tasks => normalizeDailyPlanRequest(request(tasks, { mode: 'must' }))
+        expect(normalize([item('a'), keep('b')]).tasks).toHaveLength(2)
+        expect(normalize([item('a', { priority: 'should_do' })]).tasks[0].priority).toBe('should_do')
+        expect(() => normalize([item('a', { priority: 'could_do' })])).toThrow(DailyPlanError)
+        expect(() => normalize([item('a', { decision: 'postpone', priority: undefined })])).toThrow(DailyPlanError)
+    })
+
+    it('sets a Should, and takes one away only when the dialog says so', async () => {
+        const fixture = buildDb({
+            docs: baseDocs({
+                'p1/tasks/new': task({ priority: 'none' }),
+                'p1/tasks/removed': task({ priority: 'should_do' }),
+                'p1/tasks/untouched': task({ priority: 'should_do' }), // a plain keep: dialogs before the button
+                'p1/tasks/changed': task({ priority: 'could_do' }), // changed elsewhere meanwhile
+            }),
+        })
+        const priorityOf = taskId => fixture.store.get(`items/p1/tasks/${taskId}`).priority
+        const none = taskId => keepWith(taskId, 'none')
+        const keepWith = (taskId, priority) => item(taskId, { decision: 'keep', priority })
+        await apply(
+            fixture,
+            request([item('new', { priority: 'should_do' }), none('removed'), keep('untouched'), none('changed')], {
+                mode: 'must',
+            })
+        )
+        expect(['new', 'removed', 'untouched', 'changed'].map(priorityOf)).toEqual([
+            'should_do',
+            'none',
+            'should_do',
+            'could_do',
+        ])
+        expect(fixture.store.get('users/u1/undoActions/req-1').label).toBe('Set 0 Must and 1 Should tasks for today')
+    })
+
+    it('leaves every other task exactly as it is, holds nothing back from Someday, and can be undone', async () => {
+        const fixture = buildDb({
+            docs: baseDocs({
+                'p1/tasks/new': task({ priority: 'none' }),
+                'p1/tasks/removed': task({ priority: 'must_do' }),
+                'p1/tasks/should': task({ priority: 'should_do', timesPostponed: 7 }),
+                'p1/tasks/later': task({ priority: 'do_later' }),
+            }),
+        })
+        const stored = taskId => fixture.store.get(`items/p1/tasks/${taskId}`)
+        const untouched = ['should', 'later'].map(stored)
+        const result = await apply(
+            fixture,
+            request([item('new'), keep('removed'), keep('should'), keep('later')], { mode: 'must' })
+        )
+        expect(result).toMatchObject({ success: true, plannedCount: 1, skipped: [] })
+        expect(stored('new').priority).toBe('must_do')
+        expect(stored('removed')).toMatchObject({ priority: 'none', dueDate: NOW - DAY })
+        expect(['should', 'later'].map(stored)).toEqual(untouched)
+        const plan = fixture.store.get(`users/u1/dailyPlans/${DATE_KEY}`)
+        expect(plan.planned).toEqual([expect.objectContaining({ key: 'p1:new', priority: 'must_do' })])
+        expect(plan.somedayHoldTaskKeys).toEqual([])
+        expect(fixture.store.get('users/u1/undoActions/req-1').label).toBe('Set 1 Must tasks for today')
+    })
+})
+
+describe('the record of each applied round (AT-3177)', () => {
+    const HOUR = 60 * 60 * 1000
+    const row = (taskId, priority, proposedRule, fields = {}) => ({
+        projectId: 'p1',
+        taskId,
+        isObservedTask: false,
+        decision: priority === 'none' ? 'keep' : 'plan',
+        priority,
+        proposedTier: proposedRule ? 'must' : 'later',
+        ...(proposedRule && { proposedRule }),
+        ...fields,
+    })
+    const must = (requestId, tasks) => request(tasks, { requestId, mode: 'must' })
+    const roundPath = requestId => `users/u1/inboxDays/${DATE_KEY}/priorityRounds/${requestId}`
+    const planPath = `users/u1/dailyPlans/${DATE_KEY}`
+
+    it('keeps proposal, priority before and choice of both rounds of a day', async () => {
+        const fixture = buildDb({
+            docs: baseDocs({
+                'p1/tasks/accepted': task(),
+                'p1/tasks/rejected': task({ priority: 'could_do' }),
+                'p1/tasks/downgraded': task({ priority: 'should_do' }),
+                'p1/tasks/own': task(),
+            }),
+        })
+        await apply(
+            fixture,
+            must('r1', [
+                row('accepted', 'must_do', 'ranked'),
+                row('rejected', 'none', 'milestoneAtRisk'),
+                row('downgraded', 'should_do', 'focus'),
+                row('own', 'must_do'),
+            ])
+        )
+        const first = {
+            schemaVersion: 1,
+            localDateKey: DATE_KEY,
+            requestId: 'r1',
+            actionId: 'r1',
+            appliedAt: NOW,
+            timezoneOffset: OFFSET,
+            mode: 'must',
+            undoneAt: null,
+            tasks: [
+                ['accepted', 'must', 'ranked', 'none', 'must_do'],
+                // Still a Could do on the task, but neither Must nor Should for today.
+                ['rejected', 'must', 'milestoneAtRisk', 'could_do', 'none'],
+                ['downgraded', 'must', 'focus', 'should_do', 'should_do'],
+                ['own', 'later', null, 'none', 'must_do'],
+            ].map(([taskId, proposedTier, proposedRule, priorityBefore, priorityChosen]) => ({
+                key: `p1:${taskId}`,
+                proposedTier,
+                proposedRule,
+                priorityBefore,
+                priorityChosen,
+            })),
+        }
+        expect(fixture.store.get(roundPath('r1'))).toEqual(first)
+
+        // The accepted Must is now a stored one, so the dialog proposes it as the user's own.
+        await apply(
+            fixture,
+            must('r2', [row('accepted', 'must_do', 'yourMust'), row('own', 'none', 'yourMust')]),
+            'u1',
+            NOW + HOUR
+        )
+        expect(fixture.store.get(roundPath('r1'))).toEqual(first)
+        expect(fixture.store.get(roundPath('r2'))).toMatchObject({
+            appliedAt: NOW + HOUR,
+            tasks: [
+                { key: 'p1:accepted', proposedRule: 'yourMust', priorityBefore: 'must_do', priorityChosen: 'must_do' },
+                { key: 'p1:own', proposedRule: 'yourMust', priorityBefore: 'must_do', priorityChosen: 'none' },
+            ],
+        })
+        expect(fixture.store.get(planPath)).toMatchObject({ requestId: 'r2', keptTaskKeys: ['p1:own'] })
+    })
+
+    it('records a retried request once, also when it changed no task', async () => {
+        const fixture = buildDb({ docs: baseDocs({ 'p1/tasks/a': task(), 'p1/tasks/b': task() }) })
+        const unchanged = must('r1', [row('a', 'none', 'ranked')])
+        expect(await apply(fixture, unchanged)).toMatchObject({ actionId: null, updatedTaskCount: 0 })
+        const changing = must('r2', [row('a', 'must_do', 'ranked')])
+        await apply(fixture, changing, 'u1', NOW + HOUR)
+        const before = new Map(fixture.store)
+
+        // Both retries arrive after the second round: no new record, no older plan over the newer one.
+        for (const [data, actionId] of [
+            [unchanged, null],
+            [changing, 'r2'],
+        ]) {
+            expect(await apply(fixture, data, 'u1', NOW + 2 * HOUR)).toMatchObject({ duplicate: true, actionId })
+        }
+        expect(new Map(fixture.store)).toEqual(before)
+        expect(fixture.store.get(roundPath('r1')).tasks[0]).toMatchObject({
+            priorityBefore: 'none',
+            priorityChosen: 'none',
+        })
+    })
+
+    it('leaves out what was no priority choice: skipped, observed and postponed tasks', async () => {
+        const fixture = buildDb({
+            docs: baseDocs({
+                'p1/tasks/done': task({ inDone: true }),
+                'p1/tasks/observed': task({
+                    userId: 'u2',
+                    observersIds: ['u1'],
+                    dueDateByObserversIds: { u1: NOW - DAY },
+                }),
+                'p1/tasks/moved': task(),
+                'p1/tasks/could': task(),
+                'p1/tasks/untouched': task({ priority: 'should_do' }),
+            }),
+        })
+        await apply(
+            fixture,
+            must('r1', [
+                row('done', 'must_do', 'ranked'),
+                row('observed', 'none', null, { isObservedTask: true }),
+                row('untouched', undefined, null, { decision: 'keep' }), // dialogs before the Should button
+            ])
+        )
+        expect(fixture.store.get(roundPath('r1')).tasks).toEqual([
+            expect.objectContaining({ key: 'p1:untouched', priorityChosen: 'should_do' }),
+        ])
+
+        // The plan card in a chat sends no mode, may set Could and may postpone.
+        await apply(
+            fixture,
+            request([row('moved', undefined, null, { decision: 'postpone' }), row('could', 'could_do')], {
+                requestId: 'card',
+            })
+        )
+        expect(fixture.store.get(roundPath('card'))).toMatchObject({
+            mode: 'plan',
+            tasks: [{ key: 'p1:could', priorityBefore: 'none', priorityChosen: 'could_do' }],
+        })
+    })
+
+    it('is marked by Undo and unmarked by Redo, with the choices kept', async () => {
+        const fixture = buildDb({ docs: baseDocs({ 'p1/tasks/a': task() }) })
+        await apply(fixture, must('r1', [row('a', 'must_do', 'ranked')]))
+        fixture.store.get('users/u1/undoActions/r1').expiresAt = Date.now() + DAY
+        const { tasks } = fixture.store.get(roundPath('r1'))
+
+        await reverseAction({ db: fixture.db, userId: 'u1', actionId: 'r1', direction: 'undo' })
+        // The stamp of the round stays: the task trigger knows it by that and records no change of its own.
+        expect(fixture.store.get('items/p1/tasks/a')).toMatchObject({ priority: 'none', lastEditionDate: NOW })
+        expect(fixture.store.get(roundPath('r1'))).toMatchObject({ undoneAt: expect.any(Number), tasks })
+
+        await reverseAction({ db: fixture.db, userId: 'u1', actionId: 'r1', direction: 'redo' })
+        expect(fixture.store.get(roundPath('r1'))).toMatchObject({ undoneAt: null, tasks })
+    })
+
+    it('writes no round for the postpone block', async () => {
+        const fixture = buildDb({ docs: baseDocs({ 'p1/tasks/a': task() }) })
+        await apply(
+            fixture,
+            request([row('a', undefined, null, { decision: 'postpone' })], { mode: 'suggestions', offered: [] })
+        )
+        expect(fixture.store.has(roundPath('req-1'))).toBe(false)
+        expect(fixture.store.get('users/u1/undoActions/req-1')).not.toHaveProperty('priorityRoundDate')
     })
 })

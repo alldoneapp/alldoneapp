@@ -365,6 +365,8 @@ const TaskDetailedView = ({ navigation }) => {
                                             parentObject={task}
                                             isFullscreen={isFullscreen}
                                             setFullscreen={setFullscreen}
+                                            // AT-3328: writing in the task chat takes the compact header too.
+                                            expandOnInputFocus
                                         />
                                     </>
                                 )}

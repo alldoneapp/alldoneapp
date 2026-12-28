@@ -112,6 +112,8 @@ function WikiSearch({ value, onChange }) {
             <Icon name="search" size={18} color={colors.Text03} />
             <TextInput
                 testID="wiki-search-input"
+                // Draws its own clear × beside the field (AT-3314: no second one from the shim).
+                clearButtonMode="never"
                 value={value}
                 onChangeText={onChange}
                 placeholder={translate('Search wiki pages')}

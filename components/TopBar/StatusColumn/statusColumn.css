@@ -42,26 +42,6 @@
 .status-column-capsule > * {
     flex-shrink: 0;
 }
-/* The Anna | App switch stands on its end in the column. */
-.status-column-capsule .anna-view-switch-icons {
-    flex-direction: column;
-    gap: 2px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-}
-.status-column-capsule .anna-strip-switch.anna-view-switch-icons button {
-    width: var(--status-column-button-size, 44px);
-    height: var(--status-column-button-size, 44px);
-    border-radius: 50%;
-}
-/* Its open-task count on the task icon's top right, not on the gap between the buttons. */
-.status-column-capsule .anna-view-switch-icons .anna-strip-count {
-    top: 2px;
-    left: auto;
-    right: -4px;
-    transform: none;
-}
 /* A detail view's header actions in the column (DetailViewStatusColumn): the header's own buttons
    (copy link, the assistant, more …), drawn as round icon buttons of the column's size instead of the
    bordered boxes of the header row. */
@@ -85,4 +65,45 @@
     background-color: transparent !important;
     align-items: center !important;
     justify-content: center !important;
+}
+
+/* AT-3318: the iPhone Duo's inner display in portrait has the status bar as a strip across the top.
+   The same capsules run in one row there (StatusColumnBar `row`), left of the clock. */
+.status-row-bar {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 10px; /* STATUS_COLUMN_GROUP_GAP */
+}
+/* The outer slots grow from zero (index.html forces flex-basis: auto, so width: 0 + flex-grow), and
+   never shrink below their capsule. */
+.status-row-slot {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+}
+.status-row-slot-start,
+.status-row-slot-end {
+    width: 0;
+    flex-grow: 1;
+    min-width: max-content;
+}
+.status-row-slot-start {
+    justify-content: flex-start;
+}
+.status-row-slot-center {
+    justify-content: center;
+}
+.status-row-slot-end {
+    justify-content: flex-end;
+}
+.status-row-bar .status-column-capsule {
+    flex-direction: row;
+    width: auto;
+    height: 100%;
+}
+/* Gold keeps its row layout (coin beside the amount) and drops its own pill inside the glass. */
+.status-row-bar .status-row-gold {
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
 }

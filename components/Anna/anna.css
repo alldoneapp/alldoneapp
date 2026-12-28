@@ -48,95 +48,6 @@
     gap: inherit;
     min-width: 0;
 }
-/* The view switch (AnnaViewSwitch): in the desktop strip and, icons only, on phones. */
-.anna-strip-switch {
-    display: flex;
-    gap: 2px;
-    padding: 3px;
-    border: 1px solid var(--anna-border);
-    border-radius: 10px;
-    background: var(--ad-Surface, #ffffff);
-}
-/* `.anna-shell` too: the shell's `button { font: inherit }` (outside Alldone's content) would otherwise
-   win over the 13px in assistant mode, while the App view's strip, inside that content, kept it. */
-.anna-shell .anna-strip-switch button,
-.anna-strip-switch button {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 12px;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--anna-muted);
-    font-size: 13px;
-    white-space: nowrap;
-}
-.anna-strip-switch button:hover {
-    background: var(--anna-hover);
-    color: var(--anna-accent);
-}
-.anna-strip-switch button[aria-pressed='true'] {
-    background: var(--anna-tint);
-    border-color: var(--anna-focus);
-    color: var(--anna-accent);
-}
-.anna-strip-count {
-    display: inline-flex;
-}
-.anna-strip-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 20px;
-    height: 20px;
-    overflow: hidden;
-    border-radius: 50%;
-    background: var(--anna-tint);
-    color: var(--anna-accent);
-    font-size: 11px;
-}
-.anna-strip-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-.anna-strip-name {
-    max-width: 160px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-/* Compact icon-only pill switch: desktop top bar (2-way App | Assistant), phones (TopBarMobile,
-   which centres it at ANNA_VIEW_SWITCH_WIDTH), and stacked vertically in the iPhone Duo column. */
-.anna-view-switch-icons {
-    padding: 2px;
-    border-radius: 999px;
-}
-.anna-shell .anna-strip-switch.anna-view-switch-icons button,
-.anna-strip-switch.anna-view-switch-icons button {
-    position: relative;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border-radius: 50%;
-}
-.anna-view-switch-icons .anna-strip-avatar {
-    width: 24px;
-    height: 24px;
-}
-/* The open-task count sits centred right in the middle between the assistant and tasks buttons.
-   It ignores the pointer, so each button keeps its whole click target. */
-.anna-view-switch-icons .anna-strip-count {
-    position: absolute;
-    top: -6px;
-    left: -1px;
-    right: auto;
-    transform: translateX(-50%);
-    z-index: 1;
-    pointer-events: none;
-}
 /* Left-aligned focus task taking all available width left of the right-hand controls. */
 .anna-header-sidebar {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -174,6 +85,9 @@
     background: var(--ad-Surface, #ffffff);
     color: var(--anna-accent);
     box-shadow: 0 2px 8px rgba(0, 127, 255, 0.14);
+}
+.anna-tasks-today-icon {
+    display: none;
 }
 .anna-tasks-today-count {
     display: inline-flex;
@@ -223,6 +137,13 @@
     border: 1px dashed var(--anna-border);
     background: transparent;
     color: var(--anna-muted);
+}
+/* AT-3374: the same type as "Tasks today" beside it. It needs the longer selector: the shell's
+   `button { font: inherit }` beats a single class and left this label at the browser's 16px. */
+.anna-shell .anna-header .anna-focus-get {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
 }
 .anna-focus-task:hover,
 .anna-focus-get:hover:not(:disabled) {
@@ -777,14 +698,18 @@
    AT-3075: unread is the red of the followed unread badges (--anna-unread, UtilityRed200) that
    created the row, no longer blue; read stays the grey line. Colors are Anna's tokens, so light
    and dark both follow. */
+/* AT-3376: a card is as wide as an answer bubble (.anna-message): on the left, fitting its content up
+   to the same responsive maximum, never the whole column. */
 .anna-activity-notice {
     position: relative;
     display: block;
+    width: fit-content;
+    max-width: var(--anna-bubble-max);
     margin: 8px 0;
 }
 .anna-activity-notice a {
     position: relative;
-    /* AT-3087: the type badge is a column of its own left of the content. */
+    /* AT-3087: the type badge comes first, left of the content's first line. */
     display: flex;
     align-items: flex-start;
     gap: 10px;
@@ -822,20 +747,31 @@
     outline: none;
     text-decoration: none;
 }
+/* AT-3379: only the first line (the names, else the title) sits beside the type badge. The content
+   reaches back under the badge, so every line below starts at the card's inner left edge. 32px is
+   the badge (22px) plus the card's gap (10px). A margin, not a padding, on the first line: it must not
+   lie over the badge and take its tooltip. */
 .anna-activity-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-width: 0;
+    margin-left: -32px;
     gap: 3px;
 }
+.anna-activity-content > :first-child {
+    margin-left: 32px;
+}
 /* AT-3087: every card shows what it is about (task, note, goal, chat, …) as a small grey badge
-   left of its title. Grey on purpose: blue is for the action labels and links, red for unread, and
-   the ✓✓ read button sits at the top right; a type never reads as a status or an action. The
-   badge is centred on the title line, also when the "Project · Actor" line sits above it. Anna
-   tokens only (--anna-border fill, --anna-muted glyph), so light and dark mode both follow. Two
-   classes, so .anna-context-notice span's flex: 1 never stretches it. */
+   left of its content. Grey on purpose: blue is for the action labels and links, red for unread,
+   and the ✓✓ read button sits at the top right; a type never reads as a status or an action. AT-3375:
+   the badge sits at the top of the card, beside its first line, whether that is the title or the
+   "Project · Actor" line (and its first row when the names wrap). Anna tokens only (--anna-border
+   fill, --anna-muted glyph), so light and dark mode both follow. Two classes, so
+   .anna-context-notice span's flex: 1 never stretches it. Positioned, so it stays above the content
+   box that reaches under it (AT-3379). */
 .anna-activity-card > .anna-activity-type {
+    position: relative;
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -849,9 +785,6 @@
     color: var(--anna-muted);
     font-size: 12px;
     line-height: 1;
-}
-.anna-activity-card.anna-activity-card-has-meta > .anna-activity-type {
-    margin-top: 17px;
 }
 .anna-activity-card > .anna-activity-type[data-icon]::before {
     /* Decorative: the badge's aria-label names the type. */
@@ -954,13 +887,67 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
 }
-/* Only on a card from another project or actor (AT-3046), so it reads as a hint in blue. */
+/* Only on a card from another project or actor (AT-3046). AT-3367: the project is a chip in its own
+   colour, each assistant has its avatar. The names stay in the text colour, readable on every tint
+   in both modes; on a narrow card the people wrap under the project instead of being cut off. */
 .anna-activity-meta {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+    margin-bottom: 2px;
+    gap: 4px 8px;
+    color: var(--anna-ink);
+    font-size: 11px;
+    line-height: 18px;
+}
+.anna-activity-meta > .anna-activity-project,
+.anna-activity-meta > .anna-activity-actor {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    gap: 5px;
+}
+.anna-activity-meta > .anna-activity-project {
+    padding: 0 8px 0 6px;
+    border: 1px solid var(--anna-project, var(--anna-bezel));
+    border-radius: 999px;
+    background: var(--anna-project-tint, var(--anna-border));
+    font-weight: 500;
+}
+.anna-activity-project > .anna-project-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    background: var(--anna-project, var(--anna-placeholder));
+}
+.anna-activity-actor > .anna-activity-avatar {
+    display: flex;
+    flex: none;
+    width: 18px;
+    height: 18px;
     overflow: hidden;
-    color: var(--anna-accent-text);
-    font-size: 10px;
+    border-radius: 50%;
+    background: var(--anna-border);
+}
+.anna-activity-meta .anna-activity-meta-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+.anna-activity-meta > .anna-activity-meta-separator {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: pre;
 }
 .anna-messages {
     /* The conversation scrolls vertically only (AT-2917). Wide content owns its own
@@ -1160,6 +1147,10 @@
     margin: 0 22px;
     padding: 8px 0 max(8px, env(safe-area-inset-bottom));
     container: anna-composer / inline-size;
+}
+/* A notice above the field takes its room from a long draft, see ANNA_COMPOSER_MAX_HEIGHT. */
+.anna-composer:has(> .anna-muted, > .anna-error) {
+    --anna-composer-notice: 56px;
 }
 .anna-composer-slot {
     position: relative;
@@ -1984,6 +1975,11 @@
     text-align: center;
 }
 @media (max-width: 760px) {
+    /* AT-3373: a popup over the chat that is not a sheet (a mouse window of 640-760px) has no z-index,
+       so the chat's fade and its floating pills must not count outside the chat. */
+    .anna-conversation {
+        isolation: isolate;
+    }
     .anna-header-note {
         display: none;
     }
@@ -3093,7 +3089,12 @@
     grid-template-columns: minmax(0, 1fr) auto;
 }
 .anna-header-phone .anna-header-left {
-    gap: 0;
+    gap: 8px;
+}
+/* AT-3356: the open tasks beside the focus task, as tall as its pill. */
+.anna-shell .anna-header-phone .anna-tasks-today {
+    height: 32px;
+    padding: 0 5px 0 12px;
 }
 .anna-header-phone .anna-header-assistant,
 .anna-header-phone .anna-assistant-picker.anna-assistant-picker-avatar {
@@ -3215,7 +3216,8 @@
     color: var(--anna-accent);
 }
 /* A header up to 480px wide inside its padding (phones up to about 512px): the focus task's project
-   is only its color dot; the link's label and title still name the project. */
+   is only its color dot; the link's label and title still name the project. The open tasks show an
+   icon instead of their label. */
 @container anna-header (max-width: 480px) {
     .anna-header-phone .anna-focus-task-project {
         max-width: none;
@@ -3225,6 +3227,17 @@
         background: transparent;
     }
     .anna-header-phone .anna-focus-task-project-name {
+        display: none;
+    }
+    .anna-shell .anna-header-phone .anna-tasks-today {
+        gap: 5px;
+        padding: 0 5px 0 9px;
+    }
+    .anna-header-phone .anna-tasks-today-icon {
+        display: inline-flex;
+        color: var(--anna-muted);
+    }
+    .anna-header-phone .anna-tasks-today-label {
         display: none;
     }
 }
@@ -3401,14 +3414,28 @@
     color: var(--ad-Text01, #04142f);
     font-size: 13px;
 }
+.anna-project-search-field {
+    position: relative;
+    flex-shrink: 0;
+}
 .anna-project-search {
     box-sizing: border-box;
     width: 100%;
     height: 34px;
-    padding: 6px 10px;
+    padding: 6px 34px 6px 10px;
     border: 1px solid var(--ad-hl-DFE3EA, #dfe3ea);
     border-radius: 8px;
     font: inherit;
+}
+/* AT-3314: the shared ClearTextButton replaces the browser's own search ×. */
+.anna-project-search::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+.anna-project-search-clear {
+    position: absolute !important;
+    top: 3px;
+    right: 3px;
 }
 .anna-project-options {
     margin: 0;
@@ -3493,7 +3520,7 @@
     min-height: 0;
 }
 
-/* Desktop assistant mode (variant C): a strip across the top holds the view switch and Alldone's
+/* Desktop assistant mode (variant C): a strip across the top holds the Home button and Alldone's
    global controls (gold, search, chats, updates); below it the chat and the workspace are two
    cards. The chat's screen picker points at the workspace with a notch in the bezel grey, so the
    chat visibly drives the screen, and the notch lights up with the bezel while a tool changes it. */
@@ -3555,7 +3582,7 @@
         justify-content: flex-end;
         gap: 4px;
     }
-    /* AT-3121: in place of the view switch, Alldone's home button with the open-task count. */
+    /* AT-3356: the Home button, in the middle on every layout. */
     .anna-strip-home {
         display: flex;
         align-items: center;
@@ -3712,10 +3739,20 @@
 .anna-screen-menu {
     width: min(280px, calc(100vw - 24px));
 }
+/* Chat and Both stay whole above the screens; only the screens scroll in a low window. */
+.anna-screen-menu > .anna-project-options:not(:last-child) {
+    flex: none;
+}
 .anna-screen-menu-caption {
     padding: 2px 8px 0;
     color: var(--ad-Text02, #4e5d78);
     font-size: 11px;
+}
+.anna-screen-menu-separator {
+    flex: none;
+    height: 1px;
+    margin: 0 8px;
+    background: var(--ad-hl-DFE3EA, #dfe3ea);
 }
 .anna-screen-option-icon {
     display: inline-flex;
@@ -3740,6 +3777,9 @@
     background: var(--ad-Popup, #1c2230);
     box-shadow: var(--ad-PopupShadow, 0 12px 32px rgba(0, 0, 0, 0.55));
     color: #e6eaf1;
+}
+:root[data-theme='dark'] .anna-screen-menu-separator {
+    background: rgba(255, 255, 255, 0.1);
 }
 :root[data-theme='dark'] .anna-project-search {
     border-color: rgba(255, 255, 255, 0.1);

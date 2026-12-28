@@ -809,19 +809,28 @@ describe('MCP tools grouped by app (./mcpAppGroups)', () => {
 })
 
 describe('persisted dynamic tool cache', () => {
-    test.each([false, true])('preserves MCP tools across memory expiry (legacy entry: %s)', async legacy => {
-        const context = { projectId: `mcp-cache-${legacy}`, assistantId: 'assistant', requestUserId: 'user' }
-        let now = Date.now()
-        const clock = jest.spyOn(Date, 'now').mockImplementation(() => now)
-        const key = JSON.stringify({ ...context, allowedTools: ['mcp_servers'], contextVersion: 'p0:g0:x0' })
-        let persisted = legacy
-            ? { key, timestamp: now, data: { delegationToolSchemas: [], externalToolSchemas: [] } }
-            : null
-        mockListMcpTools
-            .mockReset()
-            .mockResolvedValue([
-                { name: 'find_records', description: 'Find records', inputSchema: { type: 'object', properties: {} } },
-            ])
+    const MINUTE = 60 * 1000
+    const context = name => ({ projectId: `mcp-cache-${name}`, assistantId: 'assistant', requestUserId: 'user' })
+    const load = name => getDynamicToolSchemasWithCache(['mcp_servers'], context(name))
+    const tool = (inputSchema = { type: 'object', properties: {} }) => ({
+        name: 'find_records',
+        description: 'Find records',
+        inputSchema,
+    })
+    // Firestore's own limit, which the real client enforces on set().
+    const depthOf = value =>
+        value && typeof value === 'object' && !Buffer.isBuffer(value)
+            ? 1 + Math.max(0, ...Object.values(value).map(depthOf))
+            : 0
+    let now
+    let clock
+    let persisted
+
+    beforeEach(() => {
+        now = Date.now()
+        clock = jest.spyOn(Date, 'now').mockImplementation(() => now)
+        persisted = null
+        mockListMcpTools.mockReset().mockResolvedValue([tool()])
         mockDocGet.mockImplementation(function () {
             if (this.path.startsWith('runtimeCaches/dynamicToolSchemas/')) {
                 return Promise.resolve({ exists: !!persisted, data: () => persisted })
@@ -835,22 +844,57 @@ describe('persisted dynamic tool cache', () => {
             return Promise.resolve({ exists: false })
         })
         mockDocSet.mockImplementation(async function (data) {
-            if (this.path.startsWith('runtimeCaches/dynamicToolSchemas/')) persisted = JSON.parse(JSON.stringify(data))
+            if (!this.path.startsWith('runtimeCaches/dynamicToolSchemas/')) return
+            if (depthOf(data) > 20) throw new Error('Input object is deeper than 20 levels or contains a cycle.')
+            persisted = data
         })
-        try {
-            const built = await getDynamicToolSchemasWithCache(['mcp_servers'], context)
-            expect(built.mcpToolSchemas).toHaveLength(1)
-            expect(persisted.data.mcpToolSchemas).toEqual(built.mcpToolSchemas)
-            expect(persisted.data.mcpApps).toEqual(built.mcpApps)
-            now += 6 * 60 * 1000
-            const restored = await getDynamicToolSchemasWithCache(['mcp_servers'], context)
-            expect(restored).toEqual(built)
-            expect(mockListMcpTools).toHaveBeenCalledTimes(1)
-        } finally {
-            clock.mockRestore()
-            mockDocGet.mockReset()
-            mockDocSet.mockReset().mockResolvedValue(undefined)
+    })
+
+    afterEach(() => {
+        clock.mockRestore()
+        mockDocGet.mockReset()
+        mockDocSet.mockReset().mockResolvedValue(undefined)
+    })
+
+    test.each([false, true])('preserves MCP tools across memory expiry (legacy entry: %s)', async legacy => {
+        const name = `expiry-${legacy}`
+        if (legacy) {
+            const key = JSON.stringify({ ...context(name), allowedTools: ['mcp_servers'], contextVersion: 'p0:g0:x0' })
+            const data = { delegationToolSchemas: [], externalToolSchemas: [], mcpToolSchemas: [], mcpApps: [] }
+            persisted = { key, timestamp: now, data }
         }
+        const built = await load(name)
+        expect(built.mcpToolSchemas).toHaveLength(1)
+        now += 6 * MINUTE
+        expect(await load(name)).toEqual(built)
+        expect(mockListMcpTools).toHaveBeenCalledTimes(1)
+    })
+
+    test('stores input schemas nested deeper than Firestore allows for a map', async () => {
+        let nested = { type: 'string' }
+        for (let level = 0; level < 15; level++) nested = { type: 'object', properties: { child: nested } }
+        mockListMcpTools.mockResolvedValue([tool(nested)])
+        const built = await load('deep')
+        expect(depthOf(built)).toBeGreaterThan(20)
+        now += 6 * MINUTE
+        expect(await load('deep')).toEqual(built)
+        expect(mockListMcpTools).toHaveBeenCalledTimes(1)
+    })
+
+    test('asks the MCP server again after an hour, so its new tools show up', async () => {
+        await load('stale')
+        mockListMcpTools.mockResolvedValue([tool(), { ...tool(), name: 'new_tool' }])
+        now += 61 * MINUTE
+        expect((await load('stale')).mcpToolSchemas).toHaveLength(2)
+    })
+
+    test('does not persist a list that misses a server which did not respond', async () => {
+        mockListMcpTools.mockRejectedValueOnce(new Error('timeout'))
+        expect((await load('outage')).mcpToolSchemas).toHaveLength(0)
+        expect(persisted).toBeNull()
+        now += 6 * MINUTE
+        expect((await load('outage')).mcpToolSchemas).toHaveLength(1)
+        expect(persisted).not.toBeNull()
     })
 })
 
@@ -1635,8 +1679,91 @@ describe('Responses API compatibility helpers', () => {
         expect(serialized).toContain('An attached image could not be loaded')
     })
 
-    test('does not call the provider counter or generate when text alone exceeds the limit', async () => {
+    test('counts a deferred tool by name and description, and a direct tool in full', () => {
+        const parameters = { type: 'object', properties: { value: { description: 'x'.repeat(400000) } } }
+        const tool = { type: 'function', name: 'mcp_linear_updateissue', description: 'Update an issue', parameters }
+        const request = tools => ({ input: [{ role: 'user', content: 'Hi' }], tools })
+        const deferred = request([
+            { type: 'tool_search' },
+            { type: 'namespace', name: 'linear', description: 'Linear', tools: [{ ...tool, defer_loading: true }] },
+        ])
+        const original = JSON.stringify(deferred)
+        const estimate = enforceOpenAiInputTokenPreflight(deferred)
+        expect(estimate.payloadBytes).toBeGreaterThan(400000)
+        expect(estimate.estimatedInputTokens).toBeLessThan(200)
+        expect(JSON.stringify(deferred)).toBe(original)
+
+        mockTiktokenEncode.mockClear()
         mockTiktokenEncode.mockReturnValueOnce({ length: OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT })
+        expect(() => enforceOpenAiInputTokenPreflight(request([tool]))).toThrow(
+            expect.objectContaining({ code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT' })
+        )
+        expect(mockTiktokenEncode.mock.calls[0][0]).toContain('x'.repeat(1000))
+    })
+
+    // Over the tokenizer threshold in total, but no message is long enough to be shortened.
+    const manyShortMessages = () => Array.from({ length: 30 }, () => ['system', 'x'.repeat(7900)])
+
+    test('shortens the longest context instead of failing, and keeps the request and the tools', async () => {
+        mockTiktokenEncode.mockReturnValueOnce({ length: 260000 }).mockReturnValueOnce({ length: 170000 })
+        mockResponsesCreate.mockResolvedValue([])
+        await interactWithChatStream(
+            [
+                ['system', 'c'.repeat(1000000)],
+                ['user', 'Write the Teams message'],
+            ],
+            'MODEL_GPT6_SOL',
+            'TEMPERATURE_NORMAL',
+            ['get_tasks']
+        )
+        expect(mockResponsesCreate).toHaveBeenCalledTimes(1)
+        const { input, tools } = mockResponsesCreate.mock.calls[0][0]
+        expect(JSON.stringify(input)).toContain('characters left out')
+        expect(JSON.stringify(input).length).toBeLessThan(700000)
+        expect(input.at(-1)).toEqual({ role: 'user', content: 'Write the Teams message' })
+        expect(tools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'get_tasks' })]))
+    })
+
+    test('moves the tools of an unattended run behind tool search before cutting any context', async () => {
+        const additionalToolSchemas = Array.from({ length: 12 }, (_, index) => ({
+            type: 'function',
+            function: {
+                name: `external_tool_big_${index}`,
+                description: 'Big tool',
+                parameters: { type: 'object', properties: { value: { description: 'd'.repeat(20000) } } },
+            },
+        }))
+        mockTiktokenEncode.mockReturnValueOnce({ length: 260000 })
+        mockResponsesCreate.mockResolvedValue([])
+        await interactWithChatStream([['user', 'Do the work']], 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', [], {
+            disableToolSearch: true,
+            additionalToolSchemas,
+        })
+        expect(mockResponsesCreate).toHaveBeenCalledTimes(1)
+        const { input, tools } = mockResponsesCreate.mock.calls[0][0]
+        expect(tools[0]).toEqual({ type: 'tool_search' })
+        expect(tools.filter(tool => tool.type === 'namespace').flatMap(tool => tool.tools)).toHaveLength(12)
+        expect(JSON.stringify(input)).not.toContain('characters left out')
+    })
+
+    test('asks the provider before blocking text just over the limit', async () => {
+        const prompt = [...manyShortMessages(), ['user', 'Hi']]
+        mockTiktokenEncode.mockReturnValueOnce({ length: 201481 }).mockReturnValueOnce({ length: 201481 })
+        mockResponsesInputTokensCount.mockResolvedValue({ input_tokens: 150000 })
+        mockResponsesCreate.mockResolvedValue([])
+        await interactWithChatStream(prompt, 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', [])
+        expect(mockResponsesInputTokensCount).toHaveBeenCalledTimes(1)
+        expect(mockResponsesCreate).toHaveBeenCalledTimes(1)
+
+        mockResponsesInputTokensCount.mockResolvedValue({ input_tokens: 200000 })
+        await expect(interactWithChatStream(prompt, 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', [])).rejects.toMatchObject({
+            code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT',
+        })
+        expect(mockResponsesCreate).toHaveBeenCalledTimes(1)
+    })
+
+    test('does not call the provider counter or generate when text alone is far over the limit', async () => {
+        mockTiktokenEncode.mockReturnValueOnce({ length: OPENAI_INPUT_TOKEN_PREFLIGHT_HARD_LIMIT * 1.25 })
         await expect(
             interactWithChatStream(imageHeavyPrompt(), 'MODEL_GPT6_SOL', 'TEMPERATURE_NORMAL', [])
         ).rejects.toMatchObject({ code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT' })
@@ -1865,7 +1992,7 @@ describe('Responses API compatibility helpers', () => {
 
     test('recovers a preflight block without dispatching the oversized request or replaying tools', async () => {
         const prompt = [
-            ['system', 'Original instructions '.repeat(12000)],
+            ...manyShortMessages(),
             ['user', 'Find the meeting'],
             { role: 'assistant', tool_calls: [{ id: 'search-1', function: { name: 'search', arguments: '{}' } }] },
             {
@@ -1889,7 +2016,7 @@ describe('Responses API compatibility helpers', () => {
 
     test('returns actual source links when the compacted request is still blocked', async () => {
         const prompt = [
-            ['system', 'Original instructions '.repeat(12000)],
+            ...manyShortMessages(),
             ['user', 'Find the meeting'],
             { role: 'assistant', tool_calls: [{ id: 'search-1', function: { name: 'search', arguments: '{}' } }] },
             {
@@ -12999,6 +13126,30 @@ describe('assistant transcript artifact recovery', () => {
         expect(mockTiktokenEncode).toHaveBeenCalledTimes(2)
     })
 
+    test('Gold accounting counts object-shaped assistant tool_calls and tool result messages', () => {
+        const encoder = { encode: mockTiktokenEncode }
+        mockTiktokenEncode.mockClear()
+        const tokens = calculateTokens(
+            'Done',
+            [
+                ['system', 'System prompt'],
+                {
+                    role: 'assistant',
+                    content: '',
+                    tool_calls: [
+                        { id: 'c1', type: 'function', function: { name: 'read_page', arguments: '{"slug":"a"}' } },
+                    ],
+                },
+                { role: 'tool', tool_call_id: 'c1', content: '{"body":"page text here"}' },
+            ],
+            'MODEL_DEEPSEEK_V4_FLASH',
+            encoder
+        )
+        expect(tokens).toBeGreaterThan(20)
+        expect(mockTiktokenEncode).toHaveBeenCalledWith('read_page {"slug":"a"}', [], [])
+        expect(mockTiktokenEncode).toHaveBeenCalledWith('{"body":"page text here"}', [], [])
+    })
+
     test('large-request preflight tolerates token-shaped strings', () => {
         const estimate = estimateOpenAiRequestInputTokens({
             input: [{ content: 'x'.repeat(210000) + '<|fim_suffix|>' }],
@@ -14598,5 +14749,183 @@ describe('storeChunks streaming isPartial lifecycle', () => {
 
         const commentDoc = [...documents.entries()].find(([path]) => path.startsWith(prefix))?.[1]
         expect(commentDoc).toEqual(expect.objectContaining({ isLoading: false, isThinking: false, isPartial: false }))
+    })
+})
+
+describe('extended knowledge & document tools (cross-thread docs, Gmail reading, note search, namespaces)', () => {
+    const originalFetch = global.fetch
+    let previousProject
+
+    beforeAll(() => {
+        previousProject = process.env.GCLOUD_PROJECT
+        process.env.GCLOUD_PROJECT = 'demo-project'
+    })
+
+    afterAll(() => {
+        if (previousProject === undefined) delete process.env.GCLOUD_PROJECT
+        else process.env.GCLOUD_PROJECT = previousProject
+    })
+
+    beforeEach(() => {
+        global.fetch = jest.fn()
+    })
+
+    afterEach(() => {
+        global.fetch = originalFetch
+    })
+
+    test('allows an in-app assistant to read/search a document in another accessible thread after assertObjectAccess', async () => {
+        const privacyAccess = require('../shared/privacyAccess')
+        const { extractTextFromWhatsAppFile } = require('../WhatsApp/whatsAppFileExtraction')
+        const accessSpy = jest.spyOn(privacyAccess, 'assertObjectAccess').mockResolvedValue(true)
+        const media = {
+            kind: 'file',
+            fileName: 'spec.txt',
+            mimeType: 'text/plain',
+            storageUrl: 'https://firebasestorage.googleapis.com/v0/b/demo-project.appspot.com/o/spec.txt',
+        }
+        mockDocGet.mockImplementation(async function () {
+            if (this.path === 'chatComments/p2/tasks/task-9/comments/msg-1') {
+                return { exists: true, data: () => ({ mediaContext: [media] }) }
+            }
+            return { exists: false, data: () => ({}) }
+        })
+        global.fetch.mockResolvedValueOnce({
+            ok: true,
+            arrayBuffer: async () => Buffer.from('Alpha section\nBudget limit is 45,000 EUR'),
+            headers: { get: () => 'text/plain' },
+        })
+        extractTextFromWhatsAppFile.mockResolvedValueOnce({
+            extractedText: 'Alpha section\nBudget limit is 45,000 EUR',
+        })
+        try {
+            const res = await executeToolNatively(
+                'search_chat_document',
+                {
+                    query: '45,000',
+                    threadProjectId: 'p2',
+                    threadObjectType: 'tasks',
+                    threadObjectId: 'task-9',
+                    messageId: 'msg-1',
+                },
+                'p1',
+                'assistant-1',
+                'user-1',
+                {},
+                { projectId: 'p1', objectType: 'topics', objectId: 'chat-1', messageId: 'cur-msg' }
+            )
+            expect(accessSpy).toHaveBeenCalledWith(expect.anything(), 'user-1', 'p2', 'tasks', 'task-9')
+            expect(res).toMatchObject({
+                success: true,
+                matches: [expect.objectContaining({ excerpt: expect.stringContaining('45,000 EUR') })],
+            })
+        } finally {
+            accessSpy.mockRestore()
+        }
+    })
+
+    test('reads and searches a Gmail document attachment when query or mode is passed without exposing base64', async () => {
+        const gmailSearch = require('../Gmail/assistantGmailSearch')
+        const { extractTextFromWhatsAppFile } = require('../WhatsApp/whatsAppFileExtraction')
+        const gmailSpy = jest.spyOn(gmailSearch, 'getGmailAttachmentForAssistantRequest').mockResolvedValue({
+            success: true,
+            source: 'gmail',
+            messageId: 'gm-1',
+            projectId: 'p1',
+            fileName: 'invoice.txt',
+            fileMimeType: 'text/plain',
+            fileSizeBytes: 64,
+            fileBase64: Buffer.from('Invoice #991\nTotal due: 840 EUR').toString('base64'),
+        })
+        extractTextFromWhatsAppFile.mockResolvedValueOnce({
+            extractedText: 'Invoice #991\nTotal due: 840 EUR',
+        })
+        try {
+            const res = await executeToolNatively(
+                'get_gmail_attachment',
+                { messageId: 'gm-1', fileName: 'invoice.txt', query: '840 EUR' },
+                'p1',
+                'assistant-1',
+                'user-1',
+                {},
+                { requestUserId: 'user-1' }
+            )
+            expect(res).toMatchObject({
+                success: true,
+                source: 'gmail',
+                query: '840 EUR',
+                matches: [expect.objectContaining({ excerpt: expect.stringContaining('840 EUR') })],
+            })
+            expect(res.fileBase64).toBeUndefined()
+        } finally {
+            gmailSpy.mockRestore()
+        }
+    })
+
+    test('get_notes searches inside a long note with query and extracts note attachments as upload artifactIds', async () => {
+        const { SearchService } = require('../shared/SearchService')
+        const getNoteSpy = jest.spyOn(SearchService.prototype, 'getNote').mockResolvedValue({
+            id: 'note-1',
+            projectId: 'p1',
+            projectName: 'Core',
+            title: 'Legal Notes',
+            content:
+                'Intro\n[attachment: contract.pdf](https://firebasestorage.googleapis.com/v0/b/test-bucket/o/notesAttachments%2Fp1%2Fcontract.pdf?alt=media&token=tok1)\n' +
+                'padding '.repeat(600) +
+                '\nKey clause: 90 days notice period.',
+            contentUnavailable: false,
+            metadata: { wordCount: 620 },
+        })
+        try {
+            const res = await executeToolNatively(
+                'get_notes',
+                { noteId: 'note-1', projectId: 'p1', query: '90 days notice' },
+                'p1',
+                'assistant-1',
+                'user-1',
+                {},
+                { requestUserId: 'user-1' }
+            )
+            expect(res).toMatchObject({
+                success: true,
+                query: '90 days notice',
+                totalMatches: 1,
+                matches: [expect.objectContaining({ excerpt: expect.stringContaining('90 days notice period') })],
+                note: expect.objectContaining({ id: 'note-1', title: 'Legal Notes' }),
+            })
+        } finally {
+            getNoteSpy.mockRestore()
+        }
+    })
+
+    test('places artifact and knowledge tools in described namespaces for hosted tool search', () => {
+        const makeTool = name => ({
+            type: 'function',
+            function: { name, description: name, parameters: { type: 'object', properties: {} } },
+        })
+        const tools = [
+            'delete_artifact',
+            'remove_knowledge_document',
+            'search_knowledge',
+            'get_tasks',
+            'create_task',
+            'update_task',
+            'get_goals',
+            'create_goal',
+            'update_goal',
+            'get_contacts',
+            'get_chats',
+        ].map(makeTool)
+
+        const built = buildResponsesTools(tools, 'MODEL_GPT6_SOL', { alwaysDirectToolNames: [] })
+        const namespaces = built.tools.filter(entry => entry.type === 'namespace')
+        const artifactsNs = namespaces.find(ns => ns.name === 'artifacts')
+        const knowledgeNs = namespaces.find(ns => ns.name === 'knowledge')
+
+        expect(artifactsNs).toBeDefined()
+        expect(artifactsNs.description).toMatch(/artifact/i)
+        expect(knowledgeNs).toBeDefined()
+        expect(knowledgeNs.description).toMatch(/wiki/i)
+        expect(knowledgeNs.tools.map(t => t.name).sort()).toEqual(['remove_knowledge_document', 'search_knowledge'])
     })
 })

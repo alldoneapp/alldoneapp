@@ -4,7 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Icon from '../../../Icon'
 import styles, { colors } from '../../../styles/global'
 import ProjectHeader from '../Common/ProjectHeader'
-import { getWikiPagePath, goToObjectDetailView } from '../../searchFunctions'
+import { getWikiPagePath, goToInactiveProjectResult, goToObjectDetailView } from '../../searchFunctions'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 
 // The wiki pages of one project that match a global search. A hit carries the page's title and
@@ -20,7 +20,7 @@ export default function WikiByProject({ project, pages, activeItemIndex, activeI
 
     const open = page => {
         const { inactive, projectType } = ProjectHelper.checkIfProjectIdBelongsToInactiveProject(project.id)
-        if (inactive) ProjectHelper.navigateToInactiveProject(projectType, getWikiPagePath(project.id, page.id))
+        if (inactive) goToInactiveProjectResult(projectType, getWikiPagePath(project.id, page.id))
         else goToObjectDetailView(project.id, page.id, 'wiki', 'wiki')
     }
 

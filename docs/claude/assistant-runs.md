@@ -642,6 +642,18 @@ written, and `ask_assistant` reported `starting` forever. Known gap left to the 
 `threadRunGate.isAssistantRunRequestPending` does not read `assistantRunSkipped`, so a skipped question
 still holds other members' next message for up to `PENDING_RUN_GRACE_MS` (150s).
 
+## A run that fails before its answer comment exists says so in the thread (2026-12-23)
+
+The answer comment is created by `storeBotAnswerStream`, after the model request was accepted. A
+failure before that (oversized request, provider error, failed hard compaction) left the user's
+message unanswered with no sign of it: the client only logs the rejected callable, and the missed-run
+check stops at the failed lock. `askToOpenAIBotOptimized` now posts a notice in that case
+(`postRunFailureNotice`, texts `run.tooLarge` / `run.failed` in `noticeLanguage.js`, in the user's app
+language, never the raw error) and rethrows the original error, so lock and caller behave as before.
+It covers the callable, the missed-run catch-up and the menubar run. No notice for a cancelled run, an
+automatic comment reply (nobody waits for it) or once the answer comment has started, since that
+comment settles itself. Pinned by `assistantNormalTalk_optimized.test.js`.
+
 ## One assistant turn at a time per thread (AT-2922)
 
 A message that asks the assistant for an answer is **held on this device** while the previous

@@ -53,6 +53,8 @@ async function buildCommentCard({
     assistantId = null,
     authorChannelFields = {},
     toolRuntimeContext = {},
+    // Only from the server's own tool (Tasks/dayPlanTools.js), never from the call's arguments.
+    dayPlanSelection = null,
     deps = {},
 }) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -79,6 +81,7 @@ async function buildCommentCard({
             objectType: 'topics',
             objectId: null,
             assistantId: assistantId || null,
+            ...(dayPlanSelection ? { dayPlanSelection } : {}),
         },
         ...(deps.assertObjectAccess ? { assertObjectAccess: deps.assertObjectAccess } : {}),
         ...(deps.assertArtifactVersionExists ? { assertArtifactVersionExists: deps.assertArtifactVersionExists } : {}),

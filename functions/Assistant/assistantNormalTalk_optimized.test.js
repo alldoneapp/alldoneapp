@@ -32,6 +32,12 @@ jest.mock('./automaticThreadCompaction', () => ({
 const mockThrowIfAssistantRunCancelled = jest.fn()
 jest.mock('./assistantRunIdempotency', () => ({
     throwIfAssistantRunCancelled: (...args) => mockThrowIfAssistantRunCancelled(...args),
+    isAssistantRunCancelledError: error => error?.code === 'assistant_run_cancelled',
+}))
+
+const mockCreateInitialStatusMessage = jest.fn()
+jest.mock('./assistantStatusHelper', () => ({
+    createInitialStatusMessage: (...args) => mockCreateInitialStatusMessage(...args),
 }))
 
 const mockLoadAnnaContext = jest.fn()
@@ -201,5 +207,78 @@ describe('assistantNormalTalk_optimized Phase 1 latency optimizations', () => {
 
         expect(mockRunAutomaticThreadCompaction).toHaveBeenCalledWith(expect.objectContaining({ hardOnly: true }))
         expect(mockInteractWithChatStream).not.toHaveBeenCalled()
+    })
+
+    describe('a run that fails before its answer comment exists', () => {
+        const run = (options = {}) =>
+            askToOpenAIBot(
+                'user-1',
+                'm1',
+                'proj-1',
+                'tasks',
+                'task-1',
+                ['user-1', 'user-2'],
+                [0],
+                'en-US',
+                'asst-1',
+                ['user-1'],
+                Date.now(),
+                'lock-1',
+                {
+                    preloadedUser: { gold: 500 },
+                    preloadedObjectData: {},
+                    skipInitialCancellationCheck: true,
+                    ...options,
+                }
+            )
+        const tooLarge = () =>
+            Object.assign(new Error('blocked before dispatch'), { code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT' })
+
+        beforeEach(() => {
+            mockCreateInitialStatusMessage.mockResolvedValue('notice-1')
+            mockDocGet.mockResolvedValue({ exists: true, data: () => ({ language: 'de' }) })
+        })
+
+        test('says in the thread, in the user language, that the request was too large', async () => {
+            mockInteractWithChatStream.mockRejectedValue(tooLarge())
+            await expect(run()).rejects.toMatchObject({ code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT' })
+            expect(mockCreateInitialStatusMessage).toHaveBeenCalledTimes(1)
+            expect(mockCreateInitialStatusMessage).toHaveBeenCalledWith(
+                'proj-1',
+                'tasks',
+                'task-1',
+                'asst-1',
+                expect.stringContaining('Die Anfrage war zu groß'),
+                ['user-1'],
+                [0],
+                ['user-1']
+            )
+        })
+
+        test('never shows the raw error of any other failure', async () => {
+            mockInteractWithChatStream.mockRejectedValue(new Error('secret provider detail'))
+            await expect(run()).rejects.toThrow('secret provider detail')
+            const text = mockCreateInitialStatusMessage.mock.calls[0][4]
+            expect(text).toContain('technischen Fehlers')
+            expect(text).not.toContain('secret provider detail')
+        })
+
+        test('stays silent for a cancelled run, an automatic reply and a comment that settles itself', async () => {
+            mockInteractWithChatStream.mockRejectedValueOnce(
+                Object.assign(new Error('cancelled'), { code: 'assistant_run_cancelled' })
+            )
+            await expect(run()).rejects.toThrow('cancelled')
+            mockInteractWithChatStream.mockRejectedValueOnce(tooLarge())
+            await expect(run({ automaticCommentReply: true })).rejects.toThrow()
+            mockStoreBotAnswerStream.mockRejectedValueOnce(new Error('stream broke'))
+            await expect(run()).rejects.toThrow('stream broke')
+            expect(mockCreateInitialStatusMessage).not.toHaveBeenCalled()
+        })
+
+        test('keeps the original error when the notice cannot be written', async () => {
+            mockInteractWithChatStream.mockRejectedValue(tooLarge())
+            mockCreateInitialStatusMessage.mockRejectedValue(new Error('firestore down'))
+            await expect(run()).rejects.toMatchObject({ code: 'OPENAI_INPUT_TOKEN_PREFLIGHT_LIMIT' })
+        })
     })
 })

@@ -474,4 +474,73 @@ describe('ChatRetrievalService', () => {
             expect(result.chats[0].messages.every(message => !('cards' in message))).toBe(true)
         })
     })
+
+    describe('targeted thread reads and attachment metadata', () => {
+        test('reads one specific thread by chatId + chatType after checking object access and includes message attachments', async () => {
+            const privacyAccess = require('./privacyAccess')
+            const accessSpy = jest.spyOn(privacyAccess, 'assertObjectAccess').mockResolvedValue(true)
+            try {
+                const db = createFakeDb({
+                    userProjects: ['project-1'],
+                    projects: { 'project-1': { name: 'Operations', userIds: ['user-1'] } },
+                    chatsByProject: { 'project-1': [] },
+                    commentsByPath: {
+                        'chatComments/project-1/tasks/task-42/comments': [
+                            {
+                                id: 'msg-pdf',
+                                data: {
+                                    commentText: 'See attached contract',
+                                    created: 500,
+                                    fromAssistant: false,
+                                    mediaContext: [
+                                        {
+                                            kind: 'document',
+                                            fileName: 'contract.pdf',
+                                            mimeType: 'application/pdf',
+                                            documentUnits: 14,
+                                            documentUnit: 'page',
+                                            extractedText: 'Clause 1...',
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                })
+                db.doc = jest.fn(() => ({
+                    get: jest.fn().mockResolvedValue({
+                        exists: true,
+                        data: () => ({ title: 'Review contract', type: 'tasks', lastEditionDate: 500 }),
+                    }),
+                }))
+                const service = new ChatRetrievalService({ database: db, moment: nowFactory })
+                const result = await service.getChats({
+                    userId: 'user-1',
+                    projectId: 'project-1',
+                    chatId: 'task-42',
+                    chatType: 'tasks',
+                })
+
+                expect(accessSpy).toHaveBeenCalledWith(db, 'user-1', 'project-1', 'tasks', 'task-42')
+                expect(result.count).toBe(1)
+                expect(result.chats[0]).toMatchObject({
+                    documentId: 'task-42',
+                    type: 'tasks',
+                    title: 'Review contract',
+                })
+                expect(result.chats[0].messages[0].attachments).toEqual([
+                    {
+                        fileName: 'contract.pdf',
+                        kind: 'file',
+                        mimeType: 'application/pdf',
+                        documentUnits: 14,
+                        documentUnit: 'page',
+                        hasExtractedText: true,
+                    },
+                ])
+            } finally {
+                accessSpy.mockRestore()
+            }
+        })
+    })
 })

@@ -91,7 +91,7 @@ const {
     selectLintBatches,
     withLintReason,
 } = require('./knowledgeLint')
-const { isKnowledgeBaseOwnerActive, nextNightlyRunAt } = require('./knowledgeBaseSchedule')
+const { getUserLocalEpochDay, isKnowledgeBaseOwnerActive, nextNightlyRunAt } = require('./knowledgeBaseSchedule')
 const {
     DESCRIPTION_GOLD_SOURCE,
     DESCRIPTION_RESULT_CHANGED,
@@ -119,7 +119,16 @@ const CHUNK_MAX_TOKENS = 16000
 const MAX_COLLECT_ROUNDS = 4
 const MAX_REBUILDS_PER_RUN = 10
 const MAX_CURRENT_STATE_REWRITES_PER_RUN = 10
-const MAX_TOOL_ROUNDS_PER_CONVERSATION = 40
+const MAX_TOOL_ROUNDS_PER_CONVERSATION = 25
+// A wiki ingest chunk already starts around ~75 KB (system prompt + index + source cards), so the
+// default 100 KB chat research compactor wiped freshly read_page results after ~5 pages and sent
+// DeepSeek into 40-round re-read loops (2026-12-17). 400 KB keeps working pages intact while still
+// bounding extreme runs well inside the model's context window.
+const WIKI_INGEST_RESEARCH_CONTEXT_BYTE_LIMIT = 400000
+// Cap per-call output/reasoning tokens on OpenRouter so a single stuck reasoning turn cannot burn
+// 131k tokens and fail with finish_reason: length (2026-12-16).
+const WIKI_INGEST_MAX_OUTPUT_TOKENS = 16384
+const MAX_SAME_REVISION_READS_PER_CONVERSATION = 2
 const MAX_CORRECTIONS_IN_PROMPT = 30
 // The project description rides in every conversation of a run, so it is capped like a source card.
 const PROJECT_DESCRIPTION_MAX_CHARS = 4000
@@ -403,6 +412,7 @@ function createWikiTools({
     // read first and keeps the sources it had. Only a rebuild replaces them. A lint edit is one too,
     // recorded as `lint` so that the history can tell it apart.
     const storeMode = mode === 'rewrite' ? 'ingest' : mode
+    const readsAtRevision = new Map()
 
     return {
         read_page: {
@@ -416,18 +426,40 @@ function createWikiTools({
                 const snapshot = key ? await db.doc(getKnowledgePagePath(projectId, key)).get() : null
                 const page = snapshot?.exists ? { ...(snapshot.data() || {}), slug: key } : null
                 if (page) pages.set(key, page)
-                if (!page || page.archived === true) return { success: false, error: `There is no page "${key}".` }
+                if (!page || page.archived === true) {
+                    return {
+                        success: true,
+                        exists: false,
+                        slug: key,
+                        message: `There is no page "${key}" yet. Use write_page to create it if needed.`,
+                    }
+                }
                 if (!isKnowledgePageVisible(page)) {
                     return { success: false, error: `The page "${key}" is being rebuilt and cannot be read now.` }
                 }
-                readRevisions.set(key, Number(page.revision) || 0)
+                const revision = Number(page.revision) || 0
+                readRevisions.set(key, revision)
+                const prev = readsAtRevision.get(key)
+                const count = prev && prev.revision === revision ? prev.count + 1 : 1
+                readsAtRevision.set(key, { revision, count })
+                if (count > MAX_SAME_REVISION_READS_PER_CONVERSATION) {
+                    return {
+                        success: true,
+                        exists: true,
+                        slug: key,
+                        revision,
+                        alreadyRead: true,
+                        note: 'You already read this exact revision of the page in this conversation. Call write_page to update it or move on to the next page.',
+                    }
+                }
                 return {
                     success: true,
+                    exists: true,
                     slug: key,
                     title: page.title,
                     summary: page.summary,
                     body: page.body,
-                    revision: Number(page.revision) || 0,
+                    revision,
                 }
             },
         },
@@ -467,6 +499,7 @@ function createWikiTools({
                 countLintEdit()
                 pages.set(result.slug, { ...result.page })
                 readRevisions.set(result.slug, result.revision)
+                readsAtRevision.delete(result.slug)
                 onChange({ type: result.created ? 'created' : 'updated', slug: result.slug })
                 return {
                     success: true,
@@ -496,6 +529,7 @@ function createWikiTools({
                 if (!result.success) return result
                 countLintEdit()
                 pages.set(key, { ...(pages.get(key) || {}), archived: true, revision: result.revision })
+                readsAtRevision.delete(key)
                 onChange({ type: 'archived', slug: key })
                 return { success: true, slug: key, archived: true }
             },
@@ -652,6 +686,8 @@ async function runKnowledgeBaseIngest({
                 requestUserId: ownerUserId,
                 maxToolCallIterations: MAX_TOOL_ROUNDS_PER_CONVERSATION,
                 maxRunWallClockMs: Math.max(0, deadline - clock()),
+                researchContextByteLimit: WIKI_INGEST_RESEARCH_CONTEXT_BYTE_LIMIT,
+                maxOutputTokens: WIKI_INGEST_MAX_OUTPUT_TOKENS,
                 // Nobody watches this run stream, so the transport may hold each model answer back
                 // until it is complete and retry a broken stream wherever it broke off (AT-2870).
                 bufferModelOutput: true,
@@ -1052,11 +1088,21 @@ async function runKnowledgeBaseIngest({
             }
         }
 
-        // 6. The daily news screening (knowledgeNewsScreening.js, AT-3126): once the wiki has caught up,
-        //    once a day, billed to the payer under its own source and counted in the same monthly cap.
+        // 6. The news screening (knowledgeNewsScreening.js, AT-3126): once the wiki has caught up,
+        //    on its configured cadence (weekly by default, staggered per project across weekdays),
+        //    billed to the payer under its own source and counted in the same monthly cap.
         //    A failure of the screening is recorded and does not fail the wiki run; the run's stops
         //    (cap, time, Gold) end it like any other step.
-        if (!moreWork && isNewsScreeningDue(knowledgeBase, clock())) {
+        const newsNow = clock()
+        const newsLastRunAt = Number(knowledgeBase.newsScreeningState?.lastRunAt)
+        const newsDue =
+            !moreWork &&
+            isNewsScreeningDue(knowledgeBase, newsNow, {
+                projectId,
+                todayEpochDay: getUserLocalEpochDay(ownerData, newsNow),
+                lastRunEpochDay: Number.isFinite(newsLastRunAt) ? getUserLocalEpochDay(ownerData, newsLastRunAt) : null,
+            })
+        if (newsDue) {
             const chargeSearch = async ({ label }) => {
                 // The run document carries the night's Gold (wikiDayCost.js); a skipped screening
                 // writes none, like a quiet ingest.

@@ -125,6 +125,86 @@ describe('SecondaryButtonsArea', () => {
         expect(updateFocusedTask).not.toHaveBeenCalled()
     })
 
+    describe('narrow action bar (AT-3324)', () => {
+        const task = {
+            done: false,
+            calendarData: null,
+            parentGoalId: null,
+            parentGoalIsPublicFor: [0],
+            isSubtask: false,
+            userId: 'user-1',
+        }
+        const renderArea = props =>
+            renderer.create(
+                <SecondaryButtonsArea
+                    tmpTask={task}
+                    hasName={true}
+                    adding={false}
+                    projectId="project-1"
+                    accessGranted={true}
+                    loggedUserCanUpdateObject={true}
+                    {...props}
+                />
+            )
+        const styles = tree => ({
+            open: tree.root.findByType('OpenDvButton').props,
+            date: tree.root.findByType('DueDateButton').props.style,
+            more: tree.root.findByType('TaskMoreButton').props.buttonStyle,
+            ghosts: tree.root.findAllByType('GhostButton').map(button => button.props.buttonStyle),
+        })
+
+        test('keeps the regular phone spacing when the bar has room', () => {
+            mockState.smallScreen = true
+            const { open, date, more } = styles(renderArea({ availableWidth: 400 }))
+
+            expect(open.compact).toBe(false)
+            expect(open.buttonItemStyle).toEqual({ marginRight: 8 })
+            expect(date).toEqual({ marginRight: 8 })
+            expect(more).toEqual({ marginRight: 8 })
+        })
+
+        test('tightens every gap, keeping 40px buttons, in the reported 324px bar', () => {
+            mockState.smallScreen = true
+            // 324 - 2 * 9 padding - 40 Save; six controls (open, date, comment, focus, goal, more).
+            const { open, date, more, ghosts } = styles(renderArea({ availableWidth: 266 }))
+
+            expect(open.compact).toBe(true)
+            expect(open.buttonItemStyle).toEqual({ marginRight: 4 })
+            expect(date).toEqual({ marginRight: 4 })
+            expect(more).toEqual({ marginRight: 4 })
+            ghosts.forEach(style => expect(style.marginRight).toBe(4))
+        })
+
+        test('counts only the controls it renders (no goal button before the task has a name)', () => {
+            mockState.smallScreen = true
+            // Five controls: (230 - 200) / 5 = 6px gaps; six would need 36px buttons.
+            const { date } = styles(renderArea({ availableWidth: 230, hasName: false }))
+
+            expect(date).toEqual({ marginRight: 6 })
+        })
+
+        test('narrows the buttons, never below 32px, only when gaps alone are not enough', () => {
+            mockState.smallScreen = true
+            const { date } = styles(renderArea({ availableWidth: 204 }))
+
+            expect(date).toEqual({
+                marginRight: 2,
+                width: 32,
+                paddingLeft: 0,
+                paddingRight: 0,
+                justifyContent: 'center',
+            })
+        })
+
+        test('leaves the titled desktop buttons alone', () => {
+            mockState.smallScreen = false
+            const { open, date } = styles(renderArea({ availableWidth: 200 }))
+
+            expect(open.compact).toBe(false)
+            expect(date).toEqual({ marginRight: 4 })
+        })
+    })
+
     test('returns the parent-goal save so the picker waits for persistence before closing', async () => {
         const saveResult = Promise.resolve({ parentGoalId: 'goal-1' })
         const setParentGoalBeforeSave = jest.fn(() => saveResult)

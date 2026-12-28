@@ -127,11 +127,14 @@ async function resolveProxyRequestRate({ jobState = {}, provider, requestedModel
     }
     if (requestRate === null && provider === 'openai') {
         const family = CODEX_FAMILY_PATTERN.exec(model)
-        // Unpriced GPT tiers (and Codex's own auxiliary models, e.g. its approval reviewer) bill at
-        // the most expensive known Codex rate. `pro` tiers cost several times that, so they are
+        // An unpriced GPT release bills like at launch: its family's dearest current price, or the
+        // most expensive known Codex rate for an unknown tier. Codex's own auxiliary models (e.g.
+        // its approval reviewer) always take that most expensive rate. `pro` tiers cost several times that, so they are
         // refused rather than under-billed.
         if ((family && family[1] !== 'pro') || CODEX_AUXILIARY_PATTERN.test(model)) {
-            requestRate = conservativeCodexRate()
+            requestRate = family
+                ? resolveConservativeNativeRate(model, BASE_VM_TOKENS_PER_GOLD)
+                : conservativeCodexRate()
             reason = 'conservative_codex'
         }
     }

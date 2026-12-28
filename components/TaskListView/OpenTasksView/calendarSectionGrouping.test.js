@@ -166,3 +166,62 @@ describe('buildChronologicalCalendarRuns', () => {
         expect(runs.map(run => run.key)).toEqual(['__proto__#0', '0#0', '__proto__#1'])
     })
 })
+
+// AT-3331 - the reported "12:00 above 10:30 and 11:00", rebuilt from the production records of
+// 21.12.2026 (JTL project). The 12:00 row on top was NOT today's meeting misplaced by its goal: it
+// was JO-4020, Sunday's (20.12.) occurrence of the daily "Daily - Juno Blocker", postponed into
+// Monday's list. Its event started a day earlier, so it leads the section by design (decision on
+// AT-3331: keep the oldest-first order, show the date on the row, see calendarTagHelper). Today's
+// meetings themselves read chronologically across the goal cards.
+describe('buildChronologicalCalendarRuns - the AT-3331 section', () => {
+    const SPRINT_GOAL = '-P-DRQ30lQMUoXT_qDwJ'
+    const ERP_GOAL = '-P42Yf3i_jQo22QQwkMh'
+
+    // The store's bucket order: goal buckets first, the general bucket last.
+    const section = [
+        [
+            SPRINT_GOAL,
+            [
+                timed('JO-4024 sprint planning', '2026-12-21T11:00:00+01:00'),
+                timed('JO-4025 MCP standup', '2026-12-21T10:30:00+01:00'),
+            ],
+        ],
+        [ERP_GOAL, [timed('JO-4021 ERP MCP', '2026-12-21T17:30:00+01:00')]],
+        [
+            GENERAL_TASKS,
+            [
+                timed('JO-4023 blocker (Mon)', '2026-12-21T12:00:00+01:00'),
+                timed('JO-4020 blocker (Sun, postponed)', '2026-12-20T12:00:00+01:00'),
+            ],
+        ],
+    ]
+
+    it("reads today's meetings by start time across the goal cards", () => {
+        const todayOnly = section.map(([goalId, tasks]) => [
+            goalId,
+            tasks.filter(task => !task.id.startsWith('JO-4020')),
+        ])
+
+        expect(runShape(buildChronologicalCalendarRuns(todayOnly))).toEqual([
+            [SPRINT_GOAL, ['JO-4025 MCP standup', 'JO-4024 sprint planning']],
+            [GENERAL_TASKS, ['JO-4023 blocker (Mon)']],
+            [ERP_GOAL, ['JO-4021 ERP MCP']],
+        ])
+    })
+
+    it("puts the carried-over occurrence first, then today's meetings in clock order", () => {
+        expect(runShape(buildChronologicalCalendarRuns(section))).toEqual([
+            [GENERAL_TASKS, ['JO-4020 blocker (Sun, postponed)']],
+            [SPRINT_GOAL, ['JO-4025 MCP standup', 'JO-4024 sprint planning']],
+            [GENERAL_TASKS, ['JO-4023 blocker (Mon)']],
+            [ERP_GOAL, ['JO-4021 ERP MCP']],
+        ])
+    })
+
+    it('keeps both occurrences: same title and time on different days are different meetings', () => {
+        const ids = buildChronologicalCalendarRuns(section).flatMap(run => run.taskList.map(task => task.id))
+
+        expect(ids).toHaveLength(5)
+        expect(ids).toEqual(expect.arrayContaining(['JO-4020 blocker (Sun, postponed)', 'JO-4023 blocker (Mon)']))
+    })
+})

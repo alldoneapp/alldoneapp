@@ -27,6 +27,7 @@ import {
 import { getTaskPriorityColors } from '../Utils/TaskPriorityPresentation'
 import { BACKLOG_DATE_NUMERIC } from '../Utils/TasksHelper'
 
+import { getPostponeStep } from '../../../utils/postponeLadder'
 import { themed } from '../../../Themes/colorMode'
 
 const PRIORITY_KEYS = [
@@ -453,7 +454,7 @@ function ProjectGroupHeader({ project, testID }) {
 }
 
 function TaskPreviewRow({ task, checked, disabled, onToggle, testID }) {
-    const reminderDate = getDateToMoveTaskInAutoPostpone(task.timesPostponed, task.isObservedTask)
+    const reminderDate = getDateToMoveTaskInAutoPostpone(getPostponeStep(task), task.isObservedTask)
     const dateText = reminderDate === BACKLOG_DATE_NUMERIC ? translate('Someday') : formatDueDate(reminderDate)
 
     return (

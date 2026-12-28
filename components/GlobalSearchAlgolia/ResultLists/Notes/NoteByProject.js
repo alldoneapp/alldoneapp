@@ -2,7 +2,12 @@ import React, { useRef } from 'react'
 import { View } from 'react-native'
 import ProjectHeader from '../Common/ProjectHeader'
 import MentionsItems from '../../../Feeds/CommentsTextInput/MentionsModal/MentionsItems'
-import { convertNoteObjectType, goToObjectDetailView, goToObjectNoteView } from '../../searchFunctions'
+import {
+    convertNoteObjectType,
+    goToInactiveProjectResult,
+    goToObjectDetailView,
+    goToObjectNoteView,
+} from '../../searchFunctions'
 import ProjectHelper from '../../../SettingsView/ProjectsSettings/ProjectHelper'
 
 export default function NoteByProject({ project, notes, activeTab, activeItemIndex, activeItemRef }) {
@@ -15,7 +20,7 @@ export default function NoteByProject({ project, notes, activeTab, activeItemInd
             const url = parentObject
                 ? `/projects/${project.id}/${convertNoteObjectType(parentObject.type)}/${parentObject.id}/note`
                 : `/projects/${project.id}/notes/${note.id}/editor`
-            ProjectHelper.navigateToInactiveProject(projectType, url)
+            goToInactiveProjectResult(projectType, url)
         } else {
             parentObject
                 ? goToObjectNoteView(project.id, parentObject)

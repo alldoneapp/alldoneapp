@@ -318,13 +318,12 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   was written only by the Settings pick, never stamped into user documents.
 
 - **Anna button** (`SectionsTop/SidebarAnnaButton.js`, through `AnnaSidebarModeContext`): one big
-  button at the very top. It opens the chat as it was last shown (alone the first time,
-  `lastAnnaLayout`), and with the chat open it goes back to it (composer focused, latest messages).
+  button at the very top. It opens the chat alone (never Both, see "Both only opens by a click"), and
+  with the chat open it goes back to it (composer focused, latest messages).
   Marked only while the chat is on screen: filled and framed with Anna alone, a ring around the photo
   beside Alldone; closed (the chat's ✕ ends assistant mode) it is a plain row with no fill or border.
-  There is no Anna | Alldone switch (tried and dropped). Anna alone has no ✕ (she is a mode, not an
-  overlay, left through the sidebar); her header has the two-columns button that opens Both
-  (`anna-open-both`). In Both each side closes with its ✕ (2026-11-21): the chat's
+  Anna alone has no ✕ (she is a mode, not an
+  overlay, left through the sidebar); Both is in the dropdown of her header (AT-3366, below). In Both each side closes with its ✕ (2026-11-21): the chat's
   (`anna-chat-close`, AnnaShell's `closeChat`) leaves Alldone alone, the one at the right of the bar above
   the screen (`anna-screen-close` in `.anna-stage-bar`, "Close %{screen}") leaves Anna alone. Desktop only,
   not when `narrow`. **AT-3308 (2026-12-17, decided with the product owner after IMG_0281):** the chat card
@@ -333,7 +332,7 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   `sidebarCardSwitches` condition as the screen's ✕). The card itself floats (soft shadow). One press
   leaves Both for Alldone alone and keeps Alldone's page, scroll, selection and drafts: Alldone beside the
   chat is the same mounted subtree, `closeChat` only switches the layout (an open Browser/VM screen goes
-  back to Alldone, as with App in the strip). The screen's ✕ was deliberately left unchanged. Pinned by
+  back to Alldone). The screen's ✕ was deliberately left unchanged. Pinned by
   `AnnaShell.test.js` (the AT-3308 case) and `browser-tests/at3308`.
 - **Projects**: the sidebar below is the advanced one (`isSimpleSidebarNavigation` is false): the
   selected project or All projects unfolds Tasks, Goals, Notes, Contacts, Chats, Artifacts and Wiki.
@@ -355,11 +354,9 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   AnnaShell's `closeChat`) instead of `showAlldone`. Beside Alldone the chat stays, the section is
   marked and the Anna button only gets a ring around the photo. Anna's own project is not touched
   (AT-3080).
-- **No Anna | App | Both switch** anywhere in this mode: the desktop strip has none (`AnnaTopStrip
-showSwitch`) and carries Alldone's `HomeButton` with the open-task count in its place (`.anna-strip-home`;
-  with Anna alone it leaves the chat first, beside Alldone the chat stays). On a phone
-  `phoneViewSwitch` is null, so the phone bars show TopBarMobile's home button again (it leaves the
-  chat for the open tasks); Anna opens from her button in the phone menu.
+- **The Home button** in the middle of the desktop strip (`.anna-strip-home`) and the phone bars is the
+  same in every sidebar mode since AT-3356 (see "The saved home mode"). On a phone Anna opens from her
+  button in the phone menu, which only the app's own bar has.
 - **The tab card** above the lists (`MainSectionTabsHeader`) shows the section switch and its
   toggle. In All projects it sits below the All projects line, as below a project's line:
   `AllProjectsLine` draws it (required on use, so the line's many importers do not load the tab
@@ -476,6 +473,20 @@ hook takes `focusField` (`focusComposerAtEnd`) and calls it when that press ends
 mouseup / touchend, on the document, since the box grows under the finger), still inside the tap,
 as iOS needs to raise the keyboard. Only a press that started while it rested as one row does this.
 
+**The tap that opens the one-row composer must not blur it again (AT-3360, 2026-12-27).** Karsten,
+iPhone Duo, iOS app, iOS 27.3 or newer: in the task comment popup every tap on the field only made the
+keyboard flicker. The hook focuses the editor on `pointerup`, before the tap is over; the browser
+still sends the tap's `mousedown`/`click` to the same spot of the screen. If they arrive after the
+keyboard has shrunk the page (678 to 306px), the popup's composer (y 600) is no longer there: the
+`mousedown` hits `<html>`, blurs the editor and counts as a press outside, so the box is one row again
+and the next tap does the same. iPhones taller than 720px never use the one-row composer. The hook
+now cancels the `touchend` of exactly that tap, and ignores its mouse events if they come anyway, until
+the next press or for `TAP_MOUSE_EVENTS_IGNORE_MS`. Taps in the open composer and real mouse presses
+stay with the browser. The assistant line shares the hook. Pinned by
+`useCompactAssistantComposer.test.js` and `node browser-tests/at3360/run.js [--webkit]`. The late
+mouse events are simulated there; that iOS sends them this late is inferred from the symptom, not
+measured on a device.
+
 **The composer box outline (AT-3031).** The assistant line's composer box rests on a 1px
 `colors.UtilityBlue150` border (adaptive: light pastel blue / blue mixed into the dark surface;
 `Grey300` vanished on the `Grey200` card). While the editor has focus, `assistantInput.css` turns
@@ -494,7 +505,7 @@ assistant in the global project only for the Alldone administrator, for everybod
 project that carries it (`globalAssistantIds`: the line's, then the default, then any), read-only
 with "copy to edit", never the global project (that is "access denied"). The assistant board passes
 the same helper as `onEditAssistant`; its pencil also stays while the sidebar hides the header.
-Assistant mode is entered only through the Anna | App switch now. `AssistantModeButton` is no
+Assistant mode is entered from the sidebar's assistant button (AT-3356) and the line's enlarge button. `AssistantModeButton` is no
 longer rendered anywhere but kept for the AT-3034 shell cases in `AnnaShell.test.js`. Pinned by
 `AssistantOptions.test.js`, `AssistantLine.test.js`, `EditAssistantButton.test.js`,
 `openAssistantEditor.test.js` and `OpenTasksAssistantPreConfigTasks.test.js`. The paragraph below
@@ -544,8 +555,8 @@ empty state, clear, Escape, Enter, focus on open at 1280 and none at 390 px).
 panel button (`components/Anna/AssistantModeButton.js`, moved from `TopBar/`) sat at the top left
 of the assistant line's header (`AssistantOptions`, before the assistant-board edit pencil). The
 desktop top bar and the mobile header no longer carry it. The app sidebar's `DefaultAssistantButton` was
-removed on 2026-11-16: the strip's (desktop) and the phone bar's Anna | App switch are the entry on
-every screen. The line passes its project
+removed on 2026-11-16 in favour of the top bars' switch; since AT-3356 the sidebar has an assistant
+button again and the switch is gone. The line passes its project
 (`assistantModeProjectId`: the line's project, null for `AllProjectsAssistantLine`), and
 `AnnaShell.openChat({ projectId })` selects that project's daily chat in the sidebar, so whoever
 answers there takes over. null or the default project means "Automatic", and an explicit pick of
@@ -672,7 +683,7 @@ Decided with the product owner, replacing the AT-3036 follow-up ("a project open
 workspace moves the chat", 2026-11-16, also in the App view). Switching project in the Alldone
 workspace (sidebar, header project picker, shortcuts, links, the assistant's reveal) leaves the
 chat's project and its assistant alone, in Both and in every other view (App, narrow window, phone);
-the view switch keeps naming the assistant last picked on the left. Only the chat side moves the
+the chat keeps the assistant last picked on the left. Only the chat side moves the
 workspace (`syncAnnaWorkspaceProject`, above), so there is no loop to guard: the press-intent hook
 (`useAnnaWorkspaceProjectFollow`) and `resolveAnnaChoiceForWorkspace` / `getAnnaWorkspaceProjectKey`
 were removed. Bringing a reverse sync back needs a product decision first. A press in the workspace
@@ -693,14 +704,110 @@ leaves no empty box. The assistant board's edit pencil stays visible. Loading sh
 `AssistantLineSkeleton.test.js` and the container-style cases in
 `LastCommentAreaPendingSend.test.js`.
 
+**The saved home mode, the Home button and the sidebar's assistant button (AT-3356, 2026-12-27).**
+Product owner: a person works either "agent first" (assistant mode) or "app first" (app mode); the
+app remembers which, the top bar has one Home button instead of the view switch, and the sidebar
+leads into the assistant. This replaces `AnnaViewSwitch` (removed) and every "switch" in the older
+notes below.
+
+- **The field** is `users/{uid}.homeMode`, `assistant` or `app` (`utils/homeMode.js`,
+  `setUserHomeMode`). New accounts get `assistant` (`getNewDefaultUser`), and an account without the
+  field counts as `assistant` too (`getHomeMode`; decided with the product owner). Never derive it from
+  the view shown last: Home then only leads to the view already open.
+- **Only the setting changes the mode**: "Home opens" in Settings > Customizations
+  (`Properties/HomeMode.js`). The first version (live for a few hours on 2026-12-27) saved the mode on
+  every explicit switch (sidebar button, assistant line, "Tasks today", Alldone in the picker, the chat's
+  X). On a phone those are nearly all the ways between the views, so Home always stayed in the current
+  one (reported on the iPhone Duo). Now they only switch the view and Home leads back.
+- **Home** (`TopBar/HomeButton`, told by `AnnaHomeContext`) opens the chat alone at its latest message
+  or the open tasks of all projects (`goHome`), also from Both. It never changes the mode. The
+  open-task badge shows only where Home opens the tasks. Outside AnnaShell (shared links) the context
+  is null and Home is the open task list.
+- **Clearing the last unread messages** of the Chats list leads to the same mode (AT-3380): the chat alone,
+  or the task list visited last (`annaHomeBridge.js`, `email.md`).
+- **App start**: at a root URL (`/`, login, onboarding, payment return) without an explicit layout the
+  saved mode decides the view, once per page load (`applyLaunchLayout`, `utils/annaMode.js`). An opened
+  link keeps its own view. A start never opens Both (see below).
+- **The sidebar's button** (`SidebarAnnaButton`, first row of `LoggedUserSidebarBody`) is back for every
+  account (not for anonymous viewers of shared links). It opens the chat alone. The assistant alone never
+  shows the app's sidebar, on a desktop (`shellSidebar` is off) nor on a phone (AnnaShell's phone bar
+  has no menu button, `showMenu={false}`), so the ways to the app there are "Tasks today" and Alldone in
+  the picker.
+- **"Tasks today"** (`anna-tasks-today`) sits left of the focus task on every device. A phone header up
+  to 480px wide shows an icon instead of the label, so the focus task keeps the room.
+  "Get a focus task" beside it has the same type (13px/500/18px, AT-3374). A header button's `font-*`
+  needs the `.anna-shell .anna-header` prefix: `.anna-shell button { font: inherit }` beats a single
+  class, and the label then falls back to the browser's 16px. Pinned by `annaPhoneHeader.test.js`.
+- Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,
+  `annaMode.test.js`, `HomeButton.test.js`, `LoggedUserSidebarBody.test.js`, `ContactsHelper.test.js`
+  `HomeMode.test.js` and `browser-tests/at3356` (desktop, phone and the Duo's displays, light and dark).
+
+**Both only opens by a click (AT-3361, 2026-12-27).** Product owner: the app never turns Both on by itself; it
+opens only from a click in the chat (a link, a card, "Open" on what the assistant wants to show, a
+browser takeover, "View Premium") or from Both in the dropdown (AT-3366, below). Everything else that opens
+the assistant opens it alone (`setAnnaLayout('chat')`; `setAnnaMode(true)` means Both, so never use it
+to "open the assistant"):
+
+- **App start**: a device layout saved as `split` starts as `chat` (`restoreAnnaLayout`), and so does
+  `anna.alldone.app` without a parameter. A reload keeps `?assistant=1`: it changes nothing on screen.
+- **Back and Forward** to an entry left in Both keep the view in front (`onHistoryPop`); an entry left in
+  the chat or in Alldone still opens as it was left.
+- **The sidebar's button and the assistant line** open the chat alone, also after Both was closed.
+- **"Open in assistant mode"** in an embed window shows the app in front in the assistant's one card.
+- **A window that gets wider** (the iPhone Duo unfolds): on a phone the layout is `split` without Both
+  ever being on screen, so AnnaShell's `bothShown` turns it into the assistant alone with the same pane
+  in front. A Both that was on screen before the window shrank does come back.
+- **Alldone's own sidebar** inside the one card (a screen in front) keeps the one card.
+
+Pinned by "Both only opens by a click" in `AnnaShell.test.js`, `annaMode.test.js` and
+`browser-tests/at3356`.
+
+**Chat and Both in one dropdown (AT-3366, 2026-12-27, decided with the product owner).** The round
+two-columns button beside the "Chat" dropdown (`anna-open-both`) is gone. `AnnaScreenPicker` takes
+`views`: Chat and Both head its menu as a list of their own, above "Show on screen" with the screens.
+
+- The menu is the same with Anna alone and in Both, so either is one pick from the other. Each list has
+  its own check mark: in Both, "Both" and the screen beside the chat are both marked; while a screen covers
+  the chat in Anna's one card, only that screen is.
+- The button keeps naming what it did: "Chat" with Anna alone, the screen (e.g. "Alldone") in Both.
+- Chat picked in Both does what the screen's ✕ does and also focuses the chat; both ✕ stay.
+- The `views` show exactly where the button did, and in Both where the ✕ shows (`sidebarCardSwitches`, not
+  `narrow`). A window too narrow for Both, a phone and shared links keep the plain list without Both.
+
+Pinned by "Chat and Both in the dropdown (AT-3366)" in `AnnaShell.test.js` and `browser-tests/at3366`.
+
+**Global search over the assistant (AT-3368, 2026-12-27).** Karsten: search pressed in assistant mode
+opens as the normal popup right there; it used to switch to the app first and leave the person there
+after closing. Decided with him: a result opens in Both, and in Both the popup covers the whole window.
+
+- **The press** no longer leaves the chat: the top bars' search buttons carry
+  `data-global-search-button` (`globalSearchButton.js`), which `leaveChatFromStrip` and
+  `leaveChatFromPhoneBar` skip. A new search button in a top bar needs the mark too.
+- **The dialog** is mounted by `GlobalModalsContainerApp` in a `WorkspaceOverlayLayer fullWindow` while
+  assistant mode is on (the pane it belongs to in the app is hidden behind the chat, or a part of the
+  window), and in the pane's layer in the app, as before. Such a dialog must also be sized by the window:
+  `useModalSizing({ windowScoped })`, `useWindowSize({ windowScoped })` and `BottomSheet windowScoped`, fed
+  by `useOverlayWindowScope()`. Opt-in, because popovers anchored in the pane need the pane's sizes.
+- **Closing** gives the composer its focus and caret back if it had them (`useAnnaSearchFocusReturn`); on
+  a touch screen the keyboard stays down.
+- **A result** goes through `annaSearchResultBridge.js` to `present(…, { appPath: true })`: beside the chat,
+  or in front on a phone. `appPath` skips the check of which routes a chat may open (a wiki page, a note
+  tab); it is a second argument so that a stored `annaPresentation` can never set it. An archived project's
+  result still loads the page anew, with `?assistant=1` where Both fits.
+- **On a phone** the search sheet owns a history entry and gives it back with `history.back()` after the
+  tap. A route opened before that lands is taken back with it, so the result waits for
+  `whenSheetHistoryUnwound()`.
+- Pinned by the AT-3368 blocks of `AnnaShell.test.js`, `sheetHistoryLayers.test.js`,
+  `useModalSizing.test.js` and `GlobalReloadPopups.test.js`, by `searchFunctions.test.js` and by
+  `browser-tests/at3368`.
+
 **Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top
 bar slot shows it there instead (2026-11-16: `AnnaStripSlotContext`; RootView's `TopBarContainer`
 claims it, so the sidebar runs up to the top as it does without AnnaShell; there the strip is a card as
 wide as the content below, with TopBar's margins (`getDesktopTopBarMargins`, the shown sidebar
 state) and rounded bottom (`[data-anna-strip-slot]` in anna.css), but the strip's own height,
-padding, type and background (TopBar's `GraySidebar`, also in assistant mode) in every view (the switch's 13px needs `.anna-shell .anna-strip-switch button`:
-the shell's `button { font: inherit }` outside Alldone's content would win in assistant mode); the
+padding, type and background (TopBar's `GraySidebar`, also in assistant mode) in every view; the
 detail views (Task, Goal, Note, Contact, User, Project, Skill, Assistant, Chat, Settings, Admin) wrap
 the column right of their sidebar in `TopBarColumn`, which renders `TopBarContainer` there inside
 AnnaShell (the strip's slot, `AnnaStripSlot`, on desktop; the phone bar in AnnaShell's phone layout,
@@ -718,20 +825,19 @@ shrinks statistics in a strip that has the room; left out, as in TopBar, the fla
 step; a size change of that side (ResizeObserver) takes steps back, one per render while the side
 is as wide as the step needed, so a render can never undo the previous one (an earlier version that
 checked both ways on every render looped). Pinned by `AnnaTopStrip.test.js`. It replaces Alldone's top bar: `TopBarStatisticArea` (gold,
-task statistics, quota/premium) on the left, the view switch in the middle
-(`AnnaViewSwitch`: the assistant's name for chat only, App with a check-circle icon and the open-task count, then Both;
-2026-11-16; "App" was "Tasks", and the code and tests still call that view `alldone`. AT-3073, 2026-11-17, moved App
-to the middle and Both to the right end, where it was assistant, Both, App; pinned by `AnnaShell.test.js`), `ConnectionStatusChip` and
+task statistics, quota/premium) on the left, the Home button in the
+middle (AT-3356; the code and tests call the app's view `alldone`), `ConnectionStatusChip` and
 `NotificationArea` on the right. Where the strip spans the window (assistant mode, and screens
 without a top bar slot) it starts with Alldone's logo (`showLogo`, `.anna-strip-logo`), at the 16px
 inset where the sidebar shows its logo in the App view, so the logo stays put across views; like the
 sidebar's it opens All projects (`navigateToHome`), but in the view the person chose: unlike the rest
 of the strip's left side it does not leave the chat (Anna stays Anna; the chat follows All projects
 like any project the person opens). In the slot it has none: the sidebar's is beside it
-(2026-11-16). In assistant mode a click on anything left or right of the switch
+(2026-11-16). In assistant mode a click on anything left or right of the Home button except search
+(AT-3368, see "Global search over the assistant" below)
 first leaves the chat for the app (`leaveChatFromStrip` through `onLeaveChat`, on click capture), so
-gold, statistics, search, chats and updates act in plain Alldone; it queues no focus move, so the
-search field keeps the focus its popup gives it. Leaving moves the strip into Alldone's top bar slot,
+gold, statistics, chats and updates act in plain Alldone; it queues no focus move, so a popup keeps
+the focus it takes. Leaving moves the strip into Alldone's top bar slot,
 which remounts it, and the browser re-renders between the click's capture and bubble phases, so the
 strip is held in place (`stripHeld`, released on a `setTimeout`) until the click has reached the
 control; without that hold the controls only switched views (2026-11-16). jsdom's `fireEvent` does
@@ -750,20 +856,18 @@ plus the screen's margin, bezel and gutters (`useAnnaChatWidth`'s `splitFits`, w
 AT-2911's frame, see AT-3065 below; about 1036px of window). Narrower desktop windows show one card at a time,
 like a phone (`narrow`, `singlePane`, `mobilePane`; Anna only on a wide window is the same one card,
 `oneCard`/`anna-one-card`, so a screen picked there shows below the row and never opens Both, and
-entering Anna only always brings the chat to the front; `frontPane` says which is in front): the strip offers only Tasks and the assistant
-and drops the done-task count (`TopBarStatisticArea showTasksStatistics`), which ran into the switch,
+entering Anna only always brings the chat to the front; `frontPane` says which is in front): the strip
+drops the done-task count (`TopBarStatisticArea showTasksStatistics`), which ran into the middle,
 and the chat comes to the front when the window shrinks from both. The layout is one card
 (`.anna-one-card .anna-layout`) whose first row is the chat header, rendered above both panes so it stays
 put; below it the chat or the screen (`anna-screen-only`, no bezel). Its picker offers "Chat"
-(`chat`, a chat bubble, also on the button: the row shows the assistant already) in place of Alldone (as it does whenever the chat is alone, Anna only on a wide window too: `chatPicker`), which Tasks shows, then Browser, VMs and apps. The
-assistant, in the picker or the strip, brings the chat back and keeps the split layout, so both
-return when the window widens (2026-11-16).
+(`chat`, a chat bubble, also on the button: the row shows the assistant already) beside Alldone (as it does whenever the chat is alone, Anna only on a wide window too: `chatPicker`), then Browser, VMs and apps. Chat
+in the picker brings the chat back and keeps the split layout, so both
+return when the window widens, if Both was on screen before (2026-11-16, narrowed 2026-12-27).
 While the strip shows, the workspace viewport owner is on in plain
 Alldone too (`.anna-has-strip` also gives `.anna-workspace-content` its transform), so modals and
-inline fixed overlays use the pane below the strip. Tasks mirrors AT-2920: beside a visible screen
-it keeps the page (`closeChat`), from chat only and from plain Alldone it opens the open task list
-(`goHome`); Both and the assistant alone, entered from plain Alldone, open the chat focused like the
-assistant button. In assistant mode the chat is a card and the workspace keeps its bezel. The
+inline fixed overlays use the pane below the strip. Both and the assistant alone, entered from
+plain Alldone, open the chat focused like the assistant button. In assistant mode the chat is a card and the workspace keeps its bezel. The
 desktop chat header keeps the assistant (with AT-3047's name picker), `AnnaFocusTask` in the
 middle (only while the chat shows alone: in Both, Alldone beside it shows the focus task) and
 `AnnaScreenPicker`
@@ -774,22 +878,20 @@ header). A notch (`.anna-conversation::after`) in `--anna-workspace-notch-color`
 `--anna-bezel` gray) points from the picker into the screen and turns accent with the bezel
 (`anna-workspace-busy`). Phones (2026-11-16) mirror the desktop narrow window: the first line is Alldone's
 own phone bar (`TopBarMobile`), which AnnaShell renders above the chat in assistant mode
-(`.anna-phone-bar`; a click on anything but the switch leaves the chat once the control has acted,
+(`.anna-phone-bar`; a click on anything but Home (`data-home-button`) and search
+(`data-global-search-button`, AT-3368) leaves the chat once the control has acted,
 `leaveChatFromPhoneBar` on a `setTimeout`: leaving at once swaps this bar for Alldone's in the
-microtask between React's capture and bubble listeners, so the menu, search, chats or updates would
+microtask between React's capture and bubble listeners, so chats or updates would
 never get the click; jsdom runs no microtask there, so only a browser shows this)
-and which plain Alldone shows anyway; in place of its Home button it carries `AnnaViewSwitch` with icons
-only (the assistant's photo, App's check circle with the count), handed down through
-`AnnaViewSwitchContext`; `TopBarContainer` takes this phone bar whenever that context is there, also
+and which plain Alldone shows anyway. `TopBarContainer` takes this phone bar whenever
+`AnnaPhoneLayoutContext` is true, also
 between 612 and 760px where a collapsed sidebar still keeps Alldone's desktop navigation (no desktop
-TopBar with Home there). On a narrow phone `getCenterLeft` moves the switch left until it clears
+TopBar with Home there). On a narrow phone `getCenterLeft` moves the Home button left until it clears
 search, chats and updates, and Gold shrinks. The second line is the chat header, the same three cells
 as on desktop (assistant with name, focus task, a native select at the far right with Chat,
 Browser, VMs and apps and a downward chevron); no close control and no Home button any more. While
-Alldone is in front in assistant mode (a link from the chat), only Alldone's own bar shows, App
-pressed; the assistant there brings the chat back (`backToChat`). From plain Alldone the assistant
-opens the chat like the assistant line (`openChat`), and App with the chat in front opens the task
-list (`goHome`, AT-2920). The top bar marks Chats or Updates as the current view only while Alldone is on
+Alldone is in front in assistant mode (a link from the chat), only Alldone's own bar shows;
+Home leads back to the chat in assistant mode. The top bar marks Chats or Updates as the current view only while Alldone is on
 screen (`useTopBarViewSelected` in `topBarNavSelection.js`, fed by AnnaShell's `AnnaAppShownContext`):
 back in the assistant, the view still mounted behind the chat is not where the user is. `AnnaFocusTask` (2026-11-16) shows the user's focus task
 (`loggedUser.inFocusTaskId`, read through InFocusTaskWatcher's `taskInFocus`) as a task link, at most
@@ -812,8 +914,8 @@ and is the part that shrinks. Pinned by `AnnaFocusTask.test.js`. The chat's menu
 dark card under `:root[data-theme='dark']`, because popup scope keeps light tokens there. Pinned
 by `AnnaShell.test.js` (`layoutButton`, `pickScreen` helpers; "the strip in plain Alldone", "a desktop
 window too narrow for both"; the file runs at a 1440px window), `TopBarContainer.test.js`,
-`responsiveLayout.test.js` and `UseCollapsibleSidebar.test.js`. `browser-tests/anna-workspace` still
-expects both side by side at 1024px.
+`responsiveLayout.test.js` and `UseCollapsibleSidebar.test.js`. `browser-tests/anna-workspace`
+runs at 1440, 1024 and 390px: Both fits at the first two, the phone shows one card.
 
 **The phone's chat header gives the focus task the room (AT-3056).** On a phone (`mobile`, the
 `(max-width: 760px)` query) the chat header carries `.anna-header-phone`, and its grid is
@@ -907,7 +1009,8 @@ and `split` pass `fullWindow` to its own `WorkspaceOverlayLayer` (browser window
 pane is visible beside the chat) and to the modal, which then sizes its card, compact layout and
 safe-area padding from the window (`newDayPopupScope.js`), not from the pane-following redux flags
 and modal helpers. One instance for every layout, so Both never shows two and a layout switch keeps
-its state. Eligibility, timing and dismissal are unchanged. Pinned by `NewDayPopupHost.test.js`,
+its state. Eligibility, timing and dismissal are unchanged (since AT-3326 the popup opens only
+after a server-confirmed day status, the same in every layout; see `offline.md`). Pinned by `NewDayPopupHost.test.js`,
 `newDayPopupScope.test.js`, the AT-3083 cases in `__tests__/AppContentGlobalDialogs.test.js` and
 `__tests__/FloatModals/EndDayStatisticsModal.test.js`, and `browser-tests/at2770`.
 
@@ -959,7 +1062,8 @@ reducer now falls back to the logged user. Pinned by `annaActivityNavigation.tes
 
 **Activity rows are cards (AT-3046, variant C).** Chosen by the product owner from four drafts
 (A compact list, B bundled block, C cards, D digest). Each `AnnaActivityGroup` is one card, and the
-whole card is the link (no arrow). The order is: `Project · Actor` (blue, only when needed), then
+whole card is the link (no arrow). The order is: `Project · Actor` (only when needed; a colour chip
+and avatars since AT-3367, see below), then
 title with the time on the same line, then up to 2 lines of preview, then small blue type labels
 at the bottom (`💬 Antwort` / `%{count} Antworten` for chat messages, `✓ <action>` for feed
 changes). The icon is the icon font glyph in `data-icon`, drawn by `::before`, so the label stays
@@ -1026,6 +1130,26 @@ the rules case in `firestoreRules.emulator.test.js`. Verified once (not in CI) w
 `authenticatedContext('u1')` clients against the Firestore emulator and the real rules: the session
 elsewhere in the app had the cards ~80ms after the other, a fresh session caught up, a race converged.
 
+**A task the user asked Anna for makes no red card (AT-3327).** Cards follow the followed unread
+counters, so the fix is server-side: the created/followed feeds of a task asked in a typed turn and
+the automatic goal routing on the creator's own task do not count as unread for that user
+(`acknowledgedUserIds`, see `notes-tasks-feeds.md`, "A task you asked for is not unread for you").
+
+**A card never repeats a message of the chat it is filed in (AT-3334, 2026-12-21).** Reported on the
+iPhone: Anna's reply showed in full and right below it again as a card (same preview, "Antwort").
+Cause: a reply that stays unread (the app in the background, so `useAnnaMessageReadState` does not
+acknowledge it) is a followed red chat notification like any other, and `useAnnaActivityNotices`
+files its card in the thread open at that moment, which is the reply's own chat. Decided with the
+product owner: such a card is never shown there, whether or not the message has loaded. Then neither
+arrival order (message or card first, thread still loading, a copy from another device) makes it
+flash. `isAnnaActivityInOwnChat` (`annaActivityGroups.js`) compares the notice id's source
+(`chat/{projectId}/{chatId}/…`) with the thread it is filed in (`projectId`/`chatId`), never text or
+time. `AnnaConversation` filters it out before rendering and before "Mark all as read". The notice
+stays in the local and shared timeline, and the notifications, badges and read state are unchanged.
+Cards about another chat, another day's Anna thread, another project or an object update show,
+link and mark read as before. Pinned by the AT-3334 blocks of `AnnaConversation.test.js` and
+`annaActivityGroups.test.js`.
+
 **Returning to a busy Assistant Mode (AT-3293).** In `useAnnaActivityNotices`, chat arrivals
 from one snapshot share one 300ms check of the unread list and one state update. Individual reads
 and shared copies still cancel just their own ids. Each later snapshot gets its own deadline.
@@ -1044,17 +1168,51 @@ the blue labels at the bottom already say what happened. The icons are `getChatI
 (`check-square`, `file-text`, `target`, `comments-thread`, …); a chat message whose thread type is
 unknown is `chat` (`comments-thread`), custom objects and notices without an object are `update`
 (`bell`). `getAnnaActivityType` (`annaActivityGroups.js`) takes the type from any notice of the
-group. The badge is the first child of the card link, a 22px grey circle in a column of its own
-left of the content, centred on the title line (`anna-activity-card-has-meta` shifts it under the
-`Project · Actor` line). It is drawn from the icon font through `data-icon`/`::before` like the
-labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
+group. The badge is the first child of the card link, a 22px grey circle
+left of the content's first line (the lines below start under it, AT-3379), at the top of the card beside its first line: the title, or the
+`Project · Actor` line when there is one, and its first row when the names wrap (AT-3375, asked for
+by the product owner; it sat on the title line before). It is drawn from the icon font through
+`data-icon`/`::before` like the labels, has `role="img"` with the translated type as `aria-label`/`title` (`Anna activity type
 <type>`), and uses only `--anna-border` (fill) and `--anna-muted` (glyph): never the blue of
 actions/links or the red of unread, and never a glyph of the action labels (`check`,
 `message-circle`) or the ✓✓ button. Its selector has two classes, because
 `.anna-context-notice span { flex: 1 }` would stretch it. Pinned by the AT-3087 blocks of
 `AnnaActivityNotice.test.js` and `annaActivityGroups.test.js` and `browser-tests/at3046` (now 9
-cards incl. a note and a topic: badge present, left of and centred on the title, clear of the
-read button, colours; dark/light at 300/380/560px).
+cards incl. a note and a topic: badge present, left of the first line and centred on it,
+clear of the read button, colours; dark/light at 300/380/560px).
+
+**The project's colour and the assistant's avatar on a card (AT-3367, 2026-12-27).** Decided with the
+product owner: the `Project · Actor` line is a chip in the project's colour (dot and border `MARKER`,
+fill `PROJECT_ITEM_SECTION_ACTIVE`) followed by each assistant's 18px avatar and name. It still shows only
+when project or actor differ from the thread's (`isForeignAnnaActivity`), and the red/grey edge (read
+state) and the grey type badge keep their meaning. Names are always there, in `--anna-ink`, never the
+colour alone, and wrap under the chip on a narrow card. Fallbacks: a project without a valid
+colour has the default one, a project the session does not know a grey chip, an assistant without a
+photo or profile the generic avatar, a person only the name. The saved content keeps the author's id
+as `actorAssistantId` ('' for a person), never the picture: `useGetUserPresentationData` reads the
+current profile, also of a project that is not loaded. A card saved before has no id; it is read once
+more when it shows the line, and only the id is added (`history.enrich`). Never match an assistant by
+name. The id stays in the browser: the shared timeline and the assistant context do not carry it. The
+card's root is a `div`, because the avatar renders `div`s, which a `p` may not contain. Pinned by the
+AT-3367 blocks of `AnnaActivityNotice.test.js`, `annaActivityContent.test.js` and
+`annaActivityHistory.test.js`, and by `browser-tests/at3367`.
+
+**Activity cards are as wide as the answer bubbles (AT-3376, 2026-12-27).** Asked for by the product
+owner (IMG_0834): the cards spanned the whole column between narrower answers. `.anna-activity-notice`
+now sizes by the rule of `.anna-message`: `width: fit-content` up to `--anna-bubble-max`, on the left.
+So a card with little text is short, like a short answer, and one with a preview or a long title ends
+where the long answers end. The link still fills the card, so the free room beside it opens nothing.
+The project-switch and view dividers keep the whole column. Pinned by the AT-3376 case in
+`annaMessageBubble.test.js` and by `browser-tests/at3376`, which measures the cards against a rendered
+answer rather than a percentage.
+
+**Only a card's first line sits beside the type badge (AT-3379, 2026-12-28).** Asked for by the product
+owner (IMG_0836): title, preview and labels were indented by the badge's column, which wasted room on a
+phone. `.anna-activity-content` reaches back under the badge (`margin-left: -32px`, badge plus gap) and
+its first child gets the 32px back. So the names (or the title, on a card without them) stay beside the
+badge, and every line below starts at the badge's left edge. Change the badge's size or the card's `gap`
+and both margins together. The badge is positioned so the content box does not cover its tooltip. Pinned
+by the AT-3379 case in `AnnaActivityNotice.test.js` and by `browser-tests/at3376`.
 
 **A notification that asks for an answer opens the task's comment popup in place (AT-3244, 2026-12-09).**
 Decided with the product owner. Three entry points open `TaskChatPopup`
@@ -1065,7 +1223,8 @@ entry points:
 
 1. An Anna activity card about **messages in a task chat**, whose target is `/tasks/{id}/chat`, for
    every task-chat card including new comments and @mentions. A card about task changes only
-   (`/properties`) still opens the details, and goal, note and topic cards are unchanged.
+   (`/properties`) still opens the details (a workflow card in Both: its Chat tab, AT-3372), and
+   goal, note and topic cards are unchanged.
 2. The task link of a server notice that carries a structured **`replyTarget`**
    (`functions/Assistant/noticeReplyTarget.js`, stored by `createInitialStatusMessage`'s options).
    Three notices carry it: VM input, plan review and tool approval (`vmInputNotice`), a template
@@ -1091,6 +1250,42 @@ opened the popup in place. Pinned by the AT-3244 block of `AnnaShell.test.js`, `
 `AnnaConversation.test.js`, the functions suites above (`noticeReplyTarget.test.js`,
 `workflowStepMove.test.js`) and `browser-tests/at3244`.
 
+**Anna's link interception inside the iOS shell (AT-3316, 2026-12-17).** Reported on the iPhone Duo:
+tapping the chip after "Antworte im Task-Chat:" did nothing. Two causes, both specific to the
+Capacitor shell (`capacitor://localhost`), invisible in any browser:
+
+- An internal `LinkTag` keeps only the route (`/projects/p/tasks/t/chat`). `getSafeNavigationUrl`
+  resolves it against the page, `capacitor:` is not a navigable scheme, so the chip rendered **without
+  an href**. `AnnaShell.interceptLink` only sees `a[href]`, so the tap fell through to the chip's own
+  `openLink`, which navigated the app hidden behind Anna. `getLinkTagHref` now anchors such a route at
+  `getAppLinkOrigin()` (the hosting URL in the shell). The chip's `onClick` still `preventDefault`s,
+  so outside Anna a tap behaves as before; the href never opens a window by itself.
+- `URL.origin` of a non-special scheme is the string `'null'` (WebKit, Chromium and Node agree), so
+  `resolveAnnaLink` compared `'null'` with `'capacitor://localhost'` and rejected every relative Anna
+  link in the shell (activity cards too). It now derives the origin from protocol and host, accepts
+  the shell origin and the app's link origin (staging hosting), and still rejects every other host.
+
+Pinned by `LinkTagAnnaShellHref.test.js`, the AT-3316 cases of `annaNavigation.test.js` and
+`AnnaShell.test.js`, and `browser-tests/at3316` (`--expect-broken` reproduces the defect on the old
+code). The harness emulates the shell's page origin for the safe URL check only; it is not a device.
+
+Generated chat cards had the same defect without the shell: a card's task was a touchable, not a link,
+so Anna never saw it. Since AT-3317 every card destination is a real link (`ChatUiOpenLink`), and a card
+inside Anna's task chat popup opens through `ChatUiOpenerContext`; details in
+`assistant-models-and-tools.md`, "A card's object opens the same way in every chat".
+
+**A "Workflow changed" card opens its task on the Chat tab in Both (AT-3372, 2026-12-27).** Reported as
+"the created artifact card opens the task's properties"; the card clicked was the workflow card below
+it. Decided with the product owner: only the workflow card changes, because what a step produced is in
+the task's chat. "Created artifact" keeps opening the artifact (AT-3066). The card keeps its `href`
+(`/properties`) and names the chat in `data-anna-activity-both-path` (`getAnnaActivityBothTarget`,
+recognised by feed type or saved `actionKey`, never the label). `AnnaShell.interceptLink` uses that
+path only while Both is on screen (`splitSideBySide`) and skips the comment popup for it (AT-3244), so
+the task itself opens beside the chat. The chat alone, a window too narrow for Both and phones keep the
+properties; a card that also holds a chat message keeps its popup. Pinned by the AT-3372 cases in
+`annaActivityGroups.test.js`, `AnnaActivityNotice.test.js` and `AnnaShell.test.js`, and
+`browser-tests/at3372`.
+
 **Every chat topic card opens the topic's comment popup in place (AT-3252, 2026-12-10).** Reported
 with the Daily Briefing card: a click opened the topic's detail view, while the assistant line opened
 the same briefing in the comment popup, so it read as "sometimes the popup, sometimes the details".
@@ -1104,12 +1299,36 @@ activity card whose chat path is a topic, known from the stored chat type `resol
 read (it now answers `objectType: 'topics'`), or, when that read could not tell (offline), from the
 card's own type badge (`data-anna-activity-type`). It never matches the title or the `DailyBriefing_`
 id. The "Antwort" label is part of the card link (AT-3046), not an action of its own, so it opens the
-same popup. Unchanged: goal, note, contact, artifact and task-change cards, and topic links inside a
+same popup. Unchanged: goal, note, contact and task-change cards (artifact cards: AT-3373), and topic links inside a
 message. "Open chat" in the popup opens the topic the way Anna links do. Pinned by the AT-3252 block
 of `AnnaShell.test.js`, `annaReplyTarget.test.js`, `annaActivityNavigation.test.js`,
 `TaskChatPopup.test.js` and `browser-tests/at3252`. Known, not changed: reopening a popup within a
 second of its "Open chat" can need a second Escape (the previous popup's layers are still on the
 escape stack for a moment).
+
+**On a phone, every artifact card opens the artifact in a popup over the chat (AT-3373, 2026-12-27).**
+Below 760px a screen replaces the chat, so tapping "created artifact" lost the conversation. Decided
+with the product owner: all activity cards about the artifact itself (created, new version, renamed, …)
+open `ArtifactsView/ArtifactPopup.js`, a sheet like the comment popup with title, full screen,
+comments, close and the scrolling preview. No tabs: details, updates and versions stay in the artifact
+view. The decision is `getAnnaArtifactPopupTarget` (`annaReplyTarget.js`), after the same target check
+as every card. Unchanged: desktop windows (the artifact opens beside the chat), a card with a message in
+the artifact's chat (`…/artifacts/{id}/chat`), and artifact links and previews in Anna's answers.
+
+- The comments open on top (`ArtifactCommentsPopup`, `onOpenChange`). While they are open, the artifact
+  popup ignores outside clicks and its `useEscapeKey` layer is **disabled**: an enabled layer that
+  refuses to close still swallows the key, and the comments' popover (not on the stack) never got it.
+- "Open chat" in the comments needs `onOpenChat`; without it the app hidden behind Anna navigates.
+- Opening the popup also marks the artifact as read (decided 2026-12-27): `markAnnaArtifactUpdatesRead`
+  passes every unread Updates entry of that artifact to `markAnnaActivityRead`, the write behind the
+  card's ✓✓ button (AT-3075). Other artifacts and messages in the artifact's chat stay unread. The popup
+  opens first and never waits: a failed save (offline) only leaves the card red, with its button. A
+  deleted artifact opens no popup and marks nothing; on a desktop the click itself marks nothing.
+- 640-760px with a mouse is a popover without a z-index, so `.anna-conversation` is `isolation: isolate`
+  in the phone layout; before, the chat's floating pills were drawn over the popup.
+
+Pinned by the AT-3373 blocks of `AnnaShell.test.js`, `annaActivityReadState.test.js` and
+`annaReplyTarget.test.js`, `ArtifactPopup.test.js` and `browser-tests/at3373`.
 
 **Every comment popup reads like a chat (AT-3248, 2026-12-09).** Decided with the product owner:
 for all comment popups (one component, `RichCommentModal`), not only the one Assistant Mode opens.
@@ -1201,17 +1420,40 @@ the draft (text typed before plus the transcript) through the ordinary `send()`,
 Gold, project-switch and voice-call guards apply and a refused send leaves the text in place. Two
 details: the mic calls `onSubmit` while its phase is still `processing`, so `send` lets exactly this
 path past the `dictationBusy` check; and `insertDictation` reports whether the transcript landed,
-so an empty or failed take can never send the bare draft. No focus after a voice send, so a phone
-keyboard stays closed. Pinned by the AT-2929 block of `AnnaConversation.test.js` and the
-hold-to-send step of `browser-tests/anna-workspace` (`DICTATION_ONLY=1`).
+so an empty or failed take can never send the bare draft. A voice send leaves the focus as it
+was before the transcript (AT-3346), so a closed phone keyboard stays closed. Pinned by the AT-2929
+block of `AnnaConversation.test.js`, `browser-tests/at3346` and the hold-to-send step of
+`browser-tests/anna-workspace` (`DICTATION_ONLY=1`).
+
+**A send leaves the composer's focus alone (AT-3346, 2026-12-22).** Decided by Karsten, also for the
+iPhone Duo: a field that has the focus when a message is sent keeps it, with a phone's keyboard open,
+so the next message can be typed at once. A field the user has left stays left, before the send or
+while it is on its way. (`send` used to call `focus()` after every typed send, which also opened a
+closed keyboard; an interim version of the same MR blurred the field.) So `AnnaConversation.send`
+calls neither `focus()` nor `blur()`; three things around it matter:
+
+- A press on Send cancels its `mousedown` while the field has the focus (`keepComposerFocus`).
+  Without that the browser moves the focus on the press, for a tap too, and the keyboard closes.
+- A DOM blur (closing the keyboard) leaves the caret behind, and Quill and react-quill put a
+  remembered caret back when the content changes, which focuses the editor. `AnnaChatComposer.clear`
+  drops it first when the field has no focus, but only a caret inside this editor: the page has one
+  selection and it may be in a note. Jest editor doubles do not show this; the double in
+  `AnnaConversation.test.js` models it.
+- Inserting a held take's transcript restores the caret the same way, so `sendDictation` blurs again
+  when the field had no focus before. A tapped take, which stays for review, is unchanged.
+
+Only the Anna composer: `ChatInput`, the assistant line and the shared `CustomTextInput3` are
+unchanged. Pinned by the AT-3346 blocks of `AnnaConversation.test.js` and `AnnaChatComposer.test.js`
+and by `browser-tests/at3346` (real Quill in Chromium and WebKit, simulated keyboard).
 
 **Anna composer toolbar order (AT-3029, AT-3032).** Like the assistant line's composer:
-`.anna-composer-tools` (left) holds + then **Templates**; `.anna-composer-actions` (right,
+`.anna-composer-tools` (left) holds the assistant picker (moved here from the header), +, the model
+button (AT-3162) and **Templates**; `.anna-composer-actions` (right,
 `flex: none`) holds mic, call, send. With an empty draft the small mic hides and the AT-3025
 send-slot mic takes Send's place, so the right group reads call, mic (`voice-and-dictation.md`).
 Offline hides the mic only. Templates is the assistant line's own `AssistantTaskSearchButtonWrapper`
 (same list, same pre-configured task run), not a copy. Below a 360px composer
-(`ANNA_TEMPLATES_COMPACT_WIDTH`, measured on the form) it shows only its icon, keeping its accessible
+(`ANNA_TEMPLATES_COMPACT_WIDTH`, measured on the form; 460px beside the assistant picker) it shows only its icon, keeping its accessible
 name, so the row fits at 320px. Anna passes it `position` (open upwards) and a window-sized
 `getPopoverViewport`. Without a viewport, any popover is clamped to `window.__alldoneWorkspaceViewport`
 and the list opened inside the workspace pane, away from its button. The same applies to any other
@@ -1221,7 +1463,9 @@ popup put in the Anna chat pane: pass a viewport.
 keyboard open): the blank second line under the placeholder cost height. `ANNA_COMPOSER_MIN_HEIGHT`
 (24, `AnnaChatComposer.js`) and the `.anna-rich-composer .ql-editor` `min-height` in `anna.css`
 must stay equal: the editor's `scrollHeight` (which includes the CSS min-height) feeds
-`fixedHeight`. Wrapping still grows the field up to `min(240px, 35dvh)`; the empty box is 98px
+`fixedHeight`. Wrapping still grows the field up to `min(240px, 35dvh)`, and never past what a short
+page has left (`ANNA_COMPOSER_MAX_HEIGHT`, 2026-12-27: at 568x320 a long draft pushed + and Send below
+the screen; pinned by `browser-tests/at2739`); the empty box is 98px
 (was 122px). A call's `.anna-call-audio` covers exactly that resting box (AT-2779: no layout jump
 when a call starts or ends), so inside `.anna-composer-field` its summary is ONE 24px row (22px
 meters, label beside the clock); decided with the product owner instead of letting the box grow
@@ -1234,7 +1478,7 @@ project chip (AT-2903; on the field's top edge since AT-3032). The product owner
 "Dont show the project tag in the assistant mode chat input field. Its enough to just select the
 assistant at the top." `AnnaShell` no longer passes `renderProjectSwitcher`, `AnnaConversation` has
 no `.anna-composer-project` slot, and the CSS that reserved room for the chip is gone, so the field
-keeps its chip-less geometry at every width. The assistant picker at the top left is the only
+keeps its chip-less geometry at every width. The assistant picker (now first in the composer's toolbar) is the only
 switch, with the same state and `selectProjectFromChat`. Accepted consequence: a project the
 default assistant answers in can no longer be picked in the chat (the picker lists assistants);
 it is still reached from the assistant line, a jump to another project's chat or the workspace.
@@ -1260,8 +1504,8 @@ assistant. Pinned by the AT-2914 cases in `AnnaConversation.test.js` and `AnnaSh
 
 **Navigation dividers only in Both (AT-3079, 2026-11-17).** Product owner: the "Switched to
 project: …" and "Looking at: …" dividers show only in Beides/Both, never in Anna only. AnnaShell
-passes `showNavigationNotices={shownLayout === 'split'}`, so it follows what the view switch shows
-as pressed: a narrow desktop window or a phone (no Both there) hides them too. It is a render
+passes `showNavigationNotices={shownLayout === 'split'}`, so it follows the layout
+in front: a narrow desktop window or a phone (no Both there) hides them too. It is a render
 filter only: `useAnnaProjectSwitchNotices`/`useAnnaContextNotices` keep recording while hidden, so
 returning to Both brings every divider back with its original time, and what the assistant is told
 (`annaPageContext`) does not depend on it. Activity cards are not affected. `AnnaConversation`
@@ -1381,6 +1625,27 @@ header rows and a one-row workflow bar.
   30–60px to ~100–128px. The enter thresholds in `chatScrollFullscreen.js` were raised (mobile
   120→200, tablet 160→220, desktop 200→240) so that entering cannot immediately satisfy the exit
   condition; `browser-tests/at3307` measures the dropped chrome against the threshold gap.
+- **The task chat also goes compact while its text field is in use (AT-3328, 2026-12-21).**
+  `TaskDetailedView` passes `expandOnInputFocus` to `ChatBoard`; no other chat opts in (topic, goal,
+  contact, user, note, skill, assistant chats and the artifact chat keep the scroll-only rule).
+  `ChatBoard` keeps the scroll decision (`scrollWantsFullscreenRef`, the old `resolveChatFullscreenChange`
+  hysteresis, unchanged) apart from the composer's focus; the layout is the OR of both, so focus
+  leaving falls back to exactly what scrolling would show (blur mid-thread stays compact, blur near
+  an edge restores the header). Focus comes from the Notes controller (`noteEditingFocus.js`)
+  through `ChatDV/useChatInputFocus.js` in **focus-only mode**: only a click/tap into the text or an
+  editing keystroke engages (the composer is focused programmatically on open on desktop, after a
+  quote, a draft hand-off, a mention pick, so focus alone never does; `Tab` switches the detail
+  tabs and does not count), and only focus leaving the composer and anything it opened ends it — a
+  touch swipe of the thread with the phone keyboard up keeps the layout. A focus-driven switch
+  keeps the thread's distance from the newest message in a layout effect (before paint), so the
+  messages next to the composer never move and a thread at the bottom stays there; it also starts
+  the 300ms cooldown so that re-anchor's scroll event cannot flip the layout. The composer is
+  wrapped in a `display: contents` View only in the opted-in chat, so it is never remounted (focus,
+  caret and draft survive). A DV-side collapse while focused suppresses typing-to-expand until the
+  next click/tap (the Notes minimize rule). Pinned by "ChatBoard compact layout while the composer
+  is in use" in `ChatBoard.test.js`, "focus-only mode" in `noteEditingFocus.test.js` and
+  `browser-tests/at3328` (69 checks, desktop + 390px touch). Same Android gap as Notes: a keyboard
+  hidden by the back gesture without a blur keeps the compact header until focus actually leaves.
 - **What stays in the metadata row:** project, task ID, recurrence and estimation chips, Copy link
   and the assistant button. Search, Open view in new window and the default **Project-wide**
   visibility live in the "⋯" menu (`TaskHeaderOverflowButton` → `TaskHeaderOverflowModal`). A
@@ -1395,11 +1660,12 @@ header rows and a one-row workflow bar.
   "Send forward" (the action word is the fallback when a step has no name). On a phone the selector
   drops its "Current step:" prefix and Back becomes an arrow. The full "action: destination" text
   is always the accessible name. The comment popup still
-  uses the stacked `MainButtons` panel, so leave `layout` unset there. Tests:
+  uses the stacked `MainButtons` panel on desktop (in a sheet it takes this bar, on a phone in two rows,
+  AT-3352), so leave `layout` unset there. Tests:
   `CommentPopupWorkflowControls.test.js` (slim bar block), `WorkflowBarButtons.test.js`,
   `TagListSharedActions.test.js`, `TaskHeaderOverflow*.test.js`, `HeaderSharedChat.test.js`.
-- `accessibilityHint` is dropped by react-native-web 0.21. Use `accessibilityState` (`expanded`)
-  or the label instead.
+- `accessibilityHint` and `accessibilityState` are dropped by react-native-web 0.21. Use the
+  `aria-*` props (`aria-checked`, `aria-expanded`) or the label instead. Found in the global search filter chips, whose checked state never reached the DOM (AT-3371).
 
 ## Assistant header focus pick: project-list order, calmer reel (AT-3085, 2026-11-18)
 
@@ -1641,7 +1907,7 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   synchronously so a phone opened its keyboard, which then covered the conversation that just
   opened. `focusChatInput` now focuses only the conversation where `opensOnScreenKeyboard()`
   (`utils/virtualKeyboard.js`: `pointer: coarse` without any fine pointer) holds; a tablet with a
-  trackpad keeps the focus. Focus after sending a message is unchanged.
+  trackpad keeps the focus. A send leaves the focus as it is (AT-3346).
 - **The "+" in the status-bar column.** Where the right inset holds the 56px task action with 8px
   on each side (`isFloatingActionInInsetColumn`, 72px; a landscape iPhone's camera inset is 47–59px),
   the action sits centred in it and the undo bar runs to the right gap. The app tree ends where
@@ -1662,6 +1928,13 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   `SIDEBAR_ROW_HEIGHT` (48, was 56), both in `styles/global.js`; the header is 64px (was 72) with
   16px below it, and the Anna button 6px/8px. On the Duo's inner display Settings ends about 58pt
   higher. `InvitePeopleButton` and `Version` keep their own heights.
+  **The sidebar body reserves exactly the collapse row** (AT-3338): `CustomSideMenu`'s three container
+  styles are `calc(100% - SIDEBAR_ROW_HEIGHT px)`. They kept a literal 56px after the row became 48,
+  and the 8px strip let the floating row's upward shadow (`0 -16px 16px rgba(0,0,0,.56)`, normally
+  hidden under the sidebar's z-index) show as a dark bar that users read as a horizontal scrollbar
+  above "Collapse sidebar". Nothing in the sidebar scrolls sideways (RNW's vertical ScrollView is
+  `overflow-x: hidden`). Pinned by `CustomSideMenu.test.js` and `browser-tests/at3338/` (geometry and
+  real horizontal overflow in Chromium, expanded/collapsed/hover/docked/phone, long names).
 - **Both from about 800px.** Beside the chat Alldone may take its phone layout in its pane, so
   `MIN_ALLDONE_WIDTH` is 360 (a small phone) plus the frame anna.css really draws (10 + 2 + two
   gutters of 8 or 12px); it was 612 plus the old AT-2911 frame, so Both opened from about 1036px
@@ -1755,8 +2028,7 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
 (`hasStatusColumn` = `isFloatingActionInInsetColumn`, the same rule as the "+"):
 
 - **Outer display (phone bar).** `TopBarMobile` drops its row and floats three glass capsules
-  (`StatusColumnBar`): menu (not beside a docked sidebar) with home or the Anna | App switch standing on
-  its end; search, chats, updates and more; gold (`GoldArea vertical`, the coin over its amount, still
+  (`StatusColumnBar`): menu (not beside a docked sidebar) with home; search, chats, updates and more; gold (`GoldArea vertical`, the coin over its amount, still
   `nativeID="goldArea"` for the flying coins). The content gains the row's 56px.
 - **The column's ⋯** (2026-12-14) opens the statistics (done tasks, quota or premium) as a glass panel
   beside the button (`StatusColumnMoreButton`: `AppPopover` with `useSheet={false}`, position left).
@@ -1778,9 +2050,8 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
 - **Inner display (desktop strip/bar).** The strip goes too (2026-12-14, Karsten: "im aufgeklappten
   Modus gibts immer noch die Top-Bar zu sehen"; until then only search, chats and updates moved and the
   row stayed). `AnnaTopStrip` takes the column (`getStripColumnGroups`) and floats three capsules: the
-  view switch standing on its end (Anna, App and Both, icons only), or the home button where the
-  "Anna on top" sidebar has no switch; search, chats, updates and the ⋯ with the statistics panel;
-  gold. Everything but the switch leaves the chat first, as the strip's sides do. The logo stays out
+  Home button; search, chats, updates and the ⋯ with the statistics panel;
+  gold. Everything but Home leaves the chat first, as the strip's sides do. The logo stays out
   (the sidebar has it). The plain desktop `TopBar` (outside AnnaShell) still keeps its row and moves
   only search, chats and updates (`NotificationArea`).
 - **Centred under the system's column, not the inset** (2026-12-14, Karsten: "ein Tick zu weit
@@ -1796,12 +2067,68 @@ and drop the navigation bar. Alldone does the same wherever the right inset hold
   displays, and lifts to `FLOATING_ACTION_COLUMN_BOTTOM_SHORT_LANDSCAPE` (68px) on short landscape
   (678x466) so it clears the physical front camera cutout in the bottom-right corner (2026-12-15).
   The button size is the largest of 44/40/36/32 that fits (`resolveStatusColumnLayout`): 44px fits
-  on both portrait outer display and landscape inner display (including the Anna | App switch). On
+  on both portrait outer display and landscape inner display (menu and Home). On
   short landscape (678x466), Gold folds into the ⋯ glass panel (`goldInMore`, `StatusColumnMoreButton
-showGold`) so navigation + notifications fit at 32px above the lifted "+", and if a 3-button switch
-  or Live Activity still overflows, `StatusColumnBar` caps `maxHeight` to scroll above the "+". A
+showGold`) so navigation + notifications fit above the lifted "+". Where they still do not fit below
+  104 they start higher (`getStatusColumnMinTop`, down to 24, AT-3322) and end a stack gap above the
+  "+"; only with a native top (a Live Activity) that leaves no room does `StatusColumnBar` cap
+  `maxHeight` to scroll, and the phone top bar then keeps its row instead (`rowIfClipped`). A
   change to the capsules' padding, border or gaps must change the model too (`statusColumn.css` and
   `getStatusColumnHeight` agree; `statusColumnLayout.test.js`).
+- **The closed Duo in landscape with the column on the right lost its navigation (AT-3322,
+  2026-12-18).** Karsten's screenshots of the three orientations the iPhone app supports
+  (`Info.plist`: portrait, landscape left and right; no upside down): portrait had the capsules in the
+  column, landscape with the system inset on the left had the top bar row, and landscape with the
+  column on the right (inset about 106, read off the "+" position) had neither: the bar had left its
+  row for the column, the "+" was there, the column empty. Every time, also after a relaunch, in the
+  iOS app. On the device AppNavigator measures 678 − 106 = 572, so the phone navigation applies and
+  the menu joined the switch of that time (one Home button since AT-3356): menu, Anna, App, search, chats, updates, ⋯ need 256px at 32px where
+  104..330 leaves 226, the only screen where the bar became a clipped scroll box (`maxHeight`).
+  Desktop WebKit and Chromium draw that box cut off below the bell (⋯ and the Gold in it out of
+  reach); the device drew nothing at all. The landscape column is empty above the capsules on the
+  device (no clock, ring or camera there in landscape), so they now start higher instead (36px
+  buttons from 46). The project tabs (Aufgaben / Ziele / …) were never affected; they are not the
+  global navigation. Rotation: `useWindowSize` reads the insets at once and after 300ms, and a 180°
+  turn keeps the size, so an inset WebKit publishes later stayed stale until the next turn (the column
+  on the wrong side, or the row beside the column; simulated in WebKit with 900ms late insets);
+  `watchSafeAreaSettling` now checks again 700 and 1500ms after a turn. `TopBarMobile.landscape.test.js`
+  pins the three orientations and rotating both ways; `node browser-tests/at3322/run.js [--webkit]`
+  checks them in a browser (every button whole, on screen, above the "+", no scrolling, taps, ⋯ with
+  Gold, rotation with late insets, Live Activity → row) plus the inner display, a plain iPhone. Not
+  checked on a device: whether 46 is clear of anything iOS draws at the top of that column in every
+  state (with a Live Activity the native top takes over).
+- **Turned 180°: the rail on the left (AT-3322 follow-up, 2026-12-18).** After !1063 Karsten reported
+  the other landscape "still does not work" (screenshot 9B1EBA2E, Anna mode): the inset is on the
+  **left** there (84px blank gutter), and the navigation stood in the top bar row, as designed until
+  then (only a right inset was a column). Asked which part failed, he chose "Rail should be on left",
+  with the "+" at its bottom. `getInsetColumnSide` (`floatingActionLayout.js`) says which side holds a
+  column (the right wins; a landscape iPhone's 47–62px never qualifies). The phone top bar opts in with
+  `useStatusColumn({ leftColumn: 'draw' })`: same capsules, `side: 'left'` with `left` instead of
+  `right`, starting at `STATUS_COLUMN_TOP_LEFT_COLUMN` (68) and ending a stack gap above the "+", which
+  `getFloatingActionPlacement(right, left)` puts at the column's bottom with the 18px gap. Inferred, not
+  measured on the device: landscape iOS draws no clock or ring (none in any landscape screenshot), and
+  the camera that sits bottom-right with the column on the right is top-left after the turn, hence 68
+  at the top and no lift at the bottom. Menu, Anna | App, search … ⋯ fit at 40px, Gold in the ⋯ panel,
+  which opens to the rail's right (`MobileNotificationArea columnSide`). The native column top
+  (`StatusColumnInsetObserver.swift` measures `.right` only) is ignored there: before the shell's next
+  layout it may still hold the right column's value. Detail views keep their header rows on the left
+  (`leftColumn: 'yield'`) but still claim the column, so the list's rail gives way to them as on the
+  right; sheets, `AnnaTopStrip` and the desktop `NotificationArea` ignore a left inset. The undo bar
+  runs to the right gap there too.
+- **Inset changes without an orientation event.** A 180° turn keeps the size (no `resize`), and the
+  timed checks end 1.5s after `orientationchange`. `observeSafeAreaInsets` (`safeAreaInsets.js`, started
+  by `watchSafeAreaSettling`) keeps one hidden probe per side whose only padding is that side's `env()`
+  inset and watches its border box with a `ResizeObserver`; any change runs `checkSafeAreaInsetsChanged`.
+  One probe per side, because left + right stays 84 across the turn. Simulated (Chromium and WebKit,
+  CSS stand-in for `env()`): insets 2.5s late and a turn with no event at all; master left the column on
+  the old side there. Whether iOS WebKit on the Duo publishes late at all is not known.
+  `node browser-tests/at3322/run.js [--webkit]` covers both landscapes in App and Anna mode (taps, ⋯
+  panel beside the rail), rotation with 0/900/2500ms late insets, the silent turn and a stale native top;
+  `TopBarMobile.landscape.test.js` pins the same in Jest.
+- **Claims re-taken in one render go by tree order.** Every claimer whose `wanted` turns true in the
+  same commit (a rotation from a screen without the column) claims in tree order, so a mounted but
+  hidden claimer later in the tree would own the column and draw nothing. Seen only as test pollution
+  (an unmounted test's bar) while writing AT-3322's tests; unmount between such tests.
 - **Status column with a software keyboard (AT-3297).** The floating "+" hides while typing.
   The column can extend to 12px above the keyboard. Use the physical window height minus
   `useVirtualKeyboardInset()` for an overlay keyboard. When iOS shrinks the window, this inset
@@ -1837,7 +2164,7 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   finger and the press is lost. Test: `TopBarMobile.column.test.js`.
 - **Portal like the "+".** The bar is `position: fixed` in `<body>` at `SYSTEM_INSET_PAINT_Z_INDEX + 1`,
   so drawers, sheets and modals cover it. `<body>` is outside `.anna-shell`, so the bar carries
-  `ANNA_THEME_VARIABLES` itself for the view switch. The glass is `color-mix` of `--ad-Surface` with
+  `ANNA_THEME_VARIABLES` itself. The glass is `color-mix` of `--ad-Surface` with
   `backdrop-filter`, so it flips with dark mode.
 - **Status bar text follows the app's colour mode** (2026-12-14). iOS colours the clock, Wi-Fi and
   battery from the device's appearance, so with Alldone set to Dark on a light phone (or Light on a
@@ -1865,6 +2192,17 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   (`StatusColumnBar hidden`): unmounting them unmounted the button and closed its sheet at once, so
   Karsten saw "nothing happens" (2026-12-14). `CopyLinkButton` shows a ✓ for 1.5s after copying: its
   "Link copied" tooltip only opens on a mouse click.
+- **Contact and user headers: the name first (AT-3337, 2026-12-21).** Karsten's screenshot
+  (IMG_0348, outer display) cut a contact's name mid-surname while the job title beside it took the
+  rest of the row: `UserTitle` capped the name at `maxWidth: '50%'` on one unwrapped line
+  (`whiteSpace: 'pre'`). Name and title now share one wrapping row (`flexWrap`, `columnGap: 12`):
+  the name takes up to the whole row and wraps (an unbroken word breaks, `overflowWrap: 'anywhere'`),
+  the title stays beside it where both fit (desktop, unchanged) and otherwise drops to its own line,
+  cut with "…". Both headers are `minHeight: 140` (were a fixed 140 with `overflow: hidden`, which
+  would have cut a second name line); fullscreen sets `minHeight: 0`. SocialText adds 3px above and
+  below each wrapped word, so the name's `lineHeight` is 26 to keep the 32px line pitch; a single
+  word that itself wraps (a long hyphenated part at 320px) has 26px between its own lines.
+  `node browser-tests/at3337/run.js [--webkit]`.
 - **Topic chat on the Duo (2026-12-16).** `ChatDetailedView` shares a single `DetailViewStatusColumn`
   between the header and the composer. The chat board keeps the column in fullscreen mode, with Back
   and Exit fullscreen below the system glyphs. The assistant stays accessible from the composer avatar.
@@ -1929,8 +2267,8 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   divider filled it, and no result showed while typing. `globalSearchSheetLayout.js`
   `keyboardTight` (phone, keyboard up, `maxHeight < 400`) drops the title, divider and × (beside
   the column the × stays, in the column) and shows the chips as one horizontally scrolling row
-  (`SearchFilterChips singleRow`). Hiding the chips as well left Karsten no way to reach "Include
-  archived" and the other filters while typing (2026-12-14). The scrim, a swipe and Escape still
+  (`SearchFilterChips singleRow`). Hiding the chips as well left Karsten no way to reach the
+  archived filter and the others while typing (2026-12-14). The scrim, a swipe and Escape still
   close the sheet, and the full layout returns when the keyboard goes.
   Add Task fits as it is (title, project row, input and buttons in about 265px).
 - **Popup presentation on both Duo orientations (AT-3296).** `isSheetPresentation` uses the
@@ -1946,11 +2284,24 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   `RichCommentModal` stretches its dismiss surface and skips the desktop width and shadow. Its
   focus and deferral rules use the sheet presentation even on a wide display, so an unread chat
   opens for reading. Open topic headers omit the last comment and unread previews at every size.
-  From 640px the project shares a line with the task or topic. Without a status
+  Above 720px of width (`MODAL_SHEET_MAX_SHORT_SIDE`) the project shares a line with the task or
+  topic; narrower it has its own row (AT-3352, below). Without a status
   column a workflow uses the slim bar. Short sheets keep a single input row while typing, with
   tools beside it from 600px and under More below that width. Below 400px of available sheet
   content height the header and thread can scroll independently to keep Send visible. The Duo
   cases in `browser-tests/at3248` exercise an unread chat, the keyboard and sending by touch.
+- **Project on its own row in every portrait comment sheet (AT-3352, 2026-12-23).** Karsten's
+  IMG_0357 is the Duo's inner display upright (669px), where the shared line left the task 427px and
+  cut all three workflow labels ("← O…"). Up to 720px the project stands above the object with ⤢ and
+  × on its row. The rule reads the width only: with a keyboard up 669×585 looks like landscape. A
+  667px landscape phone therefore gets the row too (6px more header).
+  Below 640px of sheet width the three labels do not fit on one line even so. Karsten chose two rows
+  (current step, then Back / Forward at full width) that fold into the task view's compact row while
+  the keyboard is up (`useVirtualKeyboardVisible`), so the thread keeps its height. Both states render
+  the same elements and change styles only: a tap on Forward blurs the editor and unfolds the bar, and
+  must still land. The sheet header clips at the card's edge (`headerInSheet`): the task row breaks out
+  16px for the desktop card and made the sheet draggable 8px sideways.
+  `node browser-tests/at3352/run.js [--webkit]`. Simulated only, not checked on a device.
 - **Add Task on short displays (AT-3282).** Use `useShortSheetStyle()` for the card inside
   the sheet. It reads `contentMaxHeight` after the keyboard, handle and safe areas have been
   deducted. The project and assignee share the title row. From 640px of pane width the actions
@@ -1959,6 +2310,85 @@ showGold`) so navigation + notifications fit at 32px above the lifted "+", and i
   WebKit with German labels, a long title, the status column and the task pickers.
   The date picker uses a list on the outer display, two columns on the portrait inner display
   and three columns at 900px and above.
+- **Overlay padding follows the box the layer renders in (AT-3336, 2026-12-21).** Karsten's
+  IMG_0346: in Assistant mode on the outer display, the "Alldone.app needs to reload" card ran
+  about 10px into the right column (at 74.5 to 391.5 of 466). `ShellInsetPainter` then painted
+  the column navy from the card's band, so the card seemed to reach the screen edge under the
+  capsules. The cause: with the pane hidden behind the chat, `WorkspaceOverlayLayer
+visibleWhenWorkspaceHidden` (reload prompts) and `fullWindow` (the new-day popup) render
+  window-relative (`display: contents`). `useSafeAreaOverlayPadding` still used
+  `getWorkspaceInsets()`, which trims the insets to the hidden pane (0..382). That pane already
+  ends at the column, so the trimmed right inset was 0 and the card was centred on the whole
+  screen. The layer now provides `OverlayWindowScopeContext`
+  (`components/UIComponents/overlayScopeContext.js`). Under it, the hook pads with the screen's
+  own insets (`getWindowSafeAreaOverlayPadding`), so the column is padded on either side. A
+  pane-scoped layer (Both, App below the strip) keeps the trimmed insets; otherwise the pane
+  would get a second 84px gap. `ConfirmPopup` passes `useFixedModalOverlayPadding({ horizontal:
+MODAL_EDGE_GAP })`, a 16px side floor with minimum semantics. The two reload cards
+  (`NotificationModalMandatory`, `NotificationTimeout`) are `maxWidth: '100%'` with `minHeight`
+  instead of a fixed height, so on 320px they shrink and wrap instead of touching the edges.
+  `WorkspaceOverlayLayer.test.js` pins this. `node browser-tests/at3336/run.js [--webkit]` checks
+  14 scenarios: both outer landscapes, the inner display in Assistant and Both, App mode, 320px,
+  a standard iPhone, desktop and dark mode. Each check covers safe bounds, no rail overlap, no
+  clipping or horizontal scroll, no inset strip in the card colour, and that a tap on Refresh
+  reaches the reload. Simulated only (CSS stand-ins for `env()`); not checked on a device.
+
+### The status strip across the top (iPhone Duo inner display in portrait, AT-3318, 2026-12-18)
+
+Turned upright (669×951) the inner display has no right column: the status bar is an 84px strip
+across the top, empty left of the clock and the 5G/Wi-Fi ring (measured on Karsten's screenshot: x
+549–642, y 28–66, centred 48px down like the column's glyphs). Alldone left it empty and drew its top
+bar row below it. Karsten: "nicht oben die ganze graue Leiste mit der Zeit nutzen, sondern diese
+Leiste genauso wie die Seitenleiste. Dann brauchen wir die Top-Navigation wahrscheinlich nicht". He
+chose (2026-12-18) to move the **top bar** there, not the left rail, and to keep the section card
+(Aufgaben / Ziele / Notizen / Mehr with Offen / Workflow / Erledigt) unchanged: its tabs are per
+project and its filters exist nowhere else.
+
+- **`hasStatusRow(insets)`** (`statusColumnLayout.js`): the top inset holds a button with margin (the
+  "+"'s 72px rule) and there is no right column. A plain iPhone's notch/island inset (47–62) never
+  qualifies; where a right column exists it wins.
+- **Opt-in per bar.** `useStatusColumn({ allowRow: true })` returns `row: true` with `top/left/right`
+  from `getStatusRowGeometry`: centred on the clock line (`getInsetColumnRight` measured from the
+  top), from 12px off the left edge to `STATUS_ROW_SYSTEM_WIDTH` (120) + 12px before the right edge.
+  Always 44px buttons and Gold as its own capsule (the strip has the room; no keyboard reaches it).
+  Only `TopBarMobile` asks for it (the bar Alldone shows at 669px, inside AnnaShell's phone layout,
+  also the copy above the chat). Detail views (`DetailViewStatusColumn`) and sheets
+  (`SheetStatusColumn`) keep their own rows there; moving them is a separate decision. `AnnaTopStrip`
+  only shows above 760px, so it never meets the strip.
+- **One row, three slots** (`StatusColumnBar row`, `StatusRowSlot`): Gold (with the menu button
+  before it where a drawer exists) left, home centred, search, chats,
+  updates and ⋯ right, where the old row had them. The outer slots grow from zero (`width: 0` +
+  `flex-grow`, never `flex-basis`) with `min-width: max-content`. The ⋯ panel opens below the button
+  (`panelPosition="bottom"`).
+- **The same claim stack** as the column: the row and the column never coexist (a rotation moves
+  every claimer from one to the other), and the bar behind the chat stays out as before.
+- **A Live Activity in the strip (AT-3377, 2026-12-27).** Karsten's Wolt delivery (IMG_0835) covered the
+  bell and the ⋯: iOS puts the pill at the strip's right edge and pushes the clock and ring left (the
+  clock starts at x 474 instead of 549), and no `env(safe-area-inset-*)` changes. The 120px were fixed,
+  and `StatusColumnInsetObserver.swift` measured only the right column. It now also measures the strip
+  (`edgeInsets(for: .bar(onEdge: .top)).right` on iOS 27.2+, `.occlusion` regions in the strip's right half
+  on 27.1+, the wider one) and publishes it as `window.__alldoneStatusRowSystemWidth`, with the same
+  event and in `getStatusColumnTop`'s `rowSystemWidth`. `getStatusRowGeometry` takes iOS's own 24px
+  clearance off (`STATUS_ROW_NATIVE_CLEARANCE`), since the reading without a Live Activity is 144 (measured
+  by others on a Duo with iOS 27.2.1, github.com/tophatch/swift-pwa/issues/359), i.e. the glyphs' 120 + 24:
+  the usual layout does not move a pixel, and a reading never brings the row closer to the clock than
+  usual. Where the rest of the strip is narrower than the capsules (`getStatusRowMinWidth`), the bar
+  returns to its own row below the strip (`rowIfClipped`).
+    - **No reading, no change** (decided with Karsten): older shells, Safari and the PWA keep the 120px and
+      so the overlap. The fix needs a new shell build; OTA brings only the web half.
+    - **Not checked on a device or simulator:** that both APIs grow with a Live Activity in the strip as
+      they do in the column, and the 24px clearance then. The Swift code was compiled only against
+      stubs. To check: `window.__alldoneStatusRowSystemWidth` is 144 without and about 219 with the
+      delivery.
+- **Not checked on a device yet:** whether iOS delivers taps in that strip to the web view or keeps
+  them for its tap-to-scroll-to-top. The column's buttons sit below the glyphs; these sit beside them.
+  WebKit itself receives them (browser test). If the device keeps them, fall back by dropping
+  `allowRow`.
+- `node browser-tests/at3318/run.js [--webkit]` checks the row in the strip (bounds, 44px targets, no
+  overlap with each other or the clock, taps, ⋯ panel, light and dark, inside and outside AnnaShell)
+  and that a plain iPhone keeps its row, the outer display and inner landscape keep the column, and
+  desktop has neither, and a simulated Live Activity (start, end, too little room).
+  `TopBarMobile.row.test.js` and `statusColumnLayout.test.js` pin the rules.
 
 Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.config.json`
 (gitignored, rewritten by `cap copy` and by `build-web-webpack`'s OTA step) at
@@ -1966,3 +2396,47 @@ Local check in the iPhone Duo simulator: point `ios-app/ios/App/App/capacitor.co
 (`isLocalBrowser` excludes it), and a previous OTA bundle on the simulator overrides `server.url`
 until the app is uninstalled. A webpack live reload inside the simulator's shell often blanks the
 app or opens Safari with the error overlay: relaunch the installed app after an edit instead.
+
+## One-tap clear × in every text field (AT-3314, 2026-12-17)
+
+Every editable text field that holds text shows a × that empties it in one click or tap; it is
+hidden while the field is empty or read-only. Product decisions (Karsten): all entry fields
+except documents (the note body, artifact/code editors keep none); visible whenever there is
+text, not only on focus or hover, so it really is one tap on an iPhone; it clears at once, with
+no confirmation, and Cmd/Ctrl+Z brings the text back.
+
+- **One button**: `components/UIControls/ClearTextButton.js`. It is a plain DOM
+  `<button type="button">` (never submits a form) labelled `translate('Clear text')`. It cancels
+  `mousedown` so a click does not blur the field first, because inline task titles and artifact
+  fields save or close on blur. It handles Enter/Space on keydown and swallows the key: a native
+  Enter would click on keydown, and its keypress would then land in the field the clear just
+  focused. The key would also reach document-level Enter handlers (ChangeTextFieldModal saved
+  on it before the fix). It imports nothing from 'react-native', so the shim can use it.
+- **Quill inputs** (`CustomTextInput3`, ~70 call sites): the × sits in its own 24px band left of
+  the in-field + and mic (`clearInputText.js` holds the geometry), and the editor's right padding
+  for it is set inline with `!important` for as long as the field is editable. The clear is
+  `clearQuillText`: `deleteText(0, length - 1, 'user')`. That is a single `delete` op, so it
+  runs onChangeText(''), lands in the undo stack, and carries **no inserted '\n'**. Never use
+  `setContents` for it: title inputs treat an inserted breakline as Enter
+  (`forceTriggerEnterActionForBreakLines`) and would submit. Opt out with `hideClearButton`.
+  The band centres the × on the FIRST text line. Its default `top: 6` assumes the shared ~5px editor
+  padding; a host that removes that padding passes `clearButtonTop`. The Anna composer (`padding: 0`
+  in `anna.css`) passes 0: with 6 the × hung 6px low, cut off by the 24px field and close to Send
+  (AT-3370). Pinned by `AnnaChatComposer.test.js` and `browser-tests/at3370`.
+- **react-native `TextInput`** (~55 files): `utils/WebShims/reactNative.js` exports
+  `clearableTextInput.js`, which wraps every TextInput in a View. That View takes the placement
+  keys of the style (margins, flex, width limits, absolute position); the input keeps its look,
+  plus `paddingRight + 28` while editable. The clear goes through `document.execCommand('delete')`
+  on the selected native field, which gives a real `input` event (React onChange → onChangeText)
+  and a native undo entry. The fallback (jsdom) is the native value setter plus an `input` event.
+  Opt out with `clearButtonMode="never"`, only for fields that draw their own × (wiki search,
+  assistant switcher). Jest maps react-native to `__mocks__/react-native.js` (plain
+  react-native-web), so app tests never see the wrapper; it is tested in
+  `clearableTextInput.test.js`.
+- **Native `<input>`**: the Anna project search uses the shared button and hides the
+  browser's own search ×. `AnnaBrowserWorkspace`'s input relays keys to a remote browser and
+  keeps none.
+- **Verifying locally**: a build in a VM whose `node_modules` was not patched crashes at load
+  with `Cannot read properties of undefined (reading 'propTypes')`, thrown from RNGH
+  `createNativeWrapper(DrawerLayoutAndroid)`. Run `cp -R -f replacement_node_modules/* node_modules/` first,
+  as CI does.

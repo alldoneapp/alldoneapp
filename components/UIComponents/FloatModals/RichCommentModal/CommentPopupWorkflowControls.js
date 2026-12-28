@@ -21,13 +21,15 @@ import {
     StatusColumnSlot,
     StatusColumnSlotsContext,
 } from '../../../TopBar/StatusColumn/DetailViewStatusColumn'
-import { useModalShellPresentation } from '../../ModalShell/ModalShellContext'
+import { ModalShellContext, useModalShellPresentation } from '../../ModalShell/ModalShellContext'
+import { MODAL_SHEET_BREAKPOINT } from '../../../styles/modals'
 import { SHEET_COLUMN_ACTIONS } from '../../ModalShell/SheetStatusColumn'
 import { getWorkflowStepName } from '../../../WorkflowModal/workflowNavigation'
 import Icon from '../../../Icon'
 import styles, { colors } from '../../../styles/global'
 import { translate } from '../../../../i18n/TranslationService'
 import useOnHover from '../../../../hooks/UseOnHover'
+import useVirtualKeyboardVisible from '../../../../hooks/useVirtualKeyboardVisible'
 import { interceptCalendarTaskCompletion } from '../../../../utils/meetingReview/meetingReviewCompletionPopup'
 
 const CHAT_APPEARANCE = 'chat'
@@ -162,7 +164,7 @@ export default function CommentPopupWorkflowControls({
     /**
      * AT-3081 — `'bar'` collapses the controls into one slim row for the task detailed view:
      * the current-step selector (which expands the step list below it) with compact Back /
-     * Forward buttons beside it. A sheet without a status column uses the same row.
+     * Forward buttons beside it. A sheet without a status column uses the same row, on a phone in two rows.
      */
     layout,
 }) {
@@ -183,6 +185,19 @@ export default function CommentPopupWorkflowControls({
     const inSheetColumn =
         layout !== WORKFLOW_CONTROLS_LAYOUT_BAR && !chatAppearance && !!columnSlots?.nodes?.[SHEET_COLUMN_ACTIONS]
     const barLayout = layout === WORKFLOW_CONTROLS_LAYOUT_BAR || (inSheet && !chatAppearance && !inSheetColumn)
+    // AT-3352: on a phone the three labels do not fit on one line. The sheet's bar takes two rows (the
+    // current step, then Back / Forward) and folds into the compact row of the task view while the
+    // keyboard is up, so the thread keeps its room. Same elements in both, only the styles change: a
+    // tap on Forward that closes the keyboard must still land on it.
+    const sheetWidth = useContext(ModalShellContext)?.sheetWidth
+    const phoneSheetBar =
+        barLayout &&
+        layout !== WORKFLOW_CONTROLS_LAYOUT_BAR &&
+        Number.isFinite(sheetWidth) &&
+        sheetWidth < MODAL_SHEET_BREAKPOINT
+    const keyboardVisible = useVirtualKeyboardVisible()
+    const stackedBar = phoneSheetBar && !keyboardVisible
+    const narrowBar = barLayout && (narrow || (phoneSheetBar && keyboardVisible))
 
     useEffect(() => {
         submittingRef.current = false
@@ -311,6 +326,7 @@ export default function CommentPopupWorkflowControls({
                 chatAppearance && selectorHovered && !controlsDisabled && localStyles.chatSelectorButtonHover,
                 narrow && !barLayout && localStyles.narrowSelectorButton,
                 barLayout && localStyles.barSelectorButton,
+                stackedBar && localStyles.stackedSelectorButton,
                 controlsDisabled && localStyles.disabled,
             ]}
             onPress={() => setSelectorOpen(open => !open)}
@@ -340,7 +356,7 @@ export default function CommentPopupWorkflowControls({
                 numberOfLines={narrow && !barLayout ? 2 : 1}
             >
                 {/* On a phone the bar has no room for the "Current step:" prefix. */}
-                {barLayout && narrow
+                {narrowBar
                     ? currentStepLabel
                     : translate('Current workflow step with name', { step: currentStepLabel })}
             </Text>
@@ -429,13 +445,14 @@ export default function CommentPopupWorkflowControls({
                 testID="comment-popup-workflow-controls"
                 style={[localStyles.container, chatAppearance && localStyles.chatContainer, localStyles.barContainer]}
             >
-                <View testID="workflow-step-bar" style={localStyles.barRow}>
+                <View testID="workflow-step-bar" style={[localStyles.barRow, stackedBar && localStyles.stackedBarRow]}>
                     {selector}
                     <WorkflowBarButtons
                         onDonePress={moveTask}
                         currentStep={targets.currentStep}
                         disabled={controlsDisabled}
-                        narrow={narrow}
+                        narrow={narrowBar}
+                        fullWidth={stackedBar}
                         backwardStepName={backwardStepName}
                         forwardStepName={forwardStepName}
                         hideForwardButton={targets.forwardStepId == null}
@@ -529,6 +546,16 @@ const localStyles = StyleSheet.create({
         marginBottom: 0,
         minWidth: 0,
         width: 'auto',
+    },
+    // `flex` works along the row; in the column it would size the height instead.
+    stackedBarRow: {
+        alignItems: 'stretch',
+        flexDirection: 'column',
+    },
+    stackedSelectorButton: {
+        flex: 0,
+        marginBottom: 8,
+        width: '100%',
     },
     barStepList: {
         marginBottom: 0,

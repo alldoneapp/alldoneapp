@@ -148,6 +148,20 @@ labels are empty until permission has been granted once, hence the opt-in "Show 
 The failure message had to change too: naming only the device we recorded from reads as an
 accusation to someone who picked a different one in macOS, and it sends them to the one place that
 cannot fix it — it now says the microphone is the **browser's** choice and points at the picker.
+
+**The learned device is a rescue, never the starting point (2026-12-22).** It used to be opened
+first, ahead of the browser's choice. Karsten had AirPods set in macOS and in Chrome's microphone
+setting, and dictation still recorded "MacBook Pro Microphone" and reported no speech: the walk had
+once learned the built-in mic, and `devicechange` only retires that record while a page is open, so
+AirPods connected with the tab closed never cleared it. The built-in mic then delivered silence while
+the output ran on the AirPods. Now `acquireDictationStream` always measures the browser's choice
+first (with the normal processing unless the learned raw mode belongs to that very device). Only
+when it is dead does it try the learned device (one pinned raw acquisition, before the raw retry of
+the browser's choice and before the walk); a learned device that is gone or silent then is
+forgotten. Cost: nothing on a working microphone, one ~350 ms probe more when the browser's choice
+is the broken one. An explicit device in Settings still wins over everything and is never walked
+away from. Pinned by the three tests after "the walk stops after MAX_FALLBACK_DEVICES" in
+`hooks/rambleMicCapture.test.js`.
 The reporting user confirmed both halves: Chrome's site-settings microphone was pinned to
 "MacBook Pro Microphone", and he was in the **installed PWA**, whose entry is separate from the
 browser tab's. He also could not open DevTools — which is why `rambler.lastDevice` records the
@@ -157,7 +171,7 @@ row reading "System default" teaches a mis-pinned user nothing.
 Pinned by `components/UIControls/RambleButton.test.js` (message branch) plus the device blocks in
 the three suites above.
 
-## Dictation gets a light-to-medium edit, nothing cut (AT-3105, AT-3127, AT-3253)
+## Dictation gets a light-to-medium edit, nothing cut (AT-3105, AT-3127, AT-3253, AT-3339)
 
 The rambler's LLM cleanup (`functions/Assistant/ramblerCleanup.js`) has been tuned in both
 directions, and both ends failed. Originally it asked for "clear, coherent, well-written" text,
@@ -189,6 +203,21 @@ decision: no special rules or thresholds. `processRamble` still returns the raw 
 the cleanup throws or comes back empty (billing transcription only), with no retry. The per-target
 layout rules are unchanged. `ramblerCleanup.test.js` pins the prompt, fails if the AT-3105 verbatim
 wording or the restructuring permission returns, and fails if any prompt part asks for brevity.
+
+**AT-3339 (2026-12-24) removed the misheard-word rule and fenced the content.** The kept dictation
+samples (15 takes, Scribe v3 Live with a Deepgram comparison) showed the transcripts right and Luna
+changing the content in 3 of 10 takes: an unclear sentence asking for the input to keep focus came
+out as the opposite request with an invented "visible", the English half of a code-switched sentence
+was dropped, and words were added that were never said. The AT-3253 sentence "where a word does not
+fit, replace it with the word the speaker most likely meant" invited exactly that guessing. The
+prompt now says: an edit of the wording, never of the content; every request, statement, negation
+and condition must keep its meaning; parts in another language stay as spoken; the transcript is
+usually right, so only glossary spellings are corrected; an unclear passage stays close to the
+transcript instead of being guessed. Edit strength, smoothing and the per-target rules are
+unchanged, so this is not a return to the AT-3105 near-verbatim wording (the test still forbids it).
+Reasoning stays `none`; it was not tested because the comparison had no OpenAI key, and the errors
+traced to the instruction, not to missing reasoning. Pinned by the AT-3339 test in
+`ramblerCleanup.test.js`, which also fails if the misheard-word rule returns.
 
 ## Holding the floating "+" is a hold on the add-task mic (AT-2823)
 
@@ -311,6 +340,19 @@ mixed-language sentence cannot be represented by picking one language. Detection
 `language`, so the two must never both be set. The accepted trade-off is that a language outside
 those ten transcribes worse than it did under detection; the logged `detectedLanguages` is what
 makes that visible if it ever happens.
+
+**Dictation now asks for the app language, meetings keep `multi` (2026-12-21).** Karsten found
+German dictation quality poor. `multi` is the ten-language code-switching model and is weaker on
+plain German than Nova-3's monolingual model. So `processRamble` resolves
+`resolveDeepgramLanguage(appLanguage)` (the same value AT-3335 hints with and the cleanup prompt
+reads: the client's `language`, else `users/{uid}.language`): `en`/`de`/`es` (region suffix allowed)
+get the monolingual model, anything else keeps `multi` (plus the AT-3335 hint, see below). Still an explicit language, so `keyterm` keeps working, and
+`detect_language` stays banned. The keyterm-free retry and the empty-dictation retry keep the same
+language. Meeting transcription passes no language and keeps `multi`. The trade-off: a user whose
+app language differs from the spoken language (English UI, German speech) now gets a wrong-language
+model; the `deepgramLanguage` and `transcriptConfidence` fields in the `[processRamble] timing` log
+make that visible. Pinned by the `dictation language` blocks in `deepgramTranscribe.test.js` and
+`processRamble.test.js`. The samples below exist to judge this change and the next model choice.
 
 **Failure is absorbed, not predicted.** Keyterm support per detected language is not documented, and
 a rejected parameter would take down dictation for whoever speaks that language — far worse than
@@ -452,6 +494,128 @@ line exists to tell apart. Pinned by `functions/shared/voiceVocabularyTerms.test
 repeat the Deepgram call inline with its own copy of the options; it now calls
 `transcribeAudioBase64`, so the model, formatting and vocabulary cannot drift between the two paths.
 
+## Dictation language hint (AT-3335, follow-up to AT-3333)
+
+> **Superseded for en/de/es on 2026-12-21.** Karsten chose the monolingual Nova-3 model of the app
+> language over `multi` + hint (see "Dictation now asks for the app language" above). The hint code
+> stays: `processRamble` passes it only when `resolveDeepgramLanguage` returned `multi`, and
+> `buildTranscriptionOptions` attaches it only under `multi`. With today's two allowlists (both
+> `de`/`en`/`es`) no hint reaches the wire; it becomes live again if a language is hinted but not
+> given its own model. The comparison script below and the kept dictation samples are how to decide
+> between the two on real audio.
+
+AT-3333 found that the app language the client sends to `processRambleSecondGen` (`language`, from
+`loggedUser.language`) reached the cleanup prompt but never Deepgram. Microphone dictation now also
+sends it as Nova-3's **`language_hint`**, on top of `model=nova-3&language=multi`, which stays the
+default. A hint biases the per-word language detection without restricting it, so English technical
+terms can still come through.
+
+- **Scope: microphone dictation only.** `transcribeAudioBase64` takes `languageHint` as an opt-in
+  option, and only `processRamble` passes it. Meeting/note transcription, WhatsApp and live calls send
+  the exact request they sent before. `transcribeMeeting.test.js` pins that a meeting chunk passes
+  only the audio.
+- **Strict allowlist: `DICTATION_LANGUAGE_HINTS = ['de', 'en', 'es']`,** the app's UI languages, each
+  in Deepgram's Nova-3 multilingual hint table (https://developers.deepgram.com/docs/nova-3-language-prompting,
+  checked 2026-12-21). `resolveDictationLanguageHint` takes the base code (`de-DE`, `de_AT` → `de`) and
+  returns null for anything missing, malformed or not listed. Null means `multi` with no hint, as
+  before. The code outside the table is the dangerous case: Deepgram fails the **whole** request with
+  HTTP 400 `INVALID_QUERY_PARAMETER`. Exactly one hint is sent, the user's own app language. No `en` is
+  added next to `de` without test evidence; Deepgram's advice for code-switching is "hint every
+  language you expect, or send no hints".
+- **SDK ≥ 5.16 is required.** `language_hint` became a request field of
+  `listen.v1.media.transcribeFile` in `@deepgram/sdk` 5.16; 5.7.0 dropped it **silently**. The SDK was
+  raised to 5.24.0 for this. Before downgrading the SDK, check that the wire test still sees
+  `language_hint` in the URL.
+- **Bounded retry without the hint.** A 400 is blamed on the hint unless its error text names
+  `keyterm` and not the hint. Then the request is retried once without the hint, keeping the keyterms.
+  A second 400 still takes the existing keyterm fallback, and a keyterm-named 400 drops the keyterms
+  but keeps the hint. Each fallback fires at most once, so there are three requests at most. 401, 403,
+  429, 5xx and transport errors never trigger the hint retry. The empty-dictation retry reuses the
+  accepted configuration and never re-sends a rejected hint.
+- **Observability:** `[processRamble] timing` adds `languageHintRequested`, `languageHint` (what the
+  final transcript used), `languageHintFallback`, and `languagesHinted`, which is Deepgram's
+  `languages_hinted` echo. A sent hint with `languagesHinted` `[]`/`null` means it was accepted but
+  **ignored**. That is the signal to watch for on the EU endpoint, whose `language_hint` support is
+  not documented.
+- **Pre-rollout comparison, still open:** `functions/Notes/eval/compareDictationLanguageHint.js` runs
+  `multi`, `multi+hint=de` and `de+keyterms` on the same recordings and writes the raw transcripts,
+  WER and the English terms that survived to one HTML report. Its input is either labeled test
+  recordings of `dictationHintSentences.de.json` or real dictations only with
+  `--confirm-real-dictations`. The `--dry-run` mode prints the request URLs without a key.
+
+## Kept dictation samples for model comparisons (2026-12-21)
+
+To compare transcription models and settings on real audio, `functions/Assistant/dictationSamples.js`
+keeps each dictation of the accounts in `DICTATION_SAMPLE_USER_IDS` (only Karsten's, his decision;
+widening it is a privacy change that needs consent and a privacy-policy note). Everyone else's
+dictation is still neither stored nor logged.
+
+- **What:** the audio in the default bucket at `dictationSamples/{uid}/{sampleId}.{webm|m4a}`, and a
+  document `dictationSamples/{sampleId}` with `rawTranscript` (Deepgram), `cleanedText` (after the
+  LLM), `transcription` (model, language, detected languages, confidence, keyterm count/fallback,
+  Deepgram request id), `cleanup` (model key, failed), `appLanguage`, `targetKind`, `timings` and
+  `audio` (path, bytes, mime type, client duration, `saveError` if the upload failed). Empty
+  transcripts are kept too (`rawTranscript: ''`): those are the takes most worth re-running.
+- **Who can read it:** only the Admin SDK. Neither the storage folder nor the collection is matched by
+  `storage.rules` / `firestore.rules`, so both are denied to every browser.
+- **Retention:** 30 days. `expiresAt` is set on write; the daily `cleanupExpiredDictationSamples`
+  (03:30 UTC) deletes expired documents with their audio, then any audio file older than 30 days that
+  no document points to.
+- **Never costs the dictation:** `saveDictationSampleBounded` runs beside the Gold settlement, waits
+  at most 8 s, never throws and logs no dictated words.
+
+Pinned by `functions/Assistant/dictationSamples.test.js` and the `dictation samples` block in
+`processRamble.test.js`.
+
+## Optional engine: ElevenLabs Scribe v3 Live (2026-12-21, v3 since 2026-12-22)
+
+**Model:** `scribe_v3_live` since 2026-12-22 (started on `scribe_v2_realtime` one day earlier;
+Karsten's call). Same price, token endpoint and message protocol, so only `SCRIBE_MODEL_ID` and the
+labels changed. A live check with a German clip and keyterms worked with `commit_strategy=vad`;
+v3's new `turn_prediction` strategy closed the socket with 1006 in that check, so the client keeps
+`vad`. The model id reaches the browser through the session callable, never hard-coded there.
+
+Settings → Customizations → "Dictation transcription" (`users/{uid}.dictationTranscriptionProvider`,
+`'deepgram'` default or `'scribe'`, row `DictationTranscription.js`). With Scribe the browser streams
+the microphone to ElevenLabs while the user speaks, so the transcript exists when they stop and only
+the cleanup is left. The recording is still made and uploaded as before: it is the fallback and it
+feeds the kept samples.
+
+- **Token, never the key:** `processRambleSecondGen({ scribeSession: true })` (handler
+  `createScribeRealtimeSession` in `functions/Assistant/scribeRealtime.js`) checks auth and the Gold pre-check, mints a single-use token (`POST /v1/single-use-token/realtime_scribe`,
+  `xi-api-key`, `max_session_duration_seconds=330`), records `scribeSessions/{sessionId}` (Admin SDK
+  only) and returns token, model `scribe_v3_live`, the app language (`de`/`en`/`es`, else Scribe
+  detects) and up to 100 keyterms / 1000 chars from the shared dictation vocabulary. Needs
+  `ELEVENLABS_API_KEY` in the functions env (`envFunctionsHelper.js`, GitLab `GOOGLE_FUNCTIONS_ENV_*`).
+- **One function, one cold start (2026-12-22):** the token used to come from a callable of its own,
+  `createScribeRealtimeSessionSecondGen`. That second function was never warmed, so a cold start
+  delayed `session_started` by seconds and a short take could hit the 5 s start timeout and fall back
+  to Deepgram. The token now comes from `processRambleSecondGen`, which the recording start already
+  warms (`warmRambleBackend`), and the separate callable is gone (it was never in production). Do not
+  split it out again without warming it too.
+- **Browser (`utils/scribeLiveTranscription.js`):** starts with the take in `useRambleRecorder` on the
+  same stream; an AudioWorklet (ScriptProcessor fallback) taps the mic, a linear resampler makes
+  16 kHz Int16, 250 ms chunks go over `wss://api.elevenlabs.io/v1/speech-to-text/realtime` with
+  `commit_strategy=vad`. Audio captured before `session_started` is buffered (the token callable can
+  be cold). `finish()` sends the final `commit: true` and waits for the last `committed_transcript`
+  (1.2 s if nothing was pending, else 4 s). It never throws: no session → `null`; an error mid-take →
+  the session id with empty text, because an incomplete live transcript must not replace the recording.
+- **Server (`processRamble`):** `liveTranscription` is consumed once per session by its owner within
+  15 minutes (`consumeScribeSession`, a transaction). A valid session with text skips Deepgram; an
+  invalid session, empty text or a failed check falls back to Deepgram on the uploaded audio.
+- **Billing:** the session's server-measured wall-clock time (start of session to submission, capped
+  at 330 s) at `SCRIBE_GOLD_PER_SECOND` = 0.03 (1.8 Gold/min) plus the cleanup tokens, as one
+  `rambler` transaction. Wall clock is an upper bound of what ElevenLabs bills (it bills open session
+  seconds) and the client cannot shorten it. Deepgram stays 0.02 (1.2 Gold/min). The premium is a
+  product decision, not cost: Scribe lists at about $0.22/h + $0.05/h keyterms, similar to Nova-3.
+  A Scribe session with empty text is billed and the Deepgram fallback is billed too.
+- **Comparison:** for accounts that keep samples, a Scribe take also runs through Deepgram (unbilled,
+  bounded by the sample save) and lands in the sample's `comparison` field.
+- Pinned by `scribeRealtime.test.js`, the `Scribe realtime transcript` block in `processRamble.test.js`,
+  `utils/scribeLiveTranscription.test.js`, the `Scribe live transcription` block in
+  `useRambleRecorder.test.js` and `DictationTranscription.test.js` (which also keeps the shown Gold
+  rates equal to the server's).
+
 ## Rambler dictation latency optimizations (2026-12-09)
 
 Because no Cloud Function keeps `minInstances` (`cloud-cost.md`), a cold dictation previously paid
@@ -540,3 +704,41 @@ posts (`meetingPcmPeak`), with no second analyser and no second microphone. Pinn
 simulated recorder) by `browser-tests/at3251/run.js`. Not verified by any of them: whether a real
 iPhone's AudioContext reports `running` during a dictation. If it does not, the pill shows the
 honest "unavailable" state instead of moving bars.
+
+## Note microphone: a transcript that is not in the note is an insert failure, not a transmission failure (AT-3218)
+
+`useMeetingRecorder` → IndexedDB queue (`utils/meetingQueue.js`) → `transcribeMeetingAudio` →
+`insertMeetingTranscript` (Yjs, through y-quill) → `persistMeetingChunk` upload. The reported
+"Aufnahme beendet · Transkription ausstehend … Übertragung oder Transkription ausstehend" after a
+7-second take was NOT the server: production logs showed every chunk answered 200 with text. The
+transcript is written through Yjs, so y-quill hands Quill the change with the binding as source and
+`NotesEditorView.handleChange` treats it as a REMOTE change; its `storeInitialUserMentions` read
+`op.insert.mention` off every op and threw a TypeError on the `retain` op every insertion not at
+index 0 carries. Yjs rethrows observer errors out of `transact`, so every chunk failed once, the
+banner showed the catch-all text (an unknown code), and the backoff grew with every chunk.
+Rules now:
+
+- Read embeds from a change Delta only through `insertedMentions` (`noteDeltaWork.js`); `retain`
+  and `delete` ops have no `insert`. The same bug had broken every collaborator edit since AT-2340.
+- `insertMeetingTranscript` reports success when the error came AFTER its transaction committed
+  (text and marker are in the note), so a broken editor listener cannot strand a chunk; a failure
+  inside the transaction (`note-pending`) still throws and leaves no marker.
+- `drainMeetingQueue` turns an exception from `persist` into `note-insert` (own banner text "Transkript
+  liegt vor, konnte aber noch nicht eingefügt werden"), keeping audio AND transcript queued, so a
+  retry never transcribes again. `note-pending` (a `false` from persist) is unchanged.
+- A pass that inserted chunks retries at the base delay; only passes without progress back off.
+- The real cause is logged (`Meeting transcription queue will retry`), the banner only shows a category.
+
+Pinned by `hooks/useMeetingRecorder.test.js`, `utils/meetingQueue.test.js`,
+`meetingNotePersistence.test.js`, `noteDeltaWork.test.js`, `NoteRecordingButtons.test.js` and
+`browser-tests/at3218/run.js` (real note screen in Chromium, generated audio, simulated callable).
+
+**The toolbar under the banner (same ticket).** The toolbar container is a plain div in the editor's
+flex column; with the banner its height is `auto`, and with the app's `flex-basis: auto !important`
+reset a long note squeezed it to its 76px min-height, painting the editor over the buttons. It is
+`flexShrink: 0` now. Past the last AT-2427 fold the bar wraps (`[data-note-editor] #toolbar`), and
+`measureToolbarWidths` counts wrapped groups as overflow so the bar does not expand back into it; the
+editor avatars sit in a `width: 0; flex-grow: 1` slot so they never force a row of their own. On
+phones from 390 to 402px (358 to 370px inside the page gutter) the "more" menu (⋮) is what wraps: the
+text starts 32px lower, and before the fix that menu was past the right edge and unreachable. A
+browser harness must include the index.html reset to see this; without it nothing shrinks.

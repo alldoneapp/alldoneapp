@@ -211,11 +211,13 @@ describe('FeedsGlobalList "show more" with a capped listener', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
 
         try {
-            renderList(makeFeeds(1), { counterNewFeedsData: [{ id: 'new-feed' }] })
+            const tree = renderList(makeFeeds(1), { counterNewFeedsData: [{ id: 'new-feed' }] })
             await act(async () => {
                 await Promise.resolve()
             })
             expect(processInitialFeeds).toHaveBeenCalledTimes(1)
+            // Ghost rows while it waits, not an empty card under the project header.
+            expect(tree.root.findAllByType('FeedsListSkeleton')).toHaveLength(1)
 
             await act(async () => {
                 jest.advanceTimersByTime(500)

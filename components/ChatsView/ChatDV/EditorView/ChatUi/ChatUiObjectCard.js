@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 
 import { colors } from '../../../../styles/global'
 import Icon from '../../../../Icon'
@@ -7,17 +7,14 @@ import { translate } from '../../../../../i18n/TranslationService'
 import { OBJECT_CARD_TYPES } from './chatUiModel'
 import ChatUiArtifactCard from './ChatUiArtifactCard'
 import { taskCardStateOf, taskWorkflowStatusText } from './chatUiTaskWorkflow'
+import ChatUiOpenLink from './ChatUiOpenLink'
+import { CHAT_UI_ACCENT, CHAT_UI_MUTED } from './chatUiColors'
 
 // Lazy for the same reason as chatUiReply.js: tests that render a message need no Firebase client.
 const tasksBackend = () => require('../../../../../utils/backends/Tasks/tasksFirestore')
 const goalsBackend = () => require('../../../../../utils/backends/Goals/goalsFirestore')
 const firestoreBackend = () => require('../../../../../utils/backends/firestore')
 const contactsBackend = () => require('../../../../../utils/backends/Contacts/contactsFirestore')
-const openInApp = path => {
-    const URLTrigger = require('../../../../../URLSystem/URLTrigger').default
-    const NavigationService = require('../../../../../utils/NavigationService').default
-    URLTrigger.processUrl(NavigationService, path)
-}
 const dvLink = (projectId, objectId, collection) =>
     require('../../../../../utils/LinkingHelper').getDvMainTabLink(projectId, objectId, collection)
 
@@ -93,16 +90,16 @@ function ChatUiStoredObjectCard({ objectType, projectId, objectId }) {
             ? taskWorkflowStatusText(taskCardStateOf(projectId, object), currentUserId())
             : ''
     return (
-        <TouchableOpacity
+        // AT-3317: a real link, so it opens the object the same way in every chat (ChatUiOpenLink).
+        <ChatUiOpenLink
             style={styles.row}
-            onPress={() => openInApp(dvLink(projectId, objectId, type.collection))}
-            accessibilityRole="link"
+            path={dvLink(projectId, objectId, type.collection)}
             accessibilityLabel={
                 workflowStatus ? `${titleOf(objectType, object)}. ${workflowStatus}` : titleOf(objectType, object)
             }
             testID="chat-ui-object-card"
         >
-            <Icon name={done ? 'check-circle' : type.icon} size={16} color={done ? colors.Text03 : colors.Primary100} />
+            <Icon name={done ? 'check-circle' : type.icon} size={16} color={done ? colors.Text03 : CHAT_UI_ACCENT} />
             <View style={styles.body}>
                 <Text style={[styles.title, done && styles.doneTitle]} numberOfLines={2}>
                     {titleOf(objectType, object)}
@@ -114,7 +111,7 @@ function ChatUiStoredObjectCard({ objectType, projectId, objectId }) {
                 )}
             </View>
             <Text style={styles.open}>{translate('chat_ui_open_object')}</Text>
-        </TouchableOpacity>
+        </ChatUiOpenLink>
     )
 }
 
@@ -157,7 +154,7 @@ const styles = StyleSheet.create({
     },
     mutedText: {
         marginLeft: 8,
-        color: colors.Text03,
+        color: CHAT_UI_MUTED,
         fontSize: 13,
     },
     // Grows from zero (index.html resets flex-basis to auto, see CLAUDE.md), so a long title wraps
@@ -182,7 +179,7 @@ const styles = StyleSheet.create({
     },
     open: {
         marginLeft: 8,
-        color: colors.Primary100,
+        color: CHAT_UI_ACCENT,
         fontSize: 13,
     },
 })

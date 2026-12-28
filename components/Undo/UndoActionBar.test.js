@@ -54,6 +54,15 @@ describe('UndoActionBar layout', () => {
         })
     })
 
+    // AT-3322 follow-up: turned 180°, the closed Duo's "+" sits in the left inset column instead.
+    it('runs to the right gap when the task action sits in the left inset column', () => {
+        expect(getUndoOverlayPosition({ left: 84, right: 0, bottom: 20 })).toEqual({
+            left: FLOATING_ACTION_VIEWPORT_GAP,
+            right: FLOATING_ACTION_VIEWPORT_GAP,
+            bottom: FLOATING_ACTION_VIEWPORT_GAP + 20,
+        })
+    })
+
     it('makes only the banner background 20% transparent', () => {
         expect(undoActionBarStyles.container.backgroundColor).toBe(themed.Snackbar)
         expect(resolveColor(undoActionBarStyles.container.backgroundColor, 'light')).toBe('rgba(4, 20, 47, 0.8)')

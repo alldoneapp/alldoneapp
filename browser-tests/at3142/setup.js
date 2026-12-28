@@ -13,6 +13,10 @@ module.exports = (config, webpack) => ({
             /ProjectsSettings\/ProjectHelper(\.js)?$/,
             path.join(__dirname, 'projectHelper.js')
         ),
+        // The tags in task names watch colors and linked objects.
+        new webpack.NormalModuleReplacementPlugin(/utils\/BackendBridge$/, path.join(__dirname, 'backendBridge.js')),
+        // The date popup (DueDateModal) is real, its writers are not.
+        new webpack.NormalModuleReplacementPlugin(/goalsFirestore$/, path.join(__dirname, 'writesBackend.js')),
         new webpack.NormalModuleReplacementPlugin(
             /backends\/Tasks\/dailyPlan(\.js)?$/,
             path.join(__dirname, 'dailyPlanBackend.js')

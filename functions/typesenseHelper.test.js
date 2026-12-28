@@ -15,11 +15,18 @@ const {
     ALL_COLLECTIONS,
     COLLECTION_SCHEMAS,
     TASKS_COLLECTION,
+    GOALS_COLLECTION,
+    NOTES_COLLECTION,
+    CONTACTS_COLLECTION,
+    CHATS_COLLECTION,
+    WIKI_COLLECTION,
+    ARTIFACTS_COLLECTION,
     isTypesenseConfigured,
     generateTypesenseScopedSearchKey,
     normalizeDocumentForTypesense,
     adaptTypesenseSearchHit,
     searchTypesenseDocuments,
+    hybridSearchTypesenseDocuments,
     upsertTypesenseDocument,
     deleteTypesenseDocument,
     importTypesenseDocuments,
@@ -30,15 +37,17 @@ const {
 const CONFIGURED_ENV = { TYPESENSE_HOST: 'abc.a1.typesense.net', TYPESENSE_ADMIN_API_KEY: 'admin-key' }
 
 // Fake typesense client: collections() -> {create}, collections(name) -> {retrieve, documents}
-const makeFakeClient = ({ collectionExists = true } = {}) => {
+const makeFakeClient = ({ collectionExists = true, retrievedFields = null } = {}) => {
     const upsert = jest.fn().mockResolvedValue({})
     const search = jest.fn().mockResolvedValue({ hits: [] })
     const importFn = jest.fn().mockImplementation(docs => Promise.resolve(docs.map(() => ({ success: true }))))
     const deleteByFilter = jest.fn().mockResolvedValue({})
     const deleteDoc = jest.fn().mockResolvedValue({})
     const create = jest.fn().mockResolvedValue({})
+    const update = jest.fn().mockResolvedValue({})
+    const multiSearchPerform = jest.fn().mockResolvedValue({ results: [{ hits: [] }] })
     const retrieve = collectionExists
-        ? jest.fn().mockResolvedValue({})
+        ? jest.fn().mockResolvedValue(retrievedFields ? { fields: retrievedFields } : {})
         : jest.fn().mockRejectedValue(Object.assign(new Error('Not Found'), { httpStatus: 404 }))
     const generateScopedSearchKey = jest.fn().mockReturnValue('generated-scoped-key')
 
@@ -47,15 +56,29 @@ const makeFakeClient = ({ collectionExists = true } = {}) => {
             if (name === undefined) return { create }
             return {
                 retrieve,
+                update,
                 documents: id => {
                     if (id === undefined) return { upsert, search, import: importFn, delete: deleteByFilter }
                     return { delete: deleteDoc }
                 },
             }
         },
+        multiSearch: { perform: multiSearchPerform },
         keys: () => ({ generateScopedSearchKey }),
     }
-    return { client, upsert, search, importFn, deleteByFilter, deleteDoc, create, retrieve, generateScopedSearchKey }
+    return {
+        client,
+        upsert,
+        search,
+        importFn,
+        deleteByFilter,
+        deleteDoc,
+        create,
+        update,
+        retrieve,
+        multiSearchPerform,
+        generateScopedSearchKey,
+    }
 }
 
 beforeEach(() => {
@@ -275,5 +298,92 @@ describe('configured environment', () => {
         await deleteTypesenseProjectRecords('project-1')
         expect(deleteByFilter).toHaveBeenCalledTimes(ALL_COLLECTIONS.length)
         expect(deleteByFilter).toHaveBeenCalledWith({ filter_by: 'projectId:="project-1"' })
+    })
+})
+
+describe('hybrid search for Notes, Wiki, Artifacts, Chats, Contacts and Goals', () => {
+    const vector = Array.from({ length: 512 }, () => 0.05)
+
+    it('declares an optional 512-dim embedding field on all hybrid collections and excludes dev_tasks', () => {
+        const hasEmbedding = name =>
+            COLLECTION_SCHEMAS[name].fields.some(
+                field =>
+                    field.name === 'embedding' && field.type === 'float[]' && field.num_dim === 512 && field.optional
+            )
+        expect(hasEmbedding(NOTES_COLLECTION)).toBe(true)
+        expect(hasEmbedding(WIKI_COLLECTION)).toBe(true)
+        expect(hasEmbedding(ARTIFACTS_COLLECTION)).toBe(true)
+        expect(hasEmbedding(CHATS_COLLECTION)).toBe(true)
+        expect(hasEmbedding(CONTACTS_COLLECTION)).toBe(true)
+        expect(hasEmbedding(GOALS_COLLECTION)).toBe(true)
+        expect(hasEmbedding(TASKS_COLLECTION)).toBe(false)
+    })
+
+    it('auto-adds the embedding field to an existing dev_notes collection when missing', async () => {
+        getEnvFunctions.mockReturnValue(CONFIGURED_ENV)
+        const { client, update } = makeFakeClient({
+            collectionExists: true,
+            retrievedFields: [{ name: 'title', type: 'string' }],
+        })
+        Typesense.Client.mockImplementation(() => client)
+
+        await searchTypesenseDocuments(NOTES_COLLECTION, 'roadmap', { filterBy: 'projectId:=`p1`' })
+        expect(update).toHaveBeenCalledWith({
+            fields: [{ name: 'embedding', type: 'float[]', num_dim: 512, optional: true }],
+        })
+    })
+
+    it('runs hybrid search over POST multiSearch with exclude_fields=embedding and falls back cleanly on error', async () => {
+        getEnvFunctions.mockReturnValue(CONFIGURED_ENV)
+        const { client, multiSearchPerform, search } = makeFakeClient()
+        multiSearchPerform.mockResolvedValueOnce({
+            results: [
+                {
+                    hits: [
+                        {
+                            document: { id: 'n1p1', projectId: 'p1', title: 'Termination Policy', isPublicFor: ['0'] },
+                            vector_distance: 0.21,
+                            hybrid_search_info: { rank_fusion_score: 0.88 },
+                        },
+                    ],
+                },
+            ],
+        })
+        Typesense.Client.mockImplementation(() => client)
+
+        const res = await hybridSearchTypesenseDocuments(NOTES_COLLECTION, 'Kündigungsfrist', {
+            filterBy: 'projectId:=`p1`',
+            perPage: 10,
+            embedding: vector,
+        })
+        expect(res.hybrid).toBe(true)
+        expect(res.hits[0]).toMatchObject({ id: 'n1', title: 'Termination Policy', _vectorDistance: 0.21 })
+        expect(multiSearchPerform).toHaveBeenCalledWith(
+            {
+                searches: [
+                    expect.objectContaining({
+                        collection: NOTES_COLLECTION,
+                        q: 'Kündigungsfrist',
+                        exclude_fields: 'embedding',
+                        vector_query: expect.stringContaining('embedding:(['),
+                    }),
+                ],
+            },
+            {}
+        )
+
+        // Falls back seamlessly to lexical search if Typesense rejects vector_query
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        multiSearchPerform.mockResolvedValueOnce({ results: [{ error: 'embedding field missing' }] })
+        search.mockResolvedValueOnce({
+            hits: [{ document: { id: 'n2p1', projectId: 'p1', title: 'Fallback', isPublicFor: ['0'] } }],
+        })
+        const fallback = await hybridSearchTypesenseDocuments(NOTES_COLLECTION, 'Kündigungsfrist', {
+            filterBy: 'projectId:=`p1`',
+            embedding: vector,
+        })
+        expect(fallback.hits).toHaveLength(1)
+        expect(fallback.hits[0].id).toBe('n2')
+        warnSpy.mockRestore()
     })
 })

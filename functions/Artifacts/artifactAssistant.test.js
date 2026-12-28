@@ -1,7 +1,8 @@
 const { KnowledgeFirestoreDouble } = require('../KnowledgeBase/__fixtures__/knowledgeFirestoreDouble')
 const { ArtifactBucketDouble } = require('./__fixtures__/artifactBucketDouble')
-const { executeArtifactTool, resolveArtifactDraftAttachments } = require('./artifactAssistant')
+const { MAX_READ_CHARS, executeArtifactTool, resolveArtifactDraftAttachments } = require('./artifactAssistant')
 const { commitArtifactVersion } = require('./artifactStore')
+const { pageImage } = require('../Assistant/chatDocumentTools')
 
 const PROJECT_ID = 'project-a'
 const BASE_URL = 'https://my.alldone.app'
@@ -9,7 +10,11 @@ const BASE_URL = 'https://my.alldone.app'
 let db
 let bucket
 
-function run(toolName, args, { userId = 'owner', runtime = {}, assistantId = 'assistant-1' } = {}) {
+function run(
+    toolName,
+    args,
+    { userId = 'owner', runtime = {}, assistantId = 'assistant-1', loadLinkedUploads, documentToolRunner } = {}
+) {
     return executeArtifactTool({
         toolName,
         args,
@@ -20,6 +25,8 @@ function run(toolName, args, { userId = 'owner', runtime = {}, assistantId = 'as
         db,
         bucket,
         baseUrl: BASE_URL,
+        loadLinkedUploads,
+        documentToolRunner,
     })
 }
 
@@ -655,5 +662,330 @@ describe('artifacts in chats: a preview of the written version under the answer 
         const result = await run('create_artifact', dashboard, chat())
         expect(onToolCard).not.toHaveBeenCalled()
         expect(result.message).toBe('Artifact created. Give the user the url.')
+    })
+})
+
+function minimalPdfWithPages(texts) {
+    const objects = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        `<< /Type /Pages /Count ${texts.length} /Kids [${texts.map((_, i) => 4 + 2 * i + ' 0 R').join(' ')}] >>`,
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ]
+    for (const text of texts) {
+        const stream = 'BT /F1 12 Tf 25 120 Td (' + text + ') Tj ET'
+        objects.push(
+            `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 150] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objects.length + 2} 0 R >>`,
+            `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
+        )
+    }
+    let file = '%PDF-1.4\n'
+    const offsets = []
+    objects.forEach((obj, i) => {
+        offsets.push(String(file.length).padStart(10, '0') + ' 00000 n \n')
+        file += `${i + 1} 0 obj\n${obj}\nendobj\n`
+    })
+    const start = file.length
+    file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`
+    return Buffer.from(file)
+}
+
+describe('read_artifact pagination, PDF/Office documents and images', () => {
+    it('pages long text files with offset and next.offset without losing the tail', async () => {
+        const longText = 'A'.repeat(MAX_READ_CHARS) + 'TAIL-MARKER-END'
+        const { artifactId } = await run('create_artifact', {
+            title: 'Large report',
+            files: [{ path: 'report.txt', content: longText }],
+        })
+
+        const first = await run('read_artifact', { artifactId })
+        expect(first).toMatchObject({
+            success: true,
+            truncated: true,
+            totalChars: longText.length,
+            next: { offset: MAX_READ_CHARS },
+        })
+        expect(first.content.length).toBe(MAX_READ_CHARS)
+
+        const second = await run('read_artifact', { artifactId, offset: first.next.offset })
+        expect(second).toMatchObject({
+            success: true,
+            offset: MAX_READ_CHARS,
+            content: 'TAIL-MARKER-END',
+            truncated: false,
+            totalChars: longText.length,
+        })
+        expect(second.next).toBeUndefined()
+
+        await expect(run('read_artifact', { artifactId, offset: longText.length + 1 })).resolves.toMatchObject({
+            success: false,
+            error: expect.stringMatching(/exceeds file length/i),
+        })
+        await expect(run('read_artifact', { artifactId, offset: -5 })).resolves.toMatchObject({
+            success: false,
+            error: expect.stringMatching(/non-negative/i),
+        })
+    })
+
+    it('attaches raster image artifacts visually for assistants and returns imageBase64 for MCP', async () => {
+        const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01])
+        const { artifactId } = await commitArtifactVersion({
+            db,
+            bucket,
+            projectId: PROJECT_ID,
+            userId: 'owner',
+            title: 'Revenue chart',
+            files: [{ path: 'chart.png', base64: png.toString('base64') }],
+        })
+
+        const assistantResult = await run('read_artifact', { artifactId })
+        expect(assistantResult).toMatchObject({
+            success: true,
+            path: 'chart.png',
+            fileName: 'chart.png',
+            mimeType: 'image/png',
+            content: null,
+        })
+        expect(assistantResult[pageImage]).toBe(`data:image/png;base64,${png.toString('base64')}`)
+        expect(JSON.stringify(assistantResult)).not.toContain(png.toString('base64'))
+
+        const mcpResult = await run('read_artifact', { artifactId }, { runtime: { sourceChannel: 'mcp' } })
+        expect(mcpResult).toMatchObject({
+            success: true,
+            fileName: 'chart.png',
+            mimeType: 'image/png',
+            imageBase64: png.toString('base64'),
+        })
+        expect(mcpResult[pageImage]).toBeUndefined()
+    })
+
+    it('reads PDF artifacts in text, overview and image modes', async () => {
+        const pdf = minimalPdfWithPages(['Executive summary', 'Quarterly metrics 42'])
+        const { artifactId } = await commitArtifactVersion({
+            db,
+            bucket,
+            projectId: PROJECT_ID,
+            userId: 'owner',
+            title: 'Board deck',
+            files: [{ path: 'deck.pdf', base64: pdf.toString('base64') }],
+        })
+
+        const textResult = await run('read_artifact', { artifactId, page: 2, endPage: 2 })
+        expect(textResult).toMatchObject({
+            success: true,
+            unit: 'page',
+            totalPages: 2,
+            pages: [{ page: 2, text: 'Quarterly metrics 42' }],
+        })
+
+        const overviewResult = await run('read_artifact', { artifactId, mode: 'overview' })
+        expect(overviewResult).toMatchObject({
+            success: true,
+            excerptsOnly: true,
+            totalPages: 2,
+        })
+
+        const imageResult = await run('read_artifact', { artifactId, mode: 'image', page: 2 })
+        expect(imageResult).toMatchObject({ success: true, page: 2, totalPages: 2 })
+        expect(imageResult[pageImage]).toMatch(/^data:image\/png;base64,iVBOR/)
+        expect(JSON.stringify(imageResult)).not.toContain('iVBOR')
+
+        const mcpImage = await run(
+            'read_artifact',
+            { artifactId, mode: 'image', page: 1 },
+            { runtime: { sourceChannel: 'mcp' } }
+        )
+        expect(mcpImage).toMatchObject({ success: true, page: 1, mimeType: 'image/png' })
+        expect(mcpImage.imageBase64).toMatch(/^iVBOR/)
+
+        await expect(run('read_artifact', { artifactId, mode: 'image', page: 9 })).resolves.toMatchObject({
+            success: false,
+            error: expect.stringMatching(/page count/i),
+        })
+    }, 30000)
+})
+
+describe('linked uploads in get_artifacts and read_artifact', () => {
+    const uploadPath = 'notesAttachments/p/offer-2026.txt'
+    const uploadId = `upload:${uploadPath}`
+    const linkedUpload = {
+        id: uploadId,
+        title: 'Offer 2026.txt',
+        kind: 'text',
+        mimeType: 'text/plain',
+        url: 'https://firebasestorage.googleapis.com/v0/b/test/o/secret?alt=media&token=SECRET_TOKEN',
+        thumbnailUrl: null,
+        source: 'upload',
+        linkedUpload: true,
+        linkedSources: [{ type: 'notes', id: 'note-1', title: 'Client Proposal' }],
+        isPrivate: false,
+        lastEditionDate: Date.now() + 5000,
+    }
+    const loadLinkedUploads = jest.fn(async () => ({ files: [linkedUpload], complete: true }))
+
+    beforeEach(() => {
+        loadLinkedUploads.mockClear()
+        bucket.files.set(uploadPath, {
+            bytes: Buffer.from('Total price: 12,500 EUR', 'utf8'),
+            options: { contentType: 'text/plain' },
+        })
+    })
+
+    it('includes linked uploads in get_artifacts by default without leaking download tokens', async () => {
+        await run('create_artifact', dashboard)
+        const list = await run('get_artifacts', {}, { loadLinkedUploads })
+
+        expect(list.success).toBe(true)
+        expect(list.totalCount).toBe(2)
+        expect(list.artifacts[0]).toMatchObject({
+            artifactId: uploadId,
+            title: 'Offer 2026.txt',
+            linkedUpload: true,
+            kind: 'text',
+            url: `${BASE_URL}/projects/${PROJECT_ID}/notes/note-1/editor`,
+            linkedSources: [
+                {
+                    type: 'notes',
+                    id: 'note-1',
+                    title: 'Client Proposal',
+                    url: `${BASE_URL}/projects/${PROJECT_ID}/notes/note-1/editor`,
+                },
+            ],
+        })
+        expect(JSON.stringify(list)).not.toContain('SECRET_TOKEN')
+
+        // Matches query against source title as well as file title
+        const bySource = await run('get_artifacts', { query: 'proposal' }, { loadLinkedUploads })
+        expect(bySource.artifacts.map(a => a.artifactId)).toEqual([uploadId])
+
+        // Can opt out of linked uploads
+        const onlyArtifacts = await run('get_artifacts', { includeLinkedUploads: false }, { loadLinkedUploads })
+        expect(onlyArtifacts.artifacts.every(a => !a.linkedUpload)).toBe(true)
+        expect(onlyArtifacts.totalCount).toBe(1)
+    })
+
+    it('surfaces linkedUploadsComplete: false and survives loader errors gracefully', async () => {
+        await run('create_artifact', dashboard)
+        const partial = await run(
+            'get_artifacts',
+            {},
+            { loadLinkedUploads: async () => ({ files: [linkedUpload], complete: false }) }
+        )
+        expect(partial.linkedUploadsComplete).toBe(false)
+
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+        const failed = await run(
+            'get_artifacts',
+            {},
+            {
+                loadLinkedUploads: async () => {
+                    throw new Error('index offline')
+                },
+            }
+        )
+        console.warn.mockRestore()
+        expect(failed).toMatchObject({ success: true, totalCount: 1, linkedUploadsComplete: false })
+    })
+
+    it('reads an authorized linked upload with read_artifact and blocks unauthorized or mutating calls', async () => {
+        const read = await run('read_artifact', { artifactId: uploadId }, { loadLinkedUploads })
+        expect(read).toMatchObject({
+            success: true,
+            artifactId: uploadId,
+            linkedUpload: true,
+            content: 'Total price: 12,500 EUR',
+            truncated: false,
+        })
+
+        // Another user whose linked uploads do not include this file cannot read it
+        const denied = await run(
+            'read_artifact',
+            { artifactId: uploadId },
+            { userId: 'teammate', loadLinkedUploads: async () => ({ files: [], complete: true }) }
+        )
+        expect(denied).toEqual({ success: false, error: 'Artifact not found.' })
+
+        // Version numbers and mutations are refused cleanly
+        await expect(
+            run('read_artifact', { artifactId: uploadId, versionNumber: 1 }, { loadLinkedUploads })
+        ).resolves.toMatchObject({ success: false, error: expect.stringMatching(/versions/i) })
+        await expect(run('update_artifact', { artifactId: uploadId, title: 'Nope' })).resolves.toMatchObject({
+            success: false,
+            error: expect.stringMatching(/linked upload/i),
+        })
+        await expect(run('delete_artifact', { artifactId: uploadId })).resolves.toMatchObject({
+            success: false,
+            error: expect.stringMatching(/linked upload/i),
+        })
+    })
+
+    it('searches keywords inside both text artifacts and PDF/Office artifacts with read_artifact query', async () => {
+        const longText = 'Intro section.\n' + 'filler '.repeat(700) + '\nRenewal clause: 30 days notice required.'
+        const created = await run('create_artifact', {
+            title: 'Master Agreement',
+            files: [{ path: 'agreement.md', content: longText }],
+        })
+        const textSearch = await run('read_artifact', {
+            artifactId: created.artifactId,
+            query: '30 days notice',
+        })
+        expect(textSearch).toMatchObject({
+            success: true,
+            query: '30 days notice',
+            totalMatches: 1,
+            matches: [
+                expect.objectContaining({
+                    offset: expect.any(Number),
+                    excerpt: expect.stringContaining('30 days notice required'),
+                }),
+            ],
+        })
+
+        // PDF artifact delegates query to search_chat_document
+        const pdfDocRunner = jest.fn().mockResolvedValue({
+            success: true,
+            messageId: 'storage',
+            fileName: 'deck.pdf',
+            unit: 'page',
+            totalPages: 12,
+            extractedPages: 12,
+            extractionTruncated: false,
+            matches: [{ page: 7, excerpt: 'Pricing tiers start at 19 EUR' }],
+            totalMatches: 1,
+            next: null,
+        })
+        const pdfUploadId = 'upload:attachments/p1/deck.pdf'
+        await bucket.file('attachments/p1/deck.pdf').save(Buffer.from('%PDF-1.7'))
+        const pdfSearch = await run(
+            'read_artifact',
+            { artifactId: pdfUploadId, query: 'Pricing tiers' },
+            {
+                loadLinkedUploads: async () => ({
+                    complete: true,
+                    files: [
+                        {
+                            id: pdfUploadId,
+                            title: 'deck.pdf',
+                            kind: 'pdf',
+                            mimeType: 'application/pdf',
+                            lastEditionDate: 100,
+                            linkedSources: [],
+                        },
+                    ],
+                }),
+                documentToolRunner: pdfDocRunner,
+            }
+        )
+        expect(pdfDocRunner).toHaveBeenCalledWith(
+            'search_chat_document',
+            { query: 'Pricing tiers' },
+            expect.anything(),
+            expect.any(Function),
+            false
+        )
+        expect(pdfSearch).toMatchObject({
+            success: true,
+            query: 'Pricing tiers',
+            matches: [{ page: 7, excerpt: 'Pricing tiers start at 19 EUR' }],
+        })
     })
 })

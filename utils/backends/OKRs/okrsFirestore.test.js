@@ -5,12 +5,15 @@ const mockGetState = jest.fn(() => ({
 const mockSetOKRsInProjectInTasks = jest.fn((projectId, okrs) => ({ type: 'SET_OKRS', projectId, okrs }))
 const mockScheduleTaskColdStartCachePersist = jest.fn()
 let mockSnapshotHandler
+let mockErrorHandler
+const mockUnsubscribe = jest.fn()
 
 const mockQuery = {
     where: jest.fn(() => mockQuery),
-    onSnapshot: jest.fn(handler => {
+    onSnapshot: jest.fn((handler, onError) => {
         mockSnapshotHandler = handler
-        return jest.fn()
+        mockErrorHandler = onError
+        return mockUnsubscribe
     }),
 }
 
@@ -46,6 +49,7 @@ jest.mock('../Chats/chatsFirestore', () => ({ getChatMeta: jest.fn() }))
 jest.mock('../../../components/Feeds/Utils/FeedsConstants', () => ({ FEED_PUBLIC_FOR_ALL: 'all' }))
 
 const { watchProjectOKRs } = require('./okrsFirestore')
+const { globalWatcherUnsub } = require('../firestore')
 
 describe('watchProjectOKRs cold-start projection', () => {
     beforeEach(() => {
@@ -77,5 +81,53 @@ describe('watchProjectOKRs cold-start projection', () => {
         )
         expect(mockDispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_OKRS' }))
         expect(mockScheduleTaskColdStartCachePersist).toHaveBeenCalledWith(mockGetState)
+    })
+})
+
+// A failed listener is final in the SDK: without a new one the OKRs stayed away until a reload.
+describe('watchProjectOKRs after a listener error', () => {
+    const fail = () => mockErrorHandler({ code: 'permission-denied' })
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+        jest.useFakeTimers()
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+        watchProjectOKRs('project-1', 'user-1', 'watcher-1')
+    })
+    afterEach(() => {
+        jest.useRealTimers()
+        console.warn.mockRestore()
+    })
+
+    it('listens again and leaves the OKRs on screen alone', () => {
+        fail()
+        expect(mockQuery.onSnapshot).toHaveBeenCalledTimes(1)
+        jest.advanceTimersByTime(2000)
+        expect(mockQuery.onSnapshot).toHaveBeenCalledTimes(2)
+        expect(mockDispatch).not.toHaveBeenCalled()
+
+        mockSnapshotHandler({ forEach: () => {} })
+        expect(mockSetOKRsInProjectInTasks).toHaveBeenCalledWith('project-1', [])
+    })
+
+    it('gives up on a lasting denial, but counts afresh after a snapshot', () => {
+        for (let i = 0; i < 4; i++) {
+            fail()
+            jest.advanceTimersByTime(60000)
+        }
+        expect(mockQuery.onSnapshot).toHaveBeenCalledTimes(4)
+
+        mockSnapshotHandler({ forEach: () => {} })
+        fail()
+        jest.advanceTimersByTime(2000)
+        expect(mockQuery.onSnapshot).toHaveBeenCalledTimes(5)
+    })
+
+    it('does not come back once it is unwatched', () => {
+        fail()
+        globalWatcherUnsub['watcher-1']()
+        jest.advanceTimersByTime(60000)
+        expect(mockUnsubscribe).toHaveBeenCalledTimes(1)
+        expect(mockQuery.onSnapshot).toHaveBeenCalledTimes(1)
     })
 })

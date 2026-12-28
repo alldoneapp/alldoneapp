@@ -22,20 +22,23 @@ import { SAFE_AREA_CHANGE_EVENT, invalidateSafeAreaInsets } from './safeAreaInse
 // env(safe-area-inset-*) values a moment after the event, hence a second pass.
 export const ORIENTATION_SETTLE_MS = 300
 
-const getInitialWindowSize = () => {
+// `windowScoped`: the browser window itself, for an overlay that covers all of it while the Alldone
+// pane is the app's viewport (global search over the assistant, AT-3368).
+const readSize = windowScoped => {
     if (typeof window === 'undefined') return [0, 0]
+    if (windowScoped) return [window.innerWidth, window.innerHeight]
     const { width, height } = getWorkspaceViewport()
     return [width, height]
 }
 
-export default function useWindowSize() {
-    const [size, setSize] = useState(getInitialWindowSize)
+export default function useWindowSize({ windowScoped = false } = {}) {
+    const [size, setSize] = useState(() => readSize(windowScoped))
     const sizeRef = useRef(size)
     const windowRef = useRef(null)
     useLayoutEffect(() => {
         windowRef.current = `${window.innerWidth}x${window.innerHeight}`
         const updateSize = event => {
-            const { width, height } = getWorkspaceViewport()
+            const [width, height] = readSize(windowScoped)
             const currentSize = sizeRef.current
             // Position-only changes also move portals and change safe-area
             // overlap, even when the available width/height stay the same. So does
@@ -60,8 +63,7 @@ export default function useWindowSize() {
         let settleTimer = null
         const refreshForOrientation = () => {
             invalidateSafeAreaInsets()
-            const { width, height } = getWorkspaceViewport()
-            const nextSize = [width, height]
+            const nextSize = readSize(windowScoped)
             sizeRef.current = nextSize
             setSize(nextSize)
         }
@@ -76,8 +78,7 @@ export default function useWindowSize() {
         // The safe-area insets settled after the first reading (see safeAreaInsets.js): same size,
         // new insets, so re-render like a turn.
         const onSafeAreaChange = () => {
-            const { width, height } = getWorkspaceViewport()
-            const nextSize = [width, height]
+            const nextSize = readSize(windowScoped)
             sizeRef.current = nextSize
             setSize(nextSize)
         }
@@ -97,7 +98,7 @@ export default function useWindowSize() {
             screenOrientation?.removeEventListener?.('change', onOrientationChange)
             if (settleTimer) clearTimeout(settleTimer)
         }
-    }, [])
+    }, [windowScoped])
 
     return size
 }

@@ -40,6 +40,10 @@ export default function ProjectHeader({
     showGoalMore,
     showRootSectionNavigation = false,
     allowProjectPostpone = false,
+    // AT-3355: keeps the line (and its bulk actions) at the top of the scrolling list while its
+    // project section scrolls by. Not for use with `allowProjectPostpone`, whose swipe wrapper is
+    // only as tall as the line and would leave it no room to stick.
+    sticky = false,
 }) {
     const dispatch = useDispatch()
     const inProjectSection = useContext(ProjectSectionContext)
@@ -126,7 +130,7 @@ export default function ProjectHeader({
         <View
             testID="project-line"
             onClick={lineSelects ? onLineClick : undefined}
-            style={lineSelects && localStyles.selectableLine}
+            style={[lineSelects && localStyles.selectableLine, sticky && localStyles.stickyLine]}
         >
             <View
                 style={[
@@ -174,6 +178,15 @@ export default function ProjectHeader({
 const localStyles = StyleSheet.create({
     selectableLine: {
         cursor: 'pointer',
+    },
+    // Sticks to the main view's scroll container, which starts below the top bar. The section is its
+    // containing block, so the next project's line pushes it out. The page surface keeps rows from
+    // showing through the line's rounded top corners.
+    stickyLine: {
+        position: 'sticky',
+        top: 0,
+        zIndex: 1,
+        backgroundColor: colors.Surface,
     },
     borderContainer: {
         borderBottomWidth: 1,

@@ -15,6 +15,12 @@ const Delta = ReactQuill.Quill.import('delta')
 // AT-3262: the field rests at one 24px line (it rested at two until 2026-12-11) and grows as the
 // text wraps, up to `maxHeight`. anna.css gives the editor the same `min-height`.
 export const ANNA_COMPOSER_MIN_HEIGHT = 24
+// A short page (a small phone in landscape, or one with its keyboard open) has less than 35% left:
+// the bars above, the edge of the messages and the composer's own toolbar take about 254px. A longer
+// draft scrolls inside the field there instead of pushing + and Send below the edge of the screen.
+// `--anna-composer-notice` (anna.css) is the room of an offline or error line above the field.
+export const ANNA_COMPOSER_MAX_HEIGHT =
+    'min(240px, 35dvh, max(24px, 100dvh - var(--app-keyboard-inset, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 254px - var(--anna-composer-notice, 0px)))'
 
 // Reuse the chat editor's picker, embeds and serialization. Anna keeps its own
 // dictation controls and send lifecycle, including concurrent messages/retries.
@@ -41,9 +47,20 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
         return () => observer.disconnect()
     }, [onResize])
 
+    // AT-3346: closing a phone's keyboard takes the focus but leaves the caret, and both Quill and
+    // react-quill put a remembered caret back when the content changes, which focuses the editor. So
+    // sending from a field the user had left would open the keyboard again. Quill's own blur drops the
+    // caret. Only when it is in this editor: the page has one selection, and it may be in a note.
+    const forgetCaret = () => {
+        if (editor.current?.getSelection()) editor.current.blur()
+    }
+
     useImperativeHandle(ref, () => ({
         focus: () => input.current?.focus(),
+        hasFocus: () => !!editor.current?.hasFocus(),
+        blur: forgetCaret,
         clear: () => {
+            if (!editor.current?.hasFocus()) forgetCaret()
             input.current?.clear()
             selection.current = { index: 0, length: 0 }
             mentionsActive.current = false
@@ -122,13 +139,15 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
                 focusOnInitialText={false}
                 autoExpand
                 fixedHeight={height}
-                maxHeight="min(240px, 35dvh)"
+                maxHeight={ANNA_COMPOSER_MAX_HEIGHT}
                 onContentSizeChange={(_, naturalHeight) => setHeight(Math.max(ANNA_COMPOSER_MIN_HEIGHT, naturalHeight))}
                 characterLimit={CHAT_INPUT_LIMIT_IN_CHARACTERS}
                 otherFormats={['image', 'attachment', 'customImageFormat', 'videoFormat']}
                 disabledEdition={disabled}
                 keepBreakLines
                 hideDictation
+                // AT-3370: anna.css gives the editor no top padding, so the first 24px line starts at 0.
+                clearButtonTop={0}
                 insertAssistantAsMention
                 getMentionViewport={() => {
                     const bounds = frame.current?.closest('.anna-conversation')?.getBoundingClientRect()

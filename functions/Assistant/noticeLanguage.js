@@ -71,6 +71,10 @@ const NOTICE_STRINGS = {
         'vmResult.interrupted': 'was interrupted',
         'vmResult.failed': 'failed',
 
+        'run.failed': '⚠️ I could not answer this message because of a technical error. Please send it again.',
+        'run.tooLarge':
+            '⚠️ I could not answer this message: the request was too large. This can happen when many tools are connected to me. Disconnect the ones you do not need, or shorten the message, and send it again.',
+
         'taskLink.follow': 'Follow it here:',
         'taskLink.followId': 'Follow {id} here:',
 
@@ -90,6 +94,12 @@ const NOTICE_STRINGS = {
         'card.draft.send': 'Send',
         'card.draft.openGmail': 'Open in Gmail',
         'card.draft.openOutlook': 'Open in Outlook',
+        'card.dayPlan.postpone.title': 'Plan my day: tasks to postpone ({date})',
+        'card.dayPlan.postpone.text':
+            'Plan my day, {date}: tasks proposed to postpone: {count}. Nothing is changed until you confirm the card in Alldone.',
+        'card.dayPlan.must.title': 'Plan my day: Must and Should ({date})',
+        'card.dayPlan.must.text':
+            'Plan my day, {date}: {must} Must and {should} Should proposed. Nothing is changed until you confirm the card in Alldone.',
     },
     de: {
         'quote.open': '„',
@@ -141,6 +151,11 @@ const NOTICE_STRINGS = {
         'vmResult.interrupted': 'wurde unterbrochen',
         'vmResult.failed': 'ist fehlgeschlagen',
 
+        'run.failed':
+            '⚠️ Ich konnte diese Nachricht wegen eines technischen Fehlers nicht beantworten. Bitte sende sie noch einmal.',
+        'run.tooLarge':
+            '⚠️ Ich konnte diese Nachricht nicht beantworten: Die Anfrage war zu groß. Das kann passieren, wenn viele Tools mit mir verbunden sind. Trenne nicht benötigte Tools oder kürze die Nachricht und sende sie noch einmal.',
+
         'taskLink.follow': 'Hier geht es weiter:',
         'taskLink.followId': 'Hier geht es mit {id} weiter:',
 
@@ -160,6 +175,12 @@ const NOTICE_STRINGS = {
         'card.draft.send': 'Senden',
         'card.draft.openGmail': 'In Gmail öffnen',
         'card.draft.openOutlook': 'In Outlook öffnen',
+        'card.dayPlan.postpone.title': 'Tag planen: Aufgaben verschieben ({date})',
+        'card.dayPlan.postpone.text':
+            'Tag planen, {date}: Aufgaben zum Verschieben: {count}. Geändert wird erst etwas, wenn du die Karte in Alldone bestätigst.',
+        'card.dayPlan.must.title': 'Tag planen: Muss und Soll ({date})',
+        'card.dayPlan.must.text':
+            'Tag planen, {date}: {must} Muss und {should} Soll vorgeschlagen. Geändert wird erst etwas, wenn du die Karte in Alldone bestätigst.',
     },
     es: {
         'quote.open': '“',
@@ -211,6 +232,10 @@ const NOTICE_STRINGS = {
         'vmResult.interrupted': 'fue interrumpida',
         'vmResult.failed': 'falló',
 
+        'run.failed': '⚠️ No pude responder a este mensaje por un error técnico. Envíalo de nuevo, por favor.',
+        'run.tooLarge':
+            '⚠️ No pude responder a este mensaje: la solicitud era demasiado grande. Puede ocurrir cuando tengo muchas herramientas conectadas. Desconecta las que no necesites o acorta el mensaje y envíalo de nuevo.',
+
         'taskLink.follow': 'Síguelo aquí:',
         'taskLink.followId': 'Sigue {id} aquí:',
 
@@ -230,6 +255,12 @@ const NOTICE_STRINGS = {
         'card.draft.send': 'Enviar',
         'card.draft.openGmail': 'Abrir en Gmail',
         'card.draft.openOutlook': 'Abrir en Outlook',
+        'card.dayPlan.postpone.title': 'Planificar mi día: tareas para aplazar ({date})',
+        'card.dayPlan.postpone.text':
+            'Planificar mi día, {date}: tareas propuestas para aplazar: {count}. Nada cambia hasta que confirmes la tarjeta en Alldone.',
+        'card.dayPlan.must.title': 'Planificar mi día: «Debe» y «Debería» ({date})',
+        'card.dayPlan.must.text':
+            'Planificar mi día, {date}: {must} «Debe» y {should} «Debería» propuestos. Nada cambia hasta que confirmes la tarjeta en Alldone.',
     },
 }
 

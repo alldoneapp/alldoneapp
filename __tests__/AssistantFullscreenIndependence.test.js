@@ -25,12 +25,17 @@ describe('assistant fullscreen independence', () => {
         expect(source).not.toMatch(/setDvIsFullScreen\(assistantEnabled\)/)
     })
 
-    test('note editor keeps its independent scroll and explicit fullscreen controls', () => {
+    test('note editor keeps its explicit fullscreen controls; the layout follows editing focus', () => {
         const source = readSource('components/NotesView/NotesDV/EditorView/NotesEditorView.js')
+        // AT-3323: the canvas expands on editing focus, not on scroll; the setter calls live in the
+        // layout policy the editor drives (noteEditingFocus.js).
+        const policySource = readSource('components/NotesView/NotesDV/EditorView/noteEditingFocus.js')
 
-        expect(source).toContain('setFullscreen(true)')
-        expect(source).toContain('setFullscreen(false)')
+        expect(source).toContain('createNoteLayoutPolicy')
         expect(source).toContain('switchScreenModes(!isFullscreen)')
+        expect(source).not.toContain('getScrollTolerance')
+        expect(policySource).toContain('setFullscreen(true)')
+        expect(policySource).toContain('setFullscreen(false)')
     })
 
     test('skill note keeps its independent fullscreen controls', () => {

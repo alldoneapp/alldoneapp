@@ -1,5 +1,6 @@
+import moment from 'moment'
+
 import {
-    ASSUMED_MEETING_OPTIONS,
     DESTINATION_SOMEDAY,
     MILESTONE_AT_RISK_WORKDAYS,
     MILESTONE_KIND_DATED,
@@ -10,39 +11,29 @@ import {
     MILESTONE_STALE,
     MILESTONE_UNKNOWN,
     MILESTONE_UPCOMING,
-    PLAN_FILL_SHARE,
-    RULE_DO_LATER,
+    MUST_COUNT,
     RULE_FOCUS,
-    RULE_GOAL,
     RULE_MILESTONE_AT_RISK,
-    RULE_NO_ROOM,
     RULE_RANKED,
-    RULE_YOU,
+    RULE_WORKED_ON_YESTERDAY,
     RULE_YOUR_MUST,
-    RULE_YOUR_PRIORITY,
-    TIER_COULD,
-    TIER_LATER,
-    TIER_MUST,
-    TIER_SHOULD,
-    UNKNOWN_ESTIMATE_MINUTES,
-    buildApplyTasks,
+    buildMustRequest,
+    buildMustView,
     buildPlanCandidates,
-    buildPostponeView,
     compareByFit,
-    computePlanCapacity,
+    countGoalWork,
     countWorkdaysLeft,
-    formatPlanDuration,
+    getDefaultDestinationKey,
     getDestinationDate,
-    getDestinationKey,
-    getMilestonesAtRisk,
-    groupPlanByProject,
-    isDefaultTicked,
+    getGoalWorkDay,
     isMilestoneImminent,
-    proposePlan,
+    proposeMust,
+    togglePriority,
+    clearPriorities,
+    isEmptiedByUser,
+    keepConfirmedMust,
     resolveTaskMilestone,
-    suggestOverloadMoves,
-    summarizePlan,
-    toggleTicks,
+    toDestinationKey,
 } from './dailyPlanModel'
 
 // Monday 23 Nov 2026, 9:00 local time.
@@ -51,14 +42,6 @@ const END_OF_DAY = new Date(2026, 10, 23, 23, 59, 59, 999).getTime()
 // Milestones are stored at noon of their day (like the real goalsMilestones documents).
 const dayAt = (month, day) => new Date(2026, month, day, 12, 0).getTime()
 const DAY = 24 * 60 * 60 * 1000
-
-const readyView = (meetingMinutes, windowMinutes = 540) => ({
-    status: 'ready',
-    workingHours: { start: '09:00', end: '18:00', isDefault: false },
-    windowMinutes,
-    meetingMinutes,
-    freeMinutes: windowMinutes - meetingMinutes,
-})
 
 let sortIndex = 1000
 const task = (id, fields = {}) => ({
@@ -93,61 +76,9 @@ const goal = (id, completionMilestoneDate, fields = {}) => ({
     ...fields,
 })
 
-const plan = (openTasksMap, capacity, { tierOverrides = {}, estimateOverrides = {}, extra } = {}) => {
-    const { candidates, projectIds, meetingCount } = build(openTasksMap, extra)
-    // Like the modal: the proposal is made once; the user's edits are layered on top of it.
-    const proposal = proposePlan(candidates, capacity.budgetMinutes)
-    const summary = summarizePlan({ candidates, proposal, tierOverrides, estimateOverrides, capacity })
-    return { candidates, projectIds, meetingCount, proposal, summary }
-}
-
-describe('capacity', () => {
-    it('fills 80% of time to work (working hours minus meetings) and keeps the rest as buffer', () => {
-        const capacity = computePlanCapacity({ ...readyView(90), meetingCount: 2 })
-        expect(PLAN_FILL_SHARE).toBe(0.8)
-        expect(capacity.meetingCount).toBe(2)
-        expect(capacity).toMatchObject({
-            status: 'ready',
-            provisional: false,
-            windowMinutes: 540,
-            meetingMinutes: 90,
-            freeMinutes: 450,
-            budgetMinutes: 360,
-            bufferMinutes: 90,
-        })
-    })
-
-    it('waits while the hours or the calendar are loading instead of planning on unknown numbers', () => {
-        expect(computePlanCapacity(null)).toEqual({ status: 'loading' })
-        expect(computePlanCapacity({ status: 'loading' })).toEqual({ status: 'loading' })
-        expect(computePlanCapacity({ ...readyView(0), status: 'calendarLoading' })).toEqual({ status: 'loading' })
-    })
-
-    it('uses the assumed meeting time when no calendar is connected or readable, marked provisional', () => {
-        ASSUMED_MEETING_OPTIONS.forEach(assumed => {
-            const capacity = computePlanCapacity(
-                { ...readyView(0), status: 'noCalendar', meetingMinutes: undefined },
-                assumed
-            )
-            expect(capacity).toMatchObject({
-                provisional: true,
-                meetingMinutes: assumed,
-                freeMinutes: 540 - assumed,
-                meetingCount: 0,
-            })
-            expect(capacity.budgetMinutes).toBe(Math.round((540 - assumed) * 0.8))
-        })
-        expect(computePlanCapacity({ ...readyView(0), status: 'calendarUnavailable' }, 60).provisional).toBe(true)
-    })
-
-    it('never goes negative when meetings fill the day', () => {
-        expect(computePlanCapacity(readyView(600, 540))).toMatchObject({ freeMinutes: 0, budgetMinutes: 0 })
-    })
-})
-
 describe('candidates', () => {
-    it('takes open top-level tasks due today or earlier from every project; meetings are counted, not planned', () => {
-        const { candidates, meetingCount, projectIds } = build({
+    it('takes open top-level tasks due today or earlier from every project; meetings are left out', () => {
+        const { candidates, projectIds } = build({
             client: { c1: task('c1') },
             product: {
                 due: task('due'),
@@ -168,11 +99,10 @@ describe('candidates', () => {
             'product:due',
             'product:observed',
         ])
-        expect(meetingCount).toBe(1)
         expect(projectIds).toEqual(['product', 'client'])
     })
 
-    it('flags unknown estimates (counted as 30m); a goal link alone gives no flag or protection', () => {
+    it('reads the stored estimate; a goal link alone gives no flag or protection', () => {
         const { candidates } = build({
             product: {
                 unknown: task('unknown', { estimations: {} }),
@@ -182,384 +112,67 @@ describe('candidates', () => {
             },
         })
         const byId = Object.fromEntries(candidates.map(candidate => [candidate.taskId, candidate]))
-        expect(byId.unknown).toMatchObject({ estimateKnown: false, storedEstimate: 0 })
-        expect(byId.zero.estimateKnown).toBe(false)
+        expect(byId.unknown).toMatchObject({ storedEstimate: 0 })
+        expect(byId.zero.storedEstimate).toBe(0)
         expect(byId.old).not.toHaveProperty('protected')
         expect(byId.old).toMatchObject({ goalLinked: true, goalKey: 'product:g1' })
         // No goal data handed in for the project: the milestone is unknown, never invented.
         expect(byId.old.milestone).toEqual({ status: MILESTONE_UNKNOWN })
         expect(byId.plain.milestone).toEqual({ status: MILESTONE_NONE })
-        expect(UNKNOWN_ESTIMATE_MINUTES).toBe(30)
     })
 
-    it('ranks by the project-list order, which can differ from the display order of the groups', () => {
+    it('lists and ranks the projects in the given (sidebar) order', () => {
         const { candidates, projectIds } = build(
             { product: { p: task('p') }, client: { c: task('c') } },
-            { projectOrder: ['client', 'product'], projectPriorityOrder: ['product', 'client'] }
+            { projectOrder: ['client', 'product'] }
         )
-        expect(projectIds).toEqual(['client', 'product']) // display: e.g. focus project on top
+        expect(projectIds).toEqual(['client', 'product'])
         const byId = Object.fromEntries(candidates.map(candidate => [candidate.taskId, candidate]))
-        expect(byId.p.projectRank).toBe(0)
-        expect(byId.c.projectRank).toBe(1)
+        expect(byId.c.projectRank).toBe(0)
+        expect(byId.p.projectRank).toBe(1)
     })
 })
 
-describe('proposal', () => {
-    it('always keeps your Must tasks and the focus task, then fills by fit while it fits', () => {
-        const capacity = computePlanCapacity(readyView(390)) // free 150, budget 120
-        const { summary, proposal } = plan(
-            {
-                product: {
-                    must: task('must', { priority: 'must_do', estimations: { [-1]: 60 } }),
-                    focus: task('focus', { estimations: { [-1]: 30 } }),
-                    should: task('should', { priority: 'should_do', estimations: { [-1]: 45 } }),
-                    plain: task('plain', { estimations: { [-1]: 15 } }),
-                    later: task('later', { priority: 'do_later', estimations: { [-1]: 15 } }),
-                },
-            },
-            capacity,
-            { extra: { focusTaskId: 'focus', focusProjectId: 'product' } }
-        )
-        expect(proposal['product:must']).toEqual({ tier: TIER_MUST, rule: RULE_YOUR_MUST })
-        expect(proposal['product:focus']).toEqual({ tier: TIER_SHOULD, rule: RULE_FOCUS })
-        expect(proposal['product:should'].tier).toBe(TIER_LATER) // 60 + 30 + 45 > 120
-        expect(proposal['product:should'].rule).toBe(RULE_NO_ROOM)
-        expect(proposal['product:plain'].tier).toBe(TIER_SHOULD) // 15 still fits
-        expect(proposal['product:later']).toEqual({ tier: TIER_LATER, rule: RULE_DO_LATER })
-        expect(summary.selectedMinutes).toBe(105)
-        expect(summary.selectedMinutes).toBeLessThanOrEqual(capacity.budgetMinutes)
-    })
-
-    it('inside a project: Should, Could, then the rest; goal work without a milestone gets no bonus', () => {
-        const capacity = computePlanCapacity(readyView(540 - 75)) // free 75, budget 60
-        const { proposal } = plan(
-            {
-                product: {
-                    a: task('a'),
-                    b: task('b', { parentGoalId: 'g', timesPostponed: 4 }),
-                    c: task('c', { priority: 'could_do' }),
-                    s: task('s', { priority: 'should_do' }),
-                },
-            },
-            capacity
-        )
-        expect(proposal['product:s']).toEqual({ tier: TIER_SHOULD, rule: RULE_YOUR_PRIORITY })
-        expect(proposal['product:c']).toEqual({ tier: TIER_COULD, rule: RULE_YOUR_PRIORITY })
-        expect(proposal['product:a'].tier).toBe(TIER_LATER)
-        expect(proposal['product:b'].tier).toBe(TIER_LATER)
-    })
-
-    it('a re-proposal keeps the user’s own tier decisions and fills around them', () => {
-        const capacity = computePlanCapacity(readyView(540 - 75))
-        const { candidates } = build({ product: { a: task('a'), b: task('b'), c: task('c') } })
-        const keepTiers = { 'product:c': TIER_MUST }
-        const proposal = proposePlan(candidates, capacity.budgetMinutes, { keepTiers })
-        expect(proposal['product:c']).toEqual({ tier: TIER_MUST, rule: RULE_YOU })
-        expect(Object.values(proposal).filter(item => item.tier !== TIER_LATER)).toHaveLength(2)
-    })
-})
-
-describe('summary, edits and overload', () => {
-    const capacity = computePlanCapacity(readyView(540 - 150)) // free 150, budget 120
-
-    it('removing, adding, re-prioritising and re-estimating update all totals consistently', () => {
-        const openTasksMap = {
-            product: { a: task('a'), b: task('b'), c: task('c', { estimations: {} }) },
-            client: { d: task('d', { priority: 'should_do' }), e: task('e') },
-        }
-        const base = plan(openTasksMap, capacity).summary
-        expect(base.selectedCount).toBe(4)
-        expect(base.selectedMinutes).toBe(120)
-        expect(base.unknownEstimateCount).toBe(1)
-
-        const edited = plan(openTasksMap, capacity, {
-            tierOverrides: { 'product:a': TIER_LATER, 'client:e': TIER_MUST },
-            estimateOverrides: { 'product:c': 60 },
-        }).summary
-        expect(edited.rows.find(row => row.key === 'product:a').rule).toBe(RULE_YOU)
-        expect(edited.selectedCount).toBe(4)
-        expect(edited.selectedMinutes).toBe(30 + 60 + 30 + 30)
-        expect(edited.unknownEstimateCount).toBe(0)
-        expect(edited.tierCounts).toEqual({ must: 1, should: 3, could: 0 })
-        expect(edited.isOverBudget).toBe(true)
-        expect(edited.overMinutes).toBe(30)
-        expect(edited.selectedCount + edited.laterCount).toBe(edited.allCount)
-    })
-
-    it('overload: Must tasks alone exceed the budget; none is dropped and Anna only suggests other moves', () => {
-        const tight = computePlanCapacity(readyView(540 - 100)) // budget 80
-        const { summary } = plan(
-            {
-                product: {
-                    m1: task('m1', { priority: 'must_do', estimations: { [-1]: 60 } }),
-                    m2: task('m2', { priority: 'must_do', estimations: { [-1]: 60 } }),
-                    s: task('s', { priority: 'should_do', estimations: { [-1]: 30 } }),
-                },
-            },
-            tight,
-            { tierOverrides: { 'product:s': TIER_SHOULD } }
-        )
-        expect(summary.isOverloaded).toBe(true)
-        expect(summary.rows.filter(row => row.tier === TIER_MUST)).toHaveLength(2)
-        const { moves, remainingOverMinutes } = suggestOverloadMoves(summary)
-        expect(moves.map(row => row.key)).toEqual(['product:s'])
-        expect(remainingOverMinutes).toBe(40)
-    })
-
-    it('suggests the weakest fits first and stops once the gap is closed', () => {
-        const { summary } = plan(
-            {
-                product: {
-                    a: task('a'),
-                    b: task('b', { priority: 'could_do' }),
-                    c: task('c', { priority: 'should_do' }),
-                },
-            },
-            capacity,
-            {
-                tierOverrides: { 'product:a': TIER_SHOULD, 'product:b': TIER_COULD, 'product:c': TIER_SHOULD },
-                estimateOverrides: { 'product:a': 120 },
-            }
-        )
-        expect(summary.overMinutes).toBe(60)
-        const { moves, remainingOverMinutes } = suggestOverloadMoves(summary)
-        expect(moves[0].key).toBe('product:b')
-        expect(remainingOverMinutes).toBe(0)
-        expect(suggestOverloadMoves(plan({ product: { a: task('a') } }, capacity).summary).moves).toEqual([])
-    })
-})
-
-describe('project grouping', () => {
-    it('groups by project in sidebar order with counts and minutes that add up to the totals', () => {
-        const capacity = computePlanCapacity(readyView(540 - 250)) // budget 200
-        const { summary, projectIds } = plan(
-            {
-                private: { p1: task('p1') },
-                client: { c1: task('c1', { priority: 'could_do' }), c2: task('c2') },
-                product: {
-                    a: task('a'),
-                    m: task('m', { priority: 'must_do' }),
-                    s: task('s', { priority: 'should_do' }),
-                    x: task('x', { priority: 'do_later' }),
-                },
-            },
-            capacity
-        )
-        const grouped = groupPlanByProject(summary, projectIds)
-        expect(grouped.projects.map(project => project.projectId)).toEqual(['product', 'client', 'private'])
-        const product = grouped.projects[0]
-        // Priority order inside the project: Must, Should, then the rest.
-        expect(product.selected.map(row => row.candidate.taskId)).toEqual(['m', 's', 'a'])
-        expect(product.later.map(row => row.candidate.taskId)).toEqual(['x'])
-        expect(product).toMatchObject({ selectedCount: 3, selectedMinutes: 90, laterCount: 1, allCount: 4 })
-        expect(product.tierCounts).toEqual({ must: 1, should: 2, could: 0 })
-        expect(grouped.totals.selectedCount).toBe(summary.selectedCount)
-        expect(grouped.totals.selectedMinutes).toBe(summary.selectedMinutes)
-        expect(grouped.totals.laterCount).toBe(summary.laterCount)
-        expect(grouped.totals.allCount).toBe(summary.allCount)
-    })
-
-    it('search filters the visible rows across projects without changing the subtotals', () => {
-        const capacity = computePlanCapacity(readyView(540 - 40)) // budget 32
-        const { summary, projectIds } = plan(
-            {
-                product: { a: task('a', { name: 'Write invoice' }), b: task('b', { name: 'Call bank' }) },
-                client: { c: task('c', { name: 'Invoice client' }) },
-            },
-            capacity
-        )
-        const grouped = groupPlanByProject(summary, projectIds, 'invoice')
-        const visible = grouped.projects.flatMap(project => [...project.visibleSelected, ...project.visibleLater])
-        expect(visible.map(row => row.candidate.name).sort()).toEqual(['Invoice client', 'Write invoice'])
-        expect(grouped.totals.allCount).toBe(3)
-    })
-})
-
-describe('postpone confirmation', () => {
-    const capacity = computePlanCapacity(readyView(540)) // budget 0 → everything not today
-    const openTasksMap = {
-        product: {
-            t0: task('t0', { timesPostponed: 0 }),
-            t1: task('t1', { timesPostponed: 1 }),
-            t6: task('t6', { timesPostponed: 6 }),
-            prot: task('prot', { timesPostponed: 4, parentGoalId: 'g' }),
-        },
-        client: { c0: task('c0'), c6: task('c6', { timesPostponed: 9 }) },
-        private: { obs: task('obs', { isObservedTask: true, timesPostponed: 8, dueDateByObserversIds: { u1: NOW } }) },
-    }
-
-    it('maps the existing ladder to destinations (observed tasks always 3 days)', () => {
-        expect([0, 1, 2, 3, 4, 5, 6, 12].map(count => getDestinationKey(count, false))).toEqual([
+describe('destinations', () => {
+    it('continues from where the task was last moved, not from how often; never proposes Someday', () => {
+        const key = fields => getDefaultDestinationKey(task('x', fields))
+        // Moved to tomorrow / by 7 days last time, 22 postpones or not.
+        expect(key({ timesPostponed: 22, postponeStep: 0 })).toBe('3d')
+        expect(key({ timesPostponed: 22, postponeStep: 2 })).toBe('1m')
+        expect([0, 1, 2, 3, 4, 5, 6].map(postponeStep => key({ postponeStep }))).toEqual([
             '3d',
             '1w',
             '1m',
             '3m',
             '6m',
             '1y',
-            'someday',
-            'someday',
+            '1y',
         ])
-        expect(getDestinationKey(8, true)).toBe('3d')
+        // Last moved before the step was recorded: the count says nothing about the distance.
+        expect([0, 1, 6, 30].map(timesPostponed => key({ timesPostponed }))).toEqual(['3d', '1w', '1w', '1w'])
+        expect(key({ isObservedTask: true, timesPostponed: 8, postponeStep: 4 })).toBe('3d')
+    })
+
+    it('turns a date from the postpone popup into a destination', () => {
+        const startOfDay = days => moment(NOW).add(days, 'days').startOf('day').valueOf()
+        // The rows of the popup carry the time, its calendar midnight.
+        expect([NOW + DAY, startOfDay(1)].map(date => toDestinationKey(date, NOW))).toEqual(['1d', '1d'])
+        expect(toDestinationKey(startOfDay(7), NOW)).toBe('1w')
+        expect(toDestinationKey(Number.MAX_SAFE_INTEGER, NOW)).toBe(DESTINATION_SOMEDAY)
+        const picked = toDestinationKey(startOfDay(12), NOW)
+        expect(picked).toBe(moment(NOW).add(12, 'days').format('YYYY-MM-DD'))
+        expect(getDestinationDate(picked, NOW)).toBe(moment(NOW).add(12, 'days').valueOf())
+        // Today or earlier is no postpone.
+        expect([NOW, startOfDay(0), startOfDay(-3)].map(date => toDestinationKey(date, NOW))).toEqual([
+            null,
+            null,
+            null,
+        ])
+    })
+
+    it('resolves dates', () => {
         expect(getDestinationDate('1w', NOW)).toBe(NOW + 7 * DAY)
         expect(getDestinationDate(DESTINATION_SOMEDAY, NOW)).toBe(Number.MAX_SAFE_INTEGER)
-    })
-
-    it('groups destination first, project second; only Someday is opt-in (no protection for postponed goal work)', () => {
-        const { summary, projectIds } = plan(openTasksMap, capacity)
-        const view = buildPostponeView(summary, projectIds)
-        expect(view.groups.map(group => group.key)).toEqual(['3d', '1w', '6m', 'someday'])
-        expect(view.groups[0].projects.map(project => project.projectId)).toEqual(['product', 'client', 'private'])
-        const someday = view.groups.find(group => group.isSomeday)
-        expect(someday.projects.map(project => project.projectId)).toEqual(['product', 'client'])
-        expect(someday.tickedCount).toBe(0)
-        // The goal task postponed 4× is ticked like any other task.
-        expect(view.groups.find(group => group.key === '6m').tickedCount).toBe(1)
-        expect(view.totals).toEqual({ planned: 0, postponed: 5, stays: 2, all: 7 })
-    })
-
-    it('reconciles planned + postponed + stays = due today per project and overall after toggles', () => {
-        const { summary, projectIds } = plan(openTasksMap, capacity, { tierOverrides: { 'product:t0': TIER_SHOULD } })
-        let view = buildPostponeView(summary, projectIds)
-        const someday = view.groups.find(group => group.isSomeday)
-        let ticks = toggleTicks({}, someday.projects[0].rows, true) // opt into Someday for Product only
-        ticks = toggleTicks(ticks, [view.groups[0].projects[1].rows[0]], false) // untick one client task
-        view = buildPostponeView(summary, projectIds, ticks)
-        view.perProject.forEach(project =>
-            expect(project.planned + project.postponed + project.stays).toBe(project.all)
-        )
-        expect(view.totals.planned + view.totals.postponed + view.totals.stays).toBe(view.totals.all)
-        expect(view.perProject.find(project => project.projectId === 'product')).toMatchObject({
-            planned: 1,
-            postponed: 3,
-            stays: 0,
-        })
-
-        // Opting back out removes the explicit tick again.
-        expect(toggleTicks(ticks, someday.projects[0].rows, false)).not.toHaveProperty('product:t6')
-    })
-
-    it('builds the apply payload: plan with priorities, postpone with Someday confirmation, keep the rest', () => {
-        const { summary, projectIds } = plan(openTasksMap, capacity, {
-            tierOverrides: { 'product:t0': TIER_MUST, 'client:c0': TIER_COULD },
-        })
-        const someday = buildPostponeView(summary, projectIds).groups.find(group => group.isSomeday)
-        const ticks = toggleTicks({}, someday.projects[1].rows, true)
-        const tasks = buildApplyTasks(summary, buildPostponeView(summary, projectIds, ticks))
-        const byKey = Object.fromEntries(tasks.map(item => [`${item.projectId}:${item.taskId}`, item]))
-        // Anna had no room for t0; the user made it a Must. Both go to the server for the dataset.
-        expect(byKey['product:t0']).toEqual({
-            projectId: 'product',
-            taskId: 't0',
-            isObservedTask: false,
-            proposedTier: TIER_LATER,
-            proposedRule: RULE_NO_ROOM,
-            decision: 'plan',
-            priority: 'must_do',
-            estimateMinutes: 30,
-        })
-        expect(byKey['client:c0'].priority).toBe('could_do')
-        expect(byKey['client:c6']).toMatchObject({ decision: 'postpone', confirmSomeday: true })
-        expect(byKey['product:t1']).toMatchObject({ decision: 'postpone', confirmSomeday: false })
-        expect(byKey['product:t6'].decision).toBe('keep')
-        expect(byKey['product:prot']).toMatchObject({ decision: 'postpone', confirmSomeday: false })
-        expect(byKey['private:obs']).toMatchObject({ decision: 'postpone', isObservedTask: true })
-        expect(tasks).toHaveLength(summary.allCount)
-    })
-})
-
-describe('project-list order is a real priority', () => {
-    const budget60 = computePlanCapacity(readyView(540 - 75)) // free 75, budget 60
-
-    it('a higher project outranks a lower one, even against a Should or Could set there', () => {
-        const { proposal } = plan(
-            {
-                product: { p1: task('p1'), p2: task('p2') },
-                client: { cs: task('cs', { priority: 'should_do' }) },
-                private: { pc: task('pc', { priority: 'could_do' }) },
-            },
-            budget60
-        )
-        expect(proposal['product:p1'].tier).toBe(TIER_SHOULD)
-        expect(proposal['product:p2'].tier).toBe(TIER_SHOULD)
-        expect(proposal['client:cs']).toEqual({ tier: TIER_LATER, rule: RULE_NO_ROOM })
-        expect(proposal['private:pc']).toEqual({ tier: TIER_LATER, rule: RULE_NO_ROOM })
-    })
-
-    it('lower projects fill what is left, in order, while it fits', () => {
-        const { proposal, summary } = plan(
-            {
-                product: {
-                    big: task('big', { estimations: { [-1]: 45 } }),
-                    huge: task('huge', { estimations: { [-1]: 60 } }),
-                },
-                client: { small: task('small', { estimations: { [-1]: 15 } }) },
-            },
-            budget60
-        )
-        expect(proposal['product:big'].tier).toBe(TIER_SHOULD)
-        expect(proposal['product:huge'].rule).toBe(RULE_NO_ROOM)
-        expect(proposal['client:small']).toEqual({ tier: TIER_SHOULD, rule: RULE_RANKED })
-        expect(summary.selectedMinutes).toBe(60)
-    })
-})
-
-describe('postponing never promotes or protects', () => {
-    const budget30 = computePlanCapacity(readyView(540 - 38)) // free 38, budget 30
-
-    it('at otherwise equal rank the less postponed task comes first', () => {
-        const { proposal } = plan(
-            {
-                product: {
-                    often: task('often', { timesPostponed: 5 }), // created first: higher list position
-                    fresh: task('fresh', { timesPostponed: 0 }),
-                },
-            },
-            budget30
-        )
-        expect(proposal['product:fresh'].tier).toBe(TIER_SHOULD)
-        expect(proposal['product:often']).toEqual({ tier: TIER_LATER, rule: RULE_NO_ROOM })
-    })
-
-    it('goal work postponed 3× or more gets no bonus (the old protected rule is gone)', () => {
-        const { proposal } = plan(
-            { product: { goalOld: task('goalOld', { parentGoalId: 'g', timesPostponed: 3 }), plain: task('plain') } },
-            budget30
-        )
-        expect(proposal['product:plain'].tier).toBe(TIER_SHOULD)
-        expect(proposal['product:goalOld'].tier).toBe(TIER_LATER)
-    })
-
-    it('being overdue longer is not a reason to rank higher (no aging): the list order decides', () => {
-        const { proposal } = plan(
-            {
-                product: {
-                    recent: task('recent', { dueDate: NOW - DAY }), // created first: higher list position
-                    ancient: task('ancient', { dueDate: NOW - 60 * DAY }),
-                },
-            },
-            budget30
-        )
-        expect(proposal['product:recent'].tier).toBe(TIER_SHOULD)
-        expect(proposal['product:ancient'].tier).toBe(TIER_LATER)
-    })
-
-    it('project order still wins over the postpone count, which is only a tie-breaker', () => {
-        const { proposal } = plan(
-            { product: { p: task('p', { timesPostponed: 5 }) }, client: { c: task('c') } },
-            budget30
-        )
-        expect(proposal['product:p'].tier).toBe(TIER_SHOULD)
-        expect(proposal['client:c'].tier).toBe(TIER_LATER)
-    })
-
-    it('a frequently postponed goal task is ticked for postponing like any other; only Someday is opt-in', () => {
-        const row = destinationKey => ({
-            key: 'k',
-            rule: RULE_NO_ROOM,
-            candidate: { destinationKey, timesPostponed: 5, goalLinked: true },
-        })
-        expect(isDefaultTicked(row('1y'))).toBe(true)
-        expect(isDefaultTicked(row(DESTINATION_SOMEDAY))).toBe(false)
     })
 })
 
@@ -657,180 +270,366 @@ describe('milestones from the real goal data', () => {
         expect(order).toEqual(['should', 'near', 'big1', 'big2', 'small', 'far', 'plain'])
         expect(candidates.find(candidate => candidate.taskId === 'big1').goalEffortMinutes).toBe(60)
     })
-
-    it('a remote dated milestone does not override the project order', () => {
-        const { proposal } = plan(
-            { product: { p1: task('p1'), p2: task('p2') }, client: { g1: task('g1', { parentGoalId: 'g' }) } },
-            computePlanCapacity(readyView(540 - 75)),
-            { extra: { goalsByProject: { client: { g: goal('g', dayAt(11, 31)) } } } }
-        )
-        expect(proposal['product:p1'].tier).toBe(TIER_SHOULD)
-        expect(proposal['client:g1']).toEqual({ tier: TIER_LATER, rule: RULE_NO_ROOM })
-    })
 })
 
-describe('imminent milestone may override the project order', () => {
-    const budget60 = computePlanCapacity(readyView(540 - 75)) // budget 60
-    // Product (top project) has 4 ordinary tasks; Private (bottom) has 3 tasks of goal g.
-    const tasks = () => ({
-        product: { p1: task('p1'), p2: task('p2'), p3: task('p3'), p4: task('p4') },
-        private: {
-            g1: task('g1', { parentGoalId: 'g' }),
-            g2: task('g2', { parentGoalId: 'g' }),
-            g3: task('g3', { parentGoalId: 'g' }),
-        },
-    })
-    const withGoal = (completion, fields) => ({
-        extra: { goalsByProject: { private: { g: goal('g', completion, fields) } } },
+describe('proposeMust', () => {
+    const propose = (openTasksMap, { held, goalWork, ...extra } = {}) =>
+        Object.fromEntries(proposeMust(build(openTasksMap, extra).candidates, new Set(held), goalWork))
+
+    it('fills up to 3, project order first, then your priority', () => {
+        expect(
+            propose({
+                product: { p1: task('p1'), should: task('should', { priority: 'should_do' }) },
+                client: { c1: task('c1'), c2: task('c2', { priority: 'could_do' }) },
+                private: { x: task('x', { priority: 'should_do' }) },
+            })
+        ).toEqual({ 'product:should': RULE_RANKED, 'product:p1': RULE_RANKED, 'client:c2': RULE_RANKED })
+        expect(MUST_COUNT).toBe(3)
     })
 
-    it('pulls in today’s share (goal work ÷ workdays left) ahead of the project order, with the numbers', () => {
-        const { proposal, summary } = plan(tasks(), budget60, withGoal(dayAt(10, 25))) // Wed: 3 workdays
-        const detail = { shareMinutes: 30, effortMinutes: 90, workdaysLeft: 3 }
-        expect(proposal['private:g1']).toEqual({ tier: TIER_SHOULD, rule: RULE_MILESTONE_AT_RISK, detail })
-        expect(proposal['product:p1'].tier).toBe(TIER_SHOULD)
-        expect(proposal['product:p2'].tier).toBe(TIER_LATER)
-        // The rest of the goal is beyond today's share: it competes normally and shows the risk.
-        expect(proposal['private:g2']).toEqual({ tier: TIER_LATER, rule: RULE_NO_ROOM, detail })
-        expect(summary.rows.find(row => row.key === 'private:g1').detail).toEqual(detail)
-        expect(getMilestonesAtRisk(summary.rows.map(row => row.candidate))).toHaveLength(1)
-    })
-
-    it('otherwise the project order applies: 4 workdays away, a period milestone, stale or missing data', () => {
-        const cases = [
-            withGoal(dayAt(10, 26)), // Thu: 4 workdays
-            withGoal(dayAt(10, 25), { scheduleMode: 'dynamic' }), // monthly period
-            withGoal(dayAt(10, 1)), // 22 days overdue: stale
-            { extra: { goalsByProject: {} } }, // goals of the project not loaded
-        ]
-        cases.forEach(options => {
-            const { proposal } = plan(tasks(), budget60, options)
-            expect(proposal['product:p1'].tier).toBe(TIER_SHOULD)
-            expect(proposal['product:p2'].tier).toBe(TIER_SHOULD)
-            expect(proposal['private:g1']).toEqual({ tier: TIER_LATER, rule: RULE_NO_ROOM })
+    it('keeps all of your own Must tasks and the focus task, even more than 3, and adds nothing then', () => {
+        const must = id => task(id, { priority: 'must_do' })
+        expect(
+            propose(
+                {
+                    product: { a: must('a'), b: must('b'), c: must('c'), other: task('other') },
+                    client: { f: task('f') },
+                },
+                { focusTaskId: 'f', focusProjectId: 'client' }
+            )
+        ).toEqual({
+            'product:a': RULE_YOUR_MUST,
+            'product:b': RULE_YOUR_MUST,
+            'product:c': RULE_YOUR_MUST,
+            'client:f': RULE_FOCUS,
         })
     })
 
-    it('an overdue milestone (≤ 14 days) needs all of its due work today, as far as it fits', () => {
-        const { proposal } = plan(tasks(), budget60, withGoal(dayAt(10, 20)))
-        expect(proposal['private:g1'].rule).toBe(RULE_MILESTONE_AT_RISK)
-        expect(proposal['private:g2'].rule).toBe(RULE_MILESTONE_AT_RISK)
-        expect(proposal['private:g1'].detail).toEqual({ shareMinutes: 90, effortMinutes: 90, workdaysLeft: 1 })
-        expect(proposal['private:g3'].tier).toBe(TIER_LATER)
-        expect(proposal['product:p1'].tier).toBe(TIER_LATER)
+    it('a milestone at risk goes before the project order, the nearer one first; a remote one does not', () => {
+        const openTasksMap = {
+            product: { p1: task('p1'), p2: task('p2'), p3: task('p3') },
+            client: { far: task('far', { parentGoalId: 'gFar' }), wed: task('wed', { parentGoalId: 'gWed' }) },
+            private: { mon: task('mon', { parentGoalId: 'gMon' }) },
+        }
+        const goalsByProject = {
+            client: { gFar: goal('gFar', dayAt(11, 31)), gWed: goal('gWed', dayAt(10, 25)) },
+            private: { gMon: goal('gMon', dayAt(10, 23)) },
+        }
+        const proposal = propose(openTasksMap, { goalsByProject })
+        expect(Object.entries(proposal)).toEqual([
+            ['private:mon', RULE_MILESTONE_AT_RISK],
+            ['client:wed', RULE_MILESTONE_AT_RISK],
+            ['product:p1', RULE_RANKED],
+        ])
     })
 
-    it('the share follows the estimates, including the ones edited in the review', () => {
-        const { candidates } = build(tasks(), withGoal(dayAt(10, 25)).extra)
-        const estimateOverrides = { 'private:g1': 15, 'private:g2': 120, 'private:g3': 15 } // 150 → 50 today
-        const proposal = proposePlan(candidates, 300, { estimateOverrides })
-        expect(proposal['private:g1']).toMatchObject({ rule: RULE_MILESTONE_AT_RISK, detail: { shareMinutes: 50 } })
-        expect(proposal['private:g2'].rule).toBe(RULE_MILESTONE_AT_RISK) // 15 + 120 ≥ 50
-        expect(proposal['private:g3'].rule).toBe(RULE_GOAL) // planned later by the normal order
+    describe('goals worked on yesterday (AT-3152)', () => {
+        const inGoal = (id, parentGoalId, fields) => task(id, { parentGoalId, ...fields })
+        const openTasksMap = {
+            product: { p1: task('p1'), p2: task('p2'), p3: task('p3') },
+            private: {
+                once: inGoal('once', 'g1'),
+                often: inGoal('often', 'g2'),
+                often2: inGoal('often2', 'g2'),
+                idle: inGoal('idle', 'g3'),
+            },
+        }
+        const goalWork = { 'private:g1': 1, 'private:g2': 4 }
+
+        it('take at most 2 places, the goal with the most finished tasks first', () => {
+            expect(Object.entries(propose(openTasksMap, { goalWork }))).toEqual([
+                ['private:often', RULE_WORKED_ON_YESTERDAY],
+                ['private:often2', RULE_WORKED_ON_YESTERDAY],
+                ['product:p1', RULE_RANKED],
+            ])
+        })
+
+        it('a held or Do later task leaves its place to the next one', () => {
+            const later = { ...openTasksMap.private, often2: inGoal('often2', 'g2', { priority: 'do_later' }) }
+            const proposal = propose({ ...openTasksMap, private: later }, { goalWork, held: ['private:often'] })
+            expect(proposal).toEqual({
+                'private:once': RULE_WORKED_ON_YESTERDAY,
+                'product:p1': RULE_RANKED,
+                'product:p2': RULE_RANKED,
+            })
+        })
+
+        it('come after a milestone at risk, which keeps its own reason', () => {
+            const goalsByProject = { private: { g2: goal('g2', dayAt(10, 23)) } }
+            expect(propose(openTasksMap, { goalWork, goalsByProject })).toEqual({
+                'private:often': RULE_MILESTONE_AT_RISK,
+                'private:often2': RULE_MILESTONE_AT_RISK,
+                'private:once': RULE_WORKED_ON_YESTERDAY,
+            })
+        })
+
+        it('nothing known about yesterday: the project order as before', () => {
+            const before = propose(openTasksMap)
+            expect(Object.keys(before)).toEqual(['product:p1', 'product:p2', 'product:p3'])
+            expect(propose(openTasksMap, { goalWork: {} })).toEqual(before)
+        })
+
+        it('counts own work only: no meetings, emails, recurring tasks, subtasks or tasks without a goal', () => {
+            const done = fields => ({ projectId: 'private', parentGoalId: 'g1', recurrence: 'never', ...fields })
+            expect(
+                countGoalWork([
+                    done(),
+                    done({ recurrence: undefined }),
+                    done({ projectId: 'product' }),
+                    done({ calendarData: {} }),
+                    done({ gmailData: {} }),
+                    done({ recurrence: 'daily' }),
+                    done({ recurrence: { type: 'weekly' } }),
+                    done({ parentId: 'x' }),
+                    done({ parentGoalId: null }),
+                ])
+            ).toEqual({ 'private:g1': 2, 'product:g1': 1 })
+        })
+
+        it('yesterday is the day before, on a Monday the Friday', () => {
+            const dayFor = (month, day) =>
+                getGoalWorkDay(new Date(2026, month, day, 9, 0).getTime()).format('YYYY-MM-DD')
+            expect(dayFor(10, 23)).toBe('2026-11-20') // Monday
+            expect(dayFor(10, 24)).toBe('2026-11-23')
+            expect(dayFor(10, 22)).toBe('2026-11-21') // Sunday
+        })
     })
 
-    it('the nearer of two imminent milestones goes first', () => {
-        const { proposal } = plan(
-            { client: { c: task('c', { parentGoalId: 'gc' }) }, private: { v: task('v', { parentGoalId: 'gv' }) } },
-            computePlanCapacity(readyView(540 - 38)), // budget 30
-            {
-                extra: {
-                    goalsByProject: {
-                        client: { gc: goal('gc', dayAt(10, 25)) },
-                        private: { gv: goal('gv', dayAt(10, 24)) },
+    it('never proposes Do later, observed or held tasks', () => {
+        const observed = { isObservedTask: true, dueDateByObserversIds: { u1: NOW }, priority: 'must_do' }
+        expect(
+            propose(
+                {
+                    product: {
+                        later: task('later', { priority: 'do_later' }),
+                        observed: task('observed', observed),
+                        held: task('held'),
+                        ok: task('ok'),
                     },
                 },
-            }
-        )
-        expect(proposal['private:v'].rule).toBe(RULE_MILESTONE_AT_RISK)
-        expect(proposal['client:c']).toMatchObject({ tier: TIER_LATER, rule: RULE_NO_ROOM })
+                { held: ['product:held'], focusTaskId: 'observed' }
+            )
+        ).toEqual({ 'product:ok': RULE_RANKED })
+    })
+
+    it('the less postponed task comes first; being overdue longer changes nothing', () => {
+        const often = Object.fromEntries(['a', 'b', 'c'].map(id => [id, task(id, { timesPostponed: 5 })]))
+        const fresh = Object.fromEntries(['d', 'e', 'f'].map(id => [id, task(id, { dueDate: NOW - 60 * DAY })]))
+        expect(Object.keys(propose({ product: { ...often, ...fresh } }))).toEqual([
+            'product:d',
+            'product:e',
+            'product:f',
+        ])
     })
 })
 
-describe('your Must tasks and the focus task stay foremost', () => {
-    it('Must and focus come before milestones at risk and the project order', () => {
-        const { proposal } = plan(
-            {
-                product: { p1: task('p1') },
-                client: { focus: task('focus') },
-                private: {
-                    must: task('must', { priority: 'must_do', estimations: { [-1]: 60 } }),
-                    g1: task('g1', { parentGoalId: 'g' }),
-                },
-            },
-            computePlanCapacity(readyView(540 - 75)), // budget 60
-            {
-                extra: {
-                    focusTaskId: 'focus',
-                    focusProjectId: 'client',
-                    goalsByProject: { private: { g: goal('g', dayAt(10, 24)) } },
-                },
-            }
-        )
-        expect(proposal['private:must']).toEqual({ tier: TIER_MUST, rule: RULE_YOUR_MUST })
-        expect(proposal['client:focus']).toEqual({ tier: TIER_SHOULD, rule: RULE_FOCUS })
-        expect(proposal['private:g1'].tier).toBe(TIER_LATER) // at risk, but today is full
-        expect(proposal['product:p1'].tier).toBe(TIER_LATER)
+describe('the Must list', () => {
+    const openTasksMap = {
+        client: { c1: task('c1', { name: 'c1' }) },
+        product: {
+            should: task('should', { priority: 'should_do' }),
+            must: task('must', { priority: 'must_do' }),
+            later: task('later', { priority: 'do_later' }),
+            plain: task('plain'),
+            observed: task('observed', { isObservedTask: true, dueDateByObserversIds: { u1: NOW } }),
+        },
+    }
+    const { candidates, projectIds } = build(openTasksMap)
+    const proposal = proposeMust(candidates)
+    const keysOf = view => view.projects.map(project => project.rows.map(row => row.key))
+
+    it('lists everything that is open, per project in sidebar order, inside one by priority as the task list', () => {
+        const view = buildMustView(candidates, projectIds, proposal)
+        expect(view.projects.map(({ projectId, mustCount }) => [projectId, mustCount])).toEqual([
+            ['product', 3],
+            ['client', 0],
+        ])
+        expect(keysOf(view)[0].slice(0, 3)).toEqual(['product:must', 'product:should', 'product:later'])
+        expect(view.rows).toHaveLength(6)
+        expect(view.mustCount).toBe(3)
     })
 
-    it('a Must task of the goal counts towards today’s share', () => {
-        const { proposal } = plan(
-            {
-                product: { p1: task('p1'), p2: task('p2'), p3: task('p3') },
-                private: {
-                    gm: task('gm', { priority: 'must_do', parentGoalId: 'g' }),
-                    g1: task('g1', { parentGoalId: 'g' }),
-                    g2: task('g2', { parentGoalId: 'g' }),
-                },
+    describe('grouped by goal as in the task list', () => {
+        const near = { id: 'm1', date: dayAt(10, 30), done: false }
+        const far = { id: 'm2', date: dayAt(11, 31), done: false }
+        const boardGoal = (id, milestone, fields) => ({
+            ...goal(id, milestone.date),
+            extendedName: `Goal ${id}`,
+            startingMilestoneDate: milestone.date,
+            progress: 40,
+            assigneesIds: ['u1'],
+            parentDoneMilestoneIds: [],
+            sortIndexByMilestone: { [milestone.id]: 1 },
+            ...fields,
+        })
+        const goalsByProject = {
+            product: {
+                gFar: boardGoal('gFar', far),
+                gNear: boardGoal('gNear', near, { progress: 'DYNAMIC_PERCENT', dynamicProgress: 25 }),
+                gOther: boardGoal('gOther', near, { assigneesIds: ['someone'] }),
             },
-            computePlanCapacity(readyView(540 - 113)), // free 113, budget 90
-            { extra: { goalsByProject: { private: { g: goal('g', dayAt(10, 25)) } } } } // share 30 = gm
-        )
-        expect(proposal['private:gm'].rule).toBe(RULE_YOUR_MUST)
-        expect(proposal['private:g1'].tier).toBe(TIER_LATER)
-        expect(proposal['product:p1'].tier).toBe(TIER_SHOULD)
-        expect(proposal['product:p2'].tier).toBe(TIER_SHOULD)
-    })
-})
-
-describe('arithmetic stays consistent with the new ranking', () => {
-    it('totals, project subtotals, reconciliation and overload suggestions add up; at-risk rows are suggested last', () => {
-        const capacity = computePlanCapacity(readyView(540 - 75)) // budget 60
-        const openTasksMap = {
-            product: { p1: task('p1'), p2: task('p2') },
-            client: { c1: task('c1', { timesPostponed: 2 }) },
-            private: { g1: task('g1', { parentGoalId: 'g' }), g2: task('g2', { parentGoalId: 'g' }) },
         }
-        const extra = { goalsByProject: { private: { g: goal('g', dayAt(10, 24)) } } } // Tue: 2 workdays → 30
-        const { summary, projectIds } = plan(openTasksMap, capacity, {
-            tierOverrides: { 'product:p2': TIER_SHOULD },
-            extra,
-        })
-        expect(summary.rows.find(row => row.key === 'private:g1').rule).toBe(RULE_MILESTONE_AT_RISK)
-        expect(summary.selectedMinutes).toBe(90)
-        expect(summary.selectedCount + summary.laterCount).toBe(summary.allCount)
-        const grouped = groupPlanByProject(summary, projectIds)
-        expect(grouped.totals).toMatchObject({
-            selectedCount: summary.selectedCount,
-            selectedMinutes: summary.selectedMinutes,
-            laterCount: summary.laterCount,
-            allCount: summary.allCount,
-        })
-        const view = buildPostponeView(summary, projectIds)
-        view.perProject.forEach(project =>
-            expect(project.planned + project.postponed + project.stays).toBe(project.all)
-        )
-        expect(view.totals.planned + view.totals.postponed + view.totals.stays).toBe(view.totals.all)
-        const { moves } = suggestOverloadMoves(summary)
-        expect(moves.map(row => row.key)).toEqual(['product:p2'])
-        expect(buildApplyTasks(summary, view)).toHaveLength(summary.allCount)
-    })
-})
+        const tasks = {
+            product: {
+                general: task('general', { priority: 'must_do' }),
+                far1: task('far1', { parentGoalId: 'gFar' }),
+                other: task('other', { parentGoalId: 'gOther' }),
+                near1: task('near1', { parentGoalId: 'gNear', sortIndex: 1 }),
+                near2: task('near2', { parentGoalId: 'gNear', sortIndex: 2 }),
+                near3: task('near3', { parentGoalId: 'gNear', sortIndex: 0, priority: 'should_do' }),
+                hidden: task('hidden', { parentGoalId: 'noAccess' }),
+            },
+        }
+        const milestones = {
+            openMilestonesByProject: { product: [near, far] },
+            doneMilestonesByProject: { product: [] },
+        }
+        const goalsOf = extra => {
+            const day = build(tasks, { goalsByProject, ...milestones, ...extra })
+            const [project] = buildMustView(day.candidates, day.projectIds, new Map()).projects
+            expect(project.goals.flatMap(({ rows }) => rows)).toEqual(project.rows)
+            return project.goals.map(({ goal: line, rows }) => [
+                line && `${line.name} ${line.progress}%`,
+                rows.map(row => row.candidate.taskId),
+            ])
+        }
 
-it('formats durations', () => {
-    expect(formatPlanDuration(450)).toBe('7h 30m')
-    expect(formatPlanDuration(120)).toBe('2h')
-    expect(formatPlanDuration(45)).toBe('45m')
-    expect(formatPlanDuration(0)).toBe('0m')
-    expect(formatPlanDuration(-150)).toBe('−2h 30m')
+        it('goals by milestone, your own first, general tasks last; priority, then list order inside', () => {
+            expect(goalsOf()).toEqual([
+                ['Goal gNear 25%', ['near3', 'near2', 'near1']],
+                ['Goal gFar 40%', ['far1']],
+                ['Goal gOther 40%', ['other']],
+                [null, ['general', 'hidden']],
+            ])
+        })
+
+        it('the group of the focus task comes first, and the focus task leads it', () => {
+            const focus = goalsOf({ focusTaskId: 'hidden', focusProjectId: 'product' })
+            expect(focus.map(([name]) => name)).toEqual([null, 'Goal gNear 25%', 'Goal gFar 40%', 'Goal gOther 40%'])
+            expect(focus[0][1]).toEqual(['hidden', 'general'])
+        })
+
+        it('without loaded milestones everything is a general task, as in the list', () => {
+            expect(goalsOf({ doneMilestonesByProject: {} }).map(([name]) => name)).toEqual([null])
+        })
+    })
+
+    it('a tap changes the count but never moves a row', () => {
+        const before = keysOf(buildMustView(candidates, projectIds, proposal))
+        const view = buildMustView(candidates, projectIds, proposal, {
+            'product:must': 'none',
+            'client:c1': 'must_do',
+        })
+        expect(keysOf(view)).toEqual(before)
+        expect(view.projects.map(project => project.mustCount)).toEqual([2, 1])
+    })
+
+    it('sends what is a Must and what is not, with Anna’s own proposal; observed tasks stay out', () => {
+        const view = buildMustView(candidates, projectIds, proposal, {
+            'product:must': 'none',
+            'client:c1': 'must_do',
+        })
+        const byKey = Object.fromEntries(
+            buildMustRequest(view).map(({ projectId, taskId, isObservedTask, ...rest }) => [taskId, rest])
+        )
+        expect(byKey).toEqual({
+            must: { decision: 'keep', proposedTier: 'must', proposedRule: RULE_YOUR_MUST },
+            should: {
+                decision: 'plan',
+                priority: 'must_do',
+                estimateMinutes: 30,
+                proposedTier: 'must',
+                proposedRule: RULE_RANKED,
+            },
+            plain: {
+                decision: 'plan',
+                priority: 'must_do',
+                estimateMinutes: 30,
+                proposedTier: 'must',
+                proposedRule: RULE_RANKED,
+            },
+            c1: { decision: 'plan', priority: 'must_do', estimateMinutes: 30, proposedTier: 'later' },
+            later: { decision: 'keep', proposedTier: 'later' },
+        })
+    })
+
+    it('Should: a stored one is shown, set and taken away like the Must; one priority per task', () => {
+        const day = build({
+            product: {
+                s1: task('s1', { priority: 'should_do', sortIndex: 1 }),
+                s2: task('s2', { priority: 'should_do', sortIndex: 2 }),
+                watched: task('watched', {
+                    isObservedTask: true,
+                    dueDateByObserversIds: { u1: NOW },
+                    priority: 'should_do',
+                }),
+                x: task('x'),
+            },
+        })
+        const proposed = new Map([['product:s1', RULE_RANKED]])
+        const viewOf = overrides => buildMustView(day.candidates, day.projectIds, proposed, overrides)
+        const rowOf = (view, id) => view.rows.find(row => row.key === `product:${id}`)
+        const initial = viewOf()
+        expect(initial).toMatchObject({ mustCount: 1, shouldCount: 1 })
+        expect(rowOf(initial, 'watched').priority).toBe('none')
+
+        // Anna's Must taken away gives the stored Should back; a second tap takes that away too.
+        expect(togglePriority(rowOf(initial, 's1'), 'must_do')).toBe('should_do')
+        expect(togglePriority(rowOf(initial, 's2'), 'should_do')).toBe('none')
+        expect(togglePriority(rowOf(initial, 's2'), 'must_do')).toBe('must_do')
+        expect(togglePriority(rowOf(initial, 'x'), 'should_do')).toBe('should_do')
+
+        const sent = buildMustRequest(viewOf({ 'product:s2': 'none', 'product:x': 'should_do' }))
+        const byId = Object.fromEntries(sent.map(item => [item.taskId, [item.decision, item.priority]]))
+        // Only a Should that was taken away says so: the server leaves a plain `keep` alone.
+        expect(byId).toEqual({ s1: ['plan', 'must_do'], s2: ['keep', 'none'], x: ['plan', 'should_do'] })
+    })
+
+    it('taking all away covers every row, so a later proposal cannot fill the list again (AT-3359)', () => {
+        const { candidates, projectIds } = build({
+            product: {
+                m: task('m', { priority: 'must_do' }),
+                could: task('could', { priority: 'could_do' }),
+                x: task('x'),
+                o: task('o', { priority: 'must_do', isObservedTask: true, dueDateByObserversIds: { u1: NOW } }),
+            },
+        })
+        const all = ['m', 'could', 'x'].map(id => `product:${id}`)
+        const before = buildMustView(candidates, projectIds, new Map([['product:m', 'yourMust']]))
+        expect(isEmptiedByUser(before)).toBe(false)
+        const overrides = clearPriorities(before, {})
+        expect(Object.keys(overrides).sort()).toEqual([...all].sort())
+        const after = buildMustView(candidates, projectIds, new Map(all.map(key => [key, 'ranked'])), overrides)
+        expect([after.mustCount, after.shouldCount, isEmptiedByUser(after)]).toEqual([0, 0, true])
+        // Never anything there: not the user's doing, so a later proposal may still come.
+        const plain = candidates.filter(candidate => candidate.taskId === 'x')
+        expect(isEmptiedByUser(buildMustView(plain, projectIds, new Map()))).toBe(false)
+    })
+
+    it('a confirmed choice stands: only the stored Must tasks, no focus task, nobody else’s (AT-3359)', () => {
+        const { candidates } = build(
+            {
+                product: {
+                    m: task('m', { priority: 'must_do' }),
+                    s: task('s', { priority: 'should_do' }),
+                    focus: task('focus'),
+                    o: task('o', { priority: 'must_do', isObservedTask: true, dueDateByObserversIds: { u1: NOW } }),
+                },
+            },
+            { focusTaskId: 'focus' }
+        )
+        expect([...keepConfirmedMust(candidates)]).toEqual([['product:m', 'yourMust']])
+    })
+
+    it('a very long list never loses a task whose priority changes', () => {
+        const many = Object.fromEntries(Array.from({ length: 600 }, (_, index) => [`t${index}`, task(`t${index}`)]))
+        const long = build({ product: many, private: { last: task('last', { priority: 'must_do' }) } })
+        const view = buildMustView(long.candidates, long.projectIds, proposeMust(long.candidates), {
+            'private:last': 'none',
+        })
+        const sent = buildMustRequest(view)
+        expect(sent.length).toBeLessThan(500) // MAX_PLAN_TASKS on the server
+        expect(sent.find(item => item.taskId === 'last')).toMatchObject({ decision: 'keep' })
+        expect(sent.filter(item => item.decision === 'plan')).toHaveLength(2)
+    })
 })

@@ -36,6 +36,8 @@ const ACTION_DEFINITIONS = {
     createTask: { personal: false },
     applyDailyPlan: { personal: true, undoable: true },
     undoDailyPlan: { personal: true },
+    // AT-3354: a step of "Plan my day" as proposed by `show_day_plan_card`. Server-made cards only.
+    applyDayPlan: { personal: true, undoable: true },
     createCalendarEvent: { personal: true },
     sendEmailDraft: { personal: true },
     archiveEmail: { personal: true },
@@ -87,6 +89,7 @@ const defaultDeps = () => ({
     findGmailMessage: (...args) => require('../../Gmail/assistantGmailDrafts').findGmailMessageSummary(...args),
     recordIntegrationToolActivity: (...args) =>
         require('../../Feeds/integrationToolFeeds').recordIntegrationToolActivity(...args),
+    applyDayPlanCard: (...args) => require('../../Tasks/dayPlanCard').applyDayPlanCard(...args),
     executeApplyDailyPlan: (...args) => require('../../Tasks/dailyPlanService').executeApplyDailyPlan(...args),
     reverseAction: (...args) => require('../../shared/UndoActionService').reverseAction(...args),
     loadTaskWorkflow: (...args) => require('../../Tasks/workflowStepMove').loadTaskWorkflow(...args),
@@ -411,6 +414,40 @@ const PREPARE = {
                 text: `Undo today’s plan (${plannedCount} planned, ${postponedCount} postponed)`,
             },
             check: { actionId: plan.actionId || plan.requestId, localDateKey: plan.localDateKey },
+        }
+    },
+
+    // AT-3354: only `show_day_plan_card` hands over a selection, computed by the server from the owner's own day.
+    // The host wording has counts and ids, never task names: every member of the chat can read the comment.
+    async applyDayPlan({ runtime, ownerUserId, context }) {
+        const selection = runtime?.dayPlanSelection
+        if (
+            !selection ||
+            selection.userId !== ownerUserId ||
+            selection.step !== context.step ||
+            selection.localDateKey !== context.localDateKey
+        ) {
+            fail('invalid-argument', 'can only be offered with show_day_plan_card')
+        }
+        const { step, localDateKey, rows, check } = selection
+        const count = priority => rows.filter(row => row.priority === priority).length
+        const facts =
+            step === 'postpone'
+                ? { postponeCount: rows.length }
+                : { mustCount: count('must_do'), shouldCount: count('should_do'), clearCount: count('none') }
+        return {
+            host: {
+                kind: 'applyDayPlan',
+                step,
+                localDateKey,
+                ...facts,
+                rows,
+                text:
+                    step === 'postpone'
+                        ? `Postpone ${rows.length} task${rows.length === 1 ? '' : 's'}`
+                        : `Set today’s priorities (${facts.mustCount} Must, ${facts.shouldCount} Should)`,
+            },
+            check,
         }
     },
 
@@ -783,6 +820,36 @@ const RUN = {
         }
     },
 
+    // AT-3354: exactly what the card showed, through the dialog's own write (Tasks/dayPlanCard.js).
+    async applyDayPlan({ db, deps, uid, spec, userData, requestKey }) {
+        if (!spec.check?.tasks?.length) fail('failed-precondition', 'This card’s action was not prepared.', 'askAgain')
+        let applied
+        try {
+            applied = await deps.applyDayPlanCard({
+                db,
+                userId: uid,
+                userData,
+                check: spec.check,
+                rows: spec.host.rows,
+                requestId: `chatcard_${requestKey}`,
+                now: deps.now(),
+                executeApplyDailyPlan: deps.executeApplyDailyPlan,
+            })
+        } catch (error) {
+            if (error?.reason) fail('failed-precondition', error.message, error.reason)
+            return asCardError(() => Promise.reject(error), 'The plan could not be applied.', 'planNotApplied')
+        }
+        const { actionId, ...counts } = applied
+        const tasks = `${counts.appliedCount} task${counts.appliedCount === 1 ? '' : 's'}`
+        return {
+            text: `${counts.step === 'postpone' ? `Postponed ${tasks}` : `Set the priority of ${tasks}`}${
+                counts.skippedCount ? `, ${counts.skippedCount} skipped (changed since the card was made)` : ''
+            }`,
+            ...counts,
+            undo: actionId ? { actionId } : null,
+        }
+    },
+
     async undoDailyPlan({ db, deps, uid, spec }) {
         const actionId = spec.check?.actionId
         if (!actionId) fail('failed-precondition', 'This card does not name a plan to undo.', 'nothingToUndo')
@@ -883,7 +950,7 @@ async function runHostAction({ db, uid, name, context, spec, projectId, requestK
     }
     const userData = await readUserData(db, uid)
     const presser = { zone: userZone(userData), language: userData.language || '' }
-    return RUN[name]({ db, deps: resolved, uid, context, spec, presser, projectId, requestKey, conversation })
+    return RUN[name]({ db, deps: resolved, uid, context, spec, presser, userData, projectId, requestKey, conversation })
 }
 
 /** The follow-up undo of an applied daily plan, offered on the card that applied it. */

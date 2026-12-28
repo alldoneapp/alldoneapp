@@ -226,6 +226,33 @@ describe('FloatingAddTaskButton (AT-2575)', () => {
         }
     })
 
+    // AT-3322 follow-up: turned 180° in landscape, the closed Duo's empty inset is on the left; the "+"
+    // sits at the bottom of the rail there (Karsten), with the 18px corner gap (the camera is at the top),
+    // in App mode and beside the chat (Anna mode: the pane hidden).
+    it.each([
+        ['App', { active: false }, { left: 84, right: 0, bottom: 21 }],
+        ['Anna', { active: true, hidden: true }, { left: 0, right: 0, bottom: 0 }],
+    ])('sits at the bottom of a left inset column, %s mode', (_mode, viewport, paneInsets) => {
+        mockSafeAreaInsets = paneInsets
+        mockScreenInsets = { left: 84, right: 0, bottom: 21 }
+        mockWorkspaceViewport = viewport
+        mockWindowSize = { windowWidth: 678, windowHeight: 466 }
+        try {
+            const findButton = tree => tree.root.findAllByProps({ testID: 'floating-add-task-button' })
+            expect(findButton(renderButton())).toHaveLength(0)
+            const tree = renderButton({}, 'idle', 'column')
+            const style = StyleSheet.flatten(findButton(tree)[0].props.style)
+            expect(style).toMatchObject({ position: 'fixed', left: 20, bottom: 18, zIndex: 2 })
+            expect(style.right).toBeUndefined()
+            expect(mockCreatePortal).toHaveBeenLastCalledWith(expect.anything(), document.body)
+        } finally {
+            mockSafeAreaInsets = { right: 3, bottom: 5 }
+            mockScreenInsets = { right: 0, bottom: 0 }
+            mockWorkspaceViewport = { active: false }
+            mockWindowSize = { windowWidth: 466, windowHeight: 678 }
+        }
+    })
+
     // iPhone Duo P2, 2026-12-11: in the column the "+" shows on every screen (AppNavigator's instance),
     // so the board's instance steps aside there, and the app-wide one stays away from the board.
     it('shows exactly one instance: the board below the list, the app-wide one in the column', () => {

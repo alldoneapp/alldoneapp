@@ -972,7 +972,8 @@ describe('taskGoalRouting', () => {
             expect.anything(),
             expect.objectContaining({ uid: 'assistant1' }),
             true,
-            { feedId: 'goal-routing-claim1' }
+            // AT-3327: the creator just made this task, so the automatic goal is not unread for them.
+            { feedId: 'goal-routing-claim1', acknowledgedUserIds: ['user1'] }
         )
         expect(mockFeedCommit).toHaveBeenCalledTimes(1)
     })

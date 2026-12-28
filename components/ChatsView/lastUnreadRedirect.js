@@ -1,10 +1,13 @@
 import { DV_TAB_ROOT_CHATS, DV_TAB_ROOT_TASKS } from '../../utils/TabNavigationConstants'
 import { ALL_TAB, FOLLOWED_TAB } from '../Feeds/Utils/FeedsConstants'
 import { getFollowedAndUnfollowedChatNotificationsAmount } from '../../utils/notificationBadges'
+import { getHomeMode, HOME_MODE_ASSISTANT } from '../../utils/homeMode'
+import { isAppShown, leaveChatForAppHome, openAssistantHome } from '../Anna/annaHomeBridge'
 
 /**
  * AT-3104: after the user clears unread messages from the Chats list, move on instead of leaving
  * them in an empty list. AT-3108: move on at once, and back to the task list they came from.
+ * AT-3380: move on to the person's home, the assistant or that task list.
  *
  * Red unread is an unread chat notification with `followed: true`, grey unread one with
  * `followed: false` (`projectChatNotifications[pid].totalFollowed` / `totalUnfollowed`, the counts
@@ -38,6 +41,11 @@ import { getFollowedAndUnfollowedChatNotificationsAmount } from '../../utils/not
  *   in Chats, or that project is gone) the !914 target opens: the selected project's open tasks, or
  *   the All Projects task list. A board owner no longer found in the project opens the user's own
  *   tasks of that project.
+ * - **Where to: the "Home opens" setting (AT-3380, Karsten, 2026-12-28).** `getHomeMode`, as for the
+ *   Home button, whatever view the messages were cleared in (Alldone alone or Both): `assistant`
+ *   (also without a saved mode) opens the assistant's chat alone, `app` leaves the chat for the
+ *   task list above. "The tasks open" in these notes means this step. Without AnnaShell (shared
+ *   links) it is always the task list. The switch to the grey messages does not depend on it.
  * - **Only after a user action in the Chats list.** Armed by the press itself (row Archive / Mark as
  *   read, the previews' Archive, a project line's or the All Projects line's Mark as read / Archive
  *   emails, More > Mark as read). Nothing that clears unread state on its own - the initial load,
@@ -51,6 +59,8 @@ import { getFollowedAndUnfollowedChatNotificationsAmount } from '../../utils/not
  *   them settles; it decides once. A press in another view replaces it.
  * - **The user moved on.** The view (Chats list on screen), the selected project, the Chats tab,
  *   the Unread filter and the logged-in user are captured at the press; any change ends the watch.
+ *   So does Alldone no longer being on screen (AT-3380): the route still says Chats behind the
+ *   assistant's chat, and a late clear must not pull the user out of it.
  * - **New unread messages** arriving before the counts reach the target keep the user where they
  *   are.
  * - **A grey step in the middle of a bulk action.** Clearing several projects lands one project at
@@ -198,18 +208,20 @@ export function createTaskListMemory() {
 /**
  * Builds the runner. Dependencies are injected so the race handling is testable without the store.
  *
- * `openTasks(projectId)` opens the task list (the remembered one; `projectId` is the !914 fallback:
- * the selected project, or null for All Projects). `showGreyUnread(context)` switches Chats to the
- * All tab.
+ * `openTasks(projectId)` leaves Chats for the assistant or the task list (the remembered one;
+ * `projectId` is the !914 fallback: the selected project, or null for All Projects).
+ * `showGreyUnread(context)` switches Chats to the All tab. `isOnScreen()` is false while the
+ * assistant covers Alldone.
  *
  * Returns `run(projectIds, action)`: runs `action` (sync or async) and returns its result unchanged.
- * The action receives `{ leftChats }`, telling whether its press has already opened the tasks.
+ * The action receives `{ leftChats }`, telling whether its press has already left Chats.
  */
 export function createLastUnreadRedirect({
     getState,
     subscribe,
     openTasks,
     showGreyUnread,
+    isOnScreen = () => true,
     settleMs = LAST_UNREAD_SETTLE_MS,
     setTimer = setTimeout,
     clearTimer = clearTimeout,
@@ -230,7 +242,7 @@ export function createLastUnreadRedirect({
     const check = watch => {
         // `switching`: our own tab switch dispatches, which calls this listener again mid-change.
         if (watch.stopped || watch.switching) return
-        const decision = decideAfterUnreadAction(getState(), watch.context, watch)
+        const decision = isOnScreen() ? decideAfterUnreadAction(getState(), watch.context, watch) : 'cancel'
         if (decision === 'wait') return
         if (decision === 'grey') {
             watch.switching = true
@@ -416,6 +428,13 @@ export function openTaskListFromChats(store, fallbackProjectId, rememberedView) 
     ])
 }
 
+/** Leaves Chats for what the "Home opens" setting says (AT-3380): the assistant, or the task list. */
+export function openHomeFromChats(store, fallbackProjectId, rememberedView) {
+    if (getHomeMode(store.getState().loggedUser) === HOME_MODE_ASSISTANT && openAssistantHome()) return
+    leaveChatForAppHome()
+    openTaskListFromChats(store, fallbackProjectId, rememberedView)
+}
+
 /**
  * Chats > All tab, where the grey unread messages are listed. `Set chats active tab` turns the
  * Unread filter off, so it is put back as it was.
@@ -450,8 +469,9 @@ export function configureLastUnreadRedirect(store) {
         getState: store.getState,
         subscribe: store.subscribe,
         openTasks: projectId =>
-            openTaskListFromChats(store, projectId, taskListMemory.get(store.getState().loggedUser?.uid)),
+            openHomeFromChats(store, projectId, taskListMemory.get(store.getState().loggedUser?.uid)),
         showGreyUnread: context => showGreyUnreadInChats(store, context),
+        isOnScreen: isAppShown,
     })
 }
 

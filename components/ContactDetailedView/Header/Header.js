@@ -116,15 +116,15 @@ export default function Header({ contact, disabled, isFullscreen, projectId }) {
 
                     {!editContactName ? (
                         <TouchableOpacity
-                            style={[localStyles.upperHeader, { flex: 1 }]}
+                            style={[localStyles.upperHeader, localStyles.growFromZero]}
                             onPress={toggleEditContactName}
                             disabled={!accessGranted || disabled}
                         >
-                            <View style={[localStyles.upperHeader, { flex: 1 }]}>
-                                <View style={{ marginRight: 'auto', flex: 1 }}>
+                            <View style={[localStyles.upperHeader, localStyles.growFromZero]}>
+                                <View style={localStyles.growFromZero}>
                                     <UserTitle contact={contact} project={project} isContact={true} />
                                 </View>
-                                <View>
+                                <View style={localStyles.indicator} dataSet={{ dvTypeIndicator: 'true' }}>
                                     <Indicator />
                                 </View>
                             </View>
@@ -198,21 +198,32 @@ export default function Header({ contact, disabled, isFullscreen, projectId }) {
 }
 
 const localStyles = StyleSheet.create({
+    // AT-3337: at least 140 (the desktop height), taller when the name wraps; never cut it off.
     container: {
-        height: 140,
+        minHeight: 140,
         flexDirection: 'column',
         justifyContent: 'space-between',
+        rowGap: 12,
         paddingBottom: 24,
         overflow: 'hidden',
     },
     // AT-3307: the fullscreen chat header is just the title; no assistant bar reserves height.
     fullscreenChatContainer: {
-        height: 'auto',
+        minHeight: 0,
         paddingBottom: 0,
     },
     upperHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
+    },
+    // The title takes what the type icon and the header controls leave (`flex: 1` would start from
+    // the title's content width: the app template forces `flex-basis: auto`).
+    growFromZero: {
+        width: 0,
+        flexGrow: 1,
+    },
+    indicator: {
+        flexShrink: 0,
     },
     bottomHeader: {
         flexDirection: 'row',

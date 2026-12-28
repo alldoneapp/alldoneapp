@@ -3,6 +3,8 @@
 const admin = require('firebase-admin')
 const moment = require('moment-timezone')
 
+const { hasPostponeStep } = require('../shared/postponeLadder')
+const { isEditOfPriorityRound } = require('./priorityRounds')
 const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Utils/HelperFunctionsCloud')
 
 /**
@@ -18,8 +20,14 @@ const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Ut
  *   users/{uid}/inboxDays/{YYYY-MM-DD}/events/{eventId}
  *       One document per move off Today, from any path (swipe, date picker, auto-postpone, project
  *       or goal postpone, "Plan my day", assistants), written by the task update trigger.
+ *   users/{uid}/inboxDays/{YYYY-MM-DD}/priorityRounds/{requestId}
+ *       One document per applied round of "Plan my day": Anna's proposal, the priority before and the
+ *       user's Must/Should choice (priorityRounds.js, written by dailyPlanService.js).
+ *   users/{uid}/inboxDays/{YYYY-MM-DD}/priorityChanges/{eventId}
+ *       One document per Must or Should set or taken away outside "Plan my day" on a task that is on
+ *       Today, written by the task update trigger.
  *
- * Both are server-owned and owner-readable (`isServerOwnedUserCollection` in firestore.rules).
+ * All are server-owned and owner-readable (`isServerOwnedUserCollection` in firestore.rules).
  * Task keys are `${projectId}:${taskId}`, the same keys as `users/{uid}/dailyPlans/{YYYY-MM-DD}`,
  * so a day's plan (Anna's proposal and the user's choice) joins its inbox day directly.
  *
@@ -34,7 +42,8 @@ const { BACKLOG_DATE_NUMERIC, OPEN_STEP, WORKSTREAM_ID_PREFIX } = require('../Ut
  */
 
 const INBOX_DAYS_COLLECTION = 'inboxDays'
-const INBOX_DAY_SCHEMA_VERSION = 3
+const INBOX_DAY_SCHEMA_VERSION = 4
+const INBOX_DAY_SUGGESTIONS_COLLECTION = 'suggestions' // below a day; written by dailyPlanService.js
 const MAX_INBOX_DAY_TASKS = 500
 const MAX_TASK_NAME_LENGTH = 200
 
@@ -214,6 +223,7 @@ function buildTaskEntry(
         overdueDays: isFiniteNumber(dueDate) ? getOverdueDays(dueDate, timezoneContext, now) : null,
         created: isFiniteNumber(task.created) ? task.created : null,
         timesPostponed: task.timesPostponed || 0,
+        postponeStep: hasPostponeStep(task) ? task.postponeStep : null,
         priority: task.priority || 'none',
         estimateMinutes: getEstimateMinutes(task, userId, isObservedTask),
         parentGoalId: task.parentGoalId || null,
@@ -347,6 +357,80 @@ async function recordInboxPostponesIfChanged(event, { db = admin.firestore() } =
     }
 }
 
+// ------------------------------------------------------------------ Must/Should changes (task trigger)
+
+const FOR_TODAY_PRIORITIES = new Set(['must_do', 'should_do'])
+
+/**
+ * Pure: the Must or Should this write set or took away, for the user who has the task on their Today, else null.
+ * Done tasks and subtasks are not on Today; Could do and Do later among themselves are no choice for today.
+ */
+function detectPriorityChange(before, after) {
+    if (!before || !after) return null
+    const from = before.priority || 'none'
+    const to = after.priority || 'none'
+    if (from === to || !(FOR_TODAY_PRIORITIES.has(from) || FOR_TODAY_PRIORITIES.has(to))) return null
+    if (before.inDone === true || after.inDone === true || before.done === true || after.done === true) return null
+    if (before.parentId || after.parentId || !isFiniteNumber(after.dueDate)) return null
+    const userId = after.currentReviewerId || after.userId
+    return isValidUserId(userId) ? { userId, from, to } : null
+}
+
+/**
+ * Called from `onUpdateTaskSecondGen` (AT-3177). Only a Must or Should set or taken away costs anything: two reads (the
+ * user's time zone, the day's rounds) and one write. A postpone also clears the priority; the task is then no longer
+ * on Today and the move is already an event. Changes made by "Plan my day" are in its round. Never throws.
+ */
+async function recordInboxPriorityChange(event, { db = admin.firestore() } = {}) {
+    try {
+        const before = event?.data?.before?.data?.()
+        const after = event?.data?.after?.data?.()
+        const change = detectPriorityChange(before, after)
+        if (!change) return false
+
+        const { userId, from, to } = change
+        const { projectId, taskId } = event.params || {}
+        const now = Date.parse(event.time) || Date.now()
+        const userDoc = await db.doc(`users/${userId}`).get()
+        if (!userDoc.exists) return false // an assistant or a workstream, not a person's Today
+        const userData = userDoc.data() || {}
+        const { resolveTimezoneContext, getMomentInTimezone } = autoPostpone()
+        const timezoneContext = resolveTimezoneContext(userData)
+        const localNow = getMomentInTimezone(now, timezoneContext)
+        if (after.dueDate > localNow.clone().endOf('day').valueOf()) return false
+
+        const localDateKey = localNow.format('YYYY-MM-DD')
+        const editionDate = isFiniteNumber(after.lastEditionDate) ? after.lastEditionDate : null
+        if (await isEditOfPriorityRound({ db, userId, localDateKey, editionDate })) return false
+
+        await db.doc(`${dayPath(userId, localDateKey)}/priorityChanges/${toEventDocId(event.id, change)}`).set({
+            schemaVersion: INBOX_DAY_SCHEMA_VERSION,
+            at: now,
+            key: taskKey(projectId, taskId),
+            projectId,
+            taskId,
+            from,
+            to,
+            editorId: after.lastEditorId || null,
+            editionDate,
+            // Every edit stamps a new date, only Undo and Redo do not; `editorId` is then the editor before them.
+            viaUndo: editionDate !== null && before.lastEditionDate === editionDate,
+            task: buildTaskEntry(
+                { ...before, id: taskId },
+                { projectId, userId, focusKey: getFocusKey(userData), timezoneContext, now }
+            ),
+        })
+        return true
+    } catch (error) {
+        console.warn('[inboxDayDataset] Could not record a priority change', {
+            projectId: event?.params?.projectId,
+            taskId: event?.params?.taskId,
+            error: error.message,
+        })
+        return false
+    }
+}
+
 // ------------------------------------------------------------------ the day record (hourly schedule)
 
 /**
@@ -472,6 +556,30 @@ function countOutcomes(entries) {
     return counts
 }
 
+const mapSuggestion = item => ({
+    accepted: item.accepted === true,
+    preselected: item.preselected === true,
+    suggestedDestination: item.suggestedDestination || null,
+    destination: item.destination || null,
+})
+
+/** The day's use of the postpone block; `declinedDone` = kept by the user and done that day. */
+function countSuggestions(entries) {
+    const counts = { offered: 0, accepted: 0, declined: 0, redirected: 0, declinedDone: 0 }
+    entries.forEach(({ suggestion, outcome }) => {
+        if (!suggestion) return
+        counts.offered++
+        if (suggestion.accepted) {
+            counts.accepted++
+            if (suggestion.destination !== suggestion.suggestedDestination) counts.redirected++
+        } else {
+            counts.declined++
+            if (outcome?.result === OUTCOME_DONE) counts.declinedDone++
+        }
+    })
+    return counts
+}
+
 /**
  * Closes the day `localDateKey`: an outcome for every listed task, plus the tasks that came onto
  * Today after the snapshot (postponed later that day, or still left open). Done tasks that were
@@ -520,6 +628,17 @@ async function closeInboxDay({ db, userId, localDateKey, timezoneContext, todayE
         needsRead.map((entry, index) => [entry.key, docs[index].exists ? docs[index].data() || {} : null])
     )
 
+    // What the user did with the postpone block of "Plan my day" (AT-3177, dailyPlanService.js), so
+    // moves they confirmed there can be told apart from moves they made unprompted.
+    const suggestionsSnapshot = await db
+        .collection(`${dayPath(userId, localDateKey)}/${INBOX_DAY_SUGGESTIONS_COLLECTION}`)
+        .get()
+    const suggestionByKey = new Map()
+    suggestionsSnapshot.docs
+        .map(doc => doc.data() || {})
+        .sort((a, b) => (a.appliedAt || 0) - (b.appliedAt || 0))
+        .forEach(record => (record.offered || []).forEach(item => suggestionByKey.set(item.key, item)))
+
     const withOutcome = entry => ({
         ...entry,
         outcome: resolveOutcome({
@@ -530,6 +649,7 @@ async function closeInboxDay({ db, userId, localDateKey, timezoneContext, todayE
             dayEnd,
             events,
         }),
+        ...(suggestionByKey.has(entry.key) && { suggestion: mapSuggestion(suggestionByKey.get(entry.key)) }),
     })
     const tasks = listed.map(withOutcome)
     const addedTasks = added.slice(0, MAX_INBOX_DAY_TASKS).map(withOutcome)
@@ -543,6 +663,7 @@ async function closeInboxDay({ db, userId, localDateKey, timezoneContext, todayE
             addedCounts: countOutcomes(addedTasks),
             // Phase 1 silent test run: how the snapshot's predictions held up (AT-3169).
             predictionScore: prediction().scorePredictions(tasks, { timezoneOffset: day.timezoneOffset }),
+            suggestionCounts: countSuggestions(tasks),
             postponeEventCount: events.length,
             postponeEventsBeforeSnapshot: allEvents.length - events.length,
         },
@@ -594,15 +715,25 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
         // After the close, so yesterday's outcomes are learned from too. Never blocks the snapshot.
         let predictedEntries = todayEntries
         let predictionDays = 0
+        let predictionReliability = null
         try {
-            const { loadHistoryDays, buildPredictionModel, predictEntry } = prediction()
+            const { loadHistoryDays, buildPredictionModel, predictEntry, buildReliability, isPreselected } =
+                prediction()
             const history = await loadHistoryDays({ db, userId, localDateKey, collection: INBOX_DAYS_COLLECTION })
             const model = buildPredictionModel(history, { now })
             predictionDays = model.days
-            predictedEntries = todayEntries.map(entry => ({
-                ...entry,
-                prediction: predictEntry(model, entry, { now }),
-            }))
+            predictionReliability = buildReliability(history)
+            predictedEntries = todayEntries.map(entry => {
+                const entryPrediction = predictEntry(model, entry, { now })
+                return {
+                    ...entry,
+                    prediction: {
+                        ...entryPrediction,
+                        // Starts ticked in the postpone block of "Plan my day" (AT-3177).
+                        preselect: isPreselected(predictionReliability, entry, entryPrediction),
+                    },
+                }
+            })
         } catch (error) {
             console.warn('[inboxDayDataset] Could not predict the day', { userId, error: error.message })
         }
@@ -622,6 +753,7 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
                 truncated: todayEntries.length > MAX_INBOX_DAY_TASKS,
                 // Closed days the predictions learned from (0: no prediction has a basis yet).
                 predictionDays,
+                predictionReliability,
                 tasks: predictedEntries.slice(0, MAX_INBOX_DAY_TASKS),
             },
             { merge: true }
@@ -636,6 +768,7 @@ async function recordInboxDay({ db = admin.firestore(), userId, userData = {}, n
 module.exports = {
     INBOX_DAYS_COLLECTION,
     INBOX_DAY_SCHEMA_VERSION,
+    INBOX_DAY_SUGGESTIONS_COLLECTION,
     MAX_INBOX_DAY_TASKS,
     OUTCOME_DONE,
     OUTCOME_POSTPONED,
@@ -650,6 +783,7 @@ module.exports = {
     detectDueDateMovesLater,
     isMoveOffToday,
     recordInboxPostponesIfChanged,
+    recordInboxPriorityChange,
     resolveOutcome,
     closeInboxDay,
     recordInboxDay,

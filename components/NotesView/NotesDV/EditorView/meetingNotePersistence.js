@@ -28,41 +28,55 @@ export function insertMeetingTranscript({ document, chunk, editor }) {
     const positions = document.getMap('meeting-transcription-positions')
     const selection = editor?.getSelection()
     let caret
-    document.transact(() => {
-        // Write through Yjs directly. Wrapping a Quill insert in an outer Yjs transaction
-        // replays its own delta through y-quill's observer and duplicates text.
-        if (chunk.text.trim()) {
-            const text = document.getText('quill')
-            const target = positions.get(chunk.sessionId) || chunk.insertionTarget
-            let index = text.length
-            let value
-            if (target) {
-                const position = Y.createAbsolutePositionFromRelativePosition(
-                    Y.createRelativePositionFromJSON(target),
-                    document
-                )
-                // Keep the audio queued until its note state is available; guessing an index
-                // here would silently put a recovered recording in the wrong place again.
-                if (!position || position.type !== text) throw new Error('note-pending')
-                index = position.index
-                const prefix = needsLeadingSpace(text, index) ? ' ' : ''
-                value = `${prefix}${chunk.text.trim()} `
-            } else {
-                // Audio queued before cursor anchoring was introduced retains its append behavior.
-                const prefix = text.length && !text.toString().endsWith('\n') ? '\n' : ''
-                value = `${prefix}${chunk.text.trim()}\n`
+    let committed = false
+    try {
+        document.transact(() => {
+            // Write through Yjs directly. Wrapping a Quill insert in an outer Yjs transaction
+            // replays its own delta through y-quill's observer and duplicates text.
+            if (chunk.text.trim()) {
+                const text = document.getText('quill')
+                const target = positions.get(chunk.sessionId) || chunk.insertionTarget
+                let index = text.length
+                let value
+                if (target) {
+                    const position = Y.createAbsolutePositionFromRelativePosition(
+                        Y.createRelativePositionFromJSON(target),
+                        document
+                    )
+                    // Keep the audio queued until its note state is available; guessing an index
+                    // here would silently put a recovered recording in the wrong place again.
+                    if (!position || position.type !== text) throw new Error('note-pending')
+                    index = position.index
+                    const prefix = needsLeadingSpace(text, index) ? ' ' : ''
+                    value = `${prefix}${chunk.text.trim()} `
+                } else {
+                    // Audio queued before cursor anchoring was introduced retains its append behavior.
+                    const prefix = text.length && !text.toString().endsWith('\n') ? '\n' : ''
+                    value = `${prefix}${chunk.text.trim()}\n`
+                }
+                // Appended lines are new lines: with `{}` they cannot inherit the format of a heading or
+                // list item the note ends with. Speech at the caret continues the text around it.
+                text.insert(index, value, target ? undefined : {})
+                if (target) {
+                    positions.set(
+                        chunk.sessionId,
+                        Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index + value.length, -1))
+                    )
+                }
+                if (selection?.length === 0 && selection.index === index) caret = index + value.length
             }
-            text.insert(index, value)
-            if (target) {
-                positions.set(
-                    chunk.sessionId,
-                    Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index + value.length, -1))
-                )
-            }
-            if (selection?.length === 0 && selection.index === index) caret = index + value.length
-        }
-        applied.set(chunk.id, true)
-    }, 'meeting-transcription')
+            applied.set(chunk.id, true)
+            committed = true
+        }, 'meeting-transcription')
+    } catch (error) {
+        // Yjs runs observers (y-quill -> Quill -> every editor change handler) AFTER the
+        // transaction body and rethrows their errors here. Text and marker are then already in the
+        // note: report success so the chunk is uploaded and acknowledged instead of failing on
+        // every first attempt (AT-3218). A failure inside the body itself still throws.
+        if (!committed || !applied.has(chunk.id)) throw error
+        console.warn('Meeting transcript inserted; an editor change handler failed afterwards', error)
+        return true
+    }
     // Follow the transcript only while the user is still at its insertion point. Moving to
     // another paragraph during recording must not pull their caret or viewport back.
     if (caret !== undefined) editor.setSelection(caret, 0, 'user')

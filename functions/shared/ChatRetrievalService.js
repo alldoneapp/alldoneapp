@@ -219,6 +219,58 @@ class ChatRetrievalService {
         }
     }
 
+    extractMessageAttachments(data = {}) {
+        const attachments = []
+        const seen = new Set()
+        if (Array.isArray(data.mediaContext)) {
+            data.mediaContext.forEach(media => {
+                if (!media || typeof media !== 'object') return
+                const fileName = String(media.fileName || '').trim()
+                const mimeType = String(media.mimeType || media.contentType || '').trim()
+                const rawKind = String(media.kind || 'file')
+                    .trim()
+                    .toLowerCase()
+                const kind = rawKind === 'document' ? 'file' : rawKind || 'file'
+                const key = `${kind}:${fileName || media.storageUrl || ''}`
+                if (!fileName && !media.storageUrl) return
+                if (seen.has(key)) return
+                seen.add(key)
+                const item = {
+                    fileName: fileName || 'attachment',
+                    kind,
+                    ...(mimeType ? { mimeType } : {}),
+                }
+                if (Number.isSafeInteger(media.documentUnits) && media.documentUnits > 0) {
+                    item.documentUnits = media.documentUnits
+                    item.documentUnit = media.documentUnit === 'page' ? 'page' : 'section'
+                }
+                if (typeof media.extractedText === 'string' && media.extractedText.trim()) {
+                    item.hasExtractedText = true
+                }
+                attachments.push(item)
+            })
+        }
+        if (attachments.length === 0 && typeof data.commentText === 'string' && data.commentText) {
+            const tokenSpecs = [
+                { trigger: 'EbDsQTD14ahtSR5', nameIndex: 2, fields: 3, kind: 'file' },
+                { trigger: 'O2TI5plHBf1QfdY', nameIndex: 3, fields: 4, kind: 'image' },
+                { trigger: 'ptPQsef7OeB5eWd', nameIndex: 2, fields: 3, kind: 'video' },
+            ]
+            tokenSpecs.forEach(({ trigger, nameIndex, fields, kind }) => {
+                const pattern = new RegExp(`${trigger}(?:[^\\r\\n]*?${trigger}){${fields - 1}}[^\\s]*`, 'g')
+                for (const match of data.commentText.matchAll(pattern)) {
+                    const parts = match[0].split(trigger)
+                    const fileName = String(parts[nameIndex] || '').trim() || 'attachment'
+                    const key = `${kind}:${fileName}`
+                    if (seen.has(key)) continue
+                    seen.add(key)
+                    attachments.push({ fileName, kind })
+                }
+            })
+        }
+        return attachments
+    }
+
     /**
      * The newest messages of a thread, oldest first. An assistant answer with chat cards (AT-3209)
      * also carries `cards`: each card's plain-text version and its outcome, as far as `readerId` may
@@ -243,6 +295,8 @@ class ChatRetrievalService {
                 createdAt: Number(data.created || data.lastChangeDate) || 0,
                 fromAssistant: !!data.fromAssistant,
             }
+            const attachments = this.extractMessageAttachments(data)
+            if (attachments.length > 0) message.attachments = attachments
             const audience = chatCardAudience({
                 ownerId: chatAnswerOwnerId(data),
                 readerIds: readerId ? [readerId] : [],
@@ -255,6 +309,55 @@ class ChatRetrievalService {
         return messages.reverse()
     }
 
+    async getChatById({ userId, projectId = '', projectName = '', chatId = '', chatType = 'topics' }) {
+        const normalizedChatId = typeof chatId === 'string' ? chatId.trim() : ''
+        if (!normalizedChatId || normalizedChatId.includes('/')) {
+            throw new Error('chatId must be a valid thread ID.')
+        }
+        const [normalizedChatType] = ChatRetrievalService.normalizeTypes([chatType || 'topics'])
+        const { targetProject } = await this.resolveProjectTarget(userId, projectId, projectName)
+        if (!targetProject) {
+            throw new Error('projectId or projectName is required when reading a specific chat by chatId.')
+        }
+
+        const { assertObjectAccess } = require('./privacyAccess')
+        await assertObjectAccess(this.options.database, userId, targetProject.id, normalizedChatType, normalizedChatId)
+
+        const chatRef = this.options.database.doc(`chatObjects/${targetProject.id}/chats/${normalizedChatId}`)
+        const [chatDoc, messages] = await Promise.all([
+            chatRef.get().catch(() => ({ exists: false })),
+            this.getRecentChatMessages(targetProject.id, normalizedChatType, normalizedChatId, CHAT_MESSAGE_LIMIT, {
+                readerId: userId,
+            }),
+        ])
+        const chatData = chatDoc?.exists ? chatDoc.data() || {} : {}
+        const chat = {
+            documentId: normalizedChatId,
+            projectId: targetProject.id,
+            projectName: targetProject.name || targetProject.id,
+            type: chatData.type || normalizedChatType,
+            title: chatData.title || chatData.name || '',
+            lastActivityAt:
+                Number(chatData.lastEditionDate) ||
+                (messages.length ? messages[messages.length - 1].createdAt : 0) ||
+                0,
+            createdAt: Number(chatData.created) || (messages.length ? messages[0].createdAt : null) || null,
+            lastCommentPreview: chatData?.commentsData?.lastComment || '',
+            messages,
+        }
+
+        return {
+            chats: [chat],
+            count: 1,
+            appliedFilters: {
+                chatId: normalizedChatId,
+                chatType: normalizedChatType,
+                projectId: targetProject.id,
+                projectName: targetProject.name || null,
+            },
+        }
+    }
+
     async getChats(params = {}) {
         await this.ensureInitialized()
 
@@ -262,6 +365,8 @@ class ChatRetrievalService {
             userId,
             projectId = '',
             projectName = '',
+            chatId = '',
+            chatType = '',
             types,
             date = null,
             limit = DEFAULT_CHAT_LIMIT,
@@ -270,6 +375,16 @@ class ChatRetrievalService {
 
         if (!userId) {
             throw new Error('userId is required')
+        }
+
+        if (typeof chatId === 'string' && chatId.trim()) {
+            return this.getChatById({
+                userId,
+                projectId,
+                projectName,
+                chatId,
+                chatType: chatType || 'topics',
+            })
         }
 
         const normalizedTypes = ChatRetrievalService.normalizeTypes(types)

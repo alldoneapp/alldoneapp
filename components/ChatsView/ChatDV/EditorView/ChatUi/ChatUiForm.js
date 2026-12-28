@@ -4,6 +4,7 @@ import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-nativ
 import { colors } from '../../../../styles/global'
 import { translate } from '../../../../../i18n/TranslationService'
 import { resolveText } from './chatUiModel'
+import { CHAT_UI_DANGER, CHAT_UI_FILL } from './chatUiColors'
 
 // A Form on a chat card: text, date, project, person and select fields. The pressing person fills it
 // in and sends it; the server checks every value again (required fields, dates, options, that they
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
         color: colors.Text02,
     },
     required: {
-        color: colors.UtilityRed200,
+        color: CHAT_UI_DANGER,
     },
     input: {
         paddingVertical: 6,
@@ -236,8 +237,8 @@ const styles = StyleSheet.create({
         backgroundColor: colors.Surface,
     },
     chipSelected: {
-        borderColor: colors.Primary100,
-        backgroundColor: colors.Primary100,
+        borderColor: CHAT_UI_FILL,
+        backgroundColor: CHAT_UI_FILL,
     },
     chipText: {
         fontSize: 13,
@@ -251,7 +252,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 14,
         paddingVertical: 7,
         borderRadius: 4,
-        backgroundColor: colors.Primary100,
+        backgroundColor: CHAT_UI_FILL,
     },
     submitText: {
         fontSize: 14,

@@ -239,9 +239,8 @@ async function checkFloatingCloseKeepsAlldone(page, width) {
         selection: [11, 16],
     })
     assert.equal(await workspaceScroll.evaluate(element => element.scrollTop), scrollBefore)
-    // The App button of the strip now shows Alldone alone.
-    assert.equal(await page.locator('.anna-strip [data-anna-layout="alldone"]').getAttribute('aria-pressed'), 'true')
-    assert.equal(await page.locator('.anna-strip [data-anna-layout="chat"]').getAttribute('aria-pressed'), 'false')
+    // Leaving by the X means the app from now on (AT-3356): Home leads to the open tasks.
+    assert.equal(await page.locator('.anna-strip [data-home-button]').count(), 1)
     await shot(page, `alldone-after-close-${width}`)
     return { scrollBefore, ring }
 }

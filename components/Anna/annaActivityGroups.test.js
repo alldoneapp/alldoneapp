@@ -1,9 +1,12 @@
+import { FEED_TASK_MOVED_IN_WORKFLOW } from '../Feeds/Utils/FeedsConstants'
 import {
     groupAnnaTimeline,
+    getAnnaActivityBothTarget,
     getAnnaActivityTarget,
     getAnnaActivityType,
     ANNA_ACTIVITY_TYPES,
     ANNA_ACTIVITY_GROUP_WINDOW_MS,
+    isAnnaActivityInOwnChat,
 } from './annaActivityGroups'
 
 const feed = (feedId, created, objectId = 'task1', objectType = 'tasks') => ({
@@ -158,5 +161,60 @@ describe('getAnnaActivityType (AT-3087)', () => {
             const translations = require(`../../i18n/translations/${language}.json`)
             Object.values(ANNA_ACTIVITY_TYPES).forEach(({ label }) => expect(translations[label]).toBeTruthy())
         })
+    })
+})
+
+describe('isAnnaActivityInOwnChat (AT-3334)', () => {
+    // A notice is filed in a thread (projectId/chatId) and is about a source chat (its id).
+    const filed = (id, kind, projectId = 'p1', chatId = 'anna_u1') => ({ id, kind, projectId, chatId })
+
+    it('matches a chat card about a message of the very chat it is filed in', () => {
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/anna_u1/reply1', 'chat'))).toBe(true)
+    })
+
+    it('keeps cards about another chat, another project or any object update', () => {
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/otherChat/reply1', 'chat'))).toBe(false)
+        // The same chat id in another project is another chat.
+        expect(isAnnaActivityInOwnChat(filed('chat/p2/anna_u1/reply1', 'chat'))).toBe(false)
+        // Yesterday's Anna thread is another chat, even though it is the same assistant.
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/anna_u1_yesterday/reply1', 'chat'))).toBe(false)
+        // A feed about an object whose id happens to equal the chat id is an independent activity.
+        expect(isAnnaActivityInOwnChat(filed('feed/p1/topics/anna_u1/feed1', 'feed'))).toBe(false)
+    })
+
+    it('never matches on a malformed id or a notice without placement', () => {
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/anna_u1', 'chat'))).toBe(false)
+        expect(isAnnaActivityInOwnChat(filed('chat/p1/anna_u1/reply1/extra', 'chat'))).toBe(false)
+        expect(isAnnaActivityInOwnChat(filed('feed/p1/anna_u1/reply1', 'chat'))).toBe(false)
+        expect(isAnnaActivityInOwnChat({ id: 'chat/p1/anna_u1/reply1', kind: 'chat' })).toBe(false)
+        expect(isAnnaActivityInOwnChat(null)).toBe(false)
+    })
+})
+
+// AT-3372: in Both, a "Workflow changed" card opens its task on the Chat tab.
+describe('getAnnaActivityBothTarget (AT-3372)', () => {
+    const withContent = (entry, content) => ({ ...entry.notice, content })
+    const workflow = (id, created) =>
+        withContent(feed(id, created), { actionKey: 'Anna activity workflow changed', entryText: '' })
+
+    it('is the chat of the task for a workflow change, saved or live', () => {
+        expect(getAnnaActivityBothTarget([workflow('a', 1)])).toBe('/projects/p1/tasks/task1/chat')
+        const live = { ...feed('a', 1).notice, source: { type: FEED_TASK_MOVED_IN_WORKFLOW } }
+        expect(getAnnaActivityBothTarget([live])).toBe('/projects/p1/tasks/task1/chat')
+        // The card's own target, used outside Both, stays the task's properties.
+        expect(getAnnaActivityTarget([workflow('a', 1)])).toBe('/projects/p1/tasks/task1/properties')
+    })
+
+    it('counts a workflow change anywhere in a grouped card', () => {
+        expect(getAnnaActivityBothTarget([workflow('a', 1), feed('b', 2).notice])).toBe('/projects/p1/tasks/task1/chat')
+    })
+
+    it('leaves every other card alone', () => {
+        expect(getAnnaActivityBothTarget([feed('a', 1).notice])).toBe('')
+        // "created artifact" keeps opening the artifact (decided with the product owner).
+        const artifact = withContent(feed('a', 1, 'art1', 'artifacts'), { entryText: 'created artifact' })
+        expect(getAnnaActivityBothTarget([artifact])).toBe('')
+        // With a message the card already targets the chat, in its popup (AT-3244).
+        expect(getAnnaActivityBothTarget([workflow('a', 1), chat('task1', 'c', 2, 'tasks').notice])).toBe('')
     })
 })

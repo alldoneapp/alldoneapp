@@ -1,6 +1,8 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+    applyLaunchLayout,
+    getSavedAnnaLayout,
     isAnnaMode,
     resolveAnnaMode,
     resolveAnnaLayout,
@@ -108,7 +110,12 @@ describe.each(['desktop', 'mobile'])('%s launch layout', device => {
         else delete window.matchMedia
     })
 
-    it.each(['split', 'chat', 'alldone'])('restores %s from device storage in a new app instance', layout => {
+    // Both only ever opens by a click: a start after Both opens the assistant alone.
+    it.each([
+        ['chat', 'chat'],
+        ['alldone', 'alldone'],
+        ['split', 'chat'],
+    ])('starts a new app instance after %s in %s', (layout, started) => {
         // The mode is saved immediately, even if the process is killed next.
         setAnnaLayout(layout)
         expect(window.localStorage.getItem(preferenceKey)).toBe(layout)
@@ -116,7 +123,7 @@ describe.each(['desktop', 'mobile'])('%s launch layout', device => {
         window.history.replaceState({ launch: true }, '', '/?utm_source=twa#resume')
         jest.isolateModules(() => require('./annaMode').restoreAnnaLayout())
 
-        expect(resolveAnnaLayout(window.location)).toBe(layout)
+        expect(resolveAnnaLayout(window.location)).toBe(started)
         expect(window.location.pathname).toBe('/')
         expect(new URLSearchParams(window.location.search).get('utm_source')).toBe('twa')
         expect(window.location.hash).toBe('#resume')
@@ -207,13 +214,13 @@ describe.each(['desktop', 'mobile'])('%s launch layout', device => {
     })
 
     it('keeps the saved layout through responsive changes', () => {
-        setAnnaLayout('split')
+        setAnnaLayout('chat')
         window.matchMedia = () => ({ matches: device !== 'mobile' })
         window.dispatchEvent(new Event('resize'))
         window.history.replaceState(null, '', '/index.html')
         restoreAnnaLayout()
-        expect(resolveAnnaLayout(window.location)).toBe('split')
-        expect(window.localStorage.getItem(preferenceKey)).toBe('split')
+        expect(resolveAnnaLayout(window.location)).toBe('chat')
+        expect(window.localStorage.getItem(preferenceKey)).toBe('chat')
     })
 
     it('continues to launch and switch views when device storage is blocked', () => {
@@ -253,4 +260,105 @@ describe.each(['desktop', 'mobile'])('%s launch layout', device => {
             delete global.IS_REACT_ACT_ENVIRONMENT
         }
     })
+})
+
+// AT-3356: the account's saved home mode picks the first view of a normal start, once.
+describe('applyLaunchLayout', () => {
+    const open = path => {
+        window.history.replaceState(null, '', path)
+        restoreAnnaLayout()
+    }
+    const layout = () => resolveAnnaLayout(window.location)
+
+    it.each(['/', '/index.html', '/login', '/onboarding', '/starttrial/x', '/paymentsuccess'])(
+        'applies the mode to a start at %s',
+        path => {
+            open(path)
+            applyLaunchLayout(true)
+            expect(layout()).toBe('chat')
+            expect(getSavedAnnaLayout()).toBe('chat')
+        }
+    )
+
+    it.each(['/projects/p1/tasks/t1/properties', '/?assistant=0', '/loginx'])('leaves a start at %s alone', path => {
+        open(path)
+        applyLaunchLayout(true)
+        expect(layout()).toBe('alldone')
+    })
+
+    it('applies only once, and not after the person changed the view', () => {
+        open('/')
+        applyLaunchLayout(true)
+        window.history.replaceState(null, '', '/projects/tasks/open')
+        applyLaunchLayout(true)
+        expect(layout()).toBe('alldone')
+
+        open('/')
+        setAnnaLayout('alldone')
+        applyLaunchLayout(true)
+        expect(layout()).toBe('alldone')
+    })
+
+    it('keeps the device’s layout for an account without a mode', () => {
+        window.localStorage.setItem('anna-mobile-layout:v1', 'chat')
+        open('/')
+        applyLaunchLayout(null)
+        expect(layout()).toBe('chat')
+    })
+
+    it.each([true, false, null])('never starts in Both (assistant first: %s)', assistantFirst => {
+        window.localStorage.setItem('anna-mobile-layout:v1', 'split')
+        open('/')
+        applyLaunchLayout(assistantFirst)
+        expect(layout()).toBe(assistantFirst === false ? 'alldone' : 'chat')
+    })
+
+    it('keeps Both through a reload of the page it was opened on', () => {
+        open('/projects/tasks/open?assistant=1')
+        applyLaunchLayout(true)
+        expect(layout()).toBe('split')
+    })
+})
+
+describe('browser Back to an entry left in Both', () => {
+    const goBackTo = search => {
+        window.history.replaceState({ page: 'a' }, '', `/projects/tasks/open${search}`)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+    }
+    let root
+    beforeEach(() => {
+        global.IS_REACT_ACT_ENVIRONMENT = true
+        root = createRoot(document.createElement('div'))
+        const View = () => String(useAnnaMode())
+        act(() => root.render(<View />))
+    })
+    afterEach(() => {
+        act(() => root.unmount())
+        delete global.IS_REACT_ACT_ENVIRONMENT
+    })
+
+    it.each([
+        ['chat', 'chat'],
+        ['alldone', 'alldone'],
+        ['split', 'split'],
+    ])('from %s shows %s', (from, shown) => {
+        act(() => setAnnaLayout(from))
+        act(() => goBackTo('?filter=mine&assistant=1'))
+        expect(resolveAnnaLayout(window.location)).toBe(shown)
+        expect(getSavedAnnaLayout()).toBe(shown)
+        expect(new URLSearchParams(window.location.search).get('filter')).toBe('mine')
+        expect(window.history.state).toEqual({ page: 'a' })
+    })
+
+    it('still opens the assistant alone, or Alldone, as the entry was left', () => {
+        act(() => setAnnaLayout('split'))
+        act(() => goBackTo('?assistant=chat'))
+        expect(resolveAnnaLayout(window.location)).toBe('chat')
+        act(() => goBackTo(''))
+        expect(resolveAnnaLayout(window.location)).toBe('alldone')
+    })
+})
+
+it('opens the assistant alone on its own hostname', () => {
+    expect(resolveAnnaLayout({ hostname: 'anna.alldone.app', search: '' })).toBe('chat')
 })

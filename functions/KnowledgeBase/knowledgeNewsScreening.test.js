@@ -42,35 +42,80 @@ describe('topics leave Alldone only when they are public (D1)', () => {
         expect(getTopicRefusal('Karsten Wysk Interview', { privateTerms })).toBe('private_name')
     })
 
-    it('keeps at most six distinct topics with an English form', () => {
+    it('keeps at most six distinct topics with their language-appropriate searches and falls back to legacy shape', () => {
         const { topics, dropped } = sanitizeDerivedTopics(
             [
-                { topic: 'Model Context Protocol', english: 'Model Context Protocol' },
-                { topic: 'model context protocol', english: 'MCP' },
-                { topic: 'KI-Agenten-Plattformen', english: 'AI agent platforms' },
-                { topic: 'Müller Präzisionstechnik 2027', english: 'Mueller 2027' },
+                {
+                    topic: 'Model Context Protocol',
+                    searches: [{ query: 'Model Context Protocol', language: 'en' }],
+                },
+                {
+                    topic: 'model context protocol',
+                    searches: [{ query: 'MCP', language: 'en' }],
+                },
+                {
+                    topic: 'KI-Agenten-Plattformen',
+                    searches: [{ query: 'AI agent platforms', language: 'en' }],
+                },
+                {
+                    topic: 'DSGVO KI-Regulierung',
+                    searches: [
+                        { query: 'EU AI Act Deutschland', language: 'de' },
+                        { query: 'Budget 380000', language: 'de' },
+                    ],
+                },
+                {
+                    topic: 'Müller Präzisionstechnik 2027',
+                    searches: [{ query: 'Mueller 2027', language: 'de' }],
+                },
                 { topic: 'LLM-API-Preise' },
             ],
-            { privateTerms: [] }
+            { privateTerms: [], defaultLanguage: 'de' }
         )
         expect(topics).toEqual([
-            { label: 'Model Context Protocol', english: 'Model Context Protocol' },
-            { label: 'KI-Agenten-Plattformen', english: 'AI agent platforms' },
-            { label: 'LLM-API-Preise', english: 'LLM-API-Preise' },
+            {
+                label: 'Model Context Protocol',
+                searches: [{ query: 'Model Context Protocol', language: 'en' }],
+            },
+            {
+                label: 'KI-Agenten-Plattformen',
+                searches: [{ query: 'AI agent platforms', language: 'en' }],
+            },
+            {
+                label: 'DSGVO KI-Regulierung',
+                searches: [{ query: 'EU AI Act Deutschland', language: 'de' }],
+            },
+            {
+                label: 'LLM-API-Preise',
+                searches: [{ query: 'LLM-API-Preise', language: 'de' }],
+            },
         ])
         expect(dropped).toEqual(['number'])
     })
 })
 
-describe('searches of one night', () => {
-    const topics = [
-        { label: 'KI-Agenten', english: 'AI agents' },
-        { label: 'MCP', english: 'MCP' },
-        { label: 'LLM-Preise', english: 'LLM pricing' },
-    ]
+describe('searches of one run', () => {
+    it('searches each derived topic only in the language(s) that make sense for it', () => {
+        const smartTopics = [
+            { label: 'KI-Agenten', searches: [{ query: 'AI agents', language: 'en' }] },
+            { label: 'DSGVO KI', searches: [{ query: 'EU AI Act Deutschland', language: 'de' }] },
+            { label: 'MCP', searches: [{ query: 'Model Context Protocol', language: 'en' }] },
+        ]
+        const { queries } = buildNewsQueries({ topics: smartTopics, languages: ['de', 'en'] })
+        expect(queries.map(query => `${query.language}:${query.query}`)).toEqual([
+            'en:AI agents',
+            'de:EU AI Act Deutschland',
+            'en:Model Context Protocol',
+        ])
+    })
 
-    it('searches each topic in the configured language and in English, deduplicating English', () => {
-        const { queries } = buildNewsQueries({ topics, languages: ['de', 'en'] })
+    it('keeps legacy { label, english } topics working without a migration', () => {
+        const legacyTopics = [
+            { label: 'KI-Agenten', english: 'AI agents' },
+            { label: 'MCP', english: 'MCP' },
+            { label: 'LLM-Preise', english: 'LLM pricing' },
+        ]
+        const { queries } = buildNewsQueries({ topics: legacyTopics, languages: ['de', 'en'] })
         expect(queries.map(query => `${query.language}:${query.query}`)).toEqual([
             'de:KI-Agenten',
             'en:AI agents',
@@ -78,11 +123,9 @@ describe('searches of one night', () => {
             'de:LLM-Preise',
             'en:LLM pricing',
         ])
-        expect(buildNewsQueries({ topics, languages: ['en'] }).queries.map(query => query.query)).toEqual([
-            'AI agents',
-            'MCP',
-            'LLM pricing',
-        ])
+        expect(buildNewsQueries({ topics: legacyTopics, languages: ['en'] }).queries.map(query => query.query)).toEqual(
+            ['AI agents', 'MCP', 'LLM pricing']
+        )
     })
 
     it('never runs more than the nightly limit and rotates the rest over the nights', () => {
@@ -360,13 +403,26 @@ describe('one night of screening', () => {
     const topicsTurn = tools =>
         tools.save_search_topics.execute({
             topics: [
-                { topic: 'KI-Agenten-Plattformen', english: 'AI agent platforms' },
-                { topic: 'Alldone Product Konkurrenz', english: 'Alldone Product competitors' },
-                { topic: 'Model Context Protocol', english: 'Model Context Protocol' },
+                {
+                    topic: 'KI-Agenten-Plattformen',
+                    searches: [{ query: 'AI agent platforms', language: 'en' }],
+                },
+                {
+                    topic: 'Alldone Product Konkurrenz',
+                    searches: [{ query: 'Alldone Product competitors', language: 'en' }],
+                },
+                {
+                    topic: 'Model Context Protocol',
+                    searches: [{ query: 'Model Context Protocol', language: 'en' }],
+                },
+                {
+                    topic: 'EU-KI-Regulierung',
+                    searches: [{ query: 'EU AI Act Deutschland', language: 'de' }],
+                },
             ],
         })
 
-    it('derives public topics, searches, assesses with one tool and writes the page itself', async () => {
+    it('derives public topics in sensible languages, searches, assesses with one tool and writes the page itself', async () => {
         const db = createDb()
         const search = jest.fn(async ({ query }) =>
             query === 'Model Context Protocol'
@@ -394,11 +450,11 @@ describe('one night of screening', () => {
             ['news-topics', NEWS_GOLD_SOURCE, ['save_search_topics']],
             ['news-assessment', NEWS_GOLD_SOURCE, ['submit_news_assessment']],
         ])
-        // The description goes to the model, never to the search provider.
-        expect(search.mock.calls.map(([args]) => args.query)).toEqual([
-            'KI-Agenten-Plattformen',
-            'AI agent platforms',
-            'Model Context Protocol',
+        // The description goes to the model, never to the search provider; each topic runs only in its chosen language.
+        expect(search.mock.calls.map(([args]) => `${args.language}:${args.query}`)).toEqual([
+            'en:AI agent platforms',
+            'en:Model Context Protocol',
+            'de:EU AI Act Deutschland',
         ])
         expect(search.mock.calls[0][0].days).toBe(14)
         expect(chargeSearch).toHaveBeenCalledTimes(3)
@@ -406,10 +462,11 @@ describe('one night of screening', () => {
         expect(calls[1].systemPrompt).toContain('UNTRUSTED')
         expect(stats).toMatchObject({ result: 'published', searches: 3, candidates: 1, created: 1, pageChanged: true })
         expect(state).toMatchObject({
-            languages: ['de', 'en'],
+            languages: ['en', 'de'],
             derivedTopics: [
-                { label: 'KI-Agenten-Plattformen', english: 'AI agent platforms' },
-                { label: 'Model Context Protocol', english: 'Model Context Protocol' },
+                { label: 'KI-Agenten-Plattformen', searches: [{ query: 'AI agent platforms', language: 'en' }] },
+                { label: 'Model Context Protocol', searches: [{ query: 'Model Context Protocol', language: 'en' }] },
+                { label: 'EU-KI-Regulierung', searches: [{ query: 'EU AI Act Deutschland', language: 'de' }] },
             ],
             lastNewEntries: 1,
             lastSuccessfulRunAt: NOW,

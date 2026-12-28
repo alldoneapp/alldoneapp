@@ -186,3 +186,51 @@ test('recording in the middle of a paragraph inserts between existing words', ()
     expect(state.editor.getText()).toBe('Before Recorded words. after\nOld notes\n')
     state.close()
 })
+
+test('text appended to a note that ends with a heading does not become a heading', () => {
+    const state = setup()
+    state.editor.setContents([{ insert: 'Heading' }, { insert: '\n', attributes: { header: 2 } }], 'user')
+    insertMeetingTranscript({ ...state, chunk: { id: 'session:0', text: 'Spoken text.' } })
+    expect(state.document.getText('quill').toDelta()).toEqual([
+        { insert: 'Heading' },
+        { insert: '\n', attributes: { header: 2 } },
+        expect.objectContaining({ insert: expect.stringMatching(/^Spoken text\.\n/) }),
+    ])
+    expect(state.document.getText('quill').toDelta()[2].attributes).toBeUndefined()
+    state.close()
+})
+
+// AT-3218: the note editor's change handler threw for every change Delta with a `retain` op (any
+// insertion not at index 0). Yjs runs observers after the transaction and rethrows, so every
+// transcript "failed" although text and marker were already in the note.
+test('an editor change handler that throws after the insertion does not fail or duplicate the transcript', () => {
+    const state = setup()
+    state.editor.setText('Agenda\n')
+    state.editor.setSelection(6, 0)
+    const insertionTarget = createMeetingInsertionTarget(state)
+    const failing = () => {
+        throw new TypeError("Cannot destructure property 'mention' of 'ops[i].insert' as it is undefined.")
+    }
+    state.editor.on('text-change', failing)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const chunk = recordingChunk(insertionTarget, 0, 'Erster Punkt.')
+    expect(insertMeetingTranscript({ ...state, chunk })).toBe(true)
+    expect(state.document.getMap('meeting-transcription-chunks').has(chunk.id)).toBe(true)
+    // A retry (the chunk is acknowledged only after the upload) inserts nothing a second time.
+    expect(insertMeetingTranscript({ ...state, chunk })).toBe(false)
+    expect(state.editor.getText().match(/Erster Punkt/g)).toHaveLength(1)
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+    state.editor.off('text-change', failing)
+    state.close()
+})
+
+test('a failure before the insertion still throws and leaves no marker behind', () => {
+    const state = setup()
+    state.editor.setText('Agenda\n')
+    // An anchor in a document this note never had: the note state is not available yet.
+    const chunk = recordingChunk({ tname: 'quill', item: { client: 999, clock: 5 }, assoc: 0 }, 0, 'Text.')
+    expect(() => insertMeetingTranscript({ ...state, chunk })).toThrow('note-pending')
+    expect(state.document.getMap('meeting-transcription-chunks').has(chunk.id)).toBe(false)
+    state.close()
+})

@@ -859,6 +859,59 @@ describe('AlldoneSimpleMCPServer per-user MCP access', () => {
         expect(mockExecuteToolNatively).toHaveBeenCalledTimes(1)
     })
 
+    test('returns an MCP image content block when read_artifact returns imageBase64', async () => {
+        const server = buildServer({ enabled: true, disabledTools: [] })
+        mockExecuteToolNatively.mockResolvedValue({
+            success: true,
+            artifactId: 'art-1',
+            fileName: 'chart.png',
+            mimeType: 'image/png',
+            imageBase64: 'iVBORw0KGgo=',
+        })
+
+        const response = await callTool(server, 'read_artifact', { artifactId: 'art-1' })
+        expect(response.result.content).toEqual([
+            {
+                type: 'text',
+                text: JSON.stringify({ success: true, artifactId: 'art-1', fileName: 'chart.png' }),
+            },
+            {
+                type: 'image',
+                data: 'iVBORw0KGgo=',
+                mimeType: 'image/png',
+            },
+        ])
+    })
+
+    test('returns an MCP image content block when get_gmail_attachment returns imageBase64', async () => {
+        const server = buildServer({ enabled: true, disabledTools: [] })
+        mockExecuteToolNatively.mockResolvedValue({
+            success: true,
+            source: 'gmail',
+            messageId: 'gm-1',
+            fileName: 'scan.png',
+            mimeType: 'image/png',
+            imageBase64: 'iVBORw0KGgo=',
+        })
+
+        const response = await callTool(server, 'get_gmail_attachment', {
+            messageId: 'gm-1',
+            fileName: 'scan.png',
+            mode: 'image',
+        })
+        expect(response.result.content).toEqual([
+            {
+                type: 'text',
+                text: JSON.stringify({ success: true, source: 'gmail', messageId: 'gm-1', fileName: 'scan.png' }),
+            },
+            {
+                type: 'image',
+                data: 'iVBORw0KGgo=',
+                mimeType: 'image/png',
+            },
+        ])
+    })
+
     test('correcting the wiki can be switched off while reading and undoing stay available', async () => {
         const server = buildServer({ enabled: true, disabledTools: ['correct_knowledge_page'] })
         mockExecuteToolNatively.mockResolvedValue({ success: true })

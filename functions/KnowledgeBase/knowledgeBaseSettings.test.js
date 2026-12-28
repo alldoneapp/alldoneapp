@@ -536,6 +536,22 @@ describe('daily news screening settings (AT-3126)', () => {
         expect(db.read(KB_PATH).newsScreening).toMatchObject({ topics: null, topicsDescriptionFingerprint: null })
     })
 
+    it('stores a chosen interval for news screening and rejects unknown ones', async () => {
+        const db = createDb({ enabled: true, ownerUserId: 'owner' })
+        const view = await save(db, 'owner', { newsScreeningIntervalDays: 1 })
+        expect(db.read(KB_PATH).newsScreening).toMatchObject({ enabled: true, intervalDays: 1 })
+        expect(view.newsScreening).toMatchObject({ intervalDays: 1, scheduledWeekday: null })
+
+        const biweekly = await save(db, 'owner', { newsScreeningIntervalDays: 14 })
+        expect(db.read(KB_PATH).newsScreening).toMatchObject({ enabled: true, intervalDays: 14 })
+        expect(biweekly.newsScreening.intervalDays).toBe(14)
+        expect(typeof biweekly.newsScreening.scheduledWeekday).toBe('number')
+
+        await expect(save(db, 'owner', { newsScreeningIntervalDays: 5 })).rejects.toMatchObject({
+            code: 'invalid-argument',
+        })
+    })
+
     it('records who chose a cap, so that the raise of the old default leaves it alone', async () => {
         const db = createDb({ enabled: true, ownerUserId: 'owner', monthlyGoldCap: 500 })
         await save(db, 'owner', { monthlyGoldCap: 500 })

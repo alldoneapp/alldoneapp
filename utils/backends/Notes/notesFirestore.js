@@ -31,7 +31,9 @@ import { isBrowserOffline } from '../../connectionState'
 import { awaitWriteAck } from '../offlineWriteAck'
 import { getServerNow } from '../../serverClock'
 import { queueNoteUpload } from '../../Notes/noteUploadQueue'
+import { uploadNoteContent } from '../../Notes/noteContentUpload'
 import { clearPendingNoteUpload, registerPendingNoteUpload } from '../../Notes/pendingNoteUploads'
+import { requestNoteSaveRecovery } from '../../Notes/noteSaveRecovery'
 import { stampCreatorAsFollower } from './noteCreationFollow'
 import ProjectHelper from '../../../components/SettingsView/ProjectsSettings/ProjectHelper'
 
@@ -405,6 +407,10 @@ export async function updateNoteHighlight(projectId, noteId, hasStar) {
  * durability safety net, but recording the local user as its last editor is
  * simply false, and it made every open client pay the full save fan-out for
  * text somebody else typed (AT-2340).
+ *
+ * The server merges the content into the stored note, so nothing anybody else stored is replaced
+ * (AT-3341, see noteContentUpload.js). `options.onStoredContent` receives what the note held and this
+ * content lacked.
  */
 export async function setNoteData(
     objectId,
@@ -416,20 +422,26 @@ export async function setNoteData(
     options = {}
 ) {
     const { contentOnly = false } = options
-    const storageRef = notesStorage.ref()
     // Fire-and-forget on purpose, but an offline failure must not surface as an
     // unhandled rejection: the content is durable in the editor's local
-    // IndexedDB copy and is re-uploaded on reconnect / next online open.
+    // IndexedDB copy and is saved again on reconnect / next online open.
     //
-    // Firebase Storage has no offline write queue (unlike Firestore) — a failed
-    // put is simply gone — so the note is recorded for the reconnect catch-up
-    // sweep, which is what makes an offline edit to a note the user then CLOSES
-    // reach the server without waiting for them to open it again (AT-2340).
+    // A callable has no offline queue (unlike a Firestore write) — a failed save
+    // is simply gone — so the note is recorded for the catch-up sweep, which is
+    // what makes an edit to a note the user then CLOSES reach the server
+    // without waiting for them to open it again (AT-2340).
     const revision = options.pendingRevision ?? registerPendingNoteUpload(objectId, noteId)
+    // Not saved now, and with the note closed no editor would come back to it.
+    if (options.deferContentUpload) requestNoteSaveRecovery()
     const contentUploaded = options.deferContentUpload
         ? Promise.resolve(false)
         : queueNoteUpload(objectId, noteId, () =>
-              storageRef.child(`notesData/${objectId}/${noteId}`).put(encodedStateData)
+              uploadNoteContent({
+                  projectId: objectId,
+                  noteId,
+                  encodedState: encodedStateData,
+                  onStoredContent: options.onStoredContent,
+              })
           )
               .then(() => {
                   // Metadata is queued before the bytes finish uploading. Publish a distinct
@@ -451,7 +463,8 @@ export async function setNoteData(
                   return true
               })
               .catch(error => {
-                  console.warn(`Note content upload failed for ${noteId} (will catch up when back online):`, error)
+                  console.warn(`Note content upload failed for ${noteId} (will be retried from the local copy):`, error)
+                  requestNoteSaveRecovery()
                   return false
               })
 

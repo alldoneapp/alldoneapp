@@ -152,6 +152,33 @@ describe('GoalPostponeService', () => {
         ])
     })
 
+    test.each([
+        ['UTC+1', 60],
+        ['UTC-5', -300],
+    ])('AT-3177: the ladder of a moved task continues after the chosen date (%s)', async (_zone, offset) => {
+        const DAY = 24 * 60 * 60 * 1000
+        const endOfToday = Date.UTC(2026, 11, 22) - offset * 60 * 1000 - 1
+        const { db, writes } = buildDb({
+            goal,
+            tasks: [
+                { id: 't1', parentGoalId: 'goal-1', dueDate: endOfToday - DAY, timesPostponed: 9, isPublicFor: [0] },
+            ],
+        })
+        // Seven days on, early in the local day.
+        const date = endOfToday + 6 * DAY + 60 * 1000
+        await executeGoalPostpone({
+            actorUserId: 'user-1',
+            data: { ...request, date, endOfToday },
+            db,
+            createSortIndex: () => 1,
+            now: endOfToday - 1000,
+        })
+        const { data } = writes.find(write => write.path === 'items/project-1/tasks/t1')
+        expect(data).toEqual({ dueDate: date, sortIndex: 1, timesPostponed: 10, postponeStep: 2 })
+        const action = writes.find(write => write.type === 'set').data
+        expect(action.operations[1].beforeMissingFields).toContain('postponeStep')
+    })
+
     test('records a goal-only undo action when no connected task needs changing', async () => {
         const { db, writes } = buildDb({ goal, tasks: [] })
 

@@ -453,7 +453,11 @@ describe('automatic project description update (AT-3095)', () => {
         })
 
         expect(descriptionSwitch(component).props.accessibilityState).toEqual({ checked: false })
-        expect(findButton(component, 'Every 4 weeks')).toBeUndefined()
+        expect(
+            descriptionBlock(component).findAll(
+                node => typeof node.props.onPress === 'function' && node.props.title === 'Every 4 weeks'
+            )
+        ).toHaveLength(0)
         const status = textOf(component.root.findByProps({ testID: 'project-description-update-status' }).children)
         expect(status).toContain('Last checked 10.11.2026')
         expect(status).toContain('last changed 03.11.2026')
@@ -472,27 +476,45 @@ describe('daily news screening (AT-3126)', () => {
     const newsBlock = component => component.root.findByProps({ testID: 'news-screening-settings' })
     const newsSwitch = component => newsBlock(component).findByProps({ testID: 'wiki-switch' })
 
-    it('is on by default and shows the derived topics, languages and what goes to the search provider', () => {
+    it('is on and weekly by default, shows the staggered weekday, derived topics, languages and privacy hint', async () => {
         const component = mount({
             enabled: true,
             ownerUserId: 'me',
             newsScreeningState: {
                 derivedTopics: [
-                    { label: 'KI-Agenten', english: 'AI agents' },
-                    { label: 'MCP', english: 'MCP' },
+                    { label: 'KI-Agenten', searches: [{ query: 'AI agents', language: 'en' }] },
+                    { label: 'MCP', searches: [{ query: 'MCP', language: 'en' }] },
                 ],
-                languages: ['de', 'en'],
+                languages: ['en'],
                 lastRunAt: Date.UTC(2026, 10, 23, 2),
             },
         })
         expect(newsSwitch(component).props.accessibilityState).toEqual({ checked: true })
-        const text = textOf(newsBlock(component).children)
+        const block = newsBlock(component)
+        const text = textOf(block.children)
         expect(text).toContain('Searches for (derived from the project description')
         expect(text).toContain('KI-Agenten')
-        expect(text).toContain('Languages: German, English')
+        expect(text).toContain('Languages: English')
         expect(text).toContain('never the project description')
         expect(text).toContain('20 Gold per search')
         expect(text).toContain('Last checked: 23.11.2026')
+        expect(block.findAllByProps({ testID: 'news-screening-weekday' })).toHaveLength(1)
+
+        const intervalButtons = block
+            .findByProps({ testID: 'news-screening-intervals' })
+            .findAll(node => typeof node.props.onPress === 'function' && typeof node.props.title === 'string')
+        const intervalButton = title => intervalButtons.find(node => node.props.title === title)
+        expect(intervalButton('Weekly').props.disabled).toBe(true)
+        expect(intervalButton('Daily').props.disabled).toBe(false)
+
+        await act(async () => intervalButton('Daily').props.onPress())
+        expect(saveKnowledgeBaseSettings).toHaveBeenLastCalledWith('p1', { newsScreeningIntervalDays: 1 })
+
+        await act(async () => intervalButton('Every 2 weeks').props.onPress())
+        expect(saveKnowledgeBaseSettings).toHaveBeenLastCalledWith('p1', { newsScreeningIntervalDays: 14 })
+
+        const daily = mount({ enabled: true, ownerUserId: 'me', newsScreening: { intervalDays: 1 } })
+        expect(newsBlock(daily).findAllByProps({ testID: 'news-screening-weekday' })).toHaveLength(0)
     })
 
     it('is switched by whoever pays for the wiki, the same rule as the wiki itself', () => {

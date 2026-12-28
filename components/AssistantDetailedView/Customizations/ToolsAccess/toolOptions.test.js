@@ -38,6 +38,12 @@ describe('assistant tool options', () => {
         expect(DEFAULT_ALLOWED_TOOLS).toContain('get_inbox_days')
     })
 
+    test('includes the day plan preview and its card, allowed by default and switched off on their own (AT-3354)', () => {
+        expect(TOOL_LABEL_BY_KEY.get_day_plan).toBe('Get day plan')
+        expect(TOOL_LABEL_BY_KEY.show_day_plan_card).toBe('Show day plan card')
+        expect(DEFAULT_ALLOWED_TOOLS).toEqual(expect.arrayContaining(['get_day_plan', 'show_day_plan_card']))
+    })
+
     test('includes privacy-safe Calendar availability in selectable permissions', () => {
         expect(TOOL_OPTIONS).toEqual(
             expect.arrayContaining([{ key: 'find_calendar_availability', labelKey: 'Find free Calendar times' }])
