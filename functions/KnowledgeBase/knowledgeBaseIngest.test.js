@@ -1,14 +1,20 @@
 const { KnowledgeFirestoreDouble, fieldValue } = require('./__fixtures__/knowledgeFirestoreDouble')
 const {
+    CHUNK_MAX_TOKENS,
     CONTINUE_DELAY_MS,
     GOLD_SOURCE,
     MAX_CURRENT_STATE_REWRITES_PER_RUN,
+    MAX_CUT_OFF_CONVERSATIONS_PER_RUN,
+    MAX_POSTPONED_SOURCE_ATTEMPTS,
     MAX_TRANSIENT_FAILURE_RETRIES,
+    POSTPONED_SOURCE_RETRY_DELAY_MS,
     TRANSIENT_FAILURE_RETRY_DELAY_MS,
     nextNightlyRunAt,
     runKnowledgeBaseIngest,
     startOfNextMonthUtc,
 } = require('./knowledgeBaseIngest')
+
+const { createModelOutputCutOffError } = require('../Assistant/modelOutputCutOff')
 
 const PROJECT_ID = 'project-a'
 const KB_PATH = `knowledgeBases/${PROJECT_ID}`
@@ -987,10 +993,6 @@ describe('a run that fails on a transient model error (AT-2870)', () => {
     it.each([
         ['a refused request', Object.assign(new Error('400 Bad request'), { status: 400 })],
         ['missing credits', Object.assign(new Error('Insufficient credits'), { code: 402 })],
-        [
-            'an answer cut off by the token limit',
-            new Error('OpenRouter returned an empty response (finish_reason: length)'),
-        ],
     ])('keeps the nightly slot for %s', async (_label, error) => {
         const db = createDb(
             { [taskPath('t1')]: { name: 'X', isPublicFor: PUBLIC, lastEditionDate: NOW - DAY } },
@@ -1071,6 +1073,165 @@ describe('a run that fails on a transient model error (AT-2870)', () => {
         await run(db, { runConversation })
 
         expect(runConversation.mock.calls[0][0].runtime).toMatchObject({ bufferModelOutput: true })
+    })
+})
+
+describe('an answer the output limit cut off (2026-12-28)', () => {
+    const cutOff = async () => {
+        throw createModelOutputCutOffError('OpenRouter cut off the arguments of write_page')
+    }
+    const fine = async () => {}
+    const task = (id, age) => ({
+        [taskPath(id)]: { name: `Aufgabe ${id}`, isPublicFor: PUBLIC, lastEditionDate: NOW - age },
+    })
+    // One source per chunk: each is as large as a chunk may be.
+    const collectOnePerChunk = ids => async () => ({
+        sources: ids.map((id, index) => ({
+            key: `task:${id}`,
+            title: id,
+            text: `[[task:${id}]] "${id}"`,
+            tokens: CHUNK_MAX_TOKENS,
+            updatedAt: NOW - DAY + index,
+            stream: 'tasks',
+            id,
+        })),
+        stats: { truncated: [] },
+        nextCursor: { tasks: { ms: NOW - 1, ids: [] } },
+        exhausted: true,
+    })
+
+    it('asks again in halves with shorter answers and completes the run', async () => {
+        const db = createDb({ ...task('t1', 3000), ...task('t2', 2000), ...task('t3', 1000) })
+        const { runConversation, calls } = scriptedModel(cutOff, fine, fine)
+
+        const result = await run(db, { runConversation })
+
+        expect(calls).toHaveLength(3)
+        expect(calls[0].system).not.toContain('was cut off')
+        expect(calls[1].system).toContain('was cut off')
+        expect(calls[1].user).toContain('[[task:t1]]')
+        expect(calls[1].user).toContain('[[task:t2]]')
+        expect(calls[1].user).not.toContain('[[task:t3]]')
+        expect(calls[2].user).toContain('[[task:t3]]')
+        expect(result).toMatchObject({ status: 'completed', sources: 3, cutOffConversations: 1, postponedSources: 0 })
+        expect(db.read(KB_PATH)).not.toHaveProperty('postponedSources')
+    })
+
+    it('bills every attempt under its own key', async () => {
+        const db = createDb({ ...task('t1', 2000), ...task('t2', 1000) })
+        const charge = jest.fn(async () => ({ success: true }))
+
+        await run(db, { ...scriptedModel(cutOff, fine, fine), charge })
+
+        const keys = charge.mock.calls.map(([args]) => args.idempotencyKey)
+        expect(new Set(keys).size).toBe(keys.length)
+        expect(keys).toHaveLength(2)
+    })
+
+    it('postpones only the half that is cut off again and still reads the rest', async () => {
+        const db = createDb({ ...task('t1', 2000), ...task('t2', 1000) })
+        const { runConversation } = scriptedModel(cutOff, cutOff, fine)
+
+        const result = await run(db, { runConversation })
+
+        expect(result).toMatchObject({ status: 'completed', sources: 1, postponedSources: 1 })
+        const knowledgeBase = db.read(KB_PATH)
+        expect(knowledgeBase.postponedSources).toEqual([{ key: 'task:t1', attempts: 1, lastAttemptAt: NOW }])
+        // The cursor moves on: the postponed list is what brings the source back.
+        expect(knowledgeBase.cursor.tasks.ids).toEqual(['t2'])
+    })
+
+    it('goes on with the next chunk', async () => {
+        const db = createDb()
+        const { runConversation, calls } = scriptedModel(cutOff, cutOff, fine)
+
+        const result = await run(db, { runConversation, collectSources: collectOnePerChunk(['a', 'b']) })
+
+        expect(calls.map(call => call.user.match(/\[\[task:(\w+)\]\]/g))).toEqual([
+            ['[[task:a]]'],
+            ['[[task:a]]'],
+            ['[[task:b]]'],
+        ])
+        expect(result).toMatchObject({ status: 'completed', chunks: 2, sources: 1 })
+        expect(db.read(KB_PATH).postponedSources.map(({ key }) => key)).toEqual(['task:a'])
+    })
+
+    it('reads a postponed source on a later night, not on the next continuation run', async () => {
+        const postponed = lastAttemptAt => ({ postponedSources: [{ key: 'task:t1', attempts: 1, lastAttemptAt }] })
+        const early = createDb(task('t1', 20 * DAY), postponed(NOW - 60 * 1000))
+        const earlyModel = scriptedModel()
+        await run(early, earlyModel)
+        expect(earlyModel.calls).toHaveLength(0)
+        expect(early.read(KB_PATH).postponedSources).toHaveLength(1)
+
+        const due = createDb(task('t1', 20 * DAY), postponed(NOW - POSTPONED_SOURCE_RETRY_DELAY_MS))
+        const dueModel = scriptedModel()
+        await run(due, dueModel)
+        expect(dueModel.calls).toHaveLength(1)
+        expect(dueModel.calls[0].user).toContain('[[task:t1]]')
+        expect(due.read(KB_PATH)).not.toHaveProperty('postponedSources')
+    })
+
+    it('drops a postponed source that is private or gone by now', async () => {
+        const entry = key => ({ key, attempts: 1, lastAttemptAt: NOW - DAY })
+        const db = createDb(
+            { [taskPath('t1')]: { name: 'Geheim', isPublicFor: ['owner'], lastEditionDate: NOW - 20 * DAY } },
+            { postponedSources: [entry('task:t1'), entry('task:deleted')] }
+        )
+        const { runConversation, calls } = scriptedModel()
+
+        await run(db, { runConversation })
+
+        expect(calls).toHaveLength(0)
+        expect(db.read(KB_PATH)).not.toHaveProperty('postponedSources')
+    })
+
+    it('gives up on a source after a bounded number of nights', async () => {
+        const db = createDb(task('t1', 20 * DAY), {
+            postponedSources: [
+                { key: 'task:t1', attempts: MAX_POSTPONED_SOURCE_ATTEMPTS - 1, lastAttemptAt: NOW - DAY },
+            ],
+        })
+
+        const result = await run(db, scriptedModel(cutOff, cutOff))
+
+        expect(result.status).toBe('completed')
+        expect(db.read(KB_PATH)).not.toHaveProperty('postponedSources')
+    })
+
+    it('keeps a page marked for rebuild instead of archiving it', async () => {
+        const db = createDb({
+            ...task('t1', 30 * DAY),
+            [pagePath('kunden')]: {
+                slug: 'kunden',
+                title: 'Kunden',
+                body: 'Alt [[note:n1]].',
+                revision: 2,
+                sourceKeys: ['task:t1'],
+                removedSourceKeys: ['note:n1'],
+                needsRebuild: true,
+            },
+        })
+
+        const result = await run(db, scriptedModel(cutOff, cutOff))
+
+        expect(result).toMatchObject({ status: 'completed', rebuilt: 0, rebuildArchived: 0 })
+        expect(db.read(pagePath('kunden'))).toMatchObject({ needsRebuild: true, revision: 2 })
+        expect(db.read(pagePath('kunden')).archived).not.toBe(true)
+    })
+
+    it('fails a run where it keeps happening, so it cannot go on spending', async () => {
+        const db = createDb()
+        const runConversation = jest.fn(cutOff)
+
+        const result = await run(db, {
+            runConversation,
+            collectSources: collectOnePerChunk(['a', 'b', 'c', 'd', 'e', 'f']),
+        })
+
+        expect(runConversation).toHaveBeenCalledTimes(MAX_CUT_OFF_CONVERSATIONS_PER_RUN)
+        expect(result.status).toBe('failed')
+        expect(db.read(KB_PATH).nextRunAt).toBe(nextNightlyRunAt(NOW, { timezone: 2 }))
     })
 })
 

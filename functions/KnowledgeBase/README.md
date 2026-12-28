@@ -168,7 +168,9 @@ OpenRouter transport (`Assistant/openRouterChatClient.js`; what counts as transi
 it is complete (`bufferModelOutput`), so a broken stream can be retried wherever it broke off, and
 a tool call is only ever executed from a stream that finished. An answer the output limit cut into
 something unusable (only hidden reasoning, or tool arguments that end mid-JSON) is asked for once
-more in the same place, for these buffered callers only. If the run still fails on a transient
+more in the same place, for these buffered callers only; if it is cut off again, the ingest asks for a smaller piece and
+postpones what still does not fit, instead of failing (`postponedSources`, see `docs/claude/wiki.md`).
+If the run still fails on a transient
 error, it schedules and enqueues the next run 7 minutes later (`transientFailureRetries` on the
 wiki document, at most 3 in a row). Every other failure, and the fourth transient one in a row,
 waits for the nightly slot as before. A failed run keeps what its finished blocks wrote; the block
