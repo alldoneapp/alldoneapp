@@ -112,6 +112,8 @@ enum WidgetLaunch: Equatable {
     /// The assistant's chat with the keyboard up.
     case chat
     case today
+    /// The app's popup for a new task.
+    case addTask
     case task(projectId: String, taskId: String)
     /// A meeting's own link. A widget can only open its app, which passes it on.
     case join(URL)
@@ -128,6 +130,8 @@ enum WidgetLaunch: Equatable {
             components.host = "chat"
         case .today:
             components.host = "today"
+        case .addTask:
+            components.host = "add-task"
         case let .task(projectId, taskId):
             components.host = "task"
             components.queryItems = [
@@ -152,6 +156,8 @@ enum WidgetLaunch: Equatable {
             self = .chat
         case "today":
             self = .today
+        case "add-task":
+            self = .addTask
         case "task":
             guard !value("projectId").isEmpty, !value("taskId").isEmpty else { return nil }
             self = .task(projectId: value("projectId"), taskId: value("taskId"))

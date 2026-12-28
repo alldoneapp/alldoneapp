@@ -92,6 +92,8 @@ final class IosWidgetPlugin: CAPInstancePlugin, CAPBridgedPlugin {
             result["target"] = "chat"
         case .today:
             result["target"] = "today"
+        case .addTask:
+            result["target"] = "addTask"
         case let .task(projectId, taskId):
             result["target"] = "task"
             result["projectId"] = projectId

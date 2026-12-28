@@ -16,7 +16,7 @@ const listeners = new Set()
 const emit = () => listeners.forEach(listener => listener())
 
 /**
- * @param {{ projectId: string, automaticProject?: boolean, task: object, modalTitle?: string }} draft
+ * @param {{ projectId?: string, automaticProject?: boolean, task?: object, modalTitle?: string }} draft
  * @returns {number} the id of this recovery, for `closeDictationTaskRecovery`.
  */
 export const openDictationTaskRecovery = ({ projectId, automaticProject = false, task, modalTitle }) => {
@@ -24,6 +24,14 @@ export const openDictationTaskRecovery = ({ projectId, automaticProject = false,
     current = { id: sequence, projectId, automaticProject: !!automaticProject, task, modalTitle }
     emit()
     return sequence
+}
+
+/**
+ * PT-5866: an empty add-task popup in the same app-wide slot, for the "+" of the iOS widget. The project
+ * is picked automatically, like with the board's "+". A popup that is already open keeps its draft.
+ */
+export const openAddTaskPopup = () => {
+    if (!current) openDictationTaskRecovery({ automaticProject: true })
 }
 
 /** Closes the recovery popup — only the given one, so a newer recovery is never dismissed by an older close. */

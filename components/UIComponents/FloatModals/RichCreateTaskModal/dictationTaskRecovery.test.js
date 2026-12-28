@@ -4,6 +4,7 @@
 import {
     closeDictationTaskRecovery,
     getDictationTaskRecovery,
+    openAddTaskPopup,
     openDictationTaskRecovery,
     subscribeDictationTaskRecovery,
 } from './dictationTaskRecovery'
@@ -30,4 +31,12 @@ test('closing an older recovery never dismisses a newer one', () => {
 
     closeDictationTaskRecovery(older)
     expect(getDictationTaskRecovery()).toMatchObject({ id: newer, task: { name: 'new' } })
+})
+
+test('the empty add-task popup never replaces a draft', () => {
+    openAddTaskPopup()
+    const empty = getDictationTaskRecovery()
+    expect(empty).toMatchObject({ automaticProject: true, task: undefined })
+    openAddTaskPopup()
+    expect(getDictationTaskRecovery()).toBe(empty)
 })

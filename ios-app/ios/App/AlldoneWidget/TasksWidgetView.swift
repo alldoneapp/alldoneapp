@@ -103,7 +103,12 @@ private struct CountColumn: View {
             VoiceMessageButton(assistant: snapshot.assistant, avatar: avatar, isRecording: isRecording)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .topTrailing) { Logo(size: 20) }
+        .overlay(alignment: .topTrailing) {
+            VStack(alignment: .trailing, spacing: 6) {
+                Logo(size: 20)
+                AddTaskButton(size: 30)
+            }
+        }
     }
 }
 
@@ -118,7 +123,26 @@ private struct HeaderRow: View {
             CountText(count: snapshot.openToday, size: isTight ? 28 : 38)
             CountCaption(snapshot: snapshot, isStale: isStale)
             Spacer(minLength: 8)
+            AddTaskButton(size: 34)
         }
+    }
+}
+
+/// The app's round "+" (FloatingAddTaskButton.js).
+private struct AddTaskButton: View {
+    let size: CGFloat
+
+    var body: some View {
+        Button(intent: AddTaskIntent()) {
+            Image(systemName: "plus")
+                .font(.system(size: size * 0.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .modifier(SolidFill(color: .alldoneBlue, shape: Circle()))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Add task"))
     }
 }
 

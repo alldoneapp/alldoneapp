@@ -4,6 +4,10 @@
 import watchIosWidgetLaunches, { followIosWidgetLaunch } from './iosWidgetLaunch'
 import { installAppResumeListener } from './appResume'
 import navigateToHome from './navigateToHome'
+import {
+    closeDictationTaskRecovery,
+    getDictationTaskRecovery,
+} from '../components/UIComponents/FloatModals/RichCreateTaskModal/dictationTaskRecovery'
 import URLTrigger from '../URLSystem/URLTrigger'
 import {
     isAppShown,
@@ -48,6 +52,15 @@ describe('following a tap on the iOS widget', () => {
         followIosWidgetLaunch({ target: 'today', ageMs: 100 })
         expect(navigateToHome).toHaveBeenCalledTimes(1)
         expect(leaveChatForAppHome).not.toHaveBeenCalled()
+    })
+
+    it('opens an empty add-task popup, in front of the assistant when only that is on screen', () => {
+        isAppShown.mockReturnValue(false)
+        followIosWidgetLaunch({ target: 'addTask', ageMs: 100 })
+        expect(leaveChatForAppHome).toHaveBeenCalledTimes(1)
+        expect(getDictationTaskRecovery()).toMatchObject({ automaticProject: true, task: undefined })
+        expect(navigateToHome).not.toHaveBeenCalled()
+        closeDictationTaskRecovery()
     })
 
     it.each([

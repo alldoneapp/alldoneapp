@@ -18,6 +18,19 @@ struct RecordVoiceMessageIntent: AppIntent {
     }
 }
 
+/// Opens the app's popup for a new task. An intent, as the small widget has no links.
+@available(iOS 17.0, *)
+struct AddTaskIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add task"
+    static let openAppWhenRun = true
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        WidgetLaunchInbox.shared.deliver(.addTask)
+        return .result()
+    }
+}
+
 enum VoiceMessageCommand: String {
     /// Starts a recording, or ends and sends the running one.
     case toggle

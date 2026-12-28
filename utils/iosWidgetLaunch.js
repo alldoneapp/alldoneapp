@@ -3,6 +3,7 @@ import NavigationService from './NavigationService'
 import navigateToHome from './navigateToHome'
 import { getIosWidgetPlugin } from './CapacitorShell'
 import { subscribePageVisible } from './appResume'
+import { openAddTaskPopup } from '../components/UIComponents/FloatModals/RichCreateTaskModal/dictationTaskRecovery'
 import { isAppShown, leaveChatForAppHome, composeAssistantMessage } from '../components/Anna/annaHomeBridge'
 
 // PT-5866: a tap on the iOS Home Screen widget. The native side keeps the latest tap until it is
@@ -19,12 +20,14 @@ export function followIosWidgetLaunch(launch) {
         return
     }
     const isTask = launch.target === 'task' && ID.test(launch.projectId) && ID.test(launch.taskId)
-    if (!isTask && launch.target !== 'today') return
+    if (!isTask && launch.target !== 'today' && launch.target !== 'addTask') return
     if (!isAppShown()) leaveChatForAppHome()
     if (isTask) {
         // Required lazily: the URL triggers pull in most of the app.
         const URLTrigger = require('../URLSystem/URLTrigger').default
         URLTrigger.processUrl(NavigationService, `/projects/${launch.projectId}/tasks/${launch.taskId}/properties`)
+    } else if (launch.target === 'addTask') {
+        openAddTaskPopup()
     } else {
         navigateToHome(store.dispatch)
     }
