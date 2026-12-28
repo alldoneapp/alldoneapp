@@ -71,6 +71,15 @@ describe('the main views’ side margins', () => {
         expect(rule('\\.anna-composer')).toMatch(/padding: 0 0 max\(8px/)
     })
 
+    it('AT-3389: with the software keyboard up, the log ends closer to the composer and the fade shrinks with it', () => {
+        const scope = '.app-keyboard-visible .anna-conversation:not(:has(> .anna-chat-pills > .anna-mark-all-read)) >'
+        const compact = css.replace(/\s+/g, ' ')
+        // The last card's own 8px margin comes on top of the padding, so it ends where the fade starts.
+        expect(rule('.anna-activity-notice')).toMatch(/margin: 8px 0;/)
+        expect(compact).toContain(`${scope} .anna-messages { padding-bottom: 8px; }`)
+        expect(compact).toContain(`${scope} .anna-messages-fade::before { height: 16px; }`)
+    })
+
     it("gives the composer the top bar's grey and shadow, without a line, and marks the focus with the strong blue ring only", () => {
         const rule = selector => css.match(new RegExp(`\\n\\.anna-composer-field${selector} \\{([^}]*)\\}`))?.[1] ?? ''
         expect(css).toMatch(/\.anna-strip \{[^}]*background: var\(--ad-GraySidebar, #f5f5f5\);/)

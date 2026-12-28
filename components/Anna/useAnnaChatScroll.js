@@ -11,6 +11,7 @@ export default function useAnnaChatScroll(scroll, content, visible) {
     const frame = useRef(null)
     const initialized = useRef(false)
     const lastTop = useRef(0)
+    const lastHeight = useRef(null)
     const lastTouch = useRef(null)
     // AT-3391: a jump the reader asked for ("Latest messages") is on its way. On iOS neither the tap on
     // the pill nor setting scrollTop ends the log's momentum, whose positions keep arriving between our
@@ -108,9 +109,17 @@ export default function useAnnaChatScroll(scroll, content, visible) {
             // Our own frames never move upwards. A reader can take over even inside
             // the bottom tolerance, before the next streamed layout arrives.
             const gap = element.scrollHeight - element.scrollTop - element.clientHeight
+            // AT-3389: a closing keyboard grows the viewport, which clamps scrollTop upwards, and gives the log
+            // its full bottom padding back in the same frame. That is layout, not a reader scrolling up; the
+            // resize observer brings the end back into view.
+            const resized = lastHeight.current !== null && element.clientHeight !== lastHeight.current
+            lastHeight.current = element.clientHeight
             // A shorter replacement may clamp scrollTop upwards while still at the bottom.
             if (gap <= 2 || jumping.current) follow.current = true
-            else if (element.scrollTop < lastTop.current - 1) stop()
+            else if (resized && follow.current) {
+                lastTop.current = element.scrollTop
+                return true
+            } else if (element.scrollTop < lastTop.current - 1) stop()
             else if (frame.current === null)
                 follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40
             lastTop.current = element.scrollTop

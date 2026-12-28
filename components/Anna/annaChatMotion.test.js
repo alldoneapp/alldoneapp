@@ -288,6 +288,69 @@ describe('a requested jump to the latest messages while the log still coasts (AT
         unmount()
         node.element.remove()
     })
+
+    // With AT-3389: the tap closes the keyboard, whose clamp arrives as a scroll event in a taller viewport
+    // while the momentum goes on. Neither ends the jump, and afterwards the reader can leave the end again.
+    it('survives the clamp of a closing keyboard together with the momentum', () => {
+        const { node, motion, coast, unmount } = setup()
+        node.viewport(200)
+        act(() => motion.onScroll())
+        act(() => motion.latest())
+        advance(3)
+        node.viewport(536)
+        node.grow(3024)
+        coast(node.element.scrollTop - 30)
+        expect(motion.follow.current).toBe(true)
+        act(() => resize())
+        coast(node.element.scrollTop - 20)
+        advance(60)
+        expect(node.element.scrollTop).toBe(3024 - 536)
+        expect(frames.size).toBe(0)
+        act(() => motion.onScroll())
+        coast(node.element.scrollTop - 60)
+        expect(motion.follow.current).toBe(false)
+        unmount()
+        node.element.remove()
+    })
+})
+
+// AT-3389: closing the keyboard grows the viewport, which clamps scrollTop upwards, and gives the log its
+// full bottom padding back before the scroll event arrives.
+it.each([true, false])('a closing keyboard is not a reader scrolling up (at the end: %s)', atEnd => {
+    const node = scroller()
+    const { result, unmount } = renderHook(() =>
+        useAnnaChatScroll({ current: node.element }, { current: node.element }, true)
+    )
+    node.viewport(100)
+    act(() => resize())
+    advance(40)
+    act(() => result.current.onScroll())
+    expect(node.element.scrollTop).toBe(900)
+    if (!atEnd)
+        act(() => {
+            result.current.onWheel({ deltaY: -10 })
+            node.element.scrollTop = 580
+            result.current.onScroll()
+        })
+    node.viewport(400)
+    node.element.scrollTop = Math.min(node.element.scrollTop, 600)
+    node.grow(1024)
+    act(() => {
+        result.current.onScroll()
+        resize()
+    })
+    advance(40)
+    expect(result.current.follow.current).toBe(atEnd)
+    expect(node.element.scrollTop).toBe(atEnd ? 624 : 580)
+    // The next scroll event in the same viewport is the reader's again.
+    act(() => {
+        result.current.onScroll()
+        node.element.scrollTop -= 60
+        result.current.onScroll()
+    })
+    expect(result.current.follow.current).toBe(false)
+    unmount()
+    node.element.remove()
 })
 
 it('snaps on each activation, cancels old motion and smoothly follows later content', () => {

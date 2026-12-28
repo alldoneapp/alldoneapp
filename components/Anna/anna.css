@@ -478,6 +478,17 @@
         transparent 100%
     );
 }
+/* AT-3389: with the software keyboard up, height is scarce: the last card ends 16px above the composer
+   (8px here and the card's own 8px margin) instead of 40px, and the fade shrinks with it so it still
+   starts below the card. The "Mark all as read" pill stays over the end of the log, so it keeps the room. */
+.app-keyboard-visible .anna-conversation:not(:has(> .anna-chat-pills > .anna-mark-all-read)) > .anna-messages {
+    padding-bottom: 8px;
+}
+.app-keyboard-visible
+    .anna-conversation:not(:has(> .anna-chat-pills > .anna-mark-all-read))
+    > .anna-messages-fade::before {
+    height: 16px;
+}
 .anna-open-tasks-badge {
     position: absolute;
     top: 0;
