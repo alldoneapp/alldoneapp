@@ -11,7 +11,6 @@ import HomeButton from '../TopBar/HomeButton'
 import ThemedColors from '../../Themes/ThemedColors'
 import GoldArea from '../TopBar/GoldArea'
 import AnnaGoldMenu from './AnnaGoldMenu'
-import AnnaTasksLine from './AnnaTasksLine'
 import MobileNotificationArea from '../TopBar/TopBarMobile/MobileNotificationArea'
 import StatusColumnBar, { StatusColumnGroup } from '../TopBar/StatusColumn/StatusColumnBar'
 import useStatusColumn from '../TopBar/StatusColumn/useStatusColumn'
@@ -83,13 +82,11 @@ function AnnaStripColumn({ column, onLeaveChat, tasksPill }) {
             )}
         </StatusColumnBar>
     )
-    // No bar is left for the task pill: it floats over the chat.
+    // No bar is left for the task pill: it gets a line of its own above the chat.
     return (
         <>
             {bar}
-            {!!tasksPill && (
-                <AnnaTasksLine className="anna-strip-tasks anna-strip-tasks-line">{tasksPill}</AnnaTasksLine>
-            )}
+            {!!tasksPill && <div className="anna-strip-tasks anna-strip-tasks-line">{tasksPill}</div>}
         </>
     )
 }

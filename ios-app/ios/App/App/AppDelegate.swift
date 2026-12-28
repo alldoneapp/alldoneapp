@@ -13,6 +13,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // OAuth client from it. It must belong to the same Firebase project as
         // the web bundle that loads, so it is picked from that bundle.
         FirebaseEnvironment.configure()
+        // The widget's buttons may start the app in the background only for this.
+        if #available(iOS 26.0, *) { VoiceMessageRecorder.shared.activate() }
         return true
     }
 

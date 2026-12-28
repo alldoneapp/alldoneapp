@@ -311,6 +311,19 @@ level); the wide pill is for a take started with a tap. Pinned by `usePushToTalk
 (release on a removed element) and `RambleHoldIndicator.test.js`. Not verified with a real
 microphone on a phone.
 
+## A recording started from the iOS widget (PT-5866)
+
+`composeAssistantMessage('record')` (`annaHomeBridge.js`) opens the assistant's chat and hands
+`RambleButton` a `startRequest`; `'write'` only focuses the composer. Such a recording has no finger on the
+button, so it is **sent when it is stopped**, like a hold, and an "x" beside the pill discards it. With a
+draft already in the composer the transcript is only added to it. A request expires after 30 s and does
+nothing during a call. Pinned by `RambleStartRequest.test.js` and `AnnaConversation.test.js`.
+
+From iOS 26 the widget, Control Center and the Action Button record **without the app**
+(`VoiceMessageRecorder.swift`) and send the audio to `iosWidgetActions`, which transcribes it with
+`handleProcessRamble` like a dictation in the app and posts the text into the daily assistant chat. The path
+above remains for iOS 17 to 25 and for a missing microphone permission.
+
 ## Dictation vocabulary — "Alldone" is a homophone of "all done" (PT-4648)
 
 Transcription biases towards a curated product glossary in **two** places, and both are required.

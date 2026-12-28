@@ -29,7 +29,6 @@ import AnnaTopStripContext, {
     AnnaStripSlotContext,
     isAnnaPhoneWindow,
     AnnaPhoneBarContext,
-    AnnaTasksSlotContext,
     AnnaPhoneLayoutContext,
 } from './AnnaTopStripContext'
 import AnnaScreenPicker from './AnnaScreenPicker'
@@ -373,6 +372,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const [browserTakeover, setBrowserTakeover] = useState(null)
     const takeoverRef = useRef(null)
     const [resumeRequest, setResumeRequest] = useState(null)
+    const [composeRequest, setComposeRequest] = useState(null)
     const browserWorkspace = useRef(null)
     const [pending, setPending] = useState(null)
     const [workspacePage, setWorkspacePage] = useState(null)
@@ -1481,8 +1481,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const screenToShow =
         vmJobs.length > 0 || appViews.length > 0 || (!!browserActivityKey(browser) && !browserCompleted)
     const screensButtonShown = singlePane && !roomForBoth && frontPane === 'chat' && screenToShow
-    // AT-3392: where the bar has no row for the pill (iPhone Duo), it floats in this element over the chat.
-    const [tasksSlot, setTasksSlot] = useState(null)
     // The task pill of the top bars, left of the assistant: the focus task, today's open tasks and their
     // preview. The click that leaves the chat keeps it until it is over, like the strip itself.
     const tasksPill = (active || stripHeld) && (
@@ -1538,6 +1536,12 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         leaveChat: () => {
             if (active) leaveChatForTasks()
         },
+        // PT-5866: the widget shows the default project's assistant, so the message goes to that chat.
+        composeMessage: action => {
+            followLineProjectRef.current({ projectId: user.defaultProjectId })
+            openAssistantHome()
+            setComposeRequest({ id: Date.now(), projectId: user.defaultProjectId, action })
+        },
     }
     useLayoutEffect(
         () =>
@@ -1545,6 +1549,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 isAppShown: () => homeBridge.current.isAppShown(),
                 openAssistant: () => homeBridge.current.openAssistant(),
                 leaveChat: () => homeBridge.current.leaveChat(),
+                composeMessage: action => homeBridge.current.composeMessage(action),
             }),
         []
     )
@@ -1578,17 +1583,15 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         >
             {/* Phones show Alldone's own bar on top in every view, with the Home button; above the chat
                 it starts with the task pill. With Alldone in front, Alldone's bar is already there. */}
-            <AnnaTasksSlotContext.Provider value={frontPane === 'workspace' ? null : tasksSlot}>
-                {phoneBarShown && (
-                    <div className="anna-phone-bar" onClickCapture={leaveChatFromPhoneBar}>
-                        <AnnaPhoneBarContext.Provider value="shell">
-                            {/* AT-3356: no app sidebar in assistant mode, like on desktop, so no menu button. */}
-                            <TopBarMobile showMenu={false} tasksPill={tasksPill} />
-                        </AnnaPhoneBarContext.Provider>
-                    </div>
-                )}
-                {stripAboveEverything && topStrip}
-            </AnnaTasksSlotContext.Provider>
+            {phoneBarShown && (
+                <div className="anna-phone-bar" onClickCapture={leaveChatFromPhoneBar}>
+                    <AnnaPhoneBarContext.Provider value="shell">
+                        {/* AT-3356: no app sidebar in assistant mode, like on desktop, so no menu button. */}
+                        <TopBarMobile showMenu={false} tasksPill={tasksPill} />
+                    </AnnaPhoneBarContext.Provider>
+                </div>
+            )}
+            {stripAboveEverything && topStrip}
             {shellSidebar && (
                 <div className="anna-shell-sidebar" data-testid="anna-shell-sidebar">
                     <AnnaShellSidebarRoomContext.Provider value={chatAlone}>
@@ -1653,8 +1656,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                             getViewport={windowViewport}
                         />
                     )}
-                    {/* AT-3392: anna.css gives what follows it directly the room to clear the pill. */}
-                    <div className="anna-tasks-float" ref={setTasksSlot} />
                     {active && !visibleWorkspace && pendingNotice}
                     {active && !visibleWorkspace && navigationError && (
                         <div className="anna-error" role="alert">
@@ -1704,6 +1705,10 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                                         resumeRequest={browserControl ? null : resumeRequest}
                                         onResumeHandled={id =>
                                             setResumeRequest(current => (current?.id === id ? null : current))
+                                        }
+                                        composeRequest={composeRequest}
+                                        onComposeRequestHandled={id =>
+                                            setComposeRequest(current => (current?.id === id ? null : current))
                                         }
                                         visible={active && frontPane !== 'workspace'}
                                         active={active}

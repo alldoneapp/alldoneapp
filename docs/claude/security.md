@@ -284,12 +284,24 @@ sender. An HTML artifact framed in the app (code a model or a member wrote) coul
 is the app's own `serverURL`. `CAPBridgeViewController.loadView` is `final`, so swapping the
 handler is the only hook. A new native plugin needs nothing extra. The share endpoint is pinned in
 three places, kept in step by hand: `IosShareEndpointPolicy` (plugin `setCredential`),
-`ShareViewController.isTrustedShareEndpoint` (separate target) and `isTrustedIosShareEndpoint` in
+`ShareModel.isTrustedShareEndpoint` (separate target) and `isTrustedIosShareEndpoint` in
 `utils/iosShareExtensionCredential.js`. All three require https, a `europe-west1-alldone{aleph,staging}.cloudfunctions.net`
 host and the `/iosShareTask` path. The local emulator URL is allowed in debug builds only. The JS
 side re-mints a credential whose stored endpoint fails the check even when the user id matches,
 which is what used to let a planted endpoint survive. Native changes ship only with a new iOS shell
 release (TestFlight/App Store), not over the air. Pinned by `utils/iosShareExtensionCredential.test.js`.
+
+The Home Screen widgets (PT-5866) follow the same pattern with their own token (`adwidget_…`, own
+collection scope, own revoke) and the path `/iosWidgetTasks`: `WidgetEndpointPolicy` in Swift,
+`utils/iosWidgetCredential.js` in the app; the shared part of both is `utils/iosDeviceCredential.js` and
+`functions/IosShareExtension/iosDeviceToken.js`. It opens
+two functions. `iosWidgetTasks` reads: today's tasks, the next meeting and the latest messages of the user's
+own chat with the default assistant. `iosWidgetActions` writes exactly two things as that user: it completes
+a task the user could tick themself (`taskCompletion.js`; workflow and other special cases are refused and
+open the app), and it posts a dictated message into that chat, at the user's Gold cost. Do not add further
+actions without the same question: what can someone do with a token taken from an unlocked phone?
+The `alldone-widget://` links work without the scheme being
+registered in Info.plist, and it must stay unregistered: otherwise any website or app could start a recording.
 
 ## MCP Apps views run outside the app's origin, each server apart (AT-3209)
 

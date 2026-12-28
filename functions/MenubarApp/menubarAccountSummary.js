@@ -242,6 +242,9 @@ async function getMenubarAccountSummary(
 }
 
 module.exports = {
+    countNormalTaskAssignments,
+    countObservedTaskAssignments,
+    getActiveProjectIds,
     getMenubarAccountSummary,
     __private__: {
         countNormalTaskAssignments,

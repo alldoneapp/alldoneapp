@@ -1792,8 +1792,9 @@ function decodeAssistantMessageAttachment(rawAttachment) {
     return { mimeType, data, fileName }
 }
 
-// Uploads chat media to the same Storage path the web app's chat input uses.
-async function uploadAssistantChatAttachment(attachment) {
+// Uploads chat media to the same Storage path the web app's chat input uses. `uploaderId` binds the
+// object to its uploader the way storage.rules expects of a client upload, so they can delete it.
+async function uploadAssistantChatAttachment(attachment, uploaderId = '') {
     const moment = require('moment')
     const bucket = admin.storage().bucket()
     const randomHash = crypto.randomUUID().replace(/-/g, '')
@@ -1804,7 +1805,7 @@ async function uploadAssistantChatAttachment(attachment) {
         metadata: {
             contentType: attachment.mimeType,
             cacheControl: 'public,max-age=31536000',
-            metadata: { firebaseStorageDownloadTokens: downloadToken },
+            metadata: { firebaseStorageDownloadTokens: downloadToken, ...(uploaderId ? { uploaderId } : {}) },
         },
     })
     return {
@@ -2260,6 +2261,57 @@ async function handleMenubarAssistantThread(req, res) {
     }
 }
 
+// Writes the user's message into their daily assistant chat and queues the reply: the run document is
+// picked up by processMenubarAssistantRun. Used by the Mac app and the iOS widget.
+async function postDailyAssistantMessage(
+    db,
+    { userId, projectId, chatId, assistantId, commentText, preview, language, requestId, source = null, now }
+) {
+    const { extractMediaContextFromText } = require('../Utils/parseTextUtils')
+    const { FEED_PUBLIC_FOR_ALL, STAYWARD_COMMENT } = require('../Utils/HelperFunctionsCloud')
+
+    const commentId = db.collection('_').doc().id
+    await db.doc(`chatComments/${projectId}/topics/${chatId}/comments/${commentId}`).set({
+        commentText,
+        mediaContext: extractMediaContextFromText(commentText),
+        lastChangeDate: Timestamp.now(),
+        created: now,
+        creatorId: userId,
+        fromAssistant: false,
+        ...(source ? { source } : {}),
+    })
+
+    await db
+        .doc(`chatObjects/${projectId}/chats/${chatId}`)
+        .update({
+            members: FieldValue.arrayUnion(userId),
+            lastEditionDate: now,
+            lastEditorId: userId,
+            'commentsData.lastComment': preview,
+            'commentsData.lastCommentOwnerId': userId,
+            'commentsData.lastCommentType': STAYWARD_COMMENT,
+            'commentsData.amount': FieldValue.increment(1),
+        })
+        .catch(error => console.warn('postDailyAssistantMessage: chat metadata update failed', error))
+
+    await db.collection(ASSISTANT_RUNS_COLLECTION).add({
+        userId,
+        projectId,
+        objectType: 'topics',
+        objectId: chatId,
+        assistantId,
+        messageId: commentId,
+        userIdsToNotify: [userId],
+        isPublicFor: [FEED_PUBLIC_FOR_ALL],
+        followerIds: [userId],
+        language,
+        requestId,
+        status: 'pending',
+        createdAt: now,
+    })
+    return commentId
+}
+
 // POST /api/menubar/assistant-message  ->
 //   { token, requestId, comment,
 //     image?: { mimeType, dataBase64, width?, height? },
@@ -2430,13 +2482,12 @@ async function handleMenubarAssistantMessage(req, res) {
         try {
             const { extractMediaContextFromText } = require('../Utils/parseTextUtils')
             const { FEED_PUBLIC_FOR_ALL, STAYWARD_COMMENT } = require('../Utils/HelperFunctionsCloud')
-            const mediaContext = extractMediaContextFromText(commentText)
-
             const now = Date.now()
             const preview = comment.substring(0, 200)
 
             if (resolvedTarget) {
                 const { projectId, chatId, objectType, chat } = resolvedTarget
+                const mediaContext = extractMediaContextFromText(commentText)
                 const commentId = db.collection('_').doc().id
                 const isPublicFor = Array.isArray(chat.isPublicFor) ? chat.isPublicFor : [FEED_PUBLIC_FOR_ALL]
                 const visibleUserIds = Array.isArray(project.userIds)
@@ -2551,8 +2602,6 @@ async function handleMenubarAssistantMessage(req, res) {
             // Messages collect in a daily "Mac App" topic — the same model as
             // the WhatsApp daily chat.
             const { chatId } = await getOrCreateMacAppDailyTopic(db, userId, defaultProjectId, assistantId, userData)
-            const chatRef = db.doc(`chatObjects/${defaultProjectId}/chats/${chatId}`)
-
             await db.doc(`users/${userId}`).set(
                 {
                     menubarAssistantThread: {
@@ -2565,44 +2614,17 @@ async function handleMenubarAssistantMessage(req, res) {
                 { merge: true }
             )
 
-            const commentId = db.collection('_').doc().id
-            await db.doc(`chatComments/${defaultProjectId}/topics/${chatId}/comments/${commentId}`).set({
-                commentText,
-                mediaContext,
-                lastChangeDate: Timestamp.now(),
-                created: now,
-                creatorId: userId,
-                fromAssistant: false,
-                source: 'menubar',
-            })
-
-            await chatRef
-                .update({
-                    members: FieldValue.arrayUnion(userId),
-                    lastEditionDate: now,
-                    lastEditorId: userId,
-                    'commentsData.lastComment': preview,
-                    'commentsData.lastCommentOwnerId': userId,
-                    'commentsData.lastCommentType': STAYWARD_COMMENT,
-                    'commentsData.amount': FieldValue.increment(1),
-                })
-                .catch(error => console.warn('menubarAssistantMessage: chat metadata update failed', error))
-
-            // Queue the assistant reply for the Firestore-triggered processor.
-            await db.collection(ASSISTANT_RUNS_COLLECTION).add({
+            const commentId = await postDailyAssistantMessage(db, {
                 userId,
                 projectId: defaultProjectId,
-                objectType: 'topics',
-                objectId: chatId,
+                chatId,
                 assistantId,
-                messageId: commentId,
-                userIdsToNotify: [userId],
-                isPublicFor: [FEED_PUBLIC_FOR_ALL],
-                followerIds: [userId],
+                commentText,
+                preview,
                 language,
                 requestId,
-                status: 'pending',
-                createdAt: now,
+                source: 'menubar',
+                now,
             })
 
             const response = {
@@ -2729,6 +2751,8 @@ async function processMenubarAssistantRun(event) {
 }
 
 module.exports = {
+    decodeAssistantMessageAttachment,
+    uploadAssistantChatAttachment,
     mintMenubarAppToken,
     getAlldoneTeamMcpToken,
     listMenubarAppTokens,
@@ -2742,6 +2766,10 @@ module.exports = {
     handleMenubarAssistantMessage,
     handleMenubarAssistantThread,
     processMenubarAssistantRun,
+    postDailyAssistantMessage,
+    loadUpcomingMeetings,
+    readUpcomingCache,
+    writeUpcomingCache,
     __private__: {
         resolveTokenUser,
         isRateLimited,

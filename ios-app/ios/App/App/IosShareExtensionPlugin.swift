@@ -11,7 +11,7 @@ private enum IosShareExtensionStorage {
 
 // security audit 2026-11 (NV-33): the Share Extension POSTs the share token and whatever the user
 // shares to the stored endpoint, so only the Alldone `iosShareTask` function may be stored there.
-// Keep in step with ShareViewController.isTrustedShareEndpoint and utils/iosShareExtensionCredential.js.
+// Keep in step with ShareModel.isTrustedShareEndpoint and utils/iosShareExtensionCredential.js.
 enum IosShareEndpointPolicy {
     static let trustedHosts: Set<String> = [
         "europe-west1-alldonealeph.cloudfunctions.net",

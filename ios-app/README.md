@@ -58,11 +58,25 @@ resource (ids `AB00DDEE...FF`).
 
 ## Native Share Extension
 
-The `ShareExtension` target adds Alldone to the iOS share sheet for web links
-and plain text. It opens a small native task composer with the shared URL
-prefilled. The user can edit the text, then press Return or **Add** to create
-the task. It is initially written to a writable project and stamped for the
-same automatic project-routing pipeline used by All Projects.
+The `ShareExtension` target adds Alldone to the iOS share sheet for web links,
+text, pictures and documents. It opens a small native task composer (en/de/es):
+title, note, the link and the files, each of which can be removed. Return in the
+title or **Add** creates the task. It is initially written to a writable project
+and stamped for the same automatic project-routing pipeline used by All Projects.
+
+- A link ends up behind the title in the task name, where the task list shows it
+  as a link. A long or multi-line text gives a short title and the full note.
+- Files are uploaded by `iosShareTask` to `feedAttachments/` and embedded in the
+  task description as the editor's media tokens. Pictures are scaled to 2048
+  pixels and saved as JPEG first, which also drops their location (GIFs stay as
+  they are). Limits: 10 files, 10 MB each, 20 MB in total (Cloud Run refuses
+  bodies above 32 MB), enforced in `SharedContent.swift` and in the function.
+- The request body is written to disk piece by piece: iOS ends an extension
+  that needs much more than 100 MB of memory.
+- The activation rule in `Info.plist` is a predicate. With the simple dictionary
+  form Alldone was missing from the share sheet of a PDF in Safari.
+- A failed share keeps the input; a retry sends the same `requestId`, so it
+  cannot create the task twice.
 
 The extension cannot use the web app's Firebase session, so the signed-in
 Capacitor app provisions a narrowly scoped, revocable share token through
@@ -83,6 +97,52 @@ Release in this order:
    `iosShareTask`.
 2. Deploy/sync the web bundle that provisions the scoped credential.
 3. Archive and release the native app with the Share Extension embedded.
+
+## Home Screen widgets (PT-5866)
+
+The `AlldoneWidget` target holds three widgets and a control:
+
+- **Alldone** (`app.alldone.ios.widget.tasks`): small shows the number of open tasks and the microphone,
+  medium adds the first tasks, large and larger (including the tall one of the iPhone Duo, iOS 27) show
+  the grouped list, the next meeting with a button to join, and the assistant's chat below. It also has the
+  lock-screen sizes. "Edit Widget" limits it to some projects.
+- **Assistant** (`…widget.chat`): the latest messages, a writing field and the microphone.
+- A microphone for the lock screen.
+- **Voice message** (`…widget.voice-control`, iOS 26+): for Control Center, the lock screen and the
+  Action Button.
+
+How it works:
+
+- `iosWidgetTasks` (`functions/IosWidget/`) answers everything in one call: the count (same rules as the
+  Mac menu bar app), the list, the next meeting, the default project's assistant with its picture, and the
+  last messages of its chat. Order and grouping are the task pill's, from `functions/shared/todayTasks/`,
+  which the app uses too (`__tests__/todayTasksPreviewParity.test.js`).
+- `iosWidgetActions` does the two things the widget may change: `completeTask` and `voiceMessage`.
+- The app provisions a scoped token with `mintIosWidgetToken` (`utils/iosWidgetCredential.js`) and hands
+  it over through the App Group. Logout revokes and clears it. A rejected token is dropped by the widget;
+  the next start of the app gets a new one. A new release must be opened once while signed in.
+- Taps go through `WidgetLaunchInbox` to `utils/iosWidgetLaunch.js`: a task, today's list, the chat with
+  the keyboard up (`chat`), or a recording in the chat (`voice`).
+- **Voice messages.** From iOS 26 the microphone records without opening the app (`VoiceMessageRecorder`,
+  Live Activity and Dynamic Island, at most 5 minutes); a second press sends. A recording that could not be
+  sent stays on the device and can be sent again or discarded. Its file name is the `requestId`, so it
+  cannot arrive twice. Up to iOS 25 the microphone opens the app instead.
+- The colours of the chat are copied from `chatColors.js` into `AlldoneWidget/ChatView.swift`. Change both.
+- **Refreshing.** iOS limits it: every 30 minutes, about every 2 minutes while an answer is awaited (iOS may
+  stretch both), and whenever the app goes to the background. From iOS 26 the assistant's answer also sends
+  a widget push (`functions/IosWidget/widgetPush.js`, topic `app.alldone.ios.push-type.widgets`). It needs
+  the function secrets `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY`; without them it does nothing.
+
+The bundle ID `app.alldone.ios.Widget` is registered with the App Group `group.app.alldone.ios` and Push
+(2026-12-28). Release order as above: first the functions (`mintIosWidgetToken`, `revokeIosWidgetToken`,
+`iosWidgetTasks`, `iosWidgetActions`, `iosShareTask`), then the web bundle, then the native app.
+
+Verified in the iPhone Duo simulator (iOS 27.3) against a mock server: the tall size on both screens, taps on
+task, chat and microphone, ticking a task, the project filter, joining a meeting, recording from the widget
+and from Control Center, a failed send and its retry, and sharing a link, a text, photos and a PDF. Not
+verified: a real device, the deployed functions, the sign-in handing over the token, the arrival of a widget
+push (the simulator cannot receive one), the Action Button, tinted Home Screens. Once the simulator showed
+the old picture for a while after a tick; check on a device that the list updates at once.
 
 ## Verified so far (2026-08-19, simulators + iPad Air 5 device, staging)
 

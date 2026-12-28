@@ -34,8 +34,4 @@ export const AnnaPhoneBarContext = createContext(null)
 // there (TopBarContainer, TopBarColumn), even where its own navigation is still the desktop one.
 export const AnnaPhoneLayoutContext = createContext(false)
 
-// AT-3392: the element over the chat that takes the task pill where the bar has no row for it (AnnaTasksLine).
-// Null while the chat is not in front.
-export const AnnaTasksSlotContext = createContext(null)
-
 export default AnnaTopStripContext

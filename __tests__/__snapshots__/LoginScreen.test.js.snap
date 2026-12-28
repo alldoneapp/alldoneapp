@@ -342,7 +342,7 @@ exports[`LoginScreen component LoginScreen snapshot test should render when ther
       dir={null}
     >
       <div
-        className="css-view-g5y9jx r-alignItems-1awozwy r-flex-13awgt0 r-flexDirection-eqz5dr r-justifyContent-1777fci r-paddingBottom-11rk87y r-paddingTop-9cjmro"
+        className="css-view-g5y9jx r-alignItems-1awozwy r-flex-13awgt0 r-flexDirection-eqz5dr r-justifyContent-1777fci r-paddingBottom-1l7z4oj r-paddingTop-1ygmrgt"
         dir={null}
       >
         <a
@@ -458,7 +458,7 @@ exports[`LoginScreen component LoginScreen snapshot test should render when ther
           </div>
         </div>
         <div
-          className="css-text-146c3p1 r-color-qmo3aw r-fontFamily-k9x4vz r-fontSize-ubezar r-letterSpacing-1wudzfh r-lineHeight-135wba7 r-maxWidth-ybg54k r-paddingBottom-1l7z4oj r-paddingInline-3pj75a r-paddingTop-fd4yh7 r-textAlign-q4m81j"
+          className="css-text-146c3p1 r-color-qmo3aw r-fontFamily-k9x4vz r-fontSize-ubezar r-letterSpacing-1wudzfh r-lineHeight-135wba7 r-maxWidth-ybg54k r-paddingInline-3pj75a r-textAlign-q4m81j r-paddingBottom-xd6kpl r-paddingTop-ttdzmv"
           dir="auto"
         >
           When you sign in you accept the
@@ -506,7 +506,7 @@ exports[`LoginScreen component LoginScreen snapshot test should render when ther
           tabIndex="0"
         >
           <div
-            className="css-text-146c3p1 r-fontFamily-k9x4vz r-fontSize-ubezar r-letterSpacing-1wudzfh r-lineHeight-135wba7 r-maxWidth-ybg54k r-paddingBottom-1l7z4oj r-paddingInline-3pj75a r-paddingTop-fd4yh7 r-textAlign-q4m81j"
+            className="css-text-146c3p1 r-fontFamily-k9x4vz r-fontSize-ubezar r-letterSpacing-1wudzfh r-lineHeight-135wba7 r-maxWidth-ybg54k r-paddingInline-3pj75a r-textAlign-q4m81j r-paddingBottom-xd6kpl r-paddingTop-ttdzmv"
             dir="auto"
             style={
               {

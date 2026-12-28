@@ -4919,6 +4919,21 @@ describe('the home for the last-unread redirect (AT-3380)', () => {
         expect(shownView()).toBe('alldone')
     })
 
+    it('opens the assistant with a request to record a voice message (PT-5866)', () => {
+        withHomeMode('app')
+        setAnnaLayout('alldone')
+        render(content(1))
+        act(() => require('./annaHomeBridge').composeAssistantMessage('record'))
+        expect(shownView()).toBe('chat')
+        expect(mockConversationProps.composeRequest).toEqual({
+            id: expect.any(Number),
+            projectId: mockConversationProps.user.defaultProjectId,
+            action: 'record',
+        })
+        act(() => mockConversationProps.onComposeRequestHandled(mockConversationProps.composeRequest.id))
+        expect(mockConversationProps.composeRequest).toBeNull()
+    })
+
     it('goes away with the shell', () => {
         setAnnaLayout('chat')
         render(content(1))

@@ -40,7 +40,11 @@ final class CallAudioSessionPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setOutput", returnType: CAPPluginReturnPromise)
     ]
 
-    private var sessionActive = false
+    /// A voice message from the widget must not take the microphone from a call.
+    private(set) static var isCallActive = false
+    private var sessionActive = false {
+        didSet { Self.isCallActive = sessionActive }
+    }
     private var routeObserver: NSObjectProtocol?
     private var knownInputs = Set<String>()
     private let externalInputTypes: Set<AVAudioSession.Port> = [.bluetoothHFP, .bluetoothLE, .headsetMic, .usbAudio]

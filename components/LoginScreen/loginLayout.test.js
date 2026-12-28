@@ -1,4 +1,4 @@
-import { getLoginInsetBalance, isSideBySideLogin } from './loginLayout'
+import { getLoginColumnLayout, getLoginInsetBalance, isSideBySideLogin } from './loginLayout'
 
 describe('isSideBySideLogin', () => {
     it('puts the video beside the sign-in on wide, short windows', () => {
@@ -11,6 +11,22 @@ describe('isSideBySideLogin', () => {
         expect(isSideBySideLogin(466, 678)).toBe(false)
         expect(isSideBySideLogin(669, 951)).toBe(false)
         expect(isSideBySideLogin(1440, 900)).toBe(false)
+    })
+})
+
+describe('getLoginColumnLayout', () => {
+    it('tightens the spacing on the iPhone Duo outer display and keeps the video', () => {
+        expect(getLoginColumnLayout(466, 678)).toEqual({ compact: true, videoHeight: 320 })
+    })
+
+    it('shrinks the video when the tight spacing is not enough, down to a minimum', () => {
+        expect(getLoginColumnLayout(375, 667, { top: 20, bottom: 0 })).toEqual({ compact: true, videoHeight: 307 })
+        expect(getLoginColumnLayout(320, 460)).toEqual({ compact: true, videoHeight: 160 })
+    })
+
+    it('leaves tall windows as they are', () => {
+        expect(getLoginColumnLayout(430, 932, { top: 59, bottom: 34 })).toEqual({ compact: false, videoHeight: 320 })
+        expect(getLoginColumnLayout(1440, 1000)).toEqual({ compact: false, videoHeight: 480 })
     })
 })
 

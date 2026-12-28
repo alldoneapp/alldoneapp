@@ -64,6 +64,9 @@ import { ANNA_TEMPLATE_ROUTE_CHAT, getAnnaTemplateMessageText, getAnnaTemplateRo
 import ComposerModelButton from '../ChatsView/ChatDV/EditorView/BotOption/ComposerModelButton'
 import { useThreadAssistantModel } from '../ChatsView/ChatDV/EditorView/BotOption/threadAssistantModelState'
 
+// How long a message asked for from outside (annaHomeBridge.js) waits for its chat before it is dropped.
+const COMPOSE_REQUEST_WAIT_MS = 30000
+
 const MESSAGES_PER_PAGE = 50
 // AT-3119: a loading day is smaller than the whole chat's first load (AnnaConversationSkeleton).
 const THREAD_SKELETON_ROWS = [
@@ -117,6 +120,8 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         active = true,
         resumeRequest,
         onResumeHandled,
+        composeRequest,
+        onComposeRequestHandled,
         onBeforeSend,
         pageContext,
         // AT-2903: true while the selected project's chat is still being resolved.
@@ -639,7 +644,42 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         inlinePhase: dictationPhase,
         sendSlotPhase: sendSlotDictationPhase,
     })
+    // PT-5866: a message asked for from outside the page (the iOS widget), once that chat is ready and on
+    // screen. `write` focuses the composer. `record` starts the microphone, and the take is sent when the person stops it: they pressed a button that
+    // sends a message. With a draft in the composer the transcript only joins it, for review.
+    const [dictationStart, setDictationStart] = useState(null)
+    useEffect(() => {
+        if (!composeRequest) return
+        const expired = Date.now() - composeRequest.id > COMPOSE_REQUEST_WAIT_MS
+        const busy = voiceActive || dictationBusy
+        const writes = composeRequest.action === 'write'
+        const ready =
+            visible &&
+            !switching &&
+            (writes || dictationAvailable) &&
+            conversation.projectId === composeRequest.projectId
+        if (!expired && !busy && !ready) return
+        onComposeRequestHandled?.(composeRequest.id)
+        if (expired || busy) return
+        if (writes) {
+            composer.current?.focus()
+            return
+        }
+        setDictationStart({ id: composeRequest.id, inSendSlot: micInSendSlot, submit: !hasText })
+    }, [
+        composeRequest,
+        voiceActive,
+        dictationBusy,
+        visible,
+        switching,
+        dictationAvailable,
+        conversation.projectId,
+        micInSendSlot,
+        hasText,
+    ])
+    const clearDictationStart = useCallback(() => setDictationStart(null), [])
     const dictationProps = {
+        onStartRequestHandled: clearDictationStart,
         projectId: conversation.projectId,
         targetKind: 'generic',
         getCurrentText: () => draftRef.current,
@@ -680,7 +720,6 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                     scrollAnchor.current = null
                     chatScroll.onWheel(event)
                 }}
-                onMouseDown={chatScroll.onMouseDown}
                 onTouchStart={event => {
                     scrollAnchor.current = null
                     chatScroll.onTouchStart(event)
@@ -896,6 +935,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                     {dictationAvailable && (
                                         <RambleButton
                                             {...dictationProps}
+                                            startRequest={dictationStart?.inSendSlot ? null : dictationStart}
                                             visible={inlineMicVisible}
                                             onPhaseChange={setDictationPhase}
                                             style={{ minWidth: 40, height: 40, borderRadius: 20, flexShrink: 0 }}
@@ -916,6 +956,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                     {dictationAvailable && (
                                         <RambleButton
                                             {...dictationProps}
+                                            startRequest={dictationStart?.inSendSlot ? dictationStart : null}
                                             visible={micInSendSlot}
                                             variant="send"
                                             testID="anna-send-slot-dictation"

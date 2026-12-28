@@ -1,0 +1,601 @@
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+struct TasksWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: TasksEntry
+
+    var body: some View {
+        content
+            .containerBackground(for: .widget) { Color(.systemBackground) }
+            .widgetURL(WidgetLaunch.today.url)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch family {
+        case .accessoryInline, .accessoryCircular, .accessoryRectangular:
+            AccessoryView(entry: entry, family: family)
+        default:
+            switch entry.state {
+            case let .tasks(snapshot, isStale):
+                HomeScreenView(
+                    snapshot: snapshot, isStale: isStale, date: entry.date, avatar: entry.avatar,
+                    isRecording: entry.isRecording, family: family
+                )
+            case .signedOut:
+                MessageView(symbol: "person.crop.circle.badge.questionmark", text: "Open Alldone and sign in to see your tasks.")
+            case .unavailable:
+                MessageView(symbol: "wifi.slash", text: "Your tasks could not be loaded.")
+            }
+        }
+    }
+}
+
+// MARK: - Home Screen
+
+private struct HomeScreenView: View {
+    let snapshot: TasksSnapshot
+    let isStale: Bool
+    let date: Date
+    let avatar: UIImage?
+    let isRecording: Bool
+    let family: WidgetFamily
+
+    /// The tall widget of the iPhone Duo.
+    private var isPortrait: Bool {
+        if #available(iOS 27.0, *) { return family == .systemExtraLargePortrait }
+        return false
+    }
+
+    /// Where there is little room, a meeting shows up only when it is close.
+    private var meeting: WidgetMeeting? {
+        guard let meeting = snapshot.nextMeeting(at: date) else { return nil }
+        let isRoomy = isPortrait || family == .systemExtraLarge
+        return isRoomy || meeting.start <= date.addingTimeInterval(WidgetLoader.meetingNotice) ? meeting : nil
+    }
+
+    /// The large widget has to save elsewhere when a meeting shows up.
+    private var isTight: Bool { family == .systemLarge && meeting != nil }
+
+    var body: some View {
+        switch family {
+        case .systemSmall:
+            CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar, isRecording: isRecording)
+        case .systemMedium:
+            HStack(spacing: 14) {
+                CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar, isRecording: isRecording)
+                    .frame(width: 104)
+                VStack(spacing: 6) {
+                    if let meeting { MeetingRow(meeting: meeting, isCompact: true) }
+                    TaskList(snapshot: snapshot, columnCount: 1, isCompact: true)
+                }
+            }
+        default:
+            VStack(spacing: 10) {
+                HeaderRow(snapshot: snapshot, isStale: isStale, isTight: isTight)
+                if let meeting { MeetingRow(meeting: meeting, isCompact: false) }
+                TaskList(snapshot: snapshot, columnCount: family == .systemExtraLarge ? 2 : 1, isCompact: false)
+                    .frame(maxHeight: .infinity)
+                ChatPanel(
+                    snapshot: snapshot, avatar: avatar,
+                    messageCount: isPortrait ? 2 : 1, lineLimit: isPortrait ? 4 : isTight ? 1 : 2, isRecording: isRecording
+                )
+                // The list takes what the chat leaves.
+                .layoutPriority(1)
+            }
+        }
+    }
+}
+
+/// The small widget, and the left side of the medium one.
+private struct CountColumn: View {
+    let snapshot: TasksSnapshot
+    let isStale: Bool
+    let avatar: UIImage?
+    let isRecording: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CountText(count: snapshot.openToday, size: 46)
+            CountCaption(snapshot: snapshot, isStale: isStale)
+            Spacer(minLength: 8)
+            VoiceMessageButton(assistant: snapshot.assistant, avatar: avatar, isRecording: isRecording)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) { Logo(size: 20) }
+    }
+}
+
+private struct HeaderRow: View {
+    let snapshot: TasksSnapshot
+    let isStale: Bool
+    let isTight: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Logo(size: 26)
+            CountText(count: snapshot.openToday, size: isTight ? 28 : 38)
+            CountCaption(snapshot: snapshot, isStale: isStale)
+            Spacer(minLength: 8)
+        }
+    }
+}
+
+/// The "logo" glyph of the app's icon font (assets/fonts/alldone.ttf) as a vector.
+private struct Logo: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image("AlldoneLogo")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .foregroundStyle(Color.alldoneBlue)
+            .widgetAccentable()
+            .accessibilityHidden(true)
+    }
+}
+
+private struct CountText: View {
+    let count: Int
+    let size: CGFloat
+
+    var body: some View {
+        Text(count, format: .number)
+            .font(.system(size: size, weight: .bold, design: .rounded))
+            .contentTransition(.numericText(value: Double(count)))
+            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+            .widgetAccentable()
+            .accessibilityHidden(true)
+    }
+}
+
+private struct CountCaption: View {
+    let snapshot: TasksSnapshot
+    let isStale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("open today")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(Text("\(snapshot.openToday) open today"))
+            if isStale {
+                Text("As of \(snapshot.generatedDate.formatted(.dateTime.hour().minute()))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+}
+
+/// The assistant's picture and name with a microphone.
+private struct VoiceMessageButton: View {
+    let assistant: WidgetAssistant?
+    let avatar: UIImage?
+    let isRecording: Bool
+
+    private var name: String { assistant?.name ?? "" }
+
+    var body: some View {
+        VoiceMessageTrigger(assistantName: name, isRecording: isRecording) {
+            HStack(spacing: 6) {
+                if !name.isEmpty {
+                    AssistantPicture(name: name, avatar: avatar)
+                        .frame(width: 28, height: 28)
+                        .clipShape(Circle())
+                }
+                Text(name.isEmpty ? String(localized: "Voice message") : name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .privacySensitive()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: isRecording ? "arrow.up" : "mic.fill").font(.subheadline.weight(.semibold))
+            }
+            .padding(.leading, name.isEmpty ? 12 : 4)
+            .padding(.trailing, 10)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .foregroundStyle(.white)
+            .modifier(SolidFill(color: isRecording ? .red : .chatOwn, shape: Capsule()))
+        }
+    }
+}
+
+extension Image {
+    /// Keeps the photo a photo on a tinted Home Screen.
+    @ViewBuilder func widgetAccentedRenderingModeIfAvailable() -> some View {
+        if #available(iOS 18.0, *) {
+            widgetAccentedRenderingMode(.fullColor)
+        } else {
+            self
+        }
+    }
+}
+
+private struct TaskList: View {
+    let snapshot: TasksSnapshot
+    let columnCount: Int
+    let isCompact: Bool
+
+    @ScaledMetric(relativeTo: .subheadline) private var taskHeight: CGFloat = 25
+    @ScaledMetric(relativeTo: .footnote) private var projectHeight: CGFloat = 24
+    @ScaledMetric(relativeTo: .caption) private var headerHeight: CGFloat = 19
+    @ScaledMetric(relativeTo: .caption) private var footerHeight: CGFloat = 18
+
+    private var metrics: TaskListLayout.Metrics {
+        .init(
+            task: taskHeight,
+            projectHeader: isCompact ? headerHeight + 2 : projectHeight,
+            sectionHeader: headerHeight,
+            goalHeader: headerHeight,
+            footer: footerHeight,
+            projectGap: isCompact ? 5 : 14,
+            gap: isCompact ? 0 : 5,
+            framePadding: 3
+        )
+    }
+
+    var body: some View {
+        if snapshot.openToday == 0, snapshot.projects.isEmpty {
+            VStack(spacing: 6) {
+                Image(systemName: "checkmark.circle")
+                    .font(.title)
+                    .foregroundStyle(Color.alldoneBlue)
+                    .widgetAccentable()
+                Text("All done for today")
+                    .font(.subheadline.weight(.medium))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            GeometryReader { geometry in
+                let layout = TaskListLayout(
+                    snapshot: snapshot, height: geometry.size.height, columnCount: columnCount,
+                    isCompact: isCompact, metrics: metrics
+                )
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: 20) {
+                        ForEach(Array(layout.columns.enumerated()), id: \.offset) { _, blocks in
+                            column(blocks).frame(maxWidth: .infinity, alignment: .top)
+                        }
+                        // One filled column keeps its half of the width.
+                        if layout.columns.count < columnCount { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                    }
+                    if layout.hidden > 0 {
+                        Text("\(layout.hidden) more")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(height: footerHeight, alignment: .bottomLeading)
+                            .padding(.leading, layout.columns.isEmpty ? 0 : TaskRow.titleInset)
+                    }
+                }
+            }
+        }
+    }
+
+    private func column(_ blocks: [TaskListBlock]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+                view(for: block)
+                    .padding(.top, TaskListLayout.gap(above: block, isFirst: index == 0, metrics: metrics))
+            }
+        }
+    }
+
+    @ViewBuilder private func view(for block: TaskListBlock) -> some View {
+        switch block.content {
+        case let .project(project):
+            ProjectHeader(project: project, detail: nil, isCompact: false).frame(height: metrics.projectHeader)
+        case let .combined(project, detail):
+            ProjectHeader(project: project, detail: detail, isCompact: true).frame(height: metrics.projectHeader)
+        case let .section(type):
+            Text(sectionTitle(type))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(height: metrics.sectionHeader)
+        case let .tasks(group):
+            TaskGroupView(group: group, metrics: metrics)
+        }
+    }
+}
+
+private func sectionTitle(_ type: String) -> LocalizedStringKey {
+    switch type {
+    case "mention": return "Mentioned"
+    case "suggested": return "Suggested"
+    case "workflow": return "Workflow"
+    default: return "Calendar"
+    }
+}
+
+/// The project line, underlined in the project's color.
+private struct ProjectHeader: View {
+    let project: WidgetProject
+    let detail: TaskListBlock.Detail?
+    let isCompact: Bool
+
+    private var color: Color { Color(hex: project.color) ?? .secondary }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 9, height: 9)
+                .frame(width: 16)
+                .widgetAccentable()
+            Text(project.name)
+                .font((isCompact ? Font.caption : .footnote).weight(.bold))
+                .foregroundStyle(.primary)
+                .layoutPriority(1)
+            switch detail {
+            case let .goal(name):
+                Text(name).font(.caption).foregroundStyle(.secondary)
+            case let .section(type):
+                Text(sectionTitle(type)).font(.caption).foregroundStyle(.secondary)
+            case nil:
+                EmptyView()
+            }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .privacySensitive()
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(color.opacity(0.45)).frame(height: 1)
+        }
+    }
+}
+
+/// A goal with its tasks in one frame, like the goals in the app's task list.
+private struct TaskGroupView: View {
+    let group: TaskGroup
+    let metrics: TaskListLayout.Metrics
+
+    var body: some View {
+        if let header = group.header {
+            VStack(alignment: .leading, spacing: 0) {
+                title(header).frame(height: metrics.goalHeader)
+                rows
+            }
+            .padding(.vertical, metrics.framePadding)
+            .padding(.horizontal, 6)
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder((Color(hex: group.projectColor) ?? .secondary).opacity(0.35), lineWidth: 1)
+            }
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some View {
+        VStack(spacing: 0) {
+            // A task id is unique in its project only, and a group belongs to one project.
+            ForEach(group.tasks) { task in
+                TaskRow(task: task, projectId: group.projectId).frame(height: metrics.task)
+            }
+        }
+    }
+
+    private func title(_ header: TaskGroup.Header) -> some View {
+        HStack(spacing: 6) {
+            switch header {
+            case let .goal(name):
+                Image(systemName: "target").frame(width: 16)
+                Text(name).privacySensitive()
+            case .generalTasks:
+                Text("General tasks").padding(.leading, TaskRow.titleInset)
+            }
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+}
+
+private struct TaskRow: View {
+    static let titleInset: CGFloat = 22
+
+    let task: WidgetTask
+    let projectId: String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if task.canComplete == true {
+                Toggle(isOn: false, intent: CompleteTaskIntent(projectId: projectId, taskId: task.id)) {
+                    Text("Complete \(task.name)")
+                }
+                .toggleStyle(TaskCheckbox(isFocus: task.isFocus))
+                .frame(width: Self.titleInset)
+            }
+            Link(destination: WidgetLaunch.task(projectId: projectId, taskId: task.id).url) {
+                HStack(spacing: 6) {
+                    // Ticking these asks something, which the app does.
+                    if task.canComplete != true {
+                        Image(systemName: task.startsAt == nil ? "arrow.up.forward.square" : "calendar")
+                            .font(.footnote)
+                            .foregroundStyle(task.isFocus ? Color.alldoneBlue : .secondary)
+                            .frame(width: 16)
+                    }
+                    if task.isFocus {
+                        Image(systemName: "scope")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.alldoneBlue)
+                            .widgetAccentable()
+                    }
+                    if let start = task.startDate {
+                        Text(start, format: .dateTime.hour().minute())
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(task.name)
+                        .font(.subheadline.weight(task.isFocus ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                }
+                .lineLimit(1)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+        }
+        .privacySensitive()
+    }
+}
+
+/// Shows the tick at once, while the server still works.
+private struct TaskCheckbox: ToggleStyle {
+    let isFocus: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+            .font(.footnote.weight(isFocus ? .semibold : .regular))
+            .foregroundStyle(configuration.isOn || isFocus ? Color.alldoneBlue : .secondary)
+            .widgetAccentable(isFocus)
+            .frame(width: 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The next meeting, with the way into it.
+private struct MeetingRow: View {
+    let meeting: WidgetMeeting
+    let isCompact: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if !isCompact {
+                Image(systemName: "video.fill")
+                    .font(.caption)
+                    .foregroundStyle(Color.alldoneBlue)
+                    .frame(width: 16)
+                    .widgetAccentable()
+            }
+            Text(meeting.start, format: .dateTime.hour().minute())
+                .font(.caption.weight(.semibold).monospacedDigit())
+            Text(meeting.title)
+                .font(.footnote)
+                .privacySensitive()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let url = URL(string: meeting.joinUrl) {
+                Link(destination: WidgetLaunch.join(url).url) {
+                    Group {
+                        if isCompact { Image(systemName: "video.fill") } else { Text("Join").fixedSize() }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 24)
+                    .modifier(SolidFill(color: .chatOwn, shape: Capsule()))
+                }
+                .accessibilityLabel(Text("Join \(meeting.title)"))
+            }
+        }
+        .lineLimit(1)
+        .padding(.leading, isCompact ? 10 : 6)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
+        .modifier(SolidFill(color: .chatAnswer, shape: RoundedRectangle(cornerRadius: 14, style: .continuous)))
+    }
+}
+
+struct MessageView: View {
+    let symbol: String
+    let text: LocalizedStringKey
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(Color.alldoneBlue)
+                .widgetAccentable()
+            Text(text)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Lock Screen
+
+private struct AccessoryView: View {
+    let entry: TasksEntry
+    let family: WidgetFamily
+
+    private var snapshot: TasksSnapshot? {
+        if case let .tasks(snapshot, _) = entry.state { return snapshot }
+        return nil
+    }
+
+    var body: some View {
+        switch family {
+        case .accessoryInline:
+            if let snapshot {
+                Label("\(snapshot.openToday) open today", systemImage: "checkmark.circle")
+            } else {
+                Text(verbatim: "Alldone")
+            }
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: -1) {
+                    Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                    Text(snapshot.map { $0.openToday.formatted() } ?? "–")
+                        .font(.system(.title2, design: .rounded).weight(.bold))
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                }
+                .padding(4)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(snapshot.map { Text("\($0.openToday) open today") } ?? Text(verbatim: "Alldone"))
+        default:
+            VStack(alignment: .leading, spacing: 1) {
+                if let snapshot {
+                    Text("\(snapshot.openToday) open today")
+                        .font(.headline)
+                        .widgetAccentable()
+                    ForEach(Array(snapshot.firstTasks.prefix(2).enumerated()), id: \.offset) { _, task in
+                        Text(task.name).font(.caption).privacySensitive()
+                    }
+                } else {
+                    Text(verbatim: "Alldone").font(.headline).widgetAccentable()
+                    Text("Open the app to load your tasks.").font(.caption)
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+// MARK: - Colors
+
+extension Color {
+    /// Themes/Colors.js Primary100.
+    static let alldoneBlue = Color(red: 0, green: 127 / 255, blue: 1)
+
+    init?(hex: String?) {
+        guard let hex, hex.hasPrefix("#"), hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(
+            red: Double(value >> 16 & 0xFF) / 255,
+            green: Double(value >> 8 & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
+    }
+}
+
+private extension TasksSnapshot {
+    /// From the focus task on, as in the list.
+    var firstTasks: ArraySlice<WidgetTask> {
+        let tasks = projects.flatMap(\.sections).flatMap(\.goals).flatMap(\.tasks)
+        return tasks[(tasks.firstIndex(where: \.isFocus) ?? 0)...]
+    }
+}

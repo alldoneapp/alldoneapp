@@ -28,6 +28,26 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		A20000000000000000000001 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* WidgetShared.swift */; };
+		A20000000000000000000002 /* AlldoneWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000002 /* AlldoneWidgetBundle.swift */; };
+		A20000000000000000000003 /* TasksProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000003 /* TasksProvider.swift */; };
+		A20000000000000000000004 /* TasksWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000004 /* TasksWidgetView.swift */; };
+		A20000000000000000000021 /* TaskListLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000021 /* TaskListLayout.swift */; };
+		A20000000000000000000022 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000022 /* ChatView.swift */; };
+		A20000000000000000000027 /* VoiceMessageRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000027 /* VoiceMessageRecorder.swift */; };
+		A20000000000000000000026 /* VoiceMessageIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000025 /* VoiceMessageIntents.swift */; };
+		A20000000000000000000025 /* VoiceMessageIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000025 /* VoiceMessageIntents.swift */; };
+		A20000000000000000000024 /* VoiceMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000024 /* VoiceMessageView.swift */; };
+		A20000000000000000000023 /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000023 /* WidgetIntents.swift */; };
+		A20000000000000000000005 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000005 /* Localizable.xcstrings */; };
+		A20000000000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000020 /* Assets.xcassets */; };
+		A20000000000000000000009 /* IosWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000009 /* IosWidgetPlugin.swift */; };
+		A20000000000000000000010 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* WidgetShared.swift */; };
+		A20000000000000000000008 /* AlldoneWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B20000000000000000000008 /* AlldoneWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A20000000000000000000028 /* SharedContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000028 /* SharedContent.swift */; };
+		A20000000000000000000029 /* ShareModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000029 /* ShareModel.swift */; };
+		A20000000000000000000030 /* ShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000030 /* ShareView.swift */; };
+		A20000000000000000000031 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000031 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -37,6 +57,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = D10000000000000000000001;
 			remoteInfo = ShareExtension;
+		};
+		E20000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D20000000000000000000001;
+			remoteInfo = AlldoneWidget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -48,6 +75,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				A10000000000000000000004 /* ShareExtension.appex in Embed App Extensions */,
+				A20000000000000000000008 /* AlldoneWidget.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -80,6 +108,26 @@
 		B10000000000000000000005 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		B10000000000000000000006 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		B20000000000000000000001 /* WidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShared.swift; sourceTree = "<group>"; };
+		B20000000000000000000002 /* AlldoneWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlldoneWidgetBundle.swift; sourceTree = "<group>"; };
+		B20000000000000000000003 /* TasksProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksProvider.swift; sourceTree = "<group>"; };
+		B20000000000000000000004 /* TasksWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksWidgetView.swift; sourceTree = "<group>"; };
+		B20000000000000000000021 /* TaskListLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListLayout.swift; sourceTree = "<group>"; };
+		B20000000000000000000022 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		B20000000000000000000027 /* VoiceMessageRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMessageRecorder.swift; sourceTree = "<group>"; };
+		B20000000000000000000025 /* VoiceMessageIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMessageIntents.swift; sourceTree = "<group>"; };
+		B20000000000000000000024 /* VoiceMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMessageView.swift; sourceTree = "<group>"; };
+		B20000000000000000000023 /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
+		B20000000000000000000005 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		B20000000000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B20000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B20000000000000000000007 /* AlldoneWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AlldoneWidget.entitlements; sourceTree = "<group>"; };
+		B20000000000000000000009 /* IosWidgetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWidgetPlugin.swift; sourceTree = "<group>"; };
+		B20000000000000000000008 /* AlldoneWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AlldoneWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000000000000000000028 /* SharedContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedContent.swift; sourceTree = "<group>"; };
+		B20000000000000000000029 /* ShareModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareModel.swift; sourceTree = "<group>"; };
+		B20000000000000000000030 /* ShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareView.swift; sourceTree = "<group>"; };
+		B20000000000000000000031 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -98,6 +146,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C20000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -107,6 +162,8 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				C10000000000000000000005 /* ShareExtension */,
+				C20000000000000000000004 /* AlldoneWidget */,
+				C20000000000000000000005 /* WidgetShared */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -116,6 +173,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				B10000000000000000000006 /* ShareExtension.appex */,
+				B20000000000000000000008 /* AlldoneWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -126,6 +184,8 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				B10000000000000000000001 /* AlldoneBridgeViewController.swift */,
 				B10000000000000000000002 /* IosShareExtensionPlugin.swift */,
+				B20000000000000000000009 /* IosWidgetPlugin.swift */,
+				B20000000000000000000027 /* VoiceMessageRecorder.swift */,
 				B10000000000000000000007 /* CallAudioSessionPlugin.swift */,
 				B10000000000000000000020 /* AppAppearancePlugin.swift */,
 				B10000000000000000000030 /* FormAccessoryBar.swift */,
@@ -150,10 +210,41 @@
 			isa = PBXGroup;
 			children = (
 				B10000000000000000000003 /* ShareViewController.swift */,
+				B20000000000000000000028 /* SharedContent.swift */,
+				B20000000000000000000029 /* ShareModel.swift */,
+				B20000000000000000000030 /* ShareView.swift */,
+				B20000000000000000000031 /* Localizable.xcstrings */,
 				B10000000000000000000004 /* Info.plist */,
 				B10000000000000000000005 /* ShareExtension.entitlements */,
 			);
 			path = ShareExtension;
+			sourceTree = "<group>";
+		};
+		C20000000000000000000004 /* AlldoneWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B20000000000000000000002 /* AlldoneWidgetBundle.swift */,
+				B20000000000000000000003 /* TasksProvider.swift */,
+				B20000000000000000000004 /* TasksWidgetView.swift */,
+				B20000000000000000000021 /* TaskListLayout.swift */,
+				B20000000000000000000022 /* ChatView.swift */,
+				B20000000000000000000024 /* VoiceMessageView.swift */,
+				B20000000000000000000023 /* WidgetIntents.swift */,
+				B20000000000000000000005 /* Localizable.xcstrings */,
+				B20000000000000000000020 /* Assets.xcassets */,
+				B20000000000000000000006 /* Info.plist */,
+				B20000000000000000000007 /* AlldoneWidget.entitlements */,
+			);
+			path = AlldoneWidget;
+			sourceTree = "<group>";
+		};
+		C20000000000000000000005 /* WidgetShared */ = {
+			isa = PBXGroup;
+			children = (
+				B20000000000000000000001 /* WidgetShared.swift */,
+				B20000000000000000000025 /* VoiceMessageIntents.swift */,
+			);
+			path = WidgetShared;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -172,6 +263,7 @@
 			);
 			dependencies = (
 				E10000000000000000000002 /* PBXTargetDependency */,
+				E20000000000000000000002 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -200,6 +292,25 @@
 			productReference = B10000000000000000000006 /* ShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		D20000000000000000000001 /* AlldoneWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F20000000000000000000003 /* Build configuration list for PBXNativeTarget "AlldoneWidget" */;
+			buildPhases = (
+				C20000000000000000000003 /* Sources */,
+				C20000000000000000000001 /* Frameworks */,
+				C20000000000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AlldoneWidget;
+			packageProductDependencies = (
+			);
+			productName = AlldoneWidget;
+			productReference = B20000000000000000000008 /* AlldoneWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -218,6 +329,10 @@
 						CreatedOnToolsVersion = 16.0;
 						ProvisioningStyle = Automatic;
 					};
+					D20000000000000000000001 = {
+						CreatedOnToolsVersion = 27.3;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
@@ -227,6 +342,8 @@
 			knownRegions = (
 				en,
 				Base,
+				de,
+				es,
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -238,6 +355,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				D10000000000000000000001 /* ShareExtension */,
+				D20000000000000000000001 /* AlldoneWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -263,6 +381,16 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A20000000000000000000031 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C20000000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A20000000000000000000005 /* Localizable.xcstrings in Resources */,
+				A20000000000000000000020 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -276,6 +404,10 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A10000000000000000000001 /* AlldoneBridgeViewController.swift in Sources */,
 				A10000000000000000000002 /* IosShareExtensionPlugin.swift in Sources */,
+				A20000000000000000000009 /* IosWidgetPlugin.swift in Sources */,
+				A20000000000000000000010 /* WidgetShared.swift in Sources */,
+				A20000000000000000000027 /* VoiceMessageRecorder.swift in Sources */,
+				A20000000000000000000026 /* VoiceMessageIntents.swift in Sources */,
 				A10000000000000000000007 /* CallAudioSessionPlugin.swift in Sources */,
 				A10000000000000000000020 /* AppAppearancePlugin.swift in Sources */,
 				A10000000000000000000030 /* FormAccessoryBar.swift in Sources */,
@@ -289,7 +421,26 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A20000000000000000000028 /* SharedContent.swift in Sources */,
+				A20000000000000000000029 /* ShareModel.swift in Sources */,
+				A20000000000000000000030 /* ShareView.swift in Sources */,
 				A10000000000000000000003 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C20000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A20000000000000000000001 /* WidgetShared.swift in Sources */,
+				A20000000000000000000002 /* AlldoneWidgetBundle.swift in Sources */,
+				A20000000000000000000003 /* TasksProvider.swift in Sources */,
+				A20000000000000000000004 /* TasksWidgetView.swift in Sources */,
+				A20000000000000000000021 /* TaskListLayout.swift in Sources */,
+				A20000000000000000000022 /* ChatView.swift in Sources */,
+				A20000000000000000000025 /* VoiceMessageIntents.swift in Sources */,
+				A20000000000000000000024 /* VoiceMessageView.swift in Sources */,
+				A20000000000000000000023 /* WidgetIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -300,6 +451,11 @@
 			isa = PBXTargetDependency;
 			target = D10000000000000000000001 /* ShareExtension */;
 			targetProxy = E10000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		E20000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D20000000000000000000001 /* AlldoneWidget */;
+			targetProxy = E20000000000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -528,6 +684,56 @@
 			};
 			name = Release;
 		};
+		F20000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = AlldoneWidget/AlldoneWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AlldoneWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.alldone.ios.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F20000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = AlldoneWidget/AlldoneWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AlldoneWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.alldone.ios.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -554,6 +760,15 @@
 			buildConfigurations = (
 				F10000000000000000000001 /* Debug */,
 				F10000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F20000000000000000000003 /* Build configuration list for PBXNativeTarget "AlldoneWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F20000000000000000000001 /* Debug */,
+				F20000000000000000000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

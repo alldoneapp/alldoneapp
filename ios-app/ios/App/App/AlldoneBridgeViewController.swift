@@ -7,6 +7,7 @@ final class AlldoneBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         installMainFrameBridgeFilter()
         bridge?.registerPluginInstance(IosShareExtensionPlugin())
+        bridge?.registerPluginInstance(IosWidgetPlugin())
         bridge?.registerPluginInstance(CallAudioSessionPlugin())
         bridge?.registerPluginInstance(
             AppAppearancePlugin(readStatusBar: { [weak self] in

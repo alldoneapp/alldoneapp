@@ -13,7 +13,7 @@ import { setInitialUrl, setNavigationRoute } from '../../redux/actions'
 import { openAnalyticsConsentSettings } from '../../utils/analytics/analytics'
 import { translate } from '../../i18n/TranslationService'
 import { resolveLoginBootstrap } from './loginBootstrap'
-import { getLoginInsetBalance, isSideBySideLogin } from './loginLayout'
+import { getLoginColumnLayout, getLoginInsetBalance, isSideBySideLogin } from './loginLayout'
 import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
 import useWindowSize from '../../utils/useWindowSize'
 
@@ -47,8 +47,9 @@ export default function LoginScreenContent() {
     // a phone or tablet in landscape, a low laptop window) shows the video left of the sign-in instead of
     // above it, so the Google button is in view without scrolling. The video keeps its 9:16 shape.
     const sideBySide = isSideBySideLogin(windowWidth, windowHeight)
-    const isMobile = windowWidth < 768 && !sideBySide
-    const videoHeight = sideBySide ? Math.min(480, Math.max(240, windowHeight - 96)) : isMobile ? 320 : 480
+    const column = getLoginColumnLayout(windowWidth, windowHeight, getSafeAreaInsets())
+    const compact = !sideBySide && column.compact
+    const videoHeight = sideBySide ? Math.min(480, Math.max(240, windowHeight - 96)) : column.videoHeight
     const videoWidth = Math.round((videoHeight * 9) / 16)
 
     const getProjectIdFromUrl = url => {
@@ -121,8 +122,8 @@ export default function LoginScreenContent() {
                         height: videoHeight,
                         borderRadius: 20,
                         overflow: 'hidden',
-                        marginBottom: sideBySide ? 0 : 20,
-                        marginTop: sideBySide ? 0 : 20,
+                        marginBottom: sideBySide ? 0 : compact ? 16 : 20,
+                        marginTop: sideBySide ? 0 : compact ? 16 : 20,
                         backgroundColor: '#000',
                         // Fix for Safari border-radius clipping
                         transform: 'translateZ(0)',
@@ -163,7 +164,7 @@ export default function LoginScreenContent() {
         <>
             {loginType === GUIDE_LOGIN && <Text style={localStyles.title}>{templateTitle}</Text>}
             <LogInButton />
-            <Text style={localStyles.subtitle}>
+            <Text style={[localStyles.subtitle, compact && localStyles.compactSubtitle]}>
                 When you sign in you accept the{' '}
                 <a
                     href="https://alldone.app/privacy"
@@ -182,7 +183,11 @@ export default function LoginScreenContent() {
                 </a>{' '}
             </Text>
             <TouchableOpacity onPress={openAnalyticsConsentSettings}>
-                <Text style={[localStyles.subtitle, { color: Colors.Primary100 }]}>{translate('Cookie settings')}</Text>
+                <Text
+                    style={[localStyles.subtitle, compact && localStyles.compactSubtitle, { color: Colors.Primary100 }]}
+                >
+                    {translate('Cookie settings')}
+                </Text>
             </TouchableOpacity>
         </>
     )
@@ -193,6 +198,7 @@ export default function LoginScreenContent() {
                 <View
                     style={[
                         localStyles.scrollSubContainer,
+                        compact && localStyles.compactContainer,
                         // Centred on the physical screen, not beside a one-sided inset (iPhone Duo column).
                         getLoginInsetBalance(getSafeAreaInsets()),
                         // Centred in the window; the scroll view's content does not stretch to it by itself.
@@ -203,7 +209,7 @@ export default function LoginScreenContent() {
                         <View style={localStyles.sideBySide}>
                             <View style={localStyles.sideMedia}>{media}</View>
                             <View style={localStyles.sideSignIn}>
-                                {logo}
+                                <View style={localStyles.sideLogo}>{logo}</View>
                                 {signIn}
                             </View>
                         </View>
@@ -255,6 +261,14 @@ const localStyles = StyleSheet.create({
         maxWidth: 548,
         paddingHorizontal: 16,
     },
+    compactContainer: {
+        paddingTop: 24,
+        paddingBottom: 16,
+    },
+    compactSubtitle: {
+        paddingTop: 12,
+        paddingBottom: 8,
+    },
     logoText: {
         marginLeft: 9,
     },
@@ -270,6 +284,9 @@ const localStyles = StyleSheet.create({
     },
     sideMedia: {
         marginRight: 48,
+    },
+    sideLogo: {
+        marginBottom: 24,
     },
     sideSignIn: {
         alignItems: 'center',

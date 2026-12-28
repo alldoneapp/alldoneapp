@@ -3558,15 +3558,71 @@ exports.revokeIosShareExtensionToken = onCall(
     }
 )
 
+// 1 GiB: a share can carry 20 MB of files, base64 in the JSON body.
 exports.iosShareTask = onRequest(
     {
         timeoutSeconds: 120,
-        memory: '512MiB',
+        memory: '1GiB',
         region: 'europe-west1',
     },
     async (req, res) => {
         const { handleIosShareTask } = require('./IosShareExtension/iosShareExtension')
         return await handleIosShareTask(req, res)
+    }
+)
+
+// IOS WIDGET - today's open tasks for the Home/Lock Screen widget of the iOS shell
+
+exports.mintIosWidgetToken = onCall(
+    {
+        timeoutSeconds: 60,
+        memory: '256MiB',
+        region: 'europe-west1',
+        cors: true,
+    },
+    async request => {
+        if (!request.auth) throw new HttpsError('permission-denied', 'User must be authenticated')
+        const { mintIosWidgetToken } = require('./IosWidget/iosWidget')
+        return await mintIosWidgetToken(request.auth.uid, request.data?.installationId)
+    }
+)
+
+exports.revokeIosWidgetToken = onCall(
+    {
+        timeoutSeconds: 60,
+        memory: '256MiB',
+        region: 'europe-west1',
+        cors: true,
+    },
+    async request => {
+        if (!request.auth) throw new HttpsError('permission-denied', 'User must be authenticated')
+        const { revokeIosWidgetToken } = require('./IosWidget/iosWidget')
+        return await revokeIosWidgetToken(request.auth.uid, request.data?.installationId)
+    }
+)
+
+exports.iosWidgetTasks = onRequest(
+    {
+        timeoutSeconds: 60,
+        memory: '512MiB',
+        region: 'europe-west1',
+    },
+    async (req, res) => {
+        const { handleIosWidgetTasks } = require('./IosWidget/iosWidget')
+        return await handleIosWidgetTasks(req, res)
+    }
+)
+
+// Ticks a task or sends a voice message; the dictation needs what processRambleSecondGen needs.
+exports.iosWidgetActions = onRequest(
+    {
+        timeoutSeconds: 300,
+        memory: '1GiB',
+        region: 'europe-west1',
+    },
+    async (req, res) => {
+        const { handleIosWidgetAction } = require('./IosWidget/widgetActions')
+        return await handleIosWidgetAction(req, res)
     }
 )
 
@@ -5265,9 +5321,11 @@ exports.onUpdateChatSecondGen = onDocumentUpdated(
     async event => {
         if (accessProjectionOnly(event)) return
         const { onUpdateChat } = require('./Chats/onUpdateChatFunctions')
+        const { refreshWidgetsOnAssistantMessage } = require('./IosWidget/widgetPush')
         const { projectId, chatId } = event.params
         await Promise.all([
             onUpdateChat(projectId, chatId, event.data),
+            refreshWidgetsOnAssistantMessage(event.data.before.data(), event.data.after.data()),
             synchronizeAccessProjection(event, null, 'usersFollowing'),
             invalidateThreadSourceOnChatChange(event, 'updated'),
         ])

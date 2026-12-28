@@ -954,6 +954,68 @@ it('preserves text typed while transcription runs and prevents competing calls o
     expect(startCall).not.toHaveBeenCalled()
 })
 
+describe('a voice message asked for by the iOS widget (PT-5866)', () => {
+    const projectId = 'p1'
+    const ask = (props = {}) => {
+        const onComposeRequestHandled = jest.fn()
+        const composeRequest = { id: Date.now(), projectId }
+        const conversation = { projectId, id: 'chat', assistantId: 'a1' }
+        const show = extra =>
+            render({ visible: true, conversation, composeRequest, onComposeRequestHandled, ...props, ...extra })
+        show()
+        return { show, onComposeRequestHandled }
+    }
+    const write = () => ({ id: Date.now(), projectId, action: 'write' })
+    const requests = () => [mockDictation.startRequest, mockSendSlotDictation.startRequest]
+
+    it("starts the empty composer's microphone and sends", () => {
+        const { onComposeRequestHandled } = ask()
+        expect(requests()).toEqual([null, expect.objectContaining({ submit: true })])
+        expect(onComposeRequestHandled).toHaveBeenCalledTimes(1)
+        act(() => mockSendSlotDictation.onStartRequestHandled())
+        expect(requests()).toEqual([null, null])
+    })
+
+    it('only adds to a draft that is already there', () => {
+        render({ visible: true, conversation: { projectId, id: 'chat', assistantId: 'a1' } })
+        type('Half-written draft')
+        ask()
+        expect(requests()).toEqual([expect.objectContaining({ submit: false }), null])
+    })
+
+    it.each([
+        ['is on screen', { visible: false }],
+        ['has switched', { switching: true }],
+        ['is the default project', { conversation: { projectId: 'p2', id: 'other', assistantId: 'a2' } }],
+    ])('waits until the chat %s', (_name, props) => {
+        const { show, onComposeRequestHandled } = ask(props)
+        expect(requests()).toEqual([null, null])
+        expect(onComposeRequestHandled).not.toHaveBeenCalled()
+        show({ visible: true, switching: false, conversation: { projectId, id: 'chat', assistantId: 'a1' } })
+        expect(requests()[1]).toEqual(expect.objectContaining({ submit: true }))
+    })
+
+    it('focuses the composer to write, without the microphone', () => {
+        const { show, onComposeRequestHandled } = ask({ visible: false, composeRequest: write() })
+        const input = container.querySelector('textarea')
+        expect(document.activeElement).not.toBe(input)
+        mockDictationSupported = false
+        show({ visible: true })
+        mockDictationSupported = true
+        expect(document.activeElement).toBe(input)
+        expect(onComposeRequestHandled).toHaveBeenCalledTimes(1)
+        expect(requests()).toEqual([null, null])
+    })
+
+    it('is dropped during a call and when it waited too long', () => {
+        const during = ask({ call: { status: 'active' } })
+        expect(during.onComposeRequestHandled).toHaveBeenCalledTimes(1)
+        const late = ask({ composeRequest: { id: Date.now() - 60000, projectId } })
+        expect(late.onComposeRequestHandled).toHaveBeenCalledTimes(1)
+        expect(requests()).toEqual([null, null])
+    })
+})
+
 describe('hold the microphone to send (AT-2929)', () => {
     // The real RambleButton calls onTextReady and then, only for a held take, onSubmit — both
     // while its phase is still 'processing'. Model exactly that order here.

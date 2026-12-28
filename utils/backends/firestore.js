@@ -77,8 +77,10 @@ import { registerRamblerWarmupRunner } from '../ramblerWarmup'
 import { isBrowserOffline } from '../connectionState'
 import {
     getIosShareExtensionPlugin,
+    getIosWidgetPlugin,
     getNativeGoogleAuthPlugin,
     invalidateIosShareCredentialProvisioning,
+    invalidateIosWidgetCredentialProvisioning,
     isCapacitorShell,
 } from '../CapacitorShell'
 import { getServerTimestampNow } from '../serverClock'
@@ -3363,18 +3365,19 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
     // window.google.accounts.id.disableAutoSelect()
     setAnalyticsUser(null)
     invalidateIosShareCredentialProvisioning()
-    const plugin = getIosShareExtensionPlugin()
-    const clearShareCredential = async () => {
+    invalidateIosWidgetCredentialProvisioning()
+    // The share extension and the Home Screen widget each hold a scoped token of this account.
+    const clearNativeCredential = async (plugin, revokeFunctionName) => {
         if (!plugin) return
         try {
             const credential = await plugin.getCredential()
             if (credential?.installationId && firebase.auth().currentUser && !firebase.auth().currentUser.isAnonymous) {
-                await runHttpsCallableFunction('revokeIosShareExtensionToken', {
+                await runHttpsCallableFunction(revokeFunctionName, {
                     installationId: credential.installationId,
                 })
             }
         } catch (error) {
-            console.warn('Could not revoke the iOS share credential during logout', error)
+            console.warn('Could not revoke an iOS device credential during logout', error)
         } finally {
             await plugin.clearCredential().catch(() => null)
         }
@@ -3400,7 +3403,11 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
               })
             : Promise.resolve()
 
-    Promise.all([releaseToken().catch(() => null), clearShareCredential()])
+    Promise.all([
+        releaseToken().catch(() => null),
+        clearNativeCredential(getIosShareExtensionPlugin(), 'revokeIosShareExtensionToken'),
+        clearNativeCredential(getIosWidgetPlugin(), 'revokeIosWidgetToken'),
+    ])
         .finally(() => firebase.auth().signOut())
         .then(() => clearLocal().catch(() => null))
         .then(() => onComplete())
@@ -5976,6 +5983,10 @@ export async function revokeMenubarAppToken(tokenId) {
 
 export async function mintIosShareExtensionToken(installationId) {
     return runHttpsCallableFunction('mintIosShareExtensionToken', { installationId })
+}
+
+export async function mintIosWidgetToken(installationId) {
+    return runHttpsCallableFunction('mintIosWidgetToken', { installationId })
 }
 
 // Deliberately NOT routed through `runHttpsCallableFunction` (AT-2340): both use

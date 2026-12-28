@@ -7,6 +7,7 @@ const {
     normalizeInstallationId,
     normalizeTaskName,
     revokeIosShareExtensionToken,
+    __private__: { uploadSharedAttachments },
 } = require('./iosShareExtension')
 
 const createDb = existing => {
@@ -109,5 +110,110 @@ describe('iOS share extension backend', () => {
             )
         ).rejects.toMatchObject({ status: 401 })
         expect(persistTask).not.toHaveBeenCalled()
+    })
+
+    describe('notes and attachments', () => {
+        const user = { userId: 'user-1', userData: { defaultProjectId: 'project-1' } }
+        const file = (over = {}) => ({
+            fileName: 'Offer 2026.pdf',
+            mimeType: 'application/pdf',
+            dataBase64: Buffer.from('pdf').toString('base64'),
+            ...over,
+        })
+        const setup = () => {
+            const persistTask = jest.fn(async () => ({ taskId: 'task-1', projectId: 'project-1' }))
+            const uploadAttachments = jest.fn(async attachments => attachments.map(({ fileName }) => `<${fileName}>`))
+            const deps = { db: createDb(), now: 1000, resolveToken: async () => user, persistTask, uploadAttachments }
+            const share = (body, over) =>
+                createIosShareTask(
+                    { token: 'token', taskName: 'Read this', requestId: 'request-123', ...body },
+                    { ...deps, ...over }
+                )
+            return { persistTask, uploadAttachments, share, deps }
+        }
+
+        it('puts the note and the uploaded files into the task description', async () => {
+            const { share, persistTask, uploadAttachments } = setup()
+            await share({
+                description: '  Before Friday\r\nplease ',
+                attachments: [file(), file({ fileName: 'a.jpg', mimeType: 'image/jpeg' })],
+            })
+            expect(uploadAttachments).toHaveBeenCalledWith(
+                [
+                    expect.objectContaining({ fileName: 'Offer 2026.pdf', mimeType: 'application/pdf' }),
+                    expect.objectContaining({ fileName: 'a.jpg' }),
+                ],
+                'user-1'
+            )
+            expect(persistTask).toHaveBeenCalledWith(
+                expect.objectContaining({ description: 'Before Friday\nplease\n\n<Offer 2026.pdf> <a.jpg>' })
+            )
+        })
+
+        it('uploads nothing and leaves the description empty for a plain link', async () => {
+            const { share, persistTask, uploadAttachments } = setup()
+            await share({})
+            expect(uploadAttachments).not.toHaveBeenCalled()
+            expect(persistTask).toHaveBeenCalledWith(expect.objectContaining({ description: '' }))
+        })
+
+        it('refuses unreadable, too many and too large attachments before anything is stored', async () => {
+            const { share, persistTask, uploadAttachments, deps } = setup()
+            const large = file({ dataBase64: Buffer.alloc(9 * 1000 * 1000).toString('base64') })
+            await expect(share({ attachments: 'x' })).rejects.toMatchObject({ status: 400 })
+            await expect(share({ attachments: [null] })).rejects.toMatchObject({ status: 400 })
+            await expect(share({ attachments: [file({ dataBase64: '%%' })] })).rejects.toMatchObject({ status: 400 })
+            await expect(share({ attachments: Array(11).fill(file()) })).rejects.toMatchObject({ status: 413 })
+            await expect(share({ attachments: [large, large, large] })).rejects.toMatchObject({ status: 413 })
+            await expect(share({ description: 'x'.repeat(10001) })).rejects.toMatchObject({ status: 400 })
+            expect(uploadAttachments).not.toHaveBeenCalled()
+            expect(persistTask).not.toHaveBeenCalled()
+            expect(deps.db.store.size).toBe(0)
+        })
+
+        it('does not read attachments of a caller without a valid token', async () => {
+            const { share } = setup()
+            await expect(share({ attachments: 'x' }, { resolveToken: async () => null })).rejects.toMatchObject({
+                status: 401,
+            })
+        })
+
+        it('creates the task on a retry after a failed upload', async () => {
+            const { share, persistTask } = setup()
+            const uploadAttachments = jest
+                .fn()
+                .mockRejectedValueOnce(new Error('storage down'))
+                .mockResolvedValueOnce(['<file>'])
+            await expect(share({ attachments: [file()] }, { uploadAttachments })).rejects.toThrow('storage down')
+            await expect(share({ attachments: [file()] }, { uploadAttachments })).resolves.toMatchObject({
+                taskId: 'task-1',
+            })
+            expect(persistTask).toHaveBeenCalledTimes(1)
+        })
+    })
+
+    it('writes the media tokens the task editor reads and binds each file to its uploader', async () => {
+        const save = jest.fn(async () => {})
+        const admin = require('firebase-admin')
+        const storage = jest
+            .spyOn(admin, 'storage')
+            .mockReturnValue({ bucket: () => ({ name: 'bucket', file: () => ({ save }) }) })
+        const { extractMediaContextFromText } = require('../Utils/parseTextUtils')
+        try {
+            const tokens = await uploadSharedAttachments(
+                [
+                    { fileName: 'My photo.jpg', mimeType: 'image/jpeg', data: Buffer.from('a') },
+                    { fileName: 'Offer.pdf', mimeType: 'application/pdf', data: Buffer.from('b') },
+                ],
+                'user-1'
+            )
+            expect(extractMediaContextFromText(tokens.join(' '))).toEqual([
+                expect.objectContaining({ kind: 'image', fileName: 'My_photo.jpg' }),
+                expect.objectContaining({ kind: 'file', fileName: 'Offer.pdf' }),
+            ])
+            expect(save.mock.calls[0][1].metadata.metadata).toMatchObject({ uploaderId: 'user-1' })
+        } finally {
+            storage.mockRestore()
+        }
     })
 })

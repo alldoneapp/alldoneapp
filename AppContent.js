@@ -59,6 +59,8 @@ import UndoActionBar from './components/Undo/UndoActionBar'
 import { cleanWebShareTargetParamsFromCurrentUrl, loadPendingWebShareTarget } from './utils/webShareTarget'
 import { captureAppAuthStateFromLocation } from './components/AppAuth/appAuthState'
 import { ensureIosShareExtensionCredential } from './utils/iosShareExtensionCredential'
+import { ensureIosWidgetCredential } from './utils/iosWidgetCredential'
+import watchIosWidgetLaunches from './utils/iosWidgetLaunch'
 import { runBootIntegrityCheck } from './utils/InitialLoad/bootIntegrityHealer'
 import useDeferredStartupWork, { useInitialTaskDataPublished } from './hooks/useDeferredStartupWork'
 import { warmTypesenseSearchCredentials } from './utils/typesenseSearch'
@@ -476,7 +478,14 @@ export default function AppContent() {
         ensureIosShareExtensionCredential(loggedUserId).catch(error =>
             console.warn('Could not prepare the iOS share extension', error)
         )
+        ensureIosWidgetCredential(loggedUserId).catch(error => console.warn('Could not prepare the iOS widget', error))
     }, [loggedIn, loggedUserId])
+
+    // A tap on the iOS Home Screen widget, once the app can navigate.
+    useEffect(() => {
+        if (!loggedIn || !processedInitialURL) return undefined
+        return watchIosWidgetLaunches()
+    }, [loggedIn, processedInitialURL])
 
     useEffect(() => {
         // Public booking pages use only the unauthenticated /api/booking endpoints. Initializing

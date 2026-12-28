@@ -293,13 +293,11 @@ export function useRambleController({
     })
 
     // Escape discards the recording without leaving the input; LIFO stack keeps popups unaffected.
-    useEscapeKey(
-        useCallback(() => {
-            submitOnCompleteRef.current = false
-            cancel()
-        }, [cancel]),
-        { enabled: isRecording }
-    )
+    const discard = useCallback(() => {
+        submitOnCompleteRef.current = false
+        cancel()
+    }, [cancel])
+    useEscapeKey(discard, { enabled: isRecording })
 
     const phase = processing ? RAMBLE_PHASE_PROCESSING : isRecording ? RAMBLE_PHASE_RECORDING : RAMBLE_PHASE_IDLE
 
@@ -432,7 +430,28 @@ export function useRambleController({
         [stop, cancel]
     )
 
-    return { phase, elapsedSeconds, toggle, cancel, getInputLevel, handlePressStart, handlePressEnd }
+    /** A take nobody pressed this button for (PT-5866). `submit` sends it when it is stopped, like a hold. */
+    const startRequested = useCallback(
+        ({ submit = false } = {}) => {
+            if (processingRef.current || recordingRef.current) return
+            submitOnCompleteRef.current = submit
+            warmRambleBackend(projectId)
+            start()
+        },
+        [projectId, start]
+    )
+
+    return {
+        phase,
+        elapsedSeconds,
+        toggle,
+        cancel,
+        discard,
+        startRequested,
+        getInputLevel,
+        handlePressStart,
+        handlePressEnd,
+    }
 }
 
 /**
@@ -469,19 +488,39 @@ export default function RambleButton({
     // Extra style for the idle send-variant only (e.g. a host whose send button is another blue).
     sendIdleStyle,
     testID,
+    // PT-5866: `{ id, submit }` starts one take without a press here (the iOS widget's microphone).
+    // The host clears it in `onStartRequestHandled`, so a remount never opens the microphone again.
+    startRequest,
+    onStartRequestHandled,
 }) {
-    const { phase, elapsedSeconds, toggle, getInputLevel, handlePressStart, handlePressEnd } = useRambleController({
-        projectId,
-        targetKind,
-        getCurrentText,
-        onTextReady,
-        onSubmit,
-        claimBackgroundSubmit,
-    })
+    const { phase, elapsedSeconds, toggle, discard, startRequested, getInputLevel, handlePressStart, handlePressEnd } =
+        useRambleController({
+            projectId,
+            targetKind,
+            getCurrentText,
+            onTextReady,
+            onSubmit,
+            claimBackgroundSubmit,
+        })
     // Hosts can disable other microphone actions before the recording UI paints.
     useLayoutEffect(() => {
         onPhaseChange?.(phase)
     }, [onPhaseChange, phase])
+
+    // A requested take is sent on stop, and a phone has no Escape key, so it shows its own way out.
+    const [requestedTake, setRequestedTake] = useState(false)
+    const startRequestId = disabled ? null : startRequest?.id
+    useEffect(() => {
+        if (!startRequestId) return
+        onStartRequestHandled?.(startRequestId)
+        setRequestedTake(true)
+        startRequested({ submit: startRequest.submit })
+        // Keyed on the request: it starts one take, whatever changes while it runs.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [startRequestId])
+    useEffect(() => {
+        if (phase === RAMBLE_PHASE_PROCESSING) setRequestedTake(false)
+    }, [phase])
 
     // The node is held in state, not a ref: this button unmounts whenever it is hidden while idle,
     // so the gesture effect has to re-run against the new node when it comes back. TouchableOpacity
@@ -518,6 +557,7 @@ export default function RambleButton({
         (point, { immediateOverlay = false } = {}) => {
             setPressed(true)
             const startedRecording = handlePressStart()
+            if (startedRecording) setRequestedTake(false)
             cancelProgress.setValue(0)
             cancelArmedRef.current = false
             setCancelArmed(false)
@@ -638,6 +678,19 @@ export default function RambleButton({
                     getViewport={getOverlayViewport}
                 />
             ) : null}
+            {requestedTake && phase === RAMBLE_PHASE_RECORDING ? (
+                <TouchableOpacity
+                    testID={testID ? `${testID}-discard` : 'ramble-discard'}
+                    style={localStyles.discard}
+                    onPress={() => {
+                        setRequestedTake(false)
+                        discard()
+                    }}
+                    accessibilityLabel={translate('Cancel')}
+                >
+                    <Icon name="x" size={20} color={colors.Text03} />
+                </TouchableOpacity>
+            ) : null}
             <TouchableOpacity
                 ref={setButtonNode}
                 testID={testID}
@@ -729,6 +782,13 @@ const localStyles = StyleSheet.create({
         height: 24,
         paddingHorizontal: 4,
         borderRadius: 12,
+    },
+    discard: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 40,
+        height: 40,
+        flexShrink: 0,
     },
     // The blue of a primary Button (Button.js `buttonPrimary`), which is what the send button is.
     sendContainer: {

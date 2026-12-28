@@ -45,6 +45,12 @@ export function getIosShareExtensionPlugin() {
     return isCapacitorIosShell() ? getShellPlugin('IosShareExtension') : null
 }
 
+// Local native bridge owned by ios-app/ (IosWidgetPlugin.swift, PT-5866): the Home Screen widget's
+// read-only token, and the taps on the widget. Null on shells built before the widget.
+export function getIosWidgetPlugin() {
+    return isCapacitorIosShell() ? getShellPlugin('IosWidget') : null
+}
+
 // Local native bridge owned by ios-app/ (CallAudioSessionPlugin.swift). It
 // configures the host app's AVAudioSession for a voice chat around an
 // assistant call so the `audio` UIBackgroundMode keeps the WebRTC capture
@@ -64,17 +70,23 @@ export function getNativeAppAppearancePlugin() {
 // Provisioning can overlap when auth state changes quickly. Only the newest
 // attempt may publish a token to the App Group; logout invalidates every
 // attempt that was already waiting on the backend.
-let iosShareCredentialProvisioningGeneration = 0
-
-export function beginIosShareCredentialProvisioning() {
-    iosShareCredentialProvisioningGeneration += 1
-    return iosShareCredentialProvisioningGeneration
+function createProvisioningGeneration() {
+    let current = 0
+    return {
+        begin: () => (current += 1),
+        invalidate: () => {
+            current += 1
+        },
+        isCurrent: generation => generation === current,
+    }
 }
 
-export function invalidateIosShareCredentialProvisioning() {
-    iosShareCredentialProvisioningGeneration += 1
-}
+const shareProvisioning = createProvisioningGeneration()
+export const beginIosShareCredentialProvisioning = shareProvisioning.begin
+export const invalidateIosShareCredentialProvisioning = shareProvisioning.invalidate
+export const isCurrentIosShareCredentialProvisioning = shareProvisioning.isCurrent
 
-export function isCurrentIosShareCredentialProvisioning(generation) {
-    return generation === iosShareCredentialProvisioningGeneration
-}
+const widgetProvisioning = createProvisioningGeneration()
+export const beginIosWidgetCredentialProvisioning = widgetProvisioning.begin
+export const invalidateIosWidgetCredentialProvisioning = widgetProvisioning.invalidate
+export const isCurrentIosWidgetCredentialProvisioning = widgetProvisioning.isCurrent

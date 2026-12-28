@@ -1,0 +1,189 @@
+'use strict'
+
+const admin = require('firebase-admin')
+
+const { getRequestIp, hashValue, isRateLimited } = require('../IosShareExtension/iosDeviceToken')
+const { canCompleteInWidget } = require('./taskCompletion')
+const { resolveIosWidgetToken } = require('./iosWidget')
+
+// What the widget may change for its user: tick one of their tasks, and send their assistant a voice
+// message. Nothing else is reachable with the widget's token (docs/claude/security.md).
+
+const MESSAGES_COLLECTION = 'iosWidgetMessages'
+// Longer than a transcription takes; after that a repeated request may try again.
+const MESSAGE_PENDING_TIMEOUT_MS = 5 * 60 * 1000
+const ID = /^[A-Za-z0-9_-]{1,128}$/
+const REQUEST_ID = /^[A-Za-z0-9_-]{8,100}$/
+
+const fail = (status, code, message) => {
+    throw Object.assign(new Error(message), { status, code })
+}
+
+const defaultDeps = {
+    assertObjectAccess: (...args) => require('../shared/privacyAccess').assertObjectAccess(...args),
+    executeTool: (...args) => require('../Assistant/assistantHelper').executeToolNatively(...args),
+    loadTaskWorkflow: (...args) => require('../Tasks/workflowStepMove').loadTaskWorkflow(...args),
+    moveTaskWorkflowStep: (...args) => require('../Tasks/workflowStepMove').moveTaskWorkflowStep(...args),
+    getFeedUser: (db, userId) => require('../shared/UserHelper').UserHelper.getFeedUserData(db, userId),
+    transcribe: request => require('../Assistant/processRamble').handleProcessRamble(request),
+    ensureThread: options => require('../Assistant/dailyAssistantThread').ensureDailyAssistantThread(options),
+    postMessage: (...args) => require('../MenubarApp/menubarApp').postDailyAssistantMessage(...args),
+}
+
+/** Ticks a task like the app's checkbox: into the first step of its workflow, or else to Done. */
+async function completeTask({ userId, userData }, { projectId, taskId }, deps) {
+    if (!ID.test(projectId || '') || !ID.test(taskId || '')) fail(400, 'invalid', 'The task is missing')
+    const { db, now } = deps
+    try {
+        await deps.assertObjectAccess(db, userId, projectId, 'tasks', taskId)
+    } catch (error) {
+        fail(404, 'not_found', 'The task is not available')
+    }
+    const doc = await db.doc(`items/${projectId}/tasks/${taskId}`).get()
+    if (!doc.exists) fail(404, 'not_found', 'The task is not available')
+    const task = { ...doc.data(), id: taskId }
+    // A second tap, or ticked in the app meanwhile.
+    if (task.done || task.inDone) return { outcome: 'done' }
+    if (!canCompleteInWidget(task, userId, userData, now)) fail(409, 'open_app', 'Complete this task in the app')
+
+    const skipsWorkflow = task.executionMode === 'direct' || !!task.genericData || !!task.isPrivate
+    const workflow = skipsWorkflow ? {} : await deps.loadTaskWorkflow(db, projectId, task)
+    if (Object.keys(workflow || {}).length) {
+        const result = await deps.moveTaskWorkflowStep({
+            db,
+            projectId,
+            taskId,
+            actorUserId: userId,
+            to: 'next',
+            // A repeated request must not push the task one step further.
+            expectedStepId: 'open',
+            humanTurn: true,
+            feedUser: await deps.getFeedUser(db, userId).catch(() => null),
+        })
+        if (!result.success && !['task_moved', 'task_done'].includes(result.code)) {
+            fail(409, 'open_app', result.message || 'Complete this task in the app')
+        }
+        return { outcome: 'moved' }
+    }
+
+    const result = await deps.executeTool(
+        'update_task',
+        { taskId, projectId, completed: true },
+        projectId,
+        null,
+        userId,
+        {},
+        {
+            sourceChannel: 'ios_widget',
+            projectId,
+            objectType: null,
+            objectId: null,
+        }
+    )
+    if (!result || result.success === false || result.error) {
+        throw new Error(result?.error || result?.message || 'The task could not be completed')
+    }
+    return { outcome: 'done' }
+}
+
+/** Reserves the request, so that a repeated upload neither sends the message nor charges for it twice. */
+async function reserveMessage(db, userId, requestId, now) {
+    const ref = db.doc(`${MESSAGES_COLLECTION}/${hashValue(`${userId}__${requestId}`)}`)
+    const response = await db.runTransaction(async transaction => {
+        const doc = await transaction.get(ref)
+        const data = doc.exists ? doc.data() : null
+        if (data?.status === 'completed') return data.response
+        if (data?.status === 'pending' && now - data.createdAt < MESSAGE_PENDING_TIMEOUT_MS) {
+            fail(409, 'pending', 'This message is already being sent')
+        }
+        transaction.set(ref, { userId, requestId, status: 'pending', createdAt: now })
+        return null
+    })
+    return { ref, response }
+}
+
+function transcriptionError(error) {
+    if (error.message === 'EMPTY_TRANSCRIPT') return { status: 422, code: 'no_speech', message: 'No speech' }
+    if (error.code === 'resource-exhausted') return { status: 402, code: 'no_gold', message: error.message }
+    if (error.code === 'invalid-argument') return { status: 400, code: 'invalid', message: error.message }
+    return null
+}
+
+/** Dictation like in the app, sent as a message into today's chat with the default assistant. */
+async function sendVoiceMessage({ userId, userData }, { audio, durationSeconds, requestId }, deps) {
+    if (!REQUEST_ID.test(requestId || '')) fail(400, 'invalid', 'requestId is invalid')
+    if (typeof audio !== 'string' || !audio) fail(400, 'invalid', 'The recording is missing')
+    const projectId = typeof userData.defaultProjectId === 'string' ? userData.defaultProjectId.trim() : ''
+    if (!projectId) fail(409, 'open_app', 'Choose a default project in Alldone first')
+
+    const { db, now } = deps
+    const { ref, response } = await reserveMessage(db, userId, requestId, now)
+    if (response) return response
+
+    try {
+        const language = typeof userData.language === 'string' && userData.language ? userData.language : 'en'
+        const { text } = await deps.transcribe({
+            auth: { uid: userId },
+            data: { projectId, audio, targetKind: 'generic', language, mimeType: 'audio/mp4', durationSeconds },
+        })
+        const { chatId, assistantId } = await deps.ensureThread({ db, userId, userData, projectId })
+        await deps.postMessage(db, {
+            userId,
+            projectId,
+            chatId,
+            assistantId,
+            commentText: text,
+            preview: text.slice(0, 200),
+            language,
+            requestId,
+            now: Date.now(),
+        })
+        const sent = { text: text.slice(0, 400) }
+        await ref.set({ status: 'completed', response: sent, updatedAt: Date.now() }, { merge: true })
+        return sent
+    } catch (error) {
+        await ref.set({ status: 'failed', updatedAt: Date.now() }, { merge: true }).catch(() => null)
+        throw Object.assign(error, transcriptionError(error))
+    }
+}
+
+const ACTIONS = { completeTask, voiceMessage: sendVoiceMessage }
+
+async function runIosWidgetAction(body, overrides = {}) {
+    const db = overrides.db || admin.firestore()
+    const deps = { ...defaultDeps, now: Date.now(), ...overrides, db }
+    const user = await resolveIosWidgetToken(body?.token, deps)
+    if (!user) fail(401, 'signed_out', 'Open Alldone to reconnect the widget')
+    if (!Object.hasOwn(ACTIONS, body.action)) fail(400, 'invalid', 'Unknown action')
+    return ACTIONS[body.action](user, body, deps)
+}
+
+async function handleIosWidgetAction(req, res) {
+    res.set('Cache-Control', 'no-store')
+    if (req.method !== 'POST') {
+        res.status(405).json({ success: false, error: 'Method not allowed' })
+        return
+    }
+    const token = req.body?.token
+    const tokenKey = typeof token === 'string' ? hashValue(token).slice(0, 16) : 'invalid'
+    if (
+        isRateLimited(`ios-widget-action:ip:${getRequestIp(req)}`, 60, 60 * 1000) ||
+        isRateLimited(`ios-widget-action:token:${tokenKey}`, 30, 60 * 1000)
+    ) {
+        res.status(429).json({ success: false, code: 'rate_limited', error: 'Rate limit exceeded' })
+        return
+    }
+    try {
+        res.status(200).json({ success: true, ...(await runIosWidgetAction(req.body)) })
+    } catch (error) {
+        const status = Number.isInteger(error.status) ? error.status : 500
+        console.error('iosWidgetActions: error', { action: req.body?.action, status, error: error.message })
+        res.status(status).json({
+            success: false,
+            code: status === 500 ? 'internal' : error.code,
+            error: status === 500 ? 'The action failed' : error.message,
+        })
+    }
+}
+
+module.exports = { handleIosWidgetAction, runIosWidgetAction }
