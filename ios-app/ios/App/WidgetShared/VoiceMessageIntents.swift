@@ -31,19 +31,6 @@ struct AddTaskIntent: AppIntent {
     }
 }
 
-/// Opens the assistant's chat in the app.
-@available(iOS 17.0, *)
-struct OpenChatIntent: AppIntent {
-    static let title: LocalizedStringResource = "Write a message"
-    static let openAppWhenRun = true
-    static let isDiscoverable = false
-
-    func perform() async throws -> some IntentResult {
-        WidgetLaunchInbox.shared.deliver(.chat)
-        return .result()
-    }
-}
-
 enum VoiceMessageCommand: String {
     /// Starts a recording, or ends and sends the running one.
     case toggle

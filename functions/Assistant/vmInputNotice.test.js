@@ -119,6 +119,7 @@ describe('notifyVmInputNeededInOrigin', () => {
                 interactionKind: 'clarification',
                 requestId: 'req-1',
             },
+            sourceObject: { projectId: PROJECT, objectType: 'tasks', objectId: TASK },
         })
 
         seedWaitingJob({ interactionRequestId: 'req-2' })

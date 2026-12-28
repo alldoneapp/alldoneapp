@@ -102,7 +102,7 @@ Release in this order:
 
 The `AlldoneWidget` target holds three widgets and a control:
 
-- **Alldone** (`app.alldone.ios.widget.tasks`): small shows the number of open tasks, the assistant's picture (opens the chat) and a "+",
+- **Alldone** (`app.alldone.ios.widget.tasks`): small shows the number of open tasks and the microphone,
   medium adds the first tasks, large and larger (including the tall one of the iPhone Duo, iOS 27) show
   the grouped list, the next meeting with a button to join, and the assistant's chat below. It also has the
   lock-screen sizes. "Edit Widget" limits it to some projects. The "+" opens the app's add-task popup.

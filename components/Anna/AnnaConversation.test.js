@@ -3704,3 +3704,48 @@ it('marks the message of a notice that names a task chat to answer in, and only 
         false
     )
 })
+
+// AT-3395: a message about a task of another project is tinted and names that project, by the stored
+// reference only.
+it('marks the messages about another project than the chat’s, for every kind of stored reference', () => {
+    mockActivityState = {
+        ...mockActivityState,
+        loggedUserProjectsMap: {
+            p1: { id: 'p1', name: 'Privat', color: '#00F477' },
+            p2: { id: 'p2', name: 'Alldone Product', color: '#7C70FF' },
+        },
+    }
+    const task = projectId => ({ projectId, objectType: 'tasks', objectId: 't1' })
+    const link = 'https://my.alldone.app/projects/p2/tasks/t1/chat'
+    const answer = (id, fields) => ({
+        id,
+        creatorId: 'a1',
+        fromAssistant: true,
+        created: 1,
+        commentText: `AT-3391 ${link}`,
+        ...fields,
+    })
+    mockMessages = [
+        answer('review', { replyTarget: { ...task('p2'), reason: 'workflow_review' } }),
+        answer('done', { sourceObject: task('p2') }),
+        answer('mirror', { mirroredFrom: { ...task('p2'), commentId: 'c1' } }),
+        answer('mine', { creatorId: 'u1', fromAssistant: false, sourceObject: task('p2') }),
+        answer('same-project', { sourceObject: task('p1') }),
+        answer('only-a-link', {}),
+        answer('left-project', { sourceObject: task('p9') }),
+    ]
+    render()
+    const row = id => container.querySelector(`[data-anna-message-id="${id}"]`)
+    const chip = id => row(id).querySelector('.anna-message-author [data-testid="message-project-chip"]')
+    for (const id of ['review', 'done', 'mirror', 'mine']) {
+        expect(row(id).dataset.annaProjectTint).toBe('p2')
+        expect(chip(id).textContent).toBe('Alldone Product')
+    }
+    for (const id of ['same-project', 'only-a-link', 'left-project']) {
+        expect(row(id).dataset.annaProjectTint).toBeUndefined()
+        expect(chip(id)).toBeNull()
+    }
+    expect(row('mine').classList.contains('anna-message-user')).toBe(true)
+    expect(row('done').classList.contains('anna-message-assistant')).toBe(true)
+    expect(row('mine').style.cssText).not.toBe(row('done').style.cssText)
+})

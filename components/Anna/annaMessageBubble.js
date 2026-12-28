@@ -11,6 +11,18 @@ export const isAnnaMessageWorking = ({ own, isAssistant, isLoading, assistantRun
     !!isAssistant &&
     (showsAssistantLiveActivity(isAssistant, isLoading, assistantRun) || isAwaitingVmInteraction(assistantRun))
 
+// AT-3395: the attributes that tint a bubble or an activity card in the colour of the other project it
+// is about (`useForeignProject`); anna.css reads them. Nothing without one, and nothing for a message
+// that draws no bubble.
+export const getAnnaProjectTint = (project, { own = false, working = false } = {}) => {
+    if (!project || working) return {}
+    const { backgroundColor, borderColor } = project.tones.page[own ? 'own' : 'other']
+    return {
+        'data-anna-project-tint': project.projectId,
+        style: { '--anna-project-surface': backgroundColor, '--anna-project-edge': borderColor },
+    }
+}
+
 export const getAnnaMessageClassName = ({ own, working = false, queued = false }) =>
     [
         'anna-message',

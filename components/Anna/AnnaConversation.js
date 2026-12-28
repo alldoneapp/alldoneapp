@@ -47,7 +47,8 @@ import useAnnaDraft from './useAnnaDraft'
 import AnnaMessageAuthor from './AnnaMessageAuthor'
 import AnnaTimestamp from './AnnaTimestamp'
 import { annaMessageCache } from './annaMessageCache'
-import { getAnnaMessageClassName, isAnnaMessageWorking } from './annaMessageBubble'
+import { getAnnaMessageClassName, getAnnaProjectTint, isAnnaMessageWorking } from './annaMessageBubble'
+import { useForeignMessageProject } from '../ChatsView/ChatDV/EditorView/messageProject'
 import { AnnaActivityGroup } from './AnnaActivityNotice'
 import { isEnterActivation } from './annaKeyboard'
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
@@ -1238,70 +1239,20 @@ function AnnaThreadMessages({
                             <AnnaTimestamp timestamp={notice.created} />
                         </p>
                     )
-                const own = message.creatorId === user.uid && !message.fromAssistant
-                const creator = getMessageCreator(message, user, assistant)
-                const isLoading = resolveEffectiveMessageLoading(
-                    message,
-                    getTimestampInMilliseconds(message.lastChangeDate)
-                )
                 return (
-                    <article
+                    <AnnaThreadMessage
                         key={message.id}
-                        data-anna-message-id={message.id}
-                        data-anna-chat-id={chatId}
-                        data-anna-project-id={thread.projectId}
-                        // AT-3244: a server notice that asks for an answer in a task chat names that
-                        // chat; its link opens the task's comment popup (AnnaShell.interceptLink).
-                        data-anna-reply-path={getAnnaReplyPath(message) || undefined}
-                        // AT-3233: both sides are chat bubbles (annaMessageBubble.js).
-                        className={getAnnaMessageClassName({
-                            own,
-                            working: isAnnaMessageWorking({
-                                own,
-                                isAssistant: creator?.isAssistant,
-                                isLoading,
-                                assistantRun: message.assistantRun,
-                            }),
-                            queued: message.submission?.status === 'queued',
-                        })}
-                    >
-                        <AnnaMessageAuthor
-                            message={message}
-                            creator={creator}
-                            own={own}
-                            onSendNow={() => onSendNow?.(message.submission?.key)}
-                            onRemove={() => onRemoveQueued?.(message.submission?.key)}
-                        />
-                        <AnnaMessageBody
-                            reducedMotion={reducedMotion}
-                            messageId={message.id}
-                            projectId={thread.projectId}
-                            commentText={message.commentText || ''}
-                            chat={{ ...conversation, ...thread, id: chatId }}
-                            objectType="topics"
-                            creatorData={creator}
-                            isLoading={isLoading}
-                            assistantRun={message.assistantRun}
-                            ui={message.ui}
-                            toolCards={message.toolCards}
-                            uiState={message.uiState}
-                            assistantId={message.creatorId}
-                            creatorId={message.creatorId}
-                            via={message.via}
-                            containerStyle={{ margin: 0, padding: 0 }}
-                            onAccent={own}
-                        />
-                        {message.submission?.error && !replyConfirmsProcessing(replies[message.id]) && (
-                            <div className="anna-error" role="alert">
-                                {message.submission.error}{' '}
-                                {message.submission.retryable !== false && (
-                                    <button type="button" onClick={() => onRetry(message.submission.key)}>
-                                        {translate('Retry')}
-                                    </button>
-                                )}
-                            </div>
-                        )}
-                    </article>
+                        message={message}
+                        thread={thread}
+                        conversation={conversation}
+                        assistant={assistant}
+                        user={user}
+                        reducedMotion={reducedMotion}
+                        processed={replyConfirmsProcessing(replies[message.id])}
+                        onRetry={onRetry}
+                        onSendNow={onSendNow}
+                        onRemoveQueued={onRemoveQueued}
+                    />
                 )
             })}
             {pendingMessage && (
@@ -1332,5 +1283,87 @@ function AnnaThreadMessages({
                 </p>
             )}
         </section>
+    )
+}
+
+// A component of its own, so the message can look up the project it is about (AT-3395).
+function AnnaThreadMessage({
+    message,
+    thread,
+    conversation,
+    assistant,
+    user,
+    reducedMotion,
+    processed,
+    onRetry,
+    onSendNow,
+    onRemoveQueued,
+}) {
+    const chatId = thread.chatId || thread.id
+    const own = message.creatorId === user.uid && !message.fromAssistant
+    const creator = getMessageCreator(message, user, assistant)
+    const isLoading = resolveEffectiveMessageLoading(message, getTimestampInMilliseconds(message.lastChangeDate))
+    const working = isAnnaMessageWorking({
+        own,
+        isAssistant: creator?.isAssistant,
+        isLoading,
+        assistantRun: message.assistantRun,
+    })
+    // AT-3395: about another project than this chat's, by the message's stored reference.
+    const project = useForeignMessageProject(message, thread.projectId)
+    return (
+        <article
+            data-anna-message-id={message.id}
+            data-anna-chat-id={chatId}
+            data-anna-project-id={thread.projectId}
+            // AT-3244: a server notice that asks for an answer in a task chat names that
+            // chat; its link opens the task's comment popup (AnnaShell.interceptLink).
+            data-anna-reply-path={getAnnaReplyPath(message) || undefined}
+            // AT-3233: both sides are chat bubbles (annaMessageBubble.js).
+            className={getAnnaMessageClassName({
+                own,
+                working,
+                queued: message.submission?.status === 'queued',
+            })}
+            {...getAnnaProjectTint(project, { own, working })}
+        >
+            <AnnaMessageAuthor
+                message={message}
+                creator={creator}
+                own={own}
+                project={project}
+                onSendNow={() => onSendNow?.(message.submission?.key)}
+                onRemove={() => onRemoveQueued?.(message.submission?.key)}
+            />
+            <AnnaMessageBody
+                reducedMotion={reducedMotion}
+                messageId={message.id}
+                projectId={thread.projectId}
+                commentText={message.commentText || ''}
+                chat={{ ...conversation, ...thread, id: chatId }}
+                objectType="topics"
+                creatorData={creator}
+                isLoading={isLoading}
+                assistantRun={message.assistantRun}
+                ui={message.ui}
+                toolCards={message.toolCards}
+                uiState={message.uiState}
+                assistantId={message.creatorId}
+                creatorId={message.creatorId}
+                via={message.via}
+                containerStyle={{ margin: 0, padding: 0 }}
+                onAccent={own}
+            />
+            {message.submission?.error && !processed && (
+                <div className="anna-error" role="alert">
+                    {message.submission.error}{' '}
+                    {message.submission.retryable !== false && (
+                        <button type="button" onClick={() => onRetry(message.submission.key)}>
+                            {translate('Retry')}
+                        </button>
+                    )}
+                </div>
+            )}
+        </article>
     )
 }

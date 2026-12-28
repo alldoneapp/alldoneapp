@@ -26,6 +26,7 @@ const { getBaseUrl } = require('../Utils/HelperFunctionsCloud')
 const { isProjectMemberData } = require('../shared/privacyAccess')
 const { buildNoticeTaskLabel, loadNoticeLanguage, noticeText } = require('./noticeLanguage')
 const { replyTargetFields } = require('./noticeReplyTarget')
+const { sourceObjectFields } = require('./noticeSourceObject')
 
 const TASK_RESULT_SUMMARY_GOLD_SOURCE = 'task_result_summary'
 
@@ -143,7 +144,8 @@ async function postPreConfigStartNotice({ db = admin.firestore(), origin, projec
         await postNotice(
             origin,
             buildStartNoticeText({ task, link: buildTaskLink(projectId, taskId), language }),
-            userId
+            userId,
+            sourceObjectFields({ projectId, objectId: taskId })
         )
         return true
     } catch (error) {
@@ -195,9 +197,12 @@ async function postPreConfigResultNotice({
             userId,
             // AT-3244: only "waits for your message in the task" asks for an answer there; its link
             // opens the task's comment popup. Every other outcome keeps a plain task link.
-            outcome === 'waiting'
-                ? replyTargetFields({ projectId, objectId: taskId, reason: 'template_waiting' })
-                : undefined
+            {
+                ...(outcome === 'waiting'
+                    ? replyTargetFields({ projectId, objectId: taskId, reason: 'template_waiting' })
+                    : undefined),
+                ...sourceObjectFields({ projectId, objectId: taskId }),
+            }
         )
         return true
     } catch (noticeError) {

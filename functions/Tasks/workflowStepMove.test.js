@@ -632,6 +632,7 @@ describe('notifyDelegationOriginOnHumanStep', () => {
         expect(await notify()).toBe(true)
         expect(mockCreateInitialStatusMessage.mock.calls[0][8]).toEqual({
             replyTarget: { projectId: PROJECT, objectType: 'tasks', objectId: TASK, reason: 'workflow_review' },
+            sourceObject: { projectId: PROJECT, objectType: 'tasks', objectId: TASK },
         })
     })
 
@@ -747,6 +748,14 @@ describe('notifyDelegationOriginOnStepChange', () => {
     const notify = (oldTask, newTask) =>
         notifyDelegationOriginOnStepChange({ db: mockDb, projectId: PROJECT, taskId: TASK, oldTask, newTask })
     const posted = () => mockCreateInitialStatusMessage.mock.calls.map(call => call[4])
+
+    // AT-3395: "✅ … is done" and every other step line name their task, so the chat can show its project.
+    it('names the task it is about as a structured reference, without asking for an answer', async () => {
+        expect(await notify(delegatedAt(REVIEW), delegatedAt(MERGE, movedByOwner(MERGE)))).toBe(true)
+        expect(mockCreateInitialStatusMessage.mock.calls[0][8]).toEqual({
+            sourceObject: { projectId: PROJECT, objectType: 'tasks', objectId: TASK },
+        })
+    })
 
     it('tells the parent chat, once, when the user moves the task on in the task itself', async () => {
         const newTask = delegatedAt(MERGE, movedByOwner(MERGE))

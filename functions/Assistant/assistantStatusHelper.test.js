@@ -75,6 +75,19 @@ test('stores a reply target on the message only when one is given', async () => 
     expect(plain.set.mock.calls[0][0]).not.toHaveProperty('replyTarget')
 })
 
+// AT-3395: the object a notice is about, so the chat can show its project's colour.
+test('stores the source object on the message only when one is given', async () => {
+    const sourceObject = { projectId: 'p-task', objectType: 'tasks', objectId: 'task-9' }
+    const stored = async options => {
+        mockRefs.clear()
+        await createInitialStatusMessage('p', 'topics', 'anna-topic', 'anna', 'Done', [], [], ['u'], options)
+        return [...mockRefs.values()].find(ref => ref.path.startsWith('chatComments/p/topics/anna-topic/')).set.mock
+            .calls[0][0]
+    }
+    expect((await stored({ sourceObject })).sourceObject).toEqual(sourceObject)
+    expect(await stored(undefined)).not.toHaveProperty('sourceObject')
+})
+
 describe('getParentObjectPath', () => {
     test.each([
         ['tasks', 'items/project-1/tasks/object-1'],

@@ -19,7 +19,9 @@ import { getVmRunPreview, getVmWaitText, useAnnaActivityVmRuns, VM_RUN_LIVE } fr
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
 import AssistantAvatar from '../AdminPanel/Assistants/AssistantAvatar'
 import useGetUserPresentationData from '../ContactsView/Utils/useGetUserPresentationData'
-import { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM } from '../../Themes/Modern/ProjectColors'
+import { PROJECT_COLOR_SYSTEM } from '../../Themes/Modern/ProjectColors'
+import { selectProjectColor, useForeignProject } from '../ChatsView/ChatDV/EditorView/messageProject'
+import { getAnnaProjectTint } from './annaMessageBubble'
 
 const isOffline = connectionState => connectionState === 'offline' || isBrowserOffline()
 
@@ -149,11 +151,7 @@ function useAnnaActivityProjectName(notice, projectId) {
 // AT-3367: the project as a chip in its own colour. Like everywhere else, a project without a valid
 // colour has the default one; a project this session does not know stays neutral grey.
 function ActivityProject({ projectId, name }) {
-    const color = useSelector(state => {
-        const project = projectId ? state.loggedUserProjectsMap?.[projectId] : null
-        if (!project) return ''
-        return PROJECT_COLOR_SYSTEM[project.color] ? project.color : PROJECT_COLOR_DEFAULT
-    })
+    const color = useSelector(state => selectProjectColor(state, projectId))
     const system = PROJECT_COLOR_SYSTEM[color]
     return (
         <span
@@ -347,6 +345,8 @@ export function AnnaActivityGroup({ notices, onChange, unread = false, context =
     // Project before people (AT-2906): rows from several projects are told apart before reading them.
     const metadata = [projectName, actors.join(', ')].filter(Boolean).join(' · ')
     const showMetadata = isForeignAnnaActivity({ projectId, actors: everyone }, context)
+    // AT-3395: a card from another project than the thread's is tinted like its messages.
+    const foreignProject = useForeignProject(projectId, context?.projectId)
     const target = getAnnaActivityTarget(entries)
     const markRead = unread && onMarkRead
     const cardTitle = objectName || actionsText
@@ -358,6 +358,7 @@ export function AnnaActivityGroup({ notices, onChange, unread = false, context =
             className="anna-context-notice anna-activity-notice"
             data-anna-activity-count={entries.length > 1 ? entries.length : undefined}
             data-anna-activity-unread={unread ? '' : undefined}
+            {...getAnnaProjectTint(foreignProject)}
         >
             <a
                 href={target}

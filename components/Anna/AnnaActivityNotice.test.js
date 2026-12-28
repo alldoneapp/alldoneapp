@@ -745,6 +745,21 @@ describe('the project colour and the assistant avatar (AT-3367)', () => {
         }
     )
 
+    // AT-3395
+    it('tints the card of another project, and only that one', async () => {
+        const card = () => container.querySelector('.anna-activity-notice')
+        await renderGroup()
+        expect(card().dataset.annaProjectTint).toBe('p1')
+        expect(card().style.getPropertyValue('--anna-project-surface')).toMatch(/^var\(--ad-mc-/)
+        // The thread's own project keeps the neutral card, also when somebody else acted.
+        await renderGroup(undefined, { context: { ...here, projectId: 'p1' } })
+        expect(chip()).not.toBeNull()
+        expect(card().dataset.annaProjectTint).toBeUndefined()
+        mockState.loggedUserProjectsMap = {}
+        await renderGroup()
+        expect(card().dataset.annaProjectTint).toBeUndefined()
+    })
+
     it('keeps the chip neutral, with its saved name, for a project this session does not know', async () => {
         mockState.loggedUserProjectsMap = {}
         await renderGroup()

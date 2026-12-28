@@ -4342,6 +4342,10 @@ describe('VM runner origin-conversation completion note', () => {
 
         expect(mockSendWhatsAppMessageWithConversationLink).toHaveBeenCalledTimes(1)
         expect(mockCreateInitialStatusMessage).toHaveBeenCalledTimes(1)
+        // AT-3395: the note names the task it is about, so the origin chat can show its project.
+        expect(mockCreateInitialStatusMessage.mock.calls[0][8]).toEqual({
+            sourceObject: { projectId: 'project-X', objectType: 'tasks', objectId: 'host-task-1' },
+        })
     })
 })
 

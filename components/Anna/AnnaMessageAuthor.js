@@ -3,6 +3,7 @@ import AssistantAvatar from '../AdminPanel/Assistants/AssistantAvatar'
 import { getTimestampInMilliseconds } from '../ChatsView/Utils/messageTimestamps'
 import { translate } from '../../i18n/TranslationService'
 import MessageSendStatus from '../ChatsView/ChatDV/EditorView/MessageSendStatus'
+import MessageProjectChip from '../ChatsView/ChatDV/EditorView/MessageProjectChip'
 import AnnaTimestamp from './AnnaTimestamp'
 
 export function getAnnaMessageChannelLabel(message) {
@@ -18,9 +19,13 @@ export function getAnnaMessageChannelLabel(message) {
     return null
 }
 
+// Centred in the author row; a long project name leaves room for who is speaking.
+const PROJECT_CHIP_STYLE = { alignSelf: 'center', maxWidth: '55%' }
+
 // AT-2927: the queued note does not fit the author row. It sits on a line of its own under it,
 // full width and outside the message's fade, so "Send now" and "Remove" are always reachable.
-export default function AnnaMessageAuthor({ message, creator, own, onSendNow, onRemove }) {
+// AT-3395: `project` is the other project the message is about, if any; its chip follows the name.
+export default function AnnaMessageAuthor({ message, creator, own, project = null, onSendNow, onRemove }) {
     const queued = message.submission?.status === 'queued'
     const channelLabel = getAnnaMessageChannelLabel(message)
     return (
@@ -36,6 +41,7 @@ export default function AnnaMessageAuthor({ message, creator, own, onSendNow, on
                     </span>
                 )}
                 <span className="anna-message-author-name">{own ? translate('You') : creator?.displayName}</span>
+                <MessageProjectChip project={project} style={PROJECT_CHIP_STYLE} />
                 {channelLabel && <span className="anna-message-channel">{channelLabel}</span>}
                 <AnnaTimestamp timestamp={getTimestampInMilliseconds(message.created || message.lastChangeDate)} />
                 {!queued && (

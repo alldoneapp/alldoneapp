@@ -61,10 +61,10 @@ private struct HomeScreenView: View {
     var body: some View {
         switch family {
         case .systemSmall:
-            CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar)
+            CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar, isRecording: isRecording)
         case .systemMedium:
             HStack(spacing: 14) {
-                CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar)
+                CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar, isRecording: isRecording)
                     .frame(width: 104)
                 VStack(spacing: 6) {
                     if let meeting { MeetingRow(meeting: meeting, isCompact: true) }
@@ -93,22 +93,22 @@ private struct CountColumn: View {
     let snapshot: TasksSnapshot
     let isStale: Bool
     let avatar: UIImage?
+    let isRecording: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             CountText(count: snapshot.openToday, size: 46)
-            HStack(alignment: .top, spacing: 5) {
-                Logo(size: 15).padding(.top, 2)
-                CountCaption(snapshot: snapshot, isStale: isStale)
-            }
+            CountCaption(snapshot: snapshot, isStale: isStale)
             Spacer(minLength: 8)
-            HStack(spacing: 0) {
-                OpenChatButton(assistant: snapshot.assistant, avatar: avatar, size: 36)
-                Spacer(minLength: 8)
-                AddTaskButton(size: 36)
-            }
+            VoiceMessageButton(assistant: snapshot.assistant, avatar: avatar, isRecording: isRecording)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
+            VStack(alignment: .trailing, spacing: 6) {
+                Logo(size: 20)
+                AddTaskButton(size: 30)
+            }
+        }
     }
 }
 
@@ -197,33 +197,36 @@ private struct CountCaption: View {
     }
 }
 
-/// The assistant's picture, which opens the chat. An intent, as the small widget has no links.
-private struct OpenChatButton: View {
+/// The assistant's picture and name with a microphone.
+private struct VoiceMessageButton: View {
     let assistant: WidgetAssistant?
     let avatar: UIImage?
-    let size: CGFloat
+    let isRecording: Bool
 
     private var name: String { assistant?.name ?? "" }
 
     var body: some View {
-        Button(intent: OpenChatIntent()) {
-            Group {
-                if name.isEmpty {
-                    Image(systemName: "bubble.left.fill")
-                        .font(.system(size: size * 0.42, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .modifier(SolidFill(color: .chatOwn, shape: Circle()))
-                } else {
+        VoiceMessageTrigger(assistantName: name, isRecording: isRecording) {
+            HStack(spacing: 6) {
+                if !name.isEmpty {
                     AssistantPicture(name: name, avatar: avatar)
+                        .frame(width: 28, height: 28)
+                        .clipShape(Circle())
                 }
+                Text(name.isEmpty ? String(localized: "Voice message") : name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .privacySensitive()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: isRecording ? "arrow.up" : "mic.fill").font(.subheadline.weight(.semibold))
             }
-            .frame(width: size, height: size)
-            .clipShape(Circle())
-            .contentShape(Circle())
+            .padding(.leading, name.isEmpty ? 12 : 4)
+            .padding(.trailing, 10)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .foregroundStyle(.white)
+            .modifier(SolidFill(color: isRecording ? .red : .chatOwn, shape: Capsule()))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name.isEmpty ? Text("Write a message") : Text("Write to \(name)"))
     }
 }
 

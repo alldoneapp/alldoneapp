@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import { getAnnaMessageClassName, isAnnaMessageWorking } from './annaMessageBubble'
+import { getAnnaMessageClassName, getAnnaProjectTint, isAnnaMessageWorking } from './annaMessageBubble'
 
 // AT-3233: answers are chat bubbles like the user's messages, and the Thinking card keeps their width.
 describe('getAnnaMessageClassName', () => {
@@ -48,6 +48,31 @@ describe('isAnnaMessageWorking', () => {
         expect(isAnnaMessageWorking({ own: false, isAssistant: false, isLoading: true, assistantRun: chatRun })).toBe(
             false
         )
+    })
+})
+
+describe('getAnnaProjectTint (AT-3395)', () => {
+    const project = {
+        projectId: 'p2',
+        tones: {
+            page: {
+                other: { backgroundColor: 'answer', borderColor: 'answer-edge' },
+                own: { backgroundColor: 'mine', borderColor: 'mine-edge' },
+            },
+        },
+    }
+
+    it('hands the tones of the side the message is on to anna.css', () => {
+        expect(getAnnaProjectTint(project)).toEqual({
+            'data-anna-project-tint': 'p2',
+            style: { '--anna-project-surface': 'answer', '--anna-project-edge': 'answer-edge' },
+        })
+        expect(getAnnaProjectTint(project, { own: true }).style['--anna-project-surface']).toBe('mine')
+    })
+
+    it('leaves everything else as it was: no other project, or a card without a bubble', () => {
+        expect(getAnnaProjectTint(null)).toEqual({})
+        expect(getAnnaProjectTint(project, { working: true })).toEqual({})
     })
 })
 

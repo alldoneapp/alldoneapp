@@ -594,6 +594,15 @@
     text-decoration: none;
     transition: border-color 0.12s ease;
 }
+/* AT-3395: a card from another project than the chat's, in the tint of that project's messages. The
+   left edge stays the read state; the pale time would not read on the tint. */
+.anna-activity-notice[data-anna-project-tint] a {
+    border-color: var(--anna-project-edge);
+    background: var(--anna-project-surface);
+}
+.anna-activity-notice[data-anna-project-tint] .anna-activity-head > time {
+    color: var(--anna-muted);
+}
 .anna-activity-notice a::before {
     position: absolute;
     top: 10px;
@@ -616,6 +625,10 @@
     border-color: var(--anna-accent);
     outline: none;
     text-decoration: none;
+}
+.anna-activity-notice[data-anna-project-tint] a:hover,
+.anna-activity-notice[data-anna-project-tint] a:focus-visible {
+    border-color: var(--anna-accent);
 }
 /* AT-3379: only the first line (the names, else the title) sits beside the type badge. The content
    reaches back under the badge, so every line below starts at the card's inner left edge. 32px is
@@ -1029,6 +1042,12 @@
     border-top-right-radius: 4px;
     background: var(--anna-own);
     border-color: var(--anna-own);
+}
+/* AT-3395: about another project than the chat's: that project's quiet tint and edge, whoever wrote it
+   (annaMessageBubble.js getAnnaProjectTint). Side, corner and text colour still say who is speaking. */
+.anna-message[data-anna-project-tint] {
+    background: var(--anna-project-surface);
+    border-color: var(--anna-project-edge);
 }
 /* Name, time and channel badge on the strong blue; the text itself gets its colour from
    MessageItemBody (`onAccent`). The queued note keeps its own light card. */

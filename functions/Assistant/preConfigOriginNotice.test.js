@@ -168,6 +168,9 @@ describe('posting', () => {
 
     const taskDb = () => makeDb({ 'items/p-task/tasks/task-1': TASK })
 
+    // AT-3395: every line names its task, so the chat can show the project.
+    const SOURCE_OBJECT = { projectId: 'p-task', objectType: 'tasks', objectId: 'task-1' }
+
     test('the start notice goes to the Anna chat as its assistant, without a bell', async () => {
         await expect(
             postPreConfigStartNotice({
@@ -186,7 +189,8 @@ describe('posting', () => {
             expect.stringContaining('🚀 I started PT-7 “Historical fact of the day”'),
             [],
             [],
-            [USER]
+            [USER],
+            { sourceObject: SOURCE_OBJECT }
         )
     })
 
@@ -223,10 +227,11 @@ describe('posting', () => {
         expect(createInitialStatusMessage.mock.calls[0][4]).toMatch(/^💬 PT-7/)
         expect(createInitialStatusMessage.mock.calls[0][8]).toEqual({
             replyTarget: { projectId: 'p-task', objectType: 'tasks', objectId: 'task-1', reason: 'template_waiting' },
+            sourceObject: SOURCE_OBJECT,
         })
 
         await postPreConfigResultNotice({ ...ids, error: new Error('model down') })
-        expect(createInitialStatusMessage.mock.calls[1]).toHaveLength(8)
+        expect(createInitialStatusMessage.mock.calls[1][8]).toEqual({ sourceObject: SOURCE_OBJECT })
     })
 
     test('a failed run posts the failure line and asks for no summary', async () => {

@@ -1926,6 +1926,31 @@ Pinned by `chatMessageBubble.test.js`, `MessageItemBubble.test.js`, the AT-3236 
 `browser-tests/at3236` (820/390/320px chat column and the 305px popup, light/dark, done/Thinking/
 pending, edit mode).
 
+## Messages from another project carry its colour (AT-3395, 2026-12-28)
+
+Decided with Karsten: a message or activity card about **another project than the chat's** gets a quiet
+tint and edge in that project's colour plus a chip with its name, in Assistant Mode, every ChatBoard chat
+and the comment popup. "Another" is measured against the project of the thread on screen, like the
+`Project · Actor` line (AT-3046). Everything else keeps its role colours. Side, corner and text colour
+still say who is speaking: your own bubble stays blue with a fifth of the project colour in it.
+
+`ChatDV/EditorView/messageProject.js` owns it. **The project comes only from structured references on the
+message, never from its words or links**: `sourceObject` (new: what a notice of Anna is about,
+`functions/Assistant/noticeSourceObject.js`, written by the review, step change, VM result, VM input and
+template notices), `replyTarget` (AT-3244) and `mirroredFrom` (WhatsApp mirror). A notice posted before
+`sourceObject` existed stays untinted; there is no backfill. A new notice about an object elsewhere passes
+`sourceObjectFields(...)` to `createInitialStatusMessage`. `gmailData.projectId` is the mailbox connection
+and does not count. An invalid project colour is the default one; a project this session does not know
+gives no tint.
+
+Tones (all 11 colours, pinned at 4.5:1 for text, time and labels): light mode is between the two palest
+pastels, dark mode one fixed contrast to the page (`tintForContrast`), the popup an overlay on its dark
+card. On a tint the pale time moves up to `Text02` (popup: `Text04`). The chip is `MessageProjectChip`
+(as on the cards, AT-3367). `getChatBubbleStyle({ project })` and `getAnnaProjectTint` apply the tones; a
+working card without a bubble gets none. Pinned by `messageProject.test.js`, the AT-3395 cases in
+`AnnaConversation.test.js`, `AnnaActivityNotice.test.js`, `MessageItemBubble.test.js` and
+`Comment.test.js`, and `browser-tests/at3395`.
+
 ## The assistant's working status glows (AT-3238, 2026-12-08)
 
 The live activity card (`AssistantProgress`, used by Assistant Mode, every ChatBoard chat, the

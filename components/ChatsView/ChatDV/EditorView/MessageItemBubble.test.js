@@ -33,6 +33,7 @@ jest.mock('react-redux', () => ({
             loggedUser: { uid: 'user-1', isAnonymous: false },
             showFloatPopup: 0,
             activeChatMessageId: mockActiveChatMessageId,
+            loggedUserProjectsMap: { 'project-2': { id: 'project-2', name: 'Other', color: '#7C70FF' } },
         }),
 }))
 jest.mock('../../../../redux/actions', () => ({
@@ -137,5 +138,27 @@ describe('MessageItem chat bubbles (AT-3236)', () => {
         expect(renderMessage().root.findByType('MessageItemHeader').props.onAccent).toBe(false)
         mockActiveChatMessageId = 'another-message'
         expect(bubbleStyle(renderMessage()).alignSelf).toBe('flex-end')
+    })
+    // AT-3395
+    it('tints a message about another project and names that project in the header', () => {
+        mockCreator = { displayName: 'Anna', isAssistant: true }
+        const answer = { creatorId: 'anna', fromAssistant: true }
+        const plain = bubbleStyle(renderMessage(answer))
+        const about = projectId =>
+            renderMessage({ ...answer, sourceObject: { projectId, objectType: 'tasks', objectId: 't1' } })
+
+        const tree = about('project-2')
+        const tinted = bubbleStyle(tree)
+        expect(tinted.backgroundColor).not.toBe(plain.backgroundColor)
+        expect(tinted.borderColor).not.toBe(plain.borderColor)
+        // Side, shape and size still say who is speaking.
+        const { backgroundColor, borderColor } = plain
+        expect({ ...tinted, backgroundColor, borderColor }).toEqual(plain)
+        expect(tree.root.findByType('MessageItemHeader').props.foreignProject).toMatchObject({ name: 'Other' })
+
+        for (const same of ['project-1', 'unknown-project']) {
+            expect(bubbleStyle(about(same))).toEqual(plain)
+            expect(about(same).root.findByType('MessageItemHeader').props.foreignProject).toBeNull()
+        }
     })
 })

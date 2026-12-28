@@ -13,6 +13,7 @@ import { getAssistantProjectId } from '../../../AdminPanel/Assistants/assistants
 import EmailNewBadge from '../../../Tags/EmailNewBadge'
 import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
 import { CHAT_OWN_TEXT } from './chatColors'
+import MessageProjectChip from './MessageProjectChip'
 import MessageSendStatus from './MessageSendStatus'
 import { withMcpActorLabel } from '../../../../utils/mcpActorLabel'
 
@@ -30,10 +31,13 @@ export default function MessageItemHeader({
     inBubble = false,
     // On the strong blue of your own bubble: white name, time and icons.
     onAccent = false,
+    // AT-3395: the other project this message is about, if any (messageProject.js).
+    foreignProject = null,
 }) {
     const dispatch = useDispatch()
-    const ink = onAccent && localStyles.onAccent
-    const iconColor = onAccent ? CHAT_OWN_TEXT : colors.Text03
+    // The pale time and icons do not read on a project tint.
+    const ink = onAccent ? localStyles.onAccent : !!foreignProject && localStyles.onProject
+    const iconColor = onAccent ? CHAT_OWN_TEXT : foreignProject ? colors.Text02 : colors.Text03
 
     const { lastChangeDate, creatorId, isVoiceTranscription, source } = message
 
@@ -83,7 +87,7 @@ export default function MessageItemHeader({
               }
             : {}
 
-    return (
+    const header = (
         <View style={[localStyles.title, inBubble && localStyles.titleInBubble]} testID="message-item-header">
             {highlight && <View style={localStyles.dotNotification} />}
             <TouchableOpacity
@@ -142,10 +146,19 @@ export default function MessageItemHeader({
             )}
         </View>
     )
+    if (!foreignProject) return header
+    return (
+        <>
+            {header}
+            <MessageProjectChip project={foreignProject} style={localStyles.projectChip} />
+        </>
+    )
 }
 
 const localStyles = StyleSheet.create({
     onAccent: { color: CHAT_OWN_TEXT },
+    onProject: { color: colors.Text02 },
+    projectChip: { marginBottom: 8 },
     title: {
         flexDirection: 'row',
         alignItems: 'center',

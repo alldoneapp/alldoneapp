@@ -5140,6 +5140,7 @@ async function postVmOriginConversationNote(pendingWebhook, noticeText) {
 
     try {
         const { createInitialStatusMessage } = require('./assistantStatusHelper')
+        const { sourceObjectFields } = require('./noticeSourceObject')
         await createInitialStatusMessage(
             origin.originProjectId,
             origin.originObjectType,
@@ -5148,7 +5149,13 @@ async function postVmOriginConversationNote(pendingWebhook, noticeText) {
             note,
             [pendingWebhook.userId],
             [],
-            [pendingWebhook.userId]
+            [pendingWebhook.userId],
+            // AT-3395: the origin chat shows whose project the work belongs to.
+            sourceObjectFields({
+                projectId: pendingWebhook.projectId,
+                objectType: pendingWebhook.objectType || 'tasks',
+                objectId: pendingWebhook.objectId,
+            })
         )
         console.log('🖥️ VM JOB: Posted completion note to origin conversation', {
             correlationId: pendingWebhook.correlationId,

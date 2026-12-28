@@ -17,6 +17,7 @@ import useSwipeCloseGuard from '../../../../hooks/useSwipeCloseGuard'
 import { isOwnSentEmailComment } from '../linkedEmailActions'
 import MessageSendStatus from './MessageSendStatus'
 import { getChatBubbleStyle, isChatBubbleWorking, isOwnChatMessage } from './chatMessageBubble'
+import { useForeignMessageProject } from './messageProject'
 
 export const QUEUED_CONTENT_STYLE = { opacity: 0.6 }
 // Inside a bubble the text starts at the bubble's inset, not under the name (as in Assistant Mode).
@@ -141,6 +142,8 @@ export default function MessageItem({
     const editing = !!activeChatMessageId && activeChatMessageId === message.id
     // While editing there is no bubble, so nothing sits on the strong blue.
     const onAccent = own && !editing
+    // AT-3395: a message about another project than this chat's is tinted in that project's colour.
+    const foreignProject = useForeignMessageProject(message, projectId)
     const bubbleStyle = getChatBubbleStyle({
         own,
         working: isChatBubbleWorking({
@@ -150,6 +153,7 @@ export default function MessageItem({
             assistantRun: message.assistantRun,
         }),
         editing,
+        project: foreignProject,
     })
 
     const { mode: colorMode } = useColorMode()
@@ -207,6 +211,7 @@ export default function MessageItem({
                                 linkedEmailNew={accessGranted && !!linkedEmail && linkedEmailNew}
                                 inBubble={true}
                                 onAccent={onAccent}
+                                foreignProject={foreignProject}
                             />
                         </View>
                         {isQueued && (

@@ -16,7 +16,12 @@ jest.mock('../../../../i18n/TranslationService', () => ({
 }))
 
 jest.mock('react-redux', () => ({
-    useSelector: selector => selector({ smallScreenNavigation: false, loggedUser: { uid: 'me' } }),
+    useSelector: selector =>
+        selector({
+            smallScreenNavigation: false,
+            loggedUser: { uid: 'me' },
+            loggedUserProjectsMap: { p2: { id: 'p2', name: 'Alldone Product', color: '#7C70FF' } },
+        }),
 }))
 
 jest.mock('../../../ContactsView/Utils/useGetUserPresentationData', () =>
@@ -452,4 +457,37 @@ describe('a press on a card keeps the popup composer’s focus (AT-3317)', () =>
         expect(press(input)).toBe(false)
         expect(press(textarea)).toBe(false)
     })
+})
+
+// AT-3395
+it('tints a comment about another project than the chat’s and names that project', () => {
+    const show = projectId => {
+        let tree
+        renderer.act(() => {
+            tree = renderer.create(
+                <Comment
+                    projectId="p1"
+                    comment={{
+                        id: 'c1',
+                        commentText: 'Done',
+                        lastChangeDate: 1,
+                        creatorId: 'anna',
+                        fromAssistant: true,
+                        sourceObject: { projectId, objectType: 'tasks', objectId: 't1' },
+                    }}
+                />
+            )
+        })
+        const bubble = tree.root.findAllByProps({ testID: 'feed-comment-bubble' })[0]
+        return {
+            style: StyleSheet.flatten(bubble.props.style),
+            chips: tree.root.findAll(node => node.type === Text && node.props.children === 'Alldone Product'),
+        }
+    }
+    const other = show('p2')
+    const same = show('p1')
+    expect(other.style.backgroundColor).not.toBe(same.style.backgroundColor)
+    expect(other.style.alignSelf).toBe(same.style.alignSelf)
+    expect(other.chips).toHaveLength(1)
+    expect(same.chips).toHaveLength(0)
 })

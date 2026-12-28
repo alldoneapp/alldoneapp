@@ -53,8 +53,16 @@ const PALETTES = {
  *   working  an assistant message that shows a card instead of text: full bubble width, no bubble
  *   editing  the message is open in the edit composer: the row keeps the full width, no bubble
  *   palette  'page' (chat views) or 'popup' (the dark comment popup)
+ *   project  the other project the message is about (AT-3395, messageProject.js), whose tones replace
+ *            the role's
  */
-export const getChatBubbleStyle = ({ own = false, working = false, editing = false, palette = 'page' } = {}) => {
+export const getChatBubbleStyle = ({
+    own = false,
+    working = false,
+    editing = false,
+    palette = 'page',
+    project = null,
+} = {}) => {
     if (editing) return { alignSelf: 'stretch' }
     if (working && !own) {
         return {
@@ -75,5 +83,6 @@ export const getChatBubbleStyle = ({ own = false, working = false, editing = fal
         borderTopRightRadius: own ? CHAT_BUBBLE_SENDER_CORNER_RADIUS : CHAT_BUBBLE_RADIUS,
         ...tones.padding,
         ...(own ? tones.own : tones.other),
+        ...project?.tones[palette]?.[own ? 'own' : 'other'],
     }
 }

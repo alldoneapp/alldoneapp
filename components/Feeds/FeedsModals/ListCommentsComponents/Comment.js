@@ -45,6 +45,8 @@ import {
     getChatBubbleStyle,
     isOwnChatMessage,
 } from '../../../ChatsView/ChatDV/EditorView/chatMessageBubble'
+import { useForeignMessageProject } from '../../../ChatsView/ChatDV/EditorView/messageProject'
+import MessageProjectChip from '../../../ChatsView/ChatDV/EditorView/MessageProjectChip'
 import ChatUiMessageCards, { hasMessageCards } from '../../../ChatsView/ChatDV/EditorView/ChatUi/ChatUiMessageCards'
 import { ChatUiNavigationContext } from '../../../ChatsView/ChatDV/EditorView/ChatUi/ChatUiOpenLink'
 
@@ -267,6 +269,9 @@ export default function Comment({
     // (chatMessageBubble.js). While the content is the live Thinking card (`contentOverride`),
     // the card takes the bubble width without a bubble around it.
     const own = isOwnChatMessage(comment, loggedUserId)
+    // AT-3395: a comment about another project than this chat's is tinted in that project's colour.
+    const foreignProject = useForeignMessageProject(comment, projectId)
+    const subHeaderStyle = [localStyles.commentSubHeader, foreignProject && localStyles.onProject]
     // AT-3317: the answer's chat cards, drawn when the popup names the chat and the answer is done.
     const cardProps = {
         ui: comment.ui,
@@ -283,7 +288,12 @@ export default function Comment({
     }
     const showsCards = !contentOverride && showCards && !!objectType && !!objectId && hasMessageCards(cardProps)
     const bubbleStyle = {
-        ...getChatBubbleStyle({ own, working: !!contentOverride && !own, palette: 'popup' }),
+        ...getChatBubbleStyle({
+            own,
+            working: !!contentOverride && !own,
+            palette: 'popup',
+            project: foreignProject,
+        }),
         // The popup is narrow: a bubble with cards takes the bubble maximum, so a task title is not
         // cut to one word beside "Open" when the answer's text is short.
         ...(showsCards ? { width: CHAT_BUBBLE_MAX_WIDTH } : null),
@@ -466,14 +476,15 @@ export default function Comment({
                     <Text style={[localStyles.name, { maxWidth: smallScreenNavigation ? 130 : 250 }]} numberOfLines={1}>
                         {withMcpActorLabel(displayName, comment)}
                     </Text>
-                    <Text style={[localStyles.commentSubHeader, { marginHorizontal: 4 }]}>•</Text>
+                    <Text style={[subHeaderStyle, { marginHorizontal: 4 }]}>•</Text>
                     {/* AT-3236: in a bubble the row is tight; the name gives way, the time stays whole. */}
-                    <Text style={[localStyles.commentSubHeader, localStyles.commentTime]} numberOfLines={1}>
+                    <Text style={[subHeaderStyle, localStyles.commentTime]} numberOfLines={1}>
                         {localizedMoment(date).fromNow()}
                     </Text>
                     {linkedEmail && linkedEmailNew && <EmailNewBadge propStyles={localStyles.linkedEmailNewBadge} />}
                     {!queued && <MessageSendStatus pendingSend={comment.pendingSend} dark style={{ marginLeft: 8 }} />}
                 </View>
+                <MessageProjectChip project={foreignProject} style={localStyles.projectChip} />
                 {queued && (
                     <MessageSendStatus
                         prominent
@@ -623,6 +634,13 @@ const localStyles = StyleSheet.create({
     commentSubHeader: {
         ...styles.body2,
         color: colors.Text03,
+    },
+    projectChip: {
+        marginTop: 2,
+        marginBottom: 6,
+    },
+    onProject: {
+        color: colors.Text04,
     },
     commentTime: {
         flexShrink: 0,
