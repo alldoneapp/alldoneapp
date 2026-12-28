@@ -1413,6 +1413,24 @@ cases in `RichCommentModal.chatOrder.test.js`, `CommentsList.test.js` and `ChatB
 `browser-tests/at3309` (several unread, more than 5 unread, delayed load with read transition, late
 growth and a new message, phone sheet, the reader scrolling, and opening without unread messages).
 
+**Review follow-up (2026-12-17): verify through the user's own entry point.** Right after the deploy
+the reviewer opened the popup from the assistant line's "Last comment" card and saw it at the bottom
+without the divider. `browser-tests/at3309` mounts `TaskChatPopup` directly, so it could not speak
+for that click. `browser-tests/at3309-last-comment` renders the real `LastCommentArea` (project line
+and All projects line), waits for the unread card and clicks it, through the real
+`LastAssistantCommentWrapper` → `AppPopover` → `RichCommentModal` with the REAL `useGetMessages` and
+`useLastCommentPreview`; only Firestore leaves are faked (listener with Firestore's
+limit/order/`fromCache` metadata, chat doc, direct reads, read-clear). On the merged code all its
+cases pass (1, 4, 5, 8 unread, delayed load + read transition + late growth + new message, instant
+read-clear, phone sheet, reader scrolling, no unread); built from the commit before AT-3309 it fails
+exactly as reported (no divider, at the end). The production report did not reproduce after a reload
+(the reviewer confirmed it works): the tab was still running the pre-deploy bundle. A green deploy
+pipeline says nothing about the bundle an open tab runs, so ask for a reload before diagnosing a
+"fix not live" report. With a single short unread message the divider cannot reach the top; the
+thread then rests at its end with the divider in view, which is "as high as possible".
+`LastAssistantCommentWrapper.test.js` pins that the card hands the popup the chat key its unread
+state lives under.
+
 **A lost callable response is not a failed message (AT-2921).** The Anna composer starts each run
 with `askToBotSecondGen`, and a phone drops that connection when the app goes to the background.
 The Firebase callable SDK reports any failed `fetch` (status 0) as `FunctionsError('internal',
