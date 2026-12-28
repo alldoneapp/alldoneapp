@@ -44,6 +44,7 @@
  *    cost, not a correctness problem, and DeepSeek V4.1 Flash's 1M-token window absorbs it comfortably.
  */
 
+const { createModelOutputCutOffError, isModelOutputCutOffError } = require('./modelOutputCutOff')
 const { isTransientModelError } = require('./transientModelErrors')
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1'
@@ -391,11 +392,9 @@ async function* convertChatCompletionsStream(stream, usageContext = {}) {
     }
 
     if (totalContentLength === 0 && completedToolCalls.length === 0) {
-        const emptyError = new Error(
-            `OpenRouter returned an empty response${finishReason ? ` (finish_reason: ${finishReason})` : ''}`
-        )
-        emptyError.finishReason = finishReason
-        throw emptyError
+        const message = `OpenRouter returned an empty response${finishReason ? ` (finish_reason: ${finishReason})` : ''}`
+        // `length` without any output: the token limit was spent on hidden reasoning.
+        throw finishReason === 'length' ? createModelOutputCutOffError(message) : new Error(message)
     }
 }
 
@@ -420,16 +419,12 @@ const DEFAULT_OPENROUTER_MAX_TOKENS = 32768
 // fits the second time; more attempts would only pay for the same runaway again.
 const OPENROUTER_CUT_OFF_MAX_RETRIES = 1
 
-// The token limit was spent on hidden reasoning before the model wrote anything.
-function isEmptyCutOffError(error) {
-    return error?.finishReason === 'length'
-}
-
 // A tool call whose arguments are not JSON cannot be executed. This looks at the arguments, not at
 // the finish reason: DeepSeek reports `tool_calls` for a call that was cut at exactly max_tokens.
-function hasUnusableToolCall(chunks) {
-    return chunks.some(chunk =>
-        (chunk?.additional_kwargs?.tool_calls || []).some(toolCall => {
+function findUnusableToolCall(chunks) {
+    return chunks
+        .flatMap(chunk => chunk?.additional_kwargs?.tool_calls || [])
+        .find(toolCall => {
             try {
                 JSON.parse(toolCall?.function?.arguments || '{}')
                 return false
@@ -437,7 +432,6 @@ function hasUnusableToolCall(chunks) {
                 return true
             }
         })
-    )
 }
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -453,7 +447,8 @@ const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms))
  * is then held back until it has completed, so it can be retried wherever it broke off. Such a
  * caller also gets one new attempt when the answer completed but the token limit cut it into
  * something unusable: nothing but hidden reasoning, or tool arguments that end mid-JSON. One such
- * answer used to end a whole wiki run (2026-12-18 to 12-28).
+ * answer used to end a whole wiki run (2026-12-18 to 12-28). If that one is cut off too, the caller
+ * gets an error it can recognise (./modelOutputCutOff) and may ask for less.
  */
 async function* streamWithTransientRetries({
     firstStream,
@@ -488,7 +483,7 @@ async function* streamWithTransientRetries({
                 }
             }
         } catch (error) {
-            if (isEmptyCutOffError(error) && canRetryCutOff()) {
+            if (isModelOutputCutOffError(error) && canRetryCutOff()) {
                 noteCutOffRetry('empty')
                 stream = null
                 attempt--
@@ -521,7 +516,13 @@ async function* streamWithTransientRetries({
             stream = null
             continue
         }
-        if (hasUnusableToolCall(buffered) && canRetryCutOff()) {
+        const unusableToolCall = bufferOutput ? findUnusableToolCall(buffered) : null
+        if (unusableToolCall) {
+            if (!canRetryCutOff()) {
+                throw createModelOutputCutOffError(
+                    `OpenRouter cut off the arguments of ${unusableToolCall.function.name}`
+                )
+            }
             noteCutOffRetry('tool_arguments')
             stream = null
             attempt--
