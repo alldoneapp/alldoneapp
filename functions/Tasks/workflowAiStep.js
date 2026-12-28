@@ -11,7 +11,6 @@ const {
 const { buildWorkflowStepAdvanceUpdate, isAiWorkflowStep, buildAiStepPrompt } = require('./workflowStepHelper')
 const { SCHEDULED_PROMPT_MAX_RUN_WALL_CLOCK_MS, TRANSPORT_HEADROOM_MS } = require('../Assistant/assistantRunLimits')
 const { TARGET_MAX_VM_RUNTIME_MS, VM_JOB_FINALIZATION_HEADROOM_MS } = require('../Assistant/vmJobConfig')
-const { GOAL_NOT_REACHED_FAILURE_REASON } = require('../Assistant/vmGoalOutcome')
 const { acquireAssistantTaskRunLock, releaseAssistantTaskRunLock } = require('../Assistant/assistantRunIdempotency')
 const { vmThreadKey, isQueuedVmJobReferencedBySession } = require('../Assistant/vmThreadQueue')
 const { TASK_EXECUTION_MODE_DIRECT } = require('../shared/taskExecutionMode')
@@ -1190,26 +1189,18 @@ const findTerminalVmFailure = async (projectId, taskId, run = {}) => {
         const snapshot = await admin.firestore().collection('pendingWebhooks').where('objectId', '==', taskId).get()
         const correlationIds = new Set(run.awaitingCorrelationIds || [])
         const runStartedAt = Number(run.startedAt || run.createdAt || run.awaitingSince || 0)
-        const runJobs = snapshot.docs.filter(doc => {
+        const failedJob = snapshot.docs.find(doc => {
             const job = doc.data() || {}
             const belongsToRun = correlationIds.has(doc.id) || Number(job.createdAt || 0) >= runStartedAt
             return (
                 belongsToRun &&
                 job.kind === 'vm_job' &&
                 job.projectId === projectId &&
-                (job.objectType || 'tasks') === 'tasks'
+                (job.objectType || 'tasks') === 'tasks' &&
+                ['failed', 'cancelled', 'interrupted'].includes(job.status)
             )
         })
-        const failedJob = runJobs.find(doc => ['failed', 'cancelled', 'interrupted'].includes(doc.data().status))
-        if (failedJob) return `vm_${failedJob.data().status}`
-
-        // A VM can end cleanly and still report that its goal was not reached ("not merged: conflict",
-        // vmGoalOutcome.js). The latest finished job of the run is the one that knows.
-        const latestCompleted = runJobs
-            .map(doc => doc.data())
-            .filter(job => job.status === 'completed')
-            .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))[0]
-        return latestCompleted?.goalNotReached === true ? GOAL_NOT_REACHED_FAILURE_REASON : null
+        return failedJob ? `vm_${failedJob.data().status}` : null
     } catch (error) {
         console.warn('[workflowAiStep] Could not check terminal VM outcome', { taskId, error: error.message })
         return null
@@ -1373,9 +1364,7 @@ const resolveAwaitingVmRuns = async ({ now = Date.now(), projectId = null, taskI
  *
  * Deliberately narrow. Only a job that (a) genuinely succeeded, (b) started after the step failed,
  * so it is a retry rather than work the failed settlement already accounted for, and (c) belongs to
- * a task still sitting on that same failed step, can complete it. A step that failed because its goal
- * was not reached is left alone: a later job usually did something else (solved the conflict, but did
- * not merge), so its success says nothing about that goal. `recoveredByCorrelationId` on the
+ * a task still sitting on that same failed step, can complete it. `recoveredByCorrelationId` on the
  * run and the step identity check in finalizeWorkflowAiRun each independently cap this at one
  * advance.
  */
@@ -1395,7 +1384,6 @@ const recoverWorkflowStepAfterVmSuccess = async job => {
         const stepId = getCurrentStepId(task)
         if (!stepId || !status || status.status !== RUN_STATUS_FAILED || !status.runId) return 0
         if (status.stepId !== stepId) return 0
-        if (job.goalNotReached === true || status.failureReason === GOAL_NOT_REACHED_FAILURE_REASON) return 0
 
         const runDoc = await db.doc(`${RUNS_COLLECTION}/${status.runId}`).get()
         if (!runDoc.exists) return 0
