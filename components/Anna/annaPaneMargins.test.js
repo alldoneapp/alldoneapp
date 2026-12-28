@@ -43,4 +43,19 @@ describe('the main views’ side margins', () => {
         )
         expect(css).toMatch(/\.anna-chat-only \.anna-composer\s*\{[^}]*max-width:\s*1040px;/)
     })
+
+    it('makes the composer in assistant-only mode as wide as the top bar: full width at the end of the card, round on top', () => {
+        const inCard = selector =>
+            css.match(
+                new RegExp(`\\n    \\.anna-shell\\.anna-one-card\\.anna-chat-only ${selector}\\s*\\{([^}]*)\\}`)
+            )?.[1] ?? null
+        // The strip and the card share one side margin, so a full-width composer ends at the strip's edges.
+        expect(inCard('> \\.anna-strip')).toMatch(/margin-left:\s*var\(--anna-chat-only-margin\);/)
+        expect(inCard('> \\.anna-layout')).toMatch(/margin:\s*20px var\(--anna-chat-only-margin\) 16px;/)
+        expect(inCard('\\.anna-composer')).toMatch(/width:\s*100%;\s*max-width:\s*none;/)
+        expect(inCard('\\.anna-composer-field')).toMatch(/border-width:\s*1px 0 0;/)
+        expect(inCard('\\.anna-composer-field')).toMatch(/border-radius:\s*20px 20px 13px 13px;/)
+        // The card clips, so the focus ring has to be inside the field.
+        expect(inCard('\\.anna-composer-field:focus-within')).toMatch(/box-shadow:\s*inset /)
+    })
 })

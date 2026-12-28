@@ -1479,6 +1479,14 @@ Only the Anna composer: `ChatInput`, the assistant line and the shared `CustomTe
 unchanged. Pinned by the AT-3346 blocks of `AnnaConversation.test.js` and `AnnaChatComposer.test.js`
 and by `browser-tests/at3346` (real Quill in Chromium and WebKit, simulated keyboard).
 
+**In chat-only mode the composer is as wide as the top bar (AT-3385, 2026-12-28).** From 761px, the field
+(`.anna-one-card.anna-chat-only .anna-composer-field`) spans the whole card, whose side margin
+(`--anna-chat-only-margin`) is the strip's; the messages keep their 1040px column. The card draws the
+field's sides and bottom, the top corners stay round (20px) so it still reads as an input field, the
+focus ring is `inset` because the card clips, and the home indicator's room is inside the field.
+Notices above the field (offline, error, Gold) keep a 24px side margin. Both and phones are unchanged.
+Pinned by `annaPaneMargins.test.js`.
+
 **Anna composer toolbar order (AT-3029, AT-3032).** Like the assistant line's composer:
 `.anna-composer-tools` (left) holds the assistant picker (moved here from the header), +, the model
 button (AT-3162) and **Templates**; `.anna-composer-actions` (right,
