@@ -1,5 +1,6 @@
 const { OPEN_STEP } = require('../Utils/HelperFunctionsCloud')
 const { getSortedWorkflowStepIds, isAiWorkflowStep, isOpenStepId } = require('../Tasks/workflowStepHelper')
+const { GOAL_NOT_REACHED_FAILURE_REASON } = require('./vmGoalOutcome')
 const { isDelegatedWorkflowTask, withDelegationReviewStep } = require('../shared/delegatedTaskWorkflow')
 
 // The conversations whose results are reported back where the user asked: Anna's conversation and,
@@ -220,6 +221,89 @@ async function retryFailedDelegatedStep({ db, projectId, taskId, task, retryAs }
     }
 }
 
+const missedGoalOnCurrentStep = task =>
+    hasFailedCurrentStep(task) && task.workflowAiStatus.failureReason === GOAL_NOT_REACHED_FAILURE_REASON
+
+const getStepLabel = step => (typeof step?.description === 'string' && step.description.trim()) || 'Workflow step'
+
+/**
+ * New work the owner asks for in the chat while no assistant works on the task (AT-3391): the task
+ * waits on a person's step, or its AI step ended without reaching its goal. Only the workflow may
+ * start a VM on a delegated task, and it had nothing left to start, so "ok, fix the merge conflict"
+ * was answered with "handled by its workflow" and nothing happened until the user moved the task
+ * themselves. Product decision (Karsten, 2026-12-28): the request sends the task back to the first
+ * AI step of its assistant (the build step), with the request added to that step's prompt; every
+ * later step, reviews and merge included, follows again.
+ *
+ * Only a message the owner typed counts, as for move_task_workflow_step, whose move this is. It only
+ * ever goes back: a person's step before the first AI step is a prerequisite and is not skipped.
+ * Returns null when the task cannot be sent back from here.
+ */
+async function sendBackForRequestedWork({ db, projectId, taskId, task, retryAs, reactivation }) {
+    const requestUserId = retryAs?.requestUserId || ''
+    if (!requestUserId || requestUserId !== task.userId || !(task.stepHistory?.length > 1)) return null
+    const { getTaskPosition, loadTaskWorkflow, moveTaskWorkflowStep } = require('../Tasks/workflowStepMove')
+    const position = getTaskPosition(task)
+    if (isOpenStepId(position)) return null
+    const workflow = (await loadTaskWorkflow(db, projectId, task)) || {}
+    const step = workflow[position]
+    if (!step || (isAiWorkflowStep(step) && !missedGoalOnCurrentStep(task))) return null
+
+    const { selectReactivationStepId } = require('../Tasks/doneTaskReactivation')
+    const assistantId = task.taskMetadata?.delegation?.assistantId || task.assistantId || ''
+    const targetStepId = selectReactivationStepId(task, workflow, assistantId)
+    const stepIds = getSortedWorkflowStepIds(workflow)
+    const targetIndex = stepIds.indexOf(targetStepId)
+    if (targetIndex < 0 || targetIndex >= stepIds.indexOf(position)) return null
+
+    const { isHumanTurn } = require('./workflowStepMoveTool')
+    const runtime = retryAs.runtime || {}
+    if (!(await isHumanTurn(db, runtime, requestUserId))) return null
+
+    const inOwnThread = runtime.objectType === 'tasks' && runtime.objectId === taskId
+    try {
+        const result = await moveTaskWorkflowStep({
+            db,
+            projectId,
+            taskId,
+            actorUserId: requestUserId,
+            to: targetStepId,
+            expectedStepId: position,
+            note: reactivation?.note || '',
+            humanTurn: true,
+            // The step waits for the chat run that asked for it instead of counting it as its own work.
+            runLockId: inOwnThread ? runtime.runLockId || null : null,
+            feedUser: retryAs.getFeedUser ? await retryAs.getFeedUser(projectId) : null,
+            fromConversation:
+                !inOwnThread && runtime.sourceChannel !== 'mcp' && runtime.objectId
+                    ? {
+                          projectId: runtime.projectId || null,
+                          objectType: runtime.objectType,
+                          objectId: runtime.objectId,
+                      }
+                    : null,
+        })
+        if (!result.success) return null
+    } catch (error) {
+        console.warn('Could not send a delegated task back for the requested work', {
+            projectId,
+            taskId,
+            error: error.message,
+        })
+        return null
+    }
+    const from = getStepLabel(step)
+    const to = getStepLabel(workflow[targetStepId])
+    return {
+        success: true,
+        projectId,
+        taskId,
+        status: 'workflow_step_sent_back',
+        stepId: targetStepId,
+        message: `This task stood on “${from}”, where no assistant was working. It is back on its workflow step “${to}”, which works on this request in the task's conversation as soon as this reply is finished; the later steps follow again. Do not start a VM yourself and do not move the task again. Tell the user briefly that the task went back to “${to}” and the work is starting.`,
+    }
+}
+
 const resolveEditorName = async (reactivation, assistantId) => {
     if (typeof reactivation?.editorName === 'string') return reactivation.editorName
     if (typeof reactivation?.resolveEditorName !== 'function') return ''
@@ -296,8 +380,8 @@ async function reopenDoneDelegatedTask({ db, projectId, taskId, task, retryAs, r
 /**
  * Whether execute_task_in_vm must leave this task to its workflow, and what to tell the assistant.
  * `retryAs` ({ requestUserId, runtime }) lets a request the user typed restart a failed AI step, and
- * lets the owner's request reopen a done task into its workflow (`reactivation`: { note, editorName |
- * resolveEditorName(assistantId) }).
+ * lets the owner's request reopen a done task into its workflow, or send a task that waits on a person
+ * back to its assistant (`reactivation`: { note, editorName | resolveEditorName(assistantId) }).
  */
 async function getDelegatedTaskExecution({
     db,
@@ -324,10 +408,13 @@ async function getDelegatedTaskExecution({
         // now, which normally means its workflow already handles it.
         return getDelegatedTaskExecution({ db, projectId, taskId, retryAs, allowReopen: false })
     }
+    const sentBack = await sendBackForRequestedWork({ db, projectId, taskId, task, retryAs, reactivation })
+    if (sentBack) return sentBack
     const restarted = await retryFailedDelegatedStep({ db, projectId, taskId, task, retryAs })
     if (restarted) return restarted
     const managed = task.stepHistory?.length > 1
-    if (managed && (await standsOnMissingWorkflowStep(db, projectId, task))) {
+    const { missing, personStep } = managed ? await describeCurrentStep(db, projectId, task) : {}
+    if (missing) {
         return {
             success: true,
             projectId,
@@ -344,19 +431,23 @@ async function getDelegatedTaskExecution({
         status: managed ? 'workflow_managed' : 'needs_workflow_choice',
         message: !managed
             ? 'This task has no active assistant workflow step. Offer to configure the workflow or explicitly switch this existing task to direct execution first.'
-            : hasFailedCurrentStep(task)
-              ? "This task is handled by its workflow, and the run of its current step failed. Do not start a second execution. Only a message the user types asking to continue restarts the step; otherwise the user can press the task's 'Needs attention' tag in the task list."
-              : 'This task is handled by its workflow. Do not start a second execution; follow its current step and review the result on the same task.',
+            : personStep
+              ? `This task waits for a person on its workflow step “${getStepLabel(personStep)}”; no assistant is working on it. Do not start a VM on it, and do not say that the work is running. Only a request the task owner types in the app sends it back to its assistant step; otherwise the owner or the reviewer of this step can move it (move_task_workflow_step). Tell the user this.`
+              : hasFailedCurrentStep(task)
+                ? "This task is handled by its workflow, and the run of its current step failed. Do not start a second execution. Only a message the user types asking to continue restarts the step; otherwise the user can press the task's 'Needs attention' tag in the task list."
+                : 'This task is handled by its workflow. Do not start a second execution; follow its current step and review the result on the same task.',
     }
 }
 
-// The workflow the task runs through no longer has the step it stands on (AT-3220).
-async function standsOnMissingWorkflowStep(db, projectId, task) {
+// `missing`: the workflow the task runs through no longer has the step it stands on (AT-3220).
+// `personStep`: the step, when a person and not an assistant handles it.
+async function describeCurrentStep(db, projectId, task) {
     const { getTaskPosition, loadTaskWorkflow } = require('../Tasks/workflowStepMove')
     const position = getTaskPosition(task)
-    if (isOpenStepId(position)) return false
-    const workflow = await loadTaskWorkflow(db, projectId, task)
-    return !Object.prototype.hasOwnProperty.call(workflow || {}, position)
+    if (isOpenStepId(position)) return {}
+    const workflow = (await loadTaskWorkflow(db, projectId, task)) || {}
+    if (!Object.prototype.hasOwnProperty.call(workflow, position)) return { missing: true }
+    return isAiWorkflowStep(workflow[position]) ? {} : { personStep: workflow[position] }
 }
 
 async function loadDelegatedTaskOrigin(db, projectId, task) {

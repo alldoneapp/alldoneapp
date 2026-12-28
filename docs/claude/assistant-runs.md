@@ -353,6 +353,43 @@ turn (`deferDelegatedWorkflowForConversation`) and continues in the same thread 
 Heartbeats, emails and workflow prompts still get the refusal, which now names the failure and the
 tag. Tests: `annaTaskDelegation.test.js`, and the in-thread case in `assistantHelper.test.js`.
 
+**New work sends a waiting task back to the build step (AT-3391, 2026-12-28).** The guard had a second
+dead end. The merge run of AT-3391 reported a conflict, the task moved on to "Test on production"
+anyway (next paragraph), and "ok lös bitte das merge problem" was answered with `workflow_managed`
+although nothing was running; Karsten had to pick the build step by hand. Product decision (Karsten):
+**new VM work asked for in the chat starts the build step**. `sendBackForRequestedWork` applies when the
+task stands on a person's step, or on an AI step that ended with `goal_not_reached`. It moves the task
+with `moveTaskWorkflowStep` to the first AI step of the delegation's assistant
+(`selectReactivationStepId`, as for a done task), with the VM brief as an appended note, and returns
+`workflow_step_sent_back`. All later steps follow again.
+
+- Only the owner, and only a message they typed (`isHumanTurn`); so no WhatsApp, heartbeat or email run.
+- Only backwards. A person's step before the first AI step is a prerequisite and is never skipped.
+- Every VM request counts, an explicit deploy or CI retry on a delegated task included: before this it
+  was refused there. An ordinary task still runs those without moving (below).
+- When the step that missed its goal is the build step itself, that step restarts as above. To run a
+  failed merge step again unchanged, the user presses the "Needs attention" tag.
+- On a person's step the remaining refusal says that nothing is running, so no assistant claims it is.
+
+**A run that ends cleanly but misses its goal fails its step (2026-12-28).** `completed` only says that the
+VM agent ended without an error, and the step advanced on that alone. Now every task-hosted run is told
+to end its report with `[[ALLDONE_GOAL_NOT_REACHED: reason]]` when the main outcome was not achieved
+(`functions/Assistant/vmGoalOutcome.js`). The runner removes the line from everything people read and
+stores `goalNotReached` on the job. `findTerminalVmFailure` turns that into the failure reason
+`goal_not_reached` (the latest completed job of the run decides), so the task stays on the step with the
+"Needs attention" tag, and the AT-2196 hold puts it in the user's list. The run itself stays
+`completed`: Gold is charged and the report is a normal answer. No line means reached, so an agent that
+forgets it behaves as before. Two traps:
+
+- `recoverWorkflowStepAfterVmSuccess` skips `goal_not_reached`: a later chat job that solved the conflict
+  did not merge, so its success must not complete the merge step.
+- A run releases the user's hold when it starts. If the step still stands there afterwards, the runner
+  puts the hold back (`restoreVmFailureWorkflowHold` with `onlyOnSameStep`); otherwise the task would
+  stay with the assistant, where nobody sees it.
+
+It needs the Functions deploy and a rebuilt `vm-job-runner`. Tests: the AT-3391 block of
+`workflowAiStep.test.js`, `vmGoalOutcome.test.js`, `vmWorkflowHold.test.js`, `vmJobRunner.test.js`.
+
 **The "Needs attention" tag had never appeared.** `AssistantWorkflowRunTag` (since AT-3099
 `TaskExecutionStatusTag`) reads
 `task.workflowAiStatus`, but `mapTaskData` (`utils/backends/firestore.js`), which every task passes
@@ -544,7 +581,8 @@ The task chat context lists the workflow (`formatWorkflowLine`) so "next" has a 
 An explicit deploy or CI retry in a task chat goes to `execute_task_in_vm` as a `research` run,
 regardless of the current workflow step. A test or review step can stay current while CI runs.
 The VM verifies the deployment through the connected repository. The task only moves if the user
-also requests a workflow move.
+also requests a workflow move. Exception: a delegated task that waits on a person goes back to its
+build step (AT-3391, above), because only its workflow may start a VM.
 
 **An AI workflow step finishes when its work finishes, not when the assistant stops talking.** `execute_task_in_vm` returns as soon as the job is enqueued, so a step whose assistant dispatched a VM job would otherwise hand the task to the next reviewer while the work it asked for runs on for up to five hours. `runWorkflowAiStep` therefore parks the run as `awaiting_vm` with the dispatched correlation ids instead of advancing. The VM runner calls `resolveWorkflowAfterVmJobSettlement` after result delivery, billing/refunds, queue handoff and the terminal status write, so the parked workflow re-checks immediately without adding an Eventarc invocation for every 30-second VM heartbeat. `onUpdateWorkflowAssistantRunSecondGen` closes the pre-VM ordering window where the chat assistant lock can be the last blocker to settle. The one-minute `runWorkflowAiStepsSecondGen` poller still calls `resolveAwaitingVmRuns` as a recovery and timeout backstop; it is no longer the normal completion signal. The task move and workflow-run settlement share one Firestore transaction so a runner retry, Eventarc redelivery or an overlapping poll tick cannot advance twice. A failed or cancelled VM job still settles its parked run instead of leaving it stuck, matching how a failed assistant run behaves — but note it does **not** move the task: `finalizeWorkflowAiRun` only builds a step transition when there is no `failureReason`, so a failed step stays where it is and is handed to the requesting user by the AT-2196 reviewer hold below. `AWAITING_VM_TIMEOUT_MS` is the backstop for a job that never settles and is derived from `vmJobConfig`'s runtime + finalization budget, so raising the VM budget cannot silently leave it behind. **A VM agent can stop and ask the user a question** (`status: 'awaiting_user'`, see `vmInteraction.js`), and that interaction stays open for `VM_INTERACTION_TTL_MS` — 24h, far beyond the run budget — so `resolveAwaitingDeadline` pushes the deadline out to the job's own `interactionExpiresAt` plus a further run budget rather than abandoning a step the user can still rescue by answering. It stays bounded because each extension needs a real, unexpired interaction: a job that simply hangs is still abandoned on the original schedule. Note an unattended step whose agent asks a question simply waits — nobody is watching the thread. Check the parked run by its recorded correlation ids, never by re-querying the task for recent jobs: the jobs were started _before_ the run parked, so any time-windowed lookup misses them and advances immediately.
 

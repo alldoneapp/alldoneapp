@@ -13,11 +13,12 @@
  */
 
 const SYSTEM_OF_RECORD_INSTRUCTIONS = [
-    "Alldone is the user's system of record. OAuth required; act within the signed-in user's permissions.",
-    "Find existing objects with get_tasks, get_notes or search; update, don't duplicate.",
-    'Track follow-up in tasks: update_task(comment) records progress, decisions, blockers and results; complete finished tasks.',
-    'Save long results via create_note/update_note or create_artifact/update_artifact; link them in task comments.',
-    'Keep durable state here, not only in chat or files. Skip trivial steps. Report missing tools.',
+    "Alldone is the user's system of record. OAuth required; act within the user's permissions.",
+    "Find objects with get_tasks, get_notes or search; update, don't duplicate.",
+    'Track follow-up in tasks: update_task(comment) records progress, decisions and results; complete finished tasks.',
+    'Tasks you take over: executionMode direct.',
+    'Save long results via create_note/update_note or create_artifact/update_artifact; link them in the task.',
+    'Keep durable state here, not only in chat. Skip trivial steps. Report missing tools.',
 ].join(' ')
 
 // Tool names the instructions mention, so a test can prove each one is really served over MCP.

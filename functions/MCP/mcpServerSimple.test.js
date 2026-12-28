@@ -306,6 +306,19 @@ describe('AlldoneSimpleMCPServer tools/list', () => {
         )
     })
 
+    test('tells MCP clients to switch an existing task they take over to direct', async () => {
+        const { SYSTEM_OF_RECORD_INSTRUCTIONS } = require('./mcpAgentInstructions')
+        const tool = (await listTools()).find(entry => entry.name === 'update_task')
+
+        expect(tool.description).toMatch(/take over an existing open task .* set executionMode to direct/)
+        expect(tool.description).toMatch(/already in a workflow step/)
+        expect(tool.inputSchema.properties.executionMode.enum).toEqual(['workflow', 'direct'])
+        expect(SYSTEM_OF_RECORD_INSTRUCTIONS).toContain('Tasks you take over: executionMode direct.')
+        // In-app assistants keep the workflow, so their schema does not carry the rule.
+        const { toolSchemas } = require('../Assistant/toolSchemas')
+        expect(toolSchemas.update_task.function.description).not.toContain('Over MCP')
+    })
+
     // AT-3135: emailBundle only works inside the Gmail labeling run; MCP clients never see it.
     test('does not offer the Gmail-only emailBundle argument of create_task over MCP', async () => {
         const tool = (await listTools()).find(entry => entry.name === 'create_task')
