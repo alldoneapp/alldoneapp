@@ -182,6 +182,9 @@ const MCP_NAMED_ASSISTANT_PROPERTIES = {
 // Assistant tool descriptions that speak of "the current project" or "the current assistant" say
 // what that means for an MCP client, which has neither.
 const MCP_DESCRIPTION_NOTES = {
+    // The counterpart of the create_task default below, for a task that already existed.
+    update_task:
+        ' Over MCP: when you take over an existing open task to do its work yourself, set executionMode to direct as you start, as for a task you create; otherwise completing it in the app sends it into the workflow, where an AI step may redo your work. Leave executionMode alone when you only comment on or edit a task, when the user wants the workflow, or when the task is already in a workflow step (currentReviewerId differs from ownerUserId).',
     update_project_description:
         ' Over MCP there is no current project: pass projectId or projectName (see get_user_projects).',
     add_chat_comment:
