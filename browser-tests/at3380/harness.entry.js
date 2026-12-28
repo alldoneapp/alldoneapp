@@ -3,7 +3,7 @@ import { ScrollView } from 'react-native'
 import { createRoot } from 'react-dom/client'
 
 import AnnaShell from '../../components/Anna/AnnaShell'
-import SidebarAnnaButton from '../../components/SidebarMenu/SectionsTop/SidebarAnnaButton'
+import AssistantModeButton from '../../components/Anna/AssistantModeButton'
 import { configureLastUnreadRedirect, runWithLastUnreadRedirect } from '../../components/ChatsView/lastUnreadRedirect'
 import ProjectHelper from '../../components/SettingsView/ProjectsSettings/ProjectHelper'
 import { ALL_TAB } from '../../components/Feeds/Utils/FeedsConstants'
@@ -156,7 +156,7 @@ createRoot(document.getElementById('root')).render(
         <style>{`@font-face { font-family: alldone; src: url("${alldoneFont}") format("truetype"); }`}</style>
         <AnnaShell routeId="fixture-chats">
             <div style={{ width: 200, paddingTop: 80 }}>
-                <SidebarAnnaButton />
+                <AssistantModeButton inline />
             </div>
             <ScrollView
                 style={{ flex: 1, minWidth: 0, backgroundColor: 'white' }}

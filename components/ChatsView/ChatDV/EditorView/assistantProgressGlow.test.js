@@ -1,5 +1,5 @@
 /**
- * AT-3238: the live "assistant is working" card glows blue → violet instead of the old flat
+ * AT-3238: the live "assistant is working" card glows in two blues instead of the old flat
  * `#DFE7FA` border (a white outline in dark mode); Assistant Mode's workspace frame glows in the
  * same colours while a tool changes it. The rendering in real Chromium (both themes, reduced
  * motion, no layout shift, compositor-only keyframes) is pinned by `browser-tests/at3238`.
@@ -102,9 +102,9 @@ describe('AssistantProgress glow (AT-3238)', () => {
         expect(getGlowPhaseDelays(12345)).toEqual({ sweep: '-345ms', breathe: '-5945ms' })
     })
 
-    it('uses the Alldone blue and violet in both modes', () => {
-        expect(GLOW_COLORS.light).toEqual(expect.objectContaining({ blue: '#0C66FF', violet: '#8743FF' }))
-        expect(GLOW_COLORS.dark).toEqual(expect.objectContaining({ blue: '#5AACFF', violet: '#A16BFF' }))
+    it('uses the Alldone blue and a sky blue in both modes', () => {
+        expect(GLOW_COLORS.light).toEqual(expect.objectContaining({ blue: '#0C66FF', sky: '#38A3FF' }))
+        expect(GLOW_COLORS.dark).toEqual(expect.objectContaining({ blue: '#5AACFF', sky: '#8FD0FF' }))
     })
 })
 
@@ -113,7 +113,7 @@ describe('Assistant Mode workspace frame glow (AT-3238)', () => {
         const variables = getAnnaWorkingGlowVariables()
         for (const name of ['--anna-working-glow', '--anna-working-label-glow', '--anna-working-gradient'])
             expect(ANNA_THEME_VARIABLES[name]).toBe(variables[name])
-        expect(variables['--anna-working-gradient']).toBe('linear-gradient(90deg, #0C66FF 0%, #8743FF 100%)')
+        expect(variables['--anna-working-gradient']).toBe('linear-gradient(90deg, #0C66FF 0%, #0D55CF 100%)')
     })
 
     it('lets the working frame glow with a still shadow (no per-frame repaint of the app)', () => {

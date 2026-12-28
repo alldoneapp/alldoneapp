@@ -3,7 +3,7 @@
  */
 
 import React from 'react'
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import renderer, { act } from 'react-test-renderer'
 
 import MessageItemBody from './MessageItemBody'
@@ -96,6 +96,55 @@ describe('MessageItemBody markdown heading spacing', () => {
         expect(StyleSheet.flatten(headings[0].props.style).marginTop).toBeUndefined()
         expect(StyleSheet.flatten(headings[1].props.style).marginTop).toBe(16)
         expect(StyleSheet.flatten(headings[2].props.style).marginTop).toBe(16)
+    })
+})
+
+// 2026-12-28: your own bubble is the strong blue, so its text is white; an answer keeps the text tokens.
+describe('MessageItemBody on the strong blue of your own bubble', () => {
+    const textColors = onAccent => {
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <MessageItemBody
+                    messageId="m"
+                    projectId="p"
+                    commentText={
+                        '## Title\nplain **bold**\n- item\n1. first\n- [x] done\n| A | B |\n|---|---|\n| 1 | 2 |'
+                    }
+                    creatorData={{}}
+                    onAccent={onAccent}
+                />
+            )
+        })
+        return new Set(tree.root.findAllByType(Text).map(node => StyleSheet.flatten(node.props.style).color))
+    }
+
+    test('writes every kind of line in white', () => {
+        expect([...textColors(true)]).toEqual(['#FFFFFF'])
+    })
+
+    test('draws table lines in the translucent white, not in the page grey', () => {
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <MessageItemBody
+                    messageId="m"
+                    projectId="p"
+                    commentText={'| A | B |\n|---|---|\n| 1 | 2 |'}
+                    creatorData={{}}
+                    onAccent={true}
+                />
+            )
+        })
+        const borders = tree.root
+            .findAllByType(View)
+            .map(node => StyleSheet.flatten(node.props.style)?.borderColor)
+            .filter(Boolean)
+        expect(new Set(borders)).toEqual(new Set(['rgba(255, 255, 255, 0.4)']))
+    })
+
+    test('leaves answers in the text tokens', () => {
+        expect(textColors(false).has('#FFFFFF')).toBe(false)
     })
 })
 

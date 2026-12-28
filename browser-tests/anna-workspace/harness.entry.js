@@ -6,7 +6,6 @@ import AnnaShell from '../../components/Anna/AnnaShell'
 import { AnnaPhoneLayoutContext } from '../../components/Anna/AnnaTopStripContext'
 import TopBarMobile from '../../components/TopBar/TopBarMobile/TopBarMobile'
 import AssistantModeButton from '../../components/Anna/AssistantModeButton'
-import SidebarAnnaButton from '../../components/SidebarMenu/SectionsTop/SidebarAnnaButton'
 import AnnaChatNavigationContext from '../../components/Anna/AnnaChatNavigationContext'
 import { AnnaSidebarModeContext } from '../../components/Anna/AnnaShellSidebarContext'
 import AnnaWorkspaceNavigationContext from '../../components/Anna/AnnaWorkspaceNavigationContext'
@@ -190,7 +189,6 @@ function WorkspaceNavigationFixture() {
 }
 function AssistantEntryFixture() {
     const openChat = useContext(AnnaChatNavigationContext)
-    const sidebarMode = useContext(AnnaSidebarModeContext)
     const trackFocus = new URLSearchParams(window.location.search).has('assistantFocus')
     const buttons = (
         <>
@@ -208,14 +206,7 @@ function AssistantEntryFixture() {
             latest: !!log?.clientHeight && log.scrollHeight - log.scrollTop - log.clientHeight < 2,
         }
     }
-    return (
-        <AnnaChatNavigationContext.Provider value={tracked(openChat)}>
-            {buttons}
-            <AnnaSidebarModeContext.Provider value={{ ...sidebarMode, onOpenChat: tracked(sidebarMode.onOpenChat) }}>
-                <SidebarAnnaButton />
-            </AnnaSidebarModeContext.Provider>
-        </AnnaChatNavigationContext.Provider>
-    )
+    return <AnnaChatNavigationContext.Provider value={tracked(openChat)}>{buttons}</AnnaChatNavigationContext.Provider>
 }
 // AT-3356: Alldone's own phone bar, where TopBarContainer draws it (its Home button leads back).
 function PhoneBarFixture() {
@@ -262,15 +253,7 @@ function Fixture() {
             <GlobalOverlayFixture dialog={dialog} notifications={notifications} closeDialog={() => setDialog(false)} />
             <AnnaShell routeId="fixture-note">
                 <WorkspaceNavigationFixture />
-                {/* AT-3356: the sidebar's assistant button, the way from the app into the assistant. */}
-                {new URLSearchParams(window.location.search).has('homeMode') && (
-                    <>
-                        <div style={{ width: 263, paddingTop: 80, background: 'var(--ad-Surface, #ffffff)' }}>
-                            <SidebarAnnaButton />
-                        </div>
-                        <PhoneBarFixture />
-                    </>
-                )}
+                {new URLSearchParams(window.location.search).has('homeMode') && <PhoneBarFixture />}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', background: 'white' }}>
                     <AssistantEntryFixture />
                 </div>

@@ -41,7 +41,10 @@ jest.mock('../TopBar/TopBarMobile/MobileNotificationArea', () => props => (
 ))
 jest.mock('../TopBar/GoldArea', () => props => <div data-testid="gold" data-vertical={String(!!props.vertical)} />)
 jest.mock('../TopBar/ConnectionStatusChip', () => () => null)
-jest.mock('../TopBar/NotificationArea', () => () => null)
+jest.mock('../TopBar/NotificationArea', () => () => <button type="button" data-testid="notifications" />)
+jest.mock('./AnnaGoldMenu', () => ({ onLeaveChat }) => (
+    <button type="button" data-testid="gold-menu" data-anna-keeps-chat="true" onClick={() => onLeaveChat?.({})} />
+))
 const mockHomePresses = []
 jest.mock('../TopBar/HomeButton', () => () => (
     <button type="button" data-testid="home-button" onClick={() => mockHomePresses.push('home')} />
@@ -113,7 +116,7 @@ describe('the strip’s statistics when short of room', () => {
     it('shows everything where it fits, and never an XP bar (AT-3068)', () => {
         room = 600
         render()
-        expect(mockStatistics).toEqual({ compact: false, showTasksStatistics: true })
+        expect(mockStatistics).toEqual({ showGold: false, compact: false, showTasksStatistics: true })
         expect(mockStatistics).not.toHaveProperty('showXp')
     })
 
@@ -121,18 +124,18 @@ describe('the strip’s statistics when short of room', () => {
         // Everything needs 380, with icons 180, without the count 120.
         room = 300
         render()
-        expect(mockStatistics).toEqual({ compact: true, showTasksStatistics: true })
+        expect(mockStatistics).toEqual({ showGold: false, compact: true, showTasksStatistics: true })
 
         resizeTo(350)
         // Not yet the 380 the labels needed: they stay away, so nothing flickers.
-        expect(mockStatistics).toEqual({ compact: true, showTasksStatistics: true })
+        expect(mockStatistics).toEqual({ showGold: false, compact: true, showTasksStatistics: true })
 
         resizeTo(150)
-        expect(mockStatistics).toEqual({ compact: true, showTasksStatistics: false })
+        expect(mockStatistics).toEqual({ showGold: false, compact: true, showTasksStatistics: false })
 
         // One size change takes back every step the side is wide enough for.
         resizeTo(1000)
-        expect(mockStatistics).toEqual({ compact: false, showTasksStatistics: true })
+        expect(mockStatistics).toEqual({ showGold: false, compact: false, showTasksStatistics: true })
     })
 
     it('never takes a step back on a mere re-render', () => {
@@ -146,8 +149,8 @@ describe('the strip’s statistics when short of room', () => {
     })
 })
 
-// Where the strip spans the window, it starts with Alldone's logo, which opens All projects like the
-// sidebar's, in the view the person chose; in Alldone's top bar slot the sidebar's logo is beside it.
+// In the app, where the strip spans the window, it starts with Alldone's logo, which opens All projects like the
+// sidebar's; in Alldone's top bar slot the sidebar's logo is beside it.
 describe('the strip’s logo', () => {
     const logo = () => container.querySelector('.anna-strip-logo')
     const renderWith = props => act(() => root.render(<AnnaTopStrip showTasksStatistics {...props} />))
@@ -161,17 +164,47 @@ describe('the strip’s logo', () => {
         act(() => logo().click())
         expect(mockNavigateToHome).toHaveBeenCalledTimes(1)
     })
+})
 
-    it('keeps the view: unlike the rest of the left side, it does not leave the chat', () => {
-        room = 1000
+// In assistant mode the left belongs to today's tasks, and the gold joins the buttons on the right.
+describe('the task pill in assistant mode', () => {
+    const pill = <button type="button" data-testid="pill" />
+    const find = testId => container.querySelector(`[data-testid="${testId}"]`)
+    const renderWith = props => act(() => root.render(<AnnaTopStrip showTasksStatistics showLogo {...props} />))
+
+    it('replaces the logo and the statistics, with the gold on the right', () => {
+        mockStatistics = null
+        renderWith({ tasksPill: pill })
+        expect(mockStatistics).toBeNull()
+        const left = container.querySelector('.anna-strip-left')
+        expect([...left.children].map(node => node.className)).toEqual(['anna-strip-tasks'])
+        expect(left.contains(find('pill'))).toBe(true)
+        const right = container.querySelector('.anna-strip-right')
+        expect([...right.children].map(node => node.dataset.testid)).toEqual(['gold-menu', 'notifications'])
+        // Plain Alldone has the statistics on the left, and the gold in the same spot, without a menu.
+        renderWith({})
+        expect(mockStatistics).toEqual({ showGold: false, compact: false, showTasksStatistics: true })
+        expect([...right.children].map(node => node.dataset.testid)).toEqual(['gold', 'notifications'])
+        expect(find('pill')).toBeNull()
+    })
+
+    it('leaves the chat for the buttons on the right, not for the pill', () => {
         const onLeaveChat = jest.fn()
-        renderWith({ showLogo: true, onLeaveChat })
-        act(() => logo().click())
-        expect(mockNavigateToHome).toHaveBeenCalled()
+        renderWith({ tasksPill: pill, onLeaveChat })
+        act(() => find('pill').click())
         expect(onLeaveChat).not.toHaveBeenCalled()
-        // Anything else on the left still leaves it.
-        act(() => logo().parentElement.click())
+        act(() => find('notifications').click())
         expect(onLeaveChat).toHaveBeenCalledTimes(1)
+    })
+
+    it('gets a line of its own where the bar floats in the status-bar column', () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 951 })
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 669 })
+        mockInsets = { top: 0, right: 84, bottom: 20, left: 0 }
+        renderWith({ tasksPill: pill })
+        expect(container.querySelector('.anna-strip')).toBeNull()
+        expect(find('pill').closest('.anna-strip-tasks-line')).toBeTruthy()
+        expect(find('status-column-bar').contains(find('pill'))).toBe(false)
     })
 })
 

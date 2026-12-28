@@ -3962,7 +3962,7 @@ export const getDateToMoveTaskInAutoPostpone = (step, isObservedTask) => {
     return date
 }
 
-const getGoalsOrderingDataForProject = async (projectId, assigneeId) => {
+export const getGoalsOrderingDataForProject = async (projectId, assigneeId) => {
     const { openMilestonesByProjectInTasks, doneMilestonesByProjectInTasks, goalsByProjectInTasks, loggedUser } =
         store.getState()
 

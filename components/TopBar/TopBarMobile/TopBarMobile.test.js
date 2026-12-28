@@ -80,6 +80,31 @@ describe('TopBarMobile connection health', () => {
         expect(statistics.findAllByType('QuotaBar')).toHaveLength(1)
     })
 
+    it('starts with the task pill above the chat, with the gold in the row that ⋯ opens', () => {
+        const component = renderer.create(<TopBarMobile tasksPill={<span testID="pill" />} />)
+        const row = () => component.root.findByProps({ testID: 'top-bar-mobile' })
+        const statistics = () => component.root.findByProps({ testID: 'top-bar-mobile-statistics' })
+        const left = () => component.root.findByProps({ testID: 'top-bar-mobile-left' })
+        // Not a thin line while the row is not measured yet.
+        expect(Object.assign({}, ...[left().props.style].flat(Infinity).filter(Boolean)).width).toBe('calc(50% - 52px)')
+        act(() => row().props.onLayout({ nativeEvent: { layout: { width: 360 } } }))
+        expect(left().findAllByProps({ testID: 'pill' })).toHaveLength(1)
+        expect(row().findAllByType('TopBarMobileStatisticArea')).toHaveLength(0)
+        // The pill measures its container, so the area has a width of its own instead of the text's.
+        const style = () => Object.assign({}, ...[left().props.style].flat(Infinity).filter(Boolean))
+        // 16px stay free before Home on a phone, 32px (as on desktop) where the row has the room.
+        expect(style()).toMatchObject({ width: 128, maxWidth: 128 })
+        act(() => row().props.onLayout({ nativeEvent: { layout: { width: 720 } } }))
+        expect(style()).toMatchObject({ width: 292, maxWidth: 292 })
+        // As high as the pill (anna.css), centred in the 56px row.
+        const home = component.root.findByType('HomeButton').props.style.flat(Infinity).filter(Boolean)
+        expect(Object.assign({}, ...home)).toMatchObject({ height: 32, top: 12 })
+        expect(statistics().findAllByType('GoldArea')).toHaveLength(0)
+        mockExpanded = true
+        act(() => component.update(<TopBarMobile tasksPill={<span testID="pill" />} />))
+        expect(statistics().findAllByType('GoldArea')).toHaveLength(1)
+    })
+
     it('caps the left area so Gold never reaches the centred Home button', () => {
         const component = renderer.create(<TopBarMobile />)
         const leftArea = () => component.root.findByProps({ testID: 'top-bar-mobile-left' })

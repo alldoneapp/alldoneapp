@@ -18,6 +18,7 @@ import {
     isOwnChatMessage,
 } from './chatMessageBubble'
 import { isAnnaMessageWorking } from '../../../Anna/annaMessageBubble'
+import { ANNA_THEME_VARIABLES } from '../../../Anna/annaThemeVariables'
 
 const annaCss = fs.readFileSync(path.join(__dirname, '../../../Anna/anna.css'), 'utf8')
 const cssRule = selector => {
@@ -77,6 +78,12 @@ describe('chat message bubbles (AT-3236)', () => {
         )
         expect(other.backgroundColor).toBeTruthy()
         expect(other.backgroundColor).not.toBe(own.backgroundColor)
+    })
+
+    it('uses the same page colours as Assistant Mode', () => {
+        expect(getChatBubbleStyle({ own: false }).backgroundColor).toBe(ANNA_THEME_VARIABLES['--anna-answer'])
+        expect(getChatBubbleStyle({ own: false }).borderColor).toBe(ANNA_THEME_VARIABLES['--anna-answer-border'])
+        expect(getChatBubbleStyle({ own: true }).backgroundColor).toBe(ANNA_THEME_VARIABLES['--anna-own'])
     })
 
     it('uses theme tokens on the page and navy tones in the always-dark popup', () => {

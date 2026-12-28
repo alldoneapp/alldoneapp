@@ -9,7 +9,8 @@ import AssistantThinking3D, { useAssistantThinking3DEnabled } from './AssistantT
 import { useReducedMotion } from '../../../UIComponents/Ghosts/ghostAnimation'
 import { appendAssistantActivity, getAssistantActivityKey } from '../../../../functions/shared/assistantActivityHistory'
 
-import { adaptiveColor, themed } from '../../../../Themes/colorMode'
+import { themed } from '../../../../Themes/colorMode'
+import { CHAT_ANSWER_ACCENT, CHAT_ANSWER_BORDER, CHAT_ANSWER_LABEL, CHAT_ANSWER_SURFACE } from './chatColors'
 import { getGlowPhaseDelays, glowStyles } from './assistantProgressGlow'
 
 const EMPTY_HISTORY = []
@@ -372,7 +373,7 @@ const localStyles = StyleSheet.create({
     // `#DFE7FA` border, which stayed light in dark mode and read as a white outline.
     container: {
         padding: 10,
-        backgroundColor: adaptiveColor('#F4F7FF'),
+        backgroundColor: CHAT_ANSWER_SURFACE,
     },
     compactContainer: { marginTop: 4 },
     darkContainer: {
@@ -405,7 +406,7 @@ const localStyles = StyleSheet.create({
         width: 5,
         height: 5,
         borderRadius: 3,
-        backgroundColor: colors.Primary100,
+        backgroundColor: CHAT_ANSWER_ACCENT,
         marginRight: 7,
     },
     darkLiveDot: { backgroundColor: colors.UtilityBlue200 },
@@ -414,7 +415,7 @@ const localStyles = StyleSheet.create({
         fontSize: 10,
         letterSpacing: 1.2,
         textTransform: 'uppercase',
-        color: '#60739A',
+        color: CHAT_ANSWER_LABEL,
         flexShrink: 1,
     },
     darkHeading: { color: colors.UtilityBlue150 },
@@ -434,7 +435,7 @@ const localStyles = StyleSheet.create({
         paddingVertical: 7,
         marginTop: 3,
         borderRadius: 7,
-        borderLeftColor: colors.Primary100,
+        borderLeftColor: CHAT_ANSWER_ACCENT,
         backgroundColor: themed.Surface,
     },
     darkCurrentStep: { backgroundColor: 'rgba(138, 163, 255, 0.12)', borderLeftColor: colors.UtilityBlue200 },
@@ -444,7 +445,7 @@ const localStyles = StyleSheet.create({
     connector: {
         position: 'absolute',
         width: 1,
-        backgroundColor: adaptiveColor('#D7DFEE'),
+        backgroundColor: CHAT_ANSWER_BORDER,
         left: 7,
         top: 22,
         bottom: -4,

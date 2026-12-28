@@ -17,10 +17,9 @@ export const AnnaShellSidebarContext = createContext(false)
 export const AnnaShellSidebarRoomContext = createContext(false)
 
 /**
- * The Anna button at the top of that sidebar. Null outside AnnaShell.
- * - `name`, `photo`: who answers.
+ * What that sidebar knows about the chat. Null outside AnnaShell. The sidebar has no button for the
+ * assistant (2026-12-28): the one in the middle of the top bar opens it.
  * - `chatShown`: the chat is on screen (alone or with Alldone beside it).
- * - `onOpenChat()`: opens the chat as it was last shown, or goes back to it when it is open.
  * - `onLeaveChat()`: leaves the chat for Alldone, keeping the page; the sidebar calls it when a
  *   project, All projects or a section is picked while Anna is alone on screen.
  */

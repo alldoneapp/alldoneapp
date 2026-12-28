@@ -173,7 +173,7 @@ async function main() {
                 async t => {
                     await t.read('p1')
                     await t.expectView('alldone', 'nothing cleared yet')
-                    await t.page.getByTestId('sidebar-anna-button').click()
+                    await t.page.getByTestId('top-bar-assistant-mode').click()
                     await t.expectView('chat', 'the person opened the assistant')
                     await t.page.evaluate(() => window.__fixture.finishSlowClear())
                     await t.page.waitForTimeout(400)

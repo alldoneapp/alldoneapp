@@ -390,5 +390,7 @@ id whose task has not loaded yet also keeps the old UI; an open focus task alway
 purely local CSS (a pop-in, none under reduced motion): it does **not** claim the once-per-day
 celebration marker or throw confetti, which stay with the boards (`celebrateNewDay`). A listener
 that errors leaves its project loading forever, so the failure mode is the old button, never a
-false celebration. Pinned by `AnnaFocusTask.test.js` (the AT-3057 block) and
+false celebration. Since 2026-12-28 the pill is a button that opens the task list, and it replaces the one pill
+with the focus task and today's number (`web-shell-and-popups.md`, AT-3356), so no "0" stands beside it. Pinned by
+`AnnaFocusTask.test.js` (the AT-3057 block) and
 `utils/Tasks/todayInboxState.test.js`.

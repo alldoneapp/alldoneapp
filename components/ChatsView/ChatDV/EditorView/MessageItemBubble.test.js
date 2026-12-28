@@ -89,6 +89,8 @@ describe('MessageItem chat bubbles (AT-3236)', () => {
         expect(style.backgroundColor).toBeTruthy()
         const bubble = bubbleOf(tree)
         expect(bubble.findByType('MessageItemHeader').props.inBubble).toBe(true)
+        expect(bubble.findByType('MessageItemHeader').props.onAccent).toBe(true)
+        expect(bubble.findByType('MessageItemContent').props.onAccent).toBe(true)
         expect(bubble.findByType('MessageItemContent').props.bodyContainerStyle).toEqual({ marginLeft: 0 })
     })
 
@@ -132,6 +134,7 @@ describe('MessageItem chat bubbles (AT-3236)', () => {
     it('gives the edit composer the full row width while the message is being edited', () => {
         mockActiveChatMessageId = 'comment-1'
         expect(bubbleStyle(renderMessage())).toEqual({ alignSelf: 'stretch' })
+        expect(renderMessage().root.findByType('MessageItemHeader').props.onAccent).toBe(false)
         mockActiveChatMessageId = 'another-message'
         expect(bubbleStyle(renderMessage()).alignSelf).toBe('flex-end')
     })

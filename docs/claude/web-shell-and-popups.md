@@ -317,14 +317,12 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
 - **History (AT-3122, 2026-11-23)**: the default became "Anna on top" (it was simple) and the value
   was written only by the Settings pick, never stamped into user documents.
 
-- **Anna button** (`SectionsTop/SidebarAnnaButton.js`, through `AnnaSidebarModeContext`): one big
-  button at the very top. It opens the chat alone (never Both, see "Both only opens by a click"), and
-  with the chat open it goes back to it (composer focused, latest messages).
-  Marked only while the chat is on screen: filled and framed with Anna alone, a ring around the photo
-  beside Alldone; closed (the chat's ✕ ends assistant mode) it is a plain row with no fill or border.
-  Anna alone has no ✕ (she is a mode, not an
-  overlay, left through the sidebar); Both is in the dropdown of her header (AT-3366, below). In Both each side closes with its ✕ (2026-11-21): the chat's
-  (`anna-chat-close`, AnnaShell's `closeChat`) leaves Alldone alone, the one at the right of the bar above
+- **No Anna button any more** (removed on 2026-12-28, product owner: the button in the middle of the top
+  bar is prominent enough). `AnnaSidebarModeContext` only tells the sidebar whether the chat is on screen
+  and how to leave it. In the app mode ("Home opens" = the tasks) the assistant line is the way into the
+  assistant.
+- **In Both each side closes with its ✕** (2026-11-21): the chat's (`anna-chat-close`, AnnaShell's
+  `closeChat`) leaves Alldone alone, the one at the right of the bar above
   the screen (`anna-screen-close` in `.anna-stage-bar`, "Close %{screen}") leaves Anna alone. Desktop only,
   not when `narrow`. **AT-3308 (2026-12-17, decided with the product owner after IMG_0281):** the chat card
   in Both has no header row (since 2026-12-17's split polish), so its ✕ is a floating 32px glass circle at
@@ -349,14 +347,13 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   Settings item opens), marked on every settings screen. That sidebar therefore leaves the lower
   Settings item out (`LoggedUserSidebarBody`). The advanced sidebar's All projects keeps its rows.
 - **With Anna alone on screen** (`useAnnaAloneSidebar`: the chat open and `AnnaAppShownContext`
-  false) only the Anna button is marked, no project is marked or unfolded (`ProjectSectionList`
+  false) nothing is marked and no project unfolded (`ProjectSectionList`
   renders nothing), and a project or All projects press leaves the chat for Alldone (`onLeaveChat`,
   AnnaShell's `closeChat`) instead of `showAlldone`. Beside Alldone the chat stays, the section is
-  marked and the Anna button only gets a ring around the photo. Anna's own project is not touched
-  (AT-3080).
+  marked. Anna's own project is not touched (AT-3080).
 - **The Home button** in the middle of the desktop strip (`.anna-strip-home`) and the phone bars is the
-  same in every sidebar mode since AT-3356 (see "The saved home mode"). On a phone Anna opens from her
-  button in the phone menu, which only the app's own bar has.
+  same in every sidebar mode since AT-3356 (see "The saved home mode"). It is also the phone's
+  way into the assistant.
 - **The tab card** above the lists (`MainSectionTabsHeader`) shows the section switch and its
   toggle. In All projects it sits below the All projects line, as below a project's line:
   `AllProjectsLine` draws it (required on use, so the line's many importers do not load the tab
@@ -435,7 +432,7 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
 - Keep what ProjectItem imports for this mode (`SectionsTop/useAnnaAloneSidebar.js`) free of heavy
   imports: `AnnaShell.test.js` (which mocks react-redux) imports ProjectItem.
 
-Pinned by `AnnaShell.test.js` ("Anna on top"), `SidebarAnnaButton.test.js`,
+Pinned by `AnnaShell.test.js` ("Anna on top"), `LoggedUserSidebarBody.test.js`,
 `sidebarProjectNavigation.test.js`, `ProjectSectionList.test.js`, `TasksBoards.test.js`,
 `MainSectionTabsHeaderCompact.test.js`, `HeaderPickerArrow.test.js`, `useAnnaChatWidth.test.js`,
 `CustomSideMenu.test.js` and
@@ -505,7 +502,7 @@ assistant in the global project only for the Alldone administrator, for everybod
 project that carries it (`globalAssistantIds`: the line's, then the default, then any), read-only
 with "copy to edit", never the global project (that is "access denied"). The assistant board passes
 the same helper as `onEditAssistant`; its pencil also stays while the sidebar hides the header.
-Assistant mode is entered from the sidebar's assistant button (AT-3356) and the line's enlarge button. `AssistantModeButton` is no
+Assistant mode is entered from the top bar's Home button (AT-3356) and the line's enlarge button. `AssistantModeButton` is no
 longer rendered anywhere but kept for the AT-3034 shell cases in `AnnaShell.test.js`. Pinned by
 `AssistantOptions.test.js`, `AssistantLine.test.js`, `EditAssistantButton.test.js`,
 `openAssistantEditor.test.js` and `OpenTasksAssistantPreConfigTasks.test.js`. The paragraph below
@@ -555,8 +552,8 @@ empty state, clear, Escape, Enter, focus on open at 1280 and none at 390 px).
 panel button (`components/Anna/AssistantModeButton.js`, moved from `TopBar/`) sat at the top left
 of the assistant line's header (`AssistantOptions`, before the assistant-board edit pencil). The
 desktop top bar and the mobile header no longer carry it. The app sidebar's `DefaultAssistantButton` was
-removed on 2026-11-16 in favour of the top bars' switch; since AT-3356 the sidebar has an assistant
-button again and the switch is gone. The line passes its project
+removed on 2026-11-16 in favour of the top bars' switch; since AT-3356 the switch
+is gone too (the sidebar had an assistant button again until 2026-12-28). The line passes its project
 (`assistantModeProjectId`: the line's project, null for `AllProjectsAssistantLine`), and
 `AnnaShell.openChat({ projectId })` selects that project's daily chat in the sidebar, so whoever
 answers there takes over. null or the default project means "Automatic", and an explicit pick of
@@ -704,10 +701,9 @@ leaves no empty box. The assistant board's edit pencil stays visible. Loading sh
 `AssistantLineSkeleton.test.js` and the container-style cases in
 `LastCommentAreaPendingSend.test.js`.
 
-**The saved home mode, the Home button and the sidebar's assistant button (AT-3356, 2026-12-27).**
+**The saved home mode and the Home button (AT-3356, 2026-12-27).**
 Product owner: a person works either "agent first" (assistant mode) or "app first" (app mode); the
-app remembers which, the top bar has one Home button instead of the view switch, and the sidebar
-leads into the assistant. This replaces `AnnaViewSwitch` (removed) and every "switch" in the older
+app remembers which, the top bar has one Home button instead of the view switch. This replaces `AnnaViewSwitch` (removed) and every "switch" in the older
 notes below.
 
 - **The field** is `users/{uid}.homeMode`, `assistant` or `app` (`utils/homeMode.js`,
@@ -723,58 +719,82 @@ notes below.
   or the open tasks of all projects (`goHome`), also from Both. It never changes the mode. The
   open-task badge shows only where Home opens the tasks. Outside AnnaShell (shared links) the context
   is null and Home is the open task list.
+- **Where Home opens the assistant it shows that assistant, not the house** (2026-12-28): avatar and
+  name of `state.defaultAssistant` (the default project's default assistant, whoever answers in the open
+  chat) in the desktop strip (`showName`), only the avatar in the phone bars and the Duo's glass
+  capsules, which have 40px for it. The house stays in the app mode, outside AnnaShell and until the
+  assistants are loaded. Pinned by `HomeButton.test.js`.
 - **Clearing the last unread messages** of the Chats list leads to the same mode (AT-3380): the chat alone,
   or the task list visited last (`annaHomeBridge.js`, `email.md`).
 - **App start**: at a root URL (`/`, login, onboarding, payment return) without an explicit layout the
   saved mode decides the view, once per page load (`applyLaunchLayout`, `utils/annaMode.js`). An opened
-  link keeps its own view. A start never opens Both (see below).
-- **The sidebar's button** (`SidebarAnnaButton`, first row of `LoggedUserSidebarBody`) is back for every
-  account (not for anonymous viewers of shared links). It opens the chat alone. The assistant alone never
-  shows the app's sidebar, on a desktop (`shellSidebar` is off) nor on a phone (AnnaShell's phone bar
-  has no menu button, `showMenu={false}`), so the ways to the app there are "Tasks today" and Alldone in
-  the picker.
-- **"Tasks today"** (`anna-tasks-today`) sits left of the focus task on every device. A phone header up
-  to 480px wide shows an icon instead of the label, so the focus task keeps the room.
-  "Get a focus task" beside it has the same type (13px/500/18px, AT-3374). A header button's `font-*`
-  needs the `.anna-shell .anna-header` prefix: `.anna-shell button { font: inherit }` beats a single
-  class, and the label then falls back to the browser's 16px. Pinned by `annaPhoneHeader.test.js`.
+  link keeps its own view.
+- The assistant alone never shows the app's sidebar, on a desktop (`shellSidebar` is off) nor on a phone
+  (AnnaShell's phone bar has no menu button, `showMenu={false}`), so the ways to the app there are the
+  task pill, the round button over the chat and, for app-first people, Home.
+- **One pill for "Tasks today" and the focus task** (`AnnaFocusTask`, 2026-12-28): focus icon, project
+  tag, task name, the number of open tasks today, chevron; "Tasks today" without a focus task. **The mouse
+  over it unfolds the preview, a click goes straight to All projects** (`onShowAll`, Karsten, same day; the click
+  used to open the preview). It opens after 120ms and closes 250ms after the mouse left both. A tap
+  has no hover, so on touch it always goes to the list and the chevron is hidden (`hover: none`); from the
+  keyboard the arrow down opens the preview. The preview `AnnaTasksPreview`: the focus task and the next five tasks (without a focus task the
+  first five), the buttons to pick a focus task or another one, and "Show all" (`goHome`). A task
+  there becomes the focus task (`updateFocusedTask`, like the list's focus button) and opens in the list at its
+  row (below).
+    - **Order and grouping are the task list's** (All projects): `todayTasksPreview.js` puts the list's own
+      helpers together (`getProjectIdsForAllProjectsTasks`, `sortGoalTasksGorups`, `pinSectionToTop`,
+      `sortTasksByPriority`, `buildWorkflowTaskGroups`, `buildChronologicalCalendarRuns`). Change the
+      list's order there, not in the preview. Near the end of the list the window starts earlier, so it still
+      fills up. Mentions are included and board filters ignored, so it agrees with the number.
+    - **Data** (`useTodayTasksPreview.js`, mounted only while open): not the list's redux store, which the
+      chat does not load reliably, but `getTodayOpenTasksQuery`, the query the sidebar numbers keep open
+      anyway. Goals come from the store or once from Firestore, only for the projects shown.
+    - The project tag's width is a share of the header (`cqi`), never of the pill: the pill is as wide as its
+      content, so a percentage cut short names too.
+    - The text is 13px/500/18px (AT-3374). A header button's `font-*` needs a selector longer than a single
+      class: `.anna-shell button { font: inherit }` beats that, and the text falls back to the browser's 16px.
+    - Pinned by `AnnaFocusTask.test.js`, `AnnaTasksPreview.test.js`, `todayTasksPreview.test.js`,
+      `useTodayTasksPreview.test.js` and `annaPhoneHeader.test.js`.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,
   `annaMode.test.js`, `HomeButton.test.js`, `LoggedUserSidebarBody.test.js`, `ContactsHelper.test.js`
   `HomeMode.test.js` and `browser-tests/at3356` (desktop, phone and the Duo's displays, light and dark).
 
-**Both only opens by a click (AT-3361, 2026-12-27).** Product owner: the app never turns Both on by itself; it
-opens only from a click in the chat (a link, a card, "Open" on what the assistant wants to show, a
-browser takeover, "View Premium") or from Both in the dropdown (AT-3366, below). Everything else that opens
-the assistant opens it alone (`setAnnaLayout('chat')`; `setAnnaMode(true)` means Both, so never use it
-to "open the assistant"):
+**One top bar in assistant mode, and Both by its round button (2026-12-28).** Product owner: no second row under the
+top bar, no chat dropdown. This replaces "Chat and Both in one dropdown" (AT-3366).
 
-- **App start**: a device layout saved as `split` starts as `chat` (`restoreAnnaLayout`), and so does
-  `anna.alldone.app` without a parameter. A reload keeps `?assistant=1`: it changes nothing on screen.
-- **Back and Forward** to an entry left in Both keep the view in front (`onHistoryPop`); an entry left in
-  the chat or in Alldone still opens as it was left.
-- **The sidebar's button and the assistant line** open the chat alone, also after Both was closed.
-- **"Open in assistant mode"** in an embed window shows the app in front in the assistant's one card.
-- **A window that gets wider** (the iPhone Duo unfolds): on a phone the layout is `split` without Both
-  ever being on screen, so AnnaShell's `bothShown` turns it into the assistant alone with the same pane
-  in front. A Both that was on screen before the window shrank does come back.
-- **Alldone's own sidebar** inside the one card (a screen in front) keeps the one card.
+- **The bar**: the task pill on the left, the Home button in the middle, the gold directly left of search.
+  No logo in assistant mode, the pill has its room; 32px stay free between a long task name and Home.
+  The gold has the same place in the app, where the left has the done-task count and the quota
+  (`TopBarStatisticArea showGold={false}`). In assistant mode those two open from the gold
+  (`AnnaGoldMenu`).
+- **The pill looks the same in every bar** (white, blue-grey border) and is never higher than the Home
+  button in the middle: both are 32px. Its look is on `.anna-focus-pill` itself, never on a bar. Only its content gets shorter.
+- **It gets shorter in two steps** (container queries on `anna-tasks`, the pill's side of the bar): up to
+  360px the project is only its colour dot, up to 260px the focus icon and the chevron go too.
+- **Phone**: the pill is in `TopBarMobile`, 16px before Home and 32px from a 480px wide row on
+  (`getPillGap`); gold in the ⋯ menu. On the Duo's inner display, whose bar is a column of glass capsules,
+  the pill has a line of its own above the chat.
+- **Both only opens by a click** (AT-3361's rule; following the window's width was tried and dropped the same
+  day, Karsten: "nur wenn der Button gedrückt wird"). What shows by itself is only the round button at the
+  chat's top right (`anna-open-beside`), as soon as the window has the room (`roomForBoth`). Besides it,
+  something opened from the chat (a link, a card, a search result) still opens beside the chat.
+    - Every way to the assistant opens it alone (`openAssistantLayout`; one that is open keeps its view). An app
+      start after Both does too; a reload of `?assistant=1` keeps Both. Back never turns it on.
+    - `split` can be set without Both on screen (phone, narrow window). When the room appears, `bothShown` turns it
+      into the assistant alone with the same pane in front; a Both that was on screen before comes back.
+- **The pill in Both** opens the task or the task list beside the chat (`showOpenTasks`); with the chat
+  alone it leaves for the app (`goHome`).
+- **One card at a time** (phone, window too narrow for Both): while a VM, an embedded app or the
+  assistant's browser is active, a round button over the chat (`AnnaScreenPicker floating`,
+  `screensButtonShown`) lists the screens. There is nothing to pick otherwise, so it is not shown.
+- **The preview's marks**: a crosshair for the focus task, an empty checkbox for every other one. Both are
+  decoration; a task is ticked off in the list.
 
-Pinned by "Both only opens by a click" in `AnnaShell.test.js`, `annaMode.test.js` and
-`browser-tests/at3356`.
-
-**Chat and Both in one dropdown (AT-3366, 2026-12-27, decided with the product owner).** The round
-two-columns button beside the "Chat" dropdown (`anna-open-both`) is gone. `AnnaScreenPicker` takes
-`views`: Chat and Both head its menu as a list of their own, above "Show on screen" with the screens.
-
-- The menu is the same with Anna alone and in Both, so either is one pick from the other. Each list has
-  its own check mark: in Both, "Both" and the screen beside the chat are both marked; while a screen covers
-  the chat in Anna's one card, only that screen is.
-- The button keeps naming what it did: "Chat" with Anna alone, the screen (e.g. "Alldone") in Both.
-- Chat picked in Both does what the screen's ✕ does and also focuses the chat; both ✕ stay.
-- The `views` show exactly where the button did, and in Both where the ✕ shows (`sidebarCardSwitches`, not
-  `narrow`). A window too narrow for Both, a phone and shared links keep the plain list without Both.
-
-Pinned by "Chat and Both in the dropdown (AT-3366)" in `AnnaShell.test.js` and `browser-tests/at3366`.
+Pinned by "Alldone closed beside the chat" and "Both only opens by a click (folding a phone)" in
+`AnnaShell.test.js`, `annaMode.test.js`, `AnnaTopStrip.test.js`, `AnnaGoldMenu.test.js`,
+`AnnaTasksPreview.test.js`, `annaPhoneHeader.test.js` and `annaScreenPickerStyle.test.js`.
+`browser-tests/at3356`, `at3366` and `anna-workspace` still expect the old header and dropdown in places
+and have to be adapted before their next run.
 
 **Global search over the assistant (AT-3368, 2026-12-27).** Karsten: search pressed in assistant mode
 opens as the normal popup right there; it used to switch to the app first and leave the person there
@@ -801,7 +821,8 @@ after closing. Decided with him: a result opens in Both, and in Both the popup c
   `useModalSizing.test.js` and `GlobalReloadPopups.test.js`, by `searchFunctions.test.js` and by
   `browser-tests/at3368`.
 
-**Desktop strip and two cards (2026-11-15 prototype, "variant C").** Above 760px `AnnaShell`
+**Desktop strip and two cards (2026-11-15 prototype, "variant C").** What this section says about a chat
+header row and its picker is history: see "One top bar in assistant mode" above (2026-12-28). Above 760px `AnnaShell`
 renders `AnnaTopStrip` above everything, in all three views; in plain Alldone a screen with a top
 bar slot shows it there instead (2026-11-16: `AnnaStripSlotContext`; RootView's `TopBarContainer`
 claims it, so the sidebar runs up to the top as it does without AnnaShell; there the strip is a card as
@@ -824,19 +845,18 @@ the labels until AT-3068 removed the XP bar from every top bar, 2026-11-17). The
 shrinks statistics in a strip that has the room; left out, as in TopBar, the flag decides. A render may only add a
 step; a size change of that side (ResizeObserver) takes steps back, one per render while the side
 is as wide as the step needed, so a render can never undo the previous one (an earlier version that
-checked both ways on every render looped). Pinned by `AnnaTopStrip.test.js`. It replaces Alldone's top bar: `TopBarStatisticArea` (gold,
-task statistics, quota/premium) on the left, the Home button in the
+checked both ways on every render looped). Pinned by `AnnaTopStrip.test.js`. It replaces Alldone's top bar: `TopBarStatisticArea` (task statistics,
+quota/premium) on the left, the Home button in the
 middle (AT-3356; the code and tests call the app's view `alldone`), `ConnectionStatusChip` and
-`NotificationArea` on the right. Where the strip spans the window (assistant mode, and screens
+the gold and `NotificationArea` on the right. Where the strip spans the window in the app (screens
 without a top bar slot) it starts with Alldone's logo (`showLogo`, `.anna-strip-logo`), at the 16px
 inset where the sidebar shows its logo in the App view, so the logo stays put across views; like the
-sidebar's it opens All projects (`navigateToHome`), but in the view the person chose: unlike the rest
-of the strip's left side it does not leave the chat (Anna stays Anna; the chat follows All projects
-like any project the person opens). In the slot it has none: the sidebar's is beside it
-(2026-11-16). In assistant mode a click on anything left or right of the Home button except search
-(AT-3368, see "Global search over the assistant" below)
+sidebar's it opens All projects (`navigateToHome`). In assistant mode the task pill has its place
+(2026-12-28). In the slot it has none: the sidebar's is beside it
+(2026-11-16). In assistant mode a click on chats or updates (not on search, AT-3368, nor on the pill and the gold,
+which open popovers)
 first leaves the chat for the app (`leaveChatFromStrip` through `onLeaveChat`, on click capture), so
-gold, statistics, chats and updates act in plain Alldone; it queues no focus move, so a popup keeps
+they act in plain Alldone; it queues no focus move, so a popup keeps
 the focus it takes. Leaving moves the strip into Alldone's top bar slot,
 which remounts it, and the browser re-renders between the click's capture and bubble phases, so the
 strip is held in place (`stripHeld`, released on a `setTimeout`) until the click has reached the
@@ -894,6 +914,7 @@ Alldone is in front in assistant mode (a link from the chat), only Alldone's own
 Home leads back to the chat in assistant mode. The top bar marks Chats or Updates as the current view only while Alldone is on
 screen (`useTopBarViewSelected` in `topBarNavSelection.js`, fed by AnnaShell's `AnnaAppShownContext`):
 back in the assistant, the view still mounted behind the chat is not where the user is. `AnnaFocusTask` (2026-11-16) shows the user's focus task
+(since 2026-12-28 in one pill with today's open tasks, and the link in its preview, see AT-3356 above)
 (`loggedUser.inFocusTaskId`, read through InFocusTaskWatcher's `taskInFocus`) as a task link, at most
 400px wide: the focus icon, then a tag of the task's project (color dot and name, at most 140px and 40% of
 the pill, ellipsis beyond; 2026-11-16; none while the project is not in `loggedUserProjectsMap`). A click leaves the chat for the app's open task list (`goHome`, like App from the chat) and
@@ -917,7 +938,8 @@ window too narrow for both"; the file runs at a 1440px window), `TopBarContainer
 `responsiveLayout.test.js` and `UseCollapsibleSidebar.test.js`. `browser-tests/anna-workspace`
 runs at 1440, 1024 and 390px: Both fits at the first two, the phone shows one card.
 
-**The phone's chat header gives the focus task the room (AT-3056).** On a phone (`mobile`, the
+**The phone's chat header gives the focus task the room (AT-3056; the row is gone since 2026-12-28, see "One
+top bar in assistant mode").** On a phone (`mobile`, the
 `(max-width: 760px)` query) the chat header carries `.anna-header-phone`, and its grid is
 `auto minmax(0, 1fr) auto` instead of `.anna-header-sidebar`'s centred
 `minmax(max-content, 1fr) …`: the sides take what they need and the focus task takes the rest (pill
@@ -938,7 +960,8 @@ AT-3047). Pinned by "the compact phone chat header (AT-3056)" in `AnnaShell.test
 `annaPhoneHeader.test.js` and the AT-3056 case in `AnnaProjectSwitcher.test.js`. Not verified in a
 real browser at 320/360/390/430px yet.
 
-**Both phone header pickers look alike and show their chevron (AT-3056 follow-up, 2026-11-16).**
+**Both phone header pickers look alike and show their chevron (AT-3056 follow-up, 2026-11-16; gone since
+2026-12-28).**
 Decided with the product owner: the avatar alone did not read as a picker, and the screen picker's
 bordered box did not match it. The avatar picker shows the avatar and the 16px down-chevron
 (`.anna-assistant-picker-chevron`, `aria-hidden`); the screen picker shows the chosen view's icon on
@@ -973,7 +996,7 @@ focus, so "no alternative" keeps the current task ("No other open task for today
 due-date change, unfocus feed), like a manual focus change. The swap runs as a focus handoff
 (`startFocusHandoff`), so a focus set by hand meanwhile wins (`'superseded'`, no notice); it is
 online only (`code: 'offline'`); one swap at a time across mounted headers (`busy`). While "Get a
-focus task" or a swap searches, the pill rolls (`phase` `rolling` → `landing` → `idle` in
+focus task" or a swap searches (both buttons are in the pill's preview since 2026-12-28), the pill rolls (`phase` `rolling` → `landing` → `idle` in
 `AnnaFocusTask`): candidate names (reported through the pick's `onCandidates`) slide through a reel
 at 70ms ticks for at least ~1s, it keeps rolling until the new task is actually shown (at most ~3s
 after the answer), slows down over four ticks and the found task drops in with a glow. A radar ping
@@ -1487,6 +1510,17 @@ focus ring is `inset` because the card clips, and the home indicator's room is i
 Notices above the field (offline, error, Gold) keep a 24px side margin. Both and phones are unchanged.
 Pinned by `annaPaneMargins.test.js`.
 
+**The composer has the top bar's grey (2026-12-28).** `--anna-composer-surface` is `GraySidebar`, the strip's
+own token, in light and dark, so the bar and the composer frame the chat. Decided by Karsten from mockups: a
+light blue field looked like one of Anna's answers. It also has the strip's shadow
+(`0 0 6px`, all round; in chat-only mode the card clips it to the top) instead of a line. Focus changes only the ring: 2px in
+`--anna-composer-ring` (`#0C66FF`, dark `#5AACFF`), the fill stays. `.anna-composer-field` re-declares
+`--anna-surface`, so the level bars of a call in the field match it. The messages dissolve at the composer as
+they do at the top (`.anna-messages-fade`, a 0px row with the same 32px gradient as
+`.anna-conversation::before`): the composer has no padding above the field, which cut the messages off along a
+white line, and the log's bottom padding (32px, 36px in chat-only) keeps the last message out of the fade.
+Pinned by `annaPaneMargins.test.js`.
+
 **Anna composer toolbar order (AT-3029, AT-3032).** Like the assistant line's composer:
 `.anna-composer-tools` (left) holds the assistant picker (moved here from the header), +, the model
 button (AT-3162) and **Templates**; `.anna-composer-actions` (right,
@@ -1732,8 +1766,7 @@ header rows and a one-row workflow bar.
   `anna-focus-reel-fast` lasts one tick, so change both together.
 - **Centring:** the reel item is keyed by its **text**, not by the tick. Keyed by the tick, the static
   "Finding a focus task…" restarted its slide-in from above on every tick and so sat above the
-  pill's middle most of the time. The rolling pill without a reroll button pads both sides by
-  12px (`.anna-focus-pill > .anna-focus-task:last-child`).
+  pill's middle most of the time.
 
 ## Centred title on the top project line (AT-3132, 2026-11-23)
 
@@ -1778,9 +1811,9 @@ the "Gold notice (AT-3211)" block of `AnnaConversation.test.js`, and `browser-te
 
 Anna's answers used to be plain text across the whole chat column, with only the user's messages
 in a grey box, and the Thinking card (`AssistantProgress`, `width: 100%`) spanned the column too.
-Now every message is a bubble (decided with the task owner): **Anna on the left in the neutral grey**
-(`--anna-neutral` with `--anna-border`), **the user on the right in the blue tint** (`--anna-tint`
-with a 22% accent border), each with a 4px corner on its sender's top side. Both **fit their content** up
+Now every message is a bubble (decided with the task owner): **Anna on the left in a very light
+blue** (`--anna-answer` with `--anna-answer-border`), **the user on the right in the strong Alldone blue
+with white text** (`--anna-own`, `--anna-own-ink`), each with a 4px corner on its sender's top side. Both **fit their content** up
 to one shared maximum, `--anna-bubble-max`: 85% of the conversation column, 92% when the column
 is 520px or narrower. The breakpoint follows the **conversation column**, not the window, because
 that column is narrow in the desktop sidebar (Both) as well as on a phone. It is a plain-CSS step on
@@ -1788,6 +1821,14 @@ that column is narrow in the desktop sidebar (Both) as well as on a phone. It is
 container gets layout containment, which would make the scroller the containing block of every
 `position: fixed` element inside a message. The custom property is substituted where it is used, so
 its percentages resolve against each bubble's column.
+
+**Colours (2026-12-28).** Until then answers were neutral grey and the user's bubble a light blue tint;
+Karsten found the grey depressing, tried lavender and did not like it, and picked this pair from four
+variants. All of them live in `ChatDV/EditorView/chatColors.js`, which also colours the live activity card
+and the object chats (AT-3236). Text drawn straight on the strong blue is white, small text included (white
+is only 4.8:1 there, so nothing paler fits): `MessageItemBody`, `MessageItemHeader` and `MessageSendStatus`
+take `onAccent`. It is a prop and not a re-declared text token on purpose: cards, tags and attachments
+inside the bubble bring their own light surface and would get white text on it.
 
 The classes come from one helper, `annaMessageBubble.js` (`getAnnaMessageClassName`,
 `isAnnaMessageWorking`): `anna-message-user` or `anna-message-assistant`, plus
@@ -1819,8 +1860,8 @@ The geometry lives once in `components/ChatsView/ChatDV/EditorView/chatMessageBu
 `isAnnaMessageWorking`). These views are React Native styles, so they cannot use `anna.css`; the
 helper repeats its numbers (16px radius, 4px corner on the sender's top side, the
 `clamp(85%, (521px - 100%) * 1000, 92%)` maximum written straight into `maxWidth`) and
-`chatMessageBubble.test.js` reads `anna.css` to keep them equal. Page bubbles use Anna's tokens
-(`Grey200`/`Grey300`, `UtilityBlue100` with a 22% `Primary200` border), so dark mode follows; popup
+`chatMessageBubble.test.js` reads `anna.css` to keep them equal. Page bubbles use the same
+`chatColors.js` pairs as Assistant Mode (pinned against `ANNA_THEME_VARIABLES`), so dark mode follows; popup
 bubbles use `Secondary300`/`Secondary200` (others) and `Primary350` at 40% (own) with a tighter
 10/12px inset. Own = `creatorId === uid && !fromAssistant`.
 
@@ -1848,8 +1889,9 @@ pending, edit mode).
 
 The live activity card (`AssistantProgress`, used by Assistant Mode, every ChatBoard chat, the
 comment popup and both `BotMessagePlaceholder`s) had a hardcoded `#DFE7FA` 1px border that did not
-follow dark mode and read as a white outline. Decided with the task owner: a **blue → violet glow**
-(Alldone blue `#0C66FF`/`#5AACFF`, violet `#8743FF`/`#A16BFF`), a **light arc that travels round the
+follow dark mode and read as a white outline. Decided with the task owner: a **glow in two blues**
+(Alldone blue `#0C66FF`/`#5AACFF`, sky blue `#38A3FF`/`#8FD0FF`; blue → violet until 2026-12-28, when the
+card took the chat's light blue), a **light arc that travels round the
 frame (6s) and a halo that breathes (3.2s)**, and the **workspace frame glows too**.
 
 - Colours and layers live in `components/ChatsView/ChatDV/EditorView/assistantProgressGlow.js`.
@@ -1865,7 +1907,7 @@ frame (6s) and a halo that breathes (3.2s)**, and the **workspace frame glows to
 - Workspace: `.anna-stage.anna-stage-working` keeps its accent bezel and adds a **still**
   `box-shadow: var(--anna-working-glow)` (fades in/out with a 400ms transition). Do not animate it:
   a shadow animation on a box that size repaints the whole Alldone pane every frame. The movement is
-  in the small "… is working here" label (blue → violet `--anna-working-gradient`, white text at
+  in the small "… is working here" label (two deep blues, `--anna-working-gradient`, white text at
   ≥4.8:1, `anna-working-glow-breathe`, off under reduced motion). The variables come from
   `getAnnaWorkingGlowVariables()` through `ANNA_THEME_VARIABLES`.
 

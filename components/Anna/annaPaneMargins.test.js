@@ -2,6 +2,7 @@ const fs = require('fs')
 const path = require('path')
 
 import { CONTENT_MARGIN, CONTENT_MARGIN_TABLET } from '../styles/global'
+import { ANNA_THEME_VARIABLES } from './annaThemeVariables'
 
 // AT-3121: Alldone beside the chat with the "Anna on top" sidebar uses its pane's full width. The main
 // views take their side margins from CSS variables with the old numbers as fallback, and only that
@@ -39,7 +40,7 @@ describe('the main views’ side margins', () => {
             /\.anna-shell\.anna-one-card\.anna-chat-only\s*\{[^}]*--anna-chat-only-margin:\s*max\(clamp\(24px,\s*3\.5%,\s*56px\),\s*calc\(\(100% - 1280px\) \/ 2\)\);/
         )
         expect(css).toMatch(
-            /\.anna-chat-only \.anna-messages\s*\{[^}]*padding:\s*24px max\(36px,\s*calc\(\(100% - 1040px\) \/ 2\)\) 28px;/
+            /\.anna-chat-only \.anna-messages\s*\{[^}]*padding:\s*24px max\(36px,\s*calc\(\(100% - 1040px\) \/ 2\)\) 36px;/
         )
         expect(css).toMatch(/\.anna-chat-only \.anna-composer\s*\{[^}]*max-width:\s*1040px;/)
     })
@@ -53,9 +54,35 @@ describe('the main views’ side margins', () => {
         expect(inCard('> \\.anna-strip')).toMatch(/margin-left:\s*var\(--anna-chat-only-margin\);/)
         expect(inCard('> \\.anna-layout')).toMatch(/margin:\s*20px var\(--anna-chat-only-margin\) 16px;/)
         expect(inCard('\\.anna-composer')).toMatch(/width:\s*100%;\s*max-width:\s*none;/)
-        expect(inCard('\\.anna-composer-field')).toMatch(/border-width:\s*1px 0 0;/)
+        expect(inCard('\\.anna-composer-field')).toMatch(/border-width:\s*0;/)
         expect(inCard('\\.anna-composer-field')).toMatch(/border-radius:\s*20px 20px 13px 13px;/)
         // The card clips, so the focus ring has to be inside the field.
         expect(inCard('\\.anna-composer-field:focus-within')).toMatch(/box-shadow:\s*inset /)
+    })
+
+    it('dissolves the messages at the composer as at the top, with no gap between the two', () => {
+        const rule = selector => css.match(new RegExp(`\\n${selector} \\{([^}]*)\\}`))?.[1] ?? ''
+        const stops = text => text.match(/linear-gradient\(\s*to \w+,([\s\S]*?)\n    \);/)[1]
+        const top = rule('\\.anna-conversation::before')
+        const bottom = rule('\\.anna-messages-fade::before')
+        expect(stops(bottom)).toBe(stops(top))
+        for (const height of [top, bottom]) expect(height).toMatch(/height: 32px;/)
+        expect(rule('\\.anna-messages-fade')).toMatch(/height: 0;/)
+        expect(rule('\\.anna-composer')).toMatch(/padding: 0 0 max\(8px/)
+    })
+
+    it("gives the composer the top bar's grey and shadow, without a line, and marks the focus with the strong blue ring only", () => {
+        const rule = selector => css.match(new RegExp(`\\n\\.anna-composer-field${selector} \\{([^}]*)\\}`))?.[1] ?? ''
+        expect(css).toMatch(/\.anna-strip \{[^}]*background: var\(--ad-GraySidebar, #f5f5f5\);/)
+        expect(ANNA_THEME_VARIABLES['--anna-composer-surface']).toBe('var(--ad-GraySidebar)')
+        expect(rule('')).toMatch(/--anna-surface: var\(--anna-composer-surface\);/)
+        expect(rule('')).toMatch(/background: var\(--anna-surface\);/)
+        const shadow = css.match(/\.anna-chat-only > \.anna-strip \{[^}]*(box-shadow: [^;]*;)/)[1]
+        expect(shadow).toMatch(/0 0 6px/)
+        expect(rule('')).toContain(shadow)
+        expect(rule('')).toMatch(/border: 1px solid transparent;/)
+        expect(rule(':focus-within')).toMatch(/border-color: var\(--anna-composer-ring\);/)
+        expect(rule(':focus-within')).not.toMatch(/background/)
+        expect(css).toMatch(/box-shadow: inset 0 0 0 2px var\(--anna-composer-ring\);/)
     })
 })

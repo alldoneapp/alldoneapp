@@ -40,12 +40,12 @@ const project = {
 }
 
 let root = null
-const ANNA = { name: 'Anna', photo: '', chatShown: false, onOpenChat: () => {}, onLeaveChat: () => {} }
+const ANNA = { chatShown: false, onLeaveChat: () => {} }
 
 const Harness = ({ withSettings }) => (
     <View nativeID="frame" style={{ flexDirection: 'row', backgroundColor: colors.Surface }}>
         <View nativeID="sidebar" style={{ width: 263, height: 760, backgroundColor: '#091E42' }}>
-            {/* What AnnaShell provides on desktop; the button draws only inside it. */}
+            {/* What AnnaShell provides on desktop. */}
             <AnnaSidebarModeContext.Provider value={ANNA}>
                 <LoggedUserSidebarBody navigation={{}} expanded scrollView={{ current: null }} />
             </AnnaSidebarModeContext.Provider>
@@ -110,12 +110,11 @@ window.__render = async ({ stored, anonymous = false, language = 'de', mode = 'l
 
 window.__measure = () => {
     const sidebar = document.getElementById('sidebar')
-    if (!sidebar) return { storedMode: null, annaButton: false, sidebarText: '', settingsText: '', crashed: true }
+    if (!sidebar) return { storedMode: null, sidebarText: '', settingsText: '', crashed: true }
     const settings = document.getElementById('settings')
     const text = node => (node ? node.innerText : '')
     return {
         storedMode: store.getState().loggedUser.sidebarNavigationMode ?? null,
-        annaButton: !!sidebar.querySelector('[data-testid="sidebar-anna-button"]'),
         sidebarText: text(sidebar),
         settingsText: text(settings),
     }

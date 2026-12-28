@@ -32,7 +32,8 @@ import { GLOBAL_SEARCH_BUTTON_DATASET } from '../GlobalSearchAlgolia/globalSearc
 // the rest (statistics, the home button).
 const COLUMN_GROUPS = [{ buttons: 3 }]
 
-export default function NotificationArea() {
+// `fitContent`: as wide as its buttons, for a neighbour on their left (the gold, AnnaTopStrip).
+export default function NotificationArea({ fitContent = false }) {
     const dispatch = useDispatch()
     const showShortcuts = useSelector(state => state.showShortcuts)
     const themeName = useSelector(state => state.loggedUser.themeName)
@@ -87,7 +88,7 @@ export default function NotificationArea() {
     }
 
     return (
-        <View style={localStyles.container}>
+        <View style={[localStyles.container, fitContent && localStyles.fitContent]}>
             <TouchableOpacity
                 style={[localStyles.cog, { marginLeft: 0 }]}
                 onPress={onPressSearch}
@@ -135,6 +136,9 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'flex-end',
+    },
+    fitContent: {
+        width: 'auto',
     },
     cog: {
         alignItems: 'center',

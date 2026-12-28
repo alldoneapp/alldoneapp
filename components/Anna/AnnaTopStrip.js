@@ -10,6 +10,7 @@ import navigateToHome from '../../utils/navigateToHome'
 import HomeButton from '../TopBar/HomeButton'
 import ThemedColors from '../../Themes/ThemedColors'
 import GoldArea from '../TopBar/GoldArea'
+import AnnaGoldMenu from './AnnaGoldMenu'
 import MobileNotificationArea from '../TopBar/TopBarMobile/MobileNotificationArea'
 import StatusColumnBar, { StatusColumnGroup } from '../TopBar/StatusColumn/StatusColumnBar'
 import useStatusColumn from '../TopBar/StatusColumn/useStatusColumn'
@@ -17,16 +18,20 @@ import { STATUS_COLUMN_GOLD_HEIGHT } from '../TopBar/StatusColumn/statusColumnLa
 
 /**
  * Desktop: one row above Alldone and, in assistant mode, above the chat. It replaces Alldone's own
- * top bar there (AnnaTopStripContext; Alldone keeps its desktop sidebar below it): gold, task
- * statistics and quota on the left, search, chats and updates on the right, and in the middle the
- * Home button (AT-3356; it replaced the assistant | App switch), which opens the assistant or the open
- * tasks, by the person's saved mode. In assistant mode a click on anything left or right of it
- * (gold, statistics, chats, updates) first leaves the chat for the app (`onLeaveChat`), and
- * then does what it always does there; search opens over the assistant instead (AT-3368). `showTasksStatistics`: the done-task count, where the window
- * has the room. Where the strip spans the window
- * (`showLogo`: assistant mode, and screens without a top bar slot) it starts with Alldone's logo, at
- * the spot where the sidebar shows it in the App view; like the sidebar's, it opens All projects,
- * but keeps the view: in Anna or Both it does not leave the chat.
+ * top bar there (AnnaTopStripContext; Alldone keeps its desktop sidebar below it): search, chats and
+ * updates on the right, and in the middle the Home button (AT-3356), which opens the assistant (then it
+ * shows the default assistant's avatar and name) or the open tasks, by the person's saved mode.
+ *
+ * The gold stands left of search in every view. In the app the left has the done-task count
+ * (`showTasksStatistics`: where the window has the room) and the quota. In assistant mode (`tasksPill`) it
+ * has the pill with the focus task and today's open tasks instead, and those two open from the gold
+ * (AnnaGoldMenu); the chat has no row of its own below the strip. A click on chats or updates first
+ * leaves the chat for the app there (`onLeaveChat`) and then does what it always does; search opens over
+ * the assistant instead (AT-3368), and the pill and the gold open their popovers.
+ *
+ * In the app, on a screen without a top bar slot, the strip spans the window (`showLogo`) and starts with
+ * Alldone's logo, at the spot where the sidebar shows it otherwise; like the sidebar's, it opens All
+ * projects. In assistant mode the task pill has that room (2026-12-28).
  */
 // How many things the statistics can give up when short of room (see `squeeze`).
 const STATISTICS_STEPS = 2
@@ -48,16 +53,16 @@ export default function AnnaTopStrip(props) {
     return <AnnaStripRow {...props} />
 }
 
-// In the column: everything but Home and search belongs to the app, so in assistant mode it leaves the
-// chat first, as the strip's sides do. The logo stays out: the sidebar has it.
-function AnnaStripColumn({ column, onLeaveChat }) {
+// In the column: everything but Home, search and ⋯ belongs to the app, so in assistant mode it leaves
+// the chat first, as the strip's buttons do. The logo stays out: the sidebar has it.
+function AnnaStripColumn({ column, onLeaveChat, tasksPill }) {
     const buttonStyle = {
         width: column.buttonSize,
         height: column.buttonSize,
         borderRadius: column.buttonSize / 2,
         backgroundColor: 'transparent',
     }
-    return (
+    const bar = (
         <StatusColumnBar
             top={column.top}
             right={column.right}
@@ -77,9 +82,16 @@ function AnnaStripColumn({ column, onLeaveChat }) {
             )}
         </StatusColumnBar>
     )
+    // No bar is left for the task pill: it gets a line of its own above the chat.
+    return (
+        <>
+            {bar}
+            {!!tasksPill && <div className="anna-strip-tasks anna-strip-tasks-line">{tasksPill}</div>}
+        </>
+    )
 }
 
-function AnnaStripRow({ showLogo = false, onLogoClick, showTasksStatistics, onLeaveChat }) {
+function AnnaStripRow({ showLogo = false, showTasksStatistics, onLeaveChat, tasksPill }) {
     const dispatch = useDispatch()
     const strip = useRef(null)
     // TasksStatisticsArea and the connection chip size themselves from the top bar's width,
@@ -107,9 +119,12 @@ function AnnaStripRow({ showLogo = false, onLogoClick, showTasksStatistics, onLe
     const squeezeNow = useRef(squeeze)
     squeezeNow.current = squeeze
     const relaxing = useRef(false)
+    const hasTasksPill = useRef(false)
+    hasTasksPill.current = !!tasksPill
     const checkStatistics = sizeChanged => {
         const node = left.current
-        if (!node) return
+        // The task pill shortens its own text; only the statistics give things up.
+        if (!node || hasTasksPill.current) return
         const step = squeezeNow.current
         const room = node.clientWidth
         if (sizeChanged) relaxing.current = true
@@ -130,37 +145,41 @@ function AnnaStripRow({ showLogo = false, onLogoClick, showTasksStatistics, onLe
         return () => observer.disconnect()
     }, [])
 
-    // The logo keeps the view the person chose; everything else on the left belongs to the app.
-    const leaveChatUnlessLogo = event => {
-        if (!event.target.closest?.('.anna-strip-logo')) onLeaveChat?.(event)
-    }
-
     return (
         <div className="anna-strip" ref={strip} data-testid="anna-top-strip">
-            <div className="anna-strip-left" ref={left} onClickCapture={leaveChatUnlessLogo}>
-                {showLogo && (
+            <div className="anna-strip-left" ref={left}>
+                {showLogo && !tasksPill && (
                     <button
                         type="button"
                         className="anna-strip-logo"
                         aria-label="Alldone.app"
                         title="Alldone.app"
-                        onClick={() => (onLogoClick ? onLogoClick() : navigateToHome(dispatch))}
+                        onClick={() => navigateToHome(dispatch)}
                     >
                         <Icon size={24} name="logo" color={colors.Primary100} />
                     </button>
                 )}
-                <TopBarStatisticArea
-                    compact={squeeze >= 1}
-                    showTasksStatistics={!!showTasksStatistics && squeeze < 2}
-                />
+                {tasksPill ? (
+                    <div className="anna-strip-tasks">{tasksPill}</div>
+                ) : (
+                    <TopBarStatisticArea
+                        showGold={false}
+                        compact={squeeze >= 1}
+                        showTasksStatistics={!!showTasksStatistics && squeeze < 2}
+                    />
+                )}
             </div>
             <div className="anna-strip-home">
-                <HomeButton color={ThemedColors.Primary300} />
+                <HomeButton color={ThemedColors.Primary300} showName />
             </div>
             <div className="anna-strip-right" onClickCapture={onLeaveChat}>
                 <ConnectionStatusChip />
-                <NotificationArea />
+                {tasksPill ? <AnnaGoldMenu onLeaveChat={onLeaveChat} /> : <GoldArea containerStyle={goldStyle} />}
+                <NotificationArea fitContent />
             </div>
         </div>
     )
 }
+
+// With the row's 4px gap, the distance the buttons on the right have to each other.
+const goldStyle = { marginRight: 12 }

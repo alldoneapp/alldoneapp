@@ -1,5 +1,6 @@
 import { colors } from '../../../styles/global'
 import { alphaColor } from '../../../../Themes/colorMode'
+import { CHAT_ANSWER_BORDER, CHAT_ANSWER_SURFACE, CHAT_OWN_SURFACE } from './chatColors'
 import { isAnnaMessageWorking } from '../../../Anna/annaMessageBubble'
 
 // AT-3236: the object chats (ChatBoard → MessageItem: task, goal, note, contact and topic chats)
@@ -28,14 +29,14 @@ export const isChatBubbleWorking = isAnnaMessageWorking
 export const isOwnChatMessage = (message, userId) =>
     !!userId && !!message && message.creatorId === userId && !message.fromAssistant
 
-// Page palette: Assistant Mode's tokens (annaThemeVariables.js: --anna-neutral / --anna-border for
-// the assistant, --anna-tint with a 22% accent border for the user), so light and dark mode follow.
+// Page palette: the same colours as Assistant Mode (chatColors.js, --anna-answer / --anna-own), each a
+// light/dark pair. On your own bubble the content is drawn with `onAccent` (white text).
 // Popup palette: the comment popup is always dark navy (Secondary400) in both modes, so its bubbles
 // are the same shapes in navy tones: a lighter navy on the left, a blue one for your own.
 const PALETTES = {
     page: {
-        other: { backgroundColor: colors.Grey200, borderColor: colors.Grey300 },
-        own: { backgroundColor: colors.UtilityBlue100, borderColor: alphaColor(colors.Primary200, 0.22) },
+        other: { backgroundColor: CHAT_ANSWER_SURFACE, borderColor: CHAT_ANSWER_BORDER },
+        own: { backgroundColor: CHAT_OWN_SURFACE, borderColor: CHAT_OWN_SURFACE },
         padding: { paddingVertical: 12, paddingHorizontal: 16 },
     },
     popup: {

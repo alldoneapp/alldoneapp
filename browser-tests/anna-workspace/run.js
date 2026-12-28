@@ -899,11 +899,11 @@ async function checkActivityNotices(page, width) {
     const wide = width > 760
     await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1`)
     await page.getByLabel('Message Carl Code Mentor').waitFor()
-    const tasksToday = page.getByTestId('anna-tasks-today')
-    // "Tasks today" is in the chat's header row; Both has none, Alldone beside the chat shows the tasks.
+    const tasksToday = page.getByTestId('anna-tasks-pill')
+    // The task pill is in the chat's header row; Both has none, Alldone beside the chat shows the tasks.
     if (wide) assert.equal(await tasksToday.count(), 0)
     else {
-        assert.equal(await tasksToday.getAttribute('aria-label'), '20 open tasks today')
+        assert.equal(await tasksToday.getAttribute('aria-label'), '20 open tasks today. Open task list')
         assert.equal(await tasksToday.locator('.anna-tasks-today-count').textContent(), '20')
     }
     await page.evaluate(() => {
@@ -958,11 +958,9 @@ async function checkActivityNotices(page, width) {
         assert.equal(await tasksToday.locator('.anna-tasks-today-count').textContent(), '123')
         const header = await page.locator('.anna-header').boundingBox()
         const tasks = await tasksToday.boundingBox()
-        const focus = await page.locator('.anna-focus-get').boundingBox()
         const picker = await page.locator('.anna-header-picker').boundingBox()
-        assert.ok(tasks.x >= header.x, 'The task count starts inside the header')
-        assert.ok(tasks.x + tasks.width <= focus.x, 'The count does not reach the focus task')
-        assert.ok(focus.x + focus.width <= picker.x, 'The focus task does not reach the picker')
+        assert.ok(tasks.x >= header.x, 'The task pill starts inside the header')
+        assert.ok(tasks.x + tasks.width <= picker.x, 'The task pill does not reach the picker')
         assert.ok(picker.x + picker.width <= header.x + header.width, 'The picker stays inside the header (AT-3045)')
     }
     assert.deepEqual(await chatOverflow(page), { overflow: 0 }, 'Nothing is wider than the chat card')
@@ -1079,9 +1077,9 @@ async function checkAssistantOpenFocus(page, width) {
     await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1&assistantFocus=1`)
     await page.getByLabel('Message Carl Code Mentor').waitFor({ state: 'visible' })
     await page.waitForFunction(() => !!localStorage.getItem('alldone.annaConversation.v1:demo:p1'))
-    for (const entry of ['top-bar', 'sidebar']) {
+    for (const entry of ['top-bar']) {
         await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=0&assistantFocus=1`)
-        const button = page.getByTestId(entry === 'top-bar' ? 'top-bar-assistant-mode' : 'sidebar-anna-button')
+        const button = page.getByTestId('top-bar-assistant-mode')
         const open = async () => {
             await page.evaluate(() => (window.__assistantOpeningTap = null))
             if (mobile) await button.tap()

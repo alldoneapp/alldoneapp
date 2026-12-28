@@ -12,6 +12,7 @@ import { DV_TAB_ASSISTANT_CUSTOMIZATIONS } from '../../../../utils/TabNavigation
 import { getAssistantProjectId } from '../../../AdminPanel/Assistants/assistantsHelper'
 import EmailNewBadge from '../../../Tags/EmailNewBadge'
 import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
+import { CHAT_OWN_TEXT } from './chatColors'
 import MessageSendStatus from './MessageSendStatus'
 import { withMcpActorLabel } from '../../../../utils/mcpActorLabel'
 
@@ -27,8 +28,12 @@ export default function MessageItemHeader({
     linkedEmailNew,
     // AT-3236: drawn at the top of a chat bubble, whose inset replaces the row's top margin.
     inBubble = false,
+    // On the strong blue of your own bubble: white name, time and icons.
+    onAccent = false,
 }) {
     const dispatch = useDispatch()
+    const ink = onAccent && localStyles.onAccent
+    const iconColor = onAccent ? CHAT_OWN_TEXT : colors.Text03
 
     const { lastChangeDate, creatorId, isVoiceTranscription, source } = message
 
@@ -96,19 +101,19 @@ export default function MessageItemHeader({
                 ) : (
                     <Image source={photoURL} style={localStyles.userImage} />
                 )}
-                <Text style={localStyles.userName} numberOfLines={1}>
+                <Text style={[localStyles.userName, ink]} numberOfLines={1}>
                     {withMcpActorLabel(displayName, message)}
                 </Text>
             </TouchableOpacity>
             {editDisabled ? (
                 <>
-                    <Text style={localStyles.datetime}> • {parseLastEdited(serverTime, accurateTime)}</Text>
+                    <Text style={[localStyles.datetime, ink]}> • {parseLastEdited(serverTime, accurateTime)}</Text>
                     {isVoiceTranscription && (
                         <View style={localStyles.voiceIndicator}>
-                            <Icon name="mic" size={12} color={colors.Text03} />
+                            <Icon name="mic" size={12} color={iconColor} />
                         </View>
                     )}
-                    {source === 'whatsapp' && <Text style={localStyles.sourceLabel}> • WhatsApp</Text>}
+                    {source === 'whatsapp' && <Text style={[localStyles.sourceLabel, ink]}> • WhatsApp</Text>}
                 </>
             ) : (
                 <TouchableOpacity
@@ -118,28 +123,29 @@ export default function MessageItemHeader({
                     hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
                     accessibilityLabel="Edit message"
                 >
-                    <Text style={localStyles.datetime}> • {parseLastEdited(serverTime, accurateTime)}</Text>
+                    <Text style={[localStyles.datetime, ink]}> • {parseLastEdited(serverTime, accurateTime)}</Text>
                     {isVoiceTranscription && (
                         <View style={localStyles.voiceIndicator}>
-                            <Icon name="mic" size={12} color={colors.Text03} />
+                            <Icon name="mic" size={12} color={iconColor} />
                         </View>
                     )}
-                    {source === 'whatsapp' && <Text style={localStyles.sourceLabel}> • WhatsApp</Text>}
-                    <View style={localStyles.editButton}>
-                        <Icon name="edit-2" size={12} color={colors.Text03} />
+                    {source === 'whatsapp' && <Text style={[localStyles.sourceLabel, ink]}> • WhatsApp</Text>}
+                    <View style={[localStyles.editButton, onAccent && { opacity: 1 }]}>
+                        <Icon name="edit-2" size={12} color={iconColor} />
                     </View>
                 </TouchableOpacity>
             )}
             {linkedEmailNew && <EmailNewBadge propStyles={localStyles.linkedEmailNewBadge} />}
             {/* In a bubble MessageItem shows the queued note on its own line (AT-3236). */}
             {!(inBubble && message.pendingSend?.status === 'queued') && (
-                <MessageSendStatus pendingSend={message.pendingSend} style={{ marginLeft: 8 }} />
+                <MessageSendStatus onAccent={onAccent} pendingSend={message.pendingSend} style={{ marginLeft: 8 }} />
             )}
         </View>
     )
 }
 
 const localStyles = StyleSheet.create({
+    onAccent: { color: CHAT_OWN_TEXT },
     title: {
         flexDirection: 'row',
         alignItems: 'center',

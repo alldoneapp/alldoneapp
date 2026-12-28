@@ -115,7 +115,6 @@ async function main() {
                 { ...testCase, language }
             )
             const label = `${testCase.name} (${language}, stored ${JSON.stringify(m.storedMode)})`
-            check(`${label}: Anna button ${testCase.anna ? 'shown' : 'not shown'}`, m.annaButton === testCase.anna)
             // "Anna on top" ends a project's sections with its settings; the simple sidebar has no such row.
             const projectSettings = /Projekteinstellungen|Project Settings/i.test(m.sidebarText)
             check(

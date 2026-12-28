@@ -12,6 +12,7 @@ import GoldArea from '../GoldArea'
 import { PLAN_STATUS_PREMIUM } from '../../Premium/PremiumHelper'
 import { SELECTED_TOP_BAR_ICON_COLOR } from '../topBarNavSelection'
 import { PAGE_PALETTE_SCOPE_ATTRIBUTE } from '../../../Themes/colorMode'
+import { KEEPS_CHAT_DATASET } from '../../Anna/annaKeepsChat'
 import './statusColumnMorePanel.css'
 
 /**
@@ -74,6 +75,7 @@ export default function StatusColumnMoreButton({
                 style={[style, open && selectedStyle]}
                 onPress={() => setOpen(value => !value)}
                 accessible={false}
+                dataSet={KEEPS_CHAT_DATASET}
                 testID="top-bar-more-button"
             >
                 <Icon size={24} name={'more-vertical'} color={open ? SELECTED_TOP_BAR_ICON_COLOR : color} />

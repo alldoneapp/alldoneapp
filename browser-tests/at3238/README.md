@@ -21,7 +21,7 @@ For each scene in light and dark mode, with and without `prefers-reduced-motion`
 - the keyframes animate only `opacity` (halo) and `transform` (arc), and the arc really turns;
   under reduced motion both are off and the glow stands still, still visible;
 - the current step keeps `aria-live="polite"` and at least 4.5:1 text contrast;
-- in Assistant Mode the working workspace frame glows, the label has the blue → violet gradient
+- in Assistant Mode the working workspace frame glows, the label has the two-blue gradient
   with white text and `role="status"`, and its glow breathes (not under reduced motion).
 
 Screenshots land in `.build/screenshots/` (full scenes, close-ups of every card, and four frames

@@ -4,6 +4,7 @@ import { commentOutbox } from '../../../../utils/backends/Chats/commentOutbox'
 import { translate } from '../../../../i18n/TranslationService'
 import global, { colors } from '../../../styles/global'
 import Icon from '../../../Icon'
+import { CHAT_OWN_TEXT } from './chatColors'
 
 export const MESSAGE_QUEUED_LABEL = 'Queued. Sends when the current answer is finished.'
 
@@ -23,6 +24,8 @@ const removeQueued = pendingSend => commentOutbox.remove(pendingSend.userId, pen
 export default function MessageSendStatus({
     pendingSend,
     dark = false,
+    // On the strong blue of your own bubble (the inline status only; the queued note is a card).
+    onAccent = false,
     style,
     label: statusLabel,
     onSendNow,
@@ -32,8 +35,8 @@ export default function MessageSendStatus({
     if (!pendingSend) return null
     const failed = pendingSend.status === 'failed'
     const queued = pendingSend.status === 'queued'
-    const color = dark ? colors.Text04 : colors.Text03
-    const actionColor = dark ? colors.Text04 : colors.UtilityBlue125
+    const color = onAccent ? CHAT_OWN_TEXT : dark ? colors.Text04 : colors.Text03
+    const actionColor = onAccent ? CHAT_OWN_TEXT : dark ? colors.Text04 : colors.UtilityBlue125
     const label = queued
         ? translate(MESSAGE_QUEUED_LABEL)
         : statusLabel ||

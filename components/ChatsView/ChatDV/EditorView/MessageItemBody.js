@@ -36,6 +36,7 @@ import { isAwaitingVmInteraction as hasAwaitingVmInteraction, showsAssistantLive
 import AssistantProgress from './AssistantProgress'
 import StopAssistantRunButton from './StopAssistantRunButton'
 import EmailFollowUpReminderLink from './EmailFollowUpReminderLink'
+import { CHAT_OWN_FILL, CHAT_OWN_LINE, CHAT_OWN_TEXT } from './chatColors'
 
 // Helper to check if a comment contains block/special elements that cannot be rendered inline
 const containsBlockOrSpecialElements = text => {
@@ -93,7 +94,15 @@ export default function MessageItemBody({
     onArchiveLinkedEmail,
     canArchiveLinkedEmail,
     containerStyle,
+    // Drawn straight on the strong blue of your own bubble: white text, translucent fills. Tags, cards
+    // and attachments bring their own surface and keep their colours.
+    onAccent = false,
 }) {
+    const ink = onAccent && onAccentStyles.text
+    const lineStyle = onAccent && onAccentStyles.line
+    const textStyle = onAccent ? [localStyles.text, ink] : localStyles.text
+    const iconColor = onAccent ? CHAT_OWN_TEXT : colors.Text03
+
     // Surface a one-tap unsubscribe next to the Archive button for incoming
     // informational emails that carry List-Unsubscribe metadata. Null when the
     // email has no safe unsubscribe destination, so the control stays hidden.
@@ -121,6 +130,9 @@ export default function MessageItemBody({
     // Strip leading whitespace so a status block appended before any answer text streamed
     // (e.g. a tool that runs immediately) doesn't render with a large blank gap above it.
     const loadingText = typeof commentText === 'string' ? commentText.replace(/^\s+/, '') : commentText
+
+    // CodeText and QuotedText take their colours as props (as the comment popup passes them).
+    const blockColors = onAccent ? { backgroundColor: CHAT_OWN_FILL, textColor: CHAT_OWN_TEXT } : null
 
     // Process the content
     const processedContent = divideQuotedText(commentText, 'quote')
@@ -256,7 +268,7 @@ export default function MessageItemBody({
                 style={[localStyles.tableScroller, !isLastLine && { marginBottom: 16 }]}
                 contentContainerStyle={localStyles.tableScrollerContent}
             >
-                <View style={localStyles.tableContainer}>
+                <View style={[localStyles.tableContainer, lineStyle]}>
                     {line.rows.map((row, rowIndex) => {
                         const isHeaderRow = rowIndex === 0
 
@@ -268,6 +280,7 @@ export default function MessageItemBody({
                                     const cellTextStyle = [
                                         localStyles.tableCellText,
                                         isHeaderRow && localStyles.tableHeaderText,
+                                        ink,
                                         { textAlign },
                                     ]
 
@@ -277,6 +290,8 @@ export default function MessageItemBody({
                                             style={[
                                                 localStyles.tableCell,
                                                 isHeaderRow && localStyles.tableHeaderCell,
+                                                lineStyle,
+                                                onAccent && isHeaderRow && onAccentStyles.fill,
                                                 { width },
                                             ]}
                                         >
@@ -304,7 +319,14 @@ export default function MessageItemBody({
             const firstItemInsideItem = firstItem && subIndex === 0
             const lastItemInsideItem = lastItem && subIndex === textData.length - 1
             if (data.type === 'code') {
-                return <CodeText key={`text-${subIndex}`} lastItem={lastItemInsideItem} text={data.text} />
+                return (
+                    <CodeText
+                        key={`text-${subIndex}`}
+                        lastItem={lastItemInsideItem}
+                        text={data.text}
+                        {...blockColors}
+                    />
+                )
             } else {
                 const processedLines = parseMarkdownLines(data.text)
                 return processedLines.map((line, lineIndex) => {
@@ -317,11 +339,15 @@ export default function MessageItemBody({
                         return (
                             <View
                                 key={`hr-${lineIndex}`}
-                                style={[localStyles.horizontalRule, !isLastLine && { marginBottom: 16 }]}
+                                style={[
+                                    localStyles.horizontalRule,
+                                    onAccent && onAccentStyles.rule,
+                                    !isLastLine && { marginBottom: 16 },
+                                ]}
                             />
                         )
                     } else if (/^h[1-6]$/.test(line.type)) {
-                        const headingStyle = localStyles[`header${line.type.substring(1)}`]
+                        const headingStyle = [localStyles[`header${line.type.substring(1)}`], ink]
                         const hasPrecedingContent = hasContentBeforeLine(
                             processedLines,
                             lineIndex,
@@ -343,22 +369,18 @@ export default function MessageItemBody({
                     } else if (line.type === 'bullet') {
                         return (
                             <View key={`bullet-${lineIndex}`} style={[localStyles.bulletContainer, marginStyle]}>
-                                <Text style={localStyles.bulletPoint}>•</Text>
+                                <Text style={[localStyles.bulletPoint, ink]}>•</Text>
                                 <View style={localStyles.bulletContent}>
-                                    <Text style={localStyles.text}>
-                                        {renderFormattedText(line.segments, localStyles.text)}
-                                    </Text>
+                                    <Text style={textStyle}>{renderFormattedText(line.segments, textStyle)}</Text>
                                 </View>
                             </View>
                         )
                     } else if (line.type === 'numbered') {
                         return (
                             <View key={`numbered-${lineIndex}`} style={[localStyles.bulletContainer, marginStyle]}>
-                                <Text style={localStyles.numberedPoint}>{line.number}.</Text>
+                                <Text style={[localStyles.numberedPoint, ink]}>{line.number}.</Text>
                                 <View style={localStyles.bulletContent}>
-                                    <Text style={localStyles.text}>
-                                        {renderFormattedText(line.segments, localStyles.text)}
-                                    </Text>
+                                    <Text style={textStyle}>{renderFormattedText(line.segments, textStyle)}</Text>
                                 </View>
                             </View>
                         )
@@ -369,20 +391,21 @@ export default function MessageItemBody({
                                     <Icon
                                         name={line.checked ? 'square-check' : 'square'}
                                         size={16}
-                                        color={line.checked ? colors.Primary100 : colors.Text03}
+                                        color={line.checked && !onAccent ? colors.Primary100 : iconColor}
                                     />
                                 </View>
                                 <View style={localStyles.bulletContent}>
                                     <Text
                                         style={[
-                                            localStyles.text,
+                                            textStyle,
                                             line.checked && {
                                                 textDecorationLine: 'line-through',
                                                 color: colors.Text03,
                                             },
+                                            ink,
                                         ]}
                                     >
-                                        {renderFormattedText(line.segments, localStyles.text)}
+                                        {renderFormattedText(line.segments, textStyle)}
                                     </Text>
                                 </View>
                             </View>
@@ -392,8 +415,8 @@ export default function MessageItemBody({
                         if (!containsBlockOrSpecialElements(line.text)) {
                             const segments = parseInlineFormatting(line.text)
                             return (
-                                <Text key={`text-${lineIndex}`} style={[localStyles.text, marginStyle]}>
-                                    {renderFormattedText(segments, localStyles.text)}
+                                <Text key={`text-${lineIndex}`} style={[textStyle, marginStyle]}>
+                                    {renderFormattedText(segments, textStyle)}
                                 </Text>
                             )
                         }
@@ -403,7 +426,7 @@ export default function MessageItemBody({
                                 key={`text-${lineIndex}`}
                                 comment={line.text}
                                 containerStyle={marginStyle}
-                                entryStyle={localStyles.text}
+                                entryStyle={textStyle}
                                 projectId={projectId}
                                 inChat={true}
                             />
@@ -462,7 +485,13 @@ export default function MessageItemBody({
 
                         if (type === 'quote') {
                             return (
-                                <QuotedText key={index} projectId={projectId} lastItem={lastItem} quotedText={text} />
+                                <QuotedText
+                                    key={index}
+                                    projectId={projectId}
+                                    lastItem={lastItem}
+                                    quotedText={text}
+                                    {...blockColors}
+                                />
                             )
                         } else {
                             return renderTextContent(text, firstItem, lastItem)
@@ -507,13 +536,13 @@ export default function MessageItemBody({
                                     onwards and the spinner only covers a state the user never
                                     normally reaches. */}
                                 {linkedEmailArchived ? (
-                                    <Icon name="check" size={14} color={colors.Text03} />
+                                    <Icon name="check" size={14} color={iconColor} />
                                 ) : linkedEmailArchiving ? (
-                                    <ActivityIndicator size="small" color={colors.Text03} />
+                                    <ActivityIndicator size="small" color={iconColor} />
                                 ) : (
-                                    <Icon name="archive" size={14} color={colors.Text03} />
+                                    <Icon name="archive" size={14} color={iconColor} />
                                 )}
-                                <Text style={localStyles.linkedEmailButtonText}>
+                                <Text style={[localStyles.linkedEmailButtonText, ink]}>
                                     {translate(linkedEmailArchived ? 'Archived' : 'Archive email')}
                                 </Text>
                             </TouchableOpacity>
@@ -523,8 +552,10 @@ export default function MessageItemBody({
                                     onPress={() => openUrlInNewTab(linkedEmailUnsubscribeUrl)}
                                     accessibilityLabel={translate('Unsubscribe')}
                                 >
-                                    <Icon name="slash" size={14} color={colors.Text03} />
-                                    <Text style={localStyles.linkedEmailButtonText}>{translate('Unsubscribe')}</Text>
+                                    <Icon name="slash" size={14} color={iconColor} />
+                                    <Text style={[localStyles.linkedEmailButtonText, ink]}>
+                                        {translate('Unsubscribe')}
+                                    </Text>
                                 </TouchableOpacity>
                             )}
                         </View>
@@ -733,4 +764,11 @@ const localStyles = StyleSheet.create({
         color: colors.Text01,
         fontWeight: '600',
     },
+})
+
+const onAccentStyles = StyleSheet.create({
+    text: { color: CHAT_OWN_TEXT },
+    line: { borderColor: CHAT_OWN_LINE },
+    fill: { backgroundColor: CHAT_OWN_FILL },
+    rule: { backgroundColor: CHAT_OWN_LINE },
 })

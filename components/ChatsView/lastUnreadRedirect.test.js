@@ -935,11 +935,17 @@ describe('runWithLastUnreadRedirect (the app instance)', () => {
 
     // AT-3380: the "Home opens" setting decides, whatever view the messages were cleared in.
     describe('the home it leads to (AT-3380)', () => {
-        const makeShell = (appShown = true) => ({
-            isAppShown: jest.fn(() => appShown),
-            openAssistant: jest.fn(),
-            leaveChat: jest.fn(),
-        })
+        // `beside`: the assistant opens with Alldone beside it, not alone.
+        const makeShell = (appShown = true, beside = false) => {
+            const shell = {
+                isAppShown: jest.fn(() => appShown),
+                openAssistant: jest.fn(() => {
+                    appShown = beside
+                }),
+                leaveChat: jest.fn(),
+            }
+            return shell
+        }
         const ALL_PROJECTS_TASKS = [
             { type: 'hide' },
             { type: 'allProjectsTasks', options: { taskViewToggleIndex: 0, taskViewToggleSection: 'Open' } },
@@ -947,7 +953,7 @@ describe('runWithLastUnreadRedirect (the app instance)', () => {
 
         // null: an account that never set a mode counts as the assistant (utils/homeMode.js).
         it.each([['assistant'], [null], ['something else']])(
-            'opens the assistant and no task list with the mode %s',
+            'opens the assistant alone and no task list with the mode %s',
             async homeMode => {
                 const shell = makeShell()
                 const { store, dispatched, run } = configure({ homeMode, shell, unread: { p1: [1, 0], p2: [0, 0] } })
@@ -962,6 +968,15 @@ describe('runWithLastUnreadRedirect (the app instance)', () => {
                 expect(leftChats()).toBe(true)
             }
         )
+
+        it('opens the task list beside the assistant, where Chats would stay on screen', async () => {
+            const shell = makeShell(true, true)
+            const { store, dispatched, run } = configure({ homeMode: 'assistant', shell, unread: { p1: [1, 0] } })
+            await run(['p1'], () => store.setUnread('p1', 0))
+            expect(shell.openAssistant).toHaveBeenCalledTimes(1)
+            expect(shell.leaveChat).not.toHaveBeenCalled()
+            expect(dispatched).toEqual([ALL_PROJECTS_TASKS])
+        })
 
         it('leaves the chat for the task list in the app mode', async () => {
             const shell = makeShell()

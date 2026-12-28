@@ -28,69 +28,10 @@
 .anna-shell textarea:not(.anna-workspace-content *, .anna-shell-sidebar *):focus-visible {
     outline: 2px solid var(--anna-accent);
     outline-offset: 3px;
-}
-.anna-header {
-    min-height: 72px;
-    flex: none;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    flex-wrap: nowrap;
-    padding: 16px 24px;
-    border-bottom: 1px solid var(--anna-border);
-    background: var(--ad-Surface, #ffffff);
-}
-.anna-header-left,
-.anna-header-right {
-    display: flex;
-    align-items: center;
-    gap: inherit;
-    min-width: 0;
-}
-/* Left-aligned focus task taking all available width left of the right-hand controls. */
-.anna-header-sidebar {
-    grid-template-columns: minmax(0, 1fr) auto;
-}
-.anna-header-sidebar:not(.anna-header-phone) .anna-header-left {
-    gap: 10px;
-    padding-right: clamp(16px, 3vw, 40px);
-}
-.anna-shell .anna-header .anna-tasks-today,
-.anna-tasks-today {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    height: 36px;
-    padding: 0 7px 0 14px;
-    border: 1px solid var(--anna-border);
-    border-radius: 999px;
-    background: var(--ad-Surface, #ffffff);
-    color: var(--anna-ink);
-    font-family: Roboto, Arial, sans-serif;
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 18px;
-    white-space: nowrap;
-    box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
-    transition:
-        background 140ms ease,
-        border-color 140ms ease,
-        box-shadow 140ms ease,
-        color 140ms ease;
-}
-.anna-tasks-today:hover {
-    border-color: var(--anna-focus);
-    background: var(--ad-Surface, #ffffff);
-    color: var(--anna-accent);
-    box-shadow: 0 2px 8px rgba(0, 127, 255, 0.14);
-}
-.anna-tasks-today-icon {
-    display: none;
-}
+} /* How many tasks are open today, at the right of the task pill. */
 .anna-tasks-today-count {
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     min-width: 22px;
@@ -107,13 +48,7 @@
     background: var(--ad-Grey300, #e7ecef);
     color: var(--anna-muted);
 }
-.anna-header-center {
-    display: flex;
-    justify-content: center;
-    min-width: 0;
-}
 .anna-focus-task,
-.anna-focus-get,
 .anna-focus-empty-inbox {
     display: inline-flex;
     align-items: center;
@@ -122,44 +57,13 @@
     max-width: 100%;
     height: 32px;
     padding: 0 12px;
-    border-radius: 16px;
+    border-radius: 999px;
     font-family: Roboto, Arial, sans-serif;
     font-size: 13px;
     white-space: nowrap;
 }
-.anna-focus-task {
-    border: 1px solid var(--anna-border);
-    background: var(--anna-tint);
-    color: var(--anna-ink);
-    text-decoration: none;
-}
-.anna-focus-get {
-    border: 1px dashed var(--anna-border);
-    background: transparent;
-    color: var(--anna-muted);
-}
-/* AT-3374: the same type as "Tasks today" beside it. It needs the longer selector: the shell's
-   `button { font: inherit }` beats a single class and left this label at the browser's 16px. */
-.anna-shell .anna-header .anna-focus-get {
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 18px;
-}
-.anna-focus-task:hover,
-.anna-focus-get:hover:not(:disabled) {
-    border-color: var(--anna-focus);
-    color: var(--anna-accent);
-}
-.anna-focus-get:disabled {
-    cursor: progress;
-}
-.anna-focus-task > div,
-.anna-focus-get > div {
-    flex: none;
-}
-/* AT-3057: nothing is left for today (Empty Inbox), so the middle of the header celebrates instead
-   of offering the pick. A status, not a control: no hover, no cursor. It pops in once when it
-   appears; the icon gets a short extra bounce. Colours come from the theme tokens, so light and
+/* AT-3057: nothing is left for today (Empty Inbox), so the top bar celebrates instead of showing the
+   pill; a click opens the task list. It pops in once when it appears; the icon gets a short extra bounce. Colours come from the theme tokens, so light and
    dark mode both get a green pill with readable text. */
 .anna-focus-empty-inbox {
     border: 1px solid var(--anna-success-border, #7beac5);
@@ -167,6 +71,11 @@
     color: var(--anna-ink);
     font-weight: 500;
     animation: anna-empty-inbox-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.anna-shell .anna-focus-empty-inbox {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
 }
 .anna-focus-empty-inbox-icon {
     display: inline-flex;
@@ -206,20 +115,21 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* The focus task's project as a tag after the focus icon: at most 200px and 35% of the pill, so the
-   task's name keeps most of the room; a longer name ends in an ellipsis. */
+/* The focus task's project as a tag after the focus icon: at most 160px and a third of the bar's left
+   side (.anna-strip-tasks), so the task's name keeps most of the room; a longer name ends in an
+   ellipsis. Not a share of the pill: the pill is as wide as its content, so a percentage cut short names
+   beside a short task too. */
 .anna-focus-task-project {
     flex: none;
     display: inline-flex;
     align-items: center;
     gap: 5px;
     min-width: 0;
-    max-width: min(200px, 35%);
+    max-width: min(160px, 33cqi);
     height: 22px;
     padding: 0 8px;
-    border: 1px solid var(--anna-border);
     border-radius: 11px;
-    background: var(--ad-Surface, #ffffff);
+    background: var(--ad-Grey200, #f1f3f4);
     color: var(--anna-muted);
     font-size: 12px;
 }
@@ -232,58 +142,71 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* AT-3067: the focus task and its "Show a different focus task" button share one pill: the link
-   takes the room, the round button sits at the right end as its own click target. While a focus
-   task is searched the pill rolls through candidate names like a slot machine (a radar ping on the
-   focus icon, a light sweep across the pill) and the found task drops in. Only theme tokens, so
-   light and dark mode both work; no motion under reduced motion. */
+/* One pill for the focus task and today's open tasks (2026-12-28), with one look in every bar, desktop and
+   phone; only what it shows gets shorter (the container query on anna-tasks). A click opens the preview below. While
+   a focus task is searched (AT-3067) the pill rolls through candidate names like a slot machine (a
+   radar ping on the focus icon, a light sweep across the pill) and the found task drops in. Only theme
+   tokens, so light and dark mode both work; no motion under reduced motion. */
+.anna-focus {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+}
 .anna-focus-pill {
     position: relative;
     display: inline-flex;
     align-items: center;
+    gap: 6px;
     min-width: 0;
     max-width: 100%;
+    /* As high as the Home button beside it (HomeButton: 32px). */
     height: 32px;
-    border: 1px solid var(--anna-border);
-    border-radius: 16px;
-    background: var(--anna-tint);
+    padding: 0 9px 0 0;
+    border: 1px solid color-mix(in srgb, var(--anna-accent) 28%, var(--anna-border));
+    border-radius: 999px;
+    background: var(--ad-Surface, #ffffff);
+    box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
     color: var(--anna-ink);
-    font-family: Roboto, Arial, sans-serif;
-    font-size: 13px;
     white-space: nowrap;
+    cursor: pointer;
+    transition:
+        border-color 140ms ease,
+        box-shadow 140ms ease;
+}
+.anna-focus-pill:hover,
+.anna-focus-pill[aria-expanded='true'] {
+    border-color: var(--anna-accent);
 }
 .anna-focus-pill:hover {
-    border-color: var(--anna-focus);
+    box-shadow: 0 2px 8px rgba(0, 127, 255, 0.16);
 }
-.anna-focus-pill > .anna-focus-task {
-    flex: 1 1 auto;
-    max-width: none;
+/* The longer selector beats the shell's `button { font: inherit }` for the text inside (AT-3374). */
+.anna-shell .anna-focus-pill .anna-focus-task {
+    flex: 0 1 auto;
+    gap: 8px;
     height: 30px;
-    padding-right: 12px;
-    border: 0;
-    background: transparent;
+    padding: 0 2px 0 12px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
 }
-/* AT-3085: with no reroll button after it (the roll of "Get a focus task") the content gets the same
-   padding on both sides, so icon and text sit in the middle of the pill. */
-.anna-focus-pill > .anna-focus-task:last-child {
-    padding-right: 14px;
-}
-.anna-focus-reroll {
+.anna-focus-task > div:first-child {
     flex: none;
+    color: var(--anna-accent);
+}
+.anna-focus-chevron {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    margin-right: 6px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
+    flex: none;
     color: var(--anna-muted);
 }
+/* Nothing unfolds without a mouse: a tap goes straight to the task list. */
+@media (hover: none) {
+    .anna-focus-chevron {
+        display: none;
+    }
+}
 /* Icon is a font glyph in a wrapper View: size and centre the wrapper so it turns on its centre. */
-.anna-focus-reroll > *,
 .anna-focus-radar > * {
     display: flex;
     align-items: center;
@@ -291,22 +214,6 @@
     width: 16px;
     height: 16px;
     line-height: 1;
-}
-.anna-focus-reroll > * {
-    width: 14px;
-    height: 14px;
-    transition: transform 240ms ease;
-}
-.anna-focus-reroll:hover:not(:disabled) {
-    background: var(--anna-hover);
-    color: var(--anna-accent);
-}
-.anna-focus-reroll:hover:not(:disabled) > * {
-    transform: rotate(180deg);
-}
-.anna-shell .anna-focus-pill button.anna-focus-reroll:disabled {
-    opacity: 1;
-    cursor: progress;
 }
 .anna-focus-rolling {
     overflow: hidden;
@@ -349,12 +256,6 @@
 }
 .anna-focus-radar > * {
     animation: anna-focus-spin 1400ms linear infinite;
-}
-.anna-focus-rolling .anna-focus-reroll {
-    color: var(--anna-accent);
-}
-.anna-focus-rolling .anna-focus-reroll > * {
-    animation: anna-focus-spin 700ms linear infinite;
 }
 .anna-focus-reel {
     display: block;
@@ -478,7 +379,6 @@
     }
     .anna-focus-radar::after,
     .anna-focus-radar > *,
-    .anna-focus-rolling .anna-focus-reroll > *,
     .anna-focus-reel-item,
     .anna-focus-landed,
     .anna-focus-landed .anna-focus-task-name,
@@ -486,28 +386,6 @@
     .anna-focus-notice {
         animation: none;
     }
-    .anna-focus-reroll > * {
-        transition: none;
-    }
-}
-.anna-header-right {
-    justify-content: flex-end;
-}
-.anna-header-tasks {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    height: 36px;
-    padding: 0 4px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--anna-muted);
-}
-.anna-header-tasks:hover {
-    background: var(--anna-tint);
-    color: var(--anna-accent);
 }
 .anna-task-icon {
     position: relative;
@@ -530,10 +408,6 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-}
-.anna-header-note {
-    color: var(--anna-muted);
-    font-size: 13px;
 }
 .anna-search {
     margin-left: auto;
@@ -581,39 +455,34 @@
         transparent 100%
     );
 }
-.anna-header-assistant {
-    display: flex;
-    flex: 0 1 auto;
-    min-width: 0;
-    gap: 8px;
-    align-items: center;
-    padding: 0;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--anna-ink);
-    text-align: left;
+/* The same fade at the composer: no gap below the log, so no hard edge and no white line between the
+   two. The row itself is 0px high; the log's bottom padding keeps the last message clear of it. */
+.anna-messages-fade {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    height: 0;
+    pointer-events: none;
 }
-.anna-header-assistant:hover .anna-brand {
-    color: var(--anna-accent);
+.anna-messages-fade::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 8px;
+    height: 32px;
+    background: linear-gradient(
+        to top,
+        var(--ad-Surface, #ffffff) 0%,
+        color-mix(in srgb, var(--ad-Surface, #ffffff) 78%, transparent) 38%,
+        transparent 100%
+    );
 }
 .anna-open-tasks-badge {
     position: absolute;
     top: 0;
     left: 14px;
     display: inline-flex;
-}
-.anna-header-details {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    align-items: center;
-    gap: 16px;
-}
-.anna-header-identity {
-    min-width: 0;
-    max-width: 360px;
-    flex: 0 1 auto;
 }
 .anna-small-avatar {
     width: 30px;
@@ -629,16 +498,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-}
-.anna-header-identity > span {
-    display: block;
-    max-width: 220px;
-    margin-top: 3px;
-    font-size: 12px;
-    color: var(--anna-muted);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
 }
 .anna-shell i:not(.anna-workspace-content *, .anna-shell-sidebar *) {
     display: inline-block;
@@ -1042,7 +901,7 @@
     overflow-y: auto;
     flex: 1;
     min-height: 0;
-    padding: 24px 24px 24px;
+    padding: 24px 24px 32px;
     overscroll-behavior: contain;
     overflow-wrap: anywhere;
     /* The follow controller owns anchoring. Browser anchoring would race it. */
@@ -1133,8 +992,8 @@
     font-size: 13px;
     text-align: left;
 }
-/* AT-3233: every message is a chat bubble. The assistant's sits on the left in the neutral grey,
-   the user's on the right in the blue tint; both fit their content up to the same responsive
+/* AT-3233: every message is a chat bubble. The assistant's sits on the left in a very light blue,
+   the user's on the right in the strong blue with white text; both fit their content up to the same responsive
    maximum (--anna-bubble-max), which also bounds the Thinking card. Colours are theme tokens only,
    so light and dark mode both follow. */
 .anna-message {
@@ -1151,14 +1010,28 @@
 .anna-message-assistant {
     margin-right: auto;
     border-top-left-radius: 4px;
-    background: var(--anna-neutral);
-    border-color: var(--anna-border);
+    background: var(--anna-answer);
+    border-color: var(--anna-answer-border);
 }
 .anna-message-user {
     margin-left: auto;
     border-top-right-radius: 4px;
-    background: var(--anna-tint);
-    border-color: color-mix(in srgb, var(--anna-accent) 22%, transparent);
+    background: var(--anna-own);
+    border-color: var(--anna-own);
+}
+/* Name, time and channel badge on the strong blue; the text itself gets its colour from
+   MessageItemBody (`onAccent`). The queued note keeps its own light card. */
+.anna-message-user .anna-message-author {
+    --anna-muted: var(--anna-own-ink);
+    color: var(--anna-own-ink);
+}
+.anna-message-user .anna-error {
+    margin-top: 8px;
+    border-radius: 8px;
+    background: var(--ad-Surface, #ffffff);
+}
+.anna-message-user .anna-message-answer ::selection {
+    background: color-mix(in srgb, var(--anna-own-ink) 35%, transparent);
 }
 /* The Thinking card (and a VM approval) is a card of its own: same width and side as an answer
    bubble, without a second bubble drawn around it. */
@@ -1231,7 +1104,7 @@
 .anna-composer {
     flex: none;
     margin: 0 22px;
-    padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+    padding: 0 0 max(8px, env(safe-area-inset-bottom));
     container: anna-composer / inline-size;
 }
 /* A notice above the field takes its room from a long draft, see ANNA_COMPOSER_MAX_HEIGHT. */
@@ -1256,15 +1129,19 @@
     right: 8px;
     font-size: 11px !important;
 }
+/* The same grey and shadow as the top bar, no line, so the two frame the chat and the field never looks like a message;
+   focus only changes the ring. What sits in the field (the call's level bars) reads the same surface. */
 .anna-composer-field {
+    --anna-surface: var(--anna-composer-surface);
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 8px;
     padding: 14px 12px 10px;
-    border: 1px solid var(--anna-border);
+    border: 1px solid transparent;
     background: var(--anna-surface);
     border-radius: 20px;
+    box-shadow: 0 0 6px rgba(4, 20, 47, 0.24);
     transition:
         border-color 150ms ease,
         box-shadow 150ms ease;
@@ -1308,8 +1185,8 @@
     right: 4px !important;
 }
 .anna-composer-field:focus-within {
-    border-color: var(--anna-focus);
-    box-shadow: 0 0 0 1px var(--anna-focus);
+    border-color: var(--anna-composer-ring);
+    box-shadow: 0 0 0 1px var(--anna-composer-ring);
 }
 .anna-shell .anna-rich-composer .ql-editor:focus-visible {
     outline: none;
@@ -2066,9 +1943,6 @@
     .anna-conversation {
         isolation: isolate;
     }
-    .anna-header-note {
-        display: none;
-    }
     .anna-layout {
         display: flex;
         flex-direction: column-reverse;
@@ -2111,7 +1985,7 @@
         font-size: 9px;
     }
     .anna-messages {
-        padding: 14px 16px;
+        padding: 14px 16px 32px;
     }
     .anna-welcome {
         padding: 18px 4px;
@@ -2237,9 +2111,7 @@
     color: inherit;
     padding: 4px;
 }
-
 .anna-conversation,
-.anna-header,
 .anna-browser-surface,
 .anna-pending {
     font-family: Roboto, Arial, sans-serif;
@@ -2315,7 +2187,7 @@
     }
     /* While a tool call changes the workspace, the bezel takes its accent: the chat visibly
        drives it. Thinking and answering keep the default bezel (AT-2926).
-       AT-3238: and it glows softly in the blue → violet of the live activity card
+       AT-3238: and it glows softly in the two blues of the live activity card
        (--anna-working-glow, from assistantProgressGlow.js). The glow is a still box-shadow that
        fades in and out with the state: animating a shadow on a box this large would repaint the
        whole app every frame, so the movement lives in the small working label below. */
@@ -2378,7 +2250,7 @@
         padding: 0 10px;
         border-radius: 9px 9px 0 0;
         background: var(--anna-accent);
-        /* AT-3238: the card's blue → violet, glowing; white text keeps at least 4.8:1. */
+        /* AT-3238: two deep blues, glowing; white text keeps at least 4.8:1. */
         background-image: var(--anna-working-gradient);
         box-shadow: var(--anna-working-label-glow);
         animation: anna-working-glow-breathe 3.2s ease-in-out infinite alternate;
@@ -3014,58 +2886,6 @@
 .anna-assistant-picker-named.anna-project-chip-busy .anna-brand {
     opacity: 0.6;
 }
-.anna-header-picker {
-    position: relative;
-    flex: 0 1 98px;
-    min-width: 0;
-}
-.anna-header-picker select {
-    max-width: 100%;
-    font-family: inherit;
-    color: var(--anna-ink);
-    border: 1px solid var(--anna-border);
-    border-radius: 7px;
-    background: var(--ad-Surface, #ffffff);
-    cursor: pointer;
-}
-.anna-header-picker select {
-    width: 98px;
-    height: 36px;
-    padding: 6px 24px 6px 9px;
-    font-size: 12px;
-    appearance: none;
-}
-.anna-header-picker > span {
-    position: absolute;
-    right: 7px;
-    top: 10px;
-    pointer-events: none;
-}
-/* AT-3040: in a narrow sidebar chat (about 410px and less) the header tightens its gaps and
-   the workspace picker so the one-line assistant name keeps room ("Anna All…", not "Ann…"). */
-.anna-header {
-    container: anna-header / inline-size;
-}
-@container anna-header (max-width: 360px) {
-    .anna-header-sidebar .anna-header-left,
-    .anna-header-sidebar .anna-header-right {
-        gap: 4px;
-    }
-    .anna-header-sidebar .anna-header-assistant {
-        gap: 6px;
-    }
-    .anna-header-sidebar .anna-header-picker {
-        flex-basis: 80px;
-    }
-    .anna-header-sidebar .anna-header-picker select {
-        width: 80px;
-        padding-right: 22px;
-        padding-left: 8px;
-    }
-    .anna-header-sidebar .anna-header-picker > span {
-        right: 5px;
-    }
-}
 .anna-shell select:focus-visible {
     outline: 2px solid var(--anna-accent);
     outline-offset: 2px;
@@ -3080,7 +2900,7 @@
     border-right: 0;
 }
 .anna-chat-only .anna-messages {
-    padding: 16px 16px 24px;
+    padding: 16px 16px 32px;
 }
 .anna-chat-only .anna-composer {
     width: calc(100% - 28px);
@@ -3130,13 +2950,7 @@
     .anna-chat-only .anna-stage {
         width: 100%;
     }
-    .anna-header {
-        padding: 12px 16px;
-        gap: 6px;
-    }
-    .anna-pane-toggle,
-    .anna-header-tasks,
-    .anna-header-picker select {
+    .anna-pane-toggle {
         height: 44px;
     }
     .anna-pane-toggle {
@@ -3147,184 +2961,6 @@
     }
     .anna-assistant-picker.anna-assistant-picker-named {
         height: 44px;
-    }
-    .anna-header-picker > span {
-        top: 14px;
-    }
-    .anna-header-assistant {
-        min-height: 44px;
-    }
-}
-@media (max-width: 360px) {
-    .anna-header .anna-small-avatar {
-        display: none;
-    }
-    /* AT-3047: without its name the avatar's button would be an empty focus stop. */
-    .anna-header .anna-header-assistant-avatar {
-        display: none;
-    }
-}
-
-/* AT-3056: the phone's chat header (`.anna-header-phone`, only while AnnaShell lays out for a phone)
-   gives the focus task the room. The sides take what they need, no more: the assistant is only its
-   avatar (a 44px button; with another assistant to pick, the avatar and a down-chevron open the
-   picker), the screen picker the chosen view's icon with the same chevron. The middle takes the
-   rest. Desktop and the sidebar chat keep `.anna-header-sidebar`'s centred layout and the
-   assistant's name. */
-.anna-header.anna-header-phone {
-    grid-template-columns: minmax(0, 1fr) auto;
-}
-.anna-header-phone .anna-header-left {
-    gap: 8px;
-}
-/* AT-3356: the open tasks beside the focus task, as tall as its pill. */
-.anna-shell .anna-header-phone .anna-tasks-today {
-    height: 32px;
-    padding: 0 5px 0 12px;
-}
-.anna-header-phone .anna-header-assistant,
-.anna-header-phone .anna-assistant-picker.anna-assistant-picker-avatar {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    margin: 0 0 0 -6px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--anna-ink);
-    cursor: pointer;
-}
-/* The avatar is all there is, so it shows on the narrowest phones too (the ≤360px rule above hides
-   it next to a visible name). */
-.anna-header-phone .anna-header-left .anna-small-avatar {
-    display: grid;
-    width: 32px;
-    height: 32px;
-}
-/* Offline or in a call the picker is unavailable; the avatar stays recognisable. */
-.anna-header-phone .anna-header-left .anna-assistant-picker-avatar:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
-.anna-header-phone .anna-assistant-picker-avatar.anna-project-chip-busy .anna-small-avatar {
-    opacity: 0.6;
-}
-.anna-header-phone .anna-focus-task,
-.anna-header-phone .anna-focus-get,
-.anna-header-phone .anna-focus-empty-inbox {
-    max-width: 100%;
-    gap: 5px;
-    padding: 0 10px;
-}
-.anna-header-phone .anna-focus-task-project {
-    max-width: min(96px, 30%);
-}
-/* AT-3067: the pill around the focus task and its "different task" button fills the room too. */
-.anna-header-phone .anna-focus-pill {
-    max-width: 100%;
-}
-/* The icon and chevron show the choice; the native select lies over the whole control,
-   transparent, so a tap anywhere opens the system list and screen readers meet the select. Its box
-   is the shared phone selector below, the same as the assistant picker's on the left. */
-.anna-header-phone .anna-header-picker {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-}
-.anna-header-phone .anna-header-picker select {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    opacity: 0;
-    /* iOS zooms into a focused select under 16px. */
-    font-size: 16px;
-}
-.anna-header-phone .anna-header-picker > span {
-    position: static;
-    display: grid;
-    place-items: center;
-    pointer-events: none;
-}
-.anna-header-phone .anna-header-picker:has(select:focus-visible) {
-    outline: 2px solid var(--anna-accent);
-    outline-offset: 3px;
-}
-/* AT-3056 follow-up: the two pickers of the phone header look alike, so both read as "tap to choose":
-   a round 32px mark (the assistant's avatar on the left, the chosen view's icon on a tinted disc on
-   the right), then the same muted 16px down-chevron; no border, 44px high, a tinted background on
-   hover, the accent focus ring (the shell's for the button, `:has(select:focus-visible)` for the
-   select). The avatar alone (nothing else to pick, "Latest messages") keeps its round 44px button. */
-.anna-header-phone .anna-header-left .anna-assistant-picker-avatar,
-.anna-header-phone .anna-header-right .anna-header-picker {
-    gap: 2px;
-    width: auto;
-    min-width: 44px;
-    height: 44px;
-    padding: 0 4px 0 6px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--anna-ink);
-    cursor: pointer;
-}
-.anna-header-phone .anna-header-right .anna-header-picker {
-    margin-right: -4px;
-}
-.anna-header-phone .anna-header-right .anna-header-picker > .anna-header-picker-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--anna-tint);
-}
-.anna-header-phone .anna-header-left .anna-assistant-picker-chevron,
-.anna-header-phone .anna-header-right .anna-assistant-picker-chevron {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 18px;
-    color: var(--anna-muted);
-}
-.anna-header-phone .anna-header-left .anna-assistant-picker-avatar:not(:disabled):hover,
-.anna-header-phone .anna-header-right .anna-header-picker:hover {
-    background: var(--anna-tint);
-}
-.anna-header-phone .anna-header-left .anna-assistant-picker-avatar:not(:disabled):hover .anna-assistant-picker-chevron,
-.anna-header-phone .anna-header-right .anna-header-picker:hover .anna-assistant-picker-chevron {
-    color: var(--anna-accent);
-}
-/* A header up to 480px wide inside its padding (phones up to about 512px): the focus task's project
-   is only its color dot; the link's label and title still name the project. The open tasks show an
-   icon instead of their label. */
-@container anna-header (max-width: 480px) {
-    .anna-header-phone .anna-focus-task-project {
-        max-width: none;
-        height: auto;
-        padding: 0;
-        border: 0;
-        background: transparent;
-    }
-    .anna-header-phone .anna-focus-task-project-name {
-        display: none;
-    }
-    .anna-shell .anna-header-phone .anna-tasks-today {
-        gap: 5px;
-        padding: 0 5px 0 9px;
-    }
-    .anna-header-phone .anna-tasks-today-icon {
-        display: inline-flex;
-        color: var(--anna-muted);
-    }
-    .anna-header-phone .anna-tasks-today-label {
-        display: none;
     }
 }
 
@@ -3613,6 +3249,79 @@
 .anna-strip {
     display: none;
 }
+/* The task pill's cell: it measures the pill's project tag, and lifts the pill's notice over the cards
+   below. The pill never fills it, so the bar's middle keeps its distance. */
+.anna-strip-tasks,
+.anna-phone-tasks {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    container: anna-tasks / inline-size;
+    font-family: Roboto, Arial, sans-serif;
+}
+/* iPhone Duo: the bar's buttons float in the status-bar column, so the pill has a line of its own. */
+.anna-strip-tasks-line,
+.anna-phone-tasks-line {
+    flex: none;
+    padding: 10px 16px 0;
+}
+/* Short of room the project is only its colour dot (the label and title still name it), so the task's name
+   keeps the room. */
+@container anna-tasks (max-width: 360px) {
+    .anna-shell .anna-focus .anna-focus-pill .anna-focus-task-project {
+        max-width: none;
+        height: auto;
+        padding: 0;
+        background: transparent;
+    }
+    .anna-focus-task-project-name {
+        display: none;
+    }
+}
+/* A phone's bar leaves the pill about 140px: the focus icon and the chevron go too. */
+@container anna-tasks (max-width: 260px) {
+    .anna-focus-chevron,
+    .anna-focus-task > div:has(+ .anna-focus-task-project) {
+        display: none;
+    }
+    .anna-shell .anna-focus .anna-focus-pill {
+        padding-right: 5px;
+    }
+    .anna-shell .anna-focus .anna-focus-pill .anna-focus-task {
+        gap: 6px;
+        padding-left: 10px;
+    }
+}
+/* The gold's menu: a label and the bar's own pill per line. In a popover portal, like the menus above. */
+.anna-gold-menu {
+    width: min(300px, calc(100vw - 24px));
+}
+.anna-gold-menu-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    padding: 0 0 0 8px;
+}
+.anna-gold-menu-row > div {
+    flex: none;
+    cursor: pointer;
+}
+.anna-gold-menu-profile {
+    height: 36px;
+    padding: 0 8px;
+    border: 0;
+    border-top: 1px solid var(--ad-hl-DFE3EA, #dfe3ea);
+    background: transparent;
+    color: var(--ad-Primary100, #007fff);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
 @media (min-width: 761px) {
     .anna-strip {
         flex: none;
@@ -3649,7 +3358,7 @@
         align-items: center;
         min-width: 0;
     }
-    /* Where the strip spans the window: Alldone's logo at the strip's 16px inset, the spot where the
+    /* Where the strip spans the window in the app: Alldone's logo at the strip's 16px inset, the spot where the
        sidebar shows it in the App view, so it stays put when the view changes. */
     .anna-strip-logo {
         flex: none;
@@ -3667,6 +3376,12 @@
     .anna-strip-right {
         justify-content: flex-end;
         gap: 4px;
+    }
+    /* The gold directly left of search (AnnaGoldMenu), at the distance the buttons have to each other. */
+    .anna-gold {
+        flex: none;
+        display: flex;
+        margin-right: 12px;
     }
     /* AT-3356: the Home button, in the middle on every layout. */
     .anna-strip-home {
@@ -3687,7 +3402,6 @@
     .anna-zoom-active.anna-chat-only .anna-conversation {
         margin-right: 10px;
     }
-    .anna-zoom-active .anna-conversation > .anna-header,
     .anna-zoom-active .anna-conversation > .anna-messages {
         border-radius: 13px 13px 0 0;
     }
@@ -3806,7 +3520,6 @@
     color: var(--anna-ink);
     font-size: 13px;
 }
-.anna-shell .anna-header .anna-screen-picker,
 .anna-shell .anna-stage-bar .anna-screen-picker {
     font-size: 13px;
     line-height: 18px;
@@ -3825,20 +3538,10 @@
 .anna-screen-menu {
     width: min(280px, calc(100vw - 24px));
 }
-/* Chat and Both stay whole above the screens; only the screens scroll in a low window. */
-.anna-screen-menu > .anna-project-options:not(:last-child) {
-    flex: none;
-}
 .anna-screen-menu-caption {
     padding: 2px 8px 0;
     color: var(--ad-Text02, #4e5d78);
     font-size: 11px;
-}
-.anna-screen-menu-separator {
-    flex: none;
-    height: 1px;
-    margin: 0 8px;
-    background: var(--ad-hl-DFE3EA, #dfe3ea);
 }
 .anna-screen-option-icon {
     display: inline-flex;
@@ -3854,6 +3557,152 @@
     height: 8px;
     border-radius: 50%;
     background: #1d9e75;
+}
+
+/* The preview under the top bar's task pill (AnnaTasksPreview): projects, their goals, the next tasks.
+   It renders in a popover portal like the menus above, so it reads no --anna-* variable. */
+.anna-tasks-preview {
+    width: min(400px, calc(100vw - 24px));
+    max-height: min(560px, 70dvh);
+    gap: 8px;
+}
+:where(.anna-tasks-preview) :where(button) {
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+}
+.anna-tasks-preview button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+.anna-tasks-preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+}
+:where(.anna-tasks-preview) :where(h3, h4, p, ul) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.anna-tasks-preview-project-name,
+.anna-tasks-preview-goal-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.anna-tasks-preview-project-name {
+    padding: 4px 8px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 18px;
+}
+.anna-tasks-preview-goal-name {
+    padding: 6px 8px 2px;
+    color: var(--ad-Text02, #4e5d78);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+}
+.anna-tasks-preview-section {
+    padding: 8px 8px 0;
+    color: var(--ad-Text02, #4e5d78);
+    font-size: 11px;
+    line-height: 14px;
+}
+.anna-tasks-preview-project-name > span:last-child,
+.anna-tasks-preview-goal-name > span:last-child,
+.anna-tasks-preview-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.anna-tasks-preview-row {
+    display: flex;
+    align-items: center;
+    border-radius: 8px;
+}
+.anna-tasks-preview-row:hover,
+.anna-tasks-preview-row:focus-within,
+.anna-tasks-preview-focus,
+.anna-tasks-preview-pick:hover:not(:disabled),
+.anna-tasks-preview-all:hover {
+    background: var(--ad-hl-EEF4FF, #eef4ff);
+}
+.anna-tasks-preview-task {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 8px;
+    color: inherit;
+    line-height: 18px;
+    text-decoration: none;
+}
+.anna-tasks-preview-focus .anna-tasks-preview-task {
+    font-weight: 500;
+}
+.anna-tasks-preview-mark {
+    display: inline-flex;
+    flex: none;
+    width: 16px;
+    color: var(--ad-Text03, #8a94a6);
+}
+.anna-tasks-preview-focus .anna-tasks-preview-mark {
+    color: #0c66ff;
+}
+.anna-tasks-preview-time {
+    flex: none;
+    color: var(--ad-Text02, #4e5d78);
+    font-variant-numeric: tabular-nums;
+}
+.anna-tasks-preview-swap {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ad-Text02, #4e5d78);
+}
+.anna-tasks-preview-pick,
+.anna-tasks-preview-all {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 8px;
+    border-radius: 8px;
+    background: transparent;
+    color: #0c66ff;
+    font-weight: 500;
+    text-align: left;
+}
+.anna-tasks-preview-notice,
+.anna-tasks-preview-empty {
+    padding: 4px 8px;
+    color: var(--ad-Text02, #4e5d78);
+}
+
+/* Fingers get taller rows. */
+@media (pointer: coarse) {
+    .anna-tasks-preview-task {
+        min-height: 40px;
+    }
+    .anna-tasks-preview-swap {
+        width: 40px;
+        height: 40px;
+    }
 }
 
 /* The chat's menus (project chip, screen picker) render in a popover portal, where every token
@@ -3888,6 +3737,27 @@
 :root[data-theme='dark'] .anna-project-option-selected .anna-screen-option-icon {
     color: inherit;
 }
+:root[data-theme='dark'] .anna-tasks-preview-row:hover,
+:root[data-theme='dark'] .anna-tasks-preview-row:focus-within,
+:root[data-theme='dark'] .anna-tasks-preview-focus,
+:root[data-theme='dark'] .anna-tasks-preview-pick:hover:not(:disabled),
+:root[data-theme='dark'] .anna-tasks-preview-all:hover {
+    background: var(--ad-PopupRaised, #252c3a);
+}
+:root[data-theme='dark'] .anna-tasks-preview-goal-name,
+:root[data-theme='dark'] .anna-tasks-preview-section,
+:root[data-theme='dark'] .anna-tasks-preview-time,
+:root[data-theme='dark'] .anna-tasks-preview-mark,
+:root[data-theme='dark'] .anna-tasks-preview-swap,
+:root[data-theme='dark'] .anna-tasks-preview-notice,
+:root[data-theme='dark'] .anna-tasks-preview-empty {
+    color: #aeb8ca;
+}
+:root[data-theme='dark'] .anna-tasks-preview-focus .anna-tasks-preview-mark,
+:root[data-theme='dark'] .anna-tasks-preview-pick,
+:root[data-theme='dark'] .anna-tasks-preview-all {
+    color: #5aacff;
+}
 /* AT-3119: the chat's first load without a saved copy. Same boxes as the real timeline and
    composer (`.anna-messages`, `.anna-composer`), so nothing moves when the chat replaces them.
    Fills use the theme tokens only, so light and dark mode both follow. */
@@ -3905,16 +3775,19 @@
     width: var(--anna-bubble-max, 85%);
     margin: 0 auto 16px 0;
     padding: 16px;
-    border: 1px solid var(--anna-border);
+    border: 1px solid var(--anna-answer-border);
     border-radius: 4px 16px 16px 16px;
-    background: var(--anna-neutral);
+    background: var(--anna-answer);
 }
 .anna-skeleton-message-user {
     width: 60%;
     margin: 0 0 16px auto;
     border-radius: 16px 4px 16px 16px;
-    border-color: color-mix(in srgb, var(--anna-accent) 22%, transparent);
-    background: var(--anna-tint);
+    border-color: var(--anna-own);
+    background: var(--anna-own);
+}
+.anna-skeleton-message-user .anna-skeleton-block {
+    background: color-mix(in srgb, var(--anna-own-ink) 30%, transparent);
 }
 .anna-skeleton-author {
     display: flex;
@@ -4014,7 +3887,7 @@
    maximum card width, and a wider breathing conversation & composer column inside. */
 @media (min-width: 761px) {
     .anna-chat-only .anna-messages {
-        padding: 24px max(36px, calc((100% - 1040px) / 2)) 28px;
+        padding: 24px max(36px, calc((100% - 1040px) / 2)) 36px;
         --anna-bubble-max: clamp(78%, (641px - 100%) * 1000, 92%);
     }
     .anna-chat-only .anna-composer {
@@ -4036,9 +3909,8 @@
         margin: 20px var(--anna-chat-only-margin) 16px;
     }
     /* The composer is as wide as the top bar: it ends the card at full width. Its top corners stay
-       round, so it reads as the chat's input field. The card draws its sides and bottom, so the field
-       adds only its top line, which runs out into the card's sides at the corners, and its focus ring
-       runs inside because the card clips. Its sides match the header's 24px. The room
+       round, so it reads as the chat's input field. The card draws its sides and bottom, so of the field's
+       shadow only the top shows, and its focus ring runs inside because the card clips. Its sides match the header's 24px. The room
        for a home indicator (at most 12px, see .anna-zoom-active .anna-composer) is inside the field. */
     .anna-shell.anna-one-card.anna-chat-only .anna-composer {
         width: 100%;
@@ -4053,106 +3925,19 @@
         padding: 14px 24px max(10px, min(22px, env(safe-area-inset-bottom, 0px)));
     }
     .anna-shell.anna-one-card.anna-chat-only .anna-composer-field {
-        border-width: 1px 0 0;
+        border-width: 0;
         border-radius: 20px 20px 13px 13px;
     }
     .anna-shell.anna-one-card.anna-chat-only .anna-composer-field:focus-within {
-        border-color: var(--anna-border);
-        box-shadow: inset 0 0 0 2px var(--anna-focus);
+        box-shadow: inset 0 0 0 2px var(--anna-composer-ring);
     }
     /* The connecting panel covers the field; its own radius is an inline style. */
     .anna-shell.anna-one-card.anna-chat-only .anna-composer-connecting > :first-child {
         border-radius: 20px 20px 13px 13px !important;
     }
-    .anna-shell.anna-one-card.anna-chat-only .anna-header,
-    .anna-shell.anna-one-card.anna-screen-only .anna-header {
-        min-height: 60px;
-        padding: 12px 24px;
-        background: color-mix(in srgb, var(--ad-Grey200, #f1f3f4) 76%, var(--ad-Surface, #ffffff));
-        border-bottom: 1px solid var(--anna-border);
-        box-shadow:
-            inset 0 1px 0 color-mix(in srgb, var(--ad-Surface, #ffffff) 80%, transparent),
-            0 1px 3px rgba(4, 20, 47, 0.04);
-    }
-    .anna-shell.anna-one-card .anna-header-right {
-        gap: 8px;
-    }
-    .anna-shell.anna-one-card .anna-focus-pill {
-        height: 36px;
-        border-radius: 999px;
-        background: var(--ad-Surface, #ffffff);
-        border: 1px solid color-mix(in srgb, var(--anna-accent) 28%, var(--anna-border));
-        box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
-        transition:
-            border-color 140ms ease,
-            box-shadow 140ms ease;
-    }
-    .anna-shell.anna-one-card .anna-focus-pill:hover {
-        border-color: var(--anna-accent);
-        box-shadow: 0 2px 8px rgba(0, 127, 255, 0.16);
-    }
-    .anna-shell.anna-one-card .anna-focus-pill > .anna-focus-task {
-        height: 34px;
-        padding-left: 12px;
-        gap: 8px;
-        font-weight: 500;
-    }
-    .anna-shell.anna-one-card .anna-focus-pill > .anna-focus-task > div:first-child {
-        color: var(--anna-accent);
-    }
-    .anna-shell.anna-one-card .anna-focus-task-project {
-        height: 22px;
-        padding: 0 8px;
-        border-color: transparent;
-        background: var(--ad-Grey200, #f1f3f4);
-    }
-    .anna-shell.anna-one-card .anna-focus-get,
-    .anna-shell.anna-one-card .anna-focus-empty-inbox {
-        height: 36px;
-        border-radius: 999px;
-    }
-    .anna-shell.anna-one-card .anna-focus-get {
-        background: var(--ad-Surface, #ffffff);
-        box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
-    }
-    .anna-shell.anna-one-card .anna-screen-picker {
-        height: 36px;
-        padding: 0 14px;
-        border-radius: 999px;
-        background: var(--ad-Surface, #ffffff);
-        font-size: 13px;
-        font-weight: 500;
-        line-height: 18px;
-        box-shadow: 0 1px 2px rgba(4, 20, 47, 0.06);
-        transition:
-            background 140ms ease,
-            box-shadow 140ms ease,
-            color 140ms ease;
-    }
-    .anna-shell.anna-one-card .anna-screen-picker:hover,
-    .anna-shell.anna-one-card .anna-screen-picker[aria-expanded='true'] {
-        background: var(--anna-tint);
-        color: var(--anna-accent);
-        box-shadow: 0 2px 8px rgba(0, 127, 255, 0.14);
-    }
-    .anna-shell.anna-one-card .anna-pane-toggle {
-        width: 36px;
-        height: 36px;
-        border-radius: 999px;
-        border: 1px solid var(--anna-border);
-        background: var(--ad-Surface, #ffffff);
-        box-shadow: 0 1px 2px rgba(4, 20, 47, 0.05);
-        transition:
-            background 140ms ease,
-            border-color 140ms ease,
-            box-shadow 140ms ease,
-            color 140ms ease;
-    }
-    .anna-shell.anna-one-card .anna-pane-toggle:hover {
-        border-color: var(--anna-focus);
-        background: var(--anna-tint);
-        color: var(--anna-accent);
-        box-shadow: 0 2px 8px rgba(0, 127, 255, 0.14);
+    /* A long task name fills the left side: 32px to the Home button in the middle, with the row's gap. */
+    .anna-strip-left > .anna-strip-tasks {
+        margin-right: 20px;
     }
     /* Browser, VM, and embedded apps opened from assistant chat mode share the exact same floating
        rounded top strip, margins, and header padding as chat-only so switching never shifts the frame. */

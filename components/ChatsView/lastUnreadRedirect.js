@@ -430,7 +430,11 @@ export function openTaskListFromChats(store, fallbackProjectId, rememberedView) 
 
 /** Leaves Chats for what the "Home opens" setting says (AT-3380): the assistant, or the task list. */
 export function openHomeFromChats(store, fallbackProjectId, rememberedView) {
-    if (getHomeMode(store.getState().loggedUser) === HOME_MODE_ASSISTANT && openAssistantHome()) return
+    if (getHomeMode(store.getState().loggedUser) === HOME_MODE_ASSISTANT && openAssistantHome()) {
+        // Beside the chat the emptied Chats list would stay on screen.
+        if (isAppShown()) openTaskListFromChats(store, fallbackProjectId, rememberedView)
+        return
+    }
     leaveChatForAppHome()
     openTaskListFromChats(store, fallbackProjectId, rememberedView)
 }

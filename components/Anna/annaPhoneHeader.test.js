@@ -1,147 +1,61 @@
 const fs = require('fs')
 const path = require('path')
 
-// AT-3056: on a phone the chat header's sides stay narrow and the focus task in the middle takes the
-// rest. jsdom does no layout, so this pins the rules; AnnaShell.test.js pins the markup
-// ("the compact phone chat header").
+// The task pill in the top bars (AnnaTopStrip, TopBarMobile). jsdom does no layout, so this pins the
+// rules; AnnaShell.test.js pins the markup.
 const css = fs.readFileSync(path.join(__dirname, 'anna.css'), 'utf8')
-const escape = selector => selector.replace(/[.>:()]/g, match => `\\${match}`).replace(/\s+/g, '\\s+')
+const escape = selector => selector.replace(/[.>:()+]/g, match => `\\${match}`).replace(/\s+/g, '\\s+')
 const rule = (selector, source = css) =>
     source.match(new RegExp(`(?:^|\\n)\\s*${escape(selector)}\\s*\\{([^}]*)\\}`))?.[1] ?? null
-const container = width => {
-    const start = css.indexOf(`@container anna-header (max-width: ${width}px) {\n    .anna-header-phone`)
-    expect(start).toBeGreaterThan(-1)
-    return css.slice(start, css.indexOf('\n}\n', start))
-}
 
-describe('the phone chat header (AT-3056)', () => {
-    it('gives the left-aligned focus task the remaining width on both desktop and phone', () => {
-        expect(rule('.anna-header.anna-header-phone')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto;/)
-        expect(rule('.anna-header-sidebar')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto;/)
-        // The phone rule comes after the desktop one, so it wins at the same specificity.
-        expect(css.indexOf('.anna-header.anna-header-phone {')).toBeGreaterThan(css.indexOf('.anna-header-sidebar {'))
-        // AT-3057: the Empty Inbox pill that replaces the pick button gets the same room.
-        expect(
-            rule(
-                '.anna-header-phone .anna-focus-task,\n.anna-header-phone .anna-focus-get,\n.anna-header-phone .anna-focus-empty-inbox'
-            )
-        ).toMatch(/max-width:\s*100%;/)
+describe('the task pill in the top bars', () => {
+    it('shrinks with the side it stands in, and never the count', () => {
+        const side = rule('.anna-strip-tasks,\n.anna-phone-tasks')
+        expect(side).toMatch(/min-width:\s*0;/)
+        expect(side).toMatch(/container:\s*anna-tasks \/ inline-size;/)
+        expect(rule('.anna-focus')).toMatch(/max-width:\s*100%;/)
+        expect(rule('.anna-focus-pill')).toMatch(/max-width:\s*100%;/)
+        expect(rule('.anna-shell .anna-focus-pill .anna-focus-task')).toMatch(/flex:\s*0 1 auto;/)
+        expect(rule('.anna-tasks-today-count')).toMatch(/flex:\s*none;/)
+        expect(rule('.anna-focus-task,\n.anna-focus-empty-inbox')).toMatch(/max-width:\s*100%;/)
     })
 
-    it('makes the assistant a 44px avatar button that shows on every phone width', () => {
-        const button = rule(
-            '.anna-header-phone .anna-header-assistant,\n.anna-header-phone .anna-assistant-picker.anna-assistant-picker-avatar'
-        )
-        expect(button).toMatch(/width:\s*44px;/)
-        expect(button).toMatch(/min-width:\s*44px;/)
-        expect(button).toMatch(/height:\s*44px;/)
-        expect(button).toMatch(/flex:\s*none;/)
-        // The ≤360px rule hides the avatar next to a visible name; on a phone it is all there is.
-        const avatar = rule('.anna-header-phone .anna-header-left .anna-small-avatar')
-        expect(avatar).toMatch(/display:\s*grid;/)
-        expect(css.indexOf('.anna-header-phone .anna-header-left .anna-small-avatar {')).toBeGreaterThan(
-            css.indexOf('.anna-header .anna-small-avatar {')
-        )
-        // No name rules for phones any more.
-        expect(css).not.toMatch(/\.anna-header-phone \.anna-brand/)
-        // Disabled (offline, in a call): beats the shell's 0.45 for disabled buttons, stays recognisable.
-        expect(rule('.anna-header-phone .anna-header-left .anna-assistant-picker-avatar:disabled')).toMatch(
-            /opacity:\s*0\.6;/
-        )
+    it('looks the same in every bar: a white pill with a blue border, light and dark through the tokens', () => {
+        expect(rule('.anna-focus-pill')).toMatch(/background:\s*var\(--ad-Surface, #ffffff\);/)
+        expect(rule('.anna-focus-pill')).toMatch(/border:\s*1px solid color-mix\(in srgb, var\(--anna-accent\) 28%/)
+        // As high as the Home button in the middle (HomeButton, TopBarMobile).
+        expect(rule('.anna-focus-pill')).toMatch(/height:\s*32px;/)
+        // No bar has a look of its own for it.
+        expect(css).not.toMatch(/\.anna-(strip|phone)-tasks \.anna-focus/)
     })
 
-    it('makes the screen picker an icon control with the native select over all of it', () => {
-        expect(rule('.anna-header-phone .anna-header-picker')).toMatch(/flex:\s*none;/)
-        const select = rule('.anna-header-phone .anna-header-picker select')
-        expect(select).toMatch(/position:\s*absolute;/)
-        expect(select).toMatch(/inset:\s*0;/)
-        expect(select).toMatch(/opacity:\s*0;/)
-        expect(select).toMatch(/font-size:\s*16px;/)
-        // The anchor for the absolute select.
-        expect(rule('.anna-header-picker')).toMatch(/position:\s*relative;/)
-        // A keyboard user still sees where focus is.
-        expect(rule('.anna-header-phone .anna-header-picker:has(select:focus-visible)')).toMatch(/outline:\s*2px solid/)
-        // The icons are not stacked absolutely like the old chevron.
-        expect(rule('.anna-header-phone .anna-header-picker > span')).toMatch(/position:\s*static;/)
-    })
-
-    // AT-3056 follow-up: both pickers read as "tap to choose" and look alike: a round 32px mark, the
-    // same down-chevron, the same borderless 44px box, hover tint and focus ring.
-    it('gives the assistant picker and the screen picker one shared look', () => {
-        const left = '.anna-header-phone .anna-header-left .anna-assistant-picker-avatar'
-        const right = '.anna-header-phone .anna-header-right .anna-header-picker'
-        const box = rule(`${left},\n${right}`)
-        expect(box).toMatch(/height:\s*44px;/)
-        expect(box).toMatch(/min-width:\s*44px;/)
-        expect(box).toMatch(/width:\s*auto;/)
-        expect(box).toMatch(/border:\s*0;/)
-        expect(box).toMatch(/border-radius:\s*8px;/)
-        expect(box).toMatch(/background:\s*transparent;/)
-        // It comes after the round 44px avatar button and the old picker box, so it wins.
-        expect(css.indexOf(`${left},\n${right} {`)).toBeGreaterThan(
-            css.indexOf('.anna-header-phone .anna-assistant-picker.anna-assistant-picker-avatar {')
-        )
-        expect(css.indexOf(`${left},\n${right} {`)).toBeGreaterThan(
-            css.indexOf('.anna-header-phone .anna-header-picker {')
-        )
-        // The right's icon sits on a disc the size of the avatar, in the avatar's tint.
-        const disc = rule(`${right} > .anna-header-picker-icon`)
-        expect(disc).toMatch(/width:\s*32px;/)
-        expect(disc).toMatch(/height:\s*32px;/)
-        expect(disc).toMatch(/border-radius:\s*50%;/)
-        expect(disc).toMatch(/background:\s*var\(--anna-tint\);/)
-        expect(rule('.anna-small-avatar')).toMatch(/background:\s*var\(--anna-tint\);/)
-        expect(rule('.anna-header-phone .anna-header-left .anna-small-avatar')).toMatch(/width:\s*32px;/)
-        // One chevron style for both.
-        const chevron = rule(
-            '.anna-header-phone .anna-header-left .anna-assistant-picker-chevron,\n.anna-header-phone .anna-header-right .anna-assistant-picker-chevron'
-        )
-        expect(chevron).toMatch(/width:\s*18px;/)
-        expect(chevron).toMatch(/color:\s*var\(--anna-muted\);/)
-        // The same hover, and the same focus ring offset as the shell's buttons.
-        expect(rule(`${left}:not(:disabled):hover,\n${right}:hover`)).toMatch(/background:\s*var\(--anna-tint\);/)
-        expect(rule('.anna-header-phone .anna-header-picker:has(select:focus-visible)')).toMatch(
-            /outline-offset:\s*3px;/
-        )
-        expect(css).toMatch(
-            /\.anna-shell button:not\(\.anna-workspace-content \*, \.anna-shell-sidebar \*\):focus-visible,[^{]*\{[^}]*outline-offset:\s*3px;/
-        )
-        // The round 44px avatar button stays for "Latest messages" (nothing else to pick).
-        expect(
-            rule(
-                '.anna-header-phone .anna-header-assistant,\n.anna-header-phone .anna-assistant-picker.anna-assistant-picker-avatar'
-            )
-        ).toMatch(/border-radius:\s*50%;/)
-    })
-
-    it('reduces the focus task’s project to its dot on phones', () => {
-        const narrow = container(480)
-        expect(rule('.anna-header-phone .anna-focus-task-project-name', narrow)).toMatch(/display:\s*none;/)
-        expect(rule('.anna-header-phone .anna-focus-task-project', narrow)).toMatch(/border:\s*0;/)
-        expect(rule('.anna-header-phone .anna-focus-task-project')).toMatch(/max-width:\s*min\(96px, 30%\);/)
-    })
-
-    it('shows the open tasks as icon and number on narrow phones (AT-3356)', () => {
-        const narrow = container(480)
-        expect(rule('.anna-header-phone .anna-tasks-today-label', narrow)).toMatch(/display:\s*none;/)
-        expect(rule('.anna-header-phone .anna-tasks-today-icon', narrow)).toMatch(/display:\s*inline-flex;/)
-        expect(rule('.anna-tasks-today-icon')).toMatch(/display:\s*none;/)
+    it('reduces the focus task’s project to its dot early, and drops the icons only in a phone’s bar', () => {
+        const start = css.indexOf('@container anna-tasks (max-width: 360px) {')
+        expect(start).toBeGreaterThan(-1)
+        const narrow = css.slice(start, css.indexOf('\n}\n', start))
+        // More specific than the project's own rule, which follows later for some states.
+        const project = rule('.anna-shell .anna-focus .anna-focus-pill .anna-focus-task-project', narrow)
+        expect(project).toMatch(/background:\s*transparent;/)
+        expect(narrow).toMatch(/\.anna-focus-task-project-name\s*\{\s*display:\s*none;/)
+        expect(narrow).not.toMatch(/anna-focus-chevron/)
+        const phoneStart = css.indexOf('@container anna-tasks (max-width: 260px) {')
+        expect(phoneStart).toBeGreaterThan(start)
+        const phone = css.slice(phoneStart, css.indexOf('\n}\n', phoneStart))
+        expect(phone).toMatch(/\.anna-focus-chevron,[^{]*\{\s*display:\s*none;/)
+        // Elsewhere a share of the bar's side, so a long project name leaves the task its room.
+        expect(rule('.anna-focus-task-project')).toMatch(/max-width:\s*min\(160px, 33cqi\);/)
     })
 })
 
-// AT-3374: "Get a focus task" stood at the browser's 16px beside "Tasks today" at 13px: a single class
-// loses to the shell's `button { font: inherit }`. The type therefore sits on the longer selector.
-describe('the type of "Get a focus task" (AT-3374)', () => {
-    const type = body =>
-        ['font-size', 'font-weight', 'line-height'].map(
-            property => body.match(new RegExp(`(?:^|\\s)${property}:\\s*([^;]*);`))?.[1]
-        )
-
-    it('is that of "Tasks today", on a selector that beats the shell reset', () => {
-        const focus = rule('.anna-shell .anna-header .anna-focus-get')
-        const tasks = rule('.anna-shell .anna-header .anna-tasks-today,\n.anna-tasks-today')
-        expect(focus).not.toBeNull()
-        expect(type(focus)).toEqual(['13px', '500', '18px'])
-        expect(type(focus)).toEqual(type(tasks))
+// AT-3374: a single class loses to the shell's `button { font: inherit }`, which left the text at the
+// browser's 16px. The type therefore sits on longer selectors.
+describe('the type of the task pill (AT-3374)', () => {
+    it('is 13px medium in every state, on selectors that beat the shell reset', () => {
+        const selectors = ['.anna-shell .anna-focus-pill .anna-focus-task', '.anna-shell .anna-focus-empty-inbox']
+        selectors.forEach(selector => {
+            expect(rule(selector)).toMatch(/font-size:\s*13px;/)
+            expect(rule(selector)).toMatch(/font-weight:\s*500;/)
+            expect(rule(selector)).toMatch(/line-height:\s*18px;/)
+        })
     })
 })

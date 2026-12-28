@@ -28,6 +28,7 @@ import {
 } from '../topBarNavSelection'
 import ChatsButton from '../ChatsButton'
 import StatusColumnMoreButton from './StatusColumnMoreButton'
+import { KEEPS_CHAT_DATASET } from '../../Anna/annaKeepsChat'
 import { GLOBAL_SEARCH_BUTTON_DATASET } from '../../GlobalSearchAlgolia/globalSearchButton'
 
 // `columnButtonSize`: in the iPhone Duo's status-bar column (StatusColumnBar), the buttons stacked as
@@ -146,6 +147,7 @@ export default function MobileNotificationArea({
                     style={buttonStyle}
                     onPress={expandSecondaryBar}
                     accessible={false}
+                    dataSet={KEEPS_CHAT_DATASET}
                     testID="top-bar-more-button"
                 >
                     <Icon size={24} name={'more-vertical'} color={theme.moreVerticalIcon} />

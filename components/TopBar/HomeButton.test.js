@@ -1,6 +1,6 @@
 import React from 'react'
 import renderer from 'react-test-renderer'
-import { StyleSheet } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 
 import { colors } from '../styles/global'
 import AnnaHomeContext from '../Anna/AnnaHomeContext'
@@ -13,6 +13,7 @@ jest.mock('react-redux', () => ({
     useSelector: selector => selector(mockState),
 }))
 jest.mock('../Icon', () => 'Icon')
+jest.mock('../AdminPanel/Assistants/AssistantAvatar', () => 'AssistantAvatar')
 jest.mock('../Feeds/FollowSwitchableTag/AmountTag', () => 'AmountTag')
 jest.mock('../../utils/HelperFunctions', () => ({ dismissAllPopups: jest.fn() }))
 jest.mock('../../utils/NavigationService', () => ({ navigate: jest.fn() }))
@@ -25,7 +26,7 @@ jest.mock('../../redux/actions', () => ({
     switchProject: projectIndex => ({ type: 'switch project', projectIndex }),
 }))
 
-const HomeButton = require('./HomeButton').default
+const { default: HomeButton, HOME_BUTTON_WIDTH } = require('./HomeButton')
 
 describe('HomeButton open tasks badge', () => {
     beforeEach(() => {
@@ -106,6 +107,58 @@ describe('HomeButton by the saved mode', () => {
         press(assistant)
         expect(goHome).toHaveBeenCalledTimes(2)
         expect(mockDispatch).not.toHaveBeenCalled()
+    })
+
+    describe('as the default assistant', () => {
+        const button = component =>
+            component.root.findAll(node => node.props.accessibilityLabel && node.props.onPress)[0]
+        const text = component => component.root.findAllByType(Text).map(node => node.props.children)
+        const renderButton = (home, props) => {
+            let component
+            renderer.act(() => {
+                component = renderer.create(
+                    <AnnaHomeContext.Provider value={home}>
+                        <HomeButton color="black" {...props} />
+                    </AnnaHomeContext.Provider>
+                )
+            })
+            return component
+        }
+        beforeEach(() => {
+            mockState.defaultAssistant = { uid: 'anna', displayName: 'Anna Alldone', photoURL50: 'https://photo/50' }
+        })
+
+        it('shows the avatar and the name instead of the house where Home opens the assistant', () => {
+            const goHome = jest.fn()
+            const component = renderButton({ opensAssistant: true, goHome }, { showName: true })
+            expect(component.root.findAllByType('Icon')).toHaveLength(0)
+            expect(component.root.findByType('AssistantAvatar').props).toEqual(
+                expect.objectContaining({ photoURL: 'https://photo/50', assistantId: 'anna' })
+            )
+            expect(text(component)).toEqual(['Anna Alldone'])
+            expect(button(component).props.accessibilityLabel).toContain('Anna Alldone')
+            press(component)
+            expect(goHome).toHaveBeenCalledTimes(1)
+        })
+
+        it('shows only the avatar in the narrow bars, at the house’s size', () => {
+            const component = renderButton({ opensAssistant: true, goHome: jest.fn() })
+            expect(component.root.findAllByType('AssistantAvatar')).toHaveLength(1)
+            expect(text(component)).toEqual([])
+            expect(StyleSheet.flatten(button(component).props.style).width).toBe(HOME_BUTTON_WIDTH)
+        })
+
+        it.each([
+            ['in the app mode', { opensAssistant: false }, undefined],
+            ['outside the shell', null, undefined],
+            ['until the assistants are loaded', { opensAssistant: true }, {}],
+        ])('keeps the house %s', (_, home, defaultAssistant) => {
+            if (defaultAssistant) mockState.defaultAssistant = defaultAssistant
+            const component = renderButton(home, { showName: true })
+            expect(component.root.findByType('Icon').props.name).toBe('home')
+            expect(component.root.findAllByType('AssistantAvatar')).toHaveLength(0)
+            expect(text(component)).toEqual([])
+        })
     })
 
     it('opens the open tasks of all projects outside the shell', () => {

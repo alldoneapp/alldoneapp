@@ -1,5 +1,5 @@
 /**
- * AT-3238: the live "assistant is working" card glows blue → violet in light and dark mode,
+ * AT-3238: the live "assistant is working" card glows in two blues in light and dark mode,
  * calmly animated and still under reduced motion; the workspace frame glows while a tool works.
  *
  *   node browser-tests/at3238/run.js [--skip-build]

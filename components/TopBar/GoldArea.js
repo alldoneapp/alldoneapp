@@ -10,6 +10,7 @@ import { DV_TAB_SETTINGS_PROFILE } from '../../utils/TabNavigationConstants'
 import NavigationService from '../../utils/NavigationService'
 import { parseNumberToUseThousand } from '../StatisticsView/statisticsHelper'
 import Gold from '../../assets/svg/Gold'
+import { translate } from '../../i18n/TranslationService'
 import {
     getDisplayedGold,
     subscribeToCoinLandings,
@@ -17,7 +18,8 @@ import {
 } from '../RootView/GoldCoins/goldCounterBridge'
 
 // `vertical`: the amount below the coin, for the iPhone Duo's status-bar column (TopBarMobile).
-export default function GoldArea({ containerStyle, vertical = false }) {
+// `onPress` replaces the way to the profile settings; `expanded`: whether the menu it opens is open (AnnaGoldMenu).
+export default function GoldArea({ containerStyle, vertical = false, onPress, expanded }) {
     const dispatch = useDispatch()
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const smallScreen = useSelector(state => state.smallScreen)
@@ -46,6 +48,7 @@ export default function GoldArea({ containerStyle, vertical = false }) {
     }
 
     const theme = getTheme(Themes, themeName, 'TopBar.TopBarStatisticArea.GoldArea')
+    const goldLabel = `${translate('Gold')}: ${parseNumberToUseThousand(displayedGold)}`
 
     // Anonymous viewers of shared notes/chats have no gold of their own and must not see the
     // resource owner's balance, so hide the gold pill entirely for them.
@@ -63,7 +66,10 @@ export default function GoldArea({ containerStyle, vertical = false }) {
                 containerStyle,
             ]}
             testID="gold-area"
-            onPress={navigateToUserProfile}
+            onPress={onPress || navigateToUserProfile}
+            {...(expanded === undefined
+                ? null
+                : { role: 'button', 'aria-label': goldLabel, 'aria-expanded': expanded })}
         >
             <Animated.View
                 nativeID="goldArea"

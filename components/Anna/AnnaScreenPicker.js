@@ -9,25 +9,18 @@ import { translate } from '../../i18n/TranslationService'
 const EMPTY = []
 
 /**
- * Desktop assistant mode: chooses what the screen beside the chat shows (Alldone, the shared
- * browser, the VMs or an app the chat opened). It sits in the chat's header, where the workspace
- * picker was, and the chat card points at the screen from here in the bezel's colour, so the chat
- * visibly drives what is on it. In a window too narrow for both, AnnaShell offers the chat in place
- * of Alldone; an option's `buttonIcon` replaces the monitor on the button while it is selected.
- * Mobile keeps the native select.
- * `views` (AT-3366): the assistant's layouts, Chat and Both, as a group above the screens with its own
- * check mark (`view`), so in Both the menu shows the layout and the screen beside the chat. Without
- * them (no room for Both) the menu is the plain list.
+ * Assistant mode: chooses what the screen beside the chat, or in front of it, shows (Alldone, the shared
+ * browser, the VMs or an app the chat opened). It sits in the bar above that screen. `floating`: the round
+ * button over the chat of a window without room for both, where no screen is shown yet.
  */
 export default function AnnaScreenPicker({
     options = EMPTY,
     value,
-    views = EMPTY,
-    view,
     label,
     onSelect,
     getViewport,
     align = 'end',
+    floating = false,
 }) {
     const dispatch = useDispatch()
     const [open, setOpen] = useState(false)
@@ -58,12 +51,6 @@ export default function AnnaScreenPicker({
         onSelect?.(next)
     }
     const title = translate('Show on screen')
-    const selectedOption = options.find(option => option.value === value)
-    // The views carry Chat themselves, so the list below them is the screens only.
-    const hasViews = views.length > 0
-    const screenOptions = hasViews
-        ? options.filter(option => !views.some(({ value: viewValue }) => viewValue === option.value))
-        : options
 
     const renderOptions = (items, current, name) => (
         <ul className="anna-project-options" role="listbox" aria-label={name}>
@@ -102,14 +89,8 @@ export default function AnnaScreenPicker({
 
     const menu = (
         <div className="anna-project-menu anna-screen-menu" role="dialog" aria-label={title}>
-            {hasViews && (
-                <>
-                    {renderOptions(views, view, translate('Assistant view'))}
-                    <div className="anna-screen-menu-separator" aria-hidden="true" />
-                </>
-            )}
             <div className="anna-screen-menu-caption">{title}</div>
-            {renderOptions(screenOptions, value, title)}
+            {renderOptions(options, value, title)}
         </div>
     )
 
@@ -126,17 +107,21 @@ export default function AnnaScreenPicker({
         >
             <button
                 type="button"
-                className="anna-screen-picker"
-                aria-label={`${title}: ${label}`}
+                className={floating ? 'anna-chat-float-close' : 'anna-screen-picker'}
+                aria-label={floating ? title : `${title}: ${label}`}
                 aria-haspopup="dialog"
                 aria-expanded={open}
-                title={`${title}: ${label}`}
+                title={floating ? title : `${title}: ${label}`}
                 data-surface={value}
                 onClick={toggle}
             >
-                <Icon name={selectedOption?.buttonIcon || 'monitor'} size={16} color="currentColor" />
-                <span className="anna-screen-picker-label">{label}</span>
-                <Icon name="chevron-down" size={14} color="currentColor" />
+                <Icon name="monitor" size={16} color="currentColor" />
+                {!floating && (
+                    <>
+                        <span className="anna-screen-picker-label">{label}</span>
+                        <Icon name="chevron-down" size={14} color="currentColor" />
+                    </>
+                )}
             </button>
         </AppPopover>
     )

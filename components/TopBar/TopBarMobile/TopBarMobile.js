@@ -21,6 +21,16 @@ import { AnnaPhoneBarContext } from '../../Anna/AnnaTopStripContext'
 const SECONDARY_BAR_MOBILE = 36
 const TOP_ROW_PADDING = 16
 const HOME_BUTTON_GAP = 8
+const ROW_HEIGHT = 56
+// The task pill beside it has the same height (anna.css).
+const HOME_BUTTON_HEIGHT = 32
+// The task pill keeps more distance to Home than the gold: 16px on a phone, and the desktop bar's 32px
+// where the row has the room (2026-12-28).
+const PILL_ROOMY_ROW = 480
+const getPillGap = rowWidth => (rowWidth >= PILL_ROOMY_ROW ? 32 : 16)
+// Until the row is measured: up to the centred Home button. The pill's container has no width of its own
+// (container query), so without one it would show as a thin line while the app loads.
+const PILL_WIDTH_UNMEASURED = `calc(50% - ${HOME_BUTTON_WIDTH / 2 + 32}px)`
 
 // Where the absolutely placed Home button in the middle starts: centred, unless the buttons on the
 // right (`rightWidth`) need the room on a narrow phone; then it moves left until it clears them.
@@ -29,12 +39,16 @@ export const getCenterLeft = (rowWidth, centerWidth = HOME_BUTTON_WIDTH, rightWi
 
 // AT-3044: the left group (menu + Gold) must stop short of the middle control, so a long balance on
 // a narrow phone shrinks instead of sliding under it.
-export const getLeftAreaMaxWidth = (rowWidth, centerWidth = HOME_BUTTON_WIDTH, rightWidth = 0) =>
-    rowWidth > 0
-        ? Math.max(0, getCenterLeft(rowWidth, centerWidth, rightWidth) - TOP_ROW_PADDING - HOME_BUTTON_GAP)
-        : undefined
+export const getLeftAreaMaxWidth = (
+    rowWidth,
+    centerWidth = HOME_BUTTON_WIDTH,
+    rightWidth = 0,
+    gap = HOME_BUTTON_GAP
+) => (rowWidth > 0 ? Math.max(0, getCenterLeft(rowWidth, centerWidth, rightWidth) - TOP_ROW_PADDING - gap) : undefined)
 
-export default function TopBarMobile({ compact: compactOverride, showMenu = true }) {
+// `tasksPill`: above the assistant's chat (AnnaShell) the row starts with today's tasks instead of the
+// gold, which then is in the row that ⋯ opens, with the statistics.
+export default function TopBarMobile({ compact: compactOverride, showMenu = true, tasksPill = null }) {
     const dispatch = useDispatch()
     const themeName = useSelector(state => state.loggedUser.themeName)
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
@@ -46,7 +60,12 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
     const height = useRef(new Animated.Value(0)).current
     const [rowWidth, setRowWidth] = useState(0)
     const [rightWidth, setRightWidth] = useState(0)
-    const leftAreaMaxWidth = getLeftAreaMaxWidth(rowWidth, HOME_BUTTON_WIDTH, rightWidth)
+    const leftAreaMaxWidth = getLeftAreaMaxWidth(
+        rowWidth,
+        HOME_BUTTON_WIDTH,
+        rightWidth,
+        tasksPill ? getPillGap(rowWidth) : HOME_BUTTON_GAP
+    )
     const centerPosition =
         rowWidth > 0 ? { left: getCenterLeft(rowWidth, HOME_BUTTON_WIDTH, rightWidth), marginLeft: 0 } : null
 
@@ -101,6 +120,7 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
 
     const statistics = (
         <>
+            {!!tasksPill && <GoldArea containerStyle={localStyles.secondaryGold} />}
             <TasksStatisticsArea />
             {premiumStatus === PLAN_STATUS_PREMIUM ? (
                 <PremiumBar size={QUOTA_BAR_MOBILE} />
@@ -183,6 +203,10 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         <View>
             {columnBar}
             {rowBar}
+            {/* The capsules leave no row for the pill: it gets a line of its own above the chat. */}
+            {column.inColumn && !!tasksPill && (
+                <div className="anna-phone-tasks anna-phone-tasks-line">{tasksPill}</div>
+            )}
             {!column.inColumn && (
                 <View
                     testID="top-bar-mobile"
@@ -194,9 +218,15 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
                         style={[
                             localStyles.statisticArea,
                             leftAreaMaxWidth !== undefined && { maxWidth: leftAreaMaxWidth },
+                            // The pill shortens itself to the room it is given.
+                            !!tasksPill && { width: leftAreaMaxWidth ?? PILL_WIDTH_UNMEASURED },
                         ]}
                     >
-                        <TopBarMobileStatisticArea expandSecondaryBar={expandSecondaryBar} showMenu={showMenu} />
+                        {tasksPill ? (
+                            <div className="anna-phone-tasks">{tasksPill}</div>
+                        ) : (
+                            <TopBarMobileStatisticArea expandSecondaryBar={expandSecondaryBar} showMenu={showMenu} />
+                        )}
                     </View>
                     <View
                         testID="top-bar-mobile-right"
@@ -244,7 +274,7 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: TOP_ROW_PADDING,
-        height: 56,
+        height: ROW_HEIGHT,
     },
     statisticArea: {
         flexDirection: 'row',
@@ -259,7 +289,8 @@ const localStyles = StyleSheet.create({
         position: 'absolute',
         left: '50%',
         marginLeft: -HOME_BUTTON_WIDTH / 2,
-        top: 14,
+        height: HOME_BUTTON_HEIGHT,
+        top: (ROW_HEIGHT - HOME_BUTTON_HEIGHT) / 2,
     },
     itemsContainerMobile: {
         flexDirection: 'row',
@@ -271,6 +302,9 @@ const localStyles = StyleSheet.create({
     },
     columnButton: {
         marginRight: 0,
+    },
+    secondaryGold: {
+        marginRight: 8,
     },
     columnHomeButton: {
         backgroundColor: 'transparent',

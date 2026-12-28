@@ -88,3 +88,11 @@ describe('TopBarStatisticArea XP progress (AT-3068)', () => {
         )
     })
 })
+
+it('leaves the gold to the strip, which has it beside search', () => {
+    mockState = { smallScreen: false, loggedUser: { themeName: 'default', premium: { status: 'free' } } }
+    const component = render({ compact: false, showGold: false })
+    expect(component.root.findAllByType('GoldArea')).toHaveLength(0)
+    expect(component.root.findAllByType('TasksStatisticsArea')).toHaveLength(1)
+    expect(component.root.findAllByType('Percent')).toHaveLength(1)
+})

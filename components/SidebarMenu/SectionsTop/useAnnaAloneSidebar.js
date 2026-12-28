@@ -7,7 +7,7 @@ import { AnnaAppShownContext } from '../../Anna/AnnaTopStripContext'
 
 /**
  * AT-3121, the "Anna on top" sidebar: whether Anna is alone on screen (`annaAlone`). Then the sidebar
- * marks only the Anna button, the projects stay folded, and a project or All projects picked there
+ * marks nothing, the projects stay folded, and a project or All projects picked there
  * leaves the chat for Alldone (`leaveChat`) instead of opening Alldone beside it.
  */
 export default function useAnnaAloneSidebar() {

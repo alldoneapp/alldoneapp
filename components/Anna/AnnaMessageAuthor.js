@@ -40,6 +40,7 @@ export default function AnnaMessageAuthor({ message, creator, own, onSendNow, on
                 <AnnaTimestamp timestamp={getTimestampInMilliseconds(message.created || message.lastChangeDate)} />
                 {!queued && (
                     <MessageSendStatus
+                        onAccent={own}
                         label={message.submission && translate('assistantLineSending')}
                         pendingSend={
                             message.submission

@@ -1,14 +1,14 @@
 /**
- * AT-3356 browser-level check: the saved home mode, the Home button and the sidebar's assistant button.
+ * AT-3356 browser-level check: the saved home mode, the Home button and the ways into the chat.
  *
- * Builds the REAL AnnaShell, AnnaTopStrip, TopBarMobile, HomeButton and SidebarAnnaButton through the
+ * Builds the REAL AnnaShell, AnnaTopStrip, TopBarMobile, HomeButton and AssistantModeButton through the
  * anna-workspace harness (synthetic account and transport) and checks in Chromium, on a desktop
  * (1440px), a phone (390px) and the iPhone Duo's two displays (outer 466px, inner 669px and 951px),
  * light and dark:
  * - the top bar has one Home button in the middle and no view switch;
  * - an account set to `assistant` (or without a mode) starts in the chat, one set to `app` in Alldone,
  *   whatever the device showed last; an opened link keeps its own view;
- * - the sidebar's assistant button opens the chat, Alldone in the screen picker (and "Tasks today" on
+ * - the assistant line opens the chat, Alldone in the screen picker (and "Tasks today" on
  *   desktop) leaves it, and neither saves a mode;
  * - the chat has no menu button for the app's sidebar, and shows the open tasks beside the focus task;
  * - so Home always leads back to the mode that was set, from both sides;
@@ -122,25 +122,15 @@ async function checkHomeInTheMiddle(page, label) {
     return box
 }
 
-// The assistant alone never offers the app's sidebar; the open tasks sit left of the focus task, which
-// keeps the larger part of the line.
+// The assistant alone never offers the app's sidebar; one pill shows the focus task and the open tasks.
 const menuButton = page => page.locator('[data-testid="top-bar-menu-button"]:visible')
 async function checkChatHeader(page, label) {
     const inBar = page.locator('.anna-phone-bar').getByTestId('top-bar-menu-button')
     assert.equal(await inBar.count(), 0, `${label}: no sidebar menu above the chat`)
-    const tasks = page.getByTestId('anna-tasks-today')
-    assert.equal(await tasks.locator('.anna-tasks-today-count').innerText(), '20', `${label}: open tasks`)
-    const [tasksBox, focusBox, left] = await Promise.all([
-        tasks.boundingBox(),
-        page.locator('.anna-header-left > :nth-child(2)').boundingBox(),
-        page.locator('.anna-header-left').boundingBox(),
-    ])
-    assert.ok(tasksBox.x + tasksBox.width <= focusBox.x, `${label}: open tasks before the focus task`)
-    assert.ok(focusBox.x + focusBox.width <= left.x + left.width + 1, `${label}: the line fits`)
-    const narrow = page.viewportSize().width <= 480
-    assert.equal(await tasks.locator('.anna-tasks-today-label').isVisible(), !narrow, `${label}: label`)
-    assert.equal(await tasks.locator('.anna-tasks-today-icon').isVisible(), narrow, `${label}: icon`)
-    if (narrow) assert.ok(tasksBox.width <= 72, `${label}: open tasks take ${tasksBox.width}px`)
+    const pill = page.getByTestId('anna-tasks-pill')
+    assert.equal(await pill.locator('.anna-tasks-today-count').innerText(), '20', `${label}: open tasks`)
+    const [pillBox, left] = await Promise.all([pill.boundingBox(), page.locator('.anna-header-left').boundingBox()])
+    assert.ok(pillBox.x + pillBox.width <= left.x + left.width + 1, `${label}: the line fits`)
 }
 
 async function checkDevice(browser, device, dark) {
@@ -151,7 +141,7 @@ async function checkDevice(browser, device, dark) {
         await page.locator('.anna-screen-picker').click()
         await page.locator('.anna-screen-menu [data-surface="alldone"]').click()
     }
-    const sidebarAssistant = page => page.getByTestId('sidebar-anna-button').click()
+    const assistantLine = page => page.getByTestId('top-bar-assistant-mode').click()
     const goHome = page => homeButton(page).click()
     const expectView = async (page, expected, step) => {
         await settle(page)
@@ -176,11 +166,13 @@ async function checkDevice(browser, device, dark) {
         await expectView(page, 'chat', `${mode}: Home leads back to the assistant`)
         await goHome(page)
         await expectView(page, 'chat', `${mode}: Home in the chat stays there`)
-        await page.getByTestId('anna-tasks-today').click()
-        await expectView(page, 'alldone', `${mode}: Tasks today opens the app`)
+        await page.getByTestId('anna-tasks-pill').focus()
+        await page.keyboard.press('ArrowDown')
+        await page.getByTestId('anna-tasks-show-all').click()
+        await expectView(page, 'alldone', `${mode}: "Show all" in the task preview opens the app`)
         if (!wide) assert.equal(await menuButton(page).count(), 1, `${label}: the app keeps its menu button`)
         await goHome(page)
-        await expectView(page, 'chat', `${mode}: Home leads back after Tasks today`)
+        await expectView(page, 'chat', `${mode}: Home leads back after the task preview`)
         assert.deepEqual(await saved(page), [], `${label} ${mode}: switching saves nothing`)
         assert.deepEqual(errors, [], `${label}: page errors`)
         await context.close()
@@ -191,8 +183,8 @@ async function checkDevice(browser, device, dark) {
     let run = await open(browser, device, { homeMode: 'app', deviceLayout: 'chat', dark })
     await expectView(run.page, 'alldone', 'the app mode starts in Alldone')
     await shot(run.page, `${label}-app-mode`)
-    await sidebarAssistant(run.page)
-    await expectView(run.page, 'chat', 'the sidebar button opens the chat in the app mode')
+    await assistantLine(run.page)
+    await expectView(run.page, 'chat', 'the assistant line opens the chat in the app mode')
     await goHome(run.page)
     await expectView(run.page, 'alldone', 'Home leads back to Alldone in the app mode')
     assert.deepEqual(await saved(run.page), [], `${label}: and the app mode stays`)
@@ -209,12 +201,12 @@ async function checkDevice(browser, device, dark) {
         await expectView(run.page, 'split', 'Both in the dropdown opens Both')
         await run.page.getByTestId('anna-chat-close').click()
         await expectView(run.page, 'alldone', 'the chat’s X leaves Both')
-        await sidebarAssistant(run.page)
-        await expectView(run.page, 'chat', 'the sidebar button opens the assistant alone after Both')
+        await assistantLine(run.page)
+        await expectView(run.page, 'chat', 'the assistant line opens the assistant alone after Both')
     }
     if (!wide) {
         await pickAlldone(run.page)
-        await sidebarAssistant(run.page)
+        await assistantLine(run.page)
         await expectView(run.page, 'chat', 'the assistant on the phone')
         await run.page.setViewportSize(DEVICES['duo-inner-landscape'].viewport)
         await expectView(run.page, 'chat', 'unfolding shows the assistant alone')

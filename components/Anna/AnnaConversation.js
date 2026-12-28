@@ -759,6 +759,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                     </ChatUiReplyContext.Provider>
                 </div>
             </div>
+            <div className="anna-messages-fade" aria-hidden="true" />
             {(newMessages || showMarkAllRead) && (
                 <div className="anna-chat-pills">
                     {showMarkAllRead && (
@@ -1245,6 +1246,7 @@ function AnnaThreadMessages({
                             creatorId={message.creatorId}
                             via={message.via}
                             containerStyle={{ margin: 0, padding: 0 }}
+                            onAccent={own}
                         />
                         {message.submission?.error && !replyConfirmsProcessing(replies[message.id]) && (
                             <div className="anna-error" role="alert">

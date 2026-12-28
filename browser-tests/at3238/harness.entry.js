@@ -1,5 +1,5 @@
 /**
- * AT-3238 browser harness: the live "assistant is working" card glows (blue → violet) instead of
+ * AT-3238 browser harness: the live "assistant is working" card glows (two blues) instead of
  * a flat light border, and Assistant Mode's workspace frame glows while a tool changes it.
  *
  * Mounts the REAL `AssistantProgress` in every place it is rendered:

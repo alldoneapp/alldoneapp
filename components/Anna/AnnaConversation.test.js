@@ -326,7 +326,8 @@ it.each([
         expect(pill.getAttribute('type')).toBe('button')
         expect(pill.textContent).toBe('Latest messages ↓')
         // The pill row sits between the log and the composer, as a sibling of both.
-        expect(pill.closest('.anna-chat-pills').previousElementSibling).toBe(log)
+        expect(pill.closest('.anna-chat-pills').previousElementSibling.className).toBe('anna-messages-fade')
+        expect(pill.closest('.anna-chat-pills').previousElementSibling.previousElementSibling).toBe(log)
 
         pill.focus()
         expect(document.activeElement).toBe(pill)

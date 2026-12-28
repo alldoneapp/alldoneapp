@@ -138,6 +138,9 @@ export default function MessageItem({
     // bubble width without a bubble around it; while the message is open in the edit composer the
     // row keeps its full width.
     const own = isOwnChatMessage(message, loggedUser.uid)
+    const editing = !!activeChatMessageId && activeChatMessageId === message.id
+    // While editing there is no bubble, so nothing sits on the strong blue.
+    const onAccent = own && !editing
     const bubbleStyle = getChatBubbleStyle({
         own,
         working: isChatBubbleWorking({
@@ -146,7 +149,7 @@ export default function MessageItem({
             isLoading: effectiveIsLoading,
             assistantRun: message.assistantRun,
         }),
-        editing: !!activeChatMessageId && activeChatMessageId === message.id,
+        editing,
     })
 
     const { mode: colorMode } = useColorMode()
@@ -203,6 +206,7 @@ export default function MessageItem({
                                 accessGranted={accessGranted}
                                 linkedEmailNew={accessGranted && !!linkedEmail && linkedEmailNew}
                                 inBubble={true}
+                                onAccent={onAccent}
                             />
                         </View>
                         {isQueued && (
@@ -240,6 +244,7 @@ export default function MessageItem({
                                 onArchiveLinkedEmail={onArchiveLinkedEmail}
                                 canArchiveLinkedEmail={accessGranted}
                                 bodyContainerStyle={BUBBLE_BODY_STYLE}
+                                onAccent={onAccent}
                             />
                         </View>
                     </View>

@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react'
 // Keep the existing key so mobile installations retain their preference too.
 const LAYOUT_KEY = 'anna-mobile-layout:v1'
 const layouts = new Set(['alldone', 'split', 'chat'])
-// Both ('split', the chat beside Alldone) only ever opens by a click: on something in the chat, or on
-// Both in its dropdown. Starting the app or going Back never turns it on; a reload keeps the view it had.
+// Both ('split', the chat beside Alldone) only ever opens by a click: on the round button over the chat,
+// or on something in the chat that opens a screen. Starting the app or going Back never turns it on; a reload keeps the view it had.
 
 // The URL owns the current layout, so a reload or a copied link opens the same view.
 // Replacing only the current history entry keeps the workspace mounted.
@@ -92,7 +92,7 @@ const subscribe = listener => {
     }
 }
 // `true` is Both: only for a click that asks for the chat beside Alldone. Opening the assistant is
-// setAnnaLayout('chat').
+// openAssistantLayout().
 export function setAnnaMode(enabled) {
     setAnnaLayout(enabled ? 'split' : 'alldone')
 }
@@ -104,6 +104,10 @@ export function setAnnaLayout(layout) {
     shownLayout = getAnnaLayout()
     saveLayout(shownLayout)
     notify()
+}
+// How the assistant opens, wherever it is opened from: alone. One that is open keeps its view.
+export const openAssistantLayout = () => {
+    if (!isAnnaMode()) setAnnaLayout('chat')
 }
 export const useAnnaMode = () => useSyncExternalStore(subscribe, isAnnaMode, () => false)
 export const useAnnaLayout = () => useSyncExternalStore(subscribe, getAnnaLayout, () => 'alldone')

@@ -68,11 +68,11 @@ describe('anna.css bubbles', () => {
         expect(rule('.anna-messages')).not.toMatch(/container:/)
     })
 
-    it('puts answers left in grey and the user right in blue, with theme tokens only', () => {
+    it('puts answers left in light blue and the user right in strong blue, with theme variables only', () => {
         expect(rule('.anna-message-assistant')).toMatch(/margin-right: auto;/)
-        expect(rule('.anna-message-assistant')).toMatch(/background: var\(--anna-neutral\);/)
+        expect(rule('.anna-message-assistant')).toMatch(/background: var\(--anna-answer\);/)
         expect(rule('.anna-message-user')).toMatch(/margin-left: auto;/)
-        expect(rule('.anna-message-user')).toMatch(/background: var\(--anna-tint\);/)
+        expect(rule('.anna-message-user')).toMatch(/background: var\(--anna-own\);/)
         for (const selector of ['.anna-message-assistant', '.anna-message-user'])
             expect(rule(selector)).not.toMatch(/#[0-9a-f]{3,8}\b/i)
     })
