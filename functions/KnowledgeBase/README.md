@@ -166,7 +166,9 @@ A model request that breaks off transiently is retried twice, a second or two ap
 OpenRouter transport (`Assistant/openRouterChatClient.js`; what counts as transient is decided in
 `Assistant/transientModelErrors.js`). The ingest asks the transport to hold back each answer until
 it is complete (`bufferModelOutput`), so a broken stream can be retried wherever it broke off, and
-a tool call is only ever executed from a stream that finished. If the run still fails on a transient
+a tool call is only ever executed from a stream that finished. An answer the output limit cut into
+something unusable (only hidden reasoning, or tool arguments that end mid-JSON) is asked for once
+more in the same place, for these buffered callers only. If the run still fails on a transient
 error, it schedules and enqueues the next run 7 minutes later (`transientFailureRetries` on the
 wiki document, at most 3 in a row). Every other failure, and the fourth transient one in a row,
 waits for the nightly slot as before. A failed run keeps what its finished blocks wrote; the block

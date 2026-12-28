@@ -2079,7 +2079,7 @@ describe('daily news screening in the wiki run (AT-3126)', () => {
         expect(capturedRuntime).toMatchObject({
             maxToolCallIterations: 25,
             researchContextByteLimit: 400000,
-            maxOutputTokens: 16384,
+            maxOutputTokens: 49152,
         })
     })
 })

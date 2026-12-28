@@ -126,8 +126,10 @@ const MAX_TOOL_ROUNDS_PER_CONVERSATION = 25
 // bounding extreme runs well inside the model's context window.
 const WIKI_INGEST_RESEARCH_CONTEXT_BYTE_LIMIT = 400000
 // Cap per-call output/reasoning tokens on OpenRouter so a single stuck reasoning turn cannot burn
-// 131k tokens and fail with finish_reason: length (2026-12-16).
-const WIKI_INGEST_MAX_OUTPUT_TOKENS = 16384
+// 131k tokens and fail with finish_reason: length (2026-12-16). It must stay well above the longest
+// normal answer: rewriting a large page takes up to ~31,000 tokens with its reasoning (measured
+// 2026-12-08 to 12-18), and the first cap of 16,384 cut those calls off mid-JSON and failed the run.
+const WIKI_INGEST_MAX_OUTPUT_TOKENS = 49152
 const MAX_SAME_REVISION_READS_PER_CONVERSATION = 2
 const MAX_CORRECTIONS_IN_PROMPT = 30
 // The project description rides in every conversation of a run, so it is capped like a source card.

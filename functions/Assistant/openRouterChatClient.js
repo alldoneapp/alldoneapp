@@ -391,9 +391,11 @@ async function* convertChatCompletionsStream(stream, usageContext = {}) {
     }
 
     if (totalContentLength === 0 && completedToolCalls.length === 0) {
-        throw new Error(
+        const emptyError = new Error(
             `OpenRouter returned an empty response${finishReason ? ` (finish_reason: ${finishReason})` : ''}`
         )
+        emptyError.finishReason = finishReason
+        throw emptyError
     }
 }
 
@@ -413,6 +415,31 @@ const OPENROUTER_STREAM_RETRY_BASE_DELAY_MS = 1000
 // (observed 2026-12-16 on ~deepseek/deepseek-flash-latest / deepseek-v4.1-flash-1214).
 const DEFAULT_OPENROUTER_MAX_TOKENS = 32768
 
+// One more attempt for an answer the token limit cut into something unusable (see
+// `streamWithTransientRetries`). Sampling differs per attempt, so a turn that ran away once usually
+// fits the second time; more attempts would only pay for the same runaway again.
+const OPENROUTER_CUT_OFF_MAX_RETRIES = 1
+
+// The token limit was spent on hidden reasoning before the model wrote anything.
+function isEmptyCutOffError(error) {
+    return error?.finishReason === 'length'
+}
+
+// A tool call whose arguments are not JSON cannot be executed. This looks at the arguments, not at
+// the finish reason: DeepSeek reports `tool_calls` for a call that was cut at exactly max_tokens.
+function hasUnusableToolCall(chunks) {
+    return chunks.some(chunk =>
+        (chunk?.additional_kwargs?.tool_calls || []).some(toolCall => {
+            try {
+                JSON.parse(toolCall?.function?.arguments || '{}')
+                return false
+            } catch (_) {
+                return true
+            }
+        })
+    )
+}
+
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 /**
@@ -423,7 +450,10 @@ const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms))
  * completed, so a broken stream cannot have started a tool.
  *
  * A caller that does not stream to anybody (the wiki ingest) passes `bufferOutput`: every attempt
- * is then held back until it has completed, so it can be retried wherever it broke off.
+ * is then held back until it has completed, so it can be retried wherever it broke off. Such a
+ * caller also gets one new attempt when the answer completed but the token limit cut it into
+ * something unusable: nothing but hidden reasoning, or tool arguments that end mid-JSON. One such
+ * answer used to end a whole wiki run (2026-12-18 to 12-28).
  */
 async function* streamWithTransientRetries({
     firstStream,
@@ -436,6 +466,14 @@ async function* streamWithTransientRetries({
     logContext,
 }) {
     let stream = firstStream
+    // Counted apart from the transient retries: neither kind uses up the attempts of the other.
+    let cutOffRetries = 0
+    const canRetryCutOff = () =>
+        bufferOutput && maxRetries > 0 && cutOffRetries < OPENROUTER_CUT_OFF_MAX_RETRIES && !signal?.aborted
+    const noteCutOffRetry = reason => {
+        cutOffRetries++
+        console.warn('🌐 OPENROUTER: Unusable cut-off answer, asking again', { ...logContext, reason })
+    }
     for (let attempt = 0; ; attempt++) {
         let yieldedToConsumer = false
         const buffered = []
@@ -450,6 +488,12 @@ async function* streamWithTransientRetries({
                 }
             }
         } catch (error) {
+            if (isEmptyCutOffError(error) && canRetryCutOff()) {
+                noteCutOffRetry('empty')
+                stream = null
+                attempt--
+                continue
+            }
             const retryable =
                 !yieldedToConsumer && attempt < maxRetries && !signal?.aborted && isTransientModelError(error)
             if (!retryable) {
@@ -475,6 +519,12 @@ async function* streamWithTransientRetries({
             await sleep(delayMs)
             if (signal?.aborted) throw error
             stream = null
+            continue
+        }
+        if (hasUnusableToolCall(buffered) && canRetryCutOff()) {
+            noteCutOffRetry('tool_arguments')
+            stream = null
+            attempt--
             continue
         }
         for (const chunk of buffered) yield chunk

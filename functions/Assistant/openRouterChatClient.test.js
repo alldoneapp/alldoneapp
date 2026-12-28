@@ -529,6 +529,88 @@ describe('streamOpenRouterChat retries a transiently broken stream (AT-2870)', (
         expect(events.filter(event => event.additional_kwargs.tool_calls)).toHaveLength(1)
     })
 
+    describe('an answer the token limit made unusable (wiki ingest, 2026-12-28)', () => {
+        const toolCall = (args, finishReason) => ({
+            choices: [
+                {
+                    delta: {
+                        tool_calls: [{ index: 0, id: 'call_1', function: { name: 'write_page', arguments: args } }],
+                    },
+                    finish_reason: finishReason,
+                },
+            ],
+        })
+        const emptyCutOff = () => rawStream([{ choices: [{ delta: {}, finish_reason: 'length' }] }])
+        const argumentsOf = events =>
+            events.flatMap(event => event.additional_kwargs.tool_calls || []).map(call => call.function.arguments)
+
+        // DeepSeek reports `tool_calls` for a call that was cut at the limit, so both must be caught.
+        test.each(['tool_calls', 'length'])(
+            'with bufferOutput asks again when tool arguments end mid-JSON (finish_reason %s)',
+            async finishReason => {
+                const { client, create } = fakeClient(
+                    rawStream([toolCall('{"body":"Halb', finishReason)]),
+                    rawStream([toolCall('{"body":"Ganz"}', 'tool_calls')])
+                )
+
+                const events = await collect(await open(client, { bufferOutput: true }))
+
+                expect(create).toHaveBeenCalledTimes(2)
+                expect(argumentsOf(events)).toEqual(['{"body":"Ganz"}'])
+            }
+        )
+
+        test('with bufferOutput asks again when only hidden reasoning was produced', async () => {
+            const { client, create } = fakeClient(emptyCutOff(), rawStream([textDelta('ok')]))
+
+            const events = await collect(await open(client, { bufferOutput: true }))
+
+            expect(create).toHaveBeenCalledTimes(2)
+            expect(events.map(event => event.content)).toEqual(['ok'])
+        })
+
+        test('asks only once more, then reports the failure', async () => {
+            const { client, create } = fakeClient(emptyCutOff(), emptyCutOff(), rawStream([textDelta('zu spät')]))
+
+            await expect(collect(await open(client, { bufferOutput: true }))).rejects.toThrow(
+                'OpenRouter returned an empty response (finish_reason: length)'
+            )
+
+            expect(create).toHaveBeenCalledTimes(2)
+        })
+
+        test('does not use up the retries of a broken connection', async () => {
+            const { client, create } = fakeClient(
+                emptyCutOff(),
+                rawStream([], lostConnection()),
+                rawStream([], lostConnection()),
+                rawStream([textDelta('ok')])
+            )
+
+            const events = await collect(await open(client, { bufferOutput: true }))
+
+            expect(create).toHaveBeenCalledTimes(4)
+            expect(events.map(event => event.content)).toEqual(['ok'])
+        })
+
+        test('keeps a complete answer that ended at the limit', async () => {
+            const { client, create } = fakeClient(rawStream([toolCall('{"body":"Ganz"}', 'length')]))
+
+            const events = await collect(await open(client, { bufferOutput: true }))
+
+            expect(create).toHaveBeenCalledTimes(1)
+            expect(argumentsOf(events)).toEqual(['{"body":"Ganz"}'])
+        })
+
+        test('leaves an interactive stream alone', async () => {
+            const { client, create } = fakeClient(rawStream([toolCall('{"body":"Halb', 'tool_calls')]))
+
+            await collect(await open(client))
+
+            expect(create).toHaveBeenCalledTimes(1)
+        })
+    })
+
     test('gives up after the bounded number of retries and reports the original error', async () => {
         const { client, create } = fakeClient(
             rawStream([], lostConnection()),
