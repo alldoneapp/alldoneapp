@@ -17,6 +17,7 @@ import StatusColumnBar, { StatusColumnGroup, StatusRowSlot } from '../StatusColu
 import useStatusColumn from '../StatusColumn/useStatusColumn'
 import { STATUS_COLUMN_GOLD_HEIGHT, STATUS_ROW_GOLD_WIDTH } from '../StatusColumn/statusColumnLayout'
 import { AnnaPhoneBarContext } from '../../Anna/AnnaTopStripContext'
+import AnnaTasksLine from '../../Anna/AnnaTasksLine'
 
 const SECONDARY_BAR_MOBILE = 36
 const TOP_ROW_PADDING = 16
@@ -203,9 +204,9 @@ export default function TopBarMobile({ compact: compactOverride, showMenu = true
         <View>
             {columnBar}
             {rowBar}
-            {/* The capsules leave no row for the pill: it gets a line of its own above the chat. */}
+            {/* The capsules leave no row for the pill: it floats over the chat. */}
             {column.inColumn && !!tasksPill && (
-                <div className="anna-phone-tasks anna-phone-tasks-line">{tasksPill}</div>
+                <AnnaTasksLine className="anna-phone-tasks anna-phone-tasks-line">{tasksPill}</AnnaTasksLine>
             )}
             {!column.inColumn && (
                 <View

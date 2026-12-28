@@ -3273,11 +3273,65 @@
     container: anna-tasks / inline-size;
     font-family: Roboto, Arial, sans-serif;
 }
-/* iPhone Duo: the bar's buttons float in the status-bar column, so the pill has a line of its own. */
+/* iPhone Duo: the bar's buttons float in the status-bar column. Above a VM, the browser or an app the pill
+   has a line of its own; over the chat it floats (.anna-tasks-float). */
 .anna-strip-tasks-line,
 .anna-phone-tasks-line {
     flex: none;
     padding: 10px 16px 0;
+}
+/* AT-3392: with the chat in front that line is gone. The pill floats over the chat at the same place (10px
+   from the top, in line with the round button on the right) and the messages scroll behind it. Only the pill
+   takes touches; the rest of the row belongs to the messages. */
+.anna-tasks-float {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    padding: 10px 16px 0;
+    container: anna-tasks / inline-size;
+    font-family: Roboto, Arial, sans-serif;
+    pointer-events: none;
+}
+.anna-tasks-float:empty {
+    display: none;
+}
+.anna-tasks-float > * {
+    pointer-events: auto;
+}
+/* A long task name ends before the round button. */
+.anna-chat-float-close ~ .anna-tasks-float {
+    padding-right: 60px;
+}
+.anna-tasks-float .anna-focus-pill,
+.anna-tasks-float .anna-focus-empty-inbox {
+    box-shadow:
+        0 4px 14px rgba(4, 20, 47, 0.28),
+        0 1px 3px rgba(4, 20, 47, 0.16);
+}
+/* What comes first in the chat starts below the pill (10px + 32px): the messages at the top of their
+   scroll range, or a notice above them. */
+.anna-tasks-float:not(:empty) + .anna-messages::before,
+.anna-tasks-float:not(:empty) + .anna-drop-overlay + .anna-messages::before {
+    content: '';
+    display: block;
+    height: 42px;
+}
+.anna-tasks-float:not(:empty) + .anna-error,
+.anna-tasks-float:not(:empty) + .anna-pending {
+    margin-top: 42px;
+}
+/* Something reached with the keyboard does not stop behind the pill. */
+.anna-tasks-float:not(:empty) ~ .anna-messages {
+    scroll-padding-top: 50px;
+}
+/* Both at the fold: without the line the cards keep the gutter they have on their other sides. */
+@media (min-width: 761px) {
+    .anna-on-fold > .anna-layout:has(> .anna-conversation > .anna-tasks-float:not(:empty)) {
+        margin-top: 10px;
+    }
 }
 /* Short of room the project is only its colour dot (the label and title still name it), so the task's name
    keeps the room. */

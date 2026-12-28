@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import AnnaTopStrip, { STRIP_COLUMN_GROUPS } from './AnnaTopStrip'
+import { AnnaTasksSlotContext } from './AnnaTopStripContext'
 import { resetStatusColumnClaims } from '../TopBar/StatusColumn/useStatusColumn'
 import {
     getStatusColumnBottomLimit,
@@ -197,7 +198,42 @@ describe('the task pill in assistant mode', () => {
         expect(onLeaveChat).toHaveBeenCalledTimes(1)
     })
 
-    it('gets a line of its own where the bar floats in the status-bar column', () => {
+    // AT-3392
+    it('floats in the chat where the bar floats in the status-bar column, still without leaving the chat', () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 951 })
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 669 })
+        mockInsets = { top: 0, right: 84, bottom: 20, left: 0 }
+        const slot = document.createElement('div')
+        const onLeaveChat = jest.fn()
+        document.body.appendChild(slot)
+        act(() =>
+            root.render(
+                <AnnaTasksSlotContext.Provider value={slot}>
+                    <AnnaTopStrip tasksPill={pill} onLeaveChat={onLeaveChat} />
+                </AnnaTasksSlotContext.Provider>
+            )
+        )
+        expect(slot.querySelector('[data-testid="pill"]')).toBeTruthy()
+        expect(container.querySelector('.anna-strip-tasks-line')).toBeNull()
+        act(() => slot.querySelector('[data-testid="pill"]').click())
+        expect(onLeaveChat).not.toHaveBeenCalled()
+        slot.remove()
+    })
+
+    it('stays in the row where there is one, also with a slot over the chat', () => {
+        const slot = document.createElement('div')
+        act(() =>
+            root.render(
+                <AnnaTasksSlotContext.Provider value={slot}>
+                    <AnnaTopStrip tasksPill={pill} />
+                </AnnaTasksSlotContext.Provider>
+            )
+        )
+        expect(find('pill').closest('.anna-strip-left')).toBeTruthy()
+        expect(slot.childElementCount).toBe(0)
+    })
+
+    it('gets a line of its own in the status-bar column while another screen is in front of the chat', () => {
         Object.defineProperty(window, 'innerWidth', { configurable: true, value: 951 })
         Object.defineProperty(window, 'innerHeight', { configurable: true, value: 669 })
         mockInsets = { top: 0, right: 84, bottom: 20, left: 0 }

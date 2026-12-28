@@ -774,8 +774,8 @@ top bar, no chat dropdown. This replaces "Chat and Both in one dropdown" (AT-336
 - **It gets shorter in two steps** (container queries on `anna-tasks`, the pill's side of the bar): up to
   360px the project is only its colour dot, up to 260px the focus icon and the chevron go too.
 - **Phone**: the pill is in `TopBarMobile`, 16px before Home and 32px from a 480px wide row on
-  (`getPillGap`); gold in the ⋯ menu. On the Duo's inner display, whose bar is a column of glass capsules,
-  the pill has a line of its own above the chat.
+  (`getPillGap`); gold in the ⋯ menu. On the Duo, whose bar is a column (or
+  row) of glass capsules, the pill floats over the chat (AT-3392, below).
 - **Both only opens by a click** (AT-3361's rule; following the window's width was tried and dropped the same
   day, Karsten: "nur wenn der Button gedrückt wird"). What shows by itself is only the round button at the
   chat's top right (`anna-open-beside`), as soon as the window has the room (`roomForBoth`). Besides it,
@@ -797,6 +797,25 @@ Pinned by "Alldone closed beside the chat" and "Both only opens by a click (fold
 `AnnaTasksPreview.test.js`, `annaPhoneHeader.test.js` and `annaScreenPickerStyle.test.js`.
 `browser-tests/at3356`, `at3366` and `anna-workspace` still expect the old header and dropdown in places
 and have to be adapted before their next run.
+
+**On the iPhone Duo the task pill floats over the chat (AT-3392, 2026-12-28).** Karsten: the pill had a line of its
+own (42px, the shell's grey) above the chat on every Duo display, because the bar's buttons are in the status bar's
+column or row there. Decided with him: it floats on all of them, opaque as before with a stronger shadow, and the
+messages still dissolve at the chat's top edge, now behind the pill.
+
+- **Where it is mounted.** `AnnaTasksLine` portals the pill into `.anna-tasks-float`, an element in
+  `.anna-conversation` that AnnaShell offers through `AnnaTasksSlotContext`. The bar still decides (only a bar without
+  a row uses the slot), the chat's own box gives the place, so it is right in the framed card of the inner display
+  too, in line with the round button. It stays a React child of the bar: clicks bubble there.
+- **With a VM, the browser or an app in front** there is no slot and the pill keeps its line above that screen.
+- **Only the pill takes touches** (`pointer-events`), so a swipe beside it scrolls the chat.
+- **The room at the top** (42px: 10 + the pill's 32) goes to whatever follows the slot directly: the messages
+  (`::before`, inside the scroller, so it scrolls away) or a notice above them. Keep the slot right before them in
+  AnnaShell; the phone's and desktop's bars leave it empty and nothing changes there.
+- In Both at the fold the cards keep a 10px gutter at the top, which the line used to give.
+
+Pinned by `annaTasksFloat.test.js`, `AnnaTopStrip.test.js` and `browser-tests/at3392` (all Duo displays, iPhone and
+desktop; Chromium with real touch swipes, WebKit with taps). Not verified on a real iPhone Duo.
 
 **Global search over the assistant (AT-3368, 2026-12-27).** Karsten: search pressed in assistant mode
 opens as the normal popup right there; it used to switch to the app first and leave the person there
