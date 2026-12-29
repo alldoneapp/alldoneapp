@@ -2,7 +2,7 @@
 
 const http2 = require('http2')
 
-const { getEnvFunctions } = require('../envFunctionsHelper')
+const { getApnsCredentials } = require('../shared/apnsCredentials')
 const { createProviderToken } = require('../IosWidget/widgetPush')
 const { deleteIosPushToken, getIosPushTokens } = require('./iosPushTokens')
 
@@ -18,11 +18,6 @@ const DELIVERY_WINDOW_SECONDS = 24 * 60 * 60
 
 let providerToken = null
 let missingKeyReported = false
-
-function getCredentials() {
-    const { APNS_KEY_ID: keyId, APNS_TEAM_ID: teamId, APNS_PRIVATE_KEY: key } = getEnvFunctions()
-    return keyId && teamId && key ? { keyId, teamId, privateKey: key.replace(/\\n/g, '\n') } : null
-}
 
 function getProviderToken(credentials, now) {
     if (
@@ -90,7 +85,7 @@ async function sendIosPush(db, userId, message, deps = {}) {
     try {
         const tokens = await getIosPushTokens(db, userId)
         if (!tokens.length) return
-        const credentials = (deps.getCredentials || getCredentials)()
+        const credentials = (deps.getCredentials || getApnsCredentials)()
         if (!credentials) {
             if (!missingKeyReported) console.warn('iosPush: the APNS_* secrets are not set, nothing was sent')
             missingKeyReported = true

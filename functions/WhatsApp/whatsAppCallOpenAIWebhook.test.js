@@ -197,51 +197,6 @@ describe('OpenAI incoming Live SIP call webhook (phone and WhatsApp)', () => {
         ])
     })
 
-    test('logs the status, code and reason OpenAI gives for refusing the call', async () => {
-        const log = jest.spyOn(console, 'error').mockImplementation(() => {})
-        global.fetch.mockResolvedValueOnce({
-            ok: false,
-            status: 403,
-            headers: { get: name => (name === 'x-request-id' ? 'req_1' : null) },
-            text: async () =>
-                JSON.stringify({
-                    error: {
-                        type: 'invalid_request_error',
-                        code: 'sip_not_enabled',
-                        param: 'session.model',
-                        message: 'Live SIP is not enabled for key sk-proj-abc123.',
-                    },
-                }),
-        })
-        await call()
-        const [, details] = log.mock.calls.find(([message]) => message === 'Live SIP Call: Failed accepting call')
-        log.mockRestore()
-        expect(details).toMatchObject({
-            sessionId: 'CA1',
-            error: { code: 'sip_not_enabled', status: 403 },
-            provider: {
-                action: 'accept',
-                type: 'invalid_request_error',
-                param: 'session.model',
-                message: 'Live SIP is not enabled for key sk-***',
-                requestId: 'req_1',
-            },
-        })
-        expect(JSON.stringify(details)).not.toContain('abc123')
-    })
-
-    test('logs the status and raw reason when OpenAI does not answer with JSON', async () => {
-        const log = jest.spyOn(console, 'error').mockImplementation(() => {})
-        global.fetch.mockResolvedValueOnce({ ok: false, status: 502, text: async () => 'Bad gateway' })
-        await call()
-        const [, details] = log.mock.calls.find(([message]) => message === 'Live SIP Call: Failed accepting call')
-        log.mockRestore()
-        expect(details).toMatchObject({
-            error: { code: '', status: 502 },
-            provider: { action: 'accept', message: 'Bad gateway' },
-        })
-    })
-
     test('accepts the deprecated live.call.incoming name during the subscription migration', async () => {
         await call('live.call.incoming', { session_id: 'live_1' })
         expect(fetchedUrls()).toEqual(['https://api.openai.com/v1/live/sessions/live_1/accept'])
@@ -343,12 +298,7 @@ describe('OpenAI incoming Live SIP call webhook (phone and WhatsApp)', () => {
 
     test('hangs up and settles the call when the Gold minimum cannot be charged', async () => {
         reconcileLiveUsage.mockResolvedValue({ insufficientBalance: true, currentGold: 0 })
-        const log = jest.spyOn(console, 'error').mockImplementation(() => {})
         await call()
-        const [, details] = log.mock.calls.find(([message]) => message === 'Live SIP Call: Failed accepting call')
-        log.mockRestore()
-        expect(details.error.code).toBe('insufficient_gold')
-        expect(details).not.toHaveProperty('provider')
         expect(fetchedUrls()).toContain('https://api.openai.com/v1/live/sessions/live_1/hangup')
         expect(finalizeCallSession).toHaveBeenCalledWith('CA1', 'openai_accept_failed', 'failed')
         expect(mockTaskEnqueue).not.toHaveBeenCalled()

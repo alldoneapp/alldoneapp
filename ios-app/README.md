@@ -367,7 +367,8 @@ over the air. The simulator has no camera and does not show the camera entry, so
 
 Needed once: the capability "Push Notifications" on the App ID `app.alldone.ios`, and the secrets `APNS_KEY_ID`,
 `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` (the widget uses the same key). It must be a key for all topics, not only for
-the widget's. The entitlement `aps-environment` is native: it reaches a phone with a new build, never over the air.
+the widget's ("Alldone_app Push" is one). `functions/shared/apnsCredentials.js` reads it with escaped, missing or
+replaced line breaks. Capability set on 2026-12-29. The entitlement `aps-environment` is native: it reaches a phone with a new build, never over the air.
 
 ## TestFlight builds
 

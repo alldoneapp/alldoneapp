@@ -33,31 +33,6 @@ function getRunCallTaskId(sessionId) {
     return `whatsapp-call-${crypto.createHash('sha256').update(String(sessionId)).digest('hex').slice(0, 40)}`
 }
 
-// Why OpenAI refused a Live request (AT-3405). Kept apart from the thrown message, which
-// getSafeCallErrorDetails drops. Live setup requests carry only our own session config, so the
-// provider's explanation holds no caller data; anything that looks like a key is masked anyway.
-function buildLiveRequestError(action, response, responseText) {
-    let details = null
-    try {
-        details = JSON.parse(responseText)?.error || null
-    } catch (_) {}
-    const text = (value, length) =>
-        String(value || '')
-            .replace(/\b(sk|whsec)[-_][^\s"',]+/g, '$1-***')
-            .slice(0, length)
-    const error = new Error(`OpenAI Live ${action} failed with HTTP ${response.status}`)
-    error.status = response.status
-    error.code = text(details?.code || details?.type, 80)
-    error.provider = {
-        action,
-        type: text(details?.type, 80),
-        param: text(details?.param, 120),
-        message: text(details?.message || (details ? '' : responseText), 300),
-        requestId: text(response.headers?.get?.('x-request-id'), 120),
-    }
-    return error
-}
-
 async function liveSessionRequest(config, liveSessionId, action, body) {
     const response = await fetch(
         `https://api.openai.com/v1/live/sessions/${encodeURIComponent(liveSessionId)}/${action}`,
@@ -70,7 +45,10 @@ async function liveSessionRequest(config, liveSessionId, action, body) {
             ...(body ? { body: JSON.stringify(body) } : {}),
         }
     )
-    if (!response.ok) throw buildLiveRequestError(action, response, await response.text())
+    if (!response.ok) {
+        const errorText = await response.text()
+        throw new Error(`OpenAI Live ${action} failed with HTTP ${response.status}: ${errorText.slice(0, 240)}`)
+    }
 }
 
 async function enqueueCallController(sessionId) {
@@ -151,9 +129,7 @@ async function handleLiveSipCall(config, event, res) {
         }
         // Cumulative, so a webhook retry cannot charge the minimum twice.
         const gold = await reconcileLiveUsage({ sessionId, seconds: LIVE_INITIALIZATION_SECONDS })
-        if (gold.insufficientBalance || gold.currentGold <= 0) {
-            throw Object.assign(new Error('insufficient_gold'), { code: 'insufficient_gold' })
-        }
+        if (gold.insufficientBalance || gold.currentGold <= 0) throw new Error('insufficient_gold')
         await enqueueCallController(sessionId)
         await updateCallSession(sessionId, { status: 'controller_queued', realtimeVoice: voice })
         console.log('Live SIP Call: Accepted and queued', {
@@ -167,8 +143,6 @@ async function handleLiveSipCall(config, event, res) {
         console.error('Live SIP Call: Failed accepting call', {
             sessionId,
             error: getSafeCallErrorDetails(error),
-            // Only set when OpenAI refused the request; absent for our own failures.
-            ...(error?.provider ? { provider: error.provider } : {}),
             action: LIVE_SIP_SETUP,
         })
         await updateCallSession(sessionId, {

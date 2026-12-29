@@ -4,7 +4,7 @@ const crypto = require('crypto')
 const http2 = require('http2')
 const admin = require('firebase-admin')
 
-const { getEnvFunctions } = require('../envFunctionsHelper')
+const { getApnsCredentials } = require('../shared/apnsCredentials')
 
 // WidgetKit push notifications (iOS 26+): no text, no sound, they only make the widget load again.
 // https://developer.apple.com/documentation/widgetkit/updating-widgets-with-widgetkit-push-notifications
@@ -16,11 +16,6 @@ const PROVIDER_TOKEN_TTL_MS = 40 * 60 * 1000
 const REQUEST_TIMEOUT_MS = 10 * 1000
 
 let providerToken = null
-
-function getCredentials() {
-    const { APNS_KEY_ID: keyId, APNS_TEAM_ID: teamId, APNS_PRIVATE_KEY: key } = getEnvFunctions()
-    return keyId && teamId && key ? { keyId, teamId, privateKey: key.replace(/\\n/g, '\n') } : null
-}
 
 function createProviderToken({ keyId, teamId, privateKey }, now) {
     const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -89,7 +84,7 @@ async function getWidgetTokens(db, userId) {
 
 /** Makes the widgets on all devices of the user load again. Without an APNs key nothing happens. */
 async function refreshIosWidgets(userId, deps = {}) {
-    const credentials = (deps.getCredentials || getCredentials)()
+    const credentials = (deps.getCredentials || getApnsCredentials)()
     if (!userId || !credentials) return
     const db = deps.db || admin.firestore()
     await pushTo(db, await getWidgetTokens(db, userId), credentials, deps)
@@ -148,7 +143,7 @@ function claimUnreadMessages(db, tokenId, unreadMessages) {
 async function refreshWidgetsOnUnreadChange(userId, before, after, deps = {}) {
     if ((before?.followed === true) === (after?.followed === true)) return
     try {
-        const credentials = (deps.getCredentials || getCredentials)()
+        const credentials = (deps.getCredentials || getApnsCredentials)()
         if (!credentials) return
         const db = deps.db || admin.firestore()
         const tokens = await getWidgetTokens(db, userId)
