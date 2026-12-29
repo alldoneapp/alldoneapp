@@ -14,6 +14,10 @@ struct TodayView: View {
                 .navigationTitle("Today")
                 .navigationDestination(isPresented: $isChatShown) { ChatView(model: chat, outbox: outbox) }
         }
+        // Messages may have come or been read meanwhile.
+        .onChange(of: isChatShown) { _, isShown in
+            if !isShown { Task { await model.refresh() } }
+        }
         .sheet(isPresented: $isMeetingShown) { MeetingView(recorder: recorder) }
         .alert(item: $model.notice) { notice in
             switch notice {
@@ -28,9 +32,13 @@ struct TodayView: View {
     /// Also without the tasks: a meeting does not wait for the network.
     private var actions: QuickActions {
         var assistant = chat.assistant
-        if case let .tasks(snapshot, _) = model.state { assistant = snapshot.assistant }
+        var unreadCount = 0
+        if case let .tasks(snapshot, _) = model.state {
+            assistant = snapshot.assistant
+            unreadCount = snapshot.unreadCount
+        }
         return QuickActions(
-            assistant: assistant, recorder: recorder, outbox: outbox,
+            assistant: assistant, unreadCount: unreadCount, recorder: recorder, outbox: outbox,
             isChatShown: $isChatShown, isMeetingShown: $isMeetingShown
         )
     }

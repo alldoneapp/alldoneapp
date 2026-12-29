@@ -126,15 +126,19 @@ How it works:
   the next start of the app gets a new one. A new release must be opened once while signed in.
 - Taps go through `WidgetLaunchInbox` to `utils/iosWidgetLaunch.js`: a task, today's list, the chat with
   the keyboard up (`chat`), or a recording in the chat (`voice`).
+- **Unread messages.** `iosWidgetTasks` counts them like the app's red Chats badge (`unreadMessages.js`: followed
+  chats, no archived projects or templates). Above zero the red number takes the place of the assistant's
+  picture, in the widgets and in the watch app, and a tap still opens the chat. In the chat only the latest answer
+  carries it, and where only own messages show, it stands before the writing field.
 - **Voice messages.** From iOS 26 the microphone records without opening the app (`VoiceMessageRecorder`,
   Live Activity and Dynamic Island, at most 5 minutes); a second press sends. A recording that could not be
   sent stays on the device and can be sent again or discarded. Its file name is the `requestId`, so it
   cannot arrive twice. Up to iOS 25 the microphone opens the app instead.
 - The colours of the chat are copied from `chatColors.js` into `AlldoneWidget/ChatView.swift`. Change both.
 - **Refreshing.** iOS limits it: every 30 minutes, about every 2 minutes while an answer is awaited (iOS may
-  stretch both), and whenever the app goes to the background. From iOS 26 the assistant's answer also sends
-  a widget push (`functions/IosWidget/widgetPush.js`, topic `app.alldone.ios.push-type.widgets`). It needs
-  the function secrets `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY`; without them it does nothing.
+  stretch both), and whenever the app goes to the background. From iOS 26 the assistant's answer and a
+  change of the unread number also send a widget push (`functions/IosWidget/widgetPush.js`, topic
+  `app.alldone.ios.push-type.widgets`). It needs the function secrets `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY`; without them it does nothing.
 
 The bundle ID `app.alldone.ios.Widget` is registered with the App Group `group.app.alldone.ios` and Push
 (2026-12-28). Release order as above: first the functions (`mintIosWidgetToken`, `revokeIosWidgetToken`,
@@ -210,6 +214,9 @@ yet. watchOS has no web view, so nothing of the web app runs there and all of it
 - **Chat** (`ChatModel`, `ChatView`): today's chat with the default project's assistant, the one of assistant mode.
   `iosWidgetTasks` with `chatOnly` gives the last 8 messages as plain text with their lines. While an answer is on its
   way the watch asks every 4 s, else every 32 s, and only while the chat is open.
+- **Unread number** on the chat button: loaded with the tasks, so when the app comes to the front and when the chat
+  is closed. Reading the chat on the watch does not mark it as read, because the token may not write that
+  (`docs/claude/security.md`); the number goes when the chat is read in the app.
 - **Writing** (`Outbox`): the "+" and the message button open the system's text input (keyboard, dictation) at once.
   What was written is stored on the watch until the server has it (`addTask`, `textMessage`), so a lowered wrist, a
   dead network or a killed app loses nothing. It is sent again when the app is opened, the phone is back or something

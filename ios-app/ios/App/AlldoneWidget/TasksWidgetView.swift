@@ -108,7 +108,7 @@ private struct CountColumn: View {
             Spacer(minLength: 8)
             if #available(iOS 26.0, *) {
                 HStack(spacing: 0) {
-                    OpenChatButton(assistant: snapshot.assistant, avatar: avatar, size: 32)
+                    OpenChatButton(snapshot: snapshot, avatar: avatar, size: 32)
                     Spacer(minLength: 4)
                     MeetingRecordingButton(isRecording: isMeetingRecorded, size: 32)
                     Spacer(minLength: 4)
@@ -116,7 +116,7 @@ private struct CountColumn: View {
                 }
             } else {
                 HStack(spacing: 0) {
-                    OpenChatButton(assistant: snapshot.assistant, avatar: avatar, size: 36)
+                    OpenChatButton(snapshot: snapshot, avatar: avatar, size: 36)
                     Spacer(minLength: 8)
                     AddTaskButton(size: 36)
                 }
@@ -214,17 +214,20 @@ private struct CountCaption: View {
 }
 
 /// The assistant's picture, which opens the chat. An intent, as the small widget has no links.
+/// Unread messages show as a red number instead.
 private struct OpenChatButton: View {
-    let assistant: WidgetAssistant?
+    let snapshot: TasksSnapshot
     let avatar: UIImage?
     let size: CGFloat
 
-    private var name: String { assistant?.name ?? "" }
+    private var name: String { snapshot.assistant?.name ?? "" }
 
     var body: some View {
         Button(intent: OpenChatIntent()) {
             Group {
-                if name.isEmpty {
+                if snapshot.unreadCount > 0 {
+                    UnreadBadge(count: snapshot.unreadCount, size: size)
+                } else if name.isEmpty {
                     Image(systemName: "bubble.left.fill")
                         .font(.system(size: size * 0.42, weight: .semibold))
                         .foregroundStyle(.white)
@@ -240,6 +243,7 @@ private struct OpenChatButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name.isEmpty ? Text("Write a message") : Text("Write to \(name)"))
+        .accessibilityValue(snapshot.unreadCount > 0 ? Text("\(snapshot.unreadCount) unread messages") : Text(verbatim: ""))
     }
 }
 

@@ -24,6 +24,12 @@ function createDb(documents) {
         select: (...names) => query(path, filters, names, order, max),
         orderBy: (field, direction) => query(path, filters, fields, order || { field, direction }, max),
         limit: amount => query(path, filters, fields, order, amount),
+        count: () => ({
+            get: async () => {
+                const { docs } = await query(path, filters).get()
+                return { data: () => ({ count: docs.length }) }
+            },
+        }),
         get: async () => ({
             docs: [...store.entries()]
                 .filter(([key]) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/'))

@@ -2,7 +2,7 @@
 
 const crypto = require('crypto')
 
-const { createProviderToken, refreshWidgetsOnAssistantMessage } = require('./widgetPush')
+const { createProviderToken, refreshWidgetsOnAssistantMessage, refreshWidgetsOnUnreadChange } = require('./widgetPush')
 const { createDb } = require('./testFirestore')
 
 const USER = 'user-1'
@@ -47,6 +47,44 @@ describe('iOS widget push', () => {
         expect(gone.db.store.get('iosWidgetTokens/phone').pushToken).toBeNull()
         const busy = await notify(chat(1), chat(2), { answer: { status: 429, reason: 'TooManyRequests' } })
         expect(busy.db.store.get('iosWidgetTokens/phone').pushToken).toBe('aa')
+    })
+
+    describe('the red number', () => {
+        const PATH = `chatNotifications/p1/${USER}`
+        const setup = () => {
+            const db = createDb({
+                [`users/${USER}`]: { projectIds: ['p1'] },
+                'projects/p1': { userIds: [USER] },
+                'iosWidgetTokens/phone': token(),
+                [`${PATH}/c1`]: { followed: true },
+                [`${PATH}/c2`]: { followed: true },
+            })
+            const send = jest.fn(async () => ({ status: 200, reason: '' }))
+            const change = (before, after) =>
+                refreshWidgetsOnUnreadChange(USER, before, after, { db, send, getCredentials: () => ({}) })
+            return { db, send, change }
+        }
+
+        it('pushes for a new message, and once when a chat with several is read', async () => {
+            const { db, send, change } = setup()
+            await change(undefined, { followed: true })
+            expect(send).toHaveBeenCalledTimes(1)
+
+            db.store.delete(`${PATH}/c1`)
+            db.store.delete(`${PATH}/c2`)
+            await change({ followed: true }, undefined)
+            await change({ followed: true }, undefined)
+            expect(send).toHaveBeenCalledTimes(2)
+            expect(db.store.get('iosWidgetTokens/phone').pushedUnreadMessages).toBe(0)
+        })
+
+        it('stays silent for chats the user does not follow and for other changes', async () => {
+            const { send, change } = setup()
+            await change(undefined, { followed: false })
+            await change({ followed: false }, undefined)
+            await change({ followed: true }, { followed: true, date: 2 })
+            expect(send).not.toHaveBeenCalled()
+        })
     })
 
     it('signs the provider token as Apple expects', () => {

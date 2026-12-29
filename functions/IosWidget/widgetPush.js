@@ -78,35 +78,41 @@ function sendWidgetPush({ pushToken, sandbox }, credentials, now = Date.now()) {
 
 const isDeadPushToken = ({ status, reason }) => status === 410 || reason === 'BadDeviceToken'
 
-/** Makes the widgets on all devices of the user load again. Without an APNs key nothing happens. */
-async function refreshIosWidgets(userId, deps = {}) {
-    const credentials = (deps.getCredentials || getCredentials)()
-    if (!userId || !credentials) return
-    const db = deps.db || admin.firestore()
+async function getWidgetTokens(db, userId) {
     const tokens = await db
         .collection('iosWidgetTokens')
         .where('userId', '==', userId)
         .where('revoked', '==', false)
         .get()
+    return tokens.docs.filter(doc => doc.data().pushToken)
+}
+
+/** Makes the widgets on all devices of the user load again. Without an APNs key nothing happens. */
+async function refreshIosWidgets(userId, deps = {}) {
+    const credentials = (deps.getCredentials || getCredentials)()
+    if (!userId || !credentials) return
+    const db = deps.db || admin.firestore()
+    await pushTo(db, await getWidgetTokens(db, userId), credentials, deps)
+}
+
+async function pushTo(db, tokens, credentials, deps) {
     await Promise.all(
-        tokens.docs
-            .filter(doc => doc.data().pushToken)
-            .map(async doc => {
-                try {
-                    const { pushToken, pushSandbox } = doc.data()
-                    const answer = await (deps.send || sendWidgetPush)(
-                        { pushToken, sandbox: pushSandbox === true },
-                        credentials
-                    )
-                    if (isDeadPushToken(answer)) {
-                        await db.doc(`iosWidgetTokens/${doc.id}`).set({ pushToken: null }, { merge: true })
-                    } else if (answer.status !== 200) {
-                        console.warn('iosWidgetPush: refused', answer)
-                    }
-                } catch (error) {
-                    console.warn('iosWidgetPush: failed', { error: error.message })
+        tokens.map(async doc => {
+            try {
+                const { pushToken, pushSandbox } = doc.data()
+                const answer = await (deps.send || sendWidgetPush)(
+                    { pushToken, sandbox: pushSandbox === true },
+                    credentials
+                )
+                if (isDeadPushToken(answer)) {
+                    await db.doc(`iosWidgetTokens/${doc.id}`).set({ pushToken: null }, { merge: true })
+                } else if (answer.status !== 200) {
+                    console.warn('iosWidgetPush: refused', answer)
                 }
-            })
+            } catch (error) {
+                console.warn('iosWidgetPush: failed', { error: error.message })
+            }
+        })
     )
 }
 
@@ -124,4 +130,47 @@ async function refreshWidgetsOnAssistantMessage(before, after, deps = {}) {
     }
 }
 
-module.exports = { createProviderToken, refreshIosWidgets, refreshWidgetsOnAssistantMessage }
+/** Whether this device was not yet told about this number; remembers it. */
+function claimUnreadMessages(db, tokenId, unreadMessages) {
+    const ref = db.doc(`iosWidgetTokens/${tokenId}`)
+    return db.runTransaction(async transaction => {
+        const doc = await transaction.get(ref)
+        if (!doc.exists || doc.data().pushedUnreadMessages === unreadMessages) return false
+        transaction.set(ref, { pushedUnreadMessages: unreadMessages }, { merge: true })
+        return true
+    })
+}
+
+/**
+ * A `chatNotifications` document came or went: the red number in the widgets changes. Reading a chat deletes many
+ * at once and starts this once for each, so only the first one that sees the new number pushes.
+ */
+async function refreshWidgetsOnUnreadChange(userId, before, after, deps = {}) {
+    if ((before?.followed === true) === (after?.followed === true)) return
+    try {
+        const credentials = (deps.getCredentials || getCredentials)()
+        if (!credentials) return
+        const db = deps.db || admin.firestore()
+        const tokens = await getWidgetTokens(db, userId)
+        if (!tokens.length) return
+        const { countUnreadMessages } = require('./unreadMessages')
+        const user = await db.doc(`users/${userId}`).get()
+        const unreadMessages = await countUnreadMessages(db, userId, user.data())
+        const claims = await Promise.all(tokens.map(({ id }) => claimUnreadMessages(db, id, unreadMessages)))
+        await pushTo(
+            db,
+            tokens.filter((token, index) => claims[index]),
+            credentials,
+            deps
+        )
+    } catch (error) {
+        console.warn('iosWidgetPush: failed', { error: error.message })
+    }
+}
+
+module.exports = {
+    createProviderToken,
+    refreshIosWidgets,
+    refreshWidgetsOnAssistantMessage,
+    refreshWidgetsOnUnreadChange,
+}

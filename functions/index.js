@@ -5084,7 +5084,12 @@ exports.mirrorChatNotificationToUnreadSummarySecondGen = onDocumentWritten(
     },
     async event => {
         const { mirrorChatNotification } = require('./Feeds/activityUnreadSummary')
-        await mirrorChatNotification(event.params)
+        const { refreshWidgetsOnUnreadChange } = require('./IosWidget/widgetPush')
+        const { before, after } = event.data
+        await Promise.all([
+            mirrorChatNotification(event.params),
+            refreshWidgetsOnUnreadChange(event.params.userId, before.data(), after.data()),
+        ])
     }
 )
 
