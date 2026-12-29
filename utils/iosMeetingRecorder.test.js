@@ -133,7 +133,7 @@ describe('taking over recorded meetings', () => {
         expect(uploadNewNote).not.toHaveBeenCalled()
         expect([...rows.keys()]).toEqual(['r1:0', 'r1:1', 'r1:end'])
         // Asks for the summary once both blocks are in the note, which keeps the appointment's title.
-        expect(rows.get('r1:end')).toMatchObject({ owner: 'u:its-note', sequence: 2, end: true })
+        expect(rows.get('r1:end')).toMatchObject({ owner: 'u:its-note', sequence: 2, end: true, whole: true })
         expect(rows.get('r1:end').placeholderTitle).toBeUndefined()
         expect(rows.get('r1:1')).toMatchObject({
             owner: 'u:its-note',
@@ -143,7 +143,7 @@ describe('taking over recorded meetings', () => {
             sessionId: 'r1',
             sequence: 1,
             createdAt: at('10:00'),
-            atEnd: true,
+            whole: true,
         })
         expect(rows.get('r1:1').blob.type).toBe('audio/wav')
         expect(rows.get('r1:1').blob.size).toBe(4)
@@ -159,7 +159,7 @@ describe('taking over recorded meetings', () => {
             'p',
             expect.objectContaining({
                 id: 'new-note',
-                title: 'T weekly',
+                title: expect.stringMatching(/^\d\d:00 \| 29\.12\.2026 \| weekly$/),
                 parentObject: { type: 'tasks', id: 'weekly' },
             }),
             { announcement: { creator: mockAssistant } }
@@ -181,7 +181,8 @@ describe('taking over recorded meetings', () => {
         )
         expect(updateTaskData).not.toHaveBeenCalled()
         expect(rows.get('r1:0').projectId).toBe('home')
-        // The summary may replace this title with the topic.
+        // As the summary writes it, which then replaces the last part with the topic.
+        expect(uploadNewNote.mock.calls[0][1].title).toMatch(/^\d\d:00 \| 29\.12\.2026 \| Meeting recording$/)
         expect(rows.get('r1:end').placeholderTitle).toBe(uploadNewNote.mock.calls[0][1].title)
     })
 

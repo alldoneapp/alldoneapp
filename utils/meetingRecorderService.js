@@ -25,6 +25,7 @@ import { meetingBlobBase64 } from './meetingAudio'
 import { createMeetingCapture } from './meetingCapture'
 import { createHeadlessNoteWriter } from './meetingHeadlessNote'
 import { createSessionEnd, drainMeetingQueue, openMeetingQueue } from './meetingQueue'
+import { buildMeetingTranscript } from './meetingTranscript'
 
 export const IDLE_RECORDING = Object.freeze({
     phase: 'idle',
@@ -48,6 +49,35 @@ const MAX_RETRY_DELAY_MS = 60000
 // iOS hands the microphone back a moment after a call ended.
 export const AUTO_RESUME_DELAYS_MS = [1500, 3000, 6000, 12000, 30000]
 const FATAL_CODES = ['resource-exhausted', 'permission-denied', 'unauthenticated', 'note-missing']
+
+// The server's own limit (transcribeRecording.js). An answer that got lost is there for the next request.
+const RECORDING_TIMEOUT_MS = 900000
+
+/** The text of a recording that is complete. The server says which blocks it does not have yet. */
+async function transcribeRecording({ sessionId, projectId, noteId, createdAt }, blocks, isActive) {
+    const request = () =>
+        runHttpsCallableFunction(
+            'transcribeMeetingRecording',
+            { sessionId, projectId, noteId, blocks: blocks.map(({ sequence }) => sequence) },
+            { timeout: RECORDING_TIMEOUT_MS }
+        )
+    let result = await request()
+    if (result.missing) {
+        const missing = new Set(result.missing)
+        for (const { sequence, blob } of blocks) {
+            if (!missing.has(sequence)) continue
+            if (!isActive()) throw new Error('note-pending')
+            await runHttpsCallableFunction('storeMeetingAudio', {
+                sessionId,
+                chunkIndex: sequence,
+                audioChunk: await meetingBlobBase64(blob),
+            })
+        }
+        result = await request()
+    }
+    if (result.missing) throw new Error('retry')
+    return buildMeetingTranscript({ ...result, startedAt: createdAt, locale: navigator.language })
+}
 
 // The summary comes on top of the text: give up on it rather than show a finished recording as unfinished.
 const MAX_SUMMARY_ATTEMPTS = 5
@@ -242,6 +272,7 @@ export function createMeetingRecorderService() {
                             })
                             return result.text
                         },
+                        transcribeRecording: (end, blocks) => transcribeRecording(end, blocks, isActive),
                         persist: async chunk => {
                             if (!isActive()) return false
                             const persisted =

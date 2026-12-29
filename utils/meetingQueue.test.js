@@ -124,3 +124,61 @@ test('the end of a recording comes after its text, and its failure does not hold
     await drainMeetingQueue({ ...run, finishSession })
     expect(run.rows.size).toBe(0)
 })
+
+describe('a recording that was finished before it came here', () => {
+    const setupWhole = () => {
+        const run = setup(3)
+        run.rows.forEach(row => Object.assign(row, { sessionId: 's', whole: true }))
+        const end = createSessionEnd({ owner: 'u:n', sessionId: 's', chunkCount: 3, createdAt: 1, whole: true })
+        run.rows.set(end.id, end)
+        run.transcribeRecording = jest.fn(async () => ({ text: 'All of it', delta: [{ insert: 'All of it' }] }))
+        run.finishSession = jest.fn(async () => {})
+        return run
+    }
+
+    test('is transcribed at once, written once and then finished', async () => {
+        const run = setupWhole()
+        await drainMeetingQueue(run)
+        expect(run.transcribe).not.toHaveBeenCalled()
+        expect(run.transcribeRecording).toHaveBeenCalledTimes(1)
+        expect(run.transcribeRecording.mock.calls[0][1].map(({ sequence }) => sequence)).toEqual([0, 1, 2])
+        expect(run.persist.mock.calls).toEqual([
+            [{ id: 's:transcript', sessionId: 's', text: 'All of it', delta: [{ insert: 'All of it' }] }],
+        ])
+        expect(run.finishSession).toHaveBeenCalledTimes(1)
+        expect(run.rows.size).toBe(0)
+    })
+
+    test('waits until its last block has arrived, without holding back another recording', async () => {
+        const run = setupWhole()
+        run.rows.delete('s:end')
+        run.rows.set('t:0', { id: 't:0', owner: 'u:n', sessionId: 't', sequence: 0, createdAt: 2, blob: 'audio' })
+        await drainMeetingQueue(run)
+        expect(run.transcribeRecording).not.toHaveBeenCalled()
+        expect([...run.rows.keys()]).toEqual(['s:0', 's:1', 's:2'])
+        expect(run.persist).toHaveBeenCalledTimes(1)
+    })
+
+    test('keeps its audio until the text is in the note, and does neither twice', async () => {
+        const run = setupWhole()
+        run.persist.mockResolvedValueOnce(false)
+        await expect(drainMeetingQueue(run)).rejects.toThrow('note-pending')
+        expect(run.rows.size).toBe(4)
+        run.finishSession.mockRejectedValueOnce(new Error('not now'))
+        await expect(drainMeetingQueue(run)).rejects.toThrow('not now')
+        expect([...run.rows.keys()]).toEqual(['s:end'])
+        await drainMeetingQueue(run)
+        expect(run.transcribeRecording).toHaveBeenCalledTimes(1)
+        expect(run.persist).toHaveBeenCalledTimes(2)
+        expect(run.rows.size).toBe(0)
+    })
+
+    test('removes the blocks that an earlier pass left behind', async () => {
+        const run = setupWhole()
+        run.queue.remove.mockRejectedValueOnce(new Error('storage'))
+        await expect(drainMeetingQueue(run)).rejects.toThrow('storage')
+        await drainMeetingQueue(run)
+        expect(run.persist).toHaveBeenCalledTimes(1)
+        expect(run.rows.size).toBe(0)
+    })
+})

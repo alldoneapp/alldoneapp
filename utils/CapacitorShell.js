@@ -51,6 +51,12 @@ export function getIosWidgetPlugin() {
     return isCapacitorIosShell() ? getShellPlugin('IosWidget') : null
 }
 
+// Local native bridge owned by ios-app/ (IosPushPlugin.swift, PT-5882): Apple's push token and the taps on
+// notifications. Null on shells built before it.
+export function getIosPushPlugin() {
+    return isCapacitorIosShell() ? getShellPlugin('IosPush') : null
+}
+
 // Local native bridge owned by ios-app/ (IosWatchPlugin.swift, PT-5870): the token the phone hands to the
 // Apple Watch app. Null on shells built before the watch app.
 export function getIosWatchPlugin() {

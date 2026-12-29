@@ -820,7 +820,7 @@ real "Stop sharing" bar, and `AnnaShell` bringing the note forward.
 ### Meetings the iPhone recorded without the app (AT-3399)
 
 The native side, and how recordings of the Apple Watch app join it, is described in `ios-app/README.md`. On the web side `utils/iosMeetingRecorder.js` only moves audio into
-the queue above and then calls `recover`; there is no second transcription.
+the queue above and then calls `recover`.
 
 - Chunk ids are `<recording id>:<block>`, so a repeated import adds nothing twice. Audio is deleted on the
   phone only after every block is durable in IndexedDB. The chosen note is stored with the recording first
@@ -834,12 +834,28 @@ the queue above and then calls `recover`; there is no second transcription.
   nobody noticed the note. The user follows the note in the same batch; that must not clear the counter
   (`batch.notifiesLoggedUser`). The owner stays the user. A recording that goes into a note the appointment
   already had is not announced, as with alldone.team.
-- `atEnd` chunks have no caret: `insertMeetingTranscript` starts a new line at the end of the note and
-  continues there.
+- **The note looks like one of the Mac app of alldone.team** (2026-12-29): title `HH:mm | DD.MM.YYYY | topic`, the
+  summary, `Meeting Notes — <date>`, a line with duration and language, then a block per speaker with its time.
+  `utils/meetingTranscript.js` copies the wording of `saveMarkdown` in its `TranscriptionClient.swift`, also the English
+  words; change both. `meetingTranscript.test.js` compares it with that markdown after the real `insertMarkdownToYjs`.
+  The note an appointment already had keeps its title.
+- **Transcribed as a whole, not block by block** (`whole: true` on the entries): speakers of one request mean nothing in
+  the next. The drain leaves the blocks alone until the `:end` entry is there, then `transcribeMeetingRecording`
+  (`functions/Notes/transcribeRecording.js`) names the blocks it lacks, `storeMeetingAudio` takes them, and a second
+  call transcribes them with `diarize`. The blocks leave the queue only after the text is in the note. A lost
+  answer or an interrupted upload continues where it stopped; Gold is taken once, 0.2 per 10 s as for the web recorder.
+- **Audio on the server**: `meetingRecordings/{uid}/{sessionId}/` in the default bucket, which no Storage rule opens to
+  clients. Deleted once the transcript is stored, else after 3 days (`cleanupExpiredDictationSamples`).
+- Such text has no caret: `insertMeetingTranscript` starts a new line at the end of the note.
+- The web recorder is unchanged: it writes live at the caret, without speakers. The Mac app uses another engine
+  (ElevenLabs or local), so the text itself can differ.
+- Deepgram reports the languages of `multi` in `alternatives[0].languages`, not on the channel, and leaves them out
+  of some mixed audio; then they are counted from the words.
 - `hooks/useIosMeetingRecording.js` feeds the app-wide bar while the phone records; notes cannot start another
   recording meanwhile. It has no note and no pause.
 
-Pinned by `iosMeetingRecorder.test.js`, `noteAnnouncementFeed.test.js` (the real feed chain),
+Pinned by `iosMeetingRecorder.test.js`, `meetingTranscript.test.js`, `meetingQueue.test.js`,
+`functions/Notes/transcribeRecording.test.js`, `noteAnnouncementFeed.test.js` (the real feed chain),
 `meetingNotePersistence.test.js`, `MeetingRecordingBar.test.js` and `useMeetingRecorder.test.js`.
 
 ### Every finished recording gets a summary (2026-12-29)
