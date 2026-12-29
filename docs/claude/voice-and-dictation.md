@@ -80,6 +80,12 @@ with the next test's `getUserMedia` mock, which is how a "called twice" assertio
 three. The Info.plist mode and the plugin are native shell changes and therefore need a TestFlight
 / App Store release; OTA cannot add a background mode.
 
+**The in-call keepalive must stay inaudible but not silent (AT-3406).** `createSilentAudioKeepalive`
+plays an oscillator for the whole call so the tab counts as playing audio. It ran at the Web Audio
+default of 440 Hz and -60 dBFS, a steady tone in the audible range. It now runs at 20 Hz with the same
+gain: Chromium's `tab.audible` stays true (measured), while gain 0 turns it false. This tone exists
+only in app calls, so a noise that is also heard on a phone call has another source.
+
 ## Rambler dictation — a microphone can hand the browser digital silence (AT-2357)
 
 On macOS, `getUserMedia({ audio: true })` enables Chrome's default processing chain

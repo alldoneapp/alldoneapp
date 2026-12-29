@@ -12,7 +12,12 @@ jest.mock('ws', () => {
         send(value) {
             const event = JSON.parse(value)
             this.sent.push(event)
-            if (Socket.autoAcknowledge && ['session.thinking.append', 'session.commentary.append'].includes(event.type))
+            if (
+                Socket.autoAcknowledge &&
+                ['session.thinking.append', 'session.commentary.append', 'session.instructions.append'].includes(
+                    event.type
+                )
+            )
                 Promise.resolve().then(() => {
                     if (this.readyState === 1)
                         this.emit(
@@ -295,15 +300,20 @@ test('honors browser cancellation while idle and does not execute another delega
     await finish(state)
 })
 
-test('controller connection does not request a greeting and records its later browser acknowledgement', async () => {
-    const { updateCallSession } = require('./whatsAppCallSessions')
-    const state = await start()
-    expect(state.socket.sent.find(e => e.event_id === 'alldone_live_ready').content).toContain('Remain silent')
-    expect(state.socket.sent.some(e => e.type === 'session.commentary.append')).toBe(false)
-    await emit(state.socket, { type: 'session.commentary.appended', client_event_id: 'alldone_live_greeting' })
-    expect(updateCallSession).toHaveBeenCalledWith('s', { greetingAcknowledgedAt: expect.any(Number) })
-    await finish(state)
-})
+// Commentary is what clients cached from before AT-3406 still send.
+test.each(['session.instructions.appended', 'session.commentary.appended'])(
+    'controller connection does not request a greeting and records its later browser acknowledgement (%s)',
+    async type => {
+        const { updateCallSession } = require('./whatsAppCallSessions')
+        updateCallSession.mockClear()
+        const state = await start()
+        expect(state.socket.sent.find(e => e.event_id === 'alldone_live_ready').content).toContain('Remain silent')
+        expect(state.socket.sent.some(e => e.type === 'session.commentary.append')).toBe(false)
+        await emit(state.socket, { type, client_event_id: 'alldone_live_greeting' })
+        expect(updateCallSession).toHaveBeenCalledWith('s', { greetingAcknowledgedAt: expect.any(Number) })
+        await finish(state)
+    }
+)
 
 describe('SIP calls (phone and WhatsApp) on GPT-Live', () => {
     const { updateCallSession } = require('./whatsAppCallSessions')
@@ -320,11 +330,14 @@ describe('SIP calls (phone and WhatsApp) on GPT-Live', () => {
         const greeting = state.socket.sent.find(e => e.event_id === 'alldone_live_greeting')
         expect(greeting).toEqual(
             expect.objectContaining({
-                type: 'session.commentary.append',
+                // Commentary may be paraphrased by the voice model, which once opened a
+                // call with only "Hey!" (AT-3406). Fixed wording needs an instruction.
+                type: 'session.instructions.append',
                 delegation_id: null,
-                content: 'Hallo, wie kann ich dir helfen?',
+                content: expect.stringContaining('"Hallo, wie kann ich dir helfen?"'),
             })
         )
+        expect(state.socket.sent.some(e => e.type === 'session.commentary.append')).toBe(false)
         expect(state.socket.sent.find(e => e.event_id === 'alldone_live_ready').content).not.toContain('Remain silent')
         await jest.advanceTimersByTimeAsync(0)
         expect(updateCallSession).toHaveBeenCalledWith('s', { greetingAcknowledgedAt: expect.any(Number) })

@@ -97,9 +97,11 @@ test('sends the greeting once, only after provider and controller readiness', as
     connection.greet('Hello, I am Anna.')
     expect(channel.send).toHaveBeenCalledTimes(1)
     expect(JSON.parse(channel.send.mock.calls[0][0])).toMatchObject({
-        type: 'session.commentary.append',
+        // Commentary may be paraphrased, down to a bare "Hey!" (AT-3406).
+        type: 'session.instructions.append',
         event_id: 'alldone_live_greeting',
-        content: 'Hello, I am Anna.',
+        delegation_id: null,
+        content: expect.stringContaining('"Hello, I am Anna."'),
     })
     connection.dispose()
 })

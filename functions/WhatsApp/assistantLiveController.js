@@ -15,6 +15,7 @@ const {
     LIVE_GREETING_EVENT,
     LIVE_READY_EVENT,
 } = require('./assistantLiveProtocol')
+const { buildLiveGreeting } = require('./assistantLiveGreeting')
 const { createLiveProgress, backgroundProgress } = require('./assistantLiveProgress')
 const { voiceOperationOutcome, statusUpdate, formatLiveStatus } = require('./assistantLiveStatus')
 const { createLiveAnswerDelivery } = require('./assistantLiveAnswerDelivery')
@@ -283,7 +284,11 @@ async function runAssistantLiveCall(sessionId) {
         if (ending || stopped || !ready || revision !== transcript.revision) throw new Error('voice_request_superseded')
     }
     const handleEvent = async (event, transcriptChanged) => {
-        if (event.type === 'session.commentary.appended' && event.client_event_id === LIVE_GREETING_EVENT)
+        // Clients cached from before AT-3406 still send the greeting as commentary.
+        if (
+            ['session.instructions.appended', 'session.commentary.appended'].includes(event.type) &&
+            event.client_event_id === LIVE_GREETING_EVENT
+        )
             await updateCallSession(sessionId, { greetingAcknowledgedAt: Date.now() })
         if (event.client_event_id && event.type.endsWith('.appended')) outbox.delete(event.client_event_id)
         if (event.type === 'error') {
@@ -576,12 +581,8 @@ async function runAssistantLiveCall(sessionId) {
                             null,
                             LIVE_READY_EVENT
                         )
-                        append(
-                            'session.commentary.append',
-                            getLiveGreeting(session.language),
-                            null,
-                            LIVE_GREETING_EVENT
-                        )
+                        const greeting = buildLiveGreeting(getLiveGreeting(session.language))
+                        append(greeting.type, greeting.content, null, LIVE_GREETING_EVENT)
                     } else if (attempt === 0)
                         append(
                             'session.instructions.append',

@@ -219,6 +219,9 @@ export function createSilentAudioKeepalive(windowObject = typeof window === 'und
         const oscillator = audioContext.createOscillator()
         const gainNode = audioContext.createGain()
         gainNode.gain.value = 0.001
+        // The 440 Hz default is a steady tone that a loud car or headset can make audible.
+        // 20 Hz keeps the same signal level, so the tab still counts as playing (AT-3406).
+        oscillator.frequency.value = 20
         oscillator.connect(gainNode)
         gainNode.connect(audioContext.destination)
         oscillator.start()
