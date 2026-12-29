@@ -28,7 +28,7 @@ final class ChatModel {
     func follow() async {
         var rounds = 0
         while !Task.isCancelled {
-            if isAwaitingAnswer || rounds % 8 == 0 { await refresh() }
+            if isAwaitingAnswer || isUnavailable || rounds % 8 == 0 { await refresh() }
             rounds += 1
             try? await Task.sleep(for: .seconds(4))
         }
