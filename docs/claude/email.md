@@ -733,14 +733,11 @@ and the unread email rows) now opens
   It opens the conversation, not one message. The thread is the linked message's own
   (`latestMessage.threadId`), never `gmailData.threadId` next to a newer `latestMessage`: a collection
   to-do holds several threads. Without a thread id the web link stays.
-- **Without the Gmail app** the web link opens. In Safari after 3 seconds (`openAppLinkWithFallback.js`): a
-  page cannot ask iOS whether an app is installed, so it watches whether the page gets hidden. Safari's
-  dialog takes the focus, so the wait restarts when the focus returns.
-- **In the iOS app the shell is asked first** (`GmailAppPlugin.swift`, `LSApplicationQueriesSchemes`), and
-  with Gmail installed there is no fallback. Before the first opening iOS asks "Alldone wants to open
-  Gmail", and the page stays visible and focused behind it: the 3-second guess opened Safari over the
-  question (seen on Karsten's iPhone Duo, iOS 27.4; once allowed, iOS did not ask again). Shells built
-  before the plugin still guess.
+- **Without the Gmail app** the web link opens after 3 seconds (`openAppLinkWithFallback.js`). A page
+  cannot ask iOS whether an app is installed, so it watches whether the page gets hidden. Safari's
+  dialog takes the focus, so the wait restarts when the focus returns. The shell page does not notice
+  system dialogs; there the fallback must stay a `location.href` navigation, which Capacitor drops
+  while the app is inactive (`WebViewDelegationHandler`), and not become a `window.open`.
 - `googlegmail:` and `intent:` are deliberately not in `safeUrl.js`: the links are built from a checked
   id, and no stored link may use these schemes.
 - **Android** (`getGmailAndroidAppUrl`): the Gmail app claims no `https://mail.google.com` links there
@@ -1081,18 +1078,6 @@ the one difference is the day keys of a time-logged revenue OKR, which the brows
 zone and the server from the account's stored zone (else UTC). Pinned by
 `functions/Roadmap/roadmapSourceApi.test.js` and `__tests__/Roadmap/roadmapSourceParity.test.js`, which
 runs the real bridge and the server read on the same documents and requires equal snapshots.
-
-**alldone.team creates tasks in the linked account (`POST /api/team/tasks`).** Whoever owns or edits a Story
-Builder video can turn a viewer's comment into a task (alldone_team `functions/src/alldoneAppTasks.ts`).
-Hosting rewrite → `teamTasks` (europe-west1, `functions/Tasks/teamTasksApi.js`), signed and with the
-account lookup of `roadmapSource` above. `{ action: 'status' }` only answers `{ success: true }`, so
-alldone.team knows whether to show the button. `{ action: 'create', account, requestId, name, description? }`
-creates the task with `persistSharedTask` (default project, then automatic project routing with
-`source: 'alldone_team'`), waits up to 12 seconds for that move (the app opens a task only under its
-current project) and answers `{ success: true, taskId, projectId, url }`; `url` must stay on
-`https://my.alldone.app/`, alldone.team refuses anything else. `requestId` is idempotent per account
-(`teamTaskRequests`, server-only). The text is somebody's comment: never log it. Pinned by
-`functions/Tasks/teamTasksApi.test.js`.
 
 **An assistant uses alldone.team as the person it answers (MCP auth type `alldone_app`).** An MCP server on `https://alldone.team` can be connected with "alldone.app account" instead of a token. Nothing is stored: each run calls `resolveMcpSecret` (`functions/MCP/mcpAssistantConnect.js`), which mints, through `getAlldoneTeamMcpToken` (`MenubarApp/menubarApp.js`), an hour-long `adapp_` token with app id `alldone-team-mcp` for the run's `requestUserId` (reused per instance while ten minutes remain). alldone.team checks it at `/api/menubar/session`, which now also answers `accountId` and `appId`, and acts as that person's own alldone.team account, linked to their alldone.app account and paying with their Gold (alldone_team `alldoneAppAccounts.ts`). These tokens expire (`expiresAt`), never count against the menubar app's ten devices and are not listed as devices. The auth type is refused for any other host, because the token speaks for the user's alldone.app account. A run without a requesting user gets no token. Pinned by `functions/MCP/mcpAlldoneAppAuth.test.js` and the `tokens for alldone.team/mcp` block of `functions/MenubarApp/menubarIdentity.test.js`.
 

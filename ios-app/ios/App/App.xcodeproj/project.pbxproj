@@ -15,7 +15,6 @@
 		A10000000000000000000002 /* IosShareExtensionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* IosShareExtensionPlugin.swift */; };
 		A10000000000000000000007 /* CallAudioSessionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* CallAudioSessionPlugin.swift */; };
 		A10000000000000000000020 /* AppAppearancePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000020 /* AppAppearancePlugin.swift */; };
-		A10000000000000000000100 /* GmailAppPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000100 /* GmailAppPlugin.swift */; };
 		A10000000000000000000030 /* FormAccessoryBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000030 /* FormAccessoryBar.swift */; };
 		A10000000000000000000031 /* StatusColumnInsetObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000031 /* StatusColumnInsetObserver.swift */; };
 		A10000000000000000000021 /* FirebaseEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000021 /* FirebaseEnvironment.swift */; };
@@ -146,7 +145,6 @@
 		B10000000000000000000002 /* IosShareExtensionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosShareExtensionPlugin.swift; sourceTree = "<group>"; };
 		B10000000000000000000007 /* CallAudioSessionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudioSessionPlugin.swift; sourceTree = "<group>"; };
 		B10000000000000000000020 /* AppAppearancePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAppearancePlugin.swift; sourceTree = "<group>"; };
-		B10000000000000000000100 /* GmailAppPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GmailAppPlugin.swift; sourceTree = "<group>"; };
 		B10000000000000000000030 /* FormAccessoryBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormAccessoryBar.swift; sourceTree = "<group>"; };
 		B10000000000000000000031 /* StatusColumnInsetObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusColumnInsetObserver.swift; sourceTree = "<group>"; };
 		B10000000000000000000021 /* FirebaseEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseEnvironment.swift; sourceTree = "<group>"; };
@@ -277,7 +275,6 @@
 				B40000000000000000000043 /* MeetingRecorder.swift */,
 				B10000000000000000000007 /* CallAudioSessionPlugin.swift */,
 				B10000000000000000000020 /* AppAppearancePlugin.swift */,
-				B10000000000000000000100 /* GmailAppPlugin.swift */,
 				B10000000000000000000030 /* FormAccessoryBar.swift */,
 				B10000000000000000000031 /* StatusColumnInsetObserver.swift */,
 				B10000000000000000000021 /* FirebaseEnvironment.swift */,
@@ -564,7 +561,6 @@
 				A40000000000000000000141 /* MeetingRecordingIntent.swift in Sources */,
 				A10000000000000000000007 /* CallAudioSessionPlugin.swift in Sources */,
 				A10000000000000000000020 /* AppAppearancePlugin.swift in Sources */,
-				A10000000000000000000100 /* GmailAppPlugin.swift in Sources */,
 				A10000000000000000000030 /* FormAccessoryBar.swift in Sources */,
 				A10000000000000000000031 /* StatusColumnInsetObserver.swift in Sources */,
 				A10000000000000000000021 /* FirebaseEnvironment.swift in Sources */,

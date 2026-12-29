@@ -738,7 +738,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         setSurface('alldone')
         navigateToHome(dispatch)
     }, [splitSideBySide, goHome, dispatch])
-    // A task picked in it scrolls that list to the task once its row is there.
+    // The pill's focus task, or a task picked in its preview: that list scrolls to the task once its row is there.
     const focusTaskScroll = useRef(null)
     useEffect(() => () => focusTaskScroll.current?.(), [])
     const showFocusTask = useCallback(

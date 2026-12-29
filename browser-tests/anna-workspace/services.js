@@ -222,6 +222,7 @@ export const subscribeWorkspaceTasks = callback => {
     workspaceListeners.add(callback)
     return () => workspaceListeners.delete(callback)
 }
+export const notifyWorkspaceTasks = () => workspaceListeners.forEach(callback => callback())
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 export const getSavedMessages = () => savedMessages
 export const subscribeMessages = listener => {
