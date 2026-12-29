@@ -1,3 +1,4 @@
+import { installAppResumeListener } from '../appResume'
 import { openEmailLink } from './openEmailLink'
 import { APP_LINK_FALLBACK_DELAY_MS, openAppLinkWithFallback } from './openAppLinkWithFallback'
 import { openUrlInNewTab } from '../../components/TaskListView/EmailLine/emailLineHelper'
@@ -5,6 +6,7 @@ import { openUrlInNewTab } from '../../components/TaskListView/EmailLine/emailLi
 jest.mock('../../components/TaskListView/EmailLine/emailLineHelper', () => ({ openUrlInNewTab: jest.fn() }))
 
 let visibility = 'visible'
+let uninstallAppResume
 const setVisibility = state => {
     visibility = state
     document.dispatchEvent(new Event('visibilitychange'))
@@ -14,9 +16,12 @@ beforeEach(() => {
     jest.useFakeTimers()
     visibility = 'visible'
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
+    // AppNavigator installs this in the app; it is what reports that the page was hidden.
+    uninstallAppResume = installAppResumeListener()
 })
 
 afterEach(() => {
+    uninstallAppResume()
     jest.useRealTimers()
     delete document.visibilityState
 })

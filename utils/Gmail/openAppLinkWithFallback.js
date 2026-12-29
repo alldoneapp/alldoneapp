@@ -1,3 +1,5 @@
+import { subscribePageHidden } from '../appResume'
+
 /**
  * Opens a link of another iOS app (`googlegmail://…`) and falls back to a web link when that app did
  * not take over (AT-3400). iOS tells a page neither whether an app is installed nor whether it opened,
@@ -22,8 +24,7 @@ export function openAppLinkWithFallback(appUrl, openFallback, { navigate = navig
 
     const stop = () => {
         clearTimeout(timer)
-        document.removeEventListener('visibilitychange', onVisibilityChange)
-        window.removeEventListener('pagehide', stop)
+        unsubscribePageHidden()
         window.removeEventListener('blur', pause)
         window.removeEventListener('focus', wait)
     }
@@ -35,12 +36,8 @@ export function openAppLinkWithFallback(appUrl, openFallback, { navigate = navig
             if (document.visibilityState !== 'hidden') openFallback()
         }, APP_LINK_FALLBACK_DELAY_MS)
     }
-    const onVisibilityChange = () => {
-        if (document.visibilityState === 'hidden') stop()
-    }
 
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('pagehide', stop)
+    const unsubscribePageHidden = subscribePageHidden(stop)
     window.addEventListener('blur', pause)
     window.addEventListener('focus', wait)
     wait()
