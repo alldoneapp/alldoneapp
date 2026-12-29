@@ -1,15 +1,18 @@
 /**
- * AT-3389 browser-level check: with the software keyboard up, the last card of Anna's chat ends 16px
- * above the composer (it was 40px), clear of the fade; with it closed nothing changes.
+ * AT-3389 and AT-3397 browser-level check: with the software keyboard up, the last card of Anna's chat
+ * ends 16px above the composer (it was 40px), clear of the fade, "Mark all as read" is hidden, and the
+ * composer ends 8px above the keyboard (it was 34px, the home indicator's room). With the keyboard closed
+ * the gaps and the home indicator's room stay.
  *
  * Drives the REAL AnnaShell, AnnaConversation, activity cards, Quill composer, anna.css and
  * utils/virtualKeyboard.js (the at3346 harness, synthetic data; every other request is aborted) on an
  * iPhone, the iPhone Duo and a desktop window. Also: the chat stays at its end when the keyboard opens
- * and closes, a reader further up is not moved, the composer keeps its size, and the "Mark all as read"
- * pill keeps its room.
+ * and closes, a reader further up is not moved, the composer keeps its size, a long draft grows without
+ * pushing the toolbar off screen, and the "Mark all as read" pill comes back when the keyboard closes.
  *
  * Simulated, not a device: the keyboard shrinks visualViewport only (iOS up to 27.2, `inset`) or the
- * whole layout viewport (iOS 27.3, `resize`); the Duo is its measured sizes with CSS stand-ins.
+ * whole layout viewport (iOS 27.3, `resize`); the Duo is its measured sizes with CSS stand-ins, and the
+ * bottom safe area is a variable in place of env(safe-area-inset-bottom), which a test cannot set everywhere.
  *
  *   node browser-tests/at3389/run.js [--webkit] [--skip-build] [--measure] [--build=<dir>] [--shots=<dir>]
  *   --measure prints the gaps without checking them (for a bundle from before the change).
@@ -31,15 +34,60 @@ const EDITOR = '.anna-rich-composer .ql-editor'
 
 // `closed`/`open`: the gap from the chat's last line to the composer. In Both that line is "Looking at: …",
 // whose own margin is 12px, not a card's 8px.
-const DUO = { width: 466, height: 678, right: 84, keyboard: 304 }
+// `belowClosed`/`belowOpen`: from the field to the bottom of the page, or to the keyboard. In chat-only mode
+// from 761px the field ends the card and holds the indicator's room itself (`padBottom*`).
+const DUO = { width: 466, height: 678, right: 84, keyboard: 304, bottom: 34, belowClosed: 34, belowOpen: 8, top: 8 }
 const SCENARIOS = [
     { name: 'duo-outer', ...DUO, closed: 40 },
     { name: 'duo-outer-ios27.3', ...DUO, resize: true, closed: 40 },
     { name: 'duo-outer-light', ...DUO, light: true, closed: 40 },
-    { name: 'duo-outer-landscape', width: 678, height: 466, right: 106, keyboard: 210, closed: 40 },
-    { name: 'duo-inner-chat', width: 951, height: 669, right: 84, keyboard: 300, closed: 44 },
-    { name: 'duo-inner-both', width: 951, height: 669, right: 84, keyboard: 300, mode: '1', closed: 44, open: 20 },
-    { name: 'iphone', width: 390, height: 844, keyboard: 336, closed: 40 },
+    {
+        name: 'duo-outer-landscape',
+        width: 678,
+        height: 466,
+        right: 106,
+        keyboard: 210,
+        bottom: 21,
+        belowClosed: 21,
+        belowOpen: 8,
+        top: 8,
+        closed: 40,
+    },
+    {
+        name: 'duo-inner-chat',
+        width: 951,
+        height: 669,
+        right: 84,
+        keyboard: 300,
+        bottom: 34,
+        padBottomClosed: 22,
+        padBottomOpen: 10,
+        closed: 44,
+    },
+    {
+        name: 'duo-inner-both',
+        width: 951,
+        height: 669,
+        right: 84,
+        keyboard: 300,
+        bottom: 34,
+        belowClosed: 23,
+        belowOpen: 19,
+        mode: '1',
+        closed: 44,
+        open: 20,
+    },
+    {
+        name: 'iphone',
+        width: 390,
+        height: 844,
+        keyboard: 336,
+        bottom: 34,
+        belowClosed: 34,
+        belowOpen: 8,
+        top: 8,
+        closed: 40,
+    },
     { name: 'desktop-chat', width: 1280, height: 800, closed: 44 },
     { name: 'desktop-both', width: 1440, height: 900, mode: '1', closed: 44, open: 20 },
 ]
@@ -58,11 +106,12 @@ if (!process.argv.includes('--skip-build'))
 fs.mkdirSync(SHOTS, { recursive: true })
 
 // The keyboard rules are those of web-bundler/index.html.
-const html = right => `<!doctype html><html><head><meta charset="utf-8"><title>AT-3389 | Alldone</title>
+const html = (right, bottom) => `<!doctype html><html><head><meta charset="utf-8"><title>AT-3389 | Alldone</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"><style>
 html, body, #root { margin: 0; height: 100%; width: 100%; overflow: hidden; box-sizing: border-box; }
+:root { --sim-safe-bottom: ${bottom}px; }
 body { padding-right: ${right}px; background: var(--ad-Surface, #fff); }
-[data-safe-area-inset-probe], [data-safe-area-inset-watch="right"] { padding: 0 ${right}px 0 0 !important; }
+[data-safe-area-inset-probe], [data-safe-area-inset-watch="right"] { padding: 0 ${right}px ${bottom}px 0 !important; }
 #root { display: flex; }
 html.app-keyboard-open { height: calc(100% - var(--app-keyboard-inset, 0px)); min-height: 0; }
 html.app-keyboard-open body, html.app-keyboard-open #root { height: 100%; min-height: 0; }
@@ -73,11 +122,14 @@ html.app-keyboard-open body, html.app-keyboard-open #root { height: 100%; min-he
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost')
     if (!url.pathname.includes('.'))
-        return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html(Number(url.searchParams.get('right')) || 0))
+        return res
+            .writeHead(200, { 'Content-Type': 'text/html' })
+            .end(html(...['right', 'bottom'].map(side => Number(url.searchParams.get(side)) || 0)))
     const file = path.join(BUILD, url.pathname)
     if (!file.startsWith(BUILD) || !fs.existsSync(file)) return res.writeHead(404).end()
     res.setHeader('Content-Type', file.endsWith('.ttf') ? 'font/ttf' : 'application/javascript')
-    res.end(fs.readFileSync(file))
+    if (!file.endsWith('.js')) return res.end(fs.readFileSync(file))
+    res.end(fs.readFileSync(file, 'utf8').replaceAll('env(safe-area-inset-bottom', 'var(--sim-safe-bottom'))
 })
 
 // iOS up to 27.2: the keyboard covers the page while a field has focus; only visualViewport says so.
@@ -126,7 +178,11 @@ const arrive = ({ cards, unread }) => {
 const read = page =>
     page.evaluate(editor => {
         const log = document.querySelector('.anna-messages')
-        const composer = document.querySelector('.anna-composer-field').getBoundingClientRect()
+        const field = document.querySelector('.anna-composer-field')
+        const composer = field.getBoundingClientRect()
+        const text = document.querySelector(editor).getBoundingClientRect()
+        const toolbar = document.querySelector('.anna-composer-toolbar').getBoundingClientRect()
+        const visibleBottom = window.visualViewport.offsetTop + window.visualViewport.height
         const last = [...log.querySelectorAll('.anna-activity-notice, .anna-view-notice')].at(-1)
         const card = last?.getBoundingClientRect()
         const pill = document.querySelector('.anna-mark-all-read')?.getBoundingClientRect()
@@ -137,9 +193,20 @@ const read = page =>
             focused: document.activeElement === document.querySelector(editor),
             gap: card && round(composer.top - card.bottom),
             fade: parseFloat(getComputedStyle(fade, '::before').height),
-            pillOverCard: pill && card ? round(card.bottom - pill.top) : null,
+            pillOverCard: pill?.height && card ? round(card.bottom - pill.top) : null,
             composerHeight: round(composer.height),
             composerBottom: round(composer.bottom),
+            below: round(visibleBottom - composer.bottom),
+            top: round(text.top - composer.top - parseFloat(getComputedStyle(field).borderTopWidth)),
+            padBottom: parseFloat(getComputedStyle(field).paddingBottom),
+            textHeight: round(document.querySelector('.anna-rich-composer').getBoundingClientRect().height),
+            toolbarInside: toolbar.bottom <= composer.bottom && toolbar.bottom <= visibleBottom,
+            buttons: [...document.querySelectorAll('.anna-composer-toolbar button')]
+                .map(button => button.getBoundingClientRect())
+                .filter(rect => rect.width)
+                .map(rect => `${round(rect.width)}x${round(rect.height)}`)
+                .join(' '),
+            pill: !!pill?.height,
             fromEnd: round(log.scrollHeight - log.clientHeight - log.scrollTop),
             firstMessageTop: round(log.querySelector('.anna-message').getBoundingClientRect().top),
         }
@@ -151,6 +218,7 @@ async function run(browser, scenario) {
         width,
         height,
         right = 0,
+        bottom = 0,
         keyboard = 0,
         resize,
         light,
@@ -183,7 +251,9 @@ async function run(browser, scenario) {
         light ? 'light' : 'dark'
     )
     if (keyboard && !resize) await page.addInitScript(simulateKeyboard, keyboard)
-    await page.goto(`${origin}/?assistant=${mode}&right=${right}&language=de&taskTabs=1&assistantFocus=1`)
+    await page.goto(
+        `${origin}/?assistant=${mode}&right=${right}&bottom=${bottom}&language=de&taskTabs=1&assistantFocus=1`
+    )
     await page.locator(EDITOR).waitFor({ state: 'visible' })
     await page.waitForTimeout(500)
 
@@ -211,14 +281,25 @@ async function run(browser, scenario) {
     // short when cards arrive (before AT-3389 too), which is not what this check is about.
     await page.waitForTimeout(500)
     await page.locator('.anna-messages').evaluate(log => (log.scrollTop = log.scrollHeight))
-    await closeKeyboard()
+    const pillClosed = await closeKeyboard()
+    await shot('pill-closed')
     const pill = await openKeyboard()
     await shot('pill')
+    const pillAgain = await closeKeyboard()
     await page.evaluate(arrive, { cards: 3, unread: 0 })
     const closed = await closeKeyboard()
     await shot('closed')
     const open = await openKeyboard()
     await shot('open')
+    // A draft of many lines, then none again. The Duo's landscape keyboard leaves room for one line only.
+    await page.locator(EDITOR).pressSequentially('Eine lange Nachricht an Anna mit vielen Worten. '.repeat(8))
+    await settle()
+    const draft = await read(page)
+    await shot('draft')
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await settle()
+    const emptied = await read(page)
     const closedAgain = await closeKeyboard()
 
     // A reader further up.
@@ -232,7 +313,9 @@ async function run(browser, scenario) {
 
     console.info(
         `${name}: gap closed ${closed.gap}, keyboard ${open.gap}, closed again ${closedAgain.gap}, ` +
-            `from end ${closed.fromEnd}/${open.fromEnd}/${closedAgain.fromEnd}, with pill ${pill.gap} (pill reaches ${pill.pillOverCard}px over the card)`
+            `from end ${closed.fromEnd}/${open.fromEnd}/${closedAgain.fromEnd}, ` +
+            `with pill ${pillClosed.gap}/${pill.gap}, below ${closed.below}/${open.below}, field ${closed.composerHeight}/${open.composerHeight}, ` +
+            `top ${open.top}, bottom padding ${closed.padBottom}/${open.padBottom}, draft text ${draft.textHeight}`
     )
     if (!MEASURE) {
         const check = (value, message) =>
@@ -247,9 +330,29 @@ async function run(browser, scenario) {
             [closed, open, closedAgain].every(state => state.fromEnd <= 1),
             'the chat stays at its end'
         )
-        check(near(open.composerHeight, closed.composerHeight), 'the composer keeps its height')
-        check(near(closed.composerBottom - open.composerBottom, keyboard), 'the composer rides on the keyboard')
-        check(near(pill.gap, closedGap), 'the "Mark all as read" pill keeps its room')
+        const { belowClosed, belowOpen, padBottomClosed = 10, padBottomOpen = 10, top = 14 } = scenario
+        if (keyboard && belowClosed) {
+            check(near(closed.below, belowClosed), "closed: the home indicator's room stays")
+            check(near(open.below, belowOpen), 'keyboard: no room for the indicator it covers')
+            check(near(closedAgain.below, belowClosed), "closed again: the home indicator's room is back")
+        }
+        check(closed.padBottom === padBottomClosed && open.padBottom === padBottomOpen, 'padding below the toolbar')
+        check(near(closed.top, top) && near(open.top, top), 'the room above the text')
+        check(
+            near(open.composerHeight - open.padBottom, closed.composerHeight - closed.padBottom),
+            'the composer keeps its height'
+        )
+        check(open.buttons === closed.buttons, 'the toolbar buttons keep their size')
+        check(pillClosed.pill && near(pillClosed.gap, closedGap), 'closed: "Mark all as read" has its room')
+        check(pill.pill === !keyboard, 'keyboard: "Mark all as read" is hidden')
+        check(near(pill.gap, keyboard ? openGap : closedGap), 'keyboard: its room goes to the chat')
+        check(pillAgain.pill && pillAgain.fromEnd <= 1, '"Mark all as read" is back, the chat still at its end')
+        assert.ok(
+            draft.textHeight >= (height - keyboard < 300 ? 24 : 72) &&
+                draft.toolbarInside &&
+                near(emptied.composerHeight, open.composerHeight),
+            `${name}: a long draft grows and shrinks, the toolbar in view ${JSON.stringify({ draft, emptied })}`
+        )
         check(near(reading.firstMessageTop, readingOpen.firstMessageTop), 'a reader further up is not moved')
         const real = errors.filter(message => !message.startsWith('ResizeObserver loop'))
         assert.deepEqual(real, [], `${name}: page errors`)

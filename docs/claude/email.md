@@ -8,7 +8,7 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
 - Since AT-3301 every email task, these included, is an ordinary row of the open-tasks board again (main list, or Suggested / Mentions / Workflow like any other task). The Messages section of AT-3151 is gone; see "Email tasks are ordinary list rows" below.
 - Do not rewrite or sanitize the task title text for Gmail follow-up tasks. If the assistant-created title contains a Gmail link, leave it as-is.
 - In the task list row, the Gmail affordance should be rendered as an inline left tag/chip using `SocialText`'s `leftCustomElement`, not as an absolutely-positioned icon. This keeps wrapping correct so continuation lines align under the chip instead of under the first text token after it.
-- Opening a Gmail follow-up task from the chip should target the specific Gmail message (the newest linked one, `gmailData.latestMessage`, since AT-3200) and should prefer an account-aware URL flow. Current helpers live in `utils/Gmail/gmailTaskUtils.js` and `functions/Gmail/serverSideGmailLabelingSync.js`.
+- Opening a Gmail follow-up task from the chip should target the specific Gmail message (the newest linked one, `gmailData.latestMessage`, since AT-3200) and should prefer an account-aware URL flow. Current helpers live in `utils/Gmail/gmailTaskUtils.js` and `functions/Gmail/serverSideGmailLabelingSync.js`. On phones and tablets it opens the conversation in the Gmail app (AT-3400 below); open emails through `openEmailLink`, not with your own `window.open`.
 
 ## The email line summary is reused while the mailbox is unchanged (AT-2913)
 
@@ -168,7 +168,7 @@ this year, two-digit year before), and the message text as plain text: `stripMar
 `functions/Utils/parseTextUtils.js`, because SocialText turned an assistant's "## Heading" into a
 "##" hashtag chip. The MyDay "Last comment" block uses the same helper, applied before the line
 breaks are joined (`LastAssistantCommentWrapper`, `LastCommentText`). Pressing an email row opens the
-email in Gmail in a new tab (`getRowEmailUrl`, the link the thread's "Email" chip opens); the chat
+email in Gmail in a new tab (`openEmailLink`, the link the thread's "Email" chip opens); the chat
 icon at the right end opens the thread, and any other row opens its chat. Opening the email marks
 nothing read here; the Gmail read sync clears the row once the mail is read or archived there. "Mark as read" on a project line marks only the filtered rows while a tag is selected
 (`UnreadTriageMarkAsRead`); the "Archive emails" buttons already act on what the rows register.
@@ -716,6 +716,46 @@ and a newer email (thread continuation or collection to-do) was only appended to
 Pinned by `functions/Email/emailTaskLatestMessage.test.js` (A → B → replay/late A, concurrency, and a
 click on the real `GmailTag`, for thread tasks and collection to-dos) and the AT-3200 block of
 `utils/Gmail/gmailTaskUtils.test.js`.
+
+## On phones and tablets the Email badge opens the Gmail app (AT-3400, 2026-12-29)
+
+Karsten's Email badge did not open the right email on the phone; on the desktop the same tasks did. The
+Gmail iOS app claims no `https://mail.google.com` links, so the web link opened Gmail's mobile website,
+which drops the message and shows the inbox. `openEmailLink` (`utils/Gmail/openEmailLink.js`; `GmailTag`
+and the unread email rows) now opens
+`googlegmail://conversation/?conversationID=thread-f:<decimal>&account=<address>` there
+(`getGmailIosAppUrl`), its Android counterpart on Android (below), and the web link everywhere else.
+
+- **Google does not document this format.** Source: alexhaslam.dev/posts/ios_deep_links (tested with
+  Gmail 6.0.261109, iOS 27.2.1); Karsten confirmed it on his iPhone. The older `googlegmail:///cv=…` is
+  dead. If the badge lands in the inbox again, check first whether Gmail changed the format.
+- The number is the API's hex **thread** id as an exact decimal (`BigInt`: it does not fit a JS number).
+  It opens the conversation, not one message. The thread is the linked message's own
+  (`latestMessage.threadId`), never `gmailData.threadId` next to a newer `latestMessage`: a collection
+  to-do holds several threads. Without a thread id the web link stays.
+- **Without the Gmail app** the web link opens after 3 seconds (`openAppLinkWithFallback.js`). A page
+  cannot ask iOS whether an app is installed, so it watches whether the page gets hidden. Safari's
+  dialog takes the focus, so the wait restarts when the focus returns. The shell page does not notice
+  system dialogs; there the fallback must stay a `location.href` navigation, which Capacitor drops
+  while the app is inactive (`WebViewDelegationHandler`), and not become a `window.open`.
+- `googlegmail:` and `intent:` are deliberately not in `safeUrl.js`: the links are built from a checked
+  id, and no stored link may use these schemes.
+- **Android** (`getGmailAndroidAppUrl`): the Gmail app claims no `https://mail.google.com` links there
+  either, not even with its package named. It does claim `https://gmail.app.goo.gl/?link=<wrapped>`, and
+  opens a conversation when `tf=cv`, `account=<address>` and `th=#thread-f:<decimal>` (in the fragment of
+  the wrapped link) are there. Not documented anywhere; read from the app (2026.05.11): the exported
+  `SearchDeepLinkTrampolineActivity`, "tearoff CV link" in `TrampolineActivity`. In the emulator the app
+  accepted the link and read account and conversation; opening the email itself is not confirmed yet.
+- The Android link must be an `intent://` link with `package=com.google.android.gm`: Play services claims
+  `*.app.goo.gl` too and sends the plain link to the browser. `S.browser_fallback_url` carries the web
+  link for a phone without the Gmail app, so Android needs no timer.
+- To check the format after a Gmail update: `adb shell dumpsys package com.google.android.gm` lists the
+  accepted links; open one with `adb shell am start` and read the `TrampolineActivity` lines in logcat
+  ("Account not found…" means it was parsed, "Missing accountName or conversationId…" that it was not).
+- `intent:` and `googlegmail:` both only work for an account that is set up in the phone's Gmail app.
+- Not covered: the emails in the email line popup and links inside texts still use web links.
+
+Pinned by `utils/Gmail/openEmailLink.test.js` and the AT-3400 block of `gmailTaskUtils.test.js`.
 
 ## An open email task stars its Gmail message; "Create email task" in Chats > Unread (AT-3165, 2026-11-26)
 

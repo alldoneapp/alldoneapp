@@ -18,9 +18,10 @@ export const ANNA_COMPOSER_MIN_HEIGHT = 24
 // A short page (a small phone in landscape, or one with its keyboard open) has less than 35% left:
 // the bars above, the edge of the messages and the composer's own toolbar take about 254px. A longer
 // draft scrolls inside the field there instead of pushing + and Send below the edge of the screen.
+// `--anna-safe-bottom` (anna.css) is the home indicator's room, 0 while the keyboard covers it (AT-3397).
 // `--anna-composer-notice` (anna.css) is the room of an offline or error line above the field.
 export const ANNA_COMPOSER_MAX_HEIGHT =
-    'min(240px, 35dvh, max(24px, 100dvh - var(--app-keyboard-inset, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 254px - var(--anna-composer-notice, 0px)))'
+    'min(240px, 35dvh, max(24px, 100dvh - var(--app-keyboard-inset, 0px) - env(safe-area-inset-top, 0px) - var(--anna-safe-bottom, 0px) - 254px - var(--anna-composer-notice, 0px)))'
 
 // Reuse the chat editor's picker, embeds and serialization. Anna keeps its own
 // dictation controls and send lifecycle, including concurrent messages/retries.
