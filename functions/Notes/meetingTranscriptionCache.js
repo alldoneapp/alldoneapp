@@ -2,6 +2,10 @@ const crypto = require('crypto')
 const { HttpsError } = require('firebase-functions/v2/https')
 const admin = require('firebase-admin')
 
+const getMeetingChunkKey = (uid, sessionId, chunkIndex) =>
+    crypto.createHash('sha256').update(`${uid}:${sessionId}:${chunkIndex}`).digest('hex')
+exports.getMeetingChunkKey = getMeetingChunkKey
+
 // Server-only collection (default-denied by Firestore rules). A lease prevents concurrent
 // provider calls; a content hash refuses reuse of a chunk ID with different audio.
 exports.withMeetingTranscriptionCache = async ({ uid, sessionId, chunkIndex, audioChunk, run }) => {
@@ -14,7 +18,7 @@ exports.withMeetingTranscriptionCache = async ({ uid, sessionId, chunkIndex, aud
     ) {
         throw new HttpsError('invalid-argument', 'Invalid meeting chunk ID')
     }
-    const key = crypto.createHash('sha256').update(`${uid}:${sessionId}:${chunkIndex}`).digest('hex')
+    const key = getMeetingChunkKey(uid, sessionId, chunkIndex)
     const hash = crypto.createHash('sha256').update(audioChunk).digest('hex')
     const ref = admin.firestore().doc(`meetingTranscriptionResults/${key}`)
     const lease = crypto.randomUUID()

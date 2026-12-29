@@ -1711,8 +1711,8 @@ async function setFollowersByMentions(projectId, mentionedUserIds, followData, b
     const { loggedUser, projectUsers } = store.getState()
 
     if (mentionedUserIds) {
-        for (let i = 0; i < projectUsers[projectId].length; i++) {
-            const user = projectUsers[projectId][i]
+        // Not loaded yet right after the app started; without this the whole feed entry would be lost.
+        for (const user of projectUsers[projectId] || []) {
             if (mentionedUserIds.includes(user.uid) && user.uid !== loggedUser.uid) {
                 followData.feedCreator = user
                 await tryAddFollower(projectId, followData, batch)
@@ -3996,6 +3996,7 @@ export function mapUserData(userId, user) {
         notificationEmail: user.notificationEmail ? user.notificationEmail : '',
         assistantEmailEnabled: user.assistantEmailEnabled !== false,
         dailyBriefingEnabled: user.dailyBriefingEnabled !== false,
+        meetingSummaryEnabled: user.meetingSummaryEnabled !== false,
         defaultVmAgent:
             user.defaultVmAgent === 'claude' || user.defaultVmAgent === 'codex' ? user.defaultVmAgent : null,
         defaultVmAgentReasoningEffort: ['low', 'medium', 'high', 'xhigh'].includes(user.defaultVmAgentReasoningEffort)
@@ -5096,14 +5097,20 @@ export function initTimeProvider() {
 
 //NOTES
 
-export async function createNoteFeedsChain(projectId, noteId, noteData) {
+/**
+ * `announcement` is for a note that comes into being without this user at the keyboard, such as one of a
+ * recorded meeting (AT-3399): `creator` (the assistant) is the author in the feed, and the note counts as
+ * unread for this user too, as with the meeting notes of alldone.team.
+ */
+export async function createNoteFeedsChain(projectId, noteId, noteData, announcement = null) {
     const feedCreator = store.getState().loggedUser
     const batch = new BatchWrapper(db)
+    batch.notifiesLoggedUser = !!announcement
 
     const mentionedUserIds = getMentionedUsersIdsWhenEditText(noteData.extendedTitle, '')
     insertFollowersUserToFeedChain(mentionedUserIds, [], [noteData.userId], noteId, batch)
 
-    await createNoteCreatedFeed(projectId, noteData, noteId, batch)
+    await createNoteCreatedFeed(projectId, noteData, noteId, batch, announcement?.creator)
 
     if (noteData.isPrivate) {
         await createNotePrivacyChangedFeed(projectId, noteId, true, noteData.isPublicFor, batch)
@@ -6745,8 +6752,10 @@ export async function increaseFeedCount(
     notificationData
 ) {
     const loggedUserId = store.getState().loggedUser.uid
+    // See createNoteFeedsChain. Following the new note belongs to it and must not mark it as read again.
+    const notifiesLoggedUser = batch.notifiesLoggedUser === true
 
-    if (isUserAuthoredFeed(feed, loggedUserId)) {
+    if (!notifiesLoggedUser && isUserAuthoredFeed(feed, loggedUserId)) {
         queueObjectActivityFeedUnreadClear(db, batch, {
             projectId,
             userId: loggedUserId,
@@ -6768,7 +6777,10 @@ export async function increaseFeedCount(
                 ? batch.projectUsersIdsForSpecialFeeds[objectId]
                 : getProjectUsersIds(projectId)
 
-    const usersToNotifyIds = usersWithAccessIds.filter(userId => userId !== loggedUserId)
+    // Added rather than kept: right after the app started the members of the project may not be loaded yet.
+    const usersToNotifyIds = notifiesLoggedUser
+        ? uniq([...usersWithAccessIds, loggedUserId])
+        : usersWithAccessIds.filter(userId => userId !== loggedUserId)
     const entryObjectsCounter = generateFeedCounterEntry(currentDateFormated, objectsType, objectId, feedId, feed)
 
     storeAllTabFeeds(projectId, feedId, feed, batch)

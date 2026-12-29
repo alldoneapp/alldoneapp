@@ -1,4 +1,4 @@
-import { drainMeetingQueue } from './meetingQueue'
+import { createSessionEnd, drainMeetingQueue } from './meetingQueue'
 
 const setup = (count = 3) => {
     const rows = new Map(
@@ -102,4 +102,25 @@ test('a note that is not ready yet is still reported as note-pending, not as an 
     run.persist.mockRejectedValueOnce(new Error('note-pending'))
     await expect(drainMeetingQueue(run)).rejects.toThrow('note-pending')
     expect(run.rows.size).toBe(1)
+})
+
+test('the end of a recording comes after its text, and its failure does not hold back the next recording', async () => {
+    const run = setup(2)
+    const end = createSessionEnd({ owner: 'u:n', sessionId: 's', chunkCount: 2, createdAt: 1 })
+    run.rows.set(end.id, end)
+    run.rows.set('t:0', { id: 't:0', owner: 'u:n', sequence: 0, createdAt: 2, blob: 'audio' })
+    const order = []
+    run.persist = jest.fn(async chunk => !!order.push(chunk.id))
+    const finishSession = jest.fn(async chunk => {
+        order.push(chunk.id)
+        throw new Error('not now')
+    })
+    const onPending = jest.fn()
+    await expect(drainMeetingQueue({ ...run, finishSession, onPending })).rejects.toThrow('not now')
+    expect(order).toEqual(['s:0', 's:1', 's:end', 't:0'])
+    expect([...run.rows.keys()]).toEqual(['s:end'])
+    expect(onPending.mock.calls.map(([pending]) => pending)).toEqual([3, 2, 1, 0])
+    finishSession.mockResolvedValue()
+    await drainMeetingQueue({ ...run, finishSession })
+    expect(run.rows.size).toBe(0)
 })

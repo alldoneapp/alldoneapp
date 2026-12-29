@@ -1725,6 +1725,11 @@ function buildAssistantMessageDocId(userId, requestId) {
     return hashToken(`${userId}__${requestId}`)
 }
 
+// What was already sent, per user and requestId.
+function getAssistantMessageRef(db, userId, requestId) {
+    return db.collection(ASSISTANT_MESSAGES_COLLECTION).doc(buildAssistantMessageDocId(userId, requestId))
+}
+
 // Validates the optional screenshot payload. Returns null when absent.
 // Throws with `code: 'IMAGE_TOO_LARGE'` when over the byte cap (→ 413).
 function decodeAssistantMessageImage(rawImage) {
@@ -2312,11 +2317,104 @@ async function postDailyAssistantMessage(
     return commentId
 }
 
+// Writes a user's comment into an existing conversation of any object and, with an `assistantId`, queues the
+// assistant's reply to it. `conversation` comes from resolveMenubarConversationTarget, which checked the access.
+async function postObjectAssistantMessage(
+    db,
+    { userId, conversation, assistantId, comment, commentText, language, requestId, source = null }
+) {
+    const { extractMediaContextFromText } = require('../Utils/parseTextUtils')
+    const { FEED_PUBLIC_FOR_ALL, STAYWARD_COMMENT } = require('../Utils/HelperFunctionsCloud')
+    const { project, projectId, chatId, objectType, chat } = conversation
+    const now = Date.now()
+    const preview = comment.substring(0, 200)
+    const mediaContext = extractMediaContextFromText(commentText)
+    const commentId = db.collection('_').doc().id
+    const isPublicFor = Array.isArray(chat.isPublicFor) ? chat.isPublicFor : [FEED_PUBLIC_FOR_ALL]
+    const visibleUserIds = Array.isArray(project.userIds)
+        ? project.userIds.filter(
+              candidateId =>
+                  candidateId !== userId &&
+                  (isPublicFor.includes(FEED_PUBLIC_FOR_ALL) || isPublicFor.includes(candidateId))
+          )
+        : []
+    const followerIds = Array.from(
+        new Set([userId, ...(Array.isArray(chat.usersFollowing) ? chat.usersFollowing : [])])
+    ).filter(candidateId => project.userIds.includes(candidateId))
+    const followers = new Set(followerIds)
+    const pointer = {
+        objectType,
+        objectId: chatId,
+        creatorId: userId,
+        creatorType: 'user',
+        date: now,
+    }
+
+    const batch = db.batch()
+    batch.set(db.doc(`chatComments/${projectId}/${objectType}/${chatId}/comments/${commentId}`), {
+        commentText,
+        mediaContext,
+        lastChangeDate: Timestamp.now(),
+        created: now,
+        creatorId: userId,
+        fromAssistant: false,
+        ...(source ? { source } : {}),
+        ...(objectType === 'tasks' ? { commentType: STAYWARD_COMMENT } : {}),
+    })
+    batch.update(db.doc(`chatObjects/${projectId}/chats/${chatId}`), {
+        members: FieldValue.arrayUnion(userId),
+        usersFollowing: FieldValue.arrayUnion(userId),
+        lastEditionDate: now,
+        lastEditorId: userId,
+        'commentsData.lastComment': preview || 'Comment',
+        'commentsData.lastCommentOwnerId': userId,
+        'commentsData.lastCommentType': STAYWARD_COMMENT,
+        'commentsData.amount': FieldValue.increment(1),
+    })
+    visibleUserIds.forEach(candidateId => {
+        batch.set(db.doc(`chatNotifications/${projectId}/${candidateId}/${commentId}`), {
+            chatId,
+            chatType: objectType,
+            followed: followers.has(candidateId),
+            date: now,
+            creatorId: userId,
+            creatorType: 'user',
+        })
+    })
+    followerIds.forEach(candidateId => {
+        batch.update(db.doc(`users/${candidateId}`), {
+            [`lastAssistantCommentData.${projectId}`]: pointer,
+            'lastAssistantCommentData.allProjects': { ...pointer, projectId },
+        })
+    })
+    await batch.commit()
+
+    if (assistantId) {
+        await db.collection(ASSISTANT_RUNS_COLLECTION).add({
+            userId,
+            projectId,
+            objectType,
+            objectId: chatId,
+            assistantId,
+            messageId: commentId,
+            userIdsToNotify: Array.from(new Set([...visibleUserIds, userId])),
+            isPublicFor,
+            followerIds,
+            language,
+            requestId,
+            status: 'pending',
+            createdAt: now,
+        })
+    }
+    return { commentId }
+}
+
 // POST /api/menubar/assistant-message  ->
 //   { token, requestId, comment,
 //     image?: { mimeType, dataBase64, width?, height? },
 //     attachment?: { fileName, mimeType, dataBase64 },
-//     target?: { projectId, objectId, objectType }, client? }
+//     target?: { projectId, objectId, objectType }, client?,
+//     purpose?: 'meeting-summary', customPrompt? }
 //   200 { success: true, deduplicated, projectId, projectName, assistantId,
 //         assistantName, chatId, commentId, url }
 //
@@ -2350,7 +2448,17 @@ async function handleMenubarAssistantMessage(req, res) {
         }
         const { userId, userData } = tokenUser
 
-        const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : ''
+        let comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : ''
+        // The summary after a meeting: the account's switch and text apply here too. The app sends its own copy of
+        // the text as the comment, for a server that does not know this field; a text the user wrote is kept.
+        if (req.body?.purpose === 'meeting-summary') {
+            const { MEETING_SUMMARY_PROMPT, isMeetingSummaryEnabled } = require('../Notes/meetingSummaryPrompt')
+            if (!isMeetingSummaryEnabled(userData)) {
+                res.status(200).json({ success: true, skipped: true, reason: 'disabled' })
+                return
+            }
+            if (req.body?.customPrompt !== true) comment = MEETING_SUMMARY_PROMPT
+        }
         if (!comment) {
             res.status(400).json({ success: false, error: 'comment is required' })
             return
@@ -2426,9 +2534,7 @@ async function handleMenubarAssistantMessage(req, res) {
         }
 
         // Idempotency: repeats of the same requestId return the original result.
-        const messageRef = db
-            .collection(ASSISTANT_MESSAGES_COLLECTION)
-            .doc(buildAssistantMessageDocId(userId, requestId))
+        const messageRef = getAssistantMessageRef(db, userId, requestId)
         const existingMessage = await messageRef.get()
         if (existingMessage.exists) {
             const messageData = existingMessage.data() || {}
@@ -2486,87 +2592,19 @@ async function handleMenubarAssistantMessage(req, res) {
             const preview = comment.substring(0, 200)
 
             if (resolvedTarget) {
-                const { projectId, chatId, objectType, chat } = resolvedTarget
-                const mediaContext = extractMediaContextFromText(commentText)
-                const commentId = db.collection('_').doc().id
-                const isPublicFor = Array.isArray(chat.isPublicFor) ? chat.isPublicFor : [FEED_PUBLIC_FOR_ALL]
-                const visibleUserIds = Array.isArray(project.userIds)
-                    ? project.userIds.filter(
-                          candidateId =>
-                              candidateId !== userId &&
-                              (isPublicFor.includes(FEED_PUBLIC_FOR_ALL) || isPublicFor.includes(candidateId))
-                      )
-                    : []
-                const followerIds = Array.from(
-                    new Set([userId, ...(Array.isArray(chat.usersFollowing) ? chat.usersFollowing : [])])
-                ).filter(candidateId => project.userIds.includes(candidateId))
-                const followers = new Set(followerIds)
-                const pointer = {
-                    objectType,
-                    objectId: chatId,
-                    creatorId: userId,
-                    creatorType: 'user',
-                    date: now,
-                }
-
-                const batch = db.batch()
-                batch.set(db.doc(`chatComments/${projectId}/${objectType}/${chatId}/comments/${commentId}`), {
-                    commentText,
-                    mediaContext,
-                    lastChangeDate: Timestamp.now(),
-                    created: now,
-                    creatorId: userId,
-                    fromAssistant: false,
-                    source: 'menubar',
-                    ...(objectType === 'tasks' ? { commentType: STAYWARD_COMMENT } : {}),
-                })
-                batch.update(db.doc(`chatObjects/${projectId}/chats/${chatId}`), {
-                    members: FieldValue.arrayUnion(userId),
-                    usersFollowing: FieldValue.arrayUnion(userId),
-                    lastEditionDate: now,
-                    lastEditorId: userId,
-                    'commentsData.lastComment': preview || 'Comment',
-                    'commentsData.lastCommentOwnerId': userId,
-                    'commentsData.lastCommentType': STAYWARD_COMMENT,
-                    'commentsData.amount': FieldValue.increment(1),
-                })
-                visibleUserIds.forEach(candidateId => {
-                    batch.set(db.doc(`chatNotifications/${projectId}/${candidateId}/${commentId}`), {
-                        chatId,
-                        chatType: objectType,
-                        followed: followers.has(candidateId),
-                        date: now,
-                        creatorId: userId,
-                        creatorType: 'user',
-                    })
-                })
-                followerIds.forEach(candidateId => {
-                    batch.update(db.doc(`users/${candidateId}`), {
-                        [`lastAssistantCommentData.${projectId}`]: pointer,
-                        'lastAssistantCommentData.allProjects': { ...pointer, projectId },
-                    })
-                })
-                await batch.commit()
-
+                const { projectId, chatId, objectType } = resolvedTarget
                 const targetAssistantId = assistantId || resolvedTarget.assistantId || ''
                 const expectsAssistantReply = resolvedTarget.assistantReplyEnabled === true && !!targetAssistantId
-                if (expectsAssistantReply) {
-                    await db.collection(ASSISTANT_RUNS_COLLECTION).add({
-                        userId,
-                        projectId,
-                        objectType,
-                        objectId: chatId,
-                        assistantId: targetAssistantId,
-                        messageId: commentId,
-                        userIdsToNotify: Array.from(new Set([...visibleUserIds, userId])),
-                        isPublicFor,
-                        followerIds,
-                        language,
-                        requestId,
-                        status: 'pending',
-                        createdAt: now,
-                    })
-                }
+                const { commentId } = await postObjectAssistantMessage(db, {
+                    userId,
+                    conversation: resolvedTarget,
+                    assistantId: expectsAssistantReply ? targetAssistantId : '',
+                    comment,
+                    commentText,
+                    language,
+                    requestId,
+                    source: 'menubar',
+                })
 
                 const response = {
                     success: true,
@@ -2767,6 +2805,8 @@ module.exports = {
     handleMenubarAssistantThread,
     processMenubarAssistantRun,
     postDailyAssistantMessage,
+    postObjectAssistantMessage,
+    getAssistantMessageRef,
     loadUpcomingMeetings,
     readUpcomingCache,
     writeUpcomingCache,

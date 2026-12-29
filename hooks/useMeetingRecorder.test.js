@@ -67,6 +67,8 @@ const show = props =>
         view.update(<Harness {...props} />)
         await flush()
     })
+// What waits in the queue without the entry that marks the end of a recording.
+const audio = () => [...rows.values()].filter(row => !row.end)
 const recordingLock = () => held.has('meeting-recording:u:n')
 beforeEach(() => {
     jest.useFakeTimers()
@@ -108,7 +110,8 @@ beforeEach(() => {
         enqueue: jest.fn(async chunk => {
             if (!rows.has(chunk.id)) rows.set(chunk.id, clone(chunk))
         }),
-        count: jest.fn(async owner => [...rows.values()].filter(row => row.owner === owner).length),
+        count: jest.fn(async owner => audio().filter(row => row.owner === owner).length),
+        isEmpty: jest.fn(async owner => ![...rows.values()].some(row => row.owner === owner)),
         listNotes: jest.fn(async userId => [...rows.values()].filter(row => row.owner.startsWith(`${userId}:`))),
         put: jest.fn(async chunk => rows.set(chunk.id, clone(chunk))),
         remove: jest.fn(async id => rows.delete(id)),
@@ -265,7 +268,7 @@ test('Gold exhaustion stops mic while retaining audio; retry after funding does 
         await flush()
     })
     expect(current.phase).toBe('idle')
-    expect(rows.size).toBe(2)
+    expect(audio()).toHaveLength(2)
     runHttpsCallableFunction.mockResolvedValue({ text: 'recovered' })
     await act(async () => {
         await current.retry()
@@ -778,8 +781,91 @@ describe('app-wide recording (AT-3398)', () => {
             await meetingRecorderService.shutdown()
             await flush()
         })
-        expect(rows.size).toBe(1)
+        expect(audio()).toHaveLength(1)
         expect(recordingLock()).toBe(false)
         expect(bar).toBeNull()
+    })
+})
+
+describe('the summary of a finished recording', () => {
+    const summaries = () => runHttpsCallableFunction.mock.calls.filter(([name]) => name === 'summarizeMeeting')
+    const answer = summarize =>
+        runHttpsCallableFunction.mockImplementation(async name =>
+            name === 'summarizeMeeting' ? summarize() : { text: 'transcript' }
+        )
+    const wait = ms =>
+        act(async () => {
+            for (let passed = 0; passed < ms; passed += 1000) {
+                jest.advanceTimersByTime(1000)
+                await flush()
+            }
+        })
+    const record = async () => {
+        await mount()
+        await start()
+        await act(async () => {
+            options.onChunk(new Blob(['first']))
+            await flush()
+        })
+    }
+    const stop = () =>
+        act(async () => {
+            await current.stop()
+            await flush()
+        })
+
+    test('is asked for once, after the last text is in the note', async () => {
+        const inNote = []
+        persist.mockImplementation(async chunk => !!inNote.push(chunk.sequence))
+        let before
+        answer(() => {
+            before = [...inNote]
+            return { started: true }
+        })
+        await record()
+        expect(summaries()).toHaveLength(0)
+        await stop()
+        await wait(5000)
+        expect(before).toEqual([0, 1])
+        expect(summaries()).toHaveLength(1)
+        expect(summaries()[0][1]).toMatchObject({ projectId: 'p', noteId: 'n', chunkCount: 2 })
+        expect(rows.size).toBe(0)
+    })
+
+    test('waits for the connection without showing the finished recording as unfinished', async () => {
+        let online = false
+        answer(() => {
+            if (!online) throw offline()
+            return { started: true }
+        })
+        await record()
+        await stop()
+        await wait(200000)
+        expect(rows.size).toBe(1)
+        expect(current).toMatchObject({ phase: 'idle', pending: 0, error: '' })
+        online = true
+        await wait(65000)
+        expect(rows.size).toBe(0)
+    })
+
+    test('is given up after some failures, and at once when it is refused', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+        const fail = code => () => {
+            throw Object.assign(new Error(code), { code: `functions/${code}` })
+        }
+        answer(fail('internal'))
+        await record()
+        await stop()
+        await wait(120000)
+        expect(summaries()).toHaveLength(5)
+        expect(rows.size).toBe(0)
+        runHttpsCallableFunction.mockClear()
+        answer(fail('permission-denied'))
+        await start()
+        await stop()
+        await wait(5000)
+        expect(summaries()).toHaveLength(1)
+        expect(rows.size).toBe(0)
+        console.warn.mockRestore()
     })
 })

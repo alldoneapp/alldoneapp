@@ -8567,6 +8567,9 @@ exports.runGmailLabelingSyncSecondGen = onCall(
 
 exports.transcribeMeetingAudio = require('./Notes/transcribeMeeting').transcribeMeetingAudio
 
+// Asks the assistant for the summary of a finished recording, in the chat of its note.
+exports.summarizeMeeting = require('./Notes/summarizeMeeting').summarizeMeeting
+
 // An editor's save of a note body, merged and committed on the server (AT-3341).
 exports.saveNoteContent = require('./Notes/saveNoteContent').saveNoteContent
 

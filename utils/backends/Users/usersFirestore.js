@@ -1427,6 +1427,10 @@ export async function setUserAssistantEmailEnabled(userId, assistantEmailEnabled
 }
 
 // The daily briefing (functions/KnowledgeBase/dailyNewsBriefing.js): a missing field is on.
+export async function setUserMeetingSummaryEnabled(userId, meetingSummaryEnabled) {
+    getDb().doc(`users/${userId}`).update({ meetingSummaryEnabled })
+}
+
 export async function setUserDailyBriefingEnabled(userId, dailyBriefingEnabled) {
     getDb().doc(`users/${userId}`).update({ dailyBriefingEnabled })
 }

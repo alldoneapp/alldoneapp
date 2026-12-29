@@ -789,8 +789,10 @@ assistant) shows a recording whose note is not on screen. Rules:
   project while audio waits reads as `note-missing`: opening the note still inserts it.
 - **`pending` is counted in the queue**, never derived from the running pass: a block that arrives
   during a pass made it 0 for two seconds, and the bar went away although text was missing.
-- Limits: the note's preview is not refreshed by headless text, and another person's open editor sees it
-  only with its next save.
+- **Preview**: headless text writes the note's `preview` with the editor's own function (`getNotePreviewText`).
+  Without it the lists said "This note has no content" about a full note. It is also recorded when a repeated
+  save changes nothing, because the answer to the first one may have been lost.
+- Limit: another person's open editor sees headless text only with its next save.
 
 Pinned by `useMeetingRecorder.test.js`, `meetingHeadlessNote.test.js`, `meetingCapture.test.js`,
 `MeetingRecordingBar.test.js` and `browser-tests/at3398/run.js` (real note screen, worklet, queue and Yjs in
@@ -808,10 +810,44 @@ the queue above and then calls `recover`; there is no second transcription.
 - **Note**: the calendar task whose time fits best (`findRecordedMeeting`, tasks from
   `getMeetingTimeStatsDataSecondGen`), created and linked like `TranscribeTag` does if it has none. Without one,
   or if the calendar cannot be read while online, a new note in the default project. Offline it waits.
+- **A new note is announced** (`uploadNewNote(…, { announcement: { creator } })` → `createNoteFeedsChain`): the
+  default assistant is the author in Updates and the note counts as unread for the user as well, like the
+  meeting notes of alldone.team (`handleMenubarPushNote`). As the user's own action it was only history, and
+  nobody noticed the note. The user follows the note in the same batch; that must not clear the counter
+  (`batch.notifiesLoggedUser`). The owner stays the user. A recording that goes into a note the appointment
+  already had is not announced, as with alldone.team.
 - `atEnd` chunks have no caret: `insertMeetingTranscript` starts a new line at the end of the note and
   continues there.
 - `hooks/useIosMeetingRecording.js` feeds the app-wide bar while the phone records; notes cannot start another
   recording meanwhile. It has no note and no pause.
 
-Pinned by `iosMeetingRecorder.test.js`, `meetingNotePersistence.test.js`, `MeetingRecordingBar.test.js` and
-`useMeetingRecorder.test.js`.
+Pinned by `iosMeetingRecorder.test.js`, `noteAnnouncementFeed.test.js` (the real feed chain),
+`meetingNotePersistence.test.js`, `MeetingRecordingBar.test.js` and `useMeetingRecorder.test.js`.
+
+### Every finished recording gets a summary (2026-12-29)
+
+Web, iPhone, widget and watch, and the Mac app of alldone.team: the user's assistant summarizes the transcript in the
+note, "Meeting details" from the calendar included. One prompt for all of them, `functions/Notes/meetingSummaryPrompt.js`,
+and one switch, Settings > Customizations > Meeting summary (`users/{uid}.meetingSummaryEnabled`, missing = on). It costs
+Gold like any answer.
+
+- **When**: `stop()` (and the takeover from the iPhone) puts an entry `<sessionId>:end` behind the last block in the
+  queue. The drain reaches it once all text is in the note and calls `summarizeMeeting`. So it survives a restart and
+  waits for a connection. Its `text` is `''`, which makes an older app version treat it as silence.
+- It is no audio: `count` and `pending` leave it out (nothing is shown as unfinished), `isEmpty` includes it (the
+  service stays until it is done). A failure holds back neither the text of the next recording nor shows an error;
+  after 5 attempts, or at once for a permanent refusal, it is dropped.
+- **How**: a comment by the user in the chat of the note plus a queued assistant run (`postObjectAssistantMessage`,
+  shared with `/api/menubar/assistant-message`), also when the chat's assistant is switched off. Once per recording:
+  the request id is `meeting-summary-<sessionId>`.
+- **No Gold for nothing**: the server looks for text in its own `meetingTranscriptionResults`; silence gets no summary.
+- **Title**: the assistant may replace only an empty title or the one the recording gave its own note
+  (`placeholderTitle`). The note of an appointment and a title somebody typed stay.
+- **The Mac app** sends `purpose: 'meeting-summary'` and `customPrompt` with its comment. The server takes its own
+  prompt unless the user wrote one there, and answers `skipped: true` when the switch is off. Versions before that
+  send only the comment and work as before, without the account's switch.
+- Limits: a browser tab that is closed or crashes while recording leaves no `:end` entry, so no summary. The
+  watch and the widget get text and summary once Alldone is opened on the iPhone.
+
+Pinned by `meetingQueue.test.js`, `useMeetingRecorder.test.js`, `iosMeetingRecorder.test.js`,
+`functions/Notes/summarizeMeeting.test.js` and `functions/MenubarApp/menubarMeetingSummary.test.js`.

@@ -24,7 +24,7 @@ import { dayReloadCoordinator } from './dayReloadCoordinator'
 import { meetingBlobBase64 } from './meetingAudio'
 import { createMeetingCapture } from './meetingCapture'
 import { createHeadlessNoteWriter } from './meetingHeadlessNote'
-import { drainMeetingQueue, openMeetingQueue } from './meetingQueue'
+import { createSessionEnd, drainMeetingQueue, openMeetingQueue } from './meetingQueue'
 
 export const IDLE_RECORDING = Object.freeze({
     phase: 'idle',
@@ -48,6 +48,38 @@ const MAX_RETRY_DELAY_MS = 60000
 // iOS hands the microphone back a moment after a call ended.
 export const AUTO_RESUME_DELAYS_MS = [1500, 3000, 6000, 12000, 30000]
 const FATAL_CODES = ['resource-exhausted', 'permission-denied', 'unauthenticated', 'note-missing']
+
+// The summary comes on top of the text: give up on it rather than show a finished recording as unfinished.
+const MAX_SUMMARY_ATTEMPTS = 5
+const SUMMARY_PENDING = 'meeting-summary'
+const PERMANENT_SUMMARY_CODES = ['invalid-argument', 'not-found', 'permission-denied', 'unauthenticated']
+
+/** Asks for the summary of a recording whose text is in the note. The server knows the user's setting. */
+async function requestSummary(queue, end) {
+    const { projectId, noteId, sessionId, sequence, createdAt, placeholderTitle, attempts = 0 } = end
+    try {
+        await runHttpsCallableFunction('summarizeMeeting', {
+            projectId,
+            noteId,
+            sessionId,
+            chunkCount: sequence,
+            startedAt: createdAt,
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            language: navigator.language,
+            ...(placeholderTitle ? { placeholderTitle } : {}),
+        })
+    } catch (error) {
+        const code = String(error?.code || '').replace('functions/', '')
+        const tryAgain = Object.assign(new Error(SUMMARY_PENDING), { cause: error })
+        if (code === 'offline') throw tryAgain
+        if (PERMANENT_SUMMARY_CODES.includes(code) || attempts + 1 >= MAX_SUMMARY_ATTEMPTS) {
+            console.warn('Could not request the summary of a meeting', error)
+            return
+        }
+        await queue.put({ ...end, attempts: attempts + 1 })
+        throw tryAgain
+    }
+}
 
 // A phone refuses the microphone to a page in the background. A computer does not, and there the meeting
 // is usually in another window while this page is hidden.
@@ -137,6 +169,14 @@ export function createMeetingRecorderService() {
             return headless ? 'headless' : 'blocked'
         }
 
+        const endSession = async () => {
+            if (!session?.sequence || !projectId) return
+            const { id: sessionId, sequence: chunkCount, createdAt } = session
+            await queue
+                .enqueue(createSessionEnd({ owner, noteId, projectId, sessionId, chunkCount, createdAt }))
+                .catch(error => console.warn('Could not note the end of a recording', error))
+        }
+
         // One at a time: a second call must not report the end while the last audio is still written.
         const stop = () => {
             if (!controller.isRecording()) return Promise.resolve()
@@ -149,6 +189,7 @@ export function createMeetingRecorderService() {
                 capture = null
                 await ending?.stop()
                 await writeChain
+                await endSession()
                 releaseRecordingLock?.()
                 releaseRecordingLock = null
                 stopping = null
@@ -210,6 +251,7 @@ export function createMeetingRecorderService() {
                             progressed ||= persisted === true
                             return persisted
                         },
+                        finishSession: end => requestSummary(queue, end),
                         // Counted, not taken from the pass: audio may have arrived since it began, and at 0 the
                         // display of a finished recording goes away.
                         onPending: showPending,
@@ -257,6 +299,12 @@ export function createMeetingRecorderService() {
                 attempt = done || editor || controller.isRecording() ? 0 : attempt + 1
                 update({ error: '' })
             } catch (error) {
+                if (error?.message === SUMMARY_PENDING) {
+                    // The text is complete, so there is nothing to report. Only the request is repeated.
+                    update({ error: '' })
+                    attempt++
+                    return
+                }
                 // Keep the real cause visible in the console: the banner only shows a category.
                 console.warn('Meeting transcription queue will retry', error, error?.cause || '')
                 const cause = error?.message === 'note-insert' && error.cause?.code ? error.cause : error
@@ -299,8 +347,8 @@ export function createMeetingRecorderService() {
         const disposeIfDone = async () => {
             const unused = () => !editor && state.phase === 'idle' && !unsaved.size
             if (!unused()) return false
-            const count = queue ? await queue.count(owner).catch(() => 1) : 0
-            if (count || !unused()) return false
+            const empty = queue ? await queue.isEmpty(owner).catch(() => false) : true
+            if (!empty || !unused()) return false
             dispose()
             return true
         }

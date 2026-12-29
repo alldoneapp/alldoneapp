@@ -1,3 +1,5 @@
+const END_SUFFIX = ':end'
+
 // Resolve writes only after transaction completion (a request's onsuccess is NOT durable).
 export function openMeetingQueue() {
     return new Promise((resolve, reject) => {
@@ -41,7 +43,12 @@ export function openMeetingQueue() {
                 put: chunk => run('readwrite', store => store.put(chunk)),
                 remove: id => run('readwrite', store => store.delete(id)),
                 list: owner => run('readonly', store => store.index('owner').getAll(owner)),
-                count: owner => run('readonly', store => store.index('owner').count(owner)),
+                // Audio whose text is not in the note yet. The end of a recording is not something to wait for.
+                count: owner =>
+                    run('readonly', store => store.index('owner').getAllKeys(owner)).then(
+                        ids => ids.filter(id => !id.endsWith(END_SUFFIX)).length
+                    ),
+                isEmpty: owner => run('readonly', store => store.index('owner').count(owner)).then(total => !total),
                 // One stored chunk per note this user has audio waiting for.
                 listNotes: userId =>
                     new Promise((done, fail) => {
@@ -65,14 +72,48 @@ export function openMeetingQueue() {
     })
 }
 
+/**
+ * The entry after the last chunk of a recording. It waits in the queue like audio, so what follows a
+ * recording also happens when the app was closed or offline in between.
+ */
+export const createSessionEnd = ({ sessionId, chunkCount, ...entry }) => ({
+    ...entry,
+    id: `${sessionId}${END_SUFFIX}`,
+    sessionId,
+    sequence: chunkCount,
+    end: true,
+    // A tab still running an older version of the app takes this for a silent chunk.
+    text: '',
+})
+
 // Shared by live capture and reload recovery. A transcript is durable BEFORE insertion;
 // audio is deleted only after the note (including its chunk marker) reached canonical Storage.
-export async function drainMeetingQueue({ queue, owner, transcribe, persist, isActive = () => true, onPending }) {
+export async function drainMeetingQueue({
+    queue,
+    owner,
+    transcribe,
+    persist,
+    finishSession,
+    isActive = () => true,
+    onPending,
+}) {
     const chunks = (await queue.list(owner)).sort((a, b) => a.createdAt - b.createdAt || a.sequence - b.sequence)
-    let pending = chunks.length
+    let pending = chunks.filter(chunk => !chunk.end).length
     onPending?.(pending)
+    let finishError = null
     for (const chunk of chunks) {
         if (!isActive()) return
+        if (chunk.end) {
+            // All text of this recording is in the note. A failure must not hold back the next recording.
+            try {
+                await finishSession?.(chunk)
+            } catch (error) {
+                finishError = error
+                continue
+            }
+            await queue.remove(chunk.id)
+            continue
+        }
         if (chunk.text === undefined) {
             chunk.text = await transcribe(chunk)
             if (typeof chunk.text !== 'string') throw new Error('invalid-transcript')
@@ -95,4 +136,5 @@ export async function drainMeetingQueue({ queue, owner, transcribe, persist, isA
         await queue.remove(chunk.id)
         onPending?.(--pending)
     }
+    if (finishError) throw finishError
 }

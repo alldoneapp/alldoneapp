@@ -4,7 +4,7 @@ import { getIosMeetingRecorderPlugin } from './CapacitorShell'
 import { subscribePageVisible } from './appResume'
 import { resolveAutomaticHostProjectId } from './automaticProjectRouting'
 import { isBrowserOffline } from './connectionState'
-import { openMeetingQueue } from './meetingQueue'
+import { createSessionEnd, openMeetingQueue } from './meetingQueue'
 import meetingRecorderService, { IDLE_RECORDING } from './meetingRecorderService'
 import { translate } from '../i18n/TranslationService'
 import { setIosMeetingRecording } from '../hooks/useIosMeetingRecording'
@@ -45,6 +45,7 @@ export function findRecordedMeeting(tasks, { startedAt, endedAt }) {
 // Required lazily: these pull in most of the app.
 async function createNote(projectId, title, taskId) {
     const TasksHelper = require('../components/TaskListView/Utils/TasksHelper').default
+    const { getDefaultAssistantInProjectById } = require('../components/AdminPanel/Assistants/assistantsHelper')
     const { getId } = require('./backends/firestore')
     const { uploadNewNote } = require('./backends/Notes/notesFirestore')
     const note = { ...TasksHelper.getNewDefaultNote(), id: getId(), title, extendedTitle: title }
@@ -52,7 +53,9 @@ async function createNote(projectId, title, taskId) {
         note.parentObject = { type: 'tasks', id: taskId }
         note.linkedParentTasksIds = [taskId]
     }
-    await uploadNewNote(projectId, note)
+    // Nobody sees this note come into being, so it is announced like the meeting notes of alldone.team.
+    const creator = getDefaultAssistantInProjectById(projectId)
+    await uploadNewNote(projectId, note, { announcement: { creator: creator?.uid ? creator : undefined } })
     return note.id
 }
 
@@ -76,6 +79,10 @@ async function getAppointmentNote(recording) {
     return { projectId, noteId, noteTitle }
 }
 
+// The title of a note that belongs to no appointment, until the summary knows the topic.
+const getPlaceholderTitle = ({ startedAt }) =>
+    `${moment(startedAt).format('DD.MM.YYYY HH:mm')} ${translate('Meeting recording')}`
+
 async function chooseNote(recording) {
     try {
         const note = await getAppointmentNote(recording)
@@ -91,7 +98,7 @@ async function chooseNote(recording) {
         projects: loggedUserProjects,
     })
     if (!projectId) throw new Error('No project for the recorded meeting')
-    const noteTitle = `${moment(recording.startedAt).format('DD.MM.YYYY HH:mm')} ${translate('Meeting recording')}`
+    const noteTitle = getPlaceholderTitle(recording)
     return { projectId, noteId: await createNote(projectId, noteTitle), noteTitle }
 }
 
@@ -120,6 +127,21 @@ async function importRecording(plugin, queue, userId, recording, isCurrent) {
             blob: toBlob(data),
             atEnd: true,
         })
+    }
+    if (blocks.length) {
+        const placeholderTitle = getPlaceholderTitle(recording)
+        await queue.enqueue(
+            createSessionEnd({
+                owner: `${userId}:${noteId}`,
+                noteId,
+                projectId,
+                noteTitle,
+                sessionId: id,
+                chunkCount: Math.max(...blocks) + 1,
+                createdAt: startedAt,
+                ...(noteTitle === placeholderTitle ? { placeholderTitle } : {}),
+            })
+        )
     }
     // Every block is durable in the queue. Should this fail, the next import finds the same ids: the note
     // knows which of them it has.

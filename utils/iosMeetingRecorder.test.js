@@ -11,6 +11,10 @@ import { fetchMeetingStatsTasks } from './meetingReview/meetingReviewBackend'
 
 jest.mock('./backends/firestore', () => ({ getId: () => 'new-note', getTaskData: jest.fn() }))
 jest.mock('./backends/Notes/notesFirestore', () => ({ uploadNewNote: jest.fn() }))
+const mockAssistant = { uid: 'anna' }
+jest.mock('../components/AdminPanel/Assistants/assistantsHelper', () => ({
+    getDefaultAssistantInProjectById: () => mockAssistant,
+}))
 jest.mock('./backends/Tasks/tasksFirestore', () => ({ updateTaskData: jest.fn() }))
 jest.mock('./meetingReview/meetingReviewBackend', () => ({ fetchMeetingStatsTasks: jest.fn() }))
 jest.mock('../components/TaskListView/Utils/TasksHelper', () => ({
@@ -18,7 +22,7 @@ jest.mock('../components/TaskListView/Utils/TasksHelper', () => ({
     default: { getNewDefaultNote: () => ({ linkedParentTasksIds: [] }), getNoteTitleForTask: task => `T ${task.name}` },
 }))
 jest.mock('./connectionState', () => ({ isBrowserOffline: jest.fn(() => false) }))
-jest.mock('./meetingQueue', () => ({ openMeetingQueue: jest.fn() }))
+jest.mock('./meetingQueue', () => ({ ...jest.requireActual('./meetingQueue'), openMeetingQueue: jest.fn() }))
 jest.mock('./meetingRecorderService', () => ({
     __esModule: true,
     default: { recover: jest.fn(async () => {}) },
@@ -127,7 +131,10 @@ describe('taking over recorded meetings', () => {
         const plugin = createPlugin([recording()])
         await run(plugin)
         expect(uploadNewNote).not.toHaveBeenCalled()
-        expect([...rows.keys()]).toEqual(['r1:0', 'r1:1'])
+        expect([...rows.keys()]).toEqual(['r1:0', 'r1:1', 'r1:end'])
+        // Asks for the summary once both blocks are in the note, which keeps the appointment's title.
+        expect(rows.get('r1:end')).toMatchObject({ owner: 'u:its-note', sequence: 2, end: true })
+        expect(rows.get('r1:end').placeholderTitle).toBeUndefined()
         expect(rows.get('r1:1')).toMatchObject({
             owner: 'u:its-note',
             projectId: 'p',
@@ -154,7 +161,8 @@ describe('taking over recorded meetings', () => {
                 id: 'new-note',
                 title: 'T weekly',
                 parentObject: { type: 'tasks', id: 'weekly' },
-            })
+            }),
+            { announcement: { creator: mockAssistant } }
         )
         expect(updateTaskData).toHaveBeenCalledWith('p', 'weekly', { noteId: 'new-note' })
         expect(rows.get('r1:0').owner).toBe('u:new-note')
@@ -168,10 +176,13 @@ describe('taking over recorded meetings', () => {
         await run(createPlugin([recording()]))
         expect(uploadNewNote).toHaveBeenCalledWith(
             'home',
-            expect.not.objectContaining({ parentObject: expect.anything() })
+            expect.not.objectContaining({ parentObject: expect.anything() }),
+            { announcement: { creator: mockAssistant } }
         )
         expect(updateTaskData).not.toHaveBeenCalled()
         expect(rows.get('r1:0').projectId).toBe('home')
+        // The summary may replace this title with the topic.
+        expect(rows.get('r1:end').placeholderTitle).toBe(uploadNewNote.mock.calls[0][1].title)
     })
 
     it('keeps the audio on the phone until every block is stored, and its note for the next try', async () => {
@@ -199,7 +210,7 @@ describe('taking over recorded meetings', () => {
         })
         await run(plugin)
         expect(fetchMeetingStatsTasks).toHaveBeenCalledTimes(1)
-        expect([...rows.keys()]).toEqual(['r2:0', 'r2:1'])
+        expect([...rows.keys()]).toEqual(['r2:0', 'r2:1', 'r2:end'])
         expect(rows.get('r2:0').owner).toBe('u:n2')
     })
 
@@ -211,7 +222,7 @@ describe('taking over recorded meetings', () => {
         isBrowserOffline.mockReturnValue(false)
         window.dispatchEvent(new Event('online'))
         await flush()
-        expect(rows.size).toBe(2)
+        expect([...rows.keys()]).toEqual(['r1:0', 'r1:1', 'r1:end'])
     })
 
     it('shows the running recording and picks it up at its end', async () => {
@@ -228,7 +239,7 @@ describe('taking over recorded meetings', () => {
         change()
         await flush()
         expect(setIosMeetingRecording).toHaveBeenLastCalledWith({ phase: 'idle' })
-        expect(rows.size).toBe(2)
+        expect([...rows.keys()]).toEqual(['r1:0', 'r1:1', 'r1:end'])
     })
 
     it('does nothing outside the iOS app', () => {
