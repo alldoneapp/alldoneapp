@@ -5118,11 +5118,14 @@ exports.mirrorChatNotificationToUnreadSummarySecondGen = onDocumentWritten(
     },
     async event => {
         const { mirrorChatNotification } = require('./Feeds/activityUnreadSummary')
+        const { refreshWidgetsOnUnreadChange } = require('./IosWidget/widgetPush')
         const { queueRedMessage } = require('./PushNotifications/redPushQueue')
+        const { before, after } = event.data
         await Promise.all([
             mirrorChatNotification(event.params),
-            queueRedMessage(admin.firestore(), event.params, event.data.before.data(), event.data.after.data()).catch(
-                error => console.error('redPush: message not queued', { error: error.message })
+            refreshWidgetsOnUnreadChange(event.params.userId, before.data(), after.data()),
+            queueRedMessage(admin.firestore(), event.params, before.data(), after.data()).catch(error =>
+                console.error('redPush: message not queued', { error: error.message })
             ),
         ])
     }

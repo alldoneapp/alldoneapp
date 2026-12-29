@@ -155,7 +155,7 @@ private extension TasksSnapshot {
         }
         return TasksSnapshot(
             openToday: max(0, openToday - 1), projects: remaining, assistant: assistant, messages: messages,
-            meetings: meetings, projectOptions: projectOptions, dayEndsAt: dayEndsAt, generatedAt: generatedAt
+            unreadMessages: unreadMessages, meetings: meetings, projectOptions: projectOptions, dayEndsAt: dayEndsAt, generatedAt: generatedAt
         )
     }
 }

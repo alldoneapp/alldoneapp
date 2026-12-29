@@ -11,8 +11,12 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Today")
+                .navigationTitle(title)
                 .navigationDestination(isPresented: $isChatShown) { ChatView(model: chat, outbox: outbox) }
+        }
+        // Messages may have come or been read meanwhile.
+        .onChange(of: isChatShown) { _, isShown in
+            if !isShown { Task { await model.refresh() } }
         }
         .sheet(isPresented: $isMeetingShown) { MeetingView(recorder: recorder) }
         .alert(item: $model.notice) { notice in
@@ -25,12 +29,24 @@ struct TodayView: View {
         }
     }
 
+    /// With the number of open tasks, which so needs no row of its own.
+    private var title: Text {
+        if case let .tasks(snapshot, _) = model.state, snapshot.openToday > 0 {
+            return Text("\(snapshot.openToday) today")
+        }
+        return Text("Today")
+    }
+
     /// Also without the tasks: a meeting does not wait for the network.
     private var actions: QuickActions {
         var assistant = chat.assistant
-        if case let .tasks(snapshot, _) = model.state { assistant = snapshot.assistant }
+        var unreadCount = 0
+        if case let .tasks(snapshot, _) = model.state {
+            assistant = snapshot.assistant
+            unreadCount = snapshot.unreadCount
+        }
         return QuickActions(
-            assistant: assistant, recorder: recorder, outbox: outbox,
+            assistant: assistant, unreadCount: unreadCount, recorder: recorder, outbox: outbox,
             isChatShown: $isChatShown, isMeetingShown: $isMeetingShown
         )
     }
@@ -116,8 +132,6 @@ private struct TaskList: View {
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
-            } else {
-                Text("\(snapshot.openToday) open today").modifier(NoteRow())
             }
             ForEach(waitingTasks) { task in
                 VStack(alignment: .leading, spacing: 4) {

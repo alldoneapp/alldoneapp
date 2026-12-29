@@ -75,12 +75,15 @@ struct TasksSnapshot: Codable {
     let assistant: WidgetAssistant?
     /// The latest messages of the chat with the assistant, oldest first.
     let messages: [WidgetMessage]?
+    /// Unread messages in all followed chats, the red badge of the app. nil: not known.
+    let unreadMessages: Int?
     let meetings: [WidgetMeeting]?
     /// Every project the widget can be limited to.
     let projectOptions: [WidgetProjectOption]?
     let dayEndsAt: Double
     let generatedAt: Double
 
+    var unreadCount: Int { unreadMessages ?? 0 }
     var generatedDate: Date { Date(timeIntervalSince1970: generatedAt / 1000) }
     /// An answer is on its way. Not for long: one that never came must not use up the refreshes.
     var isAwaitingAnswer: Bool {
@@ -92,9 +95,30 @@ struct TasksSnapshot: Codable {
     func nextMeeting(at date: Date) -> WidgetMeeting? { meetings?.first { $0.end > date } }
 }
 
+// MARK: - Unread messages
+
+/// Takes the place of the assistant's picture while there are unread messages. Written like in the app's
+/// AmountTag.js; the caller draws the red circle, as a widget cannot always fill it.
+struct UnreadCount: View {
+    let count: Int
+    let size: CGFloat
+
+    var body: some View {
+        Text(verbatim: count < 100 ? "\(count)" : "+99")
+            .font(.system(size: size * 0.5, weight: .bold, design: .rounded))
+            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+            .foregroundStyle(.white)
+            .padding(.horizontal, size * 0.1)
+            .frame(width: size, height: size)
+    }
+}
+
 // MARK: - Colors
 
 extension Color {
+    /// Themes/Colors.js UtilityRed200, the red of the app's unread badges.
+    static let unreadRed = Color(red: 0xE0 / 255, green: 0, blue: 0)
     /// Themes/Colors.js Primary100.
     static let alldoneBlue = Color(red: 0, green: 127 / 255, blue: 1)
 

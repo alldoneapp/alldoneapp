@@ -278,6 +278,17 @@ async function getMeetings(userId, userData, endOfDay, now, deps) {
     }
 }
 
+/** The red number in place of the assistant's picture; null (the picture) when it cannot be counted. */
+async function getUnreadMessages(db, userId, userData) {
+    const { countUnreadMessages } = require('./unreadMessages')
+    try {
+        return await countUnreadMessages(db, userId, userData)
+    } catch (error) {
+        console.warn('iosWidgetTasks: unread messages unavailable', { error: error.message })
+        return null
+    }
+}
+
 /** Keeps the address for WidgetKit pushes (widgetPush.js) with the token, so signing out ends both. */
 async function savePushToken({ tokenRef, tokenData }, { pushToken, pushSandbox }) {
     if (!PUSH_TOKEN.test(pushToken || '')) return
@@ -317,6 +328,7 @@ async function getIosWidgetTasks(token, deps = {}, options = {}) {
     )
     const tasksOnly = options.tasksOnly === true
     const meetingsPromise = tasksOnly ? [] : getMeetings(userId, userData, endOfDay, now, deps)
+    const unreadPromise = getUnreadMessages(db, userId, userData)
     const member = await getMemberProjects(db, userId, userData)
     // The chat belongs to the default project, whichever projects this widget shows.
     const assistantPromise = getDefaultAssistant(db, userData, member.active)
@@ -377,6 +389,7 @@ async function getIosWidgetTasks(token, deps = {}, options = {}) {
         meetings: await meetingsPromise,
         assistant: await assistantPromise,
         messages: await messagesPromise,
+        unreadMessages: await unreadPromise,
         // The count changes when the user's day does; the widget asks again then.
         dayEndsAt: endOfDay,
         generatedAt: now,

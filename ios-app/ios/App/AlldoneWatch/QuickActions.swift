@@ -4,6 +4,7 @@ import SwiftUI
 /// assistant, record a meeting, add a task.
 struct QuickActions: View {
     let assistant: WidgetAssistant?
+    let unreadCount: Int
     let recorder: MeetingRecorder
     let outbox: Outbox
     @Binding var isChatShown: Bool
@@ -13,8 +14,17 @@ struct QuickActions: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { isChatShown = true } label: { AssistantPicture(assistant: assistant).modifier(Round()) }
-                .accessibilityLabel(assistantName.isEmpty ? Text("Write a message") : Text("Write to \(assistantName)"))
+            Button { isChatShown = true } label: {
+                if unreadCount > 0 {
+                    UnreadCount(count: unreadCount, size: Self.size)
+                        .modifier(Round())
+                        .background(Color.unreadRed, in: Circle())
+                } else {
+                    AssistantPicture(assistant: assistant).modifier(Round())
+                }
+            }
+            .accessibilityLabel(assistantName.isEmpty ? Text("Write a message") : Text("Write to \(assistantName)"))
+            .accessibilityValue(unreadCount > 0 ? Text("\(unreadCount) unread messages") : Text(verbatim: ""))
             Spacer(minLength: 4)
             MeetingButton(recorder: recorder, isShown: $isMeetingShown)
             Spacer(minLength: 4)
