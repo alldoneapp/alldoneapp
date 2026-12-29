@@ -761,6 +761,38 @@ describe('app-wide recording (AT-3398)', () => {
         expect(bar).toBeNull()
     })
 
+    test('a finished iPhone recording hands in the blocks the server lacks and becomes one text', async () => {
+        const row = { owner: 'u:left', noteId: 'left', projectId: 'p', sessionId: 's', whole: true }
+        for (const sequence of [0, 1]) {
+            rows.set(`s:${sequence}`, { ...row, id: `s:${sequence}`, sequence, createdAt: 1, blob: new Blob(['a']) })
+        }
+        rows.set('s:end', { ...row, id: 's:end', end: true, sequence: 2, createdAt: 1 })
+        const recording = { segments: [{ speaker: 1, start: 3, text: 'Moin.' }], language: 'de', durationSeconds: 90 }
+        const calls = []
+        runHttpsCallableFunction.mockImplementation(async (name, data) => {
+            calls.push([name, data.chunkIndex ?? data.blocks])
+            if (name !== 'transcribeMeetingRecording') return {}
+            return calls.length === 1 ? { missing: [1] } : recording
+        })
+        window.indexedDB = {}
+        await act(async () => {
+            view = renderer.create(<Harness open={false} />)
+            await meetingRecorderService.recover('u')
+            for (let i = 0; i < 10; i++) await flush()
+        })
+        delete window.indexedDB
+        expect(calls.slice(0, 3)).toEqual([
+            ['transcribeMeetingRecording', [0, 1]],
+            ['storeMeetingAudio', 1],
+            ['transcribeMeetingRecording', [0, 1]],
+        ])
+        expect(global.mockHeadless.persist).toHaveBeenCalledTimes(1)
+        const chunk = global.mockHeadless.persist.mock.calls[0].find(value => value?.text)
+        expect(chunk.text).toBe('Moin.')
+        expect(chunk.delta.map(({ insert }) => insert).join('')).toContain('Speaker 1 [0:03]\nMoin.')
+        expect([...rows.keys()].filter(id => id !== 's:end')).toEqual([])
+    })
+
     test('while the iPhone records a meeting, the bar shows that and no note can start another one', async () => {
         await mount()
         expect(current.otherRecording).toBe(false)

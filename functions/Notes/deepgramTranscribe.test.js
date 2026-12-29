@@ -185,6 +185,15 @@ describe('extractDetectedLanguages', () => {
         expect(extractDetectedLanguages({ results: { channels: [{ languages: ['de', 'en'] }] } })).toEqual(['de', 'en'])
     })
 
+    test('reads the list where the API documents it, else the words', () => {
+        const languagesOf = alternative =>
+            extractDetectedLanguages({ results: { channels: [{ alternatives: [alternative] }] } })
+        const words = ['en', 'de', undefined, 'de'].map(language => ({ language }))
+        expect(languagesOf({ languages: ['de', 'en'], words: [] })).toEqual(['de', 'en'])
+        expect(languagesOf({ words })).toEqual(['de', 'en'])
+        expect(languagesOf({ words: [{}] })).toEqual([])
+    })
+
     test('falls back to a single detected_language tag', () => {
         expect(extractDetectedLanguages({ results: { channels: [{ detected_language: 'es' }] } })).toEqual(['es'])
     })
@@ -816,5 +825,36 @@ describe('dictation language (2026-12-21)', () => {
         expect(queryOf(requestUrls[0]).get('language')).toBe('multi')
         expect(result.language).toBe('multi')
         expect(result.confidence).toBeNull()
+    })
+})
+
+describe('transcribeRecordingStream', () => {
+    const { Readable } = require('stream')
+    const { transcribeRecordingStream } = require('./deepgramTranscribe')
+
+    test('asks for speakers and opens the audio again for the attempt without keyterms', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+        const words = [{ word: 'moin', punctuated_word: 'Moin.', start: 1, end: 2, speaker: 1 }]
+        globalThis.fetch.mockImplementationOnce(async url => {
+            requestUrls.push(String(url))
+            return jsonResponse({ err_msg: 'keyterm' }, 400)
+        })
+        globalThis.fetch.mockImplementationOnce(async url => {
+            requestUrls.push(String(url))
+            return jsonResponse({
+                metadata: { duration: 9.5 },
+                results: { channels: [{ alternatives: [{ transcript: 'Moin.', languages: ['de'], words }] }] },
+            })
+        })
+        const openAudio = jest.fn(() => Readable.from([Buffer.from('audio')]))
+        expect(await transcribeRecordingStream(openAudio, { timeoutInSeconds: 5, keyterms: ['Alldone'] })).toEqual({
+            words,
+            transcript: 'Moin.',
+            detectedLanguages: ['de'],
+            durationSeconds: 9.5,
+        })
+        expect(openAudio).toHaveBeenCalledTimes(2)
+        expect(requestUrls.map(url => queryOf(url).get('diarize'))).toEqual(['true', 'true'])
+        expect(requestUrls.map(url => queryOf(url).getAll('keyterm'))).toEqual([['Alldone'], []])
     })
 })

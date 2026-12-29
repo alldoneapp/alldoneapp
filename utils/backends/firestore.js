@@ -77,7 +77,6 @@ import { registerRamblerWarmupRunner } from '../ramblerWarmup'
 import { isBrowserOffline } from '../connectionState'
 import {
     getIosShareExtensionPlugin,
-    getIosPushPlugin,
     getIosWatchPlugin,
     getIosWidgetPlugin,
     getNativeGoogleAuthPlugin,
@@ -86,7 +85,6 @@ import {
     invalidateIosWidgetCredentialProvisioning,
     isCapacitorShell,
 } from '../CapacitorShell'
-import { refreshIosPush, registerIosPush, releaseIosPush } from '../iosPush'
 import { getServerTimestampNow } from '../serverClock'
 import { writeLinkedParentsIfChanged } from './linkedParentsWrite'
 import { buildBacklinkToken, getBacklinkIdsVisibleToField } from './firestoreAccess'
@@ -707,11 +705,7 @@ export function initFCM(userId) {
     if (shouldUseFirebaseEmulators()) return
     const uid = userId ? userId : store.getState().loggedUser.uid
     const userRef = db.doc(`/users/${uid}`)
-    if (getIosPushPlugin()) {
-        registerIosPush(runHttpsCallableFunction).catch(error =>
-            console.error('Failed to register for iOS push notifications:', error)
-        )
-    } else if (
+    if (
         firebase.messaging &&
         firebase.messaging.isSupported &&
         firebase.messaging.isSupported() &&
@@ -748,14 +742,6 @@ export function initFCM(userId) {
 // Helper function to request notification permission - must be called from a user gesture
 export async function requestNotificationPermission() {
     if (shouldUseFirebaseEmulators()) return { success: false, reason: 'Messaging is unavailable in the emulator' }
-    if (getIosPushPlugin()) {
-        try {
-            const success = await registerIosPush(runHttpsCallableFunction)
-            return success ? { success } : { success, reason: 'Permission denied by user' }
-        } catch (error) {
-            return { success: false, reason: error.message }
-        }
-    }
     if (
         !firebase.messaging ||
         !firebase.messaging.isSupported ||
@@ -790,12 +776,6 @@ export async function requestNotificationPermission() {
 }
 
 export function initFCMonLoad() {
-    if (getIosPushPlugin()) {
-        if (shouldUseFirebaseEmulators()) return
-        const { pushNotificationsStatus } = store.getState().loggedUser
-        refreshIosPush({ enabled: !!pushNotificationsStatus, callFunction: runHttpsCallableFunction })
-        return
-    }
     if (
         firebase.messaging &&
         firebase.messaging.isSupported &&
@@ -1040,10 +1020,6 @@ export function restartFirestoreNetwork(reason = 'recover inconsistent reads') {
 }
 
 export function getIsMessagingSupported() {
-    return !!getIosPushPlugin() || getIsWebMessagingSupported()
-}
-
-function getIsWebMessagingSupported() {
     return (
         firebase.messaging &&
         firebase.messaging.isSupported &&
@@ -3416,7 +3392,7 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
         currentUser && !currentUser.isAnonymous && !shouldUseFirebaseEmulators()
             ? releasePushToken({
                   messaging,
-                  isMessagingSupported: !!getIsWebMessagingSupported(),
+                  isMessagingSupported: !!getIsMessagingSupported(),
                   userRef: db.doc(`users/${currentUser.uid}`),
                   arrayRemove: value => firebase.firestore.FieldValue.arrayRemove(value),
               })
@@ -3436,7 +3412,6 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
 
     Promise.all([
         releaseToken().catch(() => null),
-        withTimeout(() => releaseIosPush(runHttpsCallableFunction)),
         endMeetingRecording(),
         clearNativeCredential(getIosShareExtensionPlugin(), 'revokeIosShareExtensionToken'),
         clearNativeCredential(getIosWidgetPlugin(), 'revokeIosWidgetToken'),

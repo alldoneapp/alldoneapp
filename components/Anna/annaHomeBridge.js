@@ -11,7 +11,6 @@
  *   (`'record'`) or its composer focused (`'write'`), PT-5866.
  * - `openTaskInList({ taskId, projectId })`: what a task in the task pill's preview does, the open task
  *   list scrolled to the task (PT-5866).
- * - `openPushedPath(path)`: what a tapped iOS notification is about, opened like its activity card (PT-5882).
  */
 let current = null
 
@@ -52,5 +51,3 @@ function callOrWait(name, value) {
 export const composeAssistantMessage = action => callOrWait('composeMessage', action)
 
 export const openTaskInList = target => callOrWait('openTaskInList', target)
-
-export const openPushedPath = path => callOrWait('openPushedPath', path)

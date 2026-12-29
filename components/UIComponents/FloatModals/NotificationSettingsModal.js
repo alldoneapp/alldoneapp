@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import Button from '../../UIControls/Button'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import styles, { colors } from '../../styles/global'
@@ -8,7 +8,6 @@ import { useSelector } from 'react-redux'
 import Backend from '../../../utils/BackendBridge'
 import CloseButton from '../../FollowUp/CloseButton'
 import { getIsMessagingSupported, initFCM } from '../../../utils/backends/firestore'
-import { getIosPushPermission } from '../../../utils/iosPush'
 import { translate } from '../../../i18n/TranslationService'
 import {
     setUserReceiveEmails,
@@ -24,15 +23,6 @@ const NotificationSettingsModal = ({ setIsOpen }) => {
     const [whatsAppEnabled, setWhatsAppEnabled] = useState(!!receiveWhatsApp)
     const isSupported = getIsMessagingSupported()
     const hasNotificationAPI = typeof Notification !== 'undefined'
-    const [iosPushPermission, setIosPushPermission] = useState('')
-
-    useEffect(() => {
-        let mounted = true
-        getIosPushPermission().then(permission => mounted && setIosPushPermission(permission))
-        return () => {
-            mounted = false
-        }
-    }, [])
 
     const onSave = () => {
         setUserReceiveEmails(uid, emailNotifications)
@@ -93,11 +83,6 @@ const NotificationSettingsModal = ({ setIsOpen }) => {
                 {!isSupported && (
                     <Text style={[localStyles.subtitle, { color: colors.UtilityRed150 }]}>
                         {translate('Push notifications are not supported')}
-                    </Text>
-                )}
-                {iosPushPermission === 'denied' && (
-                    <Text style={[localStyles.subtitle, { color: colors.UtilityYellow150 }]}>
-                        {translate('Push notifications are disabled in iOS')}
                     </Text>
                 )}
                 {hasNotificationAPI && Notification.permission === 'denied' && (

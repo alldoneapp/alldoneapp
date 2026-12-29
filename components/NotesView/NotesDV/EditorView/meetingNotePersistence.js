@@ -31,6 +31,16 @@ export function createMeetingInsertionTarget({ document, editor, index: position
     return Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index))
 }
 
+// The formatted transcript of a whole recording (utils/meetingTranscript.js), on a line of its own.
+const appendDelta = (text, delta) => {
+    let index = text.length
+    if (!isLineStart(text, index)) text.insert(index++, '\n', {})
+    delta.forEach(({ insert, attributes = {} }) => {
+        text.insert(index, insert, attributes)
+        index += insert.length
+    })
+}
+
 // The insertion and dedup marker are one Yjs transaction, so a reload cannot restore
 // one without the other. Both travel in the normal note Storage snapshot.
 export function insertMeetingTranscript({ document, chunk, editor }) {
@@ -44,7 +54,9 @@ export function insertMeetingTranscript({ document, chunk, editor }) {
         document.transact(() => {
             // Write through Yjs directly. Wrapping a Quill insert in an outer Yjs transaction
             // replays its own delta through y-quill's observer and duplicates text.
-            if (chunk.text.trim()) {
+            if (chunk.delta) {
+                appendDelta(document.getText('quill'), chunk.delta)
+            } else if (chunk.text.trim()) {
                 const text = document.getText('quill')
                 const target = positions.get(chunk.sessionId) || chunk.insertionTarget
                 let index = text.length
@@ -61,8 +73,8 @@ export function insertMeetingTranscript({ document, chunk, editor }) {
                     const prefix = needsLeadingSpace(text, index) ? ' ' : ''
                     value = `${prefix}${chunk.text.trim()} `
                 } else {
-                    // Audio queued before cursor anchoring was introduced retains its append behavior. A meeting
-                    // the iPhone recorded (`atEnd`, AT-3399) begins the same way and then goes on in that line.
+                    // Audio queued before cursor anchoring was introduced retains its append behavior. So does
+                    // `atEnd`, from versions that transcribed the recordings of the iPhone block by block.
                     const prefix = text.length && !text.toString().endsWith('\n') ? '\n' : ''
                     value = `${prefix}${chunk.text.trim()}\n`
                 }

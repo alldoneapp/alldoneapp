@@ -2,25 +2,35 @@ const mockSendNotificationWithTemplate = jest.fn()
 const mockRemoveSingleChatNotification = jest.fn(async () => {})
 const mockGetUserData = jest.fn()
 
-const mockSendDevicePush = jest.fn(async () => {})
-const mockGetChatPushNotifications = jest.fn()
-const mockRemoveChatPushNotifications = jest.fn(async () => {})
-
-jest.mock('firebase-admin', () => ({ firestore: jest.fn(() => ({})) }))
-jest.mock('./devicePush', () => ({ sendDevicePush: (...args) => mockSendDevicePush(...args) }))
+jest.mock('firebase-admin', () => ({
+    firestore: jest.fn(() => ({})),
+    messaging: jest.fn(() => ({
+        sendEachForMulticast: jest.fn(async () => ({ responses: [], failureCount: 0 })),
+    })),
+}))
 
 jest.mock('firebase-functions/params', () => ({
     defineString: jest.fn(() => ({ value: jest.fn(() => '') })),
 }))
 
 jest.mock('../Users/usersFirestore', () => ({
+    removeUserFcmTokens: jest.fn(),
     getUserData: (...args) => mockGetUserData(...args),
 }))
 
 jest.mock('../Chats/chatsFirestoreCloud', () => ({
-    getChatPushNotifications: (...args) => mockGetChatPushNotifications(...args),
-    removeChatPushNotifications: (...args) => mockRemoveChatPushNotifications(...args),
+    getChatPushNotifications: jest.fn(),
+    removeChatPushNotifications: jest.fn(),
     removeSingleChatNotification: (...args) => mockRemoveSingleChatNotification(...args),
+}))
+
+jest.mock('../BatchWrapper/batchWrapper', () => ({
+    BatchWrapper: jest.fn().mockImplementation(() => ({
+        update: jest.fn(),
+        set: jest.fn(),
+        delete: jest.fn(),
+        commit: jest.fn(async () => {}),
+    })),
 }))
 
 jest.mock('../Services/TwilioWhatsAppService', () =>
@@ -29,7 +39,7 @@ jest.mock('../Services/TwilioWhatsAppService', () =>
     }))
 )
 
-const { processPushNotifications, processChatPushNotifications } = require('./pushNotifications')
+const { processPushNotifications } = require('./pushNotifications')
 
 describe('pushNotifications WhatsApp auto-read', () => {
     beforeEach(() => {
@@ -181,41 +191,5 @@ describe("the initiator's own MCP client", () => {
             'Merge request is up',
             comment.link
         )
-    })
-})
-
-describe('phones and browsers (PT-5882)', () => {
-    const now = Date.now()
-    const base = { userIds: ['user-1'], chatId: 'task-1', projectId: 'project-1', link: 'https://x/y' }
-    const comment = { ...base, id: 'c1', type: 'Chat Notification', body: 'P\n ✔ T\n A commented: Hi' }
-    const reminder = { ...base, id: 'r1', type: 'Alert Notification', body: 'P\n  ✔ Call\n alert time reached' }
-
-    beforeEach(() => {
-        jest.clearAllMocks()
-        mockGetUserData.mockResolvedValue({ uid: 'user-1', receiveWhatsApp: true, phone: '+1' })
-        mockSendNotificationWithTemplate.mockResolvedValue({ success: true })
-    })
-
-    test('get reminders from here, comments only from the red counters', async () => {
-        await processPushNotifications([comment, reminder])
-        expect(mockSendDevicePush).toHaveBeenCalledTimes(1)
-        expect(mockSendDevicePush).toHaveBeenCalledWith(expect.objectContaining({ uid: 'user-1' }), {
-            title: 'P',
-            subtitle: 'Call',
-            body: 'alert time reached',
-            link: 'https://x/y',
-            threadId: 'project-1/task-1',
-        })
-    })
-
-    test('come before WhatsApp, which marks the comment as read', async () => {
-        const fresh = { ...comment, messageTimestamp: now - 5000 }
-        const older = { ...comment, id: 'c2', messageTimestamp: now - 45000 }
-        const alert = { ...reminder, messageTimestamp: now }
-        mockGetChatPushNotifications.mockResolvedValue([fresh, older, alert])
-        await processChatPushNotifications()
-        expect(mockSendNotificationWithTemplate).toHaveBeenCalledTimes(1)
-        expect(mockSendDevicePush).toHaveBeenCalledTimes(1)
-        expect(mockRemoveChatPushNotifications).toHaveBeenCalledWith([older, alert])
     })
 })
