@@ -50,7 +50,9 @@ async function call(body, { secret = SECRET, method = 'POST', env = { MENUBAR_AP
 }
 
 beforeEach(() => {
-    db = createFakeFirestore({ 'users/app-user': { displayName: 'Olga' } })
+    db = createFakeFirestore({
+        'users/app-user': { displayName: 'Olga', projectIds: ['project-0', 'project-1', 'project-2'] },
+    })
     wait = jest.fn(async () => {})
     persistTask = jest.fn(async () => ({ taskId: 'task-1', projectId: 'project-1' }))
     jest.spyOn(console, 'error').mockImplementation(() => {})
@@ -71,7 +73,7 @@ describe('teamTasks', () => {
         expect(persistTask).toHaveBeenCalledWith(
             expect.objectContaining({
                 userId: 'app-user',
-                userData: { displayName: 'Olga' },
+                userData: expect.objectContaining({ displayName: 'Olga' }),
                 taskName: 'Slower intro',
                 description: 'Anna wrote: slower please',
                 source: 'alldone_team',
@@ -91,14 +93,14 @@ describe('teamTasks', () => {
             await db.doc('items/project-1/tasks/task-1').set({ projectRouting: { status: 'pending' } })
             return { taskId: 'task-1', projectId: 'project-1' }
         })
-        wait.mockImplementationOnce(() =>
-            db
-                .doc('items/project-1/tasks/task-1')
-                .set({ projectRouting: { status: 'routed', chosenProjectId: 'project-2' } })
-        )
-        wait.mockImplementationOnce(() => db.doc('items/project-2/tasks/task-1').set({ name: 'Slower intro' }))
+        // As in production: decided, copied and deleted at the source between two looks.
+        wait.mockImplementationOnce(async () => {
+            await db.doc('items/project-2/tasks/task-1').set({ projectRouting: { status: 'routed' } })
+            await db.doc('items/project-1/tasks/task-1').delete()
+        })
         const res = await call(create)
         expect(res.body.url).toBe('https://my.alldone.app/projects/project-2/tasks/task-1/chat')
+        expect(wait).toHaveBeenCalledTimes(1)
         expect((await call(create)).body.projectId).toBe('project-2')
     })
 

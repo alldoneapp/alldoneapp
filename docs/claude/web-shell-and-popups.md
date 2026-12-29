@@ -760,9 +760,7 @@ notes below.
     - The text is 13px/500/18px (AT-3374). A header button's `font-*` needs a selector longer than a single
       class: `.anna-shell button { font: inherit }` beats that, and the text falls back to the browser's 16px.
     - The iOS widget shows the same list, so the logic lives in `functions/shared/todayTasks/` and
-      `todayTasksPreview.js` wraps it (PT-5866, `todayTasksPreviewParity.test.js`). A task tapped there does what
-      one in the preview does (`openTaskInList` in `annaHomeBridge.js`, `utils/iosWidgetLaunch.js`); it waits for the
-      project's users, without which `updateFocusedTask` silently does nothing.
+      `todayTasksPreview.js` wraps it (PT-5866, `todayTasksPreviewParity.test.js`).
     - Pinned by `AnnaFocusTask.test.js`, `AnnaTasksPreview.test.js`, `todayTasksPreview.test.js`,
       `useTodayTasksPreview.test.js` and `annaPhoneHeader.test.js`.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,

@@ -73,17 +73,20 @@ function defaultDeps() {
 }
 
 // The project the task is in once onCreateTask has picked one (taskProjectRouting.js). It settles
-// the decision on the source task first and moves the task after that, under the same id.
-async function waitForProject(db, { taskId, projectId }, wait) {
-    let target = null
+// the decision on the source task first and moves the task after that, under the same id. The move
+// deletes the source task and usually takes less than one poll, so a missing source task is the
+// normal sign of it: then the task is in another of the account's projects.
+async function waitForProject(db, { taskId, projectId }, projectIds, wait) {
+    const taskIn = id => db.doc(`items/${id}/tasks/${taskId}`)
+    const others = (Array.isArray(projectIds) ? projectIds : []).filter(id => id && id !== projectId)
     for (let waited = 0; waited < ROUTING_WAIT_MS; waited += ROUTING_POLL_MS) {
-        if (!target) {
-            const taskDoc = await db.doc(`items/${projectId}/tasks/${taskId}`).get()
-            const routing = taskDoc.exists ? taskDoc.data()?.projectRouting : null
-            if (['kept', 'failed'].includes(routing?.status)) return projectId
-            if (routing?.status === 'routed') target = routing.chosenProjectId
+        const source = await taskIn(projectId).get()
+        if (source.exists) {
+            if (['kept', 'failed'].includes(source.data()?.projectRouting?.status)) return projectId
+        } else if (others.length > 0) {
+            const moved = (await db.getAll(...others.map(taskIn))).findIndex(doc => doc.exists)
+            if (moved >= 0) return others[moved]
         }
-        if (target && (await db.doc(`items/${target}/tasks/${taskId}`).get()).exists) return target
         await wait(ROUTING_POLL_MS)
     }
     return projectId
@@ -115,7 +118,9 @@ async function createTask({ db, persistTask, wait, account, requestId, task }) {
             now,
             source: 'alldone_team',
         })
-        const projectId = await waitForProject(db, created, wait).catch(() => created.projectId)
+        const projectId = await waitForProject(db, created, account.userData.projectIds, wait).catch(
+            () => created.projectId
+        )
         const result = { taskId: created.taskId, projectId }
         await requestRef.set({ status: 'complete', result, updatedAt: Date.now() }, { merge: true })
         return result

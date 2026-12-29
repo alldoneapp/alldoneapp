@@ -4934,19 +4934,6 @@ describe('the home for the last-unread redirect (AT-3380)', () => {
         expect(mockConversationProps.composeRequest).toBeNull()
     })
 
-    it('opens the task list at a task like the task pill (PT-5866)', () => {
-        withHomeMode('assistant')
-        setAnnaLayout('chat')
-        render(content(1))
-        mockDispatch.mockClear()
-        scrollToTaskWhenShown.mockClear()
-        const target = { taskId: 't9', projectId: 'p1' }
-        act(() => require('./annaHomeBridge').openTaskInList(target))
-        expect(shownView()).toBe('alldone')
-        expect(mockDispatch).toHaveBeenCalledWith(HOME_NAVIGATION)
-        expect(scrollToTaskWhenShown).toHaveBeenCalledWith(document.querySelector('.anna-workspace-content'), target)
-    })
-
     it('goes away with the shell', () => {
         setAnnaLayout('chat')
         render(content(1))

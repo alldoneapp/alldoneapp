@@ -106,7 +106,6 @@ The `AlldoneWidget` target holds three widgets and two controls:
   medium adds the first tasks, large and larger (including the tall one of the iPhone Duo, iOS 27) show
   the grouped list, the next meeting with a button to join, and the assistant's chat below. It also has the
   lock-screen sizes. "Edit Widget" limits it to some projects. The "+" opens the app's add-task popup.
-  A task opens the task list at its row and becomes the focus task, like in the assistant mode's task pill.
 - **Assistant** (`…widget.chat`): the latest messages, a writing field and the microphone.
 - A microphone for the lock screen.
 - **Voice message** (`…widget.voice-control`, iOS 26+): for Control Center, the lock screen and the

@@ -1548,7 +1548,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             openAssistantHome()
             setComposeRequest({ id: Date.now(), projectId: user.defaultProjectId, action })
         },
-        openTaskInList: showFocusTask,
     }
     useLayoutEffect(
         () =>
@@ -1557,7 +1556,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 openAssistant: () => homeBridge.current.openAssistant(),
                 leaveChat: () => homeBridge.current.leaveChat(),
                 composeMessage: action => homeBridge.current.composeMessage(action),
-                openTaskInList: target => homeBridge.current.openTaskInList(target),
             }),
         []
     )
