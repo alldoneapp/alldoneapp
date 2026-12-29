@@ -7643,10 +7643,31 @@ async function executeToolNativelyImpl(
                 currentProjectId: projectId || null,
             })
 
+            // External news comes from the project wikis, so it follows the wiki's access rule, and for
+            // an MCP client the user's switch for reading the wiki (Settings → MCP).
+            const { resolveKnowledgeBaseAccess } = require('../KnowledgeBase/knowledgeBaseAssistant')
+            const mayReadWiki =
+                resolveKnowledgeBaseAccess({ projectId, requestUserId, assistantId, ...(toolRuntimeContext || {}) }) !==
+                    'none' &&
+                !(
+                    toolRuntimeContext?.sourceChannel === 'mcp' &&
+                    Array.isArray(userData?.mcpDisabledTools) &&
+                    userData.mcpDisabledTools.includes('read_knowledge_page')
+                )
+
             const retrievalService = new UpdateRetrievalService({
                 database: admin.firestore(),
                 moment: require('moment'),
                 isCloudFunction: true,
+                ...(mayReadWiki
+                    ? {
+                          loadExternalNews: params =>
+                              require('../KnowledgeBase/knowledgeRecentNews').loadRecentExternalNewsForProjects({
+                                  db: admin.firestore(),
+                                  ...params,
+                              }),
+                      }
+                    : {}),
             })
             await retrievalService.initialize()
 

@@ -158,7 +158,7 @@ const MCP_KNOWLEDGE_BASE_TOOL_SET = new Set([
 // their descriptions that say otherwise.
 const MCP_KNOWLEDGE_BASE_TOOL_DESCRIPTIONS = {
     read_knowledge_page:
-        "Read a page of a project's wiki: what the project knows, compiled from its shared tasks, goals, notes, contacts, comment threads and artifacts and from what members added. Call it without a slug first to list the pages of the project, then pass a page's slug to read it. Use get_user_projects to find the projectId. A page read returns the sources the page cites and when the wiki last caught up; later changes may be missing.",
+        "Read a page of a project's wiki: what the project knows, compiled from its shared tasks, goals, notes, contacts, comment threads and artifacts and from what members added. Call it without a slug first to list the pages of the project (with the recent external news around it as `externalNews`), then pass a page's slug to read it. Use get_user_projects to find the projectId. A page read returns the sources the page cites and when the wiki last caught up; later changes may be missing.",
     search_knowledge:
         "Full-text search over a project's wiki: returns matching pages with short passages quoted from their current text. Pass the projectId (see get_user_projects; defaults to the user's default project), or allProjects: true to search the wikis of all the user's projects. Read a page with read_knowledge_page before relying on details.",
     save_knowledge_contribution:
