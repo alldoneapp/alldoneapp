@@ -1,3 +1,5 @@
+import { buildLiveGreeting } from '../../functions/WhatsApp/assistantLiveGreeting'
+
 // Keep the event receiver alive through session.closed. Closing the peer first
 // loses authoritative final usage and may leave the server working on the call.
 export function createLiveCallConnection(channel, { onClosed, onError, onUsage, getControllerStatus } = {}) {
@@ -93,14 +95,7 @@ export function createLiveCallConnection(channel, { onClosed, onError, onUsage, 
             )
                 return
             try {
-                channel.send(
-                    JSON.stringify({
-                        type: 'session.commentary.append',
-                        event_id: 'alldone_live_greeting',
-                        delegation_id: null,
-                        content,
-                    })
-                )
+                channel.send(JSON.stringify(buildLiveGreeting(content)))
                 greetingSent = true
             } catch (_) {
                 fail(new Error('Voice connection failed'))
