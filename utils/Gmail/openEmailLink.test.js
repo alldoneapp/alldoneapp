@@ -108,6 +108,48 @@ describe('openEmailLink', () => {
         expect(navigate).toHaveBeenLastCalledWith(expect.stringMatching(/^https:\/\/mail\.google\.com/))
     })
 
+    describe('in the iOS app', () => {
+        const inShell = isInstalled => {
+            runOn('Mozilla/5.0 (iPhone; CPU iPhone OS 27_4 like Mac OS X)')
+            window.Capacitor = {
+                isNativePlatform: () => true,
+                getPlatform: () => 'ios',
+                Plugins: isInstalled ? { GmailApp: { isInstalled } } : {},
+            }
+        }
+        const settle = async () => {
+            for (let i = 0; i < 5; i++) await Promise.resolve()
+        }
+        afterEach(() => delete window.Capacitor)
+
+        test('with Gmail, Safari never opens over the question iOS asks, however long it stays', async () => {
+            inShell(() => Promise.resolve({ installed: true }))
+            openEmailLink(EMAIL, { navigate })
+            await settle()
+            jest.advanceTimersByTime(60000)
+            expect(navigate.mock.calls).toEqual([[expect.stringMatching(/^googlegmail:/)]])
+        })
+
+        test('without Gmail the web link opens at once', async () => {
+            inShell(() => Promise.resolve({ installed: false }))
+            openEmailLink(EMAIL, { navigate })
+            await settle()
+            expect(navigate.mock.calls).toEqual([[expect.stringMatching(/^https:\/\/mail\.google\.com/)]])
+        })
+
+        test.each([
+            ['an older shell', undefined],
+            ['a failed check', () => Promise.reject(new Error('x'))],
+        ])('%s waits and falls back as in Safari', async (_name, isInstalled) => {
+            inShell(isInstalled)
+            openEmailLink(EMAIL, { navigate })
+            await settle()
+            expect(navigate.mock.calls).toEqual([[expect.stringMatching(/^googlegmail:/)]])
+            jest.advanceTimersByTime(APP_LINK_FALLBACK_DELAY_MS)
+            expect(navigate).toHaveBeenLastCalledWith(expect.stringMatching(/^https:\/\/mail\.google\.com/))
+        })
+    })
+
     test('a phone without a thread id still gets the web link', () => {
         runOn('Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/148 Mobile')
         openEmailLink({ ...EMAIL, threadId: undefined }, { navigate })

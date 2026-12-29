@@ -15,13 +15,13 @@ final class Outbox {
         let userId: String
         let kind: Kind
         let text: String
-        /// The server said no to it. It stays here until the person sends it again or deletes it.
-        var isRefused: Bool?
     }
 
     private(set) var items: [Item] = [] {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(items), forKey: Self.key) }
     }
+    /// The server does not take it, now or later.
+    var refused: Item?
 
     /// The server has it.
     @ObservationIgnored var onSent: ((Item) async -> Void)?
@@ -52,24 +52,13 @@ final class Outbox {
         Task { await send() }
     }
 
-    func retry(_ item: Item) {
-        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[index].isRefused = nil
-        Task { await send() }
-    }
-
-    func delete(_ item: Item) {
-        items.removeAll { $0.id == item.id }
-    }
-
     /// In the order of writing. Later again when the app is opened, the phone is back or something is added.
     func send() async {
         guard !isSending else { return }
         isSending = true
         defer { isSending = false }
         var failures = 0
-        while let credential = phone.credential,
-              let item = items.first(where: { $0.userId == credential.userId && $0.isRefused != true }) {
+        while let credential = phone.credential, let item = items.first(where: { $0.userId == credential.userId }) {
             let answer = await post(item, credential)
             switch answer?.status {
             case 200:
@@ -80,7 +69,8 @@ final class Outbox {
             case 401:
                 return phone.refuse(credential)
             case let status? where Self.isFinal(status, answer?.data):
-                if let index = items.firstIndex(where: { $0.id == item.id }) { items[index].isRefused = true }
+                items.removeAll { $0.id == item.id }
+                refused = item
                 WKInterfaceDevice.current().play(.failure)
             default:
                 guard failures < Self.retryDelays.count else { return }

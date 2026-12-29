@@ -213,8 +213,6 @@ yet. watchOS has no web view, so nothing of the web app runs there and all of it
   dead network or a killed app loses nothing. It is sent again when the app is opened, the phone is back or something
   else is written; its id is the `requestId`, so the server takes it only once. A task goes into the default project
   and from there through the project routing, as from the share sheet.
-  What the server says no to stays in its place, marked "Not sent", to send again or delete. An alert on the Today
-  view did not show over the open chat, so the text was just gone (2026-12-29).
 - **Shared code** is in `WidgetShared/`: `TasksSnapshot.swift` (the answer), `WidgetEndpoint.swift` (calls
   and allowed endpoints), `WatchHandover.swift` (what phone and watch say to each other).
 

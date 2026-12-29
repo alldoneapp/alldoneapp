@@ -22,12 +22,7 @@ struct ChatView: View {
                 } else if !model.isUnavailable && waiting.isEmpty {
                     ProgressView()
                 }
-                ForEach(waiting) { item in
-                    Bubble(text: item.text, isOwn: true, isPending: false).opacity(0.6)
-                    if item.isRefused == true {
-                        NotSentButton(item: item, outbox: outbox).frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                }
+                ForEach(waiting) { Bubble(text: $0.text, isOwn: true, isPending: false).opacity(0.6) }
                 if model.isUnavailable {
                     Text("No connection").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -81,32 +76,6 @@ private struct Bubble: View {
         } else {
             Text(verbatim: text).font(.body)
         }
-    }
-}
-
-/// Under what the server did not take: send it again, or delete it.
-struct NotSentButton: View {
-    let item: Outbox.Item
-    let outbox: Outbox
-    @State private var isAsking = false
-
-    var body: some View {
-        Button { isAsking = true } label: {
-            Label("Not sent", systemImage: "exclamationmark.circle.fill")
-                .font(.footnote)
-                .foregroundStyle(.red)
-                .padding(.vertical, 4)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .confirmationDialog(title, isPresented: $isAsking, titleVisibility: .visible) {
-            Button("Try again") { outbox.retry(item) }
-            Button("Delete", role: .destructive) { outbox.delete(item) }
-        }
-    }
-
-    private var title: Text {
-        item.kind == .task ? Text("The task was not added.") : Text("The message was not sent.")
     }
 }
 
