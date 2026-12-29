@@ -57,6 +57,9 @@ test('puts the text where the recording started and loads the note once for a wh
     expect(textOf(stored)).toBe('Title\nAgenda One. Two. \nOld notes\n')
     expect(getNoteData).toHaveBeenCalledTimes(1)
     expect(recordNoteTranscription).toHaveBeenCalledTimes(2)
+    const [projectId, noteId, preview] = recordNoteTranscription.mock.calls[1]
+    expect([projectId, noteId]).toEqual(['p', 'n'])
+    expect(preview.trim()).toBe('Title\nAgenda One. Two. \nOld notes')
 })
 
 test('a save without an answer is repeated without a second copy of the text', async () => {
@@ -67,8 +70,12 @@ test('a save without an answer is repeated without a second copy of the text', a
         throw Object.assign(new Error('deadline'), { code: 'functions/deadline-exceeded' })
     })
     await expect(headless.persist(chunk(0, 'One.'), always)).rejects.toThrow('deadline')
+    expect(recordNoteTranscription).not.toHaveBeenCalled()
     expect(await headless.persist(chunk(0, 'One.'), always)).toBe(true)
     expect(textOf(stored).split('One.')).toHaveLength(2)
+    // The second save changed nothing, but without this the lists would call the note empty.
+    expect(recordNoteTranscription).toHaveBeenCalledTimes(1)
+    expect(recordNoteTranscription.mock.calls[0][2]).toContain('One.')
 })
 
 test('waits while an editor left changes behind that are not saved yet', async () => {
@@ -100,6 +107,16 @@ test('an editor that opens while the note is loading gets the turn', async () =>
     })
     expect(await writer().persist(chunk(0, 'One.'), () => !open)).toBe(false)
     expect(uploadNoteContent).not.toHaveBeenCalled()
+})
+
+test('the preview is the beginning of a long note and names its embeds', async () => {
+    stored = new Y.Doc()
+    stored.getText('quill').applyDelta([{ insert: { url: { url: 'https://example.com' } } }, { insert: '\n' }])
+    const headless = writer()
+    await headless.persist(chunk(0, 'word '.repeat(300)), always)
+    const preview = recordNoteTranscription.mock.calls[0][2]
+    expect(preview).toContain('https://example.com')
+    expect(preview.length).toBeLessThan(600)
 })
 
 test('silence costs no save, a deleted note is reported as such', async () => {

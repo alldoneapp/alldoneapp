@@ -131,7 +131,7 @@ async function updateNoteData(projectId, noteId, data, batch) {
  *
  * The empty Storage seed put is deliberately NOT here — see `uploadNewNote`.
  */
-const runNewNoteSideEffects = (projectId, noteId, noteDataCopy) => {
+const runNewNoteSideEffects = (projectId, noteId, noteDataCopy, announcement) => {
     const settle = (label, work) => {
         const report = error => console.warn(`[notes] ${label} failed for ${noteId} (the note was created):`, error)
         try {
@@ -145,7 +145,7 @@ const runNewNoteSideEffects = (projectId, noteId, noteDataCopy) => {
     const { stickyEndDate } = noteDataCopy.stickyData || {}
     if (stickyEndDate > 0) settle('sticky tracking', () => trackStickyNote(projectId, noteId, stickyEndDate))
 
-    settle('feeds chain', () => createNoteFeedsChain(projectId, noteId, noteDataCopy))
+    settle('feeds chain', () => createNoteFeedsChain(projectId, noteId, noteDataCopy, announcement))
 
     settle('mention tasks', () => {
         // Resolved here rather than by the caller: a project that is missing from
@@ -169,7 +169,8 @@ const runNewNoteSideEffects = (projectId, noteId, noteDataCopy) => {
     settle('analytics', () => logEvent('new_note', { id: noteId, uid: noteDataCopy.userId }))
 }
 
-export async function uploadNewNote(projectId, noteData) {
+/** `options.announcement`: see createNoteFeedsChain. */
+export async function uploadNewNote(projectId, noteData, { announcement = null } = {}) {
     try {
         await updateEditionData(noteData)
 
@@ -247,7 +248,7 @@ export async function uploadNewNote(projectId, noteData) {
         // resolves on the server ack, so re-reading the document proved nothing
         // and cost a full extra round trip on the critical path between the user
         // pressing Enter and the note opening.
-        runNewNoteSideEffects(projectId, noteId, noteDataCopy)
+        runNewNoteSideEffects(projectId, noteId, noteDataCopy, announcement)
 
         return { ...noteDataCopy, id: noteId }
     } catch (error) {
@@ -489,12 +490,12 @@ export async function setNoteData(
 
 /**
  * A transcript reached the stored note while no editor had it open (AT-3398): it counts as this user's
- * edit, like the same text inserted by the editor. The preview needs the editor and stays as it is.
+ * edit, like the same text inserted by the editor. Without its `preview` the lists call the note empty.
  */
-export const recordNoteTranscription = async (projectId, noteId) => {
+export const recordNoteTranscription = async (projectId, noteId, preview) => {
     try {
         await Promise.all([
-            updateNoteData(projectId, noteId, { uploadsRevision: getId() }, null),
+            updateNoteData(projectId, noteId, { preview, uploadsRevision: getId() }, null),
             updateNotesEditedDailyList(projectId, noteId),
         ])
     } catch (error) {

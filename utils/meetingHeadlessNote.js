@@ -9,10 +9,12 @@
  * - Every insertion is kept in `updates`, whether or not its save was confirmed. An editor that opens the
  *   note receives them first, finds the marker and does not insert the chunk again.
  */
+import Delta from 'quill-delta'
 import * as Y from 'yjs'
 
 import { insertMeetingTranscript } from '../components/NotesView/NotesDV/EditorView/meetingNotePersistence'
 import { loadNoteContentWithRetry } from '../components/NotesView/NotesDV/EditorView/noteContentLoader'
+import { getNotePreviewText } from '../components/NotesView/NotesHelper'
 import { getNoteData } from './backends/firestore'
 import { recordNoteTranscription } from './backends/Notes/notesFirestore'
 import { isBrowserOffline } from './connectionState'
@@ -22,11 +24,18 @@ import { queueNoteUpload } from './Notes/noteUploadQueue'
 import { hasPendingNoteUpload } from './Notes/pendingNoteUploads'
 
 const LOAD_TIMEOUT_MS = 15000
+// The editor's own preview, read from the document in place of Quill.
+const getPreview = (projectId, document) => {
+    const contents = new Delta(document.getText('quill').toDelta())
+    return getNotePreviewText(projectId, { getContents: (index, length) => contents.slice(index, index + length) })
+}
 const codedError = code => Object.assign(new Error(code), { code })
 
 export function createHeadlessNoteWriter({ projectId, noteId }) {
     let document = null
     let updates = []
+    // An insertion whose save got no answer: the repeated save changes nothing, but still has to be recorded.
+    let unrecorded = false
 
     const forget = () => {
         document?.destroy()
@@ -80,8 +89,10 @@ export function createHeadlessNoteWriter({ projectId, noteId }) {
                 const target = document
                 const before = Y.encodeStateVector(target)
                 try {
-                    if (insertMeetingTranscript({ document: target, chunk }))
+                    if (insertMeetingTranscript({ document: target, chunk })) {
                         updates.push(Y.encodeStateAsUpdate(target, before))
+                        unrecorded = true
+                    }
                 } catch (error) {
                     // The place to insert at is not in this copy of the note: load it again next time.
                     forget()
@@ -93,7 +104,10 @@ export function createHeadlessNoteWriter({ projectId, noteId }) {
                     encodedState: Y.encodeStateAsUpdate(target),
                     onStoredContent: update => Y.applyUpdate(target, update),
                 })
-                if (changed) recordNoteTranscription(projectId, noteId)
+                if (changed || unrecorded) {
+                    unrecorded = false
+                    recordNoteTranscription(projectId, noteId, getPreview(projectId, target))
+                }
                 return true
             })
         },
