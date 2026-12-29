@@ -126,19 +126,15 @@ How it works:
   the next start of the app gets a new one. A new release must be opened once while signed in.
 - Taps go through `WidgetLaunchInbox` to `utils/iosWidgetLaunch.js`: a task, today's list, the chat with
   the keyboard up (`chat`), or a recording in the chat (`voice`).
-- **Unread messages.** `iosWidgetTasks` counts them like the app's red Chats badge (`unreadMessages.js`: followed
-  chats, no archived projects or templates). Above zero the red number takes the place of the assistant's
-  picture, in the widgets and in the watch app, and a tap still opens the chat. In the chat only the latest answer
-  carries it, and where only own messages show, it stands before the writing field.
 - **Voice messages.** From iOS 26 the microphone records without opening the app (`VoiceMessageRecorder`,
   Live Activity and Dynamic Island, at most 5 minutes); a second press sends. A recording that could not be
   sent stays on the device and can be sent again or discarded. Its file name is the `requestId`, so it
   cannot arrive twice. Up to iOS 25 the microphone opens the app instead.
 - The colours of the chat are copied from `chatColors.js` into `AlldoneWidget/ChatView.swift`. Change both.
 - **Refreshing.** iOS limits it: every 30 minutes, about every 2 minutes while an answer is awaited (iOS may
-  stretch both), and whenever the app goes to the background. From iOS 26 the assistant's answer and a
-  change of the unread number also send a widget push (`functions/IosWidget/widgetPush.js`, topic
-  `app.alldone.ios.push-type.widgets`). It needs the function secrets `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY`; without them it does nothing.
+  stretch both), and whenever the app goes to the background. From iOS 26 the assistant's answer also sends
+  a widget push (`functions/IosWidget/widgetPush.js`, topic `app.alldone.ios.push-type.widgets`). It needs
+  the function secrets `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY`; without them it does nothing.
 
 The bundle ID `app.alldone.ios.Widget` is registered with the App Group `group.app.alldone.ios` and Push
 (2026-12-28). Release order as above: first the functions (`mintIosWidgetToken`, `revokeIosWidgetToken`,
@@ -197,7 +193,7 @@ ticking a task); that is why it is a `Toggle` whose intent looks at the real sta
 ## Apple Watch app (PT-5870)
 
 The `AlldoneWatch` target (SwiftUI, watchOS 26+) is embedded in the iPhone app and installed with it. It
-shows today's tasks with their number in the title and the focus task on top, and ticks them. Above them are the three buttons of the small
+shows today's tasks with the focus task on top, and ticks them. Above them are the three buttons of the small
 Home Screen widget (`QuickActions.swift`): write to the assistant, record a meeting, add a task. No complications
 yet. watchOS has no web view, so nothing of the web app runs there and all of it is native.
 
@@ -214,9 +210,6 @@ yet. watchOS has no web view, so nothing of the web app runs there and all of it
 - **Chat** (`ChatModel`, `ChatView`): today's chat with the default project's assistant, the one of assistant mode.
   `iosWidgetTasks` with `chatOnly` gives the last 8 messages as plain text with their lines. While an answer is on its
   way the watch asks every 4 s, else every 32 s, and only while the chat is open.
-- **Unread number** on the chat button: loaded with the tasks, so when the app comes to the front and when the chat
-  is closed. Reading the chat on the watch does not mark it as read, because the token may not write that
-  (`docs/claude/security.md`); the number goes when the chat is read in the app.
 - **Writing** (`Outbox`): the "+" and the message button open the system's text input (keyboard, dictation) at once.
   What was written is stored on the watch until the server has it (`addTask`, `textMessage`), so a lowered wrist, a
   dead network or a killed app loses nothing. It is sent again when the app is opened, the phone is back or something
@@ -354,6 +347,16 @@ There is no native upload code. Every `<input type="file">` in the web app opens
 These keys are native: they reach a phone with a new Xcode, TestFlight or App Store build, never
 over the air. The simulator has no camera and does not show the camera entry, so test on a device.
 
+## Push notifications
+
+`ios/App/App/IosPushPlugin.swift` (permission, token, taps); how the server decides what to send is in
+[docs/claude/push-notifications.md](../docs/claude/push-notifications.md). It is a local plugin instead of
+`@capacitor/push-notifications`: a tap has to survive the login, which that plugin does not offer.
+
+Needed once: the capability "Push Notifications" on the App ID `app.alldone.ios`, and the secrets `APNS_KEY_ID`,
+`APNS_TEAM_ID` and `APNS_PRIVATE_KEY` (the widget uses the same key). It must be a key for all topics, not only for
+the widget's. The entitlement `aps-environment` is native: it reaches a phone with a new build, never over the air.
+
 ## TestFlight builds
 
 The App Store Connect record is called "Alldone.app" ("Alldone" is taken in the store); the name on the
@@ -364,10 +367,10 @@ build number and reaches the internal test group "Alldone intern" automatically.
    `ios/App/App/public`: a local web build points at staging. Regenerate `ios/App/App/capacitor.config.json`
    from `capacitor.config.json` and keep its `packageClassList`; a stale copy ships old settings.
 2. Archive in **Release**, with `CURRENT_PROJECT_VERSION=<n>` for the whole build. A Debug build registers the
-   widget push token for Apple's sandbox.
+   push tokens of the app and the widget for Apple's sandbox.
 3. Export and upload with `xcodebuild -exportArchive` (`method` `app-store-connect`, automatic signing,
    `-allowProvisioningUpdates`, `manageAppVersionAndBuildNumber` false). Export once with `destination`
-   `export` first and check that the widget's `aps-environment` is `production`.
+   `export` first and check that `aps-environment` is `production` in the app and the widget.
 4. App Store Connect asks about encryption for each build. That answer is a legal statement by the account
    holder.
 
@@ -379,9 +382,7 @@ that belongs to the privacy details of the store listing.
 
 ## Roadmap (in order)
 
-1. **Push notifications** — `@capacitor/push-notifications` via APNs/FCM,
-   registering tokens into the existing `pushNotifications` pipeline. Needs an
-   Apple Developer account ($99/yr).
+1. **Push notifications** — built (PT-5882), see "Push notifications" above; needs the setup there.
 2. **Apple sign-in** — required by App Store review once Google sign-in is
    offered (guideline 4.8).
 3. **OTA updates (Capgo)** — CI uploads the same web bundle to an update

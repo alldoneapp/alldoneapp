@@ -296,8 +296,7 @@ collection scope, own revoke) and the path `/iosWidgetTasks`: `WidgetEndpointPol
 `utils/iosWidgetCredential.js` in the app; the shared part of both is `utils/iosDeviceCredential.js` and
 `functions/IosShareExtension/iosDeviceToken.js`. It opens
 two functions. `iosWidgetTasks` reads: today's tasks, the next meeting and the latest messages of the user's
-own chat with the default assistant, and how many unread messages there are in all followed chats (the number
-only). `iosWidgetActions` writes exactly three things as that user: it completes
+own chat with the default assistant. `iosWidgetActions` writes exactly three things as that user: it completes
 a task the user could tick themself (`taskCompletion.js`; workflow and other special cases are refused and
 open the app), it posts a dictated or written message into that chat, at the user's Gold cost, and it adds a
 task to the default project, like the share sheet (both for the watch, 2026-12-29). Do not add further

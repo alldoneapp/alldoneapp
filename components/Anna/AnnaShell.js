@@ -1549,6 +1549,25 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             setComposeRequest({ id: Date.now(), projectId: user.defaultProjectId, action })
         },
         openTaskInList: showFocusTask,
+        // PT-5882: in the assistant mode a tapped notification opens like its activity card.
+        openPushedPath: path => {
+            if (!active) {
+                URLTrigger.processUrl(NavigationService.createNavigationProp(), path)
+                return
+            }
+            const known = isAnnaNavigationPath(path)
+            present(
+                {
+                    path,
+                    id: `push-${Date.now()}`,
+                    view: 'link',
+                    manual: true,
+                    resolveTarget: known,
+                    replyIn: { activityCard: known },
+                },
+                { appPath: !known }
+            )
+        },
     }
     useLayoutEffect(
         () =>
@@ -1558,6 +1577,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 leaveChat: () => homeBridge.current.leaveChat(),
                 composeMessage: action => homeBridge.current.composeMessage(action),
                 openTaskInList: target => homeBridge.current.openTaskInList(target),
+                openPushedPath: path => homeBridge.current.openPushedPath(path),
             }),
         []
     )

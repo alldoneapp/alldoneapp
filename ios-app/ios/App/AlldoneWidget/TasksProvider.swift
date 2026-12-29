@@ -214,7 +214,7 @@ extension TasksSnapshot {
                 id: "sample", fromAssistant: true, text: String(localized: "Your day is planned. Shall I prepare the meeting at 2 pm?"),
                 createdAt: Date().timeIntervalSince1970 * 1000, pending: false
             )],
-            unreadMessages: 0, meetings: [], projectOptions: [],
+            meetings: [], projectOptions: [],
             dayEndsAt: now.addingTimeInterval(60 * 60).timeIntervalSince1970 * 1000,
             generatedAt: now.timeIntervalSince1970 * 1000
         )

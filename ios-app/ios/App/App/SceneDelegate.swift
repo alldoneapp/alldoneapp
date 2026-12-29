@@ -13,6 +13,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         deliverWidgetLaunch(connectionOptions.urlContexts)
+        if let response = connectionOptions.notificationResponse { PushTapInbox.shared.deliver(response) }
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 

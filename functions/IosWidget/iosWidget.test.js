@@ -408,28 +408,6 @@ describe('iOS widget backend', () => {
         expect(result.dayEndsAt).toBe(Date.UTC(2026, 11, 28, 23) - 1)
     })
 
-    it('counts the unread messages like the red badge in the app, for widget and watch', async () => {
-        const unread = (projectId, id, followed = true) => ({
-            [`chatNotifications/${projectId}/${USER}/${id}`]: { chatId: 'chat', followed },
-        })
-        const db = createWorkspace(
-            {
-                'projects/guide': { userIds: [USER] },
-                ...unread('p1', 'c1'),
-                ...unread('p1', 'c2'),
-                ...unread('p1', 'grey', false),
-                ...unread('guide', 'c3'),
-                ...unread('archived', 'c4'),
-                ...unread('left', 'c5'),
-                [`chatNotifications/p1/other/c6`]: { chatId: 'chat', followed: true },
-            },
-            { projectIds: ['p1', 'p2', 'guide', 'archived', 'left'], guideProjectIds: ['guide'] }
-        )
-        expect((await load(db)).unreadMessages).toBe(3)
-        expect((await load(db, { tasksOnly: true, projectIds: ['p2'] })).unreadMessages).toBe(3)
-        expect((await load(createWorkspace({}))).unreadMessages).toBe(0)
-    })
-
     it('loads only the tasks for the watch', async () => {
         const db = createWorkspace({ 'items/p1/tasks/a': task() })
         const loadMeetings = jest.fn(async () => ({ meetings: [] }))

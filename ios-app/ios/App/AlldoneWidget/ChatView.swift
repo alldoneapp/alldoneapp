@@ -28,15 +28,14 @@ private struct ChatWidgetView: View {
     @ViewBuilder private var content: some View {
         switch entry.state {
         case let .tasks(snapshot, _):
-            let messageCount = family == .systemSmall ? 1 : family == .systemMedium ? 2 : 3
             VStack(alignment: .leading, spacing: 8) {
                 ChatMessages(
                     snapshot: snapshot, avatar: entry.avatar,
-                    messageCount: messageCount,
+                    messageCount: family == .systemSmall ? 1 : family == .systemMedium ? 2 : 3,
                     lineLimit: family == .systemLarge ? 8 : family == .systemMedium ? 3 : 4
                 )
                 .frame(maxHeight: .infinity, alignment: .top)
-                Composer(snapshot: snapshot, isRecording: entry.isRecording, messageCount: messageCount)
+                Composer(assistant: snapshot.assistant, isRecording: entry.isRecording)
             }
         case .signedOut:
             MessageView(symbol: "person.crop.circle.badge.questionmark", text: "Open Alldone and sign in to see your chat.")
@@ -57,13 +56,9 @@ struct ChatPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ChatMessages(snapshot: snapshot, avatar: avatar, messageCount: messageCount, lineLimit: lineLimit)
-            Composer(snapshot: snapshot, isRecording: isRecording, messageCount: messageCount)
+            Composer(assistant: snapshot.assistant, isRecording: isRecording)
         }
     }
-}
-
-private extension TasksSnapshot {
-    func latestMessages(_ count: Int) -> [WidgetMessage] { (messages ?? []).suffix(count) }
 }
 
 /// The bubbles of assistant mode: the assistant's on the left, the person's own on the right.
@@ -74,15 +69,13 @@ private struct ChatMessages: View {
     let lineLimit: Int
 
     private var name: String { snapshot.assistant?.name ?? "" }
-    private var messages: [WidgetMessage] { snapshot.latestMessages(messageCount) }
-    /// The number of unread messages replaces one picture, not every one.
-    private var latestAnswerId: String? { messages.last(where: \.fromAssistant)?.id }
+    private var messages: [WidgetMessage] { (snapshot.messages ?? []).suffix(messageCount) }
 
     var body: some View {
         Link(destination: WidgetLaunch.chat.url) {
             VStack(spacing: 6) {
                 if messages.isEmpty {
-                    answer(Text("No messages yet. Say hello!"), date: nil, lineLimit: lineLimit, isLatest: true)
+                    answer(Text("No messages yet. Say hello!"), date: nil, lineLimit: lineLimit)
                 }
                 ForEach(messages) { message in
                     // The latest message gets the space; what came before it is only a reminder.
@@ -90,7 +83,7 @@ private struct ChatMessages: View {
                     if message.fromAssistant {
                         answer(
                             message.pending ? Text("Working on it…").italic() : Text(message.text),
-                            date: message.date, lineLimit: lines, isLatest: message.id == latestAnswerId
+                            date: message.date, lineLimit: lines
                         )
                     } else {
                         own(message, lineLimit: lines)
@@ -102,17 +95,12 @@ private struct ChatMessages: View {
         .privacySensitive()
     }
 
-    private func answer(_ text: Text, date: Date?, lineLimit: Int, isLatest: Bool) -> some View {
+    private func answer(_ text: Text, date: Date?, lineLimit: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                if isLatest, snapshot.unreadCount > 0 {
-                    UnreadBadge(count: snapshot.unreadCount, size: 20)
-                        .accessibilityLabel(Text("\(snapshot.unreadCount) unread messages"))
-                } else {
-                    AssistantPicture(name: name, avatar: avatar)
-                        .frame(width: 20, height: 20)
-                        .clipShape(Circle())
-                }
+                AssistantPicture(name: name, avatar: avatar)
+                    .frame(width: 20, height: 20)
+                    .clipShape(Circle())
                 Text(name.isEmpty ? String(localized: "Assistant") : name)
                     .font(.caption.weight(.semibold))
                 if let date {
@@ -177,24 +165,13 @@ struct SolidFill<Fill: Shape>: ViewModifier {
 
 /// Looks like the app's composer: the field opens the chat with the keyboard, the microphone records.
 private struct Composer: View {
-    let snapshot: TasksSnapshot
+    let assistant: WidgetAssistant?
     let isRecording: Bool
-    /// As many messages as are shown above.
-    let messageCount: Int
 
-    private var name: String { snapshot.assistant?.name ?? "" }
-    /// Only the person's own messages are above, so there is no picture that the number could replace.
-    private var showsUnread: Bool {
-        let messages = snapshot.latestMessages(messageCount)
-        return snapshot.unreadCount > 0 && !messages.isEmpty && !messages.contains(where: \.fromAssistant)
-    }
+    private var name: String { assistant?.name ?? "" }
 
     var body: some View {
         HStack(spacing: 8) {
-            if showsUnread {
-                Link(destination: WidgetLaunch.chat.url) { UnreadBadge(count: snapshot.unreadCount, size: 34) }
-                    .accessibilityLabel(Text("\(snapshot.unreadCount) unread messages"))
-            }
             Link(destination: WidgetLaunch.chat.url) {
                 Text(isRecording ? "Recording…" : "Message…")
                     .font(.footnote)
@@ -215,15 +192,6 @@ private struct Composer: View {
                     .modifier(SolidFill(color: isRecording ? .red : .chatOwn, shape: Circle()))
             }
         }
-    }
-}
-
-struct UnreadBadge: View {
-    let count: Int
-    let size: CGFloat
-
-    var body: some View {
-        UnreadCount(count: count, size: size).modifier(SolidFill(color: .unreadRed, shape: Circle()))
     }
 }
 
