@@ -65,28 +65,16 @@ function getBrowserRuntime() {
     }
 }
 
-// iPadOS reports a Mac user agent; only the touch points tell the two apart.
-function isIosRuntime(runtime = {}) {
+export function shouldUseDirectGmailUrl(runtime = {}) {
     const browserRuntime = getBrowserRuntime()
     const platform = runtime.platform || 'web'
     const userAgent = runtime.userAgent ?? browserRuntime.userAgent ?? ''
     const maxTouchPoints = runtime.maxTouchPoints ?? browserRuntime.maxTouchPoints ?? 0
 
-    if (platform === 'ios') return true
+    if (platform === 'android' || platform === 'ios') return true
     if (platform !== 'web') return false
 
-    return /iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1)
-}
-
-function isAndroidRuntime(runtime = {}) {
-    const platform = runtime.platform || 'web'
-    const userAgent = runtime.userAgent ?? getBrowserRuntime().userAgent ?? ''
-
-    return platform === 'android' || (platform === 'web' && /Android/i.test(userAgent))
-}
-
-export function shouldUseDirectGmailUrl(runtime = {}) {
-    return isAndroidRuntime(runtime) || isIosRuntime(runtime)
+    return /Android|iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1)
 }
 
 function getDirectGmailUrl(url, gmailEmail) {
@@ -122,9 +110,9 @@ export function getEmailTaskLinkMessage(taskOrGmailData) {
     const latest = gmailData.latestMessage
     const latestId = typeof latest?.messageId === 'string' ? latest.messageId.trim() : ''
     if (latestId) {
-        return { messageId: latestId, threadId: latest.threadId, webUrl: getSafeNavigationUrl(latest.webUrl) }
+        return { messageId: latestId, webUrl: getSafeNavigationUrl(latest.webUrl) }
     }
-    return { messageId: gmailData.messageId, threadId: gmailData.threadId, webUrl: gmailData.webUrl }
+    return { messageId: gmailData.messageId, webUrl: gmailData.webUrl }
 }
 
 export function getGmailTaskWebUrl(taskOrGmailData, runtime = {}) {
@@ -156,57 +144,11 @@ export function getGmailTaskWebUrl(taskOrGmailData, runtime = {}) {
     )}&continue=${encodeURIComponent(continueUrl)}&service=mail`
 }
 
-// The Gmail API's thread id is hexadecimal; the Gmail app takes the same number as a decimal.
-function toGmailAppThreadNumber(threadId) {
-    const id = typeof threadId === 'string' ? threadId.trim() : ''
-    return /^[0-9a-f]{1,16}$/i.test(id) ? BigInt(`0x${id}`).toString(10) : ''
-}
-
-// The mailbox and conversation behind an email, in the form the Gmail app takes, or null. The thread must
-// be the linked message's own: a collection to-do (AT-3135) holds emails of several threads.
-function getGmailAppConversation(taskOrGmailData) {
-    const gmailData = getGmailTaskData(taskOrGmailData)
-    if (!gmailData || gmailData.provider === PROVIDER_MICROSOFT) return null
-
-    const gmailEmail = String(gmailData.gmailEmail || gmailData.email || '').trim()
-    const thread = toGmailAppThreadNumber(getEmailTaskLinkMessage(gmailData).threadId)
-    return gmailEmail && thread ? { account: encodeURIComponent(gmailEmail), thread: `thread-f:${thread}` } : null
-}
-
-// AT-3400: the link that opens the email's conversation in the Gmail app on iPhone and iPad, or null.
-// The app claims no https://mail.google.com links, so those open Gmail's mobile website, which shows
-// the inbox. Google does not document this format; `thread-f:` plus the account address was confirmed
-// on a real iPhone (12/2026). It opens the conversation, not one message in it.
-export function getGmailIosAppUrl(taskOrGmailData, runtime = {}) {
-    const conversation = isIosRuntime(runtime) ? getGmailAppConversation(taskOrGmailData) : null
-    if (!conversation) return null
-
-    return `googlegmail://conversation/?conversationID=${conversation.thread}&account=${conversation.account}`
-}
-
-// AT-3400: the same for Android. The Gmail app claims no https://mail.google.com links there either, but
-// it does take gmail.app.goo.gl links, and reads `account` and the `th` of the wrapped link when `tf` is
-// `cv`. Undocumented; read from the app itself (2026.05.11). The intent must name the Gmail app: Play
-// services claims *.app.goo.gl too and hands the link to the browser. The browser opens the web link on
-// its own when the Gmail app is missing.
-export function getGmailAndroidAppUrl(taskOrGmailData, runtime = {}) {
-    const conversation = isAndroidRuntime(runtime) ? getGmailAppConversation(taskOrGmailData) : null
-    if (!conversation) return null
-
-    const wrapped = `https://mail.google.com/mail/mu/mp/?tf=cv#cv/th=${encodeURIComponent(`#${conversation.thread}`)}`
-    const webUrl = getGmailTaskWebUrl(taskOrGmailData, runtime)
-    return (
-        `intent://gmail.app.goo.gl/?link=${encodeURIComponent(wrapped)}&tf=cv&account=${conversation.account}` +
-        '#Intent;scheme=https;package=com.google.android.gm;' +
-        `S.browser_fallback_url=${encodeURIComponent(webUrl)};end`
-    )
-}
-
 // The Gmail data a chip needs to open an email conversation topic's whole thread. Gmail's
 // `#all/<id>` route accepts a thread id as well as a message id, so the regular message URL works.
 export function getGmailThreadLinkData(emailThread) {
     const threadId = typeof emailThread?.threadId === 'string' ? emailThread.threadId.trim() : ''
     const gmailEmail = typeof emailThread?.gmailEmail === 'string' ? emailThread.gmailEmail.trim() : ''
     if (!threadId || !gmailEmail || (emailThread.provider && emailThread.provider !== 'google')) return null
-    return { gmailEmail, messageId: threadId, threadId }
+    return { gmailEmail, messageId: threadId }
 }

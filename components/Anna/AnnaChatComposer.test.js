@@ -270,7 +270,7 @@ describe('resting height', () => {
         // The browser check (browser-tests/at2739, 568x320 and 375x306) measures the result.
         expect(ANNA_COMPOSER_MAX_HEIGHT.startsWith('min(240px, 35dvh, max(24px, 100dvh - ')).toBe(true)
         expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('var(--app-keyboard-inset, 0px)')
-        expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('var(--anna-safe-bottom, 0px)')
+        expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('env(safe-area-inset-bottom, 0px)')
         expect(ANNA_COMPOSER_MAX_HEIGHT).toContain('var(--anna-composer-notice, 0px)')
     })
 

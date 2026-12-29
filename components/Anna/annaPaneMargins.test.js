@@ -31,7 +31,7 @@ describe('the main views’ side margins', () => {
 
     it('caps the framed chat card composer bottom padding at 12px instead of stacking full safe-area-inset-bottom on top of the card margin', () => {
         expect(css).toMatch(
-            /\.anna-zoom-active \.anna-composer\s*\{[^}]*padding-bottom:\s*min\(12px,\s*max\(8px,\s*var\(--anna-safe-bottom\)\)\);/
+            /\.anna-zoom-active \.anna-composer\s*\{[^}]*padding-bottom:\s*min\(12px,\s*max\(8px,\s*env\(safe-area-inset-bottom,\s*0px\)\)\);/
         )
     })
 
@@ -72,29 +72,12 @@ describe('the main views’ side margins', () => {
     })
 
     it('AT-3389: with the software keyboard up, the log ends closer to the composer and the fade shrinks with it', () => {
-        const scope = '.app-keyboard-visible .anna-conversation >'
+        const scope = '.app-keyboard-visible .anna-conversation:not(:has(> .anna-chat-pills > .anna-mark-all-read)) >'
         const compact = css.replace(/\s+/g, ' ')
         // The last card's own 8px margin comes on top of the padding, so it ends where the fade starts.
         expect(rule('.anna-activity-notice')).toMatch(/margin: 8px 0;/)
         expect(compact).toContain(`${scope} .anna-messages { padding-bottom: 8px; }`)
         expect(compact).toContain(`${scope} .anna-messages-fade::before { height: 16px; }`)
-        // AT-3397: "Mark all as read" would cover the last card in that room, so it waits for the keyboard to close.
-        expect(compact).toContain('.app-keyboard-visible .anna-chat-pills > .anna-mark-all-read { display: none; }')
-    })
-
-    it('AT-3397: gives the home indicator no room while the software keyboard covers it', () => {
-        expect(rule('.anna-shell')).toMatch(/--anna-safe-bottom: env\(safe-area-inset-bottom, 0px\);/)
-        expect(rule('.app-keyboard-visible .anna-shell')).toMatch(/--anna-safe-bottom: 0px;/)
-        expect(rule('.anna-composer')).toMatch(/padding: 0 0 max\(8px, var\(--anna-safe-bottom\)\);/)
-        // Every other rule reads the variable; one that read env() itself would keep the gap.
-        expect(css.match(/env\(safe-area-inset-bottom/g)).toHaveLength(1)
-    })
-
-    it('AT-3397: on phones the text starts 8px below the top of the composer, for a call in it too', () => {
-        expect(rule('.anna-composer')).toMatch(/--anna-composer-top: 14px;/)
-        expect(css).toMatch(/\n    \.anna-composer \{\s*margin: 0 14px;[^}]*--anna-composer-top: 8px;/)
-        for (const box of ['.anna-composer-field', '.anna-call-audio'])
-            expect(rule(box)).toMatch(/padding: var\(--anna-composer-top\) 12px 10px;/)
     })
 
     it("gives the composer the top bar's grey and shadow, without a line, and marks the focus with the strong blue ring only", () => {

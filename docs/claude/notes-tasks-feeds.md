@@ -95,6 +95,8 @@ next autosave uploaded its own whole document over the file, so the confirmed MC
 - **A failed save is not silent**: the text stays in y-indexeddb and on the pending list, and
   `NotesOfflineCatchUp` retries after 5s, then with growing pauses, also when the note is closed. If a
   retry fails while online, `ConnectionStateToast` says that a note is not synced (`noteSaveRecovery.js`).
+- **A save without an editor**: a meeting recording whose note is closed writes its text through the same
+  callable (`utils/meetingHeadlessNote.js`, AT-3398; rules in `voice-and-dictation.md`).
 - **Direct browser writes that remain**: the empty body of a new note, a restored version (a
   replacement on purpose) and the copy written when a note moves to another project. Tabs still running
   a client from before AT-3341 also upload directly until they reload; for them

@@ -3,9 +3,8 @@ import { Text, TouchableOpacity, View } from 'react-native'
 import EditorToolbarButton from './EditorToolbarButton'
 import NoteRecordingButtons, { formatNoteRecordingElapsed } from './NoteRecordingButtons'
 import { getSafeAreaInsets } from '../../../../utils/safeAreaInsets'
-import { keepScreenAwake } from '../../../../utils/screenWakeLock'
 import useMeetingRecorder from '../../../../hooks/useMeetingRecorder'
-import { isMeetingCaptureSupported } from '../../../../utils/meetingCapture'
+import { isMeetingCaptureSupported, isMeetingScreenCaptureSupported } from '../../../../utils/meetingCapture'
 import MeetingMicrophoneStatus from './MeetingMicrophoneStatus'
 import {
     canAutoStartNoteTranscription,
@@ -13,11 +12,9 @@ import {
     isNoteTranscriptionVisible,
 } from './noteRecordingControls'
 import { TOOLBAR_STAGE_FULL, TOOLBAR_STAGE_LINK, useNotesToolbarOverflow } from './notesToolbarOverflow'
-import { runHttpsCallableFunction } from '../../../../utils/backends/firestore'
 import Quill from 'quill'
 import moment from 'moment'
 import v4 from 'uuid/v4'
-import { getDateFormat } from '../../../UIComponents/FloatModals/DateFormatPickerModal'
 import styles, { colors } from '../../../styles/global'
 import QuillCursors from 'quill-cursors'
 import './noteAttachmentDrop'
@@ -56,7 +53,7 @@ import {
     NOT_USER_MENTIONED,
 } from '../../../Feeds/CommentsTextInput/textInputHelper'
 import store from '../../../../redux/store'
-import { setQuotedNoteText, storeOpenModal, setShowLimitedFeatureModal } from '../../../../redux/actions'
+import { setQuotedNoteText, storeOpenModal } from '../../../../redux/actions'
 import {
     ATTACHMENT_TRIGGER,
     IMAGE_TRIGGER,
@@ -948,6 +945,9 @@ export const EditorToolbar = ({
     noteId,
     persistMeetingChunk,
     getMeetingInsertionTarget,
+    startScreenRecordingSection,
+    applyStoredContent,
+    noteTitle,
 }) => {
     const usersInProject = useSelector(state => state.projectUsers[project.id])
     const loggedUser = useSelector(state => state.loggedUser)
@@ -960,7 +960,10 @@ export const EditorToolbar = ({
 
     const meetingSupported = isMeetingCaptureSupported()
     const microphoneVisible = isNoteMicrophoneVisible({ accessGranted, microphoneSupported: meetingSupported })
-    const transcriptionVisible = isNoteTranscriptionVisible({ accessGranted })
+    const transcriptionVisible = isNoteTranscriptionVisible({
+        accessGranted,
+        screenSupported: isMeetingScreenCaptureSupported(),
+    })
 
     // AT-2427: the bar folds its trailing actions away when it runs out of room, measured rather
     // than guessed from a window breakpoint. `isMobile` stays as a FLOOR so phone widths keep
@@ -1009,282 +1012,26 @@ export const EditorToolbar = ({
     // Every control that lives after Link and folds into the "more" menu together (AT-2427).
     const collapsibleActionClass = `ql-toolbar-item ql-formats-actions ${collapseActions ? 'ql-hide' : ''}`
 
-    const [isRecording, setIsRecording] = useState(false)
-    const [screenStarting, setScreenStarting] = useState(false)
-    // Claim synchronously before either permission prompt; React state updates arrive later.
-    const recordingSourceRef = useRef(null)
-    const microphoneMeeting = useMeetingRecorder({
+    const meetingRecorder = useMeetingRecorder({
         userId: loggedUser.uid,
         noteId,
         projectId: projectId || project?.id,
+        title: noteTitle,
         // Websocket "synced" flips false offline. Capture must keep buffering locally.
-        enabled: meetingSupported && accessGranted && !readOnly && !disabled,
+        ready: meetingSupported && !disabled,
+        writable: accessGranted && !readOnly,
         persist: persistMeetingChunk,
         getInsertionTarget: getMeetingInsertionTarget,
+        onScreenStarted: startScreenRecordingSection,
+        applyUpdate: applyStoredContent,
     })
-    const microphoneActive = ['starting', 'recording', 'stopping'].includes(microphoneMeeting.phase)
-    const showMicrophoneStatus =
-        microphoneActive || microphoneMeeting.pending > 0 || microphoneMeeting.error || microphoneMeeting.captureError
-    const toggleMicrophone = async () => {
-        if (!microphoneVisible || readOnly || disabled || screenStarting || isRecording) return
-        if (microphoneMeeting.phase === 'recording') return microphoneMeeting.stop()
-        if (microphoneMeeting.phase !== 'idle' || recordingSourceRef.current) return
-        recordingSourceRef.current = 'microphone'
-        try {
-            await microphoneMeeting.start()
-        } finally {
-            if (recordingSourceRef.current === 'microphone') recordingSourceRef.current = null
-        }
-    }
-    const mediaRecorderRef = useRef(null)
-    const streamsRef = useRef([]) // Store all streams to stop them
-    const audioContextRef = useRef(null)
-    const intervalRef = useRef(null)
-    const systemStreamRef = useRef(null) // Store system stream for screenshots
-    const releaseTranscriptionWakeLockRef = useRef(null)
-    const transcriptionSessionRef = useRef(0)
-
-    const stopRecording = (updateState = true) => {
-        if (recordingSourceRef.current === 'screen') recordingSourceRef.current = null
-        if (updateState) setScreenStarting(false)
-        transcriptionSessionRef.current += 1
-        releaseTranscriptionWakeLockRef.current?.()
-        releaseTranscriptionWakeLockRef.current = null
-        if (intervalRef.current) {
-            clearTimeout(intervalRef.current)
-            intervalRef.current = null
-        }
-        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-            mediaRecorderRef.current.stop()
-        }
-
-        streamsRef.current.forEach(stream => {
-            try {
-                stream.getTracks().forEach(track => track.stop())
-            } catch (e) {
-                console.error('Error stopping tracks', e)
-            }
-        })
-        streamsRef.current = []
-        systemStreamRef.current = null
-
-        if (audioContextRef.current) {
-            try {
-                audioContextRef.current.close()
-            } catch (e) {
-                console.error('Error closing AudioContext', e)
-            }
-            audioContextRef.current = null
-        }
-
-        if (updateState) setIsRecording(false)
-    }
-
-    useEffect(() => () => stopRecording(false), [])
-
-    const toggleTranscription = async () => {
-        if (microphoneActive) return
-        if (isRecording) {
-            stopRecording()
-            return
-        }
-        if (!transcriptionVisible || readOnly || disabled || recordingSourceRef.current) return
-        recordingSourceRef.current = 'screen'
-        setScreenStarting(true)
-        const session = ++transcriptionSessionRef.current
-        let acquiredSystemStream
-        let acquiredMicStream
-
-        try {
-            // Insert Date + Transcription Header
-            const headerEditor = getEditor ? getEditor() : exportRef ? exportRef.getEditor() : null
-            if (headerEditor) {
-                try {
-                    const range = headerEditor.getSelection(true) || { index: headerEditor.getLength() }
-                    const dateStr = moment().format(`${getDateFormat(false)} `)
-                    const headerText = `${dateStr} ${translate('transcription_header')}`
-                    headerEditor.insertText(range.index, headerText, 'user')
-                    headerEditor.insertText(range.index + headerText.length, '\n', { header: 1 }, 'user')
-                    setTimeout(() => {
-                        headerEditor.setSelection(range.index + headerText.length + 1, 0, 'user')
-                    })
-                } catch (e) {
-                    console.error('Error inserting transcription header', e)
-                }
-            } else {
-                console.warn('No editor instance available for header insertion')
-            }
-
-            // Request both System Audio and Microphone
-            // We do this sequentially or parallel. Parallel is faster but let's be safe.
-            // Note: getDisplayMedia must be triggered by user gesture, which we have.
-
-            const systemStreamPromise = navigator.mediaDevices.getDisplayMedia({
-                video: true, // Required
-                audio: true,
-            })
-
-            const micStreamPromise = navigator.mediaDevices
-                .getUserMedia({ audio: true })
-                .then(stream => {
-                    if (session !== transcriptionSessionRef.current) {
-                        stream.getTracks().forEach(track => track.stop())
-                    }
-                    return stream
-                })
-                .catch(err => {
-                    console.warn('Could not get microphone access', err)
-                    return null
-                })
-
-            const [systemStream, micStream] = await Promise.all([systemStreamPromise, micStreamPromise])
-            acquiredSystemStream = systemStream
-            acquiredMicStream = micStream
-            if (session !== transcriptionSessionRef.current) {
-                systemStream.getTracks().forEach(track => track.stop())
-                micStream?.getTracks().forEach(track => track.stop())
-                return
-            }
-
-            const audioTracks = systemStream.getAudioTracks()
-            if (audioTracks.length === 0) {
-                stopRecording()
-                alert(translate('Please ensure you share audio when selecting the screen/tab.'))
-                systemStream.getTracks().forEach(track => track.stop())
-                if (micStream) micStream.getTracks().forEach(track => track.stop())
-                return
-            }
-
-            // Mix Audio
-            const audioContext = new (window.AudioContext || window.webkitAudioContext)()
-            audioContextRef.current = audioContext
-            const destination = audioContext.createMediaStreamDestination()
-
-            const systemSource = audioContext.createMediaStreamSource(systemStream)
-            systemSource.connect(destination)
-
-            if (micStream) {
-                const micSource = audioContext.createMediaStreamSource(micStream)
-                micSource.connect(destination)
-                streamsRef.current.push(micStream)
-            }
-            streamsRef.current.push(systemStream)
-            systemStreamRef.current = systemStream
-
-            // Handle stream stop from browser UI (System Stream only usually)
-            if (systemStream.getVideoTracks().length > 0) {
-                systemStream.getVideoTracks()[0].onended = () => {
-                    stopRecording()
-                }
-            }
-            // Some browsers kill audio track if video track is killed
-            if (systemStream.getAudioTracks().length > 0) {
-                systemStream.getAudioTracks()[0].onended = () => {
-                    // stopRecording()
-                    // Don't stop entirely if just one track ends? But here system audio is critical.
-                    stopRecording()
-                }
-            }
-
-            setIsRecording(true)
-
-            const startNextChunk = () => {
-                if (session !== transcriptionSessionRef.current) return // Stopped or unmounted
-
-                const mixedStream = destination.stream
-                const mimeType = 'audio/webm' // Chrome defaults to this
-                // Try to use MediaRecorder
-                let recorder
-                try {
-                    recorder = new MediaRecorder(mixedStream, { mimeType })
-                } catch (e) {
-                    console.error('MediaRecorder creation failed', e)
-                    // Fallback or error handling
-                    alert('Browser not supported for audio recording')
-                    stopRecording()
-                    return
-                }
-
-                mediaRecorderRef.current = recorder
-
-                recorder.ondataavailable = async event => {
-                    if (event.data.size > 0) {
-                        const reader = new FileReader()
-                        reader.readAsDataURL(event.data)
-                        reader.onloadend = async () => {
-                            const base64data = reader.result
-                            try {
-                                // Routed through the offline-aware funnel
-                                // (AT-2340). Each chunk is an independent
-                                // request/response — not SDK streaming — so the
-                                // funnel applies cleanly, and offline the
-                                // recording stops instead of queueing chunks
-                                // against a ~70s timeout each.
-                                const result = await runHttpsCallableFunction('transcribeMeetingAudio', {
-                                    audioChunk: base64data,
-                                })
-                                const text = result.text
-                                if (text && text.trim().length > 0) {
-                                    const editor = exportRef.getEditor()
-                                    const length = editor.getLength()
-                                    editor.insertText(length, `${text.trim()} `, 'user')
-                                    editor.setSelection(length + text.length + 1)
-                                }
-                            } catch (err) {
-                                console.error('Transcription error:', err)
-                                if (err.code === 'offline') {
-                                    // Transcription is server-side; there is
-                                    // nothing to queue. Stop rather than keep
-                                    // recording into a void (AT-2340).
-                                    stopRecording()
-                                } else if (
-                                    err.code === 'resource-exhausted' ||
-                                    err.message?.includes('Insufficient Gold')
-                                ) {
-                                    store.dispatch(
-                                        setShowLimitedFeatureModal({
-                                            title: translate('Not enough Gold'),
-                                            description: translate(
-                                                'You do not have enough Gold to transcribe this audio. Please upgrade or buy more Gold.'
-                                            ),
-                                        })
-                                    )
-                                    stopRecording()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                recorder.start()
-                if (!releaseTranscriptionWakeLockRef.current) {
-                    releaseTranscriptionWakeLockRef.current = keepScreenAwake()
-                }
-                // Stop and restart execution after 10 seconds to create effective chunks with headers
-                intervalRef.current = setTimeout(() => {
-                    if (recorder.state !== 'inactive') {
-                        recorder.stop()
-                        // Start next chunk immediately (recurse)
-                        // Need check if we are still recording
-                        if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-                            startNextChunk()
-                        }
-                    }
-                }, 10000)
-            }
-
-            startNextChunk()
-        } catch (err) {
-            console.error('Error starting transcription:', err)
-            stopRecording()
-            acquiredSystemStream?.getTracks().forEach(track => track.stop())
-            acquiredMicStream?.getTracks().forEach(track => track.stop())
-            if (err.name !== 'NotAllowedError') {
-                alert(translate('Could not start recording: ') + err.message)
-            }
-        } finally {
-            setScreenStarting(false)
-        }
+    const recorderActive = !['idle', 'unavailable'].includes(meetingRecorder.phase)
+    const showMeetingStatus =
+        recorderActive || meetingRecorder.pending > 0 || meetingRecorder.error || meetingRecorder.captureError
+    const toggleRecording = source => {
+        if (readOnly || disabled) return
+        if (recorderActive) return meetingRecorder.source === source ? meetingRecorder.stop() : undefined
+        if (source === 'screen' ? transcriptionVisible : microphoneVisible) return meetingRecorder.start(source)
     }
 
     const hasAutoStartedRef = useRef(false)
@@ -1298,7 +1045,9 @@ export const EditorToolbar = ({
             canAutoStartNoteTranscription({ accessGranted, autoStartTranscription }) &&
             peersSynced &&
             !hasAutoStartedRef.current &&
-            !isRecording
+            // Reopening the note of a running recording must not ask for the screen again.
+            !recorderActive &&
+            !meetingRecorder.otherRecording
         ) {
             hasAutoStartedRef.current = true
 
@@ -1306,9 +1055,7 @@ export const EditorToolbar = ({
             const tryStartTranscription = (retriesLeft = 10) => {
                 const editor = getEditor ? getEditor() : exportRef ? exportRef.getEditor() : null
                 if (editor) {
-                    toggleTranscription().catch(e => {
-                        console.warn('Auto-start transcription failed:', e)
-                    })
+                    toggleRecording('screen')
                 } else if (retriesLeft > 0) {
                     // Editor not ready yet, retry after delay
                     setTimeout(() => tryStartTranscription(retriesLeft - 1), 300)
@@ -1323,10 +1070,7 @@ export const EditorToolbar = ({
     }, [autoStartTranscription, peersSynced, accessGranted])
 
     const takeScreenshot = async () => {
-        const stream = systemStreamRef.current
-        if (!stream) return
-
-        const videoTrack = stream.getVideoTracks()[0]
+        const videoTrack = meetingRecorder.getDisplayTrack()
         if (!videoTrack) return
 
         try {
@@ -1371,59 +1115,15 @@ export const EditorToolbar = ({
                 // its content height (banner, a wrapped second row) and never shrinks.
                 flexShrink: 0,
                 height: 'auto',
-                minHeight: (clicked ? 184 : 76) + (isRecording ? 32 : 0),
-                paddingBottom: showMicrophoneStatus ? 12 : 0,
+                minHeight: clicked ? 184 : 76,
+                paddingBottom: showMeetingStatus ? 12 : 0,
             }}
         >
             <MeetingMicrophoneStatus
-                recorder={microphoneMeeting}
-                elapsedLabel={formatNoteRecordingElapsed(microphoneMeeting.elapsed)}
+                recorder={meetingRecorder}
+                elapsedLabel={formatNoteRecordingElapsed(meetingRecorder.elapsed)}
+                onScreenshot={takeScreenshot}
             />
-            {isRecording && (
-                <div
-                    style={{
-                        backgroundColor: colors.Red200, // or colors.Blue/Green depending on preference
-                        width: '100%',
-                        height: 32,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 16,
-                    }}
-                >
-                    <Text style={{ color: 'white', fontWeight: '500', fontSize: 13 }}>
-                        {translate('transcription_active_banner')}
-                    </Text>
-                    <TouchableOpacity
-                        onPress={takeScreenshot}
-                        style={{
-                            backgroundColor: 'rgba(255,255,255,0.2)',
-                            paddingHorizontal: 8,
-                            paddingVertical: 2,
-                            borderRadius: 4,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 4,
-                        }}
-                    >
-                        <Icon name="camera" size={14} color="white" />
-                        <Text style={{ color: 'white', fontSize: 13, fontWeight: '600' }}>
-                            {translate('Screenshot')}
-                        </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        onPress={stopRecording}
-                        style={{
-                            backgroundColor: 'rgba(255,255,255,0.2)',
-                            paddingHorizontal: 8,
-                            paddingVertical: 2,
-                            borderRadius: 4,
-                        }}
-                    >
-                        <Text style={{ color: 'white', fontSize: 13, fontWeight: '600' }}>{translate('Stop')}</Text>
-                    </TouchableOpacity>
-                </div>
-            )}
             <div style={{ marginTop: 8 }} id="toolbar" ref={toolbarRef}>
                 <div className="ql-formats2" style={{ paddingLeft: 8 }}>
                     <span className={'ql-toolbar-item'}>
@@ -1537,13 +1237,11 @@ export const EditorToolbar = ({
                     <NoteRecordingButtons
                         microphoneVisible={microphoneVisible}
                         screenVisible={transcriptionVisible}
-                        recorder={microphoneMeeting}
-                        screenRecording={isRecording}
-                        screenStarting={screenStarting}
+                        recorder={meetingRecorder}
                         disabled={readOnly || disabled}
                         compact={tablet}
-                        onMicrophone={toggleMicrophone}
-                        onScreen={toggleTranscription}
+                        onMicrophone={() => toggleRecording('microphone')}
+                        onScreen={() => toggleRecording('screen')}
                     />
                 </span>
 

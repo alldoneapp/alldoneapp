@@ -1555,22 +1555,12 @@ Pinned by `annaPaneMargins.test.js`.
 **With the software keyboard up the log ends 16px above the composer (AT-3389, 2026-12-28).** Karsten, iPhone
 Duo: the 32px padding plus the last card's 8px margin left 40px of blank height above the focused composer. While
 `app-keyboard-visible` is set (not `app-keyboard-open`, which iOS 27.3 never sets), `.anna-messages` ends with 8px
-and the fade is 16px high; change the two together, or the fade dims the last card. "Mark all as read"
-(`.anna-mark-all-read`) floats in the room this takes away, so it is hidden while the keyboard is up (AT-3397; until
-then the log kept its full padding under it, 47px on Karsten's screenshot). Keyboard closed and desktop are unchanged. When the keyboard closes, the growing viewport clamps `scrollTop`
+and the fade is 16px high; change the two together, or the fade dims the last card. While "Mark all as read" floats
+over the end of the log (`.anna-mark-all-read`) both keep their full size, or the pill would cover the last card.
+Keyboard closed and desktop are unchanged. When the keyboard closes, the growing viewport clamps `scrollTop`
 upwards while the padding grows back; `useAnnaChatScroll` read that as a reader scrolling up and stopped following
 (WebKit, iOS 27.3 path), so a scroll event that comes with a new viewport height no longer ends the follow. Pinned
 by `annaPaneMargins.test.js`, `annaChatMotion.test.js` and `node browser-tests/at3389/run.js [--webkit]`.
-
-**The home indicator gets no room while the keyboard covers it (AT-3397, 2026-12-29).** iOS keeps
-`env(safe-area-inset-bottom)` at 34px with the keyboard up, so the composer ended 34px above it (iPhone Duo,
-measured on Karsten's screenshot). `.anna-shell` therefore holds the inset as `--anna-safe-bottom`, which is 0 under
-`app-keyboard-visible`, and everything in `anna.css` and `ANNA_COMPOSER_MAX_HEIGHT` reads that variable, never `env()`:
-the composer ends 8px above the keyboard, and a long draft on the Duo shows five lines instead of three. With a
-hardware keyboard or none, the room stays. Up to 760px the text starts 8px below the composer's top edge
-(`--anna-composer-top`, 14px on wider layouts), so the empty box is 92px there; the field and `.anna-call-audio` share
-the variable. Decided by Karsten: 8px to the keyboard, 8px above the text, the pill hidden. Pinned by
-`annaPaneMargins.test.js` and `browser-tests/at3389` (it simulates the inset). Not checked on a real iPhone.
 
 **Anna composer toolbar order (AT-3029, AT-3032).** Like the assistant line's composer:
 `.anna-composer-tools` (left) holds the assistant picker (moved here from the header), +, the model
@@ -1592,7 +1582,7 @@ must stay equal: the editor's `scrollHeight` (which includes the CSS min-height)
 `fixedHeight`. Wrapping still grows the field up to `min(240px, 35dvh)`, and never past what a short
 page has left (`ANNA_COMPOSER_MAX_HEIGHT`, 2026-12-27: at 568x320 a long draft pushed + and Send below
 the screen; pinned by `browser-tests/at2739`); the empty box is 98px
-(was 122px; 92px up to 760px since AT-3397). A call's `.anna-call-audio` covers exactly that resting box (AT-2779: no layout jump
+(was 122px). A call's `.anna-call-audio` covers exactly that resting box (AT-2779: no layout jump
 when a call starts or ends), so inside `.anna-composer-field` its summary is ONE 24px row (22px
 meters, label beside the clock); decided with the product owner instead of letting the box grow
 during calls. The floating call panel (AT-3038) keeps the roomy two-row summary. Pinned by

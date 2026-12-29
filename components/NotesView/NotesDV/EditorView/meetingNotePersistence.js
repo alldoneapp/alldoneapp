@@ -1,5 +1,16 @@
 import * as Y from 'yjs'
 
+const isLineStart = (text, index) => {
+    if (!index) return true
+    let offset = 0
+    for (const { insert } of text.toDelta()) {
+        const length = typeof insert === 'string' ? insert.length : 1
+        if (offset + length >= index) return insert[index - offset - 1] === '\n'
+        offset += length
+    }
+    return false
+}
+
 const needsLeadingSpace = (text, index) => {
     if (!index) return false
     let offset = 0
@@ -11,11 +22,11 @@ const needsLeadingSpace = (text, index) => {
     return false
 }
 
-export function createMeetingInsertionTarget({ document, editor }) {
+export function createMeetingInsertionTarget({ document, editor, index: position }) {
     if (!document || !editor) throw new Error('note-pending')
     const text = document.getText('quill')
-    const range = editor.getSelection(true)
-    const index = Math.max(0, Math.min(range?.index ?? editor.getLength() - 1, text.length))
+    const wanted = position ?? editor.getSelection(true)?.index ?? editor.getLength() - 1
+    const index = Math.max(0, Math.min(wanted, text.length))
     // A relative position follows edits made before the caret and can travel with queued audio.
     return Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index))
 }
@@ -54,9 +65,10 @@ export function insertMeetingTranscript({ document, chunk, editor }) {
                     const prefix = text.length && !text.toString().endsWith('\n') ? '\n' : ''
                     value = `${prefix}${chunk.text.trim()}\n`
                 }
-                // Appended lines are new lines: with `{}` they cannot inherit the format of a heading or
-                // list item the note ends with. Speech at the caret continues the text around it.
-                text.insert(index, value, target ? undefined : {})
+                // On a line of its own (appended, or below the heading of a tab recording) `{}` keeps the
+                // text from inheriting the heading or list item before it. Speech at the caret continues
+                // the text around it.
+                text.insert(index, value, target && !isLineStart(text, index) ? undefined : {})
                 if (target) {
                     positions.set(
                         chunk.sessionId,

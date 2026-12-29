@@ -3383,7 +3383,7 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
         }
     }
 
-    const { releasePushToken, clearAccountLocalData } = require('./logoutCleanup')
+    const { releasePushToken, clearAccountLocalData, withTimeout } = require('./logoutCleanup')
     const currentUser = firebase.auth().currentUser
     const releaseToken = () =>
         currentUser && !currentUser.isAnonymous && !shouldUseFirebaseEmulators()
@@ -3403,8 +3403,13 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
               })
             : Promise.resolve()
 
+    // A meeting recording goes on across the whole app (AT-3398). Its audio stays in this browser and
+    // reaches its note after the next sign-in.
+    const endMeetingRecording = () => withTimeout(() => require('../meetingRecorderService').default.shutdown())
+
     Promise.all([
         releaseToken().catch(() => null),
+        endMeetingRecording(),
         clearNativeCredential(getIosShareExtensionPlugin(), 'revokeIosShareExtensionToken'),
         clearNativeCredential(getIosWidgetPlugin(), 'revokeIosWidgetToken'),
     ])

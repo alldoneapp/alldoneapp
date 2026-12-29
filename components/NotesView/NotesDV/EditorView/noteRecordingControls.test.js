@@ -28,12 +28,16 @@ describe('note recording controls visibility (AT-2384)', () => {
 
     describe('screen/tab audio button', () => {
         it('shows for a member', () => {
-            expect(isNoteTranscriptionVisible({ accessGranted: true })).toBe(true)
+            expect(isNoteTranscriptionVisible({ accessGranted: true, screenSupported: true })).toBe(true)
+        })
+
+        it('hides where the browser cannot share a tab, as on phones', () => {
+            expect(isNoteTranscriptionVisible({ accessGranted: true, screenSupported: false })).toBe(false)
         })
 
         it('hides in the not-logged-in / read-only view', () => {
-            expect(isNoteTranscriptionVisible({ accessGranted: false })).toBe(false)
-            expect(isNoteTranscriptionVisible({})).toBe(false)
+            expect(isNoteTranscriptionVisible({ accessGranted: false, screenSupported: true })).toBe(false)
+            expect(isNoteTranscriptionVisible({ screenSupported: true })).toBe(false)
         })
     })
 
@@ -68,7 +72,7 @@ describe('EditorToolbar wiring', () => {
     })
 
     it('gates the transcription button and its auto-start on the shared rule', () => {
-        expect(source).toContain('isNoteTranscriptionVisible({ accessGranted })')
+        expect(source).toMatch(/isNoteTranscriptionVisible\(\{\s*accessGranted,/)
         expect(source).toContain('canAutoStartNoteTranscription({ accessGranted, autoStartTranscription })')
     })
 })

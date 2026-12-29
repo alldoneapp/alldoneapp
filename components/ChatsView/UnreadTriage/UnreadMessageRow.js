@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import moment from 'moment'
 
 import styles, { colors } from '../../styles/global'
@@ -11,7 +11,7 @@ import useGetUserPresentationData from '../../ContactsView/Utils/useGetUserPrese
 import { withMcpActorLabel } from '../../../utils/mcpActorLabel'
 import { getDateFormat, getTimeFormat } from '../../UIComponents/FloatModals/DateFormatPickerModal'
 import { onOpenChat } from '../Utils/ChatHelper'
-import { getEmailWebUrl, openEmailLink } from '../../../utils/Gmail/openEmailLink'
+import { getGmailTaskWebUrl } from '../../../utils/Gmail/gmailTaskUtils'
 import { useUnreadEmailArchiveContext } from '../unreadEmailArchiveContext'
 import { runWithLastUnreadRedirect } from '../lastUnreadRedirect'
 import EmailTaskAction from '../../TaskListView/EmailLine/EmailTaskAction'
@@ -40,8 +40,18 @@ const AVATAR_SIZE = 32
 // of pushing the actions out.
 export const UNREAD_SUMMARY_WORD_STYLE = { whiteSpace: 'normal', maxWidth: '100%', overflowWrap: 'anywhere' }
 
-// Lazy: the backend module pulls in the redux store and the Firebase client (see linkedEmailActions);
-// a row test should not need either.
+// The same link the thread's "Email" chip opens (GmailTag): the message in Gmail, account-aware.
+export const getRowEmailUrl = message =>
+    getGmailTaskWebUrl(message?.gmailData, {
+        platform: Platform.OS,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+        maxTouchPoints: typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+    })
+
+// Lazy: the email line helpers and the backend module pull in the redux store and the Firebase
+// client (see linkedEmailActions); a row test should not need either.
+const openInNewTab = url => require('../../TaskListView/EmailLine/emailLineHelper').openUrlInNewTab(url)
+
 const markCommentRead = ref =>
     require('../../../utils/backends/Chats/markChatCommentsAsRead').markChatCommentsAsRead([ref])
 
@@ -106,9 +116,8 @@ export default function UnreadMessageRow({ projectId, row, accessGranted, mobile
     // email changes nothing here: once it is read or archived in Gmail, the read sync (AT-2376)
     // clears the row.
     const openChat = () => onOpenChat(projectId, chat)
-    // The same link the thread's "Email" chip opens (GmailTag).
-    const hasEmailLink = isEmail && !!getEmailWebUrl(message.gmailData)
-    const openRow = hasEmailLink ? () => openEmailLink(message.gmailData) : openChat
+    const emailUrl = isEmail ? getRowEmailUrl(message) : ''
+    const openRow = emailUrl ? () => openInNewTab(emailUrl) : openChat
 
     const markRead = () => {
         setMarkReadFailed(false)
@@ -137,7 +146,7 @@ export default function UnreadMessageRow({ projectId, row, accessGranted, mobile
             style={localStyles.row}
             onPress={openRow}
             activeOpacity={0.7}
-            accessibilityLabel={`${hasEmailLink ? `${translate('Open in Gmail')} - ` : ''}${senderName}: ${row.summary}`}
+            accessibilityLabel={`${emailUrl ? `${translate('Open in Gmail')} - ` : ''}${senderName}: ${row.summary}`}
             testID={`unread-row-${message.id}`}
         >
             {/* Avatar at the top, the time under it (decided 2026-11-18). */}

@@ -1,4 +1,9 @@
-import { createMeetingCapture, MEETING_LEVEL_STALE_MS, meetingPcmPeak } from './meetingCapture'
+import {
+    createMeetingCapture,
+    MEETING_LEVEL_STALE_MS,
+    meetingPcmPeak,
+    MICROPHONE_REATTACH_DELAY_MS,
+} from './meetingCapture'
 import { acquireDictationStream } from '../hooks/rambleMicCapture'
 import { keepScreenAwake } from './screenWakeLock'
 
@@ -59,7 +64,13 @@ afterEach(() => {
     URL.createObjectURL = originalCreate
     URL.revokeObjectURL = originalRevoke
 })
-const options = () => ({ onChunk: jest.fn(), onError: jest.fn(), onStopped: jest.fn() })
+const options = () => ({
+    onChunk: jest.fn(),
+    onError: jest.fn(),
+    onStopped: jest.fn(),
+    onInterrupted: jest.fn(),
+    onMicrophoneLost: jest.fn(),
+})
 const frames = count => node.port.onmessage({ data: { pcm: new Int16Array(count) } })
 
 test('partial final WAV is delivered before resources close; repeated stop is idempotent', async () => {
@@ -108,7 +119,7 @@ test('late microphone permission after stop releases the acquired stream without
     const callbacks = options()
     const capture = createMeetingCapture(callbacks)
     const starting = capture.start()
-    await Promise.resolve()
+    while (!permit) await Promise.resolve()
     await capture.stop()
     permit({ stream, monitor })
     expect(await starting).toBe(false)
@@ -117,16 +128,167 @@ test('late microphone permission after stop releases the acquired stream without
     expect(context.audioWorklet.addModule).not.toHaveBeenCalled()
 })
 
-test('track loss stops capture visibly and retains the final partial block', async () => {
+test('track loss is an interruption: it retains the partial block, frees the device and can be resumed', async () => {
     const callbacks = options()
     const capture = createMeetingCapture(callbacks)
     await capture.start()
     frames(800)
     track.onended()
-    await capture.stop()
-    expect(callbacks.onError).toHaveBeenCalledWith('capture-interrupted')
+    expect(callbacks.onInterrupted).toHaveBeenCalledTimes(1)
+    expect(await capture.resume()).toBe('Test mic')
     expect(callbacks.onChunk.mock.calls[0][0].size).toBe(1644)
     expect(track.stop).toHaveBeenCalledTimes(1)
+    expect(callbacks.onError).not.toHaveBeenCalled()
+    expect(callbacks.onStopped).not.toHaveBeenCalled()
+    frames(1600)
+    await capture.stop()
+    expect(callbacks.onChunk.mock.calls[1][0].size).toBe(3244)
+    expect(callbacks.onStopped).toHaveBeenCalledTimes(1)
+})
+
+test('a phone call mutes the microphone: interrupted once, also when it was muted from the start', async () => {
+    jest.useFakeTimers()
+    try {
+        const callbacks = options()
+        const capture = createMeetingCapture(callbacks)
+        await capture.start()
+        track.onmute()
+        track.onended()
+        expect(callbacks.onInterrupted).toHaveBeenCalledTimes(1)
+        track.muted = true
+        await capture.resume()
+        jest.advanceTimersByTime(1000)
+        expect(callbacks.onInterrupted).toHaveBeenCalledTimes(1)
+        jest.advanceTimersByTime(1000)
+        expect(callbacks.onInterrupted).toHaveBeenCalledTimes(2)
+        await capture.stop()
+    } finally {
+        jest.useRealTimers()
+    }
+})
+
+test('pause closes the microphone and the wake lock; a refused resume leaves the recording resumable', async () => {
+    const callbacks = options()
+    const capture = createMeetingCapture(callbacks)
+    await capture.start()
+    frames(1600)
+    await capture.pause()
+    expect(callbacks.onChunk).toHaveBeenCalledTimes(1)
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(context.close).toHaveBeenCalledTimes(1)
+    expect(capture.getLevel()).toBeNull()
+    acquireDictationStream.mockRejectedValueOnce(Object.assign(new Error('busy'), { name: 'NotReadableError' }))
+    expect(await capture.resume()).toBe(false)
+    expect(await capture.resume()).toBe('Test mic')
+    expect(callbacks.onInterrupted).not.toHaveBeenCalled()
+    await capture.stop()
+})
+
+describe('tab audio (AT-3398)', () => {
+    const originalDevices = navigator.mediaDevices
+    const originalStream = window.MediaStream
+    const makeTrack = kind => ({ kind, enabled: true, readyState: 'live', label: kind, stop: jest.fn() })
+    const streamOf = (...tracks) => ({
+        getTracks: () => tracks,
+        getAudioTracks: () => tracks.filter(({ kind }) => kind === 'audio'),
+        getVideoTracks: () => tracks.filter(({ kind }) => kind === 'video'),
+    })
+    let sound, picture, voices
+    beforeEach(() => {
+        sound = makeTrack('audio')
+        picture = makeTrack('video')
+        voices = []
+        window.MediaStream = class {}
+        Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: {
+                getDisplayMedia: jest.fn(async () => streamOf(sound, picture)),
+                getUserMedia: jest.fn(async () => {
+                    const voice = makeTrack('audio')
+                    voices.push(voice)
+                    return streamOf(voice)
+                }),
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn(),
+            },
+        })
+    })
+    afterEach(() => {
+        window.MediaStream = originalStream
+        Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: originalDevices })
+    })
+
+    test('pause frees the microphone and mutes the shared tab without giving it up', async () => {
+        const callbacks = options()
+        const capture = createMeetingCapture({ source: 'screen', ...callbacks })
+        expect(await capture.start()).toBe('audio')
+        expect(capture.getDisplayTrack()).toBe(picture)
+        frames(1600)
+        await capture.pause()
+        expect(callbacks.onChunk).toHaveBeenCalledTimes(1)
+        expect(voices[0].stop).toHaveBeenCalled()
+        expect(sound.stop).not.toHaveBeenCalled()
+        expect(sound.enabled).toBe(false)
+        await capture.resume()
+        expect(sound.enabled).toBe(true)
+        expect(navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(1)
+        expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2)
+        await capture.stop()
+        expect(sound.stop).toHaveBeenCalled()
+        expect(picture.stop).toHaveBeenCalled()
+        expect(voices[1].stop).toHaveBeenCalled()
+    })
+
+    test('"Stop sharing" in the browser ends the recording with its last audio', async () => {
+        const callbacks = options()
+        const capture = createMeetingCapture({ source: 'screen', ...callbacks })
+        await capture.start()
+        frames(1600)
+        picture.onended()
+        await capture.stop()
+        expect(callbacks.onChunk).toHaveBeenCalledTimes(1)
+        expect(callbacks.onStopped).toHaveBeenCalledTimes(1)
+        expect(callbacks.onError).not.toHaveBeenCalled()
+    })
+
+    test('a lost microphone does not end the tab recording; it is reported and connected again', async () => {
+        jest.useFakeTimers()
+        try {
+            const callbacks = options()
+            const capture = createMeetingCapture({ source: 'screen', ...callbacks })
+            await capture.start()
+            voices[0].onended()
+            expect(callbacks.onMicrophoneLost).toHaveBeenLastCalledWith(true)
+            expect(callbacks.onInterrupted).not.toHaveBeenCalled()
+            await jest.advanceTimersByTimeAsync(MICROPHONE_REATTACH_DELAY_MS)
+            expect(voices).toHaveLength(2)
+            expect(callbacks.onMicrophoneLost).toHaveBeenLastCalledWith(false)
+            await capture.stop()
+        } finally {
+            jest.useRealTimers()
+        }
+    })
+
+    test('sharing without sound is refused and gives everything back', async () => {
+        navigator.mediaDevices.getDisplayMedia.mockResolvedValue(streamOf(picture))
+        const callbacks = options()
+        expect(await createMeetingCapture({ source: 'screen', ...callbacks }).start()).toBe(false)
+        expect(callbacks.onError).toHaveBeenCalledWith('no-shared-audio')
+        expect(picture.stop).toHaveBeenCalled()
+        expect(voices[0].stop).toHaveBeenCalled()
+        expect(callbacks.onStopped).toHaveBeenCalledTimes(1)
+    })
+
+    test('a cancelled picker closes the microphone that was opened beside it', async () => {
+        navigator.mediaDevices.getDisplayMedia.mockRejectedValue(
+            Object.assign(new Error('cancelled'), { name: 'NotAllowedError' })
+        )
+        const callbacks = options()
+        expect(await createMeetingCapture({ source: 'screen', ...callbacks }).start()).toBe(false)
+        expect(callbacks.onError).toHaveBeenCalledWith('permission-denied')
+        expect(voices[0].stop).toHaveBeenCalled()
+    })
 })
 
 describe('live level for the recording waveform (AT-3251)', () => {

@@ -1,6 +1,4 @@
 .anna-shell {
-    /* The home indicator's room; see .app-keyboard-visible below. */
-    --anna-safe-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--anna-surface);
     display: flex;
     flex-direction: column;
@@ -9,11 +7,6 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
-}
-/* AT-3397: iOS keeps reporting the home indicator's 34px while the software keyboard covers it, which left
-   that much blank height between the composer and the keyboard. */
-.app-keyboard-visible .anna-shell {
-    --anna-safe-bottom: 0px;
 }
 .anna-shell *:not(.anna-workspace-content, .anna-workspace-content *, .anna-shell-sidebar *) {
     box-sizing: border-box;
@@ -485,18 +478,16 @@
         transparent 100%
     );
 }
-/* AT-3389: with the software keyboard up, height is scarce: an activity card ends 16px above the composer
+/* AT-3389: with the software keyboard up, height is scarce: the last card ends 16px above the composer
    (8px here and the card's own 8px margin) instead of 40px, and the fade shrinks with it so it still
-   starts below the card. AT-3397: "Mark all as read" floats in that room, so it waits until the keyboard
-   is closed. */
-.app-keyboard-visible .anna-conversation > .anna-messages {
+   starts below the card. The "Mark all as read" pill stays over the end of the log, so it keeps the room. */
+.app-keyboard-visible .anna-conversation:not(:has(> .anna-chat-pills > .anna-mark-all-read)) > .anna-messages {
     padding-bottom: 8px;
 }
-.app-keyboard-visible .anna-conversation > .anna-messages-fade::before {
+.app-keyboard-visible
+    .anna-conversation:not(:has(> .anna-chat-pills > .anna-mark-all-read))
+    > .anna-messages-fade::before {
     height: 16px;
-}
-.app-keyboard-visible .anna-chat-pills > .anna-mark-all-read {
-    display: none;
 }
 .anna-open-tasks-badge {
     position: absolute;
@@ -1143,9 +1134,8 @@
 .anna-composer {
     flex: none;
     margin: 0 22px;
-    padding: 0 0 max(8px, var(--anna-safe-bottom));
+    padding: 0 0 max(8px, env(safe-area-inset-bottom));
     container: anna-composer / inline-size;
-    --anna-composer-top: 14px;
 }
 /* A notice above the field takes its room from a long draft, see ANNA_COMPOSER_MAX_HEIGHT. */
 .anna-composer:has(> .anna-muted, > .anna-error) {
@@ -1177,7 +1167,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: var(--anna-composer-top) 12px 10px;
+    padding: 14px 12px 10px;
     border: 1px solid transparent;
     background: var(--anna-surface);
     border-radius: 20px;
@@ -1290,7 +1280,7 @@
 .anna-call-audio {
     position: absolute;
     inset: 0;
-    padding: var(--anna-composer-top) 12px 10px;
+    padding: 14px 12px 10px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -2047,8 +2037,6 @@
     }
     .anna-composer {
         margin: 0 14px;
-        /* AT-3397: the text's 24px line already brings some room above it. */
-        --anna-composer-top: 8px;
     }
     .anna-has-workspace .anna-stage {
         flex: 1;
@@ -3506,7 +3494,7 @@
        composer. Cap it at 12px inside the card (~23px from the screen edge, clearing the home
        indicator) while leaving desktop (inset 0 -> 8px) unchanged (2026-12-15). */
     .anna-zoom-active .anna-composer {
-        padding-bottom: min(12px, max(8px, var(--anna-safe-bottom)));
+        padding-bottom: min(12px, max(8px, env(safe-area-inset-bottom, 0px)));
     }
     .anna-zoom-active:not(.anna-chat-only) .anna-stage {
         margin: 0 10px 10px 0;
@@ -4018,7 +4006,7 @@
     }
     .anna-shell.anna-one-card.anna-chat-only .anna-composer-field,
     .anna-shell.anna-one-card.anna-chat-only .anna-composer-field > .anna-call-audio {
-        padding: 14px 24px max(10px, min(22px, var(--anna-safe-bottom)));
+        padding: 14px 24px max(10px, min(22px, env(safe-area-inset-bottom, 0px)));
     }
     .anna-shell.anna-one-card.anna-chat-only .anna-composer-field {
         border-width: 0;
