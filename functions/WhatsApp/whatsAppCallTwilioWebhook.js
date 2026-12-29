@@ -87,8 +87,10 @@ function validateTwilioRequest(req, webhookUrl) {
 }
 
 function buildSipTwiML({ openAiProjectId, routingToken, statusCallbackUrl }) {
+    // transport=tls encrypts only the signaling. secure=true makes Twilio send the audio as SRTP,
+    // without which GPT-Live refuses the call with `srtp_required` (AT-3405).
     const sipUri =
-        `sip:${encodeURIComponent(openAiProjectId)}@sip.api.openai.com;transport=tls` +
+        `sip:${encodeURIComponent(openAiProjectId)}@sip.api.openai.com;transport=tls;secure=true` +
         `?x-alldone-route=${encodeURIComponent(routingToken)}`
     const response = new twilio.twiml.VoiceResponse()
     const dial = response.dial({

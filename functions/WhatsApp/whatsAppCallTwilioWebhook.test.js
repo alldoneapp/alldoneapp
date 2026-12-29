@@ -52,13 +52,15 @@ describe('WhatsApp call Twilio routing', () => {
         getWhatsAppCallConfig.mockReturnValue({ twilioStatusCallbackUrl: 'https://example.test/status' })
     })
 
-    test('builds TLS SIP TwiML with an opaque custom header and no recording', () => {
+    test('builds TLS and SRTP SIP TwiML with an opaque custom header and no recording', () => {
         const xml = buildSipTwiML({
             openAiProjectId: 'project-123',
             routingToken: 'opaque-route',
             statusCallbackUrl: 'https://example.test/status',
         })
-        expect(xml).toContain('sip:project-123@sip.api.openai.com;transport=tls?x-alldone-route=opaque-route')
+        expect(xml).toContain(
+            'sip:project-123@sip.api.openai.com;transport=tls;secure=true?x-alldone-route=opaque-route'
+        )
         expect(xml).toContain('statusCallback="https://example.test/status"')
         expect(xml).not.toContain('record=')
         expect(xml).not.toContain('<Record')
