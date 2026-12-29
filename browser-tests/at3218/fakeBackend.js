@@ -18,6 +18,19 @@ const overrides = {
     // Simulated transcribeMeetingAudio: window.__service = 'ok' | 'unavailable' | 'internal' | 'offline'
     runHttpsCallableFunction: async (name, data) => {
         window.__calls = window.__calls || []
+        // The real callable (AT-3341): merges the save into the stored note, returns what it lacked.
+        if (name === 'saveNoteContent') {
+            window.__calls.push({ name })
+            await new Promise(resolve => setTimeout(resolve, 80))
+            if (window.__upload === 'fail')
+                throw Object.assign(new Error('unavailable'), { code: 'functions/unavailable' })
+            const Y = require('yjs')
+            const sent = Uint8Array.from(atob(data.content), character => character.charCodeAt(0))
+            const stored = readNote() || Y.encodeStateAsUpdate(new Y.Doc())
+            const missing = Y.diffUpdate(stored, Y.encodeStateVectorFromUpdate(sent))
+            writeNote(Y.mergeUpdates([stored, sent]))
+            return { changed: true, missing: btoa(String.fromCharCode(...missing)) }
+        }
         const mode = window.__service || 'ok'
         window.__calls.push({ name, sessionId: data && data.sessionId, chunkIndex: data && data.chunkIndex, mode })
         await new Promise(resolve => setTimeout(resolve, 150))
@@ -26,11 +39,14 @@ const overrides = {
         return { text: `Transkript ${String(data.sessionId).slice(0, 4)} Block ${data.chunkIndex}.` }
     },
     // Canonical Storage copy of the note (in memory). window.__upload = 'ok' | 'fail'
-    setNoteData: async (projectId, noteId, update) => {
+    setNoteData: async (projectId, noteId, update, ...rest) => {
         window.__uploads = (window.__uploads || 0) + 1
         await new Promise(resolve => setTimeout(resolve, 80))
         if (window.__upload === 'fail') return false
-        writeNote(update)
+        const stored = readNote()
+        writeNote(stored ? require('yjs').mergeUpdates([stored, update]) : update)
+        // As the real one: this browser no longer holds text the server lacks.
+        window.__clearPendingNoteUpload(noteId, rest.at(-1)?.pendingRevision)
         return true
     },
     getNoteData: async () => {

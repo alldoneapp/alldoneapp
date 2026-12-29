@@ -27,6 +27,7 @@ import ConnectionStateToast from './FloatModals/ConnectionStateToast'
 import ShellUpdateNotice from './FloatModals/ShellUpdateNotice'
 import DictationTaskRecoveryModal from './FloatModals/RichCreateTaskModal/DictationTaskRecoveryModal'
 import { useAnnaMode } from '../../utils/annaMode'
+import MeetingRecordingBar from '../MeetingRecording/MeetingRecordingBar'
 
 export default function GlobalModalsContainerApp() {
     const dispatch = useDispatch()
@@ -121,6 +122,10 @@ export default function GlobalModalsContainerApp() {
                 belongs in the app, is hidden behind the chat or only a part of the window (Both). */}
             <WorkspaceOverlayLayer fullWindow>
                 {showGlobalSearchPopup && assistantMode && <GlobalSearchModal />}
+            </WorkspaceOverlayLayer>
+            {/* A recording goes on wherever the user is, the assistant included (AT-3398). */}
+            <WorkspaceOverlayLayer fullWindow>
+                <MeetingRecordingBar />
             </WorkspaceOverlayLayer>
             {/* The whole app waits for the switch, the assistant included. Last, so it covers the rest. */}
             <WorkspaceOverlayLayer fullWindow>

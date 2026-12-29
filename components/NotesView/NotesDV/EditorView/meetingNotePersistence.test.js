@@ -234,3 +234,17 @@ test('a failure before the insertion still throws and leaves no marker behind', 
     expect(state.document.getMap('meeting-transcription-chunks').has(chunk.id)).toBe(false)
     state.close()
 })
+
+test('text below the heading of a tab recording is not part of the heading (AT-3398)', () => {
+    const state = setup()
+    state.editor.setText('Before\n')
+    state.editor.insertText(0, 'Heading', 'user')
+    state.editor.insertText(7, '\n', { header: 1 }, 'user')
+    const insertionTarget = createMeetingInsertionTarget({ ...state, index: 8 })
+    insertMeetingTranscript({ ...state, chunk: recordingChunk(insertionTarget, 0, 'One.') })
+    insertMeetingTranscript({ ...state, chunk: recordingChunk(insertionTarget, 1, 'Two.') })
+    expect(state.editor.getText()).toBe('Heading\nOne. Two. Before\n')
+    expect(state.editor.getFormat(1)).toEqual({ header: 1 })
+    expect(state.editor.getFormat(10)).toEqual({})
+    state.close()
+})
