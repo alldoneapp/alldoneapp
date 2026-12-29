@@ -9,9 +9,9 @@ import { subscribePageHidden } from '../appResume'
  * - Safari puts a dialog over the page ("Open in Gmail?", or "address is invalid" without the app).
  *   The page loses the focus but stays visible, for as long as the user takes. The wait therefore
  *   starts again when the focus comes back.
- * - In the shell nothing at all happens without the app, and the page does not notice a system dialog.
- *   The fallback must navigate there instead of calling `window.open`: Capacitor drops a navigation
- *   while the app is inactive, so it cannot open the browser underneath a dialog.
+ * - The shell's page notices neither a missing app nor the dialog iOS shows before the first opening,
+ *   so there this can fire while the user is still being asked. `openEmailLink` therefore asks the
+ *   shell first and comes here only on shells built before `GmailAppPlugin`.
  */
 export const APP_LINK_FALLBACK_DELAY_MS = 3000
 

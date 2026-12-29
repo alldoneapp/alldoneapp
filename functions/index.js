@@ -3442,6 +3442,19 @@ exports.roadmapSource = onRequest(
     }
 )
 
+// Tasks alldone.team creates in the linked alldone.app account, signed by alldone.team's Functions.
+exports.teamTasks = onRequest(
+    {
+        timeoutSeconds: 60,
+        memory: '512MiB',
+        region: 'europe-west1',
+    },
+    async (req, res) => {
+        const { handleTeamTasks } = require('./Tasks/teamTasksApi')
+        return await handleTeamTasks(req, res)
+    }
+)
+
 // The Mac app's local autocomplete "Writer:" profile. Firestore reads only, no model call.
 exports.menubarAutocompleteProfile = onRequest(
     {
