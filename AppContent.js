@@ -62,6 +62,7 @@ import { ensureIosShareExtensionCredential } from './utils/iosShareExtensionCred
 import { ensureIosWidgetCredential } from './utils/iosWidgetCredential'
 import keepIosWatchCredential from './utils/iosWatchCredential'
 import watchIosWidgetLaunches from './utils/iosWidgetLaunch'
+import watchIosPushTaps from './utils/iosPushTaps'
 import watchIosMeetingRecordings from './utils/iosMeetingRecorder'
 import { runBootIntegrityCheck } from './utils/InitialLoad/bootIntegrityHealer'
 import useDeferredStartupWork, { useInitialTaskDataPublished } from './hooks/useDeferredStartupWork'
@@ -488,6 +489,12 @@ export default function AppContent() {
     useEffect(() => {
         if (!loggedIn || !processedInitialURL) return undefined
         return watchIosWidgetLaunches()
+    }, [loggedIn, processedInitialURL])
+
+    // A tap on an iOS notification.
+    useEffect(() => {
+        if (!loggedIn || !processedInitialURL) return undefined
+        return watchIosPushTaps()
     }, [loggedIn, processedInitialURL])
 
     // Meetings the iPhone recorded without the app, once the projects are known.

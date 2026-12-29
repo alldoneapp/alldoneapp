@@ -5,6 +5,8 @@ const {
     safelySyncHeartbeatSchedules,
 } = require('../Assistant/assistantHeartbeatSchedule')
 const { FieldValue } = require('firebase-admin/firestore')
+const { deleteIosPushTokensOfUser } = require('../PushNotifications/iosPushTokens')
+const { deletePushDeliveryState } = require('../PushNotifications/redPushDelivery')
 
 const processPremiumStatusPaidByOtherUser = async (userId, admin) => {
     const userSubscription = (await admin.firestore().doc(`subscriptionsPaidByOtherUser/${userId}`).get()).data()
@@ -38,6 +40,8 @@ const onDeleteUser = async user => {
     const promises = []
     promises.push(deleteUserDataFromAlldone(user.uid, admin))
     promises.push(deleteUserRecord(user.uid, user))
+    promises.push(deleteIosPushTokensOfUser(admin.firestore(), user.uid))
+    promises.push(deletePushDeliveryState(admin.firestore(), user.uid))
     promises.push(
         safelySyncHeartbeatSchedules(() => deleteHeartbeatSchedulesForUser(user.uid), {
             source: 'user_deleted',
