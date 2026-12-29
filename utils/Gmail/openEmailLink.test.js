@@ -72,14 +72,46 @@ describe('openAppLinkWithFallback', () => {
 })
 
 describe('openEmailLink', () => {
-    test('away from iOS the email opens as a web link in a new tab', () => {
-        openEmailLink({ gmailEmail: 'me@example.com', messageId: '1a2b', threadId: '1a2b' })
+    const EMAIL = { gmailEmail: 'me@example.com', messageId: '1a2b', threadId: '1a2b' }
+    const runOn = userAgent => jest.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+    let navigate
+    beforeEach(() => {
+        navigate = jest.fn()
+        openUrlInNewTab.mockClear()
+    })
+    afterEach(() => jest.restoreAllMocks())
+
+    test('on the desktop the email opens as a web link in a new tab', () => {
+        openEmailLink(EMAIL, { navigate })
+        expect(openUrlInNewTab).toHaveBeenCalledWith(expect.stringContaining('mail.google.com'))
+        expect(navigate).not.toHaveBeenCalled()
+    })
+
+    test('on Android the browser gets one link and handles the missing app itself', () => {
+        runOn('Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/148 Mobile')
+        openEmailLink(EMAIL, { navigate })
+        jest.advanceTimersByTime(APP_LINK_FALLBACK_DELAY_MS * 2)
+        expect(navigate.mock.calls).toEqual([[expect.stringMatching(/^intent:.*package=com\.google\.android\.gm;/)]])
+        expect(openUrlInNewTab).not.toHaveBeenCalled()
+    })
+
+    test('on the iPhone the Gmail app, then the web link when it did not take over', () => {
+        runOn('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)')
+        openEmailLink(EMAIL, { navigate })
+        expect(navigate.mock.calls).toEqual([[expect.stringMatching(/^googlegmail:/)]])
+        jest.advanceTimersByTime(APP_LINK_FALLBACK_DELAY_MS)
+        expect(navigate).toHaveBeenLastCalledWith(expect.stringMatching(/^https:\/\/mail\.google\.com/))
+    })
+
+    test('a phone without a thread id still gets the web link', () => {
+        runOn('Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/148 Mobile')
+        openEmailLink({ ...EMAIL, threadId: undefined }, { navigate })
         expect(openUrlInNewTab).toHaveBeenCalledWith(expect.stringContaining('mail.google.com'))
     })
 
     test('nothing to open, nothing opened', () => {
-        openUrlInNewTab.mockClear()
-        openEmailLink({})
+        openEmailLink({}, { navigate })
         expect(openUrlInNewTab).not.toHaveBeenCalled()
+        expect(navigate).not.toHaveBeenCalled()
     })
 })

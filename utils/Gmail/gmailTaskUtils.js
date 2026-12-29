@@ -78,12 +78,15 @@ function isIosRuntime(runtime = {}) {
     return /iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1)
 }
 
-export function shouldUseDirectGmailUrl(runtime = {}) {
+function isAndroidRuntime(runtime = {}) {
     const platform = runtime.platform || 'web'
     const userAgent = runtime.userAgent ?? getBrowserRuntime().userAgent ?? ''
 
-    if (platform === 'android' || isIosRuntime(runtime)) return true
-    return platform === 'web' && /Android/i.test(userAgent)
+    return platform === 'android' || (platform === 'web' && /Android/i.test(userAgent))
+}
+
+export function shouldUseDirectGmailUrl(runtime = {}) {
+    return isAndroidRuntime(runtime) || isIosRuntime(runtime)
 }
 
 function getDirectGmailUrl(url, gmailEmail) {
@@ -159,20 +162,44 @@ function toGmailAppThreadNumber(threadId) {
     return /^[0-9a-f]{1,16}$/i.test(id) ? BigInt(`0x${id}`).toString(10) : ''
 }
 
-// AT-3400: the link that opens the email's conversation in the Gmail app on iPhone and iPad, or null.
-// The app claims no https://mail.google.com links, so those open Gmail's mobile website, which shows
-// the inbox. Google does not document this format; `thread-f:` plus the account address was confirmed
-// on a real iPhone (12/2026). It opens the conversation, not one message in it. The thread must be the
-// linked message's own: a collection to-do (AT-3135) holds emails of several threads.
-export function getGmailIosAppUrl(taskOrGmailData, runtime = {}) {
+// The mailbox and conversation behind an email, in the form the Gmail app takes, or null. The thread must
+// be the linked message's own: a collection to-do (AT-3135) holds emails of several threads.
+function getGmailAppConversation(taskOrGmailData) {
     const gmailData = getGmailTaskData(taskOrGmailData)
-    if (!gmailData || gmailData.provider === PROVIDER_MICROSOFT || !isIosRuntime(runtime)) return null
+    if (!gmailData || gmailData.provider === PROVIDER_MICROSOFT) return null
 
     const gmailEmail = String(gmailData.gmailEmail || gmailData.email || '').trim()
     const thread = toGmailAppThreadNumber(getEmailTaskLinkMessage(gmailData).threadId)
-    if (!gmailEmail || !thread) return null
+    return gmailEmail && thread ? { account: encodeURIComponent(gmailEmail), thread: `thread-f:${thread}` } : null
+}
 
-    return `googlegmail://conversation/?conversationID=thread-f:${thread}&account=${encodeURIComponent(gmailEmail)}`
+// AT-3400: the link that opens the email's conversation in the Gmail app on iPhone and iPad, or null.
+// The app claims no https://mail.google.com links, so those open Gmail's mobile website, which shows
+// the inbox. Google does not document this format; `thread-f:` plus the account address was confirmed
+// on a real iPhone (12/2026). It opens the conversation, not one message in it.
+export function getGmailIosAppUrl(taskOrGmailData, runtime = {}) {
+    const conversation = isIosRuntime(runtime) ? getGmailAppConversation(taskOrGmailData) : null
+    if (!conversation) return null
+
+    return `googlegmail://conversation/?conversationID=${conversation.thread}&account=${conversation.account}`
+}
+
+// AT-3400: the same for Android. The Gmail app claims no https://mail.google.com links there either, but
+// it does take gmail.app.goo.gl links, and reads `account` and the `th` of the wrapped link when `tf` is
+// `cv`. Undocumented; read from the app itself (2026.05.11). The intent must name the Gmail app: Play
+// services claims *.app.goo.gl too and hands the link to the browser. The browser opens the web link on
+// its own when the Gmail app is missing.
+export function getGmailAndroidAppUrl(taskOrGmailData, runtime = {}) {
+    const conversation = isAndroidRuntime(runtime) ? getGmailAppConversation(taskOrGmailData) : null
+    if (!conversation) return null
+
+    const wrapped = `https://mail.google.com/mail/mu/mp/?tf=cv#cv/th=${encodeURIComponent(`#${conversation.thread}`)}`
+    const webUrl = getGmailTaskWebUrl(taskOrGmailData, runtime)
+    return (
+        `intent://gmail.app.goo.gl/?link=${encodeURIComponent(wrapped)}&tf=cv&account=${conversation.account}` +
+        '#Intent;scheme=https;package=com.google.android.gm;' +
+        `S.browser_fallback_url=${encodeURIComponent(webUrl)};end`
+    )
 }
 
 // The Gmail data a chip needs to open an email conversation topic's whole thread. Gmail's
