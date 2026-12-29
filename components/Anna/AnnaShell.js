@@ -738,7 +738,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         setSurface('alldone')
         navigateToHome(dispatch)
     }, [splitSideBySide, goHome, dispatch])
-    // The pill's focus task, or a task picked in its preview: that list scrolls to the task once its row is there.
+    // A task picked in it scrolls that list to the task once its row is there.
     const focusTaskScroll = useRef(null)
     useEffect(() => () => focusTaskScroll.current?.(), [])
     const showFocusTask = useCallback(
@@ -1548,6 +1548,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             openAssistantHome()
             setComposeRequest({ id: Date.now(), projectId: user.defaultProjectId, action })
         },
+        openTaskInList: showFocusTask,
     }
     useLayoutEffect(
         () =>
@@ -1556,6 +1557,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 openAssistant: () => homeBridge.current.openAssistant(),
                 leaveChat: () => homeBridge.current.leaveChat(),
                 composeMessage: action => homeBridge.current.composeMessage(action),
+                openTaskInList: target => homeBridge.current.openTaskInList(target),
             }),
         []
     )

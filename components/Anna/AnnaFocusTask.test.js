@@ -186,51 +186,22 @@ describe('the focus task in the assistant header', () => {
         expect(preview()).toBeNull()
     })
 
-    // AT-3403: on touch there is no preview, so the pill itself has to lead to the task it shows.
-    it.each(['mouse', 'touch'])('leads straight to its focus task in the list on a %s press', pointerType => {
+    it('goes straight to the task list on a click or tap, without the preview', () => {
         render(FOCUSED)
-        pointer('pointerover', pill(), pointerType)
+        pointer('pointerover', pill())
         act(() => pill().click())
-        expect(onOpen.mock.calls).toEqual([[{ taskId: 't1', projectId: 'p1' }]])
-        expect(onShowAll).not.toHaveBeenCalled()
-        // It already is the focus task.
-        expect(updateFocusedTask).not.toHaveBeenCalled()
+        expect(onShowAll).toHaveBeenCalledTimes(1)
         wait(1000)
         expect(preview()).toBeNull()
-    })
 
-    it('never opens the preview for a finger, and closes it when the pill is clicked', () => {
-        render(FOCUSED)
         pointer('pointerover', pill(), 'touch')
         wait(1000)
         expect(preview()).toBeNull()
 
         openPreview()
         act(() => pill().click())
-        expect(onOpen).toHaveBeenCalledTimes(1)
+        expect(onShowAll).toHaveBeenCalledTimes(2)
         expect(preview()).toBeNull()
-    })
-
-    it.each([
-        ['there is no focus task', {}],
-        ['the focus task is not loaded yet', { ...FOCUSED, taskInFocus: null }],
-        ['the focus task is done', { ...FOCUSED, taskInFocus: { ...FOCUSED.taskInFocus, done: true } }],
-    ])('opens the task list alone while %s', (_name, state) => {
-        render(state)
-        act(() => pill().click())
-        expect(onShowAll).toHaveBeenCalledTimes(1)
-        expect(onOpen).not.toHaveBeenCalled()
-    })
-
-    it('opens the task list alone while another focus task is searched', async () => {
-        pickDifferentFocusTask.mockReturnValue(new Promise(() => {}))
-        render(FOCUSED)
-        openPreview()
-        await act(async () => reroll().click())
-        expect(rolling()).toBeTruthy()
-        act(() => pill().click())
-        expect(onShowAll).toHaveBeenCalledTimes(1)
-        expect(onOpen).not.toHaveBeenCalled()
     })
 
     it('ignores a mouse that only passes, and stays open on the way into the preview', () => {

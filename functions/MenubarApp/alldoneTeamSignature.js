@@ -3,8 +3,8 @@
 // Server-to-server calls from alldone.team's Functions are signed with one shared secret:
 //   x-alldone-timestamp: Unix seconds
 //   x-alldone-signature: hex HMAC-SHA256 of `${timestamp}.${rawBody}`
-// Used by the Gold webhook (POST /api/menubar/gold), the Roadmap Creator's Alldone source
-// (POST /api/roadmap/source) and tasks made on alldone.team (POST /api/team/tasks).
+// Used by the Gold webhook (POST /api/menubar/gold) and the Roadmap Creator's Alldone source
+// (POST /api/roadmap/source).
 
 const crypto = require('crypto')
 

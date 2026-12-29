@@ -52,8 +52,7 @@ const reelName = name => annaActivityPreview(name || '', 80)
  * "Tasks today".
  *
  * The mouse over it unfolds the preview (AnnaTasksPreview); a click or tap goes straight to the task list of
- * All projects, at the focus task the pill shows (`onOpen`, AT-3403), else at its top (`onShowAll`). From the
- * keyboard the arrow down opens the preview, Enter the list. In it: the focus task and the next five tasks as the task list shows them, the buttons to
+ * All projects (`onShowAll`). From the keyboard the arrow down opens the preview, Enter the list. In it: the focus task and the next five tasks as the task list shows them, the buttons to
  * pick a focus task or another one, and the way to the whole list (`onShowAll`). A task there calls
  * `onOpen({ taskId, projectId })` and becomes the focus task (`updateFocusedTask`, like the list's focus button): AnnaShell leaves the chat for the app's open task list and scrolls it
  * to the task. Its link's own target is the task, for a modified click (a new tab); AnnaShell's link
@@ -118,13 +117,6 @@ export default function AnnaFocusTask({ amount = 0, onOpen, onShowAll, getViewpo
     const showAll = () => {
         closePreview()
         onShowAll?.()
-    }
-    // AT-3403: the pill names the focus task, so it leads to it. On touch it is the only way there, the preview
-    // needs a mouse. While another one is searched the pill shows no settled task, so only the list opens.
-    const openFromPill = () => {
-        if (!focused || phase === 'rolling') return showAll()
-        closePreview()
-        onOpen?.({ taskId: focused.id, projectId: focusProjectId })
     }
     useEscapeKey(closeWithKeyboard, { enabled: open })
     // Opened with the arrow key, the preview takes the focus; under the mouse it leaves it where it is.
@@ -396,7 +388,7 @@ export default function AnnaFocusTask({ amount = 0, onOpen, onShowAll, getViewpo
                         openedByKeyboard.current = true
                         setPreviewOpen(true)
                     }}
-                    onClick={openFromPill}
+                    onClick={showAll}
                 >
                     {renderContent()}
                     <span className={`anna-tasks-today-count${amount === 0 ? ' anna-tasks-today-count-empty' : ''}`}>

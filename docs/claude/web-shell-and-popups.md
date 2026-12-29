@@ -734,19 +734,13 @@ notes below.
   task pill, the round button over the chat and, for app-first people, Home.
 - **One pill for "Tasks today" and the focus task** (`AnnaFocusTask`, 2026-12-28): focus icon, project
   tag, task name, the number of open tasks today, chevron; "Tasks today" without a focus task. **The mouse
-  over it unfolds the preview, a click goes straight to All projects** (Karsten, same day; the click
-  used to open the preview), **and scrolls to the focus task it shows** (AT-3403, below). It opens after 120ms and closes 250ms after the mouse left both. A tap
+  over it unfolds the preview, a click goes straight to All projects** (`onShowAll`, Karsten, same day; the click
+  used to open the preview). It opens after 120ms and closes 250ms after the mouse left both. A tap
   has no hover, so on touch it always goes to the list and the chevron is hidden (`hover: none`); from the
   keyboard the arrow down opens the preview. The preview `AnnaTasksPreview`: the focus task and the next five tasks (without a focus task the
   first five), the buttons to pick a focus task or another one, and "Show all" (`goHome`). A task
   there becomes the focus task (`updateFocusedTask`, like the list's focus button) and opens in the list at its
   row (below).
-    - **The pill leads to its focus task (AT-3403, 2026-12-29).** The first version opened only the list
-      (`onShowAll`) and left the scroll to the preview's rows, which need a mouse, so on iOS nothing ever scrolled.
-      Now a click or tap calls `onOpen` with the focus task, on touch and desktop alike (decided with Karsten).
-      Only the list opens without a settled focus task (none, not loaded, done, another one being searched) and
-      from "Show all". Pinned by `AnnaFocusTask.test.js` and `browser-tests/at3403` (iPhone sizes, Duo, desktop;
-      Chromium and WebKit, not a device).
     - **Order and grouping are the task list's** (All projects): `todayTasksPreview.js` puts the list's own
       helpers together (`getProjectIdsForAllProjectsTasks`, `sortGoalTasksGorups`, `pinSectionToTop`,
       `sortTasksByPriority`, `buildWorkflowTaskGroups`, `buildChronologicalCalendarRuns`). Change the
@@ -760,7 +754,9 @@ notes below.
     - The text is 13px/500/18px (AT-3374). A header button's `font-*` needs a selector longer than a single
       class: `.anna-shell button { font: inherit }` beats that, and the text falls back to the browser's 16px.
     - The iOS widget shows the same list, so the logic lives in `functions/shared/todayTasks/` and
-      `todayTasksPreview.js` wraps it (PT-5866, `todayTasksPreviewParity.test.js`).
+      `todayTasksPreview.js` wraps it (PT-5866, `todayTasksPreviewParity.test.js`). A task tapped there does what
+      one in the preview does (`openTaskInList` in `annaHomeBridge.js`, `utils/iosWidgetLaunch.js`); it waits for the
+      project's users, without which `updateFocusedTask` silently does nothing.
     - Pinned by `AnnaFocusTask.test.js`, `AnnaTasksPreview.test.js`, `todayTasksPreview.test.js`,
       `useTodayTasksPreview.test.js` and `annaPhoneHeader.test.js`.
 - Pinned by "the saved home mode (AT-3356)" in `AnnaShell.test.js`, `homeMode.test.js`,

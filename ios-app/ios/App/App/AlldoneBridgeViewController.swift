@@ -11,7 +11,6 @@ final class AlldoneBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(IosWatchPlugin())
         if #available(iOS 26.0, *) { bridge?.registerPluginInstance(IosMeetingRecorderPlugin()) }
         bridge?.registerPluginInstance(CallAudioSessionPlugin())
-        bridge?.registerPluginInstance(GmailAppPlugin())
         bridge?.registerPluginInstance(
             AppAppearancePlugin(readStatusBar: { [weak self] in
                 self?.statusColumnInsetObserver.refreshAndRead() ?? .init()
