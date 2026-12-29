@@ -197,7 +197,7 @@ ticking a task); that is why it is a `Toggle` whose intent looks at the real sta
 ## Apple Watch app (PT-5870)
 
 The `AlldoneWatch` target (SwiftUI, watchOS 26+) is embedded in the iPhone app and installed with it. It
-shows today's tasks with the focus task on top, and ticks them. Above them are the three buttons of the small
+shows today's tasks with their number in the title and the focus task on top, and ticks them. Above them are the three buttons of the small
 Home Screen widget (`QuickActions.swift`): write to the assistant, record a meeting, add a task. No complications
 yet. watchOS has no web view, so nothing of the web app runs there and all of it is native.
 

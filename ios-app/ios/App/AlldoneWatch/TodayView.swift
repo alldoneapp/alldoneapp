@@ -11,7 +11,7 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Today")
+                .navigationTitle(title)
                 .navigationDestination(isPresented: $isChatShown) { ChatView(model: chat, outbox: outbox) }
         }
         // Messages may have come or been read meanwhile.
@@ -27,6 +27,14 @@ struct TodayView: View {
                 Alert(title: Text("Complete this task in Alldone on your iPhone."))
             }
         }
+    }
+
+    /// With the number of open tasks, which so needs no row of its own.
+    private var title: Text {
+        if case let .tasks(snapshot, _) = model.state, snapshot.openToday > 0 {
+            return Text("\(snapshot.openToday) today")
+        }
+        return Text("Today")
     }
 
     /// Also without the tasks: a meeting does not wait for the network.
@@ -124,8 +132,6 @@ private struct TaskList: View {
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
-            } else {
-                Text("\(snapshot.openToday) open today").modifier(NoteRow())
             }
             ForEach(waitingTasks) { task in
                 VStack(alignment: .leading, spacing: 4) {

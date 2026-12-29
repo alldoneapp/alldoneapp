@@ -17,22 +17,6 @@
         }
       }
     },
-    "%lld open today" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld heute offen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld para hoy"
-          }
-        }
-      }
-    },
     "%lld recordings waiting for your iPhone" : {
       "localizations" : {
         "de" : {
@@ -87,6 +71,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld heute"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld hoy"
           }
         }
       }
