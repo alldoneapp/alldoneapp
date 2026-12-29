@@ -300,6 +300,9 @@ own chat with the default assistant. `iosWidgetActions` writes exactly two thing
 a task the user could tick themself (`taskCompletion.js`; workflow and other special cases are refused and
 open the app), and it posts a dictated message into that chat, at the user's Gold cost. Do not add further
 actions without the same question: what can someone do with a token taken from an unlocked phone?
+The Apple Watch app (PT-5870) uses a widget token too, minted for its own installation ID and sent over
+WatchConnectivity, so everything here also holds for a token taken from a watch. `WatchHandover` checks the
+endpoint with the same `WidgetEndpointPolicy` before the watch stores it.
 The `alldone-widget://` links work without the scheme being
 registered in Info.plist, and it must stay unregistered: otherwise any website or app could start a recording.
 

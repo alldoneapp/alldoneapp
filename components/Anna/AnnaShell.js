@@ -72,7 +72,6 @@ import {
     withAnnaLayout,
 } from '../../utils/annaMode'
 import { whenSheetHistoryUnwound } from '../../utils/sheetHistoryLayers'
-import { setWorkspaceReveal } from '../../utils/workspaceReveal'
 import { isGlobalSearchButtonEvent } from '../GlobalSearchAlgolia/globalSearchButton'
 import { registerAnnaSearchResults } from './annaSearchResultBridge'
 import { registerAnnaHome } from './annaHomeBridge'
@@ -820,8 +819,6 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         // From the chat alone (its "View Premium") Alldone opens beside it.
         if (!visibleWorkspace) bringScreenForward()
     }, [active, visibleWorkspace, surface, bringScreenForward])
-    // The recording bar lies over the assistant and leads to its note (AT-3398).
-    useEffect(() => setWorkspaceReveal(showAlldoneNavigation), [showAlldoneNavigation])
     // The chat alone starts with the chat in front, however it was entered.
     const previousLayout = useRef(layoutMode)
     useLayoutEffect(() => {

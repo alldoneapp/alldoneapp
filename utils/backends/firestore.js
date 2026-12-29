@@ -77,9 +77,11 @@ import { registerRamblerWarmupRunner } from '../ramblerWarmup'
 import { isBrowserOffline } from '../connectionState'
 import {
     getIosShareExtensionPlugin,
+    getIosWatchPlugin,
     getIosWidgetPlugin,
     getNativeGoogleAuthPlugin,
     invalidateIosShareCredentialProvisioning,
+    invalidateIosWatchCredentialProvisioning,
     invalidateIosWidgetCredentialProvisioning,
     isCapacitorShell,
 } from '../CapacitorShell'
@@ -3366,7 +3368,8 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
     setAnalyticsUser(null)
     invalidateIosShareCredentialProvisioning()
     invalidateIosWidgetCredentialProvisioning()
-    // The share extension and the Home Screen widget each hold a scoped token of this account.
+    invalidateIosWatchCredentialProvisioning()
+    // The share extension, the Home Screen widget and the Apple Watch each hold a scoped token of this account.
     const clearNativeCredential = async (plugin, revokeFunctionName) => {
         if (!plugin) return
         try {
@@ -3383,7 +3386,7 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
         }
     }
 
-    const { releasePushToken, clearAccountLocalData, withTimeout } = require('./logoutCleanup')
+    const { releasePushToken, clearAccountLocalData } = require('./logoutCleanup')
     const currentUser = firebase.auth().currentUser
     const releaseToken = () =>
         currentUser && !currentUser.isAnonymous && !shouldUseFirebaseEmulators()
@@ -3403,15 +3406,12 @@ export function logoutWeb(onComplete, { clearLocalData = true } = {}) {
               })
             : Promise.resolve()
 
-    // A meeting recording goes on across the whole app (AT-3398). Its audio stays in this browser and
-    // reaches its note after the next sign-in.
-    const endMeetingRecording = () => withTimeout(() => require('../meetingRecorderService').default.shutdown())
-
     Promise.all([
         releaseToken().catch(() => null),
-        endMeetingRecording(),
         clearNativeCredential(getIosShareExtensionPlugin(), 'revokeIosShareExtensionToken'),
         clearNativeCredential(getIosWidgetPlugin(), 'revokeIosWidgetToken'),
+        // The same kind of token, minted for the watch's own installation ID.
+        clearNativeCredential(getIosWatchPlugin(), 'revokeIosWidgetToken'),
     ])
         .finally(() => firebase.auth().signOut())
         .then(() => clearLocal().catch(() => null))

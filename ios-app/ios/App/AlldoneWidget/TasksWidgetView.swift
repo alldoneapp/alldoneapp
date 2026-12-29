@@ -597,22 +597,6 @@ private struct AccessoryView: View {
     }
 }
 
-// MARK: - Colors
-
-extension Color {
-    /// Themes/Colors.js Primary100.
-    static let alldoneBlue = Color(red: 0, green: 127 / 255, blue: 1)
-
-    init?(hex: String?) {
-        guard let hex, hex.hasPrefix("#"), hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else { return nil }
-        self.init(
-            red: Double(value >> 16 & 0xFF) / 255,
-            green: Double(value >> 8 & 0xFF) / 255,
-            blue: Double(value & 0xFF) / 255
-        )
-    }
-}
-
 private extension TasksSnapshot {
     /// From the focus task on, as in the list.
     var firstTasks: ArraySlice<WidgetTask> {

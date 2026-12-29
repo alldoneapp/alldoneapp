@@ -487,21 +487,6 @@ export async function setNoteData(
     return contentUploaded
 }
 
-/**
- * A transcript reached the stored note while no editor had it open (AT-3398): it counts as this user's
- * edit, like the same text inserted by the editor. The preview needs the editor and stays as it is.
- */
-export const recordNoteTranscription = async (projectId, noteId) => {
-    try {
-        await Promise.all([
-            updateNoteData(projectId, noteId, { uploadsRevision: getId() }, null),
-            updateNotesEditedDailyList(projectId, noteId),
-        ])
-    } catch (error) {
-        console.warn('Could not record the transcription as an edit of the note:', error)
-    }
-}
-
 export const updateNoteLastCommentData = async (projectId, noteId, lastComment, lastCommentType) => {
     getDb()
         .doc(`noteItems/${projectId}/notes/${noteId}`)

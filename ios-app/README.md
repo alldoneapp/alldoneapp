@@ -142,7 +142,45 @@ task, chat and microphone, ticking a task, the project filter, joining a meeting
 and from Control Center, a failed send and its retry, and sharing a link, a text, photos and a PDF. Not
 verified: a real device, the deployed functions, the sign-in handing over the token, the arrival of a widget
 push (the simulator cannot receive one), the Action Button, tinted Home Screens. Once the simulator showed
-the old picture for a while after a tick; check on a device that the list updates at once.
+the old picture for a while after a tick; check on a device that the list updates at once. Seen again on
+2026-12-29: the widget had fetched the new list a second after the tick, but still drew the old one a minute later.
+
+## Apple Watch app (PT-5870)
+
+The `AlldoneWatch` target (SwiftUI, watchOS 26+) is embedded in the iPhone app and installed with it. It
+shows today's tasks with the focus task on top, and ticks them. No assistant and no complications yet.
+watchOS has no web view, so nothing of the web app runs there.
+
+- **Sign-in.** The watch has none. The signed-in web app fetches a token for it with `mintIosWidgetToken`
+  (`utils/iosWatchCredential.js`), under an installation ID of its own, so that the watch and the widgets are
+  revoked separately. `IosWatchPlugin` stores it, `WatchLink` sends it over WatchConnectivity (App Groups do
+  not reach the watch) and `AlldoneWatch/PhoneLink.swift` keeps it. Only phones whose watch has the app
+  fetch one. Logout revokes and clears it on both.
+- **A token is missing or refused (401).** The watch asks the phone, which iOS starts in the background for
+  this. If the phone has no valid one either, the web app fetches it when it is opened next.
+- **Tasks.** The watch calls `iosWidgetTasks` (with `tasksOnly`, which skips meetings and chat) and
+  `iosWidgetActions` (`completeTask`) itself, also without the phone nearby. Tasks that ask something when
+  completed, such as meetings and workflow steps, have a dashed circle and are completed on the iPhone.
+- **Shared code** is in `WidgetShared/`: `TasksSnapshot.swift` (the answer), `WidgetEndpoint.swift` (calls
+  and allowed endpoints), `WatchHandover.swift` (what phone and watch say to each other).
+
+Building the App scheme builds the watch app too and needs the watchOS SDK. To run it, install the watchOS
+simulator (Xcode > Settings > Components). Before an archive can be signed, register the bundle ID
+`app.alldone.ios.watchkitapp`; it needs no capabilities. Build and version number must equal the app's: pass
+`CURRENT_PROJECT_VERSION` to the whole build, not to one target. Release order: functions, web bundle, native
+app.
+
+Verified (2026-12-29) in the watchOS 27.3 simulator (42 mm) against a local server with the real
+`iosWidgetTasks` code: the list in German, the empty day in Spanish, ticking, a failed tick, a task for the
+iPhone, the last list without a connection. On the iPhone 27.3 simulator: storing, replacing and clearing the
+token through `IosWatchPlugin`, a foreign endpoint refused, and the Home Screen widget after its code was
+split. **Not verified: the handover from phone to watch.** In the iOS 27.3 simulator `WCSession` never
+activates, because the service that lists the watch's apps (`appconduitd`) is not registered there
+(27.2 lacks it too). It needs a real iPhone and watch: install the watch app while signed in, sign out and in
+again, and revoke the token.
+
+To see the watch app in the simulator without a phone, start it with a token as launch arguments:
+`xcrun simctl launch <watch> app.alldone.ios.watchkitapp -watch.token <token> -watch.endpointUrl <url>`.
 
 ## Verified so far (2026-08-19, simulators + iPad Air 5 device, staging)
 

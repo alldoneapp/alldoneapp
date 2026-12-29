@@ -1,5 +1,6 @@
 // A scoped token that the signed-in web app stores for a native part of the iOS app: the Share Extension
-// (iosShareExtensionCredential.js) and the Home Screen widget (iosWidgetCredential.js).
+// (iosShareExtensionCredential.js), the Home Screen widget (iosWidgetCredential.js) and the Apple Watch
+// (iosWatchCredential.js).
 
 // security audit 2026-11 (NV-33): the native part sends its token to the stored endpoint. A stored
 // endpoint that is not the expected Alldone function (planted through the native bridge, say) is never kept

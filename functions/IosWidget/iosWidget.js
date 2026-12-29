@@ -281,7 +281,8 @@ async function savePushToken({ tokenRef, tokenData }, { pushToken, pushSandbox }
 
 /**
  * @param {object} options the request without its token: `projectIds` limits the tasks to these projects,
- *   `pushToken` and `pushSandbox` say where the widget takes its pushes
+ *   `pushToken` and `pushSandbox` say where the widget takes its pushes, `tasksOnly` leaves out the meetings
+ *   and the chat, which the Apple Watch app does not show and need not wait for (PT-5870)
  */
 async function getIosWidgetTasks(token, deps = {}, options = {}) {
     const tokenUser = await (deps.resolveToken || resolveIosWidgetToken)(token, deps)
@@ -298,11 +299,12 @@ async function getIosWidgetTasks(token, deps = {}, options = {}) {
     const pushTokenPromise = savePushToken(tokenUser, options).catch(error =>
         console.warn('iosWidgetTasks: push token not saved', { error: error.message })
     )
-    const meetingsPromise = getMeetings(userId, userData, endOfDay, now, deps)
+    const tasksOnly = options.tasksOnly === true
+    const meetingsPromise = tasksOnly ? [] : getMeetings(userId, userData, endOfDay, now, deps)
     const member = await getMemberProjects(db, userId, userData)
     // The chat belongs to the default project, whichever projects this widget shows.
-    const assistantPromise = getDefaultAssistant(db, userData, member.active)
-    const messagesPromise = getLatestAssistantMessages(db, userId, userData, member.active)
+    const assistantPromise = tasksOnly ? null : getDefaultAssistant(db, userData, member.active)
+    const messagesPromise = tasksOnly ? [] : getLatestAssistantMessages(db, userId, userData, member.active)
 
     const chosen = Array.isArray(options.projectIds) && options.projectIds.length ? new Set(options.projectIds) : null
     const isShown = project => !!project && (!chosen || chosen.has(project.id))

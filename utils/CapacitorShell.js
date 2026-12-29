@@ -51,6 +51,12 @@ export function getIosWidgetPlugin() {
     return isCapacitorIosShell() ? getShellPlugin('IosWidget') : null
 }
 
+// Local native bridge owned by ios-app/ (IosWatchPlugin.swift, PT-5870): the token the phone hands to the
+// Apple Watch app. Null on shells built before the watch app.
+export function getIosWatchPlugin() {
+    return isCapacitorIosShell() ? getShellPlugin('IosWatch') : null
+}
+
 // Local native bridge owned by ios-app/ (CallAudioSessionPlugin.swift). It
 // configures the host app's AVAudioSession for a voice chat around an
 // assistant call so the `audio` UIBackgroundMode keeps the WebRTC capture
@@ -90,3 +96,8 @@ const widgetProvisioning = createProvisioningGeneration()
 export const beginIosWidgetCredentialProvisioning = widgetProvisioning.begin
 export const invalidateIosWidgetCredentialProvisioning = widgetProvisioning.invalidate
 export const isCurrentIosWidgetCredentialProvisioning = widgetProvisioning.isCurrent
+
+const watchProvisioning = createProvisioningGeneration()
+export const beginIosWatchCredentialProvisioning = watchProvisioning.begin
+export const invalidateIosWatchCredentialProvisioning = watchProvisioning.invalidate
+export const isCurrentIosWatchCredentialProvisioning = watchProvisioning.isCurrent

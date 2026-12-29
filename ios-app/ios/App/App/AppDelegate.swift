@@ -15,6 +15,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         FirebaseEnvironment.configure()
         // The widget's buttons may start the app in the background only for this.
         if #available(iOS 26.0, *) { VoiceMessageRecorder.shared.activate() }
+        // The watch may start the app in the background to ask for its token.
+        WatchLink.shared.activate()
         return true
     }
 

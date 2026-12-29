@@ -48,6 +48,22 @@
 		A20000000000000000000029 /* ShareModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000029 /* ShareModel.swift */; };
 		A20000000000000000000030 /* ShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000030 /* ShareView.swift */; };
 		A20000000000000000000031 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000031 /* Localizable.xcstrings */; };
+		A30000000000000000000020 /* WidgetEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001 /* WidgetEndpoint.swift */; };
+		A30000000000000000000021 /* TasksSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000002 /* TasksSnapshot.swift */; };
+		A30000000000000000000022 /* WatchHandover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000003 /* WatchHandover.swift */; };
+		A30000000000000000000006 /* AlldoneWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000006 /* AlldoneWatchApp.swift */; };
+		A30000000000000000000007 /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000007 /* PhoneLink.swift */; };
+		A30000000000000000000008 /* TodayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000008 /* TodayModel.swift */; };
+		A30000000000000000000009 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000009 /* TodayView.swift */; };
+		A30000000000000000000010 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000010 /* Localizable.xcstrings */; };
+		A30000000000000000000011 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000011 /* Assets.xcassets */; };
+		A30000000000000000000023 /* WidgetEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001 /* WidgetEndpoint.swift */; };
+		A30000000000000000000024 /* WatchHandover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000003 /* WatchHandover.swift */; };
+		A30000000000000000000004 /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000004 /* WatchLink.swift */; };
+		A30000000000000000000005 /* IosWatchPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000005 /* IosWatchPlugin.swift */; };
+		A30000000000000000000025 /* WidgetEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001 /* WidgetEndpoint.swift */; };
+		A30000000000000000000026 /* TasksSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000002 /* TasksSnapshot.swift */; };
+		A30000000000000000000013 /* AlldoneWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = B30000000000000000000013 /* AlldoneWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -65,6 +81,13 @@
 			remoteGlobalIDString = D20000000000000000000001;
 			remoteInfo = AlldoneWidget;
 		};
+		E30000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D30000000000000000000001;
+			remoteInfo = AlldoneWatch;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -78,6 +101,17 @@
 				A20000000000000000000008 /* AlldoneWidget.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C30000000000000000000004 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A30000000000000000000013 /* AlldoneWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -128,6 +162,19 @@
 		B20000000000000000000029 /* ShareModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareModel.swift; sourceTree = "<group>"; };
 		B20000000000000000000030 /* ShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareView.swift; sourceTree = "<group>"; };
 		B20000000000000000000031 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		B30000000000000000000001 /* WidgetEndpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetEndpoint.swift; sourceTree = "<group>"; };
+		B30000000000000000000002 /* TasksSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksSnapshot.swift; sourceTree = "<group>"; };
+		B30000000000000000000003 /* WatchHandover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHandover.swift; sourceTree = "<group>"; };
+		B30000000000000000000004 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
+		B30000000000000000000005 /* IosWatchPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWatchPlugin.swift; sourceTree = "<group>"; };
+		B30000000000000000000006 /* AlldoneWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlldoneWatchApp.swift; sourceTree = "<group>"; };
+		B30000000000000000000007 /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
+		B30000000000000000000008 /* TodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayModel.swift; sourceTree = "<group>"; };
+		B30000000000000000000009 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		B30000000000000000000010 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		B30000000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B30000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B30000000000000000000013 /* AlldoneWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AlldoneWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -153,6 +200,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C30000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -164,6 +218,7 @@
 				C10000000000000000000005 /* ShareExtension */,
 				C20000000000000000000004 /* AlldoneWidget */,
 				C20000000000000000000005 /* WidgetShared */,
+				C30000000000000000000005 /* AlldoneWatch */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -174,6 +229,7 @@
 				504EC3041FED79650016851F /* App.app */,
 				B10000000000000000000006 /* ShareExtension.appex */,
 				B20000000000000000000008 /* AlldoneWidget.appex */,
+				B30000000000000000000013 /* AlldoneWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -185,6 +241,8 @@
 				B10000000000000000000001 /* AlldoneBridgeViewController.swift */,
 				B10000000000000000000002 /* IosShareExtensionPlugin.swift */,
 				B20000000000000000000009 /* IosWidgetPlugin.swift */,
+				B30000000000000000000005 /* IosWatchPlugin.swift */,
+				B30000000000000000000004 /* WatchLink.swift */,
 				B20000000000000000000027 /* VoiceMessageRecorder.swift */,
 				B10000000000000000000007 /* CallAudioSessionPlugin.swift */,
 				B10000000000000000000020 /* AppAppearancePlugin.swift */,
@@ -243,8 +301,25 @@
 			children = (
 				B20000000000000000000001 /* WidgetShared.swift */,
 				B20000000000000000000025 /* VoiceMessageIntents.swift */,
+				B30000000000000000000001 /* WidgetEndpoint.swift */,
+				B30000000000000000000002 /* TasksSnapshot.swift */,
+				B30000000000000000000003 /* WatchHandover.swift */,
 			);
 			path = WidgetShared;
+			sourceTree = "<group>";
+		};
+		C30000000000000000000005 /* AlldoneWatch */ = {
+			isa = PBXGroup;
+			children = (
+				B30000000000000000000006 /* AlldoneWatchApp.swift */,
+				B30000000000000000000007 /* PhoneLink.swift */,
+				B30000000000000000000008 /* TodayModel.swift */,
+				B30000000000000000000009 /* TodayView.swift */,
+				B30000000000000000000010 /* Localizable.xcstrings */,
+				B30000000000000000000011 /* Assets.xcassets */,
+				B30000000000000000000012 /* Info.plist */,
+			);
+			path = AlldoneWatch;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -258,12 +333,14 @@
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				C10000000000000000000004 /* Embed App Extensions */,
+				C30000000000000000000004 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				E10000000000000000000002 /* PBXTargetDependency */,
 				E20000000000000000000002 /* PBXTargetDependency */,
+				E30000000000000000000002 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -311,6 +388,25 @@
 			productReference = B20000000000000000000008 /* AlldoneWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		D30000000000000000000001 /* AlldoneWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F30000000000000000000003 /* Build configuration list for PBXNativeTarget "AlldoneWatch" */;
+			buildPhases = (
+				C30000000000000000000003 /* Sources */,
+				C30000000000000000000001 /* Frameworks */,
+				C30000000000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AlldoneWatch;
+			packageProductDependencies = (
+			);
+			productName = AlldoneWatch;
+			productReference = B30000000000000000000013 /* AlldoneWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -330,6 +426,10 @@
 						ProvisioningStyle = Automatic;
 					};
 					D20000000000000000000001 = {
+						CreatedOnToolsVersion = 27.3;
+						ProvisioningStyle = Automatic;
+					};
+					D30000000000000000000001 = {
 						CreatedOnToolsVersion = 27.3;
 						ProvisioningStyle = Automatic;
 					};
@@ -356,6 +456,7 @@
 				504EC3031FED79650016851F /* App */,
 				D10000000000000000000001 /* ShareExtension */,
 				D20000000000000000000001 /* AlldoneWidget */,
+				D30000000000000000000001 /* AlldoneWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -394,6 +495,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C30000000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A30000000000000000000010 /* Localizable.xcstrings in Resources */,
+				A30000000000000000000011 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -413,6 +523,10 @@
 				A10000000000000000000030 /* FormAccessoryBar.swift in Sources */,
 				A10000000000000000000031 /* StatusColumnInsetObserver.swift in Sources */,
 				A10000000000000000000021 /* FirebaseEnvironment.swift in Sources */,
+				A30000000000000000000023 /* WidgetEndpoint.swift in Sources */,
+				A30000000000000000000024 /* WatchHandover.swift in Sources */,
+				A30000000000000000000004 /* WatchLink.swift in Sources */,
+				A30000000000000000000005 /* IosWatchPlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -433,6 +547,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				A20000000000000000000001 /* WidgetShared.swift in Sources */,
+				A30000000000000000000025 /* WidgetEndpoint.swift in Sources */,
+				A30000000000000000000026 /* TasksSnapshot.swift in Sources */,
 				A20000000000000000000002 /* AlldoneWidgetBundle.swift in Sources */,
 				A20000000000000000000003 /* TasksProvider.swift in Sources */,
 				A20000000000000000000004 /* TasksWidgetView.swift in Sources */,
@@ -441,6 +557,20 @@
 				A20000000000000000000025 /* VoiceMessageIntents.swift in Sources */,
 				A20000000000000000000024 /* VoiceMessageView.swift in Sources */,
 				A20000000000000000000023 /* WidgetIntents.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C30000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A30000000000000000000020 /* WidgetEndpoint.swift in Sources */,
+				A30000000000000000000021 /* TasksSnapshot.swift in Sources */,
+				A30000000000000000000022 /* WatchHandover.swift in Sources */,
+				A30000000000000000000006 /* AlldoneWatchApp.swift in Sources */,
+				A30000000000000000000007 /* PhoneLink.swift in Sources */,
+				A30000000000000000000008 /* TodayModel.swift in Sources */,
+				A30000000000000000000009 /* TodayView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -456,6 +586,11 @@
 			isa = PBXTargetDependency;
 			target = D20000000000000000000001 /* AlldoneWidget */;
 			targetProxy = E20000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		E30000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D30000000000000000000001 /* AlldoneWatch */;
+			targetProxy = E30000000000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -734,6 +869,56 @@
 			};
 			name = Release;
 		};
+		F30000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AlldoneWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.alldone.ios.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		F30000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AlldoneWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.alldone.ios.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -769,6 +954,15 @@
 			buildConfigurations = (
 				F20000000000000000000001 /* Debug */,
 				F20000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F30000000000000000000003 /* Build configuration list for PBXNativeTarget "AlldoneWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F30000000000000000000001 /* Debug */,
+				F30000000000000000000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

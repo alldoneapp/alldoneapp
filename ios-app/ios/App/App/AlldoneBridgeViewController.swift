@@ -8,6 +8,7 @@ final class AlldoneBridgeViewController: CAPBridgeViewController {
         installMainFrameBridgeFilter()
         bridge?.registerPluginInstance(IosShareExtensionPlugin())
         bridge?.registerPluginInstance(IosWidgetPlugin())
+        bridge?.registerPluginInstance(IosWatchPlugin())
         bridge?.registerPluginInstance(CallAudioSessionPlugin())
         bridge?.registerPluginInstance(
             AppAppearancePlugin(readStatusBar: { [weak self] in

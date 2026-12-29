@@ -4,7 +4,7 @@ import './meeting-microphone-status.css'
 import { colors } from '../../../styles/global'
 import RecordingWaveform, { RecordingPulseDot } from '../../../UIControls/RecordingWaveform'
 
-export const MEETING_ERROR_KEYS = {
+const ERROR_KEYS = {
     storage: 'Meeting microphone storage error',
     'storage-blocked': 'Meeting microphone storage error',
     'permission-denied': 'Meeting microphone permission error',
@@ -18,46 +18,18 @@ export const MEETING_ERROR_KEYS = {
     internal: 'Meeting microphone service error',
     unavailable: 'Meeting microphone service error',
     'deadline-exceeded': 'Meeting microphone service error',
-    'no-shared-audio': 'Please ensure you share audio when selecting the screen/tab.',
-    'note-missing': 'Meeting recording note missing',
 }
 
-/** The heading of a recording, in the note and in the app-wide bar. */
-export const getMeetingStatusKey = recorder =>
-    ({
-        starting: 'Microphone recording starting',
-        resuming: 'Microphone recording starting',
-        recording: recorder.source === 'screen' ? 'Meeting tab audio active' : 'Meeting microphone active',
-        paused: recorder.interrupted ? 'Meeting recording interrupted' : 'Meeting recording paused',
-        stopping: 'Microphone recording stopping',
-    })[recorder.phase] || (recorder.pending ? 'Meeting microphone pending' : 'Microphone recording stopped')
-
-const getDescription = (recorder, active, error) => {
-    if (error) return translate(MEETING_ERROR_KEYS[error] || 'Meeting microphone retry error')
-    if (!active) return translate('Meeting microphone recovery hint')
-    if (recorder.phase === 'paused')
-        return translate(recorder.interrupted ? 'Meeting recording interrupted hint' : 'Meeting recording paused hint')
-    return [
-        recorder.source === 'screen' ? null : recorder.device || translate('Microphone'),
-        translate(
-            recorder.signal
-                ? 'Meeting microphone signal'
-                : recorder.source === 'screen'
-                  ? 'Meeting tab audio no signal'
-                  : 'Meeting microphone no signal'
-        ),
-        recorder.microphoneLost ? translate('Meeting recording without microphone') : null,
-        translate('Meeting microphone keep open'),
-    ]
-        .filter(Boolean)
-        .join(' · ')
-}
-
-export default function MeetingMicrophoneStatus({ recorder, elapsedLabel, onScreenshot }) {
-    const active = !['idle', 'unavailable'].includes(recorder.phase)
+export default function MeetingMicrophoneStatus({ recorder, elapsedLabel }) {
+    const active = ['starting', 'recording', 'stopping'].includes(recorder.phase)
     const recording = recorder.phase === 'recording'
-    const paused = recorder.phase === 'paused'
     const error = recorder.captureError || recorder.error
+    const statusKey =
+        {
+            starting: 'Microphone recording starting',
+            recording: 'Meeting microphone active',
+            stopping: 'Microphone recording stopping',
+        }[recorder.phase] || (recorder.pending ? 'Meeting microphone pending' : 'Microphone recording stopped')
     if (!active && !recorder.pending && !error) return null
     return (
         <div role="status" className={`meeting-microphone-status${error ? ' meeting-microphone-status-error' : ''}`}>
@@ -86,7 +58,7 @@ export default function MeetingMicrophoneStatus({ recorder, elapsedLabel, onScre
                         )
                     )}
                     <span className="meeting-microphone-status-title">
-                        {translate(getMeetingStatusKey(recorder))} · {elapsedLabel}
+                        {translate(statusKey)} · {elapsedLabel}
                     </span>
                     {recorder.pending > 0 && (
                         <span className="meeting-microphone-status-pending">
@@ -94,30 +66,21 @@ export default function MeetingMicrophoneStatus({ recorder, elapsedLabel, onScre
                         </span>
                     )}
                 </div>
-                <div className="meeting-microphone-status-description">{getDescription(recorder, active, error)}</div>
+                <div className="meeting-microphone-status-description">
+                    {error
+                        ? translate(ERROR_KEYS[error] || 'Meeting microphone retry error')
+                        : active
+                          ? `${recorder.device || translate('Microphone')} · ${translate(recorder.signal ? 'Meeting microphone signal' : 'Meeting microphone no signal')} · ${translate('Meeting microphone keep open')}`
+                          : translate('Meeting microphone recovery hint')}
+                </div>
             </div>
             <div className="meeting-microphone-status-actions">
-                {recording && recorder.source === 'screen' && onScreenshot && (
-                    <button type="button" onClick={onScreenshot}>
-                        {translate('Screenshot')}
-                    </button>
-                )}
-                {recording && (
-                    <button type="button" onClick={() => recorder.pause()}>
-                        {translate('Pause')}
-                    </button>
-                )}
-                {paused && (
-                    <button type="button" onClick={() => recorder.resume()}>
-                        {translate('Continue')}
-                    </button>
-                )}
                 {active && (
-                    <button type="button" onClick={() => recorder.stop()} disabled={recorder.phase === 'stopping'}>
+                    <button type="button" onClick={recorder.stop} disabled={recorder.phase === 'stopping'}>
                         {translate('Stop')}
                     </button>
                 )}
-                {(error || (!active && recorder.pending > 0)) && (
+                {(error || recorder.pending > 0) && (
                     <button type="button" onClick={recorder.retry}>
                         {translate('Retry')}
                     </button>

@@ -41,24 +41,6 @@ export function openMeetingQueue() {
                 put: chunk => run('readwrite', store => store.put(chunk)),
                 remove: id => run('readwrite', store => store.delete(id)),
                 list: owner => run('readonly', store => store.index('owner').getAll(owner)),
-                count: owner => run('readonly', store => store.index('owner').count(owner)),
-                // One stored chunk per note this user has audio waiting for.
-                listNotes: userId =>
-                    new Promise((done, fail) => {
-                        const found = []
-                        const transaction = db.transaction('chunks', 'readonly')
-                        const range = IDBKeyRange.bound(`${userId}:`, `${userId}:\uffff`)
-                        const request = transaction.objectStore('chunks').index('owner').openCursor(range, 'nextunique')
-                        request.onsuccess = () => {
-                            const cursor = request.result
-                            if (!cursor) return
-                            found.push(cursor.value)
-                            cursor.continue()
-                        }
-                        transaction.oncomplete = () => done(found)
-                        transaction.onabort = transaction.onerror = () =>
-                            fail(transaction.error || new Error('storage'))
-                    }),
                 close: () => db.close(),
             })
         }

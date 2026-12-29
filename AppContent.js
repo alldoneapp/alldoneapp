@@ -60,6 +60,7 @@ import { cleanWebShareTargetParamsFromCurrentUrl, loadPendingWebShareTarget } fr
 import { captureAppAuthStateFromLocation } from './components/AppAuth/appAuthState'
 import { ensureIosShareExtensionCredential } from './utils/iosShareExtensionCredential'
 import { ensureIosWidgetCredential } from './utils/iosWidgetCredential'
+import keepIosWatchCredential from './utils/iosWatchCredential'
 import watchIosWidgetLaunches from './utils/iosWidgetLaunch'
 import { runBootIntegrityCheck } from './utils/InitialLoad/bootIntegrityHealer'
 import useDeferredStartupWork, { useInitialTaskDataPublished } from './hooks/useDeferredStartupWork'
@@ -474,11 +475,12 @@ export default function AppContent() {
     }, [])
 
     useEffect(() => {
-        if (!loggedIn || !loggedUserId) return
+        if (!loggedIn || !loggedUserId) return undefined
         ensureIosShareExtensionCredential(loggedUserId).catch(error =>
             console.warn('Could not prepare the iOS share extension', error)
         )
         ensureIosWidgetCredential(loggedUserId).catch(error => console.warn('Could not prepare the iOS widget', error))
+        return keepIosWatchCredential(loggedUserId)
     }, [loggedIn, loggedUserId])
 
     // A tap on the iOS Home Screen widget, once the app can navigate.

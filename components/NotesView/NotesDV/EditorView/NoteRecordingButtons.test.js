@@ -54,20 +54,18 @@ test.each(['starting', 'stopping', 'unavailable'])('%s disables microphone start
     expect(controls.onMicrophone).not.toHaveBeenCalled()
 })
 
-test.each([
-    { recorder: { ...idle, phase: 'starting', source: 'screen' } },
-    { recorder: { ...idle, phase: 'recording', source: 'screen' } },
-    { recorder: { ...idle, otherRecording: true } },
-    { disabled: true },
-])('microphone cannot start while screen audio owns capture or editing is disabled: %j', overrides => {
-    const controls = { ...props(), ...overrides }
-    render(<NoteRecordingButtons {...controls} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Record audio' }))
-    expect(controls.onMicrophone).not.toHaveBeenCalled()
-})
+test.each([{ screenStarting: true }, { screenRecording: true }, { disabled: true }])(
+    'microphone cannot start while screen audio owns capture or editing is disabled: %j',
+    overrides => {
+        const controls = { ...props(), ...overrides }
+        render(<NoteRecordingButtons {...controls} />)
+        fireEvent.click(screen.getByRole('button', { name: 'Record audio' }))
+        expect(controls.onMicrophone).not.toHaveBeenCalled()
+    }
+)
 
 test('screen/tab Stop remains functional during screen recording', () => {
-    const controls = { ...props(), recorder: { ...idle, phase: 'recording', source: 'screen' } }
+    const controls = { ...props(), screenRecording: true }
     render(<NoteRecordingButtons {...controls} />)
     fireEvent.click(screen.getByRole('button', { name: 'Stop screen audio' }))
     expect(controls.onScreen).toHaveBeenCalledTimes(1)
@@ -187,39 +185,4 @@ test('a transcript that could not be put into the note says so instead of blamin
     expect(screen.getByRole('status').textContent).not.toContain('Meeting microphone retry error')
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(retry).toHaveBeenCalledTimes(1)
-})
-
-describe('pause, interruption and tab audio (AT-3398)', () => {
-    const show = (recorder, extra) =>
-        render(<MeetingMicrophoneStatus recorder={{ ...idle, ...recorder }} elapsedLabel="1:00" {...extra} />)
-
-    test('Pause while recording, Continue while paused, Stop in both', () => {
-        const pause = jest.fn()
-        const resume = jest.fn()
-        const { unmount } = show({ phase: 'recording', pause })
-        fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
-        expect(pause).toHaveBeenCalledTimes(1)
-        expect(screen.queryByRole('button', { name: 'Screenshot' })).toBeNull()
-        unmount()
-        const { container } = show({ phase: 'paused', resume })
-        expect(screen.getByRole('status').textContent).toContain('Meeting recording paused hint')
-        expect(container.querySelector('[data-testid="meeting-microphone-waveform"]')).toBeNull()
-        fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-        expect(resume).toHaveBeenCalledTimes(1)
-        expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
-    })
-
-    test('an interruption says that it continues by itself', () => {
-        show({ phase: 'paused', interrupted: true })
-        expect(screen.getByRole('status').textContent).toContain('Meeting recording interrupted hint')
-    })
-
-    test('tab audio offers a screenshot and says when the own voice is missing', () => {
-        const onScreenshot = jest.fn()
-        show({ phase: 'recording', source: 'screen', microphoneLost: true }, { onScreenshot })
-        expect(screen.getByRole('status').textContent).toContain('Meeting tab audio active')
-        expect(screen.getByRole('status').textContent).toContain('Meeting recording without microphone')
-        fireEvent.click(screen.getByRole('button', { name: 'Screenshot' }))
-        expect(onScreenshot).toHaveBeenCalledTimes(1)
-    })
 })

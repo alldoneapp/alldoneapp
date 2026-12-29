@@ -1,6 +1,6 @@
 'use strict'
 
-const { getIosWidgetTasks, mintIosWidgetToken, resolveIosWidgetToken } = require('./iosWidget')
+const { getIosWidgetTasks, mintIosWidgetToken, resolveIosWidgetToken, revokeIosWidgetToken } = require('./iosWidget')
 const { createDb } = require('./testFirestore')
 const { mintIosShareExtensionToken, resolveIosShareToken } = require('../IosShareExtension/iosShareExtension')
 
@@ -390,6 +390,28 @@ describe('iOS widget backend', () => {
         // 23:30 UTC is already the 29th in Berlin.
         expect(result.openToday).toBe(0)
         expect(result.dayEndsAt).toBe(Date.UTC(2026, 11, 28, 23) - 1)
+    })
+
+    it('loads only the tasks for the watch', async () => {
+        const db = createWorkspace({ 'items/p1/tasks/a': task() })
+        const loadMeetings = jest.fn(async () => ({ meetings: [] }))
+        const result = await load(db, { tasksOnly: true }, loadMeetings)
+        expect(ids(result)).toEqual(['a'])
+        expect(result).toMatchObject({ openToday: 1, meetings: [], assistant: null, messages: [] })
+        expect(loadMeetings).not.toHaveBeenCalled()
+    })
+
+    it('gives the watch a token of its own: revoking it leaves the widget signed in', async () => {
+        const db = createWorkspace({})
+        const widget = await mintIosWidgetToken(USER, '3EA4AE5E-2B7B-4BC8-86DE-19BA8D72C7D8', { db })
+        const watchId = '9C1B7A52-0D0E-4E0A-9B51-6B8F6C0F7A11'
+        const watch = await mintIosWidgetToken(USER, watchId, { db })
+        await expect(resolveIosWidgetToken(widget.token, { db })).resolves.toMatchObject({ userId: USER })
+        await expect(resolveIosWidgetToken(watch.token, { db })).resolves.toMatchObject({ userId: USER })
+
+        await revokeIosWidgetToken(USER, watchId, { db })
+        await expect(resolveIosWidgetToken(watch.token, { db })).resolves.toBeNull()
+        await expect(resolveIosWidgetToken(widget.token, { db })).resolves.toMatchObject({ userId: USER })
     })
 
     it('keeps the widget and the share extension apart: neither token opens the other endpoint', async () => {

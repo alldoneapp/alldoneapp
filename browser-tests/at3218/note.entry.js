@@ -18,9 +18,6 @@ import {
 } from '../../redux/actions'
 import { getResponsiveLayoutState } from '../../utils/responsiveLayout'
 import { setLanguage } from '../../i18n/TranslationService'
-import MeetingRecordingBar from '../../components/MeetingRecording/MeetingRecordingBar'
-import { setColorModePreference } from '../../Themes/colorMode'
-import { clearPendingNoteUpload } from '../../utils/Notes/pendingNoteUploads'
 import NoteEditorContainer from '../../components/NotesView/NotesDV/EditorView/NoteEditorContainer'
 
 setLanguage('de')
@@ -47,29 +44,9 @@ oscillator.connect(toneOut)
 oscillator.start()
 navigator.mediaDevices.getUserMedia = async () => {
     await sound.resume()
-    const microphone = toneOut.stream.clone()
-    window.__microphones = [...(window.__microphones || []), microphone]
-    return microphone
+    return toneOut.stream.clone()
 }
 navigator.mediaDevices.enumerateDevices = async () => []
-// AT-3398: a shared tab with sound and a picture. window.__shared is its stream.
-navigator.mediaDevices.getDisplayMedia = async () => {
-    if (window.__cancelShare) throw new DOMException('cancelled', 'NotAllowedError')
-    await sound.resume()
-    const canvas = document.createElement('canvas')
-    canvas.getContext('2d').fillRect(0, 0, 10, 10)
-    window.__shared = new MediaStream([...toneOut.stream.clone().getTracks(), ...canvas.captureStream(1).getTracks()])
-    return window.__shared
-}
-window.__setDark = dark => setColorModePreference(dark ? 'dark' : 'light')
-window.__clearPendingNoteUpload = clearPendingNoteUpload
-// Text of the stored note, for the time no editor shows it.
-window.__storedText = () => {
-    const stored = localStorage.getItem('at3218-canonical-note')
-    const document = new Y.Doc()
-    if (stored) Y.applyUpdate(document, Uint8Array.from(JSON.parse(stored)))
-    return document.getText('quill').toString()
-}
 
 const PROJECT_ID = 'test-project'
 const NOTE_ID = 'test-note'
@@ -135,9 +112,6 @@ function Screen() {
         window.__applyLayout({ width, underStrip })
     }
     window.__setFullscreen = setFullscreen
-    // AT-3398: the user is somewhere else in the app.
-    const [showNote, setShowNote] = useState(!location.search.includes('elsewhere'))
-    window.__showNote = setShowNote
     window.__isFullscreen = fullscreen
     return (
         <View style={{ flexDirection: 'row', height: '100vh', backgroundColor: '#e8ecf3' }}>
@@ -150,22 +124,17 @@ function Screen() {
                     paddingTop: fullscreen ? 0 : 24,
                 }}
             >
-                {showNote ? (
-                    <NoteEditorContainer
-                        project={PROJECT}
-                        note={NOTE}
-                        isFullscreen={fullscreen}
-                        setFullscreen={setFullscreen}
-                        followState={false}
-                        objectType="notes"
-                        objectId={NOTE_ID}
-                        object={NOTE}
-                    />
-                ) : (
-                    <div data-testid="elsewhere">Andere Ansicht</div>
-                )}
+                <NoteEditorContainer
+                    project={PROJECT}
+                    note={NOTE}
+                    isFullscreen={fullscreen}
+                    setFullscreen={setFullscreen}
+                    followState={false}
+                    objectType="notes"
+                    objectId={NOTE_ID}
+                    object={NOTE}
+                />
             </View>
-            <MeetingRecordingBar />
             {paneWidth < window.innerWidth && (
                 <View style={{ flex: 1, padding: 24 }}>
                     <div style={{ font: '14px Roboto-Regular, sans-serif', color: '#4e5d78' }}>

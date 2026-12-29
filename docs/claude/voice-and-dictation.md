@@ -720,8 +720,8 @@ honest "unavailable" state instead of moving bars.
 
 ## Note microphone: a transcript that is not in the note is an insert failure, not a transmission failure (AT-3218)
 
-`meetingRecorderService` (AT-3398, below) → IndexedDB queue (`utils/meetingQueue.js`) →
-`transcribeMeetingAudio` → `insertMeetingTranscript` (Yjs, through y-quill) → `persistMeetingChunk` upload. The reported
+`useMeetingRecorder` → IndexedDB queue (`utils/meetingQueue.js`) → `transcribeMeetingAudio` →
+`insertMeetingTranscript` (Yjs, through y-quill) → `persistMeetingChunk` upload. The reported
 "Aufnahme beendet · Transkription ausstehend … Übertragung oder Transkription ausstehend" after a
 7-second take was NOT the server: production logs showed every chunk answered 200 with text. The
 transcript is written through Yjs, so y-quill hands Quill the change with the binding as source and
@@ -755,44 +755,3 @@ editor avatars sit in a `width: 0; flex-grow: 1` slot so they never force a row 
 phones from 390 to 402px (358 to 370px inside the page gutter) the "more" menu (⋮) is what wraps: the
 text starts 32px lower, and before the fix that menu was past the right edge and unreachable. A
 browser harness must include the index.html reset to see this; without it nothing shrinks.
-
-## Meeting recording belongs to the app, not to the open note (AT-3398)
-
-`utils/meetingRecorderService.js` is a module singleton with one controller per `userId:noteId` and at most
-one recording at a time. `useMeetingRecorder` only connects an open editor to it (`attachEditor`), and
-`components/MeetingRecording/MeetingRecordingBar.js` (mounted in `GlobalModalsContainerApp`, above the
-assistant) shows a recording whose note is not on screen. Rules:
-
-- **Leaving, closing or loading a note never ends a recording.** Only Stop, losing write access, the end of
-  the shared tab, a fatal error (no Gold, no permission, note gone, storage) or signing out do.
-  `logoutWeb` calls `shutdown()` before the sign-out; the audio stays queued. The daily reload
-  (`dayReloadCoordinator`) and the note's inactivity popup wait while something is recorded.
-- **Who writes the text**: the note's editor whenever one is open and ready, otherwise
-  `utils/meetingHeadlessNote.js`, which inserts into the stored note and saves through
-  `saveNoteContent`. The Web Lock `meeting-editor:<owner>` (shared by editors, exclusive for the headless
-  writer) keeps both apart across tabs; `meeting-recording` and `meeting-queue` work as before.
-- **No text twice.** The headless writer inserts nothing while the note is on the pending-upload list,
-  because that unsaved copy may already hold the chunk; `NotesOfflineCatchUp` must clear it first. Every
-  headless insertion is kept as a Yjs update and given to an editor before it inserts anything itself.
-- **Pause** hands over the audio so far and closes the microphone. A shared tab stays shared (muted),
-  since picking it again needs a click. **An interruption** (call, unplugged device: track `ended` or
-  `mute`, suspended context) is a pause nobody asked for: it resumes by itself after
-  `AUTO_RESUME_DELAYS_MS`, on `devicechange` and when the page becomes visible. A phone in the background
-  waits for the page, because iOS refuses the microphone there. That still means no recording in the
-  background on a phone.
-- **Tab/screen audio uses the same capture and queue** (`source: 'screen'`), with the microphone mixed in.
-  The old MediaRecorder path in `EditorToolbar`, which lost a block on any error, is gone. The date
-  heading is written only once sharing began, on a line of its own; the text goes below it. A lost
-  microphone does not end a tab recording, it is reported and connected again.
-- **Leftover audio** is processed at the next start of the app (`recover`) without opening its note. Chunks
-  from before AT-3398 carry no `projectId` and wait for their note to be opened. A note moved to another
-  project while audio waits reads as `note-missing`: opening the note still inserts it.
-- **`pending` is counted in the queue**, never derived from the running pass: a block that arrives
-  during a pass made it 0 for two seconds, and the bar went away although text was missing.
-- Limits: the note's preview is not refreshed by headless text, and another person's open editor sees it
-  only with its next save.
-
-Pinned by `useMeetingRecorder.test.js`, `meetingHeadlessNote.test.js`, `meetingCapture.test.js`,
-`MeetingRecordingBar.test.js` and `browser-tests/at3398/run.js` (real note screen, worklet, queue and Yjs in
-Chromium; generated sound, simulated callables). Not verified by any of them: a real phone call on iOS, the
-real "Stop sharing" bar, and `AnnaShell` bringing the note forward.

@@ -1,7 +1,6 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
-import useMeetingRecorder, { useActiveMeetingRecording } from './useMeetingRecorder'
-import meetingRecorderService from '../utils/meetingRecorderService'
+import useMeetingRecorder from './useMeetingRecorder'
 import { openMeetingQueue } from '../utils/meetingQueue'
 import { createMeetingCapture } from '../utils/meetingCapture'
 import { runHttpsCallableFunction } from '../utils/backends/firestore'
@@ -13,80 +12,27 @@ jest.mock('../utils/meetingQueue', () => ({
     openMeetingQueue: jest.fn(),
 }))
 jest.mock('../utils/backends/firestore', () => ({ runHttpsCallableFunction: jest.fn() }))
-jest.mock('../utils/meetingHeadlessNote', () => ({ createHeadlessNoteWriter: () => global.mockHeadless }))
-let mockVisible
-jest.mock('../utils/appResume', () => ({
-    subscribePageVisible: callback => {
-        mockVisible = callback
-        return () => {
-            mockVisible = null
-        }
-    },
-}))
-const mockReleaseReload = jest.fn()
-const mockHoldReload = jest.fn(() => mockReleaseReload)
-jest.mock('../utils/dayReloadCoordinator', () => ({
-    dayReloadCoordinator: { hold: () => mockHoldReload() },
-}))
 
 let current, view, options, rows, persist, held, queue, getInsertionTarget
 const flush = async () => {
     for (let i = 0; i < 80; i++) await Promise.resolve()
 }
 const offline = () => Object.assign(new Error('offline'), { code: 'offline' })
-let bar, applyUpdate, onScreenStarted
-const Editor = ({ ready = true, writable = true, noteId = 'n' }) => {
-    current = useMeetingRecorder({
-        userId: 'u',
-        noteId,
-        projectId: 'p',
-        title: `Note ${noteId}`,
-        ready,
-        writable,
-        persist,
-        getInsertionTarget,
-        applyUpdate,
-        onScreenStarted,
-    })
+const Harness = ({ enabled = true, noteId = 'n' }) => {
+    current = useMeetingRecorder({ userId: 'u', noteId, projectId: 'p', enabled, persist, getInsertionTarget })
     return null
 }
-const Bar = () => {
-    bar = useActiveMeetingRecording()
-    return null
-}
-// `open={false}`: the user is somewhere else in the app.
-const Harness = ({ open = true, ...props }) => (
-    <>
-        <Bar />
-        {open && <Editor key={props.noteId} {...props} />}
-    </>
-)
-const show = props =>
-    act(async () => {
-        view.update(<Harness {...props} />)
-        await flush()
-    })
-const recordingLock = () => held.has('meeting-recording:u:n')
 beforeEach(() => {
     jest.useFakeTimers()
     jest.clearAllMocks()
     options = null
     getInsertionTarget = undefined
-    applyUpdate = jest.fn()
-    onScreenStarted = jest.fn()
-    global.mockHeadless = {
-        persist: jest.fn(async () => true),
-        getUpdates: jest.fn(() => []),
-        clearUpdates: jest.fn(),
-        forget: jest.fn(),
-    }
     rows = new Map()
     held = new Set()
     Object.defineProperty(navigator, 'locks', {
         configurable: true,
         value: {
-            request: async (name, { mode }, callback) => {
-                if (mode === 'shared' && held.has(name)) return callback({ name })
+            request: async (name, _, callback) => {
                 if (held.has(name)) return callback(null)
                 held.add(name)
                 try {
@@ -107,8 +53,6 @@ beforeEach(() => {
         enqueue: jest.fn(async chunk => {
             if (!rows.has(chunk.id)) rows.set(chunk.id, clone(chunk))
         }),
-        count: jest.fn(async owner => [...rows.values()].filter(row => row.owner === owner).length),
-        listNotes: jest.fn(async userId => [...rows.values()].filter(row => row.owner.startsWith(`${userId}:`))),
         put: jest.fn(async chunk => rows.set(chunk.id, clone(chunk))),
         remove: jest.fn(async id => rows.delete(id)),
         close: jest.fn(),
@@ -119,8 +63,6 @@ beforeEach(() => {
         let stopped = false
         return {
             start: async () => 'Test mic',
-            pause: jest.fn(async () => callbacks.onChunk(new Blob(['before pause']))),
-            resume: jest.fn(async () => 'Test mic'),
             getLevel: () => 0.25,
             stop: jest.fn(async () => {
                 if (stopped) return
@@ -136,7 +78,6 @@ beforeEach(() => {
 afterEach(async () => {
     await act(async () => {
         view?.unmount()
-        await meetingRecorderService.shutdown()
         await flush()
     })
     jest.useRealTimers()
@@ -212,7 +153,7 @@ test('offline capture continues buffering; retry drains in order; stop persists 
     expect(current.phase).toBe('idle')
     expect(rows.size).toBe(0)
     expect(persist.mock.calls.map(([chunk]) => chunk.sequence)).toEqual([0, 1])
-    expect(recordingLock()).toBe(false)
+    expect(held.size).toBe(0)
 })
 
 test('reopening a note recovers stored chunks without requesting microphone access', async () => {
@@ -292,11 +233,11 @@ test('stop during pending permissions cannot activate the mic afterwards', async
         await flush()
     })
     expect(current.phase).toBe('idle')
-    expect(recordingLock()).toBe(false)
+    expect(held.size).toBe(0)
 })
 
 test('read-only/unavailable editor cannot recover or start microphone', async () => {
-    await mount({ writable: false })
+    await mount({ enabled: false })
     await start()
     expect(openMeetingQueue).not.toHaveBeenCalled()
     expect(createMeetingCapture).not.toHaveBeenCalled()
@@ -307,12 +248,12 @@ test('losing edit rights stops capture and clears the old recording display', as
     await start()
     expect(current.phase).toBe('recording')
     await act(async () => {
-        view.update(<Harness writable={false} />)
+        view.update(<Harness enabled={false} />)
         await flush()
     })
     expect(current.phase).toBe('idle')
     expect(current.device).toBe('')
-    expect(recordingLock()).toBe(false)
+    expect(held.size).toBe(0)
 })
 
 test('rapid double start during permission acquisition opens only one capture', async () => {
@@ -340,7 +281,7 @@ test('rapid double start during permission acquisition opens only one capture', 
         await flush()
     })
     expect(current.phase).toBe('idle')
-    expect(recordingLock()).toBe(false)
+    expect(held.size).toBe(0)
 })
 
 test('elapsed duration exceeds five minutes and one hour without an automatic stop', async () => {
@@ -485,288 +426,4 @@ test('a pass that inserted chunks retries at the base delay instead of backing o
     })
     expect(rows.size).toBe(0)
     expect(current.error).toBe('')
-})
-
-describe('app-wide recording (AT-3398)', () => {
-    const chunkOf = (blob = 'x') =>
-        act(async () => {
-            options.onChunk(new Blob([blob]))
-            await flush()
-        })
-    const wait = ms =>
-        act(async () => {
-            await jest.advanceTimersByTimeAsync(ms)
-            await flush()
-        })
-
-    test('leaving the note keeps recording; its text goes to the stored note, and back to the editor on return', async () => {
-        await mount()
-        await start()
-        await show({ open: false })
-        expect(bar).toMatchObject({
-            phase: 'recording',
-            noteId: 'n',
-            projectId: 'p',
-            title: 'Note n',
-            editorOpen: false,
-        })
-        expect(recordingLock()).toBe(true)
-        await chunkOf()
-        await wait(2000)
-        expect(global.mockHeadless.persist).toHaveBeenCalledTimes(1)
-        expect(persist).not.toHaveBeenCalled()
-        expect(rows.size).toBe(0)
-
-        const inserted = new Uint8Array([1])
-        global.mockHeadless.getUpdates.mockReturnValue([inserted])
-        await show({ open: true })
-        expect(current.phase).toBe('recording')
-        // Before it inserts anything itself, the editor gets what was inserted without it.
-        expect(applyUpdate).toHaveBeenCalledWith(inserted)
-        await chunkOf()
-        expect(persist).toHaveBeenCalledTimes(1)
-        expect(createMeetingCapture).toHaveBeenCalledTimes(1)
-    })
-
-    test('a note that is still loading neither ends the recording nor loses its text', async () => {
-        await mount()
-        await start()
-        await show({ ready: false })
-        await chunkOf()
-        expect(current.phase).toBe('recording')
-        expect(current.error).toBe('')
-        expect(persist).not.toHaveBeenCalled()
-        expect(global.mockHeadless.persist).not.toHaveBeenCalled()
-        await show({ ready: true })
-        expect(persist).toHaveBeenCalledTimes(1)
-    })
-
-    test('stopped from elsewhere, the bar stays until the last text is in the note', async () => {
-        await mount()
-        await start()
-        await show({ open: false })
-        global.mockHeadless.persist.mockResolvedValue(false)
-        await act(async () => {
-            await bar.stop()
-            await flush()
-        })
-        expect(bar).toMatchObject({ phase: 'idle', pending: 1 })
-        global.mockHeadless.persist.mockResolvedValue(true)
-        await wait(60000)
-        expect(bar).toBeNull()
-        expect(rows.size).toBe(0)
-        expect(queue.close).toHaveBeenCalled()
-    })
-
-    test('audio that arrives while a block is on its way is still counted, and is not kept waiting', async () => {
-        await mount()
-        await start()
-        await show({ open: false })
-        let finish
-        global.mockHeadless.persist.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)))
-        await chunkOf()
-        await wait(2000)
-        await chunkOf()
-        await act(async () => {
-            bar.stop()
-            await flush()
-        })
-        global.mockHeadless.persist.mockResolvedValue(false)
-        await act(async () => {
-            finish(true)
-            await flush()
-        })
-        // The second block and what stopping handed over.
-        expect(bar).toMatchObject({ phase: 'idle', pending: 2 })
-        global.mockHeadless.persist.mockResolvedValue(true)
-        await wait(60000)
-        expect(bar).toBeNull()
-    })
-
-    test('a second note cannot be recorded at the same time', async () => {
-        await mount()
-        await start()
-        await show({ noteId: 'other' })
-        expect(current.phase).toBe('idle')
-        expect(current.otherRecording).toBe(true)
-        await start()
-        expect(createMeetingCapture).toHaveBeenCalledTimes(1)
-        expect(bar).toMatchObject({ noteId: 'n', phase: 'recording' })
-    })
-
-    test('without the editor nothing is written while another tab has the note open', async () => {
-        await mount()
-        await start()
-        await show({ open: false })
-        held.add('meeting-editor:u:n')
-        await chunkOf()
-        await wait(2000)
-        expect(global.mockHeadless.persist).not.toHaveBeenCalled()
-        expect(bar.error).toBe('')
-        held.delete('meeting-editor:u:n')
-        await wait(2000)
-        expect(global.mockHeadless.persist).toHaveBeenCalledTimes(1)
-    })
-
-    test('pause hands over the audio so far and does not count as recorded time', async () => {
-        await mount()
-        await start()
-        await wait(5000)
-        await act(async () => {
-            await current.pause()
-            await flush()
-        })
-        expect(current).toMatchObject({ phase: 'paused', interrupted: false, elapsed: 5 })
-        expect(persist).toHaveBeenCalledTimes(1)
-        await wait(600000)
-        expect(current).toMatchObject({ phase: 'paused', elapsed: 5 })
-        await act(async () => {
-            await current.resume()
-            await flush()
-        })
-        await wait(3000)
-        expect(current).toMatchObject({ phase: 'recording', elapsed: 8 })
-        await chunkOf()
-        const [first, second] = persist.mock.calls.map(([chunk]) => chunk)
-        expect(second.sessionId).toBe(first.sessionId)
-        expect(second.sequence).toBe(first.sequence + 1)
-    })
-
-    test('an interruption resumes by itself, with growing pauses, until the microphone is back', async () => {
-        await mount()
-        await start()
-        const capture = createMeetingCapture.mock.results[0].value
-        capture.resume.mockResolvedValue(false)
-        await act(async () => {
-            options.onInterrupted()
-            await flush()
-        })
-        expect(current).toMatchObject({ phase: 'paused', interrupted: true })
-        await wait(1500)
-        expect(capture.resume).toHaveBeenCalledTimes(1)
-        expect(current).toMatchObject({ phase: 'paused', interrupted: true })
-        await wait(60 * 60000)
-        expect(capture.resume).toHaveBeenCalledTimes(5)
-        // The user comes back to the app after the call.
-        capture.resume.mockResolvedValue('Test mic')
-        act(() => mockVisible())
-        await wait(1500)
-        expect(current).toMatchObject({ phase: 'recording', interrupted: false })
-        expect(recordingLock()).toBe(true)
-    })
-
-    test('Pause during an interruption means it: nothing opens the microphone again', async () => {
-        await mount()
-        await start()
-        const capture = createMeetingCapture.mock.results[0].value
-        await act(async () => {
-            options.onInterrupted()
-            await current.pause()
-            await flush()
-        })
-        await wait(60000)
-        expect(capture.resume).not.toHaveBeenCalled()
-        expect(current).toMatchObject({ phase: 'paused', interrupted: false })
-    })
-
-    test('tab audio uses the same queue; its text goes below the heading written once sharing began', async () => {
-        const below = { tname: 'quill', item: { client: 1, clock: 40 }, assoc: 0 }
-        onScreenStarted = jest.fn(() => below)
-        await mount()
-        await act(async () => {
-            current.start('screen')
-            await flush()
-        })
-        expect(createMeetingCapture.mock.calls[0][0].source).toBe('screen')
-        expect(current).toMatchObject({ phase: 'recording', source: 'screen' })
-        runHttpsCallableFunction.mockRejectedValue(offline())
-        await chunkOf()
-        expect(current.phase).toBe('recording')
-        expect([...rows.values()][0]).toMatchObject({
-            insertionTarget: below,
-            sequence: 0,
-            noteId: 'n',
-            projectId: 'p',
-        })
-    })
-
-    test('a cancelled share leaves no heading; ending it in the browser ends the recording', async () => {
-        await mount()
-        const cancelled = callbacks => ({
-            start: async () => {
-                callbacks.onError('permission-denied')
-                callbacks.onStopped()
-                return false
-            },
-            stop: async () => {},
-        })
-        createMeetingCapture.mockImplementationOnce(cancelled)
-        await act(async () => {
-            current.start('screen')
-            await flush()
-        })
-        expect(onScreenStarted).not.toHaveBeenCalled()
-        expect(current).toMatchObject({ phase: 'idle', captureError: 'permission-denied' })
-        expect(recordingLock()).toBe(false)
-        await act(async () => {
-            current.start('screen')
-            await flush()
-        })
-        expect(current).toMatchObject({ phase: 'recording', captureError: '' })
-        await act(async () => {
-            options.onStopped()
-            await flush()
-        })
-        expect(current.phase).toBe('idle')
-        expect(recordingLock()).toBe(false)
-    })
-
-    test('the daily reload waits for the end of the recording', async () => {
-        await mount()
-        expect(mockHoldReload).not.toHaveBeenCalled()
-        await start()
-        expect(mockHoldReload).toHaveBeenCalledTimes(1)
-        await act(async () => {
-            await current.pause()
-            await flush()
-        })
-        expect(mockReleaseReload).not.toHaveBeenCalled()
-        await act(async () => {
-            await current.stop()
-            await flush()
-        })
-        expect(mockReleaseReload).toHaveBeenCalledTimes(1)
-    })
-
-    test('audio left by an earlier visit reaches its note without opening it; old audio without a project waits', async () => {
-        const stored = { sessionId: 's', sequence: 0, createdAt: 1, blob: new Blob(['a']) }
-        rows.set('s:0', { ...stored, id: 's:0', owner: 'u:left', noteId: 'left', projectId: 'p' })
-        rows.set('o:0', { ...stored, id: 'o:0', owner: 'u:old', sessionId: 'o' })
-        // jsdom has none; the queue itself is mocked.
-        window.indexedDB = {}
-        await act(async () => {
-            view = renderer.create(<Harness open={false} />)
-            await meetingRecorderService.recover('u')
-            await flush()
-            await flush()
-        })
-        expect(global.mockHeadless.persist).toHaveBeenCalledTimes(1)
-        delete window.indexedDB
-        expect([...rows.keys()]).toEqual(['o:0'])
-        expect(createMeetingCapture).not.toHaveBeenCalled()
-        expect(bar).toBeNull()
-    })
-
-    test('signing out ends the recording and keeps its audio', async () => {
-        await mount()
-        await start()
-        runHttpsCallableFunction.mockRejectedValue(offline())
-        await act(async () => {
-            await meetingRecorderService.shutdown()
-            await flush()
-        })
-        expect(rows.size).toBe(1)
-        expect(recordingLock()).toBe(false)
-        expect(bar).toBeNull()
-    })
 })

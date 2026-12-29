@@ -53,6 +53,7 @@ jest.mock('../utils/iosShareExtensionCredential', () => ({
     ensureIosShareExtensionCredential: () => Promise.resolve(),
 }))
 jest.mock('../utils/iosWidgetCredential', () => ({ ensureIosWidgetCredential: () => Promise.resolve() }))
+jest.mock('../utils/iosWatchCredential', () => ({ __esModule: true, default: () => undefined }))
 jest.mock('../utils/iosWidgetLaunch', () => ({ __esModule: true, default: () => undefined }))
 jest.mock('../utils/webShareTarget', () => ({
     loadPendingWebShareTarget: () => null,

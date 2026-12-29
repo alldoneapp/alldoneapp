@@ -16,7 +16,6 @@ import { QuillBinding } from 'y-quill'
 import * as Y from 'yjs'
 
 import { createMeetingInsertionTarget, insertMeetingTranscript } from './meetingNotePersistence'
-import meetingRecorderService from '../../../../utils/meetingRecorderService'
 import EditorToolbar, {
     BoldIcon,
     CleanFormat,
@@ -479,21 +478,6 @@ const NotesEditorView = ({
     const getMeetingInsertionTarget = () =>
         createMeetingInsertionTarget({ document: ydoc.current, editor: quillRef.current })
 
-    // A tab/screen recording starts with a date heading at the caret; its text goes below it.
-    const startScreenRecordingSection = () => {
-        const editor = quillRef.current
-        if (noteUnmountedRef.current || readOnlyRef.current || !ydoc.current || !editor) return null
-        let index = editor.getSelection(true)?.index ?? editor.getLength() - 1
-        // On a line of its own, or the line with the caret becomes part of the heading.
-        if (editor.getLine(index)[1] > 0) editor.insertText(index++, '\n', 'user')
-        const heading = `${moment().format(getDateFormat(false))} ${translate('transcription_header')}`
-        editor.insertText(index, heading, 'user')
-        editor.insertText(index + heading.length, '\n', { header: 1 }, 'user')
-        const below = index + heading.length + 1
-        editor.setSelection(below, 0, 'user')
-        return createMeetingInsertionTarget({ document: ydoc.current, editor, index: below })
-    }
-
     const persistMeetingChunk = async chunk => {
         if (chunk.owner !== `${loggedUser.uid}:${note.id}`) return false
         if (
@@ -617,8 +601,6 @@ const NotesEditorView = ({
         }
         if (!showNewDayNotification && !showNewVersionMandtoryNotifcation) {
             timeoutRef.current = setTimeout(() => {
-                // A recording that is paused or hears nobody changes no text either (AT-3398).
-                if (meetingRecorderService.isRecordingNote(loggedUser.uid, note.id)) return resetTimeoutCounter()
                 quillRef.current.blur()
                 timeoutModalIsOpen.current = true
                 disconnectFromServer()
@@ -1522,9 +1504,6 @@ const NotesEditorView = ({
                 noteId={note.id}
                 persistMeetingChunk={persistMeetingChunk}
                 getMeetingInsertionTarget={getMeetingInsertionTarget}
-                startScreenRecordingSection={startScreenRecordingSection}
-                applyStoredContent={applyStoredContent}
-                noteTitle={note.extendedTitle || note.title}
                 getEditor={() => quillRef.current}
                 renderTask={renderTask}
                 renderTimestamp={renderTimestamp}
