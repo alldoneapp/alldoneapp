@@ -79,6 +79,12 @@ export function getNativeAppAppearancePlugin() {
     return isCapacitorIosShell() ? getShellPlugin('AppAppearance') : null
 }
 
+// Local native bridge owned by ios-app/ (GmailAppPlugin.swift, AT-3400): whether the Gmail app is
+// installed. Null on shells built before it.
+export function getNativeGmailAppPlugin() {
+    return isCapacitorIosShell() ? getShellPlugin('GmailApp') : null
+}
+
 // Provisioning can overlap when auth state changes quickly. Only the newest
 // attempt may publish a token to the App Group; logout invalidates every
 // attempt that was already waiting on the backend.
