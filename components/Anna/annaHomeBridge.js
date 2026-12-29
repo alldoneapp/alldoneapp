@@ -9,20 +9,22 @@
  * - `leaveChat()`: what Home does in the app mode before it navigates, Alldone alone.
  * - `composeMessage(action)`: the default project's chat in front, with its microphone recording
  *   (`'record'`) or its composer focused (`'write'`), PT-5866.
+ * - `openTaskInList({ taskId, projectId })`: what a task in the task pill's preview does, the open task
+ *   list scrolled to the task (PT-5866).
  */
 let current = null
 
 // PT-5866: a tap on the iOS widget can start the app; the shell mounts after the login is restored.
 // A request that waited longer than this is dropped, so the microphone never opens unexpectedly.
-const COMPOSE_WAIT_MS = 30000
-let pendingCompose = null
+const REQUEST_WAIT_MS = 30000
+let pendingRequest = null
 
 export function registerAnnaHome(handlers) {
     current = handlers
-    if (pendingCompose) {
-        const { action, requestedAt } = pendingCompose
-        pendingCompose = null
-        if (Date.now() - requestedAt < COMPOSE_WAIT_MS) handlers.composeMessage?.(action)
+    if (pendingRequest) {
+        const { name, value, requestedAt } = pendingRequest
+        pendingRequest = null
+        if (Date.now() - requestedAt < REQUEST_WAIT_MS) handlers[name]?.(value)
     }
     return () => {
         if (current === handlers) current = null
@@ -41,7 +43,11 @@ export function openAssistantHome() {
 
 export const leaveChatForAppHome = () => current?.leaveChat()
 
-export function composeAssistantMessage(action) {
-    if (current) current.composeMessage(action)
-    else pendingCompose = { action, requestedAt: Date.now() }
+function callOrWait(name, value) {
+    if (current) current[name](value)
+    else pendingRequest = { name, value, requestedAt: Date.now() }
 }
+
+export const composeAssistantMessage = action => callOrWait('composeMessage', action)
+
+export const openTaskInList = target => callOrWait('openTaskInList', target)
