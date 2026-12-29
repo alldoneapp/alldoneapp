@@ -78,6 +78,10 @@
 		A30000000000000000000025 /* WidgetEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001 /* WidgetEndpoint.swift */; };
 		A30000000000000000000026 /* TasksSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000002 /* TasksSnapshot.swift */; };
 		A30000000000000000000013 /* AlldoneWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = B30000000000000000000013 /* AlldoneWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A40000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000001 /* PrivacyInfo.xcprivacy */; };
+		A40000000000000000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000002 /* PrivacyInfo.xcprivacy */; };
+		A40000000000000000000003 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000003 /* PrivacyInfo.xcprivacy */; };
+		A40000000000000000000004 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000004 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -202,6 +206,10 @@
 		B30000000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B30000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B30000000000000000000013 /* AlldoneWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AlldoneWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B40000000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B40000000000000000000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B40000000000000000000003 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B40000000000000000000004 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -264,6 +272,7 @@
 		504EC3061FED79650016851F /* App */ = {
 			isa = PBXGroup;
 			children = (
+				B40000000000000000000001 /* PrivacyInfo.xcprivacy */,
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				B10000000000000000000001 /* AlldoneBridgeViewController.swift */,
 				B10000000000000000000002 /* IosShareExtensionPlugin.swift */,
@@ -299,6 +308,7 @@
 		C10000000000000000000005 /* ShareExtension */ = {
 			isa = PBXGroup;
 			children = (
+				B40000000000000000000002 /* PrivacyInfo.xcprivacy */,
 				B10000000000000000000003 /* ShareViewController.swift */,
 				B20000000000000000000028 /* SharedContent.swift */,
 				B20000000000000000000029 /* ShareModel.swift */,
@@ -313,6 +323,7 @@
 		C20000000000000000000004 /* AlldoneWidget */ = {
 			isa = PBXGroup;
 			children = (
+				B40000000000000000000003 /* PrivacyInfo.xcprivacy */,
 				B20000000000000000000002 /* AlldoneWidgetBundle.swift */,
 				B20000000000000000000003 /* TasksProvider.swift */,
 				B20000000000000000000004 /* TasksWidgetView.swift */,
@@ -345,6 +356,7 @@
 		C30000000000000000000005 /* AlldoneWatch */ = {
 			isa = PBXGroup;
 			children = (
+				B40000000000000000000004 /* PrivacyInfo.xcprivacy */,
 				B30000000000000000000006 /* AlldoneWatchApp.swift */,
 				B30000000000000000000007 /* PhoneLink.swift */,
 				B30000000000000000000008 /* TodayModel.swift */,
@@ -506,6 +518,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A40000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
@@ -522,6 +535,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A40000000000000000000002 /* PrivacyInfo.xcprivacy in Resources */,
 				A20000000000000000000031 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -530,6 +544,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A40000000000000000000003 /* PrivacyInfo.xcprivacy in Resources */,
 				A20000000000000000000005 /* Localizable.xcstrings in Resources */,
 				A20000000000000000000020 /* Assets.xcassets in Resources */,
 			);
@@ -539,6 +554,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A40000000000000000000004 /* PrivacyInfo.xcprivacy in Resources */,
 				A30000000000000000000010 /* Localizable.xcstrings in Resources */,
 				A30000000000000000000011 /* Assets.xcassets in Resources */,
 			);

@@ -346,6 +346,29 @@ There is no native upload code. Every `<input type="file">` in the web app opens
 These keys are native: they reach a phone with a new Xcode, TestFlight or App Store build, never
 over the air. The simulator has no camera and does not show the camera entry, so test on a device.
 
+## TestFlight builds
+
+The App Store Connect record is called "Alldone.app" ("Alldone" is taken in the store); the name on the
+Home Screen stays "Alldone". Build 1.0 (11) was the first upload (2026-12-29). Every upload needs a higher
+build number and reaches the internal test group "Alldone intern" automatically.
+
+1. Take the web bundle from production (`https://my.alldone.app/ota/latest.json`) for
+   `ios/App/App/public`: a local web build points at staging. Regenerate `ios/App/App/capacitor.config.json`
+   from `capacitor.config.json` and keep its `packageClassList`; a stale copy ships old settings.
+2. Archive in **Release**, with `CURRENT_PROJECT_VERSION=<n>` for the whole build. A Debug build registers the
+   widget push token for Apple's sandbox.
+3. Export and upload with `xcodebuild -exportArchive` (`method` `app-store-connect`, automatic signing,
+   `-allowProvisioningUpdates`, `manageAppVersionAndBuildNumber` false). Export once with `destination`
+   `export` first and check that the widget's `aps-environment` is `production`.
+4. App Store Connect asks about encryption for each build. That answer is a legal statement by the account
+   holder.
+
+**Privacy manifests:** the app, the widget, the Share Extension and the Watch app each have their own
+`PrivacyInfo.xcprivacy`, because Apple checks every bundle that contains an executable. When native code
+starts using another "required reason" API (UserDefaults, file timestamps, disk space, boot time, active
+keyboards), add its reason to the manifest of that target. The manifests do not declare collected data;
+that belongs to the privacy details of the store listing.
+
 ## Roadmap (in order)
 
 1. **Push notifications** — `@capacitor/push-notifications` via APNs/FCM,
