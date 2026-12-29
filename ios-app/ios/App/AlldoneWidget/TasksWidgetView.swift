@@ -21,7 +21,7 @@ struct TasksWidgetView: View {
             case let .tasks(snapshot, isStale):
                 HomeScreenView(
                     snapshot: snapshot, isStale: isStale, date: entry.date, avatar: entry.avatar,
-                    isRecording: entry.isRecording, family: family
+                    isRecording: entry.isRecording, isMeetingRecorded: entry.isMeetingRecorded, family: family
                 )
             case .signedOut:
                 MessageView(symbol: "person.crop.circle.badge.questionmark", text: "Open Alldone and sign in to see your tasks.")
@@ -40,6 +40,7 @@ private struct HomeScreenView: View {
     let date: Date
     let avatar: UIImage?
     let isRecording: Bool
+    let isMeetingRecorded: Bool
     let family: WidgetFamily
 
     /// The tall widget of the iPhone Duo.
@@ -61,10 +62,10 @@ private struct HomeScreenView: View {
     var body: some View {
         switch family {
         case .systemSmall:
-            CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar)
+            CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar, isMeetingRecorded: isMeetingRecorded)
         case .systemMedium:
             HStack(spacing: 14) {
-                CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar)
+                CountColumn(snapshot: snapshot, isStale: isStale, avatar: avatar, isMeetingRecorded: isMeetingRecorded)
                     .frame(width: 104)
                 VStack(spacing: 6) {
                     if let meeting { MeetingRow(meeting: meeting, isCompact: true) }
@@ -73,7 +74,9 @@ private struct HomeScreenView: View {
             }
         default:
             VStack(spacing: 10) {
-                HeaderRow(snapshot: snapshot, isStale: isStale, isTight: isTight)
+                HeaderRow(
+                    snapshot: snapshot, isStale: isStale, isTight: isTight, isMeetingRecorded: isMeetingRecorded
+                )
                 if let meeting { MeetingRow(meeting: meeting, isCompact: false) }
                 TaskList(snapshot: snapshot, columnCount: family == .systemExtraLarge ? 2 : 1, isCompact: false)
                     .frame(maxHeight: .infinity)
@@ -93,6 +96,7 @@ private struct CountColumn: View {
     let snapshot: TasksSnapshot
     let isStale: Bool
     let avatar: UIImage?
+    let isMeetingRecorded: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -102,10 +106,20 @@ private struct CountColumn: View {
                 CountCaption(snapshot: snapshot, isStale: isStale)
             }
             Spacer(minLength: 8)
-            HStack(spacing: 0) {
-                OpenChatButton(assistant: snapshot.assistant, avatar: avatar, size: 36)
-                Spacer(minLength: 8)
-                AddTaskButton(size: 36)
+            if #available(iOS 26.0, *) {
+                HStack(spacing: 0) {
+                    OpenChatButton(assistant: snapshot.assistant, avatar: avatar, size: 32)
+                    Spacer(minLength: 4)
+                    MeetingRecordingButton(isRecording: isMeetingRecorded, size: 32)
+                    Spacer(minLength: 4)
+                    AddTaskButton(size: 32)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    OpenChatButton(assistant: snapshot.assistant, avatar: avatar, size: 36)
+                    Spacer(minLength: 8)
+                    AddTaskButton(size: 36)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,6 +130,7 @@ private struct HeaderRow: View {
     let snapshot: TasksSnapshot
     let isStale: Bool
     let isTight: Bool
+    let isMeetingRecorded: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -123,6 +138,7 @@ private struct HeaderRow: View {
             CountText(count: snapshot.openToday, size: isTight ? 28 : 38)
             CountCaption(snapshot: snapshot, isStale: isStale)
             Spacer(minLength: 8)
+            if #available(iOS 26.0, *) { MeetingRecordingButton(isRecording: isMeetingRecorded, size: 34) }
             AddTaskButton(size: 34)
         }
     }

@@ -18,6 +18,10 @@ enum WidgetStorage {
 
     /// When the running voice message began.
     static let recordingStartedAt = "iosWidget.recordingStartedAt"
+    /// When the running recording of a meeting began (MeetingRecorder).
+    static let meetingStartedAt = "iosWidget.meetingStartedAt"
+    static let meetingControlKind = "app.alldone.ios.widget.meeting-control"
+    static var isMeetingRecorded: Bool { defaults?.object(forKey: meetingStartedAt) != nil }
 
     static func snapshotKey(projectIds: [String]) -> String {
         ([snapshot] + projectIds.sorted()).joined(separator: ".")

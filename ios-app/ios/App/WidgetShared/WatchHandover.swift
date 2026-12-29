@@ -8,6 +8,8 @@ import Foundation
 /// watch asks for it (`request`).
 struct WatchHandover: Equatable {
     struct Credential: Equatable {
+        /// Whose token it is, and whose the meetings are that the watch records.
+        let userId: String
         let token: String
         let endpointUrl: String
     }
@@ -26,11 +28,16 @@ struct WatchHandover: Equatable {
             return
         }
         guard WidgetEndpointPolicy.isTrusted(endpointUrl) else { return nil }
-        credential = Credential(token: token, endpointUrl: endpointUrl)
+        guard let userId = message["userId"] as? String, !userId.isEmpty else { return nil }
+        credential = Credential(userId: userId, token: token, endpointUrl: endpointUrl)
     }
 
     var message: [String: Any] {
-        ["token": credential?.token ?? "", "endpointUrl": credential?.endpointUrl ?? ""]
+        [
+            "userId": credential?.userId ?? "",
+            "token": credential?.token ?? "",
+            "endpointUrl": credential?.endpointUrl ?? ""
+        ]
     }
 
     /// The watch's question. `refusedToken`: the server no longer accepts this one.
@@ -43,4 +50,38 @@ struct WatchHandover: Equatable {
     static func refusedToken(in message: [String: Any]) -> String? {
         (message["refusedToken"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
+}
+
+/// A meeting that the watch recorded. It travels as the metadata of the audio file.
+struct WatchRecording: Codable {
+    let id: String
+    let userId: String
+    let startedAt: Date
+    var endedAt: Date?
+    /// When the watch's system reported it as delivered. Only the phone app's receipt proves that it is there.
+    var sentAt: Date?
+
+    init(id: String, userId: String, startedAt: Date) {
+        self.id = id
+        self.userId = userId
+        self.startedAt = startedAt
+    }
+
+    init?(metadata: [String: Any]) {
+        // The id becomes a file name.
+        guard let id = metadata["id"] as? String, UUID(uuidString: id) != nil,
+              let userId = metadata["userId"] as? String, !userId.isEmpty,
+              let startedAt = metadata["startedAt"] as? Date, let endedAt = metadata["endedAt"] as? Date
+        else { return nil }
+        self.init(id: id, userId: userId, startedAt: startedAt)
+        self.endedAt = endedAt
+    }
+
+    var metadata: [String: Any] {
+        ["id": id, "userId": userId, "startedAt": startedAt, "endedAt": endedAt ?? startedAt]
+    }
+
+    /// The phone app has stored the recording: the watch may delete its copy.
+    static func receipt(for id: String) -> [String: Any] { ["receivedRecording": id] }
+    static func receivedId(in message: [String: Any]) -> String? { message["receivedRecording"] as? String }
 }

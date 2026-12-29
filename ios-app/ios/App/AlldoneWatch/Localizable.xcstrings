@@ -33,6 +33,64 @@
         }
       }
     },
+    "%lld recordings waiting for your iPhone" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Aufnahme wartet auf dein iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Aufnahmen warten auf dein iPhone"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recording waiting for your iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recordings waiting for your iPhone"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld grabación espera a tu iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld grabaciones esperan a tu iPhone"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "All done for today" : {
       "localizations" : {
         "de" : {
@@ -45,6 +103,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todo listo por hoy"
+          }
+        }
+      }
+    },
+    "Allow the microphone for Alldone in the settings of your watch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube Alldone das Mikrofon in den Einstellungen deiner Uhr."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite el micrófono para Alldone en los ajustes de tu reloj."
           }
         }
       }
@@ -129,6 +203,38 @@
         }
       }
     },
+    "Continue recording" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme fortsetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar grabación"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertig"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listo"
+          }
+        }
+      }
+    },
     "Focus" : {
       "localizations" : {
         "de" : {
@@ -141,6 +247,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enfoque"
+          }
+        }
+      }
+    },
+    "Meeting recorded. The text is made when you open Alldone on your iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meeting aufgenommen. Der Text entsteht, wenn du Alldone auf dem iPhone öffnest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reunión grabada. El texto se crea cuando abras Alldone en tu iPhone."
           }
         }
       }
@@ -177,6 +299,70 @@
         }
       }
     },
+    "Record meeting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meeting aufnehmen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabar reunión"
+          }
+        }
+      }
+    },
+    "Recording interrupted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme unterbrochen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabación interrumpida"
+          }
+        }
+      }
+    },
+    "Recording…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme läuft…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabando…"
+          }
+        }
+      }
+    },
+    "Stop" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener"
+          }
+        }
+      }
+    },
     "Suggested" : {
       "localizations" : {
         "de" : {
@@ -189,6 +375,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sugerido"
+          }
+        }
+      }
+    },
+    "The meeting is not being recorded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Meeting wird nicht aufgenommen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La reunión no se está grabando."
           }
         }
       }

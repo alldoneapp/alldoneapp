@@ -11,6 +11,8 @@ struct AlldoneWidgetBundle: WidgetBundle {
         if #available(iOS 26.0, *) {
             VoiceMessageControl()
             VoiceMessageActivity()
+            MeetingRecordingControl()
+            MeetingRecordingActivity()
         }
     }
 }

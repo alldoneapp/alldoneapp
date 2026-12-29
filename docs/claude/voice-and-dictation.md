@@ -796,3 +796,22 @@ Pinned by `useMeetingRecorder.test.js`, `meetingHeadlessNote.test.js`, `meetingC
 `MeetingRecordingBar.test.js` and `browser-tests/at3398/run.js` (real note screen, worklet, queue and Yjs in
 Chromium; generated sound, simulated callables). Not verified by any of them: a real phone call on iOS, the
 real "Stop sharing" bar, and `AnnaShell` bringing the note forward.
+
+### Meetings the iPhone recorded without the app (AT-3399)
+
+The native side, and how recordings of the Apple Watch app join it, is described in `ios-app/README.md`. On the web side `utils/iosMeetingRecorder.js` only moves audio into
+the queue above and then calls `recover`; there is no second transcription.
+
+- Chunk ids are `<recording id>:<block>`, so a repeated import adds nothing twice. Audio is deleted on the
+  phone only after every block is durable in IndexedDB. The chosen note is stored with the recording first
+  (`setNote`), or an interrupted import would create a second one.
+- **Note**: the calendar task whose time fits best (`findRecordedMeeting`, tasks from
+  `getMeetingTimeStatsDataSecondGen`), created and linked like `TranscribeTag` does if it has none. Without one,
+  or if the calendar cannot be read while online, a new note in the default project. Offline it waits.
+- `atEnd` chunks have no caret: `insertMeetingTranscript` starts a new line at the end of the note and
+  continues there.
+- `hooks/useIosMeetingRecording.js` feeds the app-wide bar while the phone records; notes cannot start another
+  recording meanwhile. It has no note and no pause.
+
+Pinned by `iosMeetingRecorder.test.js`, `meetingNotePersistence.test.js`, `MeetingRecordingBar.test.js` and
+`useMeetingRecorder.test.js`.

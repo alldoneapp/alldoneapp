@@ -170,6 +170,7 @@ export default function MeetingRecordingBar() {
                         accessibilityLabel={translate('Open recorded note')}
                         style={localStyles.note}
                         onPress={unlessDragged(openNote)}
+                        disabled={!noteId}
                     >
                         <Text style={[styles.subtitle2, { color: colors.Text01 }]} numberOfLines={1}>
                             {running
@@ -180,7 +181,7 @@ export default function MeetingRecordingBar() {
                             {title || translate('Note')}
                         </Text>
                     </TouchableOpacity>
-                    {phase === 'recording' && (
+                    {phase === 'recording' && recording.pause && (
                         <BarButton label={translate('Pause')} onPress={unlessDragged(recording.pause)}>
                             <PauseGlyph />
                         </BarButton>

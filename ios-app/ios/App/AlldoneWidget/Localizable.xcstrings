@@ -65,6 +65,22 @@
         }
       }
     },
+    "Alldone is already using the microphone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alldone verwendet das Mikrofon bereits."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alldone ya está usando el micrófono."
+          }
+        }
+      }
+    },
     "Answer the open emails" : {
       "localizations" : {
         "de" : {
@@ -209,6 +225,22 @@
         }
       }
     },
+    "Continue recording" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme fortsetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar la grabación"
+          }
+        }
+      }
+    },
     "Discard" : {
       "localizations" : {
         "de" : {
@@ -321,6 +353,22 @@
         }
       }
     },
+    "Meeting recorded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meeting aufgenommen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reunión grabada"
+          }
+        }
+      }
+    },
     "Mentioned" : {
       "localizations" : {
         "de" : {
@@ -385,6 +433,38 @@
         }
       }
     },
+    "Open Alldone and allow the microphone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Alldone und erlaube das Mikrofon."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre Alldone y permite el micrófono."
+          }
+        }
+      }
+    },
+    "Open Alldone and sign in first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Alldone und melde dich zuerst an."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre Alldone e inicia sesión primero."
+          }
+        }
+      }
+    },
     "Open Alldone and sign in to see your chat." : {
       "localizations" : {
         "de" : {
@@ -413,6 +493,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abre Alldone e inicia sesión para ver tus tareas."
+          }
+        }
+      }
+    },
+    "Open Alldone to get the text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Alldone, um den Text zu erhalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre Alldone para obtener el texto."
           }
         }
       }
@@ -545,6 +641,54 @@
         }
       }
     },
+    "Record meeting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meeting aufnehmen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabar reunión"
+          }
+        }
+      }
+    },
+    "Recording" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabación"
+          }
+        }
+      }
+    },
+    "Recording interrupted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme unterbrochen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabación interrumpida"
+          }
+        }
+      }
+    },
     "Recording…" : {
       "localizations" : {
         "de" : {
@@ -557,6 +701,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Grabando…"
+          }
+        }
+      }
+    },
+    "Records a meeting on this iPhone. Alldone puts the text into the note of the appointment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimmt ein Meeting auf diesem iPhone auf. Alldone schreibt den Text in die Notiz des Termins."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graba una reunión en este iPhone. Alldone escribe el texto en la nota de la cita."
           }
         }
       }
@@ -705,6 +865,38 @@
         }
       }
     },
+    "Start" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar"
+          }
+        }
+      }
+    },
+    "Stop the meeting recording" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meeting-Aufnahme beenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener la grabación de la reunión"
+          }
+        }
+      }
+    },
     "Suggested" : {
       "localizations" : {
         "de" : {
@@ -753,6 +945,38 @@
         }
       }
     },
+    "The meeting is not being recorded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Meeting wird nicht aufgenommen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La reunión no se está grabando."
+          }
+        }
+      }
+    },
+    "The microphone is not available. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Mikrofon ist nicht verfügbar. Versuch es noch einmal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El micrófono no está disponible. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "The recording was interrupted." : {
       "localizations" : {
         "de" : {
@@ -781,6 +1005,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El mensaje de voz no se envió."
+          }
+        }
+      }
+    },
+    "There is not enough free space on this iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem iPhone ist nicht genug Speicher frei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay suficiente espacio libre en este iPhone."
           }
         }
       }
@@ -829,6 +1069,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lo pendiente para hoy y el chat con tu asistente."
+          }
+        }
+      }
+    },
+    "What was said so far is kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das bisher Gesagte bleibt erhalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se conserva lo dicho hasta ahora."
           }
         }
       }

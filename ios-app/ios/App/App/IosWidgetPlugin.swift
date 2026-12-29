@@ -74,7 +74,13 @@ final class IosWidgetPlugin: CAPInstancePlugin, CAPBridgedPlugin {
 
     @objc func clearCredential(_ call: CAPPluginCall) {
         WidgetStorage.clearCredential()
-        if #available(iOS 26.0, *) { Task { await VoiceMessageRecorder.shared.discardAll() } }
+        if #available(iOS 26.0, *) {
+            Task {
+                await VoiceMessageRecorder.shared.discardAll()
+                // Its audio stays on the phone for this account, as in the web app's own recorder.
+                await MeetingRecorder.shared.stop()
+            }
+        }
         WidgetCenter.shared.reloadAllTimelines()
         call.resolve()
     }

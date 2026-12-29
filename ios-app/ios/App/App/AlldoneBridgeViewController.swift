@@ -9,6 +9,7 @@ final class AlldoneBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(IosShareExtensionPlugin())
         bridge?.registerPluginInstance(IosWidgetPlugin())
         bridge?.registerPluginInstance(IosWatchPlugin())
+        if #available(iOS 26.0, *) { bridge?.registerPluginInstance(IosMeetingRecorderPlugin()) }
         bridge?.registerPluginInstance(CallAudioSessionPlugin())
         bridge?.registerPluginInstance(
             AppAppearancePlugin(readStatusBar: { [weak self] in

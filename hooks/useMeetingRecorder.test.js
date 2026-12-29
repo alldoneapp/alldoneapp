@@ -1,7 +1,8 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 import useMeetingRecorder, { useActiveMeetingRecording } from './useMeetingRecorder'
-import meetingRecorderService from '../utils/meetingRecorderService'
+import meetingRecorderService, { IDLE_RECORDING } from '../utils/meetingRecorderService'
+import { setIosMeetingRecording } from './useIosMeetingRecording'
 import { openMeetingQueue } from '../utils/meetingQueue'
 import { createMeetingCapture } from '../utils/meetingCapture'
 import { runHttpsCallableFunction } from '../utils/backends/firestore'
@@ -755,6 +756,18 @@ describe('app-wide recording (AT-3398)', () => {
         expect([...rows.keys()]).toEqual(['o:0'])
         expect(createMeetingCapture).not.toHaveBeenCalled()
         expect(bar).toBeNull()
+    })
+
+    test('while the iPhone records a meeting, the bar shows that and no note can start another one', async () => {
+        await mount()
+        expect(current.otherRecording).toBe(false)
+        const stop = jest.fn()
+        await act(async () => setIosMeetingRecording({ ...IDLE_RECORDING, phase: 'recording', elapsed: 5, stop }))
+        expect(bar).toMatchObject({ phase: 'recording', elapsed: 5, stop })
+        expect(current.otherRecording).toBe(true)
+        await act(async () => setIosMeetingRecording(IDLE_RECORDING))
+        expect(bar).toBeNull()
+        expect(current.otherRecording).toBe(false)
     })
 
     test('signing out ends the recording and keeps its audio', async () => {

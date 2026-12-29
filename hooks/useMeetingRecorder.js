@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 
 import meetingRecorderService, { IDLE_RECORDING } from '../utils/meetingRecorderService'
+import useIosMeetingRecording from './useIosMeetingRecording'
 
 /**
  * The note editor's end of the app-wide recorder (utils/meetingRecorderService.js).
@@ -57,9 +58,10 @@ export default function useMeetingRecorder({
         () => meetingRecorderService.isRecordingElsewhere(owner),
         () => false
     )
+    const iosRecording = useIosMeetingRecording()
     const actions = useMeetingRecorderActions(owner)
     // Someone who may not edit the note sees nothing of its recordings.
-    return { ...(writable ? state : IDLE_RECORDING), otherRecording, ...actions }
+    return { ...(writable ? state : IDLE_RECORDING), otherRecording: otherRecording || !!iosRecording, ...actions }
 }
 
 function useMeetingRecorderActions(owner) {
@@ -83,5 +85,8 @@ function useMeetingRecorderActions(owner) {
 export function useActiveMeetingRecording() {
     const active = useSyncExternalStore(meetingRecorderService.subscribe, meetingRecorderService.getActive, () => null)
     const actions = useMeetingRecorderActions(active ? `${active.userId}:${active.noteId}` : '')
+    const iosRecording = useIosMeetingRecording()
+    // The iPhone's own recording has no note yet, and nothing to pause it.
+    if (iosRecording) return iosRecording
     return active ? { ...active, ...actions } : null
 }

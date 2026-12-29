@@ -118,3 +118,12 @@ test('stored audio is picked up for a signed-in user only', () => {
     show(null)
     expect(meetingRecorderService.recover).not.toHaveBeenCalled()
 })
+
+test('the recording of the iPhone has no note yet and cannot be paused (AT-3399)', () => {
+    const { state } = show({ noteId: undefined, pause: undefined })
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
+    fireEvent.click(button('Open recorded note'))
+    expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+    fireEvent.click(button('Stop'))
+    expect(state.stop).toHaveBeenCalledTimes(1)
+})

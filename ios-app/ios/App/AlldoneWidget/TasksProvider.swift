@@ -16,6 +16,8 @@ struct TasksEntry: TimelineEntry {
     var avatar: UIImage?
     /// A voice message is being recorded without the app.
     var isRecording = false
+    /// As of the reload, which MeetingRecorder asks for at the start and the end.
+    var isMeetingRecorded = WidgetStorage.isMeetingRecorded
 }
 
 /// For the task widget, which can be limited to some projects.

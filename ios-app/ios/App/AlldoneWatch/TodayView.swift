@@ -2,11 +2,22 @@ import SwiftUI
 
 struct TodayView: View {
     @Bindable var model: TodayModel
+    let recorder: MeetingRecorder
+    @State private var isMeetingShown = false
 
     var body: some View {
         NavigationStack {
-            content.navigationTitle("Today")
+            content
+                .navigationTitle("Today")
+                .toolbar {
+                    if canRecord {
+                        ToolbarItem(placement: .topBarLeading) {
+                            MeetingButton(recorder: recorder, isShown: $isMeetingShown)
+                        }
+                    }
+                }
         }
+        .sheet(isPresented: $isMeetingShown) { MeetingView(recorder: recorder) }
         .alert(item: $model.notice) { notice in
             switch notice {
             case .notCompleted:
@@ -17,12 +28,18 @@ struct TodayView: View {
         }
     }
 
+    /// Without an account there is nobody whose meeting it would be. One that runs can always be ended.
+    private var canRecord: Bool {
+        if case .signedOut = model.state { return recorder.isActive }
+        return recorder.isActive || recorder.userId != nil
+    }
+
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
             ProgressView()
         case let .tasks(snapshot, isStale):
-            TaskList(snapshot: snapshot, isStale: isStale, model: model)
+            TaskList(snapshot: snapshot, isStale: isStale, waitingCount: recorder.waitingCount, model: model)
         case .signedOut:
             MessageView(
                 symbol: "iphone", text: "Open Alldone on your iPhone and sign in to see your tasks here.", model: model
@@ -53,6 +70,8 @@ private struct MessageView: View {
 private struct TaskList: View {
     let snapshot: TasksSnapshot
     let isStale: Bool
+    /// Recorded meetings that have not reached the iPhone.
+    let waitingCount: Int
     let model: TodayModel
 
     private var projects: [WidgetProject] { snapshot.projects.filter { !$0.allTasks.isEmpty } }
@@ -77,6 +96,9 @@ private struct TaskList: View {
                 .listRowBackground(Color.clear)
             } else {
                 Text("\(snapshot.openToday) open today").modifier(NoteRow())
+            }
+            if waitingCount > 0 {
+                Text("\(waitingCount) recordings waiting for your iPhone").modifier(NoteRow())
             }
             if let focus {
                 Section("Focus") {

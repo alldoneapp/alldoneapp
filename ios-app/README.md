@@ -100,7 +100,7 @@ Release in this order:
 
 ## Home Screen widgets (PT-5866)
 
-The `AlldoneWidget` target holds three widgets and a control:
+The `AlldoneWidget` target holds three widgets and two controls:
 
 - **Alldone** (`app.alldone.ios.widget.tasks`): small shows the number of open tasks, the assistant's picture (opens the chat) and a "+",
   medium adds the first tasks, large and larger (including the tall one of the iPhone Duo, iOS 27) show
@@ -110,6 +110,7 @@ The `AlldoneWidget` target holds three widgets and a control:
 - A microphone for the lock screen.
 - **Voice message** (`…widget.voice-control`, iOS 26+): for Control Center, the lock screen and the
   Action Button.
+- **Record meeting** (`…widget.meeting-control`, iOS 26+): the same places, and the Apple Watch. See below.
 
 How it works:
 
@@ -144,6 +145,46 @@ verified: a real device, the deployed functions, the sign-in handing over the to
 push (the simulator cannot receive one), the Action Button, tinted Home Screens. Once the simulator showed
 the old picture for a while after a tick; check on a device that the list updates at once. Seen again on
 2026-12-29: the widget had fetched the new list a second after the tick, but still drew the old one a minute later.
+
+## Recording a meeting with one tap (AT-3399, iOS 26+)
+
+One tap records at once, with the app closed or the phone locked: the control **Record meeting** (Control Center,
+lock screen, Action Button), the red button in the Home Screen widgets, and the stop button in the Live Activity.
+
+- **The phone only records.** `MeetingRecorder` writes blocks of 10 s (16 kHz mono WAV, the format of the web
+  recorder) to Application Support/`Meetings/<id>/`. Transcription, Gold and the note are the web app's
+  (AT-3398): `utils/iosMeetingRecorder.js` fetches the blocks through `IosMeetingRecorderPlugin`, puts them into its
+  queue and deletes them here. So the text appears once Alldone is opened, not while it is closed.
+- **Apple Watch, two ways.** Since watchOS 26 the watch offers the controls of iPhone apps in its Control Center,
+  the Smart Stack and for the Action button of the Ultra. They run on the iPhone, which records. The watch leaves
+  out controls that open the iPhone app: `MeetingRecordingIntent` must stay `.background` only.
+- **The watch app records by itself** (red button beside "Today", `AlldoneWatch/MeetingRecorder.swift`), also without
+  the phone and with the wrist down (`UIBackgroundModes: audio`). It cannot start the iPhone's recorder: a
+  WatchConnectivity message gives the iPhone app no right to a Live Activity or the microphone in the
+  background. It writes one AAC file (ADTS, so that a crash leaves it readable; about 11 to 14 MB an hour) and
+  sends it with `transferFile`. `App/WatchMeetings.swift` turns it into the same blocks as above.
+- **The watch deletes a recording only after the phone app's receipt** (`WatchRecording.receipt`). `didFinish` without an
+  error is no proof: in the simulator it came although the phone app never got the file. Without a receipt the
+  watch sends again after an hour; the phone keeps the last 100 ids, so a repeat makes no second note.
+- **The Live Activity is required.** iOS ends a recording that began in the background without one. If Live
+  Activities are off for Alldone, nothing is recorded. The same first tap asks to allow them, on the lock screen.
+- **Microphone.** A background start cannot ask for it. The Live Activity says so, and the app asks when opened.
+- **Interruptions.** A phone call pauses the recording. It goes on by itself when iOS reports the end, else with
+  the button in the Live Activity or when the app is opened. It does not start during a call, a dictation or a
+  voice message, and ends by itself after 4 hours of audio (about 116 MB an hour).
+- **Crash or force quit:** the blocks on disk are the recording; at most the last 10 s are lost.
+- **Accounts.** A recording belongs to the account that was signed in. Signing out ends it and keeps it for the
+  next sign-in of that account.
+- It hears the room. An online meeting on headphones needs the tab recording in the browser.
+
+Verified in the simulators (iOS and watchOS 27.3, 2026-12-29): start with the app not running, from the widget (small,
+medium, large) and from Control Center, going on while locked, stop in both places, a killed app, and the plugin
+called from the web view; on the watch start, stop, going on behind the watch face, a killed app, and keeping the
+file without a receipt; on the phone a recording of the watch, one of 30 minutes and a cut-off one turned into blocks.
+Not verified: a real device, the iPhone's control on a watch, the Action Button, a phone call, recording for an
+hour, the delivery from the watch to the phone app with its receipt (the simulator does not deliver), the whole
+way into a note with a signed-in account. The Home Screen of the simulator drew the widget's button late (as with
+ticking a task); that is why it is a `Toggle` whose intent looks at the real state.
 
 ## Apple Watch app (PT-5870)
 

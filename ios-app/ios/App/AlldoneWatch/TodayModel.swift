@@ -32,11 +32,12 @@ final class TodayModel {
     private var loaded: State = .loading
     private var completing: Set<TaskKey> = []
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private let phone = PhoneLink()
+    @ObservationIgnored private let phone: PhoneLink
 
     private static let snapshotKey = "watch.snapshot"
 
-    init() {
+    init(phone: PhoneLink) {
+        self.phone = phone
         if let data = UserDefaults.standard.data(forKey: Self.snapshotKey), phone.credential != nil,
            let snapshot = try? JSONDecoder().decode(TasksSnapshot.self, from: data) {
             loaded = .tasks(snapshot, isStale: false)

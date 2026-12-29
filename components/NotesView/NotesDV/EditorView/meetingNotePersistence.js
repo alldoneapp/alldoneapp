@@ -61,7 +61,8 @@ export function insertMeetingTranscript({ document, chunk, editor }) {
                     const prefix = needsLeadingSpace(text, index) ? ' ' : ''
                     value = `${prefix}${chunk.text.trim()} `
                 } else {
-                    // Audio queued before cursor anchoring was introduced retains its append behavior.
+                    // Audio queued before cursor anchoring was introduced retains its append behavior. A meeting
+                    // the iPhone recorded (`atEnd`, AT-3399) begins the same way and then goes on in that line.
                     const prefix = text.length && !text.toString().endsWith('\n') ? '\n' : ''
                     value = `${prefix}${chunk.text.trim()}\n`
                 }
@@ -73,6 +74,13 @@ export function insertMeetingTranscript({ document, chunk, editor }) {
                     positions.set(
                         chunk.sessionId,
                         Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, index + value.length, -1))
+                    )
+                } else if (chunk.atEnd) {
+                    positions.set(
+                        chunk.sessionId,
+                        Y.relativePositionToJSON(
+                            Y.createRelativePositionFromTypeIndex(text, index + value.length - 1, -1)
+                        )
                     )
                 }
                 if (selection?.length === 0 && selection.index === index) caret = index + value.length

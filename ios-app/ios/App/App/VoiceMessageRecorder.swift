@@ -22,6 +22,7 @@ final class VoiceMessageRecorder: NSObject {
     private static let minimumDuration: TimeInterval = 0.7
 
     private var recorder: AVAudioRecorder?
+    var isRecording: Bool { recorder != nil }
     private var isSending = false
     private var interruptionObserver: NSObjectProtocol?
 
@@ -53,6 +54,8 @@ final class VoiceMessageRecorder: NSObject {
                 await stopAndSend()
                 return true
             }
+            // The microphone belongs to the meeting. Opening the app would not change that.
+            if MeetingRecorder.shared.isActive { return true }
             return await start()
         case .cancel:
             if let url = stop()?.url { remove(url) }

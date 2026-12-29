@@ -44,13 +44,13 @@ final class WatchLink: NSObject, WCSessionDelegate {
     var userId: String? { defaults.string(forKey: Key.userId) }
 
     var credential: WatchHandover.Credential? {
-        guard let token = defaults.string(forKey: Key.token), !token.isEmpty,
+        guard let userId, let token = defaults.string(forKey: Key.token), !token.isEmpty,
               let endpointUrl = defaults.string(forKey: Key.endpointUrl) else { return nil }
-        return .init(token: token, endpointUrl: endpointUrl)
+        return .init(userId: userId, token: token, endpointUrl: endpointUrl)
     }
 
-    func store(_ credential: WatchHandover.Credential, userId: String) {
-        defaults.set(userId, forKey: Key.userId)
+    func store(_ credential: WatchHandover.Credential) {
+        defaults.set(credential.userId, forKey: Key.userId)
         defaults.set(credential.token, forKey: Key.token)
         defaults.set(credential.endpointUrl, forKey: Key.endpointUrl)
         send()
@@ -88,6 +88,13 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     /// The person switched to another watch.
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+
+    /// A meeting that the watch recorded.
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard #available(iOS 26.0, *), let id = WatchMeetings.receive(file.fileURL, metadata: file.metadata)
+        else { return }
+        session.transferUserInfo(WatchRecording.receipt(for: id))
+    }
 
     func session(
         _ session: WCSession, didReceiveMessage message: [String: Any],

@@ -35,9 +35,15 @@
 		A20000000000000000000021 /* TaskListLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000021 /* TaskListLayout.swift */; };
 		A20000000000000000000022 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000022 /* ChatView.swift */; };
 		A20000000000000000000027 /* VoiceMessageRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000027 /* VoiceMessageRecorder.swift */; };
+		A40000000000000000000045 /* IosMeetingRecorderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000045 /* IosMeetingRecorderPlugin.swift */; };
+		A40000000000000000000044 /* MeetingAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000044 /* MeetingAudio.swift */; };
+		A40000000000000000000043 /* MeetingRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000043 /* MeetingRecorder.swift */; };
 		A20000000000000000000026 /* VoiceMessageIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000025 /* VoiceMessageIntents.swift */; };
+		A40000000000000000000141 /* MeetingRecordingIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000041 /* MeetingRecordingIntent.swift */; };
 		A20000000000000000000025 /* VoiceMessageIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000025 /* VoiceMessageIntents.swift */; };
+		A40000000000000000000041 /* MeetingRecordingIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000041 /* MeetingRecordingIntent.swift */; };
 		A20000000000000000000024 /* VoiceMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000024 /* VoiceMessageView.swift */; };
+		A40000000000000000000042 /* MeetingRecordingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000042 /* MeetingRecordingView.swift */; };
 		A20000000000000000000023 /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000023 /* WidgetIntents.swift */; };
 		A20000000000000000000005 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000005 /* Localizable.xcstrings */; };
 		A20000000000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000020 /* Assets.xcassets */; };
@@ -55,11 +61,14 @@
 		A30000000000000000000007 /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000007 /* PhoneLink.swift */; };
 		A30000000000000000000008 /* TodayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000008 /* TodayModel.swift */; };
 		A30000000000000000000009 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000009 /* TodayView.swift */; };
+		A40000000000000000000048 /* MeetingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000048 /* MeetingView.swift */; };
+		A40000000000000000000047 /* MeetingRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000047 /* MeetingRecorder.swift */; };
 		A30000000000000000000010 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000010 /* Localizable.xcstrings */; };
 		A30000000000000000000011 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000011 /* Assets.xcassets */; };
 		A30000000000000000000023 /* WidgetEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001 /* WidgetEndpoint.swift */; };
 		A30000000000000000000024 /* WatchHandover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000003 /* WatchHandover.swift */; };
 		A30000000000000000000004 /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000004 /* WatchLink.swift */; };
+		A40000000000000000000046 /* WatchMeetings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000046 /* WatchMeetings.swift */; };
 		A30000000000000000000005 /* IosWatchPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000005 /* IosWatchPlugin.swift */; };
 		A30000000000000000000025 /* WidgetEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001 /* WidgetEndpoint.swift */; };
 		A30000000000000000000026 /* TasksSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000002 /* TasksSnapshot.swift */; };
@@ -149,8 +158,13 @@
 		B20000000000000000000021 /* TaskListLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListLayout.swift; sourceTree = "<group>"; };
 		B20000000000000000000022 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		B20000000000000000000027 /* VoiceMessageRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMessageRecorder.swift; sourceTree = "<group>"; };
+		B40000000000000000000045 /* IosMeetingRecorderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosMeetingRecorderPlugin.swift; sourceTree = "<group>"; };
+		B40000000000000000000044 /* MeetingAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAudio.swift; sourceTree = "<group>"; };
+		B40000000000000000000043 /* MeetingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingRecorder.swift; sourceTree = "<group>"; };
 		B20000000000000000000025 /* VoiceMessageIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMessageIntents.swift; sourceTree = "<group>"; };
+		B40000000000000000000041 /* MeetingRecordingIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingRecordingIntent.swift; sourceTree = "<group>"; };
 		B20000000000000000000024 /* VoiceMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMessageView.swift; sourceTree = "<group>"; };
+		B40000000000000000000042 /* MeetingRecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingRecordingView.swift; sourceTree = "<group>"; };
 		B20000000000000000000023 /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
 		B20000000000000000000005 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		B20000000000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -166,11 +180,14 @@
 		B30000000000000000000002 /* TasksSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksSnapshot.swift; sourceTree = "<group>"; };
 		B30000000000000000000003 /* WatchHandover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHandover.swift; sourceTree = "<group>"; };
 		B30000000000000000000004 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
+		B40000000000000000000046 /* WatchMeetings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchMeetings.swift; sourceTree = "<group>"; };
 		B30000000000000000000005 /* IosWatchPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosWatchPlugin.swift; sourceTree = "<group>"; };
 		B30000000000000000000006 /* AlldoneWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlldoneWatchApp.swift; sourceTree = "<group>"; };
 		B30000000000000000000007 /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
 		B30000000000000000000008 /* TodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayModel.swift; sourceTree = "<group>"; };
 		B30000000000000000000009 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		B40000000000000000000048 /* MeetingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingView.swift; sourceTree = "<group>"; };
+		B40000000000000000000047 /* MeetingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingRecorder.swift; sourceTree = "<group>"; };
 		B30000000000000000000010 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		B30000000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B30000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -243,7 +260,11 @@
 				B20000000000000000000009 /* IosWidgetPlugin.swift */,
 				B30000000000000000000005 /* IosWatchPlugin.swift */,
 				B30000000000000000000004 /* WatchLink.swift */,
+				B40000000000000000000046 /* WatchMeetings.swift */,
 				B20000000000000000000027 /* VoiceMessageRecorder.swift */,
+				B40000000000000000000045 /* IosMeetingRecorderPlugin.swift */,
+				B40000000000000000000044 /* MeetingAudio.swift */,
+				B40000000000000000000043 /* MeetingRecorder.swift */,
 				B10000000000000000000007 /* CallAudioSessionPlugin.swift */,
 				B10000000000000000000020 /* AppAppearancePlugin.swift */,
 				B10000000000000000000030 /* FormAccessoryBar.swift */,
@@ -287,6 +308,7 @@
 				B20000000000000000000021 /* TaskListLayout.swift */,
 				B20000000000000000000022 /* ChatView.swift */,
 				B20000000000000000000024 /* VoiceMessageView.swift */,
+				B40000000000000000000042 /* MeetingRecordingView.swift */,
 				B20000000000000000000023 /* WidgetIntents.swift */,
 				B20000000000000000000005 /* Localizable.xcstrings */,
 				B20000000000000000000020 /* Assets.xcassets */,
@@ -301,6 +323,7 @@
 			children = (
 				B20000000000000000000001 /* WidgetShared.swift */,
 				B20000000000000000000025 /* VoiceMessageIntents.swift */,
+				B40000000000000000000041 /* MeetingRecordingIntent.swift */,
 				B30000000000000000000001 /* WidgetEndpoint.swift */,
 				B30000000000000000000002 /* TasksSnapshot.swift */,
 				B30000000000000000000003 /* WatchHandover.swift */,
@@ -315,6 +338,8 @@
 				B30000000000000000000007 /* PhoneLink.swift */,
 				B30000000000000000000008 /* TodayModel.swift */,
 				B30000000000000000000009 /* TodayView.swift */,
+				B40000000000000000000048 /* MeetingView.swift */,
+				B40000000000000000000047 /* MeetingRecorder.swift */,
 				B30000000000000000000010 /* Localizable.xcstrings */,
 				B30000000000000000000011 /* Assets.xcassets */,
 				B30000000000000000000012 /* Info.plist */,
@@ -517,7 +542,11 @@
 				A20000000000000000000009 /* IosWidgetPlugin.swift in Sources */,
 				A20000000000000000000010 /* WidgetShared.swift in Sources */,
 				A20000000000000000000027 /* VoiceMessageRecorder.swift in Sources */,
+				A40000000000000000000045 /* IosMeetingRecorderPlugin.swift in Sources */,
+				A40000000000000000000044 /* MeetingAudio.swift in Sources */,
+				A40000000000000000000043 /* MeetingRecorder.swift in Sources */,
 				A20000000000000000000026 /* VoiceMessageIntents.swift in Sources */,
+				A40000000000000000000141 /* MeetingRecordingIntent.swift in Sources */,
 				A10000000000000000000007 /* CallAudioSessionPlugin.swift in Sources */,
 				A10000000000000000000020 /* AppAppearancePlugin.swift in Sources */,
 				A10000000000000000000030 /* FormAccessoryBar.swift in Sources */,
@@ -526,6 +555,7 @@
 				A30000000000000000000023 /* WidgetEndpoint.swift in Sources */,
 				A30000000000000000000024 /* WatchHandover.swift in Sources */,
 				A30000000000000000000004 /* WatchLink.swift in Sources */,
+				A40000000000000000000046 /* WatchMeetings.swift in Sources */,
 				A30000000000000000000005 /* IosWatchPlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
@@ -555,7 +585,9 @@
 				A20000000000000000000021 /* TaskListLayout.swift in Sources */,
 				A20000000000000000000022 /* ChatView.swift in Sources */,
 				A20000000000000000000025 /* VoiceMessageIntents.swift in Sources */,
+				A40000000000000000000041 /* MeetingRecordingIntent.swift in Sources */,
 				A20000000000000000000024 /* VoiceMessageView.swift in Sources */,
+				A40000000000000000000042 /* MeetingRecordingView.swift in Sources */,
 				A20000000000000000000023 /* WidgetIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -571,6 +603,8 @@
 				A30000000000000000000007 /* PhoneLink.swift in Sources */,
 				A30000000000000000000008 /* TodayModel.swift in Sources */,
 				A30000000000000000000009 /* TodayView.swift in Sources */,
+				A40000000000000000000048 /* MeetingView.swift in Sources */,
+				A40000000000000000000047 /* MeetingRecorder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

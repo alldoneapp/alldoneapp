@@ -14,8 +14,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // the web bundle that loads, so it is picked from that bundle.
         FirebaseEnvironment.configure()
         // The widget's buttons may start the app in the background only for this.
-        if #available(iOS 26.0, *) { VoiceMessageRecorder.shared.activate() }
-        // The watch may start the app in the background to ask for its token.
+        if #available(iOS 26.0, *) {
+            VoiceMessageRecorder.shared.activate()
+            MeetingRecorder.shared.activate()
+            WatchMeetings.convertAll()
+        }
+        // The watch may start the app in the background to ask for its token or to send a recorded meeting.
         WatchLink.shared.activate()
         return true
     }

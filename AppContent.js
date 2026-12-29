@@ -62,6 +62,7 @@ import { ensureIosShareExtensionCredential } from './utils/iosShareExtensionCred
 import { ensureIosWidgetCredential } from './utils/iosWidgetCredential'
 import keepIosWatchCredential from './utils/iosWatchCredential'
 import watchIosWidgetLaunches from './utils/iosWidgetLaunch'
+import watchIosMeetingRecordings from './utils/iosMeetingRecorder'
 import { runBootIntegrityCheck } from './utils/InitialLoad/bootIntegrityHealer'
 import useDeferredStartupWork, { useInitialTaskDataPublished } from './hooks/useDeferredStartupWork'
 import { warmTypesenseSearchCredentials } from './utils/typesenseSearch'
@@ -488,6 +489,12 @@ export default function AppContent() {
         if (!loggedIn || !processedInitialURL) return undefined
         return watchIosWidgetLaunches()
     }, [loggedIn, processedInitialURL])
+
+    // Meetings the iPhone recorded without the app, once the projects are known.
+    useEffect(() => {
+        if (!loggedIn || !processedInitialURL || !loggedUserId) return undefined
+        return watchIosMeetingRecordings(loggedUserId)
+    }, [loggedIn, processedInitialURL, loggedUserId])
 
     useEffect(() => {
         // Public booking pages use only the unauthenticated /api/booking endpoints. Initializing

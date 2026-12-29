@@ -248,3 +248,16 @@ test('text below the heading of a tab recording is not part of the heading (AT-3
     expect(state.editor.getFormat(10)).toEqual({})
     state.close()
 })
+
+test('a meeting the iPhone recorded starts on a new line at the end and goes on in it (AT-3399)', () => {
+    const state = setup()
+    state.editor.setContents([{ insert: 'Agenda' }, { insert: '\n', attributes: { header: 2 } }], 'user')
+    const chunk = (sequence, text) => ({ id: `s:${sequence}`, sessionId: 's', sequence, text, atEnd: true })
+    // Silence at the start.
+    insertMeetingTranscript({ ...state, chunk: chunk(0, '') })
+    insertMeetingTranscript({ ...state, chunk: chunk(1, 'One.') })
+    insertMeetingTranscript({ ...state, chunk: chunk(2, 'Two.') })
+    expect(state.editor.getText().trimEnd()).toBe('Agenda\nOne. Two.')
+    expect(state.editor.getFormat(8).header).toBeUndefined()
+    state.close()
+})

@@ -5,6 +5,7 @@ import WatchConnectivity
 @MainActor
 final class PhoneLink: NSObject {
     private enum Key {
+        static let userId = "watch.userId"
         static let token = "watch.token"
         static let endpointUrl = "watch.endpointUrl"
         static let refusedToken = "watch.refusedToken"
@@ -12,6 +13,12 @@ final class PhoneLink: NSObject {
 
     /// Another account, another token, or signed out.
     var onChange: (() -> Void)?
+    /// The link is ready, or the phone is near again.
+    var onActivation: (() -> Void)?
+    /// The system says that the recording with this id has arrived.
+    var onFileSent: ((String) -> Void)?
+    /// The phone app says that it has it.
+    var onFileReceived: ((String) -> Void)?
 
     private let defaults = UserDefaults.standard
     private let session = WCSession.default
@@ -22,10 +29,21 @@ final class PhoneLink: NSObject {
     }
 
     var credential: WatchHandover.Credential? {
-        guard let token = defaults.string(forKey: Key.token), !token.isEmpty,
+        guard let userId = defaults.string(forKey: Key.userId), !userId.isEmpty,
+              let token = defaults.string(forKey: Key.token), !token.isEmpty,
               let endpointUrl = defaults.string(forKey: Key.endpointUrl),
               WidgetEndpointPolicy.isTrusted(endpointUrl) else { return nil }
-        return .init(token: token, endpointUrl: endpointUrl)
+        return .init(userId: userId, token: token, endpointUrl: endpointUrl)
+    }
+
+    func isSending(_ recordingId: String) -> Bool {
+        session.outstandingFileTransfers.contains { $0.file.metadata?["id"] as? String == recordingId }
+    }
+
+    /// It arrives some time later, also when this app no longer runs.
+    func send(_ file: URL, recording: WatchRecording) {
+        guard session.activationState == .activated else { return }
+        session.transferFile(file, metadata: recording.metadata)
     }
 
     /// The server no longer accepts this token. The phone is told, so that it fetches a new one.
@@ -58,6 +76,7 @@ final class PhoneLink: NSObject {
     }
 
     private func store(_ credential: WatchHandover.Credential?) {
+        defaults.set(credential?.userId, forKey: Key.userId)
         defaults.set(credential?.token, forKey: Key.token)
         defaults.set(credential?.endpointUrl, forKey: Key.endpointUrl)
         if credential != nil { defaults.removeObject(forKey: Key.refusedToken) }
@@ -72,6 +91,7 @@ extension PhoneLink: WCSessionDelegate {
     ) {
         let handover = WatchHandover(message: session.receivedApplicationContext)
         Task { @MainActor in
+            onActivation?()
             // A token from an earlier answer may be newer than the last context.
             guard credential == nil else { return }
             receive(handover)
@@ -85,6 +105,23 @@ extension PhoneLink: WCSessionDelegate {
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
-        Task { @MainActor in requestCredential() }
+        Task { @MainActor in
+            onActivation?()
+            requestCredential()
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        if let error {
+            // The recording is still here and is sent again at the next `onActivation`.
+            return NSLog("Watch: recording not sent, %@", error.localizedDescription)
+        }
+        guard let id = fileTransfer.file.metadata?["id"] as? String else { return }
+        Task { @MainActor in onFileSent?(id) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard let id = WatchRecording.receivedId(in: userInfo) else { return }
+        Task { @MainActor in onFileReceived?(id) }
     }
 }

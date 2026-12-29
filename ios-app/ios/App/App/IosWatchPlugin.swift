@@ -49,7 +49,7 @@ final class IosWatchPlugin: CAPInstancePlugin, CAPBridgedPlugin {
             call.reject("The Apple Watch endpoint is not an Alldone endpoint")
             return
         }
-        WatchLink.shared.store(.init(token: token, endpointUrl: endpointUrl), userId: userId)
+        WatchLink.shared.store(.init(userId: userId, token: token, endpointUrl: endpointUrl))
         call.resolve()
     }
 

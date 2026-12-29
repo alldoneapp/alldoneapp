@@ -57,6 +57,12 @@ export function getIosWatchPlugin() {
     return isCapacitorIosShell() ? getShellPlugin('IosWatch') : null
 }
 
+// Local native bridge owned by ios-app/ (IosMeetingRecorderPlugin.swift, AT-3399): meetings recorded without
+// the app. Null before iOS 26 and on shells built before it.
+export function getIosMeetingRecorderPlugin() {
+    return isCapacitorIosShell() ? getShellPlugin('IosMeetingRecorder') : null
+}
+
 // Local native bridge owned by ios-app/ (CallAudioSessionPlugin.swift). It
 // configures the host app's AVAudioSession for a voice chat around an
 // assistant call so the `audio` UIBackgroundMode keeps the WebRTC capture
