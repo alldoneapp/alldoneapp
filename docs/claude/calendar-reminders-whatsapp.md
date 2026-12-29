@@ -307,8 +307,6 @@ silently inherit a channel the user never asked for. The frontend `setTaskAlert`
 does not touch `alertChannels`, so moving a WhatsApp-set reminder's time in the app preserves
 the original intent.
 
-(Since PT-5882 a push about a comment comes from the red counters, `push-notifications.md`; a reminder still uses its `pushNotifications` document.)
-
 **Do not add a second WhatsApp send in the push path.** `taskAlertsCloud` writes _both_ a
 `whatsAppNotifications` doc and a `pushNotifications` doc, and `getChatPushNotifications` reads
 that collection **unfiltered** while `processPushNotifications` calls `sendWhatsAppForNotifications`

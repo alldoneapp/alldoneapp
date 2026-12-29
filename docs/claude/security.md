@@ -300,7 +300,10 @@ own chat with the default assistant, and how many unread messages there are in a
 only). `iosWidgetActions` writes exactly three things as that user: it completes
 a task the user could tick themself (`taskCompletion.js`; workflow and other special cases are refused and
 open the app), it posts a dictated or written message into that chat, at the user's Gold cost, and it adds a
-task to the default project, like the share sheet (both for the watch, 2026-12-29). Do not add further
+task to the default project, like the share sheet (both for the watch, 2026-12-29). Its `startCall` changes
+nothing but gives a one-time code that makes the next phone call from the user's own number a verified one
+(`phoneCallCode.js`, `voice-and-dictation.md`). With a stolen token AND a forged caller ID somebody could so talk
+to the assistant as the user, which `textMessage` plus reading the chat already allow in writing. Do not add further
 actions without the same question: what can someone do with a token taken from an unlocked phone?
 The Apple Watch app (PT-5870) uses a widget token too, minted for its own installation ID and sent over
 WatchConnectivity, so everything here also holds for a token taken from a watch. `WatchHandover` checks the

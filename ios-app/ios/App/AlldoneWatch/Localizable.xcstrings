@@ -165,6 +165,22 @@
         }
       }
     },
+    "Add your phone number in the Alldone settings to call." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trag für Anrufe deine Telefonnummer in den Alldone-Einstellungen ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para llamar, añade tu número de teléfono en los ajustes de Alldone."
+          }
+        }
+      }
+    },
     "All done for today" : {
       "localizations" : {
         "de" : {
@@ -245,6 +261,22 @@
         }
       }
     },
+    "Assistant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistent"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistente"
+          }
+        }
+      }
+    },
     "Calendar" : {
       "localizations" : {
         "de" : {
@@ -257,6 +289,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Calendario"
+          }
+        }
+      }
+    },
+    "Call" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamar"
+          }
+        }
+      }
+    },
+    "Calls need Alldone Premium." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Anrufe brauchst du Alldone Premium."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para llamar necesitas Alldone Premium."
           }
         }
       }
@@ -565,6 +629,22 @@
         }
       }
     },
+    "The call could not be started." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Anruf konnte nicht gestartet werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar la llamada."
+          }
+        }
+      }
+    },
     "The meeting is not being recorded." : {
       "localizations" : {
         "de" : {
@@ -677,6 +757,22 @@
         }
       }
     },
+    "Write" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreiben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribir"
+          }
+        }
+      }
+    },
     "Write a message" : {
       "localizations" : {
         "de" : {
@@ -693,6 +789,22 @@
         }
       }
     },
+    "Write or call" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreiben oder anrufen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribir o llamar"
+          }
+        }
+      }
+    },
     "Write to %@" : {
       "localizations" : {
         "de" : {
@@ -705,6 +817,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escribir a %@"
+          }
+        }
+      }
+    },
+    "Write to or call %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ schreiben oder anrufen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribir o llamar a %@"
+          }
+        }
+      }
+    },
+    "You do not have enough Gold for a call." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Gold reicht nicht für einen Anruf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tienes suficiente Gold para una llamada."
           }
         }
       }

@@ -37,6 +37,16 @@ struct ChatView: View {
         }
         .defaultScrollAnchor(.bottom)
         .navigationTitle(name.isEmpty ? Text("Chat") : Text(verbatim: name))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { Task { await model.call() } } label: {
+                    if model.isStartingCall { ProgressView() } else { Image(systemName: "phone.fill") }
+                }
+                .disabled(model.isStartingCall)
+                .accessibilityLabel(Text("Call"))
+            }
+        }
+        .modifier(CallAlert(chat: model, isInFront: true))
         .task { await model.follow() }
     }
 

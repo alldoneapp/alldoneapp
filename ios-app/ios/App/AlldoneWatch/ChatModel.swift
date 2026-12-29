@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WatchKit
 
 /// Today's chat with the assistant of the default project, the one of assistant mode in the app.
 @MainActor
@@ -49,6 +50,52 @@ final class ChatModel {
         isUnavailable = false
         assistant = chat.assistant
         messages = chat.messages ?? []
+    }
+
+    // MARK: - Calling
+
+    enum CallRefusal: Identifiable {
+        case noPhoneNumber, notEnoughGold, needsPremium, unavailable
+        var id: Self { self }
+
+        init(code: String?) {
+            self = switch code {
+            case "no_phone": .noPhoneNumber
+            case "gold_required": .notEnoughGold
+            case "premium_required": .needsPremium
+            default: .unavailable
+            }
+        }
+    }
+
+    private(set) var isStartingCall = false
+    var callRefusal: CallRefusal?
+
+    private struct CallAnswer: Decodable {
+        let phoneNumber: String?
+        let code: String?
+    }
+
+    /// An ordinary phone call. The code goes with it as tones, because the assistant only opens the account to a
+    /// caller it can recognize (functions/WhatsApp/phoneCallCode.js).
+    func call() async {
+        guard !isStartingCall, let credential = phone.credential,
+              let endpoint = URL(string: credential.endpointUrl) else { return }
+        isStartingCall = true
+        defer { isStartingCall = false }
+        let answer = await WidgetEndpoint.post(
+            .actions, ["action": "startCall"], token: credential.token, endpoint: endpoint
+        )
+        guard credential == phone.credential else { return }
+        if answer?.status == 401 { return phone.refuse(credential) }
+        let call = answer.flatMap { try? JSONDecoder().decode(CallAnswer.self, from: $0.data) }
+        // Each comma is a pause of two seconds after the other side has answered.
+        guard answer?.status == 200, let number = call?.phoneNumber, let code = call?.code,
+              let url = URL(string: "tel:\(number),\(code)") else {
+            callRefusal = CallRefusal(code: call?.code)
+            return
+        }
+        WKApplication.shared().openSystemURL(url)
     }
 
     /// Another account, or signed out.

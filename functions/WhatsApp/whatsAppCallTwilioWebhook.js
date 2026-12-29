@@ -5,6 +5,7 @@ const TwilioWhatsAppService = require('../Services/TwilioWhatsAppService')
 const { getOrCreateWhatsAppDailyTopic } = require('./whatsAppDailyTopic')
 const { findUserByPhone, getDefaultAssistantId, normalizePhoneNumber } = require('./whatsAppIncomingHandler')
 const { isFullyAttestedStirVerstat } = require('../shared/callerVerification')
+const { CODE_LENGTH, isPhoneCallCodeExpected, redeemPhoneCallCode } = require('./phoneCallCode')
 const { createRoutingToken } = require('./whatsAppCallSecurity')
 const { getSafeCallErrorDetails } = require('./whatsAppCallPrivacy')
 const { createCallSessionWithLease, finalizeCallSession, updateCallSession } = require('./whatsAppCallSessions')
@@ -107,6 +108,21 @@ function buildSipTwiML({ openAiProjectId, routingToken, statusCallbackUrl }) {
     return response.toString()
 }
 
+// The phone dials the code as tones once this answers. Twilio then sends the same request again with `Digits`,
+// empty when none came.
+function buildCodeTwiML(incomingCallUrl) {
+    const response = new twilio.twiml.VoiceResponse()
+    response.gather({
+        input: 'dtmf',
+        numDigits: CODE_LENGTH,
+        timeout: 8,
+        actionOnEmptyResult: true,
+        action: incomingCallUrl,
+        method: 'POST',
+    })
+    return response.toString()
+}
+
 async function handleIncomingWhatsAppCall(req, res) {
     if (req.method !== 'POST') return res.status(405).send('Method Not Allowed')
 
@@ -191,7 +207,8 @@ async function handleIncomingPhoneCall(req, res) {
     if (!twilioCallSid || !fromNumber) return res.status(400).send('Missing call data')
 
     // Caller ID alone does not prove who is calling; only full STIR/SHAKEN attestation does. An
-    // unattested call still reaches the assistant, but as an unverified caller (NV-35).
+    // unattested call still reaches the assistant, but as an unverified caller (NV-35). A call that the Apple
+    // Watch app started proves it with the code it dials (phoneCallCode.js).
     const callerAttestation = String(req.body?.StirVerstat || '').trim() || null
     const callerVerification = {
         verified: isFullyAttestedStirVerstat(callerAttestation),
@@ -213,6 +230,17 @@ async function handleIncomingPhoneCall(req, res) {
             action: configurationError,
         })
         return rejectVoiceCall(res, 'configuration')
+    }
+
+    if (!callerVerification.verified) {
+        const digits = req.body?.Digits
+        if (digits === undefined && (await isPhoneCallCodeExpected(userId))) {
+            return res.type('text/xml').status(200).send(buildCodeTwiML(config.phoneIncomingCallUrl))
+        }
+        if (digits && (await redeemPhoneCallCode(userId, digits))) {
+            callerVerification.verified = true
+            callerVerification.attestation = 'one-time-code'
+        }
     }
 
     const projectId = user.defaultProjectId
@@ -243,7 +271,7 @@ async function handleIncomingPhoneCall(req, res) {
     console.log('Phone Call: Routed eligible call', {
         sessionId: twilioCallSid,
         callerVerified: callerVerification.verified,
-        callerAttestation,
+        callerAttestation: callerVerification.attestation,
         userId,
         projectId,
         assistantId,

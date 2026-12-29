@@ -51,7 +51,7 @@ const DEEPGRAM_TRANSCRIPTION_OPTIONS = {
     smart_format: true,
     language: 'multi',
     // Diarization stays off: single-speaker dictation and per-chunk meeting audio alike have no
-    // speaker identity that survives across requests. Only `transcribeRecordingStream` turns it on.
+    // speaker identity that survives across requests.
     diarize: false,
     punctuate: true,
     paragraphs: true,
@@ -136,18 +136,6 @@ function extractDetectedLanguages(result) {
     const channel = result?.results?.channels?.[0]
     if (Array.isArray(channel?.languages)) {
         return channel.languages.filter(entry => typeof entry === 'string')
-    }
-    // Where the API documents them. They can be missing when the audio switches languages; the words still have them.
-    const alternative = channel?.alternatives?.[0]
-    if (Array.isArray(alternative?.languages) && alternative.languages.length) {
-        return alternative.languages.filter(entry => typeof entry === 'string')
-    }
-    if (Array.isArray(alternative?.words)) {
-        const counts = new Map()
-        for (const { language } of alternative.words) {
-            if (typeof language === 'string') counts.set(language, (counts.get(language) || 0) + 1)
-        }
-        if (counts.size) return [...counts].sort((a, b) => b[1] - a[1]).map(([language]) => language)
     }
     // `detect_language` responses (and some single-language multi responses) report one tag.
     if (typeof channel?.detected_language === 'string') return [channel.detected_language]
@@ -385,38 +373,8 @@ async function transcribeAudioBase64(
     }
 }
 
-/**
- * Transcribes a whole recording with speakers. `openAudio` returns a new stream for every attempt: a stream
- * that was sent once cannot be sent again, which also rules out the SDK's own retries.
- */
-async function transcribeRecordingStream(openAudio, { timeoutInSeconds, keyterms = getTranscriptionKeyterms() } = {}) {
-    const deepgram = getDeepgramClient(getEnvFunctions().DEEPGRAM_API_KEY)
-    const send = terms =>
-        deepgram.listen.v1.media.transcribeFile(
-            { data: openAudio(), contentType: 'audio/wav' },
-            { ...buildTranscriptionOptions({ keyterms: terms }), diarize: true },
-            { timeoutInSeconds, maxRetries: 0 }
-        )
-    let result
-    try {
-        result = await send(keyterms)
-    } catch (error) {
-        if (!keyterms?.length || !isLikelyBadRequestError(error)) throw error
-        console.warn('[deepgramTranscribe] Recording rejected, retrying without keyterms:', getErrorStatus(error))
-        result = await send([])
-    }
-    const alternative = result?.results?.channels?.[0]?.alternatives?.[0]
-    return {
-        words: Array.isArray(alternative?.words) ? alternative.words : [],
-        transcript: formatTranscript(result).trim(),
-        detectedLanguages: extractDetectedLanguages(result),
-        durationSeconds: Number(result?.metadata?.duration) || 0,
-    }
-}
-
 module.exports = {
     transcribeAudioBase64,
-    transcribeRecordingStream,
     getDeepgramClient,
     buildTranscriptionOptions,
     formatTranscript,

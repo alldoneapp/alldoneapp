@@ -8,8 +8,7 @@ exports.getMeetingChunkKey = getMeetingChunkKey
 
 // Server-only collection (default-denied by Firestore rules). A lease prevents concurrent
 // provider calls; a content hash refuses reuse of a chunk ID with different audio.
-// `recording` is the transcript of a whole recording (transcribeRecording.js), which takes a longer lease.
-exports.withMeetingTranscriptionCache = async ({ uid, sessionId, chunkIndex, audioChunk, run, leaseMs = 330000 }) => {
+exports.withMeetingTranscriptionCache = async ({ uid, sessionId, chunkIndex, audioChunk, run }) => {
     if (
         typeof sessionId !== 'string' ||
         !/^[a-zA-Z0-9-]{1,80}$/.test(sessionId) ||
@@ -28,13 +27,11 @@ exports.withMeetingTranscriptionCache = async ({ uid, sessionId, chunkIndex, aud
         const value = snapshot.data()
         if (value?.hash && value.hash !== hash)
             throw new HttpsError('invalid-argument', 'Meeting chunk ID already used')
-        if (typeof value?.text === 'string') {
-            return { text: value.text, ...(value.recording ? { recording: value.recording } : {}) }
-        }
+        if (typeof value?.text === 'string') return { text: value.text }
         if (value?.leaseUntil > Date.now()) throw new HttpsError('aborted', 'Meeting chunk is processing; retry later')
         transaction.set(
             ref,
-            { uid, hash, lease, leaseUntil: Date.now() + leaseMs, createdAt: Date.now() },
+            { uid, hash, lease, leaseUntil: Date.now() + 330000, createdAt: Date.now() },
             { merge: true }
         )
         return null
@@ -45,8 +42,7 @@ exports.withMeetingTranscriptionCache = async ({ uid, sessionId, chunkIndex, aud
         await admin.firestore().runTransaction(async transaction => {
             const snapshot = await transaction.get(ref)
             if (snapshot.data()?.lease !== lease) throw new HttpsError('aborted', 'Meeting chunk lease changed')
-            const { text, recording } = result
-            transaction.set(ref, { text, ...(recording ? { recording } : {}), leaseUntil: 0 }, { merge: true })
+            transaction.set(ref, { text: result.text, leaseUntil: 0 }, { merge: true })
         })
         return result
     } catch (error) {

@@ -88,13 +88,10 @@ export const createSessionEnd = ({ sessionId, chunkCount, ...entry }) => ({
 
 // Shared by live capture and reload recovery. A transcript is durable BEFORE insertion;
 // audio is deleted only after the note (including its chunk marker) reached canonical Storage.
-// Entries marked `whole` belong to a recording that was finished before it came here (iPhone, watch). It is
-// transcribed at once, as soon as its end is in the queue, so that its speakers stay the same throughout.
 export async function drainMeetingQueue({
     queue,
     owner,
     transcribe,
-    transcribeRecording,
     persist,
     finishSession,
     isActive = () => true,
@@ -104,46 +101,9 @@ export async function drainMeetingQueue({
     let pending = chunks.filter(chunk => !chunk.end).length
     onPending?.(pending)
     let finishError = null
-    const writeToNote = async chunk => {
-        let persisted
-        try {
-            persisted = await persist(chunk)
-        } catch (error) {
-            if (error?.message === 'note-pending') throw error
-            // The transcript exists (stored with the chunk above); only putting it into the note
-            // failed. Say so instead of surfacing a raw exception as "transmission or transcription
-            // pending" (AT-3218). The audio and its text stay queued for the next attempt.
-            const insertError = new Error('note-insert')
-            insertError.cause = error
-            throw insertError
-        }
-        if (!persisted) throw new Error('note-pending')
-    }
-    const writeRecording = async (end, blocks) => {
-        if (!end.written) {
-            if (!end.transcript) {
-                end.transcript = await transcribeRecording(end, blocks)
-                await queue.put(end)
-            }
-            if (!isActive()) return false
-            await writeToNote({ id: `${end.sessionId}:transcript`, sessionId: end.sessionId, ...end.transcript })
-            end.written = true
-            await queue.put(end)
-        }
-        for (const block of blocks) {
-            await queue.remove(block.id)
-            onPending?.(--pending)
-        }
-        return true
-    }
     for (const chunk of chunks) {
         if (!isActive()) return
-        if (chunk.whole && !chunk.end) continue
         if (chunk.end) {
-            if (chunk.whole) {
-                const blocks = chunks.filter(({ end, sessionId }) => !end && sessionId === chunk.sessionId)
-                if (!(await writeRecording(chunk, blocks))) return
-            }
             // All text of this recording is in the note. A failure must not hold back the next recording.
             try {
                 await finishSession?.(chunk)
@@ -160,7 +120,19 @@ export async function drainMeetingQueue({
             await queue.put(chunk)
         }
         if (!isActive()) return
-        await writeToNote(chunk)
+        let persisted
+        try {
+            persisted = await persist(chunk)
+        } catch (error) {
+            if (error?.message === 'note-pending') throw error
+            // The transcript exists (stored with the chunk above); only putting it into the note
+            // failed. Say so instead of surfacing a raw exception as "transmission or transcription
+            // pending" (AT-3218). The audio and its text stay queued for the next attempt.
+            const insertError = new Error('note-insert')
+            insertError.cause = error
+            throw insertError
+        }
+        if (!persisted) throw new Error('note-pending')
         await queue.remove(chunk.id)
         onPending?.(--pending)
     }

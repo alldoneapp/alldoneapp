@@ -39,6 +39,9 @@ async function setup({ documents = {}, ...overrides } = {}) {
         ensureThread: jest.fn(async () => ({ chatId: 'chat', assistantId: 'anna' })),
         postMessage: jest.fn(async () => 'c1'),
         persistTask: jest.fn(async () => ({ taskId: 't1', projectId: 'p1' })),
+        getCallRefusal: jest.fn(() => null),
+        findUserByPhone: jest.fn(async () => USER),
+        createCallCode: jest.fn(async () => '01234567'),
         ...overrides,
     }
     return { db, deps, token, run: body => runIosWidgetAction({ token, ...body }, deps) }
@@ -231,6 +234,33 @@ describe('iOS widget actions', () => {
             const { run } = await setup({ persistTask })
             await expect(run(add('Milch'))).rejects.toThrow('down')
             await expect(run(add('Milch'))).resolves.toEqual({ taskId: 't1' })
+        })
+
+        describe('startCall', () => {
+            const user = { defaultProjectId: 'p1', phone: '+491701234567' }
+            const documents = { [`users/${USER}`]: user }
+            const start = { action: 'startCall' }
+
+            it('gives the number and a code for the owner of the token', async () => {
+                const { deps, run } = await setup({ documents })
+                await expect(run({ ...start, userId: 'other' })).resolves.toEqual({
+                    phoneNumber: '+493041735050',
+                    code: '01234567',
+                })
+                expect(deps.getCallRefusal).toHaveBeenCalledWith(expect.objectContaining(user))
+                expect(deps.findUserByPhone).toHaveBeenCalledWith(user.phone)
+                expect(deps.createCallCode).toHaveBeenCalledWith(USER, { db: deps.db, now: NOW })
+            })
+
+            it.each([
+                ['the call would be refused', { documents, getCallRefusal: () => 'gold_required' }, 'gold_required'],
+                ['there is no phone number', {}, 'no_phone'],
+                ['another account has the number too', { documents, findUserByPhone: async () => null }, 'no_phone'],
+            ])('gives no code when %s', async (_, overrides, code) => {
+                const { deps, run } = await setup(overrides)
+                await expect(run(start)).rejects.toMatchObject({ status: 409, code })
+                expect(deps.createCallCode).not.toHaveBeenCalled()
+            })
         })
 
         it('refuses empty and overlong texts and a missing id', async () => {

@@ -13,6 +13,11 @@ jest.mock('./whatsAppIncomingHandler', () => ({
     getDefaultAssistantId: jest.fn(),
     normalizePhoneNumber: jest.fn(),
 }))
+jest.mock('./phoneCallCode', () => ({
+    CODE_LENGTH: 8,
+    isPhoneCallCodeExpected: jest.fn(async () => false),
+    redeemPhoneCallCode: jest.fn(async () => false),
+}))
 jest.mock('./whatsAppCallSecurity', () => ({ createRoutingToken: jest.fn() }))
 jest.mock('./whatsAppCallSessions', () => ({
     createCallSessionWithLease: jest.fn(),
@@ -25,6 +30,7 @@ const admin = require('firebase-admin')
 const { getWhatsAppCallConfig } = require('./whatsAppCallConfig')
 const { getOrCreateWhatsAppDailyTopic } = require('./whatsAppDailyTopic')
 const { findUserByPhone, getDefaultAssistantId, normalizePhoneNumber } = require('./whatsAppIncomingHandler')
+const { isPhoneCallCodeExpected, redeemPhoneCallCode } = require('./phoneCallCode')
 const { createRoutingToken } = require('./whatsAppCallSecurity')
 const { createCallSessionWithLease, finalizeCallSession } = require('./whatsAppCallSessions')
 const {
@@ -363,6 +369,70 @@ describe('WhatsApp call Twilio routing', () => {
         expect(createCallSessionWithLease).toHaveBeenCalledWith(
             expect.objectContaining({ callerVerification: { verified, attestation: stirVerstat } })
         )
+    })
+
+    describe('with the code of the Apple Watch app', () => {
+        const call = async body => {
+            getWhatsAppCallConfig.mockReturnValue({
+                phoneCallsEnabled: true,
+                openAiApiKey: 'key',
+                openAiProjectId: 'openai-project',
+                openAiWebhookSecret: 'webhook-secret',
+                routingTokenSecret: 'route-secret',
+                phoneIncomingCallUrl: 'https://example.test/phone',
+            })
+            findUserByPhone.mockResolvedValue('user-1')
+            const user = { premium: { status: 'premium' }, gold: 30, defaultProjectId: 'project-1' }
+            admin.firestore.mockReturnValue({
+                doc: () => ({ get: async () => ({ exists: true, id: 'user-1', data: () => user }) }),
+            })
+            getDefaultAssistantId.mockResolvedValue('assistant-1')
+            getOrCreateWhatsAppDailyTopic.mockResolvedValue({ chatId: 'chat-1' })
+            createRoutingToken.mockReturnValue('phone-route')
+            createCallSessionWithLease.mockResolvedValue({ success: true })
+            const res = {
+                type: jest.fn().mockReturnThis(),
+                status: jest.fn().mockReturnThis(),
+                send: jest.fn().mockReturnThis(),
+            }
+            const headers = { 'x-twilio-signature': 'signature' }
+            await handleIncomingPhoneCall(
+                { method: 'POST', headers, body: { CallSid: 'call-1', From: '+1234567890', ...body } },
+                res
+            )
+            return res.send.mock.calls[0][0]
+        }
+        const verification = () => createCallSessionWithLease.mock.calls[0][0].callerVerification
+
+        test('waits for the tones when a code is expected, and only then', async () => {
+            isPhoneCallCodeExpected.mockResolvedValueOnce(true)
+            const xml = await call({})
+            expect(xml).toContain('<Gather')
+            expect(xml).toContain('numDigits="8"')
+            expect(xml).toContain('actionOnEmptyResult="true"')
+            expect(xml).toContain('action="https://example.test/phone"')
+            expect(createCallSessionWithLease).not.toHaveBeenCalled()
+            expect(await call({})).toContain('<Dial')
+        })
+
+        test('a right code verifies the caller', async () => {
+            redeemPhoneCallCode.mockResolvedValueOnce(true)
+            expect(await call({ Digits: '01234567' })).toContain('<Dial')
+            expect(redeemPhoneCallCode).toHaveBeenCalledWith('user-1', '01234567')
+            expect(verification()).toEqual({ verified: true, attestation: 'one-time-code' })
+        })
+
+        test.each(['99999999', ''])('with the digits "%s" the caller stays unverified', async Digits => {
+            isPhoneCallCodeExpected.mockResolvedValue(true)
+            expect(await call({ Digits })).toContain('<Dial')
+            isPhoneCallCodeExpected.mockResolvedValue(false)
+            expect(verification()).toEqual({ verified: false, attestation: null })
+        })
+
+        test('an attested caller needs none', async () => {
+            expect(await call({ StirVerstat: 'TN-Validation-Passed-A' })).toContain('<Dial')
+            expect(isPhoneCallCodeExpected).not.toHaveBeenCalled()
+        })
     })
 
     test('phone status callback uses the configured phone callback URL', async () => {

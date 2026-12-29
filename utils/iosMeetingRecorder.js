@@ -17,8 +17,7 @@ import { isSoloWorkBlock } from './meetingTimeToday'
 
 // AT-3399: meetings the iPhone recorded without the app (MeetingRecorder.swift), started from the Action
 // button, the widget, Control Center or the Apple Watch. The phone only records. Its blocks go into the
-// queue of the app's own recorder (AT-3398), which has them transcribed as one recording (`whole`) and writes
-// the text into the note. Title and text look like those of the Mac menubar app of alldone.team.
+// queue of the app's own recorder (AT-3398), which transcribes them and writes them into the note.
 
 const POLL_MS = 1000
 const MINUTE_MS = 60 * 1000
@@ -42,8 +41,6 @@ export function findRecordedMeeting(tasks, { startedAt, endedAt }) {
     })
     return best?.task || null
 }
-
-const getTitle = (time, topic) => `${moment(time).format('HH:mm | DD.MM.YYYY')} | ${topic}`
 
 // Required lazily: these pull in most of the app.
 async function createNote(projectId, title, taskId) {
@@ -74,17 +71,17 @@ async function getAppointmentNote(recording) {
     const { projectId, id: taskId } = meeting
     const task = await getTaskData(projectId, taskId)
     if (!task) return null
-    if (task.noteId) return { projectId, noteId: task.noteId, noteTitle: TasksHelper.getNoteTitleForTask(task) }
-    // Linked as by the task's own "Transcribe" button (TranscribeTag.js).
-    const topic = `${task.extendedName || task.name || ''}`.trim() || translate('Meeting recording')
-    const noteTitle = getTitle(getCalendarEventBounds(meeting.calendarData).startMs, topic)
+    const noteTitle = TasksHelper.getNoteTitleForTask(task)
+    if (task.noteId) return { projectId, noteId: task.noteId, noteTitle }
+    // As the task's own "Transcribe" button does it (TranscribeTag.js).
     const noteId = await createNote(projectId, noteTitle, taskId)
     await updateTaskData(projectId, taskId, { noteId })
     return { projectId, noteId, noteTitle }
 }
 
 // The title of a note that belongs to no appointment, until the summary knows the topic.
-const getPlaceholderTitle = ({ startedAt }) => getTitle(startedAt, translate('Meeting recording'))
+const getPlaceholderTitle = ({ startedAt }) =>
+    `${moment(startedAt).format('DD.MM.YYYY HH:mm')} ${translate('Meeting recording')}`
 
 async function chooseNote(recording) {
     try {
@@ -128,7 +125,7 @@ async function importRecording(plugin, queue, userId, recording, isCurrent) {
             sequence,
             createdAt: startedAt,
             blob: toBlob(data),
-            whole: true,
+            atEnd: true,
         })
     }
     if (blocks.length) {
@@ -141,7 +138,6 @@ async function importRecording(plugin, queue, userId, recording, isCurrent) {
                 noteTitle,
                 sessionId: id,
                 chunkCount: Math.max(...blocks) + 1,
-                whole: true,
                 createdAt: startedAt,
                 ...(noteTitle === placeholderTitle ? { placeholderTitle } : {}),
             })

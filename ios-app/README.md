@@ -160,7 +160,7 @@ lock screen, Action Button), the red button in the Home Screen widgets, and the 
 - **The phone only records.** `MeetingRecorder` writes blocks of 10 s (16 kHz mono WAV, the format of the web
   recorder) to Application Support/`Meetings/<id>/`. Transcription, Gold and the note are the web app's
   (AT-3398): `utils/iosMeetingRecorder.js` fetches the blocks through `IosMeetingRecorderPlugin`, puts them into its
-  queue and deletes them here. The recording is transcribed as a whole, with speakers. So the text appears once Alldone is opened, not while it is closed.
+  queue and deletes them here. So the text appears once Alldone is opened, not while it is closed.
 - **Apple Watch, two ways.** Since watchOS 26 the watch offers the controls of iPhone apps in its Control Center,
   the Smart Stack and for the Action button of the Ultra. They run on the iPhone, which records. The watch leaves
   out controls that open the iPhone app: `MeetingRecordingIntent` must stay `.background` only.
@@ -217,6 +217,11 @@ yet. watchOS has no web view, so nothing of the web app runs there and all of it
 - **Unread number** on the chat button: loaded with the tasks, so when the app comes to the front and when the chat
   is closed. Reading the chat on the watch does not mark it as read, because the token may not write that
   (`docs/claude/security.md`); the number goes when the chat is read in the app.
+- **Calling** (`ChatModel.call`): a tap on the assistant asks "Write" or "Call"; with unread messages it opens the
+  chat at once, which has a call button too. It is an ordinary phone call to the assistant's number through the
+  iPhone or the watch's own cellular, so it costs what the carrier charges. The one-time code dialled after the
+  number opens the account to the caller (`docs/claude/voice-and-dictation.md`). The simulator cannot call; on a
+  real watch check that the tones arrive (`Phone Call: Routed eligible call` logs `callerAttestation`).
 - **Writing** (`Outbox`): the "+" and the message button open the system's text input (keyboard, dictation) at once.
   What was written is stored on the watch until the server has it (`addTask`, `textMessage`), so a lowered wrist, a
   dead network or a killed app loses nothing. It is sent again when the app is opened, the phone is back or something
@@ -244,7 +249,7 @@ activates, because the service that lists the watch's apps (`appconduitd`) is no
 again, and revoke the token.
 
 To see the watch app in the simulator without a phone, start it with a token as launch arguments:
-`xcrun simctl launch <watch> app.alldone.ios.watchkitapp -watch.token <token> -watch.endpointUrl <url>`.
+`xcrun simctl launch <watch> app.alldone.ios.watchkitapp -watch.userId <any> -watch.token <token> -watch.endpointUrl <url>`.
 
 ## Verified so far (2026-08-19, simulators + iPad Air 5 device, staging)
 
@@ -354,16 +359,6 @@ There is no native upload code. Every `<input type="file">` in the web app opens
 These keys are native: they reach a phone with a new Xcode, TestFlight or App Store build, never
 over the air. The simulator has no camera and does not show the camera entry, so test on a device.
 
-## Push notifications
-
-`ios/App/App/IosPushPlugin.swift` (permission, token, taps); how the server decides what to send is in
-[docs/claude/push-notifications.md](../docs/claude/push-notifications.md). It is a local plugin instead of
-`@capacitor/push-notifications`: a tap has to survive the login, which that plugin does not offer.
-
-Needed once: the capability "Push Notifications" on the App ID `app.alldone.ios`, and the secrets `APNS_KEY_ID`,
-`APNS_TEAM_ID` and `APNS_PRIVATE_KEY` (the widget uses the same key). It must be a key for all topics, not only for
-the widget's. The entitlement `aps-environment` is native: it reaches a phone with a new build, never over the air.
-
 ## TestFlight builds
 
 The App Store Connect record is called "Alldone.app" ("Alldone" is taken in the store); the name on the
@@ -374,10 +369,10 @@ build number and reaches the internal test group "Alldone intern" automatically.
    `ios/App/App/public`: a local web build points at staging. Regenerate `ios/App/App/capacitor.config.json`
    from `capacitor.config.json` and keep its `packageClassList`; a stale copy ships old settings.
 2. Archive in **Release**, with `CURRENT_PROJECT_VERSION=<n>` for the whole build. A Debug build registers the
-   push tokens of the app and the widget for Apple's sandbox.
+   widget push token for Apple's sandbox.
 3. Export and upload with `xcodebuild -exportArchive` (`method` `app-store-connect`, automatic signing,
    `-allowProvisioningUpdates`, `manageAppVersionAndBuildNumber` false). Export once with `destination`
-   `export` first and check that `aps-environment` is `production` in the app and the widget.
+   `export` first and check that the widget's `aps-environment` is `production`.
 4. App Store Connect asks about encryption for each build. That answer is a legal statement by the account
    holder.
 
@@ -389,7 +384,9 @@ that belongs to the privacy details of the store listing.
 
 ## Roadmap (in order)
 
-1. **Push notifications** — built (PT-5882), see "Push notifications" above; needs the setup there.
+1. **Push notifications** — `@capacitor/push-notifications` via APNs/FCM,
+   registering tokens into the existing `pushNotifications` pipeline. Needs an
+   Apple Developer account ($99/yr).
 2. **Apple sign-in** — required by App Store review once Google sign-in is
    offered (guideline 4.8).
 3. **OTA updates (Capgo)** — CI uploads the same web bundle to an update

@@ -3584,34 +3584,6 @@ exports.iosShareTask = onRequest(
     }
 )
 
-// IOS PUSH - Apple's device tokens of the iOS shell
-
-exports.registerIosPushToken = onCall(
-    {
-        timeoutSeconds: 60,
-        memory: '256MiB',
-        region: 'europe-west1',
-        cors: true,
-    },
-    async request => {
-        const { registerIosPushToken } = require('./PushNotifications/iosPushTokens')
-        return await registerIosPushToken(admin.firestore(), request)
-    }
-)
-
-exports.unregisterIosPushToken = onCall(
-    {
-        timeoutSeconds: 60,
-        memory: '256MiB',
-        region: 'europe-west1',
-        cors: true,
-    },
-    async request => {
-        const { unregisterIosPushToken } = require('./PushNotifications/iosPushTokens')
-        return await unregisterIosPushToken(admin.firestore(), request)
-    }
-)
-
 // IOS WIDGET - today's open tasks for the Home/Lock Screen widget of the iOS shell
 
 exports.mintIosWidgetToken = onCall(
@@ -5099,13 +5071,7 @@ exports.mirrorFeedsCountToUnreadSummarySecondGen = onDocumentWritten(
     { document: 'feedsCount/{projectId}/{userId}/{tab}', timeoutSeconds: 60, memory: '256MiB', region: 'europe-west1' },
     async event => {
         const { mirrorFeedsCount } = require('./Feeds/activityUnreadSummary')
-        const { queueRedUpdates } = require('./PushNotifications/redPushQueue')
-        await Promise.all([
-            mirrorFeedsCount(event.params),
-            queueRedUpdates(admin.firestore(), event.params, event.data.before.data(), event.data.after.data()).catch(
-                error => console.error('redPush: updates not queued', { error: error.message })
-            ),
-        ])
+        await mirrorFeedsCount(event.params)
     }
 )
 
@@ -5119,14 +5085,10 @@ exports.mirrorChatNotificationToUnreadSummarySecondGen = onDocumentWritten(
     async event => {
         const { mirrorChatNotification } = require('./Feeds/activityUnreadSummary')
         const { refreshWidgetsOnUnreadChange } = require('./IosWidget/widgetPush')
-        const { queueRedMessage } = require('./PushNotifications/redPushQueue')
         const { before, after } = event.data
         await Promise.all([
             mirrorChatNotification(event.params),
             refreshWidgetsOnUnreadChange(event.params.userId, before.data(), after.data()),
-            queueRedMessage(admin.firestore(), event.params, before.data(), after.data()).catch(error =>
-                console.error('redPush: message not queued', { error: error.message })
-            ),
         ])
     }
 )
@@ -6897,12 +6859,7 @@ exports.sendChatPushNotificationsSecondGen = onSchedule(
         region: 'europe-west1',
     },
     async context => {
-        const { deliverRedPushes } = require('./PushNotifications/redPushDelivery')
         const { processChatPushNotifications } = require('./PushNotifications/pushNotifications')
-        // First, because a delivered WhatsApp message marks its comment as read.
-        await deliverRedPushes(admin.firestore()).catch(error =>
-            console.error('redPush: run failed', { error: error.message })
-        )
         return await processChatPushNotifications()
     }
 )
@@ -8628,10 +8585,6 @@ exports.runGmailLabelingSyncSecondGen = onCall(
 
 exports.transcribeMeetingAudio = require('./Notes/transcribeMeeting').transcribeMeetingAudio
 
-// A finished recording of the iPhone or the Apple Watch, transcribed as a whole with its speakers.
-exports.storeMeetingAudio = require('./Notes/transcribeRecording').storeMeetingAudio
-exports.transcribeMeetingRecording = require('./Notes/transcribeRecording').transcribeMeetingRecording
-
 // Asks the assistant for the summary of a finished recording, in the chat of its note.
 exports.summarizeMeeting = require('./Notes/summarizeMeeting').summarizeMeeting
 
@@ -8642,7 +8595,7 @@ exports.saveNoteContent = require('./Notes/saveNoteContent').saveNoteContent
 exports.processRambleSecondGen = require('./Assistant/processRamble').processRambleSecondGen
 
 // Retention for the kept dictation recordings (functions/Assistant/dictationSamples.js): 30 days.
-// Also drops used and expired Scribe session documents and audio of unfinished meeting uploads (3 days).
+// Also drops used and expired Scribe session documents.
 exports.cleanupExpiredDictationSamples = onSchedule(
     {
         schedule: '30 3 * * *',
@@ -8656,7 +8609,6 @@ exports.cleanupExpiredDictationSamples = onSchedule(
         const { cleanupExpiredScribeSessions } = require('./Assistant/scribeRealtime')
         await cleanupExpiredDictationSamples()
         await cleanupExpiredScribeSessions()
-        await require('./Notes/transcribeRecording').cleanupMeetingRecordings()
     }
 )
 

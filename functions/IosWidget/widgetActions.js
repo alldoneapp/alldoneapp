@@ -6,8 +6,8 @@ const { getRequestIp, hashValue, isRateLimited } = require('../IosShareExtension
 const { canCompleteInWidget } = require('./taskCompletion')
 const { resolveIosWidgetToken } = require('./iosWidget')
 
-// What the widget and the Apple Watch app may change for their user: tick one of their tasks, add one, and
-// send their assistant a message. Nothing else is reachable with the widget's token (docs/claude/security.md).
+// What the widget and the Apple Watch app may change for their user: tick one of their tasks, add one, send
+// their assistant a message, and get the code for a phone call with it. Nothing else is reachable with the widget's token (docs/claude/security.md).
 
 const MESSAGES_COLLECTION = 'iosWidgetMessages'
 // Longer than a transcription takes; after that a repeated request may try again.
@@ -15,6 +15,8 @@ const MESSAGE_PENDING_TIMEOUT_MS = 5 * 60 * 1000
 // As in the chat of the menubar app.
 const MAX_MESSAGE_LENGTH = 4000
 const ID = /^[A-Za-z0-9_-]{1,128}$/
+// Also in WhatsAppAssistantLine.js.
+const ASSISTANT_PHONE_NUMBER = '+493041735050'
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,100}$/
 
 const fail = (status, code, message) => {
@@ -31,6 +33,16 @@ const defaultDeps = {
     ensureThread: options => require('../Assistant/dailyAssistantThread').ensureDailyAssistantThread(options),
     persistTask: options => require('../IosShareExtension/iosShareExtension').persistSharedTask(options),
     postMessage: (...args) => require('../MenubarApp/menubarApp').postDailyAssistantMessage(...args),
+    getCallRefusal: user => {
+        const { getCallEligibilityReason } = require('../WhatsApp/whatsAppCallTwilioWebhook')
+        const { phoneCallsEnabled } = require('../WhatsApp/whatsAppCallConfig').getWhatsAppCallConfig()
+        return getCallEligibilityReason({ config: { enabled: phoneCallsEnabled }, user })
+    },
+    findUserByPhone: phone => {
+        const { findUserByPhone, normalizePhoneNumber } = require('../WhatsApp/whatsAppIncomingHandler')
+        return findUserByPhone(normalizePhoneNumber(phone))
+    },
+    createCallCode: (...args) => require('../WhatsApp/phoneCallCode').createPhoneCallCode(...args),
 }
 
 /** Ticks a task like the app's checkbox: into the first step of its workflow, or else to Done. */
@@ -181,7 +193,19 @@ async function addTask({ userId, userData }, { name, requestId }, deps) {
     )
 }
 
-const ACTIONS = { completeTask, addTask, textMessage: sendTextMessage, voiceMessage: sendVoiceMessage }
+/** The number to call the assistant, and the code that says on this call who is calling (phoneCallCode.js). */
+async function startCall({ userId, userData }, body, deps) {
+    const refusal = deps.getCallRefusal(userData)
+    if (refusal) fail(409, refusal, 'The assistant cannot be called now')
+    // The call is matched to the account by its number, which only one account may have.
+    if (!userData.phone || (await deps.findUserByPhone(userData.phone)) !== userId) {
+        fail(409, 'no_phone', 'Add your phone number in Alldone first')
+    }
+    const code = await deps.createCallCode(userId, { db: deps.db, now: deps.now })
+    return { phoneNumber: ASSISTANT_PHONE_NUMBER, code }
+}
+
+const ACTIONS = { completeTask, addTask, startCall, textMessage: sendTextMessage, voiceMessage: sendVoiceMessage }
 
 async function runIosWidgetAction(body, overrides = {}) {
     const db = overrides.db || admin.firestore()
