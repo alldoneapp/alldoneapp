@@ -43,6 +43,7 @@ import { scrollDocumentToTop } from './utils/scrollUtils'
 import { startVirtualKeyboardViewport } from './utils/virtualKeyboard'
 import { installEscapeStack } from './utils/escapeStack'
 import { installWindowOpenGuard } from './utils/safeUrl'
+import { openGmailMessageLink } from './utils/Gmail/openGmailMessageLink'
 import { installConnectionStateListener } from './utils/connectionState'
 import { installShellOtaUpdater } from './utils/shellOtaUpdater'
 import { installConnectionHealthMonitor } from './utils/connectionHealth'
@@ -308,7 +309,8 @@ export class AppContainer extends React.Component {
         this.stopEscapeStack = installEscapeStack()
         // No window.open anywhere in the app may open a javascript:/data: URL, whatever
         // member-written field it reads (security audit 2026-11, utils/safeUrl.js).
-        installWindowOpenGuard()
+        // It is also where links to a Gmail message open in the Gmail app on phones (AT-3400).
+        installWindowOpenGuard({ openInApp: openGmailMessageLink })
         // Connectivity signal (OFFLINE_SUPPORT_PLAN.md Stage 1): feeds the
         // `connectionState` redux slice from the browser online/offline events.
         // Installed here for the same reason as the listeners above.

@@ -761,6 +761,8 @@ async function getMessageStatesImpl(gmail, userId, projectId, messageIds) {
                     const labelIds = Array.isArray(detail?.data?.labelIds) ? detail.data.labelIds : []
                     return {
                         messageId: id,
+                        // The Gmail app opens conversations, not messages (AT-3400).
+                        threadId: detail?.data?.threadId || '',
                         exists: true,
                         unread: labelIds.includes('UNREAD'),
                         inInbox: labelIds.includes('INBOX'),

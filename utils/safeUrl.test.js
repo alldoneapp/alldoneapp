@@ -64,6 +64,24 @@ describe('the window.open guard', () => {
         warn.mockRestore()
     })
 
+    test('another app may take over a safe link, never an unsafe one (AT-3400)', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+        jest.isolateModules(() => {
+            const original = jest.fn(() => 'window')
+            const openInApp = jest.fn(url => url === 'https://mail.google.com/x')
+            window.open = original
+            require('./safeUrl').installWindowOpenGuard({ openInApp })
+
+            expect(window.open('https://mail.google.com/x', '_blank')).toBeNull()
+            expect(original).not.toHaveBeenCalled()
+            expect(window.open('https://example.com', '_blank')).toBe('window')
+            openInApp.mockClear()
+            expect(window.open('javascript:alert(1)')).toBeNull()
+            expect(openInApp).not.toHaveBeenCalled()
+        })
+        warn.mockRestore()
+    })
+
     test('opens a link into the bucket the EU migration retired from the current bucket (AT-3231)', () => {
         const legacy =
             'https://firebasestorage.googleapis.com/v0/b/alldonealeph.appspot.com/o/notesAttachments%2Fd%2Fid%2Fa.pdf?alt=media&token=t'
@@ -86,7 +104,7 @@ describe('the window.open guard', () => {
     })
 
     test('the app installs it at start', () => {
-        expect(read('AppNavigator.js')).toMatch(/installWindowOpenGuard\(\)/)
+        expect(read('AppNavigator.js')).toContain('installWindowOpenGuard({ openInApp: openGmailMessageLink })')
     })
 
     test('the known member-written sinks check the URL themselves too', () => {

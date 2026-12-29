@@ -756,9 +756,19 @@ and the unread email rows) now opens
   accepted links; open one with `adb shell am start` and read the `TrampolineActivity` lines in logcat
   ("Account not found…" means it was parsed, "Missing accountName or conversationId…" that it was not).
 - `intent:` and `googlegmail:` both only work for an account that is set up in the phone's Gmail app.
-- Not covered: the emails in the email line popup and links inside texts still use web links.
+- **The emails in the email line popup** open through `openEmailLink` too; their rows carry the thread id.
+- **Every other web link to a Gmail message** (links in texts, chat cards, wiki pages, "Open draft" of a reply,
+  unsubscribe without a web address, Gold history) goes through `openGmailMessageLink`
+  (`utils/Gmail/openGmailMessageLink.js`). `installWindowOpenGuard` calls it for each `window.open`, so no call
+  site has to know about Gmail and links stored long ago work too. Those links name a **message** id, and a
+  later reply's id is not the thread id, so the mailbox is asked first (`getMessageStates` returns
+  `threadId`). The web link opens instead when that takes over 4 seconds or fails, and at once, as before,
+  for a mailbox the user has not connected. After the lookup the web link opens in place, not in a new tab.
+- Not covered: links to standalone drafts (`#drafts?compose=…`), labels and searches, and addresses copied
+  from Gmail's own address bar (`#inbox/FMfcg…`), whose ids the Gmail API does not know.
 
-Pinned by `utils/Gmail/openEmailLink.test.js` and the AT-3400 block of `gmailTaskUtils.test.js`.
+Pinned by `openEmailLink.test.js` and `openGmailMessageLink.test.js` in `utils/Gmail/`, and the AT-3400 blocks
+of `gmailTaskUtils.test.js`, `safeUrl.test.js` and `EmailLabelModal.test.js`.
 
 ## An open email task stars its Gmail message; "Create email task" in Chats > Unread (AT-3165, 2026-11-26)
 

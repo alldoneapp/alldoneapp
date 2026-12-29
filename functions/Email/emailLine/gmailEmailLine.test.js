@@ -692,17 +692,23 @@ describe('gmailEmailLine', () => {
                     m_read: ['INBOX', 'Label_ads'],
                     m_archived_unread: ['UNREAD', 'Label_ads'],
                 }[id]
-                return { data: { id, labelIds } }
+                return { data: { id, threadId: `t_${id}`, labelIds } }
             })
 
             const { states } = await getMessageStates('u', 'p', ['m_unread', 'm_read', 'm_archived_unread'])
 
             expect(states).toEqual([
-                { messageId: 'm_unread', exists: true, unread: true, inInbox: true },
-                { messageId: 'm_read', exists: true, unread: false, inInbox: true },
+                { messageId: 'm_unread', threadId: 't_m_unread', exists: true, unread: true, inInbox: true },
+                { messageId: 'm_read', threadId: 't_m_read', exists: true, unread: false, inInbox: true },
                 // Archived while Gmail still flags it unread — the case that must still count as
                 // handled on the Alldone side.
-                { messageId: 'm_archived_unread', exists: true, unread: true, inInbox: false },
+                {
+                    messageId: 'm_archived_unread',
+                    threadId: 't_m_archived_unread',
+                    exists: true,
+                    unread: true,
+                    inInbox: false,
+                },
             ])
             // format: 'minimal' — labels without the payload, one quota unit per message.
             expect(mockMessagesGet).toHaveBeenCalledWith({ userId: 'me', id: 'm_unread', format: 'minimal' })
@@ -718,7 +724,13 @@ describe('gmailEmailLine', () => {
             const { states } = await getMessageStates('u', 'p', ['m_gone', 'm_live'])
 
             expect(states).toContainEqual({ messageId: 'm_gone', exists: false, unread: false, inInbox: false })
-            expect(states).toContainEqual({ messageId: 'm_live', exists: true, unread: true, inInbox: true })
+            expect(states).toContainEqual({
+                messageId: 'm_live',
+                threadId: '',
+                exists: true,
+                unread: true,
+                inInbox: true,
+            })
         })
 
         test('omits a message whose state could not be read, so unknown never reads as handled', async () => {

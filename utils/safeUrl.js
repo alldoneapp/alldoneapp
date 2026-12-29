@@ -68,8 +68,11 @@ let installed = false
  * sinks stay; this is the backstop for the ones nobody remembered. For the same reason it is also
  * where a stored link into the retired Storage bucket is moved to the current one (AT-3231): an
  * attachment or image opened from any call site lands on the file instead of a 404.
+ *
+ * `openInApp(url)` may take over a safe link and open it in another app (Gmail messages on phones,
+ * AT-3400). It returns true when it did; the call site then gets null, as from a `noopener` open.
  */
-export function installWindowOpenGuard() {
+export function installWindowOpenGuard({ openInApp = () => false } = {}) {
     if (installed || typeof window === 'undefined' || typeof window.open !== 'function') return
     installed = true
     const originalOpen = window.open.bind(window)
@@ -78,6 +81,7 @@ export function installWindowOpenGuard() {
             console.warn('[safeUrl] Refused to open a URL with an unsafe scheme')
             return null
         }
+        if (openInApp(url)) return null
         return originalOpen(typeof url === 'string' ? resolveLegacyStorageUrl(url) : url, ...rest)
     }
 }

@@ -56,6 +56,8 @@ jest.mock('../emailLineHelper', () => ({
     markEmailLabelPickerInteraction: jest.fn(),
 }))
 
+jest.mock('../../../../utils/Gmail/openEmailLink', () => ({ openEmailLink: jest.fn() }))
+
 // EmailRow's task link imports transitively pull in the redux store.
 jest.mock('../../../../URLSystem/URLTrigger', () => ({ __esModule: true, default: { processUrl: jest.fn() } }))
 jest.mock('../../../../utils/NavigationService', () => ({ __esModule: true, default: {} }))
@@ -112,6 +114,7 @@ const messagesByConnection = {
         {
             messageId: 'm1',
             messageIds: ['m1', 'm1b'],
+            threadId: 't1',
             from: 'a@ex.com',
             subject: 'One',
             snippet: 's',
@@ -235,6 +238,26 @@ describe('EmailLabelModal', () => {
 
         expect(getEmailAccountWebUrl).toHaveBeenCalledWith('google', 'a@gmail.com')
         expect(openUrlInNewTab).toHaveBeenCalledWith('https://account/google/a@gmail.com')
+    })
+
+    it('opens an email with its conversation, so phones can open it in the Gmail app (AT-3400)', async () => {
+        const { openEmailLink } = require('../../../../utils/Gmail/openEmailLink')
+        const { openUrlInNewTab } = require('../emailLineHelper')
+        const tree = await renderModal()
+        const rows = tree.root.findAllByType(require('./EmailRow').default)
+
+        rows[0].props.onOpen(rows[0].props.row)
+        expect(openEmailLink).toHaveBeenCalledWith({
+            provider: 'google',
+            gmailEmail: 'a@gmail.com',
+            messageId: 'm1',
+            threadId: 't1',
+            webUrl: 'u1',
+        })
+        expect(openUrlInNewTab).not.toHaveBeenCalled()
+
+        rows[0].props.onOpen({ ...rows[0].props.row, webUrl: '' })
+        expect(openUrlInNewTab).toHaveBeenCalledWith('https://mail')
     })
 
     it('shows every label, preselects the opened label, and switches without closing', async () => {

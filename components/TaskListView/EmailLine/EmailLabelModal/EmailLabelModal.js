@@ -22,6 +22,7 @@ import {
     reconcileEmailLineLabelCount,
 } from '../../../../utils/backends/EmailLine/emailLineBackend'
 import { getEmailAccountWebUrl, getLabelWebUrl, openUrlInNewTab } from '../emailLineHelper'
+import { openEmailLink } from '../../../../utils/Gmail/openEmailLink'
 import { markChatCommentsAsReadByMessageIds } from '../../../../utils/backends/Chats/markChatCommentsAsRead'
 import EmailRow from './EmailRow'
 import { getSafeAreaModalMaxHeight } from '../../../../utils/modalSafeArea'
@@ -243,7 +244,10 @@ function EmailLabelModal({
     }
 
     const openRow = (section, row) => {
-        openUrlInNewTab(row.webUrl || getLabelWebUrl(section.provider, section.emailAddress, section.label))
+        const { provider, emailAddress, label } = section
+        if (!row.webUrl) return openUrlInNewTab(getLabelWebUrl(provider, emailAddress, label))
+        const { messageId, threadId, webUrl } = row
+        openEmailLink({ provider, gmailEmail: emailAddress, messageId, threadId, webUrl })
     }
 
     // A row was re-labeled server-side (label feedback with a corrected label): drop it from this
