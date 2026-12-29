@@ -384,8 +384,10 @@ build number and reaches the internal test group "Alldone intern" automatically.
 3. Export and upload with `xcodebuild -exportArchive` (`method` `app-store-connect`, automatic signing,
    `-allowProvisioningUpdates`, `manageAppVersionAndBuildNumber` false). Export once with `destination`
    `export` first and check that `aps-environment` is `production` in the app and the widget.
-4. App Store Connect asks about encryption for each build. That answer is a legal statement by the account
-   holder.
+4. `ITSAppUsesNonExemptEncryption` = `NO` in the app's `Info.plist` answers Apple's encryption question for every
+   build from 16 on. It is a legal statement that Karsten made on 2026-12-30 and it covers linked libraries. Ask him
+   again before adding encryption of our own, a library that brings its own, or a `publicKey` for
+   `CapacitorUpdater`: that would put the updater's own RSA code to use, which is linked but idle today.
 
 **Privacy manifests:** the app, the widget, the Share Extension and the Watch app each have their own
 `PrivacyInfo.xcprivacy`, because Apple checks every bundle that contains an executable. When native code
