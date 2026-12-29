@@ -4,11 +4,11 @@ import Foundation
 /// One part of a column, from top to bottom.
 struct TaskListBlock: Identifiable {
     enum Content {
-        /// The medium widget names the section of tasks without a goal beside the project.
+        /// The medium widget names the section of tasks without a group header beside the project.
         case project(WidgetProject, section: String?)
         case section(String)
-        /// The goal's own row in the medium widget, which has no room for frames.
-        case goal(String)
+        /// The header's own row in the medium widget, which has no room for frames.
+        case groupHeader(TaskGroup.Header)
         case tasks(TaskGroup)
     }
 
@@ -141,7 +141,7 @@ struct TaskListLayout {
                 content = metrics.projectHeader
             case .section:
                 content = metrics.sectionHeader
-            case .goal:
+            case .groupHeader:
                 content = metrics.goalHeader
             case let .tasks(group):
                 content = CGFloat(group.tasks.count) * metrics.task
@@ -168,14 +168,14 @@ struct TaskListLayout {
         var blocks: [TaskListBlock] = []
         // As in the app: the main section has no title, and general tasks only have one beside goals.
         let hasSectionTitle = entry.section.type != "main"
-        var header: TaskGroup.Header?
+        let header = header(of: entry)
         if isCompact {
             if !sharesProjectRow(entry, with: previous) {
-                let section = entry.goal.name == nil && hasSectionTitle ? entry.section.type : nil
+                let section = header == nil && hasSectionTitle ? entry.section.type : nil
                 blocks.append(.init(id: "project-\(entry.goalKey)", content: .project(entry.project, section: section)))
             }
-            if let goal = entry.goal.name {
-                blocks.append(.init(id: "goal-\(entry.goalKey)", content: .goal(goal)))
+            if let header {
+                blocks.append(.init(id: "header-\(entry.goalKey)", content: .groupHeader(header)))
             }
         } else {
             if previous?.projectKey != entry.projectKey {
@@ -184,19 +184,23 @@ struct TaskListLayout {
             if hasSectionTitle, previous?.sectionKey != entry.sectionKey {
                 blocks.append(.init(id: "section-\(entry.sectionKey)", content: .section(entry.section.type)))
             }
-            header = entry.goal.name.map { .goal($0) } ?? (entry.section.hasGoals ? .generalTasks : nil)
         }
         let group = TaskGroup(
-            projectId: entry.project.id, projectColor: entry.project.color, header: header, tasks: [entry.task]
+            projectId: entry.project.id, projectColor: entry.project.color,
+            header: isCompact ? nil : header, tasks: [entry.task]
         )
         blocks.append(.init(id: "tasks-\(entry.goalKey)", content: .tasks(group)))
         return blocks
     }
 
-    /// In the medium widget: the goals of a project stand under one project row, as in the app. Tasks without
-    /// a goal get their own, or they would look like part of the goal above them.
+    private static func header(of entry: Entry) -> TaskGroup.Header? {
+        entry.goal.name.map { .goal($0) } ?? (entry.section.hasGoals ? .generalTasks : nil)
+    }
+
+    /// In the medium widget: the goals and general tasks of a project stand under one project row, as in the app.
+    /// Tasks without a header get their own, or they would look like part of the group above them.
     private static func sharesProjectRow(_ entry: Entry, with previous: Entry?) -> Bool {
-        guard let previous, previous.projectKey == entry.projectKey, entry.goal.name != nil else { return false }
-        return previous.goal.name != nil || previous.section.type == "main"
+        guard let previous, previous.projectKey == entry.projectKey, header(of: entry) != nil else { return false }
+        return header(of: previous) != nil || previous.section.type == "main"
     }
 }

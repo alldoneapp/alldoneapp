@@ -338,8 +338,8 @@ private struct TaskList: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(height: metrics.sectionHeader)
-        case let .goal(name):
-            GoalTitle(name: name).frame(height: metrics.goalHeader)
+        case let .groupHeader(header):
+            GroupTitle(header: header).frame(height: metrics.goalHeader)
         case let .tasks(group):
             TaskGroupView(group: group, metrics: metrics)
         }
@@ -396,7 +396,7 @@ private struct TaskGroupView: View {
     var body: some View {
         if let header = group.header {
             VStack(alignment: .leading, spacing: 0) {
-                title(header).frame(height: metrics.goalHeader)
+                GroupTitle(header: header).frame(height: metrics.goalHeader)
                 rows
             }
             .padding(.vertical, metrics.framePadding)
@@ -418,28 +418,19 @@ private struct TaskGroupView: View {
             }
         }
     }
-
-    @ViewBuilder private func title(_ header: TaskGroup.Header) -> some View {
-        switch header {
-        case let .goal(name):
-            GoalTitle(name: name)
-        case .generalTasks:
-            Text("General tasks")
-                .padding(.leading, TaskRow.titleInset)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-    }
 }
 
-private struct GoalTitle: View {
-    let name: String
+/// The name of a goal, or "General tasks", both with the goal symbol.
+private struct GroupTitle: View {
+    let header: TaskGroup.Header
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "target").frame(width: 16)
-            Text(name).privacySensitive()
+            switch header {
+            case let .goal(name): Text(name).privacySensitive()
+            case .generalTasks: Text("General tasks")
+            }
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.secondary)
