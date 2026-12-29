@@ -65,16 +65,25 @@ function getBrowserRuntime() {
     }
 }
 
-export function shouldUseDirectGmailUrl(runtime = {}) {
+// iPadOS reports a Mac user agent; only the touch points tell the two apart.
+function isIosRuntime(runtime = {}) {
     const browserRuntime = getBrowserRuntime()
     const platform = runtime.platform || 'web'
     const userAgent = runtime.userAgent ?? browserRuntime.userAgent ?? ''
     const maxTouchPoints = runtime.maxTouchPoints ?? browserRuntime.maxTouchPoints ?? 0
 
-    if (platform === 'android' || platform === 'ios') return true
+    if (platform === 'ios') return true
     if (platform !== 'web') return false
 
-    return /Android|iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1)
+    return /iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1)
+}
+
+export function shouldUseDirectGmailUrl(runtime = {}) {
+    const platform = runtime.platform || 'web'
+    const userAgent = runtime.userAgent ?? getBrowserRuntime().userAgent ?? ''
+
+    if (platform === 'android' || isIosRuntime(runtime)) return true
+    return platform === 'web' && /Android/i.test(userAgent)
 }
 
 function getDirectGmailUrl(url, gmailEmail) {
@@ -110,9 +119,9 @@ export function getEmailTaskLinkMessage(taskOrGmailData) {
     const latest = gmailData.latestMessage
     const latestId = typeof latest?.messageId === 'string' ? latest.messageId.trim() : ''
     if (latestId) {
-        return { messageId: latestId, webUrl: getSafeNavigationUrl(latest.webUrl) }
+        return { messageId: latestId, threadId: latest.threadId, webUrl: getSafeNavigationUrl(latest.webUrl) }
     }
-    return { messageId: gmailData.messageId, webUrl: gmailData.webUrl }
+    return { messageId: gmailData.messageId, threadId: gmailData.threadId, webUrl: gmailData.webUrl }
 }
 
 export function getGmailTaskWebUrl(taskOrGmailData, runtime = {}) {
@@ -144,11 +153,33 @@ export function getGmailTaskWebUrl(taskOrGmailData, runtime = {}) {
     )}&continue=${encodeURIComponent(continueUrl)}&service=mail`
 }
 
+// The Gmail API's thread id is hexadecimal; the Gmail app takes the same number as a decimal.
+function toGmailAppThreadNumber(threadId) {
+    const id = typeof threadId === 'string' ? threadId.trim() : ''
+    return /^[0-9a-f]{1,16}$/i.test(id) ? BigInt(`0x${id}`).toString(10) : ''
+}
+
+// AT-3400: the link that opens the email's conversation in the Gmail app on iPhone and iPad, or null.
+// The app claims no https://mail.google.com links, so those open Gmail's mobile website, which shows
+// the inbox. Google does not document this format; `thread-f:` plus the account address was confirmed
+// on a real iPhone (12/2026). It opens the conversation, not one message in it. The thread must be the
+// linked message's own: a collection to-do (AT-3135) holds emails of several threads.
+export function getGmailIosAppUrl(taskOrGmailData, runtime = {}) {
+    const gmailData = getGmailTaskData(taskOrGmailData)
+    if (!gmailData || gmailData.provider === PROVIDER_MICROSOFT || !isIosRuntime(runtime)) return null
+
+    const gmailEmail = String(gmailData.gmailEmail || gmailData.email || '').trim()
+    const thread = toGmailAppThreadNumber(getEmailTaskLinkMessage(gmailData).threadId)
+    if (!gmailEmail || !thread) return null
+
+    return `googlegmail://conversation/?conversationID=thread-f:${thread}&account=${encodeURIComponent(gmailEmail)}`
+}
+
 // The Gmail data a chip needs to open an email conversation topic's whole thread. Gmail's
 // `#all/<id>` route accepts a thread id as well as a message id, so the regular message URL works.
 export function getGmailThreadLinkData(emailThread) {
     const threadId = typeof emailThread?.threadId === 'string' ? emailThread.threadId.trim() : ''
     const gmailEmail = typeof emailThread?.gmailEmail === 'string' ? emailThread.gmailEmail.trim() : ''
     if (!threadId || !gmailEmail || (emailThread.provider && emailThread.provider !== 'google')) return null
-    return { gmailEmail, messageId: threadId }
+    return { gmailEmail, messageId: threadId, threadId }
 }

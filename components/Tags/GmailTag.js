@@ -1,10 +1,10 @@
 import React from 'react'
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import styles, { colors, windowTagStyle } from '../styles/global'
 import Icon from '../Icon'
-import { getGmailTaskData, getGmailTaskWebUrl } from '../../utils/Gmail/gmailTaskUtils'
+import { getGmailTaskData } from '../../utils/Gmail/gmailTaskUtils'
+import { openEmailLink } from '../../utils/Gmail/openEmailLink'
 import { translate } from '../../i18n/TranslationService'
-import { openUrlInNewTab } from '../TaskListView/EmailLine/emailLineHelper'
 
 function stopEvent(event) {
     event?.stopPropagation?.()
@@ -31,12 +31,7 @@ const GmailTag = ({ gmailData, propStyles, showLabel, label = 'Email', iconSize 
 
     const openLink = event => {
         stopEvent(event)
-        const webUrl = getGmailTaskWebUrl(resolvedGmailData, {
-            platform: Platform.OS,
-            userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
-            maxTouchPoints: typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
-        })
-        if (webUrl) openUrlInNewTab(webUrl)
+        openEmailLink(resolvedGmailData)
     }
 
     const unreadCount =

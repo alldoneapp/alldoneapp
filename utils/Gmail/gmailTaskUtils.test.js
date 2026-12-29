@@ -1,6 +1,7 @@
 import {
     getEmailTaskArchiveData,
     getEmailTaskLinkMessage,
+    getGmailIosAppUrl,
     getGmailTaskWebUrl,
     getGmailThreadLinkData,
     isEmailLinkedTask,
@@ -137,7 +138,7 @@ describe('the newest linked email (AT-3200)', () => {
 describe('email conversation topics', () => {
     test('link to the whole Gmail thread', () => {
         const data = getGmailThreadLinkData({ threadId: 'thread-1', gmailEmail: 'me@example.com', provider: 'google' })
-        expect(data).toEqual({ gmailEmail: 'me@example.com', messageId: 'thread-1' })
+        expect(data).toEqual({ gmailEmail: 'me@example.com', messageId: 'thread-1', threadId: 'thread-1' })
         expect(getGmailTaskWebUrl(data, { platform: 'web' })).toMatch(/all(\/|%2F)thread-1/)
     })
 
@@ -145,5 +146,60 @@ describe('email conversation topics', () => {
         expect(getGmailThreadLinkData(undefined)).toBeNull()
         expect(getGmailThreadLinkData({ gmailEmail: 'me@example.com' })).toBeNull()
         expect(getGmailThreadLinkData({ threadId: 't', gmailEmail: 'me@x.com', provider: 'microsoft' })).toBeNull()
+    })
+})
+
+describe('the conversation in the Gmail app on iPhone and iPad (AT-3400)', () => {
+    const IPHONE = { platform: 'web', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile' }
+    const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'
+    const gmailData = {
+        provider: 'google',
+        gmailEmail: 'first+last@example.com',
+        messageId: '1a2a33f55d3c6e10',
+        threadId: '1a2a317272a8bf36',
+    }
+    const appUrl =
+        'googlegmail://conversation/?conversationID=thread-f:1885373761627668278&account=first%2Blast%40example.com'
+
+    test('takes the thread id as an exact decimal and names the account', () => {
+        expect(getGmailIosAppUrl(gmailData, IPHONE)).toBe(appUrl)
+        expect(getGmailIosAppUrl({ gmailData }, { platform: 'ios' })).toBe(appUrl)
+        expect(getGmailIosAppUrl(gmailData, { platform: 'web', userAgent: MAC_UA, maxTouchPoints: 5 })).toBe(appUrl)
+    })
+
+    test('is for iOS only', () => {
+        for (const runtime of [
+            { platform: 'web', userAgent: MAC_UA, maxTouchPoints: 0 },
+            {
+                platform: 'web',
+                userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/140 Mobile',
+                maxTouchPoints: 5,
+            },
+            { platform: 'android' },
+        ]) {
+            expect(getGmailIosAppUrl(gmailData, runtime)).toBeNull()
+        }
+    })
+
+    test('opens the thread of the newest email, never the thread of an older one', () => {
+        const latest = { messageId: '1a2c02e20658cf35', threadId: '1a2c02e20658cf35' }
+        expect(getGmailIosAppUrl({ ...gmailData, latestMessage: latest }, IPHONE)).toContain(
+            'thread-f:1885885513753743157&'
+        )
+        expect(getGmailIosAppUrl({ ...gmailData, latestMessage: { messageId: '1a2c02e20658cf35' } }, IPHONE)).toBeNull()
+    })
+
+    test('needs a Gmail mailbox and a real thread id', () => {
+        expect(getGmailIosAppUrl(null, IPHONE)).toBeNull()
+        expect(getGmailIosAppUrl({ ...gmailData, provider: 'microsoft' }, IPHONE)).toBeNull()
+        expect(getGmailIosAppUrl({ ...gmailData, gmailEmail: '' }, IPHONE)).toBeNull()
+        for (const threadId of [undefined, '', 'thread-1', '1a2a&account=x', '1a2a317272a8bf3600']) {
+            expect(getGmailIosAppUrl({ ...gmailData, threadId }, IPHONE)).toBeNull()
+        }
+    })
+
+    test('a conversation topic links its thread', () => {
+        const data = getGmailThreadLinkData({ threadId: '1a2a317272a8bf36', gmailEmail: 'me@example.com' })
+        expect(getGmailIosAppUrl(data, IPHONE)).toContain('thread-f:1885373761627668278&account=me%40example.com')
     })
 })
