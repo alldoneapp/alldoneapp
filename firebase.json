@@ -229,6 +229,13 @@
                 }
             },
             {
+                "source": "/api/team/tasks",
+                "function": {
+                    "functionId": "teamTasks",
+                    "region": "europe-west1"
+                }
+            },
+            {
                 "source": "/api/booking/**",
                 "function": {
                     "functionId": "bookingApi",

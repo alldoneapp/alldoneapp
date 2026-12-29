@@ -1082,6 +1082,18 @@ zone and the server from the account's stored zone (else UTC). Pinned by
 `functions/Roadmap/roadmapSourceApi.test.js` and `__tests__/Roadmap/roadmapSourceParity.test.js`, which
 runs the real bridge and the server read on the same documents and requires equal snapshots.
 
+**alldone.team creates tasks in the linked account (`POST /api/team/tasks`).** Whoever owns or edits a Story
+Builder video can turn a viewer's comment into a task (alldone_team `functions/src/alldoneAppTasks.ts`).
+Hosting rewrite → `teamTasks` (europe-west1, `functions/Tasks/teamTasksApi.js`), signed and with the
+account lookup of `roadmapSource` above. `{ action: 'status' }` only answers `{ success: true }`, so
+alldone.team knows whether to show the button. `{ action: 'create', account, requestId, name, description? }`
+creates the task with `persistSharedTask` (default project, then automatic project routing with
+`source: 'alldone_team'`), waits up to 12 seconds for that move (the app opens a task only under its
+current project) and answers `{ success: true, taskId, projectId, url }`; `url` must stay on
+`https://my.alldone.app/`, alldone.team refuses anything else. `requestId` is idempotent per account
+(`teamTaskRequests`, server-only). The text is somebody's comment: never log it. Pinned by
+`functions/Tasks/teamTasksApi.test.js`.
+
 **An assistant uses alldone.team as the person it answers (MCP auth type `alldone_app`).** An MCP server on `https://alldone.team` can be connected with "alldone.app account" instead of a token. Nothing is stored: each run calls `resolveMcpSecret` (`functions/MCP/mcpAssistantConnect.js`), which mints, through `getAlldoneTeamMcpToken` (`MenubarApp/menubarApp.js`), an hour-long `adapp_` token with app id `alldone-team-mcp` for the run's `requestUserId` (reused per instance while ten minutes remain). alldone.team checks it at `/api/menubar/session`, which now also answers `accountId` and `appId`, and acts as that person's own alldone.team account, linked to their alldone.app account and paying with their Gold (alldone_team `alldoneAppAccounts.ts`). These tokens expire (`expiresAt`), never count against the menubar app's ten devices and are not listed as devices. The auth type is refused for any other host, because the token speaks for the user's alldone.app account. A run without a requesting user gets no token. Pinned by `functions/MCP/mcpAlldoneAppAuth.test.js` and the `tokens for alldone.team/mcp` block of `functions/MenubarApp/menubarIdentity.test.js`.
 
 ## alldone.team pages in the IframeModal are billed by alldone.team's server
