@@ -779,7 +779,7 @@ assistant) shows a recording whose note is not on screen. Rules:
   `mute`, suspended context) is a pause nobody asked for: it resumes by itself after
   `AUTO_RESUME_DELAYS_MS`, on `devicechange` and when the page becomes visible. A phone in the background
   waits for the page, because iOS refuses the microphone there. That still means no recording in the
-  background on a phone.
+  background on a phone, except with the iOS app's own recorder (AT-3399, below).
 - **Tab/screen audio uses the same capture and queue** (`source: 'screen'`), with the microphone mixed in.
   The old MediaRecorder path in `EditorToolbar`, which lost a block on any error, is gone. The date
   heading is written only once sharing began, on a line of its own; the text goes below it. A lost
