@@ -36,7 +36,8 @@ final class TodayModel {
 
     private static let snapshotKey = "watch.snapshot"
 
-    init(phone: PhoneLink) {
+    /// `onAccountChange`: another account, another token, or signed out.
+    init(phone: PhoneLink, onAccountChange: @escaping () -> Void) {
         self.phone = phone
         if let data = UserDefaults.standard.data(forKey: Self.snapshotKey), phone.credential != nil,
            let snapshot = try? JSONDecoder().decode(TasksSnapshot.self, from: data) {
@@ -47,6 +48,7 @@ final class TodayModel {
             // Never show the previous account's tasks under the new one.
             save(nil)
             loaded = .loading
+            onAccountChange()
             Task { await self.refresh() }
         }
         phone.activate()
@@ -61,7 +63,7 @@ final class TodayModel {
             phone.requestCredential()
             return
         }
-        // The meetings and the chat of the widget are not shown here.
+        // The meetings are not shown here, and the chat has a view of its own (ChatModel).
         let answer = await post(.tasks, ["tasksOnly": true], credential)
         guard current == generation, credential == phone.credential else { return }
         if answer?.status == 401 { return phone.refuse(credential) }

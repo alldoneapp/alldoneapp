@@ -6,12 +6,14 @@ const { getRequestIp, hashValue, isRateLimited } = require('../IosShareExtension
 const { canCompleteInWidget } = require('./taskCompletion')
 const { resolveIosWidgetToken } = require('./iosWidget')
 
-// What the widget may change for its user: tick one of their tasks, and send their assistant a voice
-// message. Nothing else is reachable with the widget's token (docs/claude/security.md).
+// What the widget and the Apple Watch app may change for their user: tick one of their tasks, add one, and
+// send their assistant a message. Nothing else is reachable with the widget's token (docs/claude/security.md).
 
 const MESSAGES_COLLECTION = 'iosWidgetMessages'
 // Longer than a transcription takes; after that a repeated request may try again.
 const MESSAGE_PENDING_TIMEOUT_MS = 5 * 60 * 1000
+// As in the chat of the menubar app.
+const MAX_MESSAGE_LENGTH = 4000
 const ID = /^[A-Za-z0-9_-]{1,128}$/
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,100}$/
 
@@ -27,6 +29,7 @@ const defaultDeps = {
     getFeedUser: (db, userId) => require('../shared/UserHelper').UserHelper.getFeedUserData(db, userId),
     transcribe: request => require('../Assistant/processRamble').handleProcessRamble(request),
     ensureThread: options => require('../Assistant/dailyAssistantThread').ensureDailyAssistantThread(options),
+    persistTask: options => require('../IosShareExtension/iosShareExtension').persistSharedTask(options),
     postMessage: (...args) => require('../MenubarApp/menubarApp').postDailyAssistantMessage(...args),
 }
 
@@ -86,7 +89,7 @@ async function completeTask({ userId, userData }, { projectId, taskId }, deps) {
     return { outcome: 'done' }
 }
 
-/** Reserves the request, so that a repeated upload neither sends the message nor charges for it twice. */
+/** Reserves the request, so that a repeated one neither sends or adds anything nor charges for it twice. */
 async function reserveMessage(db, userId, requestId, now) {
     const ref = db.doc(`${MESSAGES_COLLECTION}/${hashValue(`${userId}__${requestId}`)}`)
     const response = await db.runTransaction(async transaction => {
@@ -94,7 +97,7 @@ async function reserveMessage(db, userId, requestId, now) {
         const data = doc.exists ? doc.data() : null
         if (data?.status === 'completed') return data.response
         if (data?.status === 'pending' && now - data.createdAt < MESSAGE_PENDING_TIMEOUT_MS) {
-            fail(409, 'pending', 'This message is already being sent')
+            fail(409, 'pending', 'This request is already being worked on')
         }
         transaction.set(ref, { userId, requestId, status: 'pending', createdAt: now })
         return null
@@ -109,23 +112,29 @@ function transcriptionError(error) {
     return null
 }
 
-/** Dictation like in the app, sent as a message into today's chat with the default assistant. */
-async function sendVoiceMessage({ userId, userData }, { audio, durationSeconds, requestId }, deps) {
+/** Runs `work` once per request and gives its answer again to a repeated one. */
+async function once({ userId, requestId, deps }, work) {
     if (!REQUEST_ID.test(requestId || '')) fail(400, 'invalid', 'requestId is invalid')
-    if (typeof audio !== 'string' || !audio) fail(400, 'invalid', 'The recording is missing')
+    const { ref, response } = await reserveMessage(deps.db, userId, requestId, deps.now)
+    if (response) return response
+    try {
+        const answer = await work()
+        await ref.set({ status: 'completed', response: answer, updatedAt: Date.now() }, { merge: true })
+        return answer
+    } catch (error) {
+        await ref.set({ status: 'failed', updatedAt: Date.now() }, { merge: true }).catch(() => null)
+        throw Object.assign(error, transcriptionError(error))
+    }
+}
+
+/** Into today's chat with the default assistant. `getText` runs once the request is known to be a new one. */
+async function sendToAssistant({ userId, userData }, requestId, deps, getText) {
     const projectId = typeof userData.defaultProjectId === 'string' ? userData.defaultProjectId.trim() : ''
     if (!projectId) fail(409, 'open_app', 'Choose a default project in Alldone first')
-
-    const { db, now } = deps
-    const { ref, response } = await reserveMessage(db, userId, requestId, now)
-    if (response) return response
-
-    try {
+    const { db } = deps
+    return once({ userId, requestId, deps }, async () => {
         const language = typeof userData.language === 'string' && userData.language ? userData.language : 'en'
-        const { text } = await deps.transcribe({
-            auth: { uid: userId },
-            data: { projectId, audio, targetKind: 'generic', language, mimeType: 'audio/mp4', durationSeconds },
-        })
+        const text = await getText({ projectId, language })
         const { chatId, assistantId } = await deps.ensureThread({ db, userId, userData, projectId })
         await deps.postMessage(db, {
             userId,
@@ -138,16 +147,41 @@ async function sendVoiceMessage({ userId, userData }, { audio, durationSeconds, 
             requestId,
             now: Date.now(),
         })
-        const sent = { text: text.slice(0, 400) }
-        await ref.set({ status: 'completed', response: sent, updatedAt: Date.now() }, { merge: true })
-        return sent
-    } catch (error) {
-        await ref.set({ status: 'failed', updatedAt: Date.now() }, { merge: true }).catch(() => null)
-        throw Object.assign(error, transcriptionError(error))
-    }
+        return { text: text.slice(0, 400) }
+    })
 }
 
-const ACTIONS = { completeTask, voiceMessage: sendVoiceMessage }
+/** Dictation like in the app, sent as a message. */
+async function sendVoiceMessage(user, { audio, durationSeconds, requestId }, deps) {
+    if (typeof audio !== 'string' || !audio) fail(400, 'invalid', 'The recording is missing')
+    return sendToAssistant(user, requestId, deps, async ({ projectId, language }) => {
+        const { text } = await deps.transcribe({
+            auth: { uid: user.userId },
+            data: { projectId, audio, targetKind: 'generic', language, mimeType: 'audio/mp4', durationSeconds },
+        })
+        return text
+    })
+}
+
+/** Written on the watch, whose own keyboard and dictation make the text. */
+async function sendTextMessage(user, { text, requestId }, deps) {
+    const message = typeof text === 'string' ? text.trim() : ''
+    if (!message || message.length > MAX_MESSAGE_LENGTH) fail(400, 'invalid', 'The message is empty or too long')
+    return sendToAssistant(user, requestId, deps, async () => message)
+}
+
+/** Due today in the default project, from where the project routing may move it, as from the share sheet. */
+async function addTask({ userId, userData }, { name, requestId }, deps) {
+    const { normalizeTaskName } = require('../IosShareExtension/iosShareExtension')
+    const taskName = normalizeTaskName(name)
+    if (!taskName) fail(400, 'invalid', 'The task needs a name of at most 500 characters')
+    const { db, now } = deps
+    return once({ userId, requestId, deps }, () =>
+        deps.persistTask({ db, userId, userData, taskName, now, source: 'ios_watch' })
+    )
+}
+
+const ACTIONS = { completeTask, addTask, textMessage: sendTextMessage, voiceMessage: sendVoiceMessage }
 
 async function runIosWidgetAction(body, overrides = {}) {
     const db = overrides.db || admin.firestore()

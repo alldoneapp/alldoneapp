@@ -38,6 +38,7 @@ async function setup({ documents = {}, ...overrides } = {}) {
         transcribe: jest.fn(async () => ({ text: 'Was steht heute an?' })),
         ensureThread: jest.fn(async () => ({ chatId: 'chat', assistantId: 'anna' })),
         postMessage: jest.fn(async () => 'c1'),
+        persistTask: jest.fn(async () => ({ taskId: 't1', projectId: 'p1' })),
         ...overrides,
     }
     return { db, deps, token, run: body => runIosWidgetAction({ token, ...body }, deps) }
@@ -184,6 +185,62 @@ describe('iOS widget actions', () => {
             const { run } = await setup()
             await expect(run({ ...voice(), audio: '' })).rejects.toMatchObject({ status: 400 })
             await expect(run(voice('x'))).rejects.toMatchObject({ status: 400 })
+        })
+    })
+
+    describe('from the Apple Watch', () => {
+        const message = (text, requestId = 'request-1') => ({ action: 'textMessage', text, requestId })
+        const add = (name, requestId = 'request-1') => ({ action: 'addTask', name, requestId })
+
+        it('sends a written message to the default assistant, once and without a transcription', async () => {
+            const { deps, run } = await setup()
+            for (let attempt = 0; attempt < 2; attempt++) {
+                await expect(run(message(' Was steht an? '))).resolves.toEqual({ text: 'Was steht an?' })
+            }
+            expect(deps.transcribe).not.toHaveBeenCalled()
+            expect(deps.postMessage).toHaveBeenCalledTimes(1)
+            expect(deps.postMessage.mock.calls[0][1]).toMatchObject({
+                userId: USER,
+                projectId: 'p1',
+                chatId: 'chat',
+                assistantId: 'anna',
+                commentText: 'Was steht an?',
+                requestId: 'request-1',
+            })
+        })
+
+        it('adds a task for the owner of the token, once, whatever else the request says', async () => {
+            const { deps, run } = await setup()
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const body = { ...add(' Milch kaufen '), projectId: 'other', userId: 'other' }
+                await expect(run(body)).resolves.toEqual({ taskId: 't1', projectId: 'p1' })
+            }
+            expect(deps.persistTask).toHaveBeenCalledTimes(1)
+            expect(deps.persistTask.mock.calls[0][0]).toEqual({
+                db: deps.db,
+                userId: USER,
+                userData: expect.objectContaining({ defaultProjectId: 'p1' }),
+                taskName: 'Milch kaufen',
+                now: NOW,
+                source: 'ios_watch',
+            })
+        })
+
+        it('tries again after a failure', async () => {
+            const persistTask = jest.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue({ taskId: 't1' })
+            const { run } = await setup({ persistTask })
+            await expect(run(add('Milch'))).rejects.toThrow('down')
+            await expect(run(add('Milch'))).resolves.toEqual({ taskId: 't1' })
+        })
+
+        it('refuses empty and overlong texts and a missing id', async () => {
+            const { deps, run } = await setup()
+            const bodies = [message(' '), message(undefined), message('x'.repeat(4001)), message('Hi', 'x')]
+            for (const body of [...bodies, add(' '), add('x'.repeat(501)), add('Milch', 'x')]) {
+                await expect(run(body)).rejects.toMatchObject({ status: 400 })
+            }
+            expect(deps.postMessage).not.toHaveBeenCalled()
+            expect(deps.persistTask).not.toHaveBeenCalled()
         })
     })
 })

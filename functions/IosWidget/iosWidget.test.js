@@ -238,6 +238,22 @@ describe('iOS widget backend', () => {
             ])
         })
 
+        it('gives the chat of the watch more messages, their lines and nothing else', async () => {
+            const text = `## Plan\n\n\n- **Call** Sam\n- ${'x'.repeat(500)}`
+            const comments = Array.from({ length: 10 }, (_, index) =>
+                comment('p1', '20261228', `c${index}`, { created: index + 1, commentText: text })
+            )
+            const db = createWorkspace(Object.assign({ ...thread('p1', '20261228') }, ...comments), {
+                defaultProjectId: 'p1',
+            })
+            const loadMeetings = jest.fn(async () => ({ meetings: [] }))
+            const result = await load(db, { chatOnly: true }, loadMeetings)
+            expect(Object.keys(result).sort()).toEqual(['assistant', 'generatedAt', 'messages'])
+            expect(result.messages).toHaveLength(8)
+            expect(result.messages.at(-1)).toMatchObject({ id: 'c9', text: `Plan\n\n• Call Sam\n• ${'x'.repeat(500)}` })
+            expect(loadMeetings).not.toHaveBeenCalled()
+        })
+
         it("falls back to the last day with messages, and never leaves the default project's chat", async () => {
             const documents = {
                 ...thread('p1', '20261228'),

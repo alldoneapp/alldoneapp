@@ -158,7 +158,7 @@ lock screen, Action Button), the red button in the Home Screen widgets, and the 
 - **Apple Watch, two ways.** Since watchOS 26 the watch offers the controls of iPhone apps in its Control Center,
   the Smart Stack and for the Action button of the Ultra. They run on the iPhone, which records. The watch leaves
   out controls that open the iPhone app: `MeetingRecordingIntent` must stay `.background` only.
-- **The watch app records by itself** (red button beside "Today", `AlldoneWatch/MeetingRecorder.swift`), also without
+- **The watch app records by itself** (the red one of its three buttons, `AlldoneWatch/MeetingRecorder.swift`), also without
   the phone and with the wrist down (`UIBackgroundModes: audio`). It cannot start the iPhone's recorder: a
   WatchConnectivity message gives the iPhone app no right to a Live Activity or the microphone in the
   background. It writes one AAC file (ADTS, so that a crash leaves it readable; about 11 to 14 MB an hour) and
@@ -181,16 +181,19 @@ Verified in the simulators (iOS and watchOS 27.3, 2026-12-29): start with the ap
 medium, large) and from Control Center, going on while locked, stop in both places, a killed app, and the plugin
 called from the web view; on the watch start, stop, going on behind the watch face, a killed app, and keeping the
 file without a receipt; on the phone a recording of the watch, one of 30 minutes and a cut-off one turned into blocks.
-Not verified: a real device, the iPhone's control on a watch, the Action Button, a phone call, recording for an
-hour, the delivery from the watch to the phone app with its receipt (the simulator does not deliver), the whole
-way into a note with a signed-in account. The Home Screen of the simulator drew the widget's button late (as with
+Verified on a real iPhone with its watch (2026-12-29): both apps install, and a recording becomes a note with its
+text in the signed-in account.
+
+Not verified: the iPhone's control on a watch, the Action Button, a phone call, recording for an hour. The
+simulator does not deliver from the watch to the phone. Its Home Screen drew the widget's button late (as with
 ticking a task); that is why it is a `Toggle` whose intent looks at the real state.
 
 ## Apple Watch app (PT-5870)
 
 The `AlldoneWatch` target (SwiftUI, watchOS 26+) is embedded in the iPhone app and installed with it. It
-shows today's tasks with the focus task on top, and ticks them. No assistant and no complications yet.
-watchOS has no web view, so nothing of the web app runs there.
+shows today's tasks with the focus task on top, and ticks them. Above them are the three buttons of the small
+Home Screen widget (`QuickActions.swift`): write to the assistant, record a meeting, add a task. No complications
+yet. watchOS has no web view, so nothing of the web app runs there and all of it is native.
 
 - **Sign-in.** The watch has none. The signed-in web app fetches a token for it with `mintIosWidgetToken`
   (`utils/iosWatchCredential.js`), under an installation ID of its own, so that the watch and the widgets are
@@ -202,6 +205,14 @@ watchOS has no web view, so nothing of the web app runs there.
 - **Tasks.** The watch calls `iosWidgetTasks` (with `tasksOnly`, which skips meetings and chat) and
   `iosWidgetActions` (`completeTask`) itself, also without the phone nearby. Tasks that ask something when
   completed, such as meetings and workflow steps, have a dashed circle and are completed on the iPhone.
+- **Chat** (`ChatModel`, `ChatView`): today's chat with the default project's assistant, the one of assistant mode.
+  `iosWidgetTasks` with `chatOnly` gives the last 8 messages as plain text with their lines. While an answer is on its
+  way the watch asks every 4 s, else every 32 s, and only while the chat is open.
+- **Writing** (`Outbox`): the "+" and the message button open the system's text input (keyboard, dictation) at once.
+  What was written is stored on the watch until the server has it (`addTask`, `textMessage`), so a lowered wrist, a
+  dead network or a killed app loses nothing. It is sent again when the app is opened, the phone is back or something
+  else is written; its id is the `requestId`, so the server takes it only once. A task goes into the default project
+  and from there through the project routing, as from the share sheet.
 - **Shared code** is in `WidgetShared/`: `TasksSnapshot.swift` (the answer), `WidgetEndpoint.swift` (calls
   and allowed endpoints), `WatchHandover.swift` (what phone and watch say to each other).
 
@@ -213,7 +224,8 @@ app.
 
 Verified (2026-12-29) in the watchOS 27.3 simulator (42 mm) against a local server with the real
 `iosWidgetTasks` code: the list in German, the empty day in Spanish, ticking, a failed tick, a task for the
-iPhone, the last list without a connection. On the iPhone 27.3 simulator: storing, replacing and clearing the
+iPhone, the last list without a connection. Against a small fake server: the three buttons, sending a message and
+getting the answer, adding a task, and a task written without a server that arrives once after the app was killed. On the iPhone 27.3 simulator: storing, replacing and clearing the
 token through `IosWatchPlugin`, a foreign endpoint refused, and the Home Screen widget after its code was
 split. **Not verified: the handover from phone to watch.** In the iOS 27.3 simulator `WCSession` never
 activates, because the service that lists the watch's apps (`appconduitd`) is not registered there

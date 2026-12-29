@@ -107,7 +107,15 @@ async function resolveHostProject(db, userId, userData) {
     return writableProjects.find(project => project.id === defaultProjectId) || writableProjects[0]
 }
 
-async function persistSharedTask({ db, userId, userData, taskName, description = '', now }) {
+async function persistSharedTask({
+    db,
+    userId,
+    userData,
+    taskName,
+    description = '',
+    now,
+    source = 'ios_share_extension',
+}) {
     const hostProject = await resolveHostProject(db, userId, userData)
     if (!hostProject) throw new Error('No writable project is available')
 
@@ -141,7 +149,7 @@ async function persistSharedTask({ db, userId, userData, taskName, description =
             now,
             projectRouting: {
                 status: 'pending',
-                source: 'ios_share_extension',
+                source,
                 hostProjectId: hostProject.id,
                 requestedAt: now,
             },
@@ -258,12 +266,12 @@ module.exports = {
     normalizeInstallationId,
     normalizeRequestId,
     normalizeTaskName,
+    persistSharedTask,
     resolveIosShareToken,
     revokeIosShareExtensionToken,
     __private__: {
         decodeSharedAttachments,
         hashValue,
-        persistSharedTask,
         resolveHostProject,
         uploadSharedAttachments,
     },

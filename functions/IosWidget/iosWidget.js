@@ -11,6 +11,9 @@ const MAX_TASKS_AFTER_FOCUS = 23
 const MAX_NAME_LENGTH = 160
 const MAX_MESSAGES = 3
 const MAX_MESSAGE_LENGTH = 400
+// The chat of the Apple Watch app scrolls.
+const MAX_CHAT_MESSAGES = 8
+const MAX_CHAT_MESSAGE_LENGTH = 3000
 const MAX_MEETINGS = 3
 const MEETING_WINDOW_MINUTES = 720
 // The calendars are asked live; the tasks do not wait longer for them.
@@ -187,23 +190,27 @@ async function getDefaultAssistant(db, userData, projects) {
     }
 }
 
-/** The widget draws plain text, so the assistant's Markdown signs go. */
-const plainMessage = text => {
+/** Widget and watch draw plain text, so the assistant's Markdown signs go. The widget has no room for lines. */
+const plainMessage = (text, { maxLength, keepLines }) => {
     const plain = text
         .replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
-        .replace(/^\s*(#{1,6}|>)\s+/gm, '')
-        .replace(/^\s*[-*+]\s+/gm, '• ')
+        .replace(/^[^\S\n]*(#{1,6}|>)\s+/gm, '')
+        .replace(/^[^\S\n]*[-*+]\s+/gm, '• ')
         .replace(/(\*\*|__|`+)/g, '')
-        .replace(/\s+/g, ' ')
+        .replace(keepLines ? /[^\S\n]+/g : /\s+/g, ' ')
+        .replace(/\n\s*\n\s*/g, '\n\n')
         .trim()
-    return plain.length > MAX_MESSAGE_LENGTH ? `${plain.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : plain
+    return plain.length > maxLength ? `${plain.slice(0, maxLength - 1)}…` : plain
 }
 
 /**
  * The latest messages, oldest first, of the person's own chat with the default project's assistant (assistant
  * mode). Every day has its own chat, so before today's first message it is the previous one.
  */
-async function getLatestAssistantMessages(db, userId, userData, projects) {
+async function getLatestAssistantMessages(db, userId, userData, projects, chatOnly) {
+    const format = chatOnly
+        ? { maxLength: MAX_CHAT_MESSAGE_LENGTH, keepLines: true }
+        : { maxLength: MAX_MESSAGE_LENGTH, keepLines: false }
     const projectId = projects.find(({ id }) => id === userData.defaultProjectId)?.id
     if (!projectId) return []
     try {
@@ -215,7 +222,7 @@ async function getLatestAssistantMessages(db, userId, userData, projects) {
             const snapshot = await db
                 .collection(`chatComments/${projectId}/topics/${chatId}/comments`)
                 .orderBy('created', 'desc')
-                .limit(MAX_MESSAGES)
+                .limit(chatOnly ? MAX_CHAT_MESSAGES : MAX_MESSAGES)
                 .get()
             const messages = snapshot.docs
                 .map(doc => normalizeAssistantThreadMessage(doc.id, doc.data(), assistantId, '', userId, ''))
@@ -223,7 +230,7 @@ async function getLatestAssistantMessages(db, userId, userData, projects) {
                     id,
                     fromAssistant: role === 'assistant',
                     // While the assistant works, its text is a placeholder.
-                    text: pending ? '' : plainMessage(text),
+                    text: pending ? '' : plainMessage(text, format),
                     createdAt,
                     pending,
                 }))
@@ -281,8 +288,9 @@ async function savePushToken({ tokenRef, tokenData }, { pushToken, pushSandbox }
 
 /**
  * @param {object} options the request without its token: `projectIds` limits the tasks to these projects,
- *   `pushToken` and `pushSandbox` say where the widget takes its pushes, `tasksOnly` leaves out the meetings
- *   and the chat, which the Apple Watch app does not show and need not wait for (PT-5870)
+ *   `pushToken` and `pushSandbox` say where the widget takes its pushes. For the Apple Watch app (PT-5870), which
+ *   shows one at a time and need not wait for the rest: `tasksOnly` leaves out the meetings and the chat,
+ *   `chatOnly` is just the chat, with longer messages
  */
 async function getIosWidgetTasks(token, deps = {}, options = {}) {
     const tokenUser = await (deps.resolveToken || resolveIosWidgetToken)(token, deps)
@@ -296,6 +304,14 @@ async function getIosWidgetTasks(token, deps = {}, options = {}) {
     const db = deps.db || admin.firestore()
     const now = deps.now || Date.now()
     const { endOfDay } = getUserLocalDayBounds(userData, now)
+    if (options.chatOnly === true) {
+        const { active } = await getMemberProjects(db, userId, userData)
+        const [assistant, messages] = await Promise.all([
+            getDefaultAssistant(db, userData, active),
+            getLatestAssistantMessages(db, userId, userData, active, true),
+        ])
+        return { assistant, messages, generatedAt: now }
+    }
     const pushTokenPromise = savePushToken(tokenUser, options).catch(error =>
         console.warn('iosWidgetTasks: push token not saved', { error: error.message })
     )
@@ -303,7 +319,7 @@ async function getIosWidgetTasks(token, deps = {}, options = {}) {
     const meetingsPromise = tasksOnly ? [] : getMeetings(userId, userData, endOfDay, now, deps)
     const member = await getMemberProjects(db, userId, userData)
     // The chat belongs to the default project, whichever projects this widget shows.
-    const assistantPromise = tasksOnly ? null : getDefaultAssistant(db, userData, member.active)
+    const assistantPromise = getDefaultAssistant(db, userData, member.active)
     const messagesPromise = tasksOnly ? [] : getLatestAssistantMessages(db, userId, userData, member.active)
 
     const chosen = Array.isArray(options.projectIds) && options.projectIds.length ? new Set(options.projectIds) : null

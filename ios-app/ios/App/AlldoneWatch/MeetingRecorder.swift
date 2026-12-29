@@ -45,7 +45,6 @@ final class MeetingRecorder: NSObject {
         self.phone = phone
         super.init()
         cleanUpAfterCrash()
-        phone.onActivation = { [weak self] in self?.sendWaiting() }
         phone.onFileSent = { id in
             guard var recording = RecordingStore.load(id) else { return }
             recording.sentAt = Date()

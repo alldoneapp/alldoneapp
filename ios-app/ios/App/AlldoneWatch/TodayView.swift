@@ -3,21 +3,24 @@ import SwiftUI
 struct TodayView: View {
     @Bindable var model: TodayModel
     let recorder: MeetingRecorder
+    @Bindable var outbox: Outbox
+    let chat: ChatModel
     @State private var isMeetingShown = false
+    @State private var isChatShown = false
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("Today")
-                .toolbar {
-                    if canRecord {
-                        ToolbarItem(placement: .topBarLeading) {
-                            MeetingButton(recorder: recorder, isShown: $isMeetingShown)
-                        }
-                    }
-                }
+                .navigationDestination(isPresented: $isChatShown) { ChatView(model: chat, outbox: outbox) }
         }
         .sheet(isPresented: $isMeetingShown) { MeetingView(recorder: recorder) }
+        .alert(item: $outbox.refused) { item in
+            switch item.kind {
+            case .task: Alert(title: Text("The task was not added."), message: Text(verbatim: item.text))
+            case .message: Alert(title: Text("The message was not sent."), message: Text(verbatim: item.text))
+            }
+        }
         .alert(item: $model.notice) { notice in
             switch notice {
             case .notCompleted:
@@ -28,24 +31,40 @@ struct TodayView: View {
         }
     }
 
-    /// Without an account there is nobody whose meeting it would be. One that runs can always be ended.
-    private var canRecord: Bool {
-        if case .signedOut = model.state { return recorder.isActive }
-        return recorder.isActive || recorder.userId != nil
+    /// Also without the tasks: a meeting does not wait for the network.
+    private var actions: QuickActions {
+        var assistant = chat.assistant
+        if case let .tasks(snapshot, _) = model.state { assistant = snapshot.assistant }
+        return QuickActions(
+            assistant: assistant, recorder: recorder, outbox: outbox,
+            isChatShown: $isChatShown, isMeetingShown: $isMeetingShown
+        )
     }
 
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView()
+            VStack {
+                Spacer()
+                ProgressView()
+                Spacer()
+                actions.padding(.horizontal)
+            }
         case let .tasks(snapshot, isStale):
-            TaskList(snapshot: snapshot, isStale: isStale, waitingCount: recorder.waitingCount, model: model)
+            TaskList(
+                snapshot: snapshot, isStale: isStale, waitingCount: recorder.waitingCount,
+                waitingTasks: outbox.waiting(.task), actions: actions, model: model
+            )
         case .signedOut:
             MessageView(
-                symbol: "iphone", text: "Open Alldone on your iPhone and sign in to see your tasks here.", model: model
+                symbol: "iphone", text: "Open Alldone on your iPhone and sign in to see your tasks here.",
+                // Without an account there is nobody whose meeting it would be. One that runs can always be ended.
+                actions: recorder.isActive ? actions : nil, model: model
             )
         case .unavailable:
-            MessageView(symbol: "wifi.exclamationmark", text: "Your tasks could not be loaded.", model: model)
+            MessageView(
+                symbol: "wifi.exclamationmark", text: "Your tasks could not be loaded.", actions: actions, model: model
+            )
         }
     }
 }
@@ -53,11 +72,13 @@ struct TodayView: View {
 private struct MessageView: View {
     let symbol: String
     let text: LocalizedStringKey
+    let actions: QuickActions?
     let model: TodayModel
 
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                actions
                 Image(systemName: symbol).font(.title2).foregroundStyle(Color.alldoneBlue)
                 Text(text).font(.footnote).multilineTextAlignment(.center)
                 Button("Try again") { Task { await model.refresh() } }
@@ -72,6 +93,9 @@ private struct TaskList: View {
     let isStale: Bool
     /// Recorded meetings that have not reached the iPhone.
     let waitingCount: Int
+    /// Added here, and not yet known to the server.
+    let waitingTasks: [Outbox.Item]
+    let actions: QuickActions
     let model: TodayModel
 
     private var projects: [WidgetProject] { snapshot.projects.filter { !$0.allTasks.isEmpty } }
@@ -87,7 +111,10 @@ private struct TaskList: View {
 
     var body: some View {
         List {
-            if projects.isEmpty && hiddenCount == 0 {
+            actions
+                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 4, trailing: 8))
+                .listRowBackground(Color.clear)
+            if projects.isEmpty && hiddenCount == 0 && waitingTasks.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(Color.alldoneBlue)
                     Text("All done for today").multilineTextAlignment(.center)
@@ -96,6 +123,10 @@ private struct TaskList: View {
                 .listRowBackground(Color.clear)
             } else {
                 Text("\(snapshot.openToday) open today").modifier(NoteRow())
+            }
+            ForEach(waitingTasks) { task in
+                Label { Text(verbatim: task.text).lineLimit(4) } icon: { Image(systemName: "arrow.up.circle") }
+                    .foregroundStyle(.secondary)
             }
             if waitingCount > 0 {
                 Text("\(waitingCount) recordings waiting for your iPhone").modifier(NoteRow())

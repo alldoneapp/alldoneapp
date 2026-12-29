@@ -62,6 +62,10 @@
 		A30000000000000000000008 /* TodayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000008 /* TodayModel.swift */; };
 		A30000000000000000000009 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000009 /* TodayView.swift */; };
 		A40000000000000000000048 /* MeetingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000048 /* MeetingView.swift */; };
+		A40000000000000000000052 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000052 /* QuickActions.swift */; };
+		A40000000000000000000051 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000051 /* ChatView.swift */; };
+		A40000000000000000000050 /* ChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000050 /* ChatModel.swift */; };
+		A40000000000000000000049 /* Outbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000049 /* Outbox.swift */; };
 		A40000000000000000000047 /* MeetingRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000047 /* MeetingRecorder.swift */; };
 		A30000000000000000000010 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000010 /* Localizable.xcstrings */; };
 		A30000000000000000000011 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000011 /* Assets.xcassets */; };
@@ -187,6 +191,10 @@
 		B30000000000000000000008 /* TodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayModel.swift; sourceTree = "<group>"; };
 		B30000000000000000000009 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		B40000000000000000000048 /* MeetingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingView.swift; sourceTree = "<group>"; };
+		B40000000000000000000052 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
+		B40000000000000000000051 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		B40000000000000000000050 /* ChatModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModel.swift; sourceTree = "<group>"; };
+		B40000000000000000000049 /* Outbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outbox.swift; sourceTree = "<group>"; };
 		B40000000000000000000047 /* MeetingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingRecorder.swift; sourceTree = "<group>"; };
 		B30000000000000000000010 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		B30000000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -339,6 +347,10 @@
 				B30000000000000000000008 /* TodayModel.swift */,
 				B30000000000000000000009 /* TodayView.swift */,
 				B40000000000000000000048 /* MeetingView.swift */,
+				B40000000000000000000052 /* QuickActions.swift */,
+				B40000000000000000000051 /* ChatView.swift */,
+				B40000000000000000000050 /* ChatModel.swift */,
+				B40000000000000000000049 /* Outbox.swift */,
 				B40000000000000000000047 /* MeetingRecorder.swift */,
 				B30000000000000000000010 /* Localizable.xcstrings */,
 				B30000000000000000000011 /* Assets.xcassets */,
@@ -604,6 +616,10 @@
 				A30000000000000000000008 /* TodayModel.swift in Sources */,
 				A30000000000000000000009 /* TodayView.swift in Sources */,
 				A40000000000000000000048 /* MeetingView.swift in Sources */,
+				A40000000000000000000052 /* QuickActions.swift in Sources */,
+				A40000000000000000000051 /* ChatView.swift in Sources */,
+				A40000000000000000000050 /* ChatModel.swift in Sources */,
+				A40000000000000000000049 /* Outbox.swift in Sources */,
 				A40000000000000000000047 /* MeetingRecorder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

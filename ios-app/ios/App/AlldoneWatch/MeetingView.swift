@@ -11,8 +11,11 @@ struct MeetingButton: View {
             Task { await recorder.start() }
         } label: {
             Image(systemName: recorder.isActive ? "waveform" : "record.circle")
-                .foregroundStyle(.red)
+                .font(.system(size: QuickActions.size * (recorder.isActive ? 0.45 : 0.55), weight: .semibold))
                 .symbolEffect(.pulse, isActive: recorder.isActive)
+                .foregroundStyle(recorder.isActive ? Color.white : .red)
+                .modifier(QuickActions.Round())
+                .background(recorder.isActive ? Color.red : .red.opacity(0.24), in: Circle())
         }
         .accessibilityLabel(recorder.isActive ? Text("Recording…") : Text("Record meeting"))
     }
