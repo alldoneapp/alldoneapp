@@ -3,7 +3,7 @@ import SwiftUI
 struct TodayView: View {
     @Bindable var model: TodayModel
     let recorder: MeetingRecorder
-    @Bindable var outbox: Outbox
+    let outbox: Outbox
     let chat: ChatModel
     @State private var isMeetingShown = false
     @State private var isChatShown = false
@@ -15,12 +15,6 @@ struct TodayView: View {
                 .navigationDestination(isPresented: $isChatShown) { ChatView(model: chat, outbox: outbox) }
         }
         .sheet(isPresented: $isMeetingShown) { MeetingView(recorder: recorder) }
-        .alert(item: $outbox.refused) { item in
-            switch item.kind {
-            case .task: Alert(title: Text("The task was not added."), message: Text(verbatim: item.text))
-            case .message: Alert(title: Text("The message was not sent."), message: Text(verbatim: item.text))
-            }
-        }
         .alert(item: $model.notice) { notice in
             switch notice {
             case .notCompleted:
@@ -53,7 +47,7 @@ struct TodayView: View {
         case let .tasks(snapshot, isStale):
             TaskList(
                 snapshot: snapshot, isStale: isStale, waitingCount: recorder.waitingCount,
-                waitingTasks: outbox.waiting(.task), actions: actions, model: model
+                outbox: outbox, actions: actions, model: model
             )
         case .signedOut:
             MessageView(
@@ -93,11 +87,12 @@ private struct TaskList: View {
     let isStale: Bool
     /// Recorded meetings that have not reached the iPhone.
     let waitingCount: Int
-    /// Added here, and not yet known to the server.
-    let waitingTasks: [Outbox.Item]
+    let outbox: Outbox
     let actions: QuickActions
     let model: TodayModel
 
+    /// Added here, and not yet known to the server.
+    private var waitingTasks: [Outbox.Item] { outbox.waiting(.task) }
     private var projects: [WidgetProject] { snapshot.projects.filter { !$0.allTasks.isEmpty } }
 
     /// The server leaves out the end of a long list.
@@ -125,8 +120,11 @@ private struct TaskList: View {
                 Text("\(snapshot.openToday) open today").modifier(NoteRow())
             }
             ForEach(waitingTasks) { task in
-                Label { Text(verbatim: task.text).lineLimit(4) } icon: { Image(systemName: "arrow.up.circle") }
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label { Text(verbatim: task.text).lineLimit(4) } icon: { Image(systemName: "arrow.up.circle") }
+                        .foregroundStyle(.secondary)
+                    if task.isRefused == true { NotSentButton(item: task, outbox: outbox) }
+                }
             }
             if waitingCount > 0 {
                 Text("\(waitingCount) recordings waiting for your iPhone").modifier(NoteRow())
