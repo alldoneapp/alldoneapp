@@ -258,30 +258,6 @@ describe('UpdateRetrievalService', () => {
         })
     }
 
-    // AT-3408: a project recap says what happened around the projects too; "what did I do?" does not.
-    test('adds the external news of the queried member projects for the same period, only to a recap', async () => {
-        const externalNews = { external: true, projects: [] }
-        const loadExternalNews = jest.fn().mockResolvedValue(externalNews)
-        const service = createService({
-            userProjects: ['project-1', 'project-2', 'project-left'],
-            projects: { 'project-left': { name: 'Left', userIds: ['someone-else'] } },
-        })
-        service.options.loadExternalNews = loadExternalNews
-
-        const recap = await service.getUpdates({ userId: 'user-1', recentHours: 24 })
-        expect(recap.externalNews).toBe(externalNews)
-        const { projects, start, end } = loadExternalNews.mock.calls[0][0]
-        expect(projects.map(project => project.id).sort()).toEqual(['project-1', 'project-2'])
-        expect(end - start).toBe(24 * 60 * 60 * 1000)
-
-        loadExternalNews.mockClear()
-        const own = await service.getUpdates({ userId: 'user-1', actor: 'current_user' })
-        const tasksOnly = await service.getUpdates({ userId: 'user-1', objectTypes: ['tasks'] })
-        expect(loadExternalNews).not.toHaveBeenCalled()
-        expect(own).not.toHaveProperty('externalNews')
-        expect(tasksOnly).not.toHaveProperty('externalNews')
-    })
-
     test('returns visible updates across projects sorted globally with titles and creators', async () => {
         const service = createService()
 

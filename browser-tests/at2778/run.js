@@ -145,7 +145,7 @@ async function main() {
             await delay(300)
             await measure('conversation ready: no ringback', 600, false)
             const greeting = await page.evaluate(() =>
-                window.timeline.find(e => e.event === 'session.instructions.append')
+                window.timeline.find(e => e.event === 'session.commentary.append')
             )
             assert.ok(greeting, 'greeting only after remote playback')
             assert.equal(greeting.ringLoop, false, 'stop ringback before greeting')

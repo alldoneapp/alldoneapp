@@ -202,9 +202,6 @@ class UpdateRetrievalService {
         this.options = {
             database: null,
             moment,
-            // ({ projects, start, end }) => the external news of these projects' wikis, or null. Passed
-            // only for a run that may read the wiki (get_updates in assistantHelper.js).
-            loadExternalNews: null,
             ...options,
         }
         this.initialized = false
@@ -533,16 +530,6 @@ class UpdateRetrievalService {
         }
 
         const perProjectLimit = limit
-        // What the user did, or updates of one object type, is not a question about what is new around a
-        // project (AT-3408).
-        const externalNewsPromise =
-            typeof this.options.loadExternalNews === 'function' && actor === 'all' && !objectTypes
-                ? this.options.loadExternalNews({
-                      projects: targetProjects,
-                      start: dateRange?.start ?? null,
-                      end: dateRange?.end ?? null,
-                  })
-                : null
         const projectResults = await Promise.all(
             targetProjects.map(async project => {
                 const snapshot = await this.buildProjectUpdatesQuery(
@@ -563,11 +550,8 @@ class UpdateRetrievalService {
 
         updates = updates.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit)
         updates = await this.enrichUpdates(updates)
-        const externalNews = await externalNewsPromise
 
         return {
-            // First: the oldest results of a long run keep only their beginning.
-            ...(externalNews ? { externalNews } : {}),
             updates,
             count: updates.length,
             appliedFilters: {

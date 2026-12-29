@@ -361,12 +361,7 @@ const mockKnowledgeBase = {
     isKnowledgeBaseToolAllowed: jest.fn(async () => false),
     executeKnowledgeBaseTool: jest.fn(async () => ({ success: true })),
 }
-jest.mock('../KnowledgeBase/knowledgeBaseAssistant', () => ({
-    ...mockKnowledgeBase,
-    // The real rule: get_updates decides with it whether a run may see external wiki news (AT-3408).
-    resolveKnowledgeBaseAccess: jest.requireActual('../KnowledgeBase/knowledgeBaseAssistant')
-        .resolveKnowledgeBaseAccess,
-}))
+jest.mock('../KnowledgeBase/knowledgeBaseAssistant', () => mockKnowledgeBase)
 // Chat cards (AT-3209): their own rules live in chatUi/chatUiTool.test.js. By default this double
 // offers nothing, so the other tests see the tool list without them.
 const mockChatUi = {
@@ -7490,31 +7485,6 @@ describe('assistant get updates tool', () => {
                 },
             ],
         })
-    })
-
-    test.each([
-        ['a chat', {}, {}, true],
-        ['an email run', { sourceChannel: 'email' }, {}, false],
-        ['an unverified phone caller', { callerIdentityUnverified: true }, {}, false],
-        ['an MCP client', { sourceChannel: 'mcp' }, {}, true],
-        [
-            'an MCP client whose user switched reading the wiki off',
-            { sourceChannel: 'mcp' },
-            { mcpDisabledTools: ['read_knowledge_page'] },
-            false,
-        ],
-    ])('adds external wiki news to updates only where the wiki may be read: %s', async (_, runtime, user, allowed) => {
-        UpdateRetrievalService.mockClear()
-        UpdateRetrievalService.mockImplementation(() => ({
-            initialize: jest.fn().mockResolvedValue(undefined),
-            getUpdates: jest.fn().mockResolvedValue({ updates: [], count: 0, queriedProjects: [] }),
-        }))
-        mockDocGet.mockResolvedValueOnce({ exists: true, data: () => user })
-
-        await executeToolNatively('get_updates', {}, 'project-1', 'assistant-1', 'user-1', null, runtime)
-
-        const options = UpdateRetrievalService.mock.calls[0][0]
-        expect(typeof options.loadExternalNews).toBe(allowed ? 'function' : 'undefined')
     })
 })
 

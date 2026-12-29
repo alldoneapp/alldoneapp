@@ -264,14 +264,15 @@ private struct TaskList: View {
     @ScaledMetric(relativeTo: .caption) private var headerHeight: CGFloat = 19
     @ScaledMetric(relativeTo: .caption) private var footerHeight: CGFloat = 18
 
+    /// The medium widget is tighter, so that a goal's own row costs as few tasks as possible (AT-3409).
     private var metrics: TaskListLayout.Metrics {
         .init(
-            task: taskHeight,
-            projectHeader: isCompact ? headerHeight + 2 : projectHeight,
+            task: isCompact ? taskHeight - 2 : taskHeight,
+            projectHeader: isCompact ? headerHeight : projectHeight,
             sectionHeader: headerHeight,
-            goalHeader: headerHeight,
+            goalHeader: isCompact ? headerHeight - 3 : headerHeight,
             footer: footerHeight,
-            projectGap: isCompact ? 5 : 14,
+            projectGap: isCompact ? 4 : 14,
             gap: isCompact ? 0 : 5,
             framePadding: 3
         )
@@ -325,16 +326,16 @@ private struct TaskList: View {
 
     @ViewBuilder private func view(for block: TaskListBlock) -> some View {
         switch block.content {
-        case let .project(project):
-            ProjectHeader(project: project, detail: nil, isCompact: false).frame(height: metrics.projectHeader)
-        case let .combined(project, detail):
-            ProjectHeader(project: project, detail: detail, isCompact: true).frame(height: metrics.projectHeader)
+        case let .project(project, section):
+            ProjectHeader(project: project, section: section, isCompact: isCompact).frame(height: metrics.projectHeader)
         case let .section(type):
             Text(sectionTitle(type))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(height: metrics.sectionHeader)
+        case let .goal(name):
+            GoalTitle(name: name).frame(height: metrics.goalHeader)
         case let .tasks(group):
             TaskGroupView(group: group, metrics: metrics)
         }
@@ -353,7 +354,7 @@ private func sectionTitle(_ type: String) -> LocalizedStringKey {
 /// The project line, underlined in the project's color.
 private struct ProjectHeader: View {
     let project: WidgetProject
-    let detail: TaskListBlock.Detail?
+    let section: String?
     let isCompact: Bool
 
     private var color: Color { Color(hex: project.color) ?? .secondary }
@@ -369,13 +370,8 @@ private struct ProjectHeader: View {
                 .font((isCompact ? Font.caption : .footnote).weight(.bold))
                 .foregroundStyle(.primary)
                 .layoutPriority(1)
-            switch detail {
-            case let .goal(name):
-                Text(name).font(.caption).foregroundStyle(.secondary)
-            case let .section(type):
-                Text(sectionTitle(type)).font(.caption).foregroundStyle(.secondary)
-            case nil:
-                EmptyView()
+            if let section {
+                Text(sectionTitle(section)).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
@@ -419,15 +415,27 @@ private struct TaskGroupView: View {
         }
     }
 
-    private func title(_ header: TaskGroup.Header) -> some View {
+    @ViewBuilder private func title(_ header: TaskGroup.Header) -> some View {
+        switch header {
+        case let .goal(name):
+            GoalTitle(name: name)
+        case .generalTasks:
+            Text("General tasks")
+                .padding(.leading, TaskRow.titleInset)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+}
+
+private struct GoalTitle: View {
+    let name: String
+
+    var body: some View {
         HStack(spacing: 6) {
-            switch header {
-            case let .goal(name):
-                Image(systemName: "target").frame(width: 16)
-                Text(name).privacySensitive()
-            case .generalTasks:
-                Text("General tasks").padding(.leading, TaskRow.titleInset)
-            }
+            Image(systemName: "target").frame(width: 16)
+            Text(name).privacySensitive()
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.secondary)
