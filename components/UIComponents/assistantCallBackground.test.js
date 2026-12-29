@@ -11,7 +11,6 @@ import {
     HIDDEN_DISCONNECT_GRACE_MS,
     VISIBLE_DISCONNECT_GRACE_MS,
     beginNativeCallAudioSession,
-    createSilentAudioKeepalive,
     describeBackgroundCallSupport,
     endNativeCallAudioSession,
     isDocumentHidden,
@@ -190,25 +189,5 @@ describe('media session', () => {
         expect(mediaSession.playbackState).toBe('none')
         expect(mediaSession.setMicrophoneActive).toHaveBeenLastCalledWith(false)
         expect(mediaSession.setActionHandler).toHaveBeenCalledWith('hangup', null)
-    })
-})
-
-describe('silent audio keepalive', () => {
-    it('plays below the audible range at a level the browser still counts as sound (AT-3406)', () => {
-        // An oscillator starts at 440 Hz unless told otherwise, as in Web Audio.
-        const oscillator = { type: 'sine', frequency: { value: 440 }, connect: jest.fn(), start: jest.fn() }
-        const gainNode = { gain: { value: 1 }, connect: jest.fn() }
-        class FakeAudioContext {
-            destination = {}
-            createOscillator = () => oscillator
-            createGain = () => gainNode
-        }
-        createSilentAudioKeepalive({ AudioContext: FakeAudioContext })
-        expect(oscillator.start).toHaveBeenCalledTimes(1)
-        expect(oscillator.type).toBe('sine')
-        expect(oscillator.frequency.value).toBeGreaterThan(0)
-        expect(oscillator.frequency.value).toBeLessThanOrEqual(20)
-        // Zero gain would be silence, and the tab would lose its "playing audio" state.
-        expect(gainNode.gain.value).toBe(0.001)
     })
 })

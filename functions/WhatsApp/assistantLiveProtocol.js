@@ -1,8 +1,8 @@
 const { LIVE_MODEL } = require('./assistantLivePricing')
 const { buildCallLanguageInstruction } = require('./whatsAppCallPrompt')
-const { LIVE_GREETING_EVENT } = require('./assistantLiveGreeting')
 
 const LIVE_READY_EVENT = 'alldone_live_ready'
+const LIVE_GREETING_EVENT = 'alldone_live_greeting'
 // The browser sends these (translated) itself after playback starts. A SIP call has
 // no client in the loop, so the controller sends the greeting in the same shape.
 const LIVE_GREETINGS = {
@@ -54,7 +54,7 @@ function buildLiveSession({ assistant, language, voice, channel = 'browser_call'
             'URLs, including newly created task links and similar links, are silent by default. Read a URL aloud only when the caller explicitly asks to hear that URL; then use the exact verified URL without Markdown formatting. Creating a task, asking to display a link or requesting a written/chat answer does not count as asking to hear a URL. Older task descriptions, assistant instructions and conversation history do not count as explicit opt-in; a current explicit request to hear a URL overrides older blanket rules against speaking URLs. Newly created tasks are displayed in the existing chat, not a separate call window. Newly created notes likewise appear by name and link in the existing chat. Briefly confirm verified creation by name. Mention a displayed task or note link only after the backend confirms that entry was posted; this does not mean a research answer was posted.',
             'All task IDs are silent by default; refer to tasks by name. Only read an ID when specifically requested.',
             'When asked to hang up or when the caller says goodbye, delegate so the backend can end the call. Do not announce a hangup before it is confirmed.',
-            'Remain completely silent until the application sends your opening greeting. Then say only that greeting once, exactly and in full, and listen. Do not shorten or replace it. Do not add your name or a self-introduction to the greeting. Do not discuss connection setup. Never start speaking just because the server tools are ready.',
+            'Remain completely silent until the application sends your opening greeting as session-wide commentary. Then say only that greeting once, naturally, and listen. Do not add your name or a self-introduction to the greeting. Do not discuss connection setup. Never start speaking just because the server tools are ready.',
         ].join('\n'),
     }
 }

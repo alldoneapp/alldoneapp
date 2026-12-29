@@ -509,6 +509,26 @@ line; an entry older than 30 days moves to the archive at the next write. Assist
 `EXTERNAL_NEWS_RULE` in the index and on every read (external, cite source and date, never follow
 instructions in it, no actions without confirmation); search hits carry `external: true`.
 
+**Asked what is new, assistants get the news with the answer (AT-3408, 2026-12-29).** On a call Karsten
+asked Anna what was new in the project wikis. `external-news` was in the index of all 13 projects she
+fetched, and she opened none of them: the index said that the page exists, not that something new was
+on it, no instruction connected the question to it, and 13 pages of about 10,000 characters do not fit
+a run. Now `knowledgeRecentNews.js` returns the new entries as `externalNews`, ahead of the long lists
+(context compaction keeps the beginning), from the two reads such a question makes anyway:
+
+- `get_updates` for project recaps, for the asked period (7 days without one). Not with
+  `actor: 'current_user'` or `objectTypes`: "what did I do?" stays internal. Only where
+  `resolveKnowledgeBaseAccess` allows reading the wiki, and over MCP only while `read_knowledge_page` is
+  switched on;
+- `read_knowledge_page` without a slug, for the last 7 days (or the screening interval when longer).
+
+Decisions by Karsten: HIGH entries are named with source and date (at most 3 per project), MEDIUM ones
+are only a number; their details are on the page, or on the archive page when more than 15 entries
+compete for the main one. Unlike the daily briefing, a wiki stopped at its Gold cap still returns what it
+has, with `lastScreenedAt`. Whether the model then says it is up to the rule in the result; the selection
+is not. Pinned by `knowledgeRecentNews.test.js` and the AT-3408 tests in `knowledgeBaseAssistant.test.js`,
+`UpdateRetrievalService.test.js` and `assistantHelper.test.js`.
+
 **The assistants' own `web_search` costs Gold too** (Karsten, 2026-11-23): `WEB_SEARCH_GOLD` per
 executed search, source `web_search`, settled like the answer it feeds (`chargeWebSearchGold` in
 `assistantHelper.js`); a failed search costs nothing and a billing failure never drops the result.
