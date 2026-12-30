@@ -41,7 +41,7 @@ WebRTC and allows no UDP or WebSocket outside CallKit calls and audio streaming 
 
 **Any other phone call is proven with a PIN that is part of the number the app shows (2026-12-30).** Nobody sets
 it up: `phoneCallNumberSecondGen` (`functions/WhatsApp/phoneCallPin.js`) creates eight digits when the number is shown
-the first time, and Anna's page (`WhatsAppAssistantLine.js`) and Settings → Profile (`AssistantPhoneNumberModal.js`)
+the first time, and Anna's task page and her "Customizations" tab (both `WhatsAppAssistantLine.js`) and Settings → Profile (`AssistantPhoneNumberModal.js`)
 show `<number>,<PIN>` through `hooks/useAssistantPhoneNumber.js`. Saved like that as a contact, the phone dials the
 PIN as tones itself. The PIN can be shown at any time, so `phoneCallPins/{uid}` holds it readable; only the Admin SDK
 reaches that collection. Never return it to an assistant, over MCP or to another user. It exists only for a user whose

@@ -41,6 +41,7 @@ import HeartbeatOptInProperty from './Heartbeat/HeartbeatOptInProperty'
 import InboundEmailModelProperty from './AssistantEmail/InboundEmailModelProperty'
 import EmailSignatureProperty from './EmailSignature/EmailSignatureProperty'
 import UpdateFromTemplate from './UpdateFromTemplate/UpdateFromTemplate'
+import WhatsAppAssistantLine from '../../TaskListView/OpenTasksView/OpenTaskViewForAssistants/WhatsAppAssistantLine'
 
 export default function AssistantCustomizations({
     projectId,
@@ -123,6 +124,11 @@ export default function AssistantCustomizations({
     return (
         <View style={localStyles.container}>
             <UpdateFromTemplate projectId={projectId} assistant={assistant} disabled={!canEditAssitant} />
+            {assistant.displayName === 'Anna Alldone' && !isAnonymous && !isInGlobalProject && (
+                <View style={localStyles.contact}>
+                    <WhatsAppAssistantLine assistant={assistant} projectId={projectDetailedId} />
+                </View>
+            )}
             <CustomizationsHeader text="Basic Settings" containerStyle={{ marginBottom: 24 }} />
             <View style={[localStyles.properties, smallScreen ? localStyles.propertiesMobile : undefined]}>
                 <View style={{ flex: 1, marginRight: smallScreen ? 0 : 72, width: smallScreen ? '100%' : '50%' }}>
@@ -291,6 +297,10 @@ const localStyles = StyleSheet.create({
     container: {
         flex: 1,
         marginBottom: 92,
+    },
+    contact: {
+        marginTop: 24,
+        marginBottom: -24,
     },
     properties: {
         flexDirection: 'row',
