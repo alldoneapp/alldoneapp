@@ -234,7 +234,7 @@ private struct TaskRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Complete \(item.task.name)"))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.task.name).font(.body).lineLimit(4)
+                Text(tagged: item.task.nameParts, or: item.task.name).font(.body).lineLimit(4)
                 if let start = item.task.startDate {
                     Text(start, style: .time).font(.footnote).foregroundStyle(.secondary)
                 } else if let label = item.label {

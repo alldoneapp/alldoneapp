@@ -2812,6 +2812,7 @@ module.exports = {
     writeUpcomingCache,
     __private__: {
         resolveTokenUser,
+        getAppBaseUrl,
         isRateLimited,
         collectAttendeeEmails,
         dedupeUpcomingMeetings,

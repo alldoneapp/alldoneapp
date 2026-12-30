@@ -3,7 +3,8 @@
 const { cleanTextMetaData, removeFormatTagsFromText } = require('../Utils/parseTextUtils')
 
 const MAX_OBJECT_LINKS = 20
-const OBJECT_ROUTE_PATTERN = /^\/projects\/([^/]+)\/(tasks|notes|goals|chats|skills|assistants|contacts)\/([^/?#]+)/
+const OBJECT_ROUTE_PATTERN =
+    /^\/projects\/([^/]+)\/(tasks|notes|goals|chats|skills|assistants|contacts|artifacts)\/([^/?#]+)/
 
 const ROUTE_CONFIG = {
     tasks: { kind: 'task', path: (projectId, objectId) => `items/${projectId}/tasks/${objectId}` },
@@ -18,6 +19,12 @@ const ROUTE_CONFIG = {
     contacts: {
         kind: 'contact',
         path: (projectId, objectId) => `projectsContacts/${projectId}/contacts/${objectId}`,
+    },
+    artifacts: {
+        kind: 'artifact',
+        path: (projectId, objectId) => `artifactItems/${projectId}/artifacts/${objectId}`,
+        // The Mac app does not know this kind; only callers that ask for it get it.
+        isOptional: true,
     },
 }
 
@@ -39,7 +46,7 @@ function isObjectVisibleToUser(data, kind, userId) {
     return isPublicFor.length === 0 || isPublicFor.includes(0) || isPublicFor.includes(userId)
 }
 
-function extractMenubarObjectLinks(text, appBaseUrl) {
+function extractMenubarObjectLinks(text, appBaseUrl, { maxLinks = MAX_OBJECT_LINKS, withArtifacts = false } = {}) {
     if (typeof text !== 'string' || !text) return []
 
     let appHost = ''
@@ -53,7 +60,7 @@ function extractMenubarObjectLinks(text, appBaseUrl) {
     const seen = new Set()
     const urlPattern = /https?:\/\/[^\s<>()]+/gi
     let match
-    while ((match = urlPattern.exec(text)) && links.length < MAX_OBJECT_LINKS) {
+    while ((match = urlPattern.exec(text)) && links.length < maxLinks) {
         const candidate = match[0].replace(/[.,;:!?]+$/, '')
         let parsed
         try {
@@ -67,15 +74,15 @@ function extractMenubarObjectLinks(text, appBaseUrl) {
         if (!routeMatch) continue
         const [, projectId, area, objectId] = routeMatch
         const config = ROUTE_CONFIG[area]
-        if (!config || seen.has(candidate)) continue
+        if (!config || (config.isOptional && !withArtifacts) || seen.has(candidate)) continue
         seen.add(candidate)
         links.push({ url: candidate, projectId, objectId, area, kind: config.kind })
     }
     return links
 }
 
-async function resolveMenubarRichTextLinks(db, text, userId, appBaseUrl) {
-    const references = extractMenubarObjectLinks(text, appBaseUrl)
+async function resolveMenubarRichTextLinks(db, text, userId, appBaseUrl, options) {
+    const references = extractMenubarObjectLinks(text, appBaseUrl, options)
     if (references.length === 0) return []
 
     const projectAccess = new Map()

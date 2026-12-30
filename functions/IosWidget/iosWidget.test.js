@@ -233,7 +233,14 @@ describe('iOS widget backend', () => {
             })
             expect(result).toEqual([
                 { id: 'c2', fromAssistant: false, text: 'What is next?', createdAt: 2, pending: false },
-                { id: 'c3', fromAssistant: true, text: 'Plan • Call Sam • Ship', createdAt: 3, pending: false },
+                {
+                    id: 'c3',
+                    fromAssistant: true,
+                    text: 'Plan • Call Sam • Ship',
+                    parts: [{ text: 'Plan • Call ' }, { text: 'Sam', kind: 'link' }, { text: ' • Ship' }],
+                    createdAt: 3,
+                    pending: false,
+                },
                 { id: 'c4', fromAssistant: true, text: '', createdAt: 4, pending: true },
             ])
         })
@@ -252,6 +259,30 @@ describe('iOS widget backend', () => {
             expect(result.messages).toHaveLength(8)
             expect(result.messages.at(-1)).toMatchObject({ id: 'c9', text: `Plan\n\n• Call Sam\n• ${'x'.repeat(500)}` })
             expect(loadMeetings).not.toHaveBeenCalled()
+        })
+
+        it('names the people, files and links of a message, also right after a line break', async () => {
+            const url = 'https://my.alldone.app/projects/p1/tasks/linked/chat'
+            const db = createWorkspace(
+                {
+                    ...thread('p1', '20261228'),
+                    ...comment('p1', '20261228', 'c1', {
+                        created: 1,
+                        commentText: `Done:\n@SamM2mVOSjAVPPKweLHill#user-2, see ${url}.`,
+                    }),
+                    'items/p1/tasks/linked': task({ extendedName: 'Ship it', done: true }),
+                },
+                { defaultProjectId: 'p1' }
+            )
+            const [message] = (await load(db, { chatOnly: true })).messages
+            expect(message.text).toBe('Done:\n@Sam Hill, see Ship it.')
+            expect(message.parts).toEqual([
+                { text: 'Done:\n' },
+                { text: '@Sam Hill', kind: 'mention' },
+                { text: ', see ' },
+                { text: 'Ship it', kind: 'link' },
+                { text: '.' },
+            ])
         })
 
         it("falls back to the last day with messages, and never leaves the default project's chat", async () => {
@@ -406,6 +437,32 @@ describe('iOS widget backend', () => {
         // 23:30 UTC is already the 29th in Berlin.
         expect(result.openToday).toBe(0)
         expect(result.dayEndsAt).toBe(Date.UTC(2026, 11, 28, 23) - 1)
+    })
+
+    it('shows mentions and links in task names as the app does', async () => {
+        const url = id => `https://my.alldone.app/projects/p1/tasks/${id}`
+        const db = createWorkspace({
+            'items/p1/tasks/visible': task({ extendedName: 'Plan', dueDate: NOW + DAY }),
+            'items/p1/tasks/secret': task({ extendedName: 'Secret', isPrivate: true, userId: 'x', isPublicFor: ['x'] }),
+            'items/p1/tasks/a': task({ extendedName: `Ask @SamM2mVOSjAVPPKweLHill#user-2 about ${url('visible')}?` }),
+            'items/p1/tasks/b': task({ extendedName: `Read ${url('secret')}` }),
+            'items/p1/tasks/c': task({ extendedName: `&Comment of ${url('visible')}`, genericData: {} }),
+            'items/p1/tasks/d': task(),
+        })
+        const tasks = (await load(db)).projects.flatMap(({ sections }) =>
+            sections.flatMap(({ goals }) => goals.flatMap(({ tasks }) => tasks))
+        )
+        expect(Object.fromEntries(tasks.map(({ id, name }) => [id, name]))).toEqual({
+            a: 'Ask @Sam Hill about Plan?',
+            b: 'Read my.alldone.app…',
+            c: 'Comment of Plan',
+            d: 'Task',
+        })
+        expect(tasks.find(({ id }) => id === 'b').nameParts).toEqual([
+            { text: 'Read ' },
+            { text: 'my.alldone.app…', kind: 'link' },
+        ])
+        expect(tasks.find(({ id }) => id === 'd')).not.toHaveProperty('nameParts')
     })
 
     it('counts the unread messages like the red badge in the app, for widget and watch', async () => {

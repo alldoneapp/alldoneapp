@@ -18,6 +18,7 @@ const MAX_MEETINGS = 3
 const MEETING_WINDOW_MINUTES = 720
 // The calendars are asked live; the tasks do not wait longer for them.
 const MEETINGS_TIMEOUT_MS = 6 * 1000
+const NO_LINKS = { titles: new Map(), appBaseUrl: '' }
 // Device tokens are hexadecimal; Apple does not promise their length.
 const PUSH_TOKEN = /^[0-9a-f]{32,400}$/i
 
@@ -44,6 +45,7 @@ const TASK_FIELDS = [
     'recurrenceOriginalDueDate',
 ]
 
+const { loadLinkTitles, renderPlainText } = require('./plainText')
 const {
     mint: mintIosWidgetToken,
     revoke: revokeIosWidgetToken,
@@ -61,23 +63,25 @@ function getMeetingStart(task) {
     return Number.isFinite(time) ? time : null
 }
 
-function plainName(object) {
-    const { cleanTextMetaData } = require('../Utils/parseTextUtils')
-    const name = cleanTextMetaData(String(object.extendedName || object.name || ''), true)
-        .replace(/\s+/g, ' ')
-        .trim()
-    return name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1)}…` : name
+/** A task about a comment starts with "&Comment of" and a link; the app draws the first word as a tag. */
+const getRawName = object => {
+    const name = String(object.extendedName || object.name || '')
+    return object.genericData ? name.replace(/^&/, '') : name
 }
 
-const toWidgetTask = (task, focusTaskId, canComplete) => ({
+const renderName = (object, links) => renderPlainText(getRawName(object), { links, maxLength: MAX_NAME_LENGTH })
+
+const toWidgetTask = (task, { text, parts }, focusTaskId, canComplete) => ({
     id: task.id,
-    name: plainName(task),
+    name: text,
+    // The name again, with its mentions and links marked.
+    ...(parts && { nameParts: parts }),
     startsAt: getMeetingStart(task),
     isFocus: task.id === focusTaskId,
     canComplete: canComplete(task),
 })
 
-const toWidgetProject = (project, sections, focusTaskId, canComplete) => ({
+const toWidgetProject = (project, sections, links, focusTaskId, canComplete) => ({
     id: project.id,
     name: typeof project.name === 'string' ? project.name : '',
     color: /^#[0-9a-f]{6}$/i.test(project.color || '') ? project.color : null,
@@ -85,8 +89,8 @@ const toWidgetProject = (project, sections, focusTaskId, canComplete) => ({
         type,
         hasGoals,
         goals: goals.map(({ goal, tasks }) => ({
-            name: goal ? plainName(goal) : null,
-            tasks: tasks.map(task => toWidgetTask(task, focusTaskId, canComplete)),
+            name: goal ? renderName(goal, links).text : null,
+            tasks: tasks.map(task => toWidgetTask(task, renderName(task, links), focusTaskId, canComplete)),
         })),
     })),
 })
@@ -190,19 +194,6 @@ async function getDefaultAssistant(db, userData, projects) {
     }
 }
 
-/** Widget and watch draw plain text, so the assistant's Markdown signs go. The widget has no room for lines. */
-const plainMessage = (text, { maxLength, keepLines }) => {
-    const plain = text
-        .replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
-        .replace(/^[^\S\n]*(#{1,6}|>)\s+/gm, '')
-        .replace(/^[^\S\n]*[-*+]\s+/gm, '• ')
-        .replace(/(\*\*|__|`+)/g, '')
-        .replace(keepLines ? /[^\S\n]+/g : /\s+/g, ' ')
-        .replace(/\n\s*\n\s*/g, '\n\n')
-        .trim()
-    return plain.length > maxLength ? `${plain.slice(0, maxLength - 1)}…` : plain
-}
-
 /**
  * The latest messages, oldest first, of the person's own chat with the default project's assistant (assistant
  * mode). Every day has its own chat, so before today's first message it is the previous one.
@@ -224,13 +215,20 @@ async function getLatestAssistantMessages(db, userId, userData, projects, chatOn
                 .orderBy('created', 'desc')
                 .limit(chatOnly ? MAX_CHAT_MESSAGES : MAX_MESSAGES)
                 .get()
-            const messages = snapshot.docs
-                .map(doc => normalizeAssistantThreadMessage(doc.id, doc.data(), assistantId, '', userId, ''))
-                .map(({ id, role, text, createdAt, pending }) => ({
+            const comments = snapshot.docs.map(doc =>
+                normalizeAssistantThreadMessage(doc.id, doc.data(), assistantId, '', userId, '')
+            )
+            const links = await loadLinkTitles(
+                db,
+                userId,
+                comments.map(({ richText }) => richText)
+            )
+            const messages = comments
+                .map(({ id, role, richText, createdAt, pending }) => ({
                     id,
                     fromAssistant: role === 'assistant',
                     // While the assistant works, its text is a placeholder.
-                    text: pending ? '' : plainMessage(text, format),
+                    ...(pending ? { text: '' } : renderPlainText(richText, { ...format, links, isMarkdown: true })),
                     createdAt,
                     pending,
                 }))
@@ -265,7 +263,7 @@ async function getMeetings(userId, userData, endOfDay, now, deps) {
             .slice(0, MAX_MEETINGS)
             .map(({ id, title, startsAt, endsAt, joinUrl }) => ({
                 id: `${id}__${startsAt}`,
-                title: plainName({ name: title }),
+                title: renderName({ name: title }, NO_LINKS).text,
                 startsAt,
                 endsAt: endsAt || startsAt,
                 joinUrl,
@@ -364,11 +362,7 @@ async function getIosWidgetTasks(token, deps = {}, options = {}) {
         amount: MAX_TASKS_AFTER_FOCUS,
         loadGoals: projectId => goalLoader.getGoalsOrderingDataForProject(projectId, userId),
     })
-    const projectsById = new Map(projects.map(project => [project.id, project]))
-    const shown = list.map(({ projectId, sections }) =>
-        toWidgetProject(projectsById.get(projectId), sections, focusTaskId, canComplete)
-    )
-
+    const shown = [...list]
     const focusIsListed = tasksByProject.some(({ tasks }) => tasks.some(({ id }) => id === focusTaskId))
     if (focusTaskId && !focusIsListed) {
         const focusTask = await loadUnlistedFocusTask(db, focusProject.id, focusTaskId, userId)
@@ -377,13 +371,23 @@ async function getIosWidgetTasks(token, deps = {}, options = {}) {
             hasGoals: false,
             goals: [{ goal: null, tasks: [focusTask] }],
         }
-        if (section) shown.unshift(toWidgetProject(focusProject, [section], focusTaskId, canComplete))
+        if (section) shown.unshift({ projectId: focusProject.id, sections: [section] })
     }
+
+    const shownGroups = shown.flatMap(({ sections }) => sections.flatMap(({ goals }) => goals))
+    const links = await loadLinkTitles(
+        db,
+        userId,
+        shownGroups.flatMap(({ goal, tasks }) => [goal, ...tasks].filter(Boolean).map(getRawName))
+    )
+    const projectsById = new Map(projects.map(project => [project.id, project]))
 
     await pushTokenPromise
     return {
         openToday,
-        projects: shown,
+        projects: shown.map(({ projectId, sections }) =>
+            toWidgetProject(projectsById.get(projectId), sections, links, focusTaskId, canComplete)
+        ),
         // For the project filter in the widget's settings.
         projectOptions: member.active.map(({ id, name }) => ({ id, name: typeof name === 'string' ? name : '' })),
         meetings: await meetingsPromise,

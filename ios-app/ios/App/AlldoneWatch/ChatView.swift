@@ -17,7 +17,10 @@ struct ChatView: View {
                             .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     ForEach(messages) { message in
-                        Bubble(text: message.text, isOwn: !message.fromAssistant, isPending: message.pending)
+                        Bubble(
+                            text: message.text, parts: message.parts, isOwn: !message.fromAssistant,
+                            isPending: message.pending
+                        )
                     }
                 } else if !model.isUnavailable && waiting.isEmpty {
                     ProgressView()
@@ -67,6 +70,7 @@ struct ChatView: View {
 
 private struct Bubble: View {
     let text: String
+    var parts: [WidgetTextPart]?
     let isOwn: Bool
     /// The assistant is still working on it.
     let isPending: Bool
@@ -89,7 +93,8 @@ private struct Bubble: View {
                 .symbolEffect(.variableColor.iterative)
                 .accessibilityLabel(Text("Answer on its way"))
         } else {
-            Text(verbatim: text).font(.body)
+            // The own bubble is blue itself.
+            Text(tagged: parts, or: text, color: isOwn ? .white : .tagText).font(.body)
         }
     }
 }
@@ -120,9 +125,30 @@ struct NotSentButton: View {
     }
 }
 
+extension Text {
+    /// Mentions, links, hashtags and files stand out from the words around them, as the app's tags do.
+    init(tagged parts: [WidgetTextPart]?, or text: String, color: Color = .tagText) {
+        guard let parts else {
+            self.init(verbatim: text)
+            return
+        }
+        self.init(parts.reduce(into: AttributedString()) { result, part in
+            var piece = AttributedString(part.text)
+            if part.kind != nil {
+                piece.foregroundColor = color
+                piece.inlinePresentationIntent = .stronglyEmphasized
+            }
+            if part.kind == "link" { piece.underlineStyle = .single }
+            result += piece
+        })
+    }
+}
+
 /// The dark colors of components/ChatsView/ChatDV/EditorView/chatColors.js; a watch app is always dark.
 extension Color {
     static let chatAnswer = Color(red: 0x1A / 255, green: 0x25 / 255, blue: 0x36 / 255)
     static let chatAnswerBorder = Color(red: 0x2B / 255, green: 0x40 / 255, blue: 0x5F / 255)
+    /// Light enough to read on black, on `chatAnswer` and on the focus task's blue.
+    static let tagText = Color(red: 0x8F / 255, green: 0xC4 / 255, blue: 0xFF / 255)
     static let chatOwn = Color(red: 0x0A / 255, green: 0x55 / 255, blue: 0xD6 / 255)
 }

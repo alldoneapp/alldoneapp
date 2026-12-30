@@ -213,7 +213,10 @@ yet. watchOS has no web view, so nothing of the web app runs there and all of it
   `iosWidgetActions` (`completeTask`) itself, also without the phone nearby. Tasks that ask something when
   completed, such as meetings and workflow steps, have a dashed circle and are completed on the iPhone.
 - **Chat** (`ChatModel`, `ChatView`): today's chat with the default project's assistant, the one of assistant mode.
-  `iosWidgetTasks` with `chatOnly` gives the last 8 messages as plain text with their lines. While an answer is on its
+  `iosWidgetTasks` with `chatOnly` gives the last 8 messages as plain text with their lines. Mentions, links,
+  uploads and hashtags are stored as tokens; `functions/IosWidget/plainText.js` turns them into the words on the app's
+  tags (a link to a task or note shows its title, if the user may see it), for the widgets too. For the watch it also
+  marks them (`parts`, `nameParts`), and `Text(tagged:or:)` colors them. They cannot be tapped. While an answer is on its
   way the watch asks every 4 s, else every 32 s, and only while the chat is open.
 - **Unread number** on the chat button: loaded with the tasks, so when the app comes to the front and when the chat
   is closed. Reading the chat on the watch does not mark it as read, because the token may not write that

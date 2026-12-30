@@ -2,9 +2,18 @@ import SwiftUI
 
 // Compiled into the widget extension and the watch app.
 
+/// A piece of a text, drawn by the watch like the app draws its tags.
+struct WidgetTextPart: Codable, Hashable {
+    let text: String
+    /// mention, link, hashtag or file; nil for the words between them.
+    let kind: String?
+}
+
 struct WidgetTask: Codable, Identifiable {
     let id: String
     let name: String
+    /// The name with its mentions and links marked. nil: it has none.
+    var nameParts: [WidgetTextPart]?
     /// Milliseconds since 1970; nil for tasks that are no meeting and for all-day events.
     let startsAt: Double?
     let isFocus: Bool
@@ -43,6 +52,8 @@ struct WidgetMessage: Codable, Identifiable {
     let id: String
     let fromAssistant: Bool
     let text: String
+    /// The text with its mentions and links marked. nil: it has none.
+    var parts: [WidgetTextPart]?
     let createdAt: Double
     /// The assistant is still working on it, so there is no text yet.
     let pending: Bool
