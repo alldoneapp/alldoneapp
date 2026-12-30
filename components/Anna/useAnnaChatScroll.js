@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useReducedMotion } from '../UIComponents/Ghosts/ghostAnimation'
-import useAwayFromChatEnd from '../../hooks/Chats/useAwayFromChatEnd'
-import { getGlideStep, JUMP_REST_MS } from '../ChatsView/Utils/chatEnd'
+
+// How long a requested jump has to rest at the end, with nothing pulling it back, before it is over.
+const JUMP_REST_MS = 150
 
 // One moving target, rather than restarting a browser smooth-scroll for every token.
 export default function useAnnaChatScroll(scroll, content, visible) {
@@ -17,11 +18,6 @@ export default function useAnnaChatScroll(scroll, content, visible) {
     // frames, moving up. Until the jump rests at the end, a position alone is therefore not the reader
     // taking over; only their input in the log is (wheel, finger, keys, scrollbar).
     const jumping = useRef(false)
-    // AT-3438: whether to offer the arrow. While the chat follows or jumps by itself it is not.
-    const { awayFromEnd, checkChatEnd, headToChatEnd } = useAwayFromChatEnd({
-        getNode: () => scroll.current,
-        isHeadingToEnd: () => frame.current !== null,
-    })
     const cancel = useCallback(() => {
         if (frame.current !== null) cancelAnimationFrame(frame.current)
         frame.current = null
@@ -54,9 +50,10 @@ export default function useAnnaChatScroll(scroll, content, visible) {
                 const distance = target - element.scrollTop
                 const elapsed = Math.min(64, previousTime === undefined ? 16 : time - previousTime)
                 previousTime = time
+                const step = Math.max(1, Math.abs(distance) * (1 - Math.exp(-elapsed / 65)))
                 const pulled = leftAt !== undefined && Math.abs(element.scrollTop - leftAt) >= 0.5
                 const arrives = reducedMotion || Math.abs(distance) <= 2
-                element.scrollTop = arrives ? target : element.scrollTop + getGlideStep(distance, elapsed)
+                element.scrollTop = arrives ? target : element.scrollTop + Math.sign(distance) * step
                 lastTop.current = leftAt = element.scrollTop
                 if (Math.abs(target - element.scrollTop) >= 1) {
                     restingSince = undefined
@@ -77,23 +74,18 @@ export default function useAnnaChatScroll(scroll, content, visible) {
         // Observe both: streamed markdown/images resize content, keyboards and the composer
         // resize the viewport. Neither necessarily changes a message prop.
         update()
-        checkChatEnd()
         if (typeof ResizeObserver === 'undefined') return cancel
-        const observer = new ResizeObserver(() => {
-            update()
-            checkChatEnd()
-        })
+        const observer = new ResizeObserver(() => update())
         if (scroll.current) observer.observe(scroll.current)
         if (content.current) observer.observe(content.current)
         return () => {
             observer.disconnect()
             cancel()
         }
-    }, [scroll, content, update, cancel, checkChatEnd])
+    }, [scroll, content, update, cancel])
 
     return {
         reducedMotion,
-        awayFromEnd,
         follow,
         update,
         stop,
@@ -105,18 +97,15 @@ export default function useAnnaChatScroll(scroll, content, visible) {
             follow.current = true
             initialized.current = false
             update()
-            headToChatEnd()
-        }, [cancel, update, headToChatEnd]),
+        }, [cancel, update]),
         latest: useCallback(() => {
             jumping.current = true
             follow.current = true
             update()
-            headToChatEnd()
-        }, [update, headToChatEnd]),
+        }, [update]),
         onScroll: useCallback(() => {
             const element = scroll.current
             if (!element || !visible || !element.clientHeight) return false
-            checkChatEnd()
             // Our own frames never move upwards. A reader can take over even inside
             // the bottom tolerance, before the next streamed layout arrives.
             const gap = element.scrollHeight - element.scrollTop - element.clientHeight
@@ -135,7 +124,7 @@ export default function useAnnaChatScroll(scroll, content, visible) {
                 follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40
             lastTop.current = element.scrollTop
             return follow.current
-        }, [scroll, stop, visible, checkChatEnd]),
+        }, [scroll, stop, visible]),
         onWheel: useCallback(
             event => {
                 if (event.deltaY < 0) stop()

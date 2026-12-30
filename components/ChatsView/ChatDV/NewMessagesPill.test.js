@@ -1,10 +1,10 @@
 import fs from 'fs'
 import path from 'path'
 import React from 'react'
-import { StyleSheet, Text } from 'react-native'
+import { StyleSheet } from 'react-native'
 import TestRenderer, { act } from 'react-test-renderer'
 
-import JumpToLatestButton from './JumpToLatestButton'
+import NewMessagesPill from './NewMessagesPill'
 import {
     CHAT_BOARD_CONTENT_OFFSET,
     CHAT_COMPOSER_LIFT,
@@ -20,7 +20,7 @@ jest.mock('../../Icon', () => () => null)
 // AT-2439 follow-up - the pill was rendering half behind the composer (and slightly left of it).
 // These drive the REAL component, so they are about the style it actually ships rather than about
 // the constants it happens to import.
-describe('JumpToLatestButton placement', () => {
+describe('NewMessagesPill placement', () => {
     beforeEach(() => {
         useHomeIndicatorLift.mockReturnValue(0)
     })
@@ -28,7 +28,7 @@ describe('JumpToLatestButton placement', () => {
     const render = () => {
         let tree
         act(() => {
-            tree = TestRenderer.create(<JumpToLatestButton onPress={() => {}} />)
+            tree = TestRenderer.create(<NewMessagesPill onPress={() => {}} />)
         })
         return tree
     }
@@ -75,40 +75,11 @@ describe('JumpToLatestButton placement', () => {
         expect(StyleSheet.flatten(pillNode(render()).props.style).pointerEvents).toBe('auto')
     })
 
-    // AT-3438: a bare arrow while the reader is only further up, the labelled pill once there is news.
-    it.each([
-        [false, []],
-        [true, ['New message']],
-    ])('with new messages %s it shows the labels %j', (hasNewMessages, labels) => {
-        let tree
-        act(() => {
-            tree = TestRenderer.create(<JumpToLatestButton onPress={() => {}} hasNewMessages={hasNewMessages} />)
-        })
-        expect(tree.root.findAllByType(Text).map(node => node.props.children)).toEqual(labels)
-        expect(pillNode(tree)).toBeTruthy()
-    })
-
-    it('does not take the focus from the message field when pressed', () => {
-        const preventDefault = jest.fn()
-        pillNode(render()).props.onMouseDown({ preventDefault })
-        expect(preventDefault).toHaveBeenCalled()
-    })
-
-    it('sits at the end of the thread in the comment popup, which has no composer over it', () => {
-        useHomeIndicatorLift.mockReturnValue(34)
-        let tree
-        act(() => {
-            tree = TestRenderer.create(<JumpToLatestButton inPopup onPress={() => {}} />)
-        })
-        expect(strip(tree)).toMatchObject({ left: 0, right: 0, alignItems: 'center' })
-        expect(strip(tree).bottom).toBeLessThan(CHAT_COMPOSER_LIFT)
-    })
-
     it('still calls back when pressed', () => {
         const onPress = jest.fn()
         let tree
         act(() => {
-            tree = TestRenderer.create(<JumpToLatestButton onPress={onPress} />)
+            tree = TestRenderer.create(<NewMessagesPill onPress={onPress} />)
         })
         act(() => {
             tree.root
@@ -134,7 +105,7 @@ describe('the composer lift has a single source', () => {
     })
 
     it('the pill takes its offset from the same module', () => {
-        const source = readSource('./JumpToLatestButton.js')
+        const source = readSource('./NewMessagesPill.js')
         expect(source).toContain("from './chatComposerLayout'")
         expect(source).not.toMatch(/bottom:\s*\d/)
     })

@@ -73,7 +73,7 @@ import { ENGAGE_KEY } from '../../NotesView/NotesDV/EditorView/noteEditingFocus'
 import useChatInputFocus from './useChatInputFocus'
 import useChatAutoScroll from '../../../hooks/Chats/useChatAutoScroll'
 import useOpeningUnreadBoundary from '../../../hooks/Chats/useOpeningUnreadBoundary'
-import JumpToLatestButton from './JumpToLatestButton'
+import NewMessagesPill from './NewMessagesPill'
 import { CHAT_BOARD_CONTENT_OFFSET, getChatComposerLift } from './chatComposerLayout'
 
 export default function ChatBoard({
@@ -165,10 +165,7 @@ export default function ChatBoard({
         handleViewportLayout,
         pinToBottom,
         releasePin,
-        jumpToLatest,
         hasNewMessagesBelow,
-        awayFromEnd,
-        getScrollNode,
         isHoldingAnchor,
     } = useChatAutoScroll({
         scrollViewRef,
@@ -575,13 +572,7 @@ export default function ChatBoard({
                 scrollOnLayout={handleViewportLayout}
                 scrollEventThrottle={16}
                 fixedChildren={
-                    awayFromEnd || hasNewMessagesBelow ? (
-                        <JumpToLatestButton
-                            onPress={jumpToLatest}
-                            hasNewMessages={hasNewMessagesBelow}
-                            getScrollNode={getScrollNode}
-                        />
-                    ) : null
+                    hasNewMessagesBelow ? <NewMessagesPill onPress={() => pinToBottom({ animated: true })} /> : null
                 }
             >
                 {page < chatPagesAmount && messages.length > 0 && (

@@ -35,6 +35,7 @@ jest.mock('./openTasksViewProjectScope', () => ({
 }))
 jest.mock('../../../redux/actions', () => ({
     resetLoadingData: jest.fn(() => ({ type: 'Reset loading data' })),
+    setTaskShownInList: jest.fn(target => ({ type: 'Set task shown in list', target })),
     setLaterTasksExpandState: jest.fn(state => ({ type: 'Set later tasks expand state', state })),
 }))
 
@@ -384,6 +385,36 @@ describe('OpenTasksViewAllProjects', () => {
             expect(tree.root.findByType('TaskListSkeleton').props).toEqual(
                 expect.objectContaining({ rowCount: 6, showDateHeader: true, showProjectHeader: true })
             )
+        })
+
+        // AT-3440: it is not the focus project, which would be first in the list.
+        it('loads the project of a tapped task at once, in its usual place, until the list is left', () => {
+            getProjectIdsForAllProjectsTasks.mockReturnValue(['project-1', 'project-2', 'project-3'])
+            useRateLimitedProjectMountQueue.mockReturnValue({
+                mountedProjectCount: 1,
+                mountedProjectIndexes: [0],
+                preloadingProjectIndex: null,
+                preloadingProjectIndexes: [],
+                preloadingProjectSkipped: false,
+                nextProjectIndex: 1,
+                markProjectNearViewport: jest.fn(),
+            })
+            const dispatch = jest.fn()
+            useDispatch.mockReturnValue(dispatch)
+            const state = buildState({ openTasksAmount: 2, todayEmptyGoalsTotal: 0 })
+            state.taskShownInList = { taskId: 't1', projectId: 'project-3' }
+
+            let tree
+            act(() => {
+                tree = renderView(state)
+            })
+            const blocks = tree.root.findAllByType('OpenTasksByProject').map(block => block.props)
+            expect(blocks.map(({ projectId }) => projectId)).toEqual(['project-1', 'project-3'])
+            expect(blocks[1].taskWatchersEnabled).toBe(true)
+            expect(dispatch).not.toHaveBeenCalled()
+
+            act(() => tree.unmount())
+            expect(dispatch).toHaveBeenCalledWith({ type: 'Set task shown in list', target: null })
         })
 
         it('mounts one upcoming project behind the ghost as soon as preloading starts', () => {

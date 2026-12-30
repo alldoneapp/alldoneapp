@@ -9,9 +9,7 @@ import {
     getDictationTaskRecovery,
 } from '../components/UIComponents/FloatModals/RichCreateTaskModal/dictationTaskRecovery'
 import store from '../redux/store'
-import { getTaskData } from './backends/firestore'
-import { updateFocusedTask } from './backends/Tasks/tasksFirestore'
-import { ensureProjectDataLoaded } from './InitialLoad/projectDataLoader'
+import { pickDifferentFocusTask, pickNewFocusTask, updateFocusedTask } from './backends/Tasks/tasksFirestore'
 import {
     isAppShown,
     leaveChatForAppHome,
@@ -22,11 +20,10 @@ import {
 
 jest.mock('../redux/store', () => ({ dispatch: jest.fn(), getState: jest.fn() }))
 jest.mock('./navigateToHome', () => jest.fn())
-jest.mock('./backends/firestore', () => ({ getTaskData: jest.fn() }))
-jest.mock('./backends/Tasks/tasksFirestore', () => ({ updateFocusedTask: jest.fn(async () => {}) }))
-jest.mock('./InitialLoad/projectDataLoader', () => ({
-    ensureProjectDataLoaded: jest.fn(async () => {}),
-    PROJECT_DATA_USERS: 'users',
+jest.mock('./backends/Tasks/tasksFirestore', () => ({
+    updateFocusedTask: jest.fn(async () => {}),
+    pickNewFocusTask: jest.fn(async () => true),
+    pickDifferentFocusTask: jest.fn(async () => 'picked'),
 }))
 jest.mock('../components/Anna/annaHomeBridge', () => {
     const actual = jest.requireActual('../components/Anna/annaHomeBridge')
@@ -50,52 +47,23 @@ beforeEach(() => {
     isAppShown.mockReturnValue(true)
     loggedUser = { uid: 'u1', inFocusTaskId: 'old' }
     store.getState.mockImplementation(() => ({ loggedUser }))
-    getTaskData.mockImplementation(async (_projectId, id) => ({ id, name: 'Task' }))
 })
 
 describe('following a tap on the iOS widget', () => {
-    const tapTask = taskId => followIosWidgetLaunch({ target: 'task', projectId: 'p1', taskId, ageMs: 100 })
-
-    it('opens the list at a task and makes it the focus task, like the task pill', async () => {
-        let usersLoaded
-        ensureProjectDataLoaded.mockReturnValueOnce(new Promise(resolve => (usersLoaded = resolve)))
-        tapTask('t-1')
-        expect(openTaskInList).toHaveBeenCalledWith({ taskId: 't-1', projectId: 'p1' })
-        await flush()
-        // Without the project's users updateFocusedTask would silently do nothing.
-        expect(ensureProjectDataLoaded).toHaveBeenCalledWith('p1', 'users')
-        expect(updateFocusedTask).not.toHaveBeenCalled()
-        usersLoaded()
-        await flush()
-        expect(updateFocusedTask).toHaveBeenCalledTimes(1)
-        expect(updateFocusedTask).toHaveBeenCalledWith('u1', 'p1', { id: 't-1', name: 'Task' }, null, null)
-    })
-
+    // AT-3440
     it.each([
-        ['is the focus task already', () => (loggedUser.inFocusTaskId = 't-1')],
-        ['was ticked off meanwhile', () => getTaskData.mockResolvedValue({ id: 't-1', done: true })],
-        ['no longer exists', () => getTaskData.mockResolvedValue(null)],
-    ])('only opens the list for a task that %s', async (_name, prepare) => {
-        prepare()
-        tapTask('t-1')
+        ['another task is the focus task', 'old'],
+        ['it is the focus task itself', 't-1'],
+        ['there is no focus task', ''],
+    ])('opens the list at a task and leaves the focus task alone when %s', async (_name, inFocusTaskId) => {
+        loggedUser.inFocusTaskId = inFocusTaskId
+        followIosWidgetLaunch({ target: 'task', projectId: 'p1', taskId: 't-1', ageMs: 100 })
         await flush()
-        expect(openTaskInList).toHaveBeenCalledTimes(1)
-        expect(updateFocusedTask).not.toHaveBeenCalled()
-    })
-
-    it('keeps a focus task chosen while the tapped one was loading', async () => {
-        tapTask('t-1')
-        loggedUser = { ...loggedUser, inFocusTaskId: 'other' }
-        await flush()
-        expect(updateFocusedTask).not.toHaveBeenCalled()
-    })
-
-    it('follows only the latest of two quick taps', async () => {
-        tapTask('t-1')
-        tapTask('t-2')
-        await flush()
-        expect(updateFocusedTask).toHaveBeenCalledTimes(1)
-        expect(updateFocusedTask.mock.calls[0][2].id).toBe('t-2')
+        expect(openTaskInList.mock.calls).toEqual([[{ taskId: 't-1', projectId: 'p1' }]])
+        for (const write of [updateFocusedTask, pickNewFocusTask, pickDifferentFocusTask])
+            expect(write).not.toHaveBeenCalled()
+        expect(store.dispatch).not.toHaveBeenCalled()
+        expect(loggedUser.inFocusTaskId).toBe(inFocusTaskId)
     })
 
     it('opens the open tasks', () => {
@@ -132,7 +100,6 @@ describe('following a tap on the iOS widget', () => {
         expect(composeAssistantMessage).not.toHaveBeenCalled()
         expect(navigateToHome).not.toHaveBeenCalled()
         expect(openTaskInList).not.toHaveBeenCalled()
-        expect(getTaskData).not.toHaveBeenCalled()
     })
 })
 

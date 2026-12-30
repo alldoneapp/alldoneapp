@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 
 import OpenTasksByProject from './OpenTasksByProject'
-import { setLaterTasksExpandState } from '../../../redux/actions'
+import { setLaterTasksExpandState, setTaskShownInList } from '../../../redux/actions'
 import { getProjectIdsForAllProjectsTasks } from './openTasksViewProjectScope'
 import AllProjectsAssistantLine from '../../MyDayView/AssistantLine/AllProjectsAssistantLine'
 import AllProjectsEmptyInbox from './AllProjectsEmptyInbox'
@@ -177,6 +177,9 @@ export default function OpenTasksViewAllProjects() {
     const inFocusTaskProjectId = useSelector(state => state.loggedUser.inFocusTaskProjectId)
     const loggedUserProjectsMap = useSelector(state => state.loggedUserProjectsMap)
     const currentUserId = useSelector(state => state.currentUser.uid)
+    // AT-3440: a tapped task's project is loaded at once, wherever it is in the list: the queue would only
+    // reach it by scrolling, and the list cannot scroll to a row that is not there.
+    const shownTaskProjectId = useSelector(state => state.taskShownInList?.projectId)
     const [projectsHaveTasksInFirstDay, setProjectsHaveTasksInFirstDay] = useState({})
     const [viewportGhostProjectIndexes, setViewportGhostProjectIndexes] = useState([])
     const projectNodesRef = useRef(new Map())
@@ -314,6 +317,7 @@ export default function OpenTasksViewAllProjects() {
     useEffect(() => {
         return () => {
             dispatch(setLaterTasksExpandState(0))
+            dispatch(setTaskShownInList(null))
         }
     }, [])
 
@@ -410,7 +414,7 @@ export default function OpenTasksViewAllProjects() {
                 ]}
             />
             {sortedLoggedUserProjectIds.map((projectId, index) => {
-                const queueMounted = mountedProjectIndexesSet.has(index)
+                const queueMounted = mountedProjectIndexesSet.has(index) || projectId === shownTaskProjectId
                 const queuePreloading = preloadingProjectIndexes.includes(index)
                 const retainedSnapshot = retainedProjectSnapshotStates[index]
                 let thisProjectIsTheFirstProject = false

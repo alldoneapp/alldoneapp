@@ -216,6 +216,7 @@ export const initialState = {
     lastAddNewNoteDate: null,
     lastAddNewContact: null,
     showMoreInMainSection: false,
+    taskShownInList: null,
     activeDragGoalMode: false,
     activeDragTaskModeInDate: false,
     tasksIdsWithSubtasksExpandedWhenActiveDragTaskMode: {},
@@ -1190,6 +1191,8 @@ export const theReducer = (state = initialState, action) => {
             return { ...state, lastAddNewContact: action.lastAddNewContact }
         case 'Set show more in main section':
             return { ...state, showMoreInMainSection: action.showMoreInMainSection }
+        case 'Set task shown in list':
+            return { ...state, taskShownInList: action.taskShownInList }
         case 'Set active drag goal mode':
             return { ...state, activeDragGoalMode: action.activeDragGoalMode }
         case 'Set active drag task mode in date': {
