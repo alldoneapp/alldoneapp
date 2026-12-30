@@ -30,7 +30,7 @@ jest.mock('../../../utils/backends/Chats/markChatCommentsAsRead', () => ({
 jest.mock('../../../i18n/TranslationService', () => ({
     translate: (key, vars = {}) => (key === 'Actor via MCP client' ? `${vars.name} (via ${vars.client})` : key),
 }))
-jest.mock('../Utils/ChatHelper', () => ({ onOpenChat: jest.fn(), getChatIcon: () => 'check-square' }))
+jest.mock('../Utils/ChatHelper', () => ({ onOpenChat: jest.fn() }))
 jest.mock('../../TaskListView/EmailLine/emailLineHelper', () => ({ openUrlInNewTab: jest.fn() }))
 jest.mock('../../UIComponents/FloatModals/DateFormatPickerModal', () => ({
     getDateFormat: () => 'DD.MM.YYYY',
@@ -155,49 +155,49 @@ describe.each([
     })
 })
 
-// Without the name of the task, note or topic a row says who wrote, but not about what.
-describe('the name of the object a message belongs to', () => {
+// Without the name of the task, note or topic a row says who wrote, but not about what (AT-3417).
+describe('the sender line names the object: "Karsten Wysk in <task>"', () => {
     const render = ({ mobile, title, isEmail = false }) => {
         const [row] = buildUnreadRows('project-1', [{ ...chat, title }], { [chat.id]: [message] })
+        const shown = isEmail ? { ...row, isEmail, senderName: 'Shop' } : row
         let tree
         act(() => {
-            tree = renderer.create(
-                <UnreadMessageRow projectId="project-1" row={{ ...row, isEmail }} accessGranted mobile={mobile} />
-            )
+            tree = renderer.create(<UnreadMessageRow projectId="project-1" row={shown} accessGranted mobile={mobile} />)
         })
         return tree
     }
-    const titleLines = tree =>
-        tree.root.findAll(node => node.type === View && node.props.testID === 'unread-row-title-c-long')
+    const header = tree =>
+        tree.root.find(node => node.type === Text && node.props.testID === 'unread-row-header-c-long')
+    const textOf = node =>
+        typeof node === 'string' ? node : (node.children || []).map(child => textOf(child)).join('')
+    const tags = tree => tree.root.findAll(node => node.type === View && node.props.testID === 'unread-row-tag-c-long')
     const label = tree =>
         tree.root.find(node => node.props.testID === 'unread-row-c-long' && node.props.onPress).props.accessibilityLabel
 
-    it('has its own line on a phone, at most two lines high', () => {
-        const tree = render({ mobile: true, title: chat.title })
-        expect(titleLines(tree)).toHaveLength(1)
-        const text = titleLines(tree)[0].find(node => node.type === Text)
-        expect(text.props.children).toBe(chat.title)
-        expect(text.props.numberOfLines).toBe(2)
+    it.each([
+        ['a comment on a phone', true, false, 'Karsten Wysk (via Claude)'],
+        ['a comment on a desktop', false, false, 'Karsten Wysk (via Claude)'],
+        ['an email on a phone', true, true, 'Shop'],
+        ['an email on a desktop', false, true, 'Shop'],
+    ])('for %s', (_, mobile, isEmail, sender) => {
+        const tree = render({ mobile, title: chat.title, isEmail })
+        const sentence = `${sender} Unread message in object ${chat.title}`
+        expect(textOf(header(tree))).toBe(sentence)
+        expect(label(tree)).toContain(`${sentence}: `)
+        // One line on a desktop, with the tag; two on a phone, which leaves the tag to the filter chips.
+        expect(header(tree).props.numberOfLines).toBe(mobile ? 2 : 1)
+        expect(tags(tree)).toHaveLength(mobile ? 0 : 1)
     })
 
-    it('stays in the sender line on a desktop', () => {
-        const tree = render({ mobile: false, title: chat.title })
-        expect(titleLines(tree)).toHaveLength(0)
-        expect(tree.root.findAll(node => node.type === Text && node.props.children === chat.title)).toHaveLength(1)
-    })
-
-    it.each([true, false])('is part of the accessibility label (mobile: %s)', mobile => {
-        expect(label(render({ mobile, title: chat.title }))).toContain(`${chat.title}: `)
-    })
-
-    it('leaves no empty line for a chat without a title', () => {
-        expect(titleLines(render({ mobile: true, title: '' }))).toHaveLength(0)
-    })
-
-    it.each(['Daily emails 30.12.2026', 'Daily ads 30.12.2026'])('is left out for an email in "%s"', title => {
-        const tree = render({ mobile: true, title, isEmail: true })
-        expect(titleLines(tree)).toHaveLength(0)
-        expect(label(tree)).not.toContain(title)
+    it.each([
+        ['a chat without a title', '', false],
+        ['an email in "Daily emails"', 'Daily emails 30.12.2026', true],
+        ['an email in "Daily ads"', 'Daily ads 30.12.2026', true],
+    ])('is the sender and the tag alone for %s', (_, title, isEmail) => {
+        const tree = render({ mobile: true, title, isEmail })
+        expect(textOf(header(tree))).toBe(isEmail ? 'Shop' : 'Karsten Wysk (via Claude)')
+        expect(header(tree).props.numberOfLines).toBe(1)
+        expect(tags(tree)).toHaveLength(1)
     })
 })
 

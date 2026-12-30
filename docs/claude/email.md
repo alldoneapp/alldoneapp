@@ -246,12 +246,17 @@ actions are one column at the top right (`actionsMobile`), each still a 32 x 32 
 the tag may shrink with "..." (`tagMobile`). Desktop is unchanged. These are the per-message actions,
 not the project line's header buttons. Pinned by the AT-3107 block in `UnreadMessageRow.test.js`.
 
-**Every row names its object, on a phone too (2026-12-30).** The chat title (the name of the task,
-note, topic, ...) used to be hidden on a phone, so a row said who wrote but not about what. It now has
-its own line there, between the sender and the message, with the object's icon (`getChatIcon`) and at
-most two lines; desktop keeps it in the sender line. Shown as plain text (`cleanTextMetaData`) and
-read out in the accessibility label. Emails in a "Daily emails" or "Daily ads" topic show none: the
-tag already says it. Pinned by the "name of the object" block in `UnreadMessageRow.test.js`.
+**The sender line names the object: "Karsten Wysk in <task>" (AT-3417, 2026-12-30).** The chat title (the
+name of the task, note, topic, ...) used to be hidden on a phone, so a row said who wrote but not about
+what; on a desktop it stood small and grey behind the tag and was overlooked. A title line of its own,
+with an exception for emails, was tried and rejected by Karsten: one sentence, one rule for comments and
+emails. Desktop: one line, then the tag. Phone: at most two lines and no tag (no room; the filter chips
+have it). Rows without an object name (no title, or an email in a "Daily emails" / "Daily ads" topic)
+show sender and tag as before. The title is plain text (`cleanTextMetaData`) and part of the
+accessibility label. Comments of a collection to-do (`emailTaskBundle.js`) start with the raw headers
+("Name <address> (date): summary") and carry no `fromName`; `parseEmailCommentLine` reads the sender
+out of that line, so the row does not show "Email" with the headers in the text. Pinned by the "sender
+line" block in `UnreadMessageRow.test.js` and by `unreadMessageTags.test.js`.
 
 **Where a tag comes from.** "Needs action" is not a tag: an actionable email becomes a task and an
 email that needs a reply goes to Messages (UNIFIED_INBOX_PLAN.md), so an unread email comment is

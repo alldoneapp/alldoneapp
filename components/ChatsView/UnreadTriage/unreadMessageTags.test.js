@@ -105,6 +105,38 @@ describe('email row content', () => {
         })
     })
 
+    // The line of an email in a collection to-do (buildBundleCommentText, emailTaskBundle.js).
+    test.each([
+        [
+            'Shop <noreply@shop.example> (Wed, 30 Dec 2026 08:18:10 +0000 (UTC)): Laura fragt: noch da?',
+            'Shop',
+            'noreply@shop.example',
+        ],
+        [
+            '"Muster, Anna" <Anna@Example.com> (Wed, 30 Dec 2026 09:18:10 +0100): Laura fragt: noch da?',
+            'Muster, Anna',
+            'anna@example.com',
+        ],
+        ['Shop <noreply@shop.example>: Laura fragt: noch da?', 'Shop', 'noreply@shop.example'],
+        [
+            'noreply@shop.example (Wed, 30 Dec 2026 08:18:10 +0000): Laura fragt: noch da?',
+            'noreply@shop.example',
+            'noreply@shop.example',
+        ],
+        ['<noreply@shop.example>: Laura fragt: noch da?', 'noreply@shop.example', 'noreply@shop.example'],
+    ])('reads sender and summary out of "%s"', (commentText, senderName, senderEmail) => {
+        expect(getEmailRowContent({ commentText, gmailData: { messageId: 'm1' } })).toEqual({
+            senderName,
+            senderEmail,
+            summary: 'Laura fragt: noch da?',
+        })
+    })
+
+    test('an address inside a sentence is not a sender', () => {
+        const commentText = 'Bitte an anna@example.com schreiben: noch da?'
+        expect(getEmailRowContent({ commentText, gmailData: { messageId: 'm1' } }).summary).toBe(commentText)
+    })
+
     test('a line that does not parse is the summary as a whole', () => {
         expect(getEmailRowContent({ commentText: 'Something else', gmailData: { messageId: 'm1' } })).toEqual({
             senderName: '',

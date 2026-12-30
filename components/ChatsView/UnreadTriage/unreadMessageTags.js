@@ -78,7 +78,23 @@ export const getUnreadMessageTag = message => {
 const EMAIL_LINE_PATTERN =
     /^\s*(?:LINK:\s*)?(?:E-?mail|Mail)\s+(?:from|von|de)\s+(.*?)\s*[(<[]\s*([^\s()<>[\]]+@[^\s()<>[\]]+)\s*[)>\]]\s*[:\-–]?\s*([\s\S]*)$/i
 
+// An email added to a collection to-do is written as "[From header] ([Date header]): [summary]", e.g.
+// "Shop <noreply@shop.com> (Wed, 30 Dec 2026 08:18:10 +0000 (UTC)): ..." (buildBundleCommentText in
+// functions/Email/emailTaskBundle.js). The header is a name with an address or the address alone,
+// and the date may hold brackets of its own.
+const EMAIL_HEADER_LINE_PATTERN =
+    /^(?:"?([^"<\n]*?)"?\s*<\s*([^\s<>@]+@[^\s<>]+)\s*>|([^\s<>()@]+@[^\s<>():]+))\s*(?:\((?:[^()\n]|\([^()\n]*\))*\))?\s*:\s+([\s\S]*)$/
+
 export const parseEmailCommentLine = commentText => {
+    const headerMatch = text(commentText).match(EMAIL_HEADER_LINE_PATTERN)
+    if (headerMatch) {
+        const [, name, address, bareAddress, summary] = headerMatch
+        return {
+            senderName: text(name),
+            senderEmail: text(address || bareAddress).toLowerCase(),
+            summary: text(summary),
+        }
+    }
     const match = text(commentText).match(EMAIL_LINE_PATTERN)
     if (!match) return null
     return { senderName: text(match[1]), senderEmail: text(match[2]).toLowerCase(), summary: text(match[3]) }
