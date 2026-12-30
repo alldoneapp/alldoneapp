@@ -1558,6 +1558,8 @@
     "Phone call PIN locked": "Deine PIN ist nach 5 falschen Versuchen gesperrt. Erstelle eine neue und ändere deinen Telefonkontakt.",
     "Phone call PIN save contact": "Speichere das als Telefonnummer deines Assistenten in deinen Kontakten. Dein Telefon wählt die PIN dann von selbst mit.",
     "Phone call PIN shown once": "Das Komma ist eine kurze Pause, danach folgt die PIN. Sie wird nur dieses eine Mal angezeigt. Gib sie nicht weiter: Wer sie kennt und von deiner Nummer anruft, kann dein Konto am Telefon nutzen.",
+    "Phone call PIN hint next to number": "Wähle am Telefon nach der Nummer deine persönliche PIN. Ohne sie kann Anna nur im Web suchen.",
+    "Phone call PIN hint link": "PIN einrichten",
     "Phone call PIN error": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     "Create PIN": "PIN erstellen",
     "Create new PIN": "Neue PIN erstellen",

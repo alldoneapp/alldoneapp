@@ -1689,6 +1689,8 @@
     "Phone call PIN locked": "Your PIN is locked after 5 wrong attempts. Create a new one and update your phone contact.",
     "Phone call PIN save contact": "Save this as the phone number of your assistant in your contacts. Your phone then dials the PIN by itself.",
     "Phone call PIN shown once": "The comma is a short pause, the PIN follows it. This is shown only once. Do not share it: whoever knows it and calls from your number can use your account by phone.",
+    "Phone call PIN hint next to number": "On the phone, dial your personal PIN after the number. Without it Anna can only search the web.",
+    "Phone call PIN hint link": "Set up PIN",
     "Phone call PIN error": "That did not work. Please try again.",
     "Create PIN": "Create PIN",
     "Create new PIN": "Create new PIN",
