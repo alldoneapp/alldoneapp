@@ -6,6 +6,7 @@ const { v4: uuidv4 } = require('uuid')
 const { extractTextFromWhatsAppFile } = require('../WhatsApp/whatsAppFileExtraction')
 const { getAssistantForChat } = require('../Assistant/assistantHelper')
 const { sendAnnaEmailReply } = require('./emailReplyService')
+const { renderEmailText } = require('./emailReplyMarkdown')
 const { buildInboundEmailRecordId } = require('./inboundEmailRecordId')
 const { processAnnaEmailAssistantMessage } = require('./emailAssistantBridge')
 const { maybeCreateGuestMeetingGrant } = require('./emailGuestMeetingGrant')
@@ -201,7 +202,8 @@ async function processQueueItem(userId, item, { deadlineAt = Date.now() + RUN_BU
             userId,
             senderEmail: data.fromEmail,
             outboundMessageId: replyResult?.messageId,
-            replyText: `${responseText}\n${typeof emailSignature === 'string' ? emailSignature : DEFAULT_EMAIL_SIGNATURE}`,
+            // As the reader sees it: a quote of this mail holds no Markdown signs and counted list numbers.
+            replyText: `${renderEmailText(responseText)}\n${typeof emailSignature === 'string' ? emailSignature : DEFAULT_EMAIL_SIGNATURE}`,
             pendingActions: normalizedAssistantResult.pendingActions,
         })
         const guestGrantResult = await createGuestMeetingGrantSafely({

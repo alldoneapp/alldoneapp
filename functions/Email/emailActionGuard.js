@@ -220,10 +220,22 @@ function holdForConfirmation(guard, toolName, toolArgs, language) {
     }
 }
 
+// The arguments can hold anything, also Markdown from somebody else's text. A code block shows them as
+// they are; its fence is longer than any inside it, so they cannot end it.
+function formatSummary(summary) {
+    const [action, ...details] = String(summary || '').split('\n')
+    if (details.length === 0) return action
+    const longest = Math.max(2, ...(summary.match(/`+/g) || []).map(ticks => ticks.length))
+    const fence = '`'.repeat(longest + 1)
+    return [action, fence, ...details.map(line => line.replace(/^ {3}/, '')), fence].join('\n')
+}
+
 function appendConfirmationRequest(responseText, guard, language) {
     if (!guard?.pendingActions.length) return responseText
     const texts = textsFor(language)
-    const list = guard.pendingActions.map((action, index) => `${index + 1}. ${action.summary}`).join('\n')
+    const list = guard.pendingActions
+        .map((action, index) => `**${index + 1}.** ${formatSummary(action.summary)}`)
+        .join('\n\n')
     return [responseText, texts.intro, list, texts.outro].filter(Boolean).join('\n\n')
 }
 
@@ -235,7 +247,10 @@ function appendSenderOnlyNote(responseText, language) {
 function describeConfirmedActions(results = [], language = '') {
     const texts = textsFor(language)
     return results
-        .map(({ summary, result }) => `${result?.success === false ? texts.failed : texts.done}: ${summary}`)
+        .map(
+            ({ summary, result }) =>
+                `${result?.success === false ? texts.failed : texts.done}: ${formatSummary(summary)}`
+        )
         .join('\n\n')
 }
 

@@ -1198,6 +1198,20 @@ document, which starts a fresh invocation. VM results appear in Alldone, not by 
 test file next to each module and the AT-3428 blocks of `emailAssistantBridge.test.js`,
 `emailInboundQueueProcessor.test.js`, `emailIncomingHandler.test.js` and the worker tests.
 
+## Anna writes Markdown, the email gets HTML (2026-12-30)
+
+The chat in Alldone renders Markdown, a mail program does not. So the stored message stays Markdown and
+`sendAnnaEmailReply` turns it into HTML with inline styles (`functions/Email/emailReplyMarkdown.js`): bold,
+lists, headings, links, tables, code, quotes. Do not tell the model to write HTML, and do not strip the
+Markdown before the message is stored.
+
+- HTML in the text is escaped, only http(s), mailto and tel become links, and **an image becomes a link**:
+  a mail program loads images on its own, so an address from foreign text could carry data out without a click.
+- The arguments in a confirmation question stand in a code block, so Markdown in them is shown and not run.
+- `annaEmailReplyRecords` keeps `renderEmailText`, the text as the reader sees it. With the raw Markdown a
+  quote of her own mail (counted list numbers, no signs) would count as foreign text and cause questions.
+- "30. Dezember" is no list: a numbered list starts at 1 or goes on from the previous one.
+
 ## No email pill in the task headers; messages are reached through Chats (AT-3110, 2026-11-19)
 
 The All Projects header line and every project header no longer show the email summary pill

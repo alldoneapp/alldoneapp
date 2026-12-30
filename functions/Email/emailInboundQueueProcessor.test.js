@@ -396,7 +396,7 @@ describe('emailInboundQueueProcessor tool access and confirmations (AT-3428)', (
 
     test('sends a question only to the sender and keeps its actions with the sent mail', async () => {
         processAnnaEmailAssistantMessage.mockResolvedValue({
-            responseText: 'Bitte bestätige',
+            responseText: '**Bitte** bestätige',
             pendingActions: [action],
             replyToSenderOnly: true,
         })

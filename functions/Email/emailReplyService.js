@@ -4,6 +4,7 @@ const SibApiV3Sdk = require('sib-api-v3-sdk')
 
 const { getEnvFunctions } = require('../envFunctionsHelper')
 const { DEFAULT_EMAIL_SIGNATURE, normalizeEmailAddressList } = require('./emailChannelHelpers')
+const { escapeHtml, renderEmailHtml } = require('./emailReplyMarkdown')
 
 const defaultClient = SibApiV3Sdk.ApiClient.instance
 const apiKey = defaultClient.authentications['api-key']
@@ -11,15 +12,6 @@ const { SIB_API_KEY } = getEnvFunctions()
 apiKey.apiKey = SIB_API_KEY
 
 const transactionalApi = new SibApiV3Sdk.TransactionalEmailsApi()
-
-function escapeHtml(value = '') {
-    return String(value || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;')
-}
 
 function escapeHtmlWithLinks(value = '') {
     const input = String(value || '')
@@ -57,11 +49,10 @@ function buildSignatureHtml(emailSignature) {
 }
 
 function buildReplyHtml(replyText = '', emailSignature) {
-    const content = escapeHtml(replyText).replace(/\n/g, '<br />')
     const signatureHtml = buildSignatureHtml(emailSignature)
     return `
         <div style="font-family: Arial, sans-serif; color: #202124; line-height: 1.5;">
-            <p>${content}</p>
+            ${renderEmailHtml(replyText)}
             ${signatureHtml}
         </div>
     `

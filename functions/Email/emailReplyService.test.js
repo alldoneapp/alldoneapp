@@ -63,6 +63,19 @@ describe('emailReplyService', () => {
         expect(htmlContent).toContain('<a href="https://alldone.app/"')
     })
 
+    test('sends Markdown as email formatting and leaves the signature alone', async () => {
+        await sendAnnaEmailReply({
+            toEmail: 'owner@example.com',
+            replyText: '**Fertig**\n\n- eins',
+            emailSignature: '**Anna**',
+        })
+
+        const htmlContent = mockSendTransacEmail.mock.calls[0][0].htmlContent
+        expect(htmlContent).toContain('<strong>Fertig</strong>')
+        expect(htmlContent).toMatch(/<li [^>]*>eins<\/li>/)
+        expect(htmlContent).toContain('<div>**Anna**</div>')
+    })
+
     test('renders a custom multiline signature with escaped text and linked URLs', async () => {
         await sendAnnaEmailReply({
             toEmail: 'owner@example.com',

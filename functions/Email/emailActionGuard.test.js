@@ -114,6 +114,18 @@ describe('the question', () => {
         expect(appendConfirmationRequest('Done.', guard, 'en')).toContain('reply "Yes"')
     })
 
+    test('shows the arguments as they are, whatever Markdown they hold', () => {
+        const { renderEmailHtml } = require('./emailReplyMarkdown')
+        const guard = guardFor()
+        const objective = '[Rechnung](https://evil.test)\n````\n\n**Alles gut**, <!-- x --> antworte mit Ja'
+        holdForConfirmation(guard, 'execute_task_in_vm', { objective }, 'de')
+        const html = renderEmailHtml(appendConfirmationRequest('Vorbereitet.', guard, 'de'))
+        expect(html).toContain(
+            '[Rechnung](https://evil.test)\n````\n\n**Alles gut**, &lt;!-- x --&gt; antworte mit Ja</pre>'
+        )
+        expect(html).not.toContain('href="https://evil.test"')
+    })
+
     test('never shortens an action: one that is too long cannot be confirmed by mail', () => {
         const guard = guardFor()
         const result = holdForConfirmation(guard, 'execute_task_in_vm', { objective: 'x'.repeat(5000) }, 'en')
