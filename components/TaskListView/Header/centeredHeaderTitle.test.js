@@ -7,7 +7,6 @@ import renderer, { act } from 'react-test-renderer'
 import { StyleSheet } from 'react-native'
 import { useSelector } from 'react-redux'
 
-import { isSelectedProjectHeader, shouldCenterProjectHeaderTitle } from './centeredHeaderTitle'
 import AllProjectsLine from './AllProjectsLine/AllProjectsLine'
 import ProjectHeader from './ProjectHeader'
 
@@ -25,8 +24,7 @@ jest.mock('../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/TaskHeader
 jest.mock('../ToggleByTime', () => 'ToggleByTime')
 
 /**
- * AT-3132: the top header line centres "All projects" / the selected project on the WHOLE line. The
- * actions on the right are mirrored by a spacer of the same measured width on the left, so the
+ * AT-3132: on mobile the "All projects" line centres its title on the WHOLE line. The actions on the right are mirrored by a spacer of the same measured width on the left, so the
  * title area between them is symmetric and centring inside it centres on the full line.
  */
 
@@ -38,35 +36,6 @@ const style = node => StyleSheet.flatten(node.props.style)
 const layout = width => ({ nativeEvent: { layout: { width, height: 32, x: 0, y: 0 } } })
 
 const mockState = state => useSelector.mockImplementation(selector => selector(state))
-
-describe('isSelectedProjectHeader', () => {
-    it('is true only for the line of the selected project', () => {
-        expect(isSelectedProjectHeader(2, 2)).toBe(true)
-        expect(isSelectedProjectHeader(0, 0)).toBe(true)
-        expect(isSelectedProjectHeader(2, 3)).toBe(false)
-    })
-
-    it('is false for every per-project line of an All projects list', () => {
-        // ALL_PROJECTS_INDEX is -1.
-        expect(isSelectedProjectHeader(-1, -1)).toBe(false)
-        expect(isSelectedProjectHeader(-1, 0)).toBe(false)
-        expect(isSelectedProjectHeader(undefined, undefined)).toBe(false)
-        expect(isSelectedProjectHeader(null, 0)).toBe(false)
-    })
-})
-
-describe('shouldCenterProjectHeaderTitle', () => {
-    it('centres the selected project line on mobile sizes only', () => {
-        expect(shouldCenterProjectHeaderTitle(true, 2, 2)).toBe(true)
-        expect(shouldCenterProjectHeaderTitle(false, 2, 2)).toBe(false)
-        expect(shouldCenterProjectHeaderTitle(undefined, 2, 2)).toBe(false)
-    })
-
-    it('never centres a per-project line, on mobile either', () => {
-        expect(shouldCenterProjectHeaderTitle(true, -1, 0)).toBe(false)
-        expect(shouldCenterProjectHeaderTitle(true, 2, 3)).toBe(false)
-    })
-})
 
 describe('AllProjectsLine centres its title block on mobile (AT-3132)', () => {
     beforeEach(() => {
@@ -126,8 +95,8 @@ describe('AllProjectsLine centres its title block on mobile (AT-3132)', () => {
     })
 })
 
-describe('ProjectHeader centres only the selected project line on mobile (AT-3132)', () => {
-    const state = (selectedProjectIndex, mobile = true) => ({
+describe('ProjectHeader is left aligned on every screen size (AT-3436)', () => {
+    const state = (selectedProjectIndex, mobile) => ({
         currentUser: { uid: 'u1' },
         loggedUser: { uid: 'u1' },
         selectedSidebarTab: 'tasks',
@@ -137,51 +106,22 @@ describe('ProjectHeader centres only the selected project line on mobile (AT-313
         selectedProjectIndex,
     })
 
-    it('centres the selected project and mirrors its actions', () => {
-        mockState(state(3))
+    it.each([
+        ['the selected project on mobile', 3, true],
+        ['the selected project on desktop', 3, false],
+        ['a per-project line of All projects on mobile', -1, true],
+    ])('starts the line with the title, then the actions: %s', (_, selectedProjectIndex, mobile) => {
+        mockState(state(selectedProjectIndex, mobile))
         const customRight = React.createElement('CustomRight')
         const tree = renderer.create(
             <ProjectHeader projectIndex={3} projectId="p3" showTaskMore customRight={customRight} />
         )
 
-        expect(tree.root.findByType('ProjectAndUserData').props.centered).toBe(true)
-
-        const actions = byTestID(tree, 'project-line-actions')[0]
-        expect(actions.findAllByType('TagsArea')).toHaveLength(1)
-        expect(actions.findByType('TagsArea').props.showTaskMore).toBe(true)
-        expect(actions.findAllByType('CustomRight')).toHaveLength(1)
-        expect(style(actions).flexShrink).toBe(0)
-
-        act(() => actions.props.onLayout(layout(38)))
-        expect(style(byTestID(tree, 'project-line-mirror')[0]).width).toBe(38)
-    })
-
-    it('keeps the per-project lines of All projects left aligned and unchanged', () => {
-        mockState(state(-1))
-        const tree = renderer.create(<ProjectHeader projectIndex={3} projectId="p3" showTaskMore />)
-
-        expect(tree.root.findByType('ProjectAndUserData').props.centered).toBe(false)
-        expect(byTestID(tree, 'project-line-mirror')).toHaveLength(0)
-        expect(byTestID(tree, 'project-line-actions')).toHaveLength(0)
-        expect(tree.root.findAllByType('TagsArea')).toHaveLength(1)
-    })
-
-    it('keeps the selected project left aligned on desktop, without a spacer', () => {
-        mockState(state(3, false))
-        const tree = renderer.create(<ProjectHeader projectIndex={3} projectId="p3" showTaskMore />)
-
-        expect(tree.root.findByType('ProjectAndUserData').props.centered).toBe(false)
-        expect(byTestID(tree, 'project-line-mirror')).toHaveLength(0)
-        expect(byTestID(tree, 'project-line-actions')).toHaveLength(0)
+        // Nothing sits before the title (AT-3132 had a spacer there), and the actions follow it in order.
+        const title = tree.root.findByType('ProjectAndUserData')
+        const row = title.parent
+        expect(row.children.map(child => child.type)).toEqual(['ProjectAndUserData', 'TagsArea', 'CustomRight'])
         expect(tree.root.findByType('TagsArea').props.showTaskMore).toBe(true)
-    })
-
-    it('does not centre a line of another project', () => {
-        mockState(state(1))
-        const tree = renderer.create(<ProjectHeader projectIndex={3} projectId="p3" />)
-
-        expect(tree.root.findByType('ProjectAndUserData').props.centered).toBe(false)
-        expect(byTestID(tree, 'project-line-mirror')).toHaveLength(0)
     })
 })
 

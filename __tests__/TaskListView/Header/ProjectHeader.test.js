@@ -24,7 +24,7 @@ describe('ProjectHeader component', () => {
         })
     })
 
-    // AT-3132: the selected project's line is centred on mobile sizes only; desktop stays left aligned.
+    // AT-3436: the selected project's line is left aligned on mobile sizes too (AT-3132 centred it there).
     describe('selected project line, mobile vs desktop', () => {
         const findByTestID = (node, testID) => {
             if (!node || typeof node !== 'object') return null
@@ -53,17 +53,16 @@ describe('ProjectHeader component', () => {
             store.dispatch({ type: 'Switch project', index: -1 })
         })
 
-        it('centres the title with a mirrored spacer on mobile', () => {
+        it('keeps the title left aligned without a spacer on mobile', () => {
             const tree = renderSelected(true)
-            expect(findByTestID(tree, 'project-line-mirror')).not.toBeNull()
-            expect(findByTestID(tree, 'project-line-actions')).not.toBeNull()
+            expect(findByTestID(tree, 'project-line-mirror')).toBeNull()
+            expect(findByTestID(tree, 'project-and-user-data')).not.toBeNull()
             expect(tree).toMatchSnapshot()
         })
 
         it('keeps the title left aligned without a spacer on desktop', () => {
             const tree = renderSelected(false)
             expect(findByTestID(tree, 'project-line-mirror')).toBeNull()
-            expect(findByTestID(tree, 'project-line-actions')).toBeNull()
             expect(findByTestID(tree, 'project-and-user-data')).not.toBeNull()
             expect(tree).toMatchSnapshot()
         })

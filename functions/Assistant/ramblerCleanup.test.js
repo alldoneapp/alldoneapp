@@ -84,25 +84,8 @@ describe('system prompt contract', () => {
         expect(RAMBLER_SYSTEM_PROMPT).not.toMatch(/as close as possible to the speaker's original wording/)
     })
 
-    // AT-3437: half a sentence about fillers lost against the "stay close" rules, so spoken residue
-    // stayed in the text. It has its own instruction now, which also says it is not a statement.
-    test('removes fillers, repetitions and abandoned sentence beginnings thoroughly (AT-3253, AT-3437)', () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('Be thorough with everything that only comes from speaking')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('Remove filler words and empty phrases')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('hesitations, accidental repetitions and sentence beginnings')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('in any other language')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('These are not statements')
-    })
-
-    test('keeps a filler-like word where it carries meaning (AT-3437)', () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('Keep such a word where it does carry meaning')
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('a doubt or approximation the speaker really means')
-    })
-
-    // A trial run turned "guck dir an" into "schau dir an" and "Update mal" into "Aktualisiere".
-    test("keeps the speaker's own, also casual, choice of words (AT-3437)", () => {
-        expect(RAMBLER_SYSTEM_PROMPT).toContain("What remains keeps the speaker's own choice of words")
-        expect(RAMBLER_SYSTEM_PROMPT).toContain('do not make it more formal')
+    test('removes fillers and accidental repetitions (AT-3253)', () => {
+        expect(RAMBLER_SYSTEM_PROMPT).toContain('Remove filler words, hesitations and accidental repetitions')
     })
 
     // AT-3339 (2026-12-24): kept samples showed the "replace what does not fit" rule turning correct

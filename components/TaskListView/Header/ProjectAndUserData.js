@@ -2,21 +2,13 @@ import React, { useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
-import Icon from '../../Icon'
 import { colors } from '../../styles/global'
 import ProjectLine from './ProjectLine'
 import UserLine from './UserLine'
 import NotificationBubble from './NotificationBubble'
 import useShowNewCommentsBubbleInBoard from '../../../hooks/Chats/useShowNewCommentsBubbleInBoard'
 
-export default function ProjectAndUserData({
-    projectIndex,
-    projectId,
-    badge,
-    userInHeader,
-    headerTextColor,
-    centered = false,
-}) {
+export default function ProjectAndUserData({ projectIndex, projectId, badge, userInHeader, headerTextColor }) {
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const { showFollowedBubble, showUnfollowedBubble, totalFollowed, totalUnfollowed } =
         useShowNewCommentsBubbleInBoard(projectId)
@@ -32,7 +24,7 @@ export default function ProjectAndUserData({
         <View
             ref={subContainer}
             onLayout={calcTitleWidth}
-            style={[localStyles.subContainer, centered && localStyles.subContainerCentered]}
+            style={localStyles.subContainer}
             testID="project-and-user-data"
         >
             <View style={[localStyles.titleSubContainer, { maxWidth: titleWidth }]}>
@@ -68,12 +60,6 @@ export default function ProjectAndUserData({
                         projectId={projectId}
                     />
                 )}
-                {/* An invisible legacy placeholder; it would push a centred title off-centre (AT-3132). */}
-                {!centered && (
-                    <View style={localStyles.compass}>
-                        <Icon name="compass" color="white" size={19} />
-                    </View>
-                )}
             </View>
         </View>
     )
@@ -87,10 +73,6 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'flex-start',
         flexDirection: 'row',
-    },
-    // AT-3132: the selected project's top line (see centeredHeaderTitle.js).
-    subContainerCentered: {
-        justifyContent: 'center',
         minWidth: 0,
     },
     titleSubContainer: {
@@ -100,11 +82,6 @@ const localStyles = StyleSheet.create({
         // header row.
         flexShrink: 1,
         minWidth: 0,
-    },
-    compass: {
-        backgroundColor: 'green',
-        borderRadius: 100,
-        opacity: 0,
     },
     dotSeparator: {
         width: 4,

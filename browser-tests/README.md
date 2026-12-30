@@ -1162,6 +1162,17 @@ place. The iOS momentum (a script writing `scrollTop` between frames) and the ke
 PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright node browser-tests/at3391/run.js [--webkit]
 ```
 
+### `at3436/` — the project selector starts at the left of its line
+
+The real `ProjectHeader` with the section card, for a short, a normal and a very long project name on lines
+of 304 to 860px, in Chromium and WebKit: the dot sits at the left padding, nothing overlaps, the name is
+cut only when no room is left, the actions keep their place, and the project picker, person picker,
+workflow button and ⋮ work. `--before` only prints the figures (for a build of older code). No network.
+
+```bash
+node browser-tests/at3436/run.js [screenshotDir] [--skip-build] [--before]
+```
+
 ### `at3427/` — live dictation text inside the input
 
 Real `CustomTextInput3` with Quill, its CSS, `RambleButton` and the hold overlay; the recorder is

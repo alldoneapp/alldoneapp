@@ -73,43 +73,30 @@ describe('ProjectAndUserData email pill (AT-3110)', () => {
     })
 })
 
-describe('ProjectAndUserData centred title (AT-3132)', () => {
-    const render = centered => {
-        useSelector.mockImplementation(selector => selector({ smallScreenNavigation: false }))
+describe('ProjectAndUserData title room (AT-3436)', () => {
+    it.each([true, false])('is left aligned and spends no width on a placeholder (mobile: %s)', mobile => {
+        useSelector.mockImplementation(selector => selector({ smallScreenNavigation: mobile }))
         useShowNewCommentsBubbleInBoard.mockReturnValue({
             showFollowedBubble: false,
             showUnfollowedBubble: false,
             totalFollowed: 0,
             totalUnfollowed: 0,
         })
-        return renderer.create(
+        const tree = renderer.create(
             <ProjectAndUserData
                 projectId={projectId}
                 projectIndex={0}
-                userInHeader={{ uid: 'user-1' }}
-                centered={centered}
+                userInHeader={{ uid: 'user-1', displayName: 'Karsten' }}
             />
         )
-    }
-    const container = tree =>
-        tree.root.findAll(node => node.props.testID === 'project-and-user-data' && node.props.style, {
+        const container = tree.root.findAll(node => node.props.testID === 'project-and-user-data' && node.props.style, {
             deep: false,
         })[0]
-    const flat = node => Object.assign({}, ...[].concat(node.props.style).filter(Boolean))
 
-    it('centres the project and user names, without the invisible placeholder that would offset them', () => {
-        const tree = render(true)
-
-        expect(flat(container(tree)).justifyContent).toBe('center')
+        expect(container.props.style).toEqual(expect.objectContaining({ justifyContent: 'flex-start', minWidth: 0 }))
+        // The invisible "compass" icon after the names took 19px from a truncated project name.
         expect(tree.root.findAllByType('Icon')).toHaveLength(0)
         expect(tree.root.findAllByType('ProjectLine')).toHaveLength(1)
         expect(tree.root.findAllByType('UserLine')).toHaveLength(1)
-    })
-
-    it('leaves the per-project lines as they were', () => {
-        const tree = render(false)
-
-        expect(flat(container(tree)).justifyContent).toBe('flex-start')
-        expect(tree.root.findAllByType('Icon')).toHaveLength(1)
     })
 })

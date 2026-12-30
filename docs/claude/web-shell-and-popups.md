@@ -1884,27 +1884,24 @@ header rows and a one-row workflow bar.
   "Finding a focus task…" restarted its slide-in from above on every tick and so sat above the
   pill's middle most of the time.
 
-## Centred title on the top project line (AT-3132, 2026-11-23)
+## Title alignment on the top project line (AT-3132, AT-3436)
 
-- **Mobile sizes only** (reviewer decision after !926 centred it everywhere): the centring applies
-  where `smallScreenNavigation` is set, the app's mobile navigation breakpoint
-  (`utils/responsiveLayout.js`). On desktop the line is left aligned as before, with no spacer and
-  no measuring. `shouldCenterProjectHeaderTitle(smallScreenNavigation, selectedProjectIndex,
-projectIndex)` decides it for `ProjectHeader`; `AllProjectsLine` uses its `mobile` flag.
-- On mobile, "All projects" (`AllProjectsLine`) and the **selected** project's line (`ProjectHeader` when
-  `selectedProjectIndex === projectIndex`) centre their title block on the **whole** line, like the
-  section card and the assistant header below. The per-project lines of the All projects lists stay
-  left aligned (user decision).
-- How: the actions stay in the row on the right (they never shrink, AT-2263); an invisible spacer
-  on the left mirrors their measured width (`centeredHeaderTitle.js`,
-  `useMirroredActionsWidth`). The title area between them is symmetric, so centring in it centres
-  on the line, and a long name truncates inside it instead of running under the menu.
-- Avatar, title and the "by project" toggle move as one block; inside it the toggle stays left
-  aligned under the title. The invisible legacy `compass` placeholder in `ProjectAndUserData` is
-  left out on the centred line, or the name sits ~10px left of centre.
+- **A project's line is left aligned on every screen size** (`ProjectHeader`; AT-3436, 2026-12-30,
+  user decision). AT-3132 centred the selected project on mobile with a spacer as wide as the actions
+  on the right; on a phone that spacer left "Alldone …" where the full name fits. Do not bring it back.
+  The name takes the room up to the actions and truncates only then; the actions never shrink (AT-2263).
+  The invisible legacy `compass` placeholder in `ProjectAndUserData` is gone, it cost the name 19px.
+- **"All projects" (`AllProjectsLine`) stays centred on mobile** (`smallScreenNavigation`) where the
+  meeting time is not shown (Notes, Chats, …; AT-3136 made the task boards and My Day left aligned);
+  desktop is left aligned.
+- How it centres: an invisible spacer on the left mirrors the measured width of the actions
+  (`centeredHeaderTitle.js`, `useMirroredActionsWidth`). The title area between them is symmetric, so
+  centring in it centres on the line. Avatar, title and the "by project" toggle move as one block;
+  inside it the toggle stays left aligned under the title.
 - Tests: `components/TaskListView/Header/centeredHeaderTitle.test.js`,
   `ProjectAndUserData.test.js`, mobile/desktop snapshots in
-  `__tests__/TaskListView/Header/ProjectHeader.test.js`.
+  `__tests__/TaskListView/Header/ProjectHeader.test.js`; `browser-tests/at3436` measures the line in
+  Chromium and WebKit (widths, short and long names, controls).
 
 ## Gold notice above Anna's composer (AT-3211, 2026-12-03)
 
