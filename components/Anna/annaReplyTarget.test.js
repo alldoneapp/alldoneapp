@@ -93,18 +93,19 @@ describe('annaReplyTarget', () => {
         })
     })
 
-    // AT-3373: on a phone every card about an artifact itself opens it in a popup over the chat.
+    // AT-3373: where the chat stands alone (a phone, AT-3426: also a wide window without Both), every card
+    // about an artifact itself opens it in a popup over the chat.
     describe('getAnnaArtifactPopupTarget (AT-3373)', () => {
         const ARTIFACT = '/projects/p1/artifacts/-P9tArt_1'
-        const card = { activityCard: true, phone: true }
+        const card = { activityCard: true, overChat: true }
 
-        it('opens the artifact of an activity card on a phone', () => {
+        it('opens the artifact of an activity card over the chat alone', () => {
             expect(getAnnaArtifactPopupTarget(ARTIFACT, card)).toEqual({ projectId: 'p1', artifactId: '-P9tArt_1' })
         })
 
-        it('keeps navigating on a desktop, for links in messages and for everything else', () => {
+        it('keeps navigating beside the chat, for links in messages and for everything else', () => {
             expect(getAnnaArtifactPopupTarget(ARTIFACT, { activityCard: true })).toBeNull()
-            expect(getAnnaArtifactPopupTarget(ARTIFACT, { phone: true })).toBeNull()
+            expect(getAnnaArtifactPopupTarget(ARTIFACT, { overChat: true })).toBeNull()
             expect(getAnnaArtifactPopupTarget(ARTIFACT)).toBeNull()
             expect(getAnnaArtifactPopupTarget(`${ARTIFACT}/chat`, card)).toBeNull()
             expect(getAnnaArtifactPopupTarget('/projects/p1/tasks/t1/properties', card)).toBeNull()

@@ -4,8 +4,8 @@
  * (like annaAppPaneBridge.js). It is only registered while assistant mode is on; without it a result
  * opens in the app as it always did.
  *
- * `open(path)` opens an app route like a link in the chat does: beside it (Both), or in front where
- * there is no room for both. `reloadUrl(path)` is the address for a result that needs a page load (an
+ * `open(path)` opens an app route like a link in the chat does: beside it in an open Both, else over
+ * it, or in front of it on a phone (never by opening Both, AT-3426). `reloadUrl(path)` is the address for a result that needs a page load (an
  * archived project), with the layout it should come back in.
  */
 let current = null

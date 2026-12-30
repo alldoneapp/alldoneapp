@@ -786,8 +786,8 @@ top bar, no chat dropdown. This replaces "Chat and Both in one dropdown" (AT-336
   row) of glass capsules, the pill floats over the chat (AT-3392, below).
 - **Both only opens by a click** (AT-3361's rule; following the window's width was tried and dropped the same
   day, Karsten: "nur wenn der Button gedrückt wird"). What shows by itself is only the round button at the
-  chat's top right (`anna-open-beside`), as soon as the window has the room (`roomForBoth`). Besides it,
-  something opened from the chat (a link, a card, a search result) still opens beside the chat.
+  chat's top right (`anna-open-beside`), as soon as the window has the room (`roomForBoth`). Since AT-3426
+  nothing else opens Both, not even a click on something in the chat (below).
     - Every way to the assistant opens it alone (`openAssistantLayout`; one that is open keeps its view). An app
       start after Both does too; a reload of `?assistant=1` keeps Both. Back never turns it on.
     - `split` can be set without Both on screen (phone, narrow window). When the room appears, `bothShown` turns it
@@ -800,7 +800,34 @@ top bar, no chat dropdown. This replaces "Chat and Both in one dropdown" (AT-336
 - **The preview's marks**: a crosshair for the focus task, an empty checkbox for every other one. Both are
   decoration; a task is ticked off in the list.
 
-Pinned by "Alldone closed beside the chat" and "Both only opens by a click (folding a phone)" in
+**A click never opens Both; it opens a popup over the chat (AT-3426, 2026-12-30).** Karsten: a link or a
+notification switched to Both whenever the desktop was wide enough; "wie auf dem Handy - einfach ein Popup".
+
+- **One rule** in `AnnaShell.bringScreenForward`, the one way a screen comes forward (link, activity card,
+  tapped push, search result, VM, embedded app, browser login, "View Premium", the recording bar): in an open
+  Both it opens beside the chat; with the assistant alone it opens over it. Only `showAlldoneBeside` (the round
+  button) sets `split`; on a phone `split` still means "a screen in front", which is no Both. It reads the view
+  through a ref, because callers outlive their render (a navigation, `openBrowserTakeover`).
+- **The popup is the stage itself** (`screenPopup`, `.anna-screen-popup`): the same mounted Alldone, VM, app or
+  browser, drawn as a dialog over the dimmed, inert chat. So every destination works in it and nothing remounts.
+  The X, a click beside it and Escape lead back to the chat. Escape is left to an edited field, to an open popup of
+  Alldone's own (most are not on the escape stack) and to the shared browser. Picking Alldone in its screen
+  picker stays in the popup.
+- **Chats and artifacts keep their own popups**: comment threads as before, and artifact cards open
+  `ArtifactPopup` here too (`getAnnaArtifactPopupTarget({ overChat })`), which marks the artifact as read.
+- **Indirect ways closed**: "Open in assistant mode" of an embed window starts with the assistant alone, a
+  screen opened in a narrow window no longer stores `split`, and an archived search result reloads with
+  `?assistant=1` only from Both (else in the app, where it shows).
+- **Stacking**: Alldone's popovers are portals in the body without a z-index, so the shell (with the popup) and
+  the chat (alone) are `isolation: isolate`; otherwise the popup, or the chat's round button and pills, lie over
+  them.
+- Unchanged: a desktop window too narrow for Both opens a link in the app (`leaveChatForApp`), a reload of
+  `?assistant=1` keeps Both, and so does opening an address that carries it.
+
+Pinned by "links and notifications never open Both on a wide desktop (AT-3426)" in `AnnaShell.test.js` and
+`browser-tests/at3426`.
+
+Pinned by "Alldone closed beside the chat" and "Both only opens by its button (folding a phone)" in
 `AnnaShell.test.js`, `annaMode.test.js`, `AnnaTopStrip.test.js`, `AnnaGoldMenu.test.js`,
 `AnnaTasksPreview.test.js`, `annaPhoneHeader.test.js` and `annaScreenPickerStyle.test.js`.
 `browser-tests/at3356`, `at3366` and `anna-workspace` still expect the old header and dropdown in places
@@ -827,7 +854,8 @@ desktop; Chromium with real touch swipes, WebKit with taps). Not verified on a r
 
 **Global search over the assistant (AT-3368, 2026-12-27).** Karsten: search pressed in assistant mode
 opens as the normal popup right there; it used to switch to the app first and leave the person there
-after closing. Decided with him: a result opens in Both, and in Both the popup covers the whole window.
+after closing. Decided with him: in Both the popup covers the whole window. (A result opened Both until AT-3426;
+now it opens in Both only when Both is open, else over the chat.)
 
 - **The press** no longer leaves the chat: the top bars' search buttons carry
   `data-global-search-button` (`globalSearchButton.js`), which `leaveChatFromStrip` and
@@ -839,10 +867,10 @@ after closing. Decided with him: a result opens in Both, and in Both the popup c
   by `useOverlayWindowScope()`. Opt-in, because popovers anchored in the pane need the pane's sizes.
 - **Closing** gives the composer its focus and caret back if it had them (`useAnnaSearchFocusReturn`); on
   a touch screen the keyboard stays down.
-- **A result** goes through `annaSearchResultBridge.js` to `present(…, { appPath: true })`: beside the chat,
-  or in front on a phone. `appPath` skips the check of which routes a chat may open (a wiki page, a note
+- **A result** goes through `annaSearchResultBridge.js` to `present(…, { appPath: true })`: beside the chat in
+  Both, over the chat alone (AT-3426), or in front on a phone. `appPath` skips the check of which routes a chat may open (a wiki page, a note
   tab); it is a second argument so that a stored `annaPresentation` can never set it. An archived project's
-  result still loads the page anew, with `?assistant=1` where Both fits.
+  result still loads the page anew, with `?assistant=1` only from Both.
 - **On a phone** the search sheet owns a history entry and gives it back with `history.back()` after the
   tap. A route opened before that lands is taken back with it, so the result waits for
   `whenSheetHistoryUnwound()`.
@@ -1100,7 +1128,7 @@ object (`/projects/{p}/chats/{id}/chat`), never to the followed chats inbox. On 
 (`data-anna-activity-link`) `AnnaShell` runs `resolveAnnaActivityPath` (one read-only `get`):
 a chat object is rewritten to its task/goal/note/contact, and a deleted object, a lost access or
 a project this session cannot select shows an inline error instead of the router's silent
-fallback to "All projects". Where it opens: beside the chat (Both) where that fits; in a desktop
+fallback to "All projects". Where it opens: beside the chat in an open Both, else in a popup over it (AT-3426); in a desktop
 window too narrow for Both it leaves assistant mode for the App view (`leaveChatForApp`, as a link in
 Alldone would), not the screen in the chat's card below the chat's row (2026-11-16); phones show
 Alldone in front under its own bar as before. Offline/transient errors do not block. Navigations are serialised
@@ -1436,7 +1464,7 @@ with the product owner: all activity cards about the artifact itself (created, n
 open `ArtifactsView/ArtifactPopup.js`, a sheet like the comment popup with title, full screen,
 comments, close and the scrolling preview. No tabs: details, updates and versions stay in the artifact
 view. The decision is `getAnnaArtifactPopupTarget` (`annaReplyTarget.js`), after the same target check
-as every card. Unchanged: desktop windows (the artifact opens beside the chat), a card with a message in
+as every card. Since AT-3426 the chat alone on a desktop does the same. Unchanged: Both (the artifact opens beside the chat), a card with a message in
 the artifact's chat (`…/artifacts/{id}/chat`), and artifact links and previews in Anna's answers.
 
 - The comments open on top (`ArtifactCommentsPopup`, `onOpenChange`). While they are open, the artifact

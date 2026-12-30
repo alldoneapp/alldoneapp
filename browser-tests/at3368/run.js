@@ -9,8 +9,8 @@
  * - the dialog is centred on the window (a sheet on phones), in the chat alone and in Both;
  * - Enter searches; Escape, the X, the backdrop and (phones) Back close it; the draft, the caret and the
  *   composer's focus (not on touch screens) are back afterwards;
- * - a result opens in Both, or in front on a phone, by click and by keyboard; an
- *   archived one asks for a page load that comes back in the same layout;
+ * - a result opens over the chat alone (AT-3426), beside it in Both, or in front on a phone, by click and by
+ *   keyboard; an archived one asks for a page load that comes back in Both only from Both;
  * - in the app, search and its results stay in the app.
  * Every request that leaves the local server is aborted.
  *
@@ -108,6 +108,7 @@ const view = page =>
         const { classList } = document.querySelector('.anna-shell')
         if (classList.contains('anna-fullscreen')) return 'app'
         if (classList.contains('anna-mobile-workspace') && matchMedia('(max-width: 760px)').matches) return 'screen'
+        if (classList.contains('anna-screen-popup')) return 'popup'
         return classList.contains('anna-one-card') || classList.contains('anna-mobile-chat') ? 'chat' : 'both'
     })
 const views = page => page.evaluate(() => window.__views)
@@ -226,13 +227,17 @@ async function checkDevice(browser, device, dark) {
     await dialog(page).waitFor({ state: 'detached' })
     await page.getByText('p1 / tasks / t2').waitFor()
     await settle(page)
-    await expectView(page, roomForBoth ? 'both' : 'screen', 'a result opens')
+    await expectView(page, roomForBoth ? 'popup' : 'screen', 'a result opens')
     assert.ok(await page.getByTestId('page-object').isVisible(), `${label}: the result is on screen`)
     assert.equal(new URL(page.url()).pathname, '/projects/p1/tasks/t2/properties', `${label}: its address`)
     await shot(page, `${label}-5-result`)
     if (roomForBoth) {
-        assert.ok(!(await views(page)).includes('app'), `${label}: Both without passing through the app`)
-        assert.equal((await composer(page).innerText()).trim(), DRAFT, `${label}: the draft beside the result`)
+        assert.ok(!(await views(page)).includes('app'), `${label}: the popup without passing through the app`)
+        assert.equal((await composer(page).innerText()).trim(), DRAFT, `${label}: the draft behind the result`)
+        await page.getByTestId('anna-screen-close').click()
+        await expectView(page, 'chat', 'the X leads back to the chat')
+        await page.getByTestId('anna-open-beside').click()
+        await expectView(page, 'both', 'only the button opens Both')
 
         // Both: over the whole window, and it stays Both.
         const inBoth = page.url()
@@ -271,7 +276,7 @@ async function checkDevice(browser, device, dark) {
     await page.keyboard.press('Enter')
     await result(page, 'Launch retrospective 2025').click()
     const load = new URL(await page.evaluate(() => window.__pageLoad), page.url())
-    assert.equal(load.searchParams.get('assistant'), roomForBoth ? '1' : null, `${label}: archived result`)
+    assert.equal(load.searchParams.get('assistant'), null, `${label}: archived result`)
     assert.deepEqual(errors, [], `${label}: page errors`)
     await context.close()
 

@@ -76,6 +76,7 @@ import { setWorkspaceReveal } from '../../utils/workspaceReveal'
 import { isGlobalSearchButtonEvent } from '../GlobalSearchAlgolia/globalSearchButton'
 import { registerAnnaSearchResults } from './annaSearchResultBridge'
 import { registerAnnaHome } from './annaHomeBridge'
+import useEscapeKey from '../../hooks/useEscapeKey'
 import useAnnaSearchFocusReturn from './useAnnaSearchFocusReturn'
 import { getHomeMode, HOME_MODE_ASSISTANT } from '../../utils/homeMode'
 import { dismissAllPopups } from '../../utils/HelperFunctions'
@@ -430,6 +431,12 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const oneCard = narrow || (chatOnly && !mobile)
     const singlePane = mobile || oneCard
     const splitSideBySide = active && !chatOnly && !singlePane
+    // AT-3426: with the assistant alone in a window that has room for Both, a screen in front is a popup
+    // over the chat, never a new Both.
+    const screenPopup = chatOnly && roomForBoth && mobilePane === 'workspace'
+    // Read when a click's navigation is done or by a callback that outlives its render.
+    const viewRef = useRef(null)
+    viewRef.current = { layoutMode, mobile, chatAloneInWideWindow: chatOnly && roomForBoth }
     // iPhone Duo (2026-12-11): the two cards split at the screen's fold (useAnnaChatWidth), and the
     // strip keeps its home button off the hinge (anna.css, .anna-on-fold). AT-3310: the divider drags
     // from there by touch; it starts on the fold and snaps back onto it.
@@ -452,8 +459,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     // The desktop layout classes: the chat alone (chat only, or a narrow window with the chat in
     // front), the screen alone (a narrow window with the screen in front), both, or plain Alldone.
     // Phones lay out their single pane through `anna-mobile-*`.
-    const chatAlone = (chatOnly && mobile) || (oneCard && frontPane === 'chat')
-    const screenAlone = oneCard && frontPane === 'workspace'
+    const chatAlone = (chatOnly && mobile) || (oneCard && (frontPane === 'chat' || screenPopup))
+    const screenAlone = oneCard && frontPane === 'workspace' && !screenPopup
     // Beside Anna alone the shell's sidebar shows as the person left it (AnnaShellSidebarRoomContext):
     // Alldone's compact rule measures its pane, which is hidden then.
     const sidebarShownExpanded = useSelector(
@@ -552,15 +559,29 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
             document.removeEventListener('keydown', drop, true)
         }
     }, [])
-    // A screen comes forward: beside the chat (Both), or in front of it on a single pane. A screen that
-    // already is in front of the assistant alone (a phone unfolded with it) keeps that one card.
-    const keepsOneCard = chatOnly && frontPane === 'workspace'
+    // The chat alone starts with the chat in front, however it was entered.
+    const previousLayout = useRef(layoutMode)
+    useLayoutEffect(() => {
+        if (layoutMode === 'chat' && previousLayout.current !== 'chat') setMobilePane('chat')
+        previousLayout.current = layoutMode
+    }, [layoutMode])
+    // A screen comes forward where the person is (AT-3426): beside the chat in a Both that is open, else
+    // over the chat alone (`screenPopup`), or in front of it on a single pane. It never opens Both; only
+    // the round button does (showAlldoneBeside). A phone has no Both: 'split' is its layout with a screen.
     const bringScreenForward = useCallback(() => {
-        if (!keepsOneCard) setAnnaLayout('split')
+        const view = viewRef.current
+        if (view.layoutMode !== 'split') {
+            if (view.mobile) setAnnaLayout('split')
+            else if (view.layoutMode !== 'chat') {
+                // From plain Alldone ("Open in assistant mode"): the assistant alone, the screen in front.
+                previousLayout.current = 'chat'
+                setAnnaLayout('chat')
+            }
+        }
         setMobilePane('workspace')
-    }, [keepsOneCard])
+    }, [])
     const selectSurface = nextSurface => {
-        if (singlePane && nextSurface === 'alldone') {
+        if (singlePane && !screenPopup && nextSurface === 'alldone') {
             // Choosing Alldone over the app must not bring the app back as a window.
             appOnExit.current = null
             closeChat()
@@ -761,13 +782,35 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         setAnnaLayout('chat')
         setMobilePane('chat')
     }
-    // And the way back from there: Alldone beside the chat again.
+    // And the way back from there: Alldone beside the chat again. The one place that opens Both (AT-3426).
     const showAlldoneBeside = () => {
         requestGeneration.current++
         followedBrowser.current = null
         setSurface('alldone')
-        bringScreenForward()
+        setAnnaLayout('split')
+        setMobilePane('workspace')
     }
+    // AT-3426: Escape closes the screen's popup, unless something in it wants the key: a field that is
+    // being edited, a popup of Alldone's own (most are not on the escape stack) or the shared browser.
+    useEscapeKey(
+        event => {
+            const { showFloatPopup, openModals, showGlobalSearchPopup } = store.getState()
+            if (
+                showFloatPopup > 0 ||
+                showGlobalSearchPopup ||
+                Object.keys(openModals || {}).length > 0 ||
+                event.target?.closest?.('input, textarea, [contenteditable="true"]')
+            )
+                return false
+            backToChat()
+        },
+        { enabled: screenPopup && surface !== 'browser' }
+    )
+    // The chat behind the popup is inert, so the focus goes in, unless what opened there took it already.
+    useEffect(() => {
+        if (screenPopup && !workspaceStage.current?.contains(document.activeElement))
+            workspaceStage.current?.focus({ preventScroll: true })
+    }, [screenPopup])
     // AT-3034: the assistant line's entry button hands over its project, so the sidebar continues
     // with the assistant the line showed: that project's chat, or "Automatic" (the default
     // project's chat) for the default project and the "All projects" line. The composer's own
@@ -817,22 +860,16 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         else focusAfterSwitch.current = 'workspace'
         setSurface('alldone')
         setMobilePane('workspace')
-        // From the chat alone (its "View Premium") Alldone opens beside it.
+        // From the chat alone (its "View Premium") Alldone opens over it.
         if (!visibleWorkspace) bringScreenForward()
     }, [active, visibleWorkspace, surface, bringScreenForward])
     // The recording bar lies over the assistant and leads to its note (AT-3398).
     useEffect(() => setWorkspaceReveal(showAlldoneNavigation), [showAlldoneNavigation])
-    // The chat alone starts with the chat in front, however it was entered.
-    const previousLayout = useRef(layoutMode)
-    useLayoutEffect(() => {
-        if (layoutMode === 'chat' && previousLayout.current !== 'chat') setMobilePane('chat')
-        previousLayout.current = layoutMode
-    }, [layoutMode])
-    // Both only ever opens by a click. The layout can be 'split' without Both having been on screen: on
+    // Both only ever opens by its button. The layout can be 'split' without Both having been on screen: on
     // a phone or in a window too narrow for it. When the room appears (the iPhone Duo unfolds, the
     // window widens), that stays the assistant alone with the same pane in front, and the round button
     // offers Both. A Both the person had open before the window shrank comes back. After the effect
-    // above, whose record it corrects.
+    // of `previousLayout`, whose record it corrects.
     const bothShown = useRef(false)
     const hadRoomForBoth = useRef(roomForBoth)
     useLayoutEffect(() => {
@@ -1070,10 +1107,14 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                     return
                 }
                 // AT-3373: on a phone the artifact's screen would replace the chat, so its card opens it
-                // in a popup over the chat. Elsewhere it opens beside the chat, as always.
+                // in a popup over the chat. So does the chat alone in a wide window (AT-3426). In Both it
+                // opens beside the chat, as always.
                 const artifactTarget =
                     presentation.manual &&
-                    getAnnaArtifactPopupTarget(path, { ...presentation.replyIn, phone: isAnnaPhoneWindow() })
+                    getAnnaArtifactPopupTarget(path, {
+                        ...presentation.replyIn,
+                        overChat: isAnnaPhoneWindow() || viewRef.current.chatAloneInWideWindow,
+                    })
                 if (artifactTarget) {
                     setArtifactPopup({ ...artifactTarget, key: presentation.id })
                     acknowledge(presentation, 'opened')
@@ -1122,7 +1163,8 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     )
 
     // AT-3368: global search opens over the assistant and closes back to it. A picked result opens like
-    // a link in the chat: beside it (Both), or in front where there is no room for both.
+    // a link in the chat: beside it in an open Both, else over it (AT-3426) or, on a phone, in front. A
+    // result that needs a page load comes back in Both only from Both, else in the app, where it shows.
     const skipSearchFocusReturn = useAnnaSearchFocusReturn({ active, chatPane, focusChatInput })
     const presentRef = useRef(present)
     presentRef.current = present
@@ -1135,9 +1177,9 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                 await whenSheetHistoryUnwound()
                 presentRef.current({ path, id: `search-${Date.now()}`, view: 'link', manual: true }, { appPath: true })
             },
-            reloadUrl: path => withAnnaLayout(path, roomForBoth ? 'split' : 'alldone'),
+            reloadUrl: path => withAnnaLayout(path, splitSideBySide ? 'split' : 'alldone'),
         })
-    }, [active, roomForBoth, skipSearchFocusReturn])
+    }, [active, splitSideBySide, skipSearchFocusReturn])
 
     useEffect(() => {
         const presentation = conversation?.annaPresentation
@@ -1599,7 +1641,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     const phoneBarShown = mobile && active && !(visibleWorkspace && surface === 'alldone')
     const content = (
         <div
-            className={`anna-shell anna-zoom-shell ${!active ? 'anna-fullscreen' : chatAlone ? 'anna-zoom-active anna-chat-only' : screenAlone ? 'anna-zoom-active anna-screen-only' : 'anna-zoom-active'} anna-mobile-${chatOnly ? 'chat' : mobilePane}${assistantWorking ? ' anna-workspace-busy' : ''}${showTopStrip ? ' anna-has-strip' : ''}${oneCard ? ' anna-one-card' : ''}${shellSidebar ? ' anna-shell-owns-sidebar' : ''}${shellOwnsSidebar ? ' anna-workspace-no-sidebar' : ''}${splitOnFold ? ' anna-on-fold' : ''}`}
+            className={`anna-shell anna-zoom-shell ${!active ? 'anna-fullscreen' : chatAlone ? 'anna-zoom-active anna-chat-only' : screenAlone ? 'anna-zoom-active anna-screen-only' : 'anna-zoom-active'} anna-mobile-${chatOnly ? 'chat' : mobilePane}${assistantWorking ? ' anna-workspace-busy' : ''}${showTopStrip ? ' anna-has-strip' : ''}${oneCard ? ' anna-one-card' : ''}${screenPopup ? ' anna-screen-popup' : ''}${shellSidebar ? ' anna-shell-owns-sidebar' : ''}${shellOwnsSidebar ? ' anna-workspace-no-sidebar' : ''}${splitOnFold ? ' anna-on-fold' : ''}`}
             style={{
                 '--anna-chat-width': `${chatWidth}px`,
                 ...(splitOnFold ? { '--anna-fold-offset': `${foldOffset}px` } : {}),
@@ -1611,7 +1653,7 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
         >
             {/* Phones show Alldone's own bar on top in every view, with the Home button; above the chat
                 it starts with the task pill. With Alldone in front, Alldone's bar is already there. */}
-            <AnnaTasksSlotContext.Provider value={frontPane === 'workspace' ? null : tasksSlot}>
+            <AnnaTasksSlotContext.Provider value={frontPane === 'workspace' && !screenPopup ? null : tasksSlot}>
                 {phoneBarShown && (
                     <div className="anna-phone-bar" onClickCapture={leaveChatFromPhoneBar}>
                         <AnnaPhoneBarContext.Provider value="shell">
@@ -1827,7 +1869,17 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
                         }
                     }}
                 />
+                {screenPopup && (
+                    <div
+                        className="anna-screen-popup-backdrop"
+                        data-testid="anna-screen-popup-backdrop"
+                        aria-hidden="true"
+                        onClick={backToChat}
+                    />
+                )}
                 <section
+                    role={screenPopup ? 'dialog' : undefined}
+                    aria-modal={screenPopup ? 'true' : undefined}
                     className={`anna-stage ${assistantWorking ? 'anna-stage-working' : ''}`}
                     ref={workspaceStage}
                     tabIndex={-1}

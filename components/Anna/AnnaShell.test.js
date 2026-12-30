@@ -483,6 +483,18 @@ const shownView = () => {
     if (classList.contains('anna-fullscreen')) return 'alldone'
     return classList.contains('anna-one-card') ? 'chat' : 'split'
 }
+// AT-3426: a screen opened from the assistant alone in a wide window: a popup over the chat, not Both.
+const screenPopupOpen = () => {
+    const { classList } = document.querySelector('.anna-shell')
+    return classList.contains('anna-screen-popup') && classList.contains('anna-chat-only')
+}
+const expectScreenPopup = () => {
+    expect(screenPopupOpen()).toBe(true)
+    expect(shownView()).toBe('chat')
+    expect(window.location.search).toContain('assistant=chat')
+    expect(document.querySelector('.anna-stage').getAttribute('role')).toBe('dialog')
+    expect(document.querySelector('.anna-stage').hasAttribute('inert')).toBe(false)
+}
 // Home (AT-3356): in the strip on desktop; on phones in the bar above the chat, or in Alldone's own
 // bar while Alldone is in front.
 const homeButton = () =>
@@ -685,7 +697,7 @@ it('defers assistant presentation in chat-only mode until the user opens it', as
     expect(document.querySelector('.anna-conversation .anna-pending')).toBeTruthy()
     await act(async () => screen.getByText('Open').click())
     expect(URLTrigger.processUrl).toHaveBeenCalledWith({}, '/projects/notes/all')
-    expect(document.querySelector('.anna-chat-only')).toBeNull()
+    expectScreenPopup()
 })
 
 it('shows an empty VM workspace without a session dropdown', () => {
@@ -2648,7 +2660,147 @@ describe('Alldone closed beside the chat', () => {
     })
 })
 
-describe('Both only opens by a click (folding a phone)', () => {
+// AT-3426: whatever is clicked in the assistant alone, however wide the window is, opens over the chat.
+describe('links and notifications never open Both on a wide desktop (AT-3426)', () => {
+    const TASK = '/projects/p1/tasks/t1/properties'
+    const TASK_CHAT = '/projects/p1/tasks/t1/chat'
+    const { openPushedPath } = require('./annaHomeBridge')
+    const { iframeAppView, openInAnnaAppPane } = require('./annaAppPaneBridge')
+    const { openSearchResultInAnna } = require('./annaSearchResultBridge')
+    const originalWidth = window.innerWidth
+    const composer = () => screen.getByLabelText('Persistent conversation')
+    const escape = (target = document.activeElement) =>
+        act(() => {
+            target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+        })
+    let takeover
+    const TakeoverFixture = () => {
+        takeover = React.useContext(AnnaBrowserTakeoverContext)
+        return null
+    }
+    const Shell = () => (
+        <AnnaShell>
+            <TakeoverFixture />
+            <a href={TASK} data-testid="link">
+                A task link
+            </a>
+            <a href={TASK} data-testid="card" data-anna-activity-link="">
+                An activity card
+            </a>
+            <a href={TASK} data-testid="workflow" data-anna-activity-link="" data-anna-activity-both-path={TASK_CHAT}>
+                A workflow card
+            </a>
+            <a href={`${TASK}?assistant=1`} data-testid="split-link">
+                A link copied from Both
+            </a>
+            <input aria-label="Task title" />
+        </AnnaShell>
+    )
+    const clickOn = testId => act(async () => testContainer.querySelector(`[data-testid="${testId}"]`).click())
+    const settle = () => act(async () => new Promise(resolve => setTimeout(resolve, 20)))
+    const OPENERS = [
+        ['a link', () => clickOn('link')],
+        ['an activity card', () => clickOn('card')],
+        ['a workflow card', () => clickOn('workflow')],
+        ['a link that carries assistant=1', () => clickOn('split-link')],
+        ['a tapped push notification', () => act(async () => openPushedPath(TASK))],
+        ['a pushed path links may not open', () => act(async () => openPushedPath('/projects/p1/wiki/pricing'))],
+        ['a search result', async () => (openSearchResultInAnna(TASK), settle())],
+    ]
+
+    beforeEach(() => {
+        window.innerWidth = 2560
+        setAnnaLayout('chat')
+    })
+    afterEach(() => {
+        window.innerWidth = originalWidth
+        mockWorkspaceState = {}
+        URLTrigger.processUrl.mockReset().mockResolvedValue(undefined)
+        URLTrigger.directProcessUrl.mockReset().mockResolvedValue(undefined)
+    })
+
+    it.each(OPENERS)('%s opens its target over the chat; closing leaves the assistant alone', async (_label, open) => {
+        const unmountsBefore = mockUnmounts
+        render(<Shell />)
+        composer().value = 'Keep my chat draft'
+        await open()
+        expect(URLTrigger.processUrl.mock.calls.length + URLTrigger.directProcessUrl.mock.calls.length).toBe(1)
+        expectScreenPopup()
+        expect(document.querySelector('.anna-stage').contains(document.activeElement)).toBe(true)
+        // Neither a reload nor the next start brings Both either.
+        expect(window.localStorage.getItem('anna-mobile-layout:v1')).toBe('chat')
+        fireEvent.click(screenClose())
+        expect(screenPopupOpen()).toBe(false)
+        expect(shownView()).toBe('chat')
+        expect(document.activeElement).toBe(composer())
+        expect(composer().value).toBe('Keep my chat draft')
+        expect(mockUnmounts).toBe(unmountsBefore)
+    })
+
+    it.each(OPENERS)('%s keeps a Both that was opened by hand', async (_label, open) => {
+        render(<Shell />)
+        fireEvent.click(openBeside())
+        expect(shownView()).toBe('split')
+        expect(window.location.search).toContain('assistant=1')
+        await open()
+        expect(shownView()).toBe('split')
+        expect(screenPopupOpen()).toBe(false)
+        expect(document.querySelector('.anna-stage').hasAttribute('role')).toBe(false)
+        expect(window.location.search).toContain('assistant=1')
+    })
+
+    it('opens an app over the chat and shows Alldone there from the picker, without leaving the assistant', () => {
+        render(<Shell />)
+        act(() => openInAnnaAppPane(iframeAppView('https://alldone.team/x', 'Story Builder')))
+        expectScreenPopup()
+        pickScreen('alldone')
+        expectScreenPopup()
+        expect(selectedSurface()).toBe('alldone')
+    })
+
+    it('hands a login in the shared browser over the chat, and beside it in a Both opened since', () => {
+        render(<Shell />)
+        const approval = approvalId => takeover.open({ approvalId }, {})
+        fireEvent.click(openBeside())
+        act(() => approval('a1'))
+        expect(shownView()).toBe('split')
+        fireEvent.click(screenClose())
+        act(() => approval('a1'))
+        expectScreenPopup()
+        expect(selectedSurface()).toBe('browser')
+        // The page in the browser gets the key.
+        escape(document.querySelector('.anna-stage'))
+        expect(screenPopupOpen()).toBe(true)
+    })
+
+    it('closes by a click beside the popup and by Escape', async () => {
+        render(<Shell />)
+        await clickOn('link')
+        fireEvent.click(document.querySelector('[data-testid="anna-screen-popup-backdrop"]'))
+        expect(screenPopupOpen()).toBe(false)
+        await clickOn('link')
+        escape()
+        expect(screenPopupOpen()).toBe(false)
+        expect(shownView()).toBe('chat')
+    })
+
+    it('leaves Escape to a field being edited and to an open popup of Alldone', async () => {
+        render(<Shell />)
+        await clickOn('link')
+        escape(screen.getByLabelText('Task title'))
+        expect(screenPopupOpen()).toBe(true)
+        mockWorkspaceState = { showFloatPopup: 1 }
+        escape(document.querySelector('.anna-stage'))
+        mockWorkspaceState = { openModals: { m1: true } }
+        escape(document.querySelector('.anna-stage'))
+        expect(screenPopupOpen()).toBe(true)
+        mockWorkspaceState = { showFloatPopup: 0, openModals: {} }
+        escape(document.querySelector('.anna-stage'))
+        expect(screenPopupOpen()).toBe(false)
+    })
+})
+
+describe('Both only opens by its button (folding a phone)', () => {
     const shell = () => document.querySelector('.anna-shell').classList
     const originalMatchMedia = window.matchMedia
     let phone
@@ -2689,15 +2841,14 @@ describe('Both only opens by a click (folding a phone)', () => {
         expect(shownView()).toBe('split')
     })
 
-    it('unfolds a phone to the screen that was in front, in one card, whose X leads to the chat', () => {
+    it('unfolds a phone to the screen that was in front, over the chat, whose X leads to the chat', () => {
         setAnnaMode(false)
         render(content(1))
         fireEvent.click(homeButton())
         chooseSurface('browser')
         setPhone(false)
-        expect(shell().contains('anna-screen-only')).toBe(true)
+        expectScreenPopup()
         expect(selectedSurface()).toBe('browser')
-        expect(window.location.search).toContain('assistant=chat')
         fireEvent.click(screenClose())
         expect(shownView()).toBe('chat')
         expect(openBeside()).toBeTruthy()
@@ -2713,12 +2864,12 @@ describe('Both only opens by a click (folding a phone)', () => {
         expect(shownView()).toBe('split')
     })
 
-    it('opens Alldone beside the chat from the chat', () => {
+    it('opens Alldone over the chat from the chat', () => {
         phone = false
         setAnnaLayout('chat')
         render(content(1))
         fireEvent.click(screen.getByLabelText('Show Alldone with chat'))
-        expect(shownView()).toBe('split')
+        expectScreenPopup()
     })
 })
 
@@ -2782,19 +2933,21 @@ it('keeps the current Alldone page when the chat is left beside a visible screen
     expect(NavigationService.navigate).not.toHaveBeenCalledWith('Root')
 })
 
-it.each(['updates', 'chats'])('opens linked %s activity from chat-only mode inside Alldone', async feature => {
-    setAnnaLayout('chat')
-    const path = `/projects/p1/user/u1/${feature}/followed`
-    render(
-        <AnnaShell>
-            <a href={path}>Activity</a>
-        </AnnaShell>
-    )
-    await act(async () => testContainer.querySelector('a').click())
-    expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, path)
-    expect(document.querySelector('.anna-chat-only')).toBeNull()
-    expect(document.querySelector('.anna-shell').classList.contains('anna-mobile-workspace')).toBe(true)
-})
+it.each(['updates', 'chats'])(
+    'opens linked %s activity from chat-only mode in the popup over the chat',
+    async feature => {
+        setAnnaLayout('chat')
+        const path = `/projects/p1/user/u1/${feature}/followed`
+        render(
+            <AnnaShell>
+                <a href={path}>Activity</a>
+            </AnnaShell>
+        )
+        await act(async () => testContainer.querySelector('a').click())
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, path)
+        expectScreenPopup()
+    }
+)
 
 describe('selected project (AT-2903)', () => {
     const cto = { uid: 'cto', displayName: 'Alldone CTO', photoURL50: 'cto.png' }
@@ -3438,7 +3591,7 @@ describe('opening an activity row (AT-2906)', () => {
         await act(async () => row.click())
         expect(resolveAnnaActivityPath).toHaveBeenCalledWith('/projects/p1/chats/g1/chat')
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/goals/g1/chat')
-        expect(document.querySelector('.anna-chat-only')).toBeNull()
+        expectScreenPopup()
     })
 
     it('says why a missing target cannot open and does not navigate anywhere', async () => {
@@ -3643,12 +3796,12 @@ describe('answering a task chat in its comment popup (AT-3244)', () => {
         await act(async () => document.querySelector('[data-testid="task-chat-popup-open-chat"]').click())
         expect(popup()).toBeNull()
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t1/chat')
-        expect(document.querySelector('.anna-chat-only')).toBeNull()
+        expectScreenPopup()
     })
 })
 
 // AT-3317: the popup sits outside the shell's click capture. A generated task card inside it opens its
-// task the way Anna's links do (beside the chat, or the App view), never the app hidden behind Anna.
+// task the way Anna's links do (over the chat or beside it, or the App view), never the app hidden behind Anna.
 describe('a chat card inside the task chat popup (AT-3317)', () => {
     const popup = () => document.querySelector('[data-testid="task-chat-popup"]')
     const openPopup = async () => {
@@ -3668,14 +3821,14 @@ describe('a chat card inside the task chat popup (AT-3317)', () => {
         URLTrigger.processUrl.mockReset().mockResolvedValue(undefined)
     })
 
-    it('closes the popup and opens the card’s task beside the chat, out of Anna only', async () => {
+    it('closes the popup and opens the card’s task the way Anna links do', async () => {
         await openPopup()
         const card = document.querySelector('[data-testid="task-chat-popup-card"]')
         await act(async () => card.click())
         expect(mockCardOpenerResult).toBe(true)
         expect(popup()).toBeNull()
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, '/projects/p1/tasks/t2/properties')
-        expect(document.querySelector('.anna-chat-only')).toBeNull()
+        expectScreenPopup()
     })
 
     it('leaves a path Anna does not open to the app’s router (and still closes the popup)', async () => {
@@ -3845,19 +3998,19 @@ describe('opening a chat topic card in its comment popup (AT-3252)', () => {
         await act(async () => document.querySelector('[data-testid="task-chat-popup-open-chat"]').click())
         expect(popup()).toBeNull()
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, BRIEFING)
-        expect(document.querySelector('.anna-chat-only')).toBeNull()
+        expectScreenPopup()
     })
 })
 
 // AT-3373: on a phone an artifact's screen replaces the chat, so its activity card opens it in a popup.
-describe('opening an artifact card over the chat on a phone (AT-3373)', () => {
+describe('opening an artifact card over the chat (AT-3373)', () => {
     const ARTIFACT = '/projects/p1/artifacts/art1'
     const originalMatchMedia = window.matchMedia
     const popup = () => document.querySelector('[data-testid="artifact-popup"]')
     const chatShown = () => !document.querySelector('.anna-conversation').hasAttribute('inert')
-    const renderShell = (phone, children) => {
+    const renderShell = (phone, children, layout = 'chat') => {
         window.matchMedia = () => ({ matches: phone, addEventListener: jest.fn(), removeEventListener: jest.fn() })
-        setAnnaLayout('chat')
+        setAnnaLayout(layout)
         render(<AnnaShell>{children}</AnnaShell>)
     }
     const card = (href = ARTIFACT) => (
@@ -3946,8 +4099,25 @@ describe('opening an artifact card over the chat on a phone (AT-3373)', () => {
         expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, `${ARTIFACT}/chat`)
     })
 
+    it('opens it in the popup on a wide desktop too while the chat stands alone (AT-3426)', async () => {
+        renderShell(false, card())
+        await click()
+        expect(popup().getAttribute('data-target')).toBe('p1/art1')
+        expect(shownView()).toBe('chat')
+        expect(screenPopupOpen()).toBe(false)
+        expect(chatShown()).toBe(true)
+        expect(URLTrigger.processUrl).not.toHaveBeenCalled()
+    })
+
+    it('opens it beside the chat in Both', async () => {
+        renderShell(false, card(), 'split')
+        await click()
+        expect(popup()).toBeNull()
+        expect(shownView()).toBe('split')
+        expect(URLTrigger.processUrl).toHaveBeenLastCalledWith({}, ARTIFACT)
+    })
+
     it.each([
-        ['an artifact card on a desktop', false, card(), ARTIFACT],
         ['a card with a message in the artifact chat', true, card(`${ARTIFACT}/chat`), `${ARTIFACT}/chat`],
         ['an artifact link in a message', true, <a href={ARTIFACT}>Artifact</a>, ARTIFACT],
         ['a task card on a phone', true, card('/projects/p1/tasks/t1/properties'), '/projects/p1/tasks/t1/properties'],
@@ -4087,7 +4257,7 @@ describe('an embedded app handed over from its window (AT-2951)', () => {
         expect(getAnnaAppPaneState()).toBe('none')
     })
 
-    it('switches to assistant mode with the app beside the chat', () => {
+    it('switches to assistant mode with the app over the chat', () => {
         setAnnaMode(false)
         render(content(1))
         expect(document.querySelector('.anna-fullscreen')).toBeTruthy()
@@ -4098,8 +4268,7 @@ describe('an embedded app handed over from its window (AT-2951)', () => {
         })
 
         expect(opened).toBe(true)
-        expect(shownView()).toBe('split')
-        expect(window.location.search).toContain('assistant=1')
+        expectScreenPopup()
         expect(selectedSurface()).toBe(`app:iframe:${url}`)
         expect(frame()).toBeTruthy()
         expect(frame().closest('.anna-surface-hidden')).toBeNull()
@@ -4140,11 +4309,11 @@ describe('an embedded app handed over from its window (AT-2951)', () => {
         }
     })
 
-    it('shows an app opened from the chat alone beside it', () => {
+    it('shows an app opened from the chat alone over it', () => {
         render(content(1))
         act(() => setAnnaLayout('chat'))
         act(() => openInAnnaAppPane(iframeAppView(url, 'Story Builder')))
-        expect(shownView()).toBe('split')
+        expectScreenPopup()
         expect(selectedSurface()).toBe(`app:iframe:${url}`)
     })
 
@@ -5033,23 +5202,27 @@ describe('global search over the assistant (AT-3368)', () => {
         expect(document.activeElement).not.toBe(composer())
     })
 
-    it.each(['chat', 'split'])('opens a result beside the chat (from %s) and leaves the focus to it', async layout => {
-        setAnnaLayout(layout)
-        const view = render(content(1))
-        act(() => composer().focus())
-        pressDown(stripSearch())
-        act(() => composer().blur())
-        showSearch(view, true)
-        // Also a route that links in the chat may not open: search built the path itself.
-        expect(openSearchResultInAnna(RESULT)).toBe(true)
-        showSearch(view, false)
-        await settle()
-        expect(URLTrigger.directProcessUrl).toHaveBeenCalledTimes(1)
-        expect(URLTrigger.directProcessUrl.mock.calls[0][1]).toBe(RESULT)
-        expect(shownView()).toBe('split')
-        expect(window.location.search).toContain('assistant=1')
-        expect(document.activeElement).not.toBe(composer())
-    })
+    it.each(['chat', 'split'])(
+        'opens a result where the assistant is (%s) and leaves the focus to it',
+        async layout => {
+            setAnnaLayout(layout)
+            const view = render(content(1))
+            act(() => composer().focus())
+            pressDown(stripSearch())
+            act(() => composer().blur())
+            showSearch(view, true)
+            // Also a route that links in the chat may not open: search built the path itself.
+            expect(openSearchResultInAnna(RESULT)).toBe(true)
+            showSearch(view, false)
+            await settle()
+            expect(URLTrigger.directProcessUrl).toHaveBeenCalledTimes(1)
+            expect(URLTrigger.directProcessUrl.mock.calls[0][1]).toBe(RESULT)
+            expect(shownView()).toBe(layout)
+            expect(screenPopupOpen()).toBe(layout === 'chat')
+            expect(window.location.search).toContain(`assistant=${layout === 'chat' ? 'chat' : '1'}`)
+            expect(document.activeElement).not.toBe(composer())
+        }
+    )
 
     it('brings a result to the front on a phone', () =>
         withPhone(async () => {
@@ -5067,13 +5240,17 @@ describe('global search over the assistant (AT-3368)', () => {
         expect(getSearchResultReloadUrl(RESULT)).toBe(RESULT)
     })
 
-    it('comes back in Both after the page load an archived result needs', () => {
-        setAnnaLayout('chat')
+    it.each([
+        ['split', '1'],
+        // In the app, where the result shows: a page load never turns Both on (AT-3426).
+        ['chat', null],
+    ])('comes back from %s with assistant=%s after the page load an archived result needs', (layout, param) => {
+        setAnnaLayout(layout)
         render(content(1))
         expect(new URL(getSearchResultReloadUrl(RESULT)).pathname).toBe(RESULT)
-        expect(new URL(getSearchResultReloadUrl(RESULT)).searchParams.get('assistant')).toBe('1')
+        expect(new URL(getSearchResultReloadUrl(RESULT)).searchParams.get('assistant')).toBe(param)
         // Asking for the address changes nothing yet.
-        expect(shownView()).toBe('chat')
+        expect(shownView()).toBe(layout)
     })
 
     it('does not let a stored presentation skip the check of its path', async () => {

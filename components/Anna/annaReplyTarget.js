@@ -22,8 +22,9 @@
 //
 // AT-3373 (decided with the product owner, 2026-12-27): on a phone, where a screen replaces the
 // chat, every activity card about an artifact itself ("created artifact", a new version, …) opens the
-// artifact in a popup over the chat (ArtifactPopup). Elsewhere it opens beside the chat as before, and
-// so does a card with a message in the artifact's chat (`…/chat`) everywhere.
+// artifact in a popup over the chat (ArtifactPopup). Since AT-3426 so does the chat alone in a wide window.
+// In Both it opens beside the chat as before. A card with a message in the artifact's chat (`…/chat`)
+// opens that chat's screen everywhere.
 
 const id = '[a-zA-Z0-9_-]{1,200}'
 const TASK_CHAT_PATH = new RegExp(`^/projects/(${id})/tasks/(${id})/chat$`)
@@ -86,13 +87,14 @@ export function getAnnaChatPopupTarget(path, source = {}) {
 }
 
 /**
- * The artifact a click on `path` opens in a popup over the chat, or null to navigate (AT-3373).
+ * The artifact a click on `path` opens in a popup over the chat, or null to navigate (AT-3373, AT-3426).
  * @param {string} path the (resolved) path the link opens
- * @param {{ activityCard?: boolean, phone?: boolean }} source where the link was clicked
+ * @param {{ activityCard?: boolean, overChat?: boolean }} source where the link was clicked; `overChat`: the
+ *        chat stands alone there (a phone, or the assistant alone in a wide window)
  * @returns {{ projectId: string, artifactId: string } | null}
  */
-export function getAnnaArtifactPopupTarget(path, { activityCard = false, phone = false } = {}) {
-    if (!activityCard || !phone) return null
+export function getAnnaArtifactPopupTarget(path, { activityCard = false, overChat = false } = {}) {
+    if (!activityCard || !overChat) return null
     const match = typeof path === 'string' ? path.match(ARTIFACT_PATH) : null
     return match ? { projectId: match[1], artifactId: match[2] } : null
 }

@@ -2978,6 +2978,9 @@
 }
 .anna-chat-only .anna-conversation {
     border-right: 0;
+    /* AT-3426: a popup over the chat (a comment thread, an artifact) has no z-index, so the chat's fade, its
+       round button and its floating pills must not count outside the chat (AT-3373 did this for phones). */
+    isolation: isolate;
 }
 .anna-chat-only .anna-messages {
     padding: 16px 16px 32px;
@@ -3635,6 +3638,33 @@
     .anna-one-card .anna-divider,
     .anna-one-card .anna-conversation::after {
         display: none;
+    }
+    /* AT-3426: with the assistant alone, a screen opened from it is a popup over the chat, which keeps its
+       place behind it. The shell is its own stacking context, so the popovers of Alldone inside the popup,
+       portals in the body without a z-index, still open above it. */
+    .anna-shell.anna-screen-popup {
+        isolation: isolate;
+    }
+    .anna-screen-popup-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: rgba(4, 20, 47, 0.48);
+    }
+    .anna-zoom-active.anna-one-card.anna-chat-only.anna-screen-popup .anna-stage {
+        position: fixed;
+        inset: max(32px, env(safe-area-inset-top, 0px)) max(32px, env(safe-area-inset-right, 0px))
+            max(32px, var(--anna-safe-bottom)) max(32px, env(safe-area-inset-left, 0px));
+        z-index: 51;
+        max-width: 1120px;
+        margin: 0 auto;
+        overflow: hidden;
+        visibility: visible;
+        pointer-events: auto;
+        border: 1px solid var(--anna-border);
+        border-radius: 14px;
+        background: var(--ad-Surface, #ffffff);
+        box-shadow: 0 16px 48px rgba(4, 20, 47, 0.32);
     }
 }
 /* AT-3060: borderless like the phone header's pickers (AT-3056 follow-up): transparent at rest, an

@@ -1058,12 +1058,23 @@ assistant there. No network.
 node browser-tests/at3380/run.js [screenshotDir] [--skip-build]
 ```
 
+### `at3426/` — a click in the assistant alone never opens Both
+
+The real AnnaShell, activity cards, task routes and artifact popup (AT-3373's harness), at 1440, 2560 and 1100px,
+light and dark. A task card opens in a popup over the chat (centred, in front, Alldone's menus above it), the X,
+Escape and a click beside it lead back to the draft, an artifact card opens its popup with nothing of the chat
+over it, and only the round button opens Both, where the same card then opens beside the chat.
+
+```bash
+node browser-tests/at3426/run.js [screenshotDir] [--skip-build]
+```
+
 ### `at3368/` — global search over the assistant
 
 The real AnnaShell, top bars, modal host, search dialog and Alt+F on the `anna-workspace` harness with
 synthetic hits, on two desktop widths, a phone and the Duo's outer size, light and dark: search opens and
 closes over the chat without the shell showing the app for a single frame or the address changing, the
-draft, caret and focus come back, results open in Both (in front on a phone), and the app keeps its own
+draft, caret and focus come back, results open over the chat (beside it in Both, in front on a phone), and the app keeps its own
 search. No network.
 
 ```bash
