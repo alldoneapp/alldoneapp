@@ -1131,6 +1131,15 @@ tokens only (`--anna-neutral` card, `--anna-accent-text` labels). Pinned by the 
 block in `AnnaActivityNotice.test.js`, the AT-3046 case in `AnnaConversation.test.js` and
 `browser-tests/at3046` (dark/light at 300/380/560px).
 
+**One card per object between two messages (AT-3424, 2026-12-30).** Three arrivals on one task (11:20,
+11:34, 11:54) stood as three cards, because `groupAnnaTimeline` joined only neighbours at most 10 minutes
+apart. Asked for by the product owner: one card. The time window is gone, and cards about other objects in
+between no longer split it. The card stands where its newest arrival is and shows that time, the newest
+preview and all labels ("3 Antworten"); it is unread while any of its arrivals is, and ✓✓ reads them all. A
+chat message still ends the run, so nothing moves past a reply; days are separate threads and never join.
+Its React key is its first notice, so it moves instead of being mounted again. Pinned by the AT-3424 cases
+in `annaActivityGroups.test.js` and `AnnaConversation.test.js`.
+
 **Activity cards are marked read in place, and unread is red (AT-3075, 2026-11-17).** Decided with
 the product owner: the unread edge is `--anna-unread` (`UtilityRed200`, the red of the followed
 unread badges that create the rows; the same in light and dark mode), not the link blue, so the
@@ -1299,7 +1308,7 @@ by the AT-3379 case in `AnnaActivityNotice.test.js` and by `browser-tests/at3376
 **A card says who does what, and a VM that waits for the user stands out (AT-3382, 2026-12-28).** Reported with
 IMG_0838: a card named "Anna Alldone" and "Alldone CTO" side by side, and "Claude needs your input before
 continuing" was its muted preview. Checked against that task's documents: `groupAnnaTimeline` had joined
-two arrivals on one object within 10 minutes, the workflow change (the feed's `creatorId` is Anna, 00:10)
+two arrivals on one object (then: within 10 minutes), the workflow change (the feed's `creatorId` is Anna, 00:10)
 and the VM's status comment (its `creatorId` is the task's assistant, the CTO, 00:13), and the header
 listed every distinct `actorName`. Decided with the product owner:
 

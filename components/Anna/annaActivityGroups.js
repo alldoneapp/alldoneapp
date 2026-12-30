@@ -5,7 +5,6 @@ import { getTaskChatPath } from './annaReplyTarget'
 // Activity on one object tends to arrive in bursts: a task completed and a result posted in its
 // chat, a note saved twice within a minute. One row per object keeps every arrival (each is still
 // its own saved notice and its own assistant context entry) but shows the object only once (AT-2906).
-export const ANNA_ACTIVITY_GROUP_WINDOW_MS = 10 * 60 * 1000
 
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,200}$/.test(value)
 
@@ -73,26 +72,25 @@ const objectKey = notice => {
     return object ? `${object.projectId}/${object.objectId}` : `notice/${notice.id}`
 }
 
-// Groups only notices that sit next to each other in the timeline: a message in between ends
-// the group, so the conversation keeps its order and nothing moves past a reply.
-export function groupAnnaTimeline(timeline, windowMs = ANNA_ACTIVITY_GROUP_WINDOW_MS) {
+// One card per object in every run of activity (AT-3424): however far apart the arrivals are, and also
+// with cards about other objects in between. The card stands where its newest arrival is, so the run
+// stays in order of time. A message (or a notice that is no activity) ends the run: the conversation
+// keeps its order and nothing moves past a reply.
+export function groupAnnaTimeline(timeline) {
     const result = []
+    let run = new Map()
     timeline.forEach(entry => {
         if (!entry.notice?.kind) {
+            run = new Map()
             result.push(entry)
             return
         }
-        const previous = result[result.length - 1]
-        const lastNotice = previous?.notices?.[previous.notices.length - 1]
-        if (
-            lastNotice &&
-            objectKey(lastNotice) === objectKey(entry.notice) &&
-            entry.notice.created - lastNotice.created <= windowMs
-        ) {
-            previous.notices.push(entry.notice)
-            return
-        }
-        result.push({ notices: [entry.notice], created: entry.created })
+        const key = objectKey(entry.notice)
+        const earlier = run.get(key)
+        if (earlier) result.splice(result.indexOf(earlier), 1)
+        const group = { notices: [...(earlier?.notices || []), entry.notice], created: entry.created }
+        run.set(key, group)
+        result.push(group)
     })
     return result
 }

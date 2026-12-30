@@ -1377,6 +1377,34 @@ describe('"Unread only" in Assistant mode', () => {
         expect([cards(), texts()]).toEqual([1, ['reply1']])
     })
 
+    it('shows one card per object, and its check marks read every arrival on it (AT-3424)', async () => {
+        const update = (id, objectId, lastChangeDate) => ({
+            id,
+            objectId,
+            objectTypes: 'tasks',
+            lastChangeDate,
+            entryText: 'done',
+        })
+        const hour = 60 * 60 * 1000
+        now.mockReturnValue(3 * hour)
+        mockActivityState = {
+            ...mockActivityState,
+            followedFeedsAmount: 2,
+            followedFeedsData: {
+                p1: [update('a', 'task1', 2000), update('b', 'task2', hour), update('c', 'task1', 2 * hour)],
+            },
+        }
+        render()
+        act(() => jest.advanceTimersByTime(300))
+        const shown = [...container.querySelectorAll('.anna-activity-notice')]
+        expect(shown.map(card => card.dataset.annaActivityCount)).toEqual([undefined, '2'])
+        await act(async () => shown[1].querySelector('.anna-activity-mark-read').click())
+        expect(markAnnaActivityRead.mock.calls.at(-1)[0].map(notice => notice.id)).toEqual([
+            'feed/p1/tasks/task1/a',
+            'feed/p1/tasks/task1/c',
+        ])
+    })
+
     it('ends by itself when nothing is left to show', async () => {
         setUnread({ tasks: ['task1'] })
         await press()

@@ -5,7 +5,6 @@ import {
     getAnnaActivityTarget,
     getAnnaActivityType,
     ANNA_ACTIVITY_TYPES,
-    ANNA_ACTIVITY_GROUP_WINDOW_MS,
     isAnnaActivityInOwnChat,
 } from './annaActivityGroups'
 
@@ -38,24 +37,36 @@ describe('groupAnnaTimeline (AT-2906)', () => {
         ])
     })
 
-    it('never joins across a message, another object or a long pause', () => {
-        const late = 2 + ANNA_ACTIVITY_GROUP_WINDOW_MS + 1
-        expect(
-            shape(
-                groupAnnaTimeline([
-                    feed('a', 1),
-                    message(2),
-                    feed('b', 3),
-                    feed('c', 4, 'note1', 'notes'),
-                    feed('d', late),
-                ])
-            )
-        ).toEqual([
+    it('joins one object however far apart its arrivals are (AT-3424)', () => {
+        const minutes = count => count * 60 * 1000
+        const [card, ...rest] = groupAnnaTimeline([
+            chat('task1', 'a', 0),
+            chat('task1', 'b', minutes(14)),
+            chat('task1', 'c', minutes(300)),
+        ])
+        expect(rest).toEqual([])
+        expect(card.notices.map(notice => notice.id)).toEqual(['chat/p1/task1/a', 'chat/p1/task1/b', 'chat/p1/task1/c'])
+        expect(card.created).toBe(minutes(300))
+    })
+
+    it('joins across cards of other objects, at the place of the newest arrival (AT-3424)', () => {
+        const input = [chat('task1', 'a', 1), chat('task2', 'b', 2), feed('c', 3), chat('task3', 'd', 4)]
+        expect(shape(groupAnnaTimeline(input))).toEqual([
+            ['chat/p1/task2/b'],
+            ['chat/p1/task1/a', 'feed/p1/tasks/task1/c'],
+            ['chat/p1/task3/d'],
+        ])
+    })
+
+    it('never joins across a message or another kind of notice', () => {
+        const looking = { notice: { id: 'look', title: 'Tasks' }, created: 4 }
+        const result = groupAnnaTimeline([feed('a', 1), message(2), feed('b', 3), looking, feed('c', 5)])
+        expect(result.map(entry => entry.notices?.map(notice => notice.id) || 'other')).toEqual([
             ['feed/p1/tasks/task1/a'],
-            'm2',
+            'other',
             ['feed/p1/tasks/task1/b'],
-            ['feed/p1/notes/note1/c'],
-            ['feed/p1/tasks/task1/d'],
+            'other',
+            ['feed/p1/tasks/task1/c'],
         ])
     })
 
