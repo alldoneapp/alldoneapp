@@ -44,10 +44,10 @@ struct TaskListLayout {
         var goalHeader: CGFloat
         /// Of the line that counts the hidden tasks. nil: the list has none.
         var footer: CGFloat?
-        /// Shared by every row, half above and half below it, so that the taps leave no gaps.
-        var rowSpacing: CGFloat
-        /// What the row spacing may grow to when the list leaves room.
-        var maxRowSpacing: CGFloat
+        /// Shows the hierarchy: once above a task, twice above a goal, three times above a project. On top of the gaps.
+        var spacing: CGFloat
+        /// What the spacing may grow to when the list leaves room.
+        var maxSpacing: CGFloat
         /// Above every project but the first one of a column.
         var projectGap: CGFloat
         /// Above everything else that follows something in a column.
@@ -59,7 +59,7 @@ struct TaskListLayout {
     let columns: [[TaskListBlock]]
     /// Open tasks that are not shown.
     let hidden: Int
-    /// With the row spacing that fills the height.
+    /// With the spacing that fills the height.
     let metrics: Metrics
 
     private struct Entry {
@@ -111,15 +111,18 @@ struct TaskListLayout {
         self.metrics = metrics
     }
 
-    /// Room for less than one more task goes between the rows.
+    /// Room for less than one more task goes between the rows, in the proportions of the hierarchy.
     private static func spread(_ columns: [[TaskListBlock]], height: CGFloat, metrics: Metrics) -> Metrics {
         var spread = metrics
-        spread.rowSpacing = metrics.maxRowSpacing
+        spread.spacing = metrics.maxSpacing
+        var wider = metrics
+        wider.spacing += 1
         for blocks in columns {
-            let rows = CGFloat(blocks.reduce(0) { $0 + rowCount(of: $1) })
-            // The first row has no half above it.
-            let fitting = metrics.rowSpacing + (height - self.height(of: blocks, metrics: metrics)) / (rows - 0.5)
-            spread.rowSpacing = min(spread.rowSpacing, max(metrics.rowSpacing, fitting))
+            let used = self.height(of: blocks, metrics: metrics)
+            // At least 1, as a column starts with a project and ends with a task.
+            let perPoint = self.height(of: blocks, metrics: wider) - used
+            let fitting = metrics.spacing + (height - used) / perPoint
+            spread.spacing = min(spread.spacing, max(metrics.spacing, fitting))
         }
         return spread
     }
@@ -150,19 +153,15 @@ struct TaskListLayout {
     static func gap(above block: TaskListBlock, isFirst: Bool, metrics: Metrics) -> CGFloat {
         if isFirst { return 0 }
         switch block.content {
-        case .project: return metrics.projectGap
-        default: return metrics.gap
+        case .project: return metrics.projectGap + 3 * metrics.spacing
+        case .groupHeader: return metrics.gap + 2 * metrics.spacing
+        case .section: return metrics.gap
+        case .tasks: return metrics.gap + metrics.spacing
         }
     }
 
-    private static func rowCount(of block: TaskListBlock) -> Int {
-        guard case let .tasks(group) = block.content else { return 1 }
-        return group.tasks.count + (group.header == nil ? 0 : 1)
-    }
-
-    /// Without the half spacing above the first row, which the view leaves out too.
     private static func height(of blocks: [TaskListBlock], metrics: Metrics) -> CGFloat {
-        blocks.enumerated().reduce(-metrics.rowSpacing / 2) { total, item in
+        blocks.enumerated().reduce(0) { total, item in
             let content: CGFloat
             switch item.element.content {
             case .project:
@@ -172,11 +171,10 @@ struct TaskListLayout {
             case .groupHeader:
                 content = metrics.goalHeader
             case let .tasks(group):
-                content = CGFloat(group.tasks.count) * metrics.task
+                content = CGFloat(group.tasks.count) * metrics.task + CGFloat(group.tasks.count - 1) * metrics.spacing
                     + (group.header == nil ? 0 : metrics.goalHeader + 2 * metrics.framePadding)
             }
-            return total + content + CGFloat(rowCount(of: item.element)) * metrics.rowSpacing
-                + gap(above: item.element, isFirst: item.offset == 0, metrics: metrics)
+            return total + content + gap(above: item.element, isFirst: item.offset == 0, metrics: metrics)
         }
     }
 

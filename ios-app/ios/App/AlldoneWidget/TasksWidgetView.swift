@@ -277,9 +277,9 @@ private struct TaskList: View {
             sectionHeader: headerHeight,
             goalHeader: isCompact ? headerHeight - 3 : headerHeight,
             footer: isCompact ? nil : footerHeight,
-            rowSpacing: isCompact ? 4 : 0,
-            maxRowSpacing: isCompact ? 8 : 0,
-            projectGap: isCompact ? 4 : 14,
+            spacing: isCompact ? 3 : 0,
+            maxSpacing: isCompact ? 6 : 0,
+            projectGap: isCompact ? 0 : 14,
             gap: isCompact ? 0 : 5,
             framePadding: 3
         )
@@ -318,7 +318,6 @@ private struct TaskList: View {
                             .padding(.leading, layout.columns.isEmpty ? 0 : TaskRow.titleInset)
                     }
                 }
-                .padding(.top, -layout.metrics.rowSpacing / 2)
             }
         }
     }
@@ -335,17 +334,15 @@ private struct TaskList: View {
     @ViewBuilder private func view(for block: TaskListBlock, metrics: TaskListLayout.Metrics) -> some View {
         switch block.content {
         case let .project(project, section):
-            ProjectHeader(project: project, section: section, isCompact: isCompact)
-                .frame(height: metrics.projectHeader)
-                .padding(.vertical, metrics.rowSpacing / 2)
+            ProjectHeader(project: project, section: section, isCompact: isCompact).frame(height: metrics.projectHeader)
         case let .section(type):
             Text(sectionTitle(type))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(height: metrics.sectionHeader + metrics.rowSpacing)
+                .frame(height: metrics.sectionHeader)
         case let .groupHeader(header):
-            GroupTitle(header: header).frame(height: metrics.goalHeader + metrics.rowSpacing)
+            GroupTitle(header: header).frame(height: metrics.goalHeader)
         case let .tasks(group):
             TaskGroupView(group: group, metrics: metrics)
         }
@@ -402,7 +399,7 @@ private struct TaskGroupView: View {
     var body: some View {
         if let header = group.header {
             VStack(alignment: .leading, spacing: 0) {
-                GroupTitle(header: header).frame(height: metrics.goalHeader + metrics.rowSpacing)
+                GroupTitle(header: header).frame(height: metrics.goalHeader)
                 rows
             }
             .padding(.vertical, metrics.framePadding)
@@ -420,9 +417,11 @@ private struct TaskGroupView: View {
         VStack(spacing: 0) {
             // A task id is unique in its project only, and a group belongs to one project.
             ForEach(group.tasks) { task in
-                TaskRow(task: task, projectId: group.projectId).frame(height: metrics.task + metrics.rowSpacing)
+                TaskRow(task: task, projectId: group.projectId).frame(height: metrics.task + metrics.spacing)
             }
         }
+        // The rows share the spacing between them, so that taps leave no gaps; outside it is not theirs.
+        .padding(.vertical, -metrics.spacing / 2)
     }
 }
 
