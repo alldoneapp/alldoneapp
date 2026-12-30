@@ -208,6 +208,12 @@ describe('phones and browsers (PT-5882)', () => {
         })
     })
 
+    test('name the task of a reminder as the app shows it', async () => {
+        const body = 'P\n  ✔ Call @SamM2mVOSjAVPPKweLHill#uid-1 #ai#0070E0 https://example.com/a\n alert time reached'
+        await processPushNotifications([{ ...reminder, body }])
+        expect(mockSendDevicePush.mock.calls[0][1]).toMatchObject({ subtitle: 'Call @Sam Hill #ai example.com…' })
+    })
+
     test('come before WhatsApp, which marks the comment as read', async () => {
         const fresh = { ...comment, messageTimestamp: now - 5000 }
         const older = { ...comment, id: 'c2', messageTimestamp: now - 45000 }

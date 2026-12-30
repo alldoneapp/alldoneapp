@@ -25,6 +25,9 @@ Rules of the bundling:
   failed send is not repeated.
 - The project is the title, the task or chat the subtitle (decided by Karsten, 2026-12-29). The service worker
   shows the FCM field `type` as the title.
+- Names and texts are plain text, made by `functions/shared/plainText.js` (also used by the widget and the watch):
+  mentions, hashtags and files become their words, Markdown signs go, and a link shows the title of its task or
+  note, or only the domain when the recipient may not see it. A new kind of tag in the app needs a case there.
 - A task reminder has its own push, so its update (`alert time reached`) is left out of the queue.
 
 **`pushNotifications` documents now only feed WhatsApp and reminders.** A delivered WhatsApp message deletes

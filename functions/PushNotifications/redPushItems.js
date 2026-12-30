@@ -2,7 +2,8 @@
 
 const { canAccessObject, getObjectDocPath, isProjectMemberData } = require('../shared/privacyAccess')
 const { chatCommentTextForReaders } = require('../Assistant/chatUi/chatUiText')
-const { cleanTextMetaData, removeFormatTagsFromText, stripMarkdownForPreview } = require('../Utils/parseTextUtils')
+const { loadLinkTitles, renderPlainText } = require('../shared/plainText')
+const { getBaseUrl } = require('../Utils/HelperFunctionsCloud')
 
 // What a red item says in a push notification (PT-5882), read at the time of sending with the access the
 // recipient has now.
@@ -22,13 +23,24 @@ const FEED_PATHS = {
     topics: (projectId, id) => `/projects/${projectId}/chats/${id}/chat`,
 }
 
-function toPlainText(value, maxLength) {
-    const text = stripMarkdownForPreview(cleanTextMetaData(removeFormatTagsFromText(String(value || '')), true))
-    return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text
-}
+const NO_LINKS = { titles: new Map(), appBaseUrl: '' }
 
-const nameOf = object =>
-    toPlainText(object?.extendedName || object?.name || object?.title || object?.displayName, MAX_NAME_LENGTH)
+const getRawName = object => object?.extendedName || object?.name || object?.title || object?.displayName || ''
+const toName = (raw, links = NO_LINKS) => renderPlainText(raw, { links, maxLength: MAX_NAME_LENGTH }).text
+const nameOf = object => toName(getRawName(object))
+
+/** The object's name and the text as the app shows them: mentions, links, hashtags and files as words. */
+async function toPlainTexts(read, user, object, rawText) {
+    const rawName = getRawName(object)
+    const db = {
+        doc: path => ({ get: () => read(path).then(data => ({ exists: !!data, data: () => data })) }),
+    }
+    const links = await loadLinkTitles(db, user.uid, [rawName, rawText], getBaseUrl())
+    return {
+        objectName: toName(rawName, links),
+        text: renderPlainText(rawText, { links, maxLength: MAX_TEXT_LENGTH, isMarkdown: true }).text,
+    }
+}
 
 /** Reads every document at most once, for all recipients of one run. */
 function createReader(db) {
@@ -73,11 +85,10 @@ async function readRedMessage(read, user, { projectId, commentId }) {
         isMessage: !gmailData,
         list: 'chats',
         objectId: chatId,
-        objectName: nameOf(chat),
+        ...(await toPlainTexts(read, user, chat, chatCommentTextForReaders(comment, user.uid))),
         author: gmailData
-            ? toPlainText(gmailData.fromName || gmailData.fromEmail, MAX_NAME_LENGTH)
+            ? toName(gmailData.fromName || gmailData.fromEmail)
             : await getAuthorName(read, projectId, comment.creatorId, comment.fromAssistant),
-        text: toPlainText(chatCommentTextForReaders(comment, user.uid), MAX_TEXT_LENGTH),
         path: `/projects/${projectId}/${chatType === 'topics' ? 'chats' : chatType}/${chatId}/chat`,
     }
 }
@@ -99,9 +110,8 @@ async function readRedUpdate(read, user, { projectId, objectType, objectId, feed
         isMessage: false,
         list: 'updates',
         objectId,
-        objectName: nameOf(object),
+        ...(await toPlainTexts(read, user, object, feed.entryText)),
         author: await getAuthorName(read, projectId, feed.creatorId, false),
-        text: toPlainText(feed.entryText, MAX_TEXT_LENGTH),
         path: FEED_PATHS[objectType]?.(projectId, objectId) || '/updates/followed',
     }
 }

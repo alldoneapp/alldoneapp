@@ -45,7 +45,7 @@ const TASK_FIELDS = [
     'recurrenceOriginalDueDate',
 ]
 
-const { loadLinkTitles, renderPlainText } = require('./plainText')
+const { loadLinkTitles, renderPlainText } = require('../shared/plainText')
 const {
     mint: mintIosWidgetToken,
     revoke: revokeIosWidgetToken,

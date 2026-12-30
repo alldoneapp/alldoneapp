@@ -114,6 +114,29 @@ describe('messages', () => {
         expect(waiting()).toEqual([])
     })
 
+    it('show links, mentions, hashtags, files and Markdown as words', async () => {
+        db.store.set('items/p1/tasks/t9', { extendedName: 'Angebot schreiben', isPrivate: false })
+        const link = 'https://my.alldone.app/projects/p1/tasks/t9/properties'
+        const file = 'EbDsQTD14ahtSR5https://x.y/fEbDsQTD14ahtSR5plan.pdfEbDsQTD14ahtSR5false'
+        const commentText = `## Ergebnis\n- ${link}\n- (@KarstenM2mVOSjAVPPKweLWysk#u1) #neu#0070E0\n${file} https://www.example.com/a?b=1`
+        await addMessage('c1', { comment: { commentText }, chat: { title: `Zu ${link}` } })
+        await deliver()
+        expect(sent()[0]).toMatchObject({
+            subtitle: 'Zu Angebot schreiben',
+            body: 'Dana: Ergebnis • Angebot schreiben • (@Karsten Wysk) #neu plan.pdf example.com…',
+        })
+    })
+
+    it('never name what a link hides from the recipient', async () => {
+        db.store.set('items/p1/tasks/t8', { name: 'Geheim 1', isPrivate: true, userId: 'u2', isPublicFor: ['u2'] })
+        db.store.set('projects/p2', { name: 'Fremd', userIds: ['u2'] })
+        db.store.set('items/p2/tasks/t9', { name: 'Geheim 2', isPublicFor: PUBLIC })
+        const commentText = ['p1/tasks/t8', 'p2/tasks/t9'].map(id => `https://my.alldone.app/projects/${id}`).join(' ')
+        await addMessage('c1', { comment: { commentText } })
+        await deliver()
+        expect(sent()[0].body).toBe('Dana: my.alldone.app… my.alldone.app…')
+    })
+
     it('name the assistant and open a topic as a chat', async () => {
         await addMessage('c1', { chatType: 'topics', comment: { creatorId: 'anna', fromAssistant: true } })
         await deliver()

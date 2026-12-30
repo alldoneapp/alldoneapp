@@ -1,6 +1,6 @@
 'use strict'
 
-// Widgets and the Apple Watch app draw plain text. The app stores mentions, uploads, hashtags and links as
+// Widgets, the Apple Watch app and push notifications show plain text. The app stores mentions, uploads, hashtags and links as
 // tokens and URLs and draws them as tags; here they become the words a person reads on those tags.
 
 const {
@@ -84,13 +84,36 @@ function renderMarkdownLink(isImage, label, url, links) {
     return tag('link', words && !/^(https?:\/\/|www\.)/i.test(words) ? words : urlWords(url, links))
 }
 
+// Lines without words: the fence of a code block, a horizontal rule, the line under a table's header.
+const WORDLESS_LINES = [
+    /^[^\S\n]*```[\w+#-]*[^\S\n]*(\n|$)/gm,
+    /^[^\S\n]*([-*_])(?:[^\S\n]*\1){2,}[^\S\n]*(\n|$)/gm,
+    /^[^\S\n]*\|?(?:[^\S\n]*:?-+:?[^\S\n]*\|)+(?:[^\S\n]*:?-+:?)?[^\S\n]*(\n|$)/gm,
+]
+const TABLE_ROW = /^[^\S\n]*\|(.*)\|[^\S\n]*$/gm
+const PAIRED_SIGNS = new RegExp(`(${TAG.source})|\\*\\*|__|~~|\`+`, 'g')
+// *one* or _one_, not 2 * 3 or snake_case.
+const EMPHASIS = new RegExp(
+    `(${TAG.source})|(?<![\\p{L}\\p{N}*_])([*_])(?=\\S)([^*_\\n]+)(?<=\\S)\\2(?![\\p{L}\\p{N}*_])`,
+    'gu'
+)
+
 /** The assistant's Markdown signs go. What a tag says stays as it is. */
 const stripMarkdown = text =>
-    text
+    WORDLESS_LINES.reduce((rest, line) => rest.replace(line, ''), text)
         .replace(/\[(quote|header)\]/g, '')
         .replace(/^[^\S\n]*(#{1,6}|>)\s+/gm, '')
+        .replace(/^[^\S\n]*[-*+]\s+\[([ x])\]\s+/gim, (match, mark) => (mark === ' ' ? '☐ ' : '☑ '))
         .replace(/^[^\S\n]*[-*+]\s+/gm, '• ')
-        .replace(new RegExp(`(${TAG.source})|\\*\\*|__|\`+`, 'g'), (match, wholeTag) => wholeTag || '')
+        .replace(TABLE_ROW, (match, cells) =>
+            cells
+                .split('|')
+                .map(cell => cell.trim())
+                .filter(Boolean)
+                .join(' · ')
+        )
+        .replace(PAIRED_SIGNS, (match, wholeTag) => wholeTag || '')
+        .replace(EMPHASIS, (match, wholeTag, sign, words) => wholeTag || words)
 
 function toParts(text) {
     return text
@@ -138,10 +161,13 @@ function renderPlainText(raw, { links, maxLength, keepLines = false, isMarkdown 
 }
 
 /** The titles of the tasks, notes … that these texts link to, as far as the user may see them. */
-async function loadLinkTitles(db, userId, texts) {
-    const { getAppBaseUrl } = require('../MenubarApp/menubarApp').__private__
+async function loadLinkTitles(
+    db,
+    userId,
+    texts,
+    appBaseUrl = require('../MenubarApp/menubarApp').__private__.getAppBaseUrl()
+) {
     const { resolveMenubarRichTextLinks } = require('../MenubarApp/menubarRichText')
-    const appBaseUrl = getAppBaseUrl()
     const titles = new Map()
     try {
         const urls = texts
@@ -154,7 +180,7 @@ async function loadLinkTitles(db, userId, texts) {
         resolved.forEach(({ url, title }) => titles.set(url, title))
     } catch (error) {
         // The links then show their domain.
-        console.warn('iosWidgetTasks: link titles unavailable', { error: error.message })
+        console.warn('plainText: link titles unavailable', { error: error.message })
     }
     return { titles, appBaseUrl }
 }

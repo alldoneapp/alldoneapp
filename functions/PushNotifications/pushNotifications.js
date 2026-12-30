@@ -10,6 +10,8 @@ const {
 const TwilioWhatsAppService = require('../Services/TwilioWhatsAppService')
 const { ALERT_NOTIFICATION_TYPE } = require('../Tasks/reminderChannels')
 const { MCP_CHANNEL } = require('../shared/mcpActor')
+const { loadLinkTitles, renderPlainText } = require('../shared/plainText')
+const { getBaseUrl } = require('../Utils/HelperFunctionsCloud')
 const { sendDevicePush } = require('./devicePush')
 
 // The notifications here carry comments and updates to WhatsApp. On phones and in browsers these come from the
@@ -17,6 +19,7 @@ const { sendDevicePush } = require('./devicePush')
 
 // A delivered WhatsApp message marks its comment as read, and the push for the same comment must come first.
 const WHATSAPP_DELAY_MS = 30 * 1000
+const MAX_NAME_LENGTH = 120
 
 const getUsersMap = async userIds => {
     const promises = []
@@ -61,14 +64,19 @@ const getSafe = (val, fallback) => (val && typeof val === 'string' ? val : fallb
 const sendReminder = async (notification, usersMap) => {
     const { projectName, objectName, updateText } = parsePushBody(notification.body)
     const { userIds, projectId, chatId, link } = notification
-    const message = {
-        title: projectName || objectName,
-        subtitle: projectName ? objectName : '',
-        body: updateText,
-        link,
-        threadId: `${projectId}/${chatId}`,
-    }
-    await Promise.all(userIds.map(userId => sendDevicePush(usersMap[userId], message)))
+    await Promise.all(
+        userIds.map(async userId => {
+            const links = await loadLinkTitles(admin.firestore(), userId, [objectName], getBaseUrl())
+            const name = renderPlainText(objectName, { links, maxLength: MAX_NAME_LENGTH }).text
+            await sendDevicePush(usersMap[userId], {
+                title: projectName || name,
+                subtitle: projectName ? name : '',
+                body: updateText,
+                link,
+                threadId: `${projectId}/${chatId}`,
+            })
+        })
+    )
 }
 
 const sendWhatsAppForNotifications = async (notifications, usersMap) => {

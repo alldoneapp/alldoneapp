@@ -11,7 +11,7 @@ const tags = raw => (render(raw).parts || []).filter(({ kind }) => kind).map(({ 
 const ATTACHMENT = 'EbDsQTD14ahtSR5'
 const IMAGE = 'O2TI5plHBf1QfdY'
 
-describe('text for the widgets and the watch', () => {
+describe('text for the widgets, the watch and push notifications', () => {
     it.each([
         ['@SamM2mVOSjAVPPKweLHill#uid-1', '@Sam Hill'],
         ['hi (@SamM2mVOSjAVPPKweLHill#uid-1), bye', 'hi (@Sam Hill), bye'],
@@ -54,6 +54,22 @@ describe('text for the widgets and the watch', () => {
             'Plan\n\n• @Sam Hill: Ship it\n• example.com'
         )
         expect(message('a < b and c > d <b>e</b>')).toBe('a < b and c > d e')
+    })
+
+    it.each([
+        ['*one* and _two_, ***three*** ~~four~~', 'one and two, three four'],
+        ['2 * 3 * 4, snake_case_name and *.js', '2 * 3 * 4, snake_case_name and *.js'],
+        [`*see ${TASK_URL}*`, 'see Ship it'],
+        ['- [ ] open\n- [x] done', '☐ open\n☑ done'],
+        ['above\n\n---\nbelow', 'above\n\nbelow'],
+        ['| Name | Value |\n|:---|---:|\n| a | **1** |', 'Name · Value\na · 1'],
+        ['Run `npm test`:\n```js\nrun(a || b)\n```', 'Run npm test:\nrun(a || b)'],
+    ])('Markdown: %s', (raw, text) => expect(message(raw)).toBe(text))
+
+    it('stays fast with a long text full of signs', () => {
+        const start = Date.now()
+        for (const sign of ['*', '_a', '|-', '- ', '`', '[(', '*a ']) message(sign.repeat(20000))
+        expect(Date.now() - start).toBeLessThan(3000)
     })
 
     it('shortens text and parts alike, and has no parts without a tag', () => {
