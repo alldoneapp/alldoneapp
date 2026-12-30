@@ -251,6 +251,10 @@ async function verifyOneSignature({ field, fields, body, resolveTxt, now }) {
         .map(name => name.trim().toLowerCase())
         .filter(Boolean)
     if (!signedNames.includes('from')) return fail('permerror', 'From header is not signed')
+    // A signature covers the last From header only, so one added above it would go unnoticed.
+    if (fields.filter(candidate => candidate.name === 'from').length > 1) {
+        return fail('permerror', 'more than one From header')
+    }
     if (tags.i) {
         const identityDomain = tags.i.slice(tags.i.lastIndexOf('@') + 1).toLowerCase()
         if (identityDomain !== domain && !identityDomain.endsWith(`.${domain}`)) {

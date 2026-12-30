@@ -2,13 +2,18 @@
 
 const {
     LEGACY_WORKER_GRACE_UNTIL_MS,
-    evaluateSenderAuthentication,
+    evaluateSenderAuthentication: evaluate,
     isAlignedDomain,
+    readFromHeaderAddress,
 } = require('./emailSenderAuthentication')
 
 const verdict = (dkim = [], spf = null) => ({ version: 1, dkim, spf })
 const rsa = (domain, result = 'pass', keyBits = 2048) => ({ domain, algorithm: 'rsa-sha256', result, keyBits })
 const ed25519 = (domain, result = 'pass') => ({ domain, algorithm: 'ed25519-sha256', result })
+
+// Mail whose From header names the envelope sender, unless a test says otherwise.
+const evaluateSenderAuthentication = (payload, options) =>
+    evaluate({ headers: { from: `Sender <${payload.fromEmail}>` }, ...payload }, options)
 
 describe('evaluateSenderAuthentication (NV-06)', () => {
     test('accepts a verified DKIM signature aligned with the envelope sender', () => {
@@ -142,5 +147,46 @@ describe('evaluateSenderAuthentication (NV-06)', () => {
         expect(isAlignedDomain('notexample.com', 'example.com')).toBe(false)
         expect(isAlignedDomain('bob.github.io', 'alice.github.io')).toBe(false)
         expect(isAlignedDomain('com', 'example.com')).toBe(false)
+    })
+
+    // Everybody with an address at a freemail provider gets a valid signature of its domain.
+    test('refuses a domain proof when From names another address than the envelope sender', () => {
+        const proofs = [verdict([rsa('example.com')]), verdict([], { result: 'pass', domain: 'example.com' })]
+        for (const senderAuthentication of proofs) {
+            const check = headers => evaluate({ fromEmail: 'victim@example.com', headers, senderAuthentication })
+            expect(check({ from: 'Victim <Victim@Example.com>' }).authenticated).toBe(true)
+            expect(check({ from: 'attacker@example.com' })).toEqual({
+                authenticated: false,
+                reason: 'from_header_mismatch',
+            })
+            for (const headers of [undefined, {}, { from: '' }, { from: 'victim@example.com, attacker@example.com' }]) {
+                expect(check(headers)).toEqual({ authenticated: false, reason: 'from_header_unreadable' })
+            }
+        }
+    })
+
+    test.each([
+        ['a@x.test', 'a@x.test'],
+        ['<A@X.test>', 'a@x.test'],
+        ['Wysk, Karsten <a@x.test>', 'a@x.test'],
+        ['a@x.test <a@x.test>', 'a@x.test'],
+        ['=?UTF-8?Q?J=C3=B6rg?= <a@x.test>', 'a@x.test'],
+        // The display name and comments are free text and never name the sender.
+        ['"victim@x.test" <a@x.test>', 'a@x.test'],
+        ['"x \\" <victim@x.test>" <a@x.test>', 'a@x.test'],
+        ['a@x.test (victim@x.test (nested))', 'a@x.test'],
+        // Anything that could be read in two ways names nobody.
+        ['victim@x.test <a@x.test>', ''],
+        ['<victim@x.test> <a@x.test>', ''],
+        ['victim@x.test " <a@x.test>', ''],
+        ['victim@x.test ( <a@x.test>', ''],
+        ['victim@x.test ) <a@x.test>', ''],
+        ['Karsten', ''],
+    ])('reads the From header %s', (from, expected) => {
+        expect(readFromHeaderAddress({ from })).toBe(expected)
+    })
+
+    test('two From headers under differently cased names are two addresses', () => {
+        expect(readFromHeaderAddress({ From: 'a@x.test', from: 'victim@x.test' })).toBe('')
     })
 })

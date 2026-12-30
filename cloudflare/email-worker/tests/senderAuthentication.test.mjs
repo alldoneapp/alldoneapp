@@ -166,6 +166,15 @@ async function run() {
         assert.equal(results[0].result, 'permerror')
     }
 
+    // A second From header above the signed one leaves the signature valid but names somebody else.
+    {
+        const signature = signMessage({ headers: baseHeaders, body: baseBody, domain: 'example.com', selector: 'rsa' })
+        const headers = ['From: other@example.com', ...baseHeaders]
+        const results = await verify(buildRaw({ headers, body: baseBody, signatureLines: [signature] }))
+        assert.equal(results[0].result, 'permerror')
+        assert.equal(results[0].reason, 'more than one From header')
+    }
+
     // The payload carries the per-signature results; an attacker's own valid signature is reported
     // under the attacker's domain, which Cloud Functions then refuse as unaligned.
     {

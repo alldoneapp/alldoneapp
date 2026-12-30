@@ -15,6 +15,11 @@
 // A valid signature from some OTHER domain proves nothing about the sender: anybody can sign mail
 // with their own domain's key and put a victim's address in MAIL FROM.
 //
+// Both proofs name a DOMAIN, not a person: at a freemail provider everybody gets a valid signature of
+// that domain. Somebody could therefore take a mail that Gmail signed for their own address and
+// deliver it with another Gmail user's address in MAIL FROM. So the From header, which the signature
+// covers and the provider writes, must also name exactly the envelope sender.
+//
 // Only an rsa-sha256 signature counts as proof (AT-3205). The worker still verifies ed25519-sha256
 // (RFC 8463), but after the NSA advisory of 2026-12-01 a 256-bit elliptic curve may be weaker than
 // assumed, and a forged Ed25519 signature for a domain would let anybody act as its users. Domains
@@ -65,7 +70,60 @@ function keyBitsOf(signature) {
     return Number.isFinite(bits) && bits > 0 ? bits : null
 }
 
-function evaluateSenderAuthentication(payload = {}, { now = Date.now() } = {}) {
+// Drops quoted strings and (nested) comments, whose text is free: `"<victim@x>" <attacker@x>` is mail
+// from the attacker. Returns null when either is left open.
+function stripQuotedText(value) {
+    let out = ''
+    let quoted = false
+    let commentDepth = 0
+    for (let index = 0; index < value.length; index += 1) {
+        const char = value[index]
+        if (char === '\\' && (quoted || commentDepth)) index += 1
+        else if (quoted) quoted = char !== '"'
+        else if (char === '(') commentDepth += 1
+        else if (char === ')') {
+            if (!commentDepth) return null
+            commentDepth -= 1
+            out += ' '
+        } else if (commentDepth) continue
+        else if (char === '"') {
+            quoted = true
+            out += ' '
+        } else out += char
+    }
+    return quoted || commentDepth ? null : out
+}
+
+// The one address the From header names, or '' when it names none, several, or cannot be read. Several
+// From headers arrive joined by a comma, so they count as several addresses.
+function readFromHeaderAddress(headers) {
+    const values = Object.entries(headers || {})
+        .filter(([name]) => name.toLowerCase() === 'from')
+        .map(([, value]) => String(value || ''))
+    const text = stripQuotedText(values.join(', '))
+    if (!text) return ''
+    const addresses = new Set((text.match(/[^\s<>,;:]+@[^\s<>,;:]+/g) || []).map(address => address.toLowerCase()))
+    return addresses.size === 1 ? [...addresses][0] : ''
+}
+
+function evaluateSenderAuthentication(payload = {}, options = {}) {
+    const domainProof = evaluateSenderDomain(payload, options)
+    if (!domainProof.authenticated || domainProof.legacy) return domainProof
+
+    const fromAddress = readFromHeaderAddress(payload.headers)
+    if (!fromAddress) return { authenticated: false, reason: 'from_header_unreadable' }
+    if (
+        fromAddress !==
+        String(payload.fromEmail || '')
+            .trim()
+            .toLowerCase()
+    ) {
+        return { authenticated: false, reason: 'from_header_mismatch' }
+    }
+    return domainProof
+}
+
+function evaluateSenderDomain(payload, { now = Date.now() } = {}) {
     const senderDomain = domainOf(payload.fromEmail)
     const verdict = payload.senderAuthentication
     if (!senderDomain) return { authenticated: false, reason: 'no_sender_domain' }
@@ -128,5 +186,6 @@ module.exports = {
     LEGACY_WORKER_GRACE_UNTIL_MS,
     PROOF_DKIM_ALGORITHMS,
     isAlignedDomain,
+    readFromHeaderAddress,
     evaluateSenderAuthentication,
 }

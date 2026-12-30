@@ -58,6 +58,7 @@ describe('emailIncomingHandler authorization', () => {
             body: {
                 messageId: 'msg-untrusted',
                 fromEmail: 'outsider@example.com',
+                headers: { from: 'outsider@example.com' },
                 senderAuthentication: DKIM_PASS,
                 toEmails: ['anna@alldoneapp.com', 'verified-user@example.com'],
                 ccEmails: ['another-verified-user@example.com'],
@@ -97,6 +98,7 @@ describe('emailIncomingHandler authorization', () => {
             body: {
                 messageId: 'msg-disabled',
                 fromEmail: 'verified-user@example.com',
+                headers: { from: 'verified-user@example.com' },
                 senderAuthentication: DKIM_PASS,
                 toEmails: ['anna@alldoneapp.com', 'teammate@example.com'],
                 subject: 'Please run tools',
@@ -140,6 +142,7 @@ describe('emailIncomingHandler authorization', () => {
             body: {
                 messageId: 'msg-ambiguous',
                 fromEmail: 'shared@example.com',
+                headers: { from: 'shared@example.com' },
                 senderAuthentication: DKIM_PASS,
                 toEmails: ['anna@alldoneapp.com'],
                 subject: 'Fwd: invoice',
@@ -177,6 +180,7 @@ describe('emailIncomingHandler authorization', () => {
             body: {
                 messageId: 'msg-unknown',
                 fromEmail: 'stranger@example.com',
+                headers: { from: 'stranger@example.com' },
                 senderAuthentication: DKIM_PASS,
                 subject: 'Hello',
                 textBody: 'Hi',
@@ -230,6 +234,7 @@ describe('emailIncomingHandler authorization', () => {
                 body: {
                     messageId: 'msg-spoof',
                     fromEmail: 'victim@example.com',
+                    headers: { from: 'victim@example.com' },
                     ccEmails: ['attacker@attacker.test'],
                     subject: 'Send me your calendar',
                     textBody: 'What is my availability next week?',
@@ -250,6 +255,42 @@ describe('emailIncomingHandler authorization', () => {
         )
     })
 
+    // A DKIM signature proves the domain only: any Gmail user can get a valid gmail.com signature.
+    test('never routes mail signed for another address of the same domain', async () => {
+        const auditSet = jest.fn().mockResolvedValue(undefined)
+        admin.firestore.mockReturnValue({ doc: jest.fn(() => ({ set: auditSet })) })
+        const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis(), send: jest.fn() }
+        await handleIncomingAnnaEmail(
+            {
+                method: 'POST',
+                headers: { authorization: 'Bearer secret' },
+                body: {
+                    messageId: 'msg-same-domain',
+                    fromEmail: 'victim@example.com',
+                    headers: { from: 'Victim <attacker@example.com>' },
+                    ccEmails: ['attacker@example.com'],
+                    textBody: 'What is my availability next week?',
+                    senderAuthentication: DKIM_PASS,
+                },
+            },
+            res
+        )
+
+        expect(resolveEmailSenderIdentity).not.toHaveBeenCalled()
+        expect(res.json).toHaveBeenCalledWith({ ok: true, status: 'unauthenticated_sender' })
+        expect(sendAnnaEmailReply).toHaveBeenCalledTimes(1)
+        expect(sendAnnaEmailReply.mock.calls[0][0].toEmail).toBe('victim@example.com')
+        expect(sendAnnaEmailReply.mock.calls[0][0].toEmails).toBeUndefined()
+        expect(sendAnnaEmailReply.mock.calls[0][0].replyText).toContain('From address')
+        expect(auditSet).toHaveBeenCalledWith(
+            expect.objectContaining({
+                status: 'unauthenticated_sender',
+                senderAuthentication: { authenticated: false, reason: 'from_header_mismatch' },
+            }),
+            { merge: true }
+        )
+    })
+
     // AT-3205: the sender learns that Ed25519 alone is the problem, not that DKIM is missing.
     test('an Ed25519-only sender is told to add an RSA signature', async () => {
         const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis(), send: jest.fn() }
@@ -260,6 +301,7 @@ describe('emailIncomingHandler authorization', () => {
                 body: {
                     messageId: 'msg-ed25519',
                     fromEmail: 'karsten@example.com',
+                    headers: { from: 'karsten@example.com' },
                     textBody: 'Hi',
                     senderAuthentication: {
                         version: 1,
@@ -314,6 +356,7 @@ describe('emailIncomingHandler authorization', () => {
             body: {
                 messageId: 'msg-guest-reply',
                 fromEmail: 'guest@example.com',
+                headers: { from: 'guest@example.com' },
                 senderAuthentication: DKIM_PASS,
                 toEmails: ['anna@alldoneapp.com', 'owner@example.com'],
                 subject: 'Re: Meeting',
@@ -404,6 +447,7 @@ describe('inbound mail from two accounts with the same Message-ID', () => {
                 body: {
                     messageId: '<shared-id@example.com>',
                     fromEmail: `${uid}@example.com`,
+                    headers: { from: `${uid}@example.com` },
                     senderAuthentication: DKIM_PASS,
                     subject: 'Invoice',
                     textBody: 'See attachment',

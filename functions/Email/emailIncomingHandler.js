@@ -53,8 +53,9 @@ async function handleIncomingAnnaEmail(req, res) {
         }
 
         // NV-06: the envelope sender is only a claim. It names an account only when the worker found
-        // a DKIM signature aligned with that sender's domain (or a trusted SPF pass); otherwise the
-        // mail is handled like mail from an unknown sender and reaches no assistant.
+        // a DKIM signature aligned with that sender's domain (or a trusted SPF pass) and the From
+        // header names the same address; otherwise the mail is handled like mail from an unknown
+        // sender and reaches no assistant.
         const senderAuthentication = evaluateSenderAuthentication(payload)
         if (senderAuthentication.legacy) {
             console.warn('Email Channel: worker sent no sender verdict; accepted during the rollout grace period', {
@@ -62,12 +63,7 @@ async function handleIncomingAnnaEmail(req, res) {
             })
         }
         if (!senderAuthentication.authenticated) {
-            await replySafely(
-                payload,
-                senderAuthentication.reason === 'dkim_algorithm_not_accepted'
-                    ? `I couldn't verify that this email really comes from ${payload.fromEmail}, so I didn't act on it. Its only DKIM signature from the sender's own domain uses Ed25519, which Anna does not accept on its own; ask your email administrator to also sign with an RSA key of 2048 bits or more.`
-                    : `I couldn't verify that this email really comes from ${payload.fromEmail}, so I didn't act on it. Anna only accepts mail that carries a valid DKIM signature from the sender's own domain; ask your email administrator to enable DKIM signing for it.`
-            )
+            await replySafely(payload, buildUnauthenticatedSenderReply(payload.fromEmail, senderAuthentication.reason))
             await upsertAuditRecord(null, payload.messageId, {
                 status: 'unauthenticated_sender',
                 fromEmail: payload.fromEmail,
@@ -375,6 +371,17 @@ async function upsertAuditRecord(userId, messageId, patch = {}) {
             },
             { merge: true }
         )
+}
+
+function buildUnauthenticatedSenderReply(fromEmail, reason) {
+    const intro = `I couldn't verify that this email really comes from ${fromEmail}, so I didn't act on it.`
+    if (reason === 'dkim_algorithm_not_accepted') {
+        return `${intro} Its only DKIM signature from the sender's own domain uses Ed25519, which Anna does not accept on its own; ask your email administrator to also sign with an RSA key of 2048 bits or more.`
+    }
+    if (reason === 'from_header_mismatch' || reason === 'from_header_unreadable') {
+        return `${intro} Its From address is not the address it was sent with, as with a "Send mail as" alias. Please write from your own address. If you didn't send this email, somebody may have tried to write to Anna in your name.`
+    }
+    return `${intro} Anna only accepts mail that carries a valid DKIM signature from the sender's own domain; ask your email administrator to enable DKIM signing for it.`
 }
 
 async function replySafely(payload, replyText) {

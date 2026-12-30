@@ -1049,6 +1049,18 @@ the functions log `Email Channel: sender proven by DKIM` with the strongest alig
 `keyBits` needs the worker redeployed (`wrangler deploy`); the Ed25519 rule needs only the functions,
 since the worker has always sent `algorithm`.
 
+**The proof covers the address, not only the domain (2026-12-30).** DKIM and SPF name a domain, and at
+Gmail or Outlook everybody has a valid signature of it: a mail that Gmail signed for the attacker,
+delivered with `MAIL FROM: <victim@gmail.com>`, was routed to the victim's account. After the domain
+proof, `evaluateSenderAuthentication` therefore requires the From header (signed, and written by the
+provider) to name exactly the envelope sender; otherwise the reason is `from_header_mismatch` or
+`from_header_unreadable`. `readFromHeaderAddress` ignores quoted names and comments and gives up when
+more than one address is left. The functions read From out of `payload.headers`, which every deployed
+worker sends, so this part needs no worker deploy. The worker additionally refuses a message with more
+than one From header, because a signature covers only the last one; that part needs `wrangler deploy`.
+Consequence: mail sent through a "Send mail as" alias (From differs from the envelope) is refused with
+a reply that says so.
+
 ## `users/{uid}.email` is not an identity another system may trust (AT-2908)
 
 alldone.team identifies an alldone.app account by the email address we hand it: embedded tools
