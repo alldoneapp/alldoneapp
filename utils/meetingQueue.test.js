@@ -143,7 +143,15 @@ describe('a recording that was finished before it came here', () => {
         expect(run.transcribeRecording).toHaveBeenCalledTimes(1)
         expect(run.transcribeRecording.mock.calls[0][1].map(({ sequence }) => sequence)).toEqual([0, 1, 2])
         expect(run.persist.mock.calls).toEqual([
-            [{ id: 's:transcript', sessionId: 's', text: 'All of it', delta: [{ insert: 'All of it' }] }],
+            [
+                {
+                    id: 's:transcript',
+                    owner: 'u:n',
+                    sessionId: 's',
+                    text: 'All of it',
+                    delta: [{ insert: 'All of it' }],
+                },
+            ],
         ])
         expect(run.finishSession).toHaveBeenCalledTimes(1)
         expect(run.rows.size).toBe(0)

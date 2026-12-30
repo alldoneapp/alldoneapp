@@ -865,6 +865,8 @@ the queue above and then calls `recover`.
 - **Audio on the server**: `meetingRecordings/{uid}/{sessionId}/` in the default bucket, which no Storage rule opens to
   clients. Deleted once the transcript is stored, else after 3 days (`cleanupExpiredDictationSamples`).
 - Such text has no caret: `insertMeetingTranscript` starts a new line at the end of the note.
+- The transcript entry carries the `owner` of its recording. Without it the open editor refused the text
+  (`persistMeetingChunk` in `NotesEditorView.js`) and the note waited until it was closed (2026-12-30).
 - The web recorder is unchanged: it writes live at the caret, without speakers. The Mac app uses another engine
   (ElevenLabs or local), so the text itself can differ.
 - Deepgram reports the languages of `multi` in `alternatives[0].languages`, not on the channel, and leaves them out

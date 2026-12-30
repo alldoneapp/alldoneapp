@@ -243,9 +243,15 @@ the thread body on purpose. Pinned by `UnreadMessageRow.test.js` and `unreadMess
 open chat took 3 x 32px + 8px of a ~390px screen; the message wrapped into a narrow column and the
 sender + tag (both `flexShrink: 0`) ran under the archive icon. With `smallScreenNavigation` the
 actions are one column at the top right (`actionsMobile`), each still a 32 x 32 touch target, and
-the tag may shrink with "..." (`tagMobile`; the chat title that gives way on desktop is hidden on a
-phone). Desktop is unchanged. These are the per-message actions, not the project line's header
-buttons. Pinned by the AT-3107 block in `UnreadMessageRow.test.js`.
+the tag may shrink with "..." (`tagMobile`). Desktop is unchanged. These are the per-message actions,
+not the project line's header buttons. Pinned by the AT-3107 block in `UnreadMessageRow.test.js`.
+
+**Every row names its object, on a phone too (2026-12-30).** The chat title (the name of the task,
+note, topic, ...) used to be hidden on a phone, so a row said who wrote but not about what. It now has
+its own line there, between the sender and the message, with the object's icon (`getChatIcon`) and at
+most two lines; desktop keeps it in the sender line. Shown as plain text (`cleanTextMetaData`) and
+read out in the accessibility label. Emails in a "Daily emails" or "Daily ads" topic show none: the
+tag already says it. Pinned by the "name of the object" block in `UnreadMessageRow.test.js`.
 
 **Where a tag comes from.** "Needs action" is not a tag: an actionable email becomes a task and an
 email that needs a reply goes to Messages (UNIFIED_INBOX_PLAN.md), so an unread email comment is

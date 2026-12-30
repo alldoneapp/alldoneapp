@@ -42,7 +42,12 @@ struct TaskListLayout {
         var projectHeader: CGFloat
         var sectionHeader: CGFloat
         var goalHeader: CGFloat
-        var footer: CGFloat
+        /// Of the line that counts the hidden tasks. nil: the list has none.
+        var footer: CGFloat?
+        /// Shared by every row, half above and half below it, so that the taps leave no gaps.
+        var rowSpacing: CGFloat
+        /// What the row spacing may grow to when the list leaves room.
+        var maxRowSpacing: CGFloat
         /// Above every project but the first one of a column.
         var projectGap: CGFloat
         /// Above everything else that follows something in a column.
@@ -54,6 +59,8 @@ struct TaskListLayout {
     let columns: [[TaskListBlock]]
     /// Open tasks that are not shown.
     let hidden: Int
+    /// With the row spacing that fills the height.
+    let metrics: Metrics
 
     private struct Entry {
         let project: WidgetProject
@@ -86,7 +93,7 @@ struct TaskListLayout {
         for amount in stride(from: entries.count, to: 0, by: -1) {
             let start = min(focus, entries.count - amount)
             let hidden = max(0, snapshot.openToday - amount)
-            let available = height - (hidden > 0 ? metrics.footer : 0)
+            let available = height - (hidden > 0 ? metrics.footer ?? 0 : 0)
             let packed = Self.pack(
                 Array(entries[start..<(start + amount)]),
                 height: available, columnCount: columnCount, isCompact: isCompact, metrics: metrics
@@ -95,11 +102,26 @@ struct TaskListLayout {
             if let columns = packed ?? (amount == 1 ? [Self.blocks(for: entries[start], after: nil, isCompact: isCompact)] : nil) {
                 self.columns = columns
                 self.hidden = hidden
+                self.metrics = Self.spread(columns, height: available, metrics: metrics)
                 return
             }
         }
         columns = []
         hidden = snapshot.openToday
+        self.metrics = metrics
+    }
+
+    /// Room for less than one more task goes between the rows.
+    private static func spread(_ columns: [[TaskListBlock]], height: CGFloat, metrics: Metrics) -> Metrics {
+        var spread = metrics
+        spread.rowSpacing = metrics.maxRowSpacing
+        for blocks in columns {
+            let rows = CGFloat(blocks.reduce(0) { $0 + rowCount(of: $1) })
+            // The first row has no half above it.
+            let fitting = metrics.rowSpacing + (height - self.height(of: blocks, metrics: metrics)) / (rows - 0.5)
+            spread.rowSpacing = min(spread.rowSpacing, max(metrics.rowSpacing, fitting))
+        }
+        return spread
     }
 
     /// nil when the entries need more than the columns have.
@@ -133,8 +155,14 @@ struct TaskListLayout {
         }
     }
 
+    private static func rowCount(of block: TaskListBlock) -> Int {
+        guard case let .tasks(group) = block.content else { return 1 }
+        return group.tasks.count + (group.header == nil ? 0 : 1)
+    }
+
+    /// Without the half spacing above the first row, which the view leaves out too.
     private static func height(of blocks: [TaskListBlock], metrics: Metrics) -> CGFloat {
-        blocks.enumerated().reduce(0) { total, item in
+        blocks.enumerated().reduce(-metrics.rowSpacing / 2) { total, item in
             let content: CGFloat
             switch item.element.content {
             case .project:
@@ -147,7 +175,8 @@ struct TaskListLayout {
                 content = CGFloat(group.tasks.count) * metrics.task
                     + (group.header == nil ? 0 : metrics.goalHeader + 2 * metrics.framePadding)
             }
-            return total + content + gap(above: item.element, isFirst: item.offset == 0, metrics: metrics)
+            return total + content + CGFloat(rowCount(of: item.element)) * metrics.rowSpacing
+                + gap(above: item.element, isFirst: item.offset == 0, metrics: metrics)
         }
     }
 

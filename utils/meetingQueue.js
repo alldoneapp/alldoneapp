@@ -126,7 +126,9 @@ export async function drainMeetingQueue({
                 await queue.put(end)
             }
             if (!isActive()) return false
-            await writeToNote({ id: `${end.sessionId}:transcript`, sessionId: end.sessionId, ...end.transcript })
+            // The open editor takes only text of its own user and note, so the owner travels along.
+            const { owner, sessionId, transcript } = end
+            await writeToNote({ id: `${sessionId}:transcript`, owner, sessionId, ...transcript })
             end.written = true
             await queue.put(end)
         }

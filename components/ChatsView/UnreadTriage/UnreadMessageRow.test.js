@@ -3,7 +3,7 @@
  */
 
 import React from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import renderer, { act } from 'react-test-renderer'
 
 import UnreadMessageRow, { UNREAD_SUMMARY_WORD_STYLE } from './UnreadMessageRow'
@@ -30,7 +30,7 @@ jest.mock('../../../utils/backends/Chats/markChatCommentsAsRead', () => ({
 jest.mock('../../../i18n/TranslationService', () => ({
     translate: (key, vars = {}) => (key === 'Actor via MCP client' ? `${vars.name} (via ${vars.client})` : key),
 }))
-jest.mock('../Utils/ChatHelper', () => ({ onOpenChat: jest.fn() }))
+jest.mock('../Utils/ChatHelper', () => ({ onOpenChat: jest.fn(), getChatIcon: () => 'check-square' }))
 jest.mock('../../TaskListView/EmailLine/emailLineHelper', () => ({ openUrlInNewTab: jest.fn() }))
 jest.mock('../../UIComponents/FloatModals/DateFormatPickerModal', () => ({
     getDateFormat: () => 'DD.MM.YYYY',
@@ -152,6 +152,52 @@ describe.each([
         const json = JSON.stringify(tree.toJSON())
         expect(json).toContain('Karsten Wysk (via Claude)')
         expect(json).toContain('https://example.com/karsten.png')
+    })
+})
+
+// Without the name of the task, note or topic a row says who wrote, but not about what.
+describe('the name of the object a message belongs to', () => {
+    const render = ({ mobile, title, isEmail = false }) => {
+        const [row] = buildUnreadRows('project-1', [{ ...chat, title }], { [chat.id]: [message] })
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <UnreadMessageRow projectId="project-1" row={{ ...row, isEmail }} accessGranted mobile={mobile} />
+            )
+        })
+        return tree
+    }
+    const titleLines = tree =>
+        tree.root.findAll(node => node.type === View && node.props.testID === 'unread-row-title-c-long')
+    const label = tree =>
+        tree.root.find(node => node.props.testID === 'unread-row-c-long' && node.props.onPress).props.accessibilityLabel
+
+    it('has its own line on a phone, at most two lines high', () => {
+        const tree = render({ mobile: true, title: chat.title })
+        expect(titleLines(tree)).toHaveLength(1)
+        const text = titleLines(tree)[0].find(node => node.type === Text)
+        expect(text.props.children).toBe(chat.title)
+        expect(text.props.numberOfLines).toBe(2)
+    })
+
+    it('stays in the sender line on a desktop', () => {
+        const tree = render({ mobile: false, title: chat.title })
+        expect(titleLines(tree)).toHaveLength(0)
+        expect(tree.root.findAll(node => node.type === Text && node.props.children === chat.title)).toHaveLength(1)
+    })
+
+    it.each([true, false])('is part of the accessibility label (mobile: %s)', mobile => {
+        expect(label(render({ mobile, title: chat.title }))).toContain(`${chat.title}: `)
+    })
+
+    it('leaves no empty line for a chat without a title', () => {
+        expect(titleLines(render({ mobile: true, title: '' }))).toHaveLength(0)
+    })
+
+    it.each(['Daily emails 30.12.2026', 'Daily ads 30.12.2026'])('is left out for an email in "%s"', title => {
+        const tree = render({ mobile: true, title, isEmail: true })
+        expect(titleLines(tree)).toHaveLength(0)
+        expect(label(tree)).not.toContain(title)
     })
 })
 
