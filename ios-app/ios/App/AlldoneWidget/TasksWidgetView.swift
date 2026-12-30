@@ -268,14 +268,17 @@ private struct TaskList: View {
     @ScaledMetric(relativeTo: .caption) private var headerHeight: CGFloat = 19
     @ScaledMetric(relativeTo: .caption) private var footerHeight: CGFloat = 18
 
-    /// The medium widget is tighter, so that a goal's own row costs as few tasks as possible (AT-3409).
+    /// The medium widget has lower rows, so that a goal's own row costs as few tasks as possible (AT-3409). It does
+    /// not count the hidden tasks, as the number beside the list says enough; that height goes between the rows.
     private var metrics: TaskListLayout.Metrics {
         .init(
             task: isCompact ? taskHeight - 2 : taskHeight,
             projectHeader: isCompact ? headerHeight : projectHeight,
             sectionHeader: headerHeight,
             goalHeader: isCompact ? headerHeight - 3 : headerHeight,
-            footer: footerHeight,
+            footer: isCompact ? nil : footerHeight,
+            rowSpacing: isCompact ? 4 : 0,
+            maxRowSpacing: isCompact ? 8 : 0,
             projectGap: isCompact ? 4 : 14,
             gap: isCompact ? 0 : 5,
             framePadding: 3
@@ -302,12 +305,12 @@ private struct TaskList: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top, spacing: 20) {
                         ForEach(Array(layout.columns.enumerated()), id: \.offset) { _, blocks in
-                            column(blocks).frame(maxWidth: .infinity, alignment: .top)
+                            column(blocks, metrics: layout.metrics).frame(maxWidth: .infinity, alignment: .top)
                         }
                         // One filled column keeps its half of the width.
                         if layout.columns.count < columnCount { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                     }
-                    if layout.hidden > 0 {
+                    if layout.hidden > 0, metrics.footer != nil {
                         Text("\(layout.hidden) more")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -315,31 +318,34 @@ private struct TaskList: View {
                             .padding(.leading, layout.columns.isEmpty ? 0 : TaskRow.titleInset)
                     }
                 }
+                .padding(.top, -layout.metrics.rowSpacing / 2)
             }
         }
     }
 
-    private func column(_ blocks: [TaskListBlock]) -> some View {
+    private func column(_ blocks: [TaskListBlock], metrics: TaskListLayout.Metrics) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
-                view(for: block)
+                view(for: block, metrics: metrics)
                     .padding(.top, TaskListLayout.gap(above: block, isFirst: index == 0, metrics: metrics))
             }
         }
     }
 
-    @ViewBuilder private func view(for block: TaskListBlock) -> some View {
+    @ViewBuilder private func view(for block: TaskListBlock, metrics: TaskListLayout.Metrics) -> some View {
         switch block.content {
         case let .project(project, section):
-            ProjectHeader(project: project, section: section, isCompact: isCompact).frame(height: metrics.projectHeader)
+            ProjectHeader(project: project, section: section, isCompact: isCompact)
+                .frame(height: metrics.projectHeader)
+                .padding(.vertical, metrics.rowSpacing / 2)
         case let .section(type):
             Text(sectionTitle(type))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(height: metrics.sectionHeader)
+                .frame(height: metrics.sectionHeader + metrics.rowSpacing)
         case let .groupHeader(header):
-            GroupTitle(header: header).frame(height: metrics.goalHeader)
+            GroupTitle(header: header).frame(height: metrics.goalHeader + metrics.rowSpacing)
         case let .tasks(group):
             TaskGroupView(group: group, metrics: metrics)
         }
@@ -396,7 +402,7 @@ private struct TaskGroupView: View {
     var body: some View {
         if let header = group.header {
             VStack(alignment: .leading, spacing: 0) {
-                GroupTitle(header: header).frame(height: metrics.goalHeader)
+                GroupTitle(header: header).frame(height: metrics.goalHeader + metrics.rowSpacing)
                 rows
             }
             .padding(.vertical, metrics.framePadding)
@@ -414,7 +420,7 @@ private struct TaskGroupView: View {
         VStack(spacing: 0) {
             // A task id is unique in its project only, and a group belongs to one project.
             ForEach(group.tasks) { task in
-                TaskRow(task: task, projectId: group.projectId).frame(height: metrics.task)
+                TaskRow(task: task, projectId: group.projectId).frame(height: metrics.task + metrics.rowSpacing)
             }
         }
     }
