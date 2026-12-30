@@ -1,6 +1,7 @@
 const REDACTED_FILE_BASE64_PLACEHOLDER = '[omitted from conversation; preserved for the next external tool call]'
 const { compactTaskListing } = require('./taskListingContext')
 const { compactGoalListing } = require('./goalListingContext')
+const { compactUpdateListing } = require('../shared/updateListing')
 const { isDeepStrictEqual } = require('node:util')
 const { fitToolResultToBudget, measureChars } = require('./toolResultFit')
 const MAX_TOOL_RESULT_CONTEXT_CHARS = 40000
@@ -223,6 +224,9 @@ function enforceToolResultContextCeiling(toolName, toolResult) {
     }
     if (toolName === 'get_goals' && Array.isArray(toolResult?.goals)) {
         return compactGoalListing(toolResult, MAX_TOOL_RESULT_CONTEXT_CHARS)
+    }
+    if (toolName === 'get_updates' && Array.isArray(toolResult?.updates)) {
+        return compactUpdateListing(toolResult, MAX_TOOL_RESULT_CONTEXT_CHARS)
     }
 
     // Shorten long strings before dropping list items, so every record keeps its ids and short

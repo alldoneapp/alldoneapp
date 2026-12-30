@@ -15320,7 +15320,7 @@ async function addBaseInstructions(
     if (Array.isArray(allowedTools) && allowedTools.includes('get_updates')) {
         messages.push([
             'system',
-            'When using get_updates for personal activity questions such as "what did I do?", pass actor="current_user". For project or shared recaps with actor="all", only say "you did" when creatorIsRequestingUser is true; otherwise name creatorName/creatorId as the actor.',
+            'When using get_updates for personal activity questions such as "what did I do?", pass actor="current_user". For project or shared recaps with actor="all", only say "you did" when creatorIsRequestingUser is true; otherwise name creatorName/creatorId as the actor. For an overview across projects call get_updates once with allProjects: it returns every project with its changes. Do not call it again per project, with another limit or with other object types to fill in an overview; answer from the one result, pick what matters most, and say how many more changes there are when omittedCount or hasMore shows some. Call it for a single project only when the user asks about that project.',
         ])
     }
     if (Array.isArray(allowedTools) && allowedTools.includes(UPDATE_PROJECT_DESCRIPTION_TOOL_KEY)) {

@@ -716,6 +716,8 @@ describe('Get updates assistant tool schema', () => {
         expect(toolSchemas.get_updates.function.description).toContain('activity feed')
         expect(toolSchemas.get_updates.function.description).toContain('creatorIsRequestingUser')
         expect(toolSchemas.get_updates.function.description).toContain('use get_chats')
+        // An overview is one call (2026-12-30: about 50 calls, per project and with ever smaller limits).
+        expect(toolSchemas.get_updates.function.description).toContain('do not repeat it per project')
     })
 })
 

@@ -530,6 +530,16 @@ has, with `lastScreenedAt`. Whether the model then says it is up to the rule in 
 is not. Pinned by `knowledgeRecentNews.test.js` and the AT-3408 tests in `knowledgeBaseAssistant.test.js`,
 `UpdateRetrievalService.test.js` and `assistantHelper.test.js`.
 
+**An overview is one `get_updates` call, and titles are never cut (2026-12-30).** The test call after that
+fix read out task titles ending in the middle of a word. The feed came as one row per event: a week over
+13 projects was over the 40,000-character ceiling, quiet projects fell out of the limit, and Anna asked
+again per project, about 50 lookups up to `MAX_RESEARCH_CALLS`, after which every result kept 800 bytes.
+`shared/updateListing.js` now returns one entry per object (latest event, up to two `earlierEvents`,
+`eventCount`), `limit` counts objects, each project gets its newest entries first, and `queriedProjects`
+carries `updatedObjects`. `compactUpdateListing` shortens such a result everywhere (per-result ceiling,
+research guard, call records): details go first, then whole entries, counted in `omittedCount`. The tool
+description and the base instruction ask for a single call. Pinned by `updateListing.test.js`.
+
 **Asked for external news, the wikis come before the web (2026-12-30).** With the above live, Karsten asked
 on a call for news from outside that fits his projects. Anna started four web searches in the same step as
 two wiki indexes; when he asked whether that was not in the project wiki, she denied it without a lookup.

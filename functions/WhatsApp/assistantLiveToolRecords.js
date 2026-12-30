@@ -8,6 +8,7 @@
 // in place, and the wiki's external news is kept ahead of the long lists around it.
 
 const { fitToolResultToBudget, measureChars, isPlainObject } = require('../Assistant/toolResultFit')
+const { compactUpdateListing } = require('../shared/updateListing')
 const { EXTERNAL_NEWS_RULE } = require('../KnowledgeBase/knowledgeRecentNews')
 
 const LIVE_TOOL_RECORDS_MAX_CHARS = 24000
@@ -51,6 +52,11 @@ function excerpt(value, budget) {
 
 function fit(value, budget) {
     if (measureChars(value) <= budget) return value
+    // Task and note titles stay whole; entries that do not fit are left out and counted.
+    if (isPlainObject(value) && Array.isArray(value.updates)) {
+        const listing = compactUpdateListing(value, budget, { measure: measureChars })
+        if (measureChars(listing) <= budget) return listing
+    }
     return fitToolResultToBudget(value, budget, { measure: measureChars }) || excerpt(value, budget)
 }
 

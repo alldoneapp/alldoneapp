@@ -4,10 +4,13 @@ const moment = require('moment-timezone')
 
 const { ProjectService } = require('./ProjectService')
 const { TaskRetrievalService } = require('./TaskRetrievalService')
+const { groupUpdatesByObject, toUpdateEntry, selectAcrossProjects } = require('./updateListing')
 
 const FEED_PUBLIC_FOR_ALL = 0
 const DEFAULT_UPDATE_LIMIT = 100
 const MAX_UPDATE_LIMIT = 500
+// The limit counts objects; an object usually has several feed events.
+const EVENTS_PER_OBJECT = 3
 const { FEED_ARTIFACT_TYPES: ARTIFACT_FEED_TYPES } = require('../Feeds/FeedsConstants')
 const VALID_OBJECT_TYPES = [
     'tasks',
@@ -425,13 +428,16 @@ class UpdateRetrievalService {
         const db = this.options.database
         const objectRefs = []
         const objectKeys = []
+        const seenObjectKeys = new Set()
         const creatorRefs = []
         const creatorIds = []
 
         updates.forEach(update => {
-            if (update.objectType && update.objectId) {
+            const objectKey = `${update.projectId}/${update.objectType}/${update.objectId}`
+            if (update.objectType && update.objectId && !seenObjectKeys.has(objectKey)) {
+                seenObjectKeys.add(objectKey)
                 objectRefs.push(db.doc(getObjectTitleDocPath(update)))
-                objectKeys.push(`${update.projectId}/${update.objectType}/${update.objectId}`)
+                objectKeys.push(objectKey)
             }
 
             if (update.creatorId && !creatorIds.includes(update.creatorId)) {
@@ -516,6 +522,8 @@ class UpdateRetrievalService {
             return {
                 updates: [],
                 count: 0,
+                totalCount: 0,
+                hasMore: false,
                 appliedFilters: {
                     allProjects,
                     projectId: targetProject ? targetProject.id : params.currentProjectId || null,
@@ -532,7 +540,7 @@ class UpdateRetrievalService {
             }
         }
 
-        const perProjectLimit = limit
+        const perProjectLimit = Math.min(limit * EVENTS_PER_OBJECT, MAX_UPDATE_LIMIT)
         // What the user did, or updates of one object type, is not a question about what is new around a
         // project (AT-3408).
         const externalNewsPromise =
@@ -552,17 +560,26 @@ class UpdateRetrievalService {
                     perProjectLimit,
                     actor
                 ).get()
-                return snapshot.docs.map(doc => this.mapUpdate(doc, project, userId))
+                const events = snapshot.docs
+                    .map(doc => this.mapUpdate(doc, project, userId))
+                    .filter(
+                        update => !objectTypes || update.objectType === null || objectTypes.includes(update.objectType)
+                    )
+                return {
+                    project,
+                    groups: groupUpdatesByObject(events),
+                    mayHaveMore: snapshot.docs.length >= perProjectLimit,
+                }
             })
         )
 
-        let updates = projectResults.flat()
-        if (objectTypes) {
-            updates = updates.filter(update => update.objectType === null || objectTypes.includes(update.objectType))
-        }
-
-        updates = updates.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit)
-        updates = await this.enrichUpdates(updates)
+        const groups = projectResults.flatMap(result => result.groups)
+        const selected = selectAcrossProjects(groups, limit)
+        const enriched = await this.enrichUpdates(selected.flatMap(group => group.events))
+        let position = 0
+        const updates = selected.map(group =>
+            toUpdateEntry({ ...group, events: enriched.slice(position, (position += group.events.length)) })
+        )
         const externalNews = await externalNewsPromise
 
         return {
@@ -570,6 +587,8 @@ class UpdateRetrievalService {
             ...(externalNews ? { externalNews } : {}),
             updates,
             count: updates.length,
+            totalCount: groups.length,
+            hasMore: groups.length > updates.length || projectResults.some(result => result.mayHaveMore),
             appliedFilters: {
                 allProjects,
                 projectId: targetProject ? targetProject.id : !allProjects ? params.currentProjectId || null : null,
@@ -582,10 +601,12 @@ class UpdateRetrievalService {
                 includeArchived: params.includeArchived === true,
                 includeCommunity: params.includeCommunity === true,
             },
-            queriedProjects: targetProjects.map(project => ({
+            // updatedObjects: 0 answers "anything new there?" without another call for that project.
+            queriedProjects: projectResults.map(({ project, groups: projectGroups }) => ({
                 id: project.id,
                 name: project.name || project.id,
                 type: project.projectType || project.type || 'regular',
+                updatedObjects: projectGroups.length,
             })),
         }
     }

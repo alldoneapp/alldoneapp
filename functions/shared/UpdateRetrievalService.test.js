@@ -294,29 +294,23 @@ describe('UpdateRetrievalService', () => {
         expect(result.count).toBe(2)
         expect(result.updates).toEqual([
             {
-                id: 'feed-task-new',
                 projectId: 'project-1',
                 projectName: 'Operations',
                 objectType: 'tasks',
                 objectId: 'task-1',
                 objectTitle: 'Launch checklist',
-                eventType: 'FEED_TASK_UPDATED',
                 eventText: 'updated task',
-                creatorId: 'creator-1',
                 creatorName: 'Alice Example',
                 creatorIsRequestingUser: false,
                 updatedAt: Date.UTC(2026, 3, 14, 10, 0, 0),
             },
             {
-                id: 'feed-note',
                 projectId: 'project-2',
                 projectName: 'Marketing',
                 objectType: 'notes',
                 objectId: 'note-1',
                 objectTitle: 'Campaign notes',
-                eventType: 'FEED_NOTE_UPDATED',
                 eventText: 'updated note',
-                creatorId: 'creator-2',
                 creatorName: 'Bob Example',
                 creatorIsRequestingUser: false,
                 updatedAt: Date.UTC(2026, 3, 13, 9, 0, 0),
@@ -330,6 +324,62 @@ describe('UpdateRetrievalService', () => {
             limit: 10,
         })
         expect(result.queriedProjects.map(project => project.id)).toEqual(['project-1', 'project-2'])
+        expect(result).toMatchObject({ totalCount: 2, hasMore: false })
+    })
+
+    // 2026-12-30: an overview was one row per event, so busy projects pushed quiet ones out of the limit
+    // and Anna asked again for every project.
+    test('returns one entry per object and represents every project within the limit', async () => {
+        const event = (id, objectId, minute, creatorId, entryText) => ({
+            id,
+            data: {
+                type: 'FEED_TASK_UPDATED',
+                entryText,
+                objectId,
+                creatorId,
+                lastChangeDate: Date.UTC(2026, 3, 14, 11, minute, 0),
+                isPublicFor: [0],
+            },
+        })
+        const service = createService({
+            feedsByProject: {
+                'project-1': [
+                    event('e1', 'busy', 1, 'creator-1', 'created task'),
+                    event('e2', 'busy', 2, 'user-1', 'commented'),
+                    event('e3', 'busy', 3, 'user-1', 'commented'),
+                    event('e4', 'busy', 4, 'creator-1', 'checked task as Done'),
+                    ...[5, 6, 7, 8, 9].map(minute => event(`f${minute}`, `t${minute}`, minute, 'creator-1', 'x')),
+                ],
+                'project-2': [baseFeedsByProject['project-2'][0]],
+            },
+            states: { 'feedsObjectsLastStates/project-1/tasks/busy': { name: 'Busy task' } },
+            users: { 'user-1': { displayName: 'Requester' } },
+        })
+
+        const all = await service.getUpdates({ userId: 'user-1', limit: 50 })
+        expect(all.updates.filter(update => update.objectId === 'busy')).toEqual([
+            expect.objectContaining({
+                objectTitle: 'Busy task',
+                eventText: 'checked task as Done',
+                creatorName: 'Alice Example',
+                creatorIsRequestingUser: false,
+                eventCount: 4,
+                earlierEvents: [
+                    { eventText: 'commented', creatorName: 'Requester', creatorIsRequestingUser: true },
+                    { eventText: 'created task', creatorName: 'Alice Example' },
+                ],
+            }),
+        ])
+        expect(all.queriedProjects.map(project => project.updatedObjects)).toEqual([6, 1])
+
+        const few = await service.getUpdates({ userId: 'user-1', limit: 4 })
+        expect(few.updates.map(update => update.projectId)).toEqual([
+            'project-1',
+            'project-1',
+            'project-1',
+            'project-2',
+        ])
+        expect(few).toMatchObject({ count: 4, totalCount: 7, hasMore: true })
     })
 
     test('filters updates to the requesting actor and flags ownership', async () => {
@@ -374,8 +424,7 @@ describe('UpdateRetrievalService', () => {
 
         expect(result.updates).toEqual([
             expect.objectContaining({
-                id: 'feed-requester',
-                creatorId: 'user-1',
+                objectId: 'task-1',
                 creatorName: 'Requester User',
                 creatorIsRequestingUser: true,
             }),
@@ -395,7 +444,7 @@ describe('UpdateRetrievalService', () => {
             limit: 10,
         })
 
-        expect(result.updates.map(update => update.id)).toEqual(['feed-note', 'feed-old'])
+        expect(result.updates.map(update => update.objectId)).toEqual(['note-1', 'task-old'])
         expect(result.updates[0]).toMatchObject({
             projectId: 'project-2',
             objectType: 'notes',
@@ -442,7 +491,6 @@ describe('UpdateRetrievalService', () => {
 
         expect(result.updates).toEqual([
             expect.objectContaining({
-                id: 'artifact_a1_version-v2',
                 objectType: 'artifacts',
                 objectId: 'a1',
                 objectTitle: 'Sales dashboard',
@@ -460,7 +508,7 @@ describe('UpdateRetrievalService', () => {
             limit: 1,
         })
 
-        expect(result.updates.map(update => update.id)).toEqual(['feed-task-new'])
+        expect(result.updates.map(update => update.objectId)).toEqual(['task-1'])
         expect(result.appliedFilters).toMatchObject({
             date: null,
             recentHours: 4,
@@ -478,7 +526,7 @@ describe('UpdateRetrievalService', () => {
             limit: 10,
         })
 
-        expect(result.updates.map(update => update.id)).toEqual(['feed-task-new'])
+        expect(result.updates.map(update => update.objectId)).toEqual(['task-1'])
         expect(result.appliedFilters).toMatchObject({
             allProjects: false,
             projectId: 'project-1',
@@ -517,10 +565,10 @@ describe('UpdateRetrievalService', () => {
             limit: 10,
         })
 
-        expect(result.updates.map(update => update.id)).toContain('feed-archive')
+        expect(result.updates.map(update => update.objectId)).toContain('archived-task')
         expect(result.queriedProjects).toEqual([
-            { id: 'project-1', name: 'Operations', type: 'regular' },
-            { id: 'archived-project', name: 'Archive', type: 'archived' },
+            { id: 'project-1', name: 'Operations', type: 'regular', updatedObjects: 1 },
+            { id: 'archived-project', name: 'Archive', type: 'archived', updatedObjects: 1 },
         ])
     })
 

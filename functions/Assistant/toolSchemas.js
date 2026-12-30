@@ -1005,7 +1005,7 @@ const toolSchemas = {
         function: {
             name: 'get_updates',
             description:
-                'Retrieves recent object activity updates from the existing activity feed across accessible projects. Use this when the user asks what happened, what changed, what updates occurred, or asks for a project/activity recap across tasks, notes, goals, contacts, projects, users, skills, and assistants. Defaults to all accessible active projects and all visible actors. For personal activity questions like "what did I do?", pass actor "current_user". When actor is "all", never describe an update as done by the requesting user unless creatorIsRequestingUser is true; use creatorName/creatorId for other people. Project recaps also return `externalNews`, the new entries of the project wikis\' news screening in the same period: public news from outside, to be reported apart from the internal updates as its rule says. This does not include chat message history; use get_chats for conversation activity.',
+                'Retrieves recent object activity updates from the existing activity feed across accessible projects. Use this when the user asks what happened, what changed, what updates occurred, or asks for a project/activity recap across tasks, notes, goals, contacts, projects, users, skills, and assistants. Returns one entry per changed object with its full title, its latest event and up to two earlier ones (`earlierEvents`). Defaults to all accessible active projects and all visible actors: one call covers every project, and `queriedProjects` says how many objects changed in each. For an overview make that one call; do not repeat it per project or with another limit. Query a single project only when the user asks about that project. For personal activity questions like "what did I do?", pass actor "current_user". When actor is "all", never describe an update as done by the requesting user unless creatorIsRequestingUser is true; use creatorName/creatorId for other people. Project recaps also return `externalNews`, the new entries of the project wikis\' news screening in the same period: public news from outside, to be reported apart from the internal updates as its rule says. This does not include chat message history; use get_chats for conversation activity.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1072,7 +1072,7 @@ const toolSchemas = {
                     limit: {
                         type: 'number',
                         description:
-                            'Optional: maximum number of updates to return after merging projects. Default is 100, maximum is 500.',
+                            'Optional: maximum number of changed objects to return, shared across projects so that each one is represented. The default of 100 suits an overview, maximum is 500.',
                     },
                 },
                 required: [],

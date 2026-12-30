@@ -2,6 +2,7 @@
 const { createHash } = require('crypto')
 const { compactTaskListing } = require('./taskListingContext')
 const { compactGoalListing } = require('./goalListingContext')
+const { compactUpdateListing } = require('../shared/updateListing')
 const { fitToolResultToBudget, shrinkValue } = require('./toolResultFit')
 const { MAX_TOOL_RESULT_CONTEXT_CHARS } = require('./attachmentToolHandoff')
 
@@ -270,6 +271,9 @@ function compactResearchConversation(conversation, aggressive = false) {
             }
             if (toolNames.get(entry.tool_call_id) === 'get_goals' && Array.isArray(result?.goals)) {
                 return replaceContent(entry, JSON.stringify(compactGoalListing(result, budget)))
+            }
+            if (toolNames.get(entry.tool_call_id) === 'get_updates' && Array.isArray(result?.updates)) {
+                return replaceContent(entry, JSON.stringify(compactUpdateListing(result, budget)))
             }
             // Shrink the structure (long strings first, list items last) so every record keeps its
             // keys, ids and short fields. A prefix of the JSON hid every scene's voiceId after the
