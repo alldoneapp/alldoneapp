@@ -158,8 +158,13 @@ export function useRambleController({
     onTextReady,
     onSubmit,
     claimBackgroundSubmit,
+    onLiveTextChange,
 }) {
     const [processing, setProcessing] = useState(false)
+    // AT-3427: what Scribe has heard so far. It stays up until the cleaned text takes its place.
+    const [heardText, setHeardText] = useState('')
+    const onLiveTextChangeRef = useRef(onLiveTextChange)
+    onLiveTextChangeRef.current = onLiveTextChange
 
     // Armed by a push-to-talk release and consumed by the completion below, so that only the take
     // the user actually held for is submitted. A tap-started take that happens to finish while a
@@ -271,6 +276,9 @@ export function useRambleController({
                     ...(result?.timings || {}),
                 })
                 if (result?.text) {
+                    // Before the insertion, not with the next render: the preview and the finished
+                    // text must never be on screen together.
+                    onLiveTextChangeRef.current?.('')
                     onTextReady(result.text)
                     // Push-to-talk: the transcript is inserted AND sent, with no review step
                     // (AT-2405). Submitting is the host's job — it is the only layer that knows
@@ -287,10 +295,13 @@ export function useRambleController({
         [projectId, targetKind, getCurrentText, onTextReady]
     )
 
-    const { isRecording, elapsedSeconds, start, stop, cancel, getInputLevel } = useRambleRecorder({
+    const { isRecording, isFinishing, elapsedSeconds, start, stop, cancel, getInputLevel } = useRambleRecorder({
         onComplete: handleRecordingComplete,
         onError: handleRecorderError,
+        onLiveText: setHeardText,
     })
+    // The last live words arrive after the microphone closed; the take is still being worked on.
+    const busy = processing || !!isFinishing
 
     // Escape discards the recording without leaving the input; LIFO stack keeps popups unaffected.
     const discard = useCallback(() => {
@@ -299,16 +310,17 @@ export function useRambleController({
     }, [cancel])
     useEscapeKey(discard, { enabled: isRecording })
 
-    const phase = processing ? RAMBLE_PHASE_PROCESSING : isRecording ? RAMBLE_PHASE_RECORDING : RAMBLE_PHASE_IDLE
+    const phase = busy ? RAMBLE_PHASE_PROCESSING : isRecording ? RAMBLE_PHASE_RECORDING : RAMBLE_PHASE_IDLE
+    const liveText = phase === RAMBLE_PHASE_IDLE ? '' : heardText
 
     const toggle = useCallback(() => {
-        if (processing) return
+        if (busy) return
         if (isRecording) stop()
         else {
             warmRambleBackend(projectId)
             start()
         }
-    }, [processing, isRecording, projectId, start, stop])
+    }, [busy, isRecording, projectId, start, stop])
 
     // Read through a ref rather than the `isRecording` state: press-down and release are raw DOM
     // events, so they can both land inside a single React commit and would otherwise both see the
@@ -317,7 +329,7 @@ export function useRambleController({
     recordingRef.current = isRecording
     const pressStartedRecordingRef = useRef(false)
     const processingRef = useRef(false)
-    processingRef.current = processing
+    processingRef.current = busy
 
     /**
      * Press-down ALWAYS starts a recording if one is not already running — a tap and a hold are
@@ -443,6 +455,7 @@ export function useRambleController({
 
     return {
         phase,
+        liveText,
         elapsedSeconds,
         toggle,
         cancel,
@@ -492,16 +505,29 @@ export default function RambleButton({
     // The host clears it in `onStartRequestHandled`, so a remount never opens the microphone again.
     startRequest,
     onStartRequestHandled,
+    // AT-3427: `(text) => void`, the words heard so far for the host to preview in its input; '' when
+    // there is nothing to show. During a hold they are in the hold overlay instead.
+    onLiveTextChange,
 }) {
-    const { phase, elapsedSeconds, toggle, discard, startRequested, getInputLevel, handlePressStart, handlePressEnd } =
-        useRambleController({
-            projectId,
-            targetKind,
-            getCurrentText,
-            onTextReady,
-            onSubmit,
-            claimBackgroundSubmit,
-        })
+    const {
+        phase,
+        liveText,
+        elapsedSeconds,
+        toggle,
+        discard,
+        startRequested,
+        getInputLevel,
+        handlePressStart,
+        handlePressEnd,
+    } = useRambleController({
+        projectId,
+        targetKind,
+        getCurrentText,
+        onTextReady,
+        onSubmit,
+        claimBackgroundSubmit,
+        onLiveTextChange,
+    })
     // Hosts can disable other microphone actions before the recording UI paints.
     useLayoutEffect(() => {
         onPhaseChange?.(phase)
@@ -541,6 +567,24 @@ export default function RambleButton({
     const cancelProgress = useRef(new Animated.Value(0)).current
     const cancelArmedRef = useRef(false)
     const holdTimerRef = useRef(null)
+
+    const previewText = hold ? '' : liveText
+    const onLiveTextChangeRef = useRef(onLiveTextChange)
+    onLiveTextChangeRef.current = onLiveTextChange
+    // Two mics can share one input, so a mic only clears a preview it showed itself.
+    const previewShownRef = useRef(false)
+    useLayoutEffect(() => {
+        if (!previewText && !previewShownRef.current) return
+        previewShownRef.current = !!previewText
+        onLiveTextChangeRef.current?.(previewText)
+    }, [previewText])
+    // A torn-down mic leaves no words behind in the input.
+    useLayoutEffect(
+        () => () => {
+            if (previewShownRef.current) onLiveTextChangeRef.current?.('')
+        },
+        []
+    )
 
     const clearHoldTimer = () => {
         if (holdTimerRef.current) {
@@ -675,6 +719,7 @@ export default function RambleButton({
                     armed={cancelArmed}
                     elapsedLabel={formatRambleElapsed(elapsedSeconds)}
                     getInputLevel={getInputLevel}
+                    liveText={liveText}
                     getViewport={getOverlayViewport}
                 />
             ) : null}

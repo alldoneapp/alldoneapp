@@ -67,6 +67,8 @@ const AnnaChatComposer = forwardRef(function AnnaChatComposer(
             mentionsActive.current = false
         },
         setContent: text => input.current?.clearAndSetContent(text),
+        // AT-3427: the live words of a dictation, drawn after the draft and never part of it.
+        setDictationPreview: text => input.current?.setDictationPreview(text),
         getPane: () => frame.current?.closest('.anna-conversation'),
         addAttachment: (text, uri) => {
             const quill = editor.current

@@ -24,7 +24,6 @@ const {
     consumeScribeSession,
     mintScribeRealtimeToken,
     parseLiveTranscription,
-    normalizeDictationProvider,
     resolveScribeLanguage,
     limitScribeKeyterms,
     SCRIBE_MAX_SESSION_SECONDS,
@@ -56,16 +55,9 @@ function makeDb({ user = { gold: 10, language: 'de' }, userExists = true } = {})
 
 const vocabulary = { getUserVocabularyTerms: async () => ({ terms: ['Somova'] }) }
 
-describe('settings values', () => {
-    test('only scribe switches the engine; everything else is Deepgram', () => {
-        expect(normalizeDictationProvider('scribe')).toBe('scribe')
-        expect(normalizeDictationProvider('deepgram')).toBe('deepgram')
-        expect(normalizeDictationProvider(undefined)).toBe('deepgram')
-        expect(normalizeDictationProvider('other')).toBe('deepgram')
-    })
-
-    test('Scribe is priced above Deepgram dictation', () => {
-        expect(SCRIBE_GOLD_PER_SECOND).toBeGreaterThan(0.02)
+describe('session settings', () => {
+    test('dictation costs 2 Gold per minute (AT-3427)', () => {
+        expect(SCRIBE_GOLD_PER_SECOND * 60).toBeCloseTo(2)
         expect(SCRIBE_MODEL_ID).toBe('scribe_v3_live')
     })
 

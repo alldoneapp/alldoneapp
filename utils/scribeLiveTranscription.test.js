@@ -158,6 +158,45 @@ describe('session lifecycle', () => {
         expect(socket.readyState).toBe(3)
     })
 
+    test('reports the text heard so far, partials included, until the take is over (AT-3427)', async () => {
+        const onText = jest.fn()
+        const live = start({ onText })
+        await flush()
+        await flush()
+        const socket = FakeSocket.instances[0]
+        socket.receive({ message_type: 'session_started' })
+        socket.receive({ message_type: 'partial_transcript', text: 'Hallo' })
+        socket.receive({ message_type: 'partial_transcript', text: 'Hallo Welt' })
+        socket.receive({ message_type: 'committed_transcript', text: 'Hallo Welt.' })
+        socket.receive({ message_type: 'partial_transcript', text: 'Das' })
+        expect(onText.mock.calls.map(([text]) => text)).toEqual([
+            'Hallo',
+            'Hallo Welt',
+            'Hallo Welt.',
+            'Hallo Welt. Das',
+        ])
+
+        live.cancel()
+        socket.receive({ message_type: 'partial_transcript', text: 'Das ist' })
+        expect(onText).toHaveBeenCalledTimes(4)
+    })
+
+    test('a throwing preview never costs the transcript', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {})
+        const live = start({
+            onText: () => {
+                throw new Error('render failed')
+            },
+        })
+        await flush()
+        await flush()
+        const socket = FakeSocket.instances[0]
+        socket.receive({ message_type: 'session_started' })
+        socket.autoCommitText = 'Hallo.'
+        socket.receive({ message_type: 'partial_transcript', text: 'Hallo' })
+        await expect(live.finish()).resolves.toEqual(expect.objectContaining({ text: 'Hallo.' }))
+    })
+
     test('no session (token refused) resolves to null so Deepgram transcribes', async () => {
         jest.spyOn(console, 'warn').mockImplementation(() => {})
         const live = start({ requestSession: jest.fn(async () => Promise.reject({ code: 'unavailable' })) })

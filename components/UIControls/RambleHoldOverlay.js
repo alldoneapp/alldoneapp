@@ -59,6 +59,12 @@ const CARD_GAP = 14
 // whereas under-estimating would tuck it under a notch.
 const CARD_ESTIMATED_HEIGHT = 92
 const VIEWPORT_MARGIN = 8
+// AT-3427: the live text shows its last three lines. The space is reserved from the start, so the
+// card never changes sides, or grows over the finger, when the first words arrive.
+const LIVE_TEXT_LINE_HEIGHT = 20
+const LIVE_TEXT_MAX_HEIGHT = LIVE_TEXT_LINE_HEIGHT * 3
+const LIVE_TEXT_GAP = 8
+const CARD_RESERVED_HEIGHT = CARD_ESTIMATED_HEIGHT + LIVE_TEXT_MAX_HEIGHT + LIVE_TEXT_GAP
 
 const METER_BARS = 5
 const METER_BAR_HEIGHT = 22
@@ -158,6 +164,7 @@ function LevelMeter({ getInputLevel, active, tint }) {
  *   armed: boolean,             // releasing now would discard the take
  *   elapsedLabel: string,
  *   getInputLevel?: () => number,
+ *   liveText?: string,          // the words heard so far
  * }} props
  */
 export default function RambleHoldOverlay({
@@ -168,6 +175,7 @@ export default function RambleHoldOverlay({
     armed,
     elapsedLabel,
     getInputLevel,
+    liveText = '',
     getViewport = getWorkspaceViewport,
 }) {
     useWindowSize()
@@ -184,11 +192,12 @@ export default function RambleHoldOverlay({
 
     const viewport = getViewport() || getWorkspaceViewport()
     const insets = getWorkspaceInsets(getSafeAreaInsets(), viewport)
-    const { top: cardTop } = resolveHoldCardPosition({
+    const { top: cardTop, placement } = resolveHoldCardPosition({
         originY: originY - viewport.top,
         windowHeight: viewport.height,
         insetTop: insets.top,
         insetBottom: insets.bottom,
+        cardHeight: CARD_RESERVED_HEIGHT,
     })
 
     const ringBox = {
@@ -212,7 +221,10 @@ export default function RambleHoldOverlay({
                 style={[localStyles.ringArmed, ringBox, { opacity: progress }]}
             />
 
-            <View testID={'ramble-hold-card-row'} style={[localStyles.cardRow, { top: cardTop }]}>
+            <View
+                testID={'ramble-hold-card-row'}
+                style={[localStyles.cardRow, { top: cardTop }, placement === 'above' && localStyles.cardRowAbove]}
+            >
                 <View testID={'ramble-hold-card'} style={[localStyles.card, armed && localStyles.cardArmed]}>
                     <View style={localStyles.cardTop}>
                         {armed ? (
@@ -236,6 +248,11 @@ export default function RambleHoldOverlay({
                     <Text accessibilityLiveRegion={'polite'} style={[styles.subtitle2, localStyles.hint]}>
                         {translate(armed ? 'Release to cancel' : 'Slide away to cancel')}
                     </Text>
+                    {!armed && liveText ? (
+                        <View testID={'ramble-hold-live-text'} style={localStyles.liveText}>
+                            <Text style={[styles.body2, localStyles.liveTextWords]}>{liveText}</Text>
+                        </View>
+                    ) : null}
                 </View>
             </View>
         </View>,
@@ -284,6 +301,11 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 16,
     },
+    // The card sits at the bottom edge of its reserved space, next to the ring, and grows upwards.
+    cardRowAbove: {
+        height: CARD_RESERVED_HEIGHT,
+        justifyContent: 'flex-end',
+    },
     card: {
         minWidth: 208,
         maxWidth: 340,
@@ -326,6 +348,20 @@ const localStyles = StyleSheet.create({
     hint: {
         color: hexColorToRGBa(CARD_FOREGROUND, 0.82),
         marginTop: 4,
+        textAlign: 'center',
+    },
+    // Bottom-aligned and clipped at the top: the newest words are always the visible ones.
+    liveText: {
+        marginTop: LIVE_TEXT_GAP,
+        maxHeight: LIVE_TEXT_MAX_HEIGHT,
+        maxWidth: '100%',
+        overflow: 'hidden',
+        justifyContent: 'flex-end',
+    },
+    liveTextWords: {
+        color: CARD_FOREGROUND,
+        lineHeight: LIVE_TEXT_LINE_HEIGHT,
+        flexShrink: 0,
         textAlign: 'center',
     },
 })

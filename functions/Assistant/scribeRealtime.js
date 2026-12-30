@@ -1,13 +1,12 @@
 'use strict'
 
 /**
- * ElevenLabs Scribe v3 Live as an optional dictation engine (2026-12-21).
+ * ElevenLabs Scribe v3 Live, the dictation engine for every user (AT-3427, 2026-12-30; it was an
+ * optional engine from 2026-12-21, chosen in Settings).
  *
- * The default engine is Deepgram Nova-3 on the finished recording (`Notes/deepgramTranscribe.js`).
- * With Scribe selected (Settings → Customizations → "Dictation transcription",
- * `users/{uid}.dictationTranscriptionProvider === 'scribe'`) the browser streams the microphone to
- * ElevenLabs while the user speaks, so the transcript is ready when they stop and only the LLM
- * cleanup is left. The browser never sees the account key:
+ * The browser streams the microphone to ElevenLabs while the user speaks, shows the text live, and
+ * has the transcript when they stop, so only the LLM cleanup is left. Deepgram Nova-3 on the finished
+ * recording (`Notes/deepgramTranscribe.js`) is the fallback. The browser never sees the account key:
  *
  *   1. `processRambleSecondGen({ scribeSession: true })` mints a single-use ElevenLabs token (15 minutes, one
  *      connection, session capped at SCRIBE_MAX_SESSION_SECONDS) and records a session document
@@ -25,8 +24,6 @@
 const admin = require('firebase-admin')
 
 const SCRIBE_PROVIDER = 'scribe'
-const DEEPGRAM_PROVIDER = 'deepgram'
-const DICTATION_TRANSCRIPTION_PROVIDERS = [DEEPGRAM_PROVIDER, SCRIBE_PROVIDER]
 
 // Scribe v3 Live since 2026-12-22 (was `scribe_v2_realtime` on 2026-12-21): same price, same token
 // endpoint and socket protocol, ElevenLabs reports fewer errors. Checked live against the API with a
@@ -37,10 +34,10 @@ const SCRIBE_MODEL_ID = 'scribe_v3_live'
 const SCRIBE_TOKEN_URL = 'https://api.elevenlabs.io/v1/single-use-token/realtime_scribe'
 const SCRIBE_REALTIME_WS_URL = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime'
 
-// Gold per second of an open Scribe session. Deepgram dictation is 0.02 (1.2 Gold/min); Scribe is
-// priced higher on purpose (Karsten, 2026-12-21: "kostet halt mehr Gold"), 1.8 Gold/min. Its list
-// price is about the same as Deepgram's ($0.22/h + $0.05/h keyterms), so this is a premium, not cost.
-const SCRIBE_GOLD_PER_SECOND = 0.03
+// Gold per second of an open Scribe session: 2 Gold per minute (Karsten, 2026-12-30, AT-3427; 1.8
+// before). The Deepgram fallback is 0.02 (1.2 Gold/min). Scribe's list price is about the same as
+// Deepgram's ($0.22/h + $0.05/h keyterms), so the price is a product decision, not cost.
+const SCRIBE_GOLD_PER_SECOND = 2 / 60
 
 // The client caps a take at 300 s; the session also covers connecting and the final commit.
 const SCRIBE_MAX_SESSION_SECONDS = 330
@@ -56,10 +53,6 @@ const SCRIBE_MAX_KEYTERM_CHARS = 1000
 const MAX_LIVE_TRANSCRIPT_CHARS = 20000
 
 const SCRIBE_LANGUAGES = new Set(['en', 'de', 'es'])
-
-function normalizeDictationProvider(value) {
-    return value === SCRIBE_PROVIDER ? SCRIBE_PROVIDER : DEEPGRAM_PROVIDER
-}
 
 /** ISO-639-1 language for Scribe from the app language, or '' to let Scribe detect it. */
 function resolveScribeLanguage(appLanguage) {
@@ -234,13 +227,10 @@ module.exports = {
     consumeScribeSession,
     mintScribeRealtimeToken,
     parseLiveTranscription,
-    normalizeDictationProvider,
     resolveScribeLanguage,
     limitScribeKeyterms,
     cleanupExpiredScribeSessions,
     SCRIBE_PROVIDER,
-    DEEPGRAM_PROVIDER,
-    DICTATION_TRANSCRIPTION_PROVIDERS,
     SCRIBE_MODEL_ID,
     SCRIBE_GOLD_PER_SECOND,
     SCRIBE_MAX_SESSION_SECONDS,
