@@ -487,7 +487,7 @@
 }
 /* AT-3389: with the software keyboard up, height is scarce: an activity card ends 16px above the composer
    (8px here and the card's own 8px margin) instead of 40px, and the fade shrinks with it so it still
-   starts below the card. AT-3397: "Mark all as read" floats in that room, so it waits until the keyboard
+   starts below the card. AT-3397: "Unread only" floats in that room, so it waits until the keyboard
    is closed. */
 .app-keyboard-visible .anna-conversation > .anna-messages {
     padding-bottom: 8px;
@@ -495,7 +495,7 @@
 .app-keyboard-visible .anna-conversation > .anna-messages-fade::before {
     height: 16px;
 }
-.app-keyboard-visible .anna-chat-pills > .anna-mark-all-read {
+.app-keyboard-visible .anna-shell .anna-chat-pills > .anna-unread-pill {
     display: none;
 }
 .anna-open-tasks-badge {
@@ -1824,7 +1824,7 @@
     padding: 8px;
 }
 /* AT-3075: "Mark as read". On a card it is a round icon button at the top right, a sibling of the
-   card's link; for the whole chat a pill beside "Latest messages". Neutral, never the link blue. */
+   card's link; for the whole chat the right end of the "Unread only" pill. Neutral, never the link blue. */
 .anna-mark-read {
     display: inline-flex;
     align-items: center;
@@ -1907,12 +1907,12 @@
    under it fades back and the label stays readable in light and dark mode. Browsers without
    backdrop-filter get a denser tint instead. */
 .anna-shell .anna-chat-pills .anna-latest,
-.anna-shell .anna-chat-pills .anna-mark-all-read {
+.anna-shell .anna-chat-pills .anna-unread-pill {
     align-self: flex-end;
+    box-sizing: border-box;
     min-height: 36px;
     border: 1px solid color-mix(in srgb, var(--anna-accent) 26%, transparent);
     border-radius: 999px;
-    padding: 7px 16px;
     background: color-mix(in srgb, var(--ad-Surface, #ffffff) 90%, transparent);
     box-shadow:
         0 6px 18px rgba(4, 20, 47, 0.16),
@@ -1927,17 +1927,55 @@
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .anna-shell .anna-chat-pills .anna-latest,
-    .anna-shell .anna-chat-pills .anna-mark-all-read {
+    .anna-shell .anna-chat-pills .anna-unread-pill {
         background: color-mix(in srgb, var(--ad-Surface, #ffffff) 62%, transparent);
         -webkit-backdrop-filter: blur(12px) saturate(1.4);
         backdrop-filter: blur(12px) saturate(1.4);
     }
 }
 .anna-shell .anna-chat-pills .anna-latest {
+    padding: 7px 16px;
     color: var(--anna-accent-text);
 }
+/* One pill, two buttons: the filter, and ✓✓ (mark all as read) at its right end. */
+.anna-shell .anna-chat-pills .anna-unread-pill {
+    display: inline-flex;
+    align-items: stretch;
+}
+.anna-shell .anna-unread-pill .anna-unread-toggle {
+    border: 0;
+    border-radius: 999px 0 0 999px;
+    padding: 6px 12px 6px 16px;
+    background: transparent;
+    color: var(--anna-accent-text);
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.anna-shell .anna-unread-pill .anna-unread-toggle:last-child {
+    border-radius: 999px;
+    padding-right: 16px;
+}
+.anna-shell .anna-unread-pill .anna-unread-toggle[aria-pressed='true'] {
+    background: var(--anna-accent);
+    color: #ffffff;
+}
+.anna-shell .anna-unread-pill .anna-mark-all-read {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: 44px;
+    height: auto;
+    border: 0;
+    border-left: 1px solid color-mix(in srgb, var(--anna-accent) 26%, transparent);
+    border-radius: 0 999px 999px 0;
+}
+/* The hit area grows up and down only: sideways it would cover the filter. */
+.anna-shell .anna-unread-pill .anna-mark-all-read::after {
+    inset: -5px 0;
+}
 .anna-shell .anna-chat-pills .anna-latest:hover,
-.anna-shell .anna-chat-pills .anna-mark-all-read:hover {
+.anna-shell .anna-chat-pills .anna-unread-pill:hover {
     border-color: var(--anna-accent);
     box-shadow:
         0 8px 22px rgba(0, 127, 255, 0.2),
@@ -1945,7 +1983,7 @@
 }
 /* A visible focus ring off the pill, in the accent colour, so it reads over the messages too. */
 .anna-shell .anna-chat-pills .anna-latest:focus-visible,
-.anna-shell .anna-chat-pills .anna-mark-all-read:focus-visible {
+.anna-shell .anna-unread-pill button:focus-visible {
     outline: 2px solid var(--anna-accent);
     outline-offset: 3px;
 }

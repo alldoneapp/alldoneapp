@@ -1288,11 +1288,11 @@ describe('mark as read in Assistant mode (AT-3075)', () => {
         expect(cardButton(cards()[0])).not.toBeNull()
     })
 
-    it('offers "Mark all as read" from two unread cards, for every unread card on screen', async () => {
+    it('marks every unread card on screen with the ✓✓ at the right end of the "Unread only" pill', async () => {
         arrive()
         expect(markAll()).not.toBeNull()
         expect(markAll().getAttribute('aria-label')).toBe('Anna activity mark all read')
-        expect(markAll().textContent).toContain('Anna activity mark all read')
+        expect(markAll()).toBe(container.querySelector('.anna-unread-pill').lastElementChild)
         expect(markAll().closest('.anna-messages')).toBeNull()
         await act(async () => markAll().click())
         expect(markAnnaActivityRead).toHaveBeenCalledTimes(1)
@@ -1306,11 +1306,142 @@ describe('mark as read in Assistant mode (AT-3075)', () => {
         expect(cards().every(card => !cardButton(card))).toBe(true)
     })
 
-    it('leaves a single unread card to its own button', () => {
+    it('stays for a single unread card, which can be far up in the chat', () => {
         arrive()
         badgesClear({ feed: true })
         expect(cards().filter(card => cardButton(card))).toHaveLength(1)
-        expect(markAll()).toBeNull()
+        expect(markAll()).not.toBeNull()
+    })
+})
+
+describe('"Unread only" in Assistant mode', () => {
+    const cards = () => container.querySelectorAll('.anna-activity-notice').length
+    const texts = () =>
+        [...container.querySelectorAll('[data-anna-message-id]')].map(node => node.dataset.annaMessageId)
+    const toggle = () => container.querySelector('.anna-unread-toggle')
+    const press = () => act(async () => toggle().click())
+    const markAll = () => container.querySelector('.anna-unread-pill .anna-mark-all-read')
+    const old = { id: 'old', creatorId: 'a1', created: 500, commentText: 'Read long ago' }
+    const reply = { id: 'reply1', creatorId: 'a1', created: 1950, commentText: 'Unread answer' }
+    const chat = ids => ({
+        totalFollowed: ids.length,
+        followedCommentIds: ids,
+        unfollowedCommentIds: [],
+        followedNotifications: ids.map(commentId => ({ commentId, date: 1950 })),
+    })
+    const setUnread = ({ reply = false, other = false, tasks = [] }) => {
+        mockActivityState = {
+            ...mockActivityState,
+            followedFeedsAmount: tasks.length,
+            followedFeedsData: {
+                p1: tasks.map(id => ({
+                    id: `feed-${id}`,
+                    objectId: id,
+                    objectTypes: 'tasks',
+                    lastChangeDate: 1940,
+                    entryText: 'done',
+                })),
+            },
+            projectChatNotifications: {
+                p1: { ...(reply && { anna_u1: chat(['reply1']) }), ...(other && { otherChat: chat(['message1']) }) },
+            },
+        }
+        render()
+        act(() => jest.advanceTimersByTime(300))
+    }
+    let now
+    beforeEach(() => {
+        jest.useFakeTimers()
+        now = jest.spyOn(Date, 'now').mockReturnValue(1000)
+        markAnnaActivityRead.mockReset().mockResolvedValue(undefined)
+        mockMessages = [old, reply]
+        render()
+        now.mockReturnValue(2000)
+    })
+    afterEach(() => now.mockRestore())
+
+    it('shows only unread cards and messages, and everything again when pressed once more', async () => {
+        setUnread({ reply: true, tasks: ['task1', 'task2'] })
+        setUnread({ reply: true, tasks: ['task1'] })
+        expect([cards(), texts(), toggle().getAttribute('aria-pressed')]).toEqual([2, ['old', 'reply1'], 'false'])
+        await press()
+        expect([cards(), texts(), toggle().getAttribute('aria-pressed')]).toEqual([1, ['reply1'], 'true'])
+        await press()
+        expect([cards(), texts(), toggle().getAttribute('aria-pressed')]).toEqual([2, ['old', 'reply1'], 'false'])
+    })
+
+    it('keeps a message that is read by being on screen, but drops a card once it is read', async () => {
+        setUnread({ reply: true, tasks: ['task1', 'task2'] })
+        await press()
+        setUnread({ tasks: ['task1'] })
+        expect([cards(), texts()]).toEqual([1, ['reply1']])
+    })
+
+    it('ends by itself when nothing is left to show', async () => {
+        setUnread({ tasks: ['task1'] })
+        await press()
+        expect([cards(), texts()]).toEqual([1, []])
+        setUnread({})
+        expect([cards(), texts(), toggle()]).toEqual([1, ['old', 'reply1'], null])
+    })
+
+    it('ends when a message is sent, so the message and its answer are seen', async () => {
+        setUnread({ tasks: ['task1'] })
+        await press()
+        type('Hello')
+        await submit()
+        expect(toggle().getAttribute('aria-pressed')).toBe('false')
+        expect(texts()).toEqual(expect.arrayContaining(['old', 'reply1']))
+    })
+
+    it('starts over with what is still unread when the conversation is opened again', async () => {
+        setUnread({ reply: true, tasks: ['task1'] })
+        await press()
+        setUnread({ tasks: ['task1'] })
+        expect(texts()).toEqual(['reply1'])
+        render({ active: false })
+        render()
+        expect([cards(), texts(), toggle().getAttribute('aria-pressed')]).toEqual([1, [], 'true'])
+    })
+
+    it('ends with a project switch', async () => {
+        setUnread({ tasks: ['task1'] })
+        await press()
+        render({ switching: true })
+        render()
+        expect(toggle().getAttribute('aria-pressed')).toBe('false')
+    })
+
+    it('marks cards and messages read with ✓✓ and shows the whole chat again', async () => {
+        setUnread({ reply: true, tasks: ['task1'] })
+        await press()
+        await act(async () => markAll().click())
+        expect(markAnnaActivityRead.mock.calls[0][0].map(notice => notice.id).sort()).toEqual([
+            'chat/p1/anna_u1/reply1',
+            'feed/p1/tasks/task1/feed-task1',
+        ])
+        expect(texts()).toEqual(['old', 'reply1'])
+    })
+
+    it('keeps the filter when marking all as read fails', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {})
+        markAnnaActivityRead.mockRejectedValue(new Error('no'))
+        setUnread({ tasks: ['task1'] })
+        await press()
+        await act(async () => markAll().click())
+        expect(toggle().getAttribute('aria-pressed')).toBe('true')
+        console.error.mockRestore()
+    })
+
+    it('is offered for unread messages alone only when they stay unread, not for each arriving reply', () => {
+        setUnread({ reply: true })
+        expect(toggle()).toBeNull()
+        setUnread({})
+        act(() => jest.advanceTimersByTime(2000))
+        expect(toggle()).toBeNull()
+        setUnread({ reply: true })
+        act(() => jest.advanceTimersByTime(1000))
+        expect(toggle()).not.toBeNull()
     })
 })
 
@@ -1335,7 +1466,11 @@ describe("Anna's own reply is not repeated as an activity card in its chat (AT-3
         mockActivityState.projectChatNotifications = {
             p1: {
                 totalFollowed: 2,
-                anna_u1: { totalFollowed: 1, followedNotifications: [{ commentId: 'reply1', date: 1950 }] },
+                anna_u1: {
+                    totalFollowed: 1,
+                    followedCommentIds: ['reply1'],
+                    followedNotifications: [{ commentId: 'reply1', date: 1950 }],
+                },
                 otherChat: { totalFollowed: 1, followedNotifications: [{ commentId: 'message1', date: 1960 }] },
             },
         }
@@ -1393,9 +1528,10 @@ describe("Anna's own reply is not repeated as an activity card in its chat (AT-3
             true,
             true,
         ])
-        // "Mark all as read" covers exactly the cards on screen, not the hidden reply.
+        // "Mark all as read" covers the cards on screen and the unread reply itself, which has no card.
         await act(async () => markAll().click())
         expect(markAnnaActivityRead.mock.calls[0][0].map(notice => notice.id).sort()).toEqual([
+            'chat/p1/anna_u1/reply1',
             'chat/p1/otherChat/message1',
             'feed/p1/tasks/task1/feed1',
         ])
@@ -1418,8 +1554,6 @@ describe("Anna's own reply is not repeated as an activity card in its chat (AT-3
             true,
             false,
         ])
-        // One unread card left on screen: no "Mark all as read", the hidden reply does not count.
-        expect(markAll()).toBeNull()
     })
 })
 

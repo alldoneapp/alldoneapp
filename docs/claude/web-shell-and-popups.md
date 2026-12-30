@@ -1136,8 +1136,8 @@ the product owner: the unread edge is `--anna-unread` (`UtilityRed200`, the red 
 unread badges that create the rows; the same in light and dark mode), not the link blue, so the
 edge and the red counters read as one thing. Links, hover borders and type labels stay blue. An
 unread card has a round ✓✓ `AnnaActivityMarkReadButton` at its top right (`compact`, 32px circle,
-44px hit area through `::after`, the card reserves `padding-right: 44px`), and from two unread
-objects on screen a "Mark all as read" pill sits beside "Latest messages" in `.anna-chat-pills`
+44px hit area through `::after`, the card reserves `padding-right: 44px`), and a pill for the whole chat
+("Unread only" with ✓✓ at its right end since 2026-12-30, see below) sits beside "Latest messages" in `.anna-chat-pills`
 (between the log and the composer in the DOM, so Tab reaches it after the log; since AT-3308 the row is
 0px high and its glass pills overflow upwards over the end of the log, so it neither moves the chat
 nor reserves a white line, and the log keeps focus after a keyboard jump to the latest messages). The button is a **sibling** of the
@@ -1153,6 +1153,26 @@ is the same moment every counter moves. The chat half needs the server, so the a
 offline (`code: 'offline'`) and the button is not offered offline; a failure shows a retry state.
 Pinned by `annaActivityReadState.test.js`, the AT-3075 blocks of `AnnaActivityNotice.test.js` and
 `AnnaConversation.test.js`, and `browser-tests/at3046` (edge colour, button geometry, no navigation).
+
+**The floating pill filters the chat: "Unread only" (2026-12-30).** Karsten: the pill that marked everything
+as read becomes a filter, with ✓✓ (mark all as read) at its right end. One pill, two buttons
+(`.anna-unread-pill`): `.anna-unread-toggle` (`aria-pressed`) and the compact `AnnaActivityMarkReadButton`.
+State and rules are in `useAnnaUnreadFilter.js`:
+
+- Shown: unread activity cards and unread messages of the threads on screen. Dividers, the welcome text and the
+  progress row are hidden. Cards are filtered after `groupAnnaTimeline`, so a card looks the same either way.
+- A card leaves the filtered chat once it is read. A message is acknowledged by being on screen
+  (`useAnnaMessageReadState`, which gets only the rendered messages), so it is kept until the filter ends or the
+  conversation is left; otherwise it would vanish while being read.
+- The filter ends by itself when nothing is left to show, with a project switch, after ✓✓, and with anything sent
+  from the chat or a call, whose message it would hide. Both directions snap to the end of the chat.
+- Offered from one unread card (it was two objects), or for unread messages that stay unread for 1s
+  (`ANNA_UNREAD_SETTLE_MS`): every reply is unread for a moment, and the pill must not flash for it.
+- ✓✓ marks what the filter shows, so also unread replies of the chat itself (before, only cards: AT-3334).
+- The keyboard rule that hides the pill (AT-3397) needs `.anna-shell` in its selector to win over the pill's `display`.
+
+Pinned by the `"Unread only" in Assistant mode` block of `AnnaConversation.test.js`, `annaPaneMargins.test.js` and
+`browser-tests/at3389` (hidden with the keyboard up).
 
 **Activity cards are one timeline per account, on every device (AT-3239, 2026-12-08).** Reported
 with Assistant Mode open on two computers: the newest cards showed on one only. Cause: a card is
@@ -1196,7 +1216,7 @@ product owner: such a card is never shown there, whether or not the message has 
 arrival order (message or card first, thread still loading, a copy from another device) makes it
 flash. `isAnnaActivityInOwnChat` (`annaActivityGroups.js`) compares the notice id's source
 (`chat/{projectId}/{chatId}/…`) with the thread it is filed in (`projectId`/`chatId`), never text or
-time. `AnnaConversation` filters it out before rendering and before "Mark all as read". The notice
+time. `AnnaConversation` filters it out before rendering ("Mark all as read" covers the message itself). The notice
 stays in the local and shared timeline, and the notifications, badges and read state are unchanged.
 Cards about another chat, another day's Anna thread, another project or an object update show,
 link and mark read as before. Pinned by the AT-3334 blocks of `AnnaConversation.test.js` and
@@ -1563,8 +1583,8 @@ Pinned by `annaPaneMargins.test.js`.
 **With the software keyboard up the log ends 16px above the composer (AT-3389, 2026-12-28).** Karsten, iPhone
 Duo: the 32px padding plus the last card's 8px margin left 40px of blank height above the focused composer. While
 `app-keyboard-visible` is set (not `app-keyboard-open`, which iOS 27.3 never sets), `.anna-messages` ends with 8px
-and the fade is 16px high; change the two together, or the fade dims the last card. "Mark all as read"
-(`.anna-mark-all-read`) floats in the room this takes away, so it is hidden while the keyboard is up (AT-3397; until
+and the fade is 16px high; change the two together, or the fade dims the last card. The "Unread only" pill
+(`.anna-unread-pill`) floats in the room this takes away, so it is hidden while the keyboard is up (AT-3397; until
 then the log kept its full padding under it, 47px on Karsten's screenshot). Keyboard closed and desktop are unchanged. When the keyboard closes, the growing viewport clamps `scrollTop`
 upwards while the padding grows back; `useAnnaChatScroll` read that as a reader scrolling up and stopped following
 (WebKit, iOS 27.3 path), so a scroll event that comes with a new viewport height no longer ends the follow. Pinned

@@ -109,6 +109,7 @@
     "Anna activity type chat": "Chat",
     "Anna activity type update": "Benachrichtigung",
     "Anna activity mark all read": "Alle als gelesen markieren",
+    "Anna activity unread only": "Nur ungelesene",
     "Anna activity mark read failed": "Konnte nicht als gelesen markiert werden. Erneut versuchen",
     "%{count} open tasks today": "%{count} offene Aufgaben heute",
     "Tasks today": "Aufgaben heute",

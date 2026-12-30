@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useSelector } from 'react-redux'
 import { markChatCommentsAsRead } from '../../utils/backends/Chats/markChatCommentsAsRead'
 import { subscribePageVisible } from '../../utils/appResume'
+import { getAnnaUnreadCommentIds } from './annaUnreadComments'
 
-export const getAnnaUnreadCommentIds = notification => [
-    ...new Set([...(notification?.followedCommentIds || []), ...(notification?.unfollowedCommentIds || [])]),
-]
+export { getAnnaUnreadCommentIds }
 
 const isPageVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
 

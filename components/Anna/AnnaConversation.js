@@ -53,8 +53,9 @@ import { AnnaActivityGroup } from './AnnaActivityNotice'
 import { isEnterActivation } from './annaKeyboard'
 import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
 import { markAnnaActivityRead } from './annaActivityReadState'
+import useAnnaUnreadFilter, { getAnnaMessageKey } from './useAnnaUnreadFilter'
 import { hasAnnaActivityReadTargets } from './annaActivityReadTargets'
-import { getAnnaActivityObject, groupAnnaTimeline, isAnnaActivityInOwnChat } from './annaActivityGroups'
+import { groupAnnaTimeline, isAnnaActivityInOwnChat } from './annaActivityGroups'
 import AssistantProgress from '../ChatsView/ChatDV/EditorView/AssistantProgress'
 import useAnnaChatScroll from './useAnnaChatScroll'
 import useAnnaFileDrop from './useAnnaFileDrop'
@@ -258,6 +259,10 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         focusedBeforeDictation.current = input.hasFocus()
         dictationInserted.current = input.insertDictation(transcript, visible) === true
     }
+    // "Unread only" would hide what is sent or said next, so sending and calling end it. Through a ref:
+    // the filter needs the threads on screen, which are resolved further down.
+    const unreadFilterRef = useRef(null)
+    const showAllMessages = () => unreadFilterRef.current?.showAll()
     const [preparingVoice, setPreparingVoice] = useState(false)
     const voiceRequest = useRef(0)
     const preparingVoiceRef = useRef(false)
@@ -309,6 +314,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         preparingVoiceRef.current = true
         setPreparingVoice(true)
         setError('')
+        showAllMessages()
         try {
             // Enter the provider synchronously in the click: audio activation
             // and the screen wake lease must precede thread/network awaits.
@@ -390,6 +396,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
             return
         }
         setError('')
+        showAllMessages()
         follow.current = true
         scrollAnchor.current = null
         submit(text, getAnnaWorkspaceContext() || { path: '/', title: assistantName }, continuation)
@@ -428,6 +435,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         }
         if (checkOnly) return
         setError('')
+        showAllMessages()
         follow.current = true
         scrollAnchor.current = null
         submit(text, getAnnaWorkspaceContext() || { path: '/', title: assistantName }, undefined, { id })
@@ -465,6 +473,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
             return false
         }
         setError('')
+        showAllMessages()
         follow.current = true
         scrollAnchor.current = null
         const context = getAnnaWorkspaceContext() || { path: '/', title: assistantName }
@@ -546,8 +555,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     const showProject =
         new Set(displayedThreads.map(thread => thread.projectId)).size > 1 ||
         conversation.projectId !== user.defaultProjectId
-    // AT-3075: the unread activity cards on screen, for "Mark all as read". Offered from two cards
-    // up; a single card has its own button.
+    // The unread activity cards on screen, for "Unread only" and its ✓✓ (AT-3075).
     const unreadShownActivity = switching
         ? []
         : activityNotices.filter(
@@ -557,13 +565,18 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                       thread => thread.projectId === notice.projectId && (thread.chatId || thread.id) === notice.chatId
                   )
           )
-    const unreadShownObjects = new Set(
-        unreadShownActivity.map(notice => {
-            const object = getAnnaActivityObject(notice)
-            return object ? `${object.projectId}/${object.objectId}` : notice.id
-        })
-    )
-    const showMarkAllRead = unreadShownObjects.size > 1 && hasAnnaActivityReadTargets(unreadShownActivity)
+    const unreadFilter = useAnnaUnreadFilter({
+        threads: switching ? [] : displayedThreads,
+        unreadCards: unreadShownActivity,
+        projectId: conversation.projectId,
+        switching,
+        active,
+    })
+    unreadFilterRef.current = unreadFilter
+    const markAllRead = async () => {
+        await markAnnaActivityRead(unreadFilter.unread)
+        showAllMessages()
+    }
     const latest = useCallback(() => {
         scrollAnchor.current = null
         chatScroll.latest()
@@ -586,6 +599,13 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     useLayoutEffect(() => {
         if (active && visible) activate()
     }, [active, visible, activate])
+    // Filtering swaps what is in the log: like opening the chat, it starts at the latest.
+    const filtered = useRef(unreadFilter.on)
+    useLayoutEffect(() => {
+        if (filtered.current === unreadFilter.on) return
+        filtered.current = unreadFilter.on
+        activate()
+    }, [unreadFilter.on, activate])
     // AT-3036: a project switch (from the chat's chip or picker, a jump, or the workspace) ends at
     // the very bottom of the new project's chat, once its messages are really on screen. The
     // current thread reports when its messages have loaded (`threadLoaded`); the switch is keyed
@@ -784,13 +804,14 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                 visible={visible}
                                 offline={offline}
                                 reducedMotion={chatScroll.reducedMotion}
-                                contextNotices={contextNotices.filter(
+                                shownMessages={unreadFilter.shownMessages}
+                                contextNotices={(unreadFilter.on ? activityNotices : contextNotices).filter(
                                     notice =>
                                         notice.projectId === thread.projectId &&
                                         notice.chatId === (thread.chatId || thread.id)
                                 )}
                                 unreadActivityIds={unreadActivityIds}
-                                viewNotice={isCurrentThread(thread) ? viewNotice : null}
+                                viewNotice={isCurrentThread(thread) && !unreadFilter.on ? viewNotice : null}
                                 onSuggest={text => {
                                     changeDraft(text)
                                     composer.current?.setContent(text)
@@ -802,14 +823,33 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                 </div>
             </div>
             <div className="anna-messages-fade" aria-hidden="true" />
-            {(newMessages || showMarkAllRead) && (
+            {(newMessages || unreadFilter.offered) && (
                 <div className="anna-chat-pills">
-                    {showMarkAllRead && (
-                        <AnnaActivityMarkReadButton
-                            className="anna-mark-all-read"
-                            label={translate('Anna activity mark all read')}
-                            onMarkRead={() => markAnnaActivityRead(unreadShownActivity)}
-                        />
+                    {unreadFilter.offered && (
+                        <div className="anna-unread-pill" role="group" aria-label={translate('Unread messages')}>
+                            <button
+                                type="button"
+                                className="anna-unread-toggle"
+                                aria-pressed={unreadFilter.on}
+                                onClick={unreadFilter.toggle}
+                                onKeyDown={event => {
+                                    // As for "Latest messages" below.
+                                    if (!isEnterActivation(event)) return
+                                    event.preventDefault()
+                                    unreadFilter.toggle()
+                                }}
+                            >
+                                {translate('Anna activity unread only')}
+                            </button>
+                            {hasAnnaActivityReadTargets(unreadFilter.unread) && (
+                                <AnnaActivityMarkReadButton
+                                    compact
+                                    className="anna-mark-all-read"
+                                    label={translate('Anna activity mark all read')}
+                                    onMarkRead={markAllRead}
+                                />
+                            )}
+                        </div>
                     )}
                     {newMessages && (
                         <button
@@ -1035,6 +1075,8 @@ function AnnaThreadMessages({
     contextNotices,
     unreadActivityIds,
     viewNotice = null,
+    // Under "Unread only" the keys of the messages to show; null shows everything.
+    shownMessages = null,
     localMessages,
     onRetry,
     onSendNow,
@@ -1095,7 +1137,16 @@ function AnnaThreadMessages({
     useEffect(() => {
         if (current) onWorkStateChange?.({ projectId: thread.projectId, chatId, ...JSON.parse(workStateKey) })
     }, [current, thread.projectId, chatId, workStateKey, onWorkStateChange])
-    useAnnaMessageReadState(thread.projectId, chatId, scroll, messages, visible)
+    const isShown = message =>
+        !shownMessages || shownMessages.has(getAnnaMessageKey(thread.projectId, chatId, message.id))
+    // Only rendered messages can be seen, so only those are observed.
+    useAnnaMessageReadState(
+        thread.projectId,
+        chatId,
+        scroll,
+        shownMessages ? messages.filter(isShown) : messages,
+        visible
+    )
     const savedMessageIds = JSON.stringify(messages.map(message => message.id))
     const localMessageIds = JSON.stringify(localMessages.map(message => [message.id, message.status]))
     const replyStates = JSON.stringify(getAssistantReplies(messages))
@@ -1164,14 +1215,25 @@ function AnnaThreadMessages({
             })),
             ...contextNotices.map(notice => ({ notice, created: notice.created })),
         ].sort((a, b) => a.created - b.created)
+    ).filter(
+        // After grouping, so a card looks the same with and without the filter.
+        ({ message, notices }) =>
+            !shownMessages ||
+            (message ? isShown(message) : !!notices?.some(notice => unreadActivityIds?.has(notice.id)))
     )
+    const threadKey = getAnnaMessageKey(thread.projectId, chatId, '')
+    // Under the filter, older messages are only of interest if an unread one is among them.
+    const hasEarlierShown =
+        !shownMessages ||
+        [...shownMessages].some(key => key.startsWith(threadKey) && !savedIds.has(key.slice(threadKey.length)))
+    const offersEarlier = messages.length >= limit && hasEarlierShown
     const expandEarlier = () => {
         onLoadEarlier()
         setLimit(value => value + MESSAGES_PER_PAGE)
     }
     return (
         <section aria-label={thread.dateKey || translate('Earlier conversation')}>
-            {(thread.dateKey || projectName) && (
+            {(thread.dateKey || projectName) && (!shownMessages || timeline.length > 0 || offersEarlier) && (
                 <div className="anna-date-divider">
                     {[
                         thread.dateKey && thread.dateKey.replace(/^(....)(..)(..)$/, '$1-$2-$3'),
@@ -1182,7 +1244,7 @@ function AnnaThreadMessages({
                         .join(' · ')}
                 </div>
             )}
-            {messages.length >= limit && (
+            {offersEarlier && (
                 <button className="anna-text-button" onClick={expandEarlier}>
                     {translate('Earlier messages')}
                 </button>
@@ -1191,10 +1253,10 @@ function AnnaThreadMessages({
             {!messages.loaded && (
                 <AnnaMessagesSkeleton label={translate('Loading your conversation…')} rows={THREAD_SKELETON_ROWS} />
             )}
-            {offline && messages.loaded && displayedMessages.length === 0 && (
+            {offline && !shownMessages && messages.loaded && displayedMessages.length === 0 && (
                 <p className="anna-muted">{translate('This conversation is not available offline yet.')}</p>
             )}
-            {current && !offline && messages.loaded && displayedMessages.length === 0 && (
+            {current && !shownMessages && !offline && messages.loaded && displayedMessages.length === 0 && (
                 <div className="anna-welcome">
                     <h1>{translate('What’s on your mind?')}</h1>
                     <p>
@@ -1255,7 +1317,7 @@ function AnnaThreadMessages({
                     />
                 )
             })}
-            {pendingMessage && (
+            {pendingMessage && !shownMessages && (
                 <div
                     className={`${getAnnaMessageClassName({ own: false, working: true })} anna-pending-activity`}
                     role="status"

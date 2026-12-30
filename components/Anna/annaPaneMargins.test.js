@@ -78,8 +78,11 @@ describe('the main views’ side margins', () => {
         expect(rule('.anna-activity-notice')).toMatch(/margin: 8px 0;/)
         expect(compact).toContain(`${scope} .anna-messages { padding-bottom: 8px; }`)
         expect(compact).toContain(`${scope} .anna-messages-fade::before { height: 16px; }`)
-        // AT-3397: "Mark all as read" would cover the last card in that room, so it waits for the keyboard to close.
-        expect(compact).toContain('.app-keyboard-visible .anna-chat-pills > .anna-mark-all-read { display: none; }')
+        // AT-3397: "Unread only" would cover the last card in that room, so it waits for the keyboard to close.
+        // `.anna-shell` in the selector: it has to win over the pill's own `display`.
+        expect(compact).toContain(
+            '.app-keyboard-visible .anna-shell .anna-chat-pills > .anna-unread-pill { display: none; }'
+        )
     })
 
     it('AT-3397: gives the home indicator no room while the software keyboard covers it', () => {
