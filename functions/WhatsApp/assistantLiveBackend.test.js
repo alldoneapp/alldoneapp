@@ -761,6 +761,30 @@ describe('unverified phone callers (NV-35)', () => {
         )
     })
 
+    test.each(['phone-pin', 'one-time-code'])(
+        'gives a phone caller proven by %s what a WhatsApp caller gets',
+        async callerAttestation => {
+            const allowedTools = ['create_task', 'update_task', 'get_tasks', 'web_search']
+            const run = async callSession => {
+                jest.clearAllMocks()
+                helper.getAssistantForChat.mockResolvedValue({ model: 'MODEL_GPT6_SOL', allowedTools })
+                await runLiveAssistant(request({ session: callSession }))
+                const [, , , tools, runtime] = helper.interactWithChatStream.mock.calls[0]
+                const { localTools } = helper.collectAssistantTextWithToolCalls.mock.calls[0][0]
+                return {
+                    tools,
+                    localTools: Object.keys(localTools),
+                    unverified: runtime.callerIdentityUnverified,
+                    corrections: runtime.allowKnowledgeCorrections,
+                }
+            }
+            const phone = await run(phoneSession({ callerVerified: true, callerAttestation }))
+            expect(phone).toEqual(await run({ ...session, channel: 'whatsapp_call' }))
+            expect(phone.tools).toEqual(allowedTools)
+            expect(phone.corrections).toBe(true)
+        }
+    )
+
     test('does not restrict WhatsApp or in-app calls, whose identity the channel verified', async () => {
         await runLiveAssistant(request({ session: { ...session, channel: 'whatsapp_call' } }))
         expect(helper.getOptimizedContextMessages).toHaveBeenCalled()

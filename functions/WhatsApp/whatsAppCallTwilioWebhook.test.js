@@ -18,6 +18,10 @@ jest.mock('./phoneCallCode', () => ({
     isPhoneCallCodeExpected: jest.fn(async () => false),
     redeemPhoneCallCode: jest.fn(async () => false),
 }))
+jest.mock('./phoneCallPin', () => ({
+    isPhoneCallPinSet: jest.fn(async () => false),
+    verifyPhoneCallPin: jest.fn(async () => false),
+}))
 jest.mock('./whatsAppCallSecurity', () => ({ createRoutingToken: jest.fn() }))
 jest.mock('./whatsAppCallSessions', () => ({
     createCallSessionWithLease: jest.fn(),
@@ -31,6 +35,7 @@ const { getWhatsAppCallConfig } = require('./whatsAppCallConfig')
 const { getOrCreateWhatsAppDailyTopic } = require('./whatsAppDailyTopic')
 const { findUserByPhone, getDefaultAssistantId, normalizePhoneNumber } = require('./whatsAppIncomingHandler')
 const { isPhoneCallCodeExpected, redeemPhoneCallCode } = require('./phoneCallCode')
+const { isPhoneCallPinSet, verifyPhoneCallPin } = require('./phoneCallPin')
 const { createRoutingToken } = require('./whatsAppCallSecurity')
 const { createCallSessionWithLease, finalizeCallSession } = require('./whatsAppCallSessions')
 const {
@@ -373,7 +378,7 @@ describe('WhatsApp call Twilio routing', () => {
         )
     })
 
-    describe('with the code of the Apple Watch app', () => {
+    describe('with the code of the Apple Watch app or the PIN from the phone contact', () => {
         const call = async body => {
             getWhatsAppCallConfig.mockReturnValue({
                 phoneCallsEnabled: true,
@@ -411,6 +416,7 @@ describe('WhatsApp call Twilio routing', () => {
             const xml = await call({})
             expect(xml).toContain('<Gather')
             expect(xml).toContain('numDigits="8"')
+            expect(xml).toContain('timeout="8"')
             expect(xml).toContain('actionOnEmptyResult="true"')
             expect(xml).toContain('action="https://example.test/phone"')
             expect(createCallSessionWithLease).not.toHaveBeenCalled()
@@ -422,6 +428,24 @@ describe('WhatsApp call Twilio routing', () => {
             expect(await call({ Digits: '01234567' })).toContain('<Dial')
             expect(redeemPhoneCallCode).toHaveBeenCalledWith('user-1', '01234567')
             expect(verification()).toEqual({ verified: true, attestation: 'one-time-code' })
+            // It would count as a wrong PIN.
+            expect(verifyPhoneCallPin).not.toHaveBeenCalled()
+        })
+
+        test('waits for the tones when the account has a PIN', async () => {
+            isPhoneCallPinSet.mockResolvedValueOnce(true)
+            const xml = await call({})
+            expect(isPhoneCallPinSet).toHaveBeenCalledWith('user-1')
+            expect(xml).toContain('<Gather')
+            expect(xml).toContain('timeout="5"')
+            expect(createCallSessionWithLease).not.toHaveBeenCalled()
+        })
+
+        test('a right PIN verifies the caller', async () => {
+            verifyPhoneCallPin.mockResolvedValueOnce(true)
+            expect(await call({ Digits: '01234567' })).toContain('<Dial')
+            expect(verifyPhoneCallPin).toHaveBeenCalledWith('user-1', '01234567')
+            expect(verification()).toEqual({ verified: true, attestation: 'phone-pin' })
         })
 
         test.each(['99999999', ''])('with the digits "%s" the caller stays unverified', async Digits => {

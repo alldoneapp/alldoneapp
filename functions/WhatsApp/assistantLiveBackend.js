@@ -25,7 +25,7 @@ const { operationKey } = require('./assistantLiveProgress')
 const { storeCallTranscriptTurn } = require('./whatsAppCallTranscript')
 const { displayCreatedCallEntity } = require('./assistantLiveChatDisplay')
 const { canCorrectKnowledgeBaseOnChannel } = require('../KnowledgeBase/knowledgeBaseAssistant')
-const { isUnverifiedPhoneCallSession } = require('../shared/callerVerification')
+const { isPhoneCallProvenByCode, isUnverifiedPhoneCallSession } = require('../shared/callerVerification')
 
 const asChatSchema = schema => ({
     type: 'function',
@@ -44,7 +44,7 @@ function buildUnverifiedCallerContext({ assistant, user }) {
                 `Answer in ${user?.language || 'English'}. ` +
                 "The caller's phone number could not be verified, so this call cannot use the account: you have no access to its tasks, notes, goals, contacts, calendar, email, chats, memory or projects, and you cannot create, change or send anything. " +
                 'You may answer general questions and look up public information on the web. ' +
-                'If the caller asks for anything that needs the account, explain this briefly and suggest calling through WhatsApp or the Alldone app instead. Never guess or invent account data.',
+                'If the caller asks for anything that needs the account, explain this briefly and suggest calling through WhatsApp or the Alldone app instead, or calling with the phone PIN from the profile settings in Alldone. Never ask for the PIN in the conversation, it only works when dialed. Never guess or invent account data.',
         ],
     ]
 }
@@ -83,8 +83,9 @@ async function runLiveAssistant({
         userRequestText: lastUserTurn?.text || '',
     }
     // In-app and WhatsApp calls may correct the project wiki; a phone call, known only by its caller
-    // ID, may not (KnowledgeBase/knowledgeBaseAssistant.js).
-    runtime.allowKnowledgeCorrections = canCorrectKnowledgeBaseOnChannel(runtime.sourceChannel)
+    // ID, may not (KnowledgeBase/knowledgeBaseAssistant.js), unless the caller entered a code or PIN.
+    runtime.allowKnowledgeCorrections =
+        canCorrectKnowledgeBaseOnChannel(runtime.sourceChannel) || isPhoneCallProvenByCode(session)
     // A phone call without full STIR/SHAKEN attestation may come from anybody who knows the
     // account's number (NV-35): public read-only tools, no account context, no chat writes.
     const callerUnverified = isUnverifiedPhoneCallSession(session)

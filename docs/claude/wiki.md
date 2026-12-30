@@ -144,7 +144,8 @@ tools and the execution gate:
   whom the channel itself verified: the in-app chat (`assistantNormalTalk_optimized`), WhatsApp
   messages (`whatsAppAssistantBridge`) and in-app or WhatsApp voice calls (`assistantLiveBackend`,
   via `canCorrectKnowledgeBaseOnChannel`). A phone call over the public network is matched to an
-  account by caller ID alone, which can be forged, so it only reads. A heartbeat, recurring task
+  account by caller ID alone, which can be forged, so it only reads, unless the caller dialed the PIN or
+  the watch code (`isPhoneCallProvenByCode`). A heartbeat, recurring task
   or delegated assistant is not a member saying "this is wrong". Neither is an **automatic comment reply**
   (`runAssistantCommentReply`, answering another assistant's comment such as a Gmail follow-up):
   `askToOpenAIBot` derives `allowKnowledgeCorrections` from `!runOptions.automaticCommentReply`, and

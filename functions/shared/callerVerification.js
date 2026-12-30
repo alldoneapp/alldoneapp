@@ -11,6 +11,12 @@
 
 const VERIFIED_STIR_VERSTAT = 'TN-Validation-Passed-A'
 
+// `callerAttestation` of a call on which the caller proved to be the account holder with something only
+// that person has: the code the watch app dials (phoneCallCode.js) or the PIN from the settings
+// (phoneCallPin.js). Such a call may do everything a WhatsApp call may.
+const ONE_TIME_CODE = 'one-time-code'
+const PHONE_PIN = 'phone-pin'
+
 // Tools an unverified caller may still use: they read only public information and change nothing.
 // Every tool must also be enabled on the assistant itself.
 const UNVERIFIED_CALLER_TOOLS = Object.freeze(['web_search'])
@@ -34,11 +40,22 @@ function isUnverifiedPhoneCallSession(session) {
     return session?.channel === 'phone_call' && session?.callerVerified !== true
 }
 
+function isPhoneCallProvenByCode(session) {
+    return (
+        session?.channel === 'phone_call' &&
+        session?.callerVerified === true &&
+        [ONE_TIME_CODE, PHONE_PIN].includes(session?.callerAttestation)
+    )
+}
+
 module.exports = {
+    ONE_TIME_CODE,
+    PHONE_PIN,
     VERIFIED_STIR_VERSTAT,
     UNVERIFIED_CALLER_TOOLS,
     isFullyAttestedStirVerstat,
     isUnverifiedCallerRuntime,
     restrictToolsForUnverifiedCaller,
     isUnverifiedPhoneCallSession,
+    isPhoneCallProvenByCode,
 }

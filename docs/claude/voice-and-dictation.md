@@ -39,6 +39,20 @@ the account the caller ID belongs to. A missing or wrong code leaves the call un
 session then has `callerAttestation: 'one-time-code'`. The watch cannot use the in-app call: watchOS has no
 WebRTC and allows no UDP or WebSocket outside CallKit calls and audio streaming (Apple TN3135).
 
+**Any other phone call is proven with a PIN (2026-12-30).** Settings → Profile → "Phone call PIN"
+(`PhoneCallPinModal.js`, callable `phoneCallPinSecondGen`, `functions/WhatsApp/phoneCallPin.js`) creates eight
+digits and shows `<number>,<PIN>` once, to be saved in the phone contact; the phone then dials the PIN as tones
+itself. `handleIncomingPhoneCall` answers with the same `<Gather>` while the account has a PIN, also a locked one,
+because the phone sends the tones anyway and the assistant should not hear them. A call made without the PIN
+therefore waits 5 seconds. Stored as a salted scrypt hash in `phoneCallPins/{uid}` (Admin SDK only). Five wrong PINs
+in a row lock it until there is a new one; fewer or more than eight digits count as lost tones, not as a guess. The
+one-time code of the watch is tried first, so that it never counts as a wrong PIN. Twilio keeps the `Digits` in its
+own request log; our code must not log them. The session has `callerAttestation: 'phone-pin'`.
+
+**A call proven by the PIN or the watch code may do everything a WhatsApp call may**
+(`isPhoneCallProvenByCode`): account context, all tools enabled on the assistant, and wiki corrections, which a call
+with only STIR/SHAKEN attestation does not get.
+
 **Phone and WhatsApp calls need the OpenAI webhook on `live.transport.incoming`.** Until 2026-12-29 it still named
 only `realtime.call.incoming`, and every such call failed with "Dial failed" (`gpt_live_sip_subscription_required`).
 
@@ -847,8 +861,6 @@ the queue above and then calls `recover`.
 - **Audio on the server**: `meetingRecordings/{uid}/{sessionId}/` in the default bucket, which no Storage rule opens to
   clients. Deleted once the transcript is stored, else after 3 days (`cleanupExpiredDictationSamples`).
 - Such text has no caret: `insertMeetingTranscript` starts a new line at the end of the note.
-- The transcript entry carries the `owner` of its recording. Without it the open editor refused the text
-  (`persistMeetingChunk` in `NotesEditorView.js`) and the note waited until it was closed (2026-12-30).
 - The web recorder is unchanged: it writes live at the caret, without speakers. The Mac app uses another engine
   (ElevenLabs or local), so the text itself can differ.
 - Deepgram reports the languages of `multi` in `alternatives[0].languages`, not on the channel, and leaves them out

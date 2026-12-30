@@ -10,8 +10,7 @@ import { translate } from '../../../i18n/TranslationService'
 import useGetUserPresentationData from '../../ContactsView/Utils/useGetUserPresentationData'
 import { withMcpActorLabel } from '../../../utils/mcpActorLabel'
 import { getDateFormat, getTimeFormat } from '../../UIComponents/FloatModals/DateFormatPickerModal'
-import { cleanTextMetaData, removeFormatTagsFromText } from '../../../functions/Utils/parseTextUtils'
-import { getChatIcon, onOpenChat } from '../Utils/ChatHelper'
+import { onOpenChat } from '../Utils/ChatHelper'
 import { getEmailWebUrl, openEmailLink } from '../../../utils/Gmail/openEmailLink'
 import { useUnreadEmailArchiveContext } from '../unreadEmailArchiveContext'
 import { runWithLastUnreadRedirect } from '../lastUnreadRedirect'
@@ -98,11 +97,9 @@ export default function UnreadMessageRow({ projectId, row, accessGranted, mobile
     const existingTask = storedTask?.taskId && storedTask?.projectId ? storedTask : emailTask?.task
     const creatingTask = emailTask?.status === EMAIL_TASK_PENDING
     const createTaskFailed = !existingTask && emailTask?.status === EMAIL_TASK_FAILED
-    // Email rows of a "Daily emails" or "Daily ads" topic need no context line: the tag says it all.
-    // A task comment or a conversation topic says where it was written, on every screen width:
-    // without the name a phone row does not tell what the message is about.
-    const chatTitle = cleanTextMetaData(removeFormatTagsFromText(chat?.title || ''), true).trim()
-    const showChatTitle = !!chatTitle && !(isEmail && /^daily (emails|ads)/i.test(chatTitle))
+    // Email rows of a "Daily emails" topic need no context line: every row there is an email. A
+    // task comment or a conversation topic says where it was written.
+    const showChatTitle = !!chat?.title && !(isEmail && /^daily emails/i.test(chat.title))
 
     // Pressing an email row opens the email itself in a new tab; the chat icon at the right end opens
     // the thread it was posted in (decided 2026-11-18). Any other row opens its chat. Opening the
@@ -140,9 +137,7 @@ export default function UnreadMessageRow({ projectId, row, accessGranted, mobile
             style={localStyles.row}
             onPress={openRow}
             activeOpacity={0.7}
-            accessibilityLabel={`${hasEmailLink ? `${translate('Open in Gmail')} - ` : ''}${senderName}${
-                showChatTitle ? `, ${chatTitle}` : ''
-            }: ${row.summary}`}
+            accessibilityLabel={`${hasEmailLink ? `${translate('Open in Gmail')} - ` : ''}${senderName}: ${row.summary}`}
             testID={`unread-row-${message.id}`}
         >
             {/* Avatar at the top, the time under it (decided 2026-11-18). */}
@@ -190,20 +185,10 @@ export default function UnreadMessageRow({ projectId, row, accessGranted, mobile
                     </View>
                     {showChatTitle && !mobile && (
                         <Text style={localStyles.meta} numberOfLines={1}>
-                            {chatTitle}
+                            {chat.title}
                         </Text>
                     )}
                 </View>
-                {showChatTitle && mobile && (
-                    <View style={localStyles.titleLine} testID={`unread-row-title-${message.id}`}>
-                        <View style={localStyles.titleIcon}>
-                            <Icon name={getChatIcon(chat) || 'user'} size={14} color={colors.Text03} />
-                        </View>
-                        <Text style={localStyles.title} numberOfLines={2}>
-                            {chatTitle}
-                        </Text>
-                    </View>
-                )}
                 <SocialText
                     style={localStyles.summary}
                     textStyle={localStyles.summaryText}
@@ -371,7 +356,7 @@ const localStyles = StyleSheet.create({
         backgroundColor: colors.Grey200,
         flexShrink: 0,
     },
-    // On a phone the chat title has its own line below, so the tag is what gives way when the sender and the tag
+    // On a phone the chat title is hidden, so the tag is what gives way when the sender and the tag
     // do not fit: it ends with "..." instead of running under the action icons (AT-3107). Desktop
     // keeps the tag whole and lets the chat title shrink, as before.
     tagMobile: {
@@ -399,27 +384,6 @@ const localStyles = StyleSheet.create({
         color: colors.Text03,
         marginLeft: 8,
         flexShrink: 1,
-    },
-    // Phone widths: the name of the task, note, topic, ... on its own line between the sender and the
-    // message. The header line has no room for it next to the sender and the tag.
-    titleLine: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        marginTop: 2,
-        minWidth: 0,
-    },
-    // As tall as one line of the title, so the icon stays centred on the first of two lines.
-    titleIcon: {
-        height: styles.subtitle2.lineHeight,
-        justifyContent: 'center',
-        marginRight: 6,
-    },
-    title: {
-        ...styles.subtitle2,
-        color: colors.Text01,
-        flex: 1,
-        minWidth: 0,
-        overflowWrap: 'anywhere',
     },
     summary: {
         marginTop: 2,

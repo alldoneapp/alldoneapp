@@ -5,6 +5,7 @@ const admin = require('firebase-admin')
 const { getRequestIp, hashValue, isRateLimited } = require('../IosShareExtension/iosDeviceToken')
 const { canCompleteInWidget } = require('./taskCompletion')
 const { resolveIosWidgetToken } = require('./iosWidget')
+const { ASSISTANT_PHONE_NUMBER } = require('../WhatsApp/assistantPhoneNumber')
 
 // What the widget and the Apple Watch app may change for their user: tick one of their tasks, add one, send
 // their assistant a message, and get the code for a phone call with it. Nothing else is reachable with the widget's token (docs/claude/security.md).
@@ -15,8 +16,6 @@ const MESSAGE_PENDING_TIMEOUT_MS = 5 * 60 * 1000
 // As in the chat of the menubar app.
 const MAX_MESSAGE_LENGTH = 4000
 const ID = /^[A-Za-z0-9_-]{1,128}$/
-// Also in WhatsAppAssistantLine.js.
-const ASSISTANT_PHONE_NUMBER = '+493041735050'
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,100}$/
 
 const fail = (status, code, message) => {

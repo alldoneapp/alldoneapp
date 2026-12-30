@@ -35,6 +35,7 @@ jest.mock('../../../../utils/backends/Users/usersFirestore', () => ({
 jest.mock('../../../../components/SettingsView/Profile/Properties/GlobalXP', () => 'GlobalXP')
 jest.mock('../../../../components/SettingsView/Profile/Properties/GlobalUserInfo', () => 'GlobalUserInfo')
 jest.mock('../../../../components/SettingsView/Profile/Properties/GlobalUserPhone', () => 'GlobalUserPhone')
+jest.mock('../../../../components/SettingsView/Profile/Properties/PhoneCallPin', () => 'PhoneCallPin')
 jest.mock('../../../../components/SettingsView/Profile/Properties/UserDescriptionField', () => 'UserDescriptionField')
 jest.mock('../../../../components/UserDetailedView/UserProperties/UserInfo', () => 'UserInfo')
 jest.mock('../../../../components/SettingsView/Profile/Properties/UserGold', () => 'UserGold')

@@ -63,6 +63,8 @@ const USER_PRIVATE_DOC_ROOTS = [
     'karmaPoints',
     'xpPoints',
     'userForceReloads',
+    'phoneCallCodes',
+    'phoneCallPins',
 ]
 
 const USER_PROJECT_ARRAY_FIELDS = [

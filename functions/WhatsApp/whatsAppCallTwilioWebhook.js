@@ -4,8 +4,9 @@ const { PLAN_STATUS_PREMIUM } = require('../Payment/premiumHelper')
 const TwilioWhatsAppService = require('../Services/TwilioWhatsAppService')
 const { getOrCreateWhatsAppDailyTopic } = require('./whatsAppDailyTopic')
 const { findUserByPhone, getDefaultAssistantId, normalizePhoneNumber } = require('./whatsAppIncomingHandler')
-const { isFullyAttestedStirVerstat } = require('../shared/callerVerification')
+const { ONE_TIME_CODE, PHONE_PIN, isFullyAttestedStirVerstat } = require('../shared/callerVerification')
 const { CODE_LENGTH, isPhoneCallCodeExpected, redeemPhoneCallCode } = require('./phoneCallCode')
+const { isPhoneCallPinSet, verifyPhoneCallPin } = require('./phoneCallPin')
 const { createRoutingToken } = require('./whatsAppCallSecurity')
 const { getSafeCallErrorDetails } = require('./whatsAppCallPrivacy')
 const { createCallSessionWithLease, finalizeCallSession, updateCallSession } = require('./whatsAppCallSessions')
@@ -112,12 +113,12 @@ function buildSipTwiML({ openAiProjectId, routingToken, statusCallbackUrl }) {
 
 // The phone dials the code as tones once this answers. Twilio then sends the same request again with `Digits`,
 // empty when none came.
-function buildCodeTwiML(incomingCallUrl) {
+function buildCodeTwiML(incomingCallUrl, timeout) {
     const response = new twilio.twiml.VoiceResponse()
     response.gather({
         input: 'dtmf',
         numDigits: CODE_LENGTH,
-        timeout: 8,
+        timeout,
         actionOnEmptyResult: true,
         action: incomingCallUrl,
         method: 'POST',
@@ -210,7 +211,8 @@ async function handleIncomingPhoneCall(req, res) {
 
     // Caller ID alone does not prove who is calling; only full STIR/SHAKEN attestation does. An
     // unattested call still reaches the assistant, but as an unverified caller (NV-35). A call that the Apple
-    // Watch app started proves it with the code it dials (phoneCallCode.js).
+    // Watch app started proves it with the code it dials (phoneCallCode.js), any other call with the PIN
+    // that the account holder saved in the phone contact (phoneCallPin.js).
     const callerAttestation = String(req.body?.StirVerstat || '').trim() || null
     const callerVerification = {
         verified: isFullyAttestedStirVerstat(callerAttestation),
@@ -236,12 +238,22 @@ async function handleIncomingPhoneCall(req, res) {
 
     if (!callerVerification.verified) {
         const digits = req.body?.Digits
-        if (digits === undefined && (await isPhoneCallCodeExpected(userId))) {
-            return res.type('text/xml').status(200).send(buildCodeTwiML(config.phoneIncomingCallUrl))
+        if (digits === undefined) {
+            const [codeExpected, pinSet] = await Promise.all([
+                isPhoneCallCodeExpected(userId),
+                isPhoneCallPinSet(userId),
+            ])
+            // With only a PIN, a call made without it should not wait longer than the tones need.
+            if (codeExpected || pinSet) {
+                const twiml = buildCodeTwiML(config.phoneIncomingCallUrl, codeExpected ? 8 : 5)
+                return res.type('text/xml').status(200).send(twiml)
+            }
         }
-        if (digits && (await redeemPhoneCallCode(userId, digits))) {
-            callerVerification.verified = true
-            callerVerification.attestation = 'one-time-code'
+        if (digits) {
+            // The code first: a right one must not count as a wrong PIN.
+            if (await redeemPhoneCallCode(userId, digits)) callerVerification.attestation = ONE_TIME_CODE
+            else if (await verifyPhoneCallPin(userId, digits)) callerVerification.attestation = PHONE_PIN
+            callerVerification.verified = [ONE_TIME_CODE, PHONE_PIN].includes(callerVerification.attestation)
         }
     }
 

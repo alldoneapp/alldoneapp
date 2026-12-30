@@ -8710,6 +8710,27 @@ exports.phoneIncomingCall = onRequest(
     }
 )
 
+// The PIN with which the caller proves an ordinary phone call to be their own (phoneCallPin.js).
+exports.phoneCallPinSecondGen = onCall(
+    {
+        timeoutSeconds: 60,
+        memory: '512MiB',
+        region: 'europe-west1',
+        cors: true,
+    },
+    async request => {
+        if (!request.auth) throw new HttpsError('unauthenticated', 'User must be authenticated')
+
+        const { PhoneCallPinError, managePhoneCallPin } = require('./WhatsApp/phoneCallPin')
+        try {
+            return await managePhoneCallPin({ userId: request.auth.uid, action: request.data?.action })
+        } catch (error) {
+            if (error instanceof PhoneCallPinError) throw new HttpsError(error.code, error.message)
+            throw error
+        }
+    }
+)
+
 exports.phoneCallStatusCallback = onRequest(
     {
         timeoutSeconds: 60,

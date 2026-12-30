@@ -267,6 +267,8 @@ async function cleanupUserFirestore({ db, FieldValue, userId }) {
     const personal = createMutations()
     addDelete(personal, db.doc(`invoiceNumbers/customInvoiceNumber/users/${userId}`))
     addDelete(personal, db.doc(`karmaPoints/${userId}`))
+    addDelete(personal, db.doc(`phoneCallCodes/${userId}`))
+    addDelete(personal, db.doc(`phoneCallPins/${userId}`))
     addDelete(personal, db.doc(`users/${userId}`))
     await commitMutations(db, personal)
     return totals

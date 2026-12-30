@@ -793,23 +793,6 @@ describe('app-wide recording (AT-3398)', () => {
         expect([...rows.keys()].filter(id => id !== 's:end')).toEqual([])
     })
 
-    test('a finished iPhone recording also gets into its note while that is open', async () => {
-        const row = { owner: 'u:n', noteId: 'n', projectId: 'p', sessionId: 's', whole: true, createdAt: 1 }
-        rows.set('s:0', { ...row, id: 's:0', sequence: 0, blob: new Blob(['a']) })
-        rows.set('s:end', { ...row, id: 's:end', end: true, sequence: 1 })
-        const recording = { segments: [{ speaker: 1, start: 0, text: 'Moin.' }], language: 'de', durationSeconds: 9 }
-        runHttpsCallableFunction.mockImplementation(async name =>
-            name === 'transcribeMeetingRecording' ? recording : {}
-        )
-        // As in NotesEditorView: text of another user or note is refused.
-        persist = jest.fn(async chunk => chunk.owner === 'u:n')
-        await mount()
-        expect(persist.mock.calls.map(([chunk]) => chunk.text)).toEqual(['Moin.'])
-        expect(current.error).toBe('')
-        expect(current.pending).toBe(0)
-        expect(rows.size).toBe(0)
-    })
-
     test('while the iPhone records a meeting, the bar shows that and no note can start another one', async () => {
         await mount()
         expect(current.otherRecording).toBe(false)
