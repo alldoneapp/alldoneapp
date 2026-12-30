@@ -1891,17 +1891,15 @@ header rows and a one-row workflow bar.
   on the right; on a phone that spacer left "Alldone …" where the full name fits. Do not bring it back.
   The name takes the room up to the actions and truncates only then; the actions never shrink (AT-2263).
   The invisible legacy `compass` placeholder in `ProjectAndUserData` is gone, it cost the name 19px.
-- **"All projects" (`AllProjectsLine`) stays centred on mobile** (`smallScreenNavigation`) where the
-  meeting time is not shown (Notes, Chats, …; AT-3136 made the task boards and My Day left aligned);
-  desktop is left aligned.
-- How it centres: an invisible spacer on the left mirrors the measured width of the actions
-  (`centeredHeaderTitle.js`, `useMirroredActionsWidth`). The title area between them is symmetric, so
-  centring in it centres on the line. Avatar, title and the "by project" toggle move as one block;
-  inside it the toggle stays left aligned under the title.
-- Tests: `components/TaskListView/Header/centeredHeaderTitle.test.js`,
+- **"All projects" (`AllProjectsLine`) is left aligned on every screen size too, in every view** (Tasks,
+  My Day, Notes, Chats, Goals, Contacts; same user decision, later that day). AT-3132 centred it on
+  mobile, and AT-3136 had already made the task boards and My Day left aligned. The spacer
+  (`centeredHeaderTitle.js`) is deleted. On a narrow line the "by project" toggle stands under the title
+  at the same left edge; the title takes the room up to the view's actions and truncates only then.
+- Tests: `components/TaskListView/Header/headerTitleAlignment.test.js`,
   `ProjectAndUserData.test.js`, mobile/desktop snapshots in
-  `__tests__/TaskListView/Header/ProjectHeader.test.js`; `browser-tests/at3436` measures the line in
-  Chromium and WebKit (widths, short and long names, controls).
+  `__tests__/TaskListView/Header/ProjectHeader.test.js`; `browser-tests/at3436` measures both lines in
+  Chromium and WebKit (widths, short and long names, the actions of Notes, Chats and tasks, controls).
 
 ## Gold notice above Anna's composer (AT-3211, 2026-12-03)
 

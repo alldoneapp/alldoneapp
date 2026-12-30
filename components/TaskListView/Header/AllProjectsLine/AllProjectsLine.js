@@ -10,7 +10,6 @@ import TaskHeaderMoreButton from '../../../UIComponents/FloatModals/MorePopupsOf
 import ToggleByTime from '../../ToggleByTime'
 import { alphaColor, themed } from '../../../../Themes/colorMode'
 import { isSectionsTopSidebarNavigation } from '../../../../utils/SidebarNavigationModes'
-import { MirroredActionsSpacer, useMirroredActionsWidth } from '../centeredHeaderTitle'
 
 // Required on use: RootSectionNavigation reaches the settings tree (and its drag and drop) through the
 // tab header, which this line, imported by many views, does not need otherwise.
@@ -49,14 +48,6 @@ export default function AllProjectsLine({
     const annaOnTop = useSelector(state => isSectionsTopSidebarNavigation(state.loggedUser.sidebarNavigationMode))
 
     const inOpenSection = taskViewToggleSection === 'Open'
-    // AT-3132: on mobile sizes (smallScreenNavigation) the avatar, title and grouping toggle sit
-    // centred on the whole line as one block; on desktop they stay left aligned.
-    // AT-3136: where the line shows the time to work (task boards, My Day) it stays in this one row
-    // on mobile too: "All projects" left aligned, the figures right aligned beside the menu. So the
-    // title is not centred there (no mirroring spacer, which would leave the title no room); the
-    // other views keep the centred title (product decision on AT-3136, review of !938).
-    const centerTitle = mobile && !showMeetingTime
-    const [actionsWidth, onActionsLayout] = useMirroredActionsWidth()
     // The width of the whole line decides how much of the time display fits (getMeetingTimeDensity).
     const [lineWidth, setLineWidth] = useState(0)
     const onLineLayout = useCallback(({ nativeEvent }) => {
@@ -72,11 +63,8 @@ export default function AllProjectsLine({
                     style={[localStyles.container, localStyles.hierarchyHeader, { marginBottom: bottomSpacing }]}
                     onLayout={showMeetingTime ? onLineLayout : undefined}
                 >
-                    {centerTitle && <MirroredActionsSpacer width={actionsWidth} testID="all-projects-line-mirror" />}
-                    <View
-                        style={[localStyles.rightContainer, centerTitle && localStyles.centeredTitle]}
-                        testID="all-projects-line-title"
-                    >
+                    {/* AT-3436: the title starts at the line's left padding on every screen size, in every view. */}
+                    <View style={localStyles.rightContainer} testID="all-projects-line-title">
                         <Avatar
                             borderSize={0}
                             avatarId={loggedUserId}
@@ -97,7 +85,6 @@ export default function AllProjectsLine({
                     </View>
                     <View
                         testID="all-projects-line-actions"
-                        onLayout={centerTitle ? onActionsLayout : undefined}
                         style={[
                             localStyles.leftContainer,
                             { height: compact ? 36 : 32, maxHeight: compact ? 36 : 32 },
@@ -157,7 +144,7 @@ const localStyles = StyleSheet.create({
         minWidth: 0,
         maxWidth: '100%',
     },
-    // The title and the grouping toggle stay left aligned to each other inside the centred block.
+    // On a narrow line the grouping toggle stands under the title, at the same left edge.
     mobileTitleAndGrouping: {
         flexDirection: 'column',
         alignItems: 'flex-start',
@@ -183,10 +170,6 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         minWidth: 0,
-    },
-    // AT-3132: mobile only, see centeredHeaderTitle.js.
-    centeredTitle: {
-        justifyContent: 'center',
     },
     avatar: {
         marginRight: 10,

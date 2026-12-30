@@ -1162,12 +1162,15 @@ place. The iOS momentum (a script writing `scrollTop` between frames) and the ke
 PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright node browser-tests/at3391/run.js [--webkit]
 ```
 
-### `at3436/` — the project selector starts at the left of its line
+### `at3436/` — the project selector and "All projects" start at the left of their line
 
 The real `ProjectHeader` with the section card, for a short, a normal and a very long project name on lines
 of 304 to 860px, in Chromium and WebKit: the dot sits at the left padding, nothing overlaps, the name is
 cut only when no room is left, the actions keep their place, and the project picker, person picker,
-workflow button and ⋮ work. `--before` only prints the figures (for a build of older code). No network.
+workflow button and ⋮ work. Then the real `AllProjectsLine` as Notes, Chats and the task boards mount it, in
+German, English and Spanish: the avatar sits at the left padding, the title is cut only without room, and
+the project picker, the grouping toggle and the actions of each view work (backend calls are recorded, not
+sent; the time to work and the plan are the fakes of `at3315/`). `--before` only prints the figures (for a build of older code). No network.
 
 ```bash
 node browser-tests/at3436/run.js [screenshotDir] [--skip-build] [--before]

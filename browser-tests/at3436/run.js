@@ -10,6 +10,11 @@
  * - the actions keep their place at the right padding, whatever the name;
  * - the project picker, the person picker, the workflow button and ⋮ still work.
  *
+ * "Bitte auch bei all projects": the same for the REAL AllProjectsLine as Notes, Chats and the task boards
+ * mount it (Goals and Contacts pass the props of Notes), in German, English and Spanish: its avatar
+ * sits at the left padding, the title is cut only without room, "by project" stands under the title on
+ * mobile, and the picker, the grouping toggle and each view's actions on the right work.
+ *
  * Requirements (not part of CI's Jest jobs): see browser-tests/README.md.
  * Usage:
  *   node browser-tests/at3436/run.js [screenshotDir] [--skip-build] [--before]
@@ -53,6 +58,7 @@ const LAYOUTS = [
 // The line's padding (12) plus the dot's own margin (4), as on the per-project lines of All projects.
 const DOT_INSET = 16
 const ACTIONS_INSET = 12
+const ALL_PROJECTS_VIEWS = ['notes', 'chats', 'tasks']
 
 function build() {
     const webpackBin = path.join(ROOT, 'web-bundler', 'node_modules', '.bin', 'webpack')
@@ -68,6 +74,8 @@ function build() {
             `harnessEntry=${path.join(__dirname, 'harness.entry.js')}`,
             '--env',
             `harnessOut=${BUILD_DIR}`,
+            '--env',
+            `harnessSetup=${path.join(__dirname, 'setup.js')}`,
         ],
         { cwd: ROOT, stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=2000' } }
     )
@@ -231,6 +239,132 @@ async function controls(browser, engine, host) {
     }
 }
 
+async function renderAllProjects(page, layout, view, options = {}) {
+    await page.evaluate(props => window.__render(props), {
+        mobile: layout.mobile,
+        lineWidth: layout.lineWidth,
+        view,
+        ...options,
+    })
+    await page.waitForTimeout(300)
+    return page.evaluate(() => window.__measureAllProjects())
+}
+
+async function allProjectsGeometry(browser, engine, host) {
+    for (const layout of LAYOUTS) {
+        const { page, errors } = await openPage(browser, host, layout, 2)
+        for (const view of ALL_PROJECTS_VIEWS) {
+            if (engine === 'chromium') {
+                fs.mkdirSync(SHOT_DIR, { recursive: true })
+                for (const mode of ['light', 'dark']) {
+                    await renderAllProjects(page, layout, view, { mode })
+                    await page.screenshot({
+                        path: path.join(SHOT_DIR, `${layout.name}-all-${view}-${mode}.png`),
+                        clip: { x: 0, y: 0, width: Math.min(layout.viewport, layout.lineWidth + 16), height: 150 },
+                    })
+                }
+            }
+            for (const language of ['de', 'en', 'es']) {
+                const tag = `${engine} ${layout.name} All projects in ${view} (${language})`
+                const m = await renderAllProjects(page, layout, view, { language })
+                const summary = `avatar ${round(m.avatar.left - m.line.left)}, "${m.nameText}" ${round(m.name.width)}${
+                    m.truncated ? ' (truncated)' : ''
+                }, actions ${round(m.actions.left - m.line.left)}–${round(m.actions.right - m.line.left)}, buttons ${m.buttons
+                    .map(
+                        b => `${b.label.split('. ')[0]} ${round(b.left - m.line.left)}–${round(b.right - m.line.left)}`
+                    )
+                    .join('; ')}`
+                if (BEFORE) {
+                    console.log(`${tag}: ${summary}`)
+                    continue
+                }
+                check(
+                    `${tag}: the avatar sits at the left padding`,
+                    near(m.avatar.left - m.line.left, ACTIONS_INSET),
+                    summary
+                )
+                check(
+                    `${tag}: the actions end at the right padding`,
+                    near(m.line.right - m.actions.right, ACTIONS_INSET)
+                )
+                const order = [m.avatar, m.name, m.arrow, ...(layout.mobile ? [] : [m.toggle]), m.actions]
+                check(
+                    `${tag}: nothing overlaps and the arrow is fully drawn`,
+                    order.every((item, i) => i === 0 || item.left >= order[i - 1].right - 0.5) &&
+                        near(m.arrow.width, 18) &&
+                        m.toggle.right <= m.actions.left + 0.5
+                )
+                if (layout.mobile)
+                    check(`${tag}: the grouping stands under the title`, near(m.toggle.left, m.name.left))
+                const free = m.actions.left - m.arrow.right
+                check(`${tag}: the title is cut only when no room is left`, !m.truncated || free <= 9)
+                // Beside the figures of the task boards a phone may cut it (AT-3136).
+                if (view !== 'tasks') check(`${tag}: the title is shown in full`, !m.truncated, `free ${round(free)}px`)
+                check(`${tag}: no horizontal overflow`, m.scrollOverflow <= 0)
+            }
+        }
+        check(`${engine} ${layout.name} All projects: no page errors`, errors.length === 0, errors.join(' | '))
+        await page.close()
+    }
+}
+
+async function allProjectsControls(browser, engine, host) {
+    for (const layout of [LAYOUTS[1], LAYOUTS[4]]) {
+        const { page, errors } = await openPage(browser, host, layout)
+        const press = async box => {
+            if (layout.mobile) await page.touchscreen.tap(box.cx, box.cy)
+            else await page.mouse.click(box.cx, box.cy)
+            await page.waitForTimeout(600)
+        }
+        const state = () => page.evaluate(() => window.__state())
+        for (const view of ALL_PROJECTS_VIEWS) {
+            const tag = `${engine} ${layout.name} All projects in ${view}`
+            for (const target of ['name', 'arrow']) {
+                const m = await renderAllProjects(page, layout, view)
+                await press(m[target])
+                const open = await page.evaluate(() => document.body.textContent.includes('Wähle das Projekt aus'))
+                check(`${tag}: a press on the ${target} opens the project picker`, open)
+            }
+            if (engine === 'chromium')
+                await page.screenshot({ path: path.join(SHOT_DIR, `${layout.name}-all-${view}-picker.png`) })
+            await page.getByText('DCDS', { exact: true }).last().click()
+            await page.waitForTimeout(500)
+            check(`${tag}: picking a project in it switches to it`, (await state()).selectedIndex === 0)
+
+            let m = await renderAllProjects(page, layout, view)
+            await press(m.toggle)
+            check(`${tag}: the grouping toggle switches to "by time"`, (await state()).byTime)
+
+            if (view === 'chats') {
+                for (const [label, call] of [
+                    ['Alle E-Mails archivieren', 'archiveAndMarkReadLinkedEmails'],
+                    ['Alle als gelesen markieren', 'markMessagesAsRead'],
+                ]) {
+                    m = await renderAllProjects(page, layout, view)
+                    await press(m.buttons.find(button => button.label === label))
+                    const { backendCalls } = await state()
+                    check(
+                        `${tag}: "${label}" does its work and nothing else`,
+                        backendCalls.length > 0 && backendCalls.every(({ name }) => name === call),
+                        backendCalls.map(({ name }) => name).join(', ')
+                    )
+                }
+            }
+            if (view === 'tasks') {
+                m = await renderAllProjects(page, layout, view)
+                await press({ cx: m.actions.right - 16, cy: m.actions.cy })
+                check(`${tag}: ⋮ opens its menu`, await popupOpen(page))
+            }
+        }
+        check(
+            `${engine} ${layout.name} All projects: no page errors while using the controls`,
+            errors.length === 0,
+            errors.join(' | ')
+        )
+        await page.close()
+    }
+}
+
 async function main() {
     if (!args.includes('--skip-build')) build()
     const server = await serve()
@@ -241,6 +375,8 @@ async function main() {
             const browser = await playwright[engine].launch(engine === 'chromium' ? { args: ['--no-sandbox'] } : {})
             await geometry(browser, engine, host)
             if (!BEFORE) await controls(browser, engine, host)
+            await allProjectsGeometry(browser, engine, host)
+            if (!BEFORE) await allProjectsControls(browser, engine, host)
             await browser.close()
         }
     } finally {

@@ -73,8 +73,6 @@ describe('AllProjectsLine task actions', () => {
         const meetingTime = actions.findByType('AllProjectsMeetingTime')
         expect(meetingTime.props).toEqual(expect.objectContaining({ mobile: true, lineWidth: 0 }))
         expect(tree.root.findAllByProps({ testID: 'meeting-time-row' })).toHaveLength(0)
-        // Left aligned: no mirroring spacer, no centring.
-        expect(tree.root.findAllByProps({ testID: 'all-projects-line-mirror' })).toHaveLength(0)
         const title = tree.root.findAllByProps({ testID: 'all-projects-line-title' })[0]
         const titleStyle = Object.assign({}, ...[].concat(title.props.style).flat(Infinity).filter(Boolean))
         expect(titleStyle.justifyContent).not.toBe('center')
@@ -85,17 +83,6 @@ describe('AllProjectsLine task actions', () => {
         )[0]
         renderer.act(() => line.props.onLayout({ nativeEvent: { layout: { width: 358.4 } } }))
         expect(actions.findByType('AllProjectsMeetingTime').props.lineWidth).toBe(358)
-    })
-
-    it('on mobile keeps the centred title where the meeting time is not shown (AT-3132)', () => {
-        const state = {
-            smallScreenNavigation: true,
-            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'sharedLinkSimple' },
-            taskViewToggleSection: 'Open',
-        }
-        useSelector.mockImplementation(selector => selector(state))
-        const tree = renderer.create(<AllProjectsLine />)
-        expect(tree.root.findAllByProps({ testID: 'all-projects-line-mirror' }).length).toBeGreaterThan(0)
     })
 
     it('on desktop keeps the meeting time in the actions on the right (AT-3136)', () => {
