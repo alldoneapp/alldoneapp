@@ -1142,9 +1142,9 @@ each action in Gold through the Gold webhook (`alldone_team_usage`). Once signed
 for that frame instead of charging twice. Before that message, the host still charges as before.
 Pinned by `IframeModal.test.js`.
 
-## Over email, Anna may change only the calendar events she created over email
+## Over email with the small tool set, Anna may change only the calendar events she created over email
 
-The inbound email channel runs on a filtered tool set (`getEmailSafeAllowedTools`), because forwarded
+A mail without full tool access (next section) runs on a filtered tool set (`getEmailSafeAllowedTools`), because forwarded
 mail is untrusted text and a reply can reach external recipients. `update_calendar_event` is in it, but
 the bridge (`emailAssistantBridge.js`) executes it only for an eventId Anna created or changed over
 email in the same conversation; any other id gets `calendar_event_not_editable_by_email` and nothing
@@ -1159,6 +1159,44 @@ Changing an all-day event into a timed one also needs the replaced field cleared
 `dateTime` (`clearReplacedEventTimeFields`), and Graph needs `isAllDay: false`. Pinned by the
 calendar-event blocks of `emailAssistantBridge.test.js`, `emailDailyTopic.test.js`,
 `emailChannelHelpers.test.js`, `assistantCalendarTools.test.js` and `microsoftCalendarProvider.test.js`.
+
+## All tools by email, and a "Ja" before a few of them (AT-3428, 2026-12-30)
+
+**Which mail gets all tools** (`functions/Email/emailToolAccess.js`, decided in the incoming handler and
+stored on the queue item as `toolAccess`). DKIM proves who wrote a mail, not that it is new or was
+written to Anna: whoever received a mail from the user can deliver it to her unchanged and it still
+verifies. So all tools of the assistant need a proving signature that also covers `date`, `message-id` and
+the To or CC header naming Anna, and a mail from the last 24 hours. The worker reports this as
+`signedHeaders` per passing signature and leaves out a header that occurs twice. Every other mail keeps
+the small tool set: BCC to Anna, older mail, an SPF-only proof, a provider that does not sign To, and
+every mail while the deployed worker does not send `signedHeaders`. So functions and worker can be deployed in
+any order, but the feature is off until `wrangler deploy`. Anna tells the sender why a mail is limited.
+
+**When she asks.** Only when the run reads text somebody else wrote (`emailForeignContent.js`): a forward,
+quoted history that is not her own reply, a readable attachment, or an earlier mail of the thread with
+any of these (`emailMetadata.foreignContent`, because forwarded text stays in the history). Text pasted
+without a marker cannot be recognised. `emailActionGuard.js` holds the list: invitations to people who are
+neither in the mail nor named by the sender, changes to events she did not create here, deletions, public
+artifact links, public bookings, VM runs, workflow moves, other assistants, scheduled work and assistant
+settings, MCP tools, browser clicks and typing, and addresses that appear neither in the mail nor in a tool
+result. Do not add a tool because it writes: tasks, notes, contacts and drafts run without a question.
+A new tool that reaches other people, deletes or starts a run belongs in the list.
+
+**The confirmation runs what was shown.** The server writes the question with all arguments (an action too
+long to show in full cannot be confirmed by mail) and sends it only to the sender.
+`annaEmailReplyRecords/{sha256(Message-ID)}` keeps the arguments for three days. A plain "Ja" whose
+`In-Reply-To` is that mail takes them out in a transaction and runs them before the model is asked; the
+model only reports. "Ja, aber …" is no confirmation: she prepares the changed action and asks again.
+
+**Replies to several people.** With other recipients, foreign text and a tool outside the small set, the
+answer goes only to the sender, because foreign text could have asked for private data in it.
+Without foreign text the reply goes to everybody as before; who is in CC is the sender's decision.
+
+**Runtime.** The queue still runs in a Firestore trigger (540s). A run is stopped after 8 minutes with an
+answer (`whatsAppRunGuard`), the queue lock has a heartbeat, and mail left over is moved to a new queue
+document, which starts a fresh invocation. VM results appear in Alldone, not by email. Pinned by the
+test file next to each module and the AT-3428 blocks of `emailAssistantBridge.test.js`,
+`emailInboundQueueProcessor.test.js`, `emailIncomingHandler.test.js` and the worker tests.
 
 ## No email pill in the task headers; messages are reached through Chats (AT-3110, 2026-11-19)
 

@@ -7,9 +7,9 @@
  * an empty text) and the server transcribes the recording with Deepgram instead. Nothing in this
  * file may throw into the recorder.
  *
- * The engine of every dictation since AT-3427 (2026-12-30). `onText` reports the text heard so far, so
- * the input can show it while the user speaks. Server side, billing and the token are in
- * `functions/Assistant/scribeRealtime.js`.
+ * Only selected in Settings → Customizations → "Dictation transcription"
+ * (`loggedUser.dictationTranscriptionProvider === 'scribe'`). Server side, billing and the token are
+ * in `functions/Assistant/scribeRealtime.js`.
  */
 
 export const SCRIBE_SAMPLE_RATE = 16000
@@ -51,10 +51,20 @@ class AlldonePcmTap extends AudioWorkletProcessor {
 registerProcessor('alldone-pcm-tap', AlldonePcmTap)
 `
 
-// Lazy: the recorder hook imports this module, and a static import would pull the whole Firestore
-// backend into every host of the hook (and its tests).
+// Lazy, like the store below: the recorder hook imports this module, and a static import would pull
+// the whole Firestore backend into every host of the hook (and its tests).
 function createScribeRealtimeSession() {
     return require('./backends/Rambler/ramblerBackend').createScribeRealtimeSession()
+}
+
+export function isScribeDictationSelected() {
+    try {
+        // Lazy, so the recorder hook and its tests do not pull in the whole store at import time.
+        const store = require('../redux/store').default
+        return store?.getState?.()?.loggedUser?.dictationTranscriptionProvider === 'scribe'
+    } catch (error) {
+        return false
+    }
 }
 
 /**
@@ -147,13 +157,9 @@ async function attachPcmTap(context, source, onSamples) {
  *   - `finish()` → `Promise<{ provider: 'scribe', sessionId, text, languageCode, keytermCount } | null>`;
  *     null when no session ever started (nothing was transcribed live and nothing should be billed).
  *   - `cancel()` closes everything and discards the take.
- *
- * `onText(text)` gets the whole text heard so far (committed segments plus the current partial, which
- * may still change) until the take is finished or cancelled.
  */
 export function startScribeLiveTranscription({
     stream,
-    onText,
     requestSession = createScribeRealtimeSession,
     WebSocketImpl = typeof WebSocket !== 'undefined' ? WebSocket : null,
     AudioContextImpl = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null,
@@ -173,17 +179,6 @@ export function startScribeLiveTranscription({
     let partial = ''
     let lastCommitAt = 0
     const waiters = new Set()
-
-    const currentText = () => [...committed, partial.trim()].filter(Boolean).join(' ').trim()
-    const reportText = () => {
-        if (closed) return
-        try {
-            onText?.(currentText())
-        } catch (error) {
-            // The preview is decoration: it must never cost the user the transcript.
-            console.warn('[rambler] live text handler failed', error)
-        }
-    }
 
     const notify = () => waiters.forEach(waiter => waiter())
     const waitFor = (predicate, timeoutMs) =>
@@ -275,13 +270,11 @@ export function startScribeLiveTranscription({
             }
         } else if (type === 'partial_transcript') {
             partial = typeof message.text === 'string' ? message.text : ''
-            reportText()
         } else if (type === 'committed_transcript' || type === 'committed_transcript_with_timestamps') {
             const text = typeof message.text === 'string' ? message.text.trim() : ''
             if (text) committed.push(text)
             partial = ''
             lastCommitAt = now()
-            reportText()
         } else if (SCRIBE_ERROR_TYPES.has(type)) {
             failed = true
             console.warn('[rambler] Scribe live transcription error', { type })
@@ -338,7 +331,7 @@ export function startScribeLiveTranscription({
     const result = () => ({
         provider: 'scribe',
         sessionId: session.sessionId,
-        text: currentText(),
+        text: [...committed, partial.trim()].filter(Boolean).join(' ').trim(),
         languageCode: session.languageCode || '',
         keytermCount: Array.isArray(session.keyterms) ? session.keyterms.length : 0,
     })

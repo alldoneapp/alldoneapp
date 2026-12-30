@@ -705,7 +705,6 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         targetKind: 'generic',
         getCurrentText: () => draftRef.current,
         onTextReady: insertDictatedText,
-        onLiveTextChange: text => composer.current?.setDictationPreview(text),
         onSubmit: sendDictation,
         getOverlayViewport: () => {
             const pane = composer.current?.getPane()

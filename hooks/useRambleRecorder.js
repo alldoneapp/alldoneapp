@@ -11,7 +11,7 @@ import {
     rememberLearnedCaptureMode,
 } from './rambleMicCapture'
 import { keepScreenAwake } from '../utils/screenWakeLock'
-import { startScribeLiveTranscription } from '../utils/scribeLiveTranscription'
+import { isScribeDictationSelected, startScribeLiveTranscription } from '../utils/scribeLiveTranscription'
 
 /**
  * One-shot mic recorder for the rambler dictation feature: start → talk → stop → a single
@@ -67,14 +67,10 @@ export function isDictationSupported() {
  *         | 'silent-input-retry' | 'silent-input',
  *     details?: { deviceLabel?: string, captureMode?: string, peak?: number, triedDeviceLabels?: string[] },
  *   ) => void,
- *   onLiveText?: (text: string) => void,   // the text heard so far; '' when a new take starts
  * }} options
  */
-export default function useRambleRecorder({ onComplete, onError, onLiveText }) {
+export default function useRambleRecorder({ onComplete, onError }) {
     const [isRecording, setIsRecording] = useState(false)
-    // AT-3427: the take is stopped, but its last live words are still on their way (up to a few
-    // seconds). Without this the mic looked idle, and could be started again, in that gap.
-    const [isFinishing, setIsFinishing] = useState(false)
     const [elapsedSeconds, setElapsedSeconds] = useState(0)
 
     const recorderRef = useRef(null)
@@ -94,8 +90,8 @@ export default function useRambleRecorder({ onComplete, onError, onLiveText }) {
     const releaseWakeLockRef = useRef(null)
     // PT-5424: a take stopped with `{ detach: true }` is still delivered after its host unmounts.
     const detachedRef = useRef(false)
-    // Scribe v3 Live: the live transcription running next to this take. Its transcript rides along
-    // with the recording; the recording stays the fallback.
+    // Scribe v3 Live (2026-12-21): the live transcription running next to this take, if the user
+    // selected it. Its transcript rides along with the recording; the recording stays the fallback.
     const liveRef = useRef(null)
     const cancelLive = () => {
         const live = liveRef.current
@@ -107,8 +103,6 @@ export default function useRambleRecorder({ onComplete, onError, onLiveText }) {
     onCompleteRef.current = onComplete
     const onErrorRef = useRef(onError)
     onErrorRef.current = onError
-    const onLiveTextRef = useRef(onLiveText)
-    onLiveTextRef.current = onLiveText
 
     const cleanup = useCallback(() => {
         cancelLive()
@@ -385,12 +379,9 @@ export default function useRambleRecorder({ onComplete, onError, onLiveText }) {
             }
             // The live transcript's final commit runs while the recording is base64-encoded.
             const livePromise = live ? live.finish().catch(() => null) : Promise.resolve(null)
-            setIsFinishing(true)
             const reader = new FileReader()
             reader.onloadend = async () => {
                 const liveTranscription = await livePromise
-                // Same tick as `onComplete`, which marks the take as processing: no idle frame.
-                setIsFinishing(false)
                 if (typeof reader.result === 'string' && reader.result.length > 0) {
                     onCompleteRef.current?.({
                         audioBase64: reader.result,
@@ -420,14 +411,12 @@ export default function useRambleRecorder({ onComplete, onError, onLiveText }) {
             return
         }
         startingRef.current = false
-        onLiveTextRef.current?.('')
-        try {
-            liveRef.current = startScribeLiveTranscription({
-                stream,
-                onText: text => onLiveTextRef.current?.(text),
-            })
-        } catch (error) {
-            liveRef.current = null
+        if (isScribeDictationSelected()) {
+            try {
+                liveRef.current = startScribeLiveTranscription({ stream })
+            } catch (error) {
+                liveRef.current = null
+            }
         }
         releaseWakeLockRef.current = keepScreenAwake()
         setIsRecording(true)
@@ -491,5 +480,5 @@ export default function useRambleRecorder({ onComplete, onError, onLiveText }) {
         }
     }, [])
 
-    return { isRecording, isFinishing, elapsedSeconds, start, stop, cancel, getInputLevel }
+    return { isRecording, elapsedSeconds, start, stop, cancel, getInputLevel }
 }

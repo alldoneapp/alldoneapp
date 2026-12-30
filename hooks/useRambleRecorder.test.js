@@ -7,8 +7,10 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
+const mockIsScribeDictationSelected = jest.fn(() => false)
 const mockStartScribeLiveTranscription = jest.fn()
 jest.mock('../utils/scribeLiveTranscription', () => ({
+    isScribeDictationSelected: (...args) => mockIsScribeDictationSelected(...args),
     startScribeLiveTranscription: (...args) => mockStartScribeLiveTranscription(...args),
 }))
 
@@ -986,15 +988,17 @@ describe('useRambleRecorder', () => {
             })
 
         afterEach(() => {
+            mockIsScribeDictationSelected.mockReturnValue(false)
             mockStartScribeLiveTranscription.mockReset()
         })
 
-        test('starts on the same stream for everyone and delivers its transcript with the take', async () => {
+        test('starts on the same stream when selected and delivers its transcript with the take', async () => {
             jest.useRealTimers()
             const live = {
                 finish: jest.fn(async () => ({ provider: 'scribe', sessionId: 's1', text: 'hallo' })),
                 cancel: jest.fn(),
             }
+            mockIsScribeDictationSelected.mockReturnValue(true)
             mockStartScribeLiveTranscription.mockReturnValue(live)
             const onComplete = jest.fn()
             const onError = jest.fn()
@@ -1026,6 +1030,7 @@ describe('useRambleRecorder', () => {
 
         test('a failing live session still delivers the recording, without a transcript', async () => {
             jest.useRealTimers()
+            mockIsScribeDictationSelected.mockReturnValue(true)
             mockStartScribeLiveTranscription.mockReturnValue({
                 finish: jest.fn(async () => {
                     throw new Error('socket closed')
@@ -1054,6 +1059,7 @@ describe('useRambleRecorder', () => {
         test('cancelling the take cancels the live session', async () => {
             jest.useRealTimers()
             const live = { finish: jest.fn(), cancel: jest.fn() }
+            mockIsScribeDictationSelected.mockReturnValue(true)
             mockStartScribeLiveTranscription.mockReturnValue(live)
             renderHook({ onComplete: jest.fn(), onError: jest.fn() })
 
@@ -1068,38 +1074,12 @@ describe('useRambleRecorder', () => {
             expect(live.finish).not.toHaveBeenCalled()
         })
 
-        test('reports the live words, and stays busy until the last ones are in (AT-3427)', async () => {
-            jest.useRealTimers()
-            let finishLive
-            mockStartScribeLiveTranscription.mockReturnValue({
-                finish: () => new Promise(resolve => (finishLive = resolve)),
-                cancel: jest.fn(),
-            })
-            const onLiveText = jest.fn()
-            const onComplete = jest.fn()
-            const onError = jest.fn()
-            renderHook({ onComplete, onError, onLiveText })
-
+        test('Deepgram users never open a live session', async () => {
+            renderHook({ onComplete: jest.fn(), onError: jest.fn() })
             await act(async () => {
                 await hookValue.start()
             })
-            // A new take starts empty, whatever the last one left behind.
-            expect(onLiveText.mock.calls).toEqual([['']])
-            act(() => mockStartScribeLiveTranscription.mock.calls[0][0].onText('hallo we'))
-            expect(onLiveText).toHaveBeenLastCalledWith('hallo we')
-
-            act(() => {
-                recorderInstances[0].ondataavailable({ data: new Blob(['audio-bytes'], { type: 'audio/webm' }) })
-                hookValue.stop()
-            })
-            expect(hookValue.isRecording).toBe(false)
-            expect(hookValue.isFinishing).toBe(true)
-
-            await act(async () => {
-                finishLive({ provider: 'scribe', sessionId: 's1', text: 'hallo welt' })
-                await waitForDelivery(onComplete, onError)
-            })
-            expect(hookValue.isFinishing).toBe(false)
+            expect(mockStartScribeLiveTranscription).not.toHaveBeenCalled()
         })
     })
 })

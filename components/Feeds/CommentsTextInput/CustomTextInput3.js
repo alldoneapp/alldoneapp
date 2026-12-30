@@ -97,7 +97,6 @@ import { setSkillAssistant } from '../../../utils/backends/Skills/skillsFirestor
 import { updateChatAssistant } from '../../../utils/backends/Chats/chatsFirestore'
 import { GLOBAL_PROJECT_ID, isGlobalAssistant } from '../../AdminPanel/Assistants/assistantsHelper'
 import { createAutoExpandMeasurement, getNaturalEditorSize } from './autoExpandMeasurement'
-import { applyDictationPreview } from '../../UIControls/dictationPreview'
 import { warmAssistantChatBackend } from '../../../utils/assistantWarmup'
 
 const Delta = ReactQuill.Quill.import('delta')
@@ -410,18 +409,6 @@ function CustomTextInput3(
     const cancelDictationCaretRef = useRef(null)
 
     const armDictationSubmit = useDictationSubmit({ onDictationSubmit, forceTriggerEnterActionForBreakLines })
-
-    // AT-3427: the words heard so far, grey after the draft while a dictation runs. Only drawn: the
-    // draft, the undo history and a send never see them (dictationPreview.js).
-    const showDictationPreview = text => {
-        applyDictationPreview({
-            containerElement,
-            editorElement,
-            frameElement: document.getElementById(scrollBoundaryId),
-            text,
-        })
-        autoExpandMeasurementRef.current?.request()
-    }
 
     const insertDictatedText = text => {
         dictationInsertedRef.current = false
@@ -1653,8 +1640,6 @@ function CustomTextInput3(
     })
 
     useImperativeHandle(ref, () => ({
-        // For a host with its own mic outside this input (the Anna composer).
-        setDictationPreview: showDictationPreview,
         getEditorId: () => {
             return editorId
         },
@@ -1738,7 +1723,6 @@ function CustomTextInput3(
             targetKind={dictationKind}
             getCurrentText={() => textRef.current}
             onTextReady={insertDictatedText}
-            onLiveTextChange={showDictationPreview}
             onSubmit={submitDictatedText}
             visible={dictationButtonVisible}
             onPhaseChange={setInlineDictationPhase}
@@ -1755,7 +1739,6 @@ function CustomTextInput3(
             targetKind={dictationKind}
             getCurrentText={() => textRef.current}
             onTextReady={insertDictatedText}
-            onLiveTextChange={showDictationPreview}
             onSubmit={submitDictatedText}
             onPhaseChange={setSendSlotDictationPhase}
             visible={micInSendSlot}

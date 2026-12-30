@@ -124,7 +124,11 @@ function resolveKnowledgeBaseAccess(context) {
     if (!context?.projectId || !context?.requestUserId || !context?.assistantId) return ACCESS_NONE
     // A phone caller whose number is not fully attested may be anybody (NV-35).
     if (context.callerIdentityUnverified === true) return ACCESS_NONE
-    if (context.channel === 'email' || context.sourceChannel === 'email' || context.gmailContext) return ACCESS_NONE
+    if (context.gmailContext) return ACCESS_NONE
+    // Mail to Anna reads the wiki only when it may use all tools (Email/emailToolAccess.js).
+    if ((context.channel === 'email' || context.sourceChannel === 'email') && context.emailFullAccess !== true) {
+        return ACCESS_NONE
+    }
     // Writing mode executes read tools only (assistantWritingTools.js).
     if (context.writingDraft) return ACCESS_READ
     // An automatic reply answers another assistant's comment, not a member (NV-45).

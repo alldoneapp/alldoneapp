@@ -466,6 +466,12 @@ describe('inbound mail from two accounts with the same Message-ID', () => {
         tryHandleGuestMeetingReply.mockResolvedValue({ matched: false })
     })
 
+    test('queues the tool access the signature allows (AT-3428)', async () => {
+        await send('user-a', '')
+        const [, item] = [...docs].find(([path]) => path.startsWith('annaEmailInboundQueue/'))
+        expect(item.toolAccess).toEqual({ full: false, reason: 'not_addressed_to_anna' })
+    })
+
     test("neither replaces nor suppresses the other account's mail and attachments", async () => {
         const first = await send('user-a', Buffer.from('real invoice').toString('base64'))
         const second = await send('user-b', Buffer.from('forged invoice').toString('base64'))

@@ -274,6 +274,24 @@ function buildEmailCalendarEventRecord(toolResult = {}, { eventId = '', previous
     return previous ? normalizeEmailCalendarEventRecord({ ...previous, ...record }) : record
 }
 
+// The tools a mail always had: they write, or return only what every recipient may see. All others
+// read or reach further (AT-3428).
+const EMAIL_SAFE_TOOLS = new Set([
+    EMAIL_CREATE_TASK_KEY,
+    EMAIL_FIND_CALENDAR_AVAILABILITY_KEY,
+    EMAIL_CREATE_CALENDAR_EVENT_KEY,
+    EMAIL_UPDATE_CALENDAR_EVENT_KEY,
+    EMAIL_CREATE_NOTE_KEY,
+    EMAIL_UPDATE_NOTE_KEY,
+    EMAIL_UPDATE_HEARTBEAT_SETTINGS_KEY,
+    EMAIL_CREATE_GMAIL_DRAFT_KEY,
+    EMAIL_CREATE_GMAIL_REPLY_DRAFT_KEY,
+])
+
+function isEmailSafeTool(toolName = '') {
+    return EMAIL_SAFE_TOOLS.has(toolName) || toolName.startsWith('external_tool_')
+}
+
 function getEmailSafeAllowedTools(rawTools = []) {
     if (!Array.isArray(rawTools)) return []
 
@@ -733,6 +751,8 @@ module.exports = {
     computeWebhookSignature,
     getEmailParticipantDisplayName,
     getEmailSafeAllowedTools,
+    isEmailSafeTool,
+    getSupportedAttachmentPriority,
     normalizeEmailAddress,
     normalizeEmailAddressList,
     normalizeEmailCalendarEventRecords,

@@ -15,21 +15,32 @@ const {
     storeEmailUserMessageInTopic,
 } = require('./emailDailyTopic')
 const {
+    DEFAULT_ASSISTANT_EMAIL_ADDRESSES,
+    DEFAULT_EMAIL_SIGNATURE,
     DEFAULT_PUBLIC_EMAIL,
     buildReplyAllRecipients,
     isAssistantBlindCopied,
     buildEmailCommentText,
+    getSupportedAttachmentPriority,
     pickActionableAttachment,
     shouldAutoAttachInvoice,
     summarizeAttachments,
 } = require('./emailChannelHelpers')
+const { isPlainConfirmation, isQuoteOfAnnaReply, splitEmailText } = require('./emailForeignContent')
+const { claimPendingEmailActions, findEmailReplyRecord, saveEmailReplyRecord } = require('./emailReplyRecords')
+const { createWhatsAppRunGuard } = require('../WhatsApp/whatsAppRunGuard')
 const { FieldValue } = require('firebase-admin/firestore')
 
 const QUEUE_STATUS_PENDING = 'pending'
 const QUEUE_STATUS_PROCESSING = 'processing'
 const QUEUE_STATUS_FAILED = 'failed'
 const LOCK_TTL_MS = 2 * 60 * 1000
+const LOCK_HEARTBEAT_INTERVAL_MS = 30 * 1000
 const MAX_LOOP_ITERATIONS = 20
+// The Firestore trigger ends after 540s. A run is stopped before that, so the sender still gets an
+// answer, and mail that would start with too little time left goes to a fresh invocation.
+const RUN_BUDGET_MS = 8 * 60 * 1000
+const MIN_TIME_FOR_NEXT_MAIL_MS = 3 * 60 * 1000
 
 async function processAnnaEmailInboundQueueItem(event) {
     const userId = event?.params?.userId
@@ -39,19 +50,54 @@ async function processAnnaEmailInboundQueueItem(event) {
     const acquired = await tryAcquireUserQueueLock(userId, ownerId)
     if (!acquired) return
 
+    const deadlineAt = Date.now() + RUN_BUDGET_MS
+    let lastRefresh = Promise.resolve()
+    const heartbeat = setInterval(() => {
+        lastRefresh = refreshUserQueueLock(userId, ownerId).catch(error =>
+            console.warn('Email Channel: Failed refreshing the queue lock', { userId, error: error.message })
+        )
+    }, LOCK_HEARTBEAT_INTERVAL_MS)
+    heartbeat.unref?.()
+    let outOfTime = false
     try {
         for (let index = 0; index < MAX_LOOP_ITERATIONS; index++) {
+            outOfTime = Date.now() > deadlineAt - MIN_TIME_FOR_NEXT_MAIL_MS
+            if (outOfTime) break
             await refreshUserQueueLock(userId, ownerId)
             const item = await claimNextPendingEmailForUser(userId, ownerId)
             if (!item) break
-            await processQueueItem(userId, item)
+            await processQueueItem(userId, item, { deadlineAt })
         }
     } finally {
+        clearInterval(heartbeat)
+        // A refresh still under way would write the released lock back.
+        await lastRefresh
         await releaseUserQueueLock(userId, ownerId)
     }
+    if (outOfTime) await handOverPendingMail(userId)
 }
 
-async function processQueueItem(userId, item) {
+// Only a created document starts the trigger, so the next waiting mail moves to a new document.
+async function handOverPendingMail(userId) {
+    const db = admin.firestore()
+    const itemsRef = db.collection(`annaEmailInboundQueue/${userId}/items`)
+    const snapshot = await itemsRef
+        .where('status', '==', QUEUE_STATUS_PENDING)
+        .orderBy('createdAt', 'asc')
+        .limit(1)
+        .get()
+    if (snapshot.empty) return
+    const doc = snapshot.docs[0]
+    await db.runTransaction(async transaction => {
+        const current = await transaction.get(doc.ref)
+        const data = current.exists ? current.data() : null
+        if (data?.status !== QUEUE_STATUS_PENDING) return
+        transaction.delete(doc.ref)
+        transaction.set(itemsRef.doc(uuidv4()), { ...data, messageId: data.messageId || doc.id })
+    })
+}
+
+async function processQueueItem(userId, item, { deadlineAt = Date.now() + RUN_BUDGET_MS } = {}) {
     const data = item.data || {}
     const projectId = data.projectId
     const assistantId = data.assistantId || null
@@ -70,7 +116,21 @@ async function processQueueItem(userId, item) {
         const hydratedAttachments = await hydrateAttachments(data.attachments)
         const messageText = buildEmailCommentText(data.subject, data.textBody, data.htmlBody)
 
-        await storeEmailUserMessageInTopic(projectId, chatId, userId, messageText, {
+        const replyRecord = await findReplyRecordSafely(userId, data)
+        const { ownText, foreignText, forwarded } = splitEmailText(data)
+        const foreignContent =
+            forwarded ||
+            hydratedAttachments.some(
+                attachment => attachment.extractedText || getSupportedAttachmentPriority(attachment) > 0
+            ) ||
+            (!!foreignText &&
+                !isQuoteOfAnnaReply(foreignText, replyRecord?.replyText, [
+                    replyDelivery.fromEmail,
+                    ...DEFAULT_ASSISTANT_EMAIL_ADDRESSES,
+                ]))
+
+        const userCommentId = await storeEmailUserMessageInTopic(projectId, chatId, userId, messageText, {
+            foreignContent,
             fromEmail: data.fromEmail || '',
             toEmails: data.toEmails || [],
             ccEmails: data.ccEmails || [],
@@ -95,6 +155,11 @@ async function processQueueItem(userId, item) {
               }
             : null
 
+        const confirmedActions =
+            replyRecord?.pendingActions?.length && !forwarded && isPlainConfirmation(ownText)
+                ? await claimPendingEmailActions({ record: replyRecord, userId, senderEmail: data.fromEmail })
+                : []
+
         const assistantResult = await processAnnaEmailAssistantMessage(
             userId,
             projectId,
@@ -115,19 +180,36 @@ async function processQueueItem(userId, item) {
                 isParticipantScopedTopic,
                 skipCurrentMessageAppend: true,
                 returnExecutionMetadata: true,
+                fullToolAccess: data.toolAccess?.full === true,
+                limitedAccessReason: data.toolAccess?.reason || '',
+                foreignContent,
+                ownText,
+                userCommentId,
+                confirmedActions,
+                runGuard: createWhatsAppRunGuard(deadlineAt),
             }
         )
         const normalizedAssistantResult = normalizeEmailAssistantResult(assistantResult)
         const responseText = normalizedAssistantResult.responseText
 
         const emailSignature = await getEmailSignatureForQueueItem(userId, projectId, assistantId)
-        const replyResult = await sendReplyForQueueItem(data, responseText, replyDelivery, emailSignature)
+        const delivery = normalizedAssistantResult.replyToSenderOnly
+            ? { ...replyDelivery, toEmails: [data.fromEmail], ccEmails: [], replyToSenderOnly: true }
+            : replyDelivery
+        const replyResult = await sendReplyForQueueItem(data, responseText, delivery, emailSignature)
+        await saveReplyRecordSafely({
+            userId,
+            senderEmail: data.fromEmail,
+            outboundMessageId: replyResult?.messageId,
+            replyText: `${responseText}\n${typeof emailSignature === 'string' ? emailSignature : DEFAULT_EMAIL_SIGNATURE}`,
+            pendingActions: normalizedAssistantResult.pendingActions,
+        })
         const guestGrantResult = await createGuestMeetingGrantSafely({
             userId,
             projectId,
             assistantId,
             data,
-            replyDelivery,
+            replyDelivery: delivery,
             replyResult,
             assistantResult: normalizedAssistantResult,
         })
@@ -211,6 +293,35 @@ function normalizeEmailAssistantResult(result) {
         canCreateCalendarEvent: result?.canCreateCalendarEvent === true,
         calendarOwnerName: String(result?.calendarOwnerName || '').trim(),
         language: String(result?.language || '').trim(),
+        pendingActions: Array.isArray(result?.pendingActions) ? result.pendingActions : [],
+        replyToSenderOnly: result?.replyToSenderOnly === true,
+    }
+}
+
+// Without the record a quote counts as foreign text and a "Ja" confirms nothing, so a failed read
+// costs one more question and must not cost the answer.
+async function findReplyRecordSafely(userId, data) {
+    try {
+        return await findEmailReplyRecord({
+            userId,
+            senderEmail: data.fromEmail,
+            inReplyTo: data.threadHeaders?.inReplyTo,
+        })
+    } catch (error) {
+        console.warn('Email Channel: Could not read the reply record', { userId, error: error.message })
+        return null
+    }
+}
+
+async function saveReplyRecordSafely(record) {
+    try {
+        await saveEmailReplyRecord(record)
+    } catch (error) {
+        console.error('Email Channel: Could not save the reply record', {
+            userId: record.userId,
+            pendingActions: record.pendingActions.length,
+            error: error.message,
+        })
     }
 }
 
@@ -370,7 +481,7 @@ async function claimNextPendingEmailForUser(userId, ownerId) {
     return {
         id: doc.id,
         ref: doc.ref,
-        data: { ...doc.data(), messageId: doc.id },
+        data: { ...doc.data(), messageId: doc.data().messageId || doc.id },
     }
 }
 
@@ -417,6 +528,7 @@ module.exports = {
     processAnnaEmailInboundQueueItem,
     hydrateAttachments,
     __private__: {
+        handOverPendingMail,
         getEmailSignatureForQueueItem,
         processQueueItem,
     },

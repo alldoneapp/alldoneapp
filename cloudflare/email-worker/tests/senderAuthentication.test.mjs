@@ -175,6 +175,21 @@ async function run() {
         assert.equal(results[0].reason, 'more than one From header')
     }
 
+    // AT-3428: a pass names the headers it covers. One the signature leaves out, or one that occurs
+    // twice, is not among them.
+    {
+        const signature = signMessage({ headers: baseHeaders, body: baseBody, domain: 'example.com', selector: 'rsa' })
+        const signedHeadersOf = async headers =>
+            (await verify(buildRaw({ headers, body: baseBody, signatureLines: [signature] })))[0].signedHeaders
+        assert.deepEqual(await signedHeadersOf(baseHeaders), ['from', 'to', 'subject', 'message-id'])
+        assert.deepEqual(await signedHeadersOf(['To: other@example.com', 'Date: today', ...baseHeaders]), [
+            'from',
+            'subject',
+            'message-id',
+        ])
+        assert.equal(await signedHeadersOf(baseHeaders.map(line => line.replace('Victim', 'Eve'))), undefined)
+    }
+
     // The payload carries the per-signature results; an attacker's own valid signature is reported
     // under the attacker's domain, which Cloud Functions then refuse as unaligned.
     {

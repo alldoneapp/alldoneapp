@@ -123,6 +123,18 @@ function evaluateSenderAuthentication(payload = {}, options = {}) {
     return domainProof
 }
 
+// The verified signatures that prove the sender's domain.
+function getProofSignatures(payload = {}) {
+    const senderDomain = domainOf(payload.fromEmail)
+    const signatures = payload.senderAuthentication?.dkim
+    return (Array.isArray(signatures) ? signatures.filter(Boolean) : []).filter(
+        signature =>
+            signature.result === 'pass' &&
+            isAlignedDomain(signature.domain, senderDomain) &&
+            PROOF_DKIM_ALGORITHMS.has(normalizeAlgorithm(signature.algorithm))
+    )
+}
+
 function evaluateSenderDomain(payload, { now = Date.now() } = {}) {
     const senderDomain = domainOf(payload.fromEmail)
     const verdict = payload.senderAuthentication
@@ -144,9 +156,7 @@ function evaluateSenderDomain(payload, { now = Date.now() } = {}) {
     )
     // The strongest key wins, so the logged key size says whether the sender would still pass if
     // the RSA minimum were raised.
-    const proof = alignedPasses
-        .filter(signature => PROOF_DKIM_ALGORITHMS.has(normalizeAlgorithm(signature.algorithm)))
-        .sort((a, b) => (keyBitsOf(b) || 0) - (keyBitsOf(a) || 0))[0]
+    const proof = getProofSignatures(payload).sort((a, b) => (keyBitsOf(b) || 0) - (keyBitsOf(a) || 0))[0]
     if (proof) {
         return {
             authenticated: true,
@@ -187,5 +197,6 @@ module.exports = {
     PROOF_DKIM_ALGORITHMS,
     isAlignedDomain,
     readFromHeaderAddress,
+    getProofSignatures,
     evaluateSenderAuthentication,
 }

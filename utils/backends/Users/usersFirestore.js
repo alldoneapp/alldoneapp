@@ -1308,6 +1308,14 @@ export async function setUserFeatureModelPreference(userId, featureKey, modelKey
         .update({ [`featureModelPreferences.${featureKey}`]: modelKey || null })
 }
 
+// Dictation engine (Settings → Customizations → "Dictation transcription"): 'deepgram' or 'scribe'.
+// The server normalizes anything else to 'deepgram'.
+export async function setUserDictationTranscriptionProvider(userId, provider) {
+    return getDb()
+        .doc(`users/${userId}`)
+        .update({ dictationTranscriptionProvider: provider === 'scribe' ? 'scribe' : 'deepgram' })
+}
+
 export async function setUserAutoPostponeAfterDaysOverdue(userId, autoPostponeAfterDaysOverdue) {
     getDb().doc(`users/${userId}`).update({ autoPostponeAfterDaysOverdue })
 }

@@ -9,6 +9,7 @@ const { buildInboundEmailRecordId } = require('./inboundEmailRecordId')
 const { sendAnnaEmailReply } = require('./emailReplyService')
 const { DEFAULT_PUBLIC_EMAIL, normalizeEmailAddress, normalizeEmailAddressList } = require('./emailChannelHelpers')
 const { evaluateSenderAuthentication } = require('./emailSenderAuthentication')
+const { evaluateEmailToolAccess } = require('./emailToolAccess')
 const {
     SENDER_STATUS_AMBIGUOUS,
     getDefaultAssistantIdForUser,
@@ -122,6 +123,9 @@ async function handleIncomingAnnaEmail(req, res) {
             return res.status(200).json({ ok: true, status: 'missing_default_project', userId: user.uid })
         }
 
+        const toolAccess = evaluateEmailToolAccess(payload, {
+            assistantEmailAddresses: [env.ANNA_EMAIL_PUBLIC_ADDRESS || DEFAULT_PUBLIC_EMAIL],
+        })
         const assistantId = await getDefaultAssistantIdForUser(user, projectId)
         // Stored under the routed account and a server-minted id, never under the sender-chosen
         // Message-ID alone, so one account's mail cannot replace another account's attachments.
@@ -142,6 +146,7 @@ async function handleIncomingAnnaEmail(req, res) {
             threadHeaders: payload.threadHeaders,
             headers: payload.headers,
             attachments,
+            toolAccess,
         })
 
         if (enqueueResult.duplicate) await deleteUploadedAttachments(attachments)
@@ -154,6 +159,7 @@ async function handleIncomingAnnaEmail(req, res) {
             fromEmail: payload.fromEmail,
             subject: payload.subject,
             attachmentCount: attachments.length,
+            toolAccess,
             updatedAt: Date.now(),
         })
 

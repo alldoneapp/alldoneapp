@@ -216,7 +216,8 @@ function rsaModulusBits(key) {
 
 // `keyBits` (RSA only, AT-3205) lets the functions measure how many senders still rely on a key
 // below 2048 bits before MIN_RSA_KEY_BITS is raised. Adding it keeps the verdict version: the
-// functions treat it as optional.
+// functions treat it as optional. The same goes for `signedHeaders` (AT-3428), which decides whether a
+// mail may use all of Anna's tools (functions/Email/emailToolAccess.js).
 function signatureResult(tags, result, reason, extra = {}) {
     return {
         domain: String(tags.d || '')
@@ -287,6 +288,12 @@ async function verifyOneSignature({ field, fields, body, resolveTxt, now }) {
         signedHeaders.map(signed => canonicalizeHeader(signed.raw, headerMode)).join('') +
         canonicalizeHeader(stripSignatureValue(field.raw), headerMode).replace(/\r\n$/, '')
 
+    // The headers a passing signature vouches for. One that occurs twice is left out: the signature
+    // covers only the last copy, and the reader may see the other one.
+    const provenHeaders = [...new Set(signedNames)].filter(
+        name => fields.filter(candidate => candidate.name === name).length === 1
+    )
+
     let records
     try {
         records = await resolveTxt(`${selector}._domainkey.${domain}`)
@@ -319,7 +326,9 @@ async function verifyOneSignature({ field, fields, body, resolveTxt, now }) {
             const extra = keyBits ? { keyBits } : {}
             if (keyBits && keyBits < MIN_RSA_KEY_BITS) return signatureResult(tags, 'fail', 'RSA key too short', extra)
             const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, signature, binaryToBytes(headerData))
-            return signatureResult(tags, ok ? 'pass' : 'fail', ok ? '' : 'signature mismatch', extra)
+            return ok
+                ? signatureResult(tags, 'pass', '', { ...extra, signedHeaders: provenHeaders })
+                : signatureResult(tags, 'fail', 'signature mismatch', extra)
         }
         if (keyType !== 'ed25519') return fail('permerror', 'key type does not match algorithm')
         const key = await crypto.subtle.importKey('raw', base64ToBytes(publicKey), { name: 'Ed25519' }, false, [
@@ -327,7 +336,9 @@ async function verifyOneSignature({ field, fields, body, resolveTxt, now }) {
         ])
         // RFC 8463: Ed25519 signs the SHA-256 hash of the header data.
         const ok = await crypto.subtle.verify({ name: 'Ed25519' }, key, signature, await sha256(headerData))
-        return ok ? signatureResult(tags, 'pass', '') : fail('fail', 'signature mismatch')
+        return ok
+            ? signatureResult(tags, 'pass', '', { signedHeaders: provenHeaders })
+            : fail('fail', 'signature mismatch')
     } catch (error) {
         return fail('permerror', `verification error: ${error.message}`)
     }

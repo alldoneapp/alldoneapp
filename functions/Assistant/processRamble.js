@@ -156,7 +156,7 @@ async function loadCleanupContext({ db, userData, projectData, projectId, userId
 }
 
 // `durationSeconds` is Deepgram audio (0 when Deepgram did not run); `scribeSeconds` is the server-
-// measured length of a Scribe realtime session whose transcript was used, billed at its own rate.
+// measured length of a consumed Scribe realtime session, billed at its own, higher rate.
 function calculateRambleGoldCost({ durationSeconds, totalTokens, modelKey, scribeSeconds = 0 }) {
     const { getTokensPerGold } = require('./assistantModelRuntime')
     const { SCRIBE_GOLD_PER_SECOND } = require('./scribeRealtime')
@@ -453,8 +453,7 @@ const handleProcessRamble = async request => {
 
     // Scribe realtime (scribeRealtime.js): the browser already has the transcript. The session is
     // consumed once and its server-measured length billed; an invalid session or an empty live
-    // text falls through to Deepgram on the uploaded audio. Then only Deepgram is billed: everyone
-    // dictates with Scribe (AT-3427), so a broken live session must not cost the user both engines.
+    // text falls through to Deepgram on the uploaded audio, as if Scribe had not been selected.
     let scribeSeconds = 0
     let comparisonPromise = null
     if (liveTranscription) {
@@ -466,8 +465,8 @@ const handleProcessRamble = async request => {
                 sessionId: liveTranscription.sessionId,
             })
             if (consumed.valid) {
+                scribeSeconds = consumed.billedSeconds
                 if (liveTranscription.text) {
-                    scribeSeconds = consumed.billedSeconds
                     transcription = {
                         transcript: liveTranscription.text,
                         durationSeconds: 0,

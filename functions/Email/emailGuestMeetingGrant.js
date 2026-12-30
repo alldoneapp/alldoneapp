@@ -20,34 +20,10 @@ const {
     stripHtmlToText,
 } = require('./emailChannelHelpers')
 const { sendAnnaEmailReply } = require('./emailReplyService')
+const { extractThreadMessageIds, normalizeThreadMessageId } = require('./emailThreadMessageIds')
 
 const GUEST_MEETING_GRANT_COLLECTION = 'annaEmailGuestMeetingGrants'
 const MAX_GRANT_LIFETIME_MS = 31 * 24 * 60 * 60 * 1000
-
-function normalizeThreadMessageId(value = '') {
-    const normalized = String(value || '').trim()
-    if (!normalized) return ''
-    const angleMatch = normalized.match(/^<([^>]+)>$/)
-    return String(angleMatch?.[1] || normalized)
-        .trim()
-        .toLowerCase()
-}
-
-function extractThreadMessageIds(...values) {
-    const ids = []
-    values.forEach(value => {
-        const normalized = String(value || '').trim()
-        if (!normalized) return
-
-        const angleMatches = Array.from(normalized.matchAll(/<([^>]+)>/g)).map(match => match[1])
-        const candidates = angleMatches.length > 0 ? angleMatches : normalized.split(/\s+/)
-        candidates.forEach(candidate => {
-            const messageId = normalizeThreadMessageId(candidate)
-            if (messageId && !ids.includes(messageId)) ids.push(messageId)
-        })
-    })
-    return ids
-}
 
 function buildGuestMeetingGrantId(outboundMessageId = '') {
     const normalizedMessageId = normalizeThreadMessageId(outboundMessageId)

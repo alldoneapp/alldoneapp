@@ -47,6 +47,7 @@ jest.mock('./emailDailyTopic', () => ({
     getConversationHistory: jest.fn(),
     getEmailCalendarEventsCreatedByAssistant: jest.fn().mockResolvedValue([]),
     getLatestSafeEmailActionContext: jest.fn(),
+    hasForeignEmailContent: jest.fn().mockResolvedValue(false),
     storeEmailAssistantMessageInTopic: jest.fn().mockResolvedValue('assistant-comment'),
 }))
 
@@ -68,6 +69,7 @@ const {
     getConversationHistory,
     getEmailCalendarEventsCreatedByAssistant,
     getLatestSafeEmailActionContext,
+    hasForeignEmailContent,
     storeEmailAssistantMessageInTopic,
 } = require('./emailDailyTopic')
 const { __private__, processAnnaEmailAssistantMessage } = require('./emailAssistantBridge')
@@ -787,6 +789,8 @@ describe('emailAssistantBridge current recipient and safe follow-up context', ()
         )
 
         expect(result).toEqual({
+            pendingActions: [],
+            replyToSenderOnly: false,
             responseText: 'Karsten is available Friday at 09:00.',
             guestMeetingContext: {
                 type: 'calendar_availability',
@@ -1167,5 +1171,140 @@ describe('emailAssistantBridge changing calendar events Anna created over email'
         ).resolves.toBe('Ok.')
         expect(systemText()).toContain('No such event exists yet')
         warn.mockRestore()
+    })
+})
+
+describe('emailAssistantBridge with all tools (AT-3428)', () => {
+    const allTools = [
+        'create_task',
+        'get_tasks',
+        'create_calendar_event',
+        'delete_calendar_event',
+        'execute_task_in_vm',
+    ]
+    const fullMail = {
+        fromEmail: 'owner@example.com',
+        toEmail: 'owner@example.com',
+        toEmails: ['anna@alldoneapp.com'],
+        ccEmails: [],
+        hasAdditionalRecipients: false,
+        isParticipantScopedTopic: true,
+        skipCurrentMessageAppend: true,
+        returnExecutionMetadata: true,
+        fullToolAccess: true,
+        ownText: 'Mach das bitte',
+        userCommentId: 'comment-1',
+    }
+    const run = options =>
+        processAnnaEmailAssistantMessage('user-1', 'project-1', 'chat-1', 'Mail', 'assistant-1', {
+            ...fullMail,
+            ...options,
+        })
+    const call = (name, args) => [
+        { additional_kwargs: { tool_calls: [{ id: 'c1', function: { name, arguments: JSON.stringify(args) } }] } },
+    ]
+    const runtime = () => mockInteractWithChatStream.mock.calls[0][4]
+    const systemText = () =>
+        mockInteractWithChatStream.mock.calls[0][0]
+            .filter(message => message[0] === 'system')
+            .map(message => message[1])
+            .join('\n')
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+        mockInteractWithChatStream.mockReset().mockReturnValue([{ content: 'Fertig.' }])
+        mockExecuteToolNatively.mockReset().mockResolvedValue({ success: true })
+        hasForeignEmailContent.mockReset().mockResolvedValue(false)
+        getUserData.mockResolvedValue({ displayName: 'Karsten Wysk', gold: 100, language: 'de' })
+        mockGetAssistantForChat.mockResolvedValue({ uid: 'assistant-1', displayName: 'Anna', allowedTools: allTools })
+        getConversationHistory.mockResolvedValue([['user', 'Mail']])
+    })
+
+    test('offers every tool of the assistant and the context they need', async () => {
+        await run()
+        expect(mockInteractWithChatStream.mock.calls[0][3]).toEqual(allTools)
+        expect(runtime()).toMatchObject({
+            emailFullAccess: true,
+            disableToolSearch: false,
+            objectType: 'topics',
+            objectId: 'chat-1',
+            messageId: 'comment-1',
+            userRequestText: 'Mach das bitte',
+            allowKnowledgeCorrections: true,
+        })
+        expect(systemText()).not.toContain('This channel is action-only')
+    })
+
+    test('keeps the small set without the proof and says why', async () => {
+        await run({ fullToolAccess: false, limitedAccessReason: 'too_old' })
+        expect(mockInteractWithChatStream.mock.calls[0][3]).toEqual(['create_task', 'create_calendar_event'])
+        expect(runtime().emailFullAccess).toBeUndefined()
+        expect(systemText()).toContain('This channel is action-only')
+        expect(systemText()).toContain('older than one day')
+    })
+
+    test('runs a deletion at once when only the sender’s own words are involved', async () => {
+        mockInteractWithChatStream.mockReturnValueOnce(call('delete_calendar_event', { eventId: 'ev-1' }))
+        const result = await run()
+        expect(mockExecuteToolNatively).toHaveBeenCalledTimes(1)
+        expect(result).toMatchObject({ responseText: 'Fertig.', pendingActions: [], replyToSenderOnly: false })
+    })
+
+    test.each([
+        ['the mail', { foreignContent: true }, false],
+        ['an earlier mail of the thread', {}, true],
+    ])('asks first when foreign text comes from %s', async (_, options, inHistory) => {
+        hasForeignEmailContent.mockResolvedValue(inHistory)
+        mockInteractWithChatStream.mockReturnValueOnce(call('delete_calendar_event', { eventId: 'ev-1' }))
+        const result = await run(options)
+        expect(mockExecuteToolNatively).not.toHaveBeenCalled()
+        expect(result.pendingActions).toEqual([
+            expect.objectContaining({ toolName: 'delete_calendar_event', toolArgs: { eventId: 'ev-1' } }),
+        ])
+        expect(result.replyToSenderOnly).toBe(true)
+        expect(result.responseText).toContain('Antworte einfach mit „Ja“')
+        expect(runtime().allowKnowledgeCorrections).toBe(false)
+    })
+
+    test('asks when the thread cannot be checked for foreign text', async () => {
+        jest.spyOn(console, 'warn').mockImplementationOnce(() => {})
+        hasForeignEmailContent.mockRejectedValue(new Error('offline'))
+        mockInteractWithChatStream.mockReturnValueOnce(call('execute_task_in_vm', { objective: 'x' }))
+        await run()
+        expect(mockExecuteToolNatively).not.toHaveBeenCalled()
+    })
+
+    test('answers only the sender when foreign text, private data and other recipients meet', async () => {
+        const others = { hasAdditionalRecipients: true, ccEmails: ['guest@example.org'] }
+        const readTasks = () => mockInteractWithChatStream.mockReturnValueOnce(call('get_tasks', {}))
+        readTasks()
+        const mixed = await run({ ...others, foreignContent: true })
+        expect(mixed.replyToSenderOnly).toBe(true)
+        expect(mixed.responseText).toContain('geht nur an dich')
+        readTasks()
+        expect((await run(others)).replyToSenderOnly).toBe(false)
+        expect((await run({ ...others, foreignContent: true })).replyToSenderOnly).toBe(false)
+    })
+
+    test('runs confirmed actions exactly as prepared, before the model answers', async () => {
+        const toolArgs = { summary: 'Demo', attendees: ['peter@example.org'] }
+        await run({
+            foreignContent: true,
+            confirmedActions: [{ toolName: 'create_calendar_event', toolArgs, summary: 'Demo' }],
+        })
+        expect(mockExecuteToolNatively).toHaveBeenCalledTimes(1)
+        expect(mockExecuteToolNatively.mock.calls[0].slice(0, 2)).toEqual(['create_calendar_event', toolArgs])
+        const conversation = mockInteractWithChatStream.mock.calls[0][0]
+        expect(conversation.at(-1).content).toContain('Do not call them again')
+        expect(conversation.at(-2)).toMatchObject({ role: 'tool', content: '{"success":true}' })
+    })
+
+    test('says what a confirmation did even when the answer fails', async () => {
+        jest.spyOn(console, 'error').mockImplementationOnce(() => {})
+        mockInteractWithChatStream.mockRejectedValueOnce(new Error('model down'))
+        const result = await run({
+            confirmedActions: [{ toolName: 'delete_calendar_event', toolArgs: { eventId: 'e' }, summary: 'Zahnarzt' }],
+        })
+        expect(result.responseText).toContain('Erledigt: Zahnarzt')
     })
 })

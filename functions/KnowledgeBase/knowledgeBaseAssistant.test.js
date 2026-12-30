@@ -101,6 +101,9 @@ describe('resolveKnowledgeBaseAccess', () => {
         expect(resolveKnowledgeBaseAccess({ projectId: PROJECT_ID })).toBe('none')
         expect(resolveKnowledgeBaseAccess(chatRun({ channel: 'email' }))).toBe('none')
         expect(resolveKnowledgeBaseAccess(chatRun({ sourceChannel: 'email' }))).toBe('none')
+        // AT-3428: a mail that may use all tools reads the wiki, a gmail labeling run never does.
+        expect(resolveKnowledgeBaseAccess(chatRun({ channel: 'email', emailFullAccess: true }))).not.toBe('none')
+        expect(resolveKnowledgeBaseAccess(chatRun({ gmailContext: {}, emailFullAccess: true }))).toBe('none')
         expect(resolveKnowledgeBaseAccess(chatRun({ gmailContext: { messageId: 'm1' } }))).toBe('none')
         // The writing router is a bare model call without an assistant, and so without tools.
         expect(resolveKnowledgeBaseAccess(chatRun({ assistantId: undefined, writingDraft: true }))).toBe('none')

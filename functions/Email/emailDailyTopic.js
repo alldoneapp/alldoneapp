@@ -190,6 +190,8 @@ async function storeEmailUserMessageInTopic(projectId, chatId, userId, messageTe
             references: options.references || '',
             attachmentCount: attachments.length,
             replyStatus: options.replyStatus || '',
+            // Text somebody else wrote (emailForeignContent.js); later runs that read it stay careful.
+            ...(options.foreignContent === true ? { foreignContent: true } : {}),
         },
     }
 
@@ -309,6 +311,17 @@ async function getConversationHistory(
     return messages
 }
 
+// Do the comments a run reads as history include a mail with text from somebody else?
+async function hasForeignEmailContent(projectId, chatId, limit = THREAD_CONTEXT_MESSAGE_LIMIT) {
+    const snapshot = await admin
+        .firestore()
+        .collection(`chatComments/${projectId}/topics/${chatId}/comments`)
+        .orderBy('created', 'desc')
+        .limit(limit)
+        .get()
+    return snapshot.docs.some(doc => doc.data()?.emailMetadata?.foreignContent === true)
+}
+
 async function getLatestSafeEmailActionContext(projectId, chatId, senderEmail = '') {
     const snapshot = await admin
         .firestore()
@@ -386,6 +399,7 @@ module.exports = {
     getEmailCalendarEventsCreatedByAssistant,
     getLatestSafeEmailActionContext,
     getOrCreateDailyEmailTopic,
+    hasForeignEmailContent,
     storeEmailAssistantMessageInTopic,
     storeEmailUserMessageInTopic,
 }
