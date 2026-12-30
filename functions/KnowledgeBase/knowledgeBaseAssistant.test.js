@@ -209,6 +209,8 @@ describe('getKnowledgeBaseContextMessage', () => {
         const message = await getKnowledgeBaseContextMessage({ db: createDb(), context: chatRun() })
 
         expect(message).toContain('the project wikis come first')
+        // A limit named here was used for the general overview too (2026-12-30).
+        expect(message).not.toMatch(/\blimit \d/)
         expect(message).toContain('Do not call web_search in the same step')
         expect(message).toContain('only when they hold nothing that fits or the user asks for a web search')
         expect(message).toContain('is or is not in a project wiki only after reading that wiki for this answer')

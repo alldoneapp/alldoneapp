@@ -324,7 +324,7 @@ describe('UpdateRetrievalService', () => {
             limit: 10,
         })
         expect(result.queriedProjects.map(project => project.id)).toEqual(['project-1', 'project-2'])
-        expect(result).toMatchObject({ totalCount: 2, hasMore: false })
+        expect(result).toMatchObject({ totalCount: 2, totalCountIsExact: true, hasMore: false })
     })
 
     // 2026-12-30: an overview was one row per event, so busy projects pushed quiet ones out of the limit
@@ -379,7 +379,16 @@ describe('UpdateRetrievalService', () => {
             'project-1',
             'project-2',
         ])
-        expect(few).toMatchObject({ count: 4, totalCount: 7, hasMore: true })
+        expect(few).toMatchObject({ count: 4, totalCount: 7, totalCountIsExact: true, hasMore: true })
+
+        // The call of 2026-12-30, 14:08: with limit 1 only three events per project are read, and Anna
+        // reported the objects among them as the total.
+        const one = await service.getUpdates({ userId: 'user-1', limit: 1 })
+        expect(one).toMatchObject({ count: 1, totalCount: 4, totalCountIsExact: false, hasMore: true })
+        expect(one.queriedProjects).toEqual([
+            expect.objectContaining({ id: 'project-1', updatedObjects: 3, mayHaveMore: true }),
+            expect.not.objectContaining({ mayHaveMore: true }),
+        ])
     })
 
     test('filters updates to the requesting actor and flags ownership', async () => {

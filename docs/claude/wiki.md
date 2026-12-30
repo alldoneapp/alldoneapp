@@ -539,6 +539,10 @@ again per project, about 50 lookups up to `MAX_RESEARCH_CALLS`, after which ever
 carries `updatedObjects`. `compactUpdateListing` shortens such a result everywhere (per-result ceiling,
 research guard, call records): details go first, then whole entries, counted in `omittedCount`. The tool
 description and the base instruction ask for a single call. Pinned by `updateListing.test.js`.
+The next call showed two mistakes: the external-news rule said `limit 1`, Anna used that for the general
+overview and named one update, and the objects among the few events read were reported as the total. The
+rule no longer names a limit, and `totalCountIsExact: false` / `mayHaveMore` mark a count as a lower bound.
+Karsten decided against a minimum number of entries in code.
 
 **Asked for external news, the wikis come before the web (2026-12-30).** With the above live, Karsten asked
 on a call for news from outside that fits his projects. Anna started four web searches in the same step as

@@ -90,6 +90,13 @@ describe('compactUpdateListing', () => {
         expect(externalNews.projects[0].high[0].title).toBe('Bürgerkonto')
     })
 
+    test('still says that the total is a lower bound', () => {
+        for (const budget of [40000, 8000, 800]) {
+            const result = { ...listing(), totalCountIsExact: false, hasMore: true }
+            expect(compactUpdateListing(result, budget)).toMatchObject({ totalCountIsExact: false, hasMore: true })
+        }
+    })
+
     test('keeps counting the full total when a shortened result is shortened again', () => {
         const again = compactUpdateListing(compactUpdateListing(listing(), 8000), 2000)
         expect(again.totalCount).toBe(104)

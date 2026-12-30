@@ -523,6 +523,7 @@ class UpdateRetrievalService {
                 updates: [],
                 count: 0,
                 totalCount: 0,
+                totalCountIsExact: true,
                 hasMore: false,
                 appliedFilters: {
                     allProjects,
@@ -581,6 +582,8 @@ class UpdateRetrievalService {
             toUpdateEntry({ ...group, events: enriched.slice(position, (position += group.events.length)) })
         )
         const externalNews = await externalNewsPromise
+        // Only the newest events of each project are read, so a full page means there may be more objects.
+        const totalCountIsExact = !projectResults.some(result => result.mayHaveMore)
 
         return {
             // First: the oldest results of a long run keep only their beginning.
@@ -588,7 +591,8 @@ class UpdateRetrievalService {
             updates,
             count: updates.length,
             totalCount: groups.length,
-            hasMore: groups.length > updates.length || projectResults.some(result => result.mayHaveMore),
+            totalCountIsExact,
+            hasMore: groups.length > updates.length || !totalCountIsExact,
             appliedFilters: {
                 allProjects,
                 projectId: targetProject ? targetProject.id : !allProjects ? params.currentProjectId || null : null,
@@ -602,11 +606,12 @@ class UpdateRetrievalService {
                 includeCommunity: params.includeCommunity === true,
             },
             // updatedObjects: 0 answers "anything new there?" without another call for that project.
-            queriedProjects: projectResults.map(({ project, groups: projectGroups }) => ({
+            queriedProjects: projectResults.map(({ project, groups: projectGroups, mayHaveMore }) => ({
                 id: project.id,
                 name: project.name || project.id,
                 type: project.projectType || project.type || 'regular',
                 updatedObjects: projectGroups.length,
+                ...(mayHaveMore ? { mayHaveMore: true } : {}),
             })),
         }
     }
