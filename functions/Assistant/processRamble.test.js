@@ -755,7 +755,7 @@ describe('Scribe realtime transcript (2026-12-21)', () => {
         )
         expect(mockTranscribeAudioBase64).not.toHaveBeenCalled()
         expect(mockCleanupRamble).toHaveBeenCalledWith(expect.objectContaining({ transcript: 'live transcript' }))
-        // 60s * 0.03 = 1.8 gold Scribe + 1000 tokens / 100 = 10 gold cleanup → round(11.8) = 12
+        // 60s = 2 gold Scribe + 1000 tokens / 100 = 10 gold cleanup → 12
         expect(mockDeductGold).toHaveBeenCalledWith('user-1', 12, expect.objectContaining({ source: 'rambler' }))
         expect(result.transcript).toBe('live transcript')
     })
@@ -771,15 +771,15 @@ describe('Scribe realtime transcript (2026-12-21)', () => {
         expect(mockDeductGold).toHaveBeenCalledWith('user-1', 11, expect.anything())
     })
 
-    test('an empty live text falls back to Deepgram but still bills the session it used', async () => {
-        mockConsumeScribeSession.mockResolvedValue({ valid: true, billedSeconds: 20 })
+    test('an empty live text falls back to Deepgram and bills only Deepgram, never both engines', async () => {
+        mockConsumeScribeSession.mockResolvedValue({ valid: true, billedSeconds: 60 })
 
         const result = await callHandler({ ...BASE_DATA, liveTranscription: { ...LIVE, text: '  ' } })
 
         expect(mockTranscribeAudioBase64).toHaveBeenCalledTimes(1)
         expect(result.transcript).toBe('raw transcript')
-        // 60s * 0.02 + 20s * 0.03 + 10 = 11.8 → 12
-        expect(mockDeductGold).toHaveBeenCalledWith('user-1', 12, expect.anything())
+        // 60s * 0.02 + 10 = 11.2 → 11; with the session on top it would be 13.
+        expect(mockDeductGold).toHaveBeenCalledWith('user-1', 11, expect.anything())
     })
 
     test('a broken session check never costs the dictation', async () => {

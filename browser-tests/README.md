@@ -1161,3 +1161,16 @@ place. The iOS momentum (a script writing `scrollTop` between frames) and the ke
 ```bash
 PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright node browser-tests/at3391/run.js [--webkit]
 ```
+
+### `at3427/` — live dictation text inside the input
+
+Real `CustomTextInput3` with Quill, its CSS, `RambleButton` and the hold overlay; the recorder is
+simulated and the page feeds it words. For a task field, a single-line field and both assistant
+composers, light and dark, asserts that the words replace the placeholder, continue an existing draft on
+the same line, let the field grow, never enter the content or the undo history, disappear on Escape, stay
+until the cleaned text arrives and are replaced by it without a jump; and that a press-and-hold shows
+them in the overlay card, clear of the ring. Screenshots land in `at3427/.build-shots/`.
+
+```bash
+node browser-tests/at3427/run.js [--skip-build]
+```

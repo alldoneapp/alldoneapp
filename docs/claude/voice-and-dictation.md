@@ -631,7 +631,12 @@ dictation is still neither stored nor logged.
 Pinned by `functions/Assistant/dictationSamples.test.js` and the `dictation samples` block in
 `processRamble.test.js`.
 
-## Optional engine: ElevenLabs Scribe v3 Live (2026-12-21, v3 since 2026-12-22)
+## Dictation engine: ElevenLabs Scribe v3 Live (for everyone since 2026-12-30, AT-3427)
+
+It started as an optional engine on 2026-12-21. Since AT-3427 **every** microphone dictation uses it
+(Karsten's decision), Deepgram is only the fallback, and the setting "Dictation transcription" is gone.
+A stored `users/{uid}.dictationTranscriptionProvider` is ignored. Meeting and note recordings are a
+separate path and stay on Deepgram.
 
 **Model:** `scribe_v3_live` since 2026-12-22 (started on `scribe_v2_realtime` one day earlier;
 Karsten's call). Same price, token endpoint and message protocol, so only `SCRIBE_MODEL_ID` and the
@@ -639,11 +644,9 @@ labels changed. A live check with a German clip and keyterms worked with `commit
 v3's new `turn_prediction` strategy closed the socket with 1006 in that check, so the client keeps
 `vad`. The model id reaches the browser through the session callable, never hard-coded there.
 
-Settings → Customizations → "Dictation transcription" (`users/{uid}.dictationTranscriptionProvider`,
-`'deepgram'` default or `'scribe'`, row `DictationTranscription.js`). With Scribe the browser streams
-the microphone to ElevenLabs while the user speaks, so the transcript exists when they stop and only
-the cleanup is left. The recording is still made and uploaded as before: it is the fallback and it
-feeds the kept samples.
+The browser streams the microphone to ElevenLabs while the user speaks, so the words can be shown live
+and the transcript exists when they stop; only the cleanup is left. The recording is still made and
+uploaded as before: it is the fallback and it feeds the kept samples.
 
 - **Token, never the key:** `processRambleSecondGen({ scribeSession: true })` (handler
   `createScribeRealtimeSession` in `functions/Assistant/scribeRealtime.js`) checks auth and the Gold pre-check, mints a single-use token (`POST /v1/single-use-token/realtime_scribe`,
@@ -668,17 +671,40 @@ feeds the kept samples.
   15 minutes (`consumeScribeSession`, a transaction). A valid session with text skips Deepgram; an
   invalid session, empty text or a failed check falls back to Deepgram on the uploaded audio.
 - **Billing:** the session's server-measured wall-clock time (start of session to submission, capped
-  at 330 s) at `SCRIBE_GOLD_PER_SECOND` = 0.03 (1.8 Gold/min) plus the cleanup tokens, as one
-  `rambler` transaction. Wall clock is an upper bound of what ElevenLabs bills (it bills open session
-  seconds) and the client cannot shorten it. Deepgram stays 0.02 (1.2 Gold/min). The premium is a
-  product decision, not cost: Scribe lists at about $0.22/h + $0.05/h keyterms, similar to Nova-3.
-  A Scribe session with empty text is billed and the Deepgram fallback is billed too.
+  at 330 s) at `SCRIBE_GOLD_PER_SECOND` = 2/60 (**2 Gold/min**, Karsten 2026-12-30; 1.8 before) plus the
+  cleanup tokens, as one `rambler` transaction. Wall clock is an upper bound of what ElevenLabs bills
+  (it bills open session seconds) and the client cannot shorten it. A session whose text is empty is
+  **not** billed: the take falls back to Deepgram at 0.02 (1.2 Gold/min) and only that is charged, so a
+  broken live session never costs the user both engines (until AT-3427 it did). Scribe lists at about
+  $0.22/h + $0.05/h keyterms, similar to Nova-3.
 - **Comparison:** for accounts that keep samples, a Scribe take also runs through Deepgram (unbilled,
   bounded by the sample save) and lands in the sample's `comparison` field.
 - Pinned by `scribeRealtime.test.js`, the `Scribe realtime transcript` block in `processRamble.test.js`,
-  `utils/scribeLiveTranscription.test.js`, the `Scribe live transcription` block in
-  `useRambleRecorder.test.js` and `DictationTranscription.test.js` (which also keeps the shown Gold
-  rates equal to the server's).
+  `utils/scribeLiveTranscription.test.js` and the `Scribe live transcription` block in
+  `useRambleRecorder.test.js`.
+
+### Live text while speaking (AT-3427)
+
+- **Path:** `startScribeLiveTranscription({ onText })` reports the text heard so far (committed segments
+  plus the current partial) → `useRambleRecorder({ onLiveText })` → `RambleButton`, which passes it to
+  its host as `onLiveTextChange(text)` (`''` = nothing to show). During a press-and-hold the words are in
+  `RambleHoldOverlay` instead (last three lines, space reserved from the start), because the finger is on
+  the field; after the release they move to the field.
+- **Only drawn, never content.** `components/UIControls/dictationPreview.js` sets a CSS custom property
+  and the class `ql-dictationPreview` on the Quill **container** (Quill observes the root), and
+  `CommentsTextInput/styles.css` renders it as `.ql-editor::after` in Text03. The words still change
+  while the user speaks; as content they would reach the draft, the undo history and a send. The preview
+  sits after the draft, while the finished text is inserted at the caret.
+- The raw words stay until the cleaned text replaces them; the button clears the preview **before** it
+  inserts, so both are never on screen together. Escape, an error or an unmount removes it.
+- **`isFinishing`** (recorder): the last live words arrive up to a few seconds after the microphone
+  closed. The mic shows its processing state in that gap and cannot start a second take.
+- While recording, the mic floating in a field is a wide pill. A float in `::before` keeps the first line
+  clear of it; a single-line field reserves the space behind the words and scrolls to the newest ones.
+- A host with its own mic outside `CustomTextInput3` (the Anna composer) calls the ref method
+  `setDictationPreview(text)`.
+- Pinned by `RambleLiveText.test.js`, `dictationPreview.test.js`, `RambleHoldOverlay.test.js` and, for the
+  layout, `browser-tests/at3427/run.js` (real Chromium, input, mic and CSS; simulated recorder).
 
 ## Rambler dictation latency optimizations (2026-12-09)
 

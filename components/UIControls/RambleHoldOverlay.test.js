@@ -152,6 +152,17 @@ describe('the card says what is happening, away from the thumb', () => {
         expect(armedBackground).not.toBe(safeBackground)
     })
 
+    test('shows the words heard so far, and drops them once releasing would discard the take (AT-3427)', () => {
+        render({ liveText: '' })
+        expect(byTestId('ramble-hold-live-text')).toBeFalsy()
+
+        render({ liveText: 'Milch kaufen und' })
+        expect(byTestId('ramble-hold-live-text').textContent).toBe('Milch kaufen und')
+
+        render({ liveText: 'Milch kaufen und', armed: true })
+        expect(byTestId('ramble-hold-live-text')).toBeFalsy()
+    })
+
     test('it clears the ring rather than sitting inside it', () => {
         render({ originX: 200, originY: 600 })
 
