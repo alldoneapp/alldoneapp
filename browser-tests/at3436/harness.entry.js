@@ -13,10 +13,15 @@ import 'setimmediate'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { View } from 'react-native'
-import { Provider } from 'react-redux'
+import { Provider, useSelector } from 'react-redux'
 
 import store from '../../redux/store'
-import { setSelectedSidebarTab, switchProject, toggleSmallScreenNavigation } from '../../redux/actions'
+import {
+    setSelectedSidebarTab,
+    setTaskViewToggleSection,
+    switchProject,
+    toggleSmallScreenNavigation,
+} from '../../redux/actions'
 import { initFirebase } from '../../utils/backends/firestore'
 import { installEscapeStack } from '../../utils/escapeStack'
 import { setLanguage } from '../../i18n/TranslationService'
@@ -107,6 +112,12 @@ const UnreadEmailPreview = () => {
     return null
 }
 
+// As in TasksSections, the switch of the grouping replaces the board, and this line with it.
+const TaskBoardLine = () => {
+    const byTime = useSelector(state => !!state.loggedUser.showAllProjectsByTime)
+    return <AllProjectsLine key={byTime ? 'time' : 'project'} bottomSpacing={8} showMeetingTime />
+}
+
 // The same props and actions as NotesView, ChatsView and OpenTasksViewAllProjects.
 const ALL_PROJECTS_VIEWS = {
     notes: {
@@ -133,8 +144,10 @@ const ALL_PROJECTS_VIEWS = {
     },
     tasks: {
         tab: DV_TAB_ROOT_TASKS,
-        line: () => <AllProjectsLine bottomSpacing={8} showMeetingTime />,
+        line: () => <TaskBoardLine />,
     },
+    workflow: { tab: DV_TAB_ROOT_TASKS, section: 'Workflow', line: () => <TaskBoardLine /> },
+    done: { tab: DV_TAB_ROOT_TASKS, section: 'Done', line: () => <TaskBoardLine /> },
 }
 
 const MEETING_VIEW = {
@@ -161,6 +174,7 @@ window.__render = ({
     mobile,
     lineWidth,
     margin = 8,
+    byTime = false,
 }) => {
     navigations = []
     window.__backendCalls.length = 0
@@ -169,7 +183,7 @@ window.__render = ({
     const allProjects = ALL_PROJECTS_VIEWS[view]
     setLanguage(language)
     setColorModePreference(mode)
-    store.dispatch({ type: 'Store logged user', loggedUser: user })
+    store.dispatch({ type: 'Store logged user', loggedUser: { ...user, showAllProjectsByTime: byTime } })
     store.dispatch({ type: 'Store current user', currentUser: user })
     store.dispatch({
         type: 'Set projects initial data',
@@ -181,6 +195,7 @@ window.__render = ({
         projectAssistants: Object.fromEntries(ids.map(id => [id, []])),
     })
     store.dispatch(setSelectedSidebarTab(allProjects ? allProjects.tab : DV_TAB_ROOT_TASKS))
+    store.dispatch(setTaskViewToggleSection(allProjects?.section || 'Open'))
     store.dispatch(toggleSmallScreenNavigation(mobile))
     store.dispatch(switchProject(allProjects ? -1 : selectedIndex))
     if (root) root.unmount()
@@ -215,7 +230,7 @@ window.__measureAllProjects = () => {
     const title = document.querySelector('[data-testid="all-projects-line-title"]')
     const actions = document.querySelector('[data-testid="all-projects-line-actions"]')
     const texts = [...title.querySelectorAll('div[dir="auto"]')]
-    const [name, toggle] = texts.filter(node => !isIcon(node) && node.textContent)
+    const [name, ...others] = texts.filter(node => !isIcon(node) && node.textContent)
     return {
         line: box(title.parentElement),
         avatar: box(title.firstElementChild),
@@ -223,13 +238,37 @@ window.__measureAllProjects = () => {
         nameText: name.textContent,
         truncated: name.scrollWidth > name.clientWidth,
         arrow: box(texts.find(isIcon)),
-        toggle: box(toggle),
+        otherTexts: others.map(node => node.textContent),
         actions: box(actions),
         buttons: [...actions.querySelectorAll('[aria-label], [role="button"], [tabindex="0"]')].map(node => ({
             label: node.getAttribute('aria-label') || node.textContent,
             ...box(node),
         })),
         scrollOverflow: scrollOverflow(),
+    }
+}
+
+// The ⋯ menu: its entries from top to bottom, and the two grouping options.
+window.__menu = () => {
+    const group = document.querySelector('[role="radiogroup"]')
+    const title = [...document.querySelectorAll('div[dir="auto"]')].find(node =>
+        ['Weitere Optionen', 'More options', 'Más opciones'].includes(node.textContent)
+    )
+    return {
+        open: !!title,
+        options: [...(group?.querySelectorAll('[role="radio"]') || [])].map(node => ({
+            label: node.getAttribute('aria-label'),
+            checked: node.getAttribute('aria-checked') === 'true',
+            icons: [...node.querySelectorAll('div[dir="auto"]')].filter(isIcon).length,
+            ...box(node),
+            onScreen:
+                node.getBoundingClientRect().top >= 0 && node.getBoundingClientRect().bottom <= window.innerHeight,
+        })),
+        items: title
+            ? [...title.parentElement.parentElement.querySelectorAll('div[dir="auto"]')]
+                  .filter(node => !isIcon(node) && node.textContent.length > 1 && node !== title)
+                  .map(node => node.textContent)
+            : [],
     }
 }
 

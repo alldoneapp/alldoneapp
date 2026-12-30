@@ -403,7 +403,6 @@ jest.mock('../../redux/actions', () => ({
     setTopBarWidth: width => ({ type: 'TOP_BAR_WIDTH', width }),
     hideGlobalSearchPopup: () => ({ type: 'HIDE_SEARCH' }),
     setGlobalSearchResults: results => ({ type: 'SEARCH_RESULTS', results }),
-    setTaskShownInList: target => ({ type: 'TASK_SHOWN_IN_LIST', target }),
     navigateToAllProjectsTasks: options => ({ type: 'ALL_PROJECTS_TASKS', options }),
     storeLoggedUser: user => ({ type: 'LOGGED_USER', user }),
     switchProject: index => ({ type: 'PROJECT', index }),
@@ -5114,8 +5113,6 @@ describe('the home for the last-unread redirect (AT-3380)', () => {
         act(() => require('./annaHomeBridge').openTaskInList(target))
         expect(shownView()).toBe('alldone')
         expect(mockDispatch).toHaveBeenCalledWith(HOME_NAVIGATION)
-        // AT-3440: the list shows it even when it is behind "show more".
-        expect(mockDispatch).toHaveBeenCalledWith({ type: 'TASK_SHOWN_IN_LIST', target })
         expect(scrollToTaskWhenShown).toHaveBeenCalledWith(document.querySelector('.anna-workspace-content'), target)
     })
 

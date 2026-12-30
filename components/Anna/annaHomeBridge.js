@@ -10,7 +10,7 @@
  * - `composeMessage(action)`: the default project's chat in front, with its microphone recording
  *   (`'record'`) or its composer focused (`'write'`), PT-5866.
  * - `openTaskInList({ taskId, projectId })`: what a task in the task pill's preview does, the open task
- *   list scrolled to the task (PT-5866). It does not change the focus task (AT-3440).
+ *   list scrolled to the task (PT-5866).
  * - `openPushedPath(path)`: what a tapped iOS notification is about, opened like its activity card (PT-5882).
  */
 let current = null

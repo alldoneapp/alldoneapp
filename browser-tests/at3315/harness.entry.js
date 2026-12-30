@@ -1,7 +1,7 @@
 /**
  * AT-3315 harness — the ONE "time + Plan my day" button in the REAL All projects line.
  *
- * Mounts the real `AllProjectsLine` (avatar, "All projects", grouping toggle, the plan button, the
+ * Mounts the real `AllProjectsLine` (avatar, "All projects", the plan button, the
  * menu) with the real redux store and translations, at a given line width, for one meeting-view
  * scenario and one plan state. The planning dialog and the plan menu behind the button are real
  * too. Synthetic data only; the harness env has no Firebase project and run.js aborts every

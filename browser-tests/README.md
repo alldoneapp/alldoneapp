@@ -1169,7 +1169,8 @@ of 304 to 860px, in Chromium and WebKit: the dot sits at the left padding, nothi
 cut only when no room is left, the actions keep their place, and the project picker, person picker,
 workflow button and ⋮ work. Then the real `AllProjectsLine` as Notes, Chats and the task boards mount it, in
 German, English and Spanish: the avatar sits at the left padding, the title is cut only without room, and
-the project picker, the grouping toggle and the actions of each view work (backend calls are recorded, not
+the project picker, the actions of each view and the grouping in the ⋯ menu (AT-3439: both directions, the
+check, the stored preference, on the Open, Workflow and Done boards) work (backend calls are recorded, not
 sent; the time to work and the plan are the fakes of `at3315/`). `--before` only prints the figures (for a build of older code). No network.
 
 ```bash

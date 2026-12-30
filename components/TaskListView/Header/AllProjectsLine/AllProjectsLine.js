@@ -7,7 +7,7 @@ import { colors } from '../../../styles/global'
 import AllProjectData from './AllProjectData'
 import Avatar from '../../../Avatar'
 import TaskHeaderMoreButton from '../../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/TaskHeaderMoreButton'
-import ToggleByTime from '../../ToggleByTime'
+import ProjectGroupingMoreButton from '../../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/ProjectGroupingMoreButton'
 import { alphaColor, themed } from '../../../../Themes/colorMode'
 import { isSectionsTopSidebarNavigation } from '../../../../utils/SidebarNavigationModes'
 
@@ -25,7 +25,7 @@ const MeetingTime = ({ mobile, lineWidth }) => {
     return <AllProjectsMeetingTime mobile={mobile} lineWidth={lineWidth} />
 }
 
-// 2026-12-11 (iPhone Duo P2): below this line width the desktop row (title, grouping, time to work,
+// 2026-12-11 (iPhone Duo P2): below this line width the desktop row (title, time to work,
 // "Plan my day", menu) no longer fits and the time display was drawn over the title. Alldone beside
 // the chat in Both can be that narrow while it keeps desktop navigation (the Anna workspace never
 // switches to phone navigation), so a line this narrow takes the mobile row.
@@ -33,6 +33,8 @@ export const NARROW_MEETING_LINE_WIDTH = 560
 
 // AT-3136: `showMeetingTime` is passed by the task boards and My Day only (the line also heads
 // Notes, Chats, Contacts and Goals, where the meeting figures are not wanted).
+// AT-3439: "by project" / "by time" is in the ⋯ menu, on every task board. The other views pass
+// `showActions={false}`: they have no ⋯, and the grouping changes nothing there.
 export default function AllProjectsLine({
     showActions = true,
     customRight,
@@ -56,6 +58,13 @@ export default function AllProjectsLine({
     }, [])
     const compact = mobile || (showMeetingTime && lineWidth > 0 && lineWidth < NARROW_MEETING_LINE_WIDTH)
 
+    const moreButtonProps = {
+        wrapperStyle: localStyles.taskMoreWrapper,
+        buttonStyle: [localStyles.taskMoreButton, compact && { width: 36, height: 36 }],
+        iconSize: 16,
+        iconColor: colors.Text02,
+    }
+
     return (
         <>
             <HeaderActionsContext.Provider value={true}>
@@ -72,15 +81,10 @@ export default function AllProjectsLine({
                             size={22}
                             externalStyle={localStyles.avatar}
                         />
-                        <View style={[localStyles.titleAndGrouping, compact && localStyles.mobileTitleAndGrouping]}>
-                            {/* Bounded, so a narrow line truncates "All projects" instead of drawing it under
-                                the time display (the mobile column aligns its children at their own width). */}
-                            <View style={localStyles.titleBound}>
-                                <AllProjectData />
-                            </View>
-                            <ToggleByTime
-                                containerStyle={[localStyles.toggleByTimeInline, compact && localStyles.mobileGrouping]}
-                            />
+                        {/* Bounded, so a narrow line truncates "All projects" instead of drawing it under
+                            the time display. */}
+                        <View style={localStyles.titleBound}>
+                            <AllProjectData />
                         </View>
                     </View>
                     <View
@@ -93,16 +97,16 @@ export default function AllProjectsLine({
                     >
                         {showMeetingTime && <MeetingTime mobile={compact} lineWidth={lineWidth} />}
                         {customRight}
-                        {showActions && inOpenSection && (
-                            <TaskHeaderMoreButton
-                                projectIdOverride={null}
-                                userId={loggedUserId}
-                                wrapperStyle={localStyles.taskMoreWrapper}
-                                buttonStyle={[localStyles.taskMoreButton, compact && { width: 36, height: 36 }]}
-                                iconSize={16}
-                                iconColor={colors.Text02}
-                            />
-                        )}
+                        {showActions &&
+                            (inOpenSection ? (
+                                <TaskHeaderMoreButton
+                                    projectIdOverride={null}
+                                    userId={loggedUserId}
+                                    {...moreButtonProps}
+                                />
+                            ) : (
+                                <ProjectGroupingMoreButton {...moreButtonProps} />
+                            ))}
                     </View>
                 </View>
             </HeaderActionsContext.Provider>
@@ -133,25 +137,9 @@ const localStyles = StyleSheet.create({
         borderRadius: 12,
         backgroundColor: colors.Grey200,
     },
-    titleAndGrouping: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flexShrink: 1,
-        minWidth: 0,
-    },
     titleBound: {
         flexShrink: 1,
         minWidth: 0,
-        maxWidth: '100%',
-    },
-    // On a narrow line the grouping toggle stands under the title, at the same left edge.
-    mobileTitleAndGrouping: {
-        flexDirection: 'column',
-        alignItems: 'flex-start',
-    },
-    mobileGrouping: {
-        marginLeft: 0,
-        height: 18,
     },
     leftContainer: {
         flexDirection: 'row',
@@ -185,10 +173,5 @@ const localStyles = StyleSheet.create({
         minHeight: 32,
         borderRadius: 8,
         backgroundColor: alphaColor(themed.Surface, 0.85),
-    },
-    toggleByTimeInline: {
-        marginTop: 0,
-        marginLeft: 8,
-        height: 24,
     },
 })

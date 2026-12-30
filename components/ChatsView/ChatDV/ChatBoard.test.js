@@ -921,28 +921,6 @@ describe('ChatBoard auto-scroll to the newest message', () => {
             expect(mockScrollToEnd).toHaveBeenCalled()
         })
 
-        // AT-3438: without any news too, from the scroller's real position.
-        it('is offered as an arrow when the reader is not at the end, and goes away there', () => {
-            mockScrollNode = { scrollHeight: CONTENT, clientHeight: VIEWPORT, scrollTop: MAX_SCROLL }
-            try {
-                const tree = renderChatBoard()
-                const readAt = scrollTop => {
-                    mockScrollNode.scrollTop = scrollTop
-                    scrollTo(tree, scrollTop)
-                    act(() => jest.advanceTimersByTime(200))
-                }
-                readAt(MAX_SCROLL)
-                expect(pill(tree)).toHaveLength(0)
-                readAt(MAX_SCROLL - 30)
-                expect(pill(tree)).toHaveLength(1)
-                expect(JSON.stringify(tree.toJSON())).not.toContain('New message')
-                readAt(MAX_SCROLL)
-                expect(pill(tree)).toHaveLength(0)
-            } finally {
-                mockScrollNode = null
-            }
-        })
-
         // "wenn der Nutzer selber eine Antwort schreibt, sollte der Chat automatisch scrollen"
         it('never appears for a message the user sent themselves', () => {
             const tree = renderChatBoard()

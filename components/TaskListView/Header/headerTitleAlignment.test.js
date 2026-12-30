@@ -21,7 +21,7 @@ jest.mock('../../RootView/RootSectionNavigation', () => 'RootSectionNavigation')
 jest.mock('./AllProjectsLine/AllProjectData', () => 'AllProjectData')
 jest.mock('../../Avatar', () => 'Avatar')
 jest.mock('../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/TaskHeaderMoreButton', () => 'More')
-jest.mock('../ToggleByTime', () => 'ToggleByTime')
+jest.mock('../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/ProjectGroupingMoreButton', () => 'GroupingMore')
 
 /**
  * AT-3436: the top header line starts with its title at the left padding on every screen size and in every
@@ -105,14 +105,14 @@ describe('AllProjectsLine is left aligned on every screen size (AT-3436)', () =>
             expect(shown).toEqual(actionTypes)
         })
 
-        it(`puts the grouping toggle ${mobile ? 'under' : 'beside'} the title`, () => {
-            const tree = renderer.create(<AllProjectsLine showActions={false} />)
-            // The nearest styled ancestor of the title that lays out more than the title itself.
-            let block = tree.root.findByType('AllProjectData').parent
-            while (!block.findAllByType('ToggleByTime').length) block = block.parent
-            while (!block.props.style) block = block.parent
-            expect(style(block).flexDirection).toBe(mobile ? 'column' : 'row')
-            expect(style(block).alignItems).toBe(mobile ? 'flex-start' : 'center')
+        it('has nothing but the avatar and the project picker in the title (AT-3439)', () => {
+            const tree = renderer.create(<AllProjectsLine showMeetingTime={false} />)
+            const title = byTestID(tree, 'all-projects-line-title')[0]
+            const names = title
+                .findAll(node => typeof node.type === 'string', { deep: true })
+                .map(node => node.type)
+                .filter(type => /^[A-Z]/.test(type) && type !== 'View')
+            expect(names).toEqual(['Avatar', 'AllProjectData'])
         })
     })
 })

@@ -23,10 +23,8 @@ import ShowMoreButton from '../../UIControls/ShowMoreButton'
 import { useIsUserEditing } from '../../../utils/editingGuard'
 import { createSectionRenderBudget } from './sectionRenderBudget'
 import useCollapsibleTaskSection from './useCollapsibleTaskSection'
-import { selectShownTaskId } from './taskShownInList'
 import {
     CALENDAR_SECTION_KEY,
-    COLLAPSED_SECTION_TASK_LIMIT,
     allocateSectionTaskBudget,
     countSectionTasks,
     shouldOfferSectionToggle,
@@ -73,7 +71,6 @@ export default function CalendarSection({
     const currentUserId = useSelector(state => state.currentUser.uid)
     const displayedProjectSections = useSelector(state => state.filteredOpenTasksStore?.[instanceKey])
     const dateKey = useSelector(state => state.filteredOpenTasksStore?.[instanceKey]?.[dateIndex]?.[DATE_TASK_INDEX])
-    const shownTaskId = useSelector(state => selectShownTaskId(state, projectId))
     const isUserEditing = useIsUserEditing()
     const renderedAmountsRef = useRef({})
     const { expanded, expand, contract } = useCollapsibleTaskSection({
@@ -105,13 +102,7 @@ export default function CalendarSection({
     const runTaskLists = calendarRuns.map(run => run.taskList)
     const showToggle = shouldOfferSectionToggle(countSectionTasks(runTaskLists), isActiveOrganizeMode)
     const collapsed = showToggle && !expanded
-    // Or as far as the task the list was opened at (AT-3440).
-    const shownTaskIndex = shownTaskId ? runTaskLists.flat().findIndex(task => task.id === shownTaskId) : -1
-    const amounts = allocateSectionTaskBudget(
-        runTaskLists,
-        collapsed,
-        Math.max(COLLAPSED_SECTION_TASK_LIMIT, shownTaskIndex + 1)
-    )
+    const amounts = allocateSectionTaskBudget(runTaskLists, collapsed)
 
     // Hold mounted runs at their last idle size while the user edits (AT-2203 rule), so a meeting
     // synced in ahead of the one being edited cannot unmount its editor.

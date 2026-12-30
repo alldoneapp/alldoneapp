@@ -83,7 +83,6 @@ import { dismissAllPopups } from '../../utils/HelperFunctions'
 import useAnnaChatWidth, { MIN_CHAT_WIDTH } from './useAnnaChatWidth'
 import NavigationService from '../../utils/NavigationService'
 import navigateToHome from '../../utils/navigateToHome'
-import { setTaskShownInList } from '../../redux/actions'
 import store from '../../redux/store'
 import URLTrigger from '../../URLSystem/URLTrigger'
 import { translate, useTranslator } from '../../i18n/TranslationService'
@@ -765,12 +764,11 @@ export default function AnnaShell({ children, routeId, sidebar = null }) {
     useEffect(() => () => focusTaskScroll.current?.(), [])
     const showFocusTask = useCallback(
         target => {
-            dispatch(setTaskShownInList(target))
             showOpenTasks()
             focusTaskScroll.current?.()
             focusTaskScroll.current = scrollToTaskWhenShown(workspaceContent.current, target)
         },
-        [showOpenTasks, dispatch]
+        [showOpenTasks]
     )
     const backToChat = () => {
         focusAfterSwitch.current = 'chat'

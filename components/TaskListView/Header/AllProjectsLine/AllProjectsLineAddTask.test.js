@@ -8,7 +8,10 @@ jest.mock('react-redux', () => ({ useSelector: jest.fn() }))
 jest.mock('./AllProjectData', () => 'AllProjectData')
 jest.mock('../../../Avatar', () => 'Avatar')
 jest.mock('../../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/TaskHeaderMoreButton', () => 'More')
-jest.mock('../../ToggleByTime', () => 'ToggleByTime')
+jest.mock(
+    '../../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/ProjectGroupingMoreButton',
+    () => 'GroupingMore'
+)
 jest.mock('../../EmailLine/EmailLabelChip', () => 'EmailLabelChip')
 jest.mock('../../EmailLine/useEmailLabelGroups', () => jest.fn())
 jest.mock('./AllProjectsMeetingTime', () => ({ __esModule: true, default: 'AllProjectsMeetingTime' }))
@@ -35,7 +38,7 @@ describe('AllProjectsLine task actions', () => {
         expect(tree.root.findByType('More').props.projectIdOverride).toBeNull()
     })
 
-    it('keeps the existing more action limited to the Open tab', () => {
+    it.each(['Workflow', 'Done'])('has a menu with the grouping only on the %s tab (AT-3439)', section => {
         const state = {
             loggedUser: {
                 uid: 'user-1',
@@ -43,11 +46,25 @@ describe('AllProjectsLine task actions', () => {
                 defaultProjectId: 'project-default',
                 sidebarNavigationMode: 'sharedLinkSimple',
             },
-            taskViewToggleSection: 'Done',
+            taskViewToggleSection: section,
         }
         useSelector.mockImplementation(selector => selector(state))
 
-        expect(renderer.create(<AllProjectsLine />).root.findAllByType('More')).toHaveLength(0)
+        const { root } = renderer.create(<AllProjectsLine />)
+        expect(root.findAllByType('More')).toHaveLength(0)
+        expect(root.findAllByType('GroupingMore')).toHaveLength(1)
+    })
+
+    it.each(['Open', 'Done'])('has no menu in Notes, Chats, Goals and Contacts (last task tab %s)', section => {
+        const state = {
+            loggedUser: { uid: 'user-1', photoURL: '', sidebarNavigationMode: 'sharedLinkSimple' },
+            taskViewToggleSection: section,
+        }
+        useSelector.mockImplementation(selector => selector(state))
+
+        const { root } = renderer.create(<AllProjectsLine showActions={false} />)
+        expect(root.findAllByType('More')).toHaveLength(0)
+        expect(root.findAllByType('GroupingMore')).toHaveLength(0)
     })
 
     it('does not show the email pill next to the more menu (AT-3110)', () => {

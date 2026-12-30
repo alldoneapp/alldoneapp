@@ -12,8 +12,10 @@
  *
  * "Bitte auch bei all projects": the same for the REAL AllProjectsLine as Notes, Chats and the task boards
  * mount it (Goals and Contacts pass the props of Notes), in German, English and Spanish: its avatar
- * sits at the left padding, the title is cut only without room, "by project" stands under the title on
- * mobile, and the picker, the grouping toggle and each view's actions on the right work.
+ * sits at the left padding, the title is cut only without room, and the picker and each view's actions on
+ * the right work.
+ *
+ * AT-3439: "by project" / "by time" is in the ⋯ menu of the task boards and nowhere in the line.
  *
  * Requirements (not part of CI's Jest jobs): see browser-tests/README.md.
  * Usage:
@@ -58,7 +60,8 @@ const LAYOUTS = [
 // The line's padding (12) plus the dot's own margin (4), as on the per-project lines of All projects.
 const DOT_INSET = 16
 const ACTIONS_INSET = 12
-const ALL_PROJECTS_VIEWS = ['notes', 'chats', 'tasks']
+const TASK_VIEWS = ['tasks', 'workflow', 'done']
+const ALL_PROJECTS_VIEWS = ['notes', 'chats', ...TASK_VIEWS]
 
 function build() {
     const webpackBin = path.join(ROOT, 'web-bundler', 'node_modules', '.bin', 'webpack')
@@ -287,19 +290,18 @@ async function allProjectsGeometry(browser, engine, host) {
                     `${tag}: the actions end at the right padding`,
                     near(m.line.right - m.actions.right, ACTIONS_INSET)
                 )
-                const order = [m.avatar, m.name, m.arrow, ...(layout.mobile ? [] : [m.toggle]), m.actions]
+                const order = [m.avatar, m.name, m.arrow, m.actions]
                 check(
                     `${tag}: nothing overlaps and the arrow is fully drawn`,
                     order.every((item, i) => i === 0 || item.left >= order[i - 1].right - 0.5) &&
-                        near(m.arrow.width, 18) &&
-                        m.toggle.right <= m.actions.left + 0.5
+                        near(m.arrow.width, 18)
                 )
-                if (layout.mobile)
-                    check(`${tag}: the grouping stands under the title`, near(m.toggle.left, m.name.left))
+                check(`${tag}: the line has no grouping label`, m.otherTexts.length === 0, m.otherTexts.join(' | '))
                 const free = m.actions.left - m.arrow.right
                 check(`${tag}: the title is cut only when no room is left`, !m.truncated || free <= 9)
                 // Beside the figures of the task boards a phone may cut it (AT-3136).
-                if (view !== 'tasks') check(`${tag}: the title is shown in full`, !m.truncated, `free ${round(free)}px`)
+                if (!TASK_VIEWS.includes(view))
+                    check(`${tag}: the title is shown in full`, !m.truncated, `free ${round(free)}px`)
                 check(`${tag}: no horizontal overflow`, m.scrollOverflow <= 0)
             }
         }
@@ -332,9 +334,6 @@ async function allProjectsControls(browser, engine, host) {
             check(`${tag}: picking a project in it switches to it`, (await state()).selectedIndex === 0)
 
             let m = await renderAllProjects(page, layout, view)
-            await press(m.toggle)
-            check(`${tag}: the grouping toggle switches to "by time"`, (await state()).byTime)
-
             if (view === 'chats') {
                 for (const [label, call] of [
                     ['Alle E-Mails archivieren', 'archiveAndMarkReadLinkedEmails'],
@@ -350,10 +349,64 @@ async function allProjectsControls(browser, engine, host) {
                     )
                 }
             }
-            if (view === 'tasks') {
-                m = await renderAllProjects(page, layout, view)
-                await press({ cx: m.actions.right - 16, cy: m.actions.cy })
-                check(`${tag}: ⋮ opens its menu`, await popupOpen(page))
+            if (TASK_VIEWS.includes(view)) {
+                const menu = () => page.evaluate(() => window.__menu())
+                const openMenu = async () => {
+                    const line = await page.evaluate(() => window.__measureAllProjects())
+                    await press({ cx: line.actions.right - 16, cy: line.actions.cy })
+                    return menu()
+                }
+                const active = opened => opened.options.filter(option => option.checked).map(option => option.label)
+                const shot = name =>
+                    engine === 'chromium'
+                        ? page.screenshot({ path: path.join(SHOT_DIR, `${layout.name}-all-${view}-${name}.png`) })
+                        : null
+
+                await renderAllProjects(page, layout, view)
+                let opened = await openMenu()
+                await shot('menu-by-project')
+                check(`${tag}: ⋮ opens its menu`, opened.open, opened.items.join(' | '))
+                check(
+                    `${tag}: it ${view === 'tasks' ? 'ends with' : 'holds only'} the two groupings, on screen`,
+                    opened.items.slice(-2).join() === 'Nach Projekt,Nach Zeit' &&
+                        (view === 'tasks' ? opened.items.length >= 7 : opened.items.length === 2) &&
+                        opened.options.every(option => option.onScreen)
+                )
+                check(`${tag}: "Nach Projekt" is the active one`, active(opened).join() === 'Nach Projekt')
+                for (const [label, byTime] of [
+                    ['Nach Zeit', true],
+                    ['Nach Projekt', false],
+                ]) {
+                    await press(opened.options.find(option => option.label === label))
+                    const { byTime: now, backendCalls } = await state()
+                    check(
+                        `${tag}: "${label}" switches the grouping and stores it`,
+                        now === byTime &&
+                            JSON.stringify(backendCalls.at(-1)) ===
+                                JSON.stringify({ name: 'updateShowAllProjectsByTime', args: ['user-1', byTime] })
+                    )
+                    check(`${tag}: the menu is closed after "${label}"`, !(await menu()).open)
+                    opened = await openMenu()
+                    check(`${tag}: then "${label}" is the active one`, active(opened).join() === label)
+                    if (byTime) await shot('menu-by-time')
+                }
+                const calls = (await state()).backendCalls.length
+                await press(opened.options.find(option => option.checked))
+                check(
+                    `${tag}: a press on the active one only closes the menu`,
+                    !(await menu()).open && (await state()).backendCalls.length === calls
+                )
+                if (!layout.mobile) {
+                    opened = await openMenu()
+                    await page.keyboard.press(String(opened.items.length))
+                    await page.waitForTimeout(400)
+                    check(`${tag}: the number key of "Nach Zeit" works`, (await state()).byTime)
+                    await openMenu()
+                    await page.locator('[role="radio"][aria-label="Nach Projekt"]').focus()
+                    await page.keyboard.press('Enter')
+                    await page.waitForTimeout(400)
+                    check(`${tag}: Enter on the focused "Nach Projekt" works`, !(await state()).byTime)
+                }
             }
         }
         check(

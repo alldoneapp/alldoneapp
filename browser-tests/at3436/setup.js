@@ -26,7 +26,7 @@ module.exports = (config, webpack) => {
             replaceIn(/backends\/Chats\/chatsComments$/, /ChatsView\/MarkAsRead\.js$/, backends),
             replaceIn(/linkedEmailActions$/, /useLinkedEmailArchive\.js$/, backends),
             replaceIn(/emailCommentReadSync$/, /unreadEmailArchiveContext\.js$/, backends),
-            replaceIn(/backends\/Users\/usersFirestore$/, /TaskListView\/ToggleByTime\.js$/, backends),
+            replaceIn(/backends\/Users\/usersFirestore$/, /Tasks\/ProjectGroupingModalItems\.js$/, backends),
         ],
     }
 }

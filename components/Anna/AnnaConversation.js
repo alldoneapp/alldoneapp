@@ -58,7 +58,6 @@ import { hasAnnaActivityReadTargets } from './annaActivityReadTargets'
 import { groupAnnaTimeline, isAnnaActivityInOwnChat } from './annaActivityGroups'
 import AssistantProgress from '../ChatsView/ChatDV/EditorView/AssistantProgress'
 import useAnnaChatScroll from './useAnnaChatScroll'
-import { createScrollThrough } from '../ChatsView/Utils/chatEnd'
 import useAnnaFileDrop from './useAnnaFileDrop'
 import { isAnnaProjectSelectable } from './annaProjectSelection'
 import { scopeAnnaThreads } from './annaThreadScope'
@@ -590,7 +589,6 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     }, [chatScroll.activate])
     // AT-3308: the pill unmounts once the chat is at the end. Whoever pressed it from the keyboard
     // keeps their place in the conversation (the log) instead of dropping to the page body.
-    const [scrollThroughLatest] = useState(() => createScrollThrough(() => scroll.current))
     const jumpToLatest = button => {
         const hadFocus = document.activeElement === button
         latest()
@@ -826,7 +824,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                 </div>
             </div>
             <div className="anna-messages-fade" aria-hidden="true" />
-            {(newMessages || chatScroll.awayFromEnd || unreadFilter.offered) && (
+            {(newMessages || unreadFilter.offered) && (
                 <div className="anna-chat-pills">
                     {unreadFilter.offered && (
                         <div className="anna-unread-pill" role="group" aria-label={translate('Unread messages')}>
@@ -854,16 +852,10 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                             )}
                         </div>
                     )}
-                    {/* AT-3438: one button. A small arrow while the reader is not at the end, the labelled
-                        pill once something new arrived below. */}
-                    {(newMessages || chatScroll.awayFromEnd) && (
+                    {newMessages && (
                         <button
                             type="button"
-                            className={`anna-latest${newMessages ? '' : ' anna-latest-arrow'}`}
-                            aria-label={newMessages ? undefined : translate('Jump to newest message')}
-                            // Keeps the message field focused, and with it a phone's keyboard open.
-                            onMouseDown={event => event.preventDefault()}
-                            {...scrollThroughLatest}
+                            className="anna-latest"
                             onClick={event => jumpToLatest(event.currentTarget)}
                             onKeyDown={event => {
                                 // The composer's editor (CustomTextInput3) cancels every Enter keydown
@@ -873,13 +865,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                 jumpToLatest(event.currentTarget)
                             }}
                         >
-                            {newMessages ? (
-                                <>
-                                    {translate('Latest messages')} <span aria-hidden="true">↓</span>
-                                </>
-                            ) : (
-                                <Icon name="arrow-down" size={20} color="currentColor" />
-                            )}
+                            {translate('Latest messages')} <span aria-hidden="true">↓</span>
                         </button>
                     )}
                 </div>

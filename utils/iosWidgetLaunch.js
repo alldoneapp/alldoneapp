@@ -9,6 +9,9 @@ import {
     composeAssistantMessage,
     openTaskInList,
 } from '../components/Anna/annaHomeBridge'
+import { getTaskData } from './backends/firestore'
+import { updateFocusedTask } from './backends/Tasks/tasksFirestore'
+import { ensureProjectDataLoaded, PROJECT_DATA_USERS } from './InitialLoad/projectDataLoader'
 
 // PT-5866: a tap on the iOS Home Screen widget. The native side keeps the latest tap until it is
 // consumed here, once (IosWidgetPlugin.swift), so it survives a cold start and the login.
@@ -16,6 +19,24 @@ import {
 // An older tap (the app was signed out, say) no longer says what the person wants now.
 const MAX_LAUNCH_AGE_MS = 2 * 60 * 1000
 const ID = /^[a-zA-Z0-9_-]+$/
+
+let latestFocusRequest = 0
+
+// As in the task pill (AnnaFocusTask): the tapped task is the one to work on now.
+async function makeFocusTask({ taskId, projectId }) {
+    const request = ++latestFocusRequest
+    const focusedId = () => store.getState().loggedUser.inFocusTaskId
+    const previousId = focusedId()
+    if (previousId === taskId) return
+    // The widget only knows the ids, and updateFocusedTask does nothing until the project's users are loaded.
+    const [task] = await Promise.all([
+        getTaskData(projectId, taskId),
+        ensureProjectDataLoaded(projectId, PROJECT_DATA_USERS),
+    ])
+    // The widget's list can be older than the task, and the person may have chosen another one meanwhile.
+    if (!task || task.done || task.inDone || request !== latestFocusRequest || focusedId() !== previousId) return
+    await updateFocusedTask(store.getState().loggedUser.uid, projectId, task, null, null)
+}
 
 export function followIosWidgetLaunch(launch) {
     if (!launch?.target || !(launch.ageMs < MAX_LAUNCH_AGE_MS)) return
@@ -25,8 +46,9 @@ export function followIosWidgetLaunch(launch) {
     }
     if (launch.target === 'task') {
         if (!ID.test(launch.projectId) || !ID.test(launch.taskId)) return
-        // Only opens it: the focus task stays as it is (AT-3440).
-        openTaskInList({ taskId: launch.taskId, projectId: launch.projectId })
+        const target = { taskId: launch.taskId, projectId: launch.projectId }
+        openTaskInList(target)
+        makeFocusTask(target).catch(error => console.error('The task could not be set as the focus task', error))
         return
     }
     if (launch.target !== 'today' && launch.target !== 'addTask') return

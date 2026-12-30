@@ -24,6 +24,7 @@ import ProjectHelper from '../../../../SettingsView/ProjectsSettings/ProjectHelp
 import NavigationService from '../../../../../utils/NavigationService'
 import { DV_TAB_PROJECT_OKRS } from '../../../../../utils/TabNavigationConstants'
 import PrioritizeTasksModalItem from './PrioritizeTasksModalItem'
+import ProjectGroupingModalItems from './ProjectGroupingModalItems'
 import { openProjectWiki } from '../../../../WikiView/wikiLinks'
 import RunOutOfGoldAssistantModal from '../../../../ChatsView/ChatDV/EditorView/BotOption/RunOutOfGoldAssistantModal'
 import useRageMode from '../../../../RageMode/useRageMode'
@@ -334,6 +335,8 @@ export default function TaskHeaderMoreButton({
         return list
     }
 
+    const items = renderItems()
+
     return (
         <MoreButtonWrapper
             ref={modalRef}
@@ -358,7 +361,11 @@ export default function TaskHeaderMoreButton({
             }
         >
             {inSelectedProject && <OpenProjectModalItem projectId={projectId} shortcut={'1'} onPress={dismissModal} />}
-            {renderItems().map((item, index) => item((index + (inSelectedProject ? 2 : 1)).toString()))}
+            {items.map((item, index) => item((index + (inSelectedProject ? 2 : 1)).toString()))}
+            {/* Last, so the number keys of the items above stay the same (AT-3439). */}
+            {!inSelectedProject && (
+                <ProjectGroupingModalItems firstShortcut={items.length + 1} onPress={dismissModal} />
+            )}
         </MoreButtonWrapper>
     )
 }

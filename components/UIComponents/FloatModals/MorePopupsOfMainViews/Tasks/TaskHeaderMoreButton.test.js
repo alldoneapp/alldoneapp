@@ -46,6 +46,7 @@ jest.mock('./SyncCalendarModalItem', () => () => null)
 jest.mock('./DateBarOrganizeModalItem', () => () => null)
 jest.mock('../../../../TaskListView/OKRs/OKRModal', () => () => null)
 jest.mock('../../../../TaskListView/AutoPostpone/AutoPostponeTasksModal', () => () => null)
+jest.mock('./ProjectGroupingModalItems', () => 'GroupingItems')
 jest.mock('./PrioritizeTasksModalItem', () => props => <span {...props}>Prioritize tasks</span>)
 jest.mock('../../../../ChatsView/ChatDV/EditorView/BotOption/RunOutOfGoldAssistantModal', () => 'GoldModal')
 jest.mock('../../../../../utils/backends/openTasks', () => ({
@@ -197,6 +198,38 @@ describe('TaskHeaderMoreButton project navigation', () => {
         expect(wrapper.props.customModal.type).toBe('GoldModal')
         renderer.act(() => wrapper.props.onCloseModal())
         expect(wrapper.props.customModal).toBeNull()
+    })
+})
+
+describe('TaskHeaderMoreButton grouping of All projects (AT-3439)', () => {
+    afterEach(() => {
+        mockRageMode = { available: false, active: false, launch: jest.fn() }
+    })
+
+    // Prioritize, Auto-postpone, Copy link, Open in new window, Sync calendar[, Rage mode].
+    it.each([
+        [false, 6],
+        [true, 7],
+    ])('offers it last, after the number keys of the other items (rage mode: %s)', (available, firstShortcut) => {
+        mockRageMode = { available, active: false, launch: jest.fn() }
+        mockState = createState({}, -1)
+        const tree = renderer.create(<TaskHeaderMoreButton projectIdOverride={null} userId="user-1" />)
+        expect(tree.root.findByType('GroupingItems').props.firstShortcut).toBe(firstShortcut)
+        const menu = tree.root.findAll(node => node.props.testID === 'menu')[0]
+        expect([].concat(menu.props.children).flat().filter(Boolean).pop().type).toBe('GroupingItems')
+    })
+
+    it('is not in the menu of a project, neither selected nor as a row of All projects', () => {
+        mockState = createState()
+        expect(
+            renderer.create(<TaskHeaderMoreButton userId="user-1" />).root.findAllByType('GroupingItems')
+        ).toHaveLength(0)
+        mockState = createState({}, -1)
+        expect(
+            renderer
+                .create(<TaskHeaderMoreButton projectIdOverride={projectId} userId="user-1" />)
+                .root.findAllByType('GroupingItems')
+        ).toHaveLength(0)
     })
 })
 

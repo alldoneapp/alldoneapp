@@ -1935,27 +1935,7 @@
 }
 .anna-shell .anna-chat-pills .anna-latest {
     padding: 7px 16px;
-    /* A swipe on it is passed on to the log (`createScrollThrough`), not taken by the browser. */
-    touch-action: none;
     color: var(--anna-accent-text);
-}
-/* AT-3438: only further up, nothing new below: a round arrow, 36px with a 44px hit area. */
-.anna-shell .anna-chat-pills .anna-latest.anna-latest-arrow {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    /* A thin arrow needs more behind it than a label to stay clear over a blue message. */
-    background: color-mix(in srgb, var(--ad-Surface, #ffffff) 90%, transparent);
-}
-.anna-shell .anna-chat-pills .anna-latest-arrow::after {
-    position: absolute;
-    inset: -5px;
-    border-radius: 999px;
-    content: '';
 }
 /* One pill, two buttons: the filter, and ✓✓ (mark all as read) at its right end. */
 .anna-shell .anna-chat-pills .anna-unread-pill {

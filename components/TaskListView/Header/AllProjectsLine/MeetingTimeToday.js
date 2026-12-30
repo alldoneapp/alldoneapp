@@ -47,8 +47,8 @@ export const TIME_BUTTON_DENSITY_MINIMAL = 'minimal'
 
 // Widths of the whole All projects line (its onLayout width, padding included) from which the
 // button gets the compact and the full form in the one-row (mobile / narrow) line. Measured in
-// Chromium with the real line (browser-tests/at3315): avatar, "Alle Projekte" with its grouping
-// toggle below, the menu, and the German labels with an active plan. At 350 "1h 30m · Planen" fits
+// Chromium with the real line (browser-tests/at3315): avatar, "Alle Projekte",
+// the menu, and the German labels with an active plan. At 350 "1h 30m · Planen" fits
 // beside an untruncated "Alle Projekte" (a 390px phone has a ~358px line), at 500 the longest text,
 // "1h 30m frei, um alles zu schaffen", does. The longer Spanish title ("Todos los proyectos") is truncated a little
 // earlier, as before. Below the compact width the button keeps the time and a visible arrow (›) as its action signal.

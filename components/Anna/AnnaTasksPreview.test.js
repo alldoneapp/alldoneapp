@@ -135,7 +135,10 @@ describe('the preview of today’s tasks', () => {
             return event
         }
         expect(click().defaultPrevented).toBe(true)
-        expect(handlers.onOpenTask).toHaveBeenCalledWith({ taskId: 't1', projectId: 'p1' })
+        expect(handlers.onOpenTask).toHaveBeenCalledWith(
+            { taskId: 't1', projectId: 'p1' },
+            expect.objectContaining({ id: 't1' })
+        )
         handlers.onOpenTask.mockClear()
         expect(click({ metaKey: true }).defaultPrevented).toBe(false)
         expect(handlers.onOpenTask).not.toHaveBeenCalled()

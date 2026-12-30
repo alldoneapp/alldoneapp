@@ -161,9 +161,8 @@ Rules live in `utils/meetingTimeToday.js` and are pinned by `utils/meetingTimeTo
 - **Mobile: same row, title left aligned.** On mobile sizes (`smallScreenNavigation`) the display
   stays in the line's actions cluster, right aligned before the menu, and "All projects" is left
   aligned. Lines without the display (Notes, Chats, …) are left aligned too since AT-3436
-  (`web-shell-and-popups.md`). The title sits in a `maxWidth: '100%'` wrapper (`titleBound`), because the mobile
-  title column aligns its children at their own width and an unbounded title ran under the figure at
-  320px. `AllProjectsLine` measures the line (onLayout) and `getMeetingTimeDensity` picks the form:
+  (`web-shell-and-popups.md`). The title sits in a shrinking wrapper (`titleBound`), because an unbounded title ran
+  under the figure at 320px. `AllProjectsLine` measures the line (onLayout) and `getMeetingTimeDensity` picks the form:
   full (≥ 440px line width, ~472px screens), compact (≥ 340px, e.g. 390px screens: figure +
   "7h 30m / Meetings", no "Time to work" label), minimal (narrower, e.g. 360/320px: the figure only);
   the sync warning icon needs 20px more. Compact and minimal use an 18px figure. Thresholds were

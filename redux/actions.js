@@ -1115,15 +1115,6 @@ export const removeThereAreSomedayEmptyGoals = projectId => {
     return action
 }
 
-/** AT-3440: `{ taskId, projectId }` of the task the All projects list was opened at, or null. */
-export const setTaskShownInList = taskShownInList => {
-    const action = {
-        type: 'Set task shown in list',
-        taskShownInList,
-    }
-    return action
-}
-
 export const setShowMoreInMainSection = showMoreInMainSection => {
     const action = {
         type: 'Set show more in main section',
