@@ -20,7 +20,8 @@ const TAG_START = { mention: '\uE001', link: '\uE002', hashtag: '\uE003', file: 
 const KIND_BY_START = Object.fromEntries(Object.entries(TAG_START).map(([kind, start]) => [start, kind]))
 const TAG = /[\uE001-\uE004][^\uE000]*\uE000/
 
-const MARKDOWN_LINK = /(!?)\[([^\]\n]*)\]\(<?((?:[^()\s<>]|\([^()\s]*\))*)>?(?:\s+"[^"\n]*")?\)/g
+// The label has a limit, or a text full of "[" takes seconds.
+const MARKDOWN_LINK = /(!?)\[([^\]\n]{0,1000})\]\(<?((?:[^()\s<>]|\([^()\s]*\))*)>?(?:\s+"[^"\n]*")?\)/g
 const TAG_OR_WORD = new RegExp(`${TAG.source}|[^\\s\\uE000-\\uE004]+`, 'g')
 const URL_IN_WORD = /(?:(?:https?|capacitor):\/\/|www\.)[^\s<>]+/gi
 // The words between spaces, with the signs that may stand before and after the token itself.
