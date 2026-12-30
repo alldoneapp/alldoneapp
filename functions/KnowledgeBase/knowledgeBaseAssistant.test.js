@@ -205,6 +205,15 @@ describe('getKnowledgeBaseContextMessage', () => {
         expect(db.queries.filter(query => query.collectionPath !== 'knowledgeContributionDrafts')).toHaveLength(0)
     })
 
+    it('looks for external news in the wikis before the web, and never denies what it did not read', async () => {
+        const message = await getKnowledgeBaseContextMessage({ db: createDb(), context: chatRun() })
+
+        expect(message).toContain('the project wikis come first')
+        expect(message).toContain('Do not call web_search in the same step')
+        expect(message).toContain('only when they hold nothing that fits or the user asks for a web search')
+        expect(message).toContain('is or is not in a project wiki only after reading that wiki for this answer')
+    })
+
     it('says nothing to someone outside the project or on the email channel', async () => {
         await expect(
             getKnowledgeBaseContextMessage({ db: createDb(), context: chatRun({ requestUserId: 'stranger' }) })
@@ -1059,7 +1068,7 @@ describe('the external news pages (AT-3126)', () => {
 
         const gone = newsDb({ newsScreening: { enabled: false, disabledAt: NOW - 31 * DAY } })
         expect(await getKnowledgeBaseContextMessage({ db: gone, context: chatRun(), now: NOW })).not.toContain(
-            'external-news'
+            '[[external-news]]'
         )
         await expect(run(gone, READ_KNOWLEDGE_PAGE_TOOL, { slug: 'external-news' })).resolves.toMatchObject({
             success: false,

@@ -53,6 +53,10 @@ Delegation events carry an ID and offset, not a task prompt. The controller wait
 
 After a sideband disconnect, missing speech cannot safely be reconstructed. Reattachment only closes and settles the session. Hangup keeps the event receiver open until `session.closed` or a bounded timeout. The existing browser/iOS/Android microphone and background lifecycle remains in place.
 
+## Results of an interrupted request
+
+New speech replaces the running delegation. The next one sees the last 12 tool calls as execution records (`assistantLiveToolRecords.js`), 24,000 characters in all. Each record keeps a share: small ones stay whole, large ones are shortened in place and marked `resultShortened: true`, and the project wikis' `externalNews` is kept ahead of the page list around it. Until 2026-12-30 the JSON was cut at the limit, newest first, so a few web searches could push out the wiki reads before them. The message says that something missing from a shortened record is no evidence that it does not exist, and a caller's question or doubt about a wiki requires a new read (not for unverified callers, who have no wiki tools).
+
 ## Grounded spoken status
 
 `assistantLiveStatus.js` requires an actual failure signal (a tool failure flag, HTTP error status or thrown exception) and a specific sanitized cause/code before creating a spoken error. Successful or empty search results, text mentioning errors, waiting for input/authentication, cancellation and newer speech are not technical failures. Missing details produce an unconfirmed outcome, never an invented diagnosis. `liveToolResults.outcome` stores this separately from `status: completed`, which only means the tool execution returned.

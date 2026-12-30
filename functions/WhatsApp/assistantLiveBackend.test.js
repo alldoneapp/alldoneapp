@@ -34,6 +34,7 @@ const { storeCallTranscriptTurn } = require('./whatsAppCallTranscript')
 let sessionData
 let savedOperations
 let savedBackendAnswers
+let savedToolRecords
 const session = { id: 's', userId: 'u', projectId: 'p', assistantId: 'a', chatId: 'c' }
 const request = overrides => ({
     session,
@@ -50,6 +51,7 @@ beforeEach(() => {
     sessionData = {}
     savedOperations = []
     savedBackendAnswers = []
+    savedToolRecords = []
     admin.firestore.mockReturnValue({
         doc: path => ({
             get: async () => ({
@@ -60,13 +62,12 @@ beforeEach(() => {
             collection: name => ({
                 orderBy: () => ({
                     limit: () => ({
-                        get: async () => ({
-                            empty: name !== 'liveDelegations' || !savedBackendAnswers.length,
-                            docs:
-                                name === 'liveDelegations'
-                                    ? savedBackendAnswers.map(data => ({ data: () => data }))
-                                    : [],
-                        }),
+                        get: async () => {
+                            const saved = { liveDelegations: savedBackendAnswers, liveToolResults: savedToolRecords }[
+                                name
+                            ]
+                            return { empty: !saved?.length, docs: (saved || []).map(data => ({ data: () => data })) }
+                        },
                     }),
                 }),
                 doc: () => {
@@ -675,6 +676,20 @@ test('gives a follow-up request the saved answer and delivery state without assu
     expect(helper.executeToolNatively).not.toHaveBeenCalled()
 })
 
+test('a doubt about the wiki after an interrupted lookup is answered by reading, with the earlier results', async () => {
+    const news = { external: true, high: [{ title: 'Digital identity for all' }], mediumCount: 1 }
+    const pages = Array.from({ length: 130 }, (_, index) => ({ slug: `p${index}`, summary: 'Summary '.repeat(30) }))
+    savedToolRecords = [
+        ...Array(4).fill({ name: 'web_search', status: 'completed', result: JSON.stringify({ a: 'x'.repeat(9000) }) }),
+        { name: 'read_knowledge_page', status: 'completed', result: JSON.stringify({ externalNews: news, pages }) },
+    ]
+    await runLiveAssistant(request({ lastUserTurn: { text: 'Is that not in the project wiki?' } }))
+    const context = helper.interactWithChatStream.mock.calls[0][0].map(([, text]) => text).join('\n')
+    expect(context).toContain('Tool execution records for this voice call')
+    expect(context).toContain('Digital identity for all')
+    expect(context).toContain('read that wiki again now')
+})
+
 test('gives the configured backend the current page as reference while retaining the original call thread', async () => {
     const path = '/projects/another-project/notes/visible-note/editor'
     await runLiveAssistant(
@@ -743,6 +758,7 @@ describe('unverified phone callers (NV-35)', () => {
         expect(runtime).toMatchObject({ callerIdentityUnverified: true, allowKnowledgeCorrections: false })
         const context = messages.map(([, text]) => text).join('\n')
         expect(context).toContain('could not be verified')
+        expect(context).not.toContain('wiki tools')
         const options = helper.collectAssistantTextWithToolCalls.mock.calls[0][0]
         expect(Object.keys(options.localTools)).toEqual(['end_call'])
         expect(runtime.additionalToolSchemas.map(schema => schema.function.name)).toEqual(['end_call'])

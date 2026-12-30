@@ -530,6 +530,16 @@ has, with `lastScreenedAt`. Whether the model then says it is up to the rule in 
 is not. Pinned by `knowledgeRecentNews.test.js` and the AT-3408 tests in `knowledgeBaseAssistant.test.js`,
 `UpdateRetrievalService.test.js` and `assistantHelper.test.js`.
 
+**Asked for external news, the wikis come before the web (2026-12-30).** With the above live, Karsten asked
+on a call for news from outside that fits his projects. Anna started four web searches in the same step as
+two wiki indexes; when he asked whether that was not in the project wiki, she denied it without a lookup.
+`KNOWLEDGE_RESEARCH_INSTRUCTIONS` now says: `externalNews` of all projects first, then the `external-news`
+pages (here MEDIUM entries too), the web only when nothing fits or the user asks for it, never both in one
+step; and nothing is said to be or not to be in a wiki without reading it for that answer. The `web_search`
+description repeats the order. These are instructions, so a model can still miss them. On calls, new speech
+replaces the running request, and what it had looked up survives only as execution records: see
+"Results of an interrupted request" in `functions/WhatsApp/GPT_LIVE_CALLING.md`.
+
 **The assistants' own `web_search` costs Gold too** (Karsten, 2026-11-23): `WEB_SEARCH_GOLD` per
 executed search, source `web_search`, settled like the answer it feeds (`chargeWebSearchGold` in
 `assistantHelper.js`); a failed search costs nothing and a billing failure never drops the result.

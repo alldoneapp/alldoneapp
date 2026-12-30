@@ -2206,7 +2206,7 @@ const toolSchemas = {
         function: {
             name: 'web_search',
             description:
-                'Search the internet for current information. Use this when the user asks about recent events, needs up-to-date information, or asks questions that require knowledge beyond your training data.',
+                "Search the internet for current information. Use this when the user asks about recent events, needs up-to-date information, or asks questions that require knowledge beyond your training data. For news around the user's projects, read the external news of the project wikis first if you have the wiki tools, and search the web only when nothing there fits or the user asks for a web search.",
             parameters: {
                 type: 'object',
                 properties: {
