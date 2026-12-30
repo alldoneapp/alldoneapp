@@ -314,6 +314,14 @@ describe('OpenAI incoming Live SIP call webhook (phone and WhatsApp)', () => {
         expect(fetchedUrls()).toEqual(['https://api.openai.com/v1/live/sessions/live_1/reject'])
     })
 
+    test('answers the wake-up request without touching a call', async () => {
+        const res = { status: jest.fn().mockReturnThis(), send: jest.fn().mockReturnThis() }
+        await handleOpenAIRealtimeCallWebhook({ method: 'GET', headers: {} }, res)
+        expect(res.status).toHaveBeenCalledWith(204)
+        expect(consumeRoutingToken).not.toHaveBeenCalled()
+        expect(global.fetch).not.toHaveBeenCalled()
+    })
+
     test('does not consume routes or contact the provider for an invalid signature', async () => {
         verifyOpenAIWebhookSignature.mockReturnValueOnce(false)
         const res = await call()

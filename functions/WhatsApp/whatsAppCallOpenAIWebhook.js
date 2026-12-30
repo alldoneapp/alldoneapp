@@ -185,6 +185,8 @@ async function handleLiveSipCall(config, event, res) {
 }
 
 async function handleOpenAIRealtimeCallWebhook(req, res) {
+    // callWebhookWarmup.js: loading this module was all it asked for.
+    if (req.method === 'GET') return res.status(204).send('')
     if (req.method !== 'POST') return res.status(405).send('Method Not Allowed')
 
     const config = getWhatsAppCallConfig()

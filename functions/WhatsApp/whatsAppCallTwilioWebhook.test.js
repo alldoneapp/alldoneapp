@@ -26,8 +26,10 @@ jest.mock('./whatsAppCallSecurity', () => ({ createRoutingToken: jest.fn() }))
 jest.mock('./whatsAppCallSessions', () => ({
     createCallSessionWithLease: jest.fn(),
     finalizeCallSession: jest.fn(),
+    renewCallRoute: jest.fn(async () => false),
     updateCallSession: jest.fn(),
 }))
+jest.mock('./callWebhookWarmup', () => ({ wakeOpenAIWebhook: jest.fn(async () => {}) }))
 jest.mock('./whatsAppCallConfig', () => ({ getWhatsAppCallConfig: jest.fn() }))
 
 const admin = require('firebase-admin')
@@ -37,7 +39,8 @@ const { findUserByPhone, getDefaultAssistantId, normalizePhoneNumber } = require
 const { isPhoneCallCodeExpected, redeemPhoneCallCode } = require('./phoneCallCode')
 const { isPhoneCallPinSet, verifyPhoneCallPin } = require('./phoneCallPin')
 const { createRoutingToken } = require('./whatsAppCallSecurity')
-const { createCallSessionWithLease, finalizeCallSession } = require('./whatsAppCallSessions')
+const { createCallSessionWithLease, finalizeCallSession, renewCallRoute } = require('./whatsAppCallSessions')
+const { wakeOpenAIWebhook } = require('./callWebhookWarmup')
 const {
     buildSipTwiML,
     getCallEligibilityReason,
@@ -387,6 +390,7 @@ describe('WhatsApp call Twilio routing', () => {
                 openAiWebhookSecret: 'webhook-secret',
                 routingTokenSecret: 'route-secret',
                 phoneIncomingCallUrl: 'https://example.test/phone',
+                openAiWebhookUrl: 'https://example.test/openai',
             })
             findUserByPhone.mockResolvedValue('user-1')
             const user = { premium: { status: 'premium' }, gold: 30, defaultProjectId: 'project-1' }
@@ -421,6 +425,14 @@ describe('WhatsApp call Twilio routing', () => {
             expect(xml).toContain('action="https://example.test/phone"')
             expect(createCallSessionWithLease).not.toHaveBeenCalled()
             expect(await call({})).toContain('<Dial')
+        })
+
+        test('wakes the OpenAI webhook while the phone still sends the tones', async () => {
+            isPhoneCallPinSet.mockResolvedValueOnce(true)
+            await call({})
+            expect(wakeOpenAIWebhook).toHaveBeenCalledWith({ url: 'https://example.test/openai' })
+            await call({ Digits: '01234567' })
+            expect(wakeOpenAIWebhook).toHaveBeenCalledTimes(1)
         })
 
         test('a right code verifies the caller', async () => {
@@ -458,6 +470,64 @@ describe('WhatsApp call Twilio routing', () => {
         test('an attested caller needs none', async () => {
             expect(await call({ StirVerstat: 'TN-Validation-Passed-A' })).toContain('<Dial')
             expect(isPhoneCallCodeExpected).not.toHaveBeenCalled()
+        })
+    })
+
+    describe.each([
+        ['phone', handlePhoneCallStatus, 'https://example.test/phone-status'],
+        ['WhatsApp', handleWhatsAppCallStatus, 'https://example.test/whatsapp-status'],
+    ])('when OpenAI does not answer a %s call', (channel, handler, statusUrl) => {
+        const report = async body => {
+            getWhatsAppCallConfig.mockReturnValue({
+                openAiProjectId: 'openai-project',
+                routingTokenSecret: 'route-secret',
+                routeTokenTtlMs: 120000,
+                phoneStatusCallbackUrl: 'https://example.test/phone-status',
+                twilioStatusCallbackUrl: 'https://example.test/whatsapp-status',
+            })
+            createRoutingToken.mockReturnValue('second-route')
+            const res = {
+                type: jest.fn().mockReturnThis(),
+                status: jest.fn().mockReturnThis(),
+                send: jest.fn().mockReturnThis(),
+            }
+            await handler({ method: 'POST', headers: { 'x-twilio-signature': 'signature' }, body }, res)
+            return res.send.mock.calls[0][0]
+        }
+        const failedDial = { CallSid: 'call-1', CallStatus: 'in-progress', DialCallStatus: 'failed' }
+
+        test.each(['failed', 'no-answer'])('dials again with a new route after %s', async DialCallStatus => {
+            renewCallRoute.mockResolvedValueOnce(true)
+            const xml = await report({ ...failedDial, DialCallStatus })
+            expect(createRoutingToken).toHaveBeenCalledWith('call-1:redial', 'route-secret')
+            expect(renewCallRoute).toHaveBeenCalledWith(
+                expect.objectContaining({ sessionId: 'call-1', routingToken: 'second-route' })
+            )
+            expect(xml).toContain('x-alldone-route=second-route')
+            expect(xml).toContain(`action="${statusUrl}"`)
+            expect(finalizeCallSession).not.toHaveBeenCalled()
+        })
+
+        test('ends the call when the session allows no further attempt', async () => {
+            expect(await report(failedDial)).not.toContain('<Dial')
+            expect(finalizeCallSession).toHaveBeenCalledWith('call-1', 'twilio_failed', 'failed')
+        })
+
+        test.each([
+            ['our webhook refused the call', { DialCallStatus: 'busy' }],
+            ['the caller hung up', { CallStatus: 'completed' }],
+        ])('does not dial again when %s', async (_, body) => {
+            await report({ ...failedDial, ...body })
+            expect(renewCallRoute).not.toHaveBeenCalled()
+            expect(finalizeCallSession).toHaveBeenCalled()
+        })
+
+        test('the late failure notice of the first leg does not end the second attempt', async () => {
+            await report({ ParentCallSid: 'call-1', CallSid: 'leg-1', CallStatus: 'failed' })
+            expect(finalizeCallSession).not.toHaveBeenCalled()
+            // Hung up while it was ringing: no Dial action decides about that.
+            await report({ ParentCallSid: 'call-1', CallSid: 'leg-1', CallStatus: 'canceled' })
+            expect(finalizeCallSession).toHaveBeenCalledWith('call-1', 'twilio_canceled', 'failed')
         })
     })
 

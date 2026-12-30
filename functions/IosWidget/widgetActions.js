@@ -42,6 +42,7 @@ const defaultDeps = {
         return findUserByPhone(normalizePhoneNumber(phone))
     },
     createCallCode: (...args) => require('../WhatsApp/phoneCallCode').createPhoneCallCode(...args),
+    wakeCallWebhook: () => require('../WhatsApp/callWebhookWarmup').wakeOpenAIWebhook(),
 }
 
 /** Ticks a task like the app's checkbox: into the first step of its workflow, or else to Done. */
@@ -200,7 +201,10 @@ async function startCall({ userId, userData }, body, deps) {
     if (!userData.phone || (await deps.findUserByPhone(userData.phone)) !== userId) {
         fail(409, 'no_phone', 'Add your phone number in Alldone first')
     }
-    const code = await deps.createCallCode(userId, { db: deps.db, now: deps.now })
+    const [code] = await Promise.all([
+        deps.createCallCode(userId, { db: deps.db, now: deps.now }),
+        deps.wakeCallWebhook(),
+    ])
     return { phoneNumber: ASSISTANT_PHONE_NUMBER, code }
 }
 

@@ -9,7 +9,13 @@ const { CODE_LENGTH, isPhoneCallCodeExpected, redeemPhoneCallCode } = require('.
 const { isPhoneCallPinSet, verifyPhoneCallPin } = require('./phoneCallPin')
 const { createRoutingToken } = require('./whatsAppCallSecurity')
 const { getSafeCallErrorDetails } = require('./whatsAppCallPrivacy')
-const { createCallSessionWithLease, finalizeCallSession, updateCallSession } = require('./whatsAppCallSessions')
+const {
+    createCallSessionWithLease,
+    finalizeCallSession,
+    renewCallRoute,
+    updateCallSession,
+} = require('./whatsAppCallSessions')
+const { wakeOpenAIWebhook } = require('./callWebhookWarmup')
 const { LIVE_SIP_SETUP, getLiveConfigurationError } = require('./assistantLiveConfig')
 const { getWhatsAppCallConfig } = require('./whatsAppCallConfig')
 const { LIVE_INITIALIZATION_SECONDS, calculateLiveVoiceGold } = require('./assistantLivePricing')
@@ -18,6 +24,7 @@ const { LIVE_INITIALIZATION_SECONDS, calculateLiveVoiceGold } = require('./assis
 const MIN_CALL_GOLD = calculateLiveVoiceGold(LIVE_INITIALIZATION_SECONDS)
 
 const TERMINAL_TWILIO_STATUSES = new Set(['completed', 'busy', 'failed', 'no-answer', 'canceled'])
+const FAILED_DIAL_STATUSES = new Set(['failed', 'busy', 'no-answer'])
 
 function getCallEligibilityReason({ config, user }) {
     if (!config.enabled) return 'disabled'
@@ -139,7 +146,10 @@ async function handleIncomingWhatsAppCall(req, res) {
     const twilioCallSid = String(req.body?.CallSid || '').trim()
     if (!twilioCallSid || !fromNumber) return res.status(400).send('Missing call data')
 
-    const userId = await findUserByPhone(normalizePhoneNumber(fromNumber))
+    const [userId] = await Promise.all([
+        findUserByPhone(normalizePhoneNumber(fromNumber)),
+        wakeOpenAIWebhook({ url: config.openAiWebhookUrl }),
+    ])
     const userDoc = userId ? await admin.firestore().doc(`users/${userId}`).get() : null
     const user = userDoc?.exists ? { ...userDoc.data(), uid: userDoc.id } : null
     const eligibilityReason = getCallEligibilityReason({ config, user })
@@ -218,7 +228,11 @@ async function handleIncomingPhoneCall(req, res) {
         verified: isFullyAttestedStirVerstat(callerAttestation),
         attestation: callerAttestation,
     }
-    const userId = await findUserByPhone(normalizePhoneNumber(fromNumber))
+    const [userId] = await Promise.all([
+        findUserByPhone(normalizePhoneNumber(fromNumber)),
+        // Not again for the request that brings the tones.
+        req.body?.Digits === undefined ? wakeOpenAIWebhook({ url: config.openAiWebhookUrl }) : null,
+    ])
     const userDoc = userId ? await admin.firestore().doc(`users/${userId}`).get() : null
     const user = userDoc?.exists ? { ...userDoc.data(), uid: userDoc.id } : null
     const eligibilityReason = getCallEligibilityReason({
@@ -311,7 +325,7 @@ async function handleWhatsAppCallStatus(req, res) {
         return res.status(403).send('Forbidden')
     }
 
-    return handleTwilioCallStatus(req, res, 'whatsapp_call')
+    return handleTwilioCallStatus(req, res, 'whatsapp_call', config)
 }
 
 async function handlePhoneCallStatus(req, res) {
@@ -323,10 +337,35 @@ async function handlePhoneCallStatus(req, res) {
         return res.status(403).send('Forbidden')
     }
 
-    return handleTwilioCallStatus(req, res, 'phone_call')
+    return handleTwilioCallStatus(req, res, 'phone_call', config)
 }
 
-async function handleTwilioCallStatus(req, res, channel) {
+/**
+ * Dials OpenAI a second time when it never got an answer from our webhook, which mostly means that the webhook was
+ * still starting. A call that the webhook did pick up failed for another reason, and `busy` is its own refusal.
+ */
+async function buildRedialTwiML(req, sessionId, channel, config) {
+    const callerIsGone = TERMINAL_TWILIO_STATUSES.has(req.body?.CallStatus)
+    if (callerIsGone || !['failed', 'no-answer'].includes(req.body?.DialCallStatus)) return null
+
+    const routingToken = createRoutingToken(`${sessionId}:redial`, config.routingTokenSecret)
+    const renewed = await renewCallRoute({
+        sessionId,
+        routingToken,
+        routingSecret: config.routingTokenSecret,
+        routeExpiresAt: Date.now() + config.routeTokenTtlMs,
+    })
+    if (!renewed) return null
+
+    console.warn('Live SIP Call: Dialing again', { sessionId, status: req.body.DialCallStatus })
+    return buildSipTwiML({
+        openAiProjectId: config.openAiProjectId,
+        routingToken,
+        statusCallbackUrl: channel === 'phone_call' ? config.phoneStatusCallbackUrl : config.twilioStatusCallbackUrl,
+    })
+}
+
+async function handleTwilioCallStatus(req, res, channel, config) {
     const sessionId = String(req.body?.ParentCallSid || req.body?.CallSid || '').trim()
     const callStatus = String(req.body?.DialCallStatus || req.body?.CallStatus || '').trim()
     const sendAcknowledgement = () => {
@@ -334,6 +373,15 @@ async function handleTwilioCallStatus(req, res, channel) {
         return res.type('text/xml').status(200).send(response.toString())
     }
     if (!sessionId) return sendAcknowledgement()
+
+    // The Dial action reports the same failure and decides whether to dial again. This notification of the leg can
+    // arrive many seconds later and would then end the second attempt. If the caller hangs up meanwhile, the
+    // status of the call itself ends the session.
+    const isLegNotification = !!req.body?.ParentCallSid && !req.body?.DialCallStatus
+    if (isLegNotification && FAILED_DIAL_STATUSES.has(callStatus)) return sendAcknowledgement()
+
+    const redialTwiML = await buildRedialTwiML(req, sessionId, channel, config)
+    if (redialTwiML) return res.type('text/xml').status(200).send(redialTwiML)
 
     if (TERMINAL_TWILIO_STATUSES.has(callStatus)) {
         await finalizeCallSession(
@@ -346,7 +394,7 @@ async function handleTwilioCallStatus(req, res, channel) {
     }
     // Only the Dial action response is executed on the caller's line. Leg status
     // notifications must not send repeated messages or try to speak to the caller.
-    if (['failed', 'busy', 'no-answer'].includes(req.body?.DialCallStatus)) {
+    if (FAILED_DIAL_STATUSES.has(req.body?.DialCallStatus)) {
         console.error('Live SIP Call: Dial failed', { sessionId, status: callStatus, action: LIVE_SIP_SETUP })
         if (channel === 'phone_call') return rejectVoiceCall(res, 'configuration')
         if (req.body?.From) return rejectCall(res, req.body.From, 'configuration')

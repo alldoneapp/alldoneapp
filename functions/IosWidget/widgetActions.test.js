@@ -42,6 +42,7 @@ async function setup({ documents = {}, ...overrides } = {}) {
         getCallRefusal: jest.fn(() => null),
         findUserByPhone: jest.fn(async () => USER),
         createCallCode: jest.fn(async () => '01234567'),
+        wakeCallWebhook: jest.fn(async () => {}),
         ...overrides,
     }
     return { db, deps, token, run: body => runIosWidgetAction({ token, ...body }, deps) }
@@ -250,6 +251,7 @@ describe('iOS widget actions', () => {
                 expect(deps.getCallRefusal).toHaveBeenCalledWith(expect.objectContaining(user))
                 expect(deps.findUserByPhone).toHaveBeenCalledWith(user.phone)
                 expect(deps.createCallCode).toHaveBeenCalledWith(USER, { db: deps.db, now: NOW })
+                expect(deps.wakeCallWebhook).toHaveBeenCalled()
             })
 
             it.each([

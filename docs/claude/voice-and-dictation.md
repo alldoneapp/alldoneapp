@@ -60,6 +60,21 @@ with only STIR/SHAKEN attestation does not get.
 **Phone and WhatsApp calls need the OpenAI webhook on `live.transport.incoming`.** Until 2026-12-29 it still named
 only `realtime.call.incoming`, and every such call failed with "Dial failed" (`gpt_live_sip_subscription_required`).
 
+**A slow OpenAI webhook must not lose the call (AT-3423, 2026-12-30).** An unanswered SIP call to OpenAI fails after
+about 15 seconds. On 2026-12-30 at 12:00 the first request to `openAIRealtimeCallWebhook` took 20, although its
+instance was already running: `index.js` loads the handler (and `assistantHelper.js`) only on the first request, so
+`minInstances` alone would not have helped. In the logs this is `Dial failed` followed by `Route rejected {
+reason: 'invalid_route' }`. Two things guard against it:
+
+- `callWebhookWarmup.js` sends the webhook a GET, which only loads the module, when the watch asks for its code and
+  when the call first rings. It waits until the request is sent, not for the answer.
+- When the Dial fails and the webhook never picked the call up (session still `routing`), the status callback dials
+  OpenAI once more with a new route (`renewCallRoute`, `redialedAt` on the session). `Dialing again` in the logs of
+  `phoneCallStatusCallback` marks it. Not after `busy`, which is our own refusal, or when the caller is gone.
+
+A `failed`, `busy` or `no-answer` notification of the SIP leg is therefore ignored: the Dial action reports the same,
+and the notification was seen 13 seconds late, when it would end the second attempt.
+
 **A voice call is a read of its topic, so it is gated like one (NV-28).** `startAssistantBrowserCall`
 loads the topic's recent comments into a live session the caller controls. `resolveBrowserCallTopic`
 therefore requires `projects/{projectId}.userIds` membership and a place in the topic's `isPublicFor`,

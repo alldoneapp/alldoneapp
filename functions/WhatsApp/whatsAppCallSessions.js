@@ -207,6 +207,35 @@ async function consumeRoutingToken({ routingToken, routingSecret, openAiCallId }
     return result
 }
 
+/** A new route for one more attempt to reach OpenAI. False when the call was picked up, has ended or had its retry. */
+async function renewCallRoute({ sessionId, routingToken, routingSecret, routeExpiresAt }) {
+    const routeId = hashRoutingToken(routingToken, routingSecret)
+    const sessionRef = getSessionRef(sessionId)
+    const now = Date.now()
+    let renewed = false
+
+    await admin.firestore().runTransaction(async transaction => {
+        renewed = false
+        const sessionDoc = await transaction.get(sessionRef)
+        const session = sessionDoc.exists ? sessionDoc.data() || {} : {}
+        if (session.status !== 'routing' || session.redialedAt) return
+
+        // A late webhook for the failed attempt must not take the route of the new one.
+        if (session.routingId) transaction.delete(getRouteRef(session.routingId))
+        transaction.set(getRouteRef(routeId), {
+            routeId,
+            sessionId,
+            createdAt: now,
+            expiresAt: routeExpiresAt,
+            consumedAt: null,
+        })
+        transaction.update(sessionRef, { routingId: routeId, redialedAt: now, updatedAt: now })
+        renewed = true
+    })
+
+    return renewed
+}
+
 async function getCallSession(sessionId) {
     const doc = await getSessionRef(sessionId).get()
     return doc.exists ? { ...doc.data(), id: doc.id } : null
@@ -308,5 +337,6 @@ module.exports = {
     finalizeCallSession,
     getCallSession,
     getSessionRef,
+    renewCallRoute,
     updateCallSession,
 }

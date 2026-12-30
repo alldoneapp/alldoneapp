@@ -29,6 +29,7 @@ const {
     createCallSessionWithLease,
     createDirectCallSessionWithLease,
     finalizeCallSession,
+    renewCallRoute,
 } = require('./whatsAppCallSessions')
 
 describe('WhatsApp call sessions', () => {
@@ -154,6 +155,65 @@ describe('WhatsApp call sessions', () => {
                 openAiCallId: 'openai-1',
             })
         ).toEqual(expect.objectContaining({ success: false, reason: 'expired_route' }))
+    })
+
+    describe('a second attempt to reach OpenAI', () => {
+        const routingSecret = 'route-secret'
+        const renew = () =>
+            renewCallRoute({
+                sessionId: 'call-1',
+                routingToken: 'route-2',
+                routingSecret,
+                routeExpiresAt: Date.now() + 60000,
+            })
+        const consume = (routingToken, openAiCallId) =>
+            consumeRoutingToken({ routingToken, routingSecret, openAiCallId })
+
+        beforeEach(() =>
+            createCallSessionWithLease({
+                sessionId: 'call-1',
+                twilioCallSid: 'call-1',
+                routingToken: 'route-1',
+                routingSecret,
+                routeExpiresAt: Date.now() + 60000,
+                leaseExpiresAt: Date.now() + 600000,
+                userId: 'user-1',
+                projectId: 'project-1',
+                assistantId: 'assistant-1',
+                chatId: 'chat-1',
+                callerVerification: { verified: true, attestation: 'phone-pin' },
+            })
+        )
+
+        test('replaces the route, so that a late webhook of the first attempt cannot take the call', async () => {
+            expect(await renew()).toBe(true)
+            expect(await consume('route-1', 'openai-1')).toMatchObject({ success: false, reason: 'invalid_route' })
+            expect(await consume('route-2', 'openai-2')).toMatchObject({
+                success: true,
+                sessionId: 'call-1',
+                session: { callerVerified: true, callerAttestation: 'phone-pin' },
+            })
+        })
+
+        test('happens only once', async () => {
+            expect(await renew()).toBe(true)
+            expect(await renew()).toBe(false)
+        })
+
+        test('does not happen after the webhook picked the call up or the call ended', async () => {
+            await consume('route-1', 'openai-1')
+            expect(await renew()).toBe(false)
+            await finalizeCallSession('call-1', 'twilio_completed')
+            expect(await renew()).toBe(false)
+            expect(admin.__mock.get('whatsAppCallLocks/user-1')).toBeUndefined()
+        })
+
+        test('leaves nothing behind when the call ends during it', async () => {
+            await renew()
+            await finalizeCallSession('call-1', 'twilio_completed')
+            expect(admin.__mock.get('whatsAppCallLocks/user-1')).toBeUndefined()
+            expect(await consume('route-2', 'openai-2')).toMatchObject({ success: false, reason: 'invalid_route' })
+        })
     })
 
     test('creates direct browser sessions under the same per-user lease', async () => {
