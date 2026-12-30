@@ -49,7 +49,7 @@ struct ChatView: View {
                 .accessibilityLabel(Text("Call"))
             }
         }
-        .modifier(CallAlert(chat: model, isInFront: true))
+        .modifier(CallAlert(chat: model))
         .task { await model.follow() }
     }
 
@@ -66,6 +66,24 @@ struct ChatView: View {
     }
 
     private var prompt: Text { name.isEmpty ? Text("Write a message") : Text("Write to \(name)") }
+}
+
+/// Why the assistant could not be called.
+private struct CallAlert: ViewModifier {
+    @Bindable var chat: ChatModel
+
+    func body(content: Content) -> some View {
+        content.alert(item: $chat.callRefusal) { refusal in
+            switch refusal {
+            case .noPhoneNumber:
+                Alert(title: Text("Add your phone number in the Alldone settings to call."))
+            case .notEnoughGold: Alert(title: Text("You do not have enough Gold for a call."))
+            case .needsPremium: Alert(title: Text("Calls need Alldone Premium."))
+            case .unavailable:
+                Alert(title: Text("The call could not be started."), message: Text("Check your connection and try again."))
+            }
+        }
+    }
 }
 
 private struct Bubble: View {

@@ -221,11 +221,12 @@ yet. watchOS has no web view, so nothing of the web app runs there and all of it
 - **Unread number** on the chat button: loaded with the tasks, so when the app comes to the front and when the chat
   is closed. Reading the chat on the watch does not mark it as read, because the token may not write that
   (`docs/claude/security.md`); the number goes when the chat is read in the app.
-- **Calling** (`ChatModel.call`): a tap on the assistant asks "Write" or "Call"; with unread messages it opens the
-  chat at once, which has a call button too. It is an ordinary phone call to the assistant's number through the
-  iPhone or the watch's own cellular, so it costs what the carrier charges. The one-time code dialled after the
-  number opens the account to the caller (`docs/claude/voice-and-dictation.md`). The simulator cannot call; on a
-  real watch check that the tones arrive (`Phone Call: Routed eligible call` logs `callerAttestation`).
+- **Calling** (`ChatModel.call`): with the button at the top right of the chat. A tap on the assistant always
+  opens the chat, without asking "Write" or "Call" first (Karsten, 2026-12-30). It is an ordinary phone call to
+  the assistant's number through the iPhone or the watch's own cellular, so it costs what the carrier charges.
+  The one-time code dialled after the number opens the account to the caller
+  (`docs/claude/voice-and-dictation.md`). The simulator cannot call; on a real watch check that the tones arrive
+  (`Phone Call: Routed eligible call` logs `callerAttestation`).
 - **Writing** (`Outbox`): the "+" and the message button open the system's text input (keyboard, dictation) at once.
   What was written is stored on the watch until the server has it (`addTask`, `textMessage`), so a lowered wrist, a
   dead network or a killed app loses nothing. It is sent again when the app is opened, the phone is back or something

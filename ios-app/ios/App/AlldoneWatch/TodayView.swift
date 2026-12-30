@@ -12,8 +12,6 @@ struct TodayView: View {
         NavigationStack {
             content
                 .navigationTitle(title)
-                // Not beside the other alert below: of two on one view only one shows.
-                .modifier(CallAlert(chat: chat, isInFront: !isChatShown))
                 .navigationDestination(isPresented: $isChatShown) { ChatView(model: chat, outbox: outbox) }
         }
         // Messages may have come or been read meanwhile.
@@ -48,7 +46,7 @@ struct TodayView: View {
             unreadCount = snapshot.unreadCount
         }
         return QuickActions(
-            assistant: assistant, unreadCount: unreadCount, recorder: recorder, outbox: outbox, chat: chat,
+            assistant: assistant, unreadCount: unreadCount, recorder: recorder, outbox: outbox,
             isChatShown: $isChatShown, isMeetingShown: $isMeetingShown
         )
     }
@@ -77,26 +75,6 @@ struct TodayView: View {
             MessageView(
                 symbol: "wifi.exclamationmark", text: "Your tasks could not be loaded.", actions: actions, model: model
             )
-        }
-    }
-}
-
-/// Why the assistant could not be called. On both screens that can call, because an alert of the lower one does
-/// not show over the open chat.
-struct CallAlert: ViewModifier {
-    @Bindable var chat: ChatModel
-    let isInFront: Bool
-
-    func body(content: Content) -> some View {
-        content.alert(item: isInFront ? $chat.callRefusal : .constant(nil)) { refusal in
-            switch refusal {
-            case .noPhoneNumber:
-                Alert(title: Text("Add your phone number in the Alldone settings to call."))
-            case .notEnoughGold: Alert(title: Text("You do not have enough Gold for a call."))
-            case .needsPremium: Alert(title: Text("Calls need Alldone Premium."))
-            case .unavailable:
-                Alert(title: Text("The call could not be started."), message: Text("Check your connection and try again."))
-            }
         }
     }
 }

@@ -261,22 +261,6 @@
         }
       }
     },
-    "Assistant" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assistent"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asistente"
-          }
-        }
-      }
-    },
     "Calendar" : {
       "localizations" : {
         "de" : {
@@ -757,22 +741,6 @@
         }
       }
     },
-    "Write" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schreiben"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escribir"
-          }
-        }
-      }
-    },
     "Write a message" : {
       "localizations" : {
         "de" : {
@@ -789,22 +757,6 @@
         }
       }
     },
-    "Write or call" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schreiben oder anrufen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escribir o llamar"
-          }
-        }
-      }
-    },
     "Write to %@" : {
       "localizations" : {
         "de" : {
@@ -817,22 +769,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escribir a %@"
-          }
-        }
-      }
-    },
-    "Write to or call %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ schreiben oder anrufen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escribir o llamar a %@"
           }
         }
       }
