@@ -222,7 +222,7 @@ row reading "System default" teaches a mis-pinned user nothing.
 Pinned by `components/UIControls/RambleButton.test.js` (message branch) plus the device blocks in
 the three suites above.
 
-## Dictation gets a light-to-medium edit, nothing cut (AT-3105, AT-3127, AT-3253, AT-3339)
+## Dictation gets a light-to-medium edit, nothing cut (AT-3105, AT-3127, AT-3253, AT-3339, AT-3437)
 
 The rambler's LLM cleanup (`functions/Assistant/ramblerCleanup.js`) has been tuned in both
 directions, and both ends failed. Originally it asked for "clear, coherent, well-written" text,
@@ -269,6 +269,18 @@ unchanged, so this is not a return to the AT-3105 near-verbatim wording (the tes
 Reasoning stays `none`; it was not tested because the comparison had no OpenAI key, and the errors
 traced to the instruction, not to missing reasoning. Pinned by the AT-3339 test in
 `ramblerCleanup.test.js`, which also fails if the misheard-word rule returns.
+
+**AT-3437 (2026-12-30) removes spoken residue more thoroughly.** Fillers had only half a sentence
+next to several "stay close to the transcript" rules, so texts kept "also so", "und so" and
+abandoned sentence beginnings. The prompt now has a separate instruction for what only comes from
+speaking: filler words and empty phrases (a few German and English examples, "equivalents in any
+other language"), hesitations, repetitions and sentence beginnings the speaker abandoned and said
+differently. It states that these are not statements, so the keep-every-statement rules do not
+protect them, and that such a word stays where it carries meaning ("so" = in this way, a real
+doubt). What remains keeps the speaker's own, also casual, words: a trial run without that sentence
+turned "guck dir an" into "schau dir an". The AT-3339 content rules, the per-target rules and
+reasoning `none` are unchanged. The prompt was tried on four dictations with another small model,
+not with Luna (no OpenAI key locally); judge it on kept dictation samples, and if content goes missing, narrow this instruction, not the AT-3339 rules.
 
 ## Holding the floating "+" is a hold on the add-task mic (AT-2823)
 
