@@ -1220,6 +1220,13 @@ describe('emailAssistantBridge with all tools (AT-3428)', () => {
         getConversationHistory.mockResolvedValue([['user', 'Mail']])
     })
 
+    test('carries the mail to answer into the tools, for work that finishes later', async () => {
+        const replyRoute = { toEmail: 'owner@example.com', projectId: 'project-1', chatId: 'chat-1' }
+        await run({ replyRoute })
+        expect(runtime().emailReplyRoute).toEqual(replyRoute)
+        expect(systemText()).toContain('emails the sender a short notice')
+    })
+
     test('offers every tool of the assistant and the context they need', async () => {
         await run()
         expect(mockInteractWithChatStream.mock.calls[0][3]).toEqual(allTools)

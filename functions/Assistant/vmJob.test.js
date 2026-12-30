@@ -360,6 +360,39 @@ describe('startVmJob', () => {
         )
     })
 
+    test('persists the mail a VM job was asked for in, and nothing without a complete one', async () => {
+        const start = emailReplyRoute =>
+            startVmJob({
+                objective: 'Research this',
+                taskType: 'research',
+                projectId: 'project-1',
+                objectType: 'topics',
+                objectId: 'chat-1',
+                assistantId: 'assistant-1',
+                requestUserId: 'user-1',
+                emailReplyRoute,
+            })
+        await start({
+            toEmail: 'Owner <owner@example.com>',
+            projectId: 'project-1',
+            chatId: 'chat-1',
+            subject: 'Re: Report',
+            inReplyTo: '<in@x>',
+        })
+        const { set } = mockDocs['pendingWebhooks/correlation-1']
+        expect(set).toHaveBeenCalledWith(
+            expect.objectContaining({
+                triggerChannel: 'email',
+                emailReply: expect.objectContaining({ toEmail: 'owner@example.com', inReplyTo: '<in@x>' }),
+            })
+        )
+
+        set.mockClear()
+        await start({ toEmail: 'owner@example.com' })
+        expect(set.mock.calls[0][0]).not.toHaveProperty('emailReply')
+        expect(set.mock.calls[0][0]).not.toHaveProperty('triggerChannel')
+    })
+
     test('does not persist WhatsApp fields for app-originated VM jobs', async () => {
         await startVmJob({
             objective: 'Research this',

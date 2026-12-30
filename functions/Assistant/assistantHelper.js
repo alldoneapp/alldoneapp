@@ -5371,6 +5371,9 @@ async function executeDelegatedAssistantRequest({
         openAiReasoningEffort: targetReasoningEffort,
         sourceChannel: callerToolRuntimeContext?.sourceChannel || '',
         whatsappFromNumber: callerToolRuntimeContext?.whatsappFromNumber || '',
+        ...(callerToolRuntimeContext?.emailReplyRoute
+            ? { emailReplyRoute: callerToolRuntimeContext.emailReplyRoute }
+            : {}),
         ...(callerToolRuntimeContext?.whatsAppRunGuard
             ? {
                   abortSignal: callerToolRuntimeContext.abortSignal,
@@ -12374,6 +12377,7 @@ async function executeToolNativelyImpl(
                         toolRuntimeContext?.sourceChannel === 'whatsapp'
                             ? toolRuntimeContext?.whatsappFromNumber || ''
                             : '',
+                    emailReplyRoute: toolRuntimeContext?.emailReplyRoute || null,
                     // Origin conversation (set when this job was delegated from another thread,
                     // e.g. a WhatsApp chat with a different assistant) so the worker can post a
                     // completion note back where the user is actually talking.

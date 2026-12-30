@@ -187,6 +187,17 @@ async function processQueueItem(userId, item, { deadlineAt = Date.now() + RUN_BU
                 ownText,
                 userCommentId,
                 confirmedActions,
+                // Where a VM run or delegated task started here mails its result (emailResultNotice.js).
+                replyRoute: {
+                    toEmail: data.fromEmail || '',
+                    fromEmail: replyDelivery.fromEmail,
+                    subject: buildReplySubject(data.subject),
+                    inReplyTo: messageId,
+                    references: `${data.threadHeaders?.references || ''} ${messageId}`,
+                    projectId,
+                    chatId,
+                    assistantId: assistantId || '',
+                },
                 runGuard: createWhatsAppRunGuard(deadlineAt),
             }
         )

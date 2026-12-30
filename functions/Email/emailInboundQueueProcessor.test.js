@@ -355,6 +355,24 @@ describe('emailInboundQueueProcessor tool access and confirmations (AT-3428)', (
         sendAnnaEmailReply.mockResolvedValue({ success: true, messageId: '<reply-2@brevo>' })
     })
 
+    test('hands over the way back for results that come later: the sender alone, as an answer to this mail', async () => {
+        await process({
+            textBody: 'Hallo',
+            messageId: '<mail-1@x>',
+            ccEmails: ['guest@example.com'],
+            threadHeaders: { references: '<first@x>' },
+        })
+        expect(options().replyRoute).toMatchObject({
+            toEmail: 'owner@example.com',
+            subject: 'Re: Termin',
+            inReplyTo: '<mail-1@x>',
+            references: '<first@x> <mail-1@x>',
+            projectId: 'project-1',
+            chatId: 'chat-1',
+        })
+        expect(JSON.stringify(options().replyRoute)).not.toContain('guest@example.com')
+    })
+
     test('passes on the access the handler decided; an item without it is limited', async () => {
         await process({ textBody: 'Hallo' })
         expect(options()).toMatchObject({ fullToolAccess: true, foreignContent: false, confirmedActions: [] })

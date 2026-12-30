@@ -54,15 +54,17 @@ async function loadLatestAssistantResult(db, projectId, taskId) {
     }
 }
 
+const buildReadyLine = (task, step, language) => {
+    const stepName = (typeof step.description === 'string' && step.description.trim()) || ''
+    return noticeText(language, 'review.ready', {
+        label: buildNoticeTaskLabel(task, language),
+        step: quoteNotice(language, stepName || noticeText(language, 'step.review')),
+    })
+}
+
 // `summary` is Anna's summary of the latest result (vmResultSummary), never the result itself.
 const buildNoticeText = ({ task, step, next, summary, link, language = 'en' }) => {
-    const stepName = (typeof step.description === 'string' && step.description.trim()) || ''
-    const lines = [
-        noticeText(language, 'review.ready', {
-            label: buildNoticeTaskLabel(task, language),
-            step: quoteNotice(language, stepName || noticeText(language, 'step.review')),
-        }),
-    ]
+    const lines = [buildReadyLine(task, step, language)]
     if (summary) lines.push('', summary)
     if (next?.id === 'done') {
         lines.push('', noticeText(language, 'review.replyDone'))
@@ -102,9 +104,11 @@ async function notifyDelegationOriginOnHumanStep({
     if (move?.stepId === stepId && move.actorUserId === task.userId && move.enteredAt === newTask.completed)
         return false
 
-    const { loadDelegatedTaskOrigin } = require('./annaTaskDelegation')
+    const { loadDelegatedEmailReply, loadDelegatedTaskOrigin } = require('./annaTaskDelegation')
     const origin = await loadDelegatedTaskOrigin(db, projectId, task)
-    if (!origin.originObjectId || !origin.originAssistantId || !origin.originProjectId) return false
+    const hasOrigin = !!(origin.originObjectId && origin.originAssistantId && origin.originProjectId)
+    const emailReply = await loadDelegatedEmailReply(db, projectId, task)
+    if (!hasOrigin && !emailReply) return false
 
     const workflow = await loadTaskWorkflow(db, projectId, task)
     const step = workflow[stepId]
@@ -115,7 +119,12 @@ async function notifyDelegationOriginOnHumanStep({
     const claimed = await db.runTransaction(async transaction => {
         const receipt = await transaction.get(receiptRef)
         if (!receipt.exists || receipt.data()?.lastReviewNoticeKey === key) return false
-        transaction.update(receiptRef, { lastReviewNoticeKey: key, lastReviewNoticeAt: Date.now() })
+        transaction.update(receiptRef, {
+            lastReviewNoticeKey: key,
+            lastReviewNoticeAt: Date.now(),
+            // The result is mailed once. Further rounds the user asks for in the app stay in the app.
+            ...(emailReply && isAiWorkflowStep(workflow[getTaskPosition(oldTask || {})]) ? { emailReply: null } : {}),
+        })
         return true
     })
     if (!claimed) return false
@@ -138,15 +147,19 @@ async function notifyDelegationOriginOnHumanStep({
               db,
           })
         : ''
-    const text = buildNoticeText({
-        task,
-        step,
-        next: description?.next || null,
-        summary,
-        link: `${getBaseUrl()}/projects/${projectId}/tasks/${taskId}/chat`,
-        language,
-    })
+    const link = `${getBaseUrl()}/projects/${projectId}/tasks/${taskId}/chat`
+    if (emailReply) {
+        const { sendEmailResultNotice } = require('../Email/emailResultNotice')
+        await sendEmailResultNotice({
+            userId: task.userId,
+            route: emailReply,
+            // Without the "reply here to approve" lines: those are for the conversation in Alldone.
+            text: [buildReadyLine(task, step, language), summary, link].filter(Boolean).join('\n\n'),
+        })
+    }
+    if (!hasOrigin) return true
 
+    const text = buildNoticeText({ task, step, next: description?.next || null, summary, link, language })
     const { createInitialStatusMessage } = require('./assistantStatusHelper')
     await createInitialStatusMessage(
         origin.originProjectId,

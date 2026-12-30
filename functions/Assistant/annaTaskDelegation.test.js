@@ -411,6 +411,25 @@ describe('resolveDelegationOrigin (AT-3096)', () => {
         expect(resolveDelegationOrigin(null)).toBeNull()
     })
 
+    test('the receipt records the mail the work was asked for in, without any tracked conversation', async () => {
+        const set = jest.fn(async () => {})
+        await startDelegatedTaskWorkflow({
+            db: {
+                doc: () => ({ set, get: async () => ({ exists: false, data: () => undefined }) }),
+                runTransaction: async () => ({ task: {}, changed: true }),
+            },
+            projectId: 'cto-project',
+            taskId: 'task-9',
+            ownerId: 'user-1',
+            assistantId: 'cto',
+            originConversation: {
+                emailReplyRoute: { toEmail: 'owner@example.com', projectId: 'p', chatId: 'mail-topic' },
+            },
+        })
+        expect(set.mock.calls[0][0].emailReply).toMatchObject({ toEmail: 'owner@example.com', chatId: 'mail-topic' })
+        expect(set.mock.calls[0][0]).not.toHaveProperty('originObjectId')
+    })
+
     test('the receipt records the forwarded origin so the result returns to that chat', async () => {
         const writes = []
         const db = {

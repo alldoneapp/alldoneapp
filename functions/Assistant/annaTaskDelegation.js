@@ -2,6 +2,7 @@ const { OPEN_STEP } = require('../Utils/HelperFunctionsCloud')
 const { getSortedWorkflowStepIds, isAiWorkflowStep, isOpenStepId } = require('../Tasks/workflowStepHelper')
 const { GOAL_NOT_REACHED_FAILURE_REASON } = require('./vmGoalOutcome')
 const { isDelegatedWorkflowTask, withDelegationReviewStep } = require('../shared/delegatedTaskWorkflow')
+const { normalizeEmailReplyRoute } = require('../Email/emailResultNotice')
 
 // The conversations whose results are reported back where the user asked: Anna's conversation and,
 // since AT-3071, a project assistant's chat. A task thread is never an origin: work asked for there
@@ -75,7 +76,11 @@ async function startDelegatedTaskWorkflow({
     // metadata. No client write rule exists for this collection. Subsequent workflow steps read it.
     const trackedOrigin = resolveDelegationOrigin(originConversation)
     const requestId = typeof requestCommentId === 'string' && requestCommentId ? requestCommentId : ''
-    if (trackedOrigin || requestId) {
+    // Work asked for by mail reports back by mail (Email/emailResultNotice.js).
+    const emailReply = originConversation?.emailReplyRoute
+        ? normalizeEmailReplyRoute(originConversation.emailReplyRoute)
+        : null
+    if (trackedOrigin || requestId || emailReply) {
         // Merged: a retried start must not erase the review-notice bookkeeping of the receipt.
         await db.doc(`delegatedTaskOrigins/${projectId}__${taskId}`).set(
             {
@@ -88,6 +93,7 @@ async function startDelegatedTaskWorkflow({
                 // update fan-out keeps it in step with the task.
                 open: true,
                 ...(requestId ? { requestCommentId: requestId } : {}),
+                ...(emailReply ? { emailReply } : {}),
                 ...(trackedOrigin
                     ? {
                           originProjectId: trackedOrigin.projectId || projectId,
@@ -461,6 +467,14 @@ async function loadDelegatedTaskOrigin(db, projectId, task) {
     return Object.fromEntries(fields.filter(field => origin[field] !== undefined).map(field => [field, origin[field]]))
 }
 
+// The mail a delegated task was asked for in, until its result was mailed (delegationReviewNotice.js).
+async function loadDelegatedEmailReply(db, projectId, task) {
+    if (!isDelegatedWorkflowTask(task)) return null
+    const snapshot = await db.doc(`delegatedTaskOrigins/${projectId}__${task.id}`).get()
+    const receipt = snapshot.exists ? snapshot.data() : null
+    return receipt?.emailReply && receipt.ownerId === task.userId ? normalizeEmailReplyRoute(receipt.emailReply) : null
+}
+
 /**
  * The request comment a directly started delegation was created with (AT-3071), read from the
  * server-only receipt. Only the run of the assistant the receipt names, for the owner it names, uses
@@ -488,5 +502,6 @@ module.exports = {
     buildDelegatedTaskFields,
     startDelegatedTaskWorkflow,
     getDelegatedTaskExecution,
+    loadDelegatedEmailReply,
     loadDelegatedTaskOrigin,
 }

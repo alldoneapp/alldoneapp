@@ -5172,6 +5172,24 @@ async function postVmOriginConversationNote(pendingWebhook, noticeText) {
     }
 }
 
+// The mail a run answers. A delegated task's result is mailed by its review notice; a run that ended
+// without one leaves the task on its AI step, so the mail about that comes from here.
+async function resolveVmEmailReply(pendingWebhook, task, { notificationType, goalNotReached = false }) {
+    if (pendingWebhook?.emailReply) return pendingWebhook.emailReply
+    const unfinished = goalNotReached || !['completed', 'cancelled'].includes(notificationType)
+    if (!task || !unfinished) return null
+    try {
+        const { loadDelegatedEmailReply } = require('./annaTaskDelegation')
+        return await loadDelegatedEmailReply(admin.firestore(), pendingWebhook.projectId, task)
+    } catch (error) {
+        console.warn('🖥️ VM JOB: Could not read where the delegated task was asked for', {
+            correlationId: pendingWebhook.correlationId,
+            error: error.message,
+        })
+        return null
+    }
+}
+
 // Fan a settled VM job's outcome out to the channels the request came through: a direct WhatsApp
 // message (when WhatsApp-triggered) and a note in the origin conversation (when delegated from
 // another thread). Both get the same short notice: status line, Anna's summary, link to the task
@@ -5181,9 +5199,13 @@ async function notifyVmResultChannels(pendingWebhook, text, opts = {}) {
     const notificationType = opts.notificationType || 'completed'
     const wantsWhatsApp = isWhatsAppTriggeredVmJob(pendingWebhook)
     const origin = getVmOriginConversation(pendingWebhook)
-    if (!wantsWhatsApp && !origin) return
-
     const task = await loadVmHostTask(pendingWebhook)
+    const emailReply = await resolveVmEmailReply(pendingWebhook, task, {
+        notificationType,
+        goalNotReached: opts.goalNotReached,
+    })
+    if (!wantsWhatsApp && !origin && !emailReply) return
+
     const postOriginNote =
         !!origin &&
         !(
@@ -5198,7 +5220,7 @@ async function notifyVmResultChannels(pendingWebhook, text, opts = {}) {
             originObjectId: origin.originObjectId,
         })
     }
-    if (!wantsWhatsApp && !postOriginNote) return
+    if (!wantsWhatsApp && !postOriginNote && !emailReply) return
 
     const { loadNoticeLanguage } = require('./noticeLanguage')
     const language = await loadNoticeLanguage(admin.firestore(), pendingWebhook.userId)
@@ -5217,6 +5239,30 @@ async function notifyVmResultChannels(pendingWebhook, text, opts = {}) {
         notificationType,
     })
     if (postOriginNote) await postVmOriginConversationNote(pendingWebhook, noticeText)
+    if (emailReply) {
+        const { sendEmailResultNotice } = require('../Email/emailResultNotice')
+        const mail = await sendEmailResultNotice({
+            userId: pendingWebhook.userId,
+            route: emailReply,
+            text: noticeText,
+            heldBy: [
+                { projectId: pendingWebhook.projectId, objectId: pendingWebhook.objectId },
+                ...(postOriginNote ? [{ projectId: origin.originProjectId, objectId: origin.originObjectId }] : []),
+            ],
+        })
+        if (opts.pendingRef) {
+            await opts.pendingRef
+                .update({
+                    emailNotification: {
+                        type: notificationType,
+                        attemptedAt: Date.now(),
+                        success: mail?.success === true,
+                        error: mail?.success === true ? null : mail?.reason || 'not_sent',
+                    },
+                })
+                .catch(() => {})
+        }
+    }
 }
 
 // A workflow step parked on this VM can move as soon as all of the job's own finalization has

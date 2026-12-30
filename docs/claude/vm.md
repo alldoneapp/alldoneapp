@@ -103,7 +103,7 @@ carrying its own summary of the latest assistant comment. Any doubt keeps the âœ
 longer receives artifact download links; they are in the thread. Pinned by the AT-3074 block in
 `vmJobRunner.test.js`, `vmResultSummary.test.js` and the review notice cases in
 `workflowStepMove.test.js`. Needs both the Functions deploy (review notice) and a `vm-job-runner`
-rebuild (runner).
+rebuild (runner). Work asked for by email gets the same notice by mail (`email.md`, 2026-12-30).
 
 **VM dispatch and dependent steps (AT-2896):** `execute_task_in_vm` starts asynchronous work;
 `continue_in_object_id` queues a new job on the existing sandbox. A run sent into another existing

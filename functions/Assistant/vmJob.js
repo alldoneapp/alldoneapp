@@ -422,6 +422,8 @@ async function startVmJob({
     requestText = '',
     triggerChannel = '',
     whatsappTo = '',
+    // Set by the server for a request that came by email (Email/emailResultNotice.js).
+    emailReplyRoute = null,
     originProjectId = '',
     originObjectType = '',
     originObjectId = '',
@@ -795,6 +797,14 @@ async function startVmJob({
     if (triggerChannel === 'whatsapp' && normalizedWhatsappTo) {
         pendingWebhookPayload.triggerChannel = 'whatsapp'
         pendingWebhookPayload.whatsappTo = normalizedWhatsappTo
+    }
+    if (emailReplyRoute) {
+        const { normalizeEmailReplyRoute } = require('../Email/emailResultNotice')
+        const emailReply = normalizeEmailReplyRoute(emailReplyRoute)
+        if (emailReply) {
+            pendingWebhookPayload.triggerChannel = 'email'
+            pendingWebhookPayload.emailReply = emailReply
+        }
     }
 
     // Origin conversation (set when the job was delegated from another thread). Persist it only

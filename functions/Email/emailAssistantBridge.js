@@ -138,6 +138,7 @@ async function processAnnaEmailAssistantMessage(userId, projectId, chatId, messa
         editableEvents: () => toolRuntimeContext.emailEditableCalendarEvents,
     })
     toolRuntimeContext.language = user.language
+    if (options.replyRoute) toolRuntimeContext.emailReplyRoute = options.replyRoute
     if (options.runGuard) {
         toolRuntimeContext.whatsAppRunGuard = options.runGuard
         toolRuntimeContext.abortSignal = options.runGuard.signal
@@ -368,7 +369,7 @@ function buildFullAccessRules({ hasAdditionalRecipients }) {
             ? "- Other people receive your reply. Use whatever the request needs, but put into the reply only what the sender asked you to tell or what they need for the request. Do not add anything else from the sender's private data.\n"
             : '- Your reply goes to the account owner only. You may read and report their own data as in the app.\n') +
         '- Some actions wait for the sender to confirm them. A tool result says so; the server adds the question to your reply. Never claim such an action was done.\n' +
-        '- Work that runs in the background (for example in a VM) reports its result in Alldone, not by email. Say so when you start some.\n'
+        '- Work that runs in the background (for example in a VM) reports its result in Alldone, and the server emails the sender a short notice with a link when it is done. Say so when you start some.\n'
     )
 }
 

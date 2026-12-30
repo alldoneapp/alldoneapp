@@ -1194,9 +1194,28 @@ Without foreign text the reply goes to everybody as before; who is in CC is the 
 
 **Runtime.** The queue still runs in a Firestore trigger (540s). A run is stopped after 8 minutes with an
 answer (`whatsAppRunGuard`), the queue lock has a heartbeat, and mail left over is moved to a new queue
-document, which starts a fresh invocation. VM results appear in Alldone, not by email. Pinned by the
-test file next to each module and the AT-3428 blocks of `emailAssistantBridge.test.js`,
-`emailInboundQueueProcessor.test.js`, `emailIncomingHandler.test.js` and the worker tests.
+document, which starts a fresh invocation. The result of a VM run or delegated task comes in a second
+mail (next section). Pinned by the test file next to each module and the AT-3428 blocks of
+`emailAssistantBridge.test.js`, `emailInboundQueueProcessor.test.js`, `emailIncomingHandler.test.js` and the
+worker tests.
+
+## A second mail when the work is done (2026-12-30)
+
+A VM run or delegated task goes on after Anna's answer was sent. `functions/Email/emailResultNotice.js` mails
+the result as a reply to the mail it was asked for in, **to the sender alone, never to CC**: the short notice
+of AT-3074 (status, summary, link), never the report.
+
+- The queue processor builds the route (`replyRoute`) from the incoming mail. It travels as
+  `toolRuntimeContext.emailReplyRoute`, also through `talk_to_assistant`, and is stored as `emailReply` in
+  server-only documents: `pendingWebhooks` for a VM run, `delegatedTaskOrigins` for a delegated task. Never
+  take an address for it from tool arguments.
+- `notifyVmResultChannels` mails a direct VM run. A delegated task is mailed by `delegationReviewNotice` when
+  its AI step reaches the owner, once: the claim removes `emailReply`, so later rounds stay in the app. A
+  delegated run that failed or missed its goal has no review notice, so the runner mails it.
+- The mail is stored as Anna's own text (`annaEmailReplyRecords`), so an answer to it is no foreign text, and
+  in the email topic unless the result is already there. A mail that fails is logged, never retried, and
+  never fails the run; `pendingWebhooks.emailNotification` says what happened.
+- Needs the Functions deploy and a `vm-job-runner` rebuild (the runner image has `SIB_API_KEY`).
 
 ## Anna writes Markdown, the email gets HTML (2026-12-30)
 

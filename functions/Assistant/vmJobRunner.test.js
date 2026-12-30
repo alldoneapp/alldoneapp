@@ -102,6 +102,12 @@ jest.mock('../Tasks/workflowAiStep', () => ({
     resolveWorkflowRunsForSettledVmJob: mockResolveWorkflowRunsForSettledVmJob,
 }))
 
+const mockSendEmailResultNotice = jest.fn(async () => ({ success: true, messageId: '<out@x>' }))
+jest.mock('../Email/emailResultNotice', () => ({
+    ...jest.requireActual('../Email/emailResultNotice'),
+    sendEmailResultNotice: (...args) => mockSendEmailResultNotice(...args),
+}))
+
 // AT-3074: Anna's summary for notices outside the task thread.
 const mockSummarizeVmResultForChat = jest.fn(async () => '')
 jest.mock('./vmResultSummary', () => ({
@@ -4663,6 +4669,72 @@ describe('VM result notices keep the report in the task thread (AT-3074)', () =>
         expect(mockCreateInitialStatusMessage.mock.calls[0][4]).toBe(
             `✅ The VM task you requested finished.\n\n${SUMMARY}\n\n${HOST_LINK}`
         )
+    })
+
+    describe('work asked for by email', () => {
+        const emailReply = {
+            toEmail: 'owner@example.com',
+            projectId: 'project-anna',
+            chatId: 'EmailTopic1',
+            assistantId: 'anna',
+            fromEmail: 'anna@alldoneapp.com',
+            subject: 'Re: Artefakt',
+            inReplyTo: '<in@x>',
+            references: '<in@x>',
+        }
+
+        test('mails the short notice to the sender and records it on the job', async () => {
+            const pendingRef = { update: jest.fn(async () => {}) }
+            await __private__.notifyVmResultChannels(
+                job({ originProjectId: '', triggerChannel: 'email', emailReply }),
+                FULL_REPORT,
+                { notificationType: 'completed', pendingRef }
+            )
+
+            expect(mockSendEmailResultNotice).toHaveBeenCalledTimes(1)
+            const mail = mockSendEmailResultNotice.mock.calls[0][0]
+            expect(mail).toMatchObject({
+                userId: OWNER,
+                route: emailReply,
+                heldBy: [{ projectId: 'project-X', objectId: 'host-task-1' }],
+            })
+            expect(mail.text).toContain(SUMMARY)
+            expect(mail.text).toContain(HOST_LINK)
+            expectNoReport(mail.text)
+            expect(mockCreateInitialStatusMessage).not.toHaveBeenCalled()
+            expect(pendingRef.update).toHaveBeenCalledWith({
+                emailNotification: expect.objectContaining({ success: true, error: null }),
+            })
+        })
+
+        test('names the origin conversation as already told when the note was posted there', async () => {
+            await __private__.notifyVmResultChannels(job({ emailReply }), FULL_REPORT, {
+                notificationType: 'completed',
+            })
+
+            expect(mockCreateInitialStatusMessage).toHaveBeenCalledTimes(1)
+            expect(mockSendEmailResultNotice.mock.calls[0][0].heldBy).toContainEqual({
+                projectId: 'project-anna',
+                objectId: 'AnnaChat20261117user-1',
+            })
+        })
+
+        test('a delegated run mails only when it ended without a result; the review notice mails the rest', async () => {
+            useDocs({
+                'items/project-X/tasks/host-task-1': delegatedTask(),
+                'users/user-1': ownerWorkflow(),
+                'delegatedTaskOrigins/project-X__host-task-1': receipt({ originObjectId: '', emailReply }),
+            })
+            const delegated = job({ originProjectId: '' })
+
+            await __private__.notifyVmResultChannels(delegated, FULL_REPORT, { notificationType: 'completed' })
+            await __private__.notifyVmResultChannels(delegated, 'Cancelled', { notificationType: 'cancelled' })
+            expect(mockSendEmailResultNotice).not.toHaveBeenCalled()
+
+            await __private__.notifyVmResultChannels(delegated, 'Failed', { notificationType: 'failed' })
+            expect(mockSendEmailResultNotice).toHaveBeenCalledTimes(1)
+            expect(mockSendEmailResultNotice.mock.calls[0][0].route).toEqual(emailReply)
+        })
     })
 
     test('a job with neither WhatsApp nor an origin conversation sends nothing and writes no summary', async () => {

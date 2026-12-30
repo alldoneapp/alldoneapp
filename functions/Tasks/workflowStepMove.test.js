@@ -72,6 +72,11 @@ const mockSummarizeVmResultForChat = jest.fn(async () => 'MR !45 is open and the
 jest.mock('../Assistant/vmResultSummary', () => ({
     summarizeVmResultForChat: (...args) => mockSummarizeVmResultForChat(...args),
 }))
+const mockSendEmailResultNotice = jest.fn(async () => ({ success: true }))
+jest.mock('../Email/emailResultNotice', () => ({
+    ...jest.requireActual('../Email/emailResultNotice'),
+    sendEmailResultNotice: (...args) => mockSendEmailResultNotice(...args),
+}))
 jest.mock('../shared/privacyAccess', () => ({
     assertObjectAccess: jest.fn(async (db, userId, projectId) => {
         const project = mockStore.get(`projects/${projectId}`)
@@ -625,6 +630,28 @@ describe('notifyDelegationOriginOnHumanStep', () => {
         expect(text).toContain('MR !45 is open and the tests pass.')
         expect(text).toContain('Next: “Merge” (assistant)')
         expect(text).toContain(`https://my.alldone.app/projects/${PROJECT}/tasks/${TASK}/chat`)
+    })
+
+    it('mails the result once when the task was asked for by email, also without a conversation', async () => {
+        const route = { toEmail: 'owner@example.com', projectId: PROJECT, chatId: 'mail-topic' }
+        const receiptPath = `delegatedTaskOrigins/${PROJECT}__${TASK}`
+        mockSendEmailResultNotice.mockClear()
+        mockStore.set(receiptPath, { ownerId: OWNER, emailReply: route })
+
+        expect(await notify()).toBe(true)
+
+        expect(mockCreateInitialStatusMessage).not.toHaveBeenCalled()
+        expect(mockSendEmailResultNotice).toHaveBeenCalledTimes(1)
+        const mail = mockSendEmailResultNotice.mock.calls[0][0]
+        expect(mail).toMatchObject({ userId: OWNER, route })
+        expect(mail.text).toContain('MR !45 is open and the tests pass.')
+        expect(mail.text).toContain(`https://my.alldone.app/projects/${PROJECT}/tasks/${TASK}/chat`)
+        expect(mail.text).not.toContain('Reply here')
+        expect(mockStore.get(receiptPath).emailReply).toBeNull()
+
+        // A later round, asked for in the app, stays in the app.
+        expect(await notify(delegatedAt(IMPLEMENT), delegatedAt(REVIEW, { completed: 9000 }))).toBe(false)
+        expect(mockSendEmailResultNotice).toHaveBeenCalledTimes(1)
     })
 
     // AT-3244: the task link opens the task's comment popup; nothing is approved by the notice itself.
