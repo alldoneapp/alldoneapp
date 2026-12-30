@@ -3,28 +3,28 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
 import AppPopover from '../../../UIComponents/ModalShell/AppPopover'
-import PhoneCallPinModal from '../../../UIComponents/FloatModals/PhoneCallPinModal'
+import AssistantPhoneNumberModal from '../../../UIComponents/FloatModals/AssistantPhoneNumberModal'
 import Icon from '../../../Icon'
 import Button from '../../../UIControls/Button'
 import styles, { colors } from '../../../styles/global'
 import { translate } from '../../../../i18n/TranslationService'
 
-/** Settings → Profile: the PIN that proves to the assistant who is on an ordinary phone call. */
-export default function PhoneCallPin({ phone }) {
+/** Settings → Profile: the number to call the assistant, with the user's own PIN. */
+export default function AssistantPhoneNumber({ phone }) {
     const smallScreen = useSelector(state => state.smallScreen)
     const [open, setOpen] = useState(false)
 
     return (
         <View style={localStyles.settingRow}>
             <View style={localStyles.label}>
-                <Icon name={'lock'} size={24} color={colors.Text03} style={{ marginHorizontal: 8 }} />
-                <Text style={[styles.subtitle2, { color: colors.Text03 }]} numberOfLines={1}>
-                    {translate('Phone call PIN')}
+                <Icon name={'phone-call'} size={24} color={colors.Text03} style={{ marginHorizontal: 8 }} />
+                <Text style={[styles.subtitle2, localStyles.labelText]} numberOfLines={1}>
+                    {translate('Assistant phone number')}
                 </Text>
             </View>
             <View style={localStyles.value}>
                 <AppPopover
-                    content={<PhoneCallPinModal phone={phone} closeModal={() => setOpen(false)} />}
+                    content={<AssistantPhoneNumberModal phone={phone} closeModal={() => setOpen(false)} />}
                     onClickOutside={() => setOpen(false)}
                     isOpen={open}
                     position={['bottom', 'left', 'right', 'top']}
@@ -32,7 +32,7 @@ export default function PhoneCallPin({ phone }) {
                     align={'end'}
                     contentLocation={smallScreen ? null : undefined}
                 >
-                    <Button type={'ghost'} title={translate('Set up phone call PIN')} onPress={() => setOpen(true)} />
+                    <Button type={'ghost'} title={translate('Show number')} onPress={() => setOpen(true)} />
                 </AppPopover>
             </View>
         </View>
@@ -52,8 +52,14 @@ const localStyles = StyleSheet.create({
         flexShrink: 1,
         minWidth: 0,
     },
+    labelText: {
+        color: colors.Text03,
+        flexShrink: 1,
+        minWidth: 0,
+    },
     value: {
         flexDirection: 'row',
         alignItems: 'center',
+        marginLeft: 8,
     },
 })

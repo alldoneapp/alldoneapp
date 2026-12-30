@@ -12,8 +12,8 @@
 const VERIFIED_STIR_VERSTAT = 'TN-Validation-Passed-A'
 
 // `callerAttestation` of a call on which the caller proved to be the account holder with something only
-// that person has: the code the watch app dials (phoneCallCode.js) or the PIN from the settings
-// (phoneCallPin.js). Such a call may do everything a WhatsApp call may.
+// that person has: the code the watch app dials (phoneCallCode.js) or the PIN in the number the
+// app shows (phoneCallPin.js). Such a call may do everything a WhatsApp call may.
 const ONE_TIME_CODE = 'one-time-code'
 const PHONE_PIN = 'phone-pin'
 

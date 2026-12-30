@@ -7,15 +7,14 @@ import styles, { colors } from '../../../styles/global'
 import { translate } from '../../../../i18n/TranslationService'
 import { themed } from '../../../../Themes/colorMode'
 import ChangePhoneModal from '../../../UIComponents/FloatModals/ChangePhoneModal'
-import PhoneCallPinModal from '../../../UIComponents/FloatModals/PhoneCallPinModal'
 import { setUserPhone } from '../../../../utils/backends/Users/usersFirestore'
+import { copyTextToClipboard } from '../../../../utils/HelperFunctions'
+import useAssistantPhoneNumber, { getAssistantPhoneNumberHint } from '../../../../hooks/useAssistantPhoneNumber'
 import Icon from '../../../Icon'
 import AssistantVoiceCallButton from '../../../UIComponents/AssistantVoiceCallButton'
 
 const WHATSAPP_LINK = 'https://wa.me/4915128061330'
 const WHATSAPP_NUMBER_DISPLAY = '+49 1512 8061330'
-// As it belongs into a phone contact: the PIN itself is on screen only when it is created (PhoneCallPinModal).
-const ASSISTANT_VOICE_NUMBER_DISPLAY = '+49 304 173 5050,PIN'
 const ANNA_EMAIL_ADDRESS = 'anna@alldoneapp.com'
 const ANNA_EMAIL_LINK = `mailto:${ANNA_EMAIL_ADDRESS}`
 
@@ -41,7 +40,23 @@ export default function WhatsAppAssistantLine({ assistant, projectId }) {
     const assistantEmailEnabled = useSelector(state => state.loggedUser.assistantEmailEnabled === true)
     const smallScreen = useSelector(state => state.smallScreen)
     const [open, setOpen] = useState(false)
-    const [pinOpen, setPinOpen] = useState(false)
+    const [phoneOpen, setPhoneOpen] = useState(false)
+    const [copied, setCopied] = useState('')
+    const { status, display, dialString, retry, renew } = useAssistantPhoneNumber(phone)
+
+    const isCopied = !!dialString && copied === dialString
+    const phoneAction = {
+        active: {
+            label: isCopied ? 'Copied' : 'Copy number',
+            onPress: () => {
+                copyTextToClipboard(dialString)
+                setCopied(dialString)
+            },
+        },
+        locked: { label: 'Create new number', onPress: renew },
+        no_phone: { label: 'Edit phone', onPress: () => setPhoneOpen(true) },
+        error: { label: 'Try again', onPress: retry },
+    }[status]
 
     const handlePress = useCallback(() => {
         if (phone) {
@@ -92,15 +107,21 @@ export default function WhatsAppAssistantLine({ assistant, projectId }) {
                 variant="link"
                 assistant={assistant}
                 projectId={projectId}
-                title={`${translate('Call Anna')}: ${ASSISTANT_VOICE_NUMBER_DISPLAY}`}
+                title={`${translate('Call Anna')}: ${display}`}
                 buttonStyle={localStyles.callRow}
                 iconStyle={localStyles.icon}
                 textStyle={localStyles.text}
             />
             <AppPopover
-                content={<PhoneCallPinModal phone={phone} closeModal={() => setPinOpen(false)} />}
-                onClickOutside={() => setPinOpen(false)}
-                isOpen={pinOpen}
+                content={
+                    <ChangePhoneModal
+                        closePopover={() => setPhoneOpen(false)}
+                        onSaveData={newPhone => setUserPhone(loggedUserId, newPhone)}
+                        currentPhone={phone}
+                    />
+                }
+                onClickOutside={() => setPhoneOpen(false)}
+                isOpen={phoneOpen}
                 position={['bottom', 'top', 'left', 'right']}
                 padding={4}
                 align={'start'}
@@ -108,13 +129,19 @@ export default function WhatsAppAssistantLine({ assistant, projectId }) {
             >
                 <TouchableOpacity
                     style={[localStyles.row, localStyles.callRow]}
-                    onPress={() => setPinOpen(true)}
+                    onPress={phoneAction?.onPress}
+                    disabled={!phoneAction}
                     accessibilityRole="button"
                 >
-                    <Icon name="lock" size={24} color={colors.Text03} style={localStyles.icon} />
+                    <Icon
+                        name={dialString ? (isCopied ? 'check' : 'copy') : 'lock'}
+                        size={24}
+                        color={colors.Text03}
+                        style={localStyles.icon}
+                    />
                     <Text style={[localStyles.text, localStyles.wrappingText]}>
-                        {translate('Phone call PIN hint next to number')}{' '}
-                        <Text style={localStyles.link}>{translate('Phone call PIN hint link')}</Text>
+                        {translate(getAssistantPhoneNumberHint(status, phone))}{' '}
+                        {!!phoneAction && <Text style={localStyles.link}>{translate(phoneAction.label)}</Text>}
                     </Text>
                 </TouchableOpacity>
             </AppPopover>

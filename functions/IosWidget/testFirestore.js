@@ -17,7 +17,6 @@ function createDb(documents) {
         set: async (value, options) => {
             store.set(path, options?.merge ? { ...(store.get(path) || {}), ...value } : value)
         },
-        delete: async () => store.delete(path),
     })
     const query = (path, filters = [], fields = null, order = null, max = Infinity) => ({
         doc: id => doc(`${path}/${id}`),

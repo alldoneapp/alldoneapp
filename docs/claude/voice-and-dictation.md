@@ -39,15 +39,19 @@ the account the caller ID belongs to. A missing or wrong code leaves the call un
 session then has `callerAttestation: 'one-time-code'`. The watch cannot use the in-app call: watchOS has no
 WebRTC and allows no UDP or WebSocket outside CallKit calls and audio streaming (Apple TN3135).
 
-**Any other phone call is proven with a PIN (2026-12-30).** Settings → Profile → "Phone call PIN"
-(`PhoneCallPinModal.js`, callable `phoneCallPinSecondGen`, `functions/WhatsApp/phoneCallPin.js`) creates eight
-digits and shows `<number>,<PIN>` once, to be saved in the phone contact; the phone then dials the PIN as tones
-itself. `handleIncomingPhoneCall` answers with the same `<Gather>` while the account has a PIN, also a locked one,
-because the phone sends the tones anyway and the assistant should not hear them. A call made without the PIN
-therefore waits 5 seconds. Stored as a salted scrypt hash in `phoneCallPins/{uid}` (Admin SDK only). Five wrong PINs
-in a row lock it until there is a new one; fewer or more than eight digits count as lost tones, not as a guess. The
-one-time code of the watch is tried first, so that it never counts as a wrong PIN. Twilio keeps the `Digits` in its
-own request log; our code must not log them. The session has `callerAttestation: 'phone-pin'`.
+**Any other phone call is proven with a PIN that is part of the number the app shows (2026-12-30).** Nobody sets
+it up: `phoneCallNumberSecondGen` (`functions/WhatsApp/phoneCallPin.js`) creates eight digits when the number is shown
+the first time, and Anna's page (`WhatsAppAssistantLine.js`) and Settings → Profile (`AssistantPhoneNumberModal.js`)
+show `<number>,<PIN>` through `hooks/useAssistantPhoneNumber.js`. Saved like that as a contact, the phone dials the
+PIN as tones itself. The PIN can be shown at any time, so `phoneCallPins/{uid}` holds it readable; only the Admin SDK
+reaches that collection. Never return it to an assistant, over MCP or to another user. It exists only for a user whose
+own phone number is set and belongs to one account, because the call is matched by that number.
+`handleIncomingPhoneCall` answers with the same `<Gather>` while the account has a PIN, also a locked one, because
+the phone sends the tones anyway and the assistant should not hear them. A call made without the PIN therefore waits
+5 seconds. Five wrong PINs in a row lock it until the user creates a new number; fewer or more than eight digits count
+as lost tones, not as a guess. The one-time code of the watch is tried first, so that it never counts as a wrong PIN.
+Twilio keeps the `Digits` in its own request log; our code must not log them. The session has
+`callerAttestation: 'phone-pin'`.
 
 **A call proven by the PIN or the watch code may do everything a WhatsApp call may**
 (`isPhoneCallProvenByCode`): account context, all tools enabled on the assistant, and wiki corrections, which a call

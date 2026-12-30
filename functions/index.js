@@ -8710,8 +8710,8 @@ exports.phoneIncomingCall = onRequest(
     }
 )
 
-// The PIN with which the caller proves an ordinary phone call to be their own (phoneCallPin.js).
-exports.phoneCallPinSecondGen = onCall(
+// The assistant's phone number with the PIN that proves a call to be the user's own (phoneCallPin.js).
+exports.phoneCallNumberSecondGen = onCall(
     {
         timeoutSeconds: 60,
         memory: '512MiB',
@@ -8721,9 +8721,9 @@ exports.phoneCallPinSecondGen = onCall(
     async request => {
         if (!request.auth) throw new HttpsError('unauthenticated', 'User must be authenticated')
 
-        const { PhoneCallPinError, managePhoneCallPin } = require('./WhatsApp/phoneCallPin')
+        const { PhoneCallPinError, getPhoneCallNumber } = require('./WhatsApp/phoneCallPin')
         try {
-            return await managePhoneCallPin({ userId: request.auth.uid, action: request.data?.action })
+            return await getPhoneCallNumber({ userId: request.auth.uid, action: request.data?.action })
         } catch (error) {
             if (error instanceof PhoneCallPinError) throw new HttpsError(error.code, error.message)
             throw error

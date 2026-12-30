@@ -6,7 +6,7 @@ import AppPopover from '../../../UIComponents/ModalShell/AppPopover'
 import GlobalXP from './GlobalXP'
 import GlobalUserInfo from './GlobalUserInfo'
 import GlobalUserPhone from './GlobalUserPhone'
-import PhoneCallPin from './PhoneCallPin'
+import AssistantPhoneNumber from './AssistantPhoneNumber'
 import UserDescriptionField from './UserDescriptionField'
 import UserInfo from '../../../UserDetailedView/UserProperties/UserInfo'
 import useInProfileSettings from '../useInProfileSettings'
@@ -113,7 +113,7 @@ export default function ProfileProperties({ user, projectId, projectIndex, child
                 <View style={{ flex: 1, width: smallScreen ? '100%' : '50%', marginLeft: smallScreen ? 0 : 36 }}>
                     <GlobalXP user={user} />
                     {inSettings && <GlobalUserPhone userId={loggedUserId} phone={phone} />}
-                    {inSettings && <PhoneCallPin phone={phone} />}
+                    {inSettings && <AssistantPhoneNumber phone={phone} />}
                 </View>
             </View>
             {children}

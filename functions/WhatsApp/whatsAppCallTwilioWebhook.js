@@ -212,7 +212,7 @@ async function handleIncomingPhoneCall(req, res) {
     // Caller ID alone does not prove who is calling; only full STIR/SHAKEN attestation does. An
     // unattested call still reaches the assistant, but as an unverified caller (NV-35). A call that the Apple
     // Watch app started proves it with the code it dials (phoneCallCode.js), any other call with the PIN
-    // that the account holder saved in the phone contact (phoneCallPin.js).
+    // that is part of the number the app shows (phoneCallPin.js).
     const callerAttestation = String(req.body?.StirVerstat || '').trim() || null
     const callerVerification = {
         verified: isFullyAttestedStirVerstat(callerAttestation),
