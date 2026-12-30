@@ -46,6 +46,7 @@ import {
 import ChatBoard from '../ChatsView/ChatDV/ChatBoard'
 import NoteIntegration from '../NoteIntegration/NoteIntegration'
 import usePrivateProject from '../../hooks/usePrivateProject'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 import { objectIsLockedForUser } from '../Guides/guidesHelper'
 import GoldAnimationsContainer from '../RootView/GoldAnimationsContainer'
 import { PROJECT_TYPE_SHARED } from '../SettingsView/ProjectsSettings/ProjectsSettings'
@@ -73,6 +74,7 @@ const TaskDetailedView = ({ navigation }) => {
     const [task, setTask] = useState(navigation.getParam('task', undefined))
     const [assistantId, setAssistantId] = useState(navigation.getParam('assistantId', '') || task?.assistantId || '')
     usePrivateProject(projectId)
+    useMarkObjectUpdatesRead(projectId, task?.id)
     const scrollRef = useRef()
     const isAssistant = task?.assigneeType === TASK_ASSIGNEE_ASSISTANT_TYPE
     useResetDetailedViewScroll(selectedTab, scrollRef)

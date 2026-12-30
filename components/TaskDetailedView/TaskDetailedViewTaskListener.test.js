@@ -38,6 +38,7 @@ const mockBackend = {
 }
 const activeListeners = () => mockListeners.filter(listener => listener.active)
 
+jest.mock('../../hooks/useMarkObjectUpdatesRead', () => ({ __esModule: true, default: jest.fn() }))
 jest.mock('react-redux', () => ({
     useDispatch: () => jest.fn(),
     useSelector: selector => selector(mockState),

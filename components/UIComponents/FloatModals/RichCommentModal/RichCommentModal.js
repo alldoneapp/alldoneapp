@@ -88,6 +88,7 @@ import { getSafeAreaModalMaxHeight } from '../../../../utils/modalSafeArea'
 import { useModalShellContentMaxHeight, useModalShellPresentation } from '../../ModalShell/ModalShellContext'
 import useCompactAssistantComposer from '../../../MyDayView/AssistantLine/useCompactAssistantComposer'
 import { themed } from '../../../../Themes/colorMode'
+import useMarkObjectUpdatesRead from '../../../../hooks/useMarkObjectUpdatesRead'
 
 // AT-3248: how many of the newest comments the popup shows; "open chat" has the rest.
 export const COMMENT_POPUP_COMMENTS_LIMIT = 5
@@ -555,6 +556,8 @@ export default function RichCommentModal({
             }
         }
     }, [showFileSelector])
+
+    useMarkObjectUpdatesRead(projectId, objectId, { inPopup: true })
 
     useEffect(() => {
         if (chatNotificationsAmount > 0) {

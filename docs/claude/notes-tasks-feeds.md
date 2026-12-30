@@ -318,6 +318,26 @@ server feed excludes its actor and cannot make the task unread again. The decisi
 pinned by `utils/backends/Feeds/activityFeedReadState.test.js` and
 `__tests__/Feeds/activityFeedReadCallSites.test.js`.
 
+**Opening an object reads its Updates entries too (AT-3421, 2026-12-30).** Reported from Assistant
+Mode: clicking an unread card opened the task's comment popup, which cleared only
+`chatNotifications`, so the card stayed red for its unread updates. Now every view that opens an
+object calls `hooks/useMarkObjectUpdatesRead.js`: the task, goal, note (also a note attached to an
+object), contact, member, skill, assistant, project, chat topic and artifact views, and the comment
+popup (`RichCommentModal`, `{ inPopup: true }`). A new object view must call it as well.
+
+- It finds the entries by object id in `followedFeedsData`/`allFeedsData` and takes the type from the
+  entry, because views and feeds name types differently (a member's chat is `contacts`, the updates
+  are `users`). Nothing unread means no write.
+- It also reads entries that load later or arrive while the object stays open, but only when the user
+  can see it: not in a background page, and not while Alldone is hidden behind the assistant chat
+  (`AnnaAppShownContext`). Otherwise the badge and its push would vanish unseen.
+- A refused write is not retried for the same entries (the rollback would loop).
+- One direction only: opening an object's properties leaves its unread chat messages unread, since
+  they are not on that screen. Opening the chat or the popup reads both.
+
+Pinned by `hooks/useMarkObjectUpdatesRead.test.js` and
+`utils/backends/Feeds/objectUpdatesRead.test.js`.
+
 Every write batch trims `feedsStore/{project}/all` and the user's `followed` store to the newest
 200 readable entries (`deleteOldVisibleFeeds`, called from the `feedsCleaned` block of each
 `*Updates.js`). In steady state that is 1-2 overflow documents per run, and a burst of edits used to

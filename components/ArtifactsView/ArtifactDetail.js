@@ -40,6 +40,7 @@ import { ArtifactFileInput, ArtifactUploadStatus, useArtifactUploader } from './
 import { useArtifact, useArtifactVersions } from './useArtifacts'
 import { getProjectArtifactsPath } from './artifactLinks'
 import useWindowSize from '../../utils/useWindowSize'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 import {
     formatArtifactDate,
     formatArtifactSize,
@@ -415,6 +416,7 @@ function VersionList({ projectId, artifact, versions, onError, onUpload, uploadi
 export default function ArtifactDetail({ projectId, artifactId, onBack }) {
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const artifact = useArtifact(projectId, artifactId)
+    useMarkObjectUpdatesRead(projectId, artifactId)
     const versions = useArtifactVersions(projectId, artifactId)
     const fileInput = useRef(null)
     const previewRef = useRef(null)

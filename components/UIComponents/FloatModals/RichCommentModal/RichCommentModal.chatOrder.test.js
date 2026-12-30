@@ -31,6 +31,7 @@ const mockState = {
     selectedNavItem: '',
 }
 
+jest.mock('../../../../hooks/useMarkObjectUpdatesRead', () => ({ __esModule: true, default: jest.fn() }))
 jest.mock('react-redux', () => ({
     useSelector: selector => selector(mockState),
     useDispatch: () => jest.fn(),

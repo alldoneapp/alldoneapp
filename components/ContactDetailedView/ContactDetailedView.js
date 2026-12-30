@@ -40,6 +40,7 @@ import NavigationService from '../../utils/NavigationService'
 import NoteIntegration from '../NoteIntegration/NoteIntegration'
 import ProjectHelper from '../SettingsView/ProjectsSettings/ProjectHelper'
 import usePrivateProject from '../../hooks/usePrivateProject'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 import GoldAnimationsContainer from '../RootView/GoldAnimationsContainer'
 import { watchContactData } from '../../utils/backends/Contacts/contactsFirestore'
 import { PROJECT_TYPE_SHARED } from '../SettingsView/ProjectsSettings/ProjectsSettings'
@@ -70,6 +71,7 @@ const ContactDetailedView = ({ navigation }) => {
 
     const dispatch = useDispatch()
     usePrivateProject(projectId)
+    useMarkObjectUpdatesRead(projectId, contactParam.uid)
     const navigationTabs = [
         DV_TAB_CONTACT_PROPERTIES,
         DV_TAB_CONTACT_BACKLINKS,

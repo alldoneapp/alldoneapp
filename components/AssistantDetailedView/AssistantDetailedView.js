@@ -45,12 +45,14 @@ import useCollapsibleSidebar from '../SidebarMenu/Collapsible/UseCollapsibleSide
 import { SIDEBAR_MENU_COLLAPSED_WIDTH, CONTENT_MARGIN, CONTENT_MARGIN_TABLET } from '../styles/global'
 import WorkflowView from '../WorkflowView/WorkflowView'
 import useResetDetailedViewScroll from '../../hooks/useResetDetailedViewScroll'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 
 import { themed } from '../../Themes/colorMode'
 
 export default function AssistantDetailedView({ navigation }) {
     const assistantId = navigation.getParam('assistantId', undefined)
     const projectId = navigation.getParam('projectId', undefined)
+    useMarkObjectUpdatesRead(projectId, assistantId)
 
     const dispatch = useDispatch()
     const selectedNavItem = useSelector(state => state.selectedNavItem)

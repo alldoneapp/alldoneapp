@@ -27,6 +27,7 @@ import { PROJECT_TYPE_SHARED } from '../SettingsView/ProjectsSettings/ProjectsSe
 import NavigationService from '../../utils/NavigationService'
 import { FEED_PUBLIC_FOR_ALL } from '../Feeds/Utils/FeedsConstants'
 import usePrivateProject from '../../hooks/usePrivateProject'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 import GoldAnimationsContainer from '../RootView/GoldAnimationsContainer'
 import { watchChat } from '../../utils/backends/Chats/chatsFirestore'
 import { unwatch } from '../../utils/backends/firestore'
@@ -56,6 +57,7 @@ const ChatDetailedView = ({ navigation }) => {
     // are locked to the specifically shared chat board.
     const accessGranted = SharedHelper.accessGranted(loggedUser, projectId)
     usePrivateProject(projectId)
+    useMarkObjectUpdatesRead(projectId, chat?.id)
 
     const { overlay } = useCollapsibleSidebar()
 

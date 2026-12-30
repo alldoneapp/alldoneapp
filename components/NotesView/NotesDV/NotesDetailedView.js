@@ -23,6 +23,7 @@ import SharedHelper from '../../../utils/SharedHelper'
 import TasksHelper from '../../TaskListView/Utils/TasksHelper'
 import NavigationService from '../../../utils/NavigationService'
 import usePrivateProject from '../../../hooks/usePrivateProject'
+import useMarkObjectUpdatesRead from '../../../hooks/useMarkObjectUpdatesRead'
 import GoldAnimationsContainer from '../../RootView/GoldAnimationsContainer'
 import { increaseNoteViews } from '../../../utils/backends/Notes/notesFirestore'
 import { PROJECT_TYPE_SHARED } from '../../SettingsView/ProjectsSettings/ProjectsSettings'
@@ -44,6 +45,7 @@ export default function NotesDetailedView({ navigation }) {
     const { isAnonymous } = loggedUser
 
     usePrivateProject(projectId)
+    useMarkObjectUpdatesRead(projectId, noteId)
 
     const redirectOut = showAccessDeniedModal => {
         if (isAnonymous) {

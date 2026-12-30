@@ -53,6 +53,7 @@ import NavigationService from '../../utils/NavigationService'
 import { SIDEBAR_MENU_COLLAPSED_WIDTH, CONTENT_MARGIN, CONTENT_MARGIN_TABLET } from '../styles/global'
 import useCollapsibleSidebar from '../SidebarMenu/Collapsible/UseCollapsibleSidebar'
 import useResetDetailedViewScroll from '../../hooks/useResetDetailedViewScroll'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 
 import { themed } from '../../Themes/colorMode'
 
@@ -67,6 +68,7 @@ const UserDetailedView = ({ navigation }) => {
     const userParam = navigation.getParam('contact', undefined)
     const project = useSelector(state => state.loggedUserProjectsMap[projectParam.id])
     const projectId = project.id
+    useMarkObjectUpdatesRead(projectId, userParam.uid)
     const projectIndex = project ? project.index : undefined
     const [isFullscreen, setFullscreen] = useState(false)
     const CustomView = selectedTab === DV_TAB_USER_CHAT || selectedTab === DV_TAB_USER_NOTE ? View : CustomScrollView

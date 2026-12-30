@@ -45,6 +45,7 @@ import NoteIntegration from '../NoteIntegration/NoteIntegration'
 import { FEED_PUBLIC_FOR_ALL } from '../Feeds/Utils/FeedsConstants'
 import NavigationService from '../../utils/NavigationService'
 import usePrivateProject from '../../hooks/usePrivateProject'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 import DragModalsContainer from '../UIComponents/FloatModals/DragModalsContainer'
 import GoldAnimationsContainer from '../RootView/GoldAnimationsContainer'
 import DueDateSinglePopup from '../UIComponents/DueDateSinglePopup'
@@ -73,6 +74,7 @@ export default function GoalDetailedView({ navigation }) {
     const [isFullscreen, setFullscreen] = useState(false)
     const scrollRef = useRef()
     usePrivateProject(projectId)
+    useMarkObjectUpdatesRead(projectId, goalId)
     useResetDetailedViewScroll(selectedNavItem, scrollRef)
 
     const { overlay } = useCollapsibleSidebar()

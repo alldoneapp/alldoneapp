@@ -41,6 +41,7 @@ import ProjectMeetingTimeView from './MeetingTime/ProjectMeetingTimeView'
 import ProjectOKRsView from './OKRs/ProjectOKRsView'
 import ProjectWikiSettings from './Wiki/ProjectWikiSettings'
 import useResetDetailedViewScroll from '../../hooks/useResetDetailedViewScroll'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 
 import { themed } from '../../Themes/colorMode'
 
@@ -60,6 +61,7 @@ const ProjectDetailedView = ({ navigation }) => {
 
     const scrollRef = useRef()
     useResetDetailedViewScroll(selectedTab, scrollRef)
+    useMarkObjectUpdatesRead(project.id, project.id)
 
     const linkedParentObject = {
         type: LINKED_OBJECT_TYPE_PROJECT,

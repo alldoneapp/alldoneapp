@@ -43,6 +43,7 @@ import URLsSkills, { URL_SKILL_DETAILS_NOTE } from '../../URLSystem/Skills/URLsS
 import SharedHelper from '../../utils/SharedHelper'
 import URLsAssistants, { URL_ASSISTANT_DETAILS_NOTE } from '../../URLSystem/Assistants/URLsAssistants'
 import { increaseNoteViews } from '../../utils/backends/Notes/notesFirestore'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 
 const NoteIntegration = ({
     project,
@@ -72,6 +73,8 @@ const NoteIntegration = ({
     const [followState, updateFollowState] = useFollowingDataListener(project.id, FOLLOWER_NOTES_TYPE, note?.id)
     const [flag, setFlag] = useState(false)
     const viewCountedRef = useRef(null)
+    // The object's own updates are its detail view's; this is the note attached to it.
+    useMarkObjectUpdatesRead(project.id, noteId)
 
     const projectIndex = ProjectHelper.getProjectIndexById(project.id)
     const accessGranted = isInGlobalProject || SharedHelper.accessGranted(loggedUser, project.id)

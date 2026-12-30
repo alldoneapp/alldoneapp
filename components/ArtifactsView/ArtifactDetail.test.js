@@ -5,6 +5,7 @@ import { Text, TouchableOpacity } from 'react-native'
 let mockArtifact
 let mockReduxState
 
+jest.mock('../../hooks/useMarkObjectUpdatesRead', () => ({ __esModule: true, default: jest.fn() }))
 jest.mock('react-redux', () => ({ useSelector: selector => selector(mockReduxState) }))
 jest.mock('./useArtifacts', () => ({
     useArtifact: () => mockArtifact,

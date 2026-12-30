@@ -21,6 +21,7 @@ import DvContainer from './DvContainer'
 import store from '../../redux/store'
 import { PROJECT_TYPE_SHARED } from '../SettingsView/ProjectsSettings/ProjectsSettings'
 import usePrivateProject from '../../hooks/usePrivateProject'
+import useMarkObjectUpdatesRead from '../../hooks/useMarkObjectUpdatesRead'
 import GoldAnimationsContainer from '../RootView/GoldAnimationsContainer'
 
 import { themed } from '../../Themes/colorMode'
@@ -38,6 +39,7 @@ export default function SkillDetailedView({ navigation }) {
     const initialSkill = navigation.getParam('skill', undefined)
 
     usePrivateProject(projectId)
+    useMarkObjectUpdatesRead(projectId, skillId)
 
     const redirectOut = showAccessDeniedModal => {
         if (isAnonymous) {
