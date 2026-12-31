@@ -1,18 +1,29 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { flatListStyles, useFlatHeadingText, useFlatList } from '../TaskListView/flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { useSelector } from 'react-redux'
 
 import styles, { colors } from '../styles/global'
 import { translate } from '../../i18n/TranslationService'
 import TasksHelper from '../TaskListView/Utils/TasksHelper'
 import { DEFAULT_WORKSTREAM_ID, getWorkstreamInProject } from '../Workstreams/WorkstreamHelper'
 import Avatar from '../Avatar'
+import { ensureProjectDataLoaded } from '../../utils/InitialLoad/projectDataLoader'
 
 export default function GoalsUserGroupHeader({ navigateToSection, userId, projectId }) {
     const flat = useFlatList()
     const flatHeadingText = useFlatHeadingText()
+    // Loaded on demand (AT-2386), so all of them can still be missing when a project's goals open. The row
+    // keeps its place without a name until the one it needs is there.
+    useSelector(state => state.projectUsers[projectId])
+    useSelector(state => state.projectContacts[projectId])
+    useSelector(state => state.projectWorkstreams[projectId])
     const user = TasksHelper.getPeopleById(userId, projectId) || getWorkstreamInProject(projectId, userId)
-    const { recorderUserId, photoURL, displayName } = user
+    const isLoaded = !!user
+    useEffect(() => {
+        if (!isLoaded) ensureProjectDataLoaded(projectId)
+    }, [isLoaded, projectId])
+    const { recorderUserId, photoURL, displayName } = user || {}
 
     const isContact = !!recorderUserId
     const text = `${translate('Goals assigned to')} ${
@@ -24,13 +35,17 @@ export default function GoalsUserGroupHeader({ navigateToSection, userId, projec
             <TouchableOpacity
                 onPress={navigateToSection}
                 style={localStyles.centeredRow}
-                disabled={isContact}
+                disabled={isContact || !isLoaded}
                 accessible={false}
             >
-                <Avatar avatarId={userId} reviewerPhotoURL={photoURL} borderSize={0} />
-                <Text style={[localStyles.text, flatHeadingText]} numberOfLines={1}>
-                    {text}
-                </Text>
+                {isLoaded && (
+                    <>
+                        <Avatar avatarId={userId} reviewerPhotoURL={photoURL} borderSize={0} />
+                        <Text style={[localStyles.text, flatHeadingText]} numberOfLines={1}>
+                            {text}
+                        </Text>
+                    </>
+                )}
             </TouchableOpacity>
         </View>
     )

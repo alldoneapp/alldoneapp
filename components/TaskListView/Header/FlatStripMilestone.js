@@ -73,11 +73,9 @@ function MilestoneText({ projectId, milestone }) {
             accessibilityLabel={getFlatMilestoneText(milestone.date).text}
             testID="flat-strip-milestone"
         >
-            {mobile && (
-                <View style={localStyles.icon}>
-                    <Icon name="flag" size={14} color={overdue ? FLAT_OVERDUE_COLOR : colors.Text02} />
-                </View>
-            )}
+            <View style={localStyles.icon}>
+                <Icon name="flag" size={14} color={overdue ? FLAT_OVERDUE_COLOR : colors.Text02} />
+            </View>
             <Text style={[flatListStyles.info, localStyles.text, overdue && localStyles.overdue]} numberOfLines={1}>
                 {text}
                 {tasksText}

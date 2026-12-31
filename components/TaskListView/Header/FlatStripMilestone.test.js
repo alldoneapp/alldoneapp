@@ -20,7 +20,7 @@ jest.mock('../../SettingsView/ProjectsSettings/ProjectHelper', () => ({
 }))
 jest.mock('../../../redux/actions', () => ({ setSelectedSidebarTab: jest.fn(), switchProject: jest.fn() }))
 
-const isHidden = (status, state) => {
+const render = (status, state) => {
     mockStatus = status
     useSelector.mockImplementation(selector =>
         selector({
@@ -36,7 +36,10 @@ const isHidden = (status, state) => {
     act(() => {
         tree = renderer.create(<FlatStripMilestone projectId="p1" />)
     })
-    const [button] = tree.root.findAll(node => node.props.testID === 'flat-strip-milestone')
+    return tree.root.findAll(node => node.props.testID === 'flat-strip-milestone')[0]
+}
+const isHidden = (status, state) => {
+    const button = render(status, state)
     return StyleSheet.flatten(button.props.style).visibility === 'hidden'
 }
 
@@ -46,5 +49,10 @@ describe('FlatStripMilestone', () => {
         expect(isHidden(null)).toBe(false)
         expect(isHidden('reconnecting', { selectedProjectIndex: -1 })).toBe(false)
         expect(isHidden('reconnecting', { smallScreenNavigation: false })).toBe(false)
+    })
+
+    it("has the milestones' flag on every width", () => {
+        for (const smallScreenNavigation of [true, false])
+            expect(render(null, { smallScreenNavigation }).findByType('Icon').props.name).toBe('flag')
     })
 })

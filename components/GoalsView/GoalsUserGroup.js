@@ -42,6 +42,8 @@ export default function GoalsUserGroup({
         let projectType = PROJECT_TYPE_ACTIVE
 
         const user = TasksHelper.getPeopleById(assigneeId, projectId) || getWorkstreamInProject(projectId, assigneeId)
+        // Not loaded yet (GoalsUserGroupHeader).
+        if (!user) return
 
         if (user.uid.startsWith(WORKSTREAM_ID_PREFIX)) {
             setWorkstreamLastVisitedBoardDate(projectId, user, 'lastVisitBoardInGoals')
