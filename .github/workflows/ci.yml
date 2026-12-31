@@ -1,0 +1,585 @@
+# Build, test and deploy.
+#
+#   main             production (alldonealeph)
+#   develop          staging (alldonestaging)
+#   other branches   checks only, compared with main
+#
+# Nothing deploys until the repository variable DEPLOYS_ENABLED is 'true'. That switch exists
+# because GitLab deploys the same environments until the cutover: two pipelines writing one
+# environment overwrite and prune each other's Functions. See docs/github-cutover.md.
+#
+# How a deploy decides whether to run (the reasoning lives in the scripts):
+#   ci/deployScope.sh          does production already run this content? (signed marker tags)
+#   ci/assertNewestCommit.sh   has the branch moved on since this run started?
+# Both answer with exit codes; ci/githubStep.sh turns them into the output `proceed`.
+#
+# This repository is public: anyone can read the logs and download the artifacts. So
+#   - secrets exist only in the environments `production` and `staging`, which accept main and
+#     develop, and only `push` starts a run. A pull request from a fork never runs here;
+#   - a job that holds a JSON secret masks its single values first (ci/maskSecretValues.js);
+#   - artifacts hold the built web app and the list of what to deploy, nothing else.
+# In a fork the checks run and nothing deploys, because the variables and secrets stay here.
+name: CI
+
+on:
+    push:
+        # One run per branch commit; its result shows on the pull request. `master` is only the
+        # copy GitLab pushes here until the cutover, and GitLab has already tested it.
+        # Never add pull_request_target or workflow_run: both give a stranger's code our secrets.
+        branches: ['**', '!master']
+    workflow_dispatch:
+        inputs:
+            functions_deploy_all:
+                description: Deploy every Cloud Function, for example after changing a secret
+                type: boolean
+                default: false
+
+permissions:
+    contents: read
+
+concurrency:
+    # A newer push stops the checks of an older one, except on main and develop: cancelling
+    # there could stop a deployment halfway. Their runs overlap, and the guards sort them out.
+    group: ci-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.run_id || 'latest' }}
+    cancel-in-progress: true
+
+# The ci/ scripts read GitLab's variable names. CI_PROJECT_DIR is set by the setup action.
+env:
+    CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    CI_COMMIT_BRANCH: ${{ github.ref_name }}
+    CI_COMMIT_REF_NAME: ${{ github.ref_name }}
+    CI_COMMIT_REF_PROTECTED: ${{ github.ref_protected }}
+    CI_COMMIT_SHA: ${{ github.sha }}
+    CI_COMMIT_BEFORE_SHA: ${{ github.event.before }}
+    CI_PIPELINE_ID: ${{ github.run_id }}
+    CI_SERVER_HOST: github.com
+    CI_PROJECT_PATH: ${{ github.repository }}
+    FUNCTIONS_DEPLOY_ALL: ${{ inputs.functions_deploy_all && '1' || '0' }}
+    # Set the variable to 1 only to put an older commit live on purpose, then delete it.
+    ALLOW_STALE_DEPLOY: ${{ vars.ALLOW_STALE_DEPLOY }}
+
+jobs:
+    # Which checks this push needs, and which environment it may deploy to. Every other job
+    # hangs off this one.
+    changes:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        outputs:
+            environment: ${{ vars.DEPLOYS_ENABLED == 'true' && (github.ref == 'refs/heads/main' && 'production' || github.ref == 'refs/heads/develop' && 'staging') || '' }}
+            web: ${{ steps.areas.outputs.web }}
+            rules: ${{ steps.areas.outputs.rules }}
+            runner: ${{ steps.areas.outputs.runner }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - id: areas
+              run: sh ci/changedAreas.sh
+
+    # Decide once per production run what still has to ship, so that a build, its tests and
+    # its deploy cannot disagree. See ci/deployScope.sh.
+    deploy-scope:
+        needs: changes
+        if: needs.changes.outputs.environment == 'production'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        environment: production
+        env:
+            DEPLOY_MARKER_SIGNING_KEY: ${{ secrets.DEPLOY_MARKER_SIGNING_KEY }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - uses: ./.github/actions/setup
+            - run: npm ci --prefix ci/function-scope-tools --ignore-scripts --no-audit --no-fund
+            - run: sh ci/deployScope.sh compute
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: deploy-scope
+                  if-no-files-found: error
+                  retention-days: 7
+                  path: |
+                      deploy-scope.env
+                      functions-deploy-scope.json
+                      web-test-scope.json
+                      functions-test-scope.json
+
+    test-web-branch:
+        needs: changes
+        if: >-
+            needs.changes.outputs.web == 'true' &&
+            github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 45
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - uses: ./.github/actions/setup
+              with:
+                  app: 'true'
+            - run: sh ci/ensureMergeBase.sh "$CI_DEFAULT_BRANCH" || echo "Branch comparison unavailable; the test runner will use the full suite."
+            - run: node ci/writeTestEnv.js
+            - run: node ci/runWebTests.js --branch "origin/$CI_DEFAULT_BRANCH"
+
+    # Blocks every deploy of the web app. Production tests compare with the commit last
+    # deployed (the scope artifact); without that artifact the complete suite runs.
+    test-web:
+        needs: [changes, deploy-scope]
+        if: >-
+            !cancelled() && needs.changes.outputs.web == 'true' && needs.deploy-scope.result != 'failure' &&
+            (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        runs-on: ubuntu-24.04
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                part: [1, 2, 3, 4]
+        env:
+            CI_NODE_INDEX: ${{ matrix.part }}
+            CI_NODE_TOTAL: 4
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - if: needs.deploy-scope.result == 'success'
+              uses: actions/download-artifact@v8
+              with:
+                  name: deploy-scope
+            - id: scope
+              run: sh ci/githubStep.sh sh ci/deployScope.sh require web-production
+            - if: steps.scope.outputs.proceed == 'true'
+              uses: ./.github/actions/setup
+              with:
+                  app: 'true'
+            - if: steps.scope.outputs.proceed == 'true'
+              run: |
+                  node ci/writeTestEnv.js
+                  node ci/runWebTests.js
+
+    test-functions:
+        needs: [changes, deploy-scope]
+        if: >-
+            !cancelled() && needs.changes.result == 'success' && needs.deploy-scope.result != 'failure'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 45
+        env:
+            # Production compares with its scope artifact, every other branch with main.
+            BRANCH_ARGS: ${{ github.ref != 'refs/heads/main' && format('--branch origin/{0}', github.event.repository.default_branch) || '' }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - if: needs.deploy-scope.result == 'success'
+              uses: actions/download-artifact@v8
+              with:
+                  name: deploy-scope
+            - uses: ./.github/actions/setup
+              with:
+                  app: 'true'
+            - if: github.ref != 'refs/heads/main'
+              run: sh ci/ensureMergeBase.sh "$CI_DEFAULT_BRANCH"
+            - run: node ci/writeTestEnv.js
+            - id: scope
+              run: sh ci/githubStep.sh node ci/runFunctionsTests.js $BRANCH_ARGS --check-scope
+            - if: steps.scope.outputs.proceed == 'true'
+              uses: ./.github/actions/setup
+              with:
+                  functions: 'true'
+            - if: steps.scope.outputs.proceed == 'true'
+              run: node ci/runFunctionsTests.js $BRANCH_ARGS
+
+    # Real get/list/write decisions against the official emulator. Compiling the rules cannot
+    # show a query the rules engine is unable to prove safe.
+    test-firestore-rules:
+        needs: [changes, deploy-scope]
+        if: >-
+            !cancelled() && needs.changes.outputs.rules == 'true' && needs.deploy-scope.result != 'failure'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - if: needs.deploy-scope.result == 'success'
+              uses: actions/download-artifact@v8
+              with:
+                  name: deploy-scope
+            - id: scope
+              run: sh ci/githubStep.sh sh ci/deployScope.sh require firestore-tests
+            - if: steps.scope.outputs.proceed == 'true'
+              uses: ./.github/actions/setup
+              with:
+                  app: 'true'
+            - if: steps.scope.outputs.proceed == 'true'
+              run: npm run test:firestore-rules
+
+    # The production bundle on main, the staging bundle elsewhere. Feature branches only get
+    # the answer whether it compiles; their bundle is thrown away.
+    build-web:
+        needs: [changes, deploy-scope]
+        if: >-
+            !cancelled() && needs.changes.outputs.web == 'true' && needs.deploy-scope.result != 'failure'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - if: needs.deploy-scope.result == 'success'
+              uses: actions/download-artifact@v8
+              with:
+                  name: deploy-scope
+            - id: scope
+              run: sh ci/githubStep.sh sh ci/deployScope.sh require web-production
+            - if: steps.scope.outputs.proceed == 'true'
+              uses: ./.github/actions/setup
+              with:
+                  app: 'true'
+                  bundler: 'true'
+            # Repository variables, not secrets: every one of them is readable in the bundle.
+            - if: steps.scope.outputs.proceed == 'true'
+              env:
+                  TARGET: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+                  ALLOW_EMPTY_ENVS: ${{ needs.changes.outputs.environment == '' && '1' || '' }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+              run: |
+                  . ci/exportRepositoryVariables.sh
+                  sh ci/replace-envs.sh "$TARGET"
+            - if: steps.scope.outputs.proceed == 'true'
+              run: npm run build
+              working-directory: web-bundler
+            - if: steps.scope.outputs.proceed == 'true' && needs.changes.outputs.environment != ''
+              uses: actions/upload-artifact@v7
+              with:
+                  name: web-build
+                  path: web-build/
+                  # .well-known/ holds the iOS and Android app links.
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  retention-days: 1
+
+    # `firebase deploy --force` makes the deployed source the desired state, so an older commit
+    # that runs last deletes the functions a newer one added (AT-2221). The guard step stays
+    # directly in front of the deploy.
+    deploy-functions:
+        needs: [changes, deploy-scope, test-functions, test-web]
+        if: >-
+            !cancelled() && needs.changes.outputs.environment != '' && needs.test-functions.result == 'success' &&
+            (needs.test-web.result == 'success' || (github.ref == 'refs/heads/develop' && needs.test-web.result == 'skipped')) &&
+            (needs.deploy-scope.result == 'success' || github.ref == 'refs/heads/develop')
+        runs-on: ubuntu-24.04
+        timeout-minutes: 90
+        environment: ${{ needs.changes.outputs.environment }}
+        permissions:
+            contents: write # moves the deploy marker tags
+        concurrency:
+            # `queue: max`: by default a run that arrives later replaces the one waiting, even
+            # when the waiting one is newer. The newer commit would then never deploy.
+            group: deploy-functions-${{ needs.changes.outputs.environment }}
+            cancel-in-progress: false
+            queue: max
+        env:
+            TARGET: ${{ needs.changes.outputs.environment }}
+            CI_JOB_ID: deploy-functions-${{ github.run_attempt }}
+            CI_JOB_TOKEN: ${{ github.token }}
+            DEPLOY_MARKER_SIGNING_KEY: ${{ secrets.DEPLOY_MARKER_SIGNING_KEY }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - run: node ci/maskSecretValues.js GOOGLE_FUNCTIONS_ENV FIREBASE_DEPLOY_SA
+              env:
+                  GOOGLE_FUNCTIONS_ENV: ${{ secrets.GOOGLE_FUNCTIONS_ENV }}
+                  FIREBASE_DEPLOY_SA: ${{ secrets.FIREBASE_DEPLOY_SA }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+            - uses: ./.github/actions/setup
+              with:
+                  functions: 'true'
+                  firebase-tools: 'true'
+            - run: npm ci --prefix ci/function-scope-tools --ignore-scripts --no-audit --no-fund
+            # Planned again inside the lock: an earlier run may have finished or failed halfway
+            # since deploy-scope looked.
+            - id: plan
+              run: sh ci/githubStep.sh sh ci/deployScope.sh functions-plan "functions-$TARGET"
+            - if: steps.plan.outputs.proceed == 'true'
+              env:
+                  FUNCTIONS_ENV: ${{ secrets.GOOGLE_FUNCTIONS_ENV }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+              run: |
+                  . ci/exportRepositoryVariables.sh
+                  sh ci/replaceMcpEnvs.sh "$TARGET"
+                  printf '%s\n' "$FUNCTIONS_ENV" > functions/env_functions.json
+                  sh ci/validateJsonFile.sh functions/env_functions.json GOOGLE_FUNCTIONS_ENV
+                  cd functions
+                  # Not executable in the repository.
+                  chmod +x service_accounts/setup_functions.sh
+                  npm run setup_functions
+            - id: newest
+              if: steps.plan.outputs.proceed == 'true'
+              run: sh ci/githubStep.sh sh ci/assertNewestCommit.sh "deploy-functions $TARGET"
+            - if: steps.newest.outputs.proceed == 'true'
+              shell: bash
+              working-directory: functions
+              env:
+                  FIREBASE_DEPLOY_SA_PROD: ${{ github.ref == 'refs/heads/main' && secrets.FIREBASE_DEPLOY_SA || '' }}
+                  FIREBASE_DEPLOY_SA_STAGING: ${{ github.ref == 'refs/heads/develop' && secrets.FIREBASE_DEPLOY_SA || '' }}
+              run: |
+                  . "$CI_PROJECT_DIR/ci/useFirebaseDeployCredentials.sh" "$TARGET"
+                  # setup_functions picks the project from the branch name; it must agree with
+                  # the project the credential is for.
+                  test "$(cat tmp_project_name)" = "$FIREBASE_DEPLOY_PROJECT" || { echo "tmp_project_name does not match $FIREBASE_DEPLOY_PROJECT"; exit 1; }
+                  firebase use "$FIREBASE_DEPLOY_PROJECT"
+                  sh "$CI_PROJECT_DIR/ci/deployScope.sh" functions-begin "functions-$TARGET"
+                  node "$CI_PROJECT_DIR/ci/runFunctionsDeployment.js" --project "$FIREBASE_DEPLOY_PROJECT" --non-interactive --force -m "Run $CI_PIPELINE_ID" 2>&1 | tee "$CI_PROJECT_DIR/functions-deploy.log"
+                  # firebase-tools can exit zero after a partial deployment.
+                  firebase functions:list --project "$FIREBASE_DEPLOY_PROJECT" --json | node "$CI_PROJECT_DIR/ci/assertFirebaseFunctionsDeployed.js" "$CI_PROJECT_DIR/functions/index.js" "$CI_PROJECT_DIR/functions-deploy.log" "$CI_PROJECT_DIR/functions-deploy-scope.json"
+                  rm -f tmp_project_name
+                  sh "$CI_PROJECT_DIR/ci/deployScope.sh" record "functions-$TARGET"
+
+    # After the Functions: the new client may call one that ships with the same commit.
+    deploy-web:
+        needs: [changes, deploy-scope, test-web, build-web, deploy-functions]
+        if: >-
+            !cancelled() && needs.changes.outputs.environment != '' && needs.test-web.result == 'success' &&
+            needs.build-web.result == 'success' && needs.deploy-functions.result == 'success' &&
+            (needs.deploy-scope.result == 'success' || github.ref == 'refs/heads/develop')
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
+        environment: ${{ needs.changes.outputs.environment }}
+        permissions:
+            contents: write # moves the deploy marker tag
+        concurrency:
+            group: deploy-web-${{ needs.changes.outputs.environment }}
+            cancel-in-progress: false
+            queue: max
+        outputs:
+            deployed: ${{ steps.newest.outputs.proceed }}
+        env:
+            TARGET: ${{ needs.changes.outputs.environment }}
+            CI_JOB_ID: deploy-web-${{ github.run_attempt }}
+            CI_JOB_TOKEN: ${{ github.token }}
+            DEPLOY_MARKER_SIGNING_KEY: ${{ secrets.DEPLOY_MARKER_SIGNING_KEY }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - run: node ci/maskSecretValues.js FIREBASE_DEPLOY_SA
+              env:
+                  FIREBASE_DEPLOY_SA: ${{ secrets.FIREBASE_DEPLOY_SA }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+            - if: needs.deploy-scope.result == 'success'
+              uses: actions/download-artifact@v8
+              with:
+                  name: deploy-scope
+            - id: scope
+              run: sh ci/githubStep.sh sh ci/deployScope.sh require web-production
+            - if: steps.scope.outputs.proceed == 'true'
+              uses: ./.github/actions/setup
+              with:
+                  firebase-tools: 'true'
+            - if: steps.scope.outputs.proceed == 'true'
+              uses: actions/download-artifact@v8
+              with:
+                  name: web-build
+                  path: web-build
+            - id: newest
+              if: steps.scope.outputs.proceed == 'true'
+              run: sh ci/githubStep.sh sh ci/assertNewestCommit.sh "deploy-web $TARGET"
+            - if: steps.newest.outputs.proceed == 'true'
+              env:
+                  FIREBASE_DEPLOY_SA_PROD: ${{ github.ref == 'refs/heads/main' && secrets.FIREBASE_DEPLOY_SA || '' }}
+                  FIREBASE_DEPLOY_SA_STAGING: ${{ github.ref == 'refs/heads/develop' && secrets.FIREBASE_DEPLOY_SA || '' }}
+              run: |
+                  . ci/useFirebaseDeployCredentials.sh "$TARGET"
+                  firebase deploy --only hosting --project "$FIREBASE_DEPLOY_PROJECT" --non-interactive
+            # Staging scopes the web by the push range and keeps no marker for it.
+            - if: steps.newest.outputs.proceed == 'true' && needs.changes.outputs.environment == 'production'
+              run: sh ci/deployScope.sh record web-production
+
+    # Tells open clients that a new version is there, which makes them reload. Only after a web
+    # deploy that really happened.
+    update-version:
+        needs: [changes, deploy-web]
+        if: >-
+            !cancelled() && needs.changes.outputs.environment != '' && needs.deploy-web.result == 'success' &&
+            needs.deploy-web.outputs.deployed == 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        environment: ${{ needs.changes.outputs.environment }}
+        env:
+            TARGET: ${{ needs.changes.outputs.environment }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - run: node ci/maskSecretValues.js FIREBASE_DEPLOY_SA
+              env:
+                  FIREBASE_DEPLOY_SA: ${{ secrets.FIREBASE_DEPLOY_SA }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+            - uses: ./.github/actions/setup
+            - id: newest
+              run: sh ci/githubStep.sh sh ci/assertNewestCommit.sh "update-version $TARGET"
+            - if: steps.newest.outputs.proceed == 'true'
+              env:
+                  FIREBASE_DEPLOY_SA_PROD: ${{ github.ref == 'refs/heads/main' && secrets.FIREBASE_DEPLOY_SA || '' }}
+                  FIREBASE_DEPLOY_SA_STAGING: ${{ github.ref == 'refs/heads/develop' && secrets.FIREBASE_DEPLOY_SA || '' }}
+                  VERSION_FUNCTION: ${{ github.ref == 'refs/heads/main' && vars.NEW_APP_VERSION_FUNCTION_PROD || vars.NEW_APP_VERSION_FUNCTION_DEV }}
+              run: |
+                  . ci/useFirebaseDeployCredentials.sh "$TARGET"
+                  node ci/bumpAppVersion.js "$VERSION_FUNCTION"
+
+    # VM jobs run functions/ from their own image, which a Functions deploy does not touch.
+    deploy-runner:
+        needs: [changes, deploy-scope, test-functions, test-web, build-web]
+        if: >-
+            !cancelled() && needs.changes.outputs.environment != '' && needs.changes.outputs.runner == 'true' &&
+            needs.test-functions.result == 'success' &&
+            ((needs.deploy-scope.result == 'success' && needs.test-web.result == 'success' && needs.build-web.result == 'success') ||
+            (github.ref == 'refs/heads/develop' && needs.test-web.result != 'failure' && needs.build-web.result != 'failure'))
+        runs-on: ubuntu-24.04
+        timeout-minutes: 45
+        environment: ${{ needs.changes.outputs.environment }}
+        permissions:
+            contents: write # moves the deploy marker tag
+        concurrency:
+            group: deploy-runner-${{ needs.changes.outputs.environment }}
+            cancel-in-progress: false
+            queue: max
+        env:
+            TARGET: ${{ needs.changes.outputs.environment }}
+            CI_JOB_ID: deploy-runner-${{ github.run_attempt }}
+            CI_JOB_TOKEN: ${{ github.token }}
+            DEPLOY_MARKER_SIGNING_KEY: ${{ secrets.DEPLOY_MARKER_SIGNING_KEY }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - run: node ci/maskSecretValues.js GOOGLE_FUNCTIONS_ENV RUNNER_DEPLOY_SA
+              env:
+                  GOOGLE_FUNCTIONS_ENV: ${{ secrets.GOOGLE_FUNCTIONS_ENV }}
+                  RUNNER_DEPLOY_SA: ${{ secrets.RUNNER_DEPLOY_SA }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+            - if: needs.deploy-scope.result == 'success'
+              uses: actions/download-artifact@v8
+              with:
+                  name: deploy-scope
+            - id: scope
+              run: sh ci/githubStep.sh sh ci/deployScope.sh require runner-production
+            - if: steps.scope.outputs.proceed == 'true'
+              uses: ./.github/actions/setup
+            - if: steps.scope.outputs.proceed == 'true'
+              env:
+                  FUNCTIONS_ENV: ${{ secrets.GOOGLE_FUNCTIONS_ENV }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+              run: |
+                  . ci/exportRepositoryVariables.sh
+                  sh ci/replaceMcpEnvs.sh "$TARGET"
+                  printf '%s\n' "$FUNCTIONS_ENV" > functions/env_functions.json
+                  sh ci/validateJsonFile.sh functions/env_functions.json GOOGLE_FUNCTIONS_ENV
+            - id: newest
+              if: steps.scope.outputs.proceed == 'true'
+              run: sh ci/githubStep.sh sh ci/assertNewestCommit.sh "deploy-runner $TARGET"
+            - if: steps.newest.outputs.proceed == 'true'
+              working-directory: functions/Assistant/cloud-run-job
+              env:
+                  RUNNER_DEPLOY_SA: ${{ secrets.RUNNER_DEPLOY_SA }}
+                  CI_MODE: '1'
+              run: |
+                  key="$(umask 077 && mktemp "$RUNNER_TEMP/runner-deploy-sa.XXXXXX")"
+                  printf '%s\n' "$RUNNER_DEPLOY_SA" > "$key"
+                  gcloud auth activate-service-account --key-file="$key"
+                  rm -f "$key"
+                  case "$TARGET" in
+                      production) bash deploy.sh alldonealeph firebase-adminsdk-mpg7p@alldonealeph.iam.gserviceaccount.com ;;
+                      staging) bash deploy.sh alldonestaging firebase-adminsdk-9idaq@alldonestaging.iam.gserviceaccount.com ;;
+                      *) echo "unknown environment '$TARGET'"; exit 1 ;;
+                  esac
+            - if: steps.newest.outputs.proceed == 'true' && needs.changes.outputs.environment == 'production'
+              run: sh ci/deployScope.sh record runner-production
+
+    # Rules are the authorization layer of the whole app: published automatically, but only
+    # after the emulator suite, the web tests and the build. `--only firestore:rules` never
+    # touches the indexes, and there is deliberately no --force.
+    deploy-firestore-rules:
+        needs: [changes, deploy-scope, test-firestore-rules, test-web, build-web]
+        if: >-
+            !cancelled() && needs.changes.outputs.environment == 'production' &&
+            needs.deploy-scope.result == 'success' && needs.test-firestore-rules.result == 'success' &&
+            needs.test-web.result == 'success' && needs.build-web.result == 'success'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        environment: production
+        permissions:
+            contents: write # moves the deploy marker tags
+        concurrency:
+            group: deploy-firestore-rules-production
+            cancel-in-progress: false
+            queue: max
+        env:
+            CI_JOB_ID: deploy-firestore-rules-${{ github.run_attempt }}
+            CI_JOB_TOKEN: ${{ github.token }}
+            DEPLOY_MARKER_SIGNING_KEY: ${{ secrets.DEPLOY_MARKER_SIGNING_KEY }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 50
+            - run: node ci/maskSecretValues.js FIREBASE_DEPLOY_SA
+              env:
+                  FIREBASE_DEPLOY_SA: ${{ secrets.FIREBASE_DEPLOY_SA }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+            - uses: actions/download-artifact@v8
+              with:
+                  name: deploy-scope
+            - id: newest
+              run: sh ci/githubStep.sh sh ci/assertNewestCommit.sh deploy-firestore-rules
+            # The suite that passed above is recorded here, because the test job itself must
+            # not hold the signing key.
+            - if: steps.newest.outputs.proceed == 'true'
+              run: sh ci/deployScope.sh record firestore-tests
+            - id: scope
+              if: steps.newest.outputs.proceed == 'true'
+              run: sh ci/githubStep.sh sh ci/deployScope.sh require firestore-rules-production
+            - if: steps.scope.outputs.proceed == 'true'
+              uses: ./.github/actions/setup
+              with:
+                  firebase-tools: 'true'
+            - id: release
+              if: steps.scope.outputs.proceed == 'true'
+              run: sh ci/githubStep.sh sh ci/assertNewestCommit.sh deploy-firestore-rules
+            - if: steps.release.outputs.proceed == 'true'
+              env:
+                  FIREBASE_DEPLOY_SA_PROD: ${{ secrets.FIREBASE_DEPLOY_SA }}
+              run: |
+                  . ci/useFirebaseDeployCredentials.sh production
+                  firebase deploy --only firestore:rules --project "$FIREBASE_DEPLOY_PROJECT" --non-interactive -m "Run $CI_PIPELINE_ID"
+                  sh ci/deployScope.sh record firestore-rules-production
+
+    # Read-only drift report. CI cannot deploy indexes safely: --force deletes every live index
+    # the file omits, and without it a non-interactive deploy always fails. See
+    # docs/claude/ci-cd.md.
+    check-firestore-indexes:
+        needs: changes
+        if: needs.changes.outputs.environment != ''
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        environment: ${{ needs.changes.outputs.environment }}
+        env:
+            TARGET: ${{ needs.changes.outputs.environment }}
+        steps:
+            - uses: actions/checkout@v7
+            - run: node ci/maskSecretValues.js FIREBASE_DEPLOY_SA
+              env:
+                  FIREBASE_DEPLOY_SA: ${{ secrets.FIREBASE_DEPLOY_SA }}
+                  REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+            - uses: ./.github/actions/setup
+              with:
+                  firebase-tools: 'true'
+            - env:
+                  FIREBASE_DEPLOY_SA_PROD: ${{ github.ref == 'refs/heads/main' && secrets.FIREBASE_DEPLOY_SA || '' }}
+                  FIREBASE_DEPLOY_SA_STAGING: ${{ github.ref == 'refs/heads/develop' && secrets.FIREBASE_DEPLOY_SA || '' }}
+                  # Staging legitimately holds indexes production does not.
+                  CHECK_ARGS: ${{ github.ref == 'refs/heads/develop' && '--warn-only' || '' }}
+              run: |
+                  . ci/useFirebaseDeployCredentials.sh "$TARGET"
+                  node ci/check-firestore-indexes.js "$FIREBASE_DEPLOY_PROJECT" $CHECK_ARGS

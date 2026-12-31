@@ -32,6 +32,7 @@ stages:
     rules:
         - changes: &web-relevant-paths
               - .gitlab-ci.yml
+              - .github/**/*
               - App*.js
               - index.js
               - app.json
@@ -45,6 +46,7 @@ stages:
               - ci/Dockerfile_base
               - ci/github-push.sh
               - ci/replace-envs.sh
+              - ci/replaceMcpEnvs.sh
               - Themes/**/*
               - URLSystem/**/*
               - __mocks__/**/*

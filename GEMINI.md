@@ -26,5 +26,5 @@ This repository contains the Alldone app, a full-stack application built with Re
 
 - The project uses Prettier for code formatting.
 - The project has a comprehensive test suite using Jest.
-- The project uses GitLab CI/CD for continuous integration and deployment.
+- The project uses GitHub Actions (`.github/workflows/ci.yml`, production branch `main`) for continuous integration and deployment.
 - The project has a `replacement_node_modules` directory, which contains a modified version of the Quill library. After installing the dependencies, the modified file needs to be copied to the `node_modules` directory.

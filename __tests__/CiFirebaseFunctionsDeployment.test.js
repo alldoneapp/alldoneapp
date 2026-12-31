@@ -13,6 +13,10 @@ const {
     findMissingFunctions,
 } = require('../ci/assertFirebaseFunctionsDeployed')
 
+// The deploy steps run in the job's own shell: bash on GitHub, Alpine's sh in the GitLab images.
+// Ubuntu's sh (dash) has neither `pipefail` nor arguments for a sourced file.
+const JOB_SHELL = process.env.GITHUB_ACTIONS ? 'bash' : 'sh'
+
 describe('Firebase Functions deployment verification', () => {
     const source = `
 exports.moveTaskToProjectSecondGen = onCall({}, handler)
@@ -115,7 +119,7 @@ exports.runManualTaskProjectMove = onTaskDispatched({}, worker)
             fs.writeFileSync(path.join(dir, 'firebase'), '#!/bin/sh\necho "failed deploy"\nexit 17\n', { mode: 0o755 })
             // The Alpine web-test image has BusyBox sh, not bash. Both that
             // shell and macOS sh support the deployment block's pipefail.
-            const run = spawnSync('/bin/sh', ['-c', deploy], {
+            const run = spawnSync(JOB_SHELL, ['-c', deploy], {
                 encoding: 'utf8',
                 env: {
                     ...process.env,
@@ -190,13 +194,13 @@ exports.runManualTaskProjectMove = onTaskDispatched({}, worker)
                     CI_COMMIT_SHA: 'fixture-head',
                     FIREBASE_DEPLOY_PROJECT: 'fixture-project',
                 }
-                const deployed = spawnSync('/bin/sh', ['-c', deploy], { encoding: 'utf8', env })
+                const deployed = spawnSync(JOB_SHELL, ['-c', deploy], { encoding: 'utf8', env })
                 expect(deployed.error).toBeUndefined()
                 expect(deployed.status).toBe(0)
                 expect(fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim()).toBe('2')
                 const log = fs.readFileSync(path.join(dir, 'functions-deploy.log'), 'utf8')
                 expect(log).toContain('redeploying them once: runManualTaskProjectMove')
-                const verified = spawnSync('/bin/sh', ['-c', verify], { encoding: 'utf8', env })
+                const verified = spawnSync(JOB_SHELL, ['-c', verify], { encoding: 'utf8', env })
                 expect(verified.stderr).toBe('')
                 expect(verified.status).toBe(0)
             } finally {
