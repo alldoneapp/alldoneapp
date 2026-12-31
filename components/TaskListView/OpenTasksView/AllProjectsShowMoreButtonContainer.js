@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react'
+import React, { useCallback, useContext, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { useSelector, useDispatch } from 'react-redux'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 
 import ShowMoreButton from '../../UIControls/ShowMoreButton'
 import { contractOpenTasks, updateOpTasks, watchOpenTasks } from '../../../utils/backends/openTasks'
@@ -10,8 +11,15 @@ import TaskListSkeleton from '../TaskListSkeleton'
 import { FlatListContext, flatListStyles } from '../flatList'
 import { runInDispatchBatch } from '../../../utils/redux/dispatchBatch'
 import { useLaterTasksAvailableInProjects } from '../../../hooks/useAvailabilityFromStart'
+import LaterTasksRow, { LaterTasksRowContext } from './laterTasksRow'
 
-export default function AllProjectsShowMoreButtonContainer({ projectIds, setProjectsHaveTasksInFirstDay }) {
+const NO_ROWS = { subscribe: () => () => {}, getLastRow: () => null }
+
+export default function AllProjectsShowMoreButtonContainer({
+    projectIds,
+    loadedProjects = [],
+    setProjectsHaveTasksInFirstDay,
+}) {
     const dispatch = useDispatch()
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const laterTasksExpandState = useSelector(state => state.laterTasksExpandState)
@@ -23,6 +31,15 @@ export default function AllProjectsShowMoreButtonContainer({ projectIds, setProj
     const hasSomedayTasks = useSelector(state => state.openTasksShowMoreData.hasSomedayTasks)
     const [isLoadingTasks, setIsLoadingTasks] = useState(false)
     const pendingProjectIds = useRef(new Set())
+    // The last project's "Later tasks" row, which these links join. See laterTasksRow.js.
+    const laterTasksRows = useContext(LaterTasksRowContext) || NO_ROWS
+    const lastRow = useSyncExternalStore(
+        laterTasksRows.subscribe,
+        useCallback(
+            () => laterTasksRows.getLastRow(projectIds, loadedProjects),
+            [laterTasksRows, projectIds, loadedProjects]
+        )
+    )
 
     const thereAreLaterOrSomedayObjects = laterTasksAvailable || hasTomorrowTasks || hasFutureTasks || hasSomedayTasks
 
@@ -135,42 +152,47 @@ export default function AllProjectsShowMoreButtonContainer({ projectIds, setProj
         })
     }
 
-    return thereAreLaterOrSomedayObjects ? (
+    if (!thereAreLaterOrSomedayObjects) return null
+
+    const links = (
+        <>
+            {laterTasksExpandState === 0 && (
+                <ShowMoreButton
+                    expanded={false}
+                    expand={expandToTomorrow}
+                    expandText={'later tasks across all projects'}
+                    inRow
+                />
+            )}
+            {laterTasksExpandState >= 1 && (
+                <ShowMoreButton
+                    expanded={true}
+                    contract={contractTasks}
+                    contractText={'hide later tasks across all projects'}
+                    inRow
+                />
+            )}
+            {laterTasksExpandState === 1 && (hasFutureTasks || hasSomedayTasks) && (
+                <ShowMoreButton
+                    expanded={false}
+                    expand={expandToAllFuture}
+                    expandText={'even later tasks across all projects'}
+                    inRow
+                />
+            )}
+        </>
+    )
+
+    return (
         <FlatListContext.Provider value={true}>
-            <View style={[localStyles.links, smallScreenNavigation && flatListStyles.sectionOnPhone]}>
-                {laterTasksExpandState === 0 && (
-                    <ShowMoreButton
-                        expanded={false}
-                        expand={expandToTomorrow}
-                        expandText={'later tasks across all projects'}
-                        style={{ flex: 0 }}
-                    />
-                )}
-                {laterTasksExpandState >= 1 && (
-                    <ShowMoreButton
-                        expanded={true}
-                        contract={contractTasks}
-                        contractText={'hide later tasks across all projects'}
-                        style={{ flex: 0 }}
-                    />
-                )}
-                {laterTasksExpandState === 1 && (hasFutureTasks || hasSomedayTasks) && (
-                    <ShowMoreButton
-                        expanded={false}
-                        expand={expandToAllFuture}
-                        expandText={'even later tasks across all projects'}
-                        style={{ flex: 0 }}
-                    />
-                )}
-            </View>
+            {lastRow ? (
+                createPortal(links, lastRow)
+            ) : (
+                <View style={smallScreenNavigation && flatListStyles.sectionOnPhone}>
+                    <LaterTasksRow>{links}</LaterTasksRow>
+                </View>
+            )}
             {isLoadingTasks && <TaskListSkeleton rowCount={1} />}
         </FlatListContext.Provider>
-    ) : null
+    )
 }
-
-const localStyles = StyleSheet.create({
-    links: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-    },
-})

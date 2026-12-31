@@ -2,6 +2,8 @@ import React from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import ShowMoreButton from '../../UIControls/ShowMoreButton'
+import { useFlatList } from '../flatList'
+import LaterTasksRow, { AllProjectsLinksSlot } from './laterTasksRow'
 import {
     hideFloatPopup,
     setLaterTasksExpanded,
@@ -17,6 +19,7 @@ import { dismissAllPopups } from '../../../utils/HelperFunctions'
 
 export default function TopShowMoreButton({ instanceKey, projectIndex, setProjectsHaveTasksInFirstDay }) {
     const dispatch = useDispatch()
+    const flat = useFlatList()
     const projectId = useSelector(state => state.loggedUserProjects[projectIndex]?.id)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const laterTasksExpanded = useSelector(state => state.laterTasksExpanded)
@@ -76,19 +79,27 @@ export default function TopShowMoreButton({ instanceKey, projectIndex, setProjec
         contractOpenTasks(projectId, instanceKey, openTasks, updateTaks)
     }
 
+    const link = {
+        expanded: laterTasksExpanded,
+        contract: contractTasks,
+        expand: expandTasks,
+        expandText: 'later tasks',
+        contractText: 'hide later tasks',
+    }
+
+    if (!flat) {
+        return (
+            <ShowMoreButton
+                {...link}
+                style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', marginTop: 8 }}
+            />
+        )
+    }
+
     return (
-        <ShowMoreButton
-            expanded={laterTasksExpanded}
-            contract={contractTasks}
-            expand={expandTasks}
-            expandText={'later tasks'}
-            contractText={'hide later tasks'}
-            style={{
-                flex: 1,
-                flexDirection: 'row',
-                justifyContent: 'center',
-                marginTop: 8,
-            }}
-        />
+        <LaterTasksRow>
+            <ShowMoreButton {...link} inRow />
+            <AllProjectsLinksSlot projectId={projectId} />
+        </LaterTasksRow>
     )
 }

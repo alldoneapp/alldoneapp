@@ -6,6 +6,8 @@
  * ?view=objects  the other areas: rows of notes, contacts, chats, artifacts and wiki pages, under the
  *              All projects line, and the ghosts of the task board
  * ?view=goals  the real MilestonesListByProject for two projects, fed through the store
+ * ?view=later  the links at the end of the All projects board: "Later tasks" of each project and
+ *              "Later tasks across all projects" in the row of the last one (window.__later)
  * ?screen=phone|middle|desktop, ?theme=dark, ?lang=de|en|es
  */
 import 'setimmediate'
@@ -47,6 +49,13 @@ import { flatListStyles } from '../../components/TaskListView/flatList'
 import TaskListSkeleton from '../../components/TaskListView/TaskListSkeleton'
 import ShowMoreButton from '../../components/UIControls/ShowMoreButton'
 import AllProjectsLine from '../../components/TaskListView/Header/AllProjectsLine/AllProjectsLine'
+import TopShowMoreButton from '../../components/TaskListView/OpenTasksView/TopShowMoreButton'
+import AllProjectsShowMoreButtonContainer from '../../components/TaskListView/OpenTasksView/AllProjectsShowMoreButtonContainer'
+import {
+    createLaterTasksRows,
+    LaterTasksRowContext,
+    useShownInLaterTasksRows,
+} from '../../components/TaskListView/OpenTasksView/laterTasksRow'
 import GlobalModalsContainerRootView from '../../components/UIComponents/GlobalModalsContainerRootView'
 import {
     BACKLOG_DATE_NUMERIC,
@@ -401,6 +410,57 @@ const TaskBoard = () =>
     ))
 
 const noop = () => {}
+
+function LaterProject({ project, index, shown, link }) {
+    useShownInLaterTasksRows(project.id, shown)
+    if (!shown) return null
+    return (
+        <View nativeID={`section-${project.id}`}>
+            <ProjectSection flat projectId={project.id} projectColor={project.color}>
+                <ProjectHeader projectIndex={index} projectId={project.id} showTaskMore />
+                <ProjectSectionBody>
+                    <TaskHierarchyGroup>
+                        <TaskLine projectId={project.id} task={Object.values(TASKS[project.id])[0][0]} />
+                    </TaskHierarchyGroup>
+                    {link && (
+                        <TopShowMoreButton
+                            instanceKey={project.id + UID}
+                            projectIndex={index}
+                            setProjectsHaveTasksInFirstDay={noop}
+                        />
+                    )}
+                </ProjectSectionBody>
+            </ProjectSection>
+        </View>
+    )
+}
+
+const PROJECT_IDS = PROJECTS.map(({ id }) => id)
+const ALL_ON = PROJECTS.map(() => true)
+const LaterBoard = () => {
+    const [rows] = React.useState(createLaterTasksRows)
+    const [{ shown, links, loaded }, setBoard] = React.useState({ shown: ALL_ON, links: ALL_ON, loaded: ALL_ON })
+    window.__later = change => setBoard({ shown: ALL_ON, links: ALL_ON, loaded: ALL_ON, ...change })
+    return (
+        <LaterTasksRowContext.Provider value={rows}>
+            {PROJECTS.map((project, index) => (
+                <LaterProject
+                    key={project.id}
+                    project={project}
+                    index={index}
+                    shown={shown[index]}
+                    link={links[index]}
+                />
+            ))}
+            <AllProjectsShowMoreButtonContainer
+                projectIds={PROJECT_IDS}
+                loadedProjects={loaded}
+                setProjectsHaveTasksInFirstDay={noop}
+            />
+        </LaterTasksRowContext.Provider>
+    )
+}
+
 const GoalsBoard = () =>
     PROJECTS.slice(0, SELECTED ? 1 : 2).map((project, index) => (
         <View key={project.id} nativeID={`section-${project.id}`}>
@@ -574,7 +634,15 @@ function Harness() {
     return (
         <View style={{ width: window.innerWidth, paddingHorizontal: SCREEN === 'phone' ? 16 : 56, paddingBottom: 40 }}>
             <GlobalModalsContainerRootView />
-            {VIEW === 'goals' ? <GoalsBoard /> : VIEW === 'objects' ? <ObjectsBoard /> : <TaskBoard />}
+            {VIEW === 'goals' ? (
+                <GoalsBoard />
+            ) : VIEW === 'objects' ? (
+                <ObjectsBoard />
+            ) : VIEW === 'later' ? (
+                <LaterBoard />
+            ) : (
+                <TaskBoard />
+            )}
         </View>
     )
 }

@@ -7,6 +7,9 @@ import styles, { colors } from '../styles/global'
 import Icon from '../Icon'
 import { translate } from '../../i18n/TranslationService'
 
+/** Left and right of a link that shares its row with others (`inRow`). */
+export const LINK_ROW_PADDING = 12
+
 export default function ShowMoreButton({
     expanded,
     contract,
@@ -15,6 +18,8 @@ export default function ShowMoreButton({
     expandText: ownExpandText,
     contractText: ownContractText,
     loading,
+    // One of several links in a LaterTasksRow, with a line between them.
+    inRow = false,
 }) {
     // AT-3448: in the flat list this is a link where the rows start, never a chevron.
     const flatLink = useFlatList()
@@ -28,8 +33,9 @@ export default function ShowMoreButton({
     return (
         <View
             dataSet={flatLink ? { flatLink: 'true' } : undefined}
-            style={[localStyles.moreButton, style, flatLink && localStyles.flatLink]}
+            style={inRow ? localStyles.rowLink : [localStyles.moreButton, style, flatLink && localStyles.flatLink]}
         >
+            {inRow && <View testID="link-divider" style={localStyles.divider} />}
             <TouchableOpacity
                 style={[localStyles.container, loading && localStyles.containerLoading]}
                 onPress={expanded ? contract : expand}
@@ -68,6 +74,20 @@ const localStyles = StyleSheet.create({
         paddingLeft: FLAT_ROW_INSET,
         marginTop: -FLAT_GROUP_GAP,
         marginBottom: FLAT_GROUP_GAP,
+    },
+    rowLink: {
+        height: 44,
+        flexDirection: 'row',
+        maxWidth: '100%',
+        paddingHorizontal: LINK_ROW_PADDING,
+    },
+    divider: {
+        position: 'absolute',
+        left: 0,
+        top: 15,
+        width: 1,
+        height: 14,
+        backgroundColor: colors.Grey400,
     },
     flatLinkText: {
         fontSize: 14,
