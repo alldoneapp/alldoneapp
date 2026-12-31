@@ -34,6 +34,10 @@ const onlyOnDefaultBranch = job =>
     job.rules.length > 0 &&
     job.rules.every(rule => String(rule.if || '').trim() === '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH')
 
+// The deploy steps run in the job's own shell: bash on GitHub, Alpine's sh in the GitLab images.
+// Ubuntu's sh (dash) has neither `pipefail` nor arguments for a sourced file.
+const JOB_SHELL = process.env.GITHUB_ACTIONS ? 'bash' : 'sh'
+
 describe('Firebase deploy credentials per environment', () => {
     const firebaseJobs = jobs().filter(([, job]) => lines(job).some(line => FIREBASE_COMMAND.test(line)))
 
@@ -140,7 +144,7 @@ describe('ci/useFirebaseDeployCredentials.sh', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-creds-'))
         try {
             const script = `. "${HELPER}" ${environment}\nprintf 'GAC=%s\\nPROJECT=%s\\nTOKEN=%s\\n' "$GOOGLE_APPLICATION_CREDENTIALS" "$FIREBASE_DEPLOY_PROJECT" "\${GOOGLE_FIREBASE_DEPLOY_TOKEN:-}\${FIREBASE_TOKEN:-}"\n[ -f "$GOOGLE_APPLICATION_CREDENTIALS" ] && echo KEYFILE=present\n`
-            const result = spawnSync('sh', ['-c', script], {
+            const result = spawnSync(JOB_SHELL, ['-c', script], {
                 encoding: 'utf8',
                 env: { PATH: process.env.PATH, TMPDIR: dir, ...env },
             })

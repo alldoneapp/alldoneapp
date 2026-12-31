@@ -66,8 +66,8 @@ if [ -z "$BRANCH" ] || [ -z "$SHA" ]; then
     exit 1
 fi
 
-# `git ls-remote` is the primary probe: GitLab points `origin` at an authenticated URL
-# carrying the job token, so it needs no extra credentials. Not every deploy image ships
+# `git ls-remote` is the primary probe: `origin` is authenticated in the checkout of both
+# GitLab and GitHub Actions, so it needs no extra credentials. Not every GitLab deploy image ships
 # git though (build_firebase is node:*-alpine), hence the HTTP fallbacks.
 remote_tip_via_git() {
     command -v git >/dev/null 2>&1 || return 1

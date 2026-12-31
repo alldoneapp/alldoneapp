@@ -19,7 +19,9 @@ if [[ -n $CI_COMMIT_REF_NAME ]]; then
   GIT_BRANCH=$CI_COMMIT_REF_NAME
 fi
 
-if [[ $GIT_BRANCH = "master" ]]; then
+# `main` is the production branch; `master` is its name in the GitLab repository, which deploys
+# until the switch to GitHub. Any other branch gets the staging project.
+if [[ $GIT_BRANCH = "main" || $GIT_BRANCH = "master" ]]; then
   AD_FIREBASE_PROJECT_NAME=$PROJECT_NAME_MASTER
   ACCOUNT_KEY_TO_USE=$MASTER_ACCOUNT_KEY
   FIREBASE_CONFIG_TO_USE=$MASTER_FIREBASE_CONFIG

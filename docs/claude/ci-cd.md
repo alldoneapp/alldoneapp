@@ -2,7 +2,47 @@
 
 Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to read this file.
 
-## CI/CD & Deployment
+## GitHub Actions (`.github/workflows/ci.yml`)
+
+The repository moves from GitLab to `github.com/alldoneapp/alldoneapp`, its only home from then on,
+and from `master` to `main` (`docs/github-cutover.md`). The rules in the next section apply to both: the reasoning sits in
+the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protected variable, read:
+
+| GitLab                                   | GitHub                                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `master`                                 | `main`                                                                                      |
+| `resource_group`                         | job `concurrency` with `cancel-in-progress: false` and `queue: max`                         |
+| `allow_failure: exit_codes: 75`, exit 76 | `ci/githubStep.sh` turns both into the step output `proceed=false`; later steps check it    |
+| `interruptible`                          | workflow `concurrency`: a newer push cancels checks, never a run on `main` or `develop`     |
+| protected variables                      | secrets of the environments `production` (`main` only) and `staging` (`develop` only)       |
+| other CI/CD variables                    | repository variables, passed on by `ci/exportRepositoryVariables.sh` (an allowlist)         |
+| `rules: changes:` on branches            | `ci/changedAreas.sh`, on the path lists in `ci/deploy-scope/`                               |
+| the four kaniko images, `branch-*` tags  | `.github/actions/setup`: caches keyed on the lockfiles, which GitHub keeps apart per branch |
+
+- **The repository is public, and so are its logs and artifacts.** Secrets exist only in the two
+  environments. GitHub hides a secret in the log only where the complete value appears, so a job
+  that holds a JSON secret (functions env blob, service account file) runs `ci/maskSecretValues.js`
+  directly after the checkout, which hides each value inside it. Repository variables are printed
+  in clear text: never put a key in one. Never add `pull_request_target` or `workflow_run`, and
+  upload no artifact beyond the built web app and the deploy scope.
+- **There is no mirror job any more.** `mirror:github` and `ci/github-push.sh` below are GitLab only.
+- **Nothing deploys unless the repository variable `DEPLOYS_ENABLED` is `true`.** The job
+  `changes` turns it into the output `environment`; every job with secrets needs that output.
+- **`queue: max` is required on a deploy group.** By default a newly queued job replaces the one
+  that waits, whichever is newer, so the newest commit could be dropped. The order in the queue
+  is not guaranteed either; `ci/assertNewestCommit.sh` stays the guard.
+- **A job that depends on a skipped job needs `!cancelled()`** and must then check each result it
+  relies on. `needs` alone skips it; `always()` would also run it after a failure.
+- **The `firestore-tests` marker is recorded by the rules deploy**, so that no test job holds the
+  signing key.
+- **A deployable web build fails on a missing variable** (`ci/replace-envs.sh`). An empty one
+  compiles cleanly and ships an app that cannot reach Firebase. Branch builds set
+  `ALLOW_EMPTY_ENVS=1` and are thrown away.
+- **`setup_functions.sh` picks the Firebase project from the branch name**: `main` and `master`
+  are production, everything else staging.
+- `__tests__/CiGithubWorkflow.test.js` pins all of this.
+
+## CI/CD & Deployment (written for GitLab)
 
 - **GitLab CI/CD**: All deployments are handled via GitLab pipelines (`.gitlab-ci.yml`)
 - **Environment secrets**: Stored in GitLab CI/CD variables, not in the repository

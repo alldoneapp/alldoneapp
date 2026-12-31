@@ -1,0 +1,87 @@
+name: Set up the toolchain
+description: >
+    Node from .nvmrc plus the dependency trees a job asks for, restored from a cache keyed on
+    their lockfiles. This replaces the four CI images of the GitLab pipeline. GitHub keeps
+    caches apart per branch: main never reads one a feature branch wrote, so a branch cannot
+    hand its node_modules to a production build (security audit 2026-11, NV-31).
+
+inputs:
+    app:
+        description: "'true' installs the app's node_modules and the patches in replacement_node_modules"
+        default: 'false'
+    bundler:
+        description: "'true' installs web-bundler/node_modules"
+        default: 'false'
+    functions:
+        description: "'true' installs functions/node_modules"
+        default: 'false'
+    firebase-tools:
+        description: "'true' puts the pinned firebase CLI on PATH"
+        default: 'false'
+
+runs:
+    using: composite
+    steps:
+        # The ci/ scripts resolve files against this directory.
+        - shell: bash
+          run: echo "CI_PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+
+        - uses: actions/setup-node@v7
+          with:
+              node-version-file: .nvmrc
+              package-manager-cache: false
+
+        # Restore and save are separate steps so that the cache holds exactly what npm ci
+        # wrote, without the patches copied over it below.
+        - id: app
+          if: inputs.app == 'true'
+          uses: actions/cache/restore@v6
+          with:
+              path: node_modules
+              key: app-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package.json', 'package-lock.json', '.npmrc') }}
+        - if: inputs.app == 'true' && steps.app.outputs.cache-hit != 'true'
+          shell: bash
+          env:
+              HUSKY: '0'
+          run: npm ci --no-audit --no-fund
+        - if: inputs.app == 'true' && steps.app.outputs.cache-hit != 'true'
+          uses: actions/cache/save@v6
+          with:
+              path: node_modules
+              key: ${{ steps.app.outputs.cache-primary-key }}
+        - if: inputs.app == 'true'
+          shell: bash
+          run: cp -R -f replacement_node_modules/* node_modules/
+
+        - id: bundler
+          if: inputs.bundler == 'true'
+          uses: actions/cache@v6
+          with:
+              path: web-bundler/node_modules
+              key: bundler-${{ runner.os }}-${{ hashFiles('.nvmrc', 'web-bundler/package.json', 'web-bundler/package-lock.json') }}
+        - if: inputs.bundler == 'true' && steps.bundler.outputs.cache-hit != 'true'
+          shell: bash
+          run: npm ci --prefix web-bundler --no-audit --no-fund
+
+        - id: functions
+          if: inputs.functions == 'true'
+          uses: actions/cache@v6
+          with:
+              path: functions/node_modules
+              key: functions-${{ runner.os }}-${{ hashFiles('.nvmrc', 'functions/package.json', 'functions/package-lock.json') }}
+        - if: inputs.functions == 'true' && steps.functions.outputs.cache-hit != 'true'
+          shell: bash
+          run: npm ci --prefix functions --no-audit --no-fund
+
+        - id: firebase
+          if: inputs.firebase-tools == 'true'
+          uses: actions/cache@v6
+          with:
+              path: ~/firebase-tools
+              key: firebase-tools-${{ runner.os }}-13.29.3-${{ hashFiles('.nvmrc') }}
+        - if: inputs.firebase-tools == 'true' && steps.firebase.outputs.cache-hit != 'true'
+          shell: bash
+          run: npm install --global --prefix "$HOME/firebase-tools" --no-audit --no-fund firebase-tools@13.29.3
+        - if: inputs.firebase-tools == 'true'
+          shell: bash
+          run: echo "$HOME/firebase-tools/bin" >> "$GITHUB_PATH"

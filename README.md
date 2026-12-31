@@ -41,9 +41,11 @@ suite on the same ports. Stop the combined command with Ctrl+C to export local d
 
 ## 2. CI/CD
 
-The project is configured for **GitLab CI/CD** using the `.gitlab-ci.yml` file.
+The project is built, tested and deployed by **GitHub Actions** using `.github/workflows/ci.yml`: `main` goes to production, `develop` to staging.
 
-If you want to use a different CI/CD platform (such as GitHub Actions, Bitbucket Pipelines, or CircleCI), you will need to create your own configuration files. You can refer to the existing setup as a starting point, but some adjustments may be necessary.
+Settings come from two places. **Repository variables** hold what the shipped web app shows anyway; they appear in the job logs. **Keys and passwords** never go there: the Cloud Functions read them from one JSON object, the secret `GOOGLE_FUNCTIONS_ENV` in the GitHub environments `production` and `staging`.
+
+If you want to use a different CI/CD platform (such as GitLab CI, Bitbucket Pipelines, or CircleCI), you will need to create your own configuration files. You can refer to the existing setup as a starting point, but some adjustments may be necessary.
 
 ## 3. External Dependencies
 
@@ -85,7 +87,7 @@ Add these to:
 
 #### CI/CD Configuration
 
-Add these variables to GitLab CI/CD:
+Add these variables to the GitHub repository variables:
 
 - `ALGOLIA_APP_ID_DEV`
 - `ALGOLIA_SEARCH_ONLY_API_KEY_DEV`
@@ -160,13 +162,12 @@ Add these to:
 
 #### CI/CD Configuration
 
-Add these variables to GitLab CI/CD:
+Add these variables to the GitHub repository variables:
 
 - `GOOGLE_FIREBASE_WEB_CLIENT_ID_DEV`
 - `GOOGLE_FIREBASE_WEB_CLIENT_ID_PROD`
 - `GOOGLE_FIREBASE_WEB_API_KEY_DEV`
 - `GOOGLE_FIREBASE_WEB_API_KEY_PROD`
-- `GOOGLE_FIREBASE_DEPLOY_TOKEN`
 - `GOOGLE_FIREBASE_WEB_APP_ID_DEV`
 - `GOOGLE_FIREBASE_WEB_APP_ID_PROD`
 - `GOOGLE_FIREBASE_WEB_AUTH_DOMAIN_DEV`
@@ -181,6 +182,8 @@ Add these variables to GitLab CI/CD:
 - `GOOGLE_FIREBASE_WEB_MESSAGING_SENDER_ID_PROD`
 - `GOOGLE_FIREBASE_WEB_PROJECT_ID_DEV`
 - `GOOGLE_FIREBASE_WEB_PROJECT_ID_PROD`
+
+The deploys sign in with a service account key per environment: the secret `FIREBASE_DEPLOY_SA`.
 
 ---
 
@@ -249,7 +252,7 @@ Add these to:
 
 #### CI/CD Configuration
 
-For staging and production environments, add the following variables to GitLab CI/CD:
+For staging and production environments, add the following variables to the secret `GOOGLE_FUNCTIONS_ENV`:
 
 - `SIB_API_KEY`
 - `SIB_MARKETING_SERVICE_LIST_DEV`
@@ -294,7 +297,7 @@ Add this to:
 
 #### CI/CD Configuration
 
-For staging and production environments, add the following variable to GitLab CI/CD:
+For staging and production environments, add the following variable to the GitHub repository variables:
 
 - `SENTRY_DSN`
 
@@ -347,7 +350,7 @@ Add this to:
 
 #### CI/CD Configuration
 
-For staging and production environments, add the following variable to GitLab CI/CD:
+For staging and production environments, add the following variable to the secret `GOOGLE_FUNCTIONS_ENV`:
 
 - `PERPLEXITY_API_KEY`
 
@@ -420,43 +423,9 @@ Add this to:
 
 #### CI/CD Configuration (Staging & Production)
 
-For staging and production environments, add the following variable to **GitLab CI/CD**:
+For staging and production environments, add the following variable to the GitHub repository variables:
 
 - `NOTES_COLLABORATION_SERVER`
-
-### GitHub
-
-Alldone uses a repository mirror to **GitHub** to provide free public access to the codebase.  
-If you're setting up your own instance, you likely won't need this functionality.  
-However, if you wish to replicate your repository to GitHub, the integration is already configured and ready to use.
-
-You can learn more at [GitHub](https://github.com/).
-
----
-
-#### Local Environment Setup
-
-To run the app locally with GitHub integration, add the following variables:
-
-- `GITHUB_TOKEN`
-- `GITHUB_USER`
-
-Add these to:
-
-- `.env` (current environment)
-- `envs/env.develop`
-- `envs/env.master`
-
----
-
-#### CI/CD Configuration
-
-For staging and production environments, add the following variables to GitLab CI/CD:
-
-- `GITHUB_TOKEN`
-- `GITHUB_USER`
-
----
 
 ### Ipregistry
 
@@ -482,7 +451,7 @@ Add these to:
 
 #### CI/CD Configuration
 
-For staging and production environments, add the following variables to GitLab CI/CD:
+For staging and production environments, add the following variables to the secret `GOOGLE_FUNCTIONS_ENV`:
 
 - `IP_REGISTRY_API_KEY`
 
@@ -512,7 +481,7 @@ Add these to:
 
 #### CI/CD Configuration
 
-For staging and production environments, add the following variables to GitLab CI/CD:
+For staging and production environments, add the following variables to the GitHub repository variables:
 
 - `GIPHY_API_KEY_DEV`
 - `GIPHY_API_KEY_PROD`
@@ -694,7 +663,7 @@ Add these to:
 
 #### CI/CD Configuration
 
-Add these variables to GitLab CI/CD:
+Add these variables to the GitHub repository variables:
 
 - `CURRENT_ENVIORNMENT_DEV`
 - `CURRENT_ENVIORNMENT_PROD`

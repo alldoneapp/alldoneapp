@@ -285,7 +285,7 @@ fetch_marker() {
 
 commit_exists() {
     [ -n "${1:-}" ] || return 1
-    # An all-zero sha is how GitLab spells "there was no previous commit".
+    # An all-zero sha is how GitLab and GitHub spell "there was no previous commit".
     case "$1" in
         0000000000000000000000000000000000000000) return 1 ;;
     esac
@@ -297,7 +297,7 @@ commit_exists() {
 # history is complete, and every failure reads as "not an ancestor" (= deploy).
 is_ancestor() {
     g merge-base --is-ancestor "$1" "$2" >/dev/null 2>&1 && return 0
-    branch="${CI_DEFAULT_BRANCH:-master}"
+    branch="${CI_DEFAULT_BRANCH:-main}"
     for deepen in 1000 unshallow; do
         [ "$(g rev-parse --is-shallow-repository 2>/dev/null)" = "true" ] || return 1
         if [ "$deepen" = "unshallow" ]; then
@@ -364,7 +364,7 @@ verified_marker() {
         reject "the signed commit does not match the tagged one."
         return 1
     }
-    [ "$m_ref" = "${CI_DEFAULT_BRANCH:-master}" ] || {
+    [ "$m_ref" = "${CI_DEFAULT_BRANCH:-main}" ] || {
         reject "signed for ref '${m_ref}', not the default branch."
         return 1
     }
@@ -401,7 +401,7 @@ range_reaches_clone_boundary() {
 # Deepen the default branch until the range stops touching the boundary, as `is_ancestor`
 # does. Never fails: an incomplete range lists too much, which deploys.
 complete_range() {
-    branch="${CI_DEFAULT_BRANCH:-master}"
+    branch="${CI_DEFAULT_BRANCH:-main}"
     for deepen in 1000 unshallow; do
         [ "$(g rev-parse --is-shallow-repository 2>/dev/null)" = "true" ] || return 0
         range_reaches_clone_boundary "$1" || return 0
@@ -624,7 +624,12 @@ cmd_record() {
         marker_push_user="deploy-marker"
         MARKER_PUSH_TOKEN="$DEPLOY_MARKER_TOKEN"
     elif [ -n "${CI_JOB_TOKEN:-}" ]; then
-        marker_push_user="gitlab-ci-token"
+        # GitHub's job token authenticates as x-access-token, GitLab's as gitlab-ci-token.
+        if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+            marker_push_user="x-access-token"
+        else
+            marker_push_user="gitlab-ci-token"
+        fi
         MARKER_PUSH_TOKEN="$CI_JOB_TOKEN"
     else
         [ "$CMD" != "functions-begin" ] || die "Cannot record Functions attempt without a marker token."
@@ -656,7 +661,7 @@ cmd_record() {
     if [ "$TARGET" = "web-full-tests" ]; then
         # Annotated tags carry the validation time, not the source commit time.
         # A superseded full run must not move this marker backwards.
-        latest="$(g ls-remote origin "refs/heads/${CI_DEFAULT_BRANCH:-master}" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+        latest="$(g ls-remote origin "refs/heads/${CI_DEFAULT_BRANCH:-main}" 2>/dev/null | awk 'NR == 1 { print $1 }')"
         if [ "$latest" != "$CI_COMMIT_SHA" ]; then
             log "not recording full-suite time for an unverified or superseded commit."
             return 0
@@ -705,7 +710,8 @@ cmd_record() {
         # Not fatal: the deploy itself succeeded. The next pipeline will simply compare
         # against the older marker and redeploy this range, which is wasteful but correct.
         log "WARNING: could not push ${ref}. The deploy succeeded; the next pipeline will"
-        log "         redeploy this range. For CI_JOB_TOKEN, enable Settings > CI/CD >"
+        log "         redeploy this range. On GitHub the job needs 'permissions: contents: write'."
+        log "         On GitLab, for CI_JOB_TOKEN, enable Settings > CI/CD >"
         log "         Job token permissions > Allow Git push requests to the repository."
         log "         For DEPLOY_MARKER_TOKEN, check write_repository and tag protection."
     fi

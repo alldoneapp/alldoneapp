@@ -181,17 +181,20 @@ Older plans and audits also live in the repo root (`*_PLAN.md`, `TYPESENSE_MIGRA
   next to their code. Firebase mocks in `__mocks__/`. Maintain 10% coverage thresholds.
 - A new dependency that throws `Unexpected token 'export'` in tests belongs in
   `transformIgnorePatterns` (package.json).
-- CI's `test:web:changed` excludes `functions/`; run the functions suite locally before pushing
+- CI's web tests exclude `functions/`; run the functions suite locally before pushing
   anything under `functions/`. When a test double stops matching what the code reads, fix it and
   check the still-green cases are not green for the wrong reason.
 
 ## Environment and deployment
 
 - `.env` (local only), `envs/env.develop`, `envs/env.master`, `env_functions*.json`; secrets live in
-  GitLab CI/CD variables.
-- GitLab CI (`.gitlab-ci.yml`): `develop` deploys to staging (`alldonestaging`), `master` to
-  production (`alldonealeph`). Staging deploys only from `develop`.
-- Firestore rules are live only after `deploy:firestore:rules:production` publishes them; Storage
+  the GitHub environments `production` and `staging`.
+- GitHub Actions (`.github/workflows/ci.yml`): `develop` deploys to staging (`alldonestaging`),
+  `main` to production (`alldonealeph`). Staging deploys only from `develop`. Nothing deploys
+  unless the repository variable `DEPLOYS_ENABLED` is `true`; until then GitLab (`master`) does.
+- That GitHub repository (`alldoneapp/alldoneapp`) is public: branches, commit messages, pull request
+  texts and job logs too. No customer names, personal data or keys in any of them.
+- Firestore rules are live only after the job `deploy-firestore-rules` publishes them; Storage
   rules are published by hand through the Rules API. (`ci-cd.md`, `rules-and-access.md`)
 
 ## External Services
