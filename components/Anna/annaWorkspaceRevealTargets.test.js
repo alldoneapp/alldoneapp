@@ -2,7 +2,7 @@ import {
     findWorkspaceObject,
     scrollWorkspaceContainer,
     scrollWorkspaceObject,
-    workspaceContentTop,
+    workspaceCentredScrollTop,
     workspaceObjectRect,
 } from './annaWorkspaceRevealTargets'
 const change = { type: 'task', projectId: 'p1', objectId: 't1' }
@@ -24,7 +24,10 @@ beforeEach(() => {
     root.getBoundingClientRect = () => bounds(400, 60, 600, 600)
     scroller.getBoundingClientRect = () => bounds(420, 80, 560, 560)
     row.getBoundingClientRect = () => bounds(440, 1400, 520, 60)
-    Object.defineProperties(scroller, { clientHeight: { value: 560 }, scrollHeight: { value: 2000 } })
+    Object.defineProperties(scroller, {
+        clientHeight: { value: 560 },
+        scrollHeight: { value: 2000, configurable: true },
+    })
     scroller.scrollTo = jest.fn()
 })
 afterEach(() => {
@@ -67,11 +70,17 @@ it('centres a row that is already in view when asked to (the header’s focus ta
     expect(scrollWorkspaceObject(row, root, false, { center: true })).toEqual([scroller])
     expect(nativeScroll).toHaveBeenCalledWith({ top: 170, left: 0, behavior: 'smooth' })
 })
-it('places a row in its scroller’s content, which scrolling does not change', () => {
-    expect(workspaceContentTop(row, root)).toBe(1320)
+it('tells how far to scroll to centre a row, which scrolling does not change', () => {
+    expect(workspaceCentredScrollTop(row, root)).toBe(1070)
     scroller.scrollTop = 300
     row.getBoundingClientRect = () => bounds(440, 1100, 520, 60)
-    expect(workspaceContentTop(row, root)).toBe(1320)
+    expect(workspaceCentredScrollTop(row, root)).toBe(1070)
+})
+it('tells it for a last row only as far as the content below allows, and more once that has arrived', () => {
+    row.getBoundingClientRect = () => bounds(440, 2000, 520, 60)
+    expect(workspaceCentredScrollTop(row, root)).toBe(1440)
+    Object.defineProperty(scroller, 'scrollHeight', { value: 2200 })
+    expect(workspaceCentredScrollTop(row, root)).toBe(1640)
 })
 it('honors reduced motion, and plans nested scrolling without double-counting the inner movement', () => {
     root.style.overflowY = 'auto'

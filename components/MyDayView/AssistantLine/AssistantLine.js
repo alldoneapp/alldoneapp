@@ -11,8 +11,22 @@ import AssistantLineSkeleton from './AssistantLineSkeleton'
 import { useProjectSectionAccent } from '../../TaskListView/TaskHierarchy'
 import { AnnaSidebarCloseContext } from '../../Anna/AnnaChatNavigationContext'
 import { useProjectScopeAssistantSwitch } from './useAllProjectsAssistantLine'
+import useAssistantLineHidden from './useAssistantLineHidden'
 
-export default function AssistantLine({
+/** The line of every board and section; nothing of it is mounted where Home opens the assistant. */
+export default function AssistantLine(props) {
+    if (!useAssistantLineHidden()) return <VisibleAssistantLine {...props} />
+    // The assistant board's edit pencil is not a chat control, so it stays reachable.
+    return props.showEditAssistantButton ? <EditControls onEditAssistant={props.onEditAssistant} /> : null
+}
+
+const EditControls = ({ onEditAssistant }) => (
+    <View style={localStyles.editControls}>
+        <EditAssistantButton onPress={onEditAssistant} style={localStyles.editButton} />
+    </View>
+)
+
+function VisibleAssistantLine({
     showLastComment = true,
     removeBottomSpace = false,
     useAssistantProjectContext = true,
@@ -113,11 +127,7 @@ export default function AssistantLine({
                 />
             </View>
             {/* The assistant board's edit pencil is not a chat control, so it stays reachable. */}
-            {sidebarChatVisible && showEditAssistantButton && (
-                <View style={localStyles.sidebarModeControls}>
-                    <EditAssistantButton onPress={onEditAssistant} style={localStyles.sidebarModeEditButton} />
-                </View>
-            )}
+            {sidebarChatVisible && showEditAssistantButton && <EditControls onEditAssistant={onEditAssistant} />}
             {showLastComment && (
                 <LastCommentArea
                     withTopMargin={!sidebarChatVisible}
@@ -172,14 +182,14 @@ const localStyles = StyleSheet.create({
         paddingTop: 12,
         paddingBottom: 12,
     },
-    sidebarModeControls: {
+    editControls: {
         flexDirection: 'row',
         marginTop: 8,
     },
     hidden: {
         display: 'none',
     },
-    sidebarModeEditButton: {
+    editButton: {
         borderRadius: 14,
         backgroundColor: colors.Grey300,
     },
