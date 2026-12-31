@@ -1,4 +1,4 @@
-import { findWorkspaceObject, scrollWorkspaceObject, workspaceContentTop } from './annaWorkspaceRevealTargets'
+import { findWorkspaceObject, scrollWorkspaceObject, workspaceCentredScrollTop } from './annaWorkspaceRevealTargets'
 
 // The person taking over the list: from then on it never moves under them.
 const TAKEOVER_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown']
@@ -8,8 +8,8 @@ const TAKEOVER_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown']
  * task's row, which mounts some time after the navigation, and scrolls Alldone to it (only inside
  * Alldone, like the assistant's reveal), centred even when the row is already in view: the person
  * asked to see it. The list keeps loading after that (sections above the row arrive later and push
- * it down), so it keeps the row centred until its place in the list has held still for `settle` ms,
- * at most `follow` ms. It stops as soon as the person scrolls, clicks or types in Alldone, gives up
+ * it down, and only what arrives below it gives the last rows the room to be centred), so it keeps the
+ * row centred until that scroll position has held still for `settle` ms, at most `follow` ms. It stops as soon as the person scrolls, clicks or types in Alldone, gives up
  * when the row does not show within `timeout`, and returns a cancel function for a newer click or an
  * unmount.
  */
@@ -37,7 +37,7 @@ export function scrollToTaskWhenShown(
         const now = Date.now()
         const node = root && findWorkspaceObject(root, { type: 'task', objectId: taskId, projectId })
         if (node) {
-            const top = workspaceContentTop(node, root)
+            const top = workspaceCentredScrollTop(node, root)
             if (lastTop === null || Math.abs(top - lastTop) > 4) {
                 scrollWorkspaceObject(node, root, reducedMotion, { center: true })
                 lastTop = top
