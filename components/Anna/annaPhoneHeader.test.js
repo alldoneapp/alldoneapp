@@ -29,7 +29,7 @@ describe('the task pill in the top bars', () => {
         expect(css).not.toMatch(/\.anna-(strip|phone)-tasks \.anna-focus/)
     })
 
-    it('reduces the focus task’s project to its dot early, and drops the icons only in a phone’s bar', () => {
+    it('reduces the focus task’s project to its dot early, and drops the icon only in a phone’s bar', () => {
         const start = css.indexOf('@container anna-tasks (max-width: 360px) {')
         expect(start).toBeGreaterThan(-1)
         const narrow = css.slice(start, css.indexOf('\n}\n', start))
@@ -37,11 +37,11 @@ describe('the task pill in the top bars', () => {
         const project = rule('.anna-shell .anna-focus .anna-focus-pill .anna-focus-task-project', narrow)
         expect(project).toMatch(/background:\s*transparent;/)
         expect(narrow).toMatch(/\.anna-focus-task-project-name\s*\{\s*display:\s*none;/)
-        expect(narrow).not.toMatch(/anna-focus-chevron/)
+        expect(narrow).not.toMatch(/\.anna-focus-task > div/)
         const phoneStart = css.indexOf('@container anna-tasks (max-width: 260px) {')
         expect(phoneStart).toBeGreaterThan(start)
         const phone = css.slice(phoneStart, css.indexOf('\n}\n', phoneStart))
-        expect(phone).toMatch(/\.anna-focus-chevron,[^{]*\{\s*display:\s*none;/)
+        expect(phone).toMatch(/\.anna-focus-task > div:has\([^{]*\{\s*display:\s*none;/)
         // Elsewhere a share of the bar's side, so a long project name leaves the task its room.
         expect(rule('.anna-focus-task-project')).toMatch(/max-width:\s*min\(160px, 33cqi\);/)
     })

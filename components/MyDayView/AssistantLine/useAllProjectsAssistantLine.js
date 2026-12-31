@@ -179,10 +179,10 @@ const useAllProjectsAssistantGroups = ({ enabled = true } = {}) => {
  * selection state of its own — any OTHER choice means leaving the home page for that assistant's
  * project, which is where the per-project selection then lives.
  */
-export const useAllProjectsAssistantLine = () => {
+export const useAllProjectsAssistantLine = ({ enabled = true } = {}) => {
     const defaultProjectId = useSelector(state => state.loggedUser?.defaultProjectId)
     const defaultAssistant = useSelector(state => state.defaultAssistant)
-    const groups = useAllProjectsAssistantGroups()
+    const groups = useAllProjectsAssistantGroups({ enabled })
     const switchToProjectWithAssistant = useSwitchToProjectWithAssistant()
 
     const activeAssistantId = defaultAssistant?.uid || null

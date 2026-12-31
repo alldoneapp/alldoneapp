@@ -52,8 +52,7 @@ export function scrollWorkspaceObject(node, root, reducedMotion = false, { cente
         const box = { top: original.top - offset, bottom: original.bottom - offset, height: original.height }
         const pane = parent.getBoundingClientRect()
         if (!center && box.top >= pane.top + 32 && box.bottom <= pane.bottom - 16) continue
-        const target = parent.scrollTop + box.top - pane.top - Math.max(32, (parent.clientHeight - box.height) / 2)
-        const top = Math.max(0, Math.min(parent.scrollHeight - parent.clientHeight, target))
+        const top = centredScrollTop(box, parent)
         if (Math.abs(top - parent.scrollTop) > 1) {
             offset += top - parent.scrollTop
             scrollWorkspaceContainer(parent, top, reducedMotion)
@@ -63,14 +62,21 @@ export function scrollWorkspaceObject(node, root, reducedMotion = false, { cente
     return scrolling
 }
 
-// Where the row sits in the content of its nearest scroller inside Alldone: unlike its place on
-// screen, scrolling does not change it, so a change means the content above it moved.
-export function workspaceContentTop(node, root) {
-    const top = node.getBoundingClientRect().top
+const centredScrollTop = (box, scroller) => {
+    const pane = scroller.getBoundingClientRect()
+    const target = scroller.scrollTop + box.top - pane.top - Math.max(32, (scroller.clientHeight - box.height) / 2)
+    return Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, target))
+}
+
+// How far the row's nearest scroller inside Alldone has to be scrolled to centre it, as far as its content
+// allows. Scrolling does not change it, so a change means that content above the row moved it, or that content
+// below it arrived and made room to centre it.
+export function workspaceCentredScrollTop(node, root) {
+    const box = node.getBoundingClientRect()
     for (let parent = node.parentElement; parent && root.contains(parent); parent = parent.parentElement) {
-        if (scrollsVertically(parent)) return top - parent.getBoundingClientRect().top + parent.scrollTop
+        if (scrollsVertically(parent)) return centredScrollTop(box, parent)
     }
-    return top
+    return 0
 }
 
 export function workspaceObjectRect(node, root) {

@@ -84,7 +84,7 @@ async function run(browser, { name, viewport, taskId, main, meetings, pill, noFo
     await tasksPill.waitFor()
     const pillText = await tasksPill.innerText()
     if (pill) {
-        await tasksPill.hover()
+        await tasksPill.press('ArrowDown')
         await page.getByTestId('anna-tasks-preview').waitFor()
         await page.waitForTimeout(400)
         await page.screenshot({ path: path.join(SHOTS, `${name}-1-preview.png`) })

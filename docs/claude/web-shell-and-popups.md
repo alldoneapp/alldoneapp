@@ -266,7 +266,7 @@ mode is unchanged — there the guard IS the outside-click dismissal. Pinned by
 and `browser-tests/modalsheet` (real Chromium: touch grace timing, focused-input Escape,
 nested LIFO, scroll lock).
 
-**The assistant line (2026-11-13 layout).** `AssistantOptions` is a compact header (32px avatar,
+**The assistant line (2026-11-13 layout; only in the app mode since 2026-12-31, see "The saved home mode").** `AssistantOptions` is a compact header (32px avatar,
 the assistant's name, "How can I help?") above ONE composer box: a multi-line field (two lines at
 rest, six before it scrolls, `assistantInputLayout.js`) with a toolbar under it — + and **Templates**
 ("Vorlagen", the all-projects pre-configured task picker, current assistant listed first) on the
@@ -724,6 +724,13 @@ notes below.
   chat) in the desktop strip (`showName`), only the avatar in the phone bars and the Duo's glass
   capsules, which have 40px for it. The house stays in the app mode, outside AnnaShell and until the
   assistants are loaded. Pinned by `HomeButton.test.js`.
+- **Where Home opens the assistant, the app shows no assistant line and no Last comment** (Karsten,
+  2026-12-31): one writes to the assistant in its chat. `useAssistantLineHidden` reads `getHomeMode`, so an
+  account without a saved mode has no line either; in the app mode and for anonymous visitors nothing changed.
+  It applies in every section, on every device and in Both. `AssistantLine` then mounts nothing (no composer,
+  no rage crosshair) but the assistant board's edit pencil; `AllProjectsAssistantLine` leaves the 8px that
+  complete the All projects line's gap and does not load all projects' assistants for its switch. Pinned by
+  `AssistantLine.test.js` and `AllProjectsAssistantLine.test.js`.
 - **Clearing the last unread messages** of the Chats list leads to the same mode (AT-3380): the chat alone,
   or the task list visited last (`annaHomeBridge.js`, `email.md`).
 - **App start**: at a root URL (`/`, login, onboarding, payment return) without an explicit layout the
@@ -733,11 +740,11 @@ notes below.
   (AnnaShell's phone bar has no menu button, `showMenu={false}`), so the ways to the app there are the
   task pill, the round button over the chat and, for app-first people, Home.
 - **One pill for "Tasks today" and the focus task** (`AnnaFocusTask`, 2026-12-28): focus icon, project
-  tag, task name, the number of open tasks today, chevron; "Tasks today" without a focus task. **The mouse
-  over it unfolds the preview, a click goes straight to All projects** (Karsten, same day; the click
-  used to open the preview), **and scrolls to the focus task it shows** (AT-3403, below). It opens after 120ms and closes 250ms after the mouse left both. A tap
-  has no hover, so on touch it always goes to the list and the chevron is hidden (`hover: none`); from the
-  keyboard the arrow down opens the preview. The preview `AnnaTasksPreview`: the focus task and the next five tasks (without a focus task the
+  tag, task name, the number of open tasks today; "Tasks today" without a focus task. **A click or tap goes
+  straight to All projects and scrolls to the focus task it shows** (AT-3403, below). **The mouse over it does
+  nothing** (Karsten, 2026-12-31; until then it unfolded the preview), so the pill has no chevron either. Only
+  from the keyboard the arrow down still opens the preview, which is the one place with the buttons to pick or
+  swap the focus task. The preview `AnnaTasksPreview`: the focus task and the next five tasks (without a focus task the
   first five), the buttons to pick a focus task or another one, and "Show all" (`goHome`). A task
   there opens in the list at its row (below) and leaves the focus task alone.
     - **A tap never changes the focus task (AT-3440, 2026-12-31).** Until then a task tapped here or in the iOS
@@ -751,7 +758,7 @@ notes below.
       `MainSectionGoalExit.test.js`, `CalendarSection.test.js`, `OpenTasksViewAllProjects.test.js`,
       `focusControls.test.js` and `browser-tests/at3440` (the real list).
     - **The pill leads to its focus task (AT-3403, 2026-12-29).** The first version opened only the list
-      (`onShowAll`) and left the scroll to the preview's rows, which need a mouse, so on iOS nothing ever scrolled.
+      (`onShowAll`) and left the scroll to the preview's rows, which needed a mouse, so on iOS nothing ever scrolled.
       Now a click or tap calls `onOpen` with the focus task, on touch and desktop alike (decided with Karsten).
       Only the list opens without a settled focus task (none, not loaded, done, another one being searched) and
       from "Show all". Pinned by `AnnaFocusTask.test.js` and `browser-tests/at3403` (iPhone sizes, Duo, desktop;
@@ -988,9 +995,11 @@ scrolls the list to the task once its row is there (`scrollToTaskWhenShown` in
 `scrollWorkspaceObject`, so only Alldone scrolls; on a phone the assistant line pushes the task below
 the fold). It centres the row even when it is already in view (`center: true`; the reveal leaves a
 visible row alone, which on production left the focus task low on the screen, 2026-11-16), and keeps
-it centred while sections above it still load: it re-centres whenever the row's place in its
-scroller's content (`workspaceContentTop`, which scrolling does not change) moves, until that has held
-still for 1s (at most 5s), and stops at once when the person scrolls, clicks or types in Alldone. The link's own target is the task, for a modified click (a new tab); it carries
+it centred while the list still loads: it re-centres whenever the scroll position that centres the row
+(`workspaceCentredScrollTop`, which scrolling does not change) moves, until that has held
+still for 1s (at most 5s). That position is capped by the content's height, so it also moves when content
+arrives only below one of the last rows (2026-12-31: following the row's own place missed that and left the
+row below the fold once the assistant line was gone; `browser-tests/at3440`). It stops at once when the person scrolls, clicks or types in Alldone. The link's own target is the task, for a modified click (a new tab); it carries
 `data-anna-open-in-app`, which `interceptLink` skips, so it never opens on the screen below the chat's row. With none (or a stale or done one) it offers
 "Get a focus task", which runs `pickNewFocusTask` in `tasksFirestore.js`:
 the same `findAndSetNewFocusedTask` pick as after completing the focus task, under `awaitWriteAck`,
