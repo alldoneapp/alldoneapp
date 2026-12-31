@@ -368,6 +368,8 @@ claude-code-config.json
 
 # Firebase emulator data
 ./firestore-data
+# Emulator exports hold local data; this repository is public.
+firebase-export-*/
 /firestore-data
 .firebase/
 
