@@ -367,8 +367,8 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   `sectionValues`, shortcuts keep their numbers, a bottom sheet on a phone). Room for More is kept
   only when something overflows. Decided with the user: the selected option is marked by accent
   icon, `Text01` label and a blue underline; when it is in the menu, More shows its icon and name
-  ("Wiki ▾") marked the same way, never swapped into the inline order; on a phone the row has its
-  own full-width line above the toggle, centred while everything fits.
+  ("Wiki ▾") marked the same way, never swapped into the inline order. On a phone the row looks
+  different since AT-3447 (below).
     - **Fit from measurement, not breakpoints**: hidden copies of every option, of "More" and of More
       showing each option's name are measured with `onLayout` (ResizeObserver in RNW), so the group
       follows its row and its labels (language, selection) without a window resize;
@@ -386,7 +386,23 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
       `browser-tests/at3219` measures every width, language and mode in Chromium, plus resize, language
       switch, keyboard and the phone sheet. It replaced `at3123` / `at3155`, which measured the old
       name-and-arrow title.
-- **Card outline in the selected option's fill (AT-3312, 2026-12-17)**: the "Anna on top" card's
+- **Icon tabs on a phone (AT-3447, 2026-12-31)**: in the phone layout (`useMobileLayout`) there is no
+  card and no outline. `SectionInlineGroup` (`compact`) draws icon tabs: only the current section has
+  its name, the others are 40px icon buttons, More is "…". Decided with the user from mockups.
+    - Order `PHONE_SECTION_OPTIONS`: Artifacts before Chats, and never more than
+      `ICON_TABS_MAX_INLINE` (5) inline, so Chats and Wiki are always in "…". Without that cap the
+      icons moved with the length of the current section's name. A row with room for every name (a
+      wide phone layout, about 700px) still shows them all.
+    - Colours: `Primary100` on `UtilityBlue100` in All projects, `Text01` on the project's
+      `PROJECT_ITEM_ACTIVE` in a project. No open count on the tab: the filter below says it.
+    - The section's toggle is a line of text ("Open 23 Workflow 0 Done 10"), not the pill. The
+      header sets `ToggleVariantContext` (`MultiToggleSwitch/toggleVariant.js`), `MultiToggleSwitch`
+      then draws `TextOptions` and ignores the caller's centring `containerStyle`; the shortcut stays.
+      Every other `MultiToggleSwitch` in the app keeps the pill. `ChatsSwitchableTagContainer` uses
+      the same line there, with its unread tags.
+    - Tabs start and end with the line above (`belowLine`: 12px below it). `browser-tests/at3447`
+      measures it for every section, language and mode at 288 to 398px.
+- **Card outline in the selected option's fill (AT-3312, 2026-12-17; desktop only since AT-3447)**: the "Anna on top" card's
   border is `SECTION_NAV_OUTLINE_WIDTH` (3px) wide and drawn in `selectedTabBackgroundColor`, the same
   JS value `SectionInlineGroup` fills the selected option (or More) with: `colors.Grey200` in All
   projects, the project's `PROJECT_ITEM_ACTIVE` in a project (both theme tokens, so dark mode follows).

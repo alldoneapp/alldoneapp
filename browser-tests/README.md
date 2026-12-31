@@ -838,11 +838,11 @@ node browser-tests/at3235/run.js   # AT3235_VARIANTS=real,a,b,c AT3235_REPORT_ON
 
 Real `MainSectionTabsHeader` ('sectionsTop') with its `SectionInlineGroup`, `AppPopover` and
 section picker, beside a fixed-size stand-in for the Open / Done toggle, at 1100, 720 and 560 px
-(desktop row), 358 and 272 px (phone) and 200 px, in de/en/es, dark and light, with Tasks and with
+(desktop row; the phone's tabs are `at3447`), in de/en/es, dark and light, with Tasks and with
 Wiki selected. Per layout: the inline options are the leading ones in order, none cut or
 overlapping, More exactly when something overflows, no further option would fit (from the measured
 widths), the selection is marked inline or on More with its name, the group stays left of the
-toggle and the toggle keeps its size; on a phone the group has its own row above the toggle. Then a
+toggle and the toggle keeps its size. Then a
 host resize and an en→de switch on the same mount, the keyboard (Tab, Enter, Space, menu focus,
 Up/Down, Escape, shortcut 7) and the phone bottom sheet. The page loads the app's
 `flex-basis: auto !important` reset. Replaces `at3123` / `at3155` (the old name-and-arrow title).
@@ -854,7 +854,7 @@ node browser-tests/at3219/run.js [screenshotDir]
 ### `at3312/` — the "Anna on top" card outlined in the selected option's fill
 
 Real `MainSectionTabsHeader` ('sectionsTop') beside a fixed-size Followed / All stand-in, at 1100 px
-(desktop) and 358 px (phone), light and dark, in All projects and in a yellow, red and default
+(desktop; the phone has no card since AT-3447), light and dark, in All projects and in a yellow, red and default
 project. Asserts that all four sides of the card's border compute to exactly the selected option's
 (or More's) background colour, carry the identical colour token in their DOM style (e.g.
 `var(--ad-Grey200)` on both) and are 3px solid; then switches All projects → yellow → red →
@@ -864,6 +864,18 @@ with a geometry dump taken on the base branch (`--dump`), which must be identica
 
 ```bash
 node browser-tests/at3312/run.js [screenshotDir] [--dump file] [--baseline file]
+```
+
+### `at3447/` — the phone's icon tabs and the text filter below them
+
+Real `RootSectionNavigation` with every section's own toggle on the real store, below a stand-in for
+the All projects line, at 288 to 398 px in de/en/es, light and dark. Per section: one row inside the
+line's width, tabs at least 40x40, only the current section named and never cut, accessible names, no
+card, and the filter as a left-aligned line of named options. Then the height, taps on a tab, a filter
+option and a section out of the "…" sheet, a wide phone layout and the unchanged desktop card.
+
+```bash
+node browser-tests/at3447/run.js [screenshotDir]
 ```
 
 ### `at3251/` — live recording waveform on an iPhone-sized screen

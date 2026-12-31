@@ -3,7 +3,7 @@
  *
  * jsdom resolves no CSS, so the jest suite can only pin that the card and the selected option get the
  * same JS value. This checks what the browser paints, with the app's real colour tokens, in light and
- * dark mode, on desktop and on a phone:
+ * dark mode, on desktop (the phone has no card since AT-3447):
  * - all four sides of the card's outline have exactly the computed colour of the selected option's fill,
  *   in All Projects and in each project, and again after switching projects on the same mount;
  * - the outline is SECTION_NAV_OUTLINE_WIDTH wide;
@@ -50,10 +50,7 @@ html,body,#root{margin:0;padding:0;box-sizing:border-box}
 </style></head>
 <body><div id="root"></div><script src="/harness.js"></script></body></html>`
 
-const LAYOUTS = [
-    { name: 'desktop', viewportWidth: 1440, containerWidth: 1100 },
-    { name: 'phone-390', viewportWidth: 390, containerWidth: 358 },
-]
+const LAYOUTS = [{ name: 'desktop', viewportWidth: 1440, containerWidth: 1100 }]
 const MODES = ['light', 'dark']
 // -1 is All Projects; then the yellow ("DCDS" of the task screenshot), red and default blue projects.
 const CONTEXTS = [
@@ -228,7 +225,7 @@ async function main() {
                 seen.join(' | ')
             )
 
-            // A selection that sits in the More menu on a phone: More carries the fill, the outline follows.
+            // A selection that sits in the More menu: More carries the fill, the outline follows.
             const wiki = await page.evaluate(args => window.__render(args), {
                 mode,
                 viewportWidth: layout.viewportWidth,

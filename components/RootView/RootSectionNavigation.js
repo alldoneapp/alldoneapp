@@ -127,22 +127,23 @@ export default function RootSectionNavigation({ useOuterMargins = true }) {
     return (
         <View
             style={[
-                useOuterMargins ? localStyles.container : localStyles.containerInProject,
+                useOuterMargins && localStyles.container,
                 useOuterMargins &&
                     (smallScreenNavigation
                         ? localStyles.containerMobile
                         : isMiddleScreen && localStyles.containerTablet),
             ]}
         >
-            <MainSectionTabsHeader showSectionToggle={true} renderSectionToggle={renderSectionToggle} />
+            <MainSectionTabsHeader
+                showSectionToggle={true}
+                renderSectionToggle={renderSectionToggle}
+                belowLine={!useOuterMargins}
+            />
         </View>
     )
 }
 
 const localStyles = StyleSheet.create({
-    containerInProject: {
-        paddingHorizontal: 8,
-    },
     container: {
         marginHorizontal: CONTENT_MARGIN,
     },

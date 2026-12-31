@@ -13,6 +13,15 @@ const FIT_EPSILON = 0.5
 
 export const SECTION_OPTION_ICON_SIZE = 16
 
+// AT-3447: the phone's icon tabs. A tab without its name is a square touch target of this size.
+export const ICON_TAB_SIZE = 40
+export const ICON_TAB_ICON_SIZE = 22
+// Icon tabs spread over the row; past this width they would drift apart, so the row stops growing.
+export const ICON_TABS_MAX_WIDTH = 440
+// The rest stays in "…" even when its icons would fit: that depends on how long the current section's
+// name is, and the icons must not move when another section is picked.
+export const ICON_TABS_MAX_INLINE = 5
+
 /**
  * AT-3219: how many of the leading options fit inline before the More control.
  *
@@ -22,14 +31,22 @@ export const SECTION_OPTION_ICON_SIZE = 16
  * length. When every option fits there is no More control and the answer is the option count. The
  * result can be 0 on a very narrow row, which then shows only the More control.
  */
-export function computeInlineCount({ itemWidths, availableWidth, moreWidth, moreActiveWidth, selectedIndex = -1 }) {
+export function computeInlineCount({
+    itemWidths,
+    availableWidth,
+    moreWidth,
+    moreActiveWidth,
+    selectedIndex = -1,
+    maxInline = Infinity,
+}) {
     const count = itemWidths.length
     const total = itemWidths.reduce((sum, width) => sum + width, 0)
-    if (total <= availableWidth + FIT_EPSILON) return count
+    if (count <= maxInline && total <= availableWidth + FIT_EPSILON) return count
 
     let used = total
     for (let inline = count - 1; inline >= 0; inline--) {
         used -= itemWidths[inline]
+        if (inline > maxInline) continue
         const selectedOverflows = selectedIndex >= inline
         const more = selectedOverflows ? moreActiveWidth : moreWidth
         if (used + more <= availableWidth + FIT_EPSILON) return inline
@@ -49,7 +66,9 @@ function OptionFace({
     hovered,
     withArrow,
     compact,
+    iconOnly,
     shrinkable,
+    selectedColor = colors.Text01,
     selectedBackgroundColor,
     countBadgeBackgroundColor,
     countBadgeTextColor,
@@ -60,6 +79,7 @@ function OptionFace({
             style={[
                 localStyles.face,
                 compact && localStyles.faceCompact,
+                iconOnly && localStyles.faceIconOnly,
                 hovered && !selected && localStyles.faceHovered,
                 selected && localStyles.faceSelected,
                 selected && selectedBackgroundColor && { backgroundColor: selectedBackgroundColor },
@@ -69,17 +89,25 @@ function OptionFace({
             {!!icon && (
                 <Icon
                     name={icon}
-                    size={SECTION_OPTION_ICON_SIZE}
-                    color={selected ? colors.Text01 : colors.Text03}
-                    style={localStyles.icon}
+                    size={compact ? ICON_TAB_ICON_SIZE : SECTION_OPTION_ICON_SIZE}
+                    color={selected ? selectedColor : colors.Text03}
+                    style={iconOnly ? undefined : localStyles.icon}
                 />
             )}
-            <Text
-                style={[localStyles.label, selected && localStyles.labelSelected, shrinkable && localStyles.shrinkable]}
-                numberOfLines={1}
-            >
-                {label}
-            </Text>
+            {!iconOnly && (
+                <Text
+                    style={[
+                        localStyles.label,
+                        compact && localStyles.labelCompact,
+                        selected && localStyles.labelSelected,
+                        selected && { color: selectedColor },
+                        shrinkable && localStyles.shrinkable,
+                    ]}
+                    numberOfLines={1}
+                >
+                    {label}
+                </Text>
+            )}
             {showCount && (
                 <View
                     style={[
@@ -99,7 +127,7 @@ function OptionFace({
                 <Icon
                     name="chevron-down"
                     size={16}
-                    color={selected ? colors.Text01 : colors.Text03}
+                    color={selected ? selectedColor : colors.Text03}
                     style={localStyles.arrow}
                 />
             )}
@@ -116,6 +144,10 @@ function OptionFace({
  * Widths come from hidden copies of the options measured with onLayout, which follows the row and
  * every label (language, selection) through ResizeObserver, so this reacts to the real row width and
  * not to viewport breakpoints.
+ *
+ * AT-3447: on a phone (`compact`) a row too narrow for every name shows icon tabs instead: only the
+ * selected option has its name, the others are their icon, and More is "…". That keeps five sections
+ * one tap away where names left room for two. A row with room for every name still shows them all.
  */
 export default function SectionInlineGroup({
     options,
@@ -124,6 +156,7 @@ export default function SectionInlineGroup({
     disabled,
     compact,
     smallScreen,
+    selectedColor = colors.Text01,
     selectedBackgroundColor = colors.Grey200,
     countBadgeBackgroundColor = colors.Primary100,
     countBadgeTextColor = '#ffffff',
@@ -144,11 +177,21 @@ export default function SectionInlineGroup({
         setWidths(current => (current[key] === width ? current : { ...current, [key]: width }))
     }, [])
 
-    const itemWidths = options.map(option => widths[`option:${option.value}`])
-    const moreWidth = widths['more:idle']
-    const moreActiveWidth = selectedOption ? widths[`more:${selectedOption.value}`] : moreWidth
+    const namedWidths = options.map(option => widths[`option:${option.value}`])
+    const namedMoreWidth = widths['more:idle']
+    const moreActiveWidth = selectedOption ? widths[`more:${selectedOption.value}`] : namedMoreWidth
     const measured =
-        rowWidth != null && itemWidths.every(width => width != null) && moreWidth != null && moreActiveWidth != null
+        rowWidth != null &&
+        namedWidths.every(width => width != null) &&
+        namedMoreWidth != null &&
+        moreActiveWidth != null
+
+    const iconTabs =
+        !!compact && measured && namedWidths.reduce((sum, width) => sum + width, 0) > rowWidth + FIT_EPSILON
+    const itemWidths = iconTabs
+        ? namedWidths.map((width, index) => (index === selectedIndex ? width : ICON_TAB_SIZE))
+        : namedWidths
+    const moreWidth = iconTabs ? ICON_TAB_SIZE : namedMoreWidth
 
     const inlineCount = measured
         ? computeInlineCount({
@@ -157,6 +200,7 @@ export default function SectionInlineGroup({
               moreWidth,
               moreActiveWidth,
               selectedIndex,
+              maxInline: iconTabs ? ICON_TABS_MAX_INLINE : undefined,
           })
         : 0
     const inlineOptions = options.slice(0, inlineCount)
@@ -234,7 +278,7 @@ export default function SectionInlineGroup({
 
             {measured && (
                 <View
-                    style={[localStyles.visibleRow, compact && localStyles.visibleRowCompact]}
+                    style={[localStyles.visibleRow, iconTabs && localStyles.visibleRowIconTabs]}
                     testID="section-inline-options"
                 >
                     {inlineOptions.map(option => {
@@ -252,7 +296,7 @@ export default function SectionInlineGroup({
                                 accessibilityLabel={translate(option.text)}
                                 aria-current={selected ? 'page' : undefined}
                                 testID={`section-option-${option.value}`}
-                                style={localStyles.touchable}
+                                style={[localStyles.touchable, iconTabs && localStyles.touchableIconTab]}
                             >
                                 <OptionFace
                                     icon={option.icon}
@@ -261,6 +305,8 @@ export default function SectionInlineGroup({
                                     selected={selected}
                                     hovered={hoveredKey === option.value}
                                     compact={compact}
+                                    iconOnly={iconTabs && !selected}
+                                    selectedColor={selectedColor}
                                     selectedBackgroundColor={selectedBackgroundColor}
                                     countBadgeBackgroundColor={countBadgeBackgroundColor}
                                     countBadgeTextColor={countBadgeTextColor}
@@ -303,17 +349,23 @@ export default function SectionInlineGroup({
                                 aria-expanded={menuOpen}
                                 aria-current={selectedInMenu ? 'page' : undefined}
                                 testID="section-more"
-                                style={[localStyles.touchable, localStyles.shrinkable]}
+                                style={[
+                                    localStyles.touchable,
+                                    localStyles.shrinkable,
+                                    iconTabs && localStyles.touchableIconTab,
+                                ]}
                             >
                                 <OptionFace
-                                    icon={selectedInMenu ? selectedOption.icon : null}
+                                    icon={selectedInMenu ? selectedOption.icon : iconTabs ? 'more-horizontal' : null}
                                     label={selectedInMenu ? translate(selectedOption.text) : moreLabel}
                                     count={selectedInMenu ? selectedOption.count : undefined}
                                     selected={selectedInMenu}
                                     hovered={hoveredKey === 'more' || menuOpen}
-                                    withArrow
+                                    withArrow={!iconTabs}
                                     compact={compact}
+                                    iconOnly={iconTabs && !selectedInMenu}
                                     shrinkable
+                                    selectedColor={selectedColor}
                                     selectedBackgroundColor={selectedBackgroundColor}
                                     countBadgeBackgroundColor={countBadgeBackgroundColor}
                                     countBadgeTextColor={countBadgeTextColor}
@@ -341,6 +393,7 @@ SectionInlineGroup.propTypes = {
     disabled: PropTypes.bool,
     compact: PropTypes.bool,
     smallScreen: PropTypes.bool,
+    selectedColor: PropTypes.string,
     selectedBackgroundColor: PropTypes.string,
     countBadgeBackgroundColor: PropTypes.string,
     countBadgeTextColor: PropTypes.string,
@@ -357,7 +410,7 @@ const localStyles = StyleSheet.create({
         minWidth: 0,
     },
     rowCompact: {
-        minHeight: 38,
+        minHeight: 40,
     },
     disabled: {
         opacity: 0.6,
@@ -388,12 +441,16 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'flex-start',
     },
-    visibleRowCompact: {
-        justifyContent: 'center',
+    visibleRowIconTabs: {
+        justifyContent: 'space-between',
+        maxWidth: ICON_TABS_MAX_WIDTH,
     },
     touchable: {
         flexShrink: 0,
         paddingRight: 4,
+    },
+    touchableIconTab: {
+        paddingRight: 0,
     },
     face: {
         height: 34,
@@ -403,8 +460,13 @@ const localStyles = StyleSheet.create({
         borderRadius: 8,
     },
     faceCompact: {
-        height: 36,
-        paddingHorizontal: 10,
+        height: ICON_TAB_SIZE,
+        borderRadius: 10,
+    },
+    faceIconOnly: {
+        width: ICON_TAB_SIZE,
+        paddingHorizontal: 0,
+        justifyContent: 'center',
     },
     faceHovered: {
         backgroundColor: colors.Grey100,
@@ -425,6 +487,10 @@ const localStyles = StyleSheet.create({
         fontSize: 14,
         lineHeight: 20,
         color: colors.Text02,
+    },
+    labelCompact: {
+        fontSize: 15,
+        letterSpacing: 0,
     },
     labelSelected: {
         color: colors.Text01,

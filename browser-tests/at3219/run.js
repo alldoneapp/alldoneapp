@@ -10,7 +10,7 @@
  * - the group follows its row and its labels without a window resize (host width, language);
  * - keyboard: Tab reaches each option and More, Enter / Space pick, the menu takes the focus,
  *   Up / Down move in it, Escape closes it and gives the focus back to More, digit shortcuts work;
- * - on a phone the menu is the bottom sheet.
+ * - on a phone the menu is the bottom sheet (its icon tabs are measured by browser-tests/at3447).
  * Screenshots go to the given directory (default `.build/`), named after the cases.
  *
  * Requirements (not part of CI's Jest jobs): see browser-tests/README.md.
@@ -55,9 +55,6 @@ const LAYOUTS = [
     { name: 'desktop-wide', viewportWidth: 1440, containerWidth: 1100, mobile: false },
     { name: 'desktop-medium', viewportWidth: 1280, containerWidth: 720, mobile: false },
     { name: 'desktop-narrow', viewportWidth: 1024, containerWidth: 560, mobile: false },
-    { name: 'phone-390', viewportWidth: 390, containerWidth: 358, mobile: true },
-    { name: 'phone-320', viewportWidth: 320, containerWidth: 272, mobile: true },
-    { name: 'very-narrow-200', viewportWidth: 320, containerWidth: 200, mobile: true },
 ]
 const LANGUAGES = ['de', 'en', 'es']
 const MODES = ['dark', 'light']

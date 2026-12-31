@@ -24,6 +24,7 @@ import {
 import { allGoals } from '../../AllSections/allSectionHelper'
 import { isSectionsTopSidebarNavigation } from '../../../utils/SidebarNavigationModes'
 import SectionInlineGroup from './SectionInlineGroup'
+import { TOGGLE_VARIANT_TEXT, ToggleVariantContext } from '../../UIControls/MultiToggleSwitch/toggleVariant'
 import { SECTION_ICONS } from '../../../utils/sectionIcons'
 import { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM } from '../../../Themes/Modern/ProjectColors'
 import getAllProjectsOpenTasksAmount from '../../../utils/Tasks/getAllProjectsOpenTasksAmount'
@@ -89,10 +90,27 @@ export const SECTION_OPTIONS = [
     DV_TAB_ROOT_WIKI,
 ].map(value => ({ value, text: SECTION_TITLES[value], icon: SECTION_ICONS[value] }))
 
+// AT-3447: the order on a phone, where Chats is also behind the top bar's button: Artifacts takes the
+// place before it, so the "…" menu keeps Chats and Wiki.
+const PHONE_SECTION_ORDER = [
+    DV_TAB_ROOT_TASKS,
+    DV_TAB_ROOT_GOALS,
+    DV_TAB_ROOT_NOTES,
+    DV_TAB_ROOT_CONTACTS,
+    DV_TAB_ROOT_ARTIFACTS,
+    DV_TAB_ROOT_CHATS,
+    DV_TAB_ROOT_WIKI,
+]
+export const PHONE_SECTION_OPTIONS = PHONE_SECTION_ORDER.map(value =>
+    SECTION_OPTIONS.find(option => option.value === value)
+)
+
 export default function MainSectionTabsHeader({
     showSectionToggle = false,
     renderSectionToggle = null,
     renderRightAccessory = null,
+    // Drawn right below the All projects or a project's line, which brings its own gap.
+    belowLine = false,
 }) {
     const dispatch = useDispatch()
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
@@ -141,16 +159,24 @@ export default function MainSectionTabsHeader({
     })
     const sectionOptions = useMemo(
         () =>
-            SECTION_OPTIONS.map(option =>
-                option.value === DV_TAB_ROOT_TASKS && openTasksCount > 0 ? { ...option, count: openTasksCount } : option
-            ),
-        [openTasksCount]
+            // On a phone the filter right below already says "Open 23".
+            useMobileLayout
+                ? PHONE_SECTION_OPTIONS
+                : SECTION_OPTIONS.map(option =>
+                      option.value === DV_TAB_ROOT_TASKS && openTasksCount > 0
+                          ? { ...option, count: openTasksCount }
+                          : option
+                  ),
+        [openTasksCount, useMobileLayout]
     )
     const projectPalette =
         !inAllProjects && project
             ? PROJECT_COLOR_SYSTEM[project.color] || PROJECT_COLOR_SYSTEM[PROJECT_COLOR_DEFAULT]
             : null
     const selectedTabBackgroundColor = projectPalette ? projectPalette.PROJECT_ITEM_ACTIVE : colors.Grey200
+    // AT-3447: the phone has no card outline any more, so in All projects the selected tab is the accent.
+    const phoneTabBackgroundColor = projectPalette ? projectPalette.PROJECT_ITEM_ACTIVE : colors.UtilityBlue100
+    const phoneTabColor = projectPalette ? colors.Text01 : colors.Primary100
     const countBadgeBackgroundColor = projectPalette ? projectPalette.MARKER : colors.Primary100
     const countBadgeTextColor = projectPalette
         ? getCountBadgeTextColor(projectPalette.MARKER, projectPalette.MARKER_TEXT)
@@ -230,7 +256,7 @@ export default function MainSectionTabsHeader({
     // picker's order; the rest sit in a "More" menu. That replaced the section's name, which opened
     // the whole picker (AT-3121/AT-3123/AT-3155: icon, name and arrow). On desktop the group shares
     // the row with the toggle and takes the width the toggle leaves; on a phone it has its own row
-    // above the toggle, full width, centred while everything fits.
+    // above the toggle, full width, as icon tabs when the names do not all fit (AT-3447).
     const sectionGroup = (
         <SectionInlineGroup
             options={sectionOptions}
@@ -239,64 +265,69 @@ export default function MainSectionTabsHeader({
             disabled={!accessGranted}
             compact={useMobileLayout}
             smallScreen={!!smallScreenNavigation}
-            selectedBackgroundColor={selectedTabBackgroundColor}
+            selectedColor={useMobileLayout ? phoneTabColor : colors.Text01}
+            selectedBackgroundColor={useMobileLayout ? phoneTabBackgroundColor : selectedTabBackgroundColor}
             countBadgeBackgroundColor={countBadgeBackgroundColor}
             countBadgeTextColor={countBadgeTextColor}
         />
     )
 
+    // AT-3447: on a phone no card: the tabs line up with the project's line above, the toggle is a line
+    // of text below them.
+    if (sectionsTop && useMobileLayout) {
+        return (
+            <View
+                style={[localStyles.phoneContainer, belowLine && localStyles.phoneContainerBelowLine]}
+                testID="section-phone-tabs"
+            >
+                <View style={localStyles.sectionGroupRowMobile} testID="section-group-row">
+                    {sectionGroup}
+                </View>
+                {sectionToggle && (
+                    <ToggleVariantContext.Provider value={TOGGLE_VARIANT_TEXT}>
+                        <View style={localStyles.phoneFilterRow}>{sectionToggle}</View>
+                    </ToggleVariantContext.Provider>
+                )}
+                {rightAccessory && <View style={localStyles.rightAccessoryRowMobile}>{rightAccessory}</View>}
+            </View>
+        )
+    }
+
     if (sectionsTop) {
         return (
-            <View style={localStyles.container}>
+            <View style={[localStyles.container, belowLine && localStyles.containerBelowLine]}>
                 <View
                     testID="section-nav-card"
                     style={[
-                        useMobileLayout
-                            ? [localStyles.controlsRowMobile, localStyles.controlsRowMobileOutlined]
-                            : [
-                                  localStyles.controlsRow,
-                                  localStyles.controlsRowWithRight,
-                                  localStyles.controlsRowOutlined,
-                              ],
+                        localStyles.controlsRow,
+                        localStyles.controlsRowWithRight,
+                        localStyles.controlsRowOutlined,
                         // AT-3312: the outline takes the very value the selected option is filled with
                         // (selectedTabBackgroundColor below, handed to SectionInlineGroup), so it follows
                         // All Projects and every project switch without a colour of its own.
                         { borderColor: selectedTabBackgroundColor },
                     ]}
                 >
-                    <View
-                        style={useMobileLayout ? localStyles.sectionGroupRowMobile : localStyles.sectionGroupRow}
-                        testID="section-group-row"
-                    >
+                    <View style={localStyles.sectionGroupRow} testID="section-group-row">
                         {sectionGroup}
                     </View>
-                    {showRightArea &&
-                        (useMobileLayout ? (
-                            <View style={localStyles.mobileControlsContainer}>
-                                {sectionToggle && (
-                                    <View style={localStyles.sectionToggleRowMobile}>{sectionToggle}</View>
-                                )}
-                                {rightAccessory && (
-                                    <View style={localStyles.rightAccessoryRowMobile}>{rightAccessory}</View>
-                                )}
-                            </View>
-                        ) : (
-                            <View style={localStyles.rightArea}>
-                                {sectionToggle && (
-                                    <View style={rightAccessory ? localStyles.sectionToggleRow : undefined}>
-                                        {sectionToggle}
-                                    </View>
-                                )}
-                                {rightAccessory && <View style={localStyles.rightAccessoryRow}>{rightAccessory}</View>}
-                            </View>
-                        ))}
+                    {showRightArea && (
+                        <View style={localStyles.rightArea}>
+                            {sectionToggle && (
+                                <View style={rightAccessory ? localStyles.sectionToggleRow : undefined}>
+                                    {sectionToggle}
+                                </View>
+                            )}
+                            {rightAccessory && <View style={localStyles.rightAccessoryRow}>{rightAccessory}</View>}
+                        </View>
+                    )}
                 </View>
             </View>
         )
     }
 
     return (
-        <View style={localStyles.container}>
+        <View style={[localStyles.container, belowLine && localStyles.containerBelowLine]}>
             {useMobileLayout ? (
                 <View
                     style={[
@@ -390,6 +421,7 @@ MainSectionTabsHeader.propTypes = {
     showSectionToggle: PropTypes.bool,
     renderSectionToggle: PropTypes.func,
     renderRightAccessory: PropTypes.func,
+    belowLine: PropTypes.bool,
 }
 
 const localStyles = StyleSheet.create({
@@ -401,6 +433,26 @@ const localStyles = StyleSheet.create({
         alignItems: 'stretch',
         paddingTop: 14,
         paddingBottom: 16,
+    },
+    // The card is a little narrower than the line above it.
+    containerBelowLine: {
+        paddingHorizontal: 8,
+    },
+    // AT-3447. Without a line above, the top padding is the whole gap to the top bar.
+    phoneContainer: {
+        width: '100%',
+        paddingTop: 14,
+        paddingBottom: 2,
+    },
+    // The line keeps 8px below it: 12px to the tabs in all.
+    phoneContainerBelowLine: {
+        paddingTop: 4,
+    },
+    // The text of the first option starts where the first tab's content does (its own padding is 10px).
+    phoneFilterRow: {
+        marginTop: 4,
+        paddingLeft: 2,
+        alignItems: 'flex-start',
     },
     controlsRow: {
         width: '100%',
@@ -432,11 +484,6 @@ const localStyles = StyleSheet.create({
     controlsRowOutlined: {
         borderWidth: SECTION_NAV_OUTLINE_WIDTH,
         paddingHorizontal: 14 - (SECTION_NAV_OUTLINE_WIDTH - 1),
-        paddingVertical: 10 - (SECTION_NAV_OUTLINE_WIDTH - 1),
-    },
-    controlsRowMobileOutlined: {
-        borderWidth: SECTION_NAV_OUTLINE_WIDTH,
-        paddingHorizontal: 12 - (SECTION_NAV_OUTLINE_WIDTH - 1),
         paddingVertical: 10 - (SECTION_NAV_OUTLINE_WIDTH - 1),
     },
     controlsRowCompact: {

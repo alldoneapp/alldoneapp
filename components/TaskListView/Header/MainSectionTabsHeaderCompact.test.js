@@ -37,6 +37,7 @@ import { colors } from '../../styles/global'
 import { setLanguage } from '../../../i18n/TranslationService'
 import SectionInlineGroup from './SectionInlineGroup'
 import Icon from '../../Icon'
+import { ToggleVariantContext } from '../../UIControls/MultiToggleSwitch/toggleVariant'
 import { SECTION_ICONS } from '../../../utils/sectionIcons'
 
 const buildState = () => ({
@@ -284,7 +285,7 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
     // AT-3312: the card's outline is drawn in the selected option's fill, the very same value, and follows
     // a project switch. Wider than the old 1px, with the padding giving the extra width back so the card
     // keeps its size (measured in Chromium by browser-tests/at3312).
-    it.each([1440, 390])(
+    it.each([1440, 820])(
         'outlines the card in the selected option fill for All Projects and each project at %ipx',
         width => {
             const {
@@ -313,8 +314,8 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
                 const fill = group(tree).props.selectedBackgroundColor
                 expect(style.borderColor).toBe(fill)
                 expect(style.borderWidth).toBe(SECTION_NAV_OUTLINE_WIDTH)
-                // Border + padding stays what the 1px card had (desktop 1+14 / 1+10, phone 1+12 / 1+10).
-                expect(style.borderWidth + style.paddingHorizontal).toBe(width > 1000 ? 15 : 13)
+                // Border + padding stays what the 1px card had (1+14 / 1+10).
+                expect(style.borderWidth + style.paddingHorizontal).toBe(15)
                 expect(style.borderWidth + style.paddingVertical).toBe(11)
                 seen.push(fill)
             })
@@ -326,6 +327,66 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
             ])
         }
     )
+
+    // AT-3447: the phone has icon tabs without a card; the filter is a line of text below them.
+    it('draws no card on a phone and marks the selected tab in blue, or in the project color', () => {
+        const { PROJECT_COLOR_SYSTEM, PROJECT_COLOR_RED } = require('../../../Themes/Modern/ProjectColors')
+        setViewportWidth(390)
+        mockState = {
+            ...mockState,
+            loggedUserProjects: [{ id: 'p1', color: PROJECT_COLOR_RED }],
+            loggedUser: { ...mockState.loggedUser, realProjectIds: ['p1'] },
+        }
+        const tree = renderHeader()
+        expect(tree.root.findAllByProps({ testID: 'section-nav-card' })).toHaveLength(0)
+        expect(group(tree).props).toMatchObject({
+            selectedColor: colors.Primary100,
+            selectedBackgroundColor: colors.UtilityBlue100,
+        })
+
+        mockState = { ...mockState, selectedProjectIndex: 0 }
+        act(() => tree.update(<MainSectionTabsHeader />))
+        expect(group(tree).props).toMatchObject({
+            selectedColor: colors.Text01,
+            selectedBackgroundColor: PROJECT_COLOR_SYSTEM[PROJECT_COLOR_RED].PROJECT_ITEM_ACTIVE,
+        })
+    })
+
+    it('puts Artifacts before Chats on a phone and leaves the open count to the filter', () => {
+        setViewportWidth(390)
+        mockState = {
+            ...mockState,
+            loggedUserProjects: [{ id: 'p1' }],
+            loggedUser: { ...mockState.loggedUser, uid: 'u1', realProjectIds: ['p1'] },
+            sidebarNumbers: { p1: { u1: 12 } },
+        }
+        const options = group(renderHeader()).props.options
+        expect(options.map(option => option.value)).toEqual([
+            'ROOT_TASKS',
+            'ROOT_GOALS',
+            'ROOT_NOTES',
+            'ROOT_CONTACTS',
+            'ROOT_ARTIFACTS',
+            'ROOT_CHATS',
+            'ROOT_WIKI',
+        ])
+        expect(options.some(option => option.count)).toBe(false)
+    })
+
+    it.each([
+        [390, 'text'],
+        [1440, 'pill'],
+    ])('tells the section toggle how to draw itself at %ipx', (width, variant) => {
+        setViewportWidth(width)
+        const Toggle = () => <Text>{React.useContext(ToggleVariantContext)}</Text>
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <MainSectionTabsHeader showSectionToggle={true} renderSectionToggle={() => <Toggle />} />
+            )
+        })
+        expect(tabLabels(tree)).toContain(variant)
+    })
 
     it('passes the open-task count and badge colors to the Tasks section option for All Projects and active projects', () => {
         const { colors } = require('../../styles/global')

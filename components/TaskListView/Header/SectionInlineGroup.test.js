@@ -110,6 +110,46 @@ describe('computeInlineCount', () => {
     })
 })
 
+// AT-3447: the phone's icon tabs.
+describe('SectionInlineGroup icon tabs', () => {
+    const values = OPTIONS.map(option => option.value)
+    const option = (tree, value) =>
+        tree.root.findAll(node => node.props.testID === `section-option-${value}` && node.props.onPress)[0]
+    const names = node => node.findAll(child => child.type === Text && child.props.numberOfLines === 1)
+
+    it('names only the selected section and keeps five inline', () => {
+        const tree = render({ compact: true })
+        measure(tree, 344)
+        expect(inlineValues(tree)).toEqual(values.slice(0, 5))
+        expect(names(option(tree, 'ROOT_TASKS'))).toHaveLength(1)
+        values.slice(1, 5).forEach(value => expect(names(option(tree, value))).toHaveLength(0))
+        expect(names(more(tree))).toHaveLength(0)
+        // An icon alone still tells a screen reader which section it is.
+        expect(option(tree, 'ROOT_GOALS').props.accessibilityLabel).toBe('Goals')
+        expect(more(tree).props.accessibilityLabel).toBe('Show more sections')
+    })
+
+    it('does not move the icons when the row could hold all of them', () => {
+        const tree = render({ compact: true, selectedValue: 'ROOT_WIKI' })
+        measure(tree, 440)
+        expect(inlineValues(tree)).toEqual(values.slice(0, 5))
+        expect(textOf(more(tree))).toBe('Wiki')
+        expect(more(tree).props['aria-current']).toBe('page')
+    })
+
+    it('shows every name on a phone-layout row that has room, and never icons alone on desktop', () => {
+        const wide = render({ compact: true })
+        measure(wide, 700)
+        expect(inlineValues(wide)).toEqual(values)
+        values.forEach(value => expect(names(option(wide, value))).toHaveLength(1))
+
+        const desktop = render()
+        measure(desktop, 344)
+        inlineValues(desktop).forEach(value => expect(names(option(desktop, value))).toHaveLength(1))
+        expect(textOf(more(desktop))).toBe('More')
+    })
+})
+
 describe('SectionInlineGroup', () => {
     afterEach(() => setLanguage('en'))
 
