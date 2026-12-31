@@ -33,6 +33,7 @@ import NewTaskSection from './NewTaskSection'
 import SharedHelper from '../../../utils/SharedHelper'
 import { useIsUserEditing } from '../../../utils/editingGuard'
 import { InlineAddTaskReopenScope } from './inlineAddTaskReopen'
+import { useShownInLaterTasksRows } from './laterTasksRow'
 
 function OpenTasksByProject({
     firstProject,
@@ -116,6 +117,8 @@ function OpenTasksByProject({
         projectId,
         instanceKey,
     })
+    // Not while the card is leaving: the links for all projects must not fade out with it.
+    useShownInLaterTasksRows(projectId, !baseHideProjectData && !projectPostponeStyle)
 
     // AT-2430: which assistant this project's line speaks as — the project's own, the default
     // project's, or one the user picked with the line's switch — plus the switch's own options.

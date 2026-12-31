@@ -13,6 +13,8 @@
  *   - the distances say the rank: 64px above a project, 40 above a heading, 24 above a row, 16
  *     between a heading and its first row (from one text's line to the next)
  *   - the next AI step and a task waiting for someone else have a sign inside a normal grey box
+ *   - "Later tasks | Later tasks across all projects" is one row at the last project, with a line
+ *     between the two; where it wraps, no line is left at the start of a row
  *   - no page errors
  *
  * Requirements and usage as in browser-tests/at3217/run.js. Screenshots + report.json: .build/ (or
@@ -122,7 +124,75 @@ const CONFIGS = [
     { ...config, view: 'goals' },
     { ...config, view: 'goals', selected: true },
     { ...config, view: 'objects' },
+    { ...config, view: 'later' },
 ])
+
+// Runs in the page: the links after each change of the board, as rows of texts, "|" for a visible line.
+async function measureLater() {
+    const read = () => {
+        const rows = []
+        document.querySelectorAll('[data-flat-link="true"]').forEach(link => {
+            const { top, left } = link.getBoundingClientRect()
+            const divider = link.querySelector('[data-testid="link-divider"]').getBoundingClientRect()
+            let clip = link.parentElement
+            while (getComputedStyle(clip).overflowX !== 'hidden') clip = clip.parentElement
+            const range = document.createRange()
+            range.selectNodeContents(link.querySelector('[role="button"], [tabindex]') || link)
+            const text = range.getBoundingClientRect()
+            const part = {
+                text: `${divider.left >= clip.getBoundingClientRect().left ? '| ' : ''}${link.innerText.trim()}`,
+                left: text.left,
+                right: text.right,
+                project: link.closest('[id^="section-"]')?.id || '',
+            }
+            const row = rows.find(known => Math.abs(known.top - top) < 2)
+            if (row) row.parts.push(part)
+            else rows.push({ top, left, parts: [part] })
+        })
+        return rows.map(({ parts }) => ({
+            text: parts.map(({ text }) => text).join(' '),
+            left: parts[0].left,
+            right: Math.max(...parts.map(({ right }) => right)),
+            project: parts[parts.length - 1].project,
+        }))
+    }
+    const after = async change => {
+        window.__later(change)
+        await new Promise(resolve => setTimeout(resolve, 100))
+        return read()
+    }
+    return {
+        start: read(),
+        lastHidden: await after({ shown: [true, false] }),
+        lastWithoutLink: await after({ links: [true, false] }),
+        lastLoading: await after({ shown: [true, false], loaded: [true, false] }),
+        again: await after({}),
+    }
+}
+
+function checkLater(config, later) {
+    const problems = []
+    const own = 'Spätere Aufgaben'
+    const all = 'Spätere Aufgaben in allen Projekten'
+    const joined = config.width < 380 ? [own, all] : [`${own} | ${all}`]
+    const wanted = {
+        start: [own, ...joined],
+        lastHidden: joined,
+        lastWithoutLink: [own, all],
+        lastLoading: [own, all],
+        again: [own, ...joined],
+    }
+    const strip = config.screen === 'phone' ? 0 : 56
+    Object.entries(wanted).forEach(([step, texts]) => {
+        const found = later[step].map(({ text }) => text)
+        if (JSON.stringify(found) !== JSON.stringify(texts)) problems.push(`${step}: ${JSON.stringify(found)}`)
+        later[step].forEach(({ text, left, right }) => {
+            if (Math.abs(left - strip - 16) > 1) problems.push(`${step}: "${text}" at ${left}`)
+            if (right > config.width - strip) problems.push(`${step}: "${text}" ends at ${right}`)
+        })
+    })
+    return problems
+}
 
 // Runs in the page.
 function measure() {
@@ -331,8 +401,15 @@ async function run() {
                 await page.waitForSelector('[data-testid="project-line"]', { timeout: 30000 })
                 await page.evaluate(() => document.fonts.ready)
                 await page.waitForTimeout(1500)
-                const result = await page.evaluate(measure)
                 await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true })
+                if (config.view === 'later') {
+                    const later = await page.evaluate(measureLater)
+                    const found = [...checkLater(config, later), ...errors.map(error => `page error: ${error}`)]
+                    report.push({ name, problems: found, later })
+                    await page.close()
+                    return
+                }
+                const result = await page.evaluate(measure)
                 // Scroll 30px into the first section: its strip must stay at the top of the screen.
                 await page.setViewportSize({ width: config.width, height: 200 })
                 const stuckTop = await page.evaluate(async () => {

@@ -10,6 +10,7 @@ import AllProjectsEmptyInbox from './AllProjectsEmptyInbox'
 import useEmptyInboxCelebrationRun from './useEmptyInboxCelebrationRun'
 import AllProjectsShowMoreButtonContainer from './AllProjectsShowMoreButtonContainer'
 import AllProjectsShowMoreAvailability from './AllProjectsShowMoreAvailability'
+import { createLaterTasksRows, LaterTasksRowContext } from './laterTasksRow'
 import AllProjectsLine from '../Header/AllProjectsLine/AllProjectsLine'
 import TaskFiltersLine from '../PriorityFilters/TaskFiltersLine'
 import EmailLine from '../EmailLine/EmailLine'
@@ -183,6 +184,7 @@ export default function OpenTasksViewAllProjects() {
     const [projectsHaveTasksInFirstDay, setProjectsHaveTasksInFirstDay] = useState({})
     const [viewportGhostProjectIndexes, setViewportGhostProjectIndexes] = useState([])
     const projectNodesRef = useRef(new Map())
+    const [laterTasksRows] = useState(createLaterTasksRows)
 
     // AT-2337: this list is recomputed on every render of the all-projects board
     // (two lodash `orderBy` passes with a `name.toLowerCase()` key, over a filter
@@ -321,6 +323,19 @@ export default function OpenTasksViewAllProjects() {
         }
     }, [])
 
+    // Render retained rows independently from listener admission. The project stays in its normal
+    // sorted position, while `taskWatchersEnabled` below controls the much more expensive Firestore work.
+    const loadedProjects = useMemo(
+        () =>
+            sortedLoggedUserProjectIds.map(
+                (projectId, index) =>
+                    mountedProjectIndexesSet.has(index) ||
+                    projectId === shownTaskProjectId ||
+                    !!retainedProjectSnapshotStates[index]
+            ),
+        [sortedLoggedUserProjectIds, mountedProjectIndexesSet, shownTaskProjectId, retainedProjectSnapshotStates]
+    )
+
     let areFirstProject = false
 
     // AT-2445: `openTasksAmount` is a running total accumulated across one Firestore listener per
@@ -413,50 +428,49 @@ export default function OpenTasksViewAllProjects() {
                         : isMiddleScreen && localStyles.skippedProjectCatchUpSkeletonTablet,
                 ]}
             />
-            {sortedLoggedUserProjectIds.map((projectId, index) => {
-                const queueMounted = mountedProjectIndexesSet.has(index) || projectId === shownTaskProjectId
-                const queuePreloading = preloadingProjectIndexes.includes(index)
-                const retainedSnapshot = retainedProjectSnapshotStates[index]
-                let thisProjectIsTheFirstProject = false
-                if (projectsHaveTasksInFirstDay[projectId] && !areFirstProject) {
-                    areFirstProject = true
-                    thisProjectIsTheFirstProject = true
-                }
+            <LaterTasksRowContext.Provider value={laterTasksRows}>
+                {sortedLoggedUserProjectIds.map((projectId, index) => {
+                    const queueMounted = mountedProjectIndexesSet.has(index) || projectId === shownTaskProjectId
+                    const queuePreloading = preloadingProjectIndexes.includes(index)
+                    let thisProjectIsTheFirstProject = false
+                    if (projectsHaveTasksInFirstDay[projectId] && !areFirstProject) {
+                        areFirstProject = true
+                        thisProjectIsTheFirstProject = true
+                    }
 
-                return (
-                    <DeferredProjectBlock
-                        key={projectId}
-                        projectIndex={index}
-                        // Render retained rows independently from listener admission. The project
-                        // stays in its normal sorted position, while `taskWatchersEnabled` below
-                        // controls the much more expensive Firestore work.
-                        mounted={queueMounted || retainedSnapshot}
-                        preloading={queuePreloading}
-                        observe={index === nextProjectIndex}
-                        showGhost={
-                            index === nextProjectIndex ||
-                            preloadingProjectIndexes.includes(index) ||
-                            viewportGhostProjectIndexesSet.has(index)
-                        }
-                        onNearViewport={handleProjectNearViewport}
-                        onPlaceholderRef={registerProjectPlaceholder}
-                    >
-                        <OpenTasksByProject
-                            projectId={projectId}
-                            firstProject={thisProjectIsTheFirstProject}
-                            sortedLoggedUserProjectIds={sortedLoggedUserProjectIds}
-                            setProjectsHaveTasksInFirstDay={setProjectsHaveTasksInFirstDay}
-                            taskWatchersEnabled={queueMounted || queuePreloading}
-                        />
-                    </DeferredProjectBlock>
-                )
-            })}
+                    return (
+                        <DeferredProjectBlock
+                            key={projectId}
+                            projectIndex={index}
+                            mounted={loadedProjects[index]}
+                            preloading={queuePreloading}
+                            observe={index === nextProjectIndex}
+                            showGhost={
+                                index === nextProjectIndex ||
+                                preloadingProjectIndexes.includes(index) ||
+                                viewportGhostProjectIndexesSet.has(index)
+                            }
+                            onNearViewport={handleProjectNearViewport}
+                            onPlaceholderRef={registerProjectPlaceholder}
+                        >
+                            <OpenTasksByProject
+                                projectId={projectId}
+                                firstProject={thisProjectIsTheFirstProject}
+                                sortedLoggedUserProjectIds={sortedLoggedUserProjectIds}
+                                setProjectsHaveTasksInFirstDay={setProjectsHaveTasksInFirstDay}
+                                taskWatchersEnabled={queueMounted || queuePreloading}
+                            />
+                        </DeferredProjectBlock>
+                    )
+                })}
 
-            <AllProjectsShowMoreAvailability projectIds={sortedLoggedUserProjectIds} />
-            <AllProjectsShowMoreButtonContainer
-                projectIds={sortedLoggedUserProjectIds}
-                setProjectsHaveTasksInFirstDay={setProjectsHaveTasksInFirstDay}
-            />
+                <AllProjectsShowMoreAvailability projectIds={sortedLoggedUserProjectIds} />
+                <AllProjectsShowMoreButtonContainer
+                    projectIds={sortedLoggedUserProjectIds}
+                    loadedProjects={loadedProjects}
+                    setProjectsHaveTasksInFirstDay={setProjectsHaveTasksInFirstDay}
+                />
+            </LaterTasksRowContext.Provider>
         </View>
     )
 }
