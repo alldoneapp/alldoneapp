@@ -1,4 +1,4 @@
-import { showConnectionChipBelowHeader } from './connectionChipPlacement'
+import { placeOnHeaderLine, showConnectionChipBelowHeader } from './connectionChipPlacement'
 
 /**
  * AT-2426. The rule the two call sites share: `TopBar` renders the chip only when this is
@@ -35,5 +35,60 @@ describe('showConnectionChipBelowHeader', () => {
         // change, and a wrongly-stacked chip is a visible layout shift on every desktop
         // boot.
         expect(showConnectionChipBelowHeader({})).toBeFalsy()
+    })
+})
+
+describe('placeOnHeaderLine', () => {
+    const line = (occupied, width = 130, containerWidth = 700) =>
+        placeOnHeaderLine({ lineCenter: 52, occupied, width, containerWidth })
+
+    it('lies on the middle of the line, in the middle of the page where that is free', () => {
+        expect(
+            line([
+                [100, 240],
+                [500, 680],
+            ])
+        ).toEqual({ top: 36, left: 285, compact: false })
+    })
+
+    it('moves aside for the buttons and for a long title', () => {
+        expect(
+            line([
+                [400, 680],
+                [100, 240],
+            ])
+        ).toEqual({ top: 36, left: 258, compact: false })
+        expect(
+            line([
+                [100, 400],
+                [600, 680],
+            ])
+        ).toEqual({ top: 36, left: 412, compact: false })
+    })
+
+    it('shows only its icon where the label has no room', () => {
+        expect(
+            line(
+                [
+                    [16, 180],
+                    [262, 374],
+                ],
+                130,
+                390
+            )
+        ).toEqual({ top: 36, left: 192, compact: true })
+    })
+
+    it('stays in the middle when not even the icon has room', () => {
+        expect(
+            line(
+                [
+                    [16, 230],
+                    [240, 374],
+                ],
+                130,
+                390
+            )
+        ).toEqual({ top: 36, left: 179, compact: true })
     })
 })

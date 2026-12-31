@@ -2152,12 +2152,34 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   The strip beside each side inset copies the opaque surface that reaches that edge, in bands
   from top to bottom (top bar, content, sidebar, an open sheet). It looks through elements that do
   not reach the edge, that reach less than 32px into the content (an overflowing chip, a scroll
-  track) and translucent overlays, and re-samples 120ms after the DOM settles
-  (MutationObserver), so routes, drawers and dark mode follow without a hard-coded layout. Login-
+  track) and translucent overlays, and re-samples when the DOM changes (MutationObserver: before the next
+  paint, at most every 120ms, and once more 120ms after it settles), so routes, drawers and dark mode follow without a hard-coded layout. Login-
   like routes use the LoginBg gradient instead; `LoginScreen` counts only while it shows the login
   page itself (`useLoginLikeScreen`). Every reload starts on that route with the white "Loading your
   info…" screen, and the gradient beside it flashed the iPhone Duo's column blue (2026-12-14). The
   top strip stays shell-only.
+- **A list's colours scroll with it (AT-3449, 2026-12-31).** Karsten, on the iPhone Duo: the strips beside a
+  scrolling list were pulled along only after it had stopped. They are `position: fixed` and were measured
+  120ms after the last DOM change (the list's own scroll indicator kept restarting that timer). A scroll
+  listener is not enough either: iOS scrolls on its own thread, so anything placed from JavaScript comes a
+  frame or more late. `utils/insetScrollLayers.js` therefore puts the bands INSIDE the scrolling content:
+  the scroller grows under the inset (negative margin, the same width as padding, so nothing in it is laid
+  out differently), the boxes around it that clip there (`.anna-shell`, `.anna-stage`,
+  `.anna-workspace-content`) get `overflow-x: visible; overflow-y: clip`, and one layer beside the content
+  holds the bands for the whole list, also below the screen. Sticky strips get a sticky band in a track of
+  their section's height; the layer itself must stay `overflow: clip`, because `hidden` would make it the
+  scroller they stick to. The rules sit in **both** `index.html` templates (`[data-inset-…]`).
+  Of several clipping boxes of one height only the outermost gets the one-sided clip, the inner ones none:
+  WebKit drew a list right inside such a box 1 CSS px too far left (a white line at the edge of the Duo's
+  screen, invisible in Chromium), so check a change here in the simulator, up to the last pixel column.
+  It is done only where the list has a colour at the edge; the result is measured and taken back when the
+  layout changed. Lists it cannot do it for keep the fixed strips and are re-measured per frame while they
+  scroll. A new full-width surface in a list needs nothing. An element that writes its style on every scroll
+  event should carry `dataSet={{ insetPaint: 'skip' }}`. `getBoundingClientRect()` of such a scroller
+  includes the inset; its content's does not.
+  `node browser-tests/at3449/run.js` compares both sides of the edge in every frame. The same comparison on
+  a screen recording of the Duo simulator (built app in a WKWebView, page JavaScript blocked for 700 of
+  every 750ms, flings and rubber band) had no differing row in any frame.
 - **Same-size orientation changes.** A 180° turn keeps `innerWidth/innerHeight` but swaps the side
   insets. `useWindowSize` therefore re-renders on `orientationchange` / `screen.orientation`
   `change` (again after 300ms, because WebKit can publish the new `env()` values late) and calls
@@ -2184,6 +2206,20 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   inset.** Anna's empty-chat card (`NoComment`) had a `width: '100%'` text column beside its icon,
   which pushed its project chip off the card into the Duo's status-bar column; the column now grows
   from zero and the chip is gone (the Last comment header names the project).
+
+### The connection pill lies on the header line (AT-3449, 2026-12-31)
+
+"Reconnecting", "Slow loading", "Offline" and the like float over the content where the top bar has no room.
+The pill lies on the page's header line ("All projects … Plan my day", or an open project's strip), never
+between two rows, and stays there while the list scrolls.
+
+- `useConnectionOverlayPlacement` measures the line marked with `dataSet={{ headerLine: 'true' }}`
+  (`AllProjectsLine`, `ProjectHeader`) and `placeOnHeaderLine` puts the pill into its widest gap, as near the
+  middle as that allows. A page without such a line gets the All projects height (`CONNECTION_OVERLAY_TOP`).
+- Without room for the label (phones) only the icon is left; the accessibility label stays. An open project's
+  strip on a phone is full, so its milestone date hides for that time (`FlatStripMilestone`) and nothing moves.
+- Anna's top strip carries the status itself. The pill shows below it only on the iPhone Duo, where the strip's
+  buttons are in the status-bar column (`MainViewsContainer`); before, tablets said it twice.
 
 ### Layout between phone and desktop (iPhone Duo P2, 2026-12-11)
 

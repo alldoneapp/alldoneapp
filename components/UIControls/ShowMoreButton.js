@@ -1,6 +1,6 @@
 import React from 'react'
 import { upperFirst } from 'lodash'
-import { FLAT_GROUP_GAP, FLAT_TITLE_INSET, FLAT_WIDE_TITLE_INSET, useFlatList } from '../TaskListView/flatList'
+import { FLAT_GROUP_GAP, FLAT_ROW_INSET, useFlatList } from '../TaskListView/flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 
 import styles, { colors } from '../styles/global'
@@ -15,10 +15,8 @@ export default function ShowMoreButton({
     expandText: ownExpandText,
     contractText: ownContractText,
     loading,
-    // AT-3448: below rows with a 40px picture the titles start further right.
-    wideRows = false,
 }) {
-    // AT-3448: in the flat list this is a link in line with the titles, never a chevron.
+    // AT-3448: in the flat list this is a link where the rows start, never a chevron.
     const flatLink = useFlatList()
     const hasText = !!(ownExpandText || ownContractText)
     const expandText = flatLink && !hasText ? 'flatList show more' : ownExpandText
@@ -30,12 +28,7 @@ export default function ShowMoreButton({
     return (
         <View
             dataSet={flatLink ? { flatLink: 'true' } : undefined}
-            style={[
-                localStyles.moreButton,
-                style,
-                flatLink && localStyles.flatLink,
-                flatLink && wideRows && localStyles.flatLinkWide,
-            ]}
+            style={[localStyles.moreButton, style, flatLink && localStyles.flatLink]}
         >
             <TouchableOpacity
                 style={[localStyles.container, loading && localStyles.containerLoading]}
@@ -72,17 +65,13 @@ const localStyles = StyleSheet.create({
     flatLink: {
         height: 44,
         justifyContent: 'flex-start',
-        paddingLeft: FLAT_TITLE_INSET,
+        paddingLeft: FLAT_ROW_INSET,
         marginTop: -FLAT_GROUP_GAP,
         marginBottom: FLAT_GROUP_GAP,
-    },
-    flatLinkWide: {
-        paddingLeft: FLAT_WIDE_TITLE_INSET,
     },
     flatLinkText: {
         fontSize: 14,
         letterSpacing: 0,
-        color: colors.Primary100,
     },
     text: {
         ...styles.buttonLabel,

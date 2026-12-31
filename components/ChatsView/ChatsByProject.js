@@ -243,19 +243,17 @@ function ChatsByProject({ project, isInAllProjects, setChatXProject, unreadOnly 
                 {loadingMoreChats && <ChatsListSkeleton rowCount={resolveGhostRowCount(CHATS_PAGE_SIZE)} />}
                 <View>
                     {totalVisibleChats > renderedChatsLimit && isThereChats && (
-                        <ShowMoreButton expanded={false} expand={expandChat} wideRows loading={loadingMoreChats} />
+                        <ShowMoreButton expanded={false} expand={expandChat} loading={loadingMoreChats} />
                     )}
 
                     {(unreadOnly || toRender <= totalVisibleChats) &&
                         expanded &&
                         toRender > initialToRender &&
-                        isThereChats && (
-                            <ShowMoreButton expanded={true} contract={contractChat} wideRows check={'toRender'} />
-                        )}
+                        isThereChats && <ShowMoreButton expanded={true} contract={contractChat} check={'toRender'} />}
 
                     {/* Only offer to collapse when the list actually grew past its first page. */}
                     {!unreadOnly && atEnd && isThereChats && toRender > initialToRender && (
-                        <ShowMoreButton expanded={true} contract={contractChat} wideRows check={'atEnd'} />
+                        <ShowMoreButton expanded={true} contract={contractChat} check={'atEnd'} />
                     )}
                 </View>
             </ProjectSectionBody>

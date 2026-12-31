@@ -51,8 +51,35 @@
  */
 export const showConnectionChipBelowHeader = state => state.smallScreenNavigation || state.smallScreen
 
-// On the mobile board, center the pill in the gap between the project line
-// (24px top space + 56px row) and the section tabs. Keep its position fixed.
-export const CONNECTION_OVERLAY_TOP = 76
+// The pill lies on the page's header line ("All projects", "Plan my day"), never between two rows
+// (Karsten, 2026-12-31). `useConnectionOverlayPlacement` measures that line; this is where it is on
+// the All projects boards (24px top space + 56px row), and where the pill goes without one.
 export const CONNECTION_OVERLAY_HEIGHT = 32
-export const CONNECTION_LOADING_SCREEN_TOP = 28
+export const CONNECTION_OVERLAY_TOP = 24 + (56 - CONNECTION_OVERLAY_HEIGHT) / 2
+
+const OVERLAY_GAP = 12
+
+/**
+ * Where the pill goes on a header line. `occupied` are the [left, right] ranges the line's content takes
+ * up, `width` the labelled pill's. It goes into the widest gap, as near the middle as that allows.
+ * Without room for the label only the icon is left (`compact`), so that neither the project picker nor
+ * the buttons are covered for as long as someone is offline.
+ */
+export const placeOnHeaderLine = ({ lineCenter, occupied, width, containerWidth }) => {
+    const top = Math.round(lineCenter - CONNECTION_OVERLAY_HEIGHT / 2)
+    let gap = { left: 0, right: 0 }
+    let end = 0
+    for (const [left, right] of [...occupied].sort((a, b) => a[0] - b[0])) {
+        // The margin before the first item is no gap.
+        if (end && left - end > gap.right - gap.left) gap = { left: end, right: left }
+        end = Math.max(end, right)
+    }
+    if (containerWidth - end > gap.right - gap.left) gap = { left: end, right: containerWidth }
+    const room = gap.right - gap.left - 2 * OVERLAY_GAP
+    const compact = room < width
+    const pillWidth = compact ? CONNECTION_OVERLAY_HEIGHT : width
+    const middle = (containerWidth - pillWidth) / 2
+    if (room < pillWidth) return { top, left: Math.round(middle), compact }
+    const left = Math.min(Math.max(middle, gap.left + OVERLAY_GAP), gap.right - OVERLAY_GAP - pillWidth)
+    return { top, left: Math.round(left), compact }
+}

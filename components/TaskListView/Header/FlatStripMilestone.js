@@ -8,6 +8,8 @@ import { translate } from '../../../i18n/TranslationService'
 import { setSelectedSidebarTab, switchProject } from '../../../redux/actions'
 import { DV_TAB_ROOT_GOALS } from '../../../utils/TabNavigationConstants'
 import { getFlatMilestoneText, getShortFlatMilestoneText } from '../../GoalsView/flatMilestoneText'
+import useConnectionChipStatus from '../../TopBar/useConnectionChipStatus'
+import { checkIfSelectedProject } from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import useMilestoneTaskStatistics from '../../GoalsView/useMilestoneTaskStatistics'
 import { FLAT_OVERDUE_COLOR, flatListStyles } from '../flatList'
 
@@ -19,6 +21,16 @@ import { FLAT_OVERDUE_COLOR, flatListStyles } from '../flatList'
 export default function FlatStripMilestone({ projectId }) {
     const milestone = useSelector(state => state.openMilestonesByProjectInTasks[projectId]?.[0])
     return milestone ? <MilestoneText projectId={projectId} milestone={milestone} /> : null
+}
+
+// On a phone the strip of an open project is full, and the connection pill floats on it (AT-3449,
+// useConnectionOverlayPlacement). The date makes room for it, being the only part that is no control of the
+// list. It keeps its place, so nothing moves.
+const useYieldsToConnectionPill = () => {
+    const status = useConnectionChipStatus()
+    const isPageHeader = useSelector(state => checkIfSelectedProject(state.selectedProjectIndex))
+    const mobile = useSelector(state => state.smallScreenNavigation)
+    return mobile && isPageHeader && !!status
 }
 
 function MilestoneText({ projectId, milestone }) {
@@ -33,13 +45,17 @@ function MilestoneText({ projectId, milestone }) {
         milestoneTimestamp: milestone.date,
         enabled: showTasks,
     })
-    const { text, overdue } = mobile ? getShortFlatMilestoneText(milestone.date) : getFlatMilestoneText(milestone.date)
+    const { text, overdue } = mobile
+        ? getShortFlatMilestoneText(milestone.date)
+        : getFlatMilestoneText(milestone.date, { withOverdueWord: showTasks })
     const tasksText =
         showTasks && tasksAmount > 0
             ? ` · ${translate(tasksAmount === 1 ? 'flatList open tasks one' : 'flatList open tasks', {
                   count: tasksAmount,
               })}`
             : ''
+
+    const yields = useYieldsToConnectionPill()
 
     const goToGoalsTab = () => {
         dispatch(
@@ -51,7 +67,7 @@ function MilestoneText({ projectId, milestone }) {
 
     return (
         <TouchableOpacity
-            style={localStyles.container}
+            style={[localStyles.container, yields && localStyles.yielding]}
             onPress={goToGoalsTab}
             accessibilityRole="button"
             accessibilityLabel={getFlatMilestoneText(milestone.date).text}
@@ -78,6 +94,9 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         marginLeft: 12,
         marginRight: 8,
+    },
+    yielding: {
+        visibility: 'hidden',
     },
     icon: {
         marginRight: 4,

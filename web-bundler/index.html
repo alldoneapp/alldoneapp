@@ -278,6 +278,55 @@
                 padding-right: env(safe-area-inset-right) !important;
             }
 
+            /* A list beside a side inset (the iPhone Duo's status-bar column) paints its own colours into
+               it, so they scroll with it: utils/insetScrollLayers.js sets these attributes. The scroller
+               grows under the inset and pads its content back; the boxes around it clip only up and down
+               (the outermost of several of one height, 'clip') or not at all ('open'). */
+            [data-inset-scroller-right] {
+                margin-right: calc(-1 * var(--app-inset-scroll-right)) !important;
+                padding-right: var(--app-inset-scroll-right) !important;
+            }
+
+            [data-inset-scroller-left] {
+                margin-left: calc(-1 * var(--app-inset-scroll-left)) !important;
+                padding-left: var(--app-inset-scroll-left) !important;
+            }
+
+            [data-inset-through='clip'] {
+                overflow-x: visible !important;
+                overflow-y: clip !important;
+            }
+
+            [data-inset-through='open'] {
+                overflow: visible !important;
+            }
+
+            /* What sticks out of those boxes sideways must not make the page itself scroll sideways. */
+            html[data-inset-live] body {
+                overflow-x: hidden;
+            }
+
+            [data-inset-layer] {
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                /* Not hidden: that would make the layer the scroller its sticky strips stick to. */
+                overflow: clip;
+                pointer-events: none;
+                /* Over anything in the list that sticks out past its edge. */
+                z-index: 1;
+            }
+
+            [data-inset-layer='right'] {
+                width: var(--app-inset-scroll-right);
+                left: 100%;
+            }
+
+            [data-inset-layer='left'] {
+                width: var(--app-inset-scroll-left);
+                right: 100%;
+            }
+
             .react-tiny-popover-container {
                 box-shadow: 0px 4px 16px rgba(78, 93, 120, 0.56);
             }

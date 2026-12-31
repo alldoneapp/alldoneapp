@@ -9,7 +9,7 @@ import { createSwipeCloseGuard } from '../../../hooks/useSwipeCloseGuard'
 
 // AT-3188: no saving spinner here any more. Like a goal-row postpone, the result shows at once and
 // the cloud write runs silently in the background; only a failure is reported (DueDateModal).
-export default function ProjectPostponeSwipe({ projectId, children }) {
+export default function ProjectPostponeSwipe({ projectId, radius, children }) {
     const swipe = useRef(null)
     const blocked = useRef(false)
     const guard = useRef(null)
@@ -46,7 +46,7 @@ export default function ProjectPostponeSwipe({ projectId, children }) {
                 }
             }}
         >
-            <GoalsSwipeBackground needToShowReminderButton={true} />
+            <GoalsSwipeBackground needToShowReminderButton={true} radius={radius} />
             <Swipeable
                 ref={swipe}
                 useNativeAnimations={false}

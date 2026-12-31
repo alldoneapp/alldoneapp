@@ -146,7 +146,12 @@ private struct TaskList: View {
             if let focus {
                 Section("Focus") {
                     TaskRow(item: focus.item, project: focus.project, model: model)
-                        .listRowBackground(RoundedRectangle(cornerRadius: 14).fill(Color.alldoneBlue.opacity(0.35)))
+                        // The outline of the app's task list, around the background of every other row.
+                        .listRowBackground(
+                            RoundedRectangle(cornerRadius: 14)
+                                .fill(Color.gray.opacity(0.2))
+                                .strokeBorder(Color.alldoneBlue, lineWidth: 2)
+                        )
                 }
             }
             ForEach(projects, id: \.id) { project in

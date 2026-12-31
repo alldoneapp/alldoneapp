@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { useSelector } from 'react-redux'
 
 import MainViewsContainer from './MainViewsContainer'
+import AnnaTopStripContext from '../Anna/AnnaTopStripContext'
 import { DV_TAB_ROOT_CHATS, DV_TAB_ROOT_CONTACTS, DV_TAB_ROOT_TASKS } from '../../utils/TabNavigationConstants'
 
 jest.mock('react-redux', () => ({
@@ -20,6 +21,11 @@ jest.mock('../ArtifactsView/ArtifactsView', () => 'ArtifactsView')
 jest.mock('../UIControls/CustomScrollView', () => 'CustomScrollView')
 jest.mock('./RootSectionNavigation', () => 'RootSectionNavigation')
 jest.mock('../TopBar/ConnectionStatusChip', () => 'ConnectionStatusChip')
+const mockInsets = { right: 0 }
+jest.mock('../../utils/safeAreaInsets', () => ({
+    ...jest.requireActual('../../utils/safeAreaInsets'),
+    getSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, ...mockInsets }),
+}))
 jest.mock('../TaskListView/FloatingAddTaskButton', () => 'FloatingAddTaskButton')
 jest.mock('../ChatsView/ChatsEmailConnectionStatus', () => 'ChatsEmailConnectionStatus')
 jest.mock('../SidebarMenu/Collapsible/UseCollapsibleSidebar', () => () => ({ overlay: false }))
@@ -27,7 +33,7 @@ jest.mock('../SettingsView/ProjectsSettings/ProjectHelper', () => ({
     checkIfSelectedAllProjects: index => index === -1,
 }))
 
-const renderWithState = responsiveState => {
+const renderWithState = (responsiveState, underStrip = false) => {
     const state = {
         selectedSidebarTab: DV_TAB_ROOT_TASKS,
         selectedProjectIndex: 0,
@@ -36,7 +42,11 @@ const renderWithState = responsiveState => {
     }
     useSelector.mockImplementation(selector => selector(state))
 
-    const tree = renderer.create(<MainViewsContainer />)
+    const tree = renderer.create(
+        <AnnaTopStripContext.Provider value={underStrip}>
+            <MainViewsContainer />
+        </AnnaTopStripContext.Provider>
+    )
     return tree.root.findByType('CustomScrollView')
 }
 
@@ -130,6 +140,15 @@ describe('MainViewsContainer popup scroll lock', () => {
         expect(pinned).toHaveLength(1)
         expect(pinned[0].props.overlay).toBe(true)
         expect(scrollView.findAllByType('ConnectionStatusChip')).toHaveLength(0)
+    })
+
+    // AT-3449: a tablet showed the status twice, in the strip and as a pill below it.
+    it("leaves the status to Anna's strip, except where that is only buttons in the status-bar column", () => {
+        const tablet = { smallScreen: true, smallScreenNavigation: false, isMiddleScreen: true, showFloatPopup: 0 }
+        expect(findPinned(renderWithState(tablet, true), 'ConnectionStatusChip')).toHaveLength(0)
+        mockInsets.right = 84
+        expect(findPinned(renderWithState(tablet, true), 'ConnectionStatusChip')).toHaveLength(1)
+        mockInsets.right = 0
     })
 
     it('keeps the connection chip out of the page content on desktop', () => {

@@ -5,6 +5,7 @@ import { useSelector } from 'react-redux'
 import { isCapacitorShell } from '../../utils/CapacitorShell'
 import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
 import { sameEdgeBands, sampleEdgeBands } from '../../utils/edgeSurfaceBands'
+import { LAYER_ATTRIBUTE, createInsetScrollLayers } from '../../utils/insetScrollLayers'
 import { getTheme } from '../../Themes/Themes'
 import { Themes } from '../TopBar/Themes'
 import useWindowSize from '../../utils/useWindowSize'
@@ -21,6 +22,8 @@ import useWindowSize from '../../utils/useWindowSize'
 //   Safari, the installed web app and the shell, and the iPhone Duo's outer
 //   display with its status-bar column on the right. Desktop and most phones in
 //   portrait have none, so nothing renders there.
+//   These strips are fixed to the screen. A scrolling list paints its own colours
+//   into the inset instead, so they move with it (utils/insetScrollLayers.js).
 //
 // The login screen's background is web/images/illustrations/LoginBg.svg, a
 // radial gradient that runs almost purely from top to bottom; these are its
@@ -49,12 +52,19 @@ const OBSERVED_ATTRIBUTES = ['class', 'style', 'data-theme']
 
 const NO_BANDS = Object.freeze({ left: null, right: null })
 
-const sampleBothEdges = insets => {
-    const viewportWidth = window.innerWidth
-    const viewportHeight = window.innerHeight
+// Changes that cannot move a surface at the edge: our own layer, and what is marked as no surface, like the
+// list's scroll indicator, whose position is written on every scroll event.
+const isOwnPaint = ({ target }) => target.dataset?.insetPaint === 'skip' || !!target.closest?.(`[${LAYER_ATTRIBUTE}]`)
+
+const sampleBothEdges = (insets, live) => {
+    const shared = {
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        top: insets.top,
+    }
     return {
-        left: sampleEdgeBands({ side: 'left', inset: insets.left, viewportWidth, viewportHeight, top: insets.top }),
-        right: sampleEdgeBands({ side: 'right', inset: insets.right, viewportWidth, viewportHeight, top: insets.top }),
+        left: sampleEdgeBands({ side: 'left', inset: insets.left, liveScrollers: live.left, ...shared }),
+        right: sampleEdgeBands({ side: 'right', inset: insets.right, liveScrollers: live.right, ...shared }),
     }
 }
 
@@ -67,28 +77,62 @@ const useSideEdgeBands = ({ enabled, insets, windowSize, routeName }) => {
             return undefined
         }
 
-        let timer = null
-        const measure = () => {
-            timer = null
-            const next = sampleBothEdges(insets)
+        const layers = createInsetScrollLayers()
+        let scrollers = null
+        let settleTimer = null
+        let frame = null
+        let lastMeasure = 0
+
+        const paintFixed = () => {
+            const next = sampleBothEdges(insets, scrollers.live)
             setBands(current => (sameEdgeBands(current, next) ? current : next))
         }
-        const schedule = () => {
-            if (timer) clearTimeout(timer)
-            timer = setTimeout(measure, RESAMPLE_DELAY_MS)
+        const measure = () => {
+            lastMeasure = performance.now()
+            scrollers = layers.sync(insets)
+            paintFixed()
+        }
+        // A change is measured before the browser paints it, so a list that grows or shrinks takes its
+        // colours along; at most once per RESAMPLE_DELAY_MS while changes keep coming, and once more when
+        // they have stopped.
+        const onChange = () => {
+            if (settleTimer) clearTimeout(settleTimer)
+            settleTimer = setTimeout(measure, RESAMPLE_DELAY_MS)
+            if (frame || performance.now() - lastMeasure < RESAMPLE_DELAY_MS) return
+            frame = requestAnimationFrame(() => {
+                frame = null
+                measure()
+            })
+        }
+        // Only for a list that could not take its colours into the inset itself.
+        const onScroll = ({ target }) => {
+            if (frame || !scrollers.fixed.has(target)) return
+            frame = requestAnimationFrame(() => {
+                frame = null
+                paintFixed()
+            })
         }
 
         measure()
-        const observer = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : null
+        const observer =
+            typeof MutationObserver === 'function'
+                ? new MutationObserver(records => {
+                      if (!records.every(isOwnPaint)) onChange()
+                  })
+                : null
         observer?.observe(document.documentElement, {
             subtree: true,
             childList: true,
             attributes: true,
             attributeFilter: OBSERVED_ATTRIBUTES,
         })
+        document.addEventListener('scroll', onScroll, { capture: true, passive: true })
         return () => {
             observer?.disconnect()
-            if (timer) clearTimeout(timer)
+            document.removeEventListener('scroll', onScroll, { capture: true })
+            if (settleTimer) clearTimeout(settleTimer)
+            if (frame) cancelAnimationFrame(frame)
+            layers.clear()
         }
         // windowSize is only a trigger: a rotation or a fold moves every surface.
     }, [enabled, insets.top, insets.left, insets.right, windowSize[0], windowSize[1], routeName])

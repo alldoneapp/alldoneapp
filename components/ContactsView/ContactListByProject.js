@@ -233,13 +233,7 @@ function ContactListByProject({
                 </View>
 
                 {(canExpand || expanded) && (
-                    <ShowMoreButton
-                        expanded={expanded}
-                        contract={collapse}
-                        expand={expand}
-                        loading={loadingMore}
-                        wideRows
-                    />
+                    <ShowMoreButton expanded={expanded} contract={collapse} expand={expand} loading={loadingMore} />
                 )}
             </ProjectSectionBody>
         </ProjectSection>

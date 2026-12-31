@@ -5,10 +5,11 @@ import styles, { colors } from '../styles/global'
 import Icon from '../Icon'
 import { translate } from '../../i18n/TranslationService'
 
-export default function GoalsSwipeBackground({ needToShowReminderButton, showPropertiesButton = false }) {
+// `radius`: at least that of the row in front, or the colours show at its corners.
+export default function GoalsSwipeBackground({ needToShowReminderButton, showPropertiesButton = false, radius = 4 }) {
     return (
         <View style={localStyles.swipeContainer}>
-            <View style={localStyles.leftSwipeArea}>
+            <View style={[localStyles.leftSwipeArea, { borderRadius: radius }]}>
                 <Icon
                     name={showPropertiesButton ? 'settings' : 'circle-details'}
                     size={18}
@@ -21,7 +22,7 @@ export default function GoalsSwipeBackground({ needToShowReminderButton, showPro
                 </View>
             </View>
 
-            <View style={localStyles.rightSwipeArea}>
+            <View style={[localStyles.rightSwipeArea, { borderRadius: radius }]}>
                 <View style={localStyles.rightSwipeAreaContainer}>
                     <Icon name="calendar" size={18} color={colors.UtilityYellow200} />
                     <View style={{ marginLeft: 4 }}>

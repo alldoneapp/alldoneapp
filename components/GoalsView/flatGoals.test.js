@@ -8,7 +8,7 @@ import en from '../../i18n/translations/en.json'
 import de from '../../i18n/translations/de.json'
 import es from '../../i18n/translations/es.json'
 import { getFlatGoalTitle } from './FlatGoalRow'
-import { getFlatMilestoneText } from './flatMilestoneText'
+import { getFlatMilestoneText, getShortFlatMilestoneText } from './flatMilestoneText'
 import { toRingPercent } from './GoalProgressRing'
 import AddGoals from './AddGoals'
 import { FlatListContext } from '../TaskListView/flatList'
@@ -47,7 +47,15 @@ describe('goals in the flat list (AT-3448)', () => {
 
     it('names a milestone by its date, and says when it is overdue', () => {
         const at = days => moment().add(days, 'days').valueOf()
-        expect(getFlatMilestoneText(at(-1))).toMatchObject({ overdue: true })
+        const late = moment(at(-3)).format('DD.MM')
+        expect(getFlatMilestoneText(at(-3))).toMatchObject({ overdue: true })
+        expect(getFlatMilestoneText(at(-3)).text).toMatch(new RegExp(`^flatList milestone overdue\\|.*${late}`))
+        // Without room for the word the date stays.
+        expect(getFlatMilestoneText(at(-3), { withOverdueWord: false }).text).toMatch(/^flatList milestone\|/)
+        expect(getFlatMilestoneText(at(-3), { withOverdueWord: false }).overdue).toBe(true)
+        expect(getShortFlatMilestoneText(at(-3)).text).toMatch(new RegExp(`^${late}`))
+        expect(getShortFlatMilestoneText(at(-3)).overdue).toBe(true)
+        expect(getShortFlatMilestoneText(at(5)).overdue).toBe(false)
         expect(getFlatMilestoneText(at(-1), { done: true })).toMatchObject({ overdue: false })
         expect(getFlatMilestoneText(at(0)).text).toMatch(/^flatList milestone today\|/)
         expect(getFlatMilestoneText(at(0), { withDate: true }).text).toMatch(/^flatList milestone today date\|/)

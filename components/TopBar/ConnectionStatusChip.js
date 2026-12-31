@@ -15,11 +15,8 @@ import { translate } from '../../i18n/TranslationService'
 import { themed } from '../../Themes/colorMode'
 import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
 import useConnectionChipStatus from './useConnectionChipStatus'
-import {
-    CONNECTION_OVERLAY_TOP,
-    CONNECTION_OVERLAY_HEIGHT,
-    CONNECTION_LOADING_SCREEN_TOP,
-} from './connectionChipPlacement'
+import useConnectionOverlayPlacement from './useConnectionOverlayPlacement'
+import { CONNECTION_OVERLAY_TOP, CONNECTION_OVERLAY_HEIGHT } from './connectionChipPlacement'
 
 /**
  * The visible half of connection health (PT-4660).
@@ -37,7 +34,8 @@ import {
  * the top of the content (phones, tablets, loading screens). The overlay used to be a
  * row of its own above the content, which pushed the whole list down whenever the
  * connection was slow and back up when it recovered. Floating, it reports the same
- * state without moving anything the user is looking at or about to tap.
+ * state without moving anything the user is looking at or about to tap. It lies on the page's
+ * header line, in the free room between the title and the buttons.
  * `safeAreaTop` adds the device's top inset, for screens with no header above them.
  */
 export const CONNECTION_CHIP_PRESENTATION = {
@@ -67,18 +65,43 @@ export const CONNECTION_CHIP_PRESENTATION = {
 // so quietly. Not tappable: there is nothing to decide, it ends by itself.
 export const SYNCING_PRESENTATION = { icon: 'refresh-cw', color: colors.Text03, label: 'Syncing' }
 
+const ChipLabel = ({ label, color }) => (
+    <Text style={[localStyles.label, { color }]} numberOfLines={1} dataSet={{ connectionLabel: 'true' }}>
+        {translate(label)}
+    </Text>
+)
+
 export default function ConnectionStatusChip({ overlay = false, safeAreaTop = false }) {
     const status = useConnectionChipStatus()
     const [isOpen, setIsOpen] = useState(false)
     const presentation = status === 'syncing' ? SYNCING_PRESENTATION : CONNECTION_CHIP_PRESENTATION[status]
+    const label = presentation?.label || (status === 'auth' ? SYNCING_PRESENTATION.label : null)
+    const { overlayRef, placement } = useConnectionOverlayPlacement({
+        enabled: overlay && !safeAreaTop && !!label,
+        label: label && translate(label),
+    })
+    const compact = overlay && !!placement?.compact
+    const chipStyle = [
+        localStyles.chip,
+        overlay && localStyles.overlayChip,
+        placement && localStyles.placedChip,
+        compact && localStyles.compactChip,
+    ]
     useEffect(() => setIsOpen(false), [status])
     const wrap = chip =>
         overlay ? (
             <View
+                ref={overlayRef}
                 pointerEvents={'box-none'}
                 style={[
                     localStyles.overlayContainer,
-                    safeAreaTop && { top: CONNECTION_LOADING_SCREEN_TOP + getSafeAreaInsets().top },
+                    safeAreaTop && { top: CONNECTION_OVERLAY_TOP + getSafeAreaInsets().top },
+                    placement && {
+                        top: placement.top,
+                        paddingHorizontal: 0,
+                        paddingLeft: placement.left,
+                        alignItems: 'flex-start',
+                    },
                 ]}
                 testID={'connection-status-overlay'}
             >
@@ -93,14 +116,12 @@ export default function ConnectionStatusChip({ overlay = false, safeAreaTop = fa
         if (status !== 'auth') return null
         return wrap(
             <View
-                style={[localStyles.chip, overlay && localStyles.overlayChip]}
+                style={chipStyle}
                 accessibilityLabel={translate(SYNCING_PRESENTATION.label)}
                 testID={'connection-status-chip-syncing'}
             >
                 <Icon name={SYNCING_PRESENTATION.icon} size={20} color={SYNCING_PRESENTATION.color} />
-                <Text style={[localStyles.label, { color: SYNCING_PRESENTATION.color }]} numberOfLines={1}>
-                    {translate(SYNCING_PRESENTATION.label)}
-                </Text>
+                {!compact && <ChipLabel {...SYNCING_PRESENTATION} />}
             </View>
         )
     }
@@ -114,20 +135,14 @@ export default function ConnectionStatusChip({ overlay = false, safeAreaTop = fa
             content={<ConnectionStatusModal connectionHealth={status} closeModal={() => setIsOpen(false)} />}
         >
             <TouchableOpacity
-                style={[localStyles.chip, overlay && localStyles.overlayChip]}
+                style={chipStyle}
                 onPress={() => setIsOpen(open => !open)}
                 accessibilityLabel={translate(presentation.label)}
                 testID={`connection-status-chip-${status}`}
             >
                 <Icon name={presentation.icon} size={20} color={presentation.color} />
-                {/* Always labelled. An icon-only variant used to be guarded here for the
-                    in-header case on small screens, but that branch was unreachable — the
-                    header only ever renders the chip at sizes that have room for the label
-                    (see `showConnectionChipBelowHeader`), and every other placement is the
-                    stacked one, which has a full row to itself. */}
-                <Text style={[localStyles.label, { color: presentation.color }]} numberOfLines={1}>
-                    {translate(presentation.label)}
-                </Text>
+                {/* Without its label only on a header line that has no room for it. */}
+                {!compact && <ChipLabel {...presentation} />}
             </TouchableOpacity>
         </AppPopover>
     )
@@ -157,6 +172,13 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 12,
         borderRadius: 16,
         boxShadow: themed.PopupShadow,
+    },
+    placedChip: {
+        alignSelf: 'flex-start',
+    },
+    compactChip: {
+        width: CONNECTION_OVERLAY_HEIGHT,
+        paddingHorizontal: 0,
     },
     overlayContainer: {
         position: 'absolute',

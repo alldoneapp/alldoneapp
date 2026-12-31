@@ -46,6 +46,22 @@ describe('edgeSurfaceBands', () => {
         delete document.elementsFromPoint
     })
 
+    it('leaves a list that carries its own colours alone, but not what lies over it', () => {
+        installPage([
+            { top: 500, bottom: 678, left: 0, right: 382, color: NAVY },
+            { top: 100, bottom: 150, left: 0, right: 382, color: TOP_BAR },
+            { top: 0, bottom: 678, left: 0, right: 466, color: 'transparent' },
+            { top: 0, bottom: 678, left: 0, right: 382, color: WHITE },
+        ])
+        const [row, list] = document.elementsFromPoint(381, 120)
+        list.appendChild(row)
+
+        expect(sampleEdgeBands({ side: 'right', inset: 84, ...DUO_OUTER, liveScrollers: new Set([list]) })).toEqual([
+            { top: 0, height: 500, color: null },
+            { top: 500, height: 178, color: NAVY },
+        ])
+    })
+
     it('continues the top bar and the content pane beside the right edge, split where the bar ends', () => {
         installPage([
             { top: 0, bottom: 56, left: 0, right: 382, color: TOP_BAR },

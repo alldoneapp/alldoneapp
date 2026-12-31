@@ -3,6 +3,7 @@
 exports[`ProjectHeader component ProjectHeader snapshot test should render correctly 1`] = `
 <div
   className="css-view-g5y9jx"
+  data-header-line="true"
   data-testid="project-line"
   dir={null}
 >
@@ -71,6 +72,7 @@ exports[`ProjectHeader component ProjectHeader snapshot test should render corre
 exports[`ProjectHeader component selected project line, mobile vs desktop keeps the title left aligned without a spacer on desktop 1`] = `
 <div
   className="css-view-g5y9jx"
+  data-header-line="true"
   data-testid="project-line"
   dir={null}
 >
@@ -139,6 +141,7 @@ exports[`ProjectHeader component selected project line, mobile vs desktop keeps 
 exports[`ProjectHeader component selected project line, mobile vs desktop keeps the title left aligned without a spacer on mobile 1`] = `
 <div
   className="css-view-g5y9jx"
+  data-header-line="true"
   data-testid="project-line"
   dir={null}
 >

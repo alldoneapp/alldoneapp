@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { act, render, screen, cleanup, waitFor } from '@testing-library/react'
 
 let mockState = { loggedUser: { themeName: undefined }, loggedIn: null }
 jest.mock('react-redux', () => ({
@@ -121,6 +121,35 @@ describe('ShellInsetPainter', () => {
                 expect(strip.style.pointerEvents).toBe('none')
             })
             expect(sampleEdgeBands).toHaveBeenCalledWith(expect.objectContaining({ side: 'right', inset: 84, top: 0 }))
+        })
+
+        it('follows a list that keeps the fixed strips on every frame while it scrolls', () => {
+            getSafeAreaInsets.mockReturnValue(DUO_OUTER_INSETS)
+            sampleEdgeBands.mockReturnValue(null)
+            const frames = []
+            jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback))
+            const list = document.body.appendChild(document.createElement('div'))
+            list.style.overflowY = 'auto'
+            list.getBoundingClientRect = () => ({ left: 0, right: 940, top: 0, bottom: 768, width: 940, height: 768 })
+            const row = list.appendChild(document.createElement('div'))
+            row.style.backgroundColor = 'rgb(250, 229, 204)'
+            row.getBoundingClientRect = () => ({ left: 0, right: 940, top: 0, bottom: 50, width: 940, height: 50 })
+            document.elementsFromPoint = () => [list]
+            render(<ShellInsetPainter routeName={'Root'} />)
+            frames.length = 0
+            sampleEdgeBands.mockClear()
+
+            document.body.dispatchEvent(new Event('scroll'))
+            expect(frames).toHaveLength(0)
+            list.dispatchEvent(new Event('scroll'))
+            list.dispatchEvent(new Event('scroll'))
+            expect(frames).toHaveLength(1)
+            act(() => frames[0]())
+            expect(sampleEdgeBands).toHaveBeenCalledTimes(2) // left and right, once
+
+            window.requestAnimationFrame.mockRestore()
+            delete document.elementsFromPoint
+            list.remove()
         })
 
         it('samples again once the page settles after a change', async () => {

@@ -93,6 +93,8 @@ const CustomScrollView = (
 
             {showIndicator && indicatorSize < visibleHeight && (
                 <Animated.View
+                    // Moves on every scroll event and is no surface of the page (ShellInsetPainter).
+                    dataSet={{ insetPaint: 'skip' }}
                     style={[
                         styles.indicator,
                         {

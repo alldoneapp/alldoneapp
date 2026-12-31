@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useContext } from 'react'
 import { View, StyleSheet } from 'react-native'
 import { useSelector } from 'react-redux'
 
@@ -27,6 +27,10 @@ import RootSectionNavigation from './RootSectionNavigation'
 import { checkIfSelectedAllProjects } from '../SettingsView/ProjectsSettings/ProjectHelper'
 import ConnectionStatusChip from '../TopBar/ConnectionStatusChip'
 import { showConnectionChipBelowHeader } from '../TopBar/connectionChipPlacement'
+import { hasStatusColumn } from '../TopBar/StatusColumn/statusColumnLayout'
+import AnnaTopStripContext from '../Anna/AnnaTopStripContext'
+import { getSafeAreaInsets } from '../../utils/safeAreaInsets'
+import useWindowSize from '../../utils/useWindowSize'
 import FloatingAddTaskButton from '../TaskListView/FloatingAddTaskButton'
 import ChatsEmailConnectionStatus from '../ChatsView/ChatsEmailConnectionStatus'
 import { isSectionsTopSidebarNavigation } from '../../utils/SidebarNavigationModes'
@@ -62,6 +66,14 @@ const getFixedChildren = (selectedTab, showConnectionOverlay) => {
     )
 }
 
+// Anna's top strip carries the status itself, so a pill below it would say it twice (AT-3449). Only in the
+// iPhone Duo's status-bar column its buttons leave no room for one (AnnaTopStrip).
+const useStripShowsConnection = () => {
+    const underStrip = useContext(AnnaTopStripContext)
+    useWindowSize()
+    return underStrip && !hasStatusColumn(getSafeAreaInsets().right)
+}
+
 export default function MainViewsContainer() {
     const selectedTab = useSelector(state => state.selectedSidebarTab)
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
@@ -73,6 +85,7 @@ export default function MainViewsContainer() {
     // instead of taking a row of the content, so a slow or lost connection never
     // shifts the list.
     const chipBelowHeader = useSelector(showConnectionChipBelowHeader)
+    const stripShowsConnection = useStripShowsConnection()
 
     const { overlay } = useCollapsibleSidebar()
     const annaOnTop = useSelector(state => isSectionsTopSidebarNavigation(state.loggedUser?.sidebarNavigationMode))
@@ -85,7 +98,7 @@ export default function MainViewsContainer() {
             nativeID="main-task-list-viewport"
             style={[localStyles.subContainer, overlay && { marginLeft: SIDEBAR_MENU_COLLAPSED_WIDTH }]}
             scrollEnabled={enableScroll}
-            fixedChildren={getFixedChildren(selectedTab, chipBelowHeader)}
+            fixedChildren={getFixedChildren(selectedTab, chipBelowHeader && !stripShowsConnection)}
         >
             <View>
                 {showGlobalRootSectionNavigation && <RootSectionNavigation />}

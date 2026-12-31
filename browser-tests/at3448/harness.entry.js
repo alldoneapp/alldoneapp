@@ -499,7 +499,7 @@ const WIKI_PAGES = [
     { slug: 'customers', title: 'Customers', summary: '', updatedAt: NOW - 300 * HOUR },
 ]
 
-function ObjectSection({ index, amount, more, wideRows, children }) {
+function ObjectSection({ index, amount, more, children }) {
     const project = PROJECTS[index % 2]
     return (
         <ProjectSection flat projectId={project.id} projectColor={project.color}>
@@ -511,7 +511,7 @@ function ObjectSection({ index, amount, more, wideRows, children }) {
             />
             <ProjectSectionBody>
                 {children}
-                {more && <ShowMoreButton expanded={false} expand={() => {}} wideRows={wideRows} />}
+                {more && <ShowMoreButton expanded={false} expand={() => {}} />}
             </ProjectSectionBody>
         </ProjectSection>
     )
@@ -528,7 +528,7 @@ const ObjectsBoard = () => (
                 ))}
             </View>
         </ObjectSection>
-        <ObjectSection index={1} amount={2} more wideRows>
+        <ObjectSection index={1} amount={2} more>
             <View style={flatListStyles.group}>
                 {CONTACTS.map(contact => (
                     <FlatContactRow

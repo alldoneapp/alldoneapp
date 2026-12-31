@@ -234,7 +234,6 @@ export default function ProjectArtifacts({ project, inAllProjects = false, onLoa
                                     expanded={expanded}
                                     expand={() => setExpanded(true)}
                                     contract={() => setExpanded(false)}
-                                    wideRows
                                 />
                             )}
                         </View>

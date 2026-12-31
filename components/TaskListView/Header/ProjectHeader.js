@@ -21,7 +21,7 @@ import RootSectionNavigation from '../../RootView/RootSectionNavigation'
 import { useContext } from 'react'
 import { HeaderActionsContext, ProjectSectionContext, taskHierarchyStyles } from '../TaskHierarchy'
 import { PROJECT_COLOR_SYSTEM, PROJECT_COLOR_DEFAULT } from '../../../Themes/Modern/ProjectColors'
-import { FLAT_STRIP_HEIGHT, FLAT_STRIP_HEIGHT_DESKTOP, useFlatList } from '../flatList'
+import { FLAT_STRIP_HEIGHT, FLAT_STRIP_HEIGHT_DESKTOP, FLAT_STRIP_RADIUS_DESKTOP, useFlatList } from '../flatList'
 import FlatStripAmount from './FlatStripAmount'
 import { ProjectSectionInset } from '../ProjectSection'
 import ProjectPostponeSwipe from './ProjectPostponeSwipe'
@@ -116,6 +116,7 @@ export default function ProjectHeader({
     const line = (
         <View
             testID="project-line"
+            dataSet={{ headerLine: 'true' }}
             onClick={lineSelects ? onLineClick : undefined}
             style={[lineSelects && localStyles.selectableLine, sticky && localStyles.stickyLine]}
         >
@@ -125,7 +126,7 @@ export default function ProjectHeader({
                     taskHierarchyStyles.projectHeader,
                     inProjectSection && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
                     { backgroundColor: headerBackgroundColor },
-                    flat && { borderRadius: mobile ? 0 : 12 },
+                    flat && { borderRadius: mobile ? 0 : FLAT_STRIP_RADIUS_DESKTOP },
                 ]}
             >
                 <HeaderActionsContext.Provider value={true}>
@@ -169,7 +170,9 @@ export default function ProjectHeader({
         </View>
     )
     const swipeableLine = allowProjectPostpone ? (
-        <ProjectPostponeSwipe projectId={projectId}>{line}</ProjectPostponeSwipe>
+        <ProjectPostponeSwipe projectId={projectId} radius={flat && !mobile ? FLAT_STRIP_RADIUS_DESKTOP : undefined}>
+            {line}
+        </ProjectPostponeSwipe>
     ) : (
         line
     )

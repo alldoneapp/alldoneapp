@@ -596,7 +596,8 @@ Decided with the user from mockups ("Variant B, the goal as a quiet heading"):
   (`FlatStripButton`), the number beside the name comes from `ProjectHeader amount`.
 - **"Later tasks", "later goals" and "Show more" are there from the start** (`useAvailabilityFromStart`): while
   the server has not answered, the last answer counts (`utils/rememberedAvailability.js`), so the list below
-  does not jump. Ghosts (`FlatGhosts`, `TaskListSkeleton`) have the size of what replaces them.
+  does not jump. These links are grey and start at the rows' left edge (16px), not in line with the titles
+  (Karsten, 2026-12-31, AT-3449). Ghosts (`FlatGhosts`, `TaskListSkeleton`) have the size of what replaces them.
 
 How it works, and what to watch for:
 

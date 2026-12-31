@@ -1200,3 +1200,14 @@ Screenshots land in `at3448/.build/` (or `$AT3448_SHOTS`). No network.
 ```bash
 node browser-tests/at3448/run.js
 ```
+
+### `at3449/` — a list's colours beside the iPhone Duo's status-bar column
+
+The real `CustomScrollView` and `ShellInsetPainter` with the rules of the shipped `index.html`, with the inset
+on the right, on the left and on both sides. Compares the colour just inside the list with the inset in every
+frame while it scrolls (sticky strips included), and checks that nothing in the list is laid out differently,
+that a list without colours stays untouched, and that a new row or a sheet over the list is continued.
+
+```bash
+node browser-tests/at3449/run.js [--webkit]
+```

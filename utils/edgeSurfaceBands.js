@@ -20,7 +20,7 @@ export const EDGE_SAMPLE_STEP_PX = 16
 const EDGE_TOLERANCE_PX = 1
 // A hairline divider that happens to reach the edge would otherwise turn into a
 // band only when a sample point lands on it.
-const MIN_SURFACE_HEIGHT_PX = EDGE_SAMPLE_STEP_PX
+export const MIN_SURFACE_HEIGHT_PX = EDGE_SAMPLE_STEP_PX
 // A surface must also stretch this far into the content area. Panes, bars,
 // sidebars and sheets do; content that only pokes across the edge (an
 // overflowing chip, a scroll track, a badge) is looked through.
@@ -40,13 +40,18 @@ const alphaOf = color => {
 
 export const isOpaqueColor = color => alphaOf(color) >= 0.99
 
-const readSurface = (element, side, edgeX) => {
+export const readSurface = (
+    element,
+    side,
+    edgeX,
+    style = window.getComputedStyle(element),
+    rect = element.getBoundingClientRect()
+) => {
     // A surface that must not be continued into the inset: a bottom sheet beside the iPhone Duo's
     // status-bar column, whose buttons stand there on the page (SheetStatusColumn).
     if (element.dataset?.insetPaint === 'skip') return null
-    const color = window.getComputedStyle(element).backgroundColor
+    const color = style.backgroundColor
     if (!isOpaqueColor(color)) return null
-    const rect = element.getBoundingClientRect()
     if (rect.bottom - rect.top < MIN_SURFACE_HEIGHT_PX) return null
     const spansEdge =
         side === 'left'
@@ -55,9 +60,15 @@ const readSurface = (element, side, edgeX) => {
     return spansEdge ? { color, top: rect.top, bottom: rect.bottom } : null
 }
 
-const findSurfaceAt = (x, y, side, edgeX, cache) => {
+const findSurfaceAt = (x, y, side, edgeX, cache, liveScrollers) => {
     const stack = document.elementsFromPoint(x, y) || []
+    const liveScroller = liveScrollers && stack.find(element => liveScrollers.has(element))
     for (const element of stack) {
+        // From here down the page paints the inset itself (insetScrollLayers.js).
+        if (liveScroller?.contains(element)) {
+            const { top, bottom } = liveScroller.getBoundingClientRect()
+            return { color: null, top, bottom }
+        }
         // Past the app's own surfaces: what shows here is the body background,
         // which is exactly what an unpainted strip shows too.
         if (element === document.body || element === document.documentElement) return null
@@ -80,10 +91,11 @@ const boundaryBetween = (previous, previousY, next, nextY) => {
 /**
  * The colour bands beside one side edge, as `[{ top, height, color }]` in
  * viewport pixels, starting at `top`. A band with `color: null` has no opaque
- * app surface beside it, so the body background already matches there.
+ * app surface beside it, so the body background already matches there; the same
+ * goes for a scroller in `liveScrollers`, which continues its own surfaces.
  * Returns null when there is no inset on that side or nothing can be sampled.
  */
-export const sampleEdgeBands = ({ side, inset, viewportWidth, viewportHeight, top = 0 }) => {
+export const sampleEdgeBands = ({ side, inset, viewportWidth, viewportHeight, top = 0, liveScrollers = null }) => {
     if (!inset || typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') return null
     if (!(viewportHeight > top)) return null
 
@@ -94,7 +106,7 @@ export const sampleEdgeBands = ({ side, inset, viewportWidth, viewportHeight, to
     let previous = null
 
     for (let y = top + EDGE_SAMPLE_STEP_PX / 2; y < viewportHeight; y += EDGE_SAMPLE_STEP_PX) {
-        const surface = findSurfaceAt(x, y, side, edgeX, cache)
+        const surface = findSurfaceAt(x, y, side, edgeX, cache, liveScrollers)
         const color = surface ? surface.color : null
         if (!previous) {
             bands.push({ top, bottom: viewportHeight, color })

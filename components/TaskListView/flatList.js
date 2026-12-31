@@ -46,6 +46,7 @@ export const FLAT_WIDE_TITLE_INSET = FLAT_ROW_INSET + FLAT_AVATAR_SIZE + FLAT_AV
 /** The project's strip. */
 export const FLAT_STRIP_HEIGHT = 44
 export const FLAT_STRIP_HEIGHT_DESKTOP = 48
+export const FLAT_STRIP_RADIUS_DESKTOP = 12
 
 /** Above and below a row's content. */
 export const FLAT_ROW_PADDING = 12

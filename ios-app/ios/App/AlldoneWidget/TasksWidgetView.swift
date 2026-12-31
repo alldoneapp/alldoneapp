@@ -445,6 +445,8 @@ private struct GroupTitle: View {
 
 private struct TaskRow: View {
     static let titleInset: CGFloat = 22
+    /// Stays inside a goal's frame, which leaves 6 beside its rows.
+    static let focusOutset: CGFloat = 3
 
     let task: WidgetTask
     let projectId: String
@@ -455,7 +457,7 @@ private struct TaskRow: View {
                 Toggle(isOn: false, intent: CompleteTaskIntent(projectId: projectId, taskId: task.id)) {
                     Text("Complete \(task.name)")
                 }
-                .toggleStyle(TaskCheckbox(isFocus: task.isFocus))
+                .toggleStyle(TaskCheckbox())
                 .frame(width: Self.titleInset)
             }
             Link(destination: WidgetLaunch.task(projectId: projectId, taskId: task.id).url) {
@@ -464,14 +466,8 @@ private struct TaskRow: View {
                     if task.canComplete != true {
                         Image(systemName: task.startsAt == nil ? "arrow.up.forward.square" : "calendar")
                             .font(.footnote)
-                            .foregroundStyle(task.isFocus ? Color.alldoneBlue : .secondary)
+                            .foregroundStyle(.secondary)
                             .frame(width: 16)
-                    }
-                    if task.isFocus {
-                        Image(systemName: "scope")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.alldoneBlue)
-                            .widgetAccentable()
                     }
                     if let start = task.startDate {
                         Text(start, format: .dateTime.hour().minute())
@@ -479,7 +475,7 @@ private struct TaskRow: View {
                             .foregroundStyle(.secondary)
                     }
                     Text(task.name)
-                        .font(.subheadline.weight(task.isFocus ? .semibold : .regular))
+                        .font(.subheadline)
                         .foregroundStyle(.primary)
                     Spacer(minLength: 0)
                 }
@@ -487,20 +483,28 @@ private struct TaskRow: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
+            .accessibilityValue(task.isFocus ? Text("Focus") : Text(verbatim: ""))
         }
         .privacySensitive()
+        // Around the whole task, as in the app's task list (`focusOutline` in flatList.js, AT-3449).
+        .overlay {
+            if task.isFocus {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(Color.alldoneBlue, lineWidth: 1.5)
+                    .widgetAccentable()
+                    .padding(.horizontal, -Self.focusOutset)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 
 /// Shows the tick at once, while the server still works.
 private struct TaskCheckbox: ToggleStyle {
-    let isFocus: Bool
-
     func makeBody(configuration: Configuration) -> some View {
         Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
-            .font(.footnote.weight(isFocus ? .semibold : .regular))
-            .foregroundStyle(configuration.isOn || isFocus ? Color.alldoneBlue : .secondary)
-            .widgetAccentable(isFocus)
+            .font(.footnote)
+            .foregroundStyle(configuration.isOn ? Color.alldoneBlue : .secondary)
             .frame(width: 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .contentShape(Rectangle())

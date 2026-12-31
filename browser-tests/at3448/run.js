@@ -211,6 +211,11 @@ function measure() {
         gaps,
         sideways: document.documentElement.scrollWidth > window.innerWidth,
         strips,
+        links: Array.from(document.querySelectorAll('[data-flat-link="true"]')).map(node => {
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            return range.getBoundingClientRect().left
+        }),
         rows,
         objects: objectRows().map(row => {
             const part = name => row.querySelector(`[data-flat-row="${name}"]`)
@@ -238,6 +243,8 @@ function check(config, result, stuckTop) {
         expect(near(strip.height, phone ? 44 : 48), `strip height ${strip.height}`)
         if (phone) expect(near(strip.left, 0) && near(strip.right, config.width), 'strip not edge to edge')
     })
+    // AT-3449: "Later tasks" and "Show more" start where the rows do, not in line with their titles.
+    result.links.forEach(left => expect(near(left - result.strips[0].left, 16), `link at ${left}`))
     expect(near(stuckTop, 0), `strip not at the top while scrolling: ${stuckTop}`)
     if (config.view !== 'objects') expect(result.rings.length > 0, 'no rings')
     const wanted = { 'row>project': 64, 'row>heading': 40, 'row>row': 24, 'heading>row': 16, 'project>heading': 24 }

@@ -111,7 +111,7 @@ describe('ConnectionStatusChip', () => {
         const overlay = tree.root.findByProps({ testID: 'connection-status-overlay' })
         expect(StyleSheet.flatten(overlay.props.style)).toMatchObject({
             position: 'absolute',
-            top: 76,
+            top: 36,
             left: 0,
             right: 0,
         })
@@ -126,13 +126,13 @@ describe('ConnectionStatusChip', () => {
     })
 
     it.each(['slow', 'offline', 'reconnecting', 'stale'])(
-        'keeps the %s overlay below the title and honors the boot safe area',
+        'keeps the %s overlay on the header line and honors the boot safe area',
         health => {
             jest.spyOn(require('../../utils/safeAreaInsets'), 'getSafeAreaInsets').mockReturnValue({ top: 47 })
             setHealth(health)
             for (const [safeAreaTop, expectedTop] of [
-                [false, 76],
-                [true, 75],
+                [false, 36],
+                [true, 83],
             ]) {
                 const tree = renderChip({ overlay: true, safeAreaTop })
                 const overlay = tree.root.findByProps({ testID: 'connection-status-overlay' })

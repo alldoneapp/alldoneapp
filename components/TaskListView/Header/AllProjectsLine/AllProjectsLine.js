@@ -71,6 +71,7 @@ export default function AllProjectsLine({
             <FlatListContext.Provider value={true}>
                 <HeaderActionsContext.Provider value={true}>
                     <View
+                        dataSet={{ headerLine: 'true' }}
                         style={[localStyles.container, { marginBottom: bottomSpacing }]}
                         onLayout={showMeetingTime ? onLineLayout : undefined}
                     >
