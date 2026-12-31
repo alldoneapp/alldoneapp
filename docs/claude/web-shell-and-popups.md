@@ -1523,7 +1523,7 @@ message exactly as before.
   measured with `getBoundingClientRect` against `CustomScrollView#getScrollableNode`, and re-aligns
   on every content-size and viewport change (late snapshot, an older page, images). While the
   thread is still loading (`pending`) it neither pins nor aligns, so there is no visible jump down
-  and back up. No "new messages" pill while holding, and the full chat does not expand to fullscreen
+  and back up. No "new messages" pill while holding (the AT-3438 arrow does show), and the full chat does not expand to fullscreen
   for its own opening position.
 - **Only the reader ends the hold**: `wheel`, `touchstart`, `keydown`, `mousedown` on the scroller
   (scroll events cannot tell the reader from the layout or the browser's own scroll anchoring),
@@ -1539,6 +1539,33 @@ Pinned by `openingUnreadBoundary.test.js`, `useChatAutoScroll.unreadAnchor.test.
 cases in `RichCommentModal.chatOrder.test.js`, `CommentsList.test.js` and `ChatBoard.test.js`, and
 `browser-tests/at3309` (several unread, more than 5 unread, delayed load with read transition, late
 growth and a new message, phone sheet, the reader scrolling, and opening without unread messages).
+
+**Every chat offers a floating arrow back to its end (AT-3438, 2026-12-30).** Decided with the product
+owner: a small round arrow, centred above the message field, whenever the reader is not at the very end;
+when something new arrives below, the same button becomes the labelled pill in the same place. There are
+three transcripts, and all three have it: `ChatBoard` (topics and the chat of tasks, goals, notes, contacts,
+users, skills, assistants, artifacts), `RichCommentModal` (every comment popup; it had no pill before) and
+`AnnaConversation`. A new transcript should use the same parts:
+
+- **`useAwayFromChatEnd`** answers "not at the end" from the scroller's real geometry
+  (`CHAT_END_TOLERANCE`, 4px, `components/ChatsView/Utils/chatEnd.js`). That is not the 50px follow
+  tolerance: 30px up, new messages are still followed and the arrow shows. It waits 120ms before showing,
+  so a streaming answer or the keyboard does not flash it, and hides at once.
+- **The press is `jumpToLatest`** (`glideToChatEnd`), not `scrollToEnd({ animated })`. A browser smooth
+  scroll aims at the end as it was, and iOS momentum pulls it back (AT-3391). The glide reads the end on
+  every frame and is over only when it rests there or the reader's own input takes over. Sending still uses
+  `pinToBottom`. The assistant chat keeps its own loop in `useAnnaChatScroll` and shares the step.
+- **A wheel or a swipe on the button scrolls the chat** (`createScrollThrough`). It sits outside the scroller,
+  so without that it is a dead spot in the lower middle, where a thumb starts.
+- **The press never takes the focus** (`mousedown` is cancelled), so a phone's keyboard stays open.
+- **A layout change is not the reader scrolling.** Opening the keyboard at the end of a task chat left it
+  220px short: the scroll event with the smaller viewport arrived before the layout report and dropped the
+  pin. `handleScrollPosition` now follows when the end moved and nobody scrolled up (the AT-3389 rule).
+
+`JumpToLatestButton` (was `NewMessagesPill`) draws it in the first two, `.anna-latest` / `.anna-latest-arrow`
+in the third. Pinned by `useChatAutoScroll.jumpToLatest.test.js`, `JumpToLatestButton.test.js`, the AT-3438
+cases in `ChatBoard.test.js` and `AnnaConversation.test.js`, and `browser-tests/at3438` (all three on desktop
+and phone: streaming, momentum, resizing, keyboard, take-over, dark mode).
 
 **Review follow-up (2026-12-17): verify through the user's own entry point.** Right after the deploy
 the reviewer opened the popup from the assistant line's "Last comment" card and saw it at the bottom

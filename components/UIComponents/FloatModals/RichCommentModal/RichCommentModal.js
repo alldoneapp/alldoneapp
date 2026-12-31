@@ -35,6 +35,7 @@ import {
 } from '../../../ModalsManager/modalsManager'
 import useGetMessages from '../../../../hooks/Chats/useGetMessages'
 import useChatAutoScroll from '../../../../hooks/Chats/useChatAutoScroll'
+import JumpToLatestButton from '../../../ChatsView/ChatDV/JumpToLatestButton'
 import useOpeningUnreadBoundary from '../../../../hooks/Chats/useOpeningUnreadBoundary'
 import { getPopupCommentsLimit, readUnreadBoundary } from '../../../ChatsView/Utils/openingUnreadBoundary'
 import { DV_TAB_NOTE_EDITOR } from '../../../../utils/TabNavigationConstants'
@@ -275,7 +276,16 @@ export default function RichCommentModal({
         chatNotifications,
         messages
     )
-    const { handleScrollPosition, handleContentSizeChange, handleViewportLayout, pinToBottom } = useChatAutoScroll({
+    const {
+        handleScrollPosition,
+        handleContentSizeChange,
+        handleViewportLayout,
+        pinToBottom,
+        jumpToLatest,
+        hasNewMessagesBelow,
+        awayFromEnd,
+        getScrollNode,
+    } = useChatAutoScroll({
         scrollViewRef: commentsScrollRef,
         newestMessageSignal: `${newestComment?.id || ''}:${newestComment?.commentText?.length || 0}:${
             showBotPlaceholder ? 'waiting' : ''
@@ -711,6 +721,16 @@ export default function RichCommentModal({
                         onScroll={handleCommentsScroll}
                         onContentSizeChange={onThreadContentSizeChange}
                         scrollOnLayout={handleViewportLayout}
+                        fixedChildren={
+                            awayFromEnd || hasNewMessagesBelow ? (
+                                <JumpToLatestButton
+                                    inPopup
+                                    onPress={jumpToLatest}
+                                    hasNewMessages={hasNewMessagesBelow}
+                                    getScrollNode={getScrollNode}
+                                />
+                            ) : null
+                        }
                     >
                         {comments && comments.length > 0 && (
                             <CommentsList

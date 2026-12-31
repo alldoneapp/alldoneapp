@@ -338,6 +338,36 @@ it.each([
     }
 )
 
+// AT-3438: further up with nothing new below it is a bare arrow; a new message makes it the pill.
+it('offers an arrow whenever the reader is not at the end of the chat', () => {
+    jest.useFakeTimers()
+    try {
+        render({ ref: React.createRef() })
+        const log = container.querySelector('[role="log"]')
+        Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 1200 })
+        Object.defineProperty(log, 'clientHeight', { configurable: true, value: 300 })
+        const scrollTo = top => {
+            log.scrollTop = top
+            act(() => log.dispatchEvent(new Event('scroll', { bubbles: true })))
+            act(() => jest.advanceTimersByTime(200))
+        }
+        scrollTo(900)
+        expect(container.querySelector('.anna-latest')).toBeNull()
+        scrollTo(870)
+        const arrow = container.querySelector('.anna-latest')
+        expect(arrow.className).toContain('anna-latest-arrow')
+        expect(arrow.getAttribute('aria-label')).toBe('Jump to newest message')
+        expect(arrow.textContent).not.toContain('Latest messages')
+        const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+        act(() => arrow.dispatchEvent(press))
+        expect(press.defaultPrevented).toBe(true)
+        scrollTo(900)
+        expect(container.querySelector('.anna-latest')).toBeNull()
+    } finally {
+        jest.useRealTimers()
+    }
+})
+
 it('returns to the latest messages on request, preserves the draft and resumes following messages', () => {
     const ref = React.createRef()
     render({ ref })
