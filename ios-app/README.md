@@ -181,6 +181,11 @@ lock screen, Action Button), the red button in the Home Screen widgets, and the 
   watch sends again after an hour; the phone keeps the last 100 ids, so a repeat makes no second note.
 - **The Live Activity is required.** iOS ends a recording that began in the background without one. If Live
   Activities are off for Alldone, nothing is recorded. The same first tap asks to allow them, on the lock screen.
+- **Cold start (PT-5879).** iOS can refuse the microphone to an app that was not open for a while; the simulator never
+  does. So the recorder opens the microphone right before it shows the Live Activity, tries again for 1.5 seconds, and
+  then the widget's button (`ToggleMeetingRecordingIntent`) brings the app to the front and records there. The controls
+  cannot do that last step, see above. A second press within 2 seconds of the start does not stop the recording: it
+  was meant for the app that was still starting. The log names the refusal (`Meeting: could not record`, with the code).
 - **Microphone.** A background start cannot ask for it. The Live Activity says so, and the app asks when opened.
 - **Interruptions.** A phone call pauses the recording. It goes on by itself when iOS reports the end, else with
   the button in the Live Activity or when the app is opened. It does not start during a call, a dictation or a
@@ -197,7 +202,8 @@ file without a receipt; on the phone a recording of the watch, one of 30 minutes
 Verified on a real iPhone with its watch (2026-12-29): both apps install, and a recording becomes a note with its
 text in the signed-in account.
 
-Not verified: the iPhone's control on a watch, the Action Button, a phone call, recording for an hour. The
+Not verified: the cold start of PT-5879 on a real iPhone (the fix was only compiled against test doubles, without
+Xcode), the iPhone's control on a watch, the Action Button, a phone call, recording for an hour. The
 simulator does not deliver from the watch to the phone. Its Home Screen drew the widget's button late (as with
 ticking a task); that is why it is a `Toggle` whose intent looks at the real state.
 
