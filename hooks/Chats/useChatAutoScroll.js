@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { resolveStickToBottom, shouldPinToBottom } from '../../components/ChatsView/Utils/chatAutoScroll'
 import { getAnchorScrollOffset } from '../../components/ChatsView/Utils/openingUnreadBoundary'
+import { canGlide, glideToChatEnd, isAtChatEnd } from '../../components/ChatsView/Utils/chatEnd'
+import { useReducedMotion } from '../../components/UIComponents/Ghosts/ghostAnimation'
+import useAwayFromChatEnd from './useAwayFromChatEnd'
 
 // AT-3309: input that means "the reader is moving the thread themselves". Only these end the hold
 // on the first unread message; scroll events cannot, because the browser's own scroll anchoring and
@@ -49,6 +52,10 @@ export const SMOOTH_SCROLL_MAX_MS = 700
  * reader moves the thread themselves (`READER_INPUT_EVENTS`), sends (`pinToBottom`) or opens
  * earlier messages (`releasePin`); from then on the AT-2439 rules apply as before. Without unread
  * messages nothing changes.
+ *
+ * AT-3438 - `awayFromEnd` says whether the reader is anywhere but at the true end, for the floating
+ * arrow, whose press is `jumpToLatest`. It only reads the position and has no say in what is
+ * followed or held.
  */
 export default function useChatAutoScroll({ scrollViewRef, newestMessageSignal, unreadAnchor = null }) {
     const anchorId = unreadAnchor?.id || null
@@ -64,6 +71,7 @@ export default function useChatAutoScroll({ scrollViewRef, newestMessageSignal, 
     const stickToBottomRef = useRef(anchorModeRef.current === 'none')
     const contentHeightRef = useRef(0)
     const lastScrollYRef = useRef(0)
+    const viewportHeightRef = useRef(0)
     const smoothScrollUntilRef = useRef(0)
     const [hasNewMessagesBelow, setHasNewMessagesBelowState] = useState(false)
     const hasNewMessagesBelowRef = useRef(false)
@@ -73,6 +81,34 @@ export default function useChatAutoScroll({ scrollViewRef, newestMessageSignal, 
         hasNewMessagesBelowRef.current = value
         setHasNewMessagesBelowState(value)
     }, [])
+
+    const reducedMotion = useReducedMotion()
+    // Cancels the running `jumpToLatest`, null when there is none.
+    const cancelJumpRef = useRef(null)
+
+    const getScrollNode = useCallback(() => scrollViewRef.current?.getScrollableNode?.() || null, [scrollViewRef])
+    const {
+        awayFromEnd,
+        checkChatEnd: checkAwayFromEnd,
+        headToChatEnd,
+    } = useAwayFromChatEnd({
+        getNode: getScrollNode,
+        isHeadingToEnd: () =>
+            !!cancelJumpRef.current || (stickToBottomRef.current && Date.now() < smoothScrollUntilRef.current),
+    })
+
+    const checkChatEnd = useCallback(() => {
+        checkAwayFromEnd()
+        // Content that shrank until it fits sends no scroll event, but nothing is below any more.
+        const node = getScrollNode()
+        if (hasNewMessagesBelowRef.current && node && isAtChatEnd(node)) setHasNewMessagesBelow(false)
+    }, [checkAwayFromEnd, getScrollNode, setHasNewMessagesBelow])
+
+    const stopJump = useCallback(() => {
+        cancelJumpRef.current?.()
+        cancelJumpRef.current = null
+    }, [])
+    useEffect(() => stopJump, [stopJump])
 
     const isHoldingAnchor = useCallback(
         () => anchorModeRef.current === 'holding' || anchorModeRef.current === 'waiting',
@@ -121,13 +157,57 @@ export default function useChatAutoScroll({ scrollViewRef, newestMessageSignal, 
      */
     const pinToBottom = useCallback(
         ({ animated = false } = {}) => {
+            // An instant pin ends where a running jump is going anyway, so only a smooth scroll of
+            // its own has to replace it.
+            if (animated) stopJump()
             endAnchorHold()
             stickToBottomRef.current = true
             setHasNewMessagesBelow(false)
             scrollToEnd({ animated })
+            headToChatEnd()
         },
-        [scrollToEnd, setHasNewMessagesBelow, endAnchorHold]
+        [scrollToEnd, setHasNewMessagesBelow, endAnchorHold, stopJump, headToChatEnd]
     )
+
+    /**
+     * The floating arrow's press. Unlike a browser smooth scroll it follows an end that is still
+     * moving and outlasts iOS momentum (`glideToChatEnd`), so it always lands on the newest message.
+     */
+    const jumpToLatest = useCallback(() => {
+        const node = getScrollNode()
+        if (!canGlide(node)) {
+            pinToBottom({ animated: true })
+            return
+        }
+        stopJump()
+        endAnchorHold()
+        stickToBottomRef.current = true
+        setHasNewMessagesBelow(false)
+        cancelJumpRef.current = glideToChatEnd(node, {
+            reducedMotion,
+            onEnd: arrived => {
+                cancelJumpRef.current = null
+                if (!arrived) {
+                    stickToBottomRef.current = resolveStickToBottom({
+                        scrollY: node.scrollTop,
+                        contentHeight: node.scrollHeight,
+                        viewportHeight: node.clientHeight,
+                    })
+                }
+                checkChatEnd()
+            },
+        })
+        headToChatEnd()
+    }, [
+        getScrollNode,
+        pinToBottom,
+        stopJump,
+        endAnchorHold,
+        setHasNewMessagesBelow,
+        reducedMotion,
+        checkChatEnd,
+        headToChatEnd,
+    ])
 
     /**
      * Stand down without moving. For a deliberate jump away from the newest message whose content
@@ -135,17 +215,24 @@ export default function useChatAutoScroll({ scrollViewRef, newestMessageSignal, 
      * the bottom before any scroll event could report where the reader actually went.
      */
     const releasePin = useCallback(() => {
+        stopJump()
         endAnchorHold()
         stickToBottomRef.current = false
-    }, [endAnchorHold])
+    }, [endAnchorHold, stopJump])
 
     const handleScrollPosition = useCallback(
         ({ scrollY, contentHeight, viewportHeight }) => {
-            contentHeightRef.current = contentHeight
+            const previousContentHeight = contentHeightRef.current
+            const previousViewportHeight = viewportHeightRef.current
             const previousScrollY = lastScrollYRef.current
+            contentHeightRef.current = contentHeight
+            viewportHeightRef.current = viewportHeight
             lastScrollYRef.current = scrollY
+            checkChatEnd()
             // Our own alignment or the browser keeping the anchor in place: not the reader.
             if (isHoldingAnchor()) return
+            // The jump decides itself when it is over, whatever positions momentum reports meanwhile.
+            if (cancelJumpRef.current) return
 
             if (resolveStickToBottom({ scrollY, contentHeight, viewportHeight })) {
                 // Arrived. Anything reported after this is the reader again, so the grace ends here
@@ -165,33 +252,46 @@ export default function useChatAutoScroll({ scrollViewRef, newestMessageSignal, 
                 smoothScrollUntilRef.current = 0
             }
 
+            // A keyboard that takes the viewport, or an answer that grows, can deliver a scroll event
+            // before its layout report. The end moved, not the reader: nobody scrolled up, so follow
+            // it (AT-3438; the assistant chat has the same rule since AT-3389).
+            const endMoved =
+                previousViewportHeight > 0 &&
+                (contentHeight > previousContentHeight || viewportHeight < previousViewportHeight)
+            if (stickToBottomRef.current && endMoved && scrollY >= previousScrollY) {
+                scrollToEnd()
+                return
+            }
+
             stickToBottomRef.current = false
         },
-        [setHasNewMessagesBelow, isHoldingAnchor]
+        [setHasNewMessagesBelow, isHoldingAnchor, checkChatEnd, scrollToEnd]
     )
 
     const handleContentSizeChange = useCallback(
         (contentWidth, contentHeight) => {
             const previousContentHeight = contentHeightRef.current
             contentHeightRef.current = contentHeight
+            if (cancelJumpRef.current) return
             if (isHoldingAnchor()) {
                 alignToAnchor()
+                checkChatEnd()
                 return
             }
             if (shouldPinToBottom({ stickToBottom: stickToBottomRef.current, contentHeight, previousContentHeight })) {
                 scrollToEnd()
             }
+            checkChatEnd()
         },
-        [scrollToEnd, isHoldingAnchor, alignToAnchor]
+        [scrollToEnd, isHoldingAnchor, alignToAnchor, checkChatEnd]
     )
 
     const handleViewportLayout = useCallback(() => {
-        if (isHoldingAnchor()) {
-            alignToAnchor()
-            return
-        }
-        if (stickToBottomRef.current) scrollToEnd()
-    }, [scrollToEnd, isHoldingAnchor, alignToAnchor])
+        if (cancelJumpRef.current) return
+        if (isHoldingAnchor()) alignToAnchor()
+        else if (stickToBottomRef.current) scrollToEnd()
+        checkChatEnd()
+    }, [scrollToEnd, isHoldingAnchor, alignToAnchor, checkChatEnd])
 
     // AT-3309: the first unread message became known (or moved to an older one that loaded late).
     useEffect(() => {
@@ -252,7 +352,10 @@ export default function useChatAutoScroll({ scrollViewRef, newestMessageSignal, 
         handleViewportLayout,
         pinToBottom,
         releasePin,
+        jumpToLatest,
         hasNewMessagesBelow,
+        awayFromEnd,
+        getScrollNode,
         isPinned: useCallback(() => stickToBottomRef.current, []),
         isHoldingAnchor,
     }
