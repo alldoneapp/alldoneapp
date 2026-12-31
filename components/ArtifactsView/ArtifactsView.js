@@ -18,6 +18,7 @@ import URLsArtifacts, {
     getArtifactDetailsUrl,
 } from '../../URLSystem/Artifacts/URLsArtifacts'
 import { ALL_TAB } from '../Feeds/Utils/FeedsConstants'
+import AllProjectsLine from '../TaskListView/Header/AllProjectsLine/AllProjectsLine'
 import ProjectArtifacts from './ProjectArtifacts'
 import ArtifactsFromChatsChip from './ArtifactsFromChatsChip'
 import {
@@ -126,13 +127,15 @@ export default function ArtifactsView() {
             style={[
                 localStyles.container,
                 mobile ? localStyles.containerMobile : isMiddleScreen && localStyles.containerTablet,
-                inAllProjects && localStyles.containerAllProjects,
             ]}
         >
             {inSelectedProject ? (
                 <ProjectArtifacts key={project.id} project={project} />
             ) : (
-                <AllProjectsArtifacts projects={activeProjects} />
+                <>
+                    {inAllProjects && <AllProjectsLine showActions={false} bottomSpacing={8} />}
+                    <AllProjectsArtifacts projects={activeProjects} />
+                </>
             )}
         </View>
     )
@@ -147,9 +150,6 @@ const localStyles = StyleSheet.create({
     },
     containerTablet: {
         marginHorizontal: CONTENT_MARGIN_TABLET,
-    },
-    containerAllProjects: {
-        marginTop: 16,
     },
     filters: {
         flexDirection: 'row',

@@ -1,4 +1,9 @@
 import { useTaskHierarchyBackground } from '../TaskListView/TaskHierarchy'
+import FlatObjectRow from '../TaskListView/FlatObjectRow'
+import FlatText from '../TaskListView/FlatText'
+import { flatListStyles, useFlatList } from '../TaskListView/flatList'
+import { getFlatDayText } from '../TaskListView/Header/flatDateText'
+import { translate } from '../../i18n/TranslationService'
 import React, { useEffect, useRef, useState } from 'react'
 import { Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Icon from '../Icon'
@@ -16,7 +21,7 @@ import { FEED_NOTE_OBJECT_TYPE, FEED_PUBLIC_FOR_ALL } from '../Feeds/Utils/Feeds
 import { dismissAllPopups } from '../../utils/HelperFunctions'
 import ProjectHelper, { checkIfSelectedProject } from '../SettingsView/ProjectsSettings/ProjectHelper'
 import Swipeable from 'react-native-gesture-handler/Swipeable'
-import { getDateFormat, getTimeFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
+import { getTimeFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
 import { setPrevScreen, setSelectedNavItem, setSelectedNote } from '../../redux/actions'
 import { DV_TAB_NOTE_EDITOR } from '../../utils/TabNavigationConstants'
 import NavigationService from '../../utils/NavigationService'
@@ -35,6 +40,8 @@ import { resolveNoteOwner } from './NoteFilters/noteOwnerFilterHelper'
 import ProjectMoveIndicator from '../UIComponents/ProjectMoveIndicator'
 
 const NotesItem = ({ openEditModal, note, project, ignoreAccessGranted, inCommentPopup, onPress }) => {
+    // AT-3448: a popup opened from the list is still inside its context, so ask for both.
+    const flat = useFlatList() && !inCommentPopup
     const loggedUser = useSelector(state => state.loggedUser)
     const showFloatPopup = useSelector(state => state.showFloatPopup)
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
@@ -52,7 +59,8 @@ const NotesItem = ({ openEditModal, note, project, ignoreAccessGranted, inCommen
         project.id,
         LINKED_OBJECT_TYPE_NOTE,
         'linkedParentNotesIds',
-        note.id
+        // The flat row does not show the backlinks, so it does not watch them either.
+        flat ? null : note.id
     )
     // AT-2449 — Swipeable can deliver its close callbacks the wrong way round
     // and leave the row permanently unopenable. See the hook.
@@ -212,6 +220,13 @@ const NotesItem = ({ openEditModal, note, project, ignoreAccessGranted, inCommen
         } else return 'file-text'
     }
 
+    const title = note.extendedTitle || note.title || ''
+    const preview = emptyNote
+        ? translate('flatList no content')
+        : !note.isPublicFor.includes(FEED_PUBLIC_FOR_ALL)
+          ? translate('flatList private note')
+          : note.preview
+
     const backlinksCount = backlinksTasksCount + backlinksNotesCount
     const backlinkObject =
         backlinksCount === 1 ? (backlinksTasksCount === 1 ? backlinkTaskObject : backlinkNoteObject) : null
@@ -227,7 +242,9 @@ const NotesItem = ({ openEditModal, note, project, ignoreAccessGranted, inCommen
                 <View style={localStyles.leftSwipeArea}>
                     <Icon name={'circle-details'} size={18} color={colors.UtilityGreen200} />
                     <View style={{ marginLeft: 4 }}>
-                        <Text style={[styles.subtitle2, { color: colors.UtilityGreen200 }]}>Details</Text>
+                        <Text style={[styles.subtitle2, { color: colors.UtilityGreen200 }]}>
+                            {translate('Details')}
+                        </Text>
                     </View>
                 </View>
 
@@ -235,7 +252,9 @@ const NotesItem = ({ openEditModal, note, project, ignoreAccessGranted, inCommen
                     <View style={localStyles.rightSwipeAreaContainer}>
                         <Icon name={'check-square'} size={18} color={colors.UtilityYellow200} />
                         <View style={{ marginLeft: 4 }}>
-                            <Text style={[styles.subtitle2, { color: colors.UtilityYellow200 }]}>Add task</Text>
+                            <Text style={[styles.subtitle2, { color: colors.UtilityYellow200 }]}>
+                                {translate('Add task')}
+                            </Text>
                         </View>
                     </View>
                 </View>
@@ -262,54 +281,153 @@ const NotesItem = ({ openEditModal, note, project, ignoreAccessGranted, inCommen
                     style={[
                         localStyles.container,
                         { backgroundColor: highlightColor },
-                        isSticky && [localStyles.containerSticky, theme.containerSticky(project.color)],
+                        isSticky && !flat && [localStyles.containerSticky, theme.containerSticky(project.color)],
+                        flat && localStyles.containerFlat,
                     ]}
                 >
                     <ProjectMoveIndicator object={note} />
-                    <TouchableOpacity
-                        style={localStyles.subContainer}
-                        onPress={inCommentPopup ? onPress : onOpenNoteDV}
-                        disabled={!inCommentPopup && (blockOpen || ignoreAccessGranted ? false : !accessGranted)}
-                        activeOpacity={blockOpen ? 1 : 0.5}
-                        accessible={false}
-                    >
-                        <View style={{ flexDirection: 'column', width: '100%' }}>
-                            <View style={localStyles.titleContainer}>
-                                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
-                                    <TouchableOpacity
-                                        onPress={inCommentPopup ? onPress : onOpenEditModal}
-                                        disabled={
-                                            !inCommentPopup &&
-                                            (blockOpen || ignoreAccessGranted ? false : !accessGranted)
-                                        }
-                                        activeOpacity={blockOpen ? 1 : 0.5}
-                                        accessible={false}
-                                    >
-                                        {isSticky ? (
-                                            <Icon name="sticky-note" size={24} color={colors.Text03} />
-                                        ) : contactPhotoURL ? (
-                                            <Image
-                                                source={{ uri: contactPhotoURL }}
-                                                style={{ width: 24, height: 24, borderRadius: 100 }}
-                                            />
-                                        ) : (
-                                            <Icon name={renderIcon()} size={24} color={colors.Text03} />
-                                        )}
-                                    </TouchableOpacity>
-                                    <View style={{ flex: 1, minWidth: 0, overflow: 'hidden', marginHorizontal: 12 }}>
+                    {flat ? (
+                        <FlatObjectRow
+                            testID="flat-note-row"
+                            leading={
+                                contactPhotoURL && !isSticky ? (
+                                    <Image source={{ uri: contactPhotoURL }} style={localStyles.flatPhoto} />
+                                ) : isSticky ? (
+                                    'sticky-note'
+                                ) : (
+                                    renderIcon()
+                                )
+                            }
+                            title={
+                                <FlatText style={flatListStyles.title} projectId={project.id} bgColor={highlightColor}>
+                                    {title}
+                                </FlatText>
+                            }
+                            locked={note.isPrivate}
+                            info={
+                                <FlatText
+                                    style={flatListStyles.secondLine}
+                                    projectId={project.id}
+                                    bgColor={highlightColor}
+                                    inFeedComment
+                                >
+                                    {preview}
+                                </FlatText>
+                            }
+                            right={
+                                isSticky
+                                    ? getFlatDayText(note.lastEditionDate)
+                                    : moment(note.lastEditionDate).format(getTimeFormat())
+                            }
+                            onPress={onOpenNoteDV}
+                            onLeadingPress={onOpenEditModal}
+                            disabled={blockOpen || ignoreAccessGranted ? false : !accessGranted}
+                            activeOpacity={blockOpen ? 1 : 0.5}
+                            style={localStyles.flatRow}
+                        />
+                    ) : (
+                        <TouchableOpacity
+                            style={localStyles.subContainer}
+                            onPress={inCommentPopup ? onPress : onOpenNoteDV}
+                            disabled={!inCommentPopup && (blockOpen || ignoreAccessGranted ? false : !accessGranted)}
+                            activeOpacity={blockOpen ? 1 : 0.5}
+                            accessible={false}
+                        >
+                            <View style={{ flexDirection: 'column', width: '100%' }}>
+                                <View style={localStyles.titleContainer}>
+                                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+                                        <TouchableOpacity
+                                            onPress={inCommentPopup ? onPress : onOpenEditModal}
+                                            disabled={
+                                                !inCommentPopup &&
+                                                (blockOpen || ignoreAccessGranted ? false : !accessGranted)
+                                            }
+                                            activeOpacity={blockOpen ? 1 : 0.5}
+                                            accessible={false}
+                                        >
+                                            {isSticky ? (
+                                                <Icon name="sticky-note" size={24} color={colors.Text03} />
+                                            ) : contactPhotoURL ? (
+                                                <Image
+                                                    source={{ uri: contactPhotoURL }}
+                                                    style={{ width: 24, height: 24, borderRadius: 100 }}
+                                                />
+                                            ) : (
+                                                <Icon name={renderIcon()} size={24} color={colors.Text03} />
+                                            )}
+                                        </TouchableOpacity>
+                                        <View
+                                            style={{ flex: 1, minWidth: 0, overflow: 'hidden', marginHorizontal: 12 }}
+                                        >
+                                            <SocialText
+                                                style={[
+                                                    styles.body1,
+                                                    {
+                                                        color: usesCommentPopupBackground
+                                                            ? colors.UtilityBlue100
+                                                            : colors.Text01,
+                                                    },
+                                                ]}
+                                                numberOfLines={1}
+                                                showEllipsis={true}
+                                                task={{ linkBack: '' }}
+                                                inTaskDetailedView={false}
+                                                projectId={project.id}
+                                                hasStar={note.hasStar}
+                                                bgColor={
+                                                    note.hasStar.toLowerCase() !== '#ffffff'
+                                                        ? backColorHighlight
+                                                        : backColor
+                                                }
+                                            >
+                                                {title}
+                                            </SocialText>
+                                        </View>
+                                        <View style={{ flexDirection: 'row', marginLeft: 'auto' }}>
+                                            {note.isPrivate && (
+                                                <PrivacyTag
+                                                    projectId={project.id}
+                                                    object={note}
+                                                    objectType={FEED_NOTE_OBJECT_TYPE}
+                                                    disabled={
+                                                        !accessGranted ||
+                                                        note.parentObject ||
+                                                        !loggedUserCanUpdateObject
+                                                    }
+                                                    style={{ marginLeft: 8 }}
+                                                />
+                                            )}
+                                            {backlinksCount > 0 && (
+                                                <BacklinksTag
+                                                    object={note}
+                                                    objectType={LINKED_OBJECT_TYPE_NOTE}
+                                                    projectId={project.id}
+                                                    style={{ marginLeft: 8 }}
+                                                    disabled={!accessGranted}
+                                                    backlinksCount={backlinksCount}
+                                                    backlinkObject={backlinkObject}
+                                                />
+                                            )}
+                                            <View style={localStyles.userImageContainer}>
+                                                <Avatar
+                                                    avatarId={note.userId}
+                                                    reviewerPhotoURL={noteOwner?.photoURL}
+                                                    size={20}
+                                                    borderSize={2}
+                                                />
+                                            </View>
+                                        </View>
+                                    </View>
+                                </View>
+                                <View style={localStyles.notePreview}>
+                                    <View style={{ flex: 1, marginLeft: 8 }}>
                                         <SocialText
                                             style={[
-                                                styles.body1,
-                                                {
-                                                    color: usesCommentPopupBackground
-                                                        ? colors.UtilityBlue100
-                                                        : colors.Text01,
-                                                },
+                                                localStyles.description,
+                                                usesCommentPopupBackground && localStyles.textInCommentPopup,
                                             ]}
+                                            normalStyle={{ whiteSpace: 'normal' }}
                                             numberOfLines={1}
-                                            showEllipsis={true}
-                                            task={{ linkBack: '' }}
-                                            inTaskDetailedView={false}
                                             projectId={project.id}
                                             hasStar={note.hasStar}
                                             bgColor={
@@ -317,81 +435,22 @@ const NotesItem = ({ openEditModal, note, project, ignoreAccessGranted, inCommen
                                                     ? backColorHighlight
                                                     : backColor
                                             }
+                                            inFeedComment={true}
+                                            showEllipsis={true}
                                         >
-                                            {note !== undefined && (note.title != null || note.extendedTitle != null)
-                                                ? note.extendedTitle != null && note.extendedTitle !== ''
-                                                    ? note.extendedTitle
-                                                    : note.title
-                                                : ''}
+                                            {preview}
                                         </SocialText>
                                     </View>
-                                    <View style={{ flexDirection: 'row', marginLeft: 'auto' }}>
-                                        {note.isPrivate && (
-                                            <PrivacyTag
-                                                projectId={project.id}
-                                                object={note}
-                                                objectType={FEED_NOTE_OBJECT_TYPE}
-                                                disabled={
-                                                    !accessGranted || note.parentObject || !loggedUserCanUpdateObject
-                                                }
-                                                style={{ marginLeft: 8 }}
-                                            />
-                                        )}
-                                        {backlinksCount > 0 && (
-                                            <BacklinksTag
-                                                object={note}
-                                                objectType={LINKED_OBJECT_TYPE_NOTE}
-                                                projectId={project.id}
-                                                style={{ marginLeft: 8 }}
-                                                disabled={!accessGranted}
-                                                backlinksCount={backlinksCount}
-                                                backlinkObject={backlinkObject}
-                                            />
-                                        )}
-                                        <View style={localStyles.userImageContainer}>
-                                            <Avatar
-                                                avatarId={note.userId}
-                                                reviewerPhotoURL={noteOwner?.photoURL}
-                                                size={20}
-                                                borderSize={2}
-                                            />
-                                        </View>
-                                    </View>
                                 </View>
-                            </View>
-                            <View style={localStyles.notePreview}>
-                                <View style={{ flex: 1, marginLeft: 8 }}>
-                                    <SocialText
-                                        style={[
-                                            localStyles.description,
-                                            usesCommentPopupBackground && localStyles.textInCommentPopup,
-                                        ]}
-                                        normalStyle={{ whiteSpace: 'normal' }}
-                                        numberOfLines={1}
-                                        projectId={project.id}
-                                        hasStar={note.hasStar}
-                                        bgColor={
-                                            note.hasStar.toLowerCase() !== '#ffffff' ? backColorHighlight : backColor
-                                        }
-                                        inFeedComment={true}
-                                        showEllipsis={true}
-                                    >
-                                        {emptyNote
-                                            ? 'This note has no content'
-                                            : !note.isPublicFor.includes(FEED_PUBLIC_FOR_ALL)
-                                              ? 'Private note'
-                                              : note.preview}
-                                    </SocialText>
-                                </View>
-                            </View>
 
-                            <LastEditionData
-                                note={note}
-                                projectId={project.id}
-                                inCommentPopup={usesCommentPopupBackground}
-                            />
-                        </View>
-                    </TouchableOpacity>
+                                <LastEditionData
+                                    note={note}
+                                    projectId={project.id}
+                                    inCommentPopup={usesCommentPopupBackground}
+                                />
+                            </View>
+                        </TouchableOpacity>
+                    )}
                 </Animated.View>
             </Swipeable>
 
@@ -404,14 +463,6 @@ const NotesItem = ({ openEditModal, note, project, ignoreAccessGranted, inCommen
             />
         </View>
     )
-}
-
-const parseDate = date => {
-    if (Date.now() - date < 60) {
-        return 'Just now'
-    }
-
-    return `Edited: ${moment(date).format(`${getTimeFormat(true)} of ${getDateFormat()}`)}`
 }
 
 const localStyles = StyleSheet.create({
@@ -427,11 +478,27 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 8,
         overflow: 'hidden',
     },
+    flatRow: {
+        flex: 1,
+    },
+    flatPhoto: {
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+    },
     subContainer: {
         flex: 1,
         flexDirection: 'row',
         justifyContent: 'space-between',
         overflow: 'hidden',
+    },
+    containerFlat: {
+        maxHeight: undefined,
+        paddingTop: 0,
+        paddingBottom: 0,
+        marginHorizontal: 0,
+        paddingHorizontal: 0,
+        borderRadius: 0,
     },
     containerSticky: {
         borderRadius: 4,

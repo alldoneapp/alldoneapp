@@ -1,4 +1,7 @@
-import ProjectSection, { ProjectSectionBody } from '../TaskListView/ProjectSection'
+import { flatListStyles, useFlatEditorStyle } from '../TaskListView/flatList'
+import FlatStripButton from '../TaskListView/Header/FlatStripButton'
+import { translate } from '../../i18n/TranslationService'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../TaskListView/ProjectSection'
 import React, { memo, useEffect, useMemo, useRef } from 'react'
 import { View } from 'react-native'
 
@@ -20,7 +23,6 @@ import useSelectorContactStatusFilter from '../ContactStatusFilters/useSelectorC
 import { CONTACT_STATUS_FILTER_UNASSIGNED } from '../ContactStatusFilters/contactStatusFilterConstants'
 import NewContactSection from './NewContactSection'
 import ContactMoreButton from '../UIComponents/FloatModals/MorePopupsOfMainViews/Contacts/ContactMoreButton'
-import ContactsHeader from './ContactsHeader'
 import ContactStatusFiltersView from '../ContactStatusFilters/ContactStatusFiltersView'
 import ContactsListSkeleton from './ContactsListSkeleton'
 import { resolveGhostRowCount } from '../UIComponents/Ghosts/ghostRowCount'
@@ -31,6 +33,11 @@ import PendingContactItem from './PendingContactItem'
 import { isPendingContact } from '../../utils/backends/Contacts/pendingContact'
 
 const EMPTY_PROJECT_CONTACTS = {}
+
+// The form in place of a row takes the width of the list.
+function EditContactInList(props) {
+    return <EditContact {...props} style={useFlatEditorStyle()} />
+}
 
 function ContactListByProject({
     members,
@@ -120,100 +127,119 @@ function ContactListByProject({
         }
     }
 
+    // The "+" of the project's strip (AT-3448).
+    const addContact = () => {
+        if (isSomeContactEditOpen()) {
+            dismissAllPopups()
+            return
+        }
+        newItemRef.current?.toggleModal()
+        for (let key in dismissibleRefs) {
+            dismissibleRefs[key].closeModal()
+        }
+    }
+
     return contactsList.length > 0 || inSelectedProject ? (
-        <ProjectSection
-            projectId={project.id}
-            projectColor={project.color}
-            selected={inSelectedProject}
-            style={{ marginBottom: inSelectedProject ? 32 : 25 }}
-        >
+        <ProjectSection projectId={project.id} projectColor={project.color} selected={inSelectedProject} flat>
             <ProjectHeader
                 projectIndex={project.index}
                 projectId={project.id}
+                amount={contactsList.length}
                 customRight={
-                    <ContactMoreButton
-                        projectId={project.id}
-                        user={loggedUser}
-                        wrapperStyle={localStyles.moreButtonWrapper}
-                        buttonStyle={localStyles.moreButton}
-                        iconSize={16}
-                    />
+                    <>
+                        <FlatStripButton
+                            label={translate('flatList new contact')}
+                            onPress={addContact}
+                            testID={`add-contact-${project.id}`}
+                        />
+                        <ContactMoreButton projectId={project.id} user={loggedUser} iconSize={20} />
+                    </>
                 }
                 showRootSectionNavigation={inSelectedProject}
             />
             <ProjectSectionBody>
-                {inSelectedProject && <ProjectAssistantLine project={project} />}
-                {inSelectedProject && <ContactsHeader contactAmount={contactsList.length} />}
-                {inSelectedProject && <ContactStatusFiltersView projectContacts={projectContacts} />}
-
-                <NewContactSection
-                    projectIndex={projectIndex}
-                    newItemRef={newItemRef}
-                    dismissibleRefs={dismissibleRefs}
-                />
-
-                {contactsList.length > 0 &&
-                    contactsList.map((contact, index) => {
-                        return (
-                            contact &&
-                            index < visibleAmount &&
-                            // AT-2508 - a contact that is still being written has no document to
-                            // open, swipe or edit, so it gets an inert row that says it is on its
-                            // way instead of the interactive one. It is replaced by the real row in
-                            // the same snapshot delivery that retires it, so nothing moves.
-                            (isPendingContact(contact) ? (
-                                <PendingContactItem key={contact.uid} contact={contact} />
-                            ) : (
-                                <DismissibleItem
-                                    key={contact.uid}
-                                    ref={ref => {
-                                        if (ref) {
-                                            dismissibleRefs[`${contact.uid}`] = ref
-                                        }
-                                    }}
-                                    defaultComponent={
-                                        <ContactItem
-                                            projectIndex={projectIndex}
-                                            key={contact.uid}
-                                            contact={contact}
-                                            isMember={!contact.hasOwnProperty('recorderUserId')} // Distinctive property of contacts
-                                            onPress={() => {
-                                                if (!isSomeContactEditOpen()) {
-                                                    for (let key in dismissibleRefs) {
-                                                        dismissibleRefs[key].closeModal()
-                                                    }
-                                                    newItemRef.current?.closeModal()
-                                                    dismissibleRefs[`${contact.uid}`].openModal()
-                                                } else {
-                                                    dismissAllPopups()
-                                                }
-                                            }}
-                                        />
-                                    }
-                                    modalComponent={
-                                        <EditContact
-                                            isMember={!contact.hasOwnProperty('recorderUserId')} // Distinctive property of contacts
-                                            projectId={project.id}
-                                            projectIndex={projectIndex}
-                                            onCancelAction={() => dismissibleRefs[`${contact.uid}`].toggleModal()}
-                                            contact={contact}
-                                            dismissibleRef={dismissibleRefs[`${contact.uid}`]}
-                                        />
-                                    }
-                                />
-                            ))
-                        )
-                    })}
-
-                {loadingMore && (
-                    <ContactsListSkeleton
-                        rowCount={resolveGhostRowCount(incomingCount)}
-                        contactKeys={contactsList.slice(visibleAmount, visibleAmount + incomingCount).map(c => c.uid)}
-                    />
+                {inSelectedProject && (
+                    <ProjectSectionInset>
+                        <ProjectAssistantLine project={project} />
+                        <ContactStatusFiltersView projectContacts={projectContacts} />
+                    </ProjectSectionInset>
                 )}
 
+                <NewContactSection projectIndex={projectIndex} newItemRef={newItemRef} />
+
+                <View style={flatListStyles.group}>
+                    {contactsList.length > 0 &&
+                        contactsList.map((contact, index) => {
+                            return (
+                                contact &&
+                                index < visibleAmount &&
+                                // AT-2508 - a contact that is still being written has no document to
+                                // open, swipe or edit, so it gets an inert row that says it is on its
+                                // way instead of the interactive one. It is replaced by the real row in
+                                // the same snapshot delivery that retires it, so nothing moves.
+                                (isPendingContact(contact) ? (
+                                    <PendingContactItem key={contact.uid} contact={contact} />
+                                ) : (
+                                    <DismissibleItem
+                                        key={contact.uid}
+                                        ref={ref => {
+                                            if (ref) {
+                                                dismissibleRefs[`${contact.uid}`] = ref
+                                            }
+                                        }}
+                                        defaultComponent={
+                                            <ContactItem
+                                                projectIndex={projectIndex}
+                                                key={contact.uid}
+                                                flat
+                                                contact={contact}
+                                                isMember={!contact.hasOwnProperty('recorderUserId')} // Distinctive property of contacts
+                                                onPress={() => {
+                                                    if (!isSomeContactEditOpen()) {
+                                                        for (let key in dismissibleRefs) {
+                                                            dismissibleRefs[key].closeModal()
+                                                        }
+                                                        newItemRef.current?.closeModal()
+                                                        dismissibleRefs[`${contact.uid}`].openModal()
+                                                    } else {
+                                                        dismissAllPopups()
+                                                    }
+                                                }}
+                                            />
+                                        }
+                                        modalComponent={
+                                            <EditContactInList
+                                                isMember={!contact.hasOwnProperty('recorderUserId')} // Distinctive property of contacts
+                                                projectId={project.id}
+                                                projectIndex={projectIndex}
+                                                onCancelAction={() => dismissibleRefs[`${contact.uid}`].toggleModal()}
+                                                contact={contact}
+                                                dismissibleRef={dismissibleRefs[`${contact.uid}`]}
+                                            />
+                                        }
+                                    />
+                                ))
+                            )
+                        })}
+
+                    {loadingMore && (
+                        <ContactsListSkeleton
+                            rowCount={resolveGhostRowCount(incomingCount)}
+                            contactKeys={contactsList
+                                .slice(visibleAmount, visibleAmount + incomingCount)
+                                .map(c => c.uid)}
+                        />
+                    )}
+                </View>
+
                 {(canExpand || expanded) && (
-                    <ShowMoreButton expanded={expanded} contract={collapse} expand={expand} loading={loadingMore} />
+                    <ShowMoreButton
+                        expanded={expanded}
+                        contract={collapse}
+                        expand={expand}
+                        loading={loadingMore}
+                        wideRows
+                    />
                 )}
             </ProjectSectionBody>
         </ProjectSection>
@@ -221,16 +247,3 @@ function ContactListByProject({
 }
 
 export default memo(ContactListByProject)
-
-const localStyles = {
-    moreButtonWrapper: {
-        marginTop: 3,
-        marginLeft: 2,
-    },
-    moreButton: {
-        width: 18,
-        height: 18,
-        minWidth: 18,
-        minHeight: 18,
-    },
-}

@@ -1,4 +1,7 @@
+import { getCountFromServer } from 'firebase/firestore'
+
 import { getDb, runHttpsCallableFunction } from '../firestore'
+import { isBrowserOffline } from '../../connectionState'
 import {
     getKnowledgeBasePath,
     getKnowledgePagePath,
@@ -89,11 +92,31 @@ export function watchRecentKnowledgePages(projectId, limit, onChange, onError) {
                 const pages = snapshot.docs
                     .map(doc => mapKnowledgePage(doc.id, doc.data()))
                     .filter(isKnowledgePageVisible)
-                    .slice(0, limit)
-                onChange(pages)
+                // Fewer than asked for: these are all of them, so their number is the wiki's.
+                const amount = snapshot.docs.length < limit * 2 ? pages.length : undefined
+                onChange(pages.slice(0, limit), amount)
             },
             reportListenerError('recent pages', projectId, onError)
         )
+}
+
+// The number of pages people can read, counted on the server: no page is loaded for it. Pages that are
+// archived or wait for a rebuild are left out, as everywhere (isKnowledgePageVisible).
+export async function getKnowledgePagesAmount(projectId) {
+    if (isBrowserOffline()) {
+        const offlineError = new Error('Counting wiki pages needs an internet connection')
+        offlineError.code = 'offline'
+        throw offlineError
+    }
+    const pages = getDb().collection(getKnowledgePagesPath(projectId))
+    const archived = pages.where('archived', '==', true)
+    // The compat instance's delegate, never a second Firestore client (see noteNumbers.js).
+    const [all, hidden, rebuilding, both] = await Promise.all(
+        [pages, archived, pages.where('needsRebuild', '==', true), archived.where('needsRebuild', '==', true)].map(
+            query => getCountFromServer(query._delegate)
+        )
+    )
+    return all.data().count - hidden.data().count - rebuilding.data().count + both.data().count
 }
 
 export function watchKnowledgeRuns(projectId, onChange, onError) {

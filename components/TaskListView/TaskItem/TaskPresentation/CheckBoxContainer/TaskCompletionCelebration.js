@@ -48,9 +48,10 @@ export const SUBTASK_CHECKBOX_SIZE = 20
  *   event.
  * @param {boolean} props.animated False under `prefers-reduced-motion` and under jest.
  * @param {boolean} props.isSubtask Subtask checkboxes are 20px, not 24px.
+ * @param {number} [props.flatSize] The checkbox's size in the flat list, the same for subtasks (AT-3448).
  */
-export default function TaskCompletionCelebration({ punch, burst, opacity, animated, isSubtask }) {
-    const size = isSubtask ? SUBTASK_CHECKBOX_SIZE : CHECKBOX_SIZE
+export default function TaskCompletionCelebration({ punch, burst, opacity, animated, isSubtask, flatSize }) {
+    const size = flatSize || (isSubtask ? SUBTASK_CHECKBOX_SIZE : CHECKBOX_SIZE)
     const radius = size / 2
 
     return (
@@ -134,6 +135,7 @@ export default function TaskCompletionCelebration({ punch, burst, opacity, anima
                     {
                         width: size,
                         height: size,
+                        borderRadius: flatSize ? 6 : 4,
                         opacity,
                         transform: [{ scale: punch }],
                     },

@@ -13,10 +13,8 @@ jest.mock('react-redux', () => ({ useSelector: jest.fn() }))
 jest.mock('../UIControls/SocialText/SocialText', () => () => null)
 jest.mock('./ChatHeaderItem', () => () => null)
 jest.mock('./ChatIndicator', () => () => null)
-jest.mock('./ChatItemLastComment', () => () => null)
-// Pulls in the chat-comments subscription (and with it BackendBridge); this suite is only about
-// which selectors ChatItem subscribes to.
-jest.mock('./ChatItemUnreadMessages', () => () => null)
+// The row of the list; this suite is about the chat in the comment popup, which keeps the badge.
+jest.mock('./ChatListRow', () => () => null)
 jest.mock('../Tags/ObjectNoteTag', () => () => null)
 jest.mock('../Icon', () => () => null)
 jest.mock('../../assets/svg/SVGGenericUser', () => () => null)
@@ -66,7 +64,7 @@ const captureSelectors = state => {
     })
 
     act(() => {
-        renderer.create(<ChatItem chat={CHAT} project={PROJECT} openEditModal={jest.fn()} />)
+        renderer.create(<ChatItem chat={CHAT} project={PROJECT} onPress={jest.fn()} inCommentPopup />)
     })
 
     return selectors

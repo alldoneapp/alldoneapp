@@ -2,7 +2,7 @@ import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
-import { flatListStyles, useFlatList } from '../flatList'
+import { flatListStyles, useFlatHeadingText, useFlatList } from '../flatList'
 
 import styles, { colors } from '../../styles/global'
 import Icon from '../../Icon'
@@ -15,6 +15,7 @@ import SwipeableGeneralTasksHeader from './SwipeableGeneralTasksHeader'
 
 export default function MentionSection({ projectId, dateIndex, instanceKey, isActiveOrganizeMode }) {
     const flat = useFlatList()
+    const flatHeadingText = useFlatHeadingText()
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore[instanceKey])
     const mentionTasks = useSelector(state => state.filteredOpenTasksStore[instanceKey][dateIndex][MENTION_TASK_INDEX])
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
@@ -45,7 +46,9 @@ export default function MentionSection({ projectId, dateIndex, instanceKey, isAc
                 <View style={localStyles.centeredRow}>
                     <Icon name="at-sign" color={colors.UtilityGreen300} size={20} />
                     <View style={{ marginLeft: 8 }}>
-                        <Text style={[styles.caption1, { color: colors.Text03 }]}>{translate('mentioned')}</Text>
+                        <Text style={[styles.caption1, { color: colors.Text03 }, flatHeadingText]}>
+                            {translate('mentioned')}
+                        </Text>
                     </View>
                 </View>
             </View>

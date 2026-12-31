@@ -6,6 +6,7 @@ jest.mock('../TaskListView/ProjectSection', () => ({
     __esModule: true,
     default: 'ProjectSection',
     ProjectSectionBody: 'ProjectSectionBody',
+    ProjectSectionInset: 'ProjectSectionInset',
 }))
 
 import store from '../../redux/store'
@@ -32,10 +33,8 @@ jest.mock('../MyDayView/AssistantLine/ProjectAssistantLine', () => 'ProjectAssis
 jest.mock('./NotesListSkeleton', () => 'NotesListSkeleton')
 jest.mock('./NotesByDate', () => 'NotesByDate')
 jest.mock('./NotesSticky', () => 'NotesSticky')
-jest.mock('./NotesHeader', () => 'NotesHeader')
+jest.mock('./NotesProjectHeader', () => 'NotesProjectHeader')
 jest.mock('./NoteFilters/NoteOwnerFiltersLine', () => 'NoteOwnerFiltersLine')
-jest.mock('../TaskListView/Header/ProjectHeader', () => 'ProjectHeader')
-jest.mock('../UIComponents/FloatModals/MorePopupsOfMainViews/Notes/NoteMoreButton', () => 'NoteMoreButton')
 jest.mock('../UIControls/ShowMoreButton', () => 'ShowMoreButton')
 jest.mock('../../i18n/TranslationService', () => ({ translate: key => key }))
 
@@ -172,9 +171,8 @@ describe('NotesByProject "Show more" ghosts', () => {
         })
         expect(tree.root.findByType('ProjectAssistantLine').props.project).toBe(PROJECT)
         const nodes = tree.root.findAll(node => typeof node.type === 'string').map(node => node.type)
-        expect(nodes.indexOf('ProjectHeader')).toBeLessThan(nodes.indexOf('ProjectAssistantLine'))
+        expect(nodes.indexOf('NotesProjectHeader')).toBeLessThan(nodes.indexOf('ProjectAssistantLine'))
         expect(nodes.indexOf('ProjectAssistantLine')).toBeLessThan(nodes.indexOf('NotesListSkeleton'))
-        expect(tree.root.findAllByType('NotesHeader')).toHaveLength(0)
         act(() => tree.unmount())
     })
 
@@ -244,10 +242,10 @@ describe('NotesByProject "Show more" ghosts', () => {
             )
             await Promise.resolve()
         })
-        const header = tree.root.findByType('ProjectHeader')
+        const header = tree.root.findByType('NotesProjectHeader')
 
-        expect(header.props.customRight.type).toBe('NoteMoreButton')
-        expect(header.props.customRight.props.projectId).toBe('project-1')
+        expect(header.props.project.id).toBe('project-1')
+        expect(header.props.inSelectedProject).toBe(false)
         expect(tree.root.findAllByType('ProjectAssistantLine')).toHaveLength(0)
         act(() => tree.unmount())
     })

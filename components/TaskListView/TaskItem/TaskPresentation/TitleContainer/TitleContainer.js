@@ -167,7 +167,6 @@ export default function TitleContainer({
                     localStyles.descriptionText,
                     task.isSubtask ? localStyles.descriptionTextSubtask : undefined,
                     flat && flatListStyles.title,
-                    flat && !mobile && !task.isSubtask && flatListStyles.titleOnDesktop,
                     flat && localStyles.flatText,
                     task.isSubtask && task.done ? { color: colors.Text03 } : undefined,
                     useCommentPopupTextColor ? { color: colors.UtilityBlue100 } : undefined,

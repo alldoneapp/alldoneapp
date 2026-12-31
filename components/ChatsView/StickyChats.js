@@ -4,11 +4,12 @@ import DismissibleItem from '../UIComponents/DismissibleItem'
 import ChatItem from './ChatItem'
 import { isSomeChatEditOpen } from './Utils/ChatHelper'
 import EditChat from './EditChat'
+import { flatListStyles } from '../TaskListView/flatList'
 
 export default function StickyChats({ project, stickyChats }) {
-    let dismissibleRefs = {}
-    return (
-        <View style={{ marginTop: 8 }}>
+    const dismissibleRefs = useRef({}).current
+    return stickyChats.length > 0 ? (
+        <View style={flatListStyles.group}>
             {stickyChats.map(item => {
                 return (
                     <DismissibleItem
@@ -42,5 +43,5 @@ export default function StickyChats({ project, stickyChats }) {
                 )
             })}
         </View>
-    )
+    ) : null
 }

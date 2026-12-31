@@ -1,20 +1,42 @@
 import React from 'react'
-import { FLAT_TITLE_INSET, useFlatList } from '../TaskListView/flatList'
+import { upperFirst } from 'lodash'
+import { FLAT_GROUP_GAP, FLAT_TITLE_INSET, FLAT_WIDE_TITLE_INSET, useFlatList } from '../TaskListView/flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 
 import styles, { colors } from '../styles/global'
 import Icon from '../Icon'
 import { translate } from '../../i18n/TranslationService'
 
-export default function ShowMoreButton({ expanded, contract, expand, style, expandText, contractText, loading }) {
-    // AT-3448: in the flat list the text variant is a link in line with the titles.
-    const flat = useFlatList()
-    const flatLink = flat && !!(expandText || contractText)
+export default function ShowMoreButton({
+    expanded,
+    contract,
+    expand,
+    style,
+    expandText: ownExpandText,
+    contractText: ownContractText,
+    loading,
+    // AT-3448: below rows with a 40px picture the titles start further right.
+    wideRows = false,
+}) {
+    // AT-3448: in the flat list this is a link in line with the titles, never a chevron.
+    const flatLink = useFlatList()
+    const hasText = !!(ownExpandText || ownContractText)
+    const expandText = flatLink && !hasText ? 'flatList show more' : ownExpandText
+    const contractText = flatLink && !hasText ? 'flatList show less' : ownContractText
+    const text = translate(expanded ? contractText : expandText)
     // AT-2382 - while the ghosts are up the request is already in flight, so a second press
     // could only tear the listener down and restart the wait. Dimming rather than hiding
     // keeps the row height stable, which is the same no-layout-shift rule the ghosts follow.
     return (
-        <View style={[localStyles.moreButton, style, flatLink && localStyles.flatLink]}>
+        <View
+            dataSet={flatLink ? { flatLink: 'true' } : undefined}
+            style={[
+                localStyles.moreButton,
+                style,
+                flatLink && localStyles.flatLink,
+                flatLink && wideRows && localStyles.flatLinkWide,
+            ]}
+        >
             <TouchableOpacity
                 style={[localStyles.container, loading && localStyles.containerLoading]}
                 onPress={expanded ? contract : expand}
@@ -23,7 +45,7 @@ export default function ShowMoreButton({ expanded, contract, expand, style, expa
             >
                 {expandText || contractText ? (
                     <Text style={[localStyles.text, flatLink && localStyles.flatLinkText]}>
-                        {translate(expanded ? contractText : expandText)}
+                        {flatLink ? upperFirst(text) : text}
                     </Text>
                 ) : (
                     <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={24} color={colors.Text04} />
@@ -46,12 +68,16 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'center',
     },
+    // Belongs to the rows above it, so it takes back the gap every group ends with.
     flatLink: {
         height: 44,
         justifyContent: 'flex-start',
         paddingLeft: FLAT_TITLE_INSET,
-        marginTop: 0,
-        marginBottom: 0,
+        marginTop: -FLAT_GROUP_GAP,
+        marginBottom: FLAT_GROUP_GAP,
+    },
+    flatLinkWide: {
+        paddingLeft: FLAT_WIDE_TITLE_INSET,
     },
     flatLinkText: {
         fontSize: 14,

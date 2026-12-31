@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import moment from 'moment'
 
 import {
+    getKnowledgePagesAmount,
     watchKnowledgeBase,
     watchKnowledgeNewsItems,
     watchKnowledgePages,
@@ -49,12 +50,37 @@ export function useRecentKnowledgePages(projectId, limit) {
         return watchRecentKnowledgePages(
             projectId,
             limit,
-            pages => setState({ pages, loaded: true }),
+            (pages, amount) => setState({ pages, amount, loaded: true }),
             () => setState(current => ({ ...current, loaded: true }))
         )
     }, [projectId, limit])
 
     return state
+}
+
+// How many pages the project's wiki has. `knownAmount` is set when the newest pages above are all of
+// them; only a longer wiki asks the server, once, without loading its pages.
+export function useKnowledgePagesAmount(projectId, knownAmount, loaded) {
+    const [counted, setCounted] = useState(null)
+    const needsCount = loaded && knownAmount === undefined
+
+    useEffect(() => {
+        if (!needsCount) return undefined
+        let cancelled = false
+        getKnowledgePagesAmount(projectId)
+            .then(amount => {
+                if (!cancelled) setCounted({ projectId, amount })
+            })
+            .catch(error => {
+                if (error.code !== 'offline') console.warn('Could not count the wiki pages of a project', error)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [projectId, needsCount])
+
+    if (!needsCount) return knownAmount
+    return counted?.projectId === projectId ? counted.amount : undefined
 }
 
 export function useKnowledgeRuns(projectId) {

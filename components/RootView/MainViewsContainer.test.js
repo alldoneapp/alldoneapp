@@ -146,8 +146,8 @@ describe('MainViewsContainer popup scroll lock', () => {
 })
 
 // AT-3121: in the "Anna on top" sidebar the All projects line carries the section card below itself
-// (AllProjectsLine), as a project's line does, so it is not drawn above the view; Artifacts has no
-// such line and keeps it.
+// (AllProjectsLine), as a project's line does, so it is not drawn above the view. Since AT-3448 Artifacts
+// and the wiki have that line too.
 describe('the section card in All projects', () => {
     const hasCardOnTop = state =>
         renderWithState({ selectedProjectIndex: -1, showFloatPopup: 0, ...state }).findAllByType(
@@ -163,7 +163,8 @@ describe('the section card in All projects', () => {
         [DV_TAB_ROOT_TASKS, undefined, false],
         [DV_TAB_ROOT_TASKS, 'sectionsTop', false],
         [DV_TAB_ROOT_CONTACTS, 'sectionsTop', false],
-        ['ROOT_ARTIFACTS', 'sectionsTop', true],
+        ['ROOT_ARTIFACTS', 'sectionsTop', false],
+        ['ROOT_WIKI', 'sectionsTop', false],
     ])('on %s with the %s sidebar is above the view: %s', (tab, mode, onTop) => {
         expect(hasCardOnTop({ selectedSidebarTab: tab, loggedUser: { sidebarNavigationMode: mode } })).toBe(onTop)
     })

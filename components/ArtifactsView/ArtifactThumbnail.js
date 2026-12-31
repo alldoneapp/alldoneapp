@@ -10,7 +10,7 @@ const DARK_TINT = { background: colors.Secondary300, icon: colors.Grey400 }
 // A row's tile: the file itself where that is cheap to show (see getArtifactThumbnail), otherwise its
 // kind icon on the kind's colour. A preview that cannot load (offline, a removed file, a type the
 // browser cannot decode) falls back to the icon instead of a broken image.
-export default function ArtifactThumbnail({ artifact, thumbnail, size = 44, onDark = false }) {
+export default function ArtifactThumbnail({ artifact, thumbnail, size = 44, onDark = false, rounded = false }) {
     const [failedUrl, setFailedUrl] = useState(null)
     const tint = onDark ? DARK_TINT : getArtifactKindTint(artifact.kind)
     const showPreview = Platform.OS === 'web' && !!thumbnail?.url && failedUrl !== thumbnail.url
@@ -21,6 +21,7 @@ export default function ArtifactThumbnail({ artifact, thumbnail, size = 44, onDa
             testID={`artifact-thumbnail-${artifact.id}`}
             style={[
                 localStyles.tile,
+                rounded && localStyles.tileRounded,
                 { width: size, height: size, backgroundColor: showPreview ? colors.Grey200 : tint.background },
             ]}
         >
@@ -75,6 +76,9 @@ const localStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
+    },
+    tileRounded: {
+        borderRadius: 10,
     },
     playBadge: {
         position: 'absolute',

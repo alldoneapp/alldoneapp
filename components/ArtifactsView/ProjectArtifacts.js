@@ -3,14 +3,16 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 
 import styles, { colors } from '../styles/global'
 import Icon from '../Icon'
-import Button from '../UIControls/Button'
 import ShowMoreButton from '../UIControls/ShowMoreButton'
-import ProjectSection, { ProjectSectionBody } from '../TaskListView/ProjectSection'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../TaskListView/ProjectSection'
 import ProjectHeader from '../TaskListView/Header/ProjectHeader'
+import FlatStripButton from '../TaskListView/Header/FlatStripButton'
+import { FlatGhostRow } from '../TaskListView/FlatGhosts'
+import { flatListStyles } from '../TaskListView/flatList'
 import { translate } from '../../i18n/TranslationService'
 import URLsArtifacts, { URL_ARTIFACT_DETAILS, URL_PROJECT_ARTIFACTS } from '../../URLSystem/Artifacts/URLsArtifacts'
 import { ALL_TAB } from '../Feeds/Utils/FeedsConstants'
-import ArtifactRow from './ArtifactRow'
+import FlatArtifactRow from './FlatArtifactRow'
 import ArtifactDetail from './ArtifactDetail'
 import ArtifactFileViewer from './ArtifactFileViewer'
 import { ArtifactDropZone, ArtifactFileInput, ArtifactUploadStatus, useArtifactUploader } from './ArtifactUpload'
@@ -30,6 +32,8 @@ import {
     getPresentArtifactKindGroups,
     limitArtifacts,
 } from './artifactPresentation'
+
+const GHOST_ROWS = [0, 1, 2]
 
 // Filter chips over the list, offered only when there is more than one kind to choose between.
 function KindFilter({ groups, active, onChange }) {
@@ -167,70 +171,73 @@ export default function ProjectArtifacts({ project, inAllProjects = false, onLoa
     }
 
     return (
-        <ProjectSection projectId={project.id} projectColor={project.color} selected style={localStyles.section}>
+        <ProjectSection projectId={project.id} projectColor={project.color} selected={!inAllProjects} flat>
             <ProjectHeader
                 projectIndex={project.index}
                 projectId={project.id}
                 showRootSectionNavigation={!inAllProjects}
+                amount={loaded ? listedArtifacts.length : undefined}
                 customRight={
-                    <Button
-                        type={'ghost'}
-                        icon={'plus'}
+                    <FlatStripButton
+                        label={translate('Add artifact')}
                         onPress={() => fileInput.current?.open()}
                         disabled={uploading}
-                        accessibilityLabel={translate('Add artifact')}
-                        buttonStyle={localStyles.addButton}
+                        testID={`artifacts-add-${project.id}`}
                     />
                 }
             />
             <ProjectSectionBody>
                 <ArtifactDropZone onFiles={uploadFiles} disabled={uploading} testID={`artifacts-drop-${project.id}`}>
                     <ArtifactFileInput ref={fileInput} onFiles={uploadFiles} />
-                    <ArtifactUploadStatus uploading={uploading} error={error} />
-                    {uploadsError && (
-                        <Text style={localStyles.status}>{translate('Some uploads could not be loaded')}</Text>
-                    )}
+                    <View style={flatListStyles.inset}>
+                        <ArtifactUploadStatus uploading={uploading} error={error} />
+                        {uploadsError && (
+                            <Text style={localStyles.status}>{translate('Some uploads could not be loaded')}</Text>
+                        )}
+                    </View>
                     {!loaded ? (
-                        <Text style={localStyles.status}>{translate('Loading artifacts')}</Text>
+                        <View
+                            style={flatListStyles.group}
+                            accessibilityLabel={translate('Loading artifacts')}
+                            testID="artifacts-loading"
+                        >
+                            {GHOST_ROWS.map(index => (
+                                <FlatGhostRow key={index} index={index} picture="thumbnail" />
+                            ))}
+                        </View>
                     ) : artifacts.length === 0 ? (
                         <EmptyArtifacts followedOnly={followedOnly} />
                     ) : (
-                        <View testID={`artifacts-list-${project.id}`} style={localStyles.list}>
-                            <View style={localStyles.filters}>
-                                <KindFilter groups={kindGroups} active={activeKindGroup} onChange={setKindGroup} />
-                                {offerFromChats && (
-                                    <ArtifactsFromChatsChip active={fromChatsOnly} onChange={setFromChatsOnly} />
-                                )}
-                            </View>
+                        <View testID={`artifacts-list-${project.id}`}>
+                            {(kindGroups.length > 0 || offerFromChats) && (
+                                <ProjectSectionInset style={localStyles.filters}>
+                                    <KindFilter groups={kindGroups} active={activeKindGroup} onChange={setKindGroup} />
+                                    {offerFromChats && (
+                                        <ArtifactsFromChatsChip active={fromChatsOnly} onChange={setFromChatsOnly} />
+                                    )}
+                                </ProjectSectionInset>
+                            )}
                             {listedArtifacts.length === 0 && <EmptyArtifacts fromChats />}
-                            {visibleArtifacts.map(artifact => (
-                                <ArtifactRow
-                                    key={artifact.id}
-                                    artifact={artifact}
-                                    projectId={project.id}
-                                    onPress={openArtifact}
-                                    onOpenSource={openSource}
-                                />
-                            ))}
+                            <View style={flatListStyles.group}>
+                                {visibleArtifacts.map(artifact => (
+                                    <FlatArtifactRow
+                                        key={artifact.id}
+                                        artifact={artifact}
+                                        projectId={project.id}
+                                        onPress={openArtifact}
+                                        onOpenSource={openSource}
+                                    />
+                                ))}
+                            </View>
                             {hasMore && (
                                 <ShowMoreButton
                                     expanded={expanded}
                                     expand={() => setExpanded(true)}
                                     contract={() => setExpanded(false)}
-                                    style={localStyles.showMore}
+                                    wideRows
                                 />
                             )}
                         </View>
-                    )}
-                    {!inAllProjects && loaded && (
-                        <Button
-                            type="ghost"
-                            icon="upload"
-                            title={translate('Add artifact')}
-                            onPress={() => fileInput.current?.open()}
-                            disabled={uploading}
-                            buttonStyle={localStyles.addInlineButton}
-                        />
                     )}
                 </ArtifactDropZone>
                 {/* Outside the drop zone: React bubbles a portal's events through its owner, so a
@@ -250,26 +257,9 @@ export default function ProjectArtifacts({ project, inAllProjects = false, onLoa
 }
 
 const localStyles = StyleSheet.create({
-    section: {
-        marginBottom: 32,
-    },
     detail: {
         paddingTop: 16,
         marginBottom: 32,
-    },
-    addButton: {
-        marginTop: 16,
-    },
-    addInlineButton: {
-        marginTop: 8,
-        marginBottom: 8,
-        alignSelf: 'flex-start',
-    },
-    list: {
-        marginTop: 8,
-    },
-    showMore: {
-        marginTop: 4,
     },
     filters: {
         flexDirection: 'row',

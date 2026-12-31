@@ -41,7 +41,7 @@ export const buildExecutionStatusTooltip = (status, label) => {
     return lines.join('\n')
 }
 
-export function TaskExecutionStatusChip({ projectId, task, session, style, onAnswer = null }) {
+export function TaskExecutionStatusChip({ projectId, task, session, style, onAnswer = null, hideActive = false }) {
     const [retrying, setRetrying] = useState(false)
     const status = resolveTaskExecutionStatus({ task, session })
     const label = status ? translate(EXECUTION_STATE_LABELS[status.state]) : ''
@@ -51,7 +51,7 @@ export function TaskExecutionStatusChip({ projectId, task, session, style, onAns
     // (same as PremiumBar).
     const setTooltip = useCallback(node => node?.setAttribute?.('title', tooltip), [tooltip])
 
-    if (!status) return null
+    if (!status || (hideActive && status.state === EXECUTION_STATE_ACTIVE)) return null
 
     const presentation = STATE_PRESENTATION[status.state]
     const retryable = status.retryable
@@ -96,8 +96,10 @@ export function TaskExecutionStatusChip({ projectId, task, session, style, onAns
  * @param {object} props
  * @param {boolean} [props.answerInPopup] AT-3244: a "Waiting for you" chip opens the task's comment
  *        popup. Off where the chip is already inside that popup (TaskPresentation `inCommentPopup`).
+ * @param {Function} [props.onActiveChange] AT-3448: in the flat list the row itself says that the AI is
+ *        at work (FlatStepBox and its info line). It is told here, and the chip leaves that state out.
  */
-export default function TaskExecutionStatusTag({ projectId, task, style, answerInPopup = false }) {
+export default function TaskExecutionStatusTag({ projectId, task, style, answerInPopup = false, onActiveChange }) {
     const [session, setSession] = useState(null)
     const [answering, setAnswering] = useState(false)
     const taskId = task?.id
@@ -110,6 +112,11 @@ export default function TaskExecutionStatusTag({ projectId, task, style, answerI
         return watchVmSessionStatus(projectId, taskId, setSession)
     }, [projectId, taskId, hasVmSession])
 
+    const active = resolveTaskExecutionStatus({ task, session })?.state === EXECUTION_STATE_ACTIVE
+    useEffect(() => {
+        onActiveChange?.(active)
+    }, [active, onActiveChange])
+
     return (
         <>
             <TaskExecutionStatusChip
@@ -117,6 +124,7 @@ export default function TaskExecutionStatusTag({ projectId, task, style, answerI
                 task={task}
                 session={session}
                 style={style}
+                hideActive={!!onActiveChange}
                 onAnswer={answerInPopup && taskId ? () => setAnswering(true) : null}
             />
             {answering && <TaskChatPopup projectId={projectId} taskId={taskId} onClose={() => setAnswering(false)} />}

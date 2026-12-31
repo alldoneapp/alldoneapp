@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import NotesHeader from './NotesHeader'
 import ProjectHelper, {
     checkIfSelectedAllProjects,
     checkIfSelectedProject,
@@ -53,7 +52,7 @@ function DeferredProjectReveal({ projectId, revealed, loading, observe, onNearVi
     }, [isNearViewport, observe, onNearViewport, projectId])
 
     return (
-        <View ref={placeholderRef} style={!revealed && localStyles.deferredProjectReveal}>
+        <View ref={placeholderRef} style={!revealed && !observe && localStyles.deferredProjectReveal}>
             {(revealed || loading) && <View style={!revealed && localStyles.preloadedProject}>{children}</View>}
             {!revealed && observe && <NotesListSkeleton rowCount={3} showProjectHeader />}
         </View>
@@ -213,7 +212,6 @@ function NotesView() {
         >
             {inAllProjects && <AllProjectsLine showActions={false} bottomSpacing={8} />}
             {inAllProjects && <AllProjectsAssistantLine />}
-            {inAllProjects && <NotesHeader />}
 
             <HashtagFiltersView />
 

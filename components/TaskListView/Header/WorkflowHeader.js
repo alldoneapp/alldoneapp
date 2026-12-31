@@ -15,6 +15,7 @@ import {
     setTaskViewToggleSection,
     storeCurrentUser,
 } from '../../../redux/actions'
+import { flatListStyles, useFlatHeadingText, useFlatList } from '../flatList'
 import WorkflowStepsAvatars from './WorkflowStepsAvatars'
 import FillLine from './FillLine'
 import { DV_TAB_ROOT_TASKS } from '../../../utils/TabNavigationConstants'
@@ -32,6 +33,8 @@ export default function WorkflowHeader({
     task,
 }) {
     const dispatch = useDispatch()
+    const flat = useFlatList()
+    const flatHeadingText = useFlatHeadingText()
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
 
     const projectWorkflow = getDelegatedTaskWorkflow(assignee.workflow?.[projectId] || {}, task)
@@ -70,7 +73,7 @@ export default function WorkflowHeader({
     }
 
     return (
-        <View style={[localStyles.container, containerStyle]}>
+        <View style={[localStyles.container, containerStyle, flat && flatListStyles.sectionHeading]}>
             <View style={localStyles.centeredRow}>
                 <Avatar reviewerPhotoURL={assignee.photoURL} />
                 <WorkflowStepsAvatars
@@ -86,9 +89,9 @@ export default function WorkflowHeader({
                     onPress={navigateToReviewerBoard}
                     disabled={!canNavigateToReviewerBoard}
                 >
-                    <Text style={[styles.caption1, { color: colors.Text03 }]}>{workflowText}</Text>
+                    <Text style={[styles.caption1, { color: colors.Text03 }, flatHeadingText]}>{workflowText}</Text>
                 </TouchableOpacity>
-                <FillLine style={{ marginLeft: 8 }} />
+                {!flat && <FillLine style={{ marginLeft: 8 }} />}
             </View>
         </View>
     )

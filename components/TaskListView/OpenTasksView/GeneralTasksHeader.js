@@ -8,7 +8,8 @@ import {
 } from '../TaskHierarchy'
 import { StyleSheet, Text, View } from 'react-native'
 
-import { flatListStyles, useFlatList } from '../flatList'
+import FlatHeading from '../FlatHeading'
+import { useFlatList } from '../flatList'
 import { translate } from '../../../i18n/TranslationService'
 import ProjectHelper from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import styles, { colors } from '../../styles/global'
@@ -40,6 +41,20 @@ export default function GeneralTasksHeader({ projectId, noVerticalMargin = false
     const project = ProjectHelper.getProjectById(projectId)
     if (!project) return null
 
+    // AT-3448: the same heading as a goal has, with an icon where the goal has its ring.
+    if (flat) {
+        return (
+            <FlatHeading
+                icon="list"
+                detail={inProjectSection ? undefined : project.name}
+                style={{ backgroundColor: hierarchyBackground }}
+                testID="general-tasks-header"
+            >
+                {translate('General tasks')}
+            </FlatHeading>
+        )
+    }
+
     return (
         <View
             testID="general-tasks-header"
@@ -50,22 +65,16 @@ export default function GeneralTasksHeader({ projectId, noVerticalMargin = false
                 // The swipe actions sit behind this row. Cover them with the same surface as
                 // the surrounding project card until the row actually moves.
                 noVerticalMargin && { backgroundColor: hierarchyBackground },
-                flat && flatListStyles.heading,
             ]}
         >
-            <Text
-                style={[localStyles.label, flat && flatListStyles.label]}
-                numberOfLines={GENERAL_TASKS_HEADER_MAX_LINES}
-            >
+            <Text style={localStyles.label} numberOfLines={GENERAL_TASKS_HEADER_MAX_LINES}>
                 {translate('General tasks')}
                 {!inProjectSection && <Text style={localStyles.projectName}>{`  ·  ${project.name}`}</Text>}
             </Text>
-            {!flat && (
-                <View
-                    testID="general-tasks-header-divider"
-                    style={[localStyles.divider, { backgroundColor: projectBorderColor || GROUP_OUTLINE_COLOR }]}
-                />
-            )}
+            <View
+                testID="general-tasks-header-divider"
+                style={[localStyles.divider, { backgroundColor: projectBorderColor || GROUP_OUTLINE_COLOR }]}
+            />
         </View>
     )
 }

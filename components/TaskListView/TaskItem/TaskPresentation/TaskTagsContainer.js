@@ -6,6 +6,7 @@ import VerticalEllipsis from '../../VerticalEllipsis'
 import { FLAT_LEADING_GAP, FLAT_LEADING_WIDTH, useFlatList } from '../../flatList'
 import './flatTaskRow.css'
 import TaskItemTags from '../../TaskItemTags'
+import FlatInfoText from '../../TagsArea/FlatInfoText'
 
 export default function TaskTagsContainer({
     task,
@@ -31,6 +32,8 @@ export default function TaskTagsContainer({
     onTrailingTagsLayout,
     // AT-3448: under the title (narrow) or beside it; read only in the flat list.
     flatInfoBelow = false,
+    // What the workflow sign in the checkbox means, in words (FlatStepBox).
+    flatStepText,
 }) {
     const flat = useFlatList()
     if (flat) {
@@ -43,6 +46,7 @@ export default function TaskTagsContainer({
                 style={[localStyles.flatInfo, flatInfoBelow ? localStyles.flatInfoBelow : localStyles.flatInfoBeside]}
             >
                 {trailingRoutingTag && <View dataSet={{ keepPill: 'true' }}>{trailingRoutingTag}</View>}
+                {!!flatStepText && <FlatInfoText>{flatStepText}</FlatInfoText>}
                 <TaskItemTags
                     task={task}
                     isSubtask={task.isSubtask}
@@ -117,13 +121,13 @@ const localStyles = StyleSheet.create({
         '--flat-info-color': colors.Text03,
     },
     flatInfoBelow: {
-        marginTop: 2,
+        marginTop: 4,
         paddingLeft: FLAT_LEADING_WIDTH + FLAT_LEADING_GAP,
     },
     flatInfoBeside: {
         flexShrink: 0,
         maxWidth: '45%',
-        marginTop: 1,
+        marginTop: 2,
         marginLeft: 20,
         justifyContent: 'flex-end',
     },

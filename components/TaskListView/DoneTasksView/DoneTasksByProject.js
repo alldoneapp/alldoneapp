@@ -1,6 +1,5 @@
 import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../ProjectSection'
 import React, { useState, useEffect } from 'react'
-import { StyleSheet } from 'react-native'
 import { cloneDeep } from 'lodash'
 import { useSelector, useDispatch } from 'react-redux'
 
@@ -68,13 +67,7 @@ export default function DoneTasksByProject({ project, inSelectedProject }) {
     }, [JSON.stringify(filtersArray), tasksByDate])
 
     return filteredTasksByDate.length > 0 || inSelectedProject ? (
-        <ProjectSection
-            flat
-            projectId={project.id}
-            projectColor={project.color}
-            selected={inSelectedProject}
-            style={localStyles.container}
-        >
+        <ProjectSection flat projectId={project.id} projectColor={project.color} selected={inSelectedProject}>
             <ProjectHeader
                 projectIndex={project.index}
                 projectId={project.id}
@@ -123,9 +116,3 @@ export default function DoneTasksByProject({ project, inSelectedProject }) {
         </ProjectSection>
     ) : null
 }
-
-const localStyles = StyleSheet.create({
-    container: {
-        marginBottom: 16,
-    },
-})

@@ -1,6 +1,9 @@
 import React from 'react'
 import { useProjectSectionAccent } from '../TaskHierarchy'
-import { flatListStyles, useFlatList } from '../flatList'
+import FlatHeading from '../FlatHeading'
+import { useFlatList } from '../flatList'
+import { getFlatDayText } from './flatDateText'
+import { getFlatDayDetail } from './flatDayDetail'
 import { StyleSheet, Text, View } from 'react-native'
 import moment from 'moment'
 
@@ -33,6 +36,14 @@ export default function DateHeader({
         translate('Sunday'),
     ]
 
+    if (flat && date?._isValid) {
+        return (
+            <FlatHeading detail={getFlatDayDetail({ projectId, estimation, amountTasks })} testID="flat-date-heading">
+                {getFlatDayText(date)}
+            </FlatHeading>
+        )
+    }
+
     let dayName = ''
     let upperCaseDateText = dateText.toUpperCase()
     if (date._isValid) {
@@ -52,7 +63,6 @@ export default function DateHeader({
                 localStyles.container,
                 isToday || firstDateSection ? localStyles.containerToday : undefined,
                 isOverdue && localStyles.overdueContainer,
-                flat && flatListStyles.heading,
             ]}
         >
             <View
@@ -60,17 +70,10 @@ export default function DateHeader({
                     localStyles.innerContainer,
                     isOverdue && localStyles.overdueIContainer,
                     accentColor && { backgroundColor: accentColor },
-                    flat && { backgroundColor: 'transparent' },
                 ]}
             >
                 <View style={{ flex: 1, justifyContent: 'flex-start', flexDirection: 'row' }}>
-                    <Text
-                        style={[
-                            styles.overline,
-                            isOverdue ? localStyles.overdueText : localStyles.dateText,
-                            flat && { paddingLeft: 0 },
-                        ]}
-                    >
+                    <Text style={[styles.overline, isOverdue ? localStyles.overdueText : localStyles.dateText]}>
                         {text}
                     </Text>
                 </View>

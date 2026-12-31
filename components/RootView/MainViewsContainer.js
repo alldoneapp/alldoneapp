@@ -39,6 +39,8 @@ const TABS_WITH_ALL_PROJECTS_LINE = [
     DV_TAB_ROOT_NOTES,
     DV_TAB_ROOT_CONTACTS,
     DV_TAB_ROOT_CHATS,
+    DV_TAB_ROOT_ARTIFACTS,
+    DV_TAB_ROOT_WIKI,
 ]
 
 export const isMainViewScrollEnabled = state => !(state.smallScreen && state.showFloatPopup > 0)

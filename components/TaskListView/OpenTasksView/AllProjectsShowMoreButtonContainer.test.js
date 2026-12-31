@@ -24,6 +24,11 @@ describe('AllProjectsShowMoreButtonContainer loading ghost', () => {
         jest.clearAllMocks()
         mockState = {
             loggedUser: { uid: 'user-1' },
+            currentUser: { uid: 'user-1' },
+            thereAreLaterOpenTasks: {},
+            thereAreLaterEmptyGoals: {},
+            thereAreSomedayOpenTasks: {},
+            thereAreSomedayEmptyGoals: {},
             laterTasksExpandState: 0,
             openTasksShowMoreData: {
                 hasTomorrowTasks: true,

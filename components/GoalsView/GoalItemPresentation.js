@@ -566,7 +566,7 @@ export default class GoalItemPresentation extends PureComponent {
                     flat && { paddingVertical: 0 },
                 ]}
             >
-                <View style={localStyles.container}>
+                <View style={!flat && localStyles.container}>
                     <GoalsSwipeBackground needToShowReminderButton={isInTaskList} />
                     <Swipeable
                         useNativeAnimations={false}

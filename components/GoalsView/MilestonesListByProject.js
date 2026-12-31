@@ -30,6 +30,7 @@ import { BACKLOG_DATE_NUMERIC } from '../TaskListView/Utils/TasksHelper'
 import AddGoals from './AddGoals'
 import { allGoals } from '../AllSections/allSectionHelper'
 import { getPreviousOpenMilestoneDate } from './GoalsBoardMilestonesHelper'
+import { useAvailabilityFromStart } from '../../hooks/useAvailabilityFromStart'
 import ProjectAssistantLine from '../MyDayView/AssistantLine/ProjectAssistantLine'
 
 const EMPTY_MILESTONES = []
@@ -68,6 +69,14 @@ function MilestonesListByProject({
     const openMilestones = useSelector(state => state.openMilestonesByProject[projectId])
     const doneMilestones = useSelector(state => state.doneMilestonesByProject[projectId])
     const boardNeedShowMore = useSelector(state => state.boardNeedShowMoreByProject[projectId])
+
+    // The link stands there from the start: while the goals are still loading, the last answer counts.
+    const goalsLoaded = goals !== undefined && openMilestones !== undefined
+    const showMoreAvailable = useAvailabilityFromStart(
+        `goals:${projectId}:${currentUserId}:${goalsActiveTab}:${checkIfSelectedAllProjects(selectedProjectIndex)}`,
+        goalsLoaded ? !!boardNeedShowMore : undefined,
+        !!boardNeedShowMore
+    )
 
     const navigatingToProjectAndExpandingGoals = useRef(false)
 
@@ -227,7 +236,7 @@ function MilestonesListByProject({
                     )
                 })}
 
-                {boardNeedShowMore && (
+                {showMoreAvailable && (
                     <ShowMoreButton
                         expandText="later goals"
                         contractText="hide later goals"

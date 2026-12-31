@@ -1,5 +1,4 @@
-import { useTaskHierarchyBackground } from '../TaskListView/TaskHierarchy'
-import React, { useMemo } from 'react'
+import React from 'react'
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import moment from 'moment'
@@ -11,22 +10,20 @@ import SVGGenericUser from '../../assets/svg/SVGGenericUser'
 import TasksHelper from '../TaskListView/Utils/TasksHelper'
 import Icon from '../Icon'
 import ChatIndicator from './ChatIndicator'
-import { exitsOpenModals } from '../ModalsManager/modalsManager'
-import { dismissAllPopups } from '../../utils/HelperFunctions'
-import { getChatIcon, onOpenChat } from './Utils/ChatHelper'
+import { getChatIcon } from './Utils/ChatHelper'
 import ObjectNoteTag from '../Tags/ObjectNoteTag'
-import { getTheme } from '../../Themes/Themes'
-import { Themes } from '../RootView/Themes'
 import { getDateFormat, getTimeFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
-import ChatItemLastComment from './ChatItemLastComment'
 import { getUserPresentationDataInProject } from '../ContactsView/Utils/ContactsHelper'
 import { getChatItemBackgroundColor } from './chatItemBackground'
-import { getUnreadCommentIds } from './Utils/unreadChatFilter'
-import ChatItemUnreadMessages from './ChatItemUnreadMessages'
+import ChatListRow from './ChatListRow'
 import ProjectMoveIndicator from '../UIComponents/ProjectMoveIndicator'
 
-export default function ChatItem({ chat, project, openEditModal, inCommentPopup, compact = false, onPress }) {
-    const loggedUser = useSelector(state => state.loggedUser)
+/** A chat in the list (`ChatListRow`), or the chat a comment popup belongs to. */
+export default function ChatItem({ inCommentPopup, ...props }) {
+    return inCommentPopup ? <ChatPopupItem {...props} /> : <ChatListRow {...props} />
+}
+
+function ChatPopupItem({ chat, project, compact = false, onPress }) {
     // Select the *boolean*, not the counter. `state.isLoadingData` is a reference count that the
     // chats screen moves once per project listener: "All Projects" mounts one ChatsByProject per
     // project, each starting two counted listeners, so the counter takes ~2xN steps up and ~2xN
@@ -36,61 +33,22 @@ export default function ChatItem({ chat, project, openEditModal, inCommentPopup,
     // (see the ChatIndicator background below). The reducer clamps the counter at 0, so
     // `!isLoadingData` and `!(isLoadingData > 0)` are equivalent. See AT-2200.
     const isLoadingData = useSelector(state => state.isLoadingData > 0)
-    const showFloatPopup = useSelector(state => state.showFloatPopup)
     const chatNotifications = useSelector(state => state.projectChatNotifications[project.id][chat.id])
 
     const totalFollowed = chatNotifications ? chatNotifications.totalFollowed : 0
     const totalUnfollowed = chatNotifications ? chatNotifications.totalUnfollowed : 0
     const notificationsAmount = totalFollowed || totalUnfollowed
 
-    // The unread messages previewed under the title (AT-2256). Never in a comment popup: that
-    // popup is a compact picker of chats, and it already renders the thread it is pointing at.
-    //
-    // Exactly the messages `notificationsAmount` above is counting, on either tab - a row that
-    // shows a grey badge on the Followed tab must preview those messages there too, or the emails
-    // behind them are invisible and the header's bulk archive buttons have nothing to act on.
-    const unreadCommentIds = useMemo(
-        () => (inCommentPopup ? [] : getUnreadCommentIds(chatNotifications)),
-        [chatNotifications, inCommentPopup]
-    )
-
-    const hasUnreadPreview = unreadCommentIds.length > 0
-
-    const isSticky = chat.stickyData.days > 0
-    const theme = getTheme(Themes, loggedUser.themeName, 'RootView.StickyItem')
-    const projectBackgroundColor = useTaskHierarchyBackground()
-    const backgroundColor = getChatItemBackgroundColor(chat.hasStar, inCommentPopup, projectBackgroundColor)
-    const usesCommentPopupBackground = inCommentPopup
-
-    const onOpenEditModal = () => {
-        if (showFloatPopup === 0 && openEditModal && !exitsOpenModals()) {
-            openEditModal()
-        } else {
-            dismissAllPopups(true, true, true)
-        }
-    }
+    const backgroundColor = getChatItemBackgroundColor(chat.hasStar, true)
 
     return (
-        <View
-            style={[
-                localStyles.container,
-                compact && localStyles.compact,
-                isSticky && !inCommentPopup && [localStyles.containerSticky, theme.containerSticky(project.color)],
-                { backgroundColor },
-            ]}
-        >
+        <View style={[localStyles.container, compact && localStyles.compact, { backgroundColor }]}>
             <ProjectMoveIndicator object={chat} />
-            <TouchableOpacity onPress={inCommentPopup ? onPress : onOpenEditModal} accessible={false}>
+            <TouchableOpacity onPress={onPress} accessible={false}>
                 <ChatHeaderItem members={chat.members} membersNumber={chat.members.length} />
             </TouchableOpacity>
-            {/* The unread preview is a sibling of the title touchable because each previewed
-                message owns its open-the-chat action while its nested links and email controls
-                keep their existing actions. */}
             <View style={{ flex: 1 }}>
-                <TouchableOpacity
-                    onPress={inCommentPopup ? onPress : () => onOpenChat(project.id, chat)}
-                    accessible={false}
-                >
+                <TouchableOpacity onPress={onPress} accessible={false}>
                     <View style={localStyles.content}>
                         <View style={localStyles.titleArea}>
                             <View style={localStyles.descriptionContainer}>
@@ -99,7 +57,7 @@ export default function ChatItem({ chat, project, openEditModal, inCommentPopup,
                                     style={[
                                         styles.body1,
                                         localStyles.descriptionText,
-                                        { color: usesCommentPopupBackground ? colors.UtilityBlue100 : colors.Text01 },
+                                        { color: colors.UtilityBlue100 },
                                     ]}
                                     normalStyle={{ whiteSpace: 'normal' }}
                                     numberOfLines={3}
@@ -113,12 +71,7 @@ export default function ChatItem({ chat, project, openEditModal, inCommentPopup,
                             </View>
                         </View>
                         <View style={localStyles.tagsArea}>
-                            <Text
-                                style={[
-                                    styles.caption2,
-                                    { color: usesCommentPopupBackground ? colors.UtilityBlue125 : colors.Text03 },
-                                ]}
-                            >
+                            <Text style={[styles.caption2, { color: colors.UtilityBlue125 }]}>
                                 {parseDate(chat.lastEditionDate)}
                             </Text>
                             {!!notificationsAmount && (
@@ -141,18 +94,7 @@ export default function ChatItem({ chat, project, openEditModal, inCommentPopup,
                             </View>
                         </View>
                     </View>
-                    {/* The popup shows the thread below. Only list rows without unread previews need a teaser. */}
-                    {!!chat.commentsData && !inCommentPopup && !hasUnreadPreview && (
-                        <ChatItemLastComment
-                            projectId={project.id}
-                            commentOwnerId={chat.commentsData.lastCommentOwnerId}
-                            comment={chat.commentsData.lastComment}
-                        />
-                    )}
                 </TouchableOpacity>
-                {hasUnreadPreview && (
-                    <ChatItemUnreadMessages project={project} chat={chat} unreadCommentIds={unreadCommentIds} />
-                )}
             </View>
         </View>
     )
@@ -231,11 +173,5 @@ const localStyles = StyleSheet.create({
         width: 24,
         height: 24,
         borderRadius: 100,
-    },
-    containerSticky: {
-        borderRadius: 4,
-        paddingHorizontal: 8,
-        marginLeft: -8,
-        marginRight: -8,
     },
 })

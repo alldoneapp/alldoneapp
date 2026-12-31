@@ -29,6 +29,7 @@ jest.mock('../../utils/backends/KnowledgeBase/knowledgeBaseFirestore', () => ({
         return () => {}
     }),
     watchKnowledgeRuns: jest.fn(() => () => {}),
+    getKnowledgePagesAmount: jest.fn(async () => 0),
     watchRecentKnowledgePages: jest.fn((projectId, limit, onChange) => {
         mockWatchers.recent[projectId] = { limit, onChange }
         return () => {}
@@ -46,7 +47,7 @@ jest.mock('../../utils/backends/KnowledgeBase/knowledgeBaseFirestore', () => ({
 }))
 jest.mock('../TaskListView/ProjectSection', () => {
     const passThrough = ({ children }) => children
-    return { __esModule: true, default: passThrough, ProjectSectionBody: passThrough }
+    return { __esModule: true, default: passThrough, ProjectSectionBody: passThrough, ProjectSectionInset: passThrough }
 })
 jest.mock(
     '../TaskListView/Header/ProjectHeader',
@@ -54,6 +55,7 @@ jest.mock(
         ({ customRight }) =>
             customRight
 )
+jest.mock('../TaskListView/Header/AllProjectsLine/AllProjectsLine', () => 'AllProjectsLine')
 jest.mock('../UIControls/Button', () => {
     const { Text: MockText, TouchableOpacity: MockTouchable } = require('react-native')
     return ({ title, onPress, accessibilityLabel }) => (
@@ -110,7 +112,7 @@ jest.mock('../../i18n/TranslationService', () => {
     const en = require('../../i18n/translations/en.json')
     return {
         translate: (key, values = {}) =>
-            (en[key] !== undefined ? en[key] : key).replace(/%\{(\w+)\}/g, (_, name) =>
+            (en[key] !== undefined ? en[key] : key).replace(/(?:%\{|\{\{)(\w+)\}\}?/g, (_, name) =>
                 values[name] !== undefined ? values[name] : ''
             ),
         useTranslator: () => {},
@@ -119,6 +121,7 @@ jest.mock('../../i18n/TranslationService', () => {
 
 import URLsWiki from '../../URLSystem/Wiki/URLsWiki'
 import {
+    getKnowledgePagesAmount,
     getKnowledgePageChange,
     getKnowledgePageRange,
     getKnowledgePageRevisions,
@@ -221,7 +224,7 @@ describe('WikiView', () => {
             const component = mount()
             expect(URLsWiki.push).toHaveBeenCalledWith('ALL_PROJECTS_WIKI')
             expect(mockWatchers.recent.p1.limit).toBe(5)
-            expect(textOf(component.toJSON())).toContain('Loading wiki')
+            expect(component.root.findAllByProps({ testID: 'wiki-loading' })).not.toHaveLength(0)
 
             deliverRecent('p1', [page('kunden', 'Kunden', { updatedAt: at(10) })])
             deliverRecent('p2', [])
@@ -229,7 +232,7 @@ describe('WikiView', () => {
 
             // p2 has no pages and takes no room; p3 changed last.
             expect(sections(component)).toEqual(['p3', 'p1'])
-            expect(textOf(component.toJSON())).not.toContain('Loading wiki')
+            expect(component.root.findAllByProps({ testID: 'wiki-loading' })).toHaveLength(0)
         })
 
         it('opens a page, or the whole wiki, in its project', () => {
@@ -244,6 +247,20 @@ describe('WikiView', () => {
             expect(openProjectWiki).toHaveBeenLastCalledWith('p1')
         })
 
+        it('says how many pages there are, and asks the server only when the newest are not all', async () => {
+            getKnowledgePagesAmount.mockResolvedValue(23)
+            const component = mount()
+            const link = projectId =>
+                textOf(component.root.findByProps({ testID: `wiki-all-projects-open-${projectId}` }).children)
+            act(() => mockWatchers.recent.p1.onChange([page('kunden', 'Kunden'), page('team', 'Team')], 2))
+            expect(link('p1')).toBe('All 2 pages')
+            expect(getKnowledgePagesAmount).not.toHaveBeenCalled()
+
+            await act(async () => mockWatchers.recent.p3.onChange([page('roadmap', 'Roadmap')], undefined))
+            expect(getKnowledgePagesAmount).toHaveBeenCalledWith('p3')
+            expect(link('p3')).toBe('All 23 pages')
+        })
+
         it('says so when none of the projects has wiki pages yet', () => {
             const component = mount()
             ;['p1', 'p2', 'p3'].forEach(projectId => deliverRecent(projectId, []))
@@ -254,10 +271,10 @@ describe('WikiView', () => {
 
     it('waits for both the settings and the pages before deciding what to show', () => {
         const component = mount()
-        expect(textOf(component.toJSON())).toContain('Loading wiki')
+        expect(component.root.findAllByProps({ testID: 'wiki-loading' })).not.toHaveLength(0)
 
         act(() => mockWatchers.knowledgeBase(null))
-        expect(textOf(component.toJSON())).toContain('Loading wiki')
+        expect(component.root.findAllByProps({ testID: 'wiki-loading' })).not.toHaveLength(0)
     })
 
     it('offers to set the wiki up when the project has none', () => {
@@ -312,9 +329,14 @@ describe('WikiView', () => {
             pages: [PAGES[0], { ...PAGES[1], updatedAt: Date.UTC(2026, 9, 24, 8) }],
         })
 
-        const updated = slug => textOf(component.root.findByProps({ testID: `wiki-index-updated-${slug}` }).children)
-        expect(updated('entscheidungen')).toMatch(/^Last updated: 20\.10\.2026/)
-        expect(updated('kunden')).toMatch(/^Last updated: 24\.10\.2026/)
+        const updated = slug =>
+            textOf(
+                component.root
+                    .findByProps({ testID: `wiki-index-${slug}` })
+                    .findAll(node => node.props.testID === 'flat-row-right')[0].children
+            )
+        expect(updated('entscheidungen')).toBe('20.10.2026')
+        expect(updated('kunden')).toBe('24.10.2026')
         // The line above the index is about the wiki as a whole, and says so.
         expect(textOf(component.root.findByProps({ testID: 'wiki-status' }).children)).toMatch(
             /^Wiki last updated: 25\.10\.2026/
@@ -437,17 +459,13 @@ describe('WikiView', () => {
         )
     })
 
-    it('puts the settings in the project line as an icon centred like the other header actions', () => {
+    it('puts the settings into the strip of the project', () => {
         const component = mount()
         deliver({ knowledgeBase: { enabled: true }, pages: PAGES })
 
         const [settings] = component.root.findAll(
-            node => node.props.accessibilityLabel === 'Wiki settings' && node.props.buttonStyle
+            node => node.props.accessibilityLabel === 'Wiki settings' && node.props.onPress
         )
-        // It used to be pushed 16px down, out of the 56px line.
-        expect(settings.props.buttonStyle).toMatchObject({ alignSelf: 'center', height: 32 })
-        expect(settings.props.buttonStyle).not.toHaveProperty('marginTop')
-        expect(settings.props.noBorder).toBe(true)
 
         act(() => settings.props.onPress())
         expect(openProjectWikiSettings).toHaveBeenCalledWith('p1')

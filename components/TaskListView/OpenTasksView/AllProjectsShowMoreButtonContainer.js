@@ -1,25 +1,30 @@
 import React, { useRef, useState } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
 import ShowMoreButton from '../../UIControls/ShowMoreButton'
 import { contractOpenTasks, updateOpTasks, watchOpenTasks } from '../../../utils/backends/openTasks'
 import { setLaterTasksExpandState } from '../../../redux/actions'
 import store from '../../../redux/store'
 import TaskListSkeleton from '../TaskListSkeleton'
+import { FlatListContext, flatListStyles } from '../flatList'
 import { runInDispatchBatch } from '../../../utils/redux/dispatchBatch'
+import { useLaterTasksAvailableInProjects } from '../../../hooks/useAvailabilityFromStart'
 
 export default function AllProjectsShowMoreButtonContainer({ projectIds, setProjectsHaveTasksInFirstDay }) {
     const dispatch = useDispatch()
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const laterTasksExpandState = useSelector(state => state.laterTasksExpandState)
+    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
+    // There from the first render, before the delayed checks (AllProjectsShowMoreAvailability).
+    const laterTasksAvailable = useLaterTasksAvailableInProjects(projectIds)
     const hasTomorrowTasks = useSelector(state => state.openTasksShowMoreData.hasTomorrowTasks)
     const hasFutureTasks = useSelector(state => state.openTasksShowMoreData.hasFutureTasks)
     const hasSomedayTasks = useSelector(state => state.openTasksShowMoreData.hasSomedayTasks)
     const [isLoadingTasks, setIsLoadingTasks] = useState(false)
     const pendingProjectIds = useRef(new Set())
 
-    const thereAreLaterOrSomedayObjects = hasTomorrowTasks || hasFutureTasks || hasSomedayTasks
+    const thereAreLaterOrSomedayObjects = laterTasksAvailable || hasTomorrowTasks || hasFutureTasks || hasSomedayTasks
 
     const startLoadingTasks = () => {
         pendingProjectIds.current = new Set(projectIds)
@@ -131,21 +136,14 @@ export default function AllProjectsShowMoreButtonContainer({ projectIds, setProj
     }
 
     return thereAreLaterOrSomedayObjects ? (
-        <>
-            <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <FlatListContext.Provider value={true}>
+            <View style={[localStyles.links, smallScreenNavigation && flatListStyles.sectionOnPhone]}>
                 {laterTasksExpandState === 0 && (
                     <ShowMoreButton
                         expanded={false}
                         expand={expandToTomorrow}
                         expandText={'later tasks across all projects'}
-                        style={{
-                            flex: 0,
-                            flexDirection: 'row',
-                            justifyContent: 'center',
-                            marginTop: 8,
-                            marginHorizontal: 10,
-                            opacity: 0.5,
-                        }}
+                        style={{ flex: 0 }}
                     />
                 )}
                 {laterTasksExpandState >= 1 && (
@@ -153,14 +151,7 @@ export default function AllProjectsShowMoreButtonContainer({ projectIds, setProj
                         expanded={true}
                         contract={contractTasks}
                         contractText={'hide later tasks across all projects'}
-                        style={{
-                            flex: 0,
-                            flexDirection: 'row',
-                            justifyContent: 'center',
-                            marginTop: 8,
-                            marginHorizontal: 10,
-                            opacity: 0.5,
-                        }}
+                        style={{ flex: 0 }}
                     />
                 )}
                 {laterTasksExpandState === 1 && (hasFutureTasks || hasSomedayTasks) && (
@@ -168,18 +159,18 @@ export default function AllProjectsShowMoreButtonContainer({ projectIds, setProj
                         expanded={false}
                         expand={expandToAllFuture}
                         expandText={'even later tasks across all projects'}
-                        style={{
-                            flex: 0,
-                            flexDirection: 'row',
-                            justifyContent: 'center',
-                            marginTop: 8,
-                            marginHorizontal: 10,
-                            opacity: 0.5,
-                        }}
+                        style={{ flex: 0 }}
                     />
                 )}
             </View>
             {isLoadingTasks && <TaskListSkeleton rowCount={1} />}
-        </>
+        </FlatListContext.Provider>
     ) : null
 }
+
+const localStyles = StyleSheet.create({
+    links: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+    },
+})

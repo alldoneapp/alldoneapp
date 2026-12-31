@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import PropTypes from 'prop-types'
 import { useDispatch, useSelector } from 'react-redux'
@@ -27,19 +27,6 @@ import SectionInlineGroup from './SectionInlineGroup'
 import { TOGGLE_VARIANT_TEXT, ToggleVariantContext } from '../../UIControls/MultiToggleSwitch/toggleVariant'
 import { SECTION_ICONS } from '../../../utils/sectionIcons'
 import { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM } from '../../../Themes/Modern/ProjectColors'
-import getAllProjectsOpenTasksAmount from '../../../utils/Tasks/getAllProjectsOpenTasksAmount'
-
-const getRelativeLuminance = hex => {
-    if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return 0
-    const channel = offset => {
-        const value = parseInt(hex.slice(offset, offset + 2), 16) / 255
-        return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)
-    }
-    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
-}
-
-const getCountBadgeTextColor = (markerHex, darkFallback) =>
-    getRelativeLuminance(markerHex) >= 0.55 ? darkFallback : '#ffffff'
 
 // AT-3121: names of the sections in the "Anna on top" card.
 const SECTION_TITLES = {
@@ -70,13 +57,6 @@ export const COMPACT_TABS_BREAKPOINT = 420
  * `browser-tests/section-tabs` measures every language at these widths.
  */
 export const TIGHT_TABS_BREAKPOINT = 360
-
-/**
- * AT-3312: width of the outline around the "Anna on top" navigation card (it was the generic 1px
- * Grey300 card border). Drawn in the selected option's fill colour; the card's padding shrinks by the
- * extra width so nothing inside moves. `browser-tests/at3312` measures that in Chromium.
- */
-export const SECTION_NAV_OUTLINE_WIDTH = 3
 
 // AT-3219: the sections of the "Anna on top" card, in the section picker's order, with the glyphs
 // the sidebar and the picker use (AT-3155).
@@ -143,44 +123,15 @@ export default function MainSectionTabsHeader({
 
     const inAllProjects = checkIfSelectedAllProjects(selectedProjectIndex)
     const accessGranted = !isAnonymous && (inAllProjects || (project && realProjectIds.includes(project.id)))
-    const openTasksCount = useSelector(state => {
-        if (inAllProjects) {
-            return getAllProjectsOpenTasksAmount(
-                state.sidebarNumbers,
-                state.loggedUser?.uid,
-                state.loggedUser?.archivedProjectIds,
-                state.loggedUser?.templateProjectIds
-            )
-        }
-        const projectId = project?.id
-        const userId = state.currentUser?.uid || state.loggedUser?.uid
-        const count = projectId && userId ? state.sidebarNumbers?.[projectId]?.[userId] : 0
-        return typeof count === 'number' && count > 0 ? count : 0
-    })
-    const sectionOptions = useMemo(
-        () =>
-            // On a phone the filter right below already says "Open 23".
-            useMobileLayout
-                ? PHONE_SECTION_OPTIONS
-                : SECTION_OPTIONS.map(option =>
-                      option.value === DV_TAB_ROOT_TASKS && openTasksCount > 0
-                          ? { ...option, count: openTasksCount }
-                          : option
-                  ),
-        [openTasksCount, useMobileLayout]
-    )
+    // The filter beside or below the tabs already says "Open 23", so the tabs carry no count.
+    const sectionOptions = useMobileLayout ? PHONE_SECTION_OPTIONS : SECTION_OPTIONS
     const projectPalette =
         !inAllProjects && project
             ? PROJECT_COLOR_SYSTEM[project.color] || PROJECT_COLOR_SYSTEM[PROJECT_COLOR_DEFAULT]
             : null
-    const selectedTabBackgroundColor = projectPalette ? projectPalette.PROJECT_ITEM_ACTIVE : colors.Grey200
-    // AT-3447: the phone has no card outline any more, so in All projects the selected tab is the accent.
-    const phoneTabBackgroundColor = projectPalette ? projectPalette.PROJECT_ITEM_ACTIVE : colors.UtilityBlue100
-    const phoneTabColor = projectPalette ? colors.Text01 : colors.Primary100
-    const countBadgeBackgroundColor = projectPalette ? projectPalette.MARKER : colors.Primary100
-    const countBadgeTextColor = projectPalette
-        ? getCountBadgeTextColor(projectPalette.MARKER, projectPalette.MARKER_TEXT)
-        : '#ffffff'
+    // AT-3447: no card outline any more, so in All projects the selected tab is the accent.
+    const selectedTabBackgroundColor = projectPalette ? projectPalette.PROJECT_ITEM_ACTIVE : colors.UtilityBlue100
+    const selectedTabColor = projectPalette ? colors.Text01 : colors.Primary100
     const sectionToggle = showSectionToggle && renderSectionToggle ? renderSectionToggle() : null
     const rightAccessory = renderRightAccessory ? renderRightAccessory() : null
     const showRightArea = !!sectionToggle || !!rightAccessory
@@ -265,10 +216,8 @@ export default function MainSectionTabsHeader({
             disabled={!accessGranted}
             compact={useMobileLayout}
             smallScreen={!!smallScreenNavigation}
-            selectedColor={useMobileLayout ? phoneTabColor : colors.Text01}
-            selectedBackgroundColor={useMobileLayout ? phoneTabBackgroundColor : selectedTabBackgroundColor}
-            countBadgeBackgroundColor={countBadgeBackgroundColor}
-            countBadgeTextColor={countBadgeTextColor}
+            selectedColor={selectedTabColor}
+            selectedBackgroundColor={selectedTabBackgroundColor}
         />
     )
 
@@ -295,33 +244,21 @@ export default function MainSectionTabsHeader({
 
     if (sectionsTop) {
         return (
-            <View style={[localStyles.container, belowLine && localStyles.containerBelowLine]}>
-                <View
-                    testID="section-nav-card"
-                    style={[
-                        localStyles.controlsRow,
-                        localStyles.controlsRowWithRight,
-                        localStyles.controlsRowOutlined,
-                        // AT-3312: the outline takes the very value the selected option is filled with
-                        // (selectedTabBackgroundColor below, handed to SectionInlineGroup), so it follows
-                        // All Projects and every project switch without a colour of its own.
-                        { borderColor: selectedTabBackgroundColor },
-                    ]}
-                >
-                    <View style={localStyles.sectionGroupRow} testID="section-group-row">
-                        {sectionGroup}
-                    </View>
-                    {showRightArea && (
+            <View
+                style={[localStyles.plainRow, belowLine && localStyles.phoneContainerBelowLine]}
+                testID="section-plain-tabs"
+            >
+                <View style={localStyles.sectionGroupRow} testID="section-group-row">
+                    {sectionGroup}
+                </View>
+                {showRightArea && (
+                    <ToggleVariantContext.Provider value={TOGGLE_VARIANT_TEXT}>
                         <View style={localStyles.rightArea}>
-                            {sectionToggle && (
-                                <View style={rightAccessory ? localStyles.sectionToggleRow : undefined}>
-                                    {sectionToggle}
-                                </View>
-                            )}
+                            {sectionToggle}
                             {rightAccessory && <View style={localStyles.rightAccessoryRow}>{rightAccessory}</View>}
                         </View>
-                    )}
-                </View>
+                    </ToggleVariantContext.Provider>
+                )}
             </View>
         )
     }
@@ -454,6 +391,14 @@ const localStyles = StyleSheet.create({
         paddingLeft: 2,
         alignItems: 'flex-start',
     },
+    // AT-3448: on desktop the same tabs and text filter share one row, without a card.
+    plainRow: {
+        width: '100%',
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingTop: 14,
+        paddingBottom: 8,
+    },
     controlsRow: {
         width: '100%',
         backgroundColor: colors.Surface,
@@ -478,13 +423,6 @@ const localStyles = StyleSheet.create({
         borderColor: colors.Grey300,
         paddingHorizontal: 12,
         paddingVertical: 10,
-    },
-    // AT-3312: the "Anna on top" card draws a stronger outline. The padding gives back exactly what the
-    // wider border takes, so the card keeps its size and its content keeps its place.
-    controlsRowOutlined: {
-        borderWidth: SECTION_NAV_OUTLINE_WIDTH,
-        paddingHorizontal: 14 - (SECTION_NAV_OUTLINE_WIDTH - 1),
-        paddingVertical: 10 - (SECTION_NAV_OUTLINE_WIDTH - 1),
     },
     controlsRowCompact: {
         paddingHorizontal: 5,

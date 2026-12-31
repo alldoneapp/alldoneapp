@@ -1,6 +1,6 @@
 import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../ProjectSection'
 import React, { useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import { cloneDeep } from 'lodash'
 import { useSelector } from 'react-redux'
 
@@ -50,13 +50,7 @@ export default function PendingTasksByProject({ project, inSelectedProject }) {
     }, [JSON.stringify(filtersArray), tasksByDateAndStep])
 
     return filteredTasksByDateAndStep.length > 0 || inSelectedProject ? (
-        <ProjectSection
-            flat
-            projectId={project.id}
-            projectColor={project.color}
-            selected={inSelectedProject}
-            style={localStyles.container}
-        >
+        <ProjectSection flat projectId={project.id} projectColor={project.color} selected={inSelectedProject}>
             <ProjectHeader
                 projectIndex={project.index}
                 projectId={project.id}
@@ -93,9 +87,3 @@ export default function PendingTasksByProject({ project, inSelectedProject }) {
         </ProjectSection>
     ) : null
 }
-
-const localStyles = StyleSheet.create({
-    container: {
-        marginBottom: 24,
-    },
-})

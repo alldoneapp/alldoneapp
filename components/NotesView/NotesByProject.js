@@ -1,24 +1,21 @@
 import { beginLoadingOperation } from '../../utils/redux/loadingOperation'
-import ProjectSection, { ProjectSectionBody } from '../TaskListView/ProjectSection'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../TaskListView/ProjectSection'
 import React, { PureComponent } from 'react'
-import { View } from 'react-native'
 import Backend from '../../utils/BackendBridge'
 import moment from 'moment'
 import store from '../../redux/store'
 import NotesByDate from './NotesByDate'
 import { setLastAddNewNoteDate, setNotesAmounts } from '../../redux/actions'
-import { calcNotesAmountByProjectIndex, sortNotesFn } from './NotesHelper'
+import { calcNotesAmountByProjectIndex, isSomeEditOpen, sortNotesFn } from './NotesHelper'
 import { checkIfSelectedAllProjects, checkIfSelectedProject } from '../SettingsView/ProjectsSettings/ProjectHelper'
 import { ALL_TAB } from '../Feeds/Utils/FeedsConstants'
 import ShowMoreButton from '../UIControls/ShowMoreButton'
 import { getDateFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
-import ProjectHeader from '../TaskListView/Header/ProjectHeader'
 import ProjectAssistantLine from '../MyDayView/AssistantLine/ProjectAssistantLine'
 import NotesSticky from './NotesSticky'
 import { isEqual } from 'lodash'
 import { filterNotes, filterStickyNotes } from '../HashtagFilters/FilterHelpers/FilterNotes'
-import NotesHeader from './NotesHeader'
-import NoteMoreButton from '../UIComponents/FloatModals/MorePopupsOfMainViews/Notes/NoteMoreButton'
+import NotesProjectHeader from './NotesProjectHeader'
 import NoteOwnerFiltersLine from './NoteFilters/NoteOwnerFiltersLine'
 import { filterNotesByOwner, filterStickyNotesByOwner } from './NoteFilters/noteOwnerFilterHelper'
 import { getNoteFilterStateUpdate } from './noteFilterSubscription'
@@ -93,6 +90,7 @@ export default class NotesByProject extends PureComponent {
         }
 
         this.dismissibleRefs = {}
+        this.newNoteRef = React.createRef()
         this.datesForNotes = {}
         Object.entries(notes).forEach(([date, rows]) => {
             rows.forEach(note => {
@@ -593,17 +591,18 @@ export default class NotesByProject extends PureComponent {
         this.watchUserNotes(true, false)
     }
 
+    // The "+" of the project's strip (AT-3448).
+    addNote = () => {
+        if (!isSomeEditOpen()) this.newNoteRef.current?.toggleModal()
+    }
+
     render() {
         const { selectedProjectIndex, currentUser } = store.getState()
-        const { maxNotesToRender, project } = this.props
+        const { maxNotesToRender, project, filterBy } = this.props
 
         const inAllProjects = checkIfSelectedAllProjects(selectedProjectIndex)
         if (this.state.initialLoading && inAllProjects) {
-            return (
-                <View style={{ marginBottom: inAllProjects ? 25 : 32 }}>
-                    <NotesListSkeleton rowCount={resolveGhostRowCount(maxNotesToRender)} showProjectHeader />
-                </View>
-            )
+            return <NotesListSkeleton rowCount={resolveGhostRowCount(maxNotesToRender)} showProjectHeader />
         }
 
         const {
@@ -628,39 +627,32 @@ export default class NotesByProject extends PureComponent {
         const showShowMoreButton = needShowMoreButton && notesAmount > 0
 
         return (
-            <ProjectSection
-                projectId={project.id}
-                projectColor={project.color}
-                selected={inSelectedProject}
-                style={{ marginBottom: inAllProjects ? 25 : 32 }}
-            >
-                <ProjectHeader
-                    projectIndex={project.index}
-                    projectId={project.id}
-                    customRight={
-                        <NoteMoreButton
-                            projectId={project.id}
-                            user={currentUser}
-                            wrapperStyle={localStyles.moreButtonWrapper}
-                            buttonStyle={localStyles.moreButton}
-                            iconSize={16}
-                        />
-                    }
-                    showRootSectionNavigation={inSelectedProject}
+            <ProjectSection projectId={project.id} projectColor={project.color} selected={inSelectedProject} flat>
+                <NotesProjectHeader
+                    project={project}
+                    user={currentUser}
+                    activeTab={filterBy}
+                    inSelectedProject={inSelectedProject}
+                    onAddNote={this.addNote}
                 />
                 <ProjectSectionBody>
-                    {inSelectedProject && <ProjectAssistantLine project={project} />}
+                    {inSelectedProject && (
+                        <ProjectSectionInset>
+                            <ProjectAssistantLine project={project} />
+                        </ProjectSectionInset>
+                    )}
                     {this.state.initialLoading ? (
                         <NotesListSkeleton rowCount={resolveGhostRowCount(maxNotesToRender)} />
                     ) : (
                         <>
-                            {inSelectedProject && <NotesHeader />}
                             {inSelectedProject && (
-                                <NoteOwnerFiltersLine
-                                    projectId={project.id}
-                                    notes={hashtagFilteredNotes}
-                                    stickyNotes={hashtagFilteredStickyNotes}
-                                />
+                                <ProjectSectionInset>
+                                    <NoteOwnerFiltersLine
+                                        projectId={project.id}
+                                        notes={hashtagFilteredNotes}
+                                        stickyNotes={hashtagFilteredStickyNotes}
+                                    />
+                                </ProjectSectionInset>
                             )}
                             <NotesSticky
                                 fStickyNotes={filteredStickyNotes}
@@ -668,7 +660,13 @@ export default class NotesByProject extends PureComponent {
                                 dismissibleRefs={this.dismissibleRefs}
                                 project={project}
                             />
-                            <NotesByDate notes={todayNotes} project={project} dateString={'TODAY'} date={todayDate} />
+                            <NotesByDate
+                                notes={todayNotes}
+                                project={project}
+                                dateString={'TODAY'}
+                                date={todayDate}
+                                newNoteRef={this.newNoteRef}
+                            />
                             {notesArr.map((entry, index) => {
                                 const noteList = entry[1]
                                 const dateKey = entry[0]
@@ -706,17 +704,4 @@ export default class NotesByProject extends PureComponent {
             </ProjectSection>
         )
     }
-}
-
-const localStyles = {
-    moreButtonWrapper: {
-        marginTop: 3,
-        marginLeft: 2,
-    },
-    moreButton: {
-        width: 18,
-        height: 18,
-        minWidth: 18,
-        minHeight: 18,
-    },
 }

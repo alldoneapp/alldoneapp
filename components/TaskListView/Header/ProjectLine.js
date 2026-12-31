@@ -1,5 +1,5 @@
 import React from 'react'
-import { flatListStyles, useFlatList } from '../flatList'
+import { useFlatList } from '../flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 import { dismissAllPopups, popoverToSafePosition } from '../../../utils/HelperFunctions'
@@ -118,7 +118,6 @@ function ProjectLine({ projectIndex, user, badge, openPopover, closePopover, isO
                         textColor && { color: textColor },
                         (opensPicker || flat) && localStyles.shrinkingName,
                         flat && localStyles.flatName,
-                        flat && !mobile && flatListStyles.titleOnDesktop,
                     ]}
                     numberOfLines={1}
                 >
@@ -205,8 +204,8 @@ const localStyles = StyleSheet.create({
         marginRight: 4,
     },
     flatName: {
-        fontSize: 15,
-        lineHeight: 20,
+        fontSize: 16,
+        lineHeight: 22,
         letterSpacing: 0,
         minWidth: 0,
     },

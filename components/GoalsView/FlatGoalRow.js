@@ -5,7 +5,8 @@ import { useSelector } from 'react-redux'
 import { colors } from '../styles/global'
 import { translate } from '../../i18n/TranslationService'
 import TasksHelper from '../TaskListView/Utils/TasksHelper'
-import { FLAT_LEADING_GAP, FLAT_ROW_INSET, flatListStyles } from '../TaskListView/flatList'
+import FlatHeading from '../TaskListView/FlatHeading'
+import { FLAT_LEADING_GAP, FLAT_ROW_INSET, FLAT_ROW_PADDING, flatListStyles } from '../TaskListView/flatList'
 import GoalProgressWrapper from './GoalProgressWrapper'
 import { toRingPercent } from './GoalProgressRing'
 import { DYNAMIC_PERCENT } from './GoalsHelper'
@@ -20,10 +21,11 @@ export const getFlatGoalTitle = goal => {
 }
 
 /**
- * AT-3448: a goal as one plain row. The ring sits where tasks have their checkbox, the percentage
- * is text on the right. In the goals view the row also says how many tasks the goal has and how
- * often it was postponed. Everything else about the goal is in its edit form and detail view, one
- * press (or swipe) away.
+ * AT-3448: a goal in the flat list. Above its tasks it is a quiet heading in the project's colour,
+ * so that the tasks stand out and visibly belong to it. In the goals view it is a row itself: the
+ * ring sits where tasks have their checkbox, and it says how many tasks the goal has and how often
+ * it was postponed. Everything else about the goal is in its edit form and detail view, one press
+ * (or swipe) away.
  */
 export default function FlatGoalRow({
     goal,
@@ -41,12 +43,39 @@ export default function FlatGoalRow({
     const middleScreen = useSelector(state => state.isMiddleScreen)
     const infoBelow = mobile || middleScreen
     const percent = toRingPercent(progress === DYNAMIC_PERCENT ? goal.dynamicProgress : progress)
+    // The ring says "nothing yet" and "finished" by itself.
+    const percentText = percent > 0 && percent < 100 ? translate('flatList percent', { value: percent }) : null
     const { timesPostponed = 0 } = goal
 
-    const tasksText =
-        !inTaskList && tasksAmount > 0 ? `${tasksAmount} ${translate(tasksAmount === 1 ? 'Task' : 'Tasks')}` : null
-    const postponedText =
-        !inTaskList && timesPostponed >= 3 ? translate('flatList postponed', { count: timesPostponed }) : null
+    const ring = (
+        <GoalProgressWrapper
+            ring={inTaskList ? 'small' : true}
+            goal={goal}
+            progress={progress}
+            projectId={projectId}
+            disabled={progressDisabled}
+            inDoneMilestone={inDoneMilestone}
+            dynamicProgress={goal.dynamicProgress}
+            style={inTaskList ? localStyles.headingRing : localStyles.ring}
+        />
+    )
+
+    if (inTaskList) {
+        return (
+            <FlatHeading
+                leading={ring}
+                detail={percentText}
+                onPress={onPress}
+                style={dragMode && localStyles.dragMode}
+                testID="flat-goal-heading"
+            >
+                {getFlatGoalTitle(goal)}
+            </FlatHeading>
+        )
+    }
+
+    const tasksText = tasksAmount > 0 ? `${tasksAmount} ${translate(tasksAmount === 1 ? 'Task' : 'Tasks')}` : null
+    const postponedText = timesPostponed >= 3 ? translate('flatList postponed', { count: timesPostponed }) : null
 
     const info = (tasksText || postponedText) && (
         <View style={[localStyles.info, !infoBelow && localStyles.infoBeside]} testID="flat-goal-info">
@@ -62,44 +91,19 @@ export default function FlatGoalRow({
     )
 
     return (
-        <View
-            testID="flat-goal-row"
-            style={[
-                localStyles.row,
-                inTaskList ? localStyles.rowInTaskList : flatListStyles.divider,
-                inTaskList && !mobile && { paddingTop: 14 },
-                dragMode && { paddingRight: 44 },
-            ]}
-        >
-            <GoalProgressWrapper
-                ring
-                goal={goal}
-                progress={progress}
-                projectId={projectId}
-                disabled={progressDisabled}
-                inDoneMilestone={inDoneMilestone}
-                dynamicProgress={goal.dynamicProgress}
-                style={localStyles.ring}
-            />
+        <View testID="flat-goal-row" style={[localStyles.row, dragMode && localStyles.dragMode]}>
+            {ring}
             <TouchableOpacity style={localStyles.content} onPress={onPress} disabled={!onPress}>
                 <View style={localStyles.titleColumn}>
-                    <Text
-                        style={[
-                            flatListStyles.title,
-                            flatListStyles.goalTitle,
-                            !mobile && flatListStyles.titleOnDesktop,
-                        ]}
-                        numberOfLines={inTaskList || !infoBelow ? 1 : 2}
-                        testID="flat-goal-title"
-                    >
+                    <Text style={flatListStyles.title} numberOfLines={infoBelow ? 2 : 1} testID="flat-goal-title">
                         {getFlatGoalTitle(goal)}
                     </Text>
                     {infoBelow && info}
                 </View>
                 {!infoBelow && info}
-                <Text style={[localStyles.percent, !inTaskList && !infoBelow && localStyles.percentColumn]}>
-                    {translate('flatList percent', { value: percent })}
-                </Text>
+                {(!!percentText || !infoBelow) && (
+                    <Text style={[localStyles.percent, !infoBelow && localStyles.percentColumn]}>{percentText}</Text>
+                )}
             </TouchableOpacity>
         </View>
     )
@@ -110,16 +114,18 @@ const localStyles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'flex-start',
         paddingHorizontal: FLAT_ROW_INSET,
-        paddingVertical: 11,
+        paddingVertical: FLAT_ROW_PADDING,
     },
-    rowInTaskList: {
-        paddingTop: 12,
-        paddingBottom: 6,
+    // Room for the drag handle.
+    dragMode: {
+        paddingRight: 44,
     },
-    // The ring is 24px high and the title line 20px: centre them on each other.
+    // As high as a title line, so the two need no alignment.
     ring: {
-        marginTop: -2,
         marginRight: FLAT_LEADING_GAP,
+    },
+    headingRing: {
+        marginRight: 8,
     },
     // `width: 0` plus grow, never `flexBasis`: web-bundler/index.html resets every flex-basis to auto.
     content: {
@@ -139,19 +145,19 @@ const localStyles = StyleSheet.create({
     info: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        marginTop: 1,
+        marginTop: 4,
     },
     infoBeside: {
         flexWrap: 'nowrap',
         flexShrink: 0,
+        marginTop: 2,
         marginLeft: 20,
     },
     percent: {
-        ...flatListStyles.label,
-        fontSize: 14,
-        lineHeight: 20,
+        ...flatListStyles.headingText,
+        lineHeight: 22,
         marginLeft: 12,
-        color: colors.Text02,
+        color: colors.Text03,
     },
     percentColumn: {
         width: 48,

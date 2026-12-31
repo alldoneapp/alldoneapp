@@ -4,33 +4,26 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import styles, { colors } from '../styles/global'
 import Icon from '../Icon'
 import { translate } from '../../i18n/TranslationService'
-import { formatArtifactDate, formatArtifactSize, getArtifactThumbnail } from './artifactPresentation'
+import {
+    formatArtifactDate,
+    formatArtifactSize,
+    getArtifactServeUrl,
+    getArtifactThumbnail,
+} from './artifactPresentation'
 import { ARTIFACT_SOURCES } from '../../functions/Artifacts/artifactModel'
 import ArtifactThumbnail from './ArtifactThumbnail'
-import ArtifactContextLink from './ArtifactContextLink'
 
 const SOURCE_ICONS = { [ARTIFACT_SOURCES.ASSISTANT]: 'cpu', [ARTIFACT_SOURCES.VM]: 'terminal' }
 
-// A full artifact's image is read through serveArtifact like its preview. Required on use: only an
-// image row in a known project needs it, and the backend module reaches much of the app.
-function getServeUrl(projectId) {
-    if (!projectId) return null
-    return artifact => require('../../utils/backends/Artifacts/artifactsFirestore').getArtifactUrl(projectId, artifact)
-}
-
-// `inCommentPopup` draws the row on the comment popup's dark header instead of the light list.
-// `projectId` lets an image show itself; `onOpenSource(artifact, source)` adds the line that leads
-// to where the artifact was made (the note a file was uploaded into, the thread an assistant made it
-// in), now that pressing the row shows the artifact itself.
-export default function ArtifactRow({ artifact, onPress, onOpenSource, projectId, inCommentPopup = false }) {
-    const thumbnail = getArtifactThumbnail(artifact, getServeUrl(projectId))
-    const showsContext = !!onOpenSource
+// An artifact in the comment popup's dark header (`inCommentPopup`) and among a task's results. The
+// artifacts list itself draws FlatArtifactRow.
+export default function ArtifactRow({ artifact, onPress, projectId, inCommentPopup = false }) {
+    const thumbnail = getArtifactThumbnail(artifact, getArtifactServeUrl(projectId))
     const editedDate = formatArtifactDate(artifact.lastEditionDate)
     const metaParts = [
         editedDate && translate('Artifact edited at', { date: editedDate }),
         artifact.linkedUpload
-            ? !showsContext &&
-              translate('Artifact upload in', { title: artifact.linkedSources[0]?.title || translate('File') })
+            ? translate('Artifact upload in', { title: artifact.linkedSources[0]?.title || translate('File') })
             : formatArtifactSize(artifact.sizeBytes),
         artifact.versionCount > 1 && translate('Artifact version', { number: artifact.versionCount }),
     ].filter(Boolean)
@@ -56,20 +49,11 @@ export default function ArtifactRow({ artifact, onPress, onOpenSource, projectId
                 <Text style={[localStyles.meta, inCommentPopup && localStyles.metaOnDark]} numberOfLines={1}>
                     {metaParts.join(' · ')}
                 </Text>
-                {showsContext && (
-                    <ArtifactContextLink
-                        compact
-                        projectId={projectId}
-                        artifact={artifact}
-                        onOpen={source => onOpenSource(artifact, source)}
-                        testID={`artifact-open-source-${artifact.id}`}
-                    />
-                )}
             </View>
             {/* What an artifact is besides its file: who made it, whether it reads live data, whether
                 people are talking about it. Small and quiet, the title stays the thing to read. */}
             <View style={localStyles.badges}>
-                {artifact.linkedUpload && !showsContext && (
+                {artifact.linkedUpload && (
                     <Icon name="link" size={14} color={badgeColor(inCommentPopup)} style={localStyles.badge} />
                 )}
                 {!!SOURCE_ICONS[artifact.source] && (

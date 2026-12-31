@@ -56,8 +56,8 @@ const localStyles = StyleSheet.create({
     },
     flatNote: {
         paddingHorizontal: FLAT_ROW_INSET,
-        marginTop: 12,
-        marginBottom: 0,
+        marginTop: 0,
+        marginBottom: 12,
     },
     link: {
         ...styles.body2,

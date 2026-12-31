@@ -26,7 +26,6 @@ jest.mock('../../utils/InitialLoad/projectDataLoader', () => ({
     ensureProjectDataLoaded: jest.fn(() => new Promise(() => {})),
 }))
 jest.mock('./ContactListByProject', () => 'ContactListByProject')
-jest.mock('./ContactsHeader', () => 'ContactsHeader')
 jest.mock('../HashtagFilters/HashtagFiltersView', () => 'HashtagFiltersView')
 jest.mock('../ContactStatusFilters/ContactStatusFiltersView', () => 'ContactStatusFiltersView')
 jest.mock('../ContactStatusFilters/useContactStatusUrlFilter', () => jest.fn())
@@ -94,14 +93,13 @@ describe('ContactsView project admission', () => {
 
     afterEach(() => resetSecondaryViewCacheForTests())
 
-    it('shows one global assistant line before the contacts header and filters', () => {
+    it('shows one global assistant line before the filters', () => {
         let tree
         act(() => {
             tree = renderer.create(<ContactsView />)
         })
         const nodes = tree.root.findAll(node => typeof node.type === 'string').map(node => node.type)
         expect(tree.root.findAllByType('AllProjectsAssistantLine')).toHaveLength(1)
-        expect(nodes.indexOf('AllProjectsAssistantLine')).toBeLessThan(nodes.indexOf('ContactsHeader'))
         expect(nodes.indexOf('AllProjectsAssistantLine')).toBeLessThan(nodes.indexOf('HashtagFiltersView'))
     })
 

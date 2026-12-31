@@ -1,3 +1,4 @@
+import { useFlatEditorStyle } from '../TaskListView/flatList'
 import React, { useEffect, useRef, useState } from 'react'
 import { Keyboard, StyleSheet, View } from 'react-native'
 import Icon from '../Icon'
@@ -57,6 +58,7 @@ const EditChat = ({
     const tmpInputTextChat = useSelector(state => state.tmpInputTextChat)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const smallScreen = useSelector(state => state.smallScreen)
+    const flatEditorStyle = useFlatEditorStyle()
     const buttonItemStyle = { marginRight: smallScreen ? 8 : 4 }
     const chatChanged = inputText.trim() !== chat?.title.trim()
 
@@ -192,6 +194,7 @@ const EditChat = ({
             style={[
                 localStyles.container,
                 smallScreenNavigation ? localStyles.containerUnderBreakpoint : undefined,
+                flatEditorStyle,
                 formType === 'edit' && { marginVertical: 18 },
             ]}
             data-edit-chat={`${chat.id}`}

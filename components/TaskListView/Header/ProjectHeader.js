@@ -21,7 +21,7 @@ import RootSectionNavigation from '../../RootView/RootSectionNavigation'
 import { useContext } from 'react'
 import { HeaderActionsContext, ProjectSectionContext, taskHierarchyStyles } from '../TaskHierarchy'
 import { PROJECT_COLOR_SYSTEM, PROJECT_COLOR_DEFAULT } from '../../../Themes/Modern/ProjectColors'
-import { useFlatList } from '../flatList'
+import { FLAT_STRIP_HEIGHT, FLAT_STRIP_HEIGHT_DESKTOP, useFlatList } from '../flatList'
 import FlatStripAmount from './FlatStripAmount'
 import { ProjectSectionInset } from '../ProjectSection'
 import ProjectPostponeSwipe from './ProjectPostponeSwipe'
@@ -46,6 +46,8 @@ export default function ProjectHeader({
     // project section scrolls by. Not for use with `allowProjectPostpone`, whose swipe wrapper is
     // only as tall as the line and would leave it no room to stick.
     sticky = false,
+    // AT-3448: the number after the name in the flat list's strip, for lists that count their own.
+    amount,
 }) {
     const dispatch = useDispatch()
     const inProjectSection = useContext(ProjectSectionContext)
@@ -123,7 +125,7 @@ export default function ProjectHeader({
                     taskHierarchyStyles.projectHeader,
                     inProjectSection && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
                     { backgroundColor: headerBackgroundColor },
-                    flat && { borderRadius: mobile ? 0 : 9 },
+                    flat && { borderRadius: mobile ? 0 : 12 },
                 ]}
             >
                 <HeaderActionsContext.Provider value={true}>
@@ -140,10 +142,10 @@ export default function ProjectHeader({
                             projectIndex={projectIndex}
                             projectId={projectId}
                             badge={
-                                flat && (showTaskMore || showGoalMore) ? (
+                                flat && (showTaskMore || showGoalMore || amount > 0) ? (
                                     <>
                                         {badge}
-                                        <FlatStripAmount projectId={projectId} goals={showGoalMore} />
+                                        <FlatStripAmount projectId={projectId} goals={showGoalMore} amount={amount} />
                                     </>
                                 ) : (
                                     badge
@@ -176,7 +178,7 @@ export default function ProjectHeader({
             {flat ? <View style={localStyles.stickyStrip}>{swipeableLine}</View> : swipeableLine}
             {showRootSectionNavigation && (
                 <ProjectSectionInset>
-                    <RootSectionNavigation useOuterMargins={false} />
+                    <RootSectionNavigation useOuterMargins={false} belowStrip={flat} />
                 </ProjectSectionInset>
             )}
         </>
@@ -204,16 +206,16 @@ const localStyles = StyleSheet.create({
         backgroundColor: colors.Surface,
     },
     flatContainer: {
-        height: 40,
-        minHeight: 40,
-        maxHeight: 40,
+        height: FLAT_STRIP_HEIGHT,
+        minHeight: FLAT_STRIP_HEIGHT,
+        maxHeight: FLAT_STRIP_HEIGHT,
         paddingLeft: 16,
         paddingRight: 8,
     },
     flatContainerDesktop: {
-        height: 44,
-        minHeight: 44,
-        maxHeight: 44,
+        height: FLAT_STRIP_HEIGHT_DESKTOP,
+        minHeight: FLAT_STRIP_HEIGHT_DESKTOP,
+        maxHeight: FLAT_STRIP_HEIGHT_DESKTOP,
     },
     borderContainer: {
         borderBottomWidth: 1,

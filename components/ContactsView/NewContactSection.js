@@ -2,24 +2,13 @@ import React from 'react'
 import { useSelector } from 'react-redux'
 
 import DismissibleItem from '../UIComponents/DismissibleItem'
-import AddContact from './AddContact'
 import EditContact from './EditContact'
-import { dismissAllPopups } from '../../utils/HelperFunctions'
-import { isSomeContactEditOpen } from './Utils/ContactsHelper'
+import { useFlatEditorStyle } from '../TaskListView/flatList'
 
-export default function NewContactSection({ projectIndex, newItemRef, dismissibleRefs }) {
+/** Holds the form for a new contact; the "+" in the project's strip opens it through `newItemRef`. */
+export default function NewContactSection({ projectIndex, newItemRef }) {
+    const editorStyle = useFlatEditorStyle()
     const loggedUserProjects = useSelector(state => state.loggedUserProjects)
-
-    const onOpenInput = () => {
-        if (isSomeContactEditOpen()) {
-            dismissAllPopups()
-        } else {
-            newItemRef.current?.toggleModal()
-            for (let key in dismissibleRefs) {
-                dismissibleRefs[key].closeModal()
-            }
-        }
-    }
 
     const onCloseInput = () => {
         newItemRef.current?.toggleModal()
@@ -30,12 +19,13 @@ export default function NewContactSection({ projectIndex, newItemRef, dismissibl
             ref={ref => {
                 if (ref) newItemRef.current = ref
             }}
-            defaultComponent={<AddContact onPress={onOpenInput} />}
+            defaultComponent={<></>}
             modalComponent={
                 <EditContact
                     projectId={loggedUserProjects[projectIndex].id}
                     onCancelAction={onCloseInput}
                     isNew={true}
+                    style={editorStyle}
                 />
             }
         />

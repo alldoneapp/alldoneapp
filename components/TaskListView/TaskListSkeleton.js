@@ -1,12 +1,19 @@
 import React from 'react'
-import { flatListStyles, useFlatList } from './flatList'
+import { FlatGhostSection } from './FlatGhosts'
+import {
+    FLAT_HEADING_PADDING_BOTTOM,
+    FLAT_LEADING_GAP,
+    FLAT_LEADING_WIDTH,
+    FLAT_ROW_PADDING,
+    flatListStyles,
+    useFlatList,
+} from './flatList'
 import { StyleSheet, View } from 'react-native'
 
 import { translate } from '../../i18n/TranslationService'
 import GhostBlock from '../UIComponents/Ghosts/GhostBlock'
 import { useGhostPulse } from '../UIComponents/Ghosts/ghostAnimation'
 import { GHOST_DEFAULT_ROWS } from '../UIComponents/Ghosts/ghostRowCount'
-import { colors } from '../styles/global'
 
 const TITLE_WIDTHS = ['58%', '74%', '46%', '66%']
 
@@ -29,35 +36,25 @@ export default function TaskListSkeleton({
 }) {
     const { pulse, reducedMotion } = useGhostPulse()
     // AT-3448: the ghosts stand where the flat list's rows will.
-    const flat = useFlatList()
+    const inFlatList = useFlatList()
+    const flat = inFlatList || showProjectHeader
     const rows = Array.from({ length: Math.max(0, rowCount) })
 
-    return (
+    const skeleton = (
         <View
             testID="task-list-loading-skeleton"
             accessibilityLabel={translate('Loading tasks')}
             accessibilityRole="progressbar"
             style={!embedded && !flat && localStyles.container}
         >
-            {showProjectHeader && (
-                <View testID="task-project-loading-skeleton-header" style={localStyles.projectHeader}>
+            {showDateHeader && (
+                <View style={[localStyles.dateHeaderContainer, flat && localStyles.flatDateHeaderContainer]}>
                     <GhostBlock
-                        testID="task-project-loading-skeleton-leading-edge"
-                        style={localStyles.projectLoadingLeadingEdge}
+                        style={[localStyles.dateHeader, flat && localStyles.flatDateHeader]}
                         pulse={pulse}
                         reducedMotion={reducedMotion}
                         soft
                     />
-                    <View style={localStyles.projectIdentity}>
-                        <GhostBlock style={localStyles.projectIcon} pulse={pulse} reducedMotion={reducedMotion} />
-                        <GhostBlock style={localStyles.projectName} pulse={pulse} reducedMotion={reducedMotion} />
-                    </View>
-                    <GhostBlock style={localStyles.projectActions} pulse={pulse} reducedMotion={reducedMotion} soft />
-                </View>
-            )}
-            {showDateHeader && (
-                <View style={[localStyles.dateHeaderContainer, flat && flatListStyles.inset]}>
-                    <GhostBlock style={localStyles.dateHeader} pulse={pulse} reducedMotion={reducedMotion} soft />
                 </View>
             )}
             {rows.map((_, index) => (
@@ -69,73 +66,41 @@ export default function TaskListSkeleton({
                     <View
                         style={[localStyles.taskRow, flat && flatListStyles.taskRow, flat && localStyles.flatTaskRow]}
                     >
-                        <GhostBlock style={localStyles.checkbox} pulse={pulse} reducedMotion={reducedMotion} />
-                        <View style={localStyles.titleContainer}>
+                        <GhostBlock
+                            style={[localStyles.checkbox, flat && localStyles.flatCheckbox]}
+                            pulse={pulse}
+                            reducedMotion={reducedMotion}
+                        />
+                        <View style={[localStyles.titleContainer, flat && localStyles.flatTitleContainer]}>
                             <GhostBlock
-                                style={[localStyles.title, { width: TITLE_WIDTHS[index % TITLE_WIDTHS.length] }]}
+                                style={[
+                                    localStyles.title,
+                                    flat && localStyles.flatTitle,
+                                    { width: TITLE_WIDTHS[index % TITLE_WIDTHS.length] },
+                                ]}
                                 pulse={pulse}
                                 reducedMotion={reducedMotion}
                             />
                         </View>
-                        <GhostBlock style={localStyles.tag} pulse={pulse} reducedMotion={reducedMotion} soft />
+                        {!flat && (
+                            <GhostBlock style={localStyles.tag} pulse={pulse} reducedMotion={reducedMotion} soft />
+                        )}
                     </View>
                 </View>
             ))}
         </View>
+    )
+    if (!showProjectHeader) return skeleton
+    return (
+        <FlatGhostSection pulse={pulse} reducedMotion={reducedMotion} testID="task-project-loading-skeleton">
+            {skeleton}
+        </FlatGhostSection>
     )
 }
 
 const localStyles = StyleSheet.create({
     container: {
         paddingHorizontal: 8,
-    },
-    projectHeader: {
-        position: 'relative',
-        height: 56,
-        minHeight: 56,
-        maxHeight: 56,
-        marginHorizontal: -8,
-        paddingHorizontal: 8,
-        paddingTop: 25,
-        paddingBottom: 6,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.Grey400,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-    },
-    // The observer fires as the first pixel enters the viewport. This leading
-    // shimmer makes that boundary visible before the header's 25 px top inset.
-    projectLoadingLeadingEdge: {
-        position: 'absolute',
-        top: 0,
-        left: 8,
-        right: 8,
-        height: 4,
-        borderRadius: 2,
-    },
-    projectIdentity: {
-        flex: 1,
-        minWidth: 0,
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    projectIcon: {
-        width: 18,
-        height: 18,
-        borderRadius: 9,
-    },
-    projectName: {
-        width: '42%',
-        height: 12,
-        marginLeft: 8,
-        borderRadius: 6,
-    },
-    projectActions: {
-        width: 88,
-        height: 16,
-        marginLeft: 12,
-        borderRadius: 8,
     },
     dateHeaderContainer: {
         paddingTop: 8,
@@ -162,10 +127,30 @@ const localStyles = StyleSheet.create({
         marginLeft: 0,
         marginRight: 0,
     },
-    // The checkbox ghost brings 8px of its own.
     flatTaskRow: {
-        height: 44,
-        paddingVertical: 2,
+        height: 'auto',
+    },
+    flatCheckbox: {
+        width: FLAT_LEADING_WIDTH,
+        height: FLAT_LEADING_WIDTH,
+        marginTop: 0,
+        borderRadius: 6,
+    },
+    flatTitleContainer: {
+        paddingLeft: FLAT_LEADING_GAP,
+    },
+    flatTitle: {
+        marginTop: 5,
+    },
+    flatDateHeaderContainer: {
+        ...flatListStyles.inset,
+        paddingTop: FLAT_ROW_PADDING + 4,
+        paddingBottom: FLAT_HEADING_PADDING_BOTTOM + 4,
+    },
+    flatDateHeader: {
+        width: 120,
+        height: 12,
+        borderRadius: 6,
     },
     checkbox: {
         width: 24,

@@ -8,7 +8,7 @@ import ProjectCompletedSweep from './Header/ProjectCompletedSweep'
 import ProjectLineDisintegration from './Header/ProjectLineDisintegration'
 import useProjectCompletedSweepMotion, { useProjectLineExit } from './OpenTasksView/projectCompletedSweepMotion'
 import useProjectDisintegrationMotion from './OpenTasksView/projectDisintegrationMotion'
-import { FlatListContext, flatListStyles, useFlatList } from './flatList'
+import { FlatHeadingColorContext, FlatListContext, flatListStyles, getFlatHeadingColor, useFlatList } from './flatList'
 import {
     ProjectSectionContext,
     ProjectSectionAccentContext,
@@ -49,6 +49,7 @@ export default function ProjectSection({
     // The frame around each goal and its tasks. Its own palette entry, because in dark mode the
     // plain tint is too close to the card to draw a visible line.
     const borderColor = palette.PROJECT_ITEM_SECTION_BORDER
+    const headingColor = flat ? getFlatHeadingColor(palette) : colors.Text02
 
     // Assistant timelines already live inside the project's outer section.
     if (embedded) return <>{children}</>
@@ -60,6 +61,7 @@ export default function ProjectSection({
             lastCommentTint={lastCommentTint}
             backgroundColor={backgroundColor}
             borderColor={borderColor}
+            headingColor={headingColor}
             lineColor={lineColor}
             selected={selected}
             flat={flat}
@@ -81,6 +83,7 @@ function ProjectSectionSurface({
     lastCommentTint,
     backgroundColor,
     borderColor,
+    headingColor,
     lineColor,
     selected,
     flat,
@@ -114,7 +117,6 @@ function ProjectSectionSurface({
         { backgroundColor, marginBottom: 24 },
         selected && { marginTop: 24 },
         flat && flatListStyles.section,
-        flat && { marginTop: smallScreenNavigation ? 10 : 20 },
         flat && smallScreenNavigation && flatListStyles.sectionOnPhone,
         style,
     ]
@@ -132,34 +134,36 @@ function ProjectSectionSurface({
 
     return (
         <FlatListContext.Provider value={flat}>
-            <ProjectSectionContext.Provider value={true}>
-                <TaskHierarchyBackgroundContext.Provider value={backgroundColor}>
-                    <ProjectSectionAccentContext.Provider value={accentColor}>
-                        <ProjectSectionLastCommentTintContext.Provider value={lastCommentTint}>
-                            <ProjectSectionBorderContext.Provider value={borderColor}>
-                                <View style={localStyles.exitContainer}>
-                                    <Animated.View
-                                        dataSet={projectId ? { taskProjectId: projectId } : undefined}
-                                        style={[baseStyle, exitStyle]}
-                                        onLayout={handleLayout}
-                                        testID="project-section"
-                                    >
-                                        {children}
-                                        <ProjectCompletedSweep motion={sweepMotion} tint={lineColor} />
-                                    </Animated.View>
-                                    {exitStyle && (
-                                        <ProjectLineDisintegration
-                                            progress={exitMotion.disintegrate}
-                                            height={exitHeight}
-                                            tint={lineColor}
-                                        />
-                                    )}
-                                </View>
-                            </ProjectSectionBorderContext.Provider>
-                        </ProjectSectionLastCommentTintContext.Provider>
-                    </ProjectSectionAccentContext.Provider>
-                </TaskHierarchyBackgroundContext.Provider>
-            </ProjectSectionContext.Provider>
+            <FlatHeadingColorContext.Provider value={headingColor}>
+                <ProjectSectionContext.Provider value={true}>
+                    <TaskHierarchyBackgroundContext.Provider value={backgroundColor}>
+                        <ProjectSectionAccentContext.Provider value={accentColor}>
+                            <ProjectSectionLastCommentTintContext.Provider value={lastCommentTint}>
+                                <ProjectSectionBorderContext.Provider value={borderColor}>
+                                    <View style={localStyles.exitContainer}>
+                                        <Animated.View
+                                            dataSet={projectId ? { taskProjectId: projectId } : undefined}
+                                            style={[baseStyle, exitStyle]}
+                                            onLayout={handleLayout}
+                                            testID="project-section"
+                                        >
+                                            {children}
+                                            <ProjectCompletedSweep motion={sweepMotion} tint={lineColor} />
+                                        </Animated.View>
+                                        {exitStyle && (
+                                            <ProjectLineDisintegration
+                                                progress={exitMotion.disintegrate}
+                                                height={exitHeight}
+                                                tint={lineColor}
+                                            />
+                                        )}
+                                    </View>
+                                </ProjectSectionBorderContext.Provider>
+                            </ProjectSectionLastCommentTintContext.Provider>
+                        </ProjectSectionAccentContext.Provider>
+                    </TaskHierarchyBackgroundContext.Provider>
+                </ProjectSectionContext.Provider>
+            </FlatHeadingColorContext.Provider>
         </FlatListContext.Provider>
     )
 }

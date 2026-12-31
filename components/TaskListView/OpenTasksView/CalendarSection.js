@@ -2,7 +2,7 @@ import React, { useRef } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
-import { flatListStyles, useFlatList } from '../flatList'
+import { flatListStyles, useFlatHeadingText, useFlatList } from '../flatList'
 
 import styles, { colors } from '../../styles/global'
 import GoogleCalendar from '../../../assets/svg/GoogleCalendar'
@@ -68,6 +68,7 @@ export default function CalendarSection({
     instanceKey,
 }) {
     const flat = useFlatList()
+    const flatHeadingText = useFlatHeadingText()
     const apisConnected = useSelector(state => state.loggedUser.apisConnected)
     const getTaskGroupSpacing = useTaskGroupSpacing()
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
@@ -144,7 +145,9 @@ export default function CalendarSection({
                 <View style={localStyles.centeredRow}>
                     <TouchableOpacity onPress={openLink} style={{ flexDirection: 'row' }}>
                         <GoogleCalendar />
-                        <Text style={localStyles.title}>{getCalendarSectionTitle(firstCalendarData)}</Text>
+                        <Text style={[localStyles.title, flatHeadingText]}>
+                            {getCalendarSectionTitle(firstCalendarData)}
+                        </Text>
                     </TouchableOpacity>
                     <CalendarSectionMoreButton
                         projectId={projectId}

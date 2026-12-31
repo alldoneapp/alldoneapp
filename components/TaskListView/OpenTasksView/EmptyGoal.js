@@ -22,7 +22,7 @@ import {
     taskHierarchyStyles,
     TaskHierarchyGoalOutline,
 } from '../TaskHierarchy'
-import { useFlatList } from '../flatList'
+import { flatListStyles, useFlatList } from '../flatList'
 
 export default function EmptyGoal({
     goal,
@@ -116,6 +116,7 @@ export default function EmptyGoal({
             style={[
                 localStyles.container,
                 containerStyle,
+                flat && flatListStyles.group,
                 taskHierarchy && taskHierarchyStyles.group,
                 taskHierarchy && taskHierarchyStyles.goalGroup,
                 taskHierarchy && projectBorderColor && { borderColor: projectBorderColor },

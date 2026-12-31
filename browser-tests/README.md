@@ -851,28 +851,13 @@ Up/Down, Escape, shortcut 7) and the phone bottom sheet. The page loads the app'
 node browser-tests/at3219/run.js [screenshotDir]
 ```
 
-### `at3312/` — the "Anna on top" card outlined in the selected option's fill
-
-Real `MainSectionTabsHeader` ('sectionsTop') beside a fixed-size Followed / All stand-in, at 1100 px
-(desktop; the phone has no card since AT-3447), light and dark, in All projects and in a yellow, red and default
-project. Asserts that all four sides of the card's border compute to exactly the selected option's
-(or More's) background colour, carry the identical colour token in their DOM style (e.g.
-`var(--ad-Grey200)` on both) and are 3px solid; then switches All projects → yellow → red →
-default → All projects → red on one mount and checks again each time, and the four contexts give
-four colours. With `--baseline` it also compares the card, group, option, toggle and frame boxes
-with a geometry dump taken on the base branch (`--dump`), which must be identical.
-
-```bash
-node browser-tests/at3312/run.js [screenshotDir] [--dump file] [--baseline file]
-```
-
 ### `at3447/` — the phone's icon tabs and the text filter below them
 
 Real `RootSectionNavigation` with every section's own toggle on the real store, below a stand-in for
 the All projects line, at 288 to 398 px in de/en/es, light and dark. Per section: one row inside the
 line's width, tabs at least 40x40, only the current section named and never cut, accessible names, no
 card, and the filter as a left-aligned line of named options. Then the height, taps on a tab, a filter
-option and a section out of the "…" sheet, a wide phone layout and the unchanged desktop card.
+option and a section out of the "…" sheet, a wide phone layout and the desktop row (filter beside the tabs).
 
 ```bash
 node browser-tests/at3447/run.js [screenshotDir]
@@ -1202,13 +1187,15 @@ them in the overlay card, clear of the ring. Screenshots land in `at3427/.build-
 node browser-tests/at3427/run.js [--skip-build]
 ```
 
-### `at3448/` — the flat list on the task board and in the goals view
+### `at3448/` — the flat list in every list view
 
-Real project strips, goal rows and task rows, and the real `MilestonesListByProject` fed through the store,
-on 320 to 1100px, light and dark. Asserts that nothing runs past the edge, the strip has its height and
-stays at the top while its rows scroll, all titles start at one edge beside their checkbox, long titles are
-cut after two lines (one on desktop) also when the fonts load late, the info line is plain text in its place,
-and only the focused task has the bar. Screenshots land in `at3448/.build/` (or `$AT3448_SHOTS`). No network.
+Real project strips, goal headings and task rows, the real `MilestonesListByProject` fed through the store,
+and the real rows of notes, contacts, chats, artifacts and wiki pages, on 320 to 1100px, light and dark.
+Asserts that nothing runs past the edge, the strip has its height and stays at the top while its rows
+scroll, all titles start at one edge, long titles are cut after two lines (one on desktop) also when the
+fonts load late, the info line is plain text in its place, only the focused task has the outline, each
+workflow state has its sign, and the distances above projects, headings and rows are 64, 40, 24 and 16px.
+Screenshots land in `at3448/.build/` (or `$AT3448_SHOTS`). No network.
 
 ```bash
 node browser-tests/at3448/run.js

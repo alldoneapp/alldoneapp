@@ -8,7 +8,8 @@
  * - at 344px (a 390px phone, and the iPhone Duo's closed screen) five sections are inline;
  * - no card; the tabs start and end with the line above; the filter is one line of named options;
  * - a selection inside "…" shows there with its name; "…" opens the bottom sheet and picking works;
- * - where every name fits (a wide split) all names show; desktop keeps its card and pill.
+ * - where every name fits (a wide split) all names show; on desktop the filter stands
+ *   beside the tabs instead of below (AT-3448).
  * Screenshots go to the given directory (default `.build/`).
  *
  * Requirements (not part of CI's Jest jobs): see browser-tests/README.md.
@@ -233,7 +234,7 @@ async function main() {
     check('Wiki out of the sheet is shown on More', (await page.evaluate(() => window.__selected())) === 'ROOT_WIKI')
     checkPhone('after picking Wiki', m, 'ROOT_WIKI')
 
-    // Room for every name: all of them. Desktop: card and pill as before.
+    // Room for every name: all of them. Desktop (AT-3448): no card either, the filter as text on the right.
     m = await render({ viewportWidth: 810, width: 778, mode: 'light', language: 'en', section: 'ROOT_TASKS' })
     check('778px: every section with its name, no More', m.tabs.length === 7 && m.tabs.every(tab => tab.text))
     await shot('light-778')
@@ -241,7 +242,10 @@ async function main() {
     check('568px: the tabs stay together at the left', m.tabs[m.tabs.length - 1].box.right - m.line.left <= 440.5)
     await shot('light-568')
     m = await render({ viewportWidth: 1280, width: 900, mode: 'light', language: 'de', section: 'ROOT_TASKS' })
-    check('desktop keeps the card and the pill', m.card && !m.filter)
+    check(
+        'desktop: no card, the filter as text beside the tabs',
+        !m.card && !!m.filter && m.filter.box.left >= m.tabs[m.tabs.length - 1].box.right
+    )
     await shot('light-desktop')
     check('no page errors', errors.length === 0, errors[0])
 

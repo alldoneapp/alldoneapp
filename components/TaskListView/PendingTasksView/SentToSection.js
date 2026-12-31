@@ -3,16 +3,18 @@ import { StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
 import ParentTaskContainer from '../ParentTaskContainer'
+import { flatListStyles, useFlatList } from '../flatList'
 import WorkflowHeader from '../Header/WorkflowHeader'
 import { translate } from '../../../i18n/TranslationService'
 
 export default function SendToSection({ taskList, subtaskByTask, projectId, currentStepId, currentStep, assignee }) {
+    const flat = useFlatList()
     const usersInProject = useSelector(state => state.projectUsers[projectId])
 
     const reviewer = usersInProject?.find(user => user.uid === currentStep.reviewerUid)
 
     return (
-        <View style={localStyles.container}>
+        <View style={[localStyles.container, flat && flatListStyles.group, flat && { marginLeft: 0 }]}>
             <WorkflowHeader
                 reviewer={reviewer}
                 assignee={assignee}

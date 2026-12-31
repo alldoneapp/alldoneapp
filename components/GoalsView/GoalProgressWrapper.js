@@ -87,6 +87,7 @@ export default function GoalProgressWrapper({
                         openModal={openModal}
                         percent={progress === DYNAMIC_PERCENT ? dynamicProgress : progress}
                         disabled={disabled}
+                        small={ring === 'small'}
                     />
                 ) : (
                     <GoalProgress

@@ -13,7 +13,6 @@ jest.mock('react-redux', () => ({
     useDispatch: jest.fn(),
     useSelector: jest.fn(),
 }))
-jest.mock('./NotesHeader', () => 'NotesHeader')
 jest.mock('./NotesByProject', () => 'NotesByProject')
 jest.mock('./NotesListSkeleton', () => 'NotesListSkeleton')
 jest.mock('./EmptyNotesAllProjects', () => 'EmptyNotesAllProjects')
@@ -106,11 +105,10 @@ describe('NotesView progressive project mounting', () => {
         Backend.getLastNoteEditionDateInAllProjects.mockResolvedValue(0)
     })
 
-    it('places one global assistant line above headers and filters', async () => {
+    it('places one global assistant line above the filters', async () => {
         const tree = await renderView()
         const nodes = tree.root.findAll(node => typeof node.type === 'string').map(node => node.type)
         expect(tree.root.findAllByType('AllProjectsAssistantLine')).toHaveLength(1)
-        expect(nodes.indexOf('AllProjectsAssistantLine')).toBeLessThan(nodes.indexOf('NotesHeader'))
         expect(nodes.indexOf('AllProjectsAssistantLine')).toBeLessThan(nodes.indexOf('HashtagFiltersView'))
     })
 

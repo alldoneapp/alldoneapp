@@ -1,4 +1,4 @@
-import { useFlatList } from '../flatList'
+import { FLAT_GROUP_GAP, useFlatList } from '../flatList'
 
 /**
  * The gap between two task groups of one day on the open-tasks board: a goal card, an empty goal
@@ -9,8 +9,8 @@ export const TASK_GROUP_SPACING = 32
 
 export const getTaskGroupSpacingStyle = isLast => ({ marginBottom: isLast ? 0 : TASK_GROUP_SPACING })
 
-/** AT-3448: in the flat list groups follow each other without a gap; a goal row is its own heading. */
+/** AT-3448: in the flat list every group ends with the same gap, also the last one. */
 export const useTaskGroupSpacing = () => {
     const flat = useFlatList()
-    return isLast => getTaskGroupSpacingStyle(isLast || flat)
+    return isLast => (flat ? { marginBottom: FLAT_GROUP_GAP } : getTaskGroupSpacingStyle(isLast))
 }

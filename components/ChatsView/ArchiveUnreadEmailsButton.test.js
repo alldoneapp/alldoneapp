@@ -116,7 +116,7 @@ describe('ArchiveUnreadEmailsButton visibility', () => {
 
     it('is hidden for a viewer who is not a project member, because a preview publishes nothing', () => {
         // The preview only registers its emails when SharedHelper.accessGranted passes (see
-        // ChatItemUnreadMessages); a non-member therefore leaves the scope empty, which is what
+        // ChatUnreadEmailsSource); a non-member therefore leaves the scope empty, which is what
         // keeps the bulk action off the header rather than a second permission check here.
         const tree = renderButton({
             projectId: 'project-1',

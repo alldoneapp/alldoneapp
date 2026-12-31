@@ -358,7 +358,8 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   toggle. In All projects it sits below the All projects line, as below a project's line:
   `AllProjectsLine` draws it (required on use, so the line's many importers do not load the tab
   header), and MainViewsContainer leaves its own out for those tabs and keeps the 24px gap above the
-  line. Artifacts has no such line and keeps the card on top.
+  line. Artifacts and the wiki have that line too since AT-3448. Only the plain-tabs branch (anonymous
+  shared-link viewers) still is a card.
 - **Inline sections with a More menu (AT-3219, 2026-12-04)**: the switch in that card is a row of
   the sections (`SectionInlineGroup`) in the picker's order (Tasks, Goals, Notes, Contacts, Chats,
   Artifacts, Wiki), each with its icon (AT-3155's glyphs, `utils/sectionIcons.js`) and name. As many
@@ -366,7 +367,7 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   `More sections`), which opens the section picker limited to them (`ChangeObjectListModal`
   `sectionValues`, shortcuts keep their numbers, a bottom sheet on a phone). Room for More is kept
   only when something overflows. Decided with the user: the selected option is marked by accent
-  icon, `Text01` label and a blue underline; when it is in the menu, More shows its icon and name
+  icon and label on a tinted fill; when it is in the menu, More shows its icon and name
   ("Wiki ▾") marked the same way, never swapped into the inline order. On a phone the row looks
   different since AT-3447 (below).
     - **Fit from measurement, not breakpoints**: hidden copies of every option, of "More" and of More
@@ -402,17 +403,10 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
       the same line there, with its unread tags.
     - Tabs start and end with the line above (`belowLine`: 12px below it). `browser-tests/at3447`
       measures it for every section, language and mode at 288 to 398px.
-- **Card outline in the selected option's fill (AT-3312, 2026-12-17; desktop only since AT-3447)**: the "Anna on top" card's
-  border is `SECTION_NAV_OUTLINE_WIDTH` (3px) wide and drawn in `selectedTabBackgroundColor`, the same
-  JS value `SectionInlineGroup` fills the selected option (or More) with: `colors.Grey200` in All
-  projects, the project's `PROJECT_ITEM_ACTIVE` in a project (both theme tokens, so dark mode follows).
-  Never give the outline its own colour: the task asked for exactly that colour in every context.
-  Grey200 is lighter than the old 1px `Grey300` border, so the All projects frame is the softer one;
-  3px rather than 2px is what makes it read stronger there too. The card's padding is cut by the extra width, so the card stays the
-  same size and nothing inside it moves. The plain-tabs branch (anonymous shared-link viewers) has no
-  selected fill and keeps its 1px Grey300 border. Pinned by `MainSectionTabsHeaderCompact.test.js`;
-  `browser-tests/at3312` compares computed colours, the project switch on one mount and the geometry
-  against a base-branch baseline in Chromium.
+- **No card on desktop either (AT-3448, 2026-12-31)**: the sections are a plain row
+  (`section-plain-tabs`) on the page, with the filter as text at its right end (`ToggleVariantContext`, as
+  on the phone) and the phone's colours for the selected section. The outline of AT-3312 went with the
+  card. The tab carries no open count: the filter beside it says "Open 23".
 - **Picker arrows**: the card's More opens the section picker (`ChangeObjectListModal`
   with `withArtifacts` and `withWiki`, All projects included; a bottom sheet on a phone; AT-3219). In this
   mode the wiki has the card too, "Wiki" without a toggle (`RootSectionNavigation`; the project wiki

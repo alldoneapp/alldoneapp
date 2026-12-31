@@ -77,6 +77,7 @@ describe('the per-project celebration, measured against the all-projects one (AT
         useSelector.mockImplementation(selector =>
             selector({
                 loggedUser: { uid: 'user-1', emptyInboxDays: [] },
+                currentUser: { uid: 'user-1' },
                 loggedUserProjectsMap: { [PROJECT]: { color: PROJECT_COLOR } },
                 isMiddleScreen: false,
                 thereAreLaterOpenTasks: {},

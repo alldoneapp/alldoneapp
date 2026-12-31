@@ -10,6 +10,8 @@ import ActionPopupIndicator from './ActionPopupIndicator'
 import AiStepCheckBox from './AiStepCheckBox'
 import TaskCompletionCelebration from './TaskCompletionCelebration'
 import CheckBox from '../../../../CheckBox'
+import FlatStepBox from './FlatStepBox'
+import { FlatListContext } from '../../../flatList'
 
 const celebration = () => ({
     punch: new Animated.Value(1),
@@ -139,5 +141,33 @@ describe('CheckBoxContainer completion celebration (AT-2404)', () => {
         // different affordances with their own state, and covering either would say something
         // untrue about what just happened.
         expect(tree.root.findAllByType(TaskCompletionCelebration)).toHaveLength(0)
+    })
+})
+
+describe('CheckBoxContainer in the flat list (AT-3448)', () => {
+    const stepOf = overrides => {
+        const tree = renderer.create(
+            <FlatListContext.Provider value={true}>
+                <CheckBoxContainer {...getProps(overrides)} />
+            </FlatListContext.Provider>,
+            nodeMockOptions
+        )
+        expect(tree.root.findAllByType(ActionPopupIndicator)).toHaveLength(0)
+        expect(tree.root.findAllByType(AiStepCheckBox)).toHaveLength(0)
+        const box = tree.root.findAllByType(FlatStepBox)
+        return box.length ? box[0].props.step : null
+    }
+
+    test.each([
+        ['a normal task', {}, null],
+        // No corner dot and no sign: the next step is a person's.
+        ['a workflow task whose next step is a person', { showWorkflowIndicator: true }, null],
+        ['the next step is an AI', { isNextStepAi: true }, 'ai'],
+        ['the AI step is being started', { isNextStepAi: true, aiStepRunning: true, checked: true }, 'ai-running'],
+        ['the AI works while the task is with it', { pending: true, aiWorking: true }, 'ai-running'],
+        ['waiting for someone else', { pending: true }, 'waiting'],
+        ['a completed task whose VM still runs', { aiWorking: true, checked: true }, null],
+    ])('%s', (_, overrides, step) => {
+        expect(stepOf(overrides)).toBe(step)
     })
 })

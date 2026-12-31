@@ -67,7 +67,8 @@ and `knowledgeBaseSettings.test.js`.
 `navigateToAllProjectsWiki`) shows `AllProjectsWiki`: for each active project with wiki pages its line
 and its five newest pages (`watchRecentKnowledgePages`: `orderBy('updatedAt', 'desc')`, twice the
 limit read so pages waiting for a rebuild can be dropped, the same visibility filter as the project
-view), then "All wiki pages". A page opens in its project's wiki (`openProjectWiki`). Projects without
+view), then "All N pages" (AT-3448: exact when the newest pages are all of them, otherwise counted on the
+server by `getKnowledgePagesAmount`, which leaves out archived pages and pages waiting for a rebuild). A page opens in its project's wiki (`openProjectWiki`). Projects without
 pages are hidden and the sections are ordered by their newest page, like Artifacts. The rows are the
 shared `WikiIndex`. There is no search across projects (it would mean reading every page of every
 project). Anna's workspace sync keeps the wiki when it moves to All projects. Pinned by the

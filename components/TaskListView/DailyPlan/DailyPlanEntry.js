@@ -61,8 +61,8 @@ export const getActionPart = ({ planStatus, density, timeKind, timeHasText }) =>
  *     ☀ 1h 30m free to get it all done       the day is planned (light blue tint)
  *     ☾ Done for today · Plan my day         after the working hours: moon, still clickable
  *
- * AT-3332 (owner 2026-12-21, "nicht so prominent"): the button is quiet. No blue outline: it is a
- * neutral surface without a visible border, like the ⋮ button beside it (`NEUTRAL_SURFACE`). The
+ * AT-3332 (owner 2026-12-21, "nicht so prominent"): the button is quiet: no blue outline, no
+ * surface of its own (`NEUTRAL_SURFACE`) and no visible border, like the ⋮ button beside it. The
  * remaining time stays the primary text (Text01, medium); icon, separator, "Plan my day" and the
  * arrow are Text02 (regular weight), never blue. The only colour left is the light blue tint of a
  * planned day. The border stays 1px but transparent, so the measured line widths
@@ -227,8 +227,8 @@ export default function DailyPlanEntry({ meetingView, density = TIME_BUTTON_DENS
     )
 }
 
-// AT-3332: the resting surface of the button, the same as the ⋮ button beside it (AllProjectsLine).
-export const NEUTRAL_SURFACE = alphaColor(themed.Surface, 0.85)
+// AT-3332: the resting surface of the button, the same as the ⋮ button beside it (none since AT-3448).
+export const NEUTRAL_SURFACE = 'transparent'
 
 const localStyles = StyleSheet.create({
     container: {

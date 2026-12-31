@@ -1,12 +1,15 @@
+import { getCountFromServer } from 'firebase/firestore'
+
 import { getDb, globalWatcherUnsub } from '../firestore'
 import { stopGlobalWatcher } from '../stopGlobalWatcher'
 import store from '../../../redux/store'
 import { getChatAccessQueryArgs } from './chatAccessQuery'
+import { isBrowserOffline } from '../../connectionState'
 
 /**
  * Caps the chats-amount query at `visibleAmount + 1` documents.
  *
- * The only consumer of this amount (`ChatsByProject`) never displays it: it just compares it
+ * `ChatsByProject` compares this amount
  * against the number of chats it currently renders (`toRender`) to decide whether to show the
  * "show more" / "collapse" buttons. Every one of those comparisons is preserved when the amount
  * saturates at `visibleAmount + 1`, because for `capped = min(real, R + 1)`:
@@ -25,6 +28,22 @@ import { getChatAccessQueryArgs } from './chatAccessQuery'
  */
 export const getChatsAmountQueryLimit = visibleAmount =>
     Number.isFinite(visibleAmount) && visibleAmount > 0 ? visibleAmount + 1 : null
+
+/** The exact number of chats, counted on the server: no chat document is loaded for it. */
+export const getChatsAmount = async (projectId, activeTab) => {
+    if (isBrowserOffline()) {
+        const offlineError = new Error('Counting chats needs an internet connection')
+        offlineError.code = 'offline'
+        throw offlineError
+    }
+    const { uid: loggedUserId, isAnonymous } = store.getState().loggedUser
+    const query = getDb()
+        .collection(`chatObjects/${projectId}/chats`)
+        .where(...getChatAccessQueryArgs({ activeTab, loggedUserId, isAnonymous }))
+    // The compat instance's delegate, never a second Firestore client (see noteNumbers.js).
+    const snapshot = await getCountFromServer(query._delegate)
+    return snapshot.data().count
+}
 
 export const watchChatsAmount = (projectId, watcherKey, callback, activeTab, visibleAmount) => {
     const { loggedUser } = store.getState()

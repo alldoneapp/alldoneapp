@@ -5,6 +5,7 @@ const mockReads = []
 
 function mockQuery(path, { filters = [], order = null, limit = null } = {}) {
     return {
+        _delegate: { path, filters },
         where: (field, op, value) => mockQuery(path, { filters: [...filters, { field, op, value }], order, limit }),
         orderBy: (field, direction = 'asc') => mockQuery(path, { filters, order: { field, direction }, limit }),
         limit: count => mockQuery(path, { filters, order, limit: count }),
@@ -26,6 +27,18 @@ function mockQuery(path, { filters = [], order = null, limit = null } = {}) {
     }
 }
 
+jest.mock('firebase/firestore', () => ({
+    getCountFromServer: jest.fn(async path => ({ data: () => ({ count: mockCount(path) }) })),
+}))
+// Counts the pages a query's delegate stands for (its filters).
+const mockCount = ({ path, filters }) =>
+    [...mockDocs.entries()].filter(
+        ([docPath, data]) =>
+            docPath.startsWith(`${path}/`) &&
+            !docPath.slice(path.length + 1).includes('/') &&
+            filters.every(({ field, value }) => data[field] === value)
+    ).length
+
 jest.mock('../firestore', () => ({
     getDb: () => ({
         collection: path => mockQuery(path),
@@ -39,7 +52,11 @@ jest.mock('../firestore', () => ({
     runHttpsCallableFunction: jest.fn(),
 }))
 
-import { getKnowledgePageRange, getKnowledgeRevisionNumberBefore } from './knowledgeBaseFirestore'
+import {
+    getKnowledgePageRange,
+    getKnowledgePagesAmount,
+    getKnowledgeRevisionNumberBefore,
+} from './knowledgeBaseFirestore'
 
 const PAGE = 'knowledgeBases/p1/pages/kunden'
 const revisionPath = number => `${PAGE}/revisions/${String(number).padStart(6, '0')}`
@@ -102,4 +119,16 @@ describe('reading what a wiki page changed since one of its revisions', () => {
             limit: 1,
         })
     })
+})
+
+it('counts the pages people can read, without the archived ones and those waiting for a rebuild', async () => {
+    const pages = {
+        kunden: {},
+        team: { archived: false },
+        alt: { archived: true },
+        neu: { needsRebuild: true },
+        beides: { archived: true, needsRebuild: true },
+    }
+    Object.entries(pages).forEach(([slug, data]) => mockDocs.set(`knowledgeBases/p1/pages/${slug}`, data))
+    expect(await getKnowledgePagesAmount('p1')).toBe(2)
 })

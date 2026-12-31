@@ -7,14 +7,12 @@ import renderer, { act } from 'react-test-renderer'
 
 import PendingContactItem from './PendingContactItem'
 import Spinner from '../UIComponents/Spinner'
+import FlatObjectRow from '../TaskListView/FlatObjectRow'
 
 /**
  * AT-2508 — the pixels of the "this person is being added" row.
  *
- * Geometry is the point as much as the text: this row is replaced by the real `ContactItem` a
- * beat later, and if the two are not the same size the whole list jumps under the cursor at the
- * exact moment the user is looking at it. `ContactItem.js`'s `localStyles` is the source of
- * truth for these numbers, the same contract `ContactsListSkeleton.test.js` pins.
+ * This row is replaced by the real contact a beat later, and must not make the list jump.
  */
 
 jest.mock('../../i18n/TranslationService', () => ({ translate: key => key }))
@@ -56,20 +54,10 @@ describe('PendingContactItem', () => {
         expect(row.props.accessibilityLabel).toBe('Adding person: David Massanek')
     })
 
-    it('keeps ContactItem geometry, so the real row can replace it without moving the page', () => {
+    it('is drawn like a real row, so the contact can replace it without moving the page', () => {
         const tree = render(<PendingContactItem contact={contact()} />)
-        const row = tree.root.findByProps({ testID: 'pending-contact-row' }, { deep: false })
 
-        const style = Object.assign({}, ...[].concat(row.props.style))
-        expect(style.paddingTop).toBe(8)
-        expect(style.paddingBottom).toBe(10)
-        expect(style.marginLeft).toBe(-8)
-        expect(style.marginRight).toBe(-8)
-
-        // 90px main row + 8 + 10 = the 108px a settled contact row occupies.
-        const mainRow = tree.root.findByProps({ testID: 'pending-contact-main-row' }, { deep: false })
-        const mainRowStyle = Object.assign({}, ...[].concat(mainRow.props.style))
-        expect(mainRowStyle.height).toBe(90)
+        expect(tree.root.findByType(FlatObjectRow).props).toMatchObject({ wide: true, title: 'David Massanek' })
     })
 
     it('is inert — nothing to press, swipe or open on a contact that does not exist yet', () => {

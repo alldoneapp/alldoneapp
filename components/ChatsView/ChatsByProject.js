@@ -1,5 +1,5 @@
-import ProjectSection, { ProjectSectionBody } from '../TaskListView/ProjectSection'
-import React, { useEffect, useMemo, useState } from 'react'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../TaskListView/ProjectSection'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import v4 from 'uuid/v4'
 import moment from 'moment'
 import { sortBy } from 'lodash'
@@ -12,7 +12,7 @@ import ProjectAssistantLine from '../MyDayView/AssistantLine/ProjectAssistantLin
 import { getDateFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
 import useGetChats from '../../hooks/Chats/useGetChats'
 import ShowMoreButton from '../UIControls/ShowMoreButton'
-import ProjectHelper, { checkIfSelectedAllProjects } from '../SettingsView/ProjectsSettings/ProjectHelper'
+import ProjectHelper from '../SettingsView/ProjectsSettings/ProjectHelper'
 import { dismissAllPopups } from '../../utils/HelperFunctions'
 import {
     hideFloatPopup,
@@ -33,6 +33,10 @@ import { unwatchChatsAmount, watchChatsAmount } from '../../utils/backends/Chats
 import ChatsMoreButton from '../UIComponents/FloatModals/MorePopupsOfMainViews/Chats/ChatsMoreButton'
 import ArchiveUnreadEmailsButton from './ArchiveUnreadEmailsButton'
 import UnreadMessagesList from './UnreadTriage/UnreadMessagesList'
+import FlatStripButton from '../TaskListView/Header/FlatStripButton'
+import useChatsAmount from './useChatsAmount'
+import { isSomeChatEditOpen } from './Utils/ChatHelper'
+import { translate } from '../../i18n/TranslationService'
 import UnreadTriageMarkAsRead from './UnreadTriage/UnreadTriageMarkAsRead'
 
 // The page this list grows by. Was an unnamed literal `10` repeated in three places
@@ -47,7 +51,6 @@ function ChatsByProject({ project, isInAllProjects, setChatXProject, unreadOnly 
     const loggedUser = useSelector(state => state.loggedUser)
     const mobile = useSelector(state => state.smallScreenNavigation)
     const chatsActiveTab = useSelector(state => state.chatsActiveTab)
-    const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
     const dispatch = useDispatch()
     const [expanded, setExpanded] = useState(false)
     const [totalChats, setTotalChats] = useState(undefined)
@@ -108,6 +111,19 @@ function ChatsByProject({ project, isInAllProjects, setChatXProject, unreadOnly 
         setChatXProject(current => ({ ...current, [project.id]: isThereChats }))
     }, [isThereChats])
 
+    const amount = useChatsAmount({
+        projectId: project.id,
+        activeTab: chatsActiveTab,
+        loadedAmount: totalChats,
+        visibleAmount: toRender,
+    })
+
+    // The "+" of the project's strip (AT-3448) opens the form above today's chats.
+    const newChatRef = useRef(null)
+    const addChat = () => {
+        if (!isSomeChatEditOpen()) newChatRef.current?.toggleModal()
+    }
+
     const contractChat = () => {
         setToRender(current => Math.max(initialToRender, current - CHATS_PAGE_SIZE))
     }
@@ -147,59 +163,45 @@ function ChatsByProject({ project, isInAllProjects, setChatXProject, unreadOnly 
             projectId={project.id}
             projectColor={project.color}
             selected={!isInAllProjects}
-            style={[
-                checkIfSelectedAllProjects(selectedProjectIndex) && { marginBottom: 25 },
-                hiddenByUnreadFilter && localStyles.hidden,
-            ]}
+            style={hiddenByUnreadFilter && localStyles.hidden}
+            flat
         >
             <ProjectHeader
                 projectIndex={project.index}
                 projectId={project.id}
+                amount={unreadOnly ? undefined : amount}
                 customRight={
-                    isInAllProjects ? (
-                        <View style={localStyles.headerActions}>
-                            {/* Archives the emails behind this project's previewed unread messages.
-                                Renders nothing when the previews hold no email. */}
-                            <ArchiveUnreadEmailsButton
-                                projectId={project.id}
-                                containerStyle={localStyles.archiveEmailsInline}
+                    <>
+                        {unreadOnly ? (
+                            <View style={localStyles.unreadActions}>
+                                {/* Archives the emails this project's unread list shows. Renders
+                                    nothing when it shows none. */}
+                                <ArchiveUnreadEmailsButton
+                                    projectId={project.id}
+                                    containerStyle={localStyles.archiveEmails}
+                                />
+                                <UnreadTriageMarkAsRead projectId={project.id} userId={loggedUser.uid} />
+                            </View>
+                        ) : (
+                            <FlatStripButton
+                                label={translate('New chat')}
+                                onPress={addChat}
+                                testID={`add-chat-${project.id}`}
                             />
-                            <UnreadTriageMarkAsRead projectId={project.id} userId={loggedUser.uid} />
-                            <ChatsMoreButton
-                                projectId={project.id}
-                                userId={loggedUser.uid}
-                                wrapperStyle={localStyles.moreButtonWrapper}
-                                buttonStyle={localStyles.moreButton}
-                                iconSize={16}
-                            />
-                        </View>
-                    ) : (
-                        <View style={localStyles.headerActions}>
-                            <ArchiveUnreadEmailsButton
-                                projectId={project.id}
-                                containerStyle={localStyles.archiveEmailsInline}
-                            />
-                            <UnreadTriageMarkAsRead
-                                projectId={project.id}
-                                userId={loggedUser.uid}
-                                containerStyle={localStyles.markAsReadInline}
-                            />
-                            <ChatsMoreButton
-                                projectId={project.id}
-                                userId={loggedUser.uid}
-                                wrapperStyle={localStyles.moreButtonWrapper}
-                                buttonStyle={localStyles.moreButton}
-                                iconSize={16}
-                            />
-                        </View>
-                    )
+                        )}
+                        <ChatsMoreButton projectId={project.id} userId={loggedUser.uid} iconSize={20} />
+                    </>
                 }
                 showRootSectionNavigation={!isInAllProjects}
                 // AT-3355: "Archive emails" and "Mark as read" stay in reach down a long unread list.
                 sticky={unreadOnly}
             />
             <ProjectSectionBody>
-                {inSelectedProject && <ProjectAssistantLine project={project} />}
+                {inSelectedProject && (
+                    <ProjectSectionInset>
+                        <ProjectAssistantLine project={project} />
+                    </ProjectSectionInset>
+                )}
                 {unreadOnly ? (
                     <UnreadMessagesList
                         project={project}
@@ -218,6 +220,7 @@ function ChatsByProject({ project, isInAllProjects, setChatXProject, unreadOnly 
                             dateString={'TODAY'}
                             date={moment()}
                             data={sortBy(todayChats, [item => -item.lastEditionDate])}
+                            newChatRef={newChatRef}
                         />
 
                         {Object.keys(rest)
@@ -238,36 +241,21 @@ function ChatsByProject({ project, isInAllProjects, setChatXProject, unreadOnly 
                     </>
                 )}
                 {loadingMoreChats && <ChatsListSkeleton rowCount={resolveGhostRowCount(CHATS_PAGE_SIZE)} />}
-                <View style={localStyles.container}>
+                <View>
                     {totalVisibleChats > renderedChatsLimit && isThereChats && (
-                        <ShowMoreButton
-                            expanded={false}
-                            expand={expandChat}
-                            style={[localStyles.showMore, { marginRight: 16 }]}
-                            loading={loadingMoreChats}
-                        />
+                        <ShowMoreButton expanded={false} expand={expandChat} wideRows loading={loadingMoreChats} />
                     )}
 
                     {(unreadOnly || toRender <= totalVisibleChats) &&
                         expanded &&
                         toRender > initialToRender &&
                         isThereChats && (
-                            <ShowMoreButton
-                                expanded={true}
-                                contract={contractChat}
-                                style={localStyles.showMore}
-                                check={'toRender'}
-                            />
+                            <ShowMoreButton expanded={true} contract={contractChat} wideRows check={'toRender'} />
                         )}
 
                     {/* Only offer to collapse when the list actually grew past its first page. */}
                     {!unreadOnly && atEnd && isThereChats && toRender > initialToRender && (
-                        <ShowMoreButton
-                            expanded={true}
-                            contract={contractChat}
-                            style={localStyles.showMore}
-                            check={'atEnd'}
-                        />
+                        <ShowMoreButton expanded={true} contract={contractChat} wideRows check={'atEnd'} />
                     )}
                 </View>
             </ProjectSectionBody>
@@ -279,39 +267,15 @@ const localStyles = StyleSheet.create({
     hidden: {
         display: 'none',
     },
-    headerActions: {
+    unreadActions: {
         flexDirection: 'row',
         alignItems: 'center',
-        // The actions keep their intrinsic width; the project/user title on the left is the
-        // flexible side, so it truncates instead of the buttons overlapping it (AT-2263).
+        // The actions keep their intrinsic width; the project's name truncates instead (AT-2263).
         flexShrink: 0,
+        marginRight: 4,
     },
-    markAsReadInline: {
+    archiveEmails: {
         marginRight: 8,
-    },
-    archiveEmailsInline: {
-        marginRight: 8,
-    },
-    moreButtonWrapper: {
-        marginTop: 3,
-        marginLeft: 2,
-    },
-    moreButton: {
-        width: 18,
-        height: 18,
-        minWidth: 18,
-        minHeight: 18,
-    },
-    container: {
-        flexDirection: 'row',
-        justifyContent: 'center',
-    },
-    showMore: {
-        flex: 0,
-        flexDirection: 'row',
-        justifyContent: 'center',
-        marginTop: 8,
-        marginBottom: 8,
     },
 })
 

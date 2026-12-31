@@ -194,7 +194,8 @@ describe('open-tasks project rendering (AT-2551, AT-2558)', () => {
         // AT-2551 stays intact: the broad FILL → SHIMMER → PULSE sweep is not reconnected.
         expect(sectionDuringExit.props.completedSweepRunId).toBeUndefined()
         expect(sectionDuringExit.props.completedSweepLineWillLeave).toBeUndefined()
-        expect(sectionDuringExit.props.style).toEqual([{ marginBottom: 0 }, undefined])
+        // AT-3448: the flat list brings its own spacing, also while the section leaves.
+        expect(sectionDuringExit.props.style).toBeUndefined()
 
         act(() => jest.advanceTimersByTime(TASK_COMPLETION_PROJECT_EXIT_HOLD_MS))
         expect(countOf(tree, 'ProjectHeader')).toBe(0)

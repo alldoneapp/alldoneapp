@@ -38,7 +38,8 @@ import { getOverflowBadgeLineHeight } from './TitleContainer/titleBadgeLayout'
 import { shouldShowAiStepControl } from './taskAiStepControl'
 import { shouldShowWorkflowIndicator } from './taskWorkflowIndicator'
 import CommentPopupWorkflowControls from '../../../UIComponents/FloatModals/RichCommentModal/CommentPopupWorkflowControls'
-import { FLAT_FOCUS_BACKGROUND, FlatListContext, flatListStyles, useFlatList } from '../../flatList'
+import { FlatListContext, flatListStyles, useFlatList } from '../../flatList'
+import { translate } from '../../../../i18n/TranslationService'
 import { taskPresentationLayout } from './TaskPresentationLayout'
 import TaskFileDropZone from './TaskFileDropZone'
 import { canDropFilesOnTaskRow } from './taskFileDropHelper'
@@ -110,6 +111,10 @@ function TaskPresentation(
     // decision, and re-measuring that on every layout would let the summary chip flip-flop.
     const [trailingTagsWidth, setTrailingTagsWidth] = useState(0)
     const [titleTextOverflows, setTitleTextOverflows] = useState(false)
+    // AT-3448: the press that starts an AI step, and the AI (or its VM) at work afterwards.
+    const [aiStepStarting, setAiStepStarting] = useState(false)
+    const [aiWorking, setAiWorking] = useState(false)
+    const aiStepRunning = aiStepStarting || aiWorking
     // AT-2449 — not a plain `useState(false)` toggled by the two Swipeable
     // callbacks: `_animateRow` can deliver them the wrong way round and leave the
     // row permanently unopenable. See the hook.
@@ -301,9 +306,7 @@ function TaskPresentation(
     const restingBackgroundColor = inCommentPopup
         ? colors.Secondary200
         : flat
-          ? inFocus
-              ? FLAT_FOCUS_BACKGROUND
-              : hierarchyBackgroundColor
+          ? hierarchyBackgroundColor
           : task.isSubtask
             ? colors.Grey200
             : taskHierarchy
@@ -377,7 +380,12 @@ function TaskPresentation(
     // a second VM tag next to it. Technical VM details live in the chip's tooltip.
     // AT-3244: "Waiting for you" opens the task's comment popup, except inside that popup itself.
     const leadingVmStatusTag = (
-        <TaskExecutionStatusTag projectId={projectId} task={task} answerInPopup={!inCommentPopup} />
+        <TaskExecutionStatusTag
+            projectId={projectId}
+            task={task}
+            answerInPopup={!inCommentPopup}
+            onActiveChange={flat ? setAiWorking : undefined}
+        />
     )
     // AT-2598 — keep the reminder in the same wrapping flow as the title. When this chip lived
     // beside `TitleContainer`, the title received only the width left after the chip, so every
@@ -490,7 +498,11 @@ function TaskPresentation(
                                     nativeID={`task_body_${projectId}_${task.id}_${isObservedTask}`}
                                 >
                                     {flat && inFocus && (
-                                        <View style={flatListStyles.focusBar} testID="flat-focus-bar" />
+                                        <View
+                                            pointerEvents="none"
+                                            style={flatListStyles.focusOutline}
+                                            testID="flat-focus-outline"
+                                        />
                                     )}
                                     <ProjectMoveIndicator object={task} />
                                     {/* AT-2381 — decoration only, and deliberately a sibling rather than
@@ -563,6 +575,8 @@ function TaskPresentation(
                                             pending={pending}
                                             showWorkflowIndicator={showWorkflowIndicator}
                                             isNextStepAi={showAiStepControl}
+                                            onAiStepRunningChange={setAiStepStarting}
+                                            aiWorking={flat && aiWorking}
                                             beginCompletionMotion={beginCompletionMotion}
                                             cancelCompletionMotion={cancelCompletionMotion}
                                             completionCelebration={completionCelebration}
@@ -643,6 +657,13 @@ function TaskPresentation(
                                             inCommentPopup={inCommentPopup}
                                             onTrailingTagsLayout={flat ? undefined : setTrailingTagsWidth}
                                             flatInfoBelow={flatInfoBelow}
+                                            flatStepText={
+                                                flat && (showAiStepControl || aiStepRunning)
+                                                    ? translate(
+                                                          aiStepRunning ? 'flatList AI working' : 'flatList AI step'
+                                                      )
+                                                    : undefined
+                                            }
                                         />
                                     )}
                                 </Animated.View>

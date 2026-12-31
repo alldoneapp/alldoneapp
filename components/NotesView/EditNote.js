@@ -655,6 +655,7 @@ class EditNote extends Component {
                 style={[
                     localStyles.container,
                     smallScreenNavigation ? localStyles.containerUnderBreakpoint : undefined,
+                    this.props.style,
                     style,
                 ]}
                 data-edit-note={`${note.id}`}

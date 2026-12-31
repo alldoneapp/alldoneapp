@@ -28,11 +28,7 @@ jest.mock('../../AllSections/allSectionHelper', () => ({ allGoals: {} }))
 // The section picker's popover measures the DOM; here it only has to show what it would open.
 jest.mock('../../UIComponents/ModalShell/AppPopover', () => ({ __esModule: true, default: ({ children }) => children }))
 
-import MainSectionTabsHeader, {
-    COMPACT_TABS_BREAKPOINT,
-    SECTION_NAV_OUTLINE_WIDTH,
-    TIGHT_TABS_BREAKPOINT,
-} from './MainSectionTabsHeader'
+import MainSectionTabsHeader, { COMPACT_TABS_BREAKPOINT, TIGHT_TABS_BREAKPOINT } from './MainSectionTabsHeader'
 import { colors } from '../../styles/global'
 import { setLanguage } from '../../../i18n/TranslationService'
 import SectionInlineGroup from './SectionInlineGroup'
@@ -261,13 +257,12 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
         expect(group(tree).props.disabled).toBe(true)
     })
 
-    it('matches the selected section pill color to All Projects grey or the active project color', () => {
+    it('marks the selected section in blue in All Projects and in the project color in a project', () => {
         const { colors } = require('../../styles/global')
         const { PROJECT_COLOR_RED, PROJECT_COLOR_SYSTEM } = require('../../../Themes/Modern/ProjectColors')
 
-        // All Projects -> Grey200 matching AllProjectsLine.
         const allProjectsTree = renderHeader()
-        expect(group(allProjectsTree).props.selectedBackgroundColor).toBe(colors.Grey200)
+        expect(group(allProjectsTree).props.selectedBackgroundColor).toBe(colors.UtilityBlue100)
 
         // Specific project -> its PROJECT_ITEM_ACTIVE tint matching ProjectHeader.
         mockState = {
@@ -282,51 +277,18 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
         )
     })
 
-    // AT-3312: the card's outline is drawn in the selected option's fill, the very same value, and follows
-    // a project switch. Wider than the old 1px, with the padding giving the extra width back so the card
-    // keeps its size (measured in Chromium by browser-tests/at3312).
-    it.each([1440, 820])(
-        'outlines the card in the selected option fill for All Projects and each project at %ipx',
-        width => {
-            const {
-                PROJECT_COLOR_SYSTEM,
-                PROJECT_COLOR_RED,
-                PROJECT_COLOR_YELLOW,
-            } = require('../../../Themes/Modern/ProjectColors')
-            setViewportWidth(width)
-            const card = tree => tree.root.findAllByProps({ testID: 'section-nav-card' })[0]
-            const projects = [
-                { id: 'p1', color: PROJECT_COLOR_YELLOW },
-                { id: 'p2', color: PROJECT_COLOR_RED },
-            ]
-            mockState = {
-                ...mockState,
-                loggedUserProjects: projects,
-                loggedUser: { ...mockState.loggedUser, realProjectIds: ['p1', 'p2'] },
-            }
-
-            const tree = renderHeader()
-            const seen = []
-            ;[-1, 0, 1, -1].forEach(index => {
-                mockState = { ...mockState, selectedProjectIndex: index }
-                act(() => tree.update(<MainSectionTabsHeader />))
-                const style = flatten(card(tree).props.style)
-                const fill = group(tree).props.selectedBackgroundColor
-                expect(style.borderColor).toBe(fill)
-                expect(style.borderWidth).toBe(SECTION_NAV_OUTLINE_WIDTH)
-                // Border + padding stays what the 1px card had (1+14 / 1+10).
-                expect(style.borderWidth + style.paddingHorizontal).toBe(15)
-                expect(style.borderWidth + style.paddingVertical).toBe(11)
-                seen.push(fill)
-            })
-            expect(seen).toEqual([
-                colors.Grey200,
-                PROJECT_COLOR_SYSTEM[PROJECT_COLOR_YELLOW].PROJECT_ITEM_ACTIVE,
-                PROJECT_COLOR_SYSTEM[PROJECT_COLOR_RED].PROJECT_ITEM_ACTIVE,
-                colors.Grey200,
-            ])
-        }
-    )
+    // AT-3448: on desktop the tabs and the filter are one row on the page, without the card of AT-3312.
+    it.each([1440, 820])('draws the tabs without a card, a frame or a background at %ipx', width => {
+        setViewportWidth(width)
+        const tree = renderHeader()
+        const row = tree.root.findAllByProps({ testID: 'section-plain-tabs' })[0]
+        const style = flatten(row.props.style)
+        expect(style).toMatchObject({ flexDirection: 'row', alignItems: 'center' })
+        ;['borderWidth', 'borderColor', 'backgroundColor', 'paddingHorizontal'].forEach(key =>
+            expect(style[key]).toBeUndefined()
+        )
+        expect(group(tree).props.selectedColor).toBe(colors.Primary100)
+    })
 
     // AT-3447: the phone has icon tabs without a card; the filter is a line of text below them.
     it('draws no card on a phone and marks the selected tab in blue, or in the project color', () => {
@@ -338,7 +300,6 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
             loggedUser: { ...mockState.loggedUser, realProjectIds: ['p1'] },
         }
         const tree = renderHeader()
-        expect(tree.root.findAllByProps({ testID: 'section-nav-card' })).toHaveLength(0)
         expect(group(tree).props).toMatchObject({
             selectedColor: colors.Primary100,
             selectedBackgroundColor: colors.UtilityBlue100,
@@ -352,13 +313,12 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
         })
     })
 
-    it('puts Artifacts before Chats on a phone and leaves the open count to the filter', () => {
+    it('puts Artifacts before Chats on a phone', () => {
         setViewportWidth(390)
         mockState = {
             ...mockState,
             loggedUserProjects: [{ id: 'p1' }],
             loggedUser: { ...mockState.loggedUser, uid: 'u1', realProjectIds: ['p1'] },
-            sidebarNumbers: { p1: { u1: 12 } },
         }
         const options = group(renderHeader()).props.options
         expect(options.map(option => option.value)).toEqual([
@@ -370,12 +330,11 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
             'ROOT_CHATS',
             'ROOT_WIKI',
         ])
-        expect(options.some(option => option.count)).toBe(false)
     })
 
     it.each([
         [390, 'text'],
-        [1440, 'pill'],
+        [1440, 'text'],
     ])('tells the section toggle how to draw itself at %ipx', (width, variant) => {
         setViewportWidth(width)
         const Toggle = () => <Text>{React.useContext(ToggleVariantContext)}</Text>
@@ -388,47 +347,15 @@ describe('MainSectionTabsHeader with Anna on top of the sidebar', () => {
         expect(tabLabels(tree)).toContain(variant)
     })
 
-    it('passes the open-task count and badge colors to the Tasks section option for All Projects and active projects', () => {
-        const { colors } = require('../../styles/global')
-        const {
-            PROJECT_COLOR_RED,
-            PROJECT_COLOR_YELLOW,
-            PROJECT_COLOR_SYSTEM,
-        } = require('../../../Themes/Modern/ProjectColors')
-
+    it.each([390, 1440])('leaves the open count to the filter at %ipx', width => {
+        setViewportWidth(width)
         mockState = {
             ...mockState,
-            selectedProjectIndex: -1,
-            loggedUser: { ...mockState.loggedUser, uid: 'u1', archivedProjectIds: [], templateProjectIds: [] },
-            sidebarNumbers: { p1: { u1: 12 }, p2: { u1: 7 } },
+            loggedUserProjects: [{ id: 'p1' }],
+            loggedUser: { ...mockState.loggedUser, uid: 'u1', realProjectIds: ['p1'] },
+            sidebarNumbers: { p1: { u1: 12 } },
         }
-        const allTree = renderHeader()
-        expect(group(allTree).props.options[0].count).toBe(19)
-        expect(group(allTree).props.countBadgeBackgroundColor).toBe(colors.Primary100)
-        expect(group(allTree).props.countBadgeTextColor).toBe('#ffffff')
-
-        // Rich project color -> white text on project marker circle.
-        mockState = {
-            ...mockState,
-            selectedProjectIndex: 0,
-            loggedUserProjects: [{ id: 'p1', color: PROJECT_COLOR_RED }],
-            loggedUser: { ...mockState.loggedUser, realProjectIds: ['p1'] },
-        }
-        const redTree = renderHeader()
-        expect(group(redTree).props.options[0].count).toBe(12)
-        expect(group(redTree).props.countBadgeBackgroundColor).toBe(PROJECT_COLOR_SYSTEM[PROJECT_COLOR_RED].MARKER)
-        expect(group(redTree).props.countBadgeTextColor).toBe('#ffffff')
-
-        // Bright light project color (yellow) -> dark MARKER_TEXT for contrast.
-        mockState = {
-            ...mockState,
-            loggedUserProjects: [{ id: 'p1', color: PROJECT_COLOR_YELLOW }],
-        }
-        const yellowTree = renderHeader()
-        expect(group(yellowTree).props.countBadgeBackgroundColor).toBe(
-            PROJECT_COLOR_SYSTEM[PROJECT_COLOR_YELLOW].MARKER
-        )
-        expect(group(yellowTree).props.countBadgeTextColor).toBe(PROJECT_COLOR_SYSTEM[PROJECT_COLOR_YELLOW].MARKER_TEXT)
+        expect(group(renderHeader()).props.options.some(option => option.count)).toBe(false)
     })
 
     it('keeps the plain tabs, without icons or the group, in the other sidebar modes', () => {

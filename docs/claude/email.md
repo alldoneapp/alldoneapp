@@ -56,11 +56,13 @@ so a reconnect takes effect immediately instead of waiting out the per-message c
 (`EMAIL_COMMENT_READ_SYNC_COOLDOWN_MS`, 60s).
 
 It runs from `UnreadEmailArchiveProvider` (the chat list), which already holds the deduplicated set
-of emails behind the unread previews — no new data model, no index, no extra Firestore reads — plus
+of emails behind the unread messages — no new data model, no index, no extra Firestore reads — plus
 a `visibilitychange` re-check, because "I archived it in Gmail and came back" changes nothing inside
 the app that could trigger an effect. Note the rows publish **two** sets: `linkedEmails` is what
-they preview and what the bulk archive buttons act on, `unreadLinkedEmails` is every unread email of
-the row. The sync uses the second on purpose — a "Daily emails" topic holds a whole day in one row,
+they show and what the bulk archive buttons act on, `unreadLinkedEmails` is every unread email of
+the row. Since AT-3448 a chat in "All" / "Followed" shows one line of its last message and a dot, no
+emails: `ChatUnreadEmailsSource` publishes an empty first set and the full second one, so the sync still
+runs there and the archive buttons are only in "Unread". The sync uses the second on purpose — a "Daily emails" topic holds a whole day in one row,
 and reconciling only the previewed five would leave the older ones unread for good.
 
 Everything here is `require`d lazily (the `linkedEmailActions` pattern): the module is reached from
@@ -156,8 +158,8 @@ in `emailThreadContinuation.test.js` and `linkedEmailActions.test.js`.
 Decided with the product owner from mockups (variant A). The "Unread" chat filter no longer lists
 topics with previews: each project shows every unread message of its unread chats as one row
 (sender, tag, summary, time; archive for emails, mark as read, open the chat), filtered by tag
-chips and sorted by newest or sender (`components/ChatsView/UnreadTriage/`). The "All" filter is
-unchanged. The "Unread" chip counts **messages**, not chats (`getUnreadMessageCount`: per chat
+chips and sorted by newest or sender (`components/ChatsView/UnreadTriage/`). The "All" filter
+lists chats (one line each since AT-3448). The "Unread" chip counts **messages**, not chats (`getUnreadMessageCount`: per chat
 unread for the tab, the messages the list shows - followed ones if any, else unfollowed), so it
 equals the "All" tag chip and the red chats badge in the top bar; for that the list loads every
 unread chat of a project (`UNREAD_LIST_CHAT_LIMIT`, 50) instead of the first page. Layout
@@ -204,7 +206,7 @@ archived (Gmail read sync, auto-archive) while an older one stays unread; in pro
 GameStar newsletter was the 8th newest of 38 comments, outside the window of 7, so it had no row (and
 no "Newsletters" chip) while the chip counted its notification. The hook now listens to exactly the
 unread comment ids (`utils/backends/Chats/watchCommentsByIds.js`, `documentId() in` chunks of 30,
-newest 100 per chat) and sorts them into thread order. The chat row previews under "All" use the same
+newest 100 per chat) and sorts them into thread order. `ChatUnreadEmailsSource` under "All" uses the same
 hook. Pinned by `hooks/Chats/useGetUnreadChatMessages.test.js`, whose fake Firestore offers only the
 by-id query.
 
@@ -236,8 +238,7 @@ is the only cap: still no line clamp and no height cap (see above). The cut fall
 because mentions, hashtags, links and encoded images/attachments are single words and half of one
 renders as a broken chip or a wrong link; only a preview with no space at all is cut inside the
 word. `row.summary` stays whole: the row's accessibility label and the opened chat keep the full
-message. The chat list's per-topic previews (`ChatItemUnreadMessage`) are not shortened; they render
-the thread body on purpose. Pinned by `UnreadMessageRow.test.js` and `unreadMessageTags.test.js`.
+message. The chat list's own one-line preview is `getChatPreviewText` (`ChatListRow`). Pinned by `UnreadMessageRow.test.js` and `unreadMessageTags.test.js`.
 
 **On a phone the row's actions stack (AT-3107, 2026-11-18).** Side by side, archive / mark as read /
 open chat took 3 x 32px + 8px of a ~390px screen; the message wrapped into a narrow column and the

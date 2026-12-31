@@ -54,6 +54,9 @@ export default function TaskCommentsTag({
         ? `${amount} ${translate(amount === 1 ? 'Comment' : 'Comments')}`
         : getCommentTagParsed(lastComment, amount, compact ? 0.6 : 1)
 
+    // Nothing to say, unless the popup opened from here still hangs on it.
+    if (flat && !(amount > 0) && !unreadDot && !isOpen) return null
+
     const onPress = () => {
         if (isOpen && !isInDetailView) {
             onClose()

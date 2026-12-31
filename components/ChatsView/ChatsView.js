@@ -17,7 +17,7 @@ import HashtagFiltersView from '../HashtagFilters/HashtagFiltersView'
 import NothingToShowOnChats from '../UIComponents/NothingToShowOnChats'
 import AllProjectsLine from '../TaskListView/Header/AllProjectsLine/AllProjectsLine'
 import AllProjectsAssistantLine from '../MyDayView/AssistantLine/AllProjectsAssistantLine'
-import MarkAsRead from './MarkAsRead'
+import ChatsMoreButton from '../UIComponents/FloatModals/MorePopupsOfMainViews/Chats/ChatsMoreButton'
 import ChatFiltersLine from './ChatFiltersLine'
 import ArchiveUnreadEmailsButton from './ArchiveUnreadEmailsButton'
 import { UnreadEmailArchiveProvider } from './unreadEmailArchiveContext'
@@ -228,10 +228,20 @@ function ChatsView() {
                             bottomSpacing={8}
                             customRight={
                                 <View style={localStyles.allProjectsActions}>
-                                    {/* Archives the emails behind every project's previewed unread
-                                    messages, each one exactly once. */}
-                                    <ArchiveUnreadEmailsButton containerStyle={localStyles.archiveEmailsInline} />
-                                    <UnreadTriageMarkAsRead projectIds={sortedProjectIds} userId={loggedUserId} />
+                                    {/* Chats > Unread: archives the emails of every project's
+                                    unread list, each one exactly once. */}
+                                    {unreadOnly && (
+                                        <>
+                                            <ArchiveUnreadEmailsButton
+                                                containerStyle={localStyles.archiveEmailsInline}
+                                            />
+                                            <UnreadTriageMarkAsRead
+                                                projectIds={sortedProjectIds}
+                                                userId={loggedUserId}
+                                            />
+                                        </>
+                                    )}
+                                    <ChatsMoreButton userId={loggedUserId} iconSize={20} />
                                 </View>
                             }
                         />

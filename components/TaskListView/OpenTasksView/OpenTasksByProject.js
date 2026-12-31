@@ -202,7 +202,7 @@ function OpenTasksByProject({
                     style={
                         assistantProfileMode
                             ? [{ marginBottom: inSelectedProject ? 32 : 28 }, projectPostponeStyle]
-                            : [{ marginBottom: inSelectedProject ? 16 : 0 }, projectPostponeStyle]
+                            : projectPostponeStyle
                     }
                     completedDisintegrationRunId={exitRunId}
                     completedDisintegrationLineWillLeave={baseHideProjectData}

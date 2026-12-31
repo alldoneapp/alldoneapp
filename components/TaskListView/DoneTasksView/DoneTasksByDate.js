@@ -4,6 +4,7 @@ import moment from 'moment'
 
 import DateHeader from '../Header/DateHeader'
 import ParentTaskContainer from '../ParentTaskContainer'
+import { flatListStyles, useFlatList } from '../flatList'
 
 export default function DoneTasksByDate({
     projectId,
@@ -13,12 +14,13 @@ export default function DoneTasksByDate({
     firstDateSection,
     estimation,
 }) {
+    const flat = useFlatList()
     const date = moment(dateFormated, 'YYYYMMDD')
     const isToday = date.isSame(moment(), 'day')
     const showSection = taskList.length > 0 || isToday
 
     return showSection ? (
-        <View>
+        <View style={flat && flatListStyles.group}>
             <DateHeader
                 dateText={date.calendar(null, {
                     sameDay: '[TODAY]',

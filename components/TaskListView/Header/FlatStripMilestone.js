@@ -1,12 +1,13 @@
 import React from 'react'
-import { StyleSheet, Text, TouchableOpacity } from 'react-native'
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
+import Icon from '../../Icon'
 import { colors } from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
 import { setSelectedSidebarTab, switchProject } from '../../../redux/actions'
 import { DV_TAB_ROOT_GOALS } from '../../../utils/TabNavigationConstants'
-import { getFlatMilestoneText } from '../../GoalsView/flatMilestoneText'
+import { getFlatMilestoneText, getShortFlatMilestoneText } from '../../GoalsView/flatMilestoneText'
 import useMilestoneTaskStatistics from '../../GoalsView/useMilestoneTaskStatistics'
 import { FLAT_OVERDUE_COLOR, flatListStyles } from '../flatList'
 
@@ -32,7 +33,7 @@ function MilestoneText({ projectId, milestone }) {
         milestoneTimestamp: milestone.date,
         enabled: showTasks,
     })
-    const { text, overdue } = getFlatMilestoneText(milestone.date)
+    const { text, overdue } = mobile ? getShortFlatMilestoneText(milestone.date) : getFlatMilestoneText(milestone.date)
     const tasksText =
         showTasks && tasksAmount > 0
             ? ` · ${translate(tasksAmount === 1 ? 'flatList open tasks one' : 'flatList open tasks', {
@@ -53,8 +54,14 @@ function MilestoneText({ projectId, milestone }) {
             style={localStyles.container}
             onPress={goToGoalsTab}
             accessibilityRole="button"
+            accessibilityLabel={getFlatMilestoneText(milestone.date).text}
             testID="flat-strip-milestone"
         >
+            {mobile && (
+                <View style={localStyles.icon}>
+                    <Icon name="flag" size={14} color={overdue ? FLAT_OVERDUE_COLOR : colors.Text02} />
+                </View>
+            )}
             <Text style={[flatListStyles.info, localStyles.text, overdue && localStyles.overdue]} numberOfLines={1}>
                 {text}
                 {tasksText}
@@ -67,9 +74,13 @@ const localStyles = StyleSheet.create({
     container: {
         flexShrink: 0,
         height: 36,
-        justifyContent: 'center',
+        flexDirection: 'row',
+        alignItems: 'center',
         marginLeft: 12,
         marginRight: 8,
+    },
+    icon: {
+        marginRight: 4,
     },
     text: {
         color: colors.Text02,

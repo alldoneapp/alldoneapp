@@ -60,6 +60,8 @@ const LAYOUTS = [
 // The line's padding (12) plus the dot's own margin (4), as on the per-project lines of All projects.
 const DOT_INSET = 16
 const ACTIONS_INSET = 12
+// The All projects line has no box since AT-3448: it starts and ends with the page's column.
+const ALL_PROJECTS_INSET = 0
 const TASK_VIEWS = ['tasks', 'workflow', 'done']
 const ALL_PROJECTS_VIEWS = ['notes', 'chats', ...TASK_VIEWS]
 
@@ -283,12 +285,12 @@ async function allProjectsGeometry(browser, engine, host) {
                 }
                 check(
                     `${tag}: the avatar sits at the left padding`,
-                    near(m.avatar.left - m.line.left, ACTIONS_INSET),
+                    near(m.avatar.left - m.line.left, ALL_PROJECTS_INSET),
                     summary
                 )
                 check(
                     `${tag}: the actions end at the right padding`,
-                    near(m.line.right - m.actions.right, ACTIONS_INSET)
+                    near(m.line.right - m.actions.right, ALL_PROJECTS_INSET)
                 )
                 const order = [m.avatar, m.name, m.arrow, m.actions]
                 check(

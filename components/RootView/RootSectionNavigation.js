@@ -83,7 +83,7 @@ function ArtifactsSectionToggle() {
     )
 }
 
-export default function RootSectionNavigation({ useOuterMargins = true }) {
+export default function RootSectionNavigation({ useOuterMargins = true, belowStrip = false }) {
     const selectedTab = useSelector(state => state.selectedSidebarTab)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const isMiddleScreen = useSelector(state => state.isMiddleScreen)
@@ -127,6 +127,7 @@ export default function RootSectionNavigation({ useOuterMargins = true }) {
     return (
         <View
             style={[
+                belowStrip && localStyles.belowStrip,
                 useOuterMargins && localStyles.container,
                 useOuterMargins &&
                     (smallScreenNavigation
@@ -144,6 +145,10 @@ export default function RootSectionNavigation({ useOuterMargins = true }) {
 }
 
 const localStyles = StyleSheet.create({
+    // The tabs count on 8px below their line (`belowLine`); a project's strip has none (AT-3448).
+    belowStrip: {
+        paddingTop: 8,
+    },
     container: {
         marginHorizontal: CONTENT_MARGIN,
     },

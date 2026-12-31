@@ -37,6 +37,7 @@ jest.mock('../../utils/backends/Chats/markChatCommentsAsRead', () => ({
     markAlldoneChatsReadForLinkedEmails: jest.fn(),
     markChatCommentsAsReadByMessageIds: jest.fn(),
 }))
+jest.mock('../UIComponents/FloatModals/MorePopupsOfMainViews/Chats/ChatsMoreButton', () => 'ChatsMoreButton')
 jest.mock('./ArchiveUnreadEmailsButton', () => {
     const React = require('react')
     const { View } = require('react-native')
@@ -86,13 +87,13 @@ const projects = [
     { id: 'project-2', index: 1, lastChatActionDate: 1 },
 ]
 
-const renderView = selectedProjectIndex => {
+const renderView = (selectedProjectIndex, chatsUnreadOnly = false) => {
     const state = {
         selectedProjectIndex,
         loggedUserProjects: projects,
         loggedUser: { uid: 'user-1', archivedProjectIds: [], templateProjectIds: [] },
         chatsActiveTab: ALL_TAB,
-        chatsUnreadOnly: false,
+        chatsUnreadOnly,
         smallScreenNavigation: false,
         isMiddleScreen: false,
     }
@@ -251,8 +252,9 @@ describe('ChatsView All Projects section selection', () => {
 describe('ChatsView bulk email archive', () => {
     beforeEach(() => jest.clearAllMocks())
 
-    it('offers the all-projects archive on the All Projects line, scoped to every project', () => {
-        const component = renderView(-1)
+    it('offers it on the All Projects line of the Unread filter, scoped to every project', () => {
+        expect(renderView(-1).root.findAllByProps({ testID: 'archive-unread-emails' })).toHaveLength(0)
+        const component = renderView(-1, true)
 
         const button = component.root.findByProps({ testID: 'archive-unread-emails' })
         // No projectId is what makes it span every project's previews rather than one project's.
@@ -260,7 +262,7 @@ describe('ChatsView bulk email archive', () => {
     })
 
     it('leaves the all-projects archive out of a single project view, which has its own', () => {
-        const component = renderView(0)
+        const component = renderView(0, true)
 
         expect(component.root.findAllByProps({ testID: 'archive-unread-emails' })).toHaveLength(0)
     })

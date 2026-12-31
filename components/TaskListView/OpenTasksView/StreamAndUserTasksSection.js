@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
-import { flatListStyles, useFlatList } from '../flatList'
+import { flatListStyles, useFlatHeadingText, useFlatList } from '../flatList'
 
 import TasksHelper from '../Utils/TasksHelper'
 import {
@@ -54,6 +54,7 @@ export default function StreamAndUserTasksSection({
     projectIndex,
 }) {
     const flat = useFlatList()
+    const flatHeadingText = useFlatHeadingText()
     const { numberTodayTasks } = useSelector(state => state.loggedUser)
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore[instanceKey])
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
@@ -134,9 +135,10 @@ export default function StreamAndUserTasksSection({
                 >
                     <Avatar avatarId={assigneeId} reviewerPhotoURL={owner.photoURL} borderSize={0} />
                     <View style={{ marginLeft: 8 }}>
-                        <Text style={[styles.caption1, { color: colors.Text03 }]} numberOfLines={1}>{`${translate(
-                            'Tasks assigned to'
-                        )} ${
+                        <Text
+                            style={[styles.caption1, { color: colors.Text03 }, flatHeadingText]}
+                            numberOfLines={1}
+                        >{`${translate('Tasks assigned to')} ${
                             owner.uid === DEFAULT_WORKSTREAM_ID ? translate(owner.displayName) : owner.displayName
                         }`}</Text>
                     </View>

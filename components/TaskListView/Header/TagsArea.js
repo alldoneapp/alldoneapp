@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTaskHierarchy } from '../TaskHierarchy'
-import { useFlatList } from '../flatList'
+import { flatListStyles, useFlatList } from '../flatList'
 import FlatStripMilestone from './FlatStripMilestone'
 import AddTaskTag from '../../Tags/AddTaskTag'
 import AddGoalTag from '../../Tags/AddGoalTag'
@@ -41,15 +41,17 @@ export default function TagsArea({
     const canUseActions = loggedUserCanUpdateObject && accessGranted
     const showTaskActions = showTaskMore && canUseActions && taskViewToggleSection === 'Open'
     const showGoalActions = showGoalMore && canUseActions
+    // AT-3448: on a phone the strip has no room for it beside the project's name.
+    const workflowInMenu = flat && mobile && showTaskActions
 
     return (
         <View
             style={[localStyles.container, taskHierarchy && { height: mobile ? 36 : 32, maxHeight: mobile ? 36 : 32 }]}
         >
             {flat && showTaskMore && <FlatStripMilestone projectId={projectId} />}
-            {showWorkflow && (
+            {showWorkflow && !workflowInMenu && (
                 <TouchableOpacity
-                    style={localStyles.workflowIndicator}
+                    style={[localStyles.workflowIndicator, flat && localStyles.flatWorkflowIndicator]}
                     onPress={onClickWorkflowIndicator}
                     disabled={!accessGranted}
                     accessibilityLabel={workflowLabel}
@@ -57,7 +59,14 @@ export default function TagsArea({
                 >
                     <Icon name="next-workflow" size={16} color={colors.Text03} style={localStyles.workflowIcon} />
                     {!mobile && (
-                        <Text style={[styles.subtitle2, localStyles.workflowLabel, windowTagStyle()]}>
+                        <Text
+                            style={[
+                                styles.subtitle2,
+                                localStyles.workflowLabel,
+                                windowTagStyle(),
+                                flat && localStyles.flatWorkflowLabel,
+                            ]}
+                        >
                             {workflowLabel}
                         </Text>
                     )}
@@ -76,8 +85,9 @@ export default function TagsArea({
                         taskHierarchy && localStyles.headerMoreButton,
                         taskHierarchy && mobile && { width: 36, height: 36 },
                     ]}
-                    iconSize={16}
+                    iconSize={flat ? 20 : 16}
                     iconColor={taskHierarchy ? colors.Text02 : undefined}
+                    onWorkflowPress={workflowInMenu && showWorkflow ? onClickWorkflowIndicator : undefined}
                 />
             )}
             {flat && showGoalActions && <AddGoalTag plain projectId={projectId} />}
@@ -86,7 +96,7 @@ export default function TagsArea({
                     projectId={projectId}
                     wrapperStyle={localStyles.goalMoreWrapper}
                     buttonStyle={localStyles.goalMoreButton}
-                    iconSize={16}
+                    iconSize={flat ? 20 : 16}
                 />
             )}
         </View>
@@ -110,6 +120,14 @@ const localStyles = StyleSheet.create({
         borderRadius: 50,
         flexDirection: 'row',
         alignItems: 'center',
+    },
+    flatWorkflowIndicator: {
+        height: 32,
+        backgroundColor: 'transparent',
+    },
+    flatWorkflowLabel: {
+        ...flatListStyles.info,
+        color: colors.Text02,
     },
     workflowIcon: {
         marginHorizontal: 4,

@@ -55,6 +55,8 @@ function CheckBoxWrapper(
         pending,
         showWorkflowIndicator,
         isNextStepAi,
+        onAiStepRunningChange,
+        aiWorking,
         beginCompletionMotion,
         cancelCompletionMotion,
         completionCelebration,
@@ -103,6 +105,12 @@ function CheckBoxWrapper(
     useEffect(() => {
         safeSetChecked(task.done)
     }, [task.done, currentWorkflowStepId])
+
+    // AT-3448: the row's info line says that the AI is at work.
+    const aiStepRunning = !!isNextStepAi && taskTransitionPending
+    useEffect(() => {
+        onAiStepRunningChange?.(aiStepRunning)
+    }, [aiStepRunning])
 
     const safeSetIsOpen = value => {
         if (!isUnmountedRef.current) {
@@ -506,7 +514,8 @@ function CheckBoxWrapper(
         showEmailCompletionIndicator: !!emailArchiveData,
         showMeetingReviewIndicator: opensMeetingReviewPopup,
         isNextStepAi,
-        aiStepRunning: isNextStepAi && taskTransitionPending,
+        aiStepRunning,
+        aiWorking,
         onCheckboxPress,
         checkBoxIdRef,
         checked,

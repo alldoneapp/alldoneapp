@@ -156,14 +156,19 @@ const lineState = page =>
                     })
                     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
                 }
-                // Button surface over the line's own background (the surface is 85 % opaque).
+                // Button surface over what is behind it.
                 const over = (top, bottom) => {
                     const [r, g, b, a = 1] = rgb(top)
                     const [R, G, B] = rgb(bottom)
                     return [r * a + R * (1 - a), g * a + G * (1 - a), b * a + B * (1 - a)]
                 }
                 const weight = node => (/Medium/.test(getComputedStyle(node).fontFamily) ? 500 : 400)
-                const lineBackground = getComputedStyle(line.firstElementChild).backgroundColor
+                // The line has no surface of its own (AT-3448): take the first opaque one behind it.
+                let behind = line.firstElementChild
+                while (behind && (rgb(getComputedStyle(behind).backgroundColor)[3] ?? 1) < 1) {
+                    behind = behind.parentElement
+                }
+                const lineBackground = behind ? getComputedStyle(behind).backgroundColor : 'rgb(255, 255, 255)'
                 const actionColor = action ? getComputedStyle(action).color : null
                 let contrast = null
                 if (action) {

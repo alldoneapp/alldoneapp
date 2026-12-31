@@ -34,6 +34,9 @@ jest.mock('./UnreadTriage/UnreadMessagesList', () => () => 'UnreadMessagesList')
 // Renders only what this suite asserts on: the header's right-hand actions.
 const mockProjectHeader = jest.fn(props => props.customRight || null)
 jest.mock('../TaskListView/Header/ProjectHeader', () => props => mockProjectHeader(props))
+jest.mock('../TaskListView/Header/FlatStripButton', () => 'FlatStripButton')
+jest.mock('./useChatsAmount', () => jest.fn(() => 4))
+jest.mock('./Utils/ChatHelper', () => ({ isSomeChatEditOpen: () => false }))
 jest.mock('./ArchiveUnreadEmailsButton', () => {
     const React = require('react')
     const { View } = require('react-native')
@@ -251,20 +254,30 @@ describe('ChatsByProject bulk email archive', () => {
         useGetChats.mockReturnValue({})
     })
 
-    it('offers a project-scoped archive on the project line in All Projects', () => {
+    it('offers a project-scoped archive on the project line of the Unread filter in All Projects', () => {
         // An All Projects section only renders at all once the project has chats.
-        useGetChats.mockReturnValue({ 20260806: [{ id: 'chat-1', lastEditionDate: 1786000000000 }] })
-        const tree = renderView(buildState(3))
+        const chats = { 20260806: [{ id: 'chat-1', lastEditionDate: 1786000000000 }] }
+        useGetUnreadChats.mockReturnValue({ chats, stickyChats: [], total: 1 })
+        const tree = renderView(buildState(3), { unreadOnly: true })
 
         expect(tree.root.findByProps({ testID: 'archive-unread-emails' }).props.projectId).toBe('project-1')
         expect(tree.root.findByType('ChatsMoreButton').props.projectId).toBe('project-1')
     })
 
     it('offers it on the project line of a single project view too', () => {
-        const tree = renderView(buildState(undefined, 0), { isInAllProjects: false })
+        const tree = renderView(buildState(undefined, 0), { isInAllProjects: false, unreadOnly: true })
 
         expect(tree.root.findByProps({ testID: 'archive-unread-emails' }).props.projectId).toBe('project-1')
         expect(tree.root.findByType('ChatsMoreButton').props.projectId).toBe('project-1')
+    })
+
+    // AT-3448: the topic rows show no emails, so there is nothing to archive there; the "+" takes the place.
+    it('offers a new chat instead on the other filters, and says how many chats there are', () => {
+        const tree = renderView(buildState(undefined, 0), { isInAllProjects: false })
+
+        expect(tree.root.findAllByProps({ testID: 'archive-unread-emails' })).toHaveLength(0)
+        expect(tree.root.findByType('FlatStripButton').props.testID).toBe('add-chat-project-1')
+        expect(mockProjectHeader.mock.calls[0][0].amount).toBe(4)
     })
 })
 

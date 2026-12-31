@@ -1,72 +1,75 @@
 import React, { useRef } from 'react'
+import { View } from 'react-native'
 import DismissibleItem from '../UIComponents/DismissibleItem'
-import AddChat from './AddChat'
-import DateHeader from './DateHeader'
+import FlatHeading from '../TaskListView/FlatHeading'
+import { flatListStyles } from '../TaskListView/flatList'
+import { getFlatDayText } from '../TaskListView/Header/flatDateText'
 import EditChat from './EditChat'
 import ChatItem from './ChatItem'
 import { isSomeChatEditOpen } from './Utils/ChatHelper'
 
-const ChatsByDate = ({ project, date, dateString, data }) => {
+/**
+ * The chats of one day under a quiet heading (AT-3448). Today always renders, because it holds the
+ * form for a new chat, which the "+" in the project's strip opens through `newChatRef`; without
+ * chats it has no heading.
+ */
+const ChatsByDate = ({ project, date, dateString, data = [], newChatRef }) => {
     const isToday = dateString === 'TODAY'
-    let itemRef = useRef()
-    let dismissibleRefs = {}
+    const dismissibleRefs = useRef({}).current
 
     return (
-        <>
-            <DateHeader isToday={isToday} dateText={dateString} date={date} />
+        <View style={data.length > 0 && flatListStyles.group}>
+            {data.length > 0 && <FlatHeading testID="chats-date-heading">{getFlatDayText(date)}</FlatHeading>}
 
             {isToday && (
                 <DismissibleItem
-                    ref={itemRef}
-                    defaultComponent={
-                        <AddChat onPress={() => !isSomeChatEditOpen() && itemRef?.current?.toggleModal()} />
-                    }
+                    ref={newChatRef}
+                    defaultComponent={<></>}
                     modalComponent={
                         <EditChat
                             formType={'new'}
                             projectId={project.id}
                             onCancelAction={() => {
-                                itemRef?.current?.toggleModal()
+                                newChatRef?.current?.toggleModal()
                             }}
                         />
                     }
                 />
             )}
 
-            {data &&
-                data.map(item => {
-                    return (
-                        <DismissibleItem
-                            key={item.id}
-                            ref={ref => {
-                                if (ref) {
-                                    dismissibleRefs[`${item.id}`] = ref
-                                }
-                            }}
-                            defaultComponent={
-                                <ChatItem
-                                    chat={item}
-                                    project={project}
-                                    openEditModal={() => {
-                                        !isSomeChatEditOpen() && dismissibleRefs[`${item.id}`].openModal()
-                                    }}
-                                />
+            {data.map(item => {
+                return (
+                    <DismissibleItem
+                        key={item.id}
+                        ref={ref => {
+                            if (ref) {
+                                dismissibleRefs[`${item.id}`] = ref
                             }
-                            modalComponent={
-                                <EditChat
-                                    formType={'edit'}
-                                    project={project}
-                                    projectId={project.id}
-                                    onCancelAction={() => {
-                                        dismissibleRefs[`${item.id}`].toggleModal()
-                                    }}
-                                    chat={item}
-                                />
-                            }
-                        />
-                    )
-                })}
-        </>
+                        }}
+                        defaultComponent={
+                            <ChatItem
+                                chat={item}
+                                project={project}
+                                openEditModal={() => {
+                                    !isSomeChatEditOpen() && dismissibleRefs[`${item.id}`].openModal()
+                                }}
+                            />
+                        }
+                        modalComponent={
+                            <EditChat
+                                formType={'edit'}
+                                project={project}
+                                projectId={project.id}
+                                onCancelAction={() => {
+                                    dismissibleRefs[`${item.id}`].toggleModal()
+                                }}
+                                chat={item}
+                            />
+                        }
+                    />
+                )
+            })}
+        </View>
     )
 }
 

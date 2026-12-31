@@ -4,12 +4,15 @@
  * Real Chromium, real components (harness.entry.js), synthetic data, no network. For phone, middle
  * and desktop width, light and dark, it asserts from the DOM:
  *   - nothing runs past the right edge, and nothing scrolls sideways
- *   - the strip is 40px (phone, edge to edge) or 44px high and stays at the top while its rows scroll
+ *   - the strip is 44px (phone, edge to edge) or 48px high and stays at the top while its rows scroll
  *   - checkboxes and rings share one column, all titles start at one edge
  *   - a title takes at most two lines (phone, middle) or one (desktop); a cut one ends in "…"
  *   - the info line is under the title on narrow widths and beside it on desktop, without overlap
  *   - its words are 13px, its chips have no pill background; status chips keep theirs
- *   - only the focused task has the bar
+ *   - only the focused task has the outline
+ *   - the distances say the rank: 64px above a project, 40 above a heading, 24 above a row, 16
+ *     between a heading and its first row (from one text's line to the next)
+ *   - the next AI step and a task waiting for someone else have a sign inside a normal grey box
  *   - no page errors
  *
  * Requirements and usage as in browser-tests/at3217/run.js. Screenshots + report.json: .build/ (or
@@ -118,6 +121,7 @@ const CONFIGS = [
     { ...config, view: 'tasks' },
     { ...config, view: 'goals' },
     { ...config, view: 'goals', selected: true },
+    { ...config, view: 'objects' },
 ])
 
 // Runs in the page.
@@ -132,7 +136,12 @@ function measure() {
     }
     const byTestId = (id, root = document) => Array.from(root.querySelectorAll(`[data-testid="${id}"]`))
     const overflow = Array.from(document.querySelectorAll('#root *'))
-        .filter(node => drawn(node) && node.getBoundingClientRect().right > window.innerWidth + 0.5)
+        .filter(
+            node =>
+                drawn(node) &&
+                !node.closest('[data-testid*="skeleton"]') &&
+                node.getBoundingClientRect().right > window.innerWidth + 0.5
+        )
         .map(node => (node.id || node.getAttribute('data-testid') || node.textContent || node.tagName).slice(0, 60))
     const strips = byTestId('project-line').map(box)
     const rows = (window.__taskIds || [])
@@ -162,7 +171,7 @@ function measure() {
                     bottom: Math.max(...items.map(node => node.getBoundingClientRect().bottom)),
                 },
                 titleCenter: centers[0],
-                checkboxCenter: line.getBoundingClientRect().top + 20,
+                checkboxCenter: line.getBoundingClientRect().top + 23,
                 lines: centers.length,
                 cut: !!line.querySelector('[data-title-cut]'),
                 hidden: line.querySelectorAll('[data-flat-title-hidden]').length,
@@ -171,14 +180,43 @@ function measure() {
                 pills: chips.filter(
                     node => !['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(node).backgroundColor)
                 ).length,
-                focusBar: byTestId('flat-focus-bar', line).length,
+                focusOutline: byTestId('flat-focus-outline', line).length,
+                stepBox: (
+                    line.querySelector('[data-testid^="flat-step-box"]')?.getAttribute('data-testid') || ''
+                ).slice(14),
             }
         })
+    const objectRows = () => Array.from(document.querySelectorAll('[data-flat-row="row"]'))
+    // Every heading and row in the order of the page, by where its text starts and ends.
+    const blocks = [
+        ...byTestId('project-line').map(node => ({ kind: 'project', ...box(node) })),
+        ...byTestId('flat-heading-text').map(node => ({ kind: 'heading', ...box(node) })),
+        ...byTestId('flat-goal-row').map(node => ({
+            kind: 'row',
+            top: box(node).top + 12,
+            bottom: box(node).bottom - 12,
+        })),
+        ...rows.map(({ row }) => ({ kind: 'row', top: row.top + 12, bottom: row.bottom - 12 })),
+        ...objectRows().map(node => ({ kind: 'row', top: box(node).top + 12, bottom: box(node).bottom - 12 })),
+        ...Array.from(document.querySelectorAll('[data-flat-link="true"]')).map(node => ({
+            kind: 'link',
+            ...box(node),
+        })),
+    ].sort((a, b) => a.top - b.top)
+    const gaps = blocks
+        .slice(1)
+        .map((block, index) => ({ pair: `${blocks[index].kind}>${block.kind}`, gap: block.top - blocks[index].bottom }))
     return {
         overflow,
+        gaps,
         sideways: document.documentElement.scrollWidth > window.innerWidth,
         strips,
         rows,
+        objects: objectRows().map(row => {
+            const part = name => row.querySelector(`[data-flat-row="${name}"]`)
+            const [title, info, right] = ['title', 'info', 'right'].map(name => part(name) && box(part(name)))
+            return { row: box(row), title, info, right, text: row.innerText.replace(/\s+/g, ' ').trim() }
+        }),
         rings: byTestId('goal-progress-ring').map(box),
         milestones: byTestId('flat-milestone-line').map(node => node.innerText.replace(/\s+/g, ' ').trim()),
         stripTexts: byTestId('project-line').map(node => node.innerText.replace(/\s+/g, ' ').trim()),
@@ -192,17 +230,38 @@ function check(config, result, stuckTop) {
     const phone = config.screen === 'phone'
     const desktop = config.screen === 'desktop'
     expect(!result.sideways && result.overflow.length === 0, `past the right edge: ${result.overflow.slice(0, 5)}`)
-    expect(result.strips.length === (config.selected ? 1 : 2), `strips: ${result.strips.length}`)
+    expect(
+        result.strips.length === (config.selected ? 1 : config.view === 'objects' ? 5 : 2),
+        `strips: ${result.strips.length}`
+    )
     result.strips.forEach(strip => {
-        expect(near(strip.height, phone ? 40 : 44), `strip height ${strip.height}`)
+        expect(near(strip.height, phone ? 44 : 48), `strip height ${strip.height}`)
         if (phone) expect(near(strip.left, 0) && near(strip.right, config.width), 'strip not edge to edge')
     })
     expect(near(stuckTop, 0), `strip not at the top while scrolling: ${stuckTop}`)
-    expect(result.rings.length > 0, 'no rings')
+    if (config.view !== 'objects') expect(result.rings.length > 0, 'no rings')
+    const wanted = { 'row>project': 64, 'row>heading': 40, 'row>row': 24, 'heading>row': 16, 'project>heading': 24 }
+    result.gaps.forEach(({ pair, gap }) => {
+        // The note about automatic milestones stands between two headings of a selected project.
+        if (config.selected && pair === 'row>heading') return
+        if (pair in wanted) expect(near(gap, wanted[pair]), `${pair}: ${gap}px, not ${wanted[pair]}px`)
+    })
+    if (config.view === 'objects') {
+        expect(result.objects.length === 11, `object rows: ${result.objects.length}`)
+        const left = result.strips[0].left
+        result.objects.forEach(({ row, title, info, right, text }) => {
+            const inset = title.left - left
+            expect(near(inset, 50) || near(inset, 70), `${text}: title at ${inset}`)
+            expect(near(title.height, 22), `${text}: title ${title.height}px high`)
+            if (info) expect(near(info.top, title.bottom + 2) && near(info.height, 20), `${text}: second line off`)
+            if (right)
+                expect(title.right <= right.left && right.right <= row.right - 15, `${text}: right part overlaps`)
+        })
+    }
     if (config.view === 'goals') expect(result.milestones.length === 2, `milestone lines: ${result.milestones}`)
     if (config.view === 'tasks') {
-        expect(result.rows.length === 6, `rows: ${result.rows.length}`)
-        const left = result.strips[0].left + 52
+        expect(result.rows.length === 8, `rows: ${result.rows.length}`)
+        const left = result.strips[0].left + 50
         result.rows.forEach(row => {
             const offset = Math.abs(row.titleCenter - row.checkboxCenter)
             expect(offset <= 3, `${row.id}: first title line ${offset}px off the checkbox`)
@@ -213,10 +272,17 @@ function check(config, result, stuckTop) {
             expect(row.cut === row.hidden > 0, `${row.id}: cut ${row.cut}, hidden ${row.hidden}`)
             if (row.cut) expect(/…/.test(row.ellipsis), `${row.id}: no ellipsis (${row.ellipsis})`)
             expect(row.pills === 0, `${row.id}: ${row.pills} pill backgrounds in the info line`)
-            expect(row.focusBar === (row.id === 'focus' ? 1 : 0), `${row.id}: focus bar ${row.focusBar}`)
+            expect(row.focusOutline === (row.id === 'focus' ? 1 : 0), `${row.id}: focus outline ${row.focusOutline}`)
             if (row.info && desktop) expect(row.info.left >= row.title.right, `${row.id}: info over title`)
             if (row.info && !desktop) expect(row.info.top >= row.title.bottom - 2, `${row.id}: info not below title`)
         })
+        const stepBoxes = { vm: 'ai-running', 'ai-step': 'ai', waiting: 'waiting' }
+        result.rows.forEach(row =>
+            expect(row.stepBox === (stepBoxes[row.id] || ''), `${row.id}: sign in the box "${row.stepBox}"`)
+        )
+        expect(/KI arbeitet/.test(result.rows.find(row => row.id === 'vm').info?.text), 'no words for the working AI')
+        expect(/KI-Schritt/.test(result.rows.find(row => row.id === 'ai-step').info?.text), 'no words for the AI step')
+        expect(!/ 0 |^0 /.test(result.rows.find(row => row.id === 'waiting').info?.text), 'says "0 comments"')
         expect(result.rows.find(row => row.id === 'long').cut, 'the long title is not cut')
         expect(result.rows.find(row => row.id === 'bare').info === null, 'a task without info has an info line')
     }

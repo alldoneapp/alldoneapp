@@ -61,7 +61,6 @@ export function computeInlineCount({
 function OptionFace({
     icon,
     label,
-    count,
     selected,
     hovered,
     withArrow,
@@ -70,10 +69,7 @@ function OptionFace({
     shrinkable,
     selectedColor = colors.Text01,
     selectedBackgroundColor,
-    countBadgeBackgroundColor,
-    countBadgeTextColor,
 }) {
-    const showCount = typeof count === 'number' && count > 0
     return (
         <View
             style={[
@@ -107,21 +103,6 @@ function OptionFace({
                 >
                     {label}
                 </Text>
-            )}
-            {showCount && (
-                <View
-                    style={[
-                        localStyles.countBadge,
-                        countBadgeBackgroundColor && { backgroundColor: countBadgeBackgroundColor },
-                    ]}
-                >
-                    <Text
-                        style={[localStyles.countText, countBadgeTextColor && { color: countBadgeTextColor }]}
-                        numberOfLines={1}
-                    >
-                        {count}
-                    </Text>
-                </View>
             )}
             {withArrow && (
                 <Icon
@@ -158,8 +139,6 @@ export default function SectionInlineGroup({
     smallScreen,
     selectedColor = colors.Text01,
     selectedBackgroundColor = colors.Grey200,
-    countBadgeBackgroundColor = colors.Primary100,
-    countBadgeTextColor = '#ffffff',
 }) {
     const [rowWidth, setRowWidth] = useState(null)
     const [widths, setWidths] = useState({})
@@ -241,7 +220,6 @@ export default function SectionInlineGroup({
                             <OptionFace
                                 icon={option.icon}
                                 label={translate(option.text)}
-                                count={option.count}
                                 selected={option.value === selectedValue}
                                 compact={compact}
                             />
@@ -266,7 +244,6 @@ export default function SectionInlineGroup({
                             <OptionFace
                                 icon={option.icon}
                                 label={translate(option.text)}
-                                count={option.count}
                                 selected
                                 withArrow
                                 compact={compact}
@@ -301,15 +278,12 @@ export default function SectionInlineGroup({
                                 <OptionFace
                                     icon={option.icon}
                                     label={translate(option.text)}
-                                    count={option.count}
                                     selected={selected}
                                     hovered={hoveredKey === option.value}
                                     compact={compact}
                                     iconOnly={iconTabs && !selected}
                                     selectedColor={selectedColor}
                                     selectedBackgroundColor={selectedBackgroundColor}
-                                    countBadgeBackgroundColor={countBadgeBackgroundColor}
-                                    countBadgeTextColor={countBadgeTextColor}
                                 />
                             </TouchableOpacity>
                         )
@@ -358,7 +332,6 @@ export default function SectionInlineGroup({
                                 <OptionFace
                                     icon={selectedInMenu ? selectedOption.icon : iconTabs ? 'more-horizontal' : null}
                                     label={selectedInMenu ? translate(selectedOption.text) : moreLabel}
-                                    count={selectedInMenu ? selectedOption.count : undefined}
                                     selected={selectedInMenu}
                                     hovered={hoveredKey === 'more' || menuOpen}
                                     withArrow={!iconTabs}
@@ -367,8 +340,6 @@ export default function SectionInlineGroup({
                                     shrinkable
                                     selectedColor={selectedColor}
                                     selectedBackgroundColor={selectedBackgroundColor}
-                                    countBadgeBackgroundColor={countBadgeBackgroundColor}
-                                    countBadgeTextColor={countBadgeTextColor}
                                 />
                             </TouchableOpacity>
                         </AppPopover>
@@ -385,7 +356,6 @@ SectionInlineGroup.propTypes = {
             text: PropTypes.string.isRequired,
             value: PropTypes.string.isRequired,
             icon: PropTypes.string,
-            count: PropTypes.number,
         })
     ).isRequired,
     selectedValue: PropTypes.string,
@@ -395,8 +365,6 @@ SectionInlineGroup.propTypes = {
     smallScreen: PropTypes.bool,
     selectedColor: PropTypes.string,
     selectedBackgroundColor: PropTypes.string,
-    countBadgeBackgroundColor: PropTypes.string,
-    countBadgeTextColor: PropTypes.string,
 }
 
 const localStyles = StyleSheet.create({
@@ -495,24 +463,6 @@ const localStyles = StyleSheet.create({
     labelSelected: {
         color: colors.Text01,
         fontFamily: 'Roboto-Medium',
-    },
-    countBadge: {
-        minWidth: 20,
-        height: 20,
-        paddingHorizontal: 6,
-        borderRadius: 999,
-        marginLeft: 6,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: colors.Primary100,
-        flexShrink: 0,
-    },
-    countText: {
-        fontFamily: 'Roboto-Medium',
-        fontSize: 11,
-        fontWeight: '600',
-        lineHeight: 13,
-        color: '#ffffff',
     },
     arrow: {
         marginLeft: 4,

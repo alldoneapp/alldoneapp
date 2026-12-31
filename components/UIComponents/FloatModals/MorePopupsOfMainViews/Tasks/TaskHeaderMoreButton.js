@@ -38,6 +38,7 @@ export default function TaskHeaderMoreButton({
     shortcut = 'M',
     iconSize,
     iconColor,
+    onWorkflowPress,
 }) {
     const selectedProjectId = useSelector(state => {
         const { selectedProjectIndex, loggedUserProjects } = state
@@ -285,6 +286,21 @@ export default function TaskHeaderMoreButton({
                     />
                 )
             })
+        }
+
+        if (onWorkflowPress) {
+            list.push(shortcut => (
+                <ModalItem
+                    key={'gmbtn-workflow'}
+                    icon={'next-workflow'}
+                    text={'Workflow'}
+                    shortcut={shortcut}
+                    onPress={() => {
+                        dismissModal()
+                        onWorkflowPress()
+                    }}
+                />
+            ))
         }
 
         list.push(shortcut => {

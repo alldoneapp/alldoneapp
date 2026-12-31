@@ -1,5 +1,5 @@
 import React from 'react'
-import { useFlatList } from '../../../flatList'
+import { FLAT_LEADING_WIDTH, flatListStyles, useFlatList } from '../../../flatList'
 import { Animated, StyleSheet, TouchableOpacity } from 'react-native'
 
 import CheckBox from '../../../../CheckBox'
@@ -7,6 +7,7 @@ import { colors } from '../../../../styles/global'
 import Icon from '../../../../Icon'
 import ActionPopupIndicator from './ActionPopupIndicator'
 import AiStepCheckBox from './AiStepCheckBox'
+import FlatStepBox, { STEP_AI, STEP_AI_RUNNING, STEP_WAITING } from './FlatStepBox'
 import TaskCompletionCelebration from './TaskCompletionCelebration'
 import { translate } from '../../../../../i18n/TranslationService'
 
@@ -25,6 +26,8 @@ export default function CheckBoxContainer({
     showMeetingReviewIndicator,
     isNextStepAi,
     aiStepRunning,
+    // AT-3448, flat list: the assistant or its VM works on this task, whoever's turn it is.
+    aiWorking,
     onCheckboxPress,
     checkBoxIdRef,
     checked,
@@ -50,9 +53,20 @@ export default function CheckBoxContainer({
     // tile would say something untrue about what just happened.
     const celebration = completionCelebration && showsPlainCheckBox ? completionCelebration : null
 
+    const getFlatStep = () => {
+        if (!flat) return null
+        if (aiStepRunning || (aiWorking && !checked)) return STEP_AI_RUNNING
+        if (showsPlainCheckBox) return null
+        return pending ? STEP_WAITING : STEP_AI
+    }
+    const flatStep = getFlatStep()
+    // The drag mode's round box keeps its own shape.
+    const flatBox = flat && !isActiveOrganizeMode ? flatListStyles.checkBox : undefined
+
     return (
         <TouchableOpacity
             style={[localStyles.checkBox, isSubtask && subTaskStyles.checkBox, flat && localStyles.flatCheckBox]}
+            hitSlop={flat ? FLAT_HIT_SLOP : undefined}
             accessible={!!isNextStepAi}
             accessibilityLabel={isNextStepAi ? translate('Run AI step') : undefined}
             title={isNextStepAi ? translate('Run AI step') : undefined}
@@ -61,7 +75,9 @@ export default function CheckBoxContainer({
             onLongPress={() => onCheckboxPress(true)}
             disabled={!accessGranted || !loggedUserCanUpdateObject}
         >
-            {pending ? (
+            {flatStep ? (
+                <FlatStepBox step={flatStep} />
+            ) : pending ? (
                 <Icon name={'clock'} size={24} color={colors.Text03} />
             ) : isNextStepAi && (!checked || aiStepRunning) ? (
                 <AiStepCheckBox running={aiStepRunning} />
@@ -75,7 +91,8 @@ export default function CheckBoxContainer({
                     <CheckBox
                         checked={checked}
                         checkOnDrag={checkOnDrag}
-                        isSubtask={isSubtask}
+                        isSubtask={isSubtask && !flat}
+                        externalContainerStyle={flatBox}
                         dragMode={isActiveOrganizeMode}
                         checkBoxId={checkBoxIdRef.current}
                     />
@@ -84,7 +101,8 @@ export default function CheckBoxContainer({
                 <CheckBox
                     checked={checked}
                     checkOnDrag={checkOnDrag}
-                    isSubtask={isSubtask}
+                    isSubtask={isSubtask && !flat}
+                    externalContainerStyle={flatBox}
                     dragMode={isActiveOrganizeMode}
                     checkBoxId={checkBoxIdRef.current}
                 />
@@ -96,17 +114,20 @@ export default function CheckBoxContainer({
                     opacity={celebration.opacity}
                     animated={celebration.animated}
                     isSubtask={isSubtask}
+                    flatSize={flat ? FLAT_LEADING_WIDTH : undefined}
                 />
             )}
-            <ActionPopupIndicator visible={needToShowAnInteractionModal} borderColor={highlightColor} />
+            {!flat && <ActionPopupIndicator visible={needToShowAnInteractionModal} borderColor={highlightColor} />}
         </TouchableOpacity>
     )
 }
 
+const FLAT_HIT_SLOP = { top: 10, bottom: 10, left: 14, right: 6 }
+
 const localStyles = StyleSheet.create({
-    // 24px box, 20px title line: centred on the first line.
+    // As high as a title line, so it is centred on the first one.
     flatCheckBox: {
-        marginTop: -2,
+        marginTop: 0,
     },
     checkBox: {
         marginTop: 8,

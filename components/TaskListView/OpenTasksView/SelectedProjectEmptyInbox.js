@@ -1,9 +1,9 @@
 import React from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
-import { useSelector } from 'react-redux'
 
 import ModernImage from '../../../utils/ModernImage'
 import useProjectEmptyInboxCongratsCelebration from './projectEmptyInboxCongratsMotion'
+import { useLaterTasksAvailable } from '../../../hooks/useAvailabilityFromStart'
 
 /**
  * AT-2492 — the per-project "you cleared this project today" moment.
@@ -30,10 +30,7 @@ import useProjectEmptyInboxCongratsCelebration from './projectEmptyInboxCongrats
  * and it renders once per empty date section, so it is also the wrong place to enforce "once".
  */
 export default function SelectedProjectEmptyInbox({ projectId, instanceKey, celebrationRunId = 0 }) {
-    const thereAreLaterOpenTasksInProject = useSelector(state => state.thereAreLaterOpenTasks[projectId])
-    const thereAreLaterEmptyGoalsInProject = useSelector(state => state.thereAreLaterEmptyGoals[projectId])
-    const thereAreSomedayOpenTasksInProject = useSelector(state => state.thereAreSomedayOpenTasks[projectId])
-    const thereAreSomedayEmptyGoalsInProject = useSelector(state => state.thereAreSomedayEmptyGoals[projectId])
+    const laterTasksAvailable = useLaterTasksAvailable(projectId)
 
     // `celebrating` is false under reduced motion, under jest and whenever there is nothing to
     // celebrate, so it is the single condition for "animate the picture at all".
@@ -83,10 +80,7 @@ export default function SelectedProjectEmptyInbox({ projectId, instanceKey, cele
         <View
             style={[
                 localStyles.emptyInbox,
-                (thereAreLaterOpenTasksInProject ||
-                    thereAreLaterEmptyGoalsInProject ||
-                    thereAreSomedayOpenTasksInProject ||
-                    thereAreSomedayEmptyGoalsInProject) && {
+                laterTasksAvailable && {
                     marginTop: 32,
                 },
             ]}

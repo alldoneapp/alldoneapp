@@ -2,7 +2,7 @@ import React from 'react'
 import { useSelector } from 'react-redux'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
-import { flatListStyles, useFlatList } from '../flatList'
+import { flatListStyles, useFlatHeadingText, useFlatList } from '../flatList'
 
 import styles, { colors } from '../../styles/global'
 import TasksHelper from '../Utils/TasksHelper'
@@ -26,6 +26,7 @@ export default function SuggestedSection({
     instanceKey,
 }) {
     const flat = useFlatList()
+    const flatHeadingText = useFlatHeadingText()
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore[instanceKey])
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
     const doneMilestones = useSelector(state => state.doneMilestonesByProjectInTasks[projectId])
@@ -78,7 +79,7 @@ export default function SuggestedSection({
                 <View style={localStyles.centeredRow}>
                     <Image source={{ uri: photoURL }} style={localStyles.logo} />
                     <View style={{ marginLeft: 8 }}>
-                        <Text style={[styles.caption1, { color: colors.Text03 }]}>
+                        <Text style={[styles.caption1, { color: colors.Text03 }, flatHeadingText]}>
                             {translate('Suggested by')} {displayName?.split(' ')[0]}
                         </Text>
                     </View>

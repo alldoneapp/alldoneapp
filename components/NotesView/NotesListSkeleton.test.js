@@ -1,8 +1,19 @@
 import React from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, StyleSheet, View } from 'react-native'
+import { useSelector } from 'react-redux'
 import renderer, { act } from 'react-test-renderer'
 
 import NotesListSkeleton from './NotesListSkeleton'
+import { FlatGhostRow } from '../TaskListView/FlatGhosts'
+import {
+    FLAT_ROW_PADDING,
+    FLAT_STRIP_HEIGHT,
+    FLAT_STRIP_HEIGHT_DESKTOP,
+    FLAT_TITLE_LINE_HEIGHT,
+    flatListStyles,
+} from '../TaskListView/flatList'
+
+jest.mock('react-redux', () => ({ useSelector: jest.fn() }))
 
 jest.mock('../../i18n/TranslationService', () => ({
     translate: value => value,
@@ -34,29 +45,30 @@ describe('NotesListSkeleton', () => {
     it('renders one ghost per requested row and announces itself as busy', async () => {
         const tree = await render(<NotesListSkeleton rowCount={4} noteKeys={['a', 'b', 'c', 'd']} />)
 
-        expect(tree.root.findAllByProps({ testID: 'note-loading-skeleton-row' })).toHaveLength(4)
+        expect(tree.root.findAllByType(FlatGhostRow)).toHaveLength(4)
         expect(tree.root.findByProps({ testID: 'notes-list-loading-skeleton' }).props.accessibilityRole).toBe(
             'progressbar'
         )
     })
 
-    it('matches the real NotesItem row height so arriving notes do not shift the list', async () => {
+    it('has the height of a real row, so arriving notes do not shift the list', async () => {
         const tree = await render(<NotesListSkeleton rowCount={1} />)
         const row = tree.root.findByProps({ testID: 'note-loading-skeleton-row' })
-        const { paddingTop, paddingBottom } = row.props.style
-
-        // NotesItem declares maxHeight 92 = 8 padding + 24 title + 32 preview + 20 meta + 8.
-        // The ghost has to add up to the same number or every expansion nudges the page.
-        expect(paddingTop + paddingBottom).toBe(16)
+        // FlatObjectRow: a 22px title line, 2px, a 20px second line, and its padding.
+        const content = FLAT_TITLE_LINE_HEIGHT + 2 + flatListStyles.secondLine.lineHeight
+        expect(row.findByType(View).props.style.height).toBe(content + 2 * FLAT_ROW_PADDING)
     })
 
-    it('can reserve the real project-header height for progressive loading', async () => {
+    it.each([
+        [true, FLAT_STRIP_HEIGHT],
+        [false, FLAT_STRIP_HEIGHT_DESKTOP],
+    ])('reserves the strip of the project (phone: %s)', async (smallScreenNavigation, height) => {
+        useSelector.mockImplementation(selector => selector({ smallScreenNavigation }))
         const tree = await render(<NotesListSkeleton rowCount={3} showProjectHeader />)
         const header = tree.root.findByProps({ testID: 'notes-project-loading-skeleton-header' })
 
-        expect(header.props.style.height).toBe(56)
-        expect(tree.root.findByProps({ testID: 'notes-project-loading-skeleton-leading-edge' })).toBeTruthy()
-        expect(tree.root.findAllByProps({ testID: 'note-loading-skeleton-row' })).toHaveLength(3)
+        expect(StyleSheet.flatten(header.props.style).height).toBe(height)
+        expect(tree.root.findAllByType(FlatGhostRow)).toHaveLength(3)
     })
 
     it('drops the shimmer sweep when the user prefers reduced motion', async () => {

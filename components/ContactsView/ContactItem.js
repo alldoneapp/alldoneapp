@@ -10,10 +10,10 @@ import SVGGenericUser from '../../assets/svg/SVGGenericUser'
 import ProjectHelper from '../SettingsView/ProjectsSettings/ProjectHelper'
 import ContactsHelper, { PHOTO_SIZE_50 } from './Utils/ContactsHelper'
 import ContactPhoto from './ContactPhoto'
+import FlatContactRow, { getContactEditedText } from './FlatContactRow'
 import Backend from '../../utils/BackendBridge'
 import BacklinksTag from '../Tags/BacklinksTag'
 import ContactCommentsWrapper from '../Tags/ContactCommentsWrapper'
-import moment from 'moment'
 import PrivacyTag from '../Tags/PrivacyTag'
 import { FEED_CONTACT_OBJECT_TYPE, FEED_USER_OBJECT_TYPE } from '../Feeds/Utils/FeedsConstants'
 import SocialText from '../UIControls/SocialText/SocialText'
@@ -21,7 +21,6 @@ import Icon from '../Icon'
 import Swipeable from 'react-native-gesture-handler/Swipeable'
 import { createSwipeCloseGuard } from '../../hooks/useSwipeCloseGuard'
 import NavigationService from '../../utils/NavigationService'
-import { getDateFormat, getTimeFormat } from '../UIComponents/FloatModals/DateFormatPickerModal'
 import SwipeNewTaskWrapper from '../NotesView/SwipeNewTaskWrapper'
 import { LINKED_OBJECT_TYPE_CONTACT } from '../../utils/LinkingHelper'
 import ObjectNoteTag from '../Tags/ObjectNoteTag'
@@ -71,6 +70,8 @@ export default class ContactItem extends Component {
     }
 
     componentDidMount() {
+        // The row of the flat list (AT-3448) does not show the backlinks, so it does not watch them.
+        if (this.props.flat) return
         const target = this.containerRef.current
         if (typeof IntersectionObserver === 'undefined' || !target) {
             this.startBacklinksWatcher()
@@ -206,7 +207,7 @@ export default class ContactItem extends Component {
             backlinkNoteObject,
             loggedUserId,
         } = this.state
-        const { projectIndex, contact: contactFromProps, isMember, inCommentPopup, onPress } = this.props
+        const { projectIndex, contact: contactFromProps, isMember, inCommentPopup, onPress, flat } = this.props
         const projectPrivacy = isMember ? ProjectHelper.getUserPrivacyInProject(projectIndex, contactFromProps) : null
         const contact = getContactPresentationData(contactFromProps, projectPrivacy)
 
@@ -249,13 +250,6 @@ export default class ContactItem extends Component {
         const highlightColor =
             inCommentPopup || contactHighlightColor.toLowerCase() === '#ffffff' ? backColor : backColorHighlight
         const usesCommentPopupBackground = inCommentPopup
-
-        const parseDate = date => {
-            if (Date.now() - date < 60000) {
-                return translate('Just now')
-            }
-            return `${translate('Edited')}: ${moment(date).format(`${getTimeFormat(true)} of ${getDateFormat()}`)}`
-        }
 
         const userInfo = getContactInfoPreview(
             !role && !company && !description
@@ -330,191 +324,210 @@ export default class ContactItem extends Component {
                     failOffsetY={[-5, 5]}
                     {...this.swipeCloseGuard}
                 >
-                    <TouchableOpacity
-                        onPress={blockOpen ? undefined : inCommentPopup ? onPress : this.onOpenDV}
-                        disabled={blockOpen}
-                        activeOpacity={blockOpen ? 1 : 0.5}
-                    >
-                        <Animated.View
-                            style={[
-                                localStyles.container,
-                                {
-                                    backgroundColor: highlightColor,
-                                    height: this.state.showTagsSummarizeArea ? 122 : 90,
-                                },
-                            ]}
-                        >
+                    {flat ? (
+                        <Animated.View style={{ backgroundColor: highlightColor }}>
                             <ProjectMoveIndicator object={contact} projectId={projectId} />
-                            <View style={localStyles.mainRow}>
-                                <View style={localStyles.avatarContainer}>
-                                    {contact.photoURL != null && contact.photoURL !== '' ? (
-                                        <ContactPhoto uri={contactPhotoURL50} style={localStyles.image} />
-                                    ) : (
-                                        <SVGGenericUser
-                                            width={48}
-                                            height={48}
-                                            svgid={`ci_p_${contact.uid}_${projectIndex}`}
-                                        />
-                                    )}
-                                </View>
+                            <FlatContactRow
+                                contact={contact}
+                                projectId={projectId}
+                                projectIndex={projectIndex}
+                                isMember={isMember}
+                                photoURL={contactPhotoURL50}
+                                info={userInfo}
+                                bgColor={highlightColor}
+                                onPress={this.onOpenDV}
+                                disabled={blockOpen}
+                            />
+                        </Animated.View>
+                    ) : (
+                        <TouchableOpacity
+                            onPress={blockOpen ? undefined : inCommentPopup ? onPress : this.onOpenDV}
+                            disabled={blockOpen}
+                            activeOpacity={blockOpen ? 1 : 0.5}
+                        >
+                            <Animated.View
+                                style={[
+                                    localStyles.container,
+                                    {
+                                        backgroundColor: highlightColor,
+                                        height: this.state.showTagsSummarizeArea ? 122 : 90,
+                                    },
+                                ]}
+                            >
+                                <ProjectMoveIndicator object={contact} projectId={projectId} />
+                                <View style={localStyles.mainRow}>
+                                    <View style={localStyles.avatarContainer}>
+                                        {contact.photoURL != null && contact.photoURL !== '' ? (
+                                            <ContactPhoto uri={contactPhotoURL50} style={localStyles.image} />
+                                        ) : (
+                                            <SVGGenericUser
+                                                width={48}
+                                                height={48}
+                                                svgid={`ci_p_${contact.uid}_${projectIndex}`}
+                                            />
+                                        )}
+                                    </View>
 
-                                <View style={localStyles.userData}>
-                                    <SocialText
-                                        showEllipsis
-                                        style={[
-                                            localStyles.name,
-                                            usesCommentPopupBackground && localStyles.textInCommentPopup,
-                                        ]}
-                                        numberOfLines={1}
-                                        bgColor={
-                                            contactHighlightColor.toLowerCase() !== '#ffffff'
-                                                ? backColorHighlight
-                                                : backColor
-                                        }
-                                        projectId={projectId}
-                                    >
-                                        {contact.displayName}
-                                    </SocialText>
+                                    <View style={localStyles.userData}>
+                                        <SocialText
+                                            showEllipsis
+                                            style={[
+                                                localStyles.name,
+                                                usesCommentPopupBackground && localStyles.textInCommentPopup,
+                                            ]}
+                                            numberOfLines={1}
+                                            bgColor={
+                                                contactHighlightColor.toLowerCase() !== '#ffffff'
+                                                    ? backColorHighlight
+                                                    : backColor
+                                            }
+                                            projectId={projectId}
+                                        >
+                                            {contact.displayName}
+                                        </SocialText>
 
-                                    {!!userInfo && (
+                                        {!!userInfo && (
+                                            <Text
+                                                style={[
+                                                    localStyles.description,
+                                                    usesCommentPopupBackground &&
+                                                        localStyles.secondaryTextInCommentPopup,
+                                                ]}
+                                                numberOfLines={1}
+                                            >
+                                                {userInfo}
+                                            </Text>
+                                        )}
+
                                         <Text
                                             style={[
-                                                localStyles.description,
+                                                styles.caption2,
+                                                localStyles.updatedInfo,
                                                 usesCommentPopupBackground && localStyles.secondaryTextInCommentPopup,
                                             ]}
                                             numberOfLines={1}
                                         >
-                                            {userInfo}
+                                            {getContactEditedText(contact.lastEditionDate)}
                                         </Text>
-                                    )}
+                                    </View>
 
-                                    <Text
-                                        style={[
-                                            styles.caption2,
-                                            localStyles.updatedInfo,
-                                            usesCommentPopupBackground && localStyles.secondaryTextInCommentPopup,
-                                        ]}
-                                        numberOfLines={1}
-                                    >
-                                        {parseDate(contact.lastEditionDate)}
-                                    </Text>
+                                    <View style={localStyles.buttonSection}>
+                                        {showSummarizeTag ? (
+                                            <TaskSummarizeTags
+                                                amountTags={amountTags}
+                                                onPress={this.toggleShowTagsSummarizeArea}
+                                            />
+                                        ) : (
+                                            <>
+                                                {!isMember && contact.contactStatusId && (
+                                                    <ContactStatusTag
+                                                        projectId={projectId}
+                                                        contactStatusId={contact.contactStatusId}
+                                                        contact={contact}
+                                                    />
+                                                )}
+                                                {isMember && <MemberTag />}
+                                                {(contact.noteId ||
+                                                    (contact.noteIdsByProject &&
+                                                        contact.noteIdsByProject[projectId])) && (
+                                                    <ObjectNoteTag
+                                                        objectId={contact.uid}
+                                                        objectType="contacts"
+                                                        projectId={projectId}
+                                                        style={{ marginLeft: 8 }}
+                                                    />
+                                                )}
+                                                {backlinksCount > 0 && (
+                                                    <BacklinksTag
+                                                        object={contact}
+                                                        objectType={LINKED_OBJECT_TYPE_CONTACT}
+                                                        projectId={projectId}
+                                                        style={{ marginLeft: 8 }}
+                                                        backlinksCount={backlinksCount}
+                                                        backlinkObject={backlinkObject}
+                                                    />
+                                                )}
+
+                                                {contact.isPrivate && (
+                                                    <PrivacyTag
+                                                        projectId={projectId}
+                                                        object={contact}
+                                                        objectType={
+                                                            isMember ? FEED_USER_OBJECT_TYPE : FEED_CONTACT_OBJECT_TYPE
+                                                        }
+                                                        style={{ marginLeft: 8 }}
+                                                        disabled={!loggedUserCanUpdateObject}
+                                                    />
+                                                )}
+
+                                                {!!commentsData && !inCommentPopup && (
+                                                    <ContactCommentsWrapper
+                                                        commentsData={commentsData}
+                                                        projectId={projectId}
+                                                        contact={contact}
+                                                        isMember={isMember}
+                                                    />
+                                                )}
+                                            </>
+                                        )}
+                                    </View>
                                 </View>
 
-                                <View style={localStyles.buttonSection}>
-                                    {showSummarizeTag ? (
-                                        <TaskSummarizeTags
-                                            amountTags={amountTags}
-                                            onPress={this.toggleShowTagsSummarizeArea}
-                                        />
-                                    ) : (
-                                        <>
-                                            {!isMember && contact.contactStatusId && (
-                                                <ContactStatusTag
-                                                    projectId={projectId}
-                                                    contactStatusId={contact.contactStatusId}
-                                                    contact={contact}
-                                                />
-                                            )}
-                                            {isMember && <MemberTag />}
-                                            {(contact.noteId ||
-                                                (contact.noteIdsByProject && contact.noteIdsByProject[projectId])) && (
-                                                <ObjectNoteTag
-                                                    objectId={contact.uid}
-                                                    objectType="contacts"
-                                                    projectId={projectId}
-                                                    style={{ marginLeft: 8 }}
-                                                />
-                                            )}
-                                            {backlinksCount > 0 && (
-                                                <BacklinksTag
-                                                    object={contact}
-                                                    objectType={LINKED_OBJECT_TYPE_CONTACT}
-                                                    projectId={projectId}
-                                                    style={{ marginLeft: 8 }}
-                                                    backlinksCount={backlinksCount}
-                                                    backlinkObject={backlinkObject}
-                                                />
-                                            )}
+                                {showSummarizeTag && this.state.showTagsSummarizeArea && (
+                                    <View style={localStyles.expandedTagsContainer}>
+                                        {!isMember && contact.contactStatusId && (
+                                            <ContactStatusTag
+                                                projectId={projectId}
+                                                contactStatusId={contact.contactStatusId}
+                                                contact={contact}
+                                                style={{ marginLeft: 8 }}
+                                            />
+                                        )}
+                                        {isMember && <MemberTag style={{ marginLeft: 8 }} />}
+                                        {(contact.noteId ||
+                                            (contact.noteIdsByProject && contact.noteIdsByProject[projectId])) && (
+                                            <ObjectNoteTag
+                                                objectId={contact.uid}
+                                                objectType="contacts"
+                                                projectId={projectId}
+                                                style={{ marginLeft: 8 }}
+                                            />
+                                        )}
+                                        {backlinksCount > 0 && (
+                                            <BacklinksTag
+                                                object={contact}
+                                                objectType={LINKED_OBJECT_TYPE_CONTACT}
+                                                projectId={projectId}
+                                                style={{ marginLeft: 8 }}
+                                                backlinksCount={backlinksCount}
+                                                backlinkObject={backlinkObject}
+                                            />
+                                        )}
 
-                                            {contact.isPrivate && (
-                                                <PrivacyTag
-                                                    projectId={projectId}
-                                                    object={contact}
-                                                    objectType={
-                                                        isMember ? FEED_USER_OBJECT_TYPE : FEED_CONTACT_OBJECT_TYPE
-                                                    }
-                                                    style={{ marginLeft: 8 }}
-                                                    disabled={!loggedUserCanUpdateObject}
-                                                />
-                                            )}
+                                        {contact.isPrivate && (
+                                            <PrivacyTag
+                                                projectId={projectId}
+                                                object={contact}
+                                                objectType={isMember ? FEED_USER_OBJECT_TYPE : FEED_CONTACT_OBJECT_TYPE}
+                                                style={{ marginLeft: 8 }}
+                                                disabled={!loggedUserCanUpdateObject}
+                                            />
+                                        )}
 
-                                            {!!commentsData && !inCommentPopup && (
-                                                <ContactCommentsWrapper
-                                                    commentsData={commentsData}
-                                                    projectId={projectId}
-                                                    contact={contact}
-                                                    isMember={isMember}
-                                                />
-                                            )}
-                                        </>
-                                    )}
-                                </View>
-                            </View>
-
-                            {showSummarizeTag && this.state.showTagsSummarizeArea && (
-                                <View style={localStyles.expandedTagsContainer}>
-                                    {!isMember && contact.contactStatusId && (
-                                        <ContactStatusTag
-                                            projectId={projectId}
-                                            contactStatusId={contact.contactStatusId}
-                                            contact={contact}
-                                            style={{ marginLeft: 8 }}
-                                        />
-                                    )}
-                                    {isMember && <MemberTag style={{ marginLeft: 8 }} />}
-                                    {(contact.noteId ||
-                                        (contact.noteIdsByProject && contact.noteIdsByProject[projectId])) && (
-                                        <ObjectNoteTag
-                                            objectId={contact.uid}
-                                            objectType="contacts"
-                                            projectId={projectId}
-                                            style={{ marginLeft: 8 }}
-                                        />
-                                    )}
-                                    {backlinksCount > 0 && (
-                                        <BacklinksTag
-                                            object={contact}
-                                            objectType={LINKED_OBJECT_TYPE_CONTACT}
-                                            projectId={projectId}
-                                            style={{ marginLeft: 8 }}
-                                            backlinksCount={backlinksCount}
-                                            backlinkObject={backlinkObject}
-                                        />
-                                    )}
-
-                                    {contact.isPrivate && (
-                                        <PrivacyTag
-                                            projectId={projectId}
-                                            object={contact}
-                                            objectType={isMember ? FEED_USER_OBJECT_TYPE : FEED_CONTACT_OBJECT_TYPE}
-                                            style={{ marginLeft: 8 }}
-                                            disabled={!loggedUserCanUpdateObject}
-                                        />
-                                    )}
-
-                                    {!!commentsData && !inCommentPopup && (
-                                        <ContactCommentsWrapper
-                                            commentsData={commentsData}
-                                            projectId={projectId}
-                                            contact={contact}
-                                            isMember={isMember}
-                                            style={{ marginLeft: 8 }}
-                                        />
-                                    )}
-                                </View>
-                            )}
-                        </Animated.View>
-                    </TouchableOpacity>
+                                        {!!commentsData && !inCommentPopup && (
+                                            <ContactCommentsWrapper
+                                                commentsData={commentsData}
+                                                projectId={projectId}
+                                                contact={contact}
+                                                isMember={isMember}
+                                                style={{ marginLeft: 8 }}
+                                            />
+                                        )}
+                                    </View>
+                                )}
+                            </Animated.View>
+                        </TouchableOpacity>
+                    )}
                 </Swipeable>
 
                 <SwipeNewTaskWrapper

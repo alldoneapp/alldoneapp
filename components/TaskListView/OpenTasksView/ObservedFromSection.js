@@ -2,7 +2,7 @@ import React from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
-import { flatListStyles, useFlatList } from '../flatList'
+import { flatListStyles, useFlatHeadingText, useFlatList } from '../flatList'
 
 import styles, { colors } from '../../styles/global'
 import Avatar from '../../Avatar'
@@ -49,6 +49,7 @@ export default function ObservedFromSection({
     projectIndex,
 }) {
     const flat = useFlatList()
+    const flatHeadingText = useFlatHeadingText()
     const dispatch = useDispatch()
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore[instanceKey])
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
@@ -127,7 +128,7 @@ export default function ObservedFromSection({
                     <Avatar avatarId={assigneeId} reviewerPhotoURL={owner.photoURL} borderSize={0} />
                     <View style={localStyles.textContainer}>
                         <SocialText
-                            style={[styles.caption1, { color: colors.Text03 }]}
+                            style={[styles.caption1, { color: colors.Text03 }, flatHeadingText]}
                             numberOfLines={1}
                             projectId={projectId}
                             inFeedComment={true}

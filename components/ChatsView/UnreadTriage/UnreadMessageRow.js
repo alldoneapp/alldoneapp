@@ -4,6 +4,13 @@ import moment from 'moment'
 
 import styles, { colors } from '../../styles/global'
 import Icon from '../../Icon'
+import {
+    FLAT_AVATAR_GAP,
+    FLAT_AVATAR_SIZE,
+    FLAT_ROW_INSET,
+    FLAT_ROW_PADDING,
+    flatListStyles,
+} from '../../TaskListView/flatList'
 import SocialText from '../../UIControls/SocialText/SocialText'
 import SVGGenericUser from '../../../assets/svg/SVGGenericUser'
 import { translate } from '../../../i18n/TranslationService'
@@ -30,7 +37,7 @@ import {
     shortenUnreadSummary,
 } from './unreadMessageTags'
 
-const AVATAR_SIZE = 32
+const AVATAR_SIZE = FLAT_AVATAR_SIZE
 
 // The row previews at most UNREAD_SUMMARY_CHARACTER_LIMIT characters (320, 160 on a phone) and ends
 // a longer message with "..." (AT-3106, decided 2026-11-18; see shortenUnreadSummary). The character
@@ -313,19 +320,16 @@ const localStyles = StyleSheet.create({
     row: {
         flexDirection: 'row',
         alignItems: 'flex-start',
-        paddingVertical: 8,
-        paddingLeft: 8,
-        paddingRight: 4,
-        // Unread is the red edge, as on the Anna activity cards (AT-3075).
-        borderLeftWidth: 3,
-        borderLeftColor: colors.UtilityRed200,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.Grey300,
+        // A row of the flat list (AT-3448): space instead of lines. Every row here is unread, so none
+        // is marked.
+        paddingVertical: FLAT_ROW_PADDING,
+        paddingLeft: FLAT_ROW_INSET,
+        paddingRight: 8,
     },
     leftColumn: {
-        width: 48,
+        width: FLAT_AVATAR_SIZE,
         alignItems: 'center',
-        marginRight: 8,
+        marginRight: FLAT_AVATAR_GAP,
     },
     avatar: {
         width: AVATAR_SIZE,
@@ -354,8 +358,7 @@ const localStyles = StyleSheet.create({
         minWidth: 0,
     },
     sender: {
-        ...styles.subtitle1,
-        color: colors.Text01,
+        ...flatListStyles.title,
     },
     // Without an object name the tag beside it always stays visible: a long sender ends at half the row.
     senderAlone: {

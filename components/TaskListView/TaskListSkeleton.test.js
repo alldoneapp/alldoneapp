@@ -1,9 +1,10 @@
 import React from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, StyleSheet } from 'react-native'
 import renderer, { act } from 'react-test-renderer'
 
 import TaskListSkeleton from './TaskListSkeleton'
 
+jest.mock('react-redux', () => ({ useSelector: selector => selector({ smallScreenNavigation: false }) }))
 jest.mock('../../i18n/TranslationService', () => ({
     translate: value => value,
 }))
@@ -62,7 +63,9 @@ describe('TaskListSkeleton', () => {
             await Promise.resolve()
         })
 
-        expect(tree.root.findByProps({ testID: 'task-project-loading-skeleton-header' }).props.style.height).toBe(56)
+        // As high as the strip it is replaced by.
+        const header = tree.root.findByProps({ testID: 'task-project-loading-skeleton-header' })
+        expect(StyleSheet.flatten(header.props.style).height).toBe(48)
         expect(tree.root.findByProps({ testID: 'task-project-loading-skeleton-leading-edge' })).toBeTruthy()
         expect(tree.root.findAllByProps({ testID: 'task-loading-skeleton-row' })).toHaveLength(2)
     })

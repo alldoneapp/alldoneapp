@@ -2,11 +2,16 @@
  * @jest-environment jsdom
  */
 
-import { getChatsAmountQueryLimit, watchChatsAmount, unwatchChatsAmount } from './chatNumbers'
+import { getCountFromServer } from 'firebase/firestore'
+
+import { getChatsAmount, getChatsAmountQueryLimit, watchChatsAmount, unwatchChatsAmount } from './chatNumbers'
+import { isBrowserOffline } from '../../connectionState'
 import { getDb, globalWatcherUnsub } from '../firestore'
 import store from '../../../redux/store'
 import { ALL_TAB, FOLLOWED_TAB } from '../../../components/Feeds/Utils/FeedsConstants'
 
+jest.mock('firebase/firestore', () => ({ getCountFromServer: jest.fn() }))
+jest.mock('../../connectionState', () => ({ isBrowserOffline: jest.fn(() => false) }))
 jest.mock('../firestore', () => ({ getDb: jest.fn(), globalWatcherUnsub: {} }))
 jest.mock('../../../redux/store', () => ({
     __esModule: true,
@@ -140,5 +145,31 @@ describe('watchChatsAmount', () => {
         const handleError = query.onSnapshot.mock.calls[0][1]
         handleError({ code: 'permission-denied' })
         expect(callback).toHaveBeenCalledWith(0)
+    })
+})
+
+describe('getChatsAmount', () => {
+    beforeEach(() => {
+        store.getState.mockReturnValue({ loggedUser: { uid: LOGGED_USER_ID, isAnonymous: false } })
+        getCountFromServer.mockReset()
+        isBrowserOffline.mockReturnValue(false)
+    })
+
+    it('counts on the server with the tab own access filter, without loading a chat', async () => {
+        const { query, collection } = setupDb()
+        query._delegate = 'delegate'
+        getCountFromServer.mockResolvedValue({ data: () => ({ count: 47 }) })
+
+        await expect(getChatsAmount('project-1', FOLLOWED_TAB)).resolves.toBe(47)
+        expect(collection).toHaveBeenCalledWith('chatObjects/project-1/chats')
+        expect(query.where).toHaveBeenCalledTimes(1)
+        expect(getCountFromServer).toHaveBeenCalledWith('delegate')
+        expect(query.onSnapshot).not.toHaveBeenCalled()
+    })
+
+    it('fails fast offline', async () => {
+        isBrowserOffline.mockReturnValue(true)
+        await expect(getChatsAmount('project-1', ALL_TAB)).rejects.toMatchObject({ code: 'offline' })
+        expect(getCountFromServer).not.toHaveBeenCalled()
     })
 })

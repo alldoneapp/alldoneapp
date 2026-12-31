@@ -11,7 +11,7 @@ import SharedHelper from '../../utils/SharedHelper'
 import WrapperTaskParentGoalModal from '../UIComponents/FloatModals/TaskParentGoalModal/WrapperTaskParentGoalModal'
 import { translate } from '../../i18n/TranslationService'
 import { useTaskHierarchy } from './TaskHierarchy'
-import { useFlatList } from './flatList'
+import { FLAT_LEADING_WIDTH, useFlatList } from './flatList'
 
 function AddTask({
     isSubtask,
@@ -70,7 +70,11 @@ function AddTask({
                             onLongPress={onCheckboxPress}
                             disabled={!accessGranted || disabled}
                         >
-                            <Icon name={'plus-square'} size={24} color={colors.Primary100} />
+                            <Icon
+                                name={'plus-square'}
+                                size={flat ? FLAT_LEADING_WIDTH : 24}
+                                color={colors.Primary100}
+                            />
                         </TouchableOpacity>
 
                         <View

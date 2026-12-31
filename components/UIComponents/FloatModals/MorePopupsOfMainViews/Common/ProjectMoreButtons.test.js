@@ -9,6 +9,7 @@ import GoalMoreButton from '../Goals/GoalMoreButton'
 import NoteMoreButton from '../Notes/NoteMoreButton'
 import ContactMoreButton from '../Contacts/ContactMoreButton'
 import ChatsMoreButton from '../Chats/ChatsMoreButton'
+import { markMessagesAsRead } from '../../../../../utils/backends/Chats/chatsComments'
 
 const mockState = {
     currentUser: { uid: 'user-1' },
@@ -76,4 +77,12 @@ describe('main-view project menus', () => {
         expect(findOpenProject(tree).props).toMatchObject({ projectId, shortcut: '1' })
         expect(tree.root.findByType('CopyLinkModalItem').props.shortcut).toBe('2')
     })
+})
+
+it("marks only its own project as read from a project's ⋮ (AT-3448)", () => {
+    const tree = renderer.create(<ChatsMoreButton projectId="project-a" projectIndex={0} />)
+    const item = tree.root.findAllByType('ModalItem').find(node => node.props.text === 'Mark all unread as read')
+    item.props.onPress({ preventDefault: jest.fn(), stopPropagation: jest.fn() })
+    expect(markMessagesAsRead).toHaveBeenCalledTimes(1)
+    expect(markMessagesAsRead.mock.calls[0]).toContain('project-a')
 })

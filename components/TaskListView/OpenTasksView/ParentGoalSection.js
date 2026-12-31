@@ -25,7 +25,7 @@ import {
     taskHierarchyStyles,
     TaskHierarchyGoalOutline,
 } from '../TaskHierarchy'
-import { useFlatList } from '../flatList'
+import { flatListStyles, useFlatList } from '../flatList'
 
 export default function ParentGoalSection({
     projectId,
@@ -146,6 +146,7 @@ export default function ParentGoalSection({
             onLayout={sectionExitMotion.onSectionLayout}
             style={[
                 containerStyle,
+                flat && flatListStyles.group,
                 taskHierarchy && taskHierarchyStyles.group,
                 taskHierarchy && taskHierarchyStyles.goalGroup,
                 taskHierarchy && projectBorderColor && { borderColor: projectBorderColor },

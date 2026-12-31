@@ -1,13 +1,15 @@
 import React from 'react'
 import { View } from 'react-native'
 import NotesItem from './NotesItem'
+import { flatListStyles, useFlatEditorStyle } from '../TaskListView/flatList'
 import { isSomeEditOpen } from './NotesHelper'
 import DismissibleItem from '../UIComponents/DismissibleItem'
 import EditNote from './EditNote'
 
 export default function NotesSticky({ fStickyNotes, inAllProjects, dismissibleRefs, project }) {
+    const editorStyle = useFlatEditorStyle()
     return fStickyNotes.length > 0 && !inAllProjects ? (
-        <View style={{ marginTop: 8 }}>
+        <View style={flatListStyles.group}>
             {fStickyNotes.map(stickyNote => (
                 <DismissibleItem
                     key={stickyNote.id}
@@ -25,6 +27,7 @@ export default function NotesSticky({ fStickyNotes, inAllProjects, dismissibleRe
                     }
                     modalComponent={
                         <EditNote
+                            style={editorStyle}
                             formType={'edit'}
                             project={project}
                             projectId={project.id}

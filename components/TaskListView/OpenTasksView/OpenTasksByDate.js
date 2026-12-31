@@ -15,6 +15,7 @@ import { AssistantScheduleRows } from './OpenTaskViewForAssistants/AssistantSche
 import WorkflowTaskCreator from './OpenTaskViewForAssistants/WorkflowTaskCreator'
 import TaskListSkeleton from '../TaskListSkeleton'
 import { useIsUserEditing } from '../../../utils/editingGuard'
+import { useLaterTasksAvailable } from '../../../hooks/useAvailabilityFromStart'
 
 export default function OpenTasksByDate({
     projectId,
@@ -51,8 +52,9 @@ export default function OpenTasksByDate({
             ]
     )
 
-    const thereAreLaterOpenTasksInProject = useSelector(state => state.thereAreLaterOpenTasks[projectId])
-    const thereAreLaterEmptyGoalsInProject = useSelector(state => state.thereAreLaterEmptyGoals[projectId])
+    // There from the first render, before the server check: it must not push the list down later.
+    // Not in an assistant's profile, where nothing may ever ask.
+    const laterTasksAvailable = useLaterTasksAvailable(projectId, !assistantProfileMode)
     const thereAreSomedayOpenTasksInProject = useSelector(state => state.thereAreSomedayOpenTasks[projectId])
     const thereAreSomedayEmptyGoalsInProject = useSelector(state => state.thereAreSomedayEmptyGoals[projectId])
     const initialLoadingEndOpenTasks = useSelector(state =>
@@ -96,12 +98,7 @@ export default function OpenTasksByDate({
         : !laterTasksExpanded // In Selected Project: show if not expanded
 
     const showTopShowMoreButton =
-        isLastVisibleDate &&
-        (thereAreLaterOpenTasksInProject ||
-            thereAreLaterEmptyGoalsInProject ||
-            thereAreSomedayOpenTasksInProject ||
-            thereAreSomedayEmptyGoalsInProject) &&
-        (inSelectedProject || shouldShowButtonInCurrentExpandState)
+        isLastVisibleDate && laterTasksAvailable && (inSelectedProject || shouldShowButtonInCurrentExpandState)
 
     const showMiddleContractShowMoreButton =
         dateFormated === lastFormatedDate && laterTasksExpanded && !somedayTasksExpanded

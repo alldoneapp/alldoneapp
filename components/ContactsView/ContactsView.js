@@ -4,7 +4,6 @@ import { StyleSheet, View } from 'react-native'
 import { orderBy, sortBy } from 'lodash'
 import { useSelector, useDispatch } from 'react-redux'
 
-import ContactsHeader from './ContactsHeader'
 import ContactListByProject from './ContactListByProject'
 import { ALL_PROJECTS_INDEX, checkIfSelectedAllProjects } from '../SettingsView/ProjectsSettings/ProjectHelper'
 import { setNavigationRoute } from '../../redux/actions'
@@ -57,8 +56,8 @@ function DeferredContactsProject({ projectId, revealed, observe, onNearViewport,
     }, [isNearViewport, observe, onNearViewport, projectId])
 
     return (
-        <View ref={placeholderRef} style={!revealed && localStyles.deferredProjectReveal}>
-            {revealed ? children : observe ? <ContactsListSkeleton rowCount={3} /> : null}
+        <View ref={placeholderRef} style={!revealed && !observe && localStyles.deferredProjectReveal}>
+            {revealed ? children : observe ? <ContactsListSkeleton rowCount={3} showProjectHeader /> : null}
         </View>
     )
 }
@@ -456,11 +455,6 @@ export default function ContactsView() {
         >
             {inAllProjects && <AllProjectsLine showActions={false} bottomSpacing={8} />}
             {inAllProjects && <AllProjectsAssistantLine />}
-            {inAllProjects && (
-                <ContactsHeader
-                    contactAmount={contactsActiveTab === FOLLOWED_TAB ? followedContactsAmount : contactsAmount}
-                />
-            )}
             {inAllProjects && <ContactStatusFiltersView projectContacts={projectContacts} />}
 
             <HashtagFiltersView />

@@ -1,14 +1,16 @@
 import React from 'react'
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, Text, TouchableOpacity } from 'react-native'
+import { useSelector } from 'react-redux'
 
 import styles, { colors } from '../../../styles/global'
 import { translate } from '../../../../i18n/TranslationService'
 import HeaderPickerArrow from '../HeaderPickerArrow'
 
 export default function AllProjectsButton({ onPress }) {
+    const mobile = useSelector(state => state.smallScreenNavigation)
     return (
         <TouchableOpacity style={localStyles.titleContainer} onPress={onPress} accessible={false}>
-            <Text style={localStyles.text} numberOfLines={1}>
+            <Text style={[localStyles.text, mobile && localStyles.textMobile]} numberOfLines={1}>
                 {translate('All projects')}
             </Text>
             <HeaderPickerArrow />
@@ -28,7 +30,12 @@ const localStyles = StyleSheet.create({
     },
     text: {
         ...styles.subtitle1,
+        fontSize: 20,
+        lineHeight: 28,
         color: colors.Text01,
         flexShrink: 1,
+    },
+    textMobile: {
+        fontSize: 18,
     },
 })

@@ -124,9 +124,10 @@ describe.each([
         const rowStyle = StyleSheet.flatten(rowNode.props.style)
         HEIGHT_CAPS.forEach(key => expect(rowStyle[key]).toBeUndefined())
         expect(rowStyle.overflow).not.toBe('hidden')
-        // The separator and the unread edge stay on the row, whatever its height.
-        expect(rowStyle.borderBottomWidth).toBe(1)
-        expect(rowStyle.borderLeftWidth).toBe(3)
+        // AT-3448: a row of the flat list, separated by space and not by lines.
+        expect(rowStyle.borderBottomWidth).toBeUndefined()
+        expect(rowStyle.borderLeftWidth).toBeUndefined()
+        expect(rowStyle.paddingVertical).toBe(12)
     })
 
     it('lets a word wider than the column break instead of overflowing', () => {

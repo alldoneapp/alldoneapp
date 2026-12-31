@@ -19,8 +19,7 @@ export const hasLoadingAssistantMessage = (
 // that comment owns progress (including terminal failure/cancellation) and the local placeholder
 // must get out of the way, even if the comment has no text yet.
 export const hasAssistantReplyToPendingSend = (messages, pending, isAssistant) =>
-    !!pending &&
-    messages.some(message => message?.creatorId === pending.assistantId || isAssistant(message?.creatorId))
+    !!pending && messages.some(message => message?.creatorId === pending.assistantId || isAssistant(message?.creatorId))
 
 export const shouldShowAssistantScrollIndicator = (smallScreenNavigation, assistantResponseIsLoading) =>
     !smallScreenNavigation || !assistantResponseIsLoading

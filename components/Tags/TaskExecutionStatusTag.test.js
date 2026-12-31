@@ -279,3 +279,21 @@ describe('answering from the "Waiting for you" chip (AT-3244)', () => {
         })
     })
 })
+
+it('leaves "Working" to the row in the flat list, and still shows every other state (AT-3448)', () => {
+    const onActiveChange = jest.fn()
+    const render = task => {
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <TaskExecutionStatusTag projectId="project-1" task={task} onActiveChange={onActiveChange} />
+            )
+        })
+        return tree
+    }
+    expect(render(run('running')).toJSON()).toBeNull()
+    expect(onActiveChange).toHaveBeenLastCalledWith(true)
+
+    expect(textsOf(render(run('failed')))).toEqual(['Needs attention'])
+    expect(onActiveChange).toHaveBeenLastCalledWith(false)
+})

@@ -4626,5 +4626,15 @@
     "flatList milestone today date": "Milestone today, {{date}}",
     "flatList milestone overdue date": "Milestone overdue, {{date}}",
     "flatList open tasks": "{{count}} open tasks",
-    "flatList open tasks one": "1 open task"
+    "flatList open tasks one": "1 open task",
+    "flatList AI step": "AI step",
+    "flatList AI working": "AI at work",
+    "flatList overdue": "overdue",
+    "flatList show more": "Show more",
+    "flatList show less": "Show less",
+    "flatList new note": "New note",
+    "flatList new contact": "New contact",
+    "flatList no content": "No content yet",
+    "flatList private note": "Private note",
+    "flatList all wiki pages": "All {{count}} pages"
 }

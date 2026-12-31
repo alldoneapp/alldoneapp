@@ -30,6 +30,7 @@ jest.mock('../../URLSystem/Artifacts/URLsArtifacts', () => ({ __esModule: true, 
 jest.mock('../../redux/actions', () => ({ setNavigationRoute: jest.fn() }))
 jest.mock('react-redux', () => ({ useDispatch: () => jest.fn(), useSelector: () => undefined }))
 jest.mock('../Icon', () => () => null)
+jest.mock('../TaskListView/Header/AllProjectsLine/AllProjectsLine', () => 'AllProjectsLine')
 jest.mock('../UIComponents/FloatModals/DateFormatPickerModal', () => ({
     getDateFormat: () => 'DD.MM.YYYY',
     getTimeFormat: () => 'HH:mm',

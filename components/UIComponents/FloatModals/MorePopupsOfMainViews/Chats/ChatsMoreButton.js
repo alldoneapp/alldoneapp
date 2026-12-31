@@ -10,13 +10,11 @@ import OpenInNewWindowModalItem from '../Common/OpenInNewWindowModalItem'
 import OpenProjectModalItem from '../Common/OpenProjectModalItem'
 import { markMessagesAsRead } from '../../../../../utils/backends/Chats/chatsComments'
 import { runWithLastUnreadRedirect } from '../../../../ChatsView/lastUnreadRedirect'
-import { checkIfSelectedAllProjects } from '../../../../SettingsView/ProjectsSettings/ProjectHelper'
 import store from '../../../../../redux/store'
 
 export default function ChatsMoreButton({ projectId, userId, wrapperStyle, buttonStyle, disabled, iconSize }) {
     const contactsActiveTab = useSelector(state => state.contactsActiveTab)
     const chatsActiveTab = useSelector(state => state.chatsActiveTab)
-    const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
     const tab = contactsActiveTab === FOLLOWED_TAB ? 'followed' : 'all'
     const modalRef = useRef()
     const link = projectId
@@ -29,7 +27,9 @@ export default function ChatsMoreButton({ projectId, userId, wrapperStyle, butto
 
     const markRead = () => {
         let projectIdsToClear = [projectId]
-        if (checkIfSelectedAllProjects(selectedProjectIndex)) {
+        // A project's own menu clears that project only, also in All Projects (AT-3448): it replaced
+        // the project line's "mark as read" button.
+        if (!projectId) {
             const { loggedUser } = store.getState()
             const { realProjectIds, realTemplateProjectIds, realArchivedProjectIds } = loggedUser
 

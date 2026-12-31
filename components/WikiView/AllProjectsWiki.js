@@ -6,8 +6,9 @@ import Icon from '../Icon'
 import ProjectSection, { ProjectSectionBody } from '../TaskListView/ProjectSection'
 import ProjectHeader from '../TaskListView/Header/ProjectHeader'
 import { translate } from '../../i18n/TranslationService'
-import WikiIndex from './WikiIndex'
-import { useRecentKnowledgePages } from './useKnowledgeBase'
+import { FLAT_GROUP_GAP, FLAT_TITLE_INSET } from '../TaskListView/flatList'
+import WikiIndex, { WikiIndexSkeleton } from './WikiIndex'
+import { useKnowledgePagesAmount, useRecentKnowledgePages } from './useKnowledgeBase'
 import { openProjectWiki } from './wikiLinks'
 
 // How many of a project's newest pages All projects shows; the rest is one press away.
@@ -22,7 +23,8 @@ export function sortProjectsByNewestWikiPage(projects, newestByProjectId = {}) {
 }
 
 function ProjectWikiPreview({ project, onLoaded }) {
-    const { pages, loaded } = useRecentKnowledgePages(project.id, ALL_PROJECTS_WIKI_PREVIEW)
+    const { pages, amount: knownAmount, loaded } = useRecentKnowledgePages(project.id, ALL_PROJECTS_WIKI_PREVIEW)
+    const amount = useKnowledgePagesAmount(project.id, knownAmount, loaded)
 
     useEffect(() => {
         if (loaded) onLoaded(project.id, pages.length, pages[0]?.updatedAt || 0)
@@ -32,8 +34,8 @@ function ProjectWikiPreview({ project, onLoaded }) {
     if (!loaded || pages.length === 0) return null
 
     return (
-        <ProjectSection projectId={project.id} projectColor={project.color} selected style={localStyles.section}>
-            <ProjectHeader projectIndex={project.index} projectId={project.id} />
+        <ProjectSection projectId={project.id} projectColor={project.color} flat>
+            <ProjectHeader projectIndex={project.index} projectId={project.id} amount={amount} />
             <ProjectSectionBody>
                 <WikiIndex
                     pages={pages}
@@ -46,8 +48,11 @@ function ProjectWikiPreview({ project, onLoaded }) {
                     onPress={() => openProjectWiki(project.id)}
                     accessibilityRole="link"
                 >
-                    <Text style={localStyles.allPagesText}>{translate('All wiki pages')}</Text>
-                    <Icon name="chevron-right" size={16} color={colors.Primary100} />
+                    <Text style={localStyles.allPagesText}>
+                        {amount > 1
+                            ? translate('flatList all wiki pages', { count: amount })
+                            : translate('All wiki pages')}
+                    </Text>
                 </TouchableOpacity>
             </ProjectSectionBody>
         </ProjectSection>
@@ -79,9 +84,9 @@ export default function AllProjectsWiki({ projects }) {
                 <ProjectWikiPreview key={project.id} project={project} onLoaded={onLoaded} />
             ))}
             {!allLoaded && total === 0 && (
-                <Text testID="wiki-all-projects-loading" style={localStyles.status}>
-                    {translate('Loading wiki')}
-                </Text>
+                <View testID="wiki-all-projects-loading">
+                    <WikiIndexSkeleton />
+                </View>
             )}
             {allLoaded && total === 0 && (
                 <View testID="wiki-all-projects-empty" style={localStyles.emptyState}>
@@ -95,26 +100,20 @@ export default function AllProjectsWiki({ projects }) {
 }
 
 const localStyles = StyleSheet.create({
-    section: {
-        marginBottom: 32,
-    },
+    // In line with the titles, and as close to them as "Show more" is (ShowMoreButton).
     allPages: {
-        flexDirection: 'row',
-        alignItems: 'center',
         alignSelf: 'flex-start',
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        marginTop: 4,
+        justifyContent: 'center',
+        height: 44,
+        paddingLeft: FLAT_TITLE_INSET,
+        marginTop: -FLAT_GROUP_GAP,
+        marginBottom: FLAT_GROUP_GAP,
     },
     allPagesText: {
-        ...styles.subtitle2,
+        ...styles.body2,
+        fontSize: 14,
+        letterSpacing: 0,
         color: colors.Primary100,
-        marginRight: 4,
-    },
-    status: {
-        ...styles.caption2,
-        color: colors.Text03,
-        marginTop: 16,
     },
     emptyState: {
         alignItems: 'center',

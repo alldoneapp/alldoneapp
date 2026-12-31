@@ -571,16 +571,39 @@ with 8px gaps (12px after open) plus Save: 350px. react-native-web Views default
 
 ## The flat list (AT-3448, 2026-12-31)
 
-Task boards (Open, Done, Pending) and the goals view show a project as a coloured strip with its rows
-directly on the page: no cards, no frames, 1px dividers. A goal has its progress as a ring in the column
-where tasks have their checkbox. `ProjectSection flat` turns it on and provides `FlatListContext`
-(`components/TaskListView/flatList.js`, with the shared insets, colours and styles). Notes, Chats,
-Contacts, Wiki, Artifacts and the timeline in an assistant's profile keep the cards.
+Every list view (Tasks, Goals, Notes, Contacts, Chats, Artifacts, Wiki) shows a project as a coloured strip
+with its rows directly on the page: no cards, no frames, no dividers. `ProjectSection flat` turns it on and
+provides `FlatListContext` (`components/TaskListView/flatList.js`, with the shared insets, colours and
+styles). Global search, the Updates page and the timeline in an assistant's profile keep the cards.
+
+Decided with the user from mockups ("Variant B, the goal as a quiet heading"):
+
+- **What groups is small, what is grouped is normal.** A goal, "General tasks", a milestone and a day are the
+  same `FlatHeading`: 14px, normal weight, the project's colour, darkened until it is readable. General tasks
+  differ from a goal only in the icon instead of the ring. Rows are 16px, normal weight, `Text01`. Nothing in
+  a list is bold except the project's name. 0 % is not shown.
+- **Distances say the rank**: 64px above a project, 40 above a heading, 24 above a row, 16 from a heading to
+  its first row. They come from `flatListStyles` (`body`, `group`, the row padding); wrap every group of rows
+  in `flatListStyles.group` and add no margins of your own. `browser-tests/at3448` measures them.
+- **The focus task has an outline around the whole task**, no fill and no bar.
+- **Workflow signs never stand out more than a normal task** (`FlatStepBox`): the same grey box with a small
+  arrow (next step is an AI), a turning arc (AI at work) or clock hands (someone else's turn), and the words
+  in the info line. No corner dot. `TaskExecutionStatusTag` reports "active" through `onActiveChange` and
+  leaves that chip out; "Waiting for you", "Queued", "Needs attention" and "Paused" stay chips.
+- **Rows of the other areas are `FlatObjectRow`**: icon or 40px picture, title, one grey line, one thing at the
+  right. Text goes through `FlatText`: without links or mentions it is one plain text with a real "…";
+  `SocialText` lays each word out on its own and covers the rest with dots. Adding is the "+" in the strip
+  (`FlatStripButton`), the number beside the name comes from `ProjectHeader amount`.
+- **"Later tasks", "later goals" and "Show more" are there from the start** (`useAvailabilityFromStart`): while
+  the server has not answered, the last answer counts (`utils/rememberedAvailability.js`), so the list below
+  does not jump. Ghosts (`FlatGhosts`, `TaskListSkeleton`) have the size of what replaces them.
+
+How it works, and what to watch for:
 
 - **The context reaches popups.** React context passes through portals, so the comment popup, which draws
-  the same task row, sees `flat` too. `TaskPresentation` therefore computes its own value (not in the
-  popup, not in My Day) and provides it again for its children. Anything new that is also drawn in a
-  popup must do the same.
+  the same rows, sees `flat` too. `TaskPresentation` therefore computes its own value (not in the popup, not
+  in My Day) and provides it again for its children; notes and chats check `inCommentPopup`. Anything new
+  that is also drawn in a popup must do the same.
 - **Title cut:** two lines on narrow widths, one on desktop, by `clampFlatTitle` (a title is a wrapping row
   of words and chips, so CSS line clamping does not apply). It runs before paint, on layout, and on
   `document.fonts` `loadingdone`: when the fonts arrive, the title can grow back to exactly the height
@@ -588,16 +611,18 @@ Contacts, Wiki, Artifacts and the timeline in an assistant's profile keep the ca
 - **Info line:** the same tag components as elsewhere, made plain by `flatTaskRow.css`
   (`data-flat-info`). A chip whose colour is its message goes in `data-keep-pill` (merge status,
   routing, meeting review, suggested goal).
-- **The add lines are hidden, not removed.** `NewTaskSection` and `AddGoals` stay mounted, because the "+"
-  key, reopening after a rebuild and "add to this goal" open the editor through them. Adding is the plus
-  in the strip; `showLineInFlatList` shows the line where a list would be empty. The hidden line takes no
-  file drops.
-- **Milestones:** the next one is text in the strip (`FlatStripMilestone`, press opens the goals), and one
-  slim line (`FlatMilestoneLine`) in the goals view. No board mounts `UpcomingMilestoneRow` any more; only
-  `browser-tests/at2726` does, for the postpone swipe that the strip still has.
+- **The add lines are hidden, not removed**, for tasks and goals. `NewTaskSection` and `AddGoals` stay
+  mounted, because the "+" key, reopening after a rebuild and "add to this goal" open the editor through
+  them; `showLineInFlatList` shows the line where a list would be empty. The hidden line takes no file drops.
+- **Milestones:** the next one is text in the strip (`FlatStripMilestone`, press opens the goals), and a
+  heading (`FlatMilestoneLine`, red when overdue) in the goals view. No board mounts `UpcomingMilestoneRow`
+  any more; only `browser-tests/at2726` does, for the postpone swipe that the strip still has.
 - The strip is sticky in its section. In "All projects" it names the user only on someone else's board.
-- Not in a goal row any more, but in its edit form, menu or detail view: fixed/dynamic, the milestone
-  counter, the last comment, links in the title, the assignee.
+- On a phone the section reaches the screen edges: boxes between the strip and the rows (assistant line,
+  filters, search) go in `ProjectSectionInset`.
+- Not in a row any more, but in its edit form, menu or detail view: a goal's fixed/dynamic mode, milestone
+  counter, last comment, title links and assignee; an artifact's size, version and live data.
 
 Pinned by `flatTitle.test.js`, `flatGoals.test.js`, `NewTaskSectionAddFlow.test.js`,
-`ProjectAndUserData.test.js` and `browser-tests/at3448/`.
+`ProjectAndUserData.test.js`, `CheckBoxContainer.test.js`, `FlatText.test.js`, `ChatListRow.test.js`,
+`useAvailabilityFromStart.test.js` and `browser-tests/at3448/`.

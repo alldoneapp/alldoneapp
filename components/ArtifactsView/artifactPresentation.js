@@ -194,3 +194,10 @@ export function filterArtifactsFromChats(artifacts, fromChatsOnly) {
 export function countArtifactsFromChats(artifacts) {
     return Array.isArray(artifacts) ? artifacts.filter(isArtifactFromChat).length : 0
 }
+
+// A full artifact's image is read through serveArtifact like its preview. Required on use: only an
+// image row in a known project needs it, and the backend module reaches much of the app.
+export function getArtifactServeUrl(projectId) {
+    if (!projectId) return null
+    return artifact => require('../../utils/backends/Artifacts/artifactsFirestore').getArtifactUrl(projectId, artifact)
+}

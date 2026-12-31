@@ -5,8 +5,10 @@ import { useDispatch, useSelector } from 'react-redux'
 import styles, { colors, CONTENT_MARGIN, CONTENT_MARGIN_TABLET } from '../styles/global'
 import Icon from '../Icon'
 import Button from '../UIControls/Button'
-import ProjectSection, { ProjectSectionBody } from '../TaskListView/ProjectSection'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../TaskListView/ProjectSection'
 import ProjectHeader from '../TaskListView/Header/ProjectHeader'
+import FlatStripButton from '../TaskListView/Header/FlatStripButton'
+import AllProjectsLine from '../TaskListView/Header/AllProjectsLine/AllProjectsLine'
 import { translate, useTranslator } from '../../i18n/TranslationService'
 import { setNavigationRoute } from '../../redux/actions'
 import { DV_TAB_ROOT_WIKI } from '../../utils/TabNavigationConstants'
@@ -28,7 +30,7 @@ import WikiPageChange from './WikiPageChange'
 import WikiPageRecentChanges from './WikiPageRecentChanges'
 import WikiFeedbackButton from './WikiFeedbackButton'
 import WikiNewsPanel, { WikiNewsNotice } from './WikiNewsPanel'
-import WikiIndex from './WikiIndex'
+import WikiIndex, { WikiIndexSkeleton } from './WikiIndex'
 import { formatWikiDate, isKnowledgeBaseRunning, useKnowledgeBaseDoc, useKnowledgePages } from './useKnowledgeBase'
 import {
     setWikiSelectedRange,
@@ -374,48 +376,46 @@ export function ProjectWiki({ project }) {
     )
 
     return (
-        <ProjectSection projectId={project.id} projectColor={project.color} selected style={{ marginBottom: 32 }}>
+        <ProjectSection projectId={project.id} projectColor={project.color} selected flat>
             <ProjectHeader
                 projectIndex={project.index}
                 projectId={project.id}
                 // The section card below the line, drawn only in the "Anna on top" sidebar for the wiki.
                 showRootSectionNavigation
+                amount={loading ? undefined : pages.length}
                 customRight={
-                    <Button
-                        type={'ghost'}
-                        icon={'settings'}
-                        noBorder
+                    <FlatStripButton
+                        icon="settings"
+                        label={translate('Wiki settings')}
                         onPress={() => openProjectWikiSettings(project.id)}
-                        accessibilityLabel={translate('Wiki settings')}
-                        buttonStyle={localStyles.settingsButton}
+                        testID="wiki-settings"
                     />
                 }
             />
             <ProjectSectionBody>
                 {loading ? (
-                    <Text style={localStyles.statusText}>{translate('Loading wiki')}</Text>
-                ) : changeView ? (
-                    changeView
-                ) : rangeView ? (
-                    rangeView
+                    <WikiIndexSkeleton />
+                ) : changeView || rangeView ? (
+                    <ProjectSectionInset>{changeView || rangeView}</ProjectSectionInset>
                 ) : pages.length === 0 ? (
                     <WikiEmptyState projectId={project.id} knowledgeBase={knowledgeBase} />
                 ) : (
-                    <View style={localStyles.column}>
-                        {!shownPage && <WikiSearch value={searchText} onChange={setSearchText} />}
-                        <WikiStatusLine knowledgeBase={knowledgeBase} pendingRebuilds={pendingRebuilds} />
-                        {shownPage ? (
-                            <WikiPage
-                                projectId={project.id}
-                                page={shownPage}
-                                pageSlugs={pageSlugs}
-                                onSelectPage={setSelectedSlug}
-                                onBack={() => setSelectedSlug(null)}
-                                knowledgeBase={knowledgeBase}
-                            />
-                        ) : (
-                            <WikiIndex pages={indexPages} selectedSlug={null} onSelect={setSelectedSlug} />
-                        )}
+                    <View style={!!shownPage && localStyles.column}>
+                        <ProjectSectionInset>
+                            {!shownPage && <WikiSearch value={searchText} onChange={setSearchText} />}
+                            <WikiStatusLine knowledgeBase={knowledgeBase} pendingRebuilds={pendingRebuilds} />
+                            {shownPage && (
+                                <WikiPage
+                                    projectId={project.id}
+                                    page={shownPage}
+                                    pageSlugs={pageSlugs}
+                                    onSelectPage={setSelectedSlug}
+                                    onBack={() => setSelectedSlug(null)}
+                                    knowledgeBase={knowledgeBase}
+                                />
+                            )}
+                        </ProjectSectionInset>
+                        {!shownPage && <WikiIndex pages={indexPages} onSelect={setSelectedSlug} />}
                     </View>
                 )}
             </ProjectSectionBody>
@@ -465,7 +465,10 @@ export default function WikiView() {
             {checkIfSelectedProject(selectedProjectIndex) && project ? (
                 <ProjectWiki key={project.id} project={project} />
             ) : inAllProjects ? (
-                <AllProjectsWiki projects={activeProjects} />
+                <>
+                    <AllProjectsLine showActions={false} bottomSpacing={8} />
+                    <AllProjectsWiki projects={activeProjects} />
+                </>
             ) : (
                 <View testID="wiki-choose-project" style={localStyles.emptyState}>
                     <Icon name="book-open" size={32} color={colors.Text03} />
@@ -485,18 +488,6 @@ const localStyles = StyleSheet.create({
     },
     containerTablet: {
         marginHorizontal: CONTENT_MARGIN_TABLET,
-    },
-    // An icon in the 56px project line, centred like the other header actions.
-    settingsButton: {
-        width: 32,
-        height: 32,
-        minHeight: 32,
-        maxHeight: 32,
-        paddingLeft: 0,
-        paddingRight: 0,
-        paddingVertical: 0,
-        marginLeft: 8,
-        alignSelf: 'center',
     },
     statusLine: {
         marginTop: 12,

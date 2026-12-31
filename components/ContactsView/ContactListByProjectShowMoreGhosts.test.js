@@ -17,7 +17,6 @@ jest.mock('./ContactsListSkeleton', () => 'ContactsListSkeleton')
 jest.mock('./ContactItem', () => 'ContactItem')
 jest.mock('./EditContact', () => 'EditContact')
 jest.mock('./NewContactSection', () => 'NewContactSection')
-jest.mock('./ContactsHeader', () => 'ContactsHeader')
 jest.mock('../ContactStatusFilters/ContactStatusFiltersView', () => 'ContactStatusFiltersView')
 jest.mock('../TaskListView/Header/ProjectHeader', () => 'ProjectHeader')
 jest.mock('../UIComponents/FloatModals/MorePopupsOfMainViews/Contacts/ContactMoreButton', () => 'ContactMoreButton')
@@ -123,7 +122,6 @@ it('keeps the assistant above the filters when the selected contact list is empt
     const tree = render(0)
     expect(tree.root.findByType('ProjectAssistantLine').props.project.id).toBe('project-1')
     const nodes = tree.root.findAll(node => typeof node.type === 'string').map(node => node.type)
-    expect(nodes.indexOf('ProjectAssistantLine')).toBeLessThan(nodes.indexOf('ContactsHeader'))
     expect(nodes.indexOf('ProjectAssistantLine')).toBeLessThan(nodes.indexOf('ContactStatusFiltersView'))
     act(() => tree.unmount())
 })
@@ -161,8 +159,12 @@ describe('ContactListByProject "Show more" ghosts (AT-2385)', () => {
         const tree = render(1)
         const header = tree.root.findByType('ProjectHeader')
 
-        expect(header.props.customRight.type).toBe('ContactMoreButton')
-        expect(header.props.customRight.props.projectId).toBe('project-1')
+        const [addButton, moreButton] = header.props.customRight.props.children
+
+        expect(addButton.props.label).toBe('flatList new contact')
+        expect(moreButton.type).toBe('ContactMoreButton')
+        expect(moreButton.props.projectId).toBe('project-1')
+        expect(header.props.amount).toBe(1)
         expect(tree.root.findAllByType('ProjectAssistantLine')).toHaveLength(0)
     })
 

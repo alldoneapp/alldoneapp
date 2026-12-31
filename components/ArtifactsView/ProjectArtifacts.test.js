@@ -15,20 +15,14 @@ jest.mock('./useArtifacts', () => ({
 jest.mock('../TaskListView/ProjectSection', () => {
     const { View } = require('react-native')
     const Section = ({ children }) => <View>{children}</View>
-    return { __esModule: true, default: Section, ProjectSectionBody: Section }
+    return { __esModule: true, default: Section, ProjectSectionBody: Section, ProjectSectionInset: Section }
 })
 jest.mock('../TaskListView/Header/ProjectHeader', () => {
     const { View } = require('react-native')
-    return ({ showRootSectionNavigation }) => (
-        <View testID="project-header" showRootSectionNavigation={showRootSectionNavigation} />
-    )
-})
-jest.mock('../UIControls/Button', () => {
-    const { Text, TouchableOpacity } = require('react-native')
-    return ({ title, onPress, accessibilityLabel }) => (
-        <TouchableOpacity onPress={onPress} accessibilityLabel={accessibilityLabel}>
-            <Text>{title}</Text>
-        </TouchableOpacity>
+    return ({ showRootSectionNavigation, amount, customRight }) => (
+        <View testID="project-header" showRootSectionNavigation={showRootSectionNavigation} amount={amount}>
+            {customRight}
+        </View>
     )
 })
 jest.mock('./ArtifactFileViewer', () => {
@@ -121,6 +115,16 @@ it('lists the artifacts in the order it is given, newest edit first', async () =
         { deep: false }
     )
     expect(rows.map(row => row.props.testID)).toEqual(['artifact-row-newer', 'artifact-row-older'])
+})
+
+it('says how many there are in the strip, adds with its "+", and shows the comments at the right (AT-3448)', async () => {
+    mockArtifacts = [{ ...mockArtifacts[0], commentsData: { amount: 1 } }, mockArtifacts[1]]
+    const tree = await render()
+    const header = tree.root.findAll(node => node.props.testID === 'project-header', { deep: false })[0]
+    expect(header.props.amount).toBe(2)
+    expect(tree.root.findAll(node => node.props.testID === 'artifacts-add-project-a').length).toBeGreaterThan(0)
+    expect(texts(tree.root.findByProps({ testID: 'artifact-row-newer' }))).toMatch(/1 Comment/)
+    expect(texts(tree.root.findByProps({ testID: 'artifact-row-older' }))).not.toMatch(/Comment/)
 })
 
 it('opens an artifact in place and gives it its own address', async () => {

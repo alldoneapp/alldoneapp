@@ -8,8 +8,8 @@ import { getContextIcon, useArtifactContext } from './artifactContext'
 
 // "In Meeting notes", "Created in Prepare the offsite": the way from an artifact to where it was
 // made, the note a screenshot was uploaded into or the thread an assistant created it in. Renders
-// nothing for an artifact with no context the viewer may open. `compact` is the line in a list row.
-export default function ArtifactContextLink({ projectId, artifact, onOpen, compact = false, testID }) {
+// nothing for an artifact with no context the viewer may open.
+export default function ArtifactContextLink({ projectId, artifact, onOpen, testID }) {
     const context = useArtifactContext(projectId, artifact)
     if (!context) return null
     return (
@@ -18,10 +18,10 @@ export default function ArtifactContextLink({ projectId, artifact, onOpen, compa
             onPress={() => onOpen(context.source)}
             accessibilityRole="link"
             accessibilityLabel={`${translate('Open in context')}: ${context.label}`}
-            style={compact ? localStyles.compact : localStyles.full}
+            style={localStyles.full}
         >
-            <Icon name={getContextIcon(context.source.type)} size={compact ? 12 : 16} color={colors.Primary100} />
-            <Text style={compact ? localStyles.compactText : localStyles.fullText} numberOfLines={1}>
+            <Icon name={getContextIcon(context.source.type)} size={16} color={colors.Primary100} />
+            <Text style={localStyles.fullText} numberOfLines={1}>
                 {context.label}
             </Text>
         </TouchableOpacity>
@@ -29,23 +29,6 @@ export default function ArtifactContextLink({ projectId, artifact, onOpen, compa
 }
 
 const localStyles = StyleSheet.create({
-    // Only the label is the target, so a tap beside it still opens the row's own file.
-    compact: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        alignSelf: 'flex-start',
-        maxWidth: '100%',
-        marginTop: 2,
-        paddingVertical: 2,
-        paddingRight: 4,
-        borderRadius: 4,
-    },
-    compactText: {
-        ...styles.caption2,
-        color: colors.Primary100,
-        marginLeft: 4,
-        flexShrink: 1,
-    },
     full: {
         flexDirection: 'row',
         alignItems: 'center',

@@ -47,7 +47,8 @@ describe('OpenTasksByDate assistant task creation layout', () => {
         mockState = {
             selectedProjectIndex: 0,
             activeDragTaskModeInDate: null,
-            loggedUser: { projectIds: ['project-1'] },
+            loggedUser: { uid: 'user-1', projectIds: ['project-1'] },
+            currentUser: { uid: 'user-1' },
             filteredOpenTasksStore: { instance: [today] },
             laterTasksExpanded: false,
             laterTasksExpandState: 0,

@@ -1,7 +1,7 @@
 import React, { createContext, useContext } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { colors } from '../styles/global'
-import { useFlatList } from './flatList'
+import { flatListStyles, useFlatList } from './flatList'
 
 import { adaptiveColor, alphaColor, DARK_PALETTE, modeColor, themed } from '../../Themes/colorMode'
 
@@ -32,12 +32,14 @@ export const useTaskHierarchyFrame = () => {
 
 export function TaskHierarchyGroup({ children, style, pointerEvents, borderColor, bottomSpacing = 8 }) {
     const enabled = useTaskHierarchyFrame()
+    const flat = useFlatList()
     const projectBorderColor = useProjectSectionBorder()
     const outlineColor = borderColor || projectBorderColor
     return (
         <View
             style={[
                 style,
+                flat && flatListStyles.group,
                 enabled && taskHierarchyStyles.group,
                 enabled && taskHierarchyStyles.goalGroup,
                 enabled && { paddingBottom: bottomSpacing },

@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { FLAT_ROW_INSET, useFlatList } from '../TaskListView/flatList'
+import { flatListStyles, useFlatHeadingText, useFlatList } from '../TaskListView/flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import Icon from '../Icon'
@@ -9,6 +9,7 @@ import { groupGoalsByFocusArea } from '../../functions/shared/goalFocusAreas'
 
 export default function FocusAreaGoals({ projectId, goals, activeDragGoalMode, children }) {
     const flat = useFlatList()
+    const flatHeadingText = useFlatHeadingText()
     const catalog = useSelector(state => state.loggedUserProjectsMap?.[projectId]?.focusAreas)
     const [collapsed, setCollapsed] = useState({})
     const groups = groupGoalsByFocusArea(goals, catalog)
@@ -17,16 +18,18 @@ export default function FocusAreaGoals({ projectId, goals, activeDragGoalMode, c
     return groups.map(group => {
         const isCollapsed = !activeDragGoalMode && !!collapsed[group.id]
         return (
-            <View key={group.id || 'general'} style={localStyles.group}>
+            <View key={group.id || 'general'} style={!flat && localStyles.group}>
                 <TouchableOpacity
-                    style={[localStyles.heading, flat && { paddingHorizontal: FLAT_ROW_INSET }]}
+                    style={[localStyles.heading, flat && flatListStyles.sectionHeading]}
                     accessibilityRole="button"
                     accessibilityState={{ expanded: !isCollapsed }}
                     disabled={!!activeDragGoalMode}
                     onPress={() => setCollapsed(previous => ({ ...previous, [group.id]: !previous[group.id] }))}
                 >
                     <Icon name={isCollapsed ? 'chevron-right' : 'chevron-down'} size={16} color={colors.Text03} />
-                    <Text style={localStyles.name}>{group.id ? group.name : translate('General')}</Text>
+                    <Text style={[localStyles.name, flatHeadingText]}>
+                        {group.id ? group.name : translate('General')}
+                    </Text>
                     <Text style={localStyles.count}>{group.goals.length}</Text>
                 </TouchableOpacity>
                 {!isCollapsed && children(group.goals, group.id)}

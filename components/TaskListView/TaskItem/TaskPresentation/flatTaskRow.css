@@ -7,7 +7,7 @@
     margin-bottom: 0 !important;
 }
 
-/* A link or mention among the words is a 24px pill on a 20px line: let it reach 2px over both edges
+/* A link or mention among the words is a 24px pill on a 22px line: let it reach 1px over both edges
    instead of pushing its line down from the checkbox. (Words are spans.) */
 [data-flat-title='true'] [data-anna-highlight-group='true'] > div > * {
     margin-top: 0 !important;
@@ -15,8 +15,8 @@
 }
 
 [data-flat-title='true'] [data-anna-highlight-group='true'] > div:not([data-title-leading-chip], [id]) {
-    margin-top: -2px !important;
-    margin-bottom: -2px !important;
+    margin-top: -1px !important;
+    margin-bottom: -1px !important;
 }
 
 [data-flat-info='true']:empty {

@@ -8,7 +8,7 @@ import AllProjectData from './AllProjectData'
 import Avatar from '../../../Avatar'
 import TaskHeaderMoreButton from '../../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/TaskHeaderMoreButton'
 import ProjectGroupingMoreButton from '../../../UIComponents/FloatModals/MorePopupsOfMainViews/Tasks/ProjectGroupingMoreButton'
-import { alphaColor, themed } from '../../../../Themes/colorMode'
+import { FlatListContext } from '../../flatList'
 import { isSectionsTopSidebarNavigation } from '../../../../utils/SidebarNavigationModes'
 
 // Required on use: RootSectionNavigation reaches the settings tree (and its drag and drop) through the
@@ -61,55 +61,58 @@ export default function AllProjectsLine({
     const moreButtonProps = {
         wrapperStyle: localStyles.taskMoreWrapper,
         buttonStyle: [localStyles.taskMoreButton, compact && { width: 36, height: 36 }],
-        iconSize: 16,
+        iconSize: 20,
         iconColor: colors.Text02,
     }
 
     return (
         <>
-            <HeaderActionsContext.Provider value={true}>
-                <View
-                    style={[localStyles.container, localStyles.hierarchyHeader, { marginBottom: bottomSpacing }]}
-                    onLayout={showMeetingTime ? onLineLayout : undefined}
-                >
-                    {/* AT-3436: the title starts at the line's left padding on every screen size, in every view. */}
-                    <View style={localStyles.rightContainer} testID="all-projects-line-title">
-                        <Avatar
-                            borderSize={0}
-                            avatarId={loggedUserId}
-                            reviewerPhotoURL={photoURL}
-                            size={22}
-                            externalStyle={localStyles.avatar}
-                        />
-                        {/* Bounded, so a narrow line truncates "All projects" instead of drawing it under
+            {/* The flat list's plain buttons, as in a project's strip. */}
+            <FlatListContext.Provider value={true}>
+                <HeaderActionsContext.Provider value={true}>
+                    <View
+                        style={[localStyles.container, { marginBottom: bottomSpacing }]}
+                        onLayout={showMeetingTime ? onLineLayout : undefined}
+                    >
+                        {/* AT-3436: the title starts at the line's left padding on every screen size, in every view. */}
+                        <View style={localStyles.rightContainer} testID="all-projects-line-title">
+                            <Avatar
+                                borderSize={0}
+                                avatarId={loggedUserId}
+                                reviewerPhotoURL={photoURL}
+                                size={28}
+                                externalStyle={localStyles.avatar}
+                            />
+                            {/* Bounded, so a narrow line truncates "All projects" instead of drawing it under
                             the time display. */}
-                        <View style={localStyles.titleBound}>
-                            <AllProjectData />
+                            <View style={localStyles.titleBound}>
+                                <AllProjectData />
+                            </View>
+                        </View>
+                        <View
+                            testID="all-projects-line-actions"
+                            style={[
+                                localStyles.leftContainer,
+                                { height: compact ? 36 : 32, maxHeight: compact ? 36 : 32 },
+                                showMeetingTime && localStyles.actionsWithMeetingTime,
+                            ]}
+                        >
+                            {showMeetingTime && <MeetingTime mobile={compact} lineWidth={lineWidth} />}
+                            {customRight}
+                            {showActions &&
+                                (inOpenSection ? (
+                                    <TaskHeaderMoreButton
+                                        projectIdOverride={null}
+                                        userId={loggedUserId}
+                                        {...moreButtonProps}
+                                    />
+                                ) : (
+                                    <ProjectGroupingMoreButton {...moreButtonProps} />
+                                ))}
                         </View>
                     </View>
-                    <View
-                        testID="all-projects-line-actions"
-                        style={[
-                            localStyles.leftContainer,
-                            { height: compact ? 36 : 32, maxHeight: compact ? 36 : 32 },
-                            showMeetingTime && localStyles.actionsWithMeetingTime,
-                        ]}
-                    >
-                        {showMeetingTime && <MeetingTime mobile={compact} lineWidth={lineWidth} />}
-                        {customRight}
-                        {showActions &&
-                            (inOpenSection ? (
-                                <TaskHeaderMoreButton
-                                    projectIdOverride={null}
-                                    userId={loggedUserId}
-                                    {...moreButtonProps}
-                                />
-                            ) : (
-                                <ProjectGroupingMoreButton {...moreButtonProps} />
-                            ))}
-                    </View>
-                </View>
-            </HeaderActionsContext.Provider>
+                </HeaderActionsContext.Provider>
+            </FlatListContext.Provider>
             {annaOnTop && <SectionNavigation />}
         </>
     )
@@ -117,25 +120,14 @@ export default function AllProjectsLine({
 
 const localStyles = StyleSheet.create({
     container: {
-        borderBottomWidth: 1,
-        borderBottomColor: colors.Grey400,
+        // AT-3448: no grey box; the title stands on the page like a heading.
         flex: 1,
         height: 56,
         minHeight: 56,
         maxHeight: 56,
         flexDirection: 'row',
         justifyContent: 'space-between',
-        paddingTop: 25,
-        paddingBottom: 6,
-    },
-    hierarchyHeader: {
-        paddingTop: 0,
-        paddingBottom: 0,
-        paddingHorizontal: 12,
         alignItems: 'center',
-        borderBottomWidth: 0,
-        borderRadius: 12,
-        backgroundColor: colors.Grey200,
     },
     titleBound: {
         flexShrink: 1,
@@ -171,7 +163,6 @@ const localStyles = StyleSheet.create({
         height: 32,
         minWidth: 32,
         minHeight: 32,
-        borderRadius: 8,
-        backgroundColor: alphaColor(themed.Surface, 0.85),
+        backgroundColor: 'transparent',
     },
 })

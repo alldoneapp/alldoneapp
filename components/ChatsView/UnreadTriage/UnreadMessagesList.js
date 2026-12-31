@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux'
 
 import styles, { colors } from '../../styles/global'
 import { translate } from '../../../i18n/TranslationService'
+import { FLAT_ROW_INSET, flatListStyles } from '../../TaskListView/flatList'
 import SharedHelper from '../../../utils/SharedHelper'
 import useGetUnreadChatMessages from '../../../hooks/Chats/useGetUnreadChatMessages'
 import { getUserPresentationData } from '../../ContactsView/Utils/ContactsHelper'
@@ -160,7 +161,7 @@ export default function UnreadMessagesList({ project, chats, onFilteredEmptyChan
     useRegisterUnreadLinkedEmails(`${project.id}:unread-list`, project.id, visibleLinkedEmails, allLinkedEmails)
 
     return (
-        <View testID={`unread-list-${project.id}`}>
+        <View testID={`unread-list-${project.id}`} style={visibleRows.length > 0 && flatListStyles.group}>
             {chats.map(chat => (
                 <UnreadChatMessagesSource
                     key={chat.id}
@@ -191,6 +192,6 @@ const localStyles = StyleSheet.create({
         ...styles.body2,
         color: colors.Text03,
         paddingVertical: 12,
-        paddingLeft: 11,
+        paddingHorizontal: FLAT_ROW_INSET,
     },
 })

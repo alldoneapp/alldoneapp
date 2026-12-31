@@ -3,7 +3,7 @@ import { Image, View } from 'react-native'
 
 import Spinner from '../UIComponents/Spinner'
 
-export default function ContactPhoto({ uri, style, spinnerContainerStyle }) {
+export default function ContactPhoto({ uri, style, spinnerContainerStyle, size = 48 }) {
     const [loading, setLoading] = useState(false)
     const onLoadStart = useCallback(() => setLoading(true), [])
     const onLoadEnd = useCallback(() => setLoading(false), [])
@@ -19,10 +19,10 @@ export default function ContactPhoto({ uri, style, spinnerContainerStyle }) {
             {loading &&
                 (spinnerContainerStyle ? (
                     <View style={spinnerContainerStyle}>
-                        <Spinner containerSize={48} spinnerSize={24} />
+                        <Spinner containerSize={size} spinnerSize={size / 2} />
                     </View>
                 ) : (
-                    <Spinner containerSize={48} spinnerSize={24} />
+                    <Spinner containerSize={size} spinnerSize={size / 2} />
                 ))}
         </>
     )
