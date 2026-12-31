@@ -1493,6 +1493,64 @@ describe('"Unread only" in Assistant mode', () => {
         console.error.mockRestore()
     })
 
+    describe('asked for by the red number of the iOS widget (AT-3451)', () => {
+        const pressed = () => toggle()?.getAttribute('aria-pressed')
+        const ask = (id = 2000) => {
+            const onComposeRequestHandled = jest.fn()
+            const composeRequest = { id, projectId: 'p1', action: 'unread' }
+            const show = props => render({ visible: true, composeRequest, onComposeRequestHandled, ...props })
+            return { show, onComposeRequestHandled }
+        }
+
+        it('is on at once when something is unread, and leaves the composer alone', () => {
+            setUnread({ reply: true, tasks: ['task1'] })
+            const { show, onComposeRequestHandled } = ask()
+            show()
+            expect([cards(), texts(), pressed()]).toEqual([1, ['reply1'], 'true'])
+            expect(onComposeRequestHandled).toHaveBeenCalledWith(2000)
+            expect(document.activeElement?.tagName).not.toBe('TEXTAREA')
+        })
+
+        it('waits for the unread state, which arrives after the chat on a cold start', () => {
+            const { show, onComposeRequestHandled } = ask()
+            show()
+            expect(pressed()).toBeUndefined()
+            expect(onComposeRequestHandled).not.toHaveBeenCalled()
+            mockActivityState = {
+                ...mockActivityState,
+                projectChatNotifications: { p1: { anna_u1: chat(['reply1']) } },
+            }
+            show()
+            expect([texts(), pressed()]).toEqual([['reply1'], 'true'])
+            expect(onComposeRequestHandled).toHaveBeenCalledTimes(1)
+        })
+
+        it('waits until the chat is on screen', () => {
+            setUnread({ reply: true, tasks: ['task1'] })
+            const { show, onComposeRequestHandled } = ask()
+            show({ visible: false })
+            expect(onComposeRequestHandled).not.toHaveBeenCalled()
+            show()
+            expect(pressed()).toBe('true')
+        })
+
+        it('is dropped when nothing turned up in time', () => {
+            const { show, onComposeRequestHandled } = ask(2000 - 60000)
+            setUnread({ reply: true, tasks: ['task1'] })
+            show()
+            expect(onComposeRequestHandled).toHaveBeenCalledTimes(1)
+            expect(pressed()).toBe('false')
+        })
+
+        it('is given up when a message is sent first', async () => {
+            const { show, onComposeRequestHandled } = ask()
+            show()
+            type('Hello')
+            await submit()
+            expect(onComposeRequestHandled).toHaveBeenCalledWith(2000)
+        })
+    })
+
     it('is offered for unread messages alone only when they stay unread, not for each arriving reply', () => {
         setUnread({ reply: true })
         expect(toggle()).toBeNull()

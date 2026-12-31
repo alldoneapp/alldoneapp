@@ -1233,6 +1233,10 @@ State and rules are in `useAnnaUnreadFilter.js`:
 - Offered from one unread card (it was two objects), or for unread messages that stay unread for 1s
   (`ANNA_UNREAD_SETTLE_MS`): every reply is unread for a moment, and the pill must not flash for it.
 - ✓✓ marks what the filter shows, so also unread replies of the chat itself (before, only cards: AT-3334).
+- The red number of the iOS widget opens the chat with the filter on (AT-3451): `composeAssistantMessage('unread')`
+  becomes the hook's `request`. It waits up to 30s for the first unread card or message, because after a cold start
+  the unread state arrives after the chat, and turns the filter on in a layout effect, before a message is
+  acknowledged by being on screen. Sending something first gives it up. The composer gets no focus.
 - The keyboard rule that hides the pill (AT-3397) needs `.anna-shell` in its selector to win over the pill's `display`.
 
 Pinned by the `"Unread only" in Assistant mode` block of `AnnaConversation.test.js`, `annaPaneMargins.test.js` and

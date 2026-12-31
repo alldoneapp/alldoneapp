@@ -73,6 +73,8 @@ enum WidgetLaunch: Equatable {
     case voice
     /// The assistant's chat with the keyboard up.
     case chat
+    /// The same chat with only what is unread, for the red number.
+    case unread
     case today
     /// The app's popup for a new task.
     case addTask
@@ -90,6 +92,8 @@ enum WidgetLaunch: Equatable {
             components.host = "voice"
         case .chat:
             components.host = "chat"
+        case .unread:
+            components.host = "unread"
         case .today:
             components.host = "today"
         case .addTask:
@@ -116,6 +120,8 @@ enum WidgetLaunch: Equatable {
             self = .voice
         case "chat":
             self = .chat
+        case "unread":
+            self = .unread
         case "today":
             self = .today
         case "add-task":

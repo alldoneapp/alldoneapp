@@ -258,7 +258,12 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     // "Unread only" would hide what is sent or said next, so sending and calling end it. Through a ref:
     // the filter needs the threads on screen, which are resolved further down.
     const unreadFilterRef = useRef(null)
-    const showAllMessages = () => unreadFilterRef.current?.showAll()
+    const unreadRequest = composeRequest?.action === 'unread' ? composeRequest : null
+    const showAllMessages = () => {
+        unreadFilterRef.current?.showAll()
+        // What the person sends must not be hidden by a filter that is still waiting to come on.
+        if (unreadRequest) onComposeRequestHandled?.(unreadRequest.id)
+    }
     const [preparingVoice, setPreparingVoice] = useState(false)
     const voiceRequest = useRef(0)
     const preparingVoiceRef = useRef(false)
@@ -577,6 +582,8 @@ const AnnaConversation = forwardRef(function AnnaConversation(
         projectId: conversation.projectId,
         switching,
         active,
+        request: visible && unreadRequest?.projectId === conversation.projectId ? unreadRequest : null,
+        onRequestHandled: onComposeRequestHandled,
     })
     unreadFilterRef.current = unreadFilter
     const markAllRead = async () => {
@@ -677,7 +684,8 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     // sends a message. With a draft in the composer the transcript only joins it, for review.
     const [dictationStart, setDictationStart] = useState(null)
     useEffect(() => {
-        if (!composeRequest) return
+        // `unread` asks for no message, but for the filter (useAnnaUnreadFilter).
+        if (!composeRequest || composeRequest.action === 'unread') return
         const expired = Date.now() - composeRequest.id > COMPOSE_REQUEST_WAIT_MS
         const busy = voiceActive || dictationBusy
         const writes = composeRequest.action === 'write'

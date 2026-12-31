@@ -8,7 +8,7 @@
  * - `openAssistant()`: what Home does in the assistant mode, the chat alone at its latest messages.
  * - `leaveChat()`: what Home does in the app mode before it navigates, Alldone alone.
  * - `composeMessage(action)`: the default project's chat in front, with its microphone recording
- *   (`'record'`) or its composer focused (`'write'`), PT-5866.
+ *   (`'record'`) or its composer focused (`'write'`), PT-5866, or with "Unread only" on (`'unread'`), AT-3451.
  * - `openTaskInList({ taskId, projectId })`: what a task in the task pill's preview does, the open task
  *   list scrolled to the task (PT-5866). It does not change the focus task (AT-3440).
  * - `openPushedPath(path)`: what a tapped iOS notification is about, opened like its activity card (PT-5882).

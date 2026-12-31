@@ -19,8 +19,13 @@ const ID = /^[a-zA-Z0-9_-]+$/
 
 export function followIosWidgetLaunch(launch) {
     if (!launch?.target || !(launch.ageMs < MAX_LAUNCH_AGE_MS)) return
-    if (launch.target === 'voice' || launch.target === 'chat') {
-        composeAssistantMessage(launch.target === 'voice' ? 'record' : 'write')
+    if (launch.target === 'voice') {
+        composeAssistantMessage('record')
+        return
+    }
+    if (launch.target === 'chat') {
+        // The widget's red number: the person wants to read what is new, not to write (AT-3451).
+        composeAssistantMessage(launch.unreadOnly === true ? 'unread' : 'write')
         return
     }
     if (launch.target === 'task') {

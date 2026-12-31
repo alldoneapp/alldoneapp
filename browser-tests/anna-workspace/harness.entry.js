@@ -1,3 +1,4 @@
+import { followIosWidgetLaunch } from '../../utils/iosWidgetLaunch'
 import React, { useContext, useEffect, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useSelector } from 'react-redux'
@@ -53,6 +54,7 @@ const TASK_TABS = [
     DV_TAB_TASK_UPDATES,
 ]
 window.zoomAnna = setAnnaMode
+window.__followIosWidgetLaunch = followIosWidgetLaunch
 restoreAnnaLayout()
 // Keep real Quill insertion/serialization while isolating each visual embed
 // from the production object's subscriptions and download transport.

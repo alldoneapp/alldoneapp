@@ -31,15 +31,20 @@ struct AddTaskIntent: AppIntent {
     }
 }
 
-/// Opens the assistant's chat in the app.
+/// Opens the assistant's chat in the app, from the red number with only what is unread.
 @available(iOS 17.0, *)
 struct OpenChatIntent: AppIntent {
     static let title: LocalizedStringResource = "Write a message"
     static let openAppWhenRun = true
     static let isDiscoverable = false
 
+    @Parameter(title: "Unread only") var unreadOnly: Bool
+
+    init() { unreadOnly = false }
+    init(unreadOnly: Bool) { self.unreadOnly = unreadOnly }
+
     func perform() async throws -> some IntentResult {
-        WidgetLaunchInbox.shared.deliver(.chat)
+        WidgetLaunchInbox.shared.deliver(unreadOnly ? .unread : .chat)
         return .result()
     }
 }

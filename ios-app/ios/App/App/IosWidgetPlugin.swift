@@ -96,6 +96,10 @@ final class IosWidgetPlugin: CAPInstancePlugin, CAPBridgedPlugin {
             result["target"] = "voice"
         case .chat:
             result["target"] = "chat"
+        case .unread:
+            // Not a target of its own: a web version that does not know the filter still opens the chat.
+            result["target"] = "chat"
+            result["unreadOnly"] = true
         case .today:
             result["target"] = "today"
         case .addTask:

@@ -134,6 +134,9 @@ How it works:
   chats, no archived projects or templates). Above zero the red number takes the place of the assistant's
   picture, in the widgets and in the watch app, and a tap still opens the chat. In the chat only the latest answer
   carries it, and where only own messages show, it stands before the writing field.
+  In the widgets a tap on the number opens the chat with "Unread only" on and without the keyboard (AT-3451). Where it
+  is part of a bubble, the bubbles are the target, and in the small Assistant widget all but the microphone. The tap
+  arrives as `chat` with `unreadOnly`, so an older web version still opens the chat.
 - **Voice messages.** From iOS 26 the microphone records without opening the app (`VoiceMessageRecorder`,
   Live Activity and Dynamic Island, at most 5 minutes); a second press sends. A recording that could not be
   sent stays on the device and can be sent again or discarded. Its file name is the `requestId`, so it

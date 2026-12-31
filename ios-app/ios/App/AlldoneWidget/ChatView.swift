@@ -22,7 +22,13 @@ private struct ChatWidgetView: View {
     var body: some View {
         content
             .containerBackground(for: .widget) { Color(.systemBackground) }
-            .widgetURL(WidgetLaunch.chat.url)
+            .widgetURL(launch.url)
+    }
+
+    /// The small widget is one target. In the others the parts have their own.
+    private var launch: WidgetLaunch {
+        if family == .systemSmall, case let .tasks(snapshot, _) = entry.state, snapshot.unreadCount > 0 { return .unread }
+        return .chat
     }
 
     @ViewBuilder private var content: some View {
@@ -77,9 +83,11 @@ private struct ChatMessages: View {
     private var messages: [WidgetMessage] { snapshot.latestMessages(messageCount) }
     /// The number of unread messages replaces one picture, not every one.
     private var latestAnswerId: String? { messages.last(where: \.fromAssistant)?.id }
+    private var showsUnread: Bool { snapshot.unreadCount > 0 && (messages.isEmpty || latestAnswerId != nil) }
 
     var body: some View {
-        Link(destination: WidgetLaunch.chat.url) {
+        // With the red number in it, a tap leads to what is unread.
+        Link(destination: (showsUnread ? WidgetLaunch.unread : .chat).url) {
             VStack(spacing: 6) {
                 if messages.isEmpty {
                     answer(Text("No messages yet. Say hello!"), date: nil, lineLimit: lineLimit, isLatest: true)
@@ -192,7 +200,7 @@ private struct Composer: View {
     var body: some View {
         HStack(spacing: 8) {
             if showsUnread {
-                Link(destination: WidgetLaunch.chat.url) { UnreadBadge(count: snapshot.unreadCount, size: 34) }
+                Link(destination: WidgetLaunch.unread.url) { UnreadBadge(count: snapshot.unreadCount, size: 34) }
                     .accessibilityLabel(Text("\(snapshot.unreadCount) unread messages"))
             }
             Link(destination: WidgetLaunch.chat.url) {

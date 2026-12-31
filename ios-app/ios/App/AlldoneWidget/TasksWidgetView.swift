@@ -214,7 +214,7 @@ private struct CountCaption: View {
 }
 
 /// The assistant's picture, which opens the chat. An intent, as the small widget has no links.
-/// Unread messages show as a red number instead.
+/// Unread messages show as a red number instead, which opens the chat with only those (AT-3451).
 private struct OpenChatButton: View {
     let snapshot: TasksSnapshot
     let avatar: UIImage?
@@ -223,7 +223,7 @@ private struct OpenChatButton: View {
     private var name: String { snapshot.assistant?.name ?? "" }
 
     var body: some View {
-        Button(intent: OpenChatIntent()) {
+        Button(intent: OpenChatIntent(unreadOnly: snapshot.unreadCount > 0)) {
             Group {
                 if snapshot.unreadCount > 0 {
                     UnreadBadge(count: snapshot.unreadCount, size: size)
@@ -242,8 +242,10 @@ private struct OpenChatButton: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(name.isEmpty ? Text("Write a message") : Text("Write to \(name)"))
-        .accessibilityValue(snapshot.unreadCount > 0 ? Text("\(snapshot.unreadCount) unread messages") : Text(verbatim: ""))
+        .accessibilityLabel(
+            snapshot.unreadCount > 0 ? Text("\(snapshot.unreadCount) unread messages")
+                : name.isEmpty ? Text("Write a message") : Text("Write to \(name)")
+        )
     }
 }
 

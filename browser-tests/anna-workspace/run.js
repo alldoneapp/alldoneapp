@@ -990,10 +990,8 @@ async function checkActivityNotices(page, width) {
 }
 
 // AT-3442: messages that were unread before the chat was open, from threads in another project.
-async function checkUnreadBacklog(page, width) {
-    await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1`)
-    await page.getByLabel('Message Carl Code Mentor').waitFor()
-    await page.evaluate(() => {
+const showUnreadBacklog = page =>
+    page.evaluate(() => {
         const old = Date.now() - 2 * 24 * 60 * 60 * 1000
         const chat = (...ids) => ({
             totalFollowed: ids.length,
@@ -1009,6 +1007,11 @@ async function checkUnreadBacklog(page, width) {
             },
         })
     })
+
+async function checkUnreadBacklog(page, width) {
+    await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1`)
+    await page.getByLabel('Message Carl Code Mentor').waitFor()
+    await showUnreadBacklog(page)
     const unread = page.locator('.anna-activity-card-unread')
     await unread.nth(1).waitFor()
     assert.equal(await page.locator('.anna-activity-notice').count(), 2, 'One card per chat')
@@ -1023,6 +1026,26 @@ async function checkUnreadBacklog(page, width) {
     await unread.first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(BUILD, `unread-backlog-${width}.png`) })
     console.info(`PASS ${width}px: older unread messages of another project, one dated card per chat`)
+}
+
+// AT-3451: the red number of the iOS widget, tapped while Alldone is in front. What is unread arrives later.
+async function checkUnreadLaunch(page, width) {
+    await page.goto(`http://127.0.0.1:${server.address().port}/`)
+    await page.waitForFunction(() => document.querySelector('.anna-shell'))
+    await page.evaluate(() => window.__followIosWidgetLaunch({ target: 'chat', unreadOnly: true, ageMs: 100 }))
+    await page.locator('.anna-conversation[aria-hidden="false"]').waitFor()
+    assert.equal(await page.locator('.anna-unread-toggle').count(), 0, 'Nothing is unread yet')
+    const messages = page.locator('.anna-conversation [data-anna-message-id]')
+    const before = await messages.count()
+    await showUnreadBacklog(page)
+    await page.locator('.anna-unread-toggle[aria-pressed="true"]').waitFor()
+    assert.equal(await page.locator('.anna-activity-notice').count(), 2, 'Both unread chats')
+    assert.equal(await messages.count(), 0, `None of the ${before} read messages`)
+    await page.screenshot({ path: path.join(BUILD, `unread-launch-${width}.png`) })
+    await page.locator('.anna-unread-toggle').click()
+    await page.locator('.anna-unread-toggle[aria-pressed="false"]').waitFor()
+    assert.equal(await messages.count(), before, 'The whole chat again')
+    console.info(`PASS ${width}px: the widget's red number opens the chat with "Unread only" on`)
 }
 
 async function checkNoteWidth(page, width) {
@@ -1742,6 +1765,7 @@ async function main() {
             }
             if (process.env.UNREAD_BACKLOG_ONLY) {
                 await checkUnreadBacklog(page, width)
+                await checkUnreadLaunch(page, width)
                 assert.deepEqual(errors, [])
                 await page.close()
                 continue

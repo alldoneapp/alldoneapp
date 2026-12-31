@@ -82,10 +82,12 @@ describe('following a tap on the iOS widget', () => {
     })
 
     it.each([
-        ['voice', 'record'],
-        ['chat', 'write'],
-    ])('opens the assistant for %s to %s a message', (target, action) => {
-        followIosWidgetLaunch({ target, ageMs: 100 })
+        ['voice', 'record', {}],
+        ['chat', 'write', {}],
+        // The red number (AT-3451).
+        ['chat', 'unread', { unreadOnly: true }],
+    ])('opens the assistant for %s with %s', (target, action, extra) => {
+        followIosWidgetLaunch({ target, ageMs: 100, ...extra })
         expect(composeAssistantMessage).toHaveBeenCalledTimes(1)
         expect(composeAssistantMessage).toHaveBeenCalledWith(action)
     })

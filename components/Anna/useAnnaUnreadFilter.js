@@ -7,6 +7,10 @@ const NONE = []
 // (useAnnaMessageReadState). Only messages that stay unread longer offer the filter by themselves.
 export const ANNA_UNREAD_SETTLE_MS = 1000
 
+// How long a request from outside to show only what is unread waits for something unread. After a cold
+// start the unread state arrives after the chat; the number on the widget can also be out of date.
+export const ANNA_UNREAD_REQUEST_WAIT_MS = 30000
+
 export const getAnnaMessageKey = (projectId, chatId, messageId) => `${projectId}/${chatId}/${messageId}`
 
 function useSettled(value) {
@@ -31,8 +35,19 @@ function useSettled(value) {
  * left to show, and with a project switch.
  *
  * `threads` are the threads on screen, `unreadCards` the unread activity notices filed in them.
+ *
+ * `request` (`{ id }`, the time it was made) turns the filter on from outside, for a tap on the iOS widget's
+ * red number (AT-3451). It waits for the first unread card or message and is used up by it.
  */
-export default function useAnnaUnreadFilter({ threads, unreadCards, projectId, switching, active }) {
+export default function useAnnaUnreadFilter({
+    threads,
+    unreadCards,
+    projectId,
+    switching,
+    active,
+    request = null,
+    onRequestHandled,
+}) {
     const [on, setOn] = useState(false)
     const [kept, setKept] = useState(NONE)
     // A string, so a change in any other chat does not render the conversation again.
@@ -76,6 +91,17 @@ export default function useAnnaUnreadFilter({ threads, unreadCards, projectId, s
         if (empty) showAll()
     }, [empty, showAll])
     useLayoutEffect(showAll, [projectId, switching, showAll])
+
+    // After the effect above, which would end the filter again. A layout effect: a message is acknowledged by
+    // being on screen, so the filter has to be on before that takes it out of the unread ones.
+    const hasUnread = unreadCards.length > 0 || unreadMessages.length > 0
+    useLayoutEffect(() => {
+        if (!request || switching) return
+        const expired = Date.now() - request.id > ANNA_UNREAD_REQUEST_WAIT_MS
+        if (!expired && !hasUnread) return
+        onRequestHandled?.(request.id)
+        if (!expired) setOn(true)
+    }, [request, switching, hasUnread])
 
     const messagesStayUnread = useSettled(unreadMessages.length > 0)
     return {

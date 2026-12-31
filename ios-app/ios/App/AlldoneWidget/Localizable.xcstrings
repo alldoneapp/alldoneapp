@@ -1099,6 +1099,22 @@
         }
       }
     },
+    "Unread only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Ungelesene"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo no leídos"
+          }
+        }
+      }
+    },
     "Voice message" : {
       "localizations" : {
         "de" : {
