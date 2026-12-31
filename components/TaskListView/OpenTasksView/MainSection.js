@@ -43,6 +43,7 @@ import { useIsUserEditing } from '../../../utils/editingGuard'
 import { createSectionRenderBudget } from './sectionRenderBudget'
 import { pinSectionToTop, resolvePinnedSectionId } from './focusSectionPin'
 import { holdTaskGrouping } from './taskPlacementHold'
+import { countRowsUpToTask, selectShownTaskId } from './taskShownInList'
 import useGoalSectionExit, { keepDepartingGoalsSortable } from './useGoalSectionExit'
 import GeneralTaskSectionEntry from './GeneralTaskSectionEntry'
 
@@ -98,6 +99,7 @@ export default function MainSection({
     const isAssistant = useSelector(state => !!state.currentUser.temperature)
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const showMoreInMainSection = useSelector(state => state.showMoreInMainSection)
+    const shownTaskId = useSelector(state => selectShownTaskId(state, projectId))
     // AT-2507 — the same two slices `OpenTasksByProject` reads for the per-project sweep's filter
     // gate. `shallowEqual` because both are arrays the reducer replaces wholesale.
     const taskPriorityFilters = useSelector(state => state.taskPriorityFilters, shallowEqual)
@@ -443,6 +445,13 @@ export default function MainSection({
     // a *new* pin waits for the next idle render (AT-2203). See focusSectionPin.js.
     pinSectionToTop(sortedMainTasks, resolvePinnedSectionId(focusedTaskSectionId, isUserEditing, pinnedSectionRef))
     // --- End: Focus logic ---
+
+    if (!showTheFullList && shownTaskId) {
+        globalAmountToRender = Math.max(
+            globalAmountToRender,
+            countRowsUpToTask(sortedMainTasks, shownTaskId, effectiveFocusTaskId)
+        )
+    }
 
     const isTemplateProject = templateProjectIds.includes(projectId)
     let amountOfTasksWithoutParent = 0

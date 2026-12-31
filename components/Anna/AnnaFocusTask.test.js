@@ -168,7 +168,7 @@ describe('the focus task in the assistant header', () => {
     it.each([
         ['another focus task', FOCUSED],
         ['none', {}],
-    ])('makes a task chosen in the preview the focus task (before: %s) and opens it', (_name, state) => {
+    ])('opens a task tapped in the preview and leaves the focus task alone (AT-3440; before: %s)', (_name, state) => {
         const chosen = { id: 't2', name: 'Send the offer', done: false }
         const goals = [{ key: 'general', goal: null, tasks: [chosen] }]
         mockProjects = [{ projectId: 'p2', sections: [{ key: 'main', type: 'main', hasGoals: false, goals }] }]
@@ -179,9 +179,10 @@ describe('the focus task in the assistant header', () => {
             act(() => link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init })))
         // A new tab changes nothing here.
         click({ metaKey: true })
-        expect(updateFocusedTask).not.toHaveBeenCalled()
+        expect(onOpen).not.toHaveBeenCalled()
         click()
-        expect(updateFocusedTask.mock.calls).toEqual([['u1', 'p2', chosen, null, null]])
+        for (const write of [updateFocusedTask, pickNewFocusTask, pickDifferentFocusTask])
+            expect(write).not.toHaveBeenCalled()
         expect(onOpen.mock.calls).toEqual([[{ taskId: 't2', projectId: 'p2' }]])
         expect(preview()).toBeNull()
     })

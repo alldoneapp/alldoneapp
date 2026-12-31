@@ -4,7 +4,7 @@ import Icon from '../Icon'
 import AppPopover from '../UIComponents/ModalShell/AppPopover'
 import useEscapeKey from '../../hooks/useEscapeKey'
 import { hideFloatPopup, showFloatPopup } from '../../redux/actions'
-import { pickNewFocusTask, updateFocusedTask } from '../../utils/backends/Tasks/tasksFirestore'
+import { pickNewFocusTask } from '../../utils/backends/Tasks/tasksFirestore'
 import { annaActivityPreview } from './annaActivityText'
 import { rerollFocusTask } from './annaFocusReroll'
 import AnnaTasksPreview from './AnnaTasksPreview'
@@ -55,8 +55,8 @@ const reelName = name => annaActivityPreview(name || '', 80)
  * All projects, at the focus task the pill shows (`onOpen`, AT-3403), else at its top (`onShowAll`). From the
  * keyboard the arrow down opens the preview, Enter the list. In it: the focus task and the next five tasks as the task list shows them, the buttons to
  * pick a focus task or another one, and the way to the whole list (`onShowAll`). A task there calls
- * `onOpen({ taskId, projectId })` and becomes the focus task (`updateFocusedTask`, like the list's focus button): AnnaShell leaves the chat for the app's open task list and scrolls it
- * to the task. Its link's own target is the task, for a modified click (a new tab); AnnaShell's link
+ * `onOpen({ taskId, projectId })`: AnnaShell leaves the chat for the app's open task list and scrolls it to the
+ * task. The focus task stays as it is (AT-3440); only the two buttons change it. Its link's own target is the task, for a modified click (a new tab); AnnaShell's link
  * interception skips it (`data-anna-open-in-app`).
  *
  * AT-3067: "Show a different focus task" swaps the focus task for the next one the pick would choose,
@@ -249,15 +249,8 @@ export default function AnnaFocusTask({ amount = 0, onOpen, onShowAll, getViewpo
         })
     }
 
-    // A task chosen in the preview is the one to work on now: it becomes the focus task, as with the
-    // list's own focus button, and the list opens at it.
-    const openTask = (target, chosen) => {
+    const openTask = target => {
         closePreview()
-        if (userId && chosen.id !== focused?.id) {
-            updateFocusedTask(userId, target.projectId, chosen, null, null).catch(error =>
-                console.error('The task could not be set as the focus task', error)
-            )
-        }
         onOpen?.(target)
     }
 

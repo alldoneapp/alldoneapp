@@ -399,6 +399,16 @@ describe('CalendarSection', () => {
             expect(button.props.expand).toBe(mockExpandSection)
         })
 
+        it('shows as many as it takes to reach a meeting the list was opened at (AT-3440)', () => {
+            mockState.taskShownInList = { taskId: 'd', projectId: 'project-1' }
+            expect(visibleTaskIds(renderSection(fiveMeetings()))).toEqual(['a', 'b', 'c', 'd'])
+            // One within the first three changes nothing, neither does another project's.
+            mockState.taskShownInList = { taskId: 'a', projectId: 'project-1' }
+            expect(visibleTaskIds(renderSection(fiveMeetings()))).toEqual(['a', 'b', 'c'])
+            mockState.taskShownInList = { taskId: 'd', projectId: 'project-2' }
+            expect(visibleTaskIds(renderSection(fiveMeetings()))).toEqual(['a', 'b', 'c'])
+        })
+
         it('cuts inside a run when the third slot falls in the middle of it', () => {
             const tree = renderSection([
                 [

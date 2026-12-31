@@ -33,8 +33,8 @@ const meetingTime = (task, dateFormat) => {
 /**
  * The preview under the top bar's task pill (AnnaFocusTask): the focus task and the next five
  * tasks of today, under their projects and goals in the order of the task list (useTodayTasksPreview).
- * Without a focus task it starts at the top and offers to pick one. A task becomes the focus task
- * and opens the task list at its row (AnnaFocusTask); "Show all" opens the list itself.
+ * Without a focus task it starts at the top and offers to pick one. A task opens
+ * the task list at its row and leaves the focus task alone (AT-3440); "Show all" opens the list itself.
  *
  * `focused`: the loaded focus task, `focusProjectId` its project. `searching`: a focus task is being
  * picked, so neither pick button works. Mount it only while it is open: it listens to the tasks.
@@ -67,7 +67,7 @@ export default function AnnaTasksPreview({
             // A modified click keeps the browser's own handling (a new tab).
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
             event.preventDefault()
-            onOpenTask({ taskId: task.id, projectId }, task)
+            onOpenTask({ taskId: task.id, projectId })
         }
         return (
             <li
