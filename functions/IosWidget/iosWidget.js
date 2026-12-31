@@ -81,6 +81,12 @@ const toWidgetTask = (task, { text, parts }, focusTaskId, canComplete) => ({
     canComplete: canComplete(task),
 })
 
+/** 0..100, for the ring; the goal data is already mapped (mapGoalData), so an automatic goal has its own share. */
+const getGoalPercent = ({ progress, dynamicProgress }) => {
+    const percent = Math.round(Number(typeof progress === 'number' ? progress : dynamicProgress) || 0)
+    return Math.min(100, Math.max(0, percent))
+}
+
 const toWidgetProject = (project, sections, links, focusTaskId, canComplete) => ({
     id: project.id,
     name: typeof project.name === 'string' ? project.name : '',
@@ -90,6 +96,7 @@ const toWidgetProject = (project, sections, links, focusTaskId, canComplete) => 
         hasGoals,
         goals: goals.map(({ goal, tasks }) => ({
             name: goal ? renderName(goal, links).text : null,
+            ...(goal && { progress: getGoalPercent(goal) }),
             tasks: tasks.map(task => toWidgetTask(task, renderName(task, links), focusTaskId, canComplete)),
         })),
     })),

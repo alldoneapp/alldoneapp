@@ -278,10 +278,9 @@ private struct TaskList: View {
             goalHeader: isCompact ? headerHeight - 3 : headerHeight,
             footer: isCompact ? nil : footerHeight,
             spacing: isCompact ? 3 : 0,
-            maxSpacing: isCompact ? 6 : 0,
+            maxSpacing: isCompact ? 9 : 6,
             projectGap: isCompact ? 0 : 14,
-            gap: isCompact ? 0 : 5,
-            framePadding: 3
+            gap: isCompact ? 0 : 6
         )
     }
 
@@ -335,14 +334,12 @@ private struct TaskList: View {
         switch block.content {
         case let .project(project, section):
             ProjectHeader(project: project, section: section, isCompact: isCompact).frame(height: metrics.projectHeader)
-        case let .section(type):
-            Text(sectionTitle(type))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+        case let .section(type, color):
+            GroupTitle(content: .section(type), projectColor: color, showsPercent: false)
                 .frame(height: metrics.sectionHeader)
-        case let .groupHeader(header):
-            GroupTitle(header: header).frame(height: metrics.goalHeader)
+        case let .groupHeader(header, color):
+            GroupTitle(content: .group(header), projectColor: color, showsPercent: !isCompact)
+                .frame(height: metrics.goalHeader)
         case let .tasks(group):
             TaskGroupView(group: group, metrics: metrics)
         }
@@ -358,8 +355,9 @@ private func sectionTitle(_ type: String) -> LocalizedStringKey {
     }
 }
 
-/// The project line, underlined in the project's color.
+/// The project's strip, in its colour as in the app.
 private struct ProjectHeader: View {
+    @Environment(\.colorScheme) private var colorScheme
     let project: WidgetProject
     let section: String?
     let isCompact: Bool
@@ -385,35 +383,24 @@ private struct ProjectHeader: View {
         .lineLimit(1)
         .privacySensitive()
         .frame(maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(color.opacity(0.45)).frame(height: 1)
+        .background {
+            // Reaches past the dot, so that the dot stays in line with the checkboxes.
+            Color.clear
+                .modifier(SolidFill(
+                    color: color.opacity(colorScheme == .dark ? 0.32 : 0.16),
+                    shape: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                ))
+                .padding(.horizontal, -TaskRow.focusOutset)
         }
     }
 }
 
-/// A goal with its tasks in one frame, like the goals in the app's task list.
+/// The tasks below one heading.
 private struct TaskGroupView: View {
     let group: TaskGroup
     let metrics: TaskListLayout.Metrics
 
     var body: some View {
-        if let header = group.header {
-            VStack(alignment: .leading, spacing: 0) {
-                GroupTitle(header: header).frame(height: metrics.goalHeader)
-                rows
-            }
-            .padding(.vertical, metrics.framePadding)
-            .padding(.horizontal, 6)
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder((Color(hex: group.projectColor) ?? .secondary).opacity(0.35), lineWidth: 1)
-            }
-        } else {
-            rows
-        }
-    }
-
-    private var rows: some View {
         VStack(spacing: 0) {
             // A task id is unique in its project only, and a group belongs to one project.
             ForEach(group.tasks) { task in
@@ -425,28 +412,47 @@ private struct TaskGroupView: View {
     }
 }
 
-/// The name of a goal, or "General tasks", both with the goal symbol.
+/// The quiet heading of the app's flat list (FlatHeading.js): small, in the project's colour, a goal with its
+/// progress as a ring, "General tasks" with an icon in its place, a section with its name only.
 private struct GroupTitle: View {
-    let header: TaskGroup.Header
+    enum Content {
+        case group(TaskGroup.Header)
+        case section(String)
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
+    let content: Content
+    let projectColor: String?
+    /// The medium widget has no room for the number behind a goal.
+    let showsPercent: Bool
+
+    private var color: Color { .projectText(projectColor, dark: colorScheme == .dark) }
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "target").frame(width: 16)
-            switch header {
-            case let .goal(name): Text(name).privacySensitive()
-            case .generalTasks: Text("General tasks")
+            switch content {
+            case let .group(.goal(name, progress)):
+                GoalRing(progress: progress ?? 0, color: color, size: 12).frame(width: 16).widgetAccentable()
+                Text(name).foregroundStyle(color).privacySensitive()
+                if showsPercent, let progress, progress > 0 {
+                    Text(Double(progress) / 100, format: .percent).foregroundStyle(.secondary).layoutPriority(1)
+                }
+            case .group(.generalTasks):
+                Image(systemName: "list.bullet").foregroundStyle(color).frame(width: 16)
+                Text("General tasks").foregroundStyle(color)
+            case let .section(type):
+                Text(sectionTitle(type)).foregroundStyle(color)
             }
         }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
+        .font(.caption)
         .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct TaskRow: View {
     static let titleInset: CGFloat = 22
-    /// Stays inside a goal's frame, which leaves 6 beside its rows.
-    static let focusOutset: CGFloat = 3
+    static let focusOutset: CGFloat = 5
 
     let task: WidgetTask
     let projectId: String

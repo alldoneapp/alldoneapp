@@ -204,7 +204,7 @@ extension TasksSnapshot {
             openToday: tasks.count,
             projects: [
                 project(String(localized: "Work"), "#0C66FF", [
-                    WidgetGoal(name: String(localized: "Launch"), tasks: Array(tasks[0...1])),
+                    WidgetGoal(name: String(localized: "Launch"), progress: 40, tasks: Array(tasks[0...1])),
                     WidgetGoal(name: nil, tasks: [tasks[2]])
                 ]),
                 project(String(localized: "Private"), "#00A884", [WidgetGoal(name: nil, tasks: Array(tasks[3...4]))])

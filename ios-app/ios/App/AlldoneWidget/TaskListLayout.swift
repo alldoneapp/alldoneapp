@@ -6,9 +6,9 @@ struct TaskListBlock: Identifiable {
     enum Content {
         /// The medium widget names the section of tasks without a group header beside the project.
         case project(WidgetProject, section: String?)
-        case section(String)
-        /// The header's own row in the medium widget, which has no room for frames.
-        case groupHeader(TaskGroup.Header)
+        case section(String, color: String?)
+        /// The quiet heading of a goal or of the general tasks, as in the app's flat list.
+        case groupHeader(TaskGroup.Header, color: String?)
         case tasks(TaskGroup)
     }
 
@@ -19,14 +19,14 @@ struct TaskListBlock: Identifiable {
 /// The tasks of one goal, or the ones without a goal.
 struct TaskGroup {
     enum Header {
-        case goal(String)
+        /// The progress from 0 to 100, when the server sent it.
+        case goal(String, progress: Int?)
         case generalTasks
     }
 
     let projectId: String
-    let projectColor: String?
-    /// A group with a header gets a frame, as in the app's task list.
-    let header: Header?
+    /// Its heading stands right above it, so the first task keeps less distance.
+    let hasHeader: Bool
     var tasks: [WidgetTask]
 }
 
@@ -50,10 +50,8 @@ struct TaskListLayout {
         var maxSpacing: CGFloat
         /// Above every project but the first one of a column.
         var projectGap: CGFloat
-        /// Above everything else that follows something in a column.
+        /// Above a heading, and above tasks that have none.
         var gap: CGFloat
-        /// Inside a framed group, above and below its content.
-        var framePadding: CGFloat
     }
 
     let columns: [[TaskListBlock]]
@@ -155,8 +153,8 @@ struct TaskListLayout {
         switch block.content {
         case .project: return metrics.projectGap + 3 * metrics.spacing
         case .groupHeader: return metrics.gap + 2 * metrics.spacing
-        case .section: return metrics.gap
-        case .tasks: return metrics.gap + metrics.spacing
+        case .section: return metrics.gap + 2 * metrics.spacing
+        case let .tasks(group): return (group.hasHeader ? 0 : metrics.gap) + metrics.spacing
         }
     }
 
@@ -172,7 +170,6 @@ struct TaskListLayout {
                 content = metrics.goalHeader
             case let .tasks(group):
                 content = CGFloat(group.tasks.count) * metrics.task + CGFloat(group.tasks.count - 1) * metrics.spacing
-                    + (group.header == nil ? 0 : metrics.goalHeader + 2 * metrics.framePadding)
             }
             return total + content + gap(above: item.element, isFirst: item.offset == 0, metrics: metrics)
         }
@@ -201,27 +198,27 @@ struct TaskListLayout {
                 let section = header == nil && hasSectionTitle ? entry.section.type : nil
                 blocks.append(.init(id: "project-\(entry.goalKey)", content: .project(entry.project, section: section)))
             }
-            if let header {
-                blocks.append(.init(id: "header-\(entry.goalKey)", content: .groupHeader(header)))
-            }
         } else {
             if previous?.projectKey != entry.projectKey {
                 blocks.append(.init(id: "project-\(entry.projectKey)", content: .project(entry.project, section: nil)))
             }
             if hasSectionTitle, previous?.sectionKey != entry.sectionKey {
-                blocks.append(.init(id: "section-\(entry.sectionKey)", content: .section(entry.section.type)))
+                blocks.append(.init(id: "section-\(entry.sectionKey)", content: .section(entry.section.type, color: entry.project.color)))
             }
         }
+        if let header {
+            blocks.append(.init(id: "header-\(entry.goalKey)", content: .groupHeader(header, color: entry.project.color)))
+        }
         let group = TaskGroup(
-            projectId: entry.project.id, projectColor: entry.project.color,
-            header: isCompact ? nil : header, tasks: [entry.task]
+            projectId: entry.project.id,
+            hasHeader: header != nil || (!isCompact && hasSectionTitle), tasks: [entry.task]
         )
         blocks.append(.init(id: "tasks-\(entry.goalKey)", content: .tasks(group)))
         return blocks
     }
 
     private static func header(of entry: Entry) -> TaskGroup.Header? {
-        entry.goal.name.map { .goal($0) } ?? (entry.section.hasGoals ? .generalTasks : nil)
+        entry.goal.name.map { .goal($0, progress: entry.goal.progress) } ?? (entry.section.hasGoals ? .generalTasks : nil)
     }
 
     /// In the medium widget: the goals and general tasks of a project stand under one project row, as in the app.

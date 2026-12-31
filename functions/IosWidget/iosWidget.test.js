@@ -154,6 +154,32 @@ describe('iOS widget backend', () => {
         expect(result.projects[1].sections[1].goals[0].tasks[0].startsAt).toBe(Date.UTC(2026, 11, 28, 13))
     })
 
+    it('sends the progress of a goal, and none for general tasks', async () => {
+        const db = createWorkspace({
+            'goals/p1/items/set': { ...goal('Set', NOW + DAY), progress: 40 },
+            'goals/p1/items/automatic': {
+                ...goal('Automatic', NOW + DAY),
+                progress: 'DYNAMIC_PERCENT',
+                dynamicProgress: 66.6,
+            },
+            'goals/p1/items/new': goal('New', NOW + DAY),
+            'goalsMilestones/p1/milestonesItems/m1': { date: NOW + DAY, ownerId: 'ALL_USERS' },
+            'items/p1/tasks/a': task({ parentGoalId: 'set' }),
+            'items/p1/tasks/b': task({ parentGoalId: 'automatic' }),
+            'items/p1/tasks/c': task({ parentGoalId: 'new' }),
+            'items/p1/tasks/d': task(),
+        })
+
+        const { goals } = (await load(db)).projects[0].sections[0]
+
+        expect(Object.fromEntries(goals.map(({ name, progress }) => [name, progress]))).toEqual({
+            Set: 40,
+            Automatic: 67,
+            New: 0,
+            null: undefined,
+        })
+    })
+
     it('starts with the focus task and its project, also when it is not due today', async () => {
         const tasks = {
             'items/p1/tasks/first': task(),

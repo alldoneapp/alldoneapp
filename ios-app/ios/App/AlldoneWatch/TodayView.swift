@@ -146,23 +146,20 @@ private struct TaskList: View {
             if let focus {
                 Section("Focus") {
                     TaskRow(item: focus.item, project: focus.project, model: model)
-                        // The outline of the app's task list, around the background of every other row.
-                        .listRowBackground(
-                            RoundedRectangle(cornerRadius: 14)
-                                .fill(Color.gray.opacity(0.2))
-                                .strokeBorder(Color.alldoneBlue, lineWidth: 2)
-                        )
+                        // The outline of the app's task list; the other rows lie directly on the page.
+                        .listRowBackground(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.alldoneBlue, lineWidth: 2))
                 }
             }
             ForEach(projects, id: \.id) { project in
-                let items = project.items.filter { !$0.task.isFocus }
-                if !items.isEmpty {
-                    Section {
-                        ForEach(items) { TaskRow(item: $0, project: project, model: model) }
-                    } header: {
-                        HStack(spacing: 5) {
-                            Circle().fill(Color(hex: project.color) ?? .secondary).frame(width: 8, height: 8)
-                            Text(verbatim: project.name).lineLimit(1)
+                let groups = project.groupsWithoutFocus
+                if !groups.isEmpty {
+                    ProjectStrip(project: project)
+                    ForEach(groups) { group in
+                        ForEach(group.headings) { GroupHeading(heading: $0, projectColor: project.color) }
+                        ForEach(group.tasks) { task in
+                            TaskRow(item: TaskItem(task: task, label: nil), project: project, model: model)
+                                .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                                .listRowBackground(Color.clear)
                         }
                     }
                 }
@@ -193,6 +190,63 @@ private struct NoteRow: ViewModifier {
             .font(.footnote).foregroundStyle(.secondary)
             .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
             .listRowBackground(Color.clear)
+    }
+}
+
+/// The project's strip, in its colour as in the app. The most distance is above it, less above a goal, the least
+/// above a task.
+private struct ProjectStrip: View {
+    let project: WidgetProject
+
+    private var color: Color { Color(hex: project.color) ?? .secondary }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(verbatim: project.name).font(.footnote.weight(.semibold)).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(color.opacity(0.3), in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityAddTraits(.isHeader)
+        .listRowInsets(EdgeInsets(top: 18, leading: 4, bottom: 0, trailing: 4))
+        .listRowBackground(Color.clear)
+    }
+}
+
+/// The quiet heading of the app's flat list (FlatHeading.js), as in the widget.
+private struct GroupHeading: View {
+    let heading: TaskHeading
+    let projectColor: String?
+    @ScaledMetric(relativeTo: .footnote) private var ringSize: CGFloat = 13
+    @ScaledMetric(relativeTo: .footnote) private var iconWidth: CGFloat = 16
+
+    private var color: Color { .projectText(projectColor, dark: true) }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            switch heading {
+            case let .goal(name, progress):
+                GoalRing(progress: progress ?? 0, color: color, size: ringSize).frame(width: iconWidth)
+                Text(verbatim: name).foregroundStyle(color)
+                if let progress, progress > 0 {
+                    Text(Double(progress) / 100, format: .percent).foregroundStyle(.secondary).layoutPriority(1)
+                }
+            case .generalTasks:
+                Image(systemName: "list.bullet").foregroundStyle(color).frame(width: iconWidth)
+                Text("General tasks").foregroundStyle(color)
+            case let .section(section):
+                section.label.foregroundStyle(color)
+            }
+        }
+        .font(.footnote)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .listRowInsets(EdgeInsets(top: 10, leading: 14, bottom: 0, trailing: 8))
+        .listRowBackground(Color.clear)
     }
 }
 
@@ -230,14 +284,55 @@ private struct TaskRow: View {
     }
 }
 
-/// A task with what the app shows as headings above it: its goal, or the kind of its section.
+/// The focus task stands alone on top, so its row names what the others have as a heading: its goal, or its section.
 private struct TaskItem: Identifiable {
     let task: WidgetTask
     let label: Text?
     var id: String { task.id }
 }
 
+private enum TaskHeading: Identifiable {
+    case goal(String, progress: Int?)
+    case generalTasks
+    case section(WidgetSection)
+
+    var id: String {
+        switch self {
+        case .goal: "goal"
+        case .generalTasks: "general"
+        case .section: "section"
+        }
+    }
+}
+
+/// The tasks of one goal, or the ones without a goal, with the headings above them.
+private struct TaskHeadingGroup: Identifiable {
+    let id: String
+    let headings: [TaskHeading]
+    let tasks: [WidgetTask]
+}
+
 private extension WidgetProject {
+    /// As in the app: the main section has no title, and general tasks only have one beside goals.
+    var groupsWithoutFocus: [TaskHeadingGroup] {
+        sections.enumerated().flatMap { sectionIndex, section in
+            var isFirst = true
+            return section.goals.enumerated().compactMap { goalIndex, goal -> TaskHeadingGroup? in
+                let tasks = goal.tasks.filter { !$0.isFocus }
+                if tasks.isEmpty { return nil }
+                var headings: [TaskHeading] = []
+                if isFirst, section.label != nil { headings.append(.section(section)) }
+                isFirst = false
+                if let name = goal.name {
+                    headings.append(.goal(name, progress: goal.progress))
+                } else if section.hasGoals {
+                    headings.append(.generalTasks)
+                }
+                return TaskHeadingGroup(id: "\(id)-\(sectionIndex)-\(goalIndex)", headings: headings, tasks: tasks)
+            }
+        }
+    }
+
     var items: [TaskItem] {
         sections.flatMap { section in
             section.goals.flatMap { goal in

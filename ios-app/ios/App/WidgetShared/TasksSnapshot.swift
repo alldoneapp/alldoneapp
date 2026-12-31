@@ -26,6 +26,8 @@ struct WidgetTask: Codable, Identifiable {
 struct WidgetGoal: Codable {
     /// nil: the tasks without a goal.
     let name: String?
+    /// 0 to 100. nil: no goal, or an answer from before 2026-12-31.
+    var progress: Int?
     let tasks: [WidgetTask]
 }
 
@@ -140,5 +142,56 @@ extension Color {
             green: Double(value >> 8 & 0xFF) / 255,
             blue: Double(value & 0xFF) / 255
         )
+    }
+
+    /// The project's colour as readable text or as a thin ring: the bright ones (yellow, lime) disappear on white.
+    /// Like `getFlatHeadingColor` in components/TaskListView/flatList.js. The watch is always dark.
+    static func projectText(_ hex: String?, dark: Bool) -> Color {
+        guard let hex, hex.hasPrefix("#"), hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else {
+            return .secondary
+        }
+        let color = [value >> 16 & 0xFF, value >> 8 & 0xFF, value & 0xFF].map { Double($0) / 255 }
+        // Towards white, or towards the app's Text01.
+        let shade = dark ? [1, 1, 1] : [4 / 255.0, 20 / 255.0, 47 / 255.0]
+        func luminance(_ parts: [Double]) -> Double {
+            let linear = parts.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        // Of the widget's or a watch row's background.
+        let background = dark ? luminance([0.13, 0.13, 0.14]) : 1
+        var mixed = color
+        for step in 0...20 {
+            let share = Double(step) / 20
+            mixed = zip(color, shade).map { $0 * (1 - share) + $1 * share }
+            let light = luminance(mixed)
+            if (max(light, background) + 0.05) / (min(light, background) + 0.05) >= 4.5 { break }
+        }
+        return Color(red: mixed[0], green: mixed[1], blue: mixed[2])
+    }
+}
+
+// MARK: - Goals
+
+/// A goal's progress in front of its name, as in the app's list (GoalProgressRing.js): from twelve o'clock, and a
+/// filled circle with a check mark when the goal is reached.
+struct GoalRing: View {
+    let progress: Int
+    let color: Color
+    let size: CGFloat
+
+    var body: some View {
+        if progress >= 100 {
+            Image(systemName: "checkmark.circle.fill").resizable().foregroundStyle(color).frame(width: size, height: size)
+        } else {
+            let line = size * 0.175
+            ZStack {
+                Circle().stroke(Color.gray.opacity(0.3), lineWidth: line)
+                Circle().trim(from: 0, to: CGFloat(max(0, progress)) / 100)
+                    .stroke(color, lineWidth: line)
+                    .rotationEffect(.degrees(-90))
+            }
+            .padding(line / 2)
+            .frame(width: size, height: size)
+        }
     }
 }

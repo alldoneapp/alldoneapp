@@ -108,7 +108,9 @@ The `AlldoneWidget` target holds three widgets and two controls:
   larger (including the tall one of the iPhone Duo, iOS 27) show
   the grouped list with the number of tasks that did not fit ("more"), the next meeting with a button to join,
   and the assistant's chat below. It also has the lock-screen sizes. "Edit Widget" limits it to some projects. The "+" opens the app's add-task popup.
-  The focus task has the blue outline of the app's task list (AT-3449), no symbol.
+  The focus task has the blue outline of the app's task list (AT-3449), no symbol. Projects, goals and "General tasks"
+  look as in the app's flat list: the project is a strip in its colour, a goal a quiet heading in the project's colour
+  with its progress as a ring, "General tasks" the same with an icon, no frames. `iosWidgetTasks` sends the `progress`.
   A task opens the task list at its row and leaves the focus task alone, like in the assistant mode's task pill.
 - **Assistant** (`…widget.chat`): the latest messages, a writing field and the microphone.
 - A microphone for the lock screen.
@@ -199,7 +201,8 @@ ticking a task); that is why it is a `Toggle` whose intent looks at the real sta
 ## Apple Watch app (PT-5870)
 
 The `AlldoneWatch` target (SwiftUI, watchOS 26+) is embedded in the iPhone app and installed with it. It
-shows today's tasks with their number in the title and the focus task on top, in the app's blue outline, and ticks them. Above them are the three buttons of the small
+shows today's tasks with their number in the title and the focus task on top, in the app's blue outline, and ticks them. Below it they stand under
+their project's strip and their goal's heading, as in the widget and the app's flat list. Above them are the three buttons of the small
 Home Screen widget (`QuickActions.swift`): write to the assistant, record a meeting, add a task. No complications
 yet. watchOS has no web view, so nothing of the web app runs there and all of it is native.
 

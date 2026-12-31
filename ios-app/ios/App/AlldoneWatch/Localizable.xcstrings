@@ -437,6 +437,22 @@
         }
       }
     },
+    "General tasks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allgemeine Aufgaben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tareas generales"
+          }
+        }
+      }
+    },
     "Meeting recorded. The text is made when you open Alldone on your iPhone." : {
       "localizations" : {
         "de" : {
